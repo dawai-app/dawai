@@ -13,6 +13,7 @@ export const keys: Record<string, Key[]> = {
     { keys: "S", does: "Solo the selected track" },
     { keys: "L", does: "Loop on or off" },
     { keys: "Cmd T", does: "Add a track" },
+    { keys: "Cmd O", does: "Open another song, or start a new one" },
     { keys: "K", does: "Go to the macros" },
     { keys: "/", does: "Find a sound" },
     { keys: "Tab", does: "Next group of controls" },

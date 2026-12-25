@@ -84,9 +84,24 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
     setSaid([]);
     setRefused(new Map());
     setNeeded(new Map());
-    const called = music?.name;
-    say({ id: "another song", text: `${known.openedBy ? `${known.openedBy} opened “${called}”` : `“${called}” is open now`}. The song before it is saved.` });
   }, [known.songs]);
+  // Once for each time a song opens, and not again when the connection breaks and comes back. What was wrong with it is for
+  // everyone, also when dawai has just started with it.
+  const opened = useRef<string>(undefined);
+  useLayoutEffect(() => {
+    const { run, songs, openedBy, songBefore, notes = [] } = known;
+    if (!run || run === opened.current) return;
+    const other = songs > 0 && openedBy !== undefined;
+    opened.current = run;
+    if (!other && !notes.length) return;
+    const text = [other ? `${openedBy} opened “${music?.name}”.` : `“${music?.name}” is open.`, ...notes.map((n) => sentence(n).trim()), // right after the song they're about
+      ...(other ? [`${songBefore ? `“${songBefore}”` : "The song before it"} is saved.`] : [])].join(" ");
+    const back = other && openedBy !== "You" && songBefore && act.openSong ? { actions: [{ name: `Open ${songBefore}`, onPress: () => {
+      unsay("another song");
+      void act.openSong!(songBefore).then((no) => { if (no) act.notOpened?.(songBefore, no); });
+    } }] } : {};
+    say({ id: "another song", text, ...(notes.length > 0 && { stays: true }), ...back });
+  }, [known.run]);
   useHeardLater(known, who, say, unsay);
   useSilent(known, silent, say, unsay);
   useStopped(known, who, act, say, unsay);

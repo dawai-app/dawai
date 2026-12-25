@@ -2,7 +2,7 @@
 // connection breaks. messages.ts says what goes over it. It knows no React and no browser, so tests can be dawai.
 import { TICKS_PER_QUARTER } from "../time/map.ts";
 import { Held, made, needs, renamed } from "./held.ts";
-import { VERSION, type Answer, type Ask, type AskName, type Asks, type Droppable, type Fault, type FromDawai, type Hello, type HelloAgain, type Looping, type Solo, type MadeUp, type Moved, type Mover, type NextBar, type NodeInfo, type NoteTool, type SoundInfo, type Next, type PlaceNow, type Plays, type Playing, type Playback, type Ref, type Refused, type Saving, type Someone, type Step, type Taken, type Waiting, type WhatItDid, type Whole } from "./messages.ts";
+import { VERSION, type Answer, type Ask, type AskName, type Asks, type Droppable, type Fault, type FromDawai, type Hello, type HelloAgain, type Looping, type Solo, type SongName, type MadeUp, type Moved, type Mover, type NextBar, type NodeInfo, type NoteTool, type SoundInfo, type Next, type PlaceNow, type Plays, type Playing, type Playback, type Ref, type Refused, type Saving, type Someone, type Step, type Taken, type Waiting, type WhatItDid, type Whole } from "./messages.ts";
 import type { Edit, Id, Past } from "./records.ts";
 import { Shown, type Music } from "./shown.ts";
 
@@ -23,7 +23,7 @@ export interface Address { address: string; key: string; isNew?: boolean }
 /** What became of a request. `not made`: the connection broke before it got there. `unknown`: it broke, and nobody can say.
  *  `along`: how many later ones went with it, because they were about something new in it. `number`: the change it made. `ids` and
  *  `outcome`: of an edit, what its new things are called now, and what it did beside its facts. */
-export type Outcome = { is: "done"; address?: Address; number?: number; ids?: Record<MadeUp, Id>; outcome?: WhatItDid } | { is: "nothing" } | { is: "refused"; why: Refused; along: number } | { is: "not made" } | { is: "unknown" } | { is: "went along" } | { is: "gone" };
+export type Outcome = { is: "done"; address?: Address; songs?: readonly SongName[]; number?: number; ids?: Record<MadeUp, Id>; outcome?: WhatItDid } | { is: "nothing" } | { is: "refused"; why: Refused; along: number } | { is: "not made" } | { is: "unknown" } | { is: "went along" } | { is: "gone" };
 /** `redone`: the change that brought it back. To undo it again is to undo that one. `together`: the words for its whole group. */
 export interface Happened { change: Edit | Past; together?: string; undone?: { by: number; who: string }; redone?: number }
 
@@ -62,6 +62,9 @@ export interface Known {
   before?: Saving; // whether the song was kept, in the dawai that ran before the last restart
   songs: number; // how many times another song was opened while this window was here
   openedBy?: string; // who opened the one that's here now, if anyone but dawai did
+  songBefore?: string; // the one that was open before it, as the list of songs has it
+  notes?: readonly string[]; // what was wrong with this one when it was opened
+  run?: string; // another for each song that's opened, also each time dawai starts
   restarted: number; // how many times dawai was found to have started again, without this window having said that it stopped
 }
 
@@ -322,14 +325,14 @@ export class Dawai {
   }
 
   /** An answer: what was asked is in the song by now, or was refused. The song itself has been told already. */
-  #settle(ask: number, refused?: Refused, { ids = {}, outcome, number }: Pick<Answer, "ids" | "outcome" | "number"> = {}, address?: Address) {
+  #settle(ask: number, refused?: Refused, { ids = {}, outcome, number, songs }: Pick<Answer, "ids" | "outcome" | "number" | "songs"> = {}, address?: Address) {
     this.#answered = Math.max(this.#answered, ask); // a save can be answered after what was asked later
     const p = [...this.#pending, ...this.#plain].find((o) => o.ask === ask);
     if (!p) return;
     if (!refused) {
       const named = Object.keys(ids).length > 0;
       if (named) for (const o of this.#pending) if (o !== p && o.steps) o.steps = o.steps.map((s) => renamed(s, ids));
-      this.#finish(p, { is: "done", ...(address && { address }), ...(number !== undefined && { number }), ...(named && { ids }), ...(outcome && { outcome }) });
+      this.#finish(p, { is: "done", ...(address && { address }), ...(songs && { songs }), ...(number !== undefined && { number }), ...(named && { ids }), ...(outcome && { outcome }) });
     } else {
       // What was still to be sent about its new things can't be done either.
       const lost = new Set(made(p.steps)), along: Pending[] = [];
@@ -527,7 +530,7 @@ export class Dawai {
     const { songs } = this;
     this.#moved = false;
     this.#takes(m.taken, m.people);
-    this.#tell({ state: "on", fault: undefined, taken: m.taken, people: m.people, waiting: m.waiting, plays: m.plays, moved: m.moved, loop: m.loop, solo: m.solo, bars: m.bars ?? [], playback: m.playback, saving: m.saving, next: m.next, songs, openedBy: this.#hello?.opened_by, ...(m.happened && { happened: this.#before(m.happened) }) });
+    this.#tell({ state: "on", fault: undefined, taken: m.taken, people: m.people, waiting: m.waiting, plays: m.plays, moved: m.moved, loop: m.loop, solo: m.solo, bars: m.bars ?? [], playback: m.playback, saving: m.saving, next: m.next, songs, openedBy: this.#hello?.opened_by, songBefore: this.#hello?.before, notes: this.#hello?.notes, run: this.#hello?.run, ...(m.happened && { happened: this.#before(m.happened) }) });
     if (!this.#places) this.#watchPlace();
     for (const p of this.#plain) if (p.ask === undefined) this.#put(p, { ...p.plain!, ask: ++this.#asks });
     this.#send();

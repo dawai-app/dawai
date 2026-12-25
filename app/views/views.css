@@ -20,6 +20,22 @@
 .times-panel .until { display: grid; justify-items: start; gap: 4px; }
 .times-panel .side-by-side { display: flex; align-items: center; gap: 8px; }
 .times-panel .side-by-side .field .box { width: 64px; }
+.song-name { flex: none; }
+.song-name > .button { max-width: 160px; padding: 0 8px; margin: 0 0 0 -8px; }
+.song-name > .button > .name, .songs-panel .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.songs-panel { width: 268px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; white-space: normal; }
+.songs-panel .top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.songs-panel .names { max-height: 256px; overflow: hidden auto; margin: 0 -8px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.songs-panel .one { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 32px; padding: 0 8px; border: 0; border-radius: var(--size-radius); background: none; color: inherit; font: inherit; text-align: left; }
+.songs-panel button.one:not([aria-disabled]):hover { background: var(--lifted); }
+.songs-panel .one:focus-visible { outline-offset: -2px; }
+.songs-panel button.one[aria-disabled]:not(:has(.dim)) { color: var(--dim); }
+.songs-panel .one .dim { flex: none; }
+.songs-panel .names .problem { margin: 0 8px 8px; }
+.songs-panel p { margin: 0; }
+.songs-panel .field .box { width: 100%; }
+.songs-panel .buttons { display: flex; gap: 8px; }
+.songs-panel .hints { display: grid; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
 .topbar .not-saved { color: var(--ink); }
 .topbar .not-saved.failed { color: var(--alarm); }
 .topbar .says { margin: 0; max-width: 300px; white-space: normal; }
@@ -39,7 +55,7 @@
 .solo-note .words { overflow: hidden; text-overflow: ellipsis; justify-self: end; max-width: 100%; }
 .solo-note .by { display: flex; flex: none; align-items: center; gap: 4px; }
 .solo-note .button { flex: none; }
-@media (max-width: 1320px) { .facts span:not(:first-child), .loops .which, .solo-note .who b, .solo-note .who .dim { display: none; } }
+@media (max-width: 1320px) { .facts span:not(:first-child), .loops .which, .solo-note .who b, .solo-note .who .dim { display: none; } .song-name > .button { max-width: 110px; } }
 @media (max-width: 1200px) { /* the smallest window is 1080 */
   .topbar { gap: 8px; padding: 0 12px; }
   .solo-note { gap: 6px; }
@@ -48,6 +64,7 @@
   .topbar .choices kbd { display: none; }
   .button:has(> .facts) { margin: 0 -8px; }
   .topbar:has(.loops) .button:has(> .facts) { display: none; } /* the tempo gives way for as long as there's a band */
+  .topbar:is(:has(.loops), :has(.solo-note)) .song-name > .button { visibility: hidden; width: 0; padding: 0; margin: 0 -8px 0 0; } /* its panel still opens there */
 }
 
 .macros { grid-area: macros; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 14px 8px 16px; border-right: 1px solid var(--line); overflow: hidden; }
