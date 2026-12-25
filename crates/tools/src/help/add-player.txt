@@ -1,5 +1,5 @@
-Add a player: a little JavaScript that gives a clip other notes each time it goes round
-also: generator generative random vary variation change changing different every loop script code algorithm program itself improvise repetitive start
+Add a player: a little JavaScript that gives a clip, a setting or the whole song something new each time round
+also: generator generative random vary variation change changing different every loop script code algorithm program itself improvise repetitive start knob movement modulate
 
 Before each loop of the clip, dawai runs its function `loop`. What that returns plays instead of what's written in the clip, which isn't changed. This one leaves out some of the hits, others each time:
 
@@ -17,8 +17,20 @@ After a stop, the written notes play again. Starting another player on the same 
 
 cue {"me": "your name", "do": [{"stop": "gaps"}], "when": "4 bars"}
 
+`to` can also be a setting. Then it runs every four bars, and returns a value, or a list of points with `at` in beats:
+
+{"add": "player", "name": "opens", "to": "bass/filter.cutoff", "code": "function loop({n}) { return [{at: 0, value: 200 + 100 * (n % 8), then: 'line'}, {at: 8, value: '2 kHz'}] }"}
+
+Or `to` is "song". Then it also runs every four bars, and returns notes by track. A track it leaves out plays as written, and an empty list is silence. This one leaves out the drums in every other loop:
+
+{"add": "player", "name": "breaks", "to": "song", "code": "function loop({n}) { return n % 2 ? {} : {drums: []} }"}
+
+Several can run on the song at once. If two give notes for the same track, the one started last is heard.
+
+On a clip or the song it can move settings too, by their names: `{notes, set: {"bass/filter.cutoff": "400 Hz"}}` on a clip, and `set` beside the tracks on the song. A setting stays where the player left it until you give it back: {"back": "bass/filter.cutoff"} in `cue`, or "automation_on" if it has a curve. What a person moves by hand comes before a player.
+
 `loop` is given:
-- notes: what's written in the clip, a list of {at, pitch, length, velocity}
+- notes: what's written in the clip, a list of {at, pitch, length, velocity}. Only on a clip
 - n: which loop this is, from 1, counted since the player was started
 - bar: the bar of the song where this loop begins. It goes back when the song does, and `n` never does
 - random(): from 0 to 1, another number each time you ask
@@ -28,7 +40,7 @@ cue {"me": "your name", "do": [{"stop": "gaps"}], "when": "4 bars"}
 - tracks: what's written on every track for this loop, or for its first 256 beats if it's longer, such as `tracks.bass`. Capitals don't matter
 - pitch("Ab1"): that note's number
 
-It returns a list of notes, each with all four parts. `at` counts beats from 0 at the start of the loop, and a beat is always a quarter note. 60 is C4, and velocity goes from 1 to 127. An empty list is silence.
+On a clip it returns a list of notes, each with all four parts. `at` counts beats from 0 at the start of the loop, and a beat is always a quarter note. 60 is C4, and velocity goes from 1 to 127. An empty list is silence.
 
 Nothing is remembered from one loop to the next, so a variable starts afresh each time. Work it out from `n` or `bar`. For something that stays the same for eight loops and then changes, take `const part = Math.floor((n - 1) / 8)`, and then `random(part, i)` for note number i.
 
@@ -36,6 +48,6 @@ New code takes over at the next loop, and `n` goes on:
 
 {"set": {"gaps.code": "function loop({notes, n}) { return n % 2 ? notes : notes.slice(1) }"}}
 
-It can't reach files, the network or the clock. A loop has 50 ms, and gives 5,000 notes at most. If one isn't ready in time, the written notes play for that loop, and after three in a row the player is stopped. An error in the code stops it at once. `look` says why.
+It can't reach files, the network or the clock. A loop has 50 ms, and gives 5,000 notes and points at most. If one isn't ready in time, the written notes play for that loop and settings stay where they were, and after three in a row the player is stopped. An error in the code stops it at once. `look` says why.
 
 A player never launches clips or moves the song. For something that happens once, at a bar you know, use `cue` with `when`.

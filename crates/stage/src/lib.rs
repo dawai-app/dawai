@@ -59,12 +59,13 @@ pub use note_tools::{
 pub use performing::{OnTrack, TrackPlays};
 pub use played::{PlayedSince, Since};
 pub use players::{
-    Ended, Finds, InLoop, LoopPlays, PlayerIs, PlayersSetting, PutRight, TrackGiven, is_too_short,
+    Ended, Finds, InLoop, LoopPlays, PlayerIs, PlayersSetting, Points, PutRight, SetsTried,
+    TrackGiven, is_too_short, sets_tried,
 };
 pub use said::{Act, Ask, Asked, Cancelled, Landed, Long, News, Restart, Told, Turn, Waiting};
 pub use shape::{MOST_SHAPED, NotShaped, Shaped, shape};
 pub use stage::Stage;
 pub use taken::{Line, Mover, Moving, SettingTaken, Taker};
-pub use translator::{About, AboutSetting, Added, IsSet, MACRO, Sort};
+pub use translator::{About, AboutSetting, Added, IsSet, MACRO, Sort, Then as PointThen};
 pub use unheard::Unheard;
 pub use when::{Refused, When};

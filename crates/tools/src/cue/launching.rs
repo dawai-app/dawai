@@ -362,6 +362,29 @@ impl Before {
                 together(&again)
             )),
         });
+        // Which tracks each player on the song goes on giving their notes.
+        let mut given = BTreeMap::<Id, Vec<String>>::new();
+        for (track, act) in &counts {
+            let gives = match act {
+                Act::Launch { clip } => stage.in_place_of(*clip),
+                _ => None,
+            };
+            if let Some(player) = gives.filter(|id| !acts.contains(&Act::EndPlayer { player: *id }))
+            {
+                given.entry(player).or_default().push(names.name(*track));
+            }
+        }
+        for (player, tracks) in &given {
+            let (get, its) = match tracks.len() {
+                1 => ("gets its", "its clip isn't"),
+                _ => ("get their", "their clips aren't"),
+            };
+            says.push(format!(
+                "{} {get} notes from {}, a player on the song, so {its} heard as written.",
+                together(tracks),
+                shown_name(records, *player)
+            ));
+        }
         let is_alone = counts.len() == 1;
         for (clip, file) in &self.files {
             let file = file.replacen("the", "The", 1);

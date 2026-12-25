@@ -11,3 +11,6 @@ stage = { path = "../stage" }
 time = { path = "../time" }
 # A WebSocket in plain threads.
 tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
+
+[dev-dependencies]
+nodes = { path = "../nodes" }

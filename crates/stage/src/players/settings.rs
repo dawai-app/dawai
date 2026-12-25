@@ -18,7 +18,8 @@ pub(crate) type Which = (Id, String);
 /// Finds settings by the names a player gives, in one copy of the song: each one's node and setting, or why there's none.
 pub type Finds<'a> = &'a dyn Fn(&Records, &[&str]) -> Vec<Result<(Id, String), String>>;
 
-type Points = Arc<[(Ticks, Value, Then)]>;
+/// Where a value goes in a loop.
+pub type Points = Arc<[(Ticks, Value, Then)]>;
 
 /// A value that a player gave and that its setting can't have, so it has the nearest it can.
 #[derive(Clone, Debug, PartialEq)]
@@ -142,6 +143,117 @@ pub enum PlayersSetting {
     IsGone,
 }
 
+/// What a loop that was tried gave for settings, by the song as it would be.
+#[derive(Clone, Debug, Default)]
+pub struct SetsTried {
+    /// Each setting, with where its value goes, counted from where the loop begins.
+    pub sets: Vec<(Id, String, Points)>,
+    pub put_right: Vec<PutRight>,
+}
+
+/// Whatever a running player's loop would be stopped for is an error here too, so code that a try lets through can run.
+pub fn sets_tried(
+    song: &Records,
+    player: Id,
+    gave: &Gave,
+    finds: Finds,
+) -> Result<SetsTried, Stopped> {
+    let mut all: Vec<(String, Which, &Moves)> = vec![];
+    if let (Some(moves), Some(On::Setting(which))) = (&gave.value, On::of(song, player)) {
+        all.push((ITS_OWN.into(), which, moves));
+    }
+    if !gave.set.is_empty() {
+        let names: Vec<&str> = gave.set.iter().map(|(name, _)| name.as_str()).collect();
+        let mut found = BTreeMap::new();
+        for (name, one) in names.iter().zip(finds(song, &names)) {
+            match one {
+                Ok(which) => drop(found.insert(name.to_string(), which)),
+                Err(why) => return failed(why),
+            }
+        }
+        all.extend(each_once(gave, &found)?);
+    }
+    let mut tried = SetsTried::default();
+    for (called, which, moves) in all {
+        let Some(of) = setting(song, which.0, &which.1) else {
+            continue;
+        };
+        let points = reads_moves((&called, &which), of, moves, &mut tried.put_right)?;
+        tried.sets.push((which.0, which.1, points));
+    }
+    Ok(tried)
+}
+
+/// What an error calls the setting that a player is on.
+const ITS_OWN: &str = "Its setting";
+
+/// The settings that a loop names, with what each is to do. None may be there twice.
+fn each_once<'a>(
+    gave: &'a Gave,
+    found: &BTreeMap<String, Which>,
+) -> Result<Vec<(String, Which, &'a Moves)>, Stopped> {
+    let mut called = BTreeMap::<&Which, &str>::new();
+    let mut all = vec![];
+    for (name, moves) in &gave.set {
+        let which = &found[name.as_str()];
+        if let Some(other) = called.insert(which, name) {
+            return failed(format!(
+                "\"{other}\" and \"{name}\" are the same setting, and it can only have one value"
+            ));
+        }
+        all.push((format!("\"{name}\""), which.clone(), moves));
+    }
+    Ok(all)
+}
+
+/// Reads what a loop gave for one setting. Where the setting can't have a value it's the nearest one that it can, and that's put in
+/// `put_right`.
+fn reads_moves(
+    (called, which): (&str, &Which),
+    of: &Setting,
+    moves: &Moves,
+    put_right: &mut Vec<PutRight>,
+) -> Result<Points, Stopped> {
+    if !of.can_be_automated() {
+        return failed(format!("{called} can't be moved while it plays"));
+    }
+    let (node, id) = which;
+    let mut read = |value: &Given| {
+        let (said, words) = match value {
+            Given::Number(x) => (Said::Number(*x), x.to_string()),
+            Given::Text(text) => (Said::Text(text), text.clone()),
+        };
+        let (is, is_other) = of
+            .read_near(said)
+            .map_err(|may_be| format!("{called} can't be \"{words}\". {may_be}"))?;
+        let is_told = |one: &PutRight| (one.node, &one.setting) == (*node, id);
+        // One line for each setting is enough.
+        if is_other && !put_right.iter().any(is_told) {
+            put_right.push(PutRight {
+                node: *node,
+                setting: id.clone(),
+                gave: words,
+                is: is.clone(),
+            });
+        }
+        Ok(is)
+    };
+    let points: Result<Points, String> = match moves {
+        Moves::To(value) => read(value).map(|is| Arc::from([(Ticks(0), is, Then::Hold)])),
+        Moves::Along(points) => points
+            .iter()
+            .map(|point| {
+                let then = match point.then {
+                    players::Then::Hold => Then::Hold,
+                    players::Then::Line => Then::Line,
+                };
+                Ok((Ticks::from_quarters(point.at), read(&point.value)?, then))
+            })
+            .collect(),
+    };
+    points.or_else(failed)
+}
+
 fn failed<T>(message: String) -> Result<T, Stopped> {
     let line = None;
     Err(Stopped::Failed { message, line })
@@ -237,7 +349,7 @@ impl Stage {
             let on = self.songs_for(player, code);
             let on = on.iter().find_map(|song| On::of(song, player));
             if let Some(On::Setting(which)) = on {
-                all.push(("Its setting".into(), which, moves));
+                all.push((ITS_OWN.into(), which, moves));
             }
         }
         if !gave.set.is_empty() {
@@ -269,54 +381,10 @@ impl Stage {
             let Some(of) = of else {
                 continue;
             };
-            if !of.can_be_automated() {
-                return failed(format!("{called} can't be moved while it plays"));
-            }
             let means = Means::of(of);
-            let mut read = |value: &Given| {
-                let (said, words) = match value {
-                    Given::Number(x) => (Said::Number(*x), x.to_string()),
-                    Given::Text(text) => (Said::Text(text), text.clone()),
-                };
-                let (is, is_other) = of
-                    .read_near(said)
-                    .map_err(|may_be| format!("{called} can't be \"{words}\". {may_be}"))?;
-                // One line for each setting is enough.
-                if is_other
-                    && !came
-                        .put_right
-                        .iter()
-                        .any(|one| (one.node, &one.setting) == (*node, id))
-                {
-                    came.put_right.push(PutRight {
-                        node: *node,
-                        setting: id.clone(),
-                        gave: words,
-                        is: is.clone(),
-                    });
-                }
-                Ok(is)
-            };
-            let points: Result<Points, String> = match moves {
-                Moves::To(value) => read(value).map(|is| Arc::from([(Ticks(0), is, Then::Hold)])),
-                Moves::Along(points) => points
-                    .iter()
-                    .map(|point| {
-                        let then = match point.then {
-                            players::Then::Hold => Then::Hold,
-                            players::Then::Line => Then::Line,
-                        };
-                        Ok((Ticks::from_quarters(point.at), read(&point.value)?, then))
-                    })
-                    .collect(),
-            };
-            match points {
-                Ok(points) => {
-                    meant_now.push((which.clone(), means));
-                    came.sets.insert(which.clone(), Read { points, means });
-                }
-                Err(why) => return failed(why),
-            }
+            let points = reads_moves((called, which), of, moves, &mut came.put_right)?;
+            meant_now.push((which.clone(), means));
+            came.sets.insert(which.clone(), Read { points, means });
         }
         if !meant_now.is_empty() {
             let plays = self.code_of(player);
@@ -366,17 +434,7 @@ impl Stage {
                 }
             }
         }
-        let mut called = BTreeMap::<&Which, &str>::new();
-        let mut all = vec![];
-        for (name, moves) in &gave.set {
-            let which = &found[name.as_str()];
-            if let Some(other) = called.insert(which, name) {
-                return failed(format!(
-                    "\"{other}\" and \"{name}\" are the same setting, and it can only have one value"
-                ));
-            }
-            all.push((format!("\"{name}\""), which.clone(), moves));
-        }
+        let all = each_once(gave, &found)?;
         self.players.names_in(player, code, &plays).found = found;
         Ok(all)
     }

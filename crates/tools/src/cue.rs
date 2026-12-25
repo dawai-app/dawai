@@ -21,6 +21,7 @@ mod restarting;
 pub(crate) use restarting::how as how_to_restart;
 mod settings;
 pub use settings::settings_called;
+pub(crate) use settings::{setting_called, settings_in};
 pub(crate) mod solo;
 #[cfg(test)]
 mod tests;

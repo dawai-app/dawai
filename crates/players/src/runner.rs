@@ -44,7 +44,7 @@ pub enum Stopped {
     /// It used up its processor time. That's most likely the player's doing, but a very busy computer can make a good one
     /// use several times as much.
     OutOfTime { message: String, line: Option<u32> },
-    /// It gave this many notes, and that's more than a loop may.
+    /// It gave this many notes, with the points of settings, and that's more than a loop may.
     TooManyNotes(usize),
     /// There was no answer, and it isn't known to be the player's fault.
     Late(String),
@@ -65,7 +65,10 @@ impl fmt::Display for Stopped {
             Stopped::LetGo => f.write_str("Nobody wanted it any more."),
             Stopped::TooManyNotes(notes) => {
                 let (gave, most) = (thousands(*notes), thousands(MOST_NOTES));
-                write!(f, "It gave {gave} notes, and {most} is the most.")
+                write!(
+                    f,
+                    "It gave {gave} notes and points, and {most} is the most."
+                )
             }
         }
     }

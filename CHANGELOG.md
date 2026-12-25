@@ -4,6 +4,8 @@ What's new in dawai, newest first.
 
 ## 2026-12-25
 
+- For building dawai: the AGENTS.md files and plan/workspace.md are brought up to date with the code. ([#1107](https://github.com/dawai-app/dawai/pull/1107))
+- Keep no longer cuts a held note in two where going back was called off, so the note plays on as it does in the song. ([#1106](https://github.com/dawai-app/dawai/pull/1106))
 - For building dawai: the window is told which player gives a track its notes, and which player moves a setting. Nothing shows yet. ([#1104](https://github.com/dawai-app/dawai/pull/1104))
 - For building dawai: Keep now keeps the notes that a player on the song gave. Agents still can't start such a player, so nothing is heard differently yet. ([#1102](https://github.com/dawai-app/dawai/pull/1102))
 - For building dawai: a player can now run on the whole song, for any track and any number at once. Agents still can't start one. ([#1095](https://github.com/dawai-app/dawai/pull/1095))
