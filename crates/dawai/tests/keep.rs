@@ -253,6 +253,13 @@ fn press_for(keep: &Keep) -> KeepPress {
     })
 }
 
+fn bar_of_the_song(bar: i64) -> WhichBars {
+    WhichBars::OfTheSong {
+        from: Ticks(bar * BAR),
+        until: Ticks((bar + 1) * BAR),
+    }
+}
+
 fn running(open: &OpenSong) -> i64 {
     link::Dawai::playback(open).running.0
 }
@@ -1881,10 +1888,7 @@ fn a_note_at_the_edge_of_the_kept_bars_is_hit_again_only_if_it_was() {
         jam.goes(BAR + 400);
         for bar in bars {
             let wish = ToKeep {
-                bars: WhichBars::OfTheSong {
-                    from: Ticks(bar * BAR),
-                    until: Ticks((bar + 1) * BAR),
-                },
+                bars: bar_of_the_song(bar),
                 moment: Ticks(running(&jam.open)),
                 at: None,
             };
@@ -1898,6 +1902,78 @@ fn a_note_at_the_edge_of_the_kept_bars_is_hit_again_only_if_it_was() {
             );
         }
         assert_eq!(written_on(&jam.song(), track), wants, "{what}");
+    }
+}
+
+/// A player on the song keeps the track silent for a bar while its clip holds a long note, and is stopped on the line. None of that
+/// note is started partway, so the next bar is silent too.
+#[test]
+fn a_note_that_wasnt_heard_after_a_player_stopped_isnt_kept() {
+    let (mut song, tracks) = two_tracks();
+    let to = ClipAt::Song {
+        track: tracks[0],
+        at: Ticks(0),
+        long: Some(Ticks(4 * BAR)),
+    };
+    put(&mut song, to, (4 * BAR, 0), notes(&[(0, 3 * BAR, 50)]));
+    let player = on_the_song(&mut song, "function loop() { return {One: []} }");
+    let mut jam = Jam::new(song);
+    jam.cue(Act::StartPlayer { player }, When::Now);
+    jam.plays();
+    jam.goes(BAR - 200);
+    jam.cue(Act::EndPlayer { player }, When::Bar);
+    jam.goes(BAR + 400);
+    assert!(is_silent(&jam, BAR, 2 * BAR));
+    let wish = ToKeep {
+        bars: bar_of_the_song(1),
+        moment: Ticks(running(&jam.open)),
+        at: None,
+    };
+    let keep = jam.open.stage().would_keep(&wish).unwrap();
+    jam.presses(&KeepPress::New(wish), &keep);
+    assert!(compares(&jam, &keep, tracks, true, "after the player") > 3_000);
+}
+
+/// A note of two bars and more is hit again on a line. The bars on both sides are kept first, and then the one after that line.
+#[test]
+fn a_long_note_thats_hit_again_goes_on_into_the_bar_kept_before() {
+    let (mut song, tracks) = two_tracks();
+    let [track, _] = tracks;
+    let row = RowAt::New("Row".into());
+    let long = notes(&[(0, 2 * BAR + 1_500, 50)]);
+    let clip = put(&mut song, ClipAt::Grid { track, row }, (3 * BAR, 960), long);
+    let mut jam = Jam::new(song);
+    jam.plays();
+    for bars in [1, 3] {
+        jam.goes(bars * BAR - 200);
+        jam.cue(Act::Launch { clip }, When::Bar);
+        jam.goes(200);
+    }
+    jam.goes(2 * BAR + 400);
+    for bar in [3, 5, 4] {
+        let wish = ToKeep {
+            bars: bar_of_the_song(bar),
+            moment: Ticks(running(&jam.open)),
+            at: None,
+        };
+        let keep = jam.open.stage().would_keep(&wish).unwrap();
+        jam.presses(&KeepPress::New(wish), &keep);
+        assert!(compares(&jam, &keep, tracks, true, "each bar") > 3_000);
+    }
+    let kept = plays_from(jam.song(), Ticks(3 * BAR), 3 * BAR);
+    println!(
+        "written {:?} {:?}",
+        written_on(&jam.song(), track),
+        clips_of(&jam.song(), track)
+    );
+    for line in [BAR, 2 * BAR] {
+        for at in line - 6..line + 16 {
+            println!(
+                "{at}: heard {:?} kept {:?}",
+                jam.heard.get(&(at + 3 * BAR)),
+                kept.get(&at)
+            );
+        }
     }
 }
 

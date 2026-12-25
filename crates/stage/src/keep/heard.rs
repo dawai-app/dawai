@@ -110,6 +110,8 @@ impl Says {
 /// What was heard between two running ticks.
 pub(super) struct Heard {
     pub tracks: BTreeMap<Id, Vec<Span>>,
+    /// The same if no player had given notes.
+    pub written: BTreeMap<Id, Vec<Span>>,
     /// Each course the song had, and since when.
     courses: Vec<(i64, Moves)>,
     /// What the song said of each setting that was asked for, and since when.
@@ -304,7 +306,8 @@ pub(super) fn listen(
     }
     let heard = walk.finish(to).0;
     Some(Heard {
-        tracks: as_players_gave(stage, heard.tracks, (began, to)),
+        tracks: as_players_gave(stage, heard.tracks.clone(), (began, to)),
+        written: heard.tracks,
         ..heard
     })
 }
@@ -710,6 +713,7 @@ impl<'a> Walk<'a> {
         });
         let heard = Heard {
             tracks: spans.collect(),
+            written: BTreeMap::new(),
             courses: self.courses,
             says: self.says,
             to: at,
