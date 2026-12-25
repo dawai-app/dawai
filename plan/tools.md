@@ -220,7 +220,7 @@ A node that takes sound is an effect. One that doesn't, such as a saw, a sampler
 
 ### Keep
 
-- It takes whole bars. `last 8 bars` ends at the last bar line.
+- It takes whole bars. **`last 8 bars` are the latest eight that begin where a round begins,** so they can be looped: the round of the longest thing going round that fits in them, a launched clip or the bars that loop. If nothing that short goes round, or none began long enough ago, they end at the last bar line. The reply says which bars it took, and if it left out newer ones.
 - `bars 17-24` is the last time those bars were heard. If they weren't all heard, it's refused.
 - **Without `at` it goes where it was heard.** If the song jumped or went round during those bars, there's no such place, and it asks for `at`.
 - It replaces what's there, and says what. It also says if the grid is still covering the song.

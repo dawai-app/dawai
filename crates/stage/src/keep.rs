@@ -12,10 +12,12 @@ use time::{Line, Ticks, TimeMap};
 mod bars;
 mod change;
 mod heard;
+mod round;
 mod write;
 use bars::Bars;
 pub use change::{First, Stays};
 use heard::{Placed, listen, timeline};
+pub use round::{GoesRound, Top};
 
 /// So many notes, clips and points one keep writes at most, so that doing it doesn't hold up the song for long. Timed right at it,
 /// in milliseconds (24 December 2026, `cargo run --release -p dawai --example edit_speed -- keep`, in Docker):
@@ -30,10 +32,14 @@ use heard::{Placed, listen, timeline};
 /// clip that's cut, on 20 tracks, doing it takes 262 (#931).
 pub const MOST_WRITTEN: usize = 2_500;
 
+/// So many smaller numbers of last bars are tried at most, if the one that should fit can't be kept for another reason. Each try
+/// takes as long as asking does.
+const TRIES: usize = 8;
+
 /// Which bars of what was heard.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WhichBars {
-    /// So many, up to the last bar line.
+    /// So many: the latest that begin at the top of what goes round, see [`Top`]. Without that, up to the last bar line.
     Last(usize),
     /// These of the song, the last time they were heard.
     OfTheSong { from: Ticks, until: Ticks },
@@ -70,6 +76,8 @@ pub struct Keep {
     /// The running ticks it was heard on.
     pub heard: (Ticks, Ticks),
     pub bars: usize,
+    /// For the last bars: what they begin at the top of, if it's anything.
+    pub top: Option<Top>,
     /// The most that could be kept from this moment.
     pub most: usize,
     /// Where it goes in the song.
@@ -173,6 +181,8 @@ impl Stage {
     fn would_keep_in(&self, song: &Records, wish: &ToKeep) -> Result<Keep, CantKeep> {
         let all = Bars::heard(self, wish.moment);
         let most = all.whole.len();
+        let map = time_map(song);
+        let mut top = None;
         // With the bar lines inside. For the last bars that's where each begins: a signature that changed in the middle of a bar has
         // left older lines in it, and they aren't bars of what was asked for.
         let (from, to, lines) = match wish.bars {
@@ -180,7 +190,10 @@ impl Stage {
                 if most < count && all.are_more {
                     return Err(CantKeep::TooLongAgo { most });
                 }
-                let bars = &all.whole[..count.min(most)];
+                let count = count.min(most);
+                top = round::top(self, &all, wish.moment, count, &map);
+                let newer = top.map_or(0, |top| top.newer);
+                let bars = &all.whole[newer..newer + count];
                 let (Some((_, to)), Some((from, _))) = (bars.first(), bars.last()) else {
                     return Err(CantKeep::NothingYet);
                 };
@@ -193,7 +206,6 @@ impl Stage {
             }
         };
         let bars = lines.len() + 1;
-        let map = time_map(song);
         // Where they were in the song, if it went straight on.
         let place = all.apart(from, to).map(|apart| Ticks(from - apart));
         let end = |at: Ticks| Ticks(at.0 + to - from);
@@ -212,6 +224,7 @@ impl Stage {
             first: None,
             heard: (Ticks(from), Ticks(to)),
             bars,
+            top,
             most,
             at,
             until: end(at),
@@ -252,19 +265,25 @@ impl Stage {
             };
             let bars = match bars {
                 0 => 0,
-                // Fewer bars can write more, such as a whole clip of which only some was heard, or they're in the song already. So
-                // what's said was tried first. Each try is of fewer bars.
-                bars => match self.would_keep_in(
-                    song,
-                    &ToKeep {
-                        bars: fewer,
-                        ..*wish
-                    },
-                ) {
-                    Ok(_) => bars,
-                    Err(CantKeep::TooMuch { bars }) => bars,
-                    Err(_) => 0,
-                },
+                // Fewer bars can write more, such as a whole clip of which only some was heard, or they're in the song already, or
+                // they begin at the top of something else. So what's said was tried first. Each try is of fewer bars.
+                bars => {
+                    let tried = |bars, wants| {
+                        let wish = ToKeep {
+                            bars: wants,
+                            ..*wish
+                        };
+                        match self.would_keep_in(song, &wish) {
+                            Ok(_) => Some(bars),
+                            Err(CantKeep::TooMuch { bars }) => Some(bars),
+                            Err(_) => None,
+                        }
+                    };
+                    let mut less = (1..bars).rev().take(TRIES).filter(|_| from_the_end);
+                    let bars = tried(bars, fewer);
+                    let bars = bars.or_else(|| less.find_map(|n| tried(n, WhichBars::Last(n))));
+                    bars.unwrap_or(0)
+                }
             };
             return Err(CantKeep::TooMuch { bars });
         }
