@@ -175,7 +175,7 @@ fn a_sweep_in_a_clip_is_kept_with_the_same_notes() {
         says.contains("Kept 2 bars of what was heard, as bars 4-5 of Bass."),
         "{says}"
     );
-    assert!(!says.contains("isn't kept, for"), "{says}");
+    assert!(!says.contains("What moved"), "{says}");
     assert_eq!(curves(&desk), 2);
     let no = desk.refuses(json!([{"keep": "last 2 bars"}]));
     assert!(
@@ -216,7 +216,7 @@ fn a_sweep_is_written_out_when_only_a_note_changed() {
     let mut desk = a_sweep_that_changed(false);
     let says = desk.does(json!([{"keep": "last 4 bars"}]));
     assert!(says.contains("Kept 4 bars"), "{says}");
-    assert!(!says.contains("isn't kept, for"), "{says}");
+    assert!(!says.contains("What moved"), "{says}");
     assert_eq!(desk.records().of(Kind::Curve).count(), 2);
     let no = desk.refuses(json!([{"keep": "last 4 bars"}]));
     assert!(no.starts_with("Those bars played just"), "{no}");
@@ -227,7 +227,7 @@ fn a_sweep_is_written_out_when_only_a_note_changed() {
 fn it_names_automation_that_cant_be_kept() {
     let mut desk = a_sweep_that_changed(true);
     let says = desk.does(json!([{"keep": "last 4 bars"}]));
-    let lost = "The automation those clips had isn't kept, for Bass/filter.cutoff.";
+    let lost = "what moved Bass/filter.cutoff";
     let has = |says: &str| says.to_lowercase().contains(&lost.to_lowercase());
     assert!(has(&says), "{says}");
     let no = desk.refuses(json!([{"keep": "last 4 bars"}]));
@@ -240,7 +240,7 @@ fn it_names_automation_that_cant_be_kept() {
     let mut desk = a_jam_with_a_sweep();
     desk.does(json!([{"remove": "bass/filter"}]));
     let says = desk.does(json!([{"keep": "last 2 bars", "at": "33|1"}]));
-    let lost = "isn't kept, for cutoff of a node that's gone from Bass.";
+    let lost = "What moved cutoff of a node that's gone from Bass isn't kept.";
     assert!(says.contains(lost), "{says}");
 }
 
