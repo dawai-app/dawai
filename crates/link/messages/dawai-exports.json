@@ -1,0 +1,7 @@
+{"is": "exports", "exports": [
+  {"export": 1, "name": "Rain song.wav", "by": "you", "how": "done", "seconds": 126.4, "over": 412, "silent": [1, 2], "still_sounding": true},
+  {"export": 2, "name": "Rain song stems", "by": "you", "how": "going", "done": 0.62},
+  {"export": 3, "name": "Rain song 2.wav", "by": "a1", "how": "waiting"},
+  {"export": 4, "name": "Rain song 3.wav", "by": "you", "how": "failed", "why": "the disk is full"},
+  {"export": 5, "name": "Rain song 4.wav", "by": "a1", "how": "cancelled"}
+]}
