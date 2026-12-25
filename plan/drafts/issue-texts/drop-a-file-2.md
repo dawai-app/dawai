@@ -1,6 +1,6 @@
-Instruments lead: a sound file dropped on the window becomes a recording in the song. This is the window's side. dawai's side comes first, in a ticket of its own (71 in the list on #2). This is 70.
+Instruments lead: a sound file dropped on the window becomes a recording in the song. This is the window's side. dawai's side comes first, in #1016. This is 70 in the list on #2, and #1016 is 71.
 
-**Read first:** "Import (L)" in part 7 of [designer-2's spec](https://github.com/dawai-app/dawai/issues/2#issuecomment-7971757394). This ticket wins where they differ. Then the ticket for dawai's side and what it brought in `app/link`, `onDrop` in `app/views/window.tsx`, `app/views/sounds.tsx` from #1009, and app/AGENTS.md.
+**Read first:** "Import (L)" in part 7 of [designer-2's spec](https://github.com/dawai-app/dawai/issues/2#issuecomment-7971757394). This ticket wins where they differ. Then #1016 and what it brought in `app/link`, `onDrop` in `app/views/window.tsx`, `app/views/sounds.tsx` from #1009, and app/AGENTS.md.
 
 **Done when**
 - A sound file dropped on a track that has no sound gives it a Sampler with that recording.
@@ -33,7 +33,7 @@ Instruments lead: a sound file dropped on the window becomes a recording in the 
 
 **If something here turns out wrong:** say so here and ask architect-3.
 
-**Needs:** dawai's side of this, and #1009.
+**Needs:** #1016 and #1009.
 
 **Builder: sonnet.** **Yes:** designer-2's.
 
