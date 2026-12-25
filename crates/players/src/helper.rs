@@ -43,6 +43,9 @@ type Allowed = (
 /// own code runs. Both are in one number, so the wrong one is never blamed.
 static ENDS_AT: AtomicI64 = AtomicI64::new(0);
 
+/// How many times as long as usual a player may take. Only [`help_patiently`] changes it.
+static TIMES: AtomicI64 = AtomicI64::new(1);
+
 /// Whose time it is that's running.
 enum Doing {
     Players,
@@ -53,11 +56,18 @@ enum Doing {
 fn begin(doing: Doing) -> c_long {
     let now = clock();
     let ends_at = match doing {
-        Doing::Players => -(now + ENDS_ITSELF_MS * 1000),
+        Doing::Players => -(now + ENDS_ITSELF_MS * TIMES.load(Ordering::SeqCst) * 1000),
         Doing::Helpers => now + HELPERS_OWN_MS * 1000,
     };
     ENDS_AT.store(ends_at, Ordering::SeqCst);
     now
+}
+
+/// The same as [`help`], but a player may take 40 times as long. It's for tests that aren't about time, so that they pass
+/// however slow the computer is. dawai itself never does this.
+pub fn help_patiently() -> ! {
+    TIMES.store(40, Ordering::SeqCst);
+    help()
 }
 
 /// Runs players until there's nobody left to ask. The program that's handed to a [`crate::Runner`] calls this before
@@ -146,7 +156,8 @@ fn play(player: &str, given: String) -> Result<String, Wrong> {
     // Everything up to here is as big as the song. From here on it's the player's own doing.
     engine.set_memory_limit(engine.memory_usage().malloc_size as usize + MEMORY);
     let began = begin(Doing::Players);
-    let used_up = move || clock() - began > TIME_MS * 1000;
+    let most = TIME_MS * TIMES.load(Ordering::SeqCst) * 1000;
+    let used_up = move || clock() - began > most;
     engine.set_interrupt_handler(Some(Box::new(used_up)));
     let went = context.with(|js| {
         let went = given.restore(&js).map_err(Failed::from);
