@@ -585,7 +585,7 @@ fn what_moves_a_setting_is_told_with_it() {
         assert_eq!(mover(&stage), ramps(None));
     }
 
-    // Players can't move settings yet, so nothing says it was one.
+    // What a player left is nobody's any more.
     let value = 700.0.into();
     stage.takes(filter, "cutoff", Taker::Left { value }, &Who::new("a1"));
     assert_eq!(mover(&stage), None);

@@ -179,7 +179,7 @@ impl OpenSong {
                     self.runs.was_tried(id, went);
                     continue;
                 }
-                let landed = self.stage.loop_came(id, went);
+                let landed = self.stage.loop_came(id, went, &tools::settings_called);
                 self.has_landed(landed.as_ref());
             }
         }

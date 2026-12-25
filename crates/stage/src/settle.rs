@@ -70,7 +70,7 @@ impl Stage {
     /// Lands everything that's due and can. The rest is told what it waits for.
     pub(crate) fn settle(&mut self, at: Place, held_too: bool) -> (Option<Landed>, Vec<Done>) {
         self.bring_forward();
-        let ramps = self.ramps_that_are_due();
+        let (ramps, were) = (self.ramps_that_are_due(), self.settings_were());
         let (mut cues, mut edits) = (vec![], BTreeSet::new());
         for (number, item) in self.queue.iter().filter(|(_, item)| item.due) {
             match item.cue {
@@ -156,8 +156,9 @@ impl Stage {
             self.players.something_landed();
         }
         // Last of all, by what's in the song now and where that is.
-        self.players_go_on(&mut did.players);
+        self.players_go_on(&were, &mut did.players);
         let nothing = nothing && did.players.is_nothing();
+        did.settings.extend(did.players.settings);
         did.afresh.extend(did.players.afresh);
         let landed = (!nothing).then(|| Landed {
             at,
@@ -383,7 +384,8 @@ impl Stage {
                 did.afresh.extend(&tracks);
                 if let Act::Launch { clip } = act {
                     let own = self.moved_by(*clip);
-                    did.settings.extend(self.gives_back(own, spares));
+                    did.settings.extend(self.gives_back(own, spares, who));
+                    self.starts_with_its_clip(*clip);
                 }
                 return !tracks.is_empty();
             }
@@ -394,13 +396,13 @@ impl Stage {
             }
             Act::GiveBack { node, setting } => {
                 let one = vec![(*node, setting.clone())];
-                let given_back = self.gives_back(one, spares);
+                let given_back = self.gives_back(one, spares, who);
                 did.settings.extend(given_back.iter().cloned());
                 return !given_back.is_empty();
             }
             Act::AutomationOn { track } => {
                 let off = self.with_automation_off(*track);
-                let given_back = self.gives_back(off, spares);
+                let given_back = self.gives_back(off, spares, who);
                 did.settings.extend(given_back.iter().cloned());
                 return !given_back.is_empty();
             }

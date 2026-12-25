@@ -37,7 +37,7 @@ impl Pretend {
                             notes: Some(vec![]),
                             ..Gave::default()
                         };
-                        stage.loop_came(id, Ok(gave));
+                        stage.loop_came(id, Ok(gave), &crate::settings_called);
                     }
                 }
                 if stage.play_to_next(next).is_none() {
