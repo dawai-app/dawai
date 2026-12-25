@@ -188,27 +188,41 @@ pub(crate) struct Tried {
     pub steps: usize,
     /// `None` if they change nothing.
     pub song: Option<Records>,
+    /// The private try that's in it, by its name.
+    pub in_try: Option<String>,
+    /// A line for each edit of that try that isn't.
+    pub left_out: Vec<String>,
 }
 
 /// Does everything `edit` does with its steps, but for making the change: the song is as it was afterwards. Refused in the same
 /// words, except that what others changed in the meantime doesn't matter, because nothing of theirs is written over.
 pub(crate) fn as_if(call: &mut Call) -> Result<Tried, Refusal> {
+    if let Some(name) = call.fields.get("try").and_then(Json::as_str) {
+        return private::reads::as_if(call, name);
+    }
     let steps = steps_of(call)?;
     let by = call.name.to_string();
-    let whole = match in_song(call, |song| put_together(song, &steps, &[], (&by, true)))? {
-        Put::Whole(whole) => whole,
-        Put::Wants(wanted) => {
-            let wrong = "hear can't try that yet, because it takes work of its own first";
-            let no = Refusal::new(wrong, "Leave it out, or make it with edit");
-            return Err(in_step(wanted.step(), steps.len(), no));
-        }
-    };
+    let whole = in_song(call, |song| only_tried(song, &steps, &by))?;
     let song = in_song(call, |song| song.as_if(whole.steps.clone()));
     let song = song.map_err(|no| why_not(call, &whole, steps.len(), &no));
     Ok(Tried {
         steps: steps.len(),
         song: song?,
+        in_try: None,
+        left_out: vec![],
     })
+}
+
+/// These steps, for `hear`, which has no time for what takes work of its own.
+fn only_tried(song: &mut Song, steps: &[Json], by: &str) -> Result<Whole, Refusal> {
+    match put_together(song, steps, &[], (by, true))? {
+        Put::Whole(whole) => Ok(whole),
+        Put::Wants(wanted) => {
+            let wrong = "hear can't try that yet, because it takes work of its own first";
+            let no = Refusal::new(wrong, "Leave it out, or make it with edit");
+            Err(in_step(wanted.step(), steps.len(), no))
+        }
+    }
 }
 
 fn steps_of(call: &Call) -> Result<Vec<Json>, Refusal> {

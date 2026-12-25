@@ -5,6 +5,7 @@
 //! - `ramps`, `players` and `landings` are for one that waits until something of its own ends or lands.
 //! - `page` cuts a reply that's too long, and says what's missing.
 use crate::about::plain_spaces;
+use crate::edit::private;
 use crate::heard::WHILE_PLAYING;
 use crate::{Call, Failed, Refusal, Seen, Shown};
 use song::{Song, Who};
@@ -27,7 +28,7 @@ pub(crate) mod values;
 use values::Reading;
 
 /// The most things one call can ask for.
-const MOST: usize = 50;
+pub(crate) const MOST: usize = 50;
 
 /// The song, and what's around it.
 pub struct Room<'a> {
@@ -77,6 +78,9 @@ pub(crate) enum News {
 }
 
 pub fn look(call: &mut Call) -> Result<String, Refusal> {
+    if let Some(name) = call.fields.get("try").and_then(|name| name.as_str()) {
+        return private::reads::look(call, name).map(|text| plain_spaces(&text));
+    }
     let seen = call.dawai.take_seen(call.by);
     let is_first = seen.is_none() && call.is_new;
     let song = call.dawai.stage().song();
@@ -157,6 +161,10 @@ impl Own {
 /// The same question [`news`] answers, what landed since the agent's last call, and what it has going itself, or the refusal
 /// that `look` would give. Nothing counts as seen.
 pub(crate) fn before_waiting(call: &mut Call) -> Result<(News, Option<String>, Own), Refusal> {
+    if call.fields.contains_key("try") {
+        let wrong = "Nobody else changes a try, so there's nothing to wait for in it";
+        return Err(Refusal::new(wrong, "Leave out `wait` or `try`"));
+    }
     let found = news(call);
     let landed = landings::before_looking(call);
     let mut seen = Seen::from_now(call.dawai.stage().song());

@@ -7,7 +7,7 @@
 //!
 //! The song is only needed for a moment. The rest happens where the program renders, and whoever asked waits for it on a
 //! thread of its own.
-use crate::about::{few, in_order, info, inside, plain_spaces, shown_name, time_in, track_of};
+use crate::about::{capital, few, in_order, info, inside, plain_spaces, shown_name, time_in, track_of};
 use crate::edit::{self, Tried};
 use crate::feeds_back;
 use crate::look::values::Reading;
@@ -125,7 +125,10 @@ struct Track {
 
 pub fn hear(call: &mut Call) -> Result<Later, Refusal> {
     let called = Instant::now();
-    let tried = match call.fields.contains_key("steps") {
+    let tried = match ["steps", "try"]
+        .iter()
+        .any(|name| call.fields.contains_key(*name))
+    {
         true => Some(edit::as_if(call).map_err(|no| Refusal {
             wrong: plain_spaces(&no.wrong),
             fix: plain_spaces(&no.fix),
@@ -151,18 +154,31 @@ struct Played {
 impl Played {
     fn new(dawai: &dyn Dawai, tried: Option<Tried>) -> Played {
         let song = || dawai.stage().song().records().clone();
-        let Some(Tried { steps, song: then }) = tried else {
+        let Some(tried) = tried else {
             return Played {
                 records: song(),
                 tried: String::new(),
             };
         };
-        let says = match (&then, steps) {
-            (Some(_), 1) => " Your step is in it too, but not in the song.".into(),
-            (Some(_), n) => format!(" Your {n} steps are in it too, but not in the song."),
-            (None, 1) => " Your step changes nothing, so this is the song as it is.".into(),
-            (None, _) => " Your steps change nothing, so this is the song as it is.".into(),
+        let steps = match (tried.steps, &tried.in_try) {
+            (0, _) => None,
+            (1, _) => Some("your step".to_string()),
+            (n, _) => Some(format!("your {n} steps")),
         };
+        let own = tried.in_try.map(|name| format!("your try {}", json!(name)));
+        let many = tried.steps > 1 || own.is_some() && steps.is_some();
+        let which: Vec<String> = own.into_iter().chain(steps).collect();
+        let which = capital(&which.join(" and "));
+        let mut says = match (&tried.song, many) {
+            (Some(_), false) => format!(" {which} is in it too, but not in the song."),
+            (Some(_), true) => format!(" {which} are in it too, but not in the song."),
+            (None, false) => format!(" {which} changes nothing, so this is the song as it is."),
+            (None, true) => " Your steps change nothing, so this is the song as it is.".into(),
+        };
+        for line in tried.left_out {
+            says += &format!(" {line}.");
+        }
+        let then = tried.song;
         Played {
             records: then.unwrap_or_else(song),
             tried: says,

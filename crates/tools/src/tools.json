@@ -23,6 +23,10 @@
             "type": "string",
             "description": "Only these bars, such as \"17-24\". For a clip, the clip's own bars"
           },
+          "try": {
+            "type": "string",
+            "description": "In this private try"
+          },
           "wait": {
             "type": "number",
             "description": "Wait up to this many seconds, 50 at most, for someone else's change, yours to land or your ramp to end"
@@ -190,6 +194,10 @@
           "aim": {
             "type": "string",
             "description": "The loudness to reach, such as \"-9 LUFS\", or \"song\" for the song's aim. Tells you the limiter push that gets there, and changes nothing. If the person is listening, tell them before you set it: everything gets louder or quieter at once"
+          },
+          "try": {
+            "type": "string",
+            "description": "In this private try"
           },
           "note": {
             "type": "string",
