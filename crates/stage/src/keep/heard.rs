@@ -88,6 +88,17 @@ pub(super) struct Source {
     pub zero: i64,
     pub repeats: i64,
     pub inside: Arc<Inside>,
+    /// Who gave the notes, if they aren't what's written.
+    pub player: Option<Id>,
+}
+
+impl Source {
+    /// Whether this note is one of its own.
+    pub fn has(&self, one: &Sounded) -> bool {
+        let at = (one.start - one.since - self.zero).rem_euclid(self.repeats);
+        let mut notes = self.inside.notes.iter();
+        notes.any(|note| (note.at, note.pitch) == (at, one.pitch))
+    }
 }
 
 /// One track from one running tick to another, with nothing different in between.
@@ -145,6 +156,7 @@ impl Placed {
             zero: self.at + apart - self.into,
             repeats: self.repeats,
             inside,
+            player: None,
         }
     }
 }
@@ -345,6 +357,7 @@ fn gave_by(
             notes: notes.collect(),
             curves,
         }),
+        player: Some(one.player),
     }
 }
 
@@ -422,6 +435,7 @@ impl<'a> Walk<'a> {
                     zero: since.0 - into,
                     repeats,
                     inside: self.inside(clip),
+                    player: None,
                 });
                 vec![span(from, to, first, source, false)]
             }

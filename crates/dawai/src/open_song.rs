@@ -2422,6 +2422,14 @@ impl link::Dawai for OpenSong {
         self.cancel(number, by)
     }
 
+    fn would_press(&mut self, press: &KeepPress) -> Result<Keep, CantKeep> {
+        self.would_press(press)
+    }
+
+    fn keep(&mut self, press: &KeepPress, ask: Ask) -> Result<(Keep, Asked), NotKept> {
+        self.keep(press, ask)
+    }
+
     /// Only a person's window says this, so it's heard.
     fn play(&mut self, by: By) -> Result<(), String> {
         self.pressed(by, Press::Play, Self::play_aloud)

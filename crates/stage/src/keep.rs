@@ -91,6 +91,8 @@ pub struct Keep {
     /// For each track that's written: from and until.
     over: BTreeMap<Id, Vec<(Ticks, Ticks)>>,
     puts: Vec<NewClip>,
+    /// The players that gave notes that are in those.
+    gave: BTreeSet<Id>,
     /// Where the song was when it was worked out, and the tracks that followed the timeline then.
     here: Ticks,
     follow: BTreeSet<Id>,
@@ -104,7 +106,16 @@ pub struct Replaced {
     pub clip: Id,
     /// Nothing of it is left, so its players go too.
     pub is_whole: bool,
-    pub players: Vec<Id>,
+    pub players: Vec<ItsPlayer>,
+}
+
+/// A player on a clip that a keep replaces.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ItsPlayer {
+    pub player: Id,
+    /// Notes that it gave are in what's written, so they stay when it goes. Not if it didn't run in those bars, or was late, or gave
+    /// silence or only settings.
+    pub is_kept: bool,
 }
 
 /// Why there's nothing to keep, or not like that.
@@ -257,6 +268,7 @@ impl Stage {
             left_out: vec![],
             over: BTreeMap::new(),
             puts: vec![],
+            gave: BTreeSet::new(),
             here: self.now().song,
             follow: tracks
                 .iter()

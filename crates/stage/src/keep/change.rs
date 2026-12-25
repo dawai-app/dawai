@@ -46,6 +46,13 @@ impl Stage {
         (keep.heard.0 >= self.loops_go_back_to()).then_some(keep)
     }
 
+    /// The keeps that can still be changed, as [`Stage::can_change`] says: each change's number and how many bars it kept. In the
+    /// order they were made, and only the last few.
+    pub fn changeable(&self) -> impl Iterator<Item = (u64, usize)> + '_ {
+        let numbers = self.keeps.iter().map(|(number, _)| *number);
+        numbers.filter_map(|number| Some((number, self.can_change(number)?.bars)))
+    }
+
     /// What it would do to keep other bars instead, or somewhere else, from the same press. Nothing changes.
     pub fn would_change(
         &mut self,
