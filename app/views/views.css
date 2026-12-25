@@ -412,6 +412,7 @@
 
 /* A track that's removed but still heard keeps its fill, with a dashed edge and the bar it goes at. */
 .song-track.leaving, .sound-row.leaving, .strip.leaving, .clips .names button.leaving:not(:focus-visible) { outline: 1.5px dashed var(--ink); outline-offset: -1.5px; }
+.song-track.leaving :is(.track-name, .goes-words), .clips .names button.leaving { padding-left: 6px; } /* clear of the edge */
 .sound-row.leaving .out { margin-right: 3px; } /* or it covers the edge */
 .goes-words { display: flex; align-items: center; gap: 5px; min-width: 0; min-height: 24px; padding: 0; background: none; text-align: left; font-size: var(--text-small); line-height: 14px; }
 .goes-words .mark { flex: none; width: 10px; height: 10px; }
