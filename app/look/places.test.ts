@@ -24,12 +24,6 @@ test("two sources stand one above the other, and never touch", () => {
   assert.ok(p("b").y > p("lfo").y + 60);
 });
 
-test("what goes round through a Delay stands where the sound first gets to it, with no gaps", () => {
-  const boxes = ["mix", "drive", "filter", "delay", "saw"].map((id) => ({ id })), way = [sound("saw", "delay"), sound("delay", "filter"), sound("filter", "drive"), sound("drive", "mix")];
-  const straight = at(boxes, way), round = at(boxes, [sound("drive", "delay"), ...way]);
-  for (const { id } of boxes) assert.deepEqual(round(id), straight(id), id);
-});
-
 test("a circle doesn't hang, and everything has a place", () => {
   const p = layOut([{ id: "a" }, { id: "b" }, { id: "x" }, { id: "y" }], [sound("a", "b"), sound("b", "a"), control("x", "y"), control("y", "x")], size);
   assert.equal(p.size, 4);

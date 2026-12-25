@@ -8,20 +8,6 @@ export interface Joined { kind: "sound" | "control" | "trigger"; from: string; t
 export const FRAME = { side: 14, head: 40, empty: { w: 190, h: 84 } }; // around what's in a frame
 const ACROSS = 34, BELOW = 28, APART = 18;
 
-/** The sound cables that go back to where the sound has been, through a Delay. They're followed from where the sound is made. */
-function goesRound(ids: string[], cables: Joined[]): Set<Joined> {
-  const back = new Set<Joined>(), done = new Set<string>(), way = new Set<string>();
-  const follow = (id: string): void => {
-    way.add(id);
-    for (const c of cables) if (c.from === id) { if (way.has(c.to)) back.add(c); else if (!done.has(c.to)) follow(c.to); }
-    way.delete(id);
-    done.add(id);
-  };
-  const made = ids.filter((id) => !cables.some((c) => c.to === id));
-  for (const id of [...made, ...ids]) if (!done.has(id)) follow(id);
-  return back;
-}
-
 export function layOut(boxes: Placed[], cables: Joined[], size: (id: string) => Size): Map<string, Place> {
   const by = new Map(boxes.map((b) => [b.id, b])), out = new Map<string, Place>();
 
@@ -43,13 +29,12 @@ export function layOut(boxes: Placed[], cables: Joined[], size: (id: string) => 
       under.set(moves.to, [...(under.get(moves.to) ?? []), b.id]);
       hung.add(b.id);
     }
-    const round = goesRound(mine.map((b) => b.id), joins.filter((c) => c.kind === "sound"));
     const column = new Map(mine.filter((b) => !hung.has(b.id)).map((b) => [b.id, 0]));
     for (let i = 0, again = true; again && i < mine.length; i++) {
       again = false;
       for (const c of joins) {
         const from = column.get(c.from), to = column.get(c.to);
-        if (c.kind !== "sound" || round.has(c) || from === undefined || to === undefined || to > from) continue;
+        if (c.kind !== "sound" || from === undefined || to === undefined || to > from) continue;
         column.set(c.to, from + 1);
         again = true;
       }
