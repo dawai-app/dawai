@@ -65,6 +65,7 @@
   "playback": {"playing": false, "turn": 3, "place": {"at": 82.3125, "running": 122.8125}, "unheard": false},
   "saving": {"saving": "never"},
   "next": {"undo": 409},
-  "moved": [], "taken": [], "given": [],
+  "moved": [], "taken": [], "keeps": [{"number": 410, "bars": 8}],
+  "given": [],
   "answers": []
 }

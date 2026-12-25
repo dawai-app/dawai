@@ -110,12 +110,12 @@ export function loopOf({ loop, takes }: Pick<Known, "loop" | "takes">, who: Read
 const by = (p: Person) => (p.shape === 0 ? "you" : p.name);
 
 /** Newest first. When an agent loops some bars, that's a line of its own, which can't be undone. */
-export function happenedOf(all: Known["happened"], who: ReadonlyMap<string, Person>, refused: ReadonlyMap<string, string>, looped: Known["looped"] = [], music?: Pick<Music, "time">): Event[] {
+export function happenedOf(all: Known["happened"], who: ReadonlyMap<string, Person>, refused: ReadonlyMap<string, string>, looped: Known["looped"] = [], music?: Pick<Music, "time">, keeps: Known["keeps"] = []): Event[] {
   const loops = looped.map((l) => ({ ...l, person: who.get(l.who) ?? SOMEONE })).filter((l) => music && l.person.shape !== 0);
   const until = (edit: number) => loops.splice(0, loops.findLastIndex((l) => l.after >= edit) + 1).map((l): Event => ({ id: `loop ${l.id}`, who: l.person, text: `${l.on ? "" : "stopped "}${l.on ? "looped" : "looping"} ${inWords(music!, l)}`, when: "", edit: false }));
   const events = all.flatMap(({ change: c, undone, together }): Event[] => [...until(c.edit), {
     id: String(c.edit), who: who.get(c.who) ?? SOMEONE, text: signs(together ?? c.called ?? c.title), when: `bar ${c.bar}`, edit: true, date: c.date,
-    ...(undone && { undone: by(who.get(undone.who) ?? SOMEONE) }), ...(refused.has(`undo ${c.edit}`) && { refused: refused.get(`undo ${c.edit}`) }),
+    ...(undone ? { undone: by(who.get(undone.who) ?? SOMEONE) } : keeps.some((k) => k.number === c.edit) && { keep: keeps.find((k) => k.number === c.edit)!.bars }), ...(refused.has(`undo ${c.edit}`) && { refused: refused.get(`undo ${c.edit}`) }),
   }]);
   return [...events, ...until(-Infinity)];
 }
@@ -133,7 +133,7 @@ export function handsOf(moved: Known["moved"], who: ReadonlyMap<string, Person>,
 export function songOf(known: Known, coming: Change[], refused: ReadonlyMap<string, string>, who: ReadonlyMap<string, Person>, loop?: Looping, needed: ReadonlyMap<string, string[]> = new Map()): Song {
   const music = known.music ?? NO_MUSIC, back = backOf(known, coming);
   return {
-    ...music, tracks: playingOf(music.tracks, known, coming, who), people: known.people.filter((p) => p.id === known.you || p.is).map((p) => who.get(p.id)!), players: [], noteTools: known.noteTools, sounds: known.sounds, happened: happenedOf(known.happened, who, refused, known.looped, known.music), ...(loop && { loop }), ...(back && { back }),
+    ...music, tracks: playingOf(music.tracks, known, coming, who), people: known.people.filter((p) => p.id === known.you || p.is).map((p) => who.get(p.id)!), players: [], noteTools: known.noteTools, sounds: known.sounds, happened: happenedOf(known.happened, who, refused, known.looped, known.music, known.keeps), ...(loop && { loop }), ...(back && { back }),
     coming: coming.map((c) => (refused.has(`cancel ${c.id}`) ? { ...c, refused: refused.get(`cancel ${c.id}`), needs: needed.get(`cancel ${c.id}`) } : c)),
   };
 }

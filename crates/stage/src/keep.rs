@@ -5,7 +5,7 @@
 //!
 //! So far it's clips and their notes. Settings that were moved come once the log has them.
 use crate::{Act, Loops, OnTrack, Refused, Stage, time_map};
-use song::{ClipAt, Id, Kind, NewClip, Records, Refusal, SecondStays, SongDraft};
+use song::{ClipAt, Id, Kind, LONGEST, NewClip, Records, Refusal, SecondStays, SongDraft};
 use std::collections::{BTreeMap, BTreeSet};
 use time::{Line, Ticks, TimeMap};
 
@@ -91,6 +91,8 @@ pub struct Keep {
     /// For each track that's written: from and until.
     over: BTreeMap<Id, Vec<(Ticks, Ticks)>>,
     puts: Vec<NewClip>,
+    /// The players that gave notes that are in those.
+    gave: BTreeSet<Id>,
     /// Where the song was when it was worked out, and the tracks that followed the timeline then.
     here: Ticks,
     follow: BTreeSet<Id>,
@@ -104,7 +106,16 @@ pub struct Replaced {
     pub clip: Id,
     /// Nothing of it is left, so its players go too.
     pub is_whole: bool,
-    pub players: Vec<Id>,
+    pub players: Vec<ItsPlayer>,
+}
+
+/// A player on a clip that a keep replaces.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ItsPlayer {
+    pub player: Id,
+    /// Notes that it gave are in what's written, so they stay when it goes. Not if it didn't run in those bars, or was late, or gave
+    /// silence or only settings.
+    pub is_kept: bool,
 }
 
 /// Why there's nothing to keep, or not like that.
@@ -236,9 +247,11 @@ impl Stage {
         let bars = lines.len() + 1;
         // Where they were in the song, if it went straight on.
         let place = place(all, map, from, to).map(|(at, _)| at);
-        let end = |at: Ticks| Ticks(at.0 + to - from);
+        let end = |at: Ticks| Ticks(at.0.saturating_add(to - from));
         let at = wish.at.or(place).ok_or(CantKeep::NeedsAPlace { most })?;
-        if !is_line(map, at) || !is_line(map, end(at)) {
+        // Someone can ask for any place, also one that no song gets to.
+        let is_too_far = end(at) > Ticks(LONGEST);
+        if is_too_far || !is_line(map, at) || !is_line(map, end(at)) {
             return Err(CantKeep::NotOnABar);
         }
         let tracks: Vec<Id> = song.of(Kind::Track).map(|(id, _)| id).collect();
@@ -257,6 +270,7 @@ impl Stage {
             left_out: vec![],
             over: BTreeMap::new(),
             puts: vec![],
+            gave: BTreeSet::new(),
             here: self.now().song,
             follow: tracks
                 .iter()

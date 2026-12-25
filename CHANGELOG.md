@@ -4,6 +4,10 @@ What's new in dawai, newest first.
 
 ## 2026-12-25
 
+- While Master is over 0 dB, its tab says "Master clipped" with a Clear button, in every view. Song's level says what is moving it, such as "moved by Energy". ([#1115](https://github.com/dawai-app/dawai/pull/1115))
+- Grains has two new settings: density, how many pieces sound at once, and width, how far left and right they may go. ([#1114](https://github.com/dawai-app/dawai/pull/1114))
+- Agents can now put players on the whole song and on single settings, and players can move settings. ([#1111](https://github.com/dawai-app/dawai/pull/1111))
+- The window can search too, with the same search agents use, and shows up to 50 results. ([#1112](https://github.com/dawai-app/dawai/pull/1112))
 - For building dawai: the AGENTS.md files and plan/workspace.md are brought up to date with the code. ([#1107](https://github.com/dawai-app/dawai/pull/1107))
 - Keep no longer cuts a held note in two where going back was called off, so the note plays on as it does in the song. ([#1106](https://github.com/dawai-app/dawai/pull/1106))
 - For building dawai: the window is told which player gives a track its notes, and which player moves a setting. Nothing shows yet. ([#1104](https://github.com/dawai-app/dawai/pull/1104))

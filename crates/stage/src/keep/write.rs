@@ -1,6 +1,6 @@
 //! What a keep writes: for each stretch of a track that sounded different from the song, one clip that plays what was heard.
 use super::heard::{Begins, Moving, Sounded, Source, Span, There, moving, part, sounded, timeline};
-use super::{Keep, Replaced, players_on};
+use super::{ItsPlayer, Keep, Replaced, players_on};
 use song::{ClipAt, Id, NewClip, NewCurve, NewNote, Records};
 use time::Ticks;
 
@@ -36,6 +36,15 @@ impl Keep {
             }
             let near = all.partition_point(|one| one.start < y);
             let mut heard = part(&all[..near], x, y);
+            // Whose notes these are.
+            let gave = inside.iter().filter_map(|span| {
+                let source = span.source.as_ref()?;
+                let player = source.player?;
+                let mut here =
+                    { heard.iter() }.filter(|one| one.start < span.to && span.from < one.end);
+                here.any(|one| source.has(one)).then_some(player)
+            });
+            let gave: Vec<Id> = gave.collect();
             // In two clips side by side the same note goes on. These are in the next one, and those that really went on.
             let next = if y == to { &after[..] } else { &all[near..] };
             let next = next.iter().take_while(|one| one.start == y);
@@ -89,6 +98,7 @@ impl Keep {
                 _ => ranges.push((at, until)),
             }
             self.puts.extend(clip);
+            self.gave.extend(gave);
         }
     }
 
@@ -100,11 +110,16 @@ impl Keep {
                 let gone = hits.map(|(from, until)| until.0.min(clip.until) - from.0.max(clip.at));
                 let gone: i64 = gone.sum();
                 if gone > 0 {
+                    let players = players_on(song, clip.id).into_iter();
+                    let players = players.map(|player| ItsPlayer {
+                        player,
+                        is_kept: self.gave.contains(&player),
+                    });
                     self.replaces.push(Replaced {
                         track: *track,
                         clip: clip.id,
                         is_whole: gone == clip.until - clip.at,
-                        players: players_on(song, clip.id),
+                        players: players.collect(),
                     });
                 }
             }

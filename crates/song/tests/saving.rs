@@ -5,7 +5,8 @@
 //! failed. `SAVING_MADE=1` to have them all begin with a song that was made before it was saved, not only every second one.
 //! `SAVING_EVERY=97 SAVING_ENDS=1` for the same songs as at every byte, much sooner: at every byte near where a line or a
 //! file begins or ends, and one in 97 between. With `SAVING_EVERY=1`, `SAVING_PARTS=40 SAVING_PART=0` is only the first
-//! of 40 parts of the crashes, so that a run of hours can go on where it was stopped. The parts together are the whole.
+//! of 40 parts of the crashes, so that a run of hours can go on where it was stopped. The parts together are the whole, and
+//! every part also has the two crashes that leave an end of a file empty, or only its second half.
 use common::disk::{Failed, Left, Pretend, Says};
 use common::{all_nodes, by, make, nodes_with_a_final_mix, set};
 use song::random::{Dice, allowed};
@@ -377,7 +378,8 @@ fn crash_everywhere(work: &Work, disk: &mut Pretend, every: usize) -> Count {
         count.left_out += (unsure + 1 - bytes.len()) * moment.ways();
         bytes.retain(|byte| byte % parts == part);
         let mut left: Vec<_> = bytes.iter().map(|n| (Left::Part(*n), false)).collect();
-        if unsure > 0 && part == 0 {
+        // In every part: a run takes one part, and these are among the likeliest crashes.
+        if unsure > 0 {
             left.extend([(Left::Empty, true), (Left::SecondHalf, true)]);
         }
         for (left, torn) in left {
@@ -504,7 +506,7 @@ fn sessions(every: usize, usual: Range<u64>, fails: fn(u64, usize) -> Range<usiz
             let run = || session(seed, every, |step| fails(seed, step));
             let Ok(more) = std::panic::catch_unwind(run) else {
                 next.store(end, Ordering::Relaxed); // the others can stop
-                panic!("run it again with SAVING_SEED={seed} SAVING_SESSIONS=1");
+                panic!("run it again with {}", again(seed, every));
             };
             count.add(more);
         }
@@ -513,6 +515,20 @@ fn sessions(every: usize, usual: Range<u64>, fails: fn(u64, usize) -> Range<usiz
         "{} crashes, {} left out, and failed: {:?}",
         count.crashes, count.left_out, count.failed
     );
+}
+
+/// What to give checks/deep/song-saving to have this song again, with the same crashes.
+fn again(seed: u64, every: usize) -> String {
+    let (parts, part) = (asked("SAVING_PARTS", 1), asked("SAVING_PART", 0));
+    let mut all = format!(
+        "SAVING_SEED={seed} SAVING_SESSIONS=1 SAVING_PARTS={parts} SAVING_PART={part} SAVING_EVERY={every}"
+    );
+    for name in ["SAVING_ENDS", "SAVING_MADE"] {
+        if asked(name, 0) == 1 {
+            all += &format!(" {name}=1");
+        }
+    }
+    all
 }
 
 /// Has this done on a few threads.
