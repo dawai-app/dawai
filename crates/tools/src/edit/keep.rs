@@ -228,7 +228,7 @@ fn whats_left_out(before: &Reading, top: &Top, asked: &Asked) -> String {
         };
         let bars = by_bars(before, newest);
         format!(
-            " For the newest {} instead, undo this and keep \"{bars}\"{place}.",
+            " For the newest {} bars instead, undo this and keep \"{bars}\"{place}.",
             asked.keep.bars
         )
     });

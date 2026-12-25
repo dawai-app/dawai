@@ -437,7 +437,7 @@ fn the_last_bars_begin_at_the_top_of_a_round_and_the_reply_says_what_that_leaves
     println!("{says}");
     for part in [
         "Kept 4 bars of what was heard, as bars 3-6 of Bass.",
-        "They begin where bass/Idea goes round, so the newest bar isn't in it. For the newest 4 instead, undo this and keep \
+        "They begin where bass/Idea goes round, so the newest bar isn't in it. For the newest 4 bars instead, undo this and keep \
          \"bars 4-7\".",
     ] {
         assert!(says.contains(part), "no \"{part}\" in:\n{says}");
