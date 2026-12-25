@@ -11,7 +11,7 @@ import { follow } from "./drag.ts";
 import { stepOf } from "./grid.tsx";
 import { Lane, says } from "./lane.tsx";
 import { aloud, bandIsOver, bandOf, pressLoop } from "./loop.ts";
-import { closes, notYet, type Song } from "./model.ts";
+import { closes, notYet, whyLeaving, type Song } from "./model.ts";
 import { board, clipAt, clipsOf, landing, pasting, roomAt, span, stayed, stretched, trimmed, type Bars, type Draft, type Picked, type Place, type There } from "./picked.ts";
 import type { LanePart, Part, Slots } from "./slot.ts";
 import { near, nextLine, snapTo } from "./snap.ts";
@@ -85,7 +85,7 @@ export function useClips(given: Given) {
   /* ---- With the mouse ---- */
 
   /** The track under the pointer, or the nearest. */
-  const rowAt = (y: number) => Math.max(0, [...page.current!.querySelectorAll(".song-track")].findLastIndex((e) => e.getBoundingClientRect().top <= y));
+  const rowAt = (y: number) => Math.max(0, [...page.current!.querySelectorAll(".song-track:not(.leaving)")].findLastIndex((e) => e.getBoundingClientRect().top <= y));
 
   function press(e: Press<HTMLElement>, track: string) {
     if (e.button || e.ctrlKey || drag.current) return; // with Control it's a right-click on a Mac
@@ -359,7 +359,9 @@ function NameField({ line, from, name, onDone }: { line: Timeline; from: number;
 
 /** A track's lane in Song. */
 export function ClipLane({ lanes, part, over }: { lanes: Lanes; part: LanePart; over: Slots["over"] }) {
-  const { track: t, line } = part;
+  const { track: t, line } = part, why = whyLeaving(t);
+  // One that's only still heard is to be looked at: nothing on it is selected, dragged or typed.
+  if (why) return <div className="timeline" role="group" aria-label={`${t.name}, clips. ${why}`} title={why}><Lane part={part} over={over} picked={lanes.picked} /></div>;
   return (
     <div className="timeline" data-lane={t.id} role="group" tabIndex={0} aria-label={`${t.name}, clips. The arrows move the place`}
       onPointerDown={(e) => lanes.press(e, t.id)} onDoubleClick={(e) => lanes.twice(e, t.id)} onContextMenu={(e) => lanes.opens(e, t.id)} onKeyDown={(e) => lanes.key(e, t.id)}

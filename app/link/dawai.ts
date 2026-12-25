@@ -8,7 +8,8 @@ import { Held, made, needs, renamed } from "./held.ts";
 import { VERSION, type Answer, type Ask, type AskName, type Asks, type Droppable, type Exporting, type Fault, type Found, type FoundKind, type FromDawai, type ChangeableKeep, type Given, type Kept, type Hello, type HelloAgain, type Looping, type Solo, type SongName, type MadeUp, type Moved, type Mover, type NextBar, type NodeInfo, type NoteTool, type SoundInfo, type Next, type PlaceNow, type Plays, type Playing, type Playback, type Ref, type Refused, type Saving, type Someone, type Step, type Taken, type TempoTaken, type TurnedOn, type Waiting, type WhatItDid, type Whole } from "./messages.ts";
 import type { Edit, Id, Past } from "./records.ts";
 import type { More } from "./off.ts";
-import { Shown, type Music } from "./shown.ts";
+import { keptOf, type Gone } from "./going.ts";
+import { byOrder, Shown, type Music } from "./shown.ts";
 
 /** One of the connections, and what it calls. Where dawai listens and its secret are new each time it starts, so both are
  *  looked up for each try. */
@@ -50,6 +51,8 @@ export interface Known {
   people: readonly Someone[];
   waiting: readonly Waiting[];
   plays: readonly Plays[]; // the tracks that don't follow the timeline
+  /** The tracks that are removed but still heard, in order. `before`: the track each one stands before. See going.ts. */
+  going: readonly (Gone & { before?: string })[];
   moved: readonly Moved[]; // the settings that aren't as the song has them
   taken: readonly Taken[]; // those that can be given back
   tempoTaken?: TempoTaken; // nothing while the tempo is the song's own
@@ -111,6 +114,7 @@ export class Dawai {
   #levels: PlaceNow["levels"] = {};
   #moving: PlaceNow["moving"] = {};
   #movers: PlaceNow["movers"] = {};
+  #gone: Gone[] = []; // the tracks that are kept, see going.ts
   /** How often Master has clipped, as dawai last said, and as far as this window has cleared it. */
   #clips = 0;
   #cleared = 0;
@@ -151,7 +155,7 @@ export class Dawai {
   constructor(connect: Connect, clock = REAL) {
     this.#connect = connect;
     this.#clock = clock;
-    this.#known = { state: "opening", nodes: [], noteTools: [], sounds: [], you: "", there: false, takes: new Set(), people: [], waiting: [], plays: [], moved: [], taken: [], given: [], keeps: [], exports: [], clipped: false, peaks: {}, lately: [], looped: [], turnedOn: [], bars: [], playback: { playing: false, turn: 0, place: { at: 0, running: 0 }, unheard: false }, next: {}, happened: [], songs: 0, restarted: 0 };
+    this.#known = { state: "opening", nodes: [], noteTools: [], sounds: [], you: "", there: false, takes: new Set(), people: [], waiting: [], plays: [], going: [], moved: [], taken: [], given: [], keeps: [], exports: [], clipped: false, peaks: {}, lately: [], looped: [], turnedOn: [], bars: [], playback: { playing: false, turn: 0, place: { at: 0, running: 0 }, unheard: false }, next: {}, happened: [], songs: 0, restarted: 0 };
     this.#open();
   }
 
@@ -473,8 +477,9 @@ export class Dawai {
         this.#number = change.edit;
         // dawai says who's soloed after the change, so a soloed track that it removes is still in the list here.
         const soloed = (this.#known.solo?.tracks ?? []).flatMap(({ track }) => { const t = this.#held.is(track, "track"); return t ? [{ id: track as string, name: t.name }] : []; });
+        this.#gone.push(...keptOf(change, this.#known.waiting, this.#known.music?.tracks ?? []));
         this.#held.change(change, answer && { ask: this.#keyOf(answer.ask), ids: answer.ids });
-        const lost = soloed.filter((t) => !this.#held.get(t.id as Id));
+        const lost = soloed.filter((t) => !this.#held.get(t.id as Id) && !this.#gone.some((g) => g.track.id === t.id)); // one that's kept is still heard alone
         if (answer) this.#settle(answer.ask, undefined, { ...answer, number: change.edit });
         this.#tell({ last: change, lately: this.#heard(this.#known.waiting, { change, together, tracks }), happened: listed(this.#known.happened, change, together), ...(lost.length && { lostSolo: { tracks: lost, number: change.edit } }) });
         return this.#send();
@@ -529,8 +534,9 @@ export class Dawai {
     this.#next.clear();
     this.#under.clear();
     this.#held.drop(...all.map((p) => p.key));
-    this.#tell({ state, fault, music: undefined, people: [], waiting: [], plays: [], moved: [], taken: [], tempoTaken: undefined, given: [], keeps: [], exports: [], loop: undefined, solo: undefined, lostSolo: undefined, looped: [], turnedOn: [], bars: [], happened: [], last: undefined, lately: [] });
+    this.#tell({ state, fault, music: undefined, people: [], waiting: [], plays: [], going: [], moved: [], taken: [], tempoTaken: undefined, given: [], keeps: [], exports: [], loop: undefined, solo: undefined, lostSolo: undefined, looped: [], turnedOn: [], bars: [], happened: [], last: undefined, lately: [] });
     all.forEach((p) => this.#finish(p, { is: "gone" }));
+    this.#gone = [];
     this.#noHands();
   }
 
@@ -548,7 +554,7 @@ export class Dawai {
     over.forEach(([p, what]) => this.#finish(p, what));
     if (again) { this.#next.clear(); this.#noHands(); }
     // Another run is dawai started again, or another song: what clipped was before.
-    if (again) { this.#clips = this.#cleared = 0; this.#highest.clear(); }
+    if (again) { this.#clips = this.#cleared = 0; this.#highest.clear(); this.#gone = []; }
     for (const [is, { what, made: next }] of this.#next) {
       if (this.#plain.some((p) => p.plain!.is === is)) continue;
       this.#next.delete(is); // the one it waited for never got there
@@ -674,9 +680,27 @@ export class Dawai {
     }).reverse();
   }
 
+  /** The kept tracks whose removal still waits, or is being cancelled by this window: the change that brings one back comes
+   *  before that's answered, so it never blinks. One that's back in the song isn't shown: the song wins. */
+  #going(waiting: readonly Waiting[]): { going?: Known["going"]; lostSolo?: Known["lostSolo"] } {
+    if (!this.#gone.length && !this.#known.going.length) return {};
+    const cancels = new Set(this.#plain.flatMap((p) => (p.plain!.is === "cancel" ? [(p.plain as { number: number }).number] : [])));
+    const waits = new Set(waiting.map((w) => w.number)), over = this.#gone.filter((g) => !waits.has(g.number) && !cancels.has(g.number));
+    this.#gone = this.#gone.filter((g) => !over.includes(g));
+    // What was soloed goes only now, as far as what's heard goes.
+    const lost = over.filter((g) => !this.#held.get(g.track.id as Id) && this.#known.solo?.tracks.some((s) => s.track === g.track.id));
+    const tracks = this.#gone.length ? this.#held.all("track").filter((t) => t.id !== "main").sort(byOrder) : [];
+    const going = this.#gone.filter((g) => !this.#held.get(g.track.id as Id)).sort((a, b) => a.order - b.order).map((g) => {
+      const before = tracks.find((t) => t.order > g.order)?.id, was = this.#known.going.find((o) => o.track === g.track);
+      return was && was.before === before ? was : { ...g, ...(before && { before }) };
+    });
+    const same = going.length === this.#known.going.length && going.every((g, i) => g === this.#known.going[i]);
+    return { ...(!same && { going }), ...(lost.length && { lostSolo: { tracks: lost.map((g) => ({ id: g.track.id, name: g.track.name })), number: lost[0]!.number } }) };
+  }
+
   #tell(what: Partial<Known>) {
     if (what.playback?.playing && !this.#known.playback.playing) { this.#highest.clear(); what = { ...what, peaks: {} }; }
-    const music = "music" in what ? undefined : this.#shown && this.#known.state !== "other" && (this.#ready || this.#known.music) ? this.#shown.music(new Set((what.waiting ?? this.#known.waiting).flatMap((w) => w.makes ?? []))) : undefined, now = { ...this.#known, ...what, music };
+    const music = "music" in what ? undefined : this.#shown && this.#known.state !== "other" && (this.#ready || this.#known.music) ? this.#shown.music(new Set((what.waiting ?? this.#known.waiting).flatMap((w) => w.makes ?? []))) : undefined, now = { ...this.#known, ...what, ...this.#going(what.waiting ?? this.#known.waiting), music };
     if (music && this.#known.music && music.time !== this.#known.music.time) this.#from = { place: this.#place(), since: this.#clock.now(), off: 0 }; // from here on it goes by the new tempo
     if ((Object.keys(now) as (keyof Known)[]).every((k) => now[k] === this.#known[k])) return;
     this.#known = now;
