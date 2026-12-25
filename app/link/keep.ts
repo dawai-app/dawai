@@ -18,7 +18,7 @@ export interface Names {
   track: (id: string) => string;
   player: (id: string) => string;
   clip: (id: string) => string;
-  setting: (node: string, setting: string) => string;
+  setting: (node: string, setting: string) => [string, string?]; // its name, and a longer one if it has one
   who: (id: string) => string; // "you" for the person
   bar: (beat: number) => number;
 }
@@ -27,6 +27,12 @@ const bars = (kept: Kept, names: Names, from = kept.from, to = kept.to) => {
   const [first, last] = [names.bar(from), names.bar(to - 0.001)];
   return first === last ? `bar ${first}` : `bars ${first}–${last}`;
 };
+
+/** Their names, with the box too for those that would read the same without it. */
+function each(all: readonly { node: string; setting: string }[], names: Names): string[] {
+  const called = all.map((s) => names.setting(s.node, s.setting));
+  return called.map(([name, longer]) => (called.filter(([other]) => other === name).length > 1 ? longer ?? name : name));
+}
 
 /** What's said after where they go, in the box before and in the notice after. `done`: it has been. */
 function then(kept: Kept, names: Names, done: boolean): string[] {
@@ -39,7 +45,9 @@ function then(kept: Kept, names: Names, done: boolean): string[] {
     const gone = (kept.players ?? []).filter((p) => !!p.notes_stay === stay).map((p) => `${names.player(p.id)} on ${names.track(p.track)}`);
     if (gone.length) said.push(`${list(gone)} ${was(gone.length)} taken out${stay ? `, and ${gone.length > 1 ? "their" : "its"} notes stay` : ""}.`);
   }
-  const lost = (kept.left_out ?? []).map((l) => names.setting(l.node, l.setting)), not = done ? "wasn’t kept" : "isn’t kept";
+  const still = each(kept.still ?? [], names);
+  if (still.length) said.push(still.length === 1 ? `${still[0]} stays where it is, with its new automation off.` : `${still.length} settings stay where they are, with their new automation off: ${list(still)}.`);
+  const lost = each(kept.left_out ?? [], names), not = done ? "wasn’t kept" : "isn’t kept";
   if (lost.length) said.push(lost.length === 1 ? `The automation of ${lost[0]} ${not}.` : `The automation of ${lost.length} settings ${not}: ${list(lost)}.`);
   if (kept.stays) {
     const who = kept.stays.who === undefined ? "someone" : names.who(kept.stays.who), at = bars(kept, names, kept.stays.from, kept.stays.to);
@@ -78,9 +86,9 @@ export function backSay(kept: Kept, names: Names): string | undefined {
   return all.length === 0 ? undefined : all.length === 1 ? `${all[0]} is back, but stopped.` : `${all.length} players are back, but stopped: ${list(all)}.`;
 }
 
-export function keepActs({ dawai, ask, tell, say, unsay, named }: {
+export function keepActs({ dawai, ask, tell, say, unsay }: {
   dawai: Dawai; ask: Dawai["ask"]; tell: (o: Outcome, what: { name: string; done: string; doing: string }) => void;
-  say: (m: Said) => void; unsay?: (id: string) => void; named: (node: string) => string | undefined;
+  say: (m: Said) => void; unsay?: (id: string) => void;
 }): Pick<Act, "keep" | "wouldKeep"> {
   const WHAT = { name: "Keep", done: "done", doing: "doing" };
   const namesNow = (): Names => {
@@ -90,10 +98,7 @@ export function keepActs({ dawai, ask, tell, say, unsay, named }: {
       track: (id) => song.is(id as Id, "track")?.name ?? "a track",
       player: (id) => players.get(id) ?? "A player",
       clip: (id) => song.is(id as Id, "clip")?.name ?? "the clip",
-      setting: (node, setting) => {
-        const is = song.is(node as Id, "node")?.is, s = dawai.known().nodes.find((n) => n.id === is)?.settings.find((x) => x.id === setting);
-        return `${named(node) ?? "A node that’s gone"}: ${s?.name ?? setting}`;
-      },
+      setting: (node, setting) => dawai.called(node as Id, setting),
       who: (id) => (id === dawai.known().you ? "you" : dawai.known().people.find((p) => p.id === id)?.name ?? "someone"),
       bar: (beat) => barAt(dawai.known().music!, beat),
     };
