@@ -20,7 +20,7 @@ Read [plan/README.md](plan/README.md) first. The plan files are the decisions: w
 - **Planted faults:** five at most, for what'd go unnoticed or be hard to undo. None for screens, words or simple code.
 - **Small finished changes may share** a branch, and so one turn in the queue. One that breaks it comes out.
 
-**Getting in.** Every change goes through a pull request and GitHub's merge queue. A reviewer puts it there, never its builder, and nobody pushes to main. The queue joins it with the newest main, runs the full check on that, and merges exactly what it checked. It takes one change at a time, about 15 minutes each.
+**Getting in.** Every change goes through a pull request and GitHub's merge queue. A reviewer puts it there, never its builder, and nobody pushes to main. The queue joins it with the newest main, runs the full check on that, and merges exactly what it checked. It tests three changes side by side, each joined with those ahead of it, in about 12 minutes.
 
 **Once it's reviewed** and has all its yeses, its reviewer:
 1. Sees that `./check quick` passed on it, that it doesn't clash with main, and that the pull request is from our account and a branch of this repository.
