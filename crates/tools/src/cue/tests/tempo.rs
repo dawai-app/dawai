@@ -126,6 +126,29 @@ fn what_the_tempo_cannot_be_is_refused() {
 }
 
 #[test]
+fn giving_it_back_names_a_ramp_that_comes_after_that() {
+    let mut song = paused();
+    song.song.made.stage.turns_the_tempo(90.0, &who("me"));
+    song.song.made.stage.lets_go_of_the_tempo(&who("me"));
+    song.cues(json!({"do": [{"ramp": "song.tempo", "to": 96, "over": "8 bars"}]}));
+    let number = song.stage().waiting()[0].number;
+    let back = json!({"do": [{"back": "song.tempo"}]});
+    let after = format!(
+        "Your ramp on the tempo (#{number}) still comes after that. To take it back: {{\"cancel\": {number}}}."
+    );
+    let said = song.cues(back.clone());
+    assert!(said.ends_with(&after), "{said}");
+
+    // On the same bar the last one asked for counts, so that ramp never comes.
+    let mut song = playing();
+    song.cues(json!({"do": [{"ramp": "song.tempo", "to": 96, "over": "8 bars"}]}));
+    let said = song.cues(back);
+    assert!(!said.contains("ramp"), "{said}");
+    song.goes_on(2 * 96_000);
+    assert_eq!(song.stage().tempo(), 120.0);
+}
+
+#[test]
 fn a_hand_on_the_tempo_keeps_everyone_else_off_and_tells_them() {
     let mut song = playing();
     song.does_now(json!({"ramp": "song.tempo", "to": 60, "over": "4 bars"}));

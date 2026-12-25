@@ -21,8 +21,9 @@ enum Does {
 }
 
 impl Asked {
-    /// The last one asked for counts, but a ramp before all else: it takes over from where the tempo is, so an end or a way back
-    /// at the same moment is nothing any more.
+    /// The cues come in the order they were asked for, and the last one counts. Within one cue a ramp counts before a way back,
+    /// and that before an end, however they're written: a ramp takes over from where the tempo is, so the others are nothing any
+    /// more. An end after another cue's ramp has that never begin, and leaves another's way back alone.
     pub fn asked(&mut self, cue: u64, who: &Who, act: &Act) {
         let does = match act {
             Act::RampTempo { to, over } => Does::Ramp {
@@ -33,8 +34,16 @@ impl Asked {
             Act::GiveTempoBack => Does::Back,
             _ => return,
         };
-        let has_ramp = matches!(&self.0, Some(one) if matches!(one.does, Does::Ramp { .. }));
-        if !has_ramp || matches!(does, Does::Ramp { .. }) {
+        let stays = self.0.as_ref().is_some_and(|one| {
+            let is_same = one.cue == cue;
+            match (&one.does, &does) {
+                (_, Does::Ramp { .. }) => false,
+                (Does::Ramp { .. }, _) => is_same,
+                (Does::Back, Does::Ends) => true,
+                _ => false,
+            }
+        });
+        if !stays {
             let who = who.clone();
             self.0 = Some(One { cue, who, does });
         }

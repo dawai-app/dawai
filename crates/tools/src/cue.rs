@@ -262,7 +262,7 @@ fn carries_out(
     let mut settings = moved.says(call.dawai.stage().song().records());
     settings.extend(settings::arrives(call, &acts, &asked));
     settings.extend(settings::had_no_ramp(call, &moved, &acts, &asked));
-    settings.extend(tempo.says());
+    settings.extend(tempo.says(call, &acts, &asked));
     let tracks = before.says(call, &acts, &asked);
     let players = ran.says(call, &acts, &asked);
     for one in tracks.into_iter().chain(settings).chain(players) {

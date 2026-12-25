@@ -6,7 +6,7 @@ use crate::places::Bars;
 use crate::tempo::{BACK, on_a_ramp, written};
 use crate::{Call, Refusal};
 use serde_json::{Map, Value as Json};
-use stage::{Act, Long, TEMPOS, TempoBy, Told};
+use stage::{Act, Asked, Long, TEMPOS, TempoBy, Told};
 use time::Ticks;
 
 const RAMP: &str = r#"Use {"ramp": "song.tempo", "to": 96, "over": "8 bars"}"#;
@@ -171,12 +171,42 @@ impl Before {
     }
 
     /// What's worth knowing about it, each as a sentence.
-    pub fn says(&self) -> Vec<String> {
+    pub fn says(&self, call: &Call, acts: &[Act], asked: &Asked) -> Vec<String> {
         let mut says = self.says.clone();
+        says.extend(still_to_come(call, acts, asked));
         says.extend(self.says_whats_left());
         says.extend(self.same.iter().map(|[_, was]| format!("{was}.")));
         says
     }
+}
+
+/// The ramps that move the tempo again after this gives it back, such as one that waits for Play.
+fn still_to_come(call: &Call, acts: &[Act], asked: &Asked) -> Vec<String> {
+    let ramps = |acts: &[Act]| acts.iter().any(|act| matches!(act, Act::RampTempo { .. }));
+    if !acts.contains(&Act::GiveTempoBack) || ramps(acts) {
+        return vec![];
+    }
+    // Nothing if it's done already.
+    let lands = asked.waiting.as_ref().and_then(|waiting| waiting.lands);
+    let mut waiting = call.dawai.stage().waiting();
+    waiting.retain(|one| one.number != asked.number && ramps(&one.acts));
+    // At the same moment the last one asked for counts, and that's this.
+    waiting.retain(|one| match (lands, one.lands) {
+        (Some(this), Some(its)) => its.running > this.running,
+        _ => true,
+    });
+    let all = waiting.iter().map(|one| match one.who == *call.by {
+        true => format!(
+            "Your ramp on the tempo (#{0}) still comes after that. To take it back: {{\"cancel\": {0}}}.",
+            one.number
+        ),
+        false => format!(
+            "{}'s ramp on the tempo (#{}) still comes after that.",
+            call.name_of(&one.who),
+            one.number
+        ),
+    });
+    all.collect()
 }
 
 /// What an agent is told of a cue of its own, if someone took hold of the tempo that it was moving or going to move.

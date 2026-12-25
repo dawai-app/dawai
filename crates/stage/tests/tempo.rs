@@ -465,6 +465,29 @@ fn a_ramp_and_a_jump_in_one_cue() {
     assert_eq!(all[0], all[1]);
 }
 
+/// Each is a cue of its own, and all land on one bar.
+#[test]
+fn of_two_cues_at_one_moment_the_last_asked_for_counts() {
+    let to = |to| ramp(to, Long::Ticks(Ticks(0)));
+    for (acts, is) in [
+        (vec![to(60.0), Act::GiveTempoBack], 120.0),
+        (vec![Act::GiveTempoBack, to(60.0)], 60.0),
+        (vec![to(60.0), Act::EndTempoRamp], 90.0),
+        (vec![Act::GiveTempoBack, Act::EndTempoRamp], 120.0),
+        (vec![to(60.0), to(70.0)], 70.0),
+    ] {
+        let mut stage = playing();
+        stage.turns_the_tempo(90.0, &hand());
+        stage.lets_go_of_the_tempo(&hand());
+        stage.play_to(100 + MOVED);
+        for act in &acts {
+            cue(&mut stage, vec![act.clone()], When::Bar);
+        }
+        plays_until(&mut stage, 2 * BAR);
+        assert_eq!(stage.tempo(), is, "{acts:?}");
+    }
+}
+
 #[test]
 fn a_hand_takes_it_from_an_agents_ramp_and_from_all_that_waits() {
     let mut stage = playing();
