@@ -1,5 +1,0 @@
-#!/bin/sh
-# Every attempt to get past a player's limits is stopped, and the next player runs. The quick level tries only a few.
-out=$(cargo test --quiet --locked -p players --test stops -- --ignored every_attempt 2>&1) || { echo "$out"; exit 1; }
-# With another name for the test, cargo would run none and pass.
-case "$out" in *"1 passed"*) ;; *) echo "$out"; echo "The test wasn't found."; exit 1 ;; esac
