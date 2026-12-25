@@ -20,6 +20,7 @@ mod kinds;
 mod lookup;
 mod nodes;
 mod odd;
+mod on_top;
 mod people;
 mod pitch;
 mod places;
@@ -45,6 +46,7 @@ pub use id::Id;
 pub use kinds::{FieldInfo, Hold, If, KINDS, Kind, KindInfo, LONGEST, MODES, Needed, SAMPLE_LISTS};
 pub use nodes::{List, NodeInfo, Nodes, Part, Said, Scale, Setting, TrackNodes, Written};
 pub use odd::{FeedsBack, Odd, What};
+pub use on_top::{Fit, LeftOut};
 pub use people::{People, Person};
 pub use pitch::{NoteNames, read_note_name};
 #[cfg(debug_assertions)]

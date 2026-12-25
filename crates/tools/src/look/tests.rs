@@ -62,6 +62,7 @@ fn read_with(
 ) -> Result<String, Refusal> {
     let room = Room {
         cant_save: None,
+        tries: None,
         stage: &made.stage,
         is_playing,
         is_silent: false,
@@ -344,6 +345,7 @@ fn what_others_changed_comes_before_a_thing_too_after_a_wait() {
     let after_a_wait = |desk: &mut Desk| {
         let room = Room {
             cant_save: None,
+            tries: None,
             stage: &desk.song.made.stage,
             is_playing: false,
             is_silent: false,
@@ -390,6 +392,7 @@ fn many_changes_and_a_long_thing_fit_in_one_reply() {
         .collect();
     let room = Room {
         cant_save: None,
+        tries: None,
         stage: &made.stage,
         is_playing: false,
         is_silent: false,
@@ -940,6 +943,7 @@ fn it_says_which_nodes_failed_and_why() {
         let failed: Vec<Failed> = failed.collect();
         let room = Room {
             cant_save: None,
+            tries: None,
             stage: &desk.song.made.stage,
             is_playing: true,
             is_silent: false,
@@ -1013,6 +1017,7 @@ fn it_says_which_bars_were_played_since_the_agents_last_change() {
     let stage = &desk.song.made.stage;
     let room = Room {
         cant_save: None,
+        tries: None,
         stage,
         is_playing: true,
         is_silent: false,

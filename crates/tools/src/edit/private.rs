@@ -1,0 +1,404 @@
+//! Private tries: edits an agent puts on top of the song that nobody else sees or hears, until it puts them in as one change
+//! or throws them away.
+//!
+//! An edit is kept as the plain steps it became, with the ids they were given, so it means the same later, whatever anyone
+//! has renamed. The try is worked out again on the song as it is at every call: see [`Song::on_top`]. The stage never hears
+//! of one before it's applied, so it can't change what plays.
+//!
+//! **Nothing that's said about a try counts as seen,** because it shows things as they are in the try. What others changed is
+//! looked at when it's applied, as for any edit.
+use super::{Act, Put, Whole, act, from_song, in_song, in_step, now, players};
+use super::{put_together, short, steps_of, unseen, why_in};
+use crate::about::{counted, dawais_title, listed, shortened};
+use crate::look::values::Reading;
+use crate::names::Numbered;
+use crate::{Call, Refusal, heard, undo};
+use serde_json::{Value as Json, json};
+use song::{Fact, Fit, Id, Kind, LeftOut, Song, Step};
+use stage::Refused;
+
+#[cfg(test)]
+mod tests;
+
+/// The most tries one agent has at a time.
+const MOST_TRIES: usize = 8;
+/// The most plain steps in one, such as notes. Everybody's changes wait while it's worked out.
+const MOST_STEPS: usize = 5_000;
+/// The most characters of a name.
+const LONGEST_NAME: usize = 40;
+/// The most characters of what an edit did, in a list of them.
+const ONE_EDIT: usize = 100;
+/// The most edits that don't fit a reply lists.
+const MOST_LISTED: usize = 5;
+
+/// One agent's private tries, the oldest first.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Tries(Vec<Try>);
+
+#[derive(Clone, Debug, PartialEq)]
+struct Try {
+    name: String,
+    edits: Vec<Edit>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct Edit {
+    /// What the agent said it does, or else the first thing it did.
+    does: String,
+    steps: Vec<Step>,
+    /// The slices it named by a number.
+    numbers: Vec<Numbered>,
+    /// See [`song::Outcome::cut`].
+    cut: Vec<(Id, Id)>,
+}
+
+impl Try {
+    fn steps(&self) -> Vec<&[Step]> {
+        self.edits.iter().map(|edit| &edit.steps[..]).collect()
+    }
+
+    fn how_many(&self) -> String {
+        counted(self.edits.len(), "edit")
+    }
+
+    /// What to do about one that doesn't fit.
+    fn ways_out(&self) -> String {
+        format!(
+            "undo {} takes back its last edit, and edit {} throws it away",
+            json!({"try": self.name}),
+            json!({"drop": self.name})
+        )
+    }
+}
+
+/// Upper and lower case are the same, as in every name.
+fn is_called(one: &Try, name: &str) -> bool {
+    one.name.to_lowercase() == name.trim().to_lowercase()
+}
+
+impl Tries {
+    fn find(&self, name: &str) -> Result<usize, Refusal> {
+        let place = self.0.iter().position(|one| is_called(one, name));
+        place.ok_or_else(|| {
+            let name = shortened(name, LONGEST_NAME);
+            let fix = match self.in_short() {
+                Some(all) => format!("Yours: {all}"),
+                None => "`edit` with `try` and `steps` makes one".into(),
+            };
+            Refusal::new(format!("You have no try called {}", json!(name)), fix)
+        })
+    }
+
+    /// `"answer" (3 edits) and "fill" (1 edit)`. It works none of them out.
+    pub(crate) fn in_short(&self) -> Option<String> {
+        let all = self.0.iter();
+        let all = all.map(|one| format!("{} ({})", json!(one.name), one.how_many()));
+        let all: Vec<String> = all.collect();
+        (!all.is_empty()).then(|| listed(&all))
+    }
+}
+
+/// Works on the agent's tries, which are back with the song afterwards.
+fn with_tries<T>(call: &mut Call, work: impl FnOnce(&mut Call, &mut Tries) -> T) -> T {
+    let mut tries = call.dawai.take_tries(call.by);
+    let done = work(call, &mut tries);
+    call.dawai.keep_tries(call.by, tries);
+    done
+}
+
+fn text<'a>(call: &Call<'a>, field: &str) -> Option<&'a str> {
+    call.fields.get(field).and_then(Json::as_str)
+}
+
+/// Does what an `edit` asks of a try. `None` if it isn't about one.
+pub(super) fn edit(call: &mut Call) -> Option<Result<String, Refusal>> {
+    let (tried, apply, drop) = (text(call, "try"), text(call, "apply"), text(call, "drop"));
+    tried.or(apply).or(drop)?;
+    let has = |field| call.fields.contains_key(field);
+    let (has_steps, has_when) = (has("steps"), has("when"));
+    Some(match (tried, apply, drop) {
+        (Some(_), None, None) if has_when => Err(Refusal::new(
+            "Nothing in a try lands, so there's no `when`",
+            "Leave it out here, and pass it with `apply`",
+        )),
+        (Some(name), None, None) => add(call, name),
+        (None, Some(name), None) if !has_steps => {
+            with_tries(call, |call, tries| apply_it(call, tries, name))
+        }
+        (None, None, Some(name)) if !has_steps => with_tries(call, |_, tries| drop_it(tries, name)),
+        _ => Err(Refusal::new(
+            "`edit` takes `steps`, with or without `try`, or `apply`, or `drop`, and only one of these at a time",
+            "Send a call for each",
+        )),
+    })
+}
+
+fn add(call: &mut Call, name: &str) -> Result<String, Refusal> {
+    let name = name.trim();
+    if name.is_empty() || name.chars().count() > LONGEST_NAME || name.contains(char::is_control) {
+        let fix = format!("Give it a short name on one line, {LONGEST_NAME} characters at most");
+        return Err(Refusal::new("A try can't have that name", fix));
+    }
+    let steps = steps_of(call)?;
+    let said = heard::ask(call, text(call, "say"))?.by.title;
+    with_tries(call, |call, tries| add_to(call, tries, name, &steps, said))
+}
+
+/// What came of an edit that goes on top of a try.
+struct Added {
+    whole: Whole,
+    before: now::Before,
+}
+
+fn add_to(
+    call: &mut Call,
+    tries: &mut Tries,
+    name: &str,
+    steps: &[Json],
+    said: Option<String>,
+) -> Result<String, Refusal> {
+    let place = tries.0.iter().position(|one| is_called(one, name));
+    if place.is_none() && tries.0.len() >= MOST_TRIES {
+        let wrong = format!("You have {MOST_TRIES} tries already, and that's the most");
+        let yours = tries.in_short().unwrap_or_default();
+        let fix = format!("Apply or drop one first. Yours: {yours}");
+        return Err(Refusal::new(wrong, fix));
+    }
+    let new = || Try {
+        name: name.into(),
+        edits: vec![],
+    };
+    let mut one = place.map_or_else(new, |n| tries.0[n].clone());
+    let by = call.name.to_string();
+    let (fit, put) = in_song(call, |song| {
+        song.on_top(&one.steps(), |song| put_on_top(song, steps, &by))
+    });
+    let Some(put) = put else {
+        return Err(not_together(call, &one, &fit));
+    };
+    let Added { whole, before } = put?;
+    let there: usize = one.edits.iter().map(|edit| edit.steps.len()).sum();
+    let all = there + whole.steps.len();
+    if all > MOST_STEPS {
+        let wrong = format!("With this the try would make {all} single changes, such as notes");
+        let fix = format!("{MOST_STEPS} is the most. Apply it first, and go on in another");
+        return Err(Refusal::new(wrong, fix));
+    }
+
+    // All of it as one change, because that's how it's applied. What the reply says is from there too.
+    let all = [&fit.steps[..], &whole.steps].concat();
+    let (together, lines) = in_song(call, |song| {
+        song.on_top(&[&all], |song| {
+            let reading = Reading::of(song.records());
+            let mut told = act::Told::default();
+            let acts = whole.acts.iter();
+            let mut lines: Vec<String> = acts
+                .flat_map(|act| act.lines(&reading, &whole.outcome, &mut told))
+                .collect();
+            lines.extend(told.more());
+            let now = now::lines(&reading, &before, &whole.steps, &whole.outcome);
+            lines.extend(now);
+            lines
+        })
+    });
+    let refused = together.left_out.into_iter().map(|out| out.why);
+    if let Some(why) = refused.chain(together.not_together).next() {
+        let no = in_song(call, |song| {
+            let said = |song: &mut Song| why_in(song, &whole, steps.len(), &why);
+            song.on_top(&one.steps(), said).1
+        });
+        return Err(no.unwrap_or_else(|| from_song(&why)));
+    }
+    let lines = lines.unwrap_or_default();
+    let is_nothing = in_song(call, |song| {
+        let alone = |song: &mut Song| song.on_top(&[&whole.steps], |_| ()).0.is_nothing;
+        song.on_top(&one.steps(), alone).1.unwrap_or(false)
+    });
+    let missing = left_out(call, &one, &fit.left_out);
+    let first = if is_nothing {
+        "It was all like that already, so nothing was added.".to_string()
+    } else {
+        let does = said.or_else(|| lines.first().cloned()).unwrap_or_default();
+        one.edits.push(Edit {
+            does: shortened(&does, ONE_EDIT),
+            steps: whole.steps,
+            numbers: whole.numbers,
+            cut: whole.outcome.cut,
+        });
+        let says = format!(
+            "Your try {} has {} now. Nobody else sees or hears it, and the song is as it was. edit {} puts it in.",
+            json!(one.name),
+            one.how_many(),
+            json!({"apply": one.name}),
+        );
+        match place {
+            Some(n) => tries.0[n] = one,
+            None => tries.0.push(one),
+        }
+        says
+    };
+    Ok(short(first, &[missing, lines].concat()))
+}
+
+/// The agent's steps put together on a try. What can't be in one is refused.
+fn put_on_top(song: &mut Song, steps: &[Json], by: &str) -> Result<Added, Refusal> {
+    let all = steps.len();
+    if let Some(n) = steps.iter().position(|step| step.get("keep").is_some()) {
+        let fix = "Send `keep` in an edit of its own, without `try`";
+        let no = Refusal::new("What was heard can't be kept in a try", fix);
+        return Err(in_step(n, all, no));
+    }
+    let whole = match put_together(song, steps, &[], (by, true))? {
+        Put::Whole(whole) => whole,
+        Put::Wants(wanted) => {
+            let wrong = "That can't be in a try yet, because it takes work of its own first";
+            let no = Refusal::new(wrong, "Make it with a plain `edit`, and use it in the try");
+            return Err(in_step(wanted.step(), all, no));
+        }
+    };
+    if whole.acts.iter().any(|act: &Act| act.to_launch().is_some()) {
+        let wrong = "Nothing in a try plays, so no clip in it can be launched";
+        let fix = "Leave `launch` out, and launch it with `cue` once the try is applied";
+        return Err(Refusal::new(wrong, fix));
+    }
+    if let Some((_, n)) = players::with_new_code(&whole).first() {
+        let wrong = "The code of a player can't be in a try yet, because it has to be run first";
+        let no = Refusal::new(wrong, "Add it with a plain `edit` once the try is applied");
+        return Err(in_step(*n, all, no));
+    }
+    let before = now::Before::new(&Reading::of(song.records()), &whole.steps);
+    Ok(Added { whole, before })
+}
+
+fn apply_it(call: &mut Call, tries: &mut Tries, name: &str) -> Result<String, Refusal> {
+    let ask = heard::ask(call, text(call, "say"))?;
+    let place = tries.find(name)?;
+    let one = &tries.0[place];
+    let cuts = one.edits.iter().flat_map(|edit| edit.cut.clone());
+    let mut cut: Vec<(Id, Id)> = cuts.collect();
+    let (fit, there) = in_song(call, |song| {
+        // A later edit can have taken one of these away again.
+        song.on_top(&one.steps(), |song| {
+            cut.retain(|(_, part)| song.records().get(*part).is_some());
+        })
+    });
+    if there.is_none() {
+        return Err(not_together(call, one, &fit));
+    }
+    if !fit.left_out.is_empty() {
+        let lines = left_out(call, one, &fit.left_out);
+        return Err(Refusal::new(lines.join("\n"), one.ways_out()));
+    }
+    let numbers = one.edits.iter().flat_map(|edit| edit.numbers.clone());
+    unseen::check(call, &fit.steps, &numbers.collect::<Vec<_>>())?;
+    let asked = call.dawai.edit(fit.steps, ask.cutting(&cut));
+    let asked = asked.map_err(|no| match no {
+        Refused::Stage { wrong, fix } => Refusal { wrong, fix },
+        Refused::Song(no) => from_song(&no),
+        no @ Refused::PersonsLoop { .. } => super::only_a_loop(&no),
+    })?;
+    let one = tries.0.remove(place);
+    let gone = format!("Your try {} is in the song now.", json!(one.name));
+    let Some(asked) = asked else {
+        let first = "It was all like that already, so nothing was changed.";
+        return Ok(short(first.into(), &[gone]));
+    };
+    let first = heard::first_line(call.dawai, &asked);
+    let lines = undo::what_it_did(call, asked.number, vec![gone]);
+    Ok(short(first, &lines))
+}
+
+fn drop_it(tries: &mut Tries, name: &str) -> Result<String, Refusal> {
+    let place = tries.find(name)?;
+    let one = tries.0.remove(place);
+    Ok(format!(
+        "Your try {} is gone, with {} in it. The song is as it was.",
+        json!(one.name),
+        one.how_many()
+    ))
+}
+
+/// `undo` with `try`.
+pub(crate) fn takes_back(call: &mut Call, name: &str) -> Result<String, Refusal> {
+    let has = |field| call.fields.contains_key(field);
+    if has("change") || has("when") {
+        let wrong = "With `try`, `undo` takes back the last edit of that try";
+        return Err(Refusal::new(wrong, "Pass no `change` and no `when`"));
+    }
+    with_tries(call, |_, tries| {
+        let place = tries.find(name)?;
+        let one = &mut tries.0[place];
+        let did = one.edits.pop().map(|edit| edit.does).unwrap_or_default();
+        let (name, left) = (json!(one.name), one.how_many());
+        if one.edits.is_empty() {
+            tries.0.remove(place);
+            return Ok(format!(
+                "Taken back: {did}\nThat was all there was in your try {name}, so it's gone."
+            ));
+        }
+        Ok(format!(
+            "Taken back: {did}\nYour try {name} has {left} now."
+        ))
+    })
+}
+
+fn not_together(call: &mut Call, one: &Try, fit: &Fit) -> Refusal {
+    let why = in_song(call, |song| {
+        let reading = Reading::of(song.records());
+        fit.not_together.as_ref().map(|no| act::why(&reading, no))
+    });
+    let why = why.map_or(String::new(), |no| format!(": {}", no.wrong));
+    let name = json!(one.name);
+    let wrong = format!("The edits in your try {name} don't go into the song together now{why}");
+    Refusal::new(wrong, one.ways_out())
+}
+
+/// A line for each edit that doesn't fit the song as it is now, and why.
+fn left_out(call: &mut Call, one: &Try, out: &[LeftOut]) -> Vec<String> {
+    if out.is_empty() {
+        return vec![];
+    }
+    let whys: Vec<String> = in_song(call, |song| {
+        let reading = Reading::of(song.records());
+        let whys = out.iter().map(|out| act::why(&reading, &out.why).wrong);
+        whys.collect()
+    });
+    let mut lines = vec![];
+    for (out, why) in out.iter().zip(whys).take(MOST_LISTED) {
+        let edit = &one.edits[out.edit];
+        let because = match out.hangs_on {
+            Some(first) => format!("it needs something that edit {} makes", first + 1),
+            None => who_removed(call, &edit.steps).unwrap_or(why),
+        };
+        lines.push(format!(
+            "Edit {} of {} ({}) doesn't fit the song now: {because}",
+            out.edit + 1,
+            json!(one.name),
+            edit.does,
+        ));
+    }
+    if out.len() > MOST_LISTED {
+        lines.push(format!("and {} more don't fit", out.len() - MOST_LISTED));
+    }
+    lines
+}
+
+/// The change that took away something these steps are about, if there's one: `#41 Robin: Removed Answer from Bass`.
+fn who_removed(call: &Call, steps: &[Step]) -> Option<String> {
+    let song = call.dawai.stage().song();
+    let is_made = |id: Id| {
+        let mut makes = steps.iter();
+        makes.any(|step| matches!(step, Step::Make { id: made, .. } if *made == id))
+    };
+    // Taking away what's gone already fits.
+    let steps = steps.iter().filter(|step| !matches!(step, Step::Remove(_)));
+    let mut named = steps.flat_map(Step::names);
+    let is_gone = |id: &Id| id.kind() != Kind::Song && song.records().get(*id).is_none();
+    let gone = named.find(|id| is_gone(id) && !is_made(*id))?;
+    let took = |fact: &Fact| matches!(fact, Fact::Gone(id, _) if *id == gone);
+    let mut changes = song.since(0).rev();
+    let change = changes.find(|change| change.facts.iter().any(took))?;
+    let name = call.name_of(&change.by.who);
+    let title = dawais_title(song, change);
+    Some(format!("#{} {name}: {title}", change.number))
+}

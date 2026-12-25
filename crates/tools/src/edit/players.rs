@@ -146,7 +146,7 @@ fn goes_on(reading: &Reading, to: &str) -> Result<On, Refusal> {
 }
 
 /// The players whose code is new by this edit, each with the agent's step that brings it.
-fn with_new_code(whole: &Whole) -> Vec<(Id, usize)> {
+pub(super) fn with_new_code(whole: &Whole) -> Vec<(Id, usize)> {
     let mut all: Vec<(Id, usize)> = vec![];
     for (step, of) in whole.steps.iter().zip(&whole.of) {
         let id = match step {

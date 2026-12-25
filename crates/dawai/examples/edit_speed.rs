@@ -2,7 +2,8 @@
 //! `hear` takes.
 //! `cargo run --release -p dawai --example edit_speed`, with `-- moving` only where the settings are that something moves, with
 //! `-- turns` only a group that's started again, with `-- keep` only Keep, with `-- keep-curves` only Keep of clips whose
-//! automation is written out, and with `-- keep-moved` only Keep of settings that were moved.
+//! automation is written out, with `-- keep-moved` only Keep of settings that were moved, and with `-- tries` only an agent's
+//! private try.
 use dawai::{FIRST, Moves, OpenSong, first_song};
 use serde_json::{Value as Json, json};
 use song::{
@@ -949,6 +950,92 @@ fn says_turns(what: &str, song: &Song) -> Result<(), String> {
             "{what}, turn {turn} of a note tool on 5,000 notes: {middle:.2} ms in the middle, {worst:.2} at worst"
         );
     }
+    Ok(())
+}
+
+/// A private try of about as many steps as one can have: the longest that one call holds up the song.
+fn says_tries(what: &str, song: &Song) -> Result<(), String> {
+    let mut open = OpenSong::new(song.clone(), Moves::Steps);
+    asks(&mut open, tools::look, json!({}))?;
+    open.play()?;
+    let notes = |from: usize, count: usize| {
+        let line = |i: usize| {
+            format!(
+                "{}|{} C{} .1",
+                i / 64 + 1,
+                (i % 16) as f64 / 4.0 + 1.0,
+                i / 16 % 4 + 1
+            )
+        };
+        let all: Vec<String> = (from..from + count).map(line).collect();
+        all.join("\n")
+    };
+    let first = json!([{"add": "clip", "to": "Track 0", "name": "Many", "at": "101|1", "loop": "80 bars", "for": "80 bars",
+        "notes": notes(0, 2_400)}]);
+    let more = json!([{"notes": "Track 0/Many", "also": notes(2_400, 2_400)}]);
+    let all = [
+        (
+            "2,400 notes in a new try",
+            json!({"try": "a", "steps": first}),
+        ),
+        ("2,400 more", json!({"try": "a", "steps": more})),
+        (
+            "one set in that one",
+            json!({"try": "a", "steps": [{"set": {"Track 1.level": "-3 dB"}}]}),
+        ),
+    ];
+    for (does, fields) in all {
+        println!(
+            "{what}, {does}: {:.1} ms",
+            asks(&mut open, tools::edit, fields)?
+        );
+    }
+    // Only the working out, which every call on a try begins with.
+    let mut twin = song.clone();
+    let mut draft = twin.draft();
+    let track = draft.records().of(Kind::Track).map(|(id, _)| id);
+    let track = track.filter(|id| *id != Id::MAIN).last().ok_or("a track")?;
+    let quarters = Ticks::from_quarters;
+    let clip = draft.new_id(Kind::Clip);
+    let fields: [(&'static str, Value); 6] = [
+        ("in", track.into()),
+        ("name", "Many".into()),
+        ("at", quarters(400.0).into()),
+        ("for", quarters(400.0).into()),
+        ("loop", quarters(400.0).into()),
+        ("from", quarters(0.0).into()),
+    ];
+    let mut steps = vec![Step::make(clip, fields)];
+    for i in 0..4_999 {
+        let note: [(&'static str, Value); 5] = [
+            ("in", clip.into()),
+            ("at", quarters(f64::from(i / 16) / 4.0).into()),
+            ("len", quarters(0.1).into()),
+            ("pitch", (40 + i64::from(i % 16)).into()),
+            ("vel", 90i64.into()),
+        ];
+        steps.push(Step::make(draft.new_id(Kind::Note), note));
+    }
+    drop(draft);
+    let mut times: Vec<f64> = (0..15)
+        .map(|_| took(|| twin.on_top(&[&steps], |_| ())))
+        .map(|((fit, _), time)| {
+            if fit.left_out.is_empty() {
+                time
+            } else {
+                f64::NAN
+            }
+        })
+        .collect();
+    times.sort_by(f64::total_cmp);
+    println!(
+        "{what}, a try of 5,000 steps worked out: {:.1} ms in the middle, {:.1} at worst",
+        times[7], times[14]
+    );
+    println!(
+        "{what}, applied: {:.1} ms",
+        asks(&mut open, tools::edit, json!({"apply": "a"}))?
+    );
     Ok(())
 }
 

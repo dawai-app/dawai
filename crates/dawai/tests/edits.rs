@@ -1694,3 +1694,47 @@ fn a_name_in_set_wins_over_the_one_beside_it() {
         "{says}"
     );
 }
+
+#[test]
+fn a_private_try_is_neither_in_the_song_nor_heard_until_it_is_applied() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    desk.song.play().unwrap();
+    desk.goes_on(1);
+    let before = desk.records().clone();
+    let (newest, sound) = (desk.newest(), desk.song.stage().sound().clone());
+    let steps = json!([
+        {"set": {"bass/filter.cutoff": "2 kHz"}},
+        {"add": "clip", "to": "bass", "name": "Reply", "at": "5|1", "loop": "1 bar", "for": "4 bars", "notes": "1|1 C3 1"}
+    ]);
+    let tries = json!({"try": "brighter", "steps": steps});
+    let said = desk.call("Juniper", edit, tries).unwrap();
+    assert!(
+        said.starts_with("Your try \"brighter\" has 1 edit now."),
+        "{said}"
+    );
+    desk.goes_on(2);
+    assert!(before == *desk.records());
+    assert!(sound == *desk.song.stage().sound());
+    assert_eq!(
+        (desk.newest(), desk.song.stage().waiting().len()),
+        (newest, 0)
+    );
+    let outline = desk.call("Juniper", look, json!({})).unwrap();
+    assert!(outline.contains("\"brighter\" (1 edit)"), "{outline}");
+    let others = desk.call("Robin", look, json!({})).unwrap();
+    assert!(!others.contains("brighter"), "{others}");
+
+    // It lands on a bar like any edit.
+    let said = desk
+        .call("Juniper", edit, json!({"apply": "brighter"}))
+        .unwrap();
+    assert!(said.contains(" lands at bar "), "{said}");
+    assert!(sound == *desk.song.stage().sound());
+    desk.goes_on(1);
+    assert!(*desk.records() == *desk.song.stage().sound());
+    assert_eq!(
+        desk.records().name(desk.id(Kind::Clip, "Reply")),
+        Some("Reply")
+    );
+}
