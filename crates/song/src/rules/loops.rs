@@ -143,11 +143,12 @@ fn leaving(records: &Records, from: Id) -> Vec<Joins> {
 pub(super) fn check(records: &Records, facts: &[Fact], cables: &[Id]) -> Result<(), Refusal> {
     // Everything these lead to. Coming back to something that's still being followed is a loop.
     let mut finished: HashMap<Id, bool> = HashMap::new();
-    let mut through = false;
+    // The cables into a Delay that they lead to, or are.
+    let mut through: Vec<Joins> = vec![];
     let all: Vec<Joins> = cables.iter().filter_map(|id| joins(records, *id)).collect();
     for start in &all {
         if start.through {
-            through = true;
+            through.push(*start);
             continue;
         }
         if start.from == start.to {
@@ -167,7 +168,7 @@ pub(super) fn check(records: &Records, facts: &[Fact], cables: &[Id]) -> Result<
                 continue;
             };
             if next.through {
-                through = true;
+                through.push(next);
                 continue;
             }
             let seen = finished.get(&next.to).copied();
@@ -187,12 +188,19 @@ pub(super) fn check(records: &Records, facts: &[Fact], cables: &[Id]) -> Result<
             following.push((next.to, leaving(records, next.to)));
         }
     }
-    // What goes round now does so through a Delay. Without one there's nothing more to see.
-    if through {
+    // What goes round now does so through a Delay, so one of those is on it. Looking from each cable instead would take longer
+    // than all the rest of opening a large song.
+    let mut seen = HashSet::new();
+    through.retain(|joins| seen.insert(joins.cable));
+    let wrong = through
+        .iter()
+        .try_for_each(|joins| stays_on_one_side(records, facts, *joins));
+    if wrong.is_err() {
+        // Then it's told from what was changed.
         all.iter()
             .try_for_each(|start| stays_on_one_side(records, facts, *start))?;
     }
-    Ok(())
+    wrong
 }
 
 /// If this cable is on a loop, no cable on it or on another one through the same nodes goes across the edge of a Notes box.
