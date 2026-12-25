@@ -255,8 +255,6 @@ impl Windows {
             song,
             // A name is never given to two windows.
             names: self.names,
-            // The one before may still be closing.
-            opening: self.opening.clone(),
             waits: self.waits,
             nodes: self.nodes.clone(),
             ..Windows::new(self.started.clone(), self.you.clone(), vec![])

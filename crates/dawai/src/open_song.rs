@@ -20,7 +20,7 @@ use stage::{
 };
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 use time::{BarBeat, Course, Next, Ticks, TimeMap};
 use tools::BroughtIn;
@@ -150,6 +150,8 @@ pub struct OpenSong {
     tries: tries::Tries,
     /// See [`keep_what_plays`](Self::keep_what_plays).
     keeping: Option<Keeping>,
+    /// Is there while the song that was open before is still being closed, which waits for the disk.
+    closing: Weak<()>,
     /// What each agent has seen of the song.
     pub(crate) seen: HashMap<Who, tools::Seen>,
     /// The person at this Mac.
@@ -401,6 +403,7 @@ impl OpenSong {
             hands: hands::Hands::default(),
             tries: tries::Tries::default(),
             keeping: None,
+            closing: Weak::new(),
             seen: HashMap::new(),
             you: You::nobody(),
             known: People::default(),
