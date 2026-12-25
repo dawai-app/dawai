@@ -145,11 +145,14 @@ fn a_song_that_goes_along_with_its_music_is_on_the_same_sample() {
         for more in [0, 1, 37, 20_000] {
             let [is, should] = [(&along, &now), (&course, &was)]
                 .map(|(course, map)| course.next(played + more, map));
-            assert_eq!(is.running, should.running);
-            assert_eq!(is.tick.0, should.tick.0 + 600);
+            // One that's right between two samples can go to either.
+            assert!((is.running.0 - should.running.0).abs() <= 1);
+            let apart = |next: Next| next.running.0 - next.tick.0;
+            assert_eq!(apart(is), apart(should) - 600);
         }
         let back = along.goes_along(-600, played + 9_000, &now, &was);
-        assert!(back.agrees(&course, played + 9_000, &was));
+        let [is, should] = [&back, &course].map(|course| course.place_of(Ticks(9_000), &was));
+        assert!((is.0 - should.0).abs() <= 1 && is.1 == should.1);
     }
 }
 

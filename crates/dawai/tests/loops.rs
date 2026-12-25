@@ -184,11 +184,16 @@ fn does<T>(open: &mut OpenSong, ask: Ask, make: impl FnOnce(&mut SongDraft) -> T
     (made, asked.number)
 }
 
-/// The tune's own clip, and with a chord that's held for all of its two bars.
-fn with_a_chord(open: &mut OpenSong, to: impl Fn(song::Id) -> ClipAt) -> song::Id {
+fn tune(open: &OpenSong) -> song::Id {
     let records = open.stage().song().records();
     let mut tracks = records.of(Kind::Track).map(|(id, _)| id);
-    let tune = tracks.find(|id| records.name(*id) == Some("Tune")).unwrap();
+    let is_it = |id: &song::Id| records.name(*id) == Some("Tune");
+    tracks.find(is_it).unwrap()
+}
+
+/// A clip for the tune, with a chord that's held for all of its two bars.
+fn with_a_chord(open: &mut OpenSong, to: impl Fn(song::Id) -> ClipAt) -> song::Id {
+    let tune = tune(open);
     let note = |pitch| NewNote {
         at: Ticks(0),
         pitch,
@@ -207,37 +212,55 @@ fn with_a_chord(open: &mut OpenSong, to: impl Fn(song::Id) -> ClipAt) -> song::I
     does(open, person(), |draft| draft.put_clip(clip).unwrap().clip).0
 }
 
-/// Bars 1 and 2 go round. Four bars go in before them on the bar line in the middle, and come out again with an undo in the
-/// middle of a bar. Gives what was heard, and the same with nothing done.
-fn moved_and_not(set_up: impl Fn(&mut OpenSong)) -> [Vec<[f32; 2]>; 2] {
-    let [mut moved, mut same] = [(); 2].map(|()| {
+/// How long bar 1 is, and what was heard of bars 1 and 2 going round, six bars in all.
+struct Heard {
+    bar: usize,
+    /// Four bars go in before them on the bar line after bar 1, and come out again with an undo in the middle of the fourth bar.
+    moved: Vec<[f32; 2]>,
+    /// Nothing is done, and the same with those bars there from the start.
+    same: Vec<[f32; 2]>,
+    later: Vec<[f32; 2]>,
+}
+
+fn puts_bars_in(open: &mut OpenSong, ask: Ask) -> u64 {
+    let long = Ticks(4 * 4 * 960);
+    does(open, ask, |draft| {
+        draft.insert_bars(Ticks(0), long, &[]).unwrap()
+    })
+    .1
+}
+
+fn moved_and_not(set_up: impl Fn(&mut OpenSong)) -> Heard {
+    let [mut moved, mut same, mut later] = [false, false, true].map(|is_later| {
         let mut open = open();
-        set_up(&mut open);
-        let two = bars(&open, 1, 2);
+        let first = if is_later { 5 } else { 1 };
+        if is_later {
+            puts_bars_in(&mut open, person());
+        }
+        let two = bars(&open, first, first + 1);
         open.cue("loop", two, person()).unwrap();
+        set_up(&mut open);
         open.play().unwrap();
         open
     });
-    let long = sample(&same, bar(&same, 2));
-    let mut sounds = [&mut moved, &mut same].map(|open| played(open, long / 2));
-    let ask = agent().at(When::Bar);
-    let long_bars = Ticks(4 * 4 * 960);
-    let (_, number) = does(&mut moved, ask, |draft| {
-        draft.insert_bars(Ticks(0), long_bars, &[]).unwrap()
-    });
-    for (open, sound) in [&mut moved, &mut same].into_iter().zip(&mut sounds) {
-        sound.extend(played(open, 4 * long));
-    }
+    let bar_long = sample(&same, bar(&same, 2));
+    let mut sound = played(&mut moved, bar_long / 2);
+    let number = puts_bars_in(&mut moved, agent().at(When::Bar));
+    sound.extend(played(&mut moved, 3 * bar_long));
     assert_eq!(moved.stage().looping().unwrap().from, bar(&moved, 5));
     assert!(moved.sounding().at >= bar(&moved, 5));
     moved.undo(number, person()).unwrap();
-    for (open, sound) in [&mut moved, &mut same].into_iter().zip(&mut sounds) {
-        sound.extend(played(open, 4 * long));
-        let how = open.how_are_you();
-        assert_eq!((how.refused, how.late), (None, Default::default()));
+    let left = 6 * bar_long - sound.len();
+    sound.extend(played(&mut moved, left));
+    let how = moved.how_are_you();
+    assert_eq!((how.refused, how.late), (None, Default::default()));
+    let [same, later] = [&mut same, &mut later].map(|open| played(open, 6 * bar_long));
+    Heard {
+        bar: bar_long,
+        moved: sound,
+        same,
+        later,
     }
-    assert_eq!(moved.sounding().at, same.sounding().at);
-    sounds
 }
 
 /// The largest step from one sample to the next, and the loudest sample.
@@ -249,13 +272,22 @@ fn step_and_peak(sound: &[[f32; 2]]) -> (f32, f32) {
 
 #[test]
 fn bars_put_in_before_it_and_taken_out_leave_the_music_as_it_was() {
+    the_music_stays_as_it_was(Some("a held chord"));
+}
+
+#[test]
+#[ignore = "takes seconds: checks/full/tests-in-full runs it"]
+fn bars_put_in_before_it_and_taken_out_leave_the_music_as_it_was_in_full() {
+    the_music_stays_as_it_was(None);
+}
+
+/// A note's own chance goes by where it's written, so a song with those bars sounds a little different. That's why there are two
+/// to compare with.
+fn the_music_stays_as_it_was(only: Option<&str>) {
     let nothing_held = |_: &mut OpenSong| {};
     let echo = |open: &mut OpenSong| {
-        let records = open.stage().song().records();
-        let mut tracks = records.of(Kind::Track).map(|(id, _)| id);
-        let tune = tracks.find(|id| records.name(*id) == Some("Tune")).unwrap();
         let add = AddNode {
-            place: Place::In(tune),
+            place: Place::In(tune(open)),
             is: "delay".into(),
             name: "Echo".into(),
             box_name: String::new(),
@@ -263,39 +295,53 @@ fn bars_put_in_before_it_and_taken_out_leave_the_music_as_it_was() {
         };
         does(open, person(), |draft| draft.add_node(add).unwrap());
     };
-    // A clip from the grid goes by the running clock, so its held chord isn't let go at all.
     let launched = |open: &mut OpenSong| {
         let row = || RowAt::New("Row".into());
         let clip = with_a_chord(open, |track| ClipAt::Grid { track, row: row() });
-        open.cue("launch", vec![Act::Launch { clip }], person().at(When::Now))
-            .unwrap();
+        let all = open.stage().song().records().of(Kind::Track);
+        let mut quiet: Vec<Act> = all.map(|(track, _)| Act::Silence { track }).collect();
+        quiet.retain(|act| *act != Act::Silence { track: tune(open) });
+        quiet.push(Act::Launch { clip });
+        let ask = person().at(When::Now);
+        open.cue("only this", quiet, ask).unwrap();
     };
     let held = |open: &mut OpenSong| {
-        let long = None;
-        let at = Ticks(0);
+        let (at, long) = (open.stage().looping().unwrap().from, None);
         with_a_chord(open, |track| ClipAt::Song { track, at, long });
     };
-    let all: [(&str, &dyn Fn(&mut OpenSong)); 4] = [
-        ("short notes", &nothing_held),
-        ("an echo", &echo),
-        ("a launched chord", &launched),
-        ("a held chord", &held),
+    // How many bars after each move something from before it can still ring.
+    let all: [(&str, f64, &dyn Fn(&mut OpenSong)); 4] = [
+        ("short notes", 0.0, &nothing_held),
+        ("an echo", 0.5, &echo),
+        ("a launched chord", 1.5, &launched),
+        ("a held chord", 1.5, &held),
     ];
-    for (what, set_up) in all {
-        let [moved, same] = moved_and_not(set_up);
-        let (first, apart) = (differs(&moved, &same), apart(&moved, &same));
-        let (step, peak) = step_and_peak(&moved);
-        let (its_step, its_peak) = step_and_peak(&same);
-        println!(
-            "{what}: first other sample {first:?}, {apart} apart, step {step} and {its_step}, peak {peak} and {its_peak}"
-        );
-        assert!(its_peak > 0.05);
+    for (what, rings, set_up) in all {
+        if only.is_some_and(|only| only != what) {
+            continue;
+        }
+        let Heard {
+            bar,
+            moved,
+            same,
+            later,
+        } = moved_and_not(set_up);
+        let is_like = |other: &[[f32; 2]], from: f64, to: f64| {
+            let [from, to] = [from, to].map(|bars| (bars * bar as f64) as usize);
+            let each = moved[from..to].iter().zip(&other[from..to]);
+            let apart = each.map(|(a, b)| (a[0] - b[0]).abs()).fold(0.0, f32::max);
+            // Voices can be added up in another order.
+            assert!(apart < 1e-6, "{what}: {apart} from sample {from} to {to}");
+        };
+        // To the last sample, and the undo was in the middle of a bar.
+        is_like(&same, 0.0, 1.0);
+        is_like(&later, 1.0 + rings, 3.5);
+        is_like(&same, 4.0 + rings, 6.0);
         // What's held begins again where it is, so that dips. Nothing clicks or gets louder.
-        assert!(step < 1.2 * its_step && peak < 1.1 * its_peak, "{what}");
+        let [is, one, other] = [&moved, &same, &later].map(|sound| step_and_peak(sound));
+        println!("{what}: step and peak {is:?}, and not moved {one:?} and {other:?}");
+        assert!(one.1 > 0.05);
+        assert!(is.0 < 1.2 * one.0.max(other.0), "{what}");
+        assert!(is.1 < 1.2 * one.1.max(other.1), "{what}");
     }
-}
-
-fn apart(one: &[[f32; 2]], other: &[[f32; 2]]) -> f32 {
-    let each = one.iter().zip(other).map(|(a, b)| (a[0] - b[0]).abs());
-    each.fold(0.0, f32::max)
 }
