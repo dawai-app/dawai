@@ -173,6 +173,7 @@ pub fn whole(number: u64, song: &Song, now: &Now, you: &Who) -> Vec<u8> {
         ("saving", &now.saving),
         ("next", &now.next),
         ("moved", &now.moved),
+        ("taken", &now.taken),
     ] {
         out.extend(format!(",\"{name}\":").as_bytes());
         put(&mut out, what);
@@ -224,6 +225,7 @@ pub struct Now {
     pub saving: Json,
     pub next: Json,
     pub moved: Json,
+    pub taken: Json,
 }
 
 impl Now {
@@ -234,7 +236,13 @@ impl Now {
         is_new.then(|| text(&json!({"is": "moved", "moved": self.moved})))
     }
 
-    /// A message for each thing that's different from before, but for the settings that are moved.
+    /// What can be given back, if that's news. It comes after the changes too.
+    pub fn taken_since(&self, before: &Now) -> Option<Vec<u8>> {
+        let new = self.taken != before.taken;
+        new.then(|| text(&json!({"is": "taken", "taken": self.taken})))
+    }
+
+    /// A message for each thing that's different from before, but for the settings that are moved or taken.
     pub fn since(&self, before: &Now) -> Vec<Vec<u8>> {
         let all = [
             ("people", &self.people, &before.people),
@@ -427,6 +435,37 @@ pub fn moved(all: &[SettingTaken]) -> Json {
             "on": one.is_moving,
             "back": if one.has_curve { "curve" } else { "song" },
         }))
+    });
+    each.collect()
+}
+
+/// The settings that a hand, a ramp or a player has taken from the song and that have a way back: to their automation, or
+/// without any to what the song holds. A hand's turn of one without automation is in the song, so it has none.
+pub fn taken(all: &[SettingTaken]) -> Json {
+    let shown = all.iter().filter(|one| one.is_in_the_songs_unit);
+    let each = shown.filter_map(|one| {
+        let mut said = json!({
+            "set": one.node.to_string(),
+            "field": format!("set.{}", one.setting),
+            "by": one.line.who.id(),
+            "back": if one.has_curve { "curve" } else { "song" },
+        });
+        match &one.line.by {
+            Taker::Hand { on, .. } => {
+                if !one.has_curve {
+                    return None;
+                }
+                said["does"] = "hand".into();
+                said["on"] = on.is_some().into();
+            }
+            // By when it's there, a window can tell for itself whether it still runs.
+            Taker::Ramp { to, .. } => {
+                said["does"] = "ramp".into();
+                said["ends"] = to.0.quarters().into();
+            }
+            Taker::Left { .. } => said["does"] = "player".into(),
+        }
+        Some(said)
     });
     each.collect()
 }
@@ -1373,6 +1412,13 @@ mod tests {
         assert_eq!(written["moved"][0]["set"], node.to_string());
         written["moved"][0]["set"] = "n21".into();
         assert_eq!(numbers(&written), numbers(&example("dawai-moved")));
+        let now = Now {
+            taken: taken(&stage.settings()),
+            ..Now::default()
+        };
+        let mut written = json(now.taken_since(&Now::default()).unwrap());
+        written["taken"][0]["set"] = "n21".into();
+        assert_eq!(numbers(&written), numbers(&example("dawai-taken")));
     }
 
     #[test]
@@ -1691,6 +1737,7 @@ mod tests {
             saving: example["saving"].clone(),
             next: example["next"].clone(),
             moved: example["moved"].clone(),
+            taken: example["taken"].clone(),
         };
         let answers = [
             Answer::done(5, None, &MadeUp::new()),

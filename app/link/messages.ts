@@ -129,6 +129,9 @@ export interface Asks {
   solo: { track: Id; when?: Moment };
   /** A track isn't soloed any more, whoever soloed it, or `all` of them. Its moment is as for `solo`. */
   unsolo: ({ track: Id } | { all: true }) & { when?: Moment };
+  /** "Turn back on" and "Back to 35 %" for one setting, or with `all`, "Turn automation back on" for everything that's off,
+   *  which leaves alone what a hand is on. What a ramp or a player does with it ends. It's now, unless it says another. */
+  give_back: ({ set: Id; field: string } | { all: true }) & { when?: Moment };
   save: object; // dawai saves by itself. This is answered once everything is really on the disk
   address: object; // where agents connect. It has the key in it, so it's only ever in the answer to this
 }
@@ -256,7 +259,7 @@ export type Saving = { saving: "never" } | { saving: "yes" } | { saving: "failin
 /** Everything, as it was after change `number`. `answers`: those this window hasn't had yet, refusals too. `happened`: the newest
  *  changes until then, oldest first, also from before dawai was started: as many as make 200 lines, and at most 1 MB of them. Of a
  *  group there's only the last, also in `undoes`. A dawai from before it could say so leaves it out. */
-export interface Whole { is: "whole"; number: number; song: Thing[]; people: Someone[]; waiting: Waiting[]; plays: Plays[]; loop?: Looping; solo?: Solo; bars?: NextBar[]; playback: Playback; saving: Saving; next: Next; moved: Moved[]; happened?: { change: Past; together?: string }[]; answers: (Answer | Refused)[] }
+export interface Whole { is: "whole"; number: number; song: Thing[]; people: Someone[]; waiting: Waiting[]; plays: Plays[]; loop?: Looping; solo?: Solo; bars?: NextBar[]; playback: Playback; saving: Saving; next: Next; moved: Moved[]; taken: Taken[]; happened?: { change: Past; together?: string }[]; answers: (Answer | Refused)[] }
 /** `answer`: only for the window that asked for it. `ids`: what its new things are called. `outcome`: what the edit did that
  *  isn't plain from the change. `together`: the words for the whole
  *  group so far, if it was one move, such as a drag: from where it began to where it is now. Its own `title` is only its step. */
@@ -289,6 +292,11 @@ export interface Moved { set: Id; field: string; now: Value; by: string; does: "
 /** Each of these is sent whole when anything in it changes. `moved` comes after the changes that go with it, so no value is
  *  shown that nobody heard. If nothing in the song changed, it comes before the answer, like the others. */
 export interface MovedNow { is: "moved"; moved: Moved[] }
+/** A setting that a hand, a ramp or a player has taken from the song, and that `give_back` gives back. `back`: what it then goes
+ *  by, a curve or the value in the song. A hand's turn of a setting without a curve is in the song, so it isn't here. `on`: the
+ *  hand is on it. `ends`: when the ramp is there, by the running clock, so one that's past has arrived or was stopped. */
+export type Taken = { set: Id; field: string; by: string; back: "curve" | "song" } & ({ does: "hand"; on: boolean } | { does: "ramp"; ends: number } | { does: "player" });
+export interface TakenNow { is: "taken"; taken: Taken[] }
 export interface PeopleNow { is: "people"; people: Someone[] }
 export interface WaitingNow { is: "waiting"; waiting: Waiting[] }
 /** It comes with the `playback` and the `waiting` of the same moment, before the answer to whoever asked. */
@@ -323,7 +331,7 @@ export interface Fault { is: "fault"; wrong: string; fix: string; quiet?: true }
 /** dawai is about to stop, on purpose. */
 export interface Stopping { is: "stopping" }
 
-export type FromDawai = Hello | No | NodeList | Whole | Changed | PeopleNow | WaitingNow | PlaysNow | LoopNow | SoloNow | BarsNow | PlaybackNow | SavingNow | NextNow | MovedNow | Answer | Refused | Fault | Stopping;
+export type FromDawai = Hello | No | NodeList | Whole | Changed | PeopleNow | WaitingNow | PlaysNow | LoopNow | SoloNow | BarsNow | PlaybackNow | SavingNow | NextNow | MovedNow | TakenNow | Answer | Refused | Fault | Stopping;
 export type FromWindow = WindowHello | Ask;
 
 // The second connection. The window says `hello` there too, with the `window` it was given, and dawai says nothing back.

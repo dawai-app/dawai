@@ -1779,3 +1779,54 @@ fn a_launch_that_cant_be_read_says_why() {
     let waiting = desk.does(|dawai| dawai.stage.waiting().len());
     assert_eq!(waiting, 0);
 }
+
+#[test]
+fn a_window_is_told_what_was_taken_from_the_song_and_can_give_it_back() {
+    let (desk, mut window, [_, node, _]) = with_a_curve();
+    let id: Id = node.parse().unwrap();
+    // A hand takes the one with a curve, and an agent ramps the one without.
+    let hand = json!({"is": "edit", "steps": [{"set": node, "field": "set.depth", "now": 30}]});
+    let ask = window.asks(hand);
+    window.until(ask);
+    desk.does(move |dawai| {
+        let ramp = stage::Act::Ramp {
+            node: id,
+            setting: "speed".into(),
+            to: 2_000.0,
+            over: stage::Long::Ticks(Ticks::from_quarters(8.0)),
+        };
+        dawai
+            .stage
+            .cue("Ramp", vec![ramp], Ask::person(agent()))
+            .unwrap();
+    });
+    let taken = loop {
+        let told = window.hears("taken")["taken"].clone();
+        if told.as_array().unwrap().len() == 2 {
+            break told;
+        }
+    };
+    let of = |field: &str| {
+        let mut all = taken.as_array().unwrap().iter();
+        all.find(|one| one["field"] == field).unwrap().clone()
+    };
+    assert_eq!(
+        of("set.depth"),
+        json!({"set": node, "field": "set.depth", "by": "p1", "does": "hand", "on": false, "back": "curve"})
+    );
+    let ramp = of("set.speed");
+    assert_eq!((&ramp["does"], &ramp["by"]), (&json!("ramp"), &json!("a2")));
+    assert_eq!(ramp["back"], "song");
+    assert!(ramp["ends"].as_f64().unwrap() > 0.0, "{ramp}");
+
+    // "Turn automation back on" is for what has automation.
+    let ask = window.asks(json!({"is": "give_back", "all": true}));
+    let all = window.until(ask);
+    assert_eq!(are(&all), ["taken", "answer"]);
+    assert_eq!(all[0]["taken"], json!([ramp]));
+    // And one setting's way back is for it, curve or not.
+    let ask = window.asks(json!({"is": "give_back", "set": node, "field": "set.speed"}));
+    let all = window.until(ask);
+    assert_eq!(are(&all), ["taken", "answer"]);
+    assert_eq!(all[0]["taken"], json!([]));
+}

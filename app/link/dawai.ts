@@ -2,7 +2,7 @@
 // connection breaks. messages.ts says what goes over it. It knows no React and no browser, so tests can be dawai.
 import { TICKS_PER_QUARTER } from "../time/map.ts";
 import { Held, made, needs, renamed } from "./held.ts";
-import { VERSION, type Answer, type Ask, type AskName, type Asks, type Droppable, type Fault, type FromDawai, type Hello, type HelloAgain, type Looping, type Solo, type MadeUp, type Moved, type Mover, type NextBar, type NodeInfo, type NoteTool, type SoundInfo, type Next, type PlaceNow, type Plays, type Playing, type Playback, type Ref, type Refused, type Saving, type Someone, type Step, type Waiting, type WhatItDid, type Whole } from "./messages.ts";
+import { VERSION, type Answer, type Ask, type AskName, type Asks, type Droppable, type Fault, type FromDawai, type Hello, type HelloAgain, type Looping, type Solo, type MadeUp, type Moved, type Mover, type NextBar, type NodeInfo, type NoteTool, type SoundInfo, type Next, type PlaceNow, type Plays, type Playing, type Playback, type Ref, type Refused, type Saving, type Someone, type Step, type Taken, type Waiting, type WhatItDid, type Whole } from "./messages.ts";
 import type { Edit, Id, Past } from "./records.ts";
 import { Shown, type Music } from "./shown.ts";
 
@@ -44,6 +44,7 @@ export interface Known {
   waiting: readonly Waiting[];
   plays: readonly Plays[]; // the tracks that don't follow the timeline
   moved: readonly Moved[]; // the settings that aren't as the song has them
+  taken: readonly Taken[]; // those that can be given back
   loop?: Looping; // nothing from a dawai that can't loop
   solo?: Solo; // nothing from a dawai that can't solo
   /** The soloed tracks that the last change to remove one took away, with that change's number. */
@@ -109,13 +110,18 @@ export class Dawai {
   /** Whose setting a lane of automation is, by its id. */
   lane(id: string) { return this.#shown?.lane(id); }
   stutter(track: string) { return this.#shown?.stutter(track); }
+  /** What a setting is called where it isn't beside its control. */
+  named(node: Ref, setting: string) { return this.#shown?.named(node, setting) ?? "A setting"; }
+  #takes(taken: readonly Taken[] = this.#known.taken, people = this.#known.people) {
+    this.#shown?.takes(taken, this.#known.you, (who) => people.find((p) => p.id === who)?.name ?? "Someone");
+  }
   /** A setting that's moved or held, as a lane says it. */
   hand = (moved: Moved) => this.#shown?.hand(moved);
 
   constructor(connect: Connect, clock = REAL) {
     this.#connect = connect;
     this.#clock = clock;
-    this.#known = { state: "opening", nodes: [], noteTools: [], sounds: [], you: "", there: false, takes: new Set(), people: [], waiting: [], plays: [], moved: [], looped: [], bars: [], playback: { playing: false, turn: 0, place: { at: 0, running: 0 }, unheard: false }, next: {}, happened: [], songs: 0, restarted: 0 };
+    this.#known = { state: "opening", nodes: [], noteTools: [], sounds: [], you: "", there: false, takes: new Set(), people: [], waiting: [], plays: [], moved: [], taken: [], looped: [], bars: [], playback: { playing: false, turn: 0, place: { at: 0, running: 0 }, unheard: false }, next: {}, happened: [], songs: 0, restarted: 0 };
     this.#open();
   }
 
@@ -391,6 +397,7 @@ export class Dawai {
       case "nodes":
         if (this.#shown && JSON.stringify([m.nodes, m.note_tools, m.sounds]) === JSON.stringify([this.#known.nodes, this.#known.noteTools, this.#known.sounds])) return; // so nothing is drawn again
         this.#shown = new Shown(this.#held, m.nodes, this.moving, this.mover);
+        this.#takes();
         return this.#tell({ nodes: m.nodes, noteTools: m.note_tools, sounds: m.sounds ?? [] });
       case "whole": return this.#whole(m);
       case "change": {
@@ -404,7 +411,8 @@ export class Dawai {
         this.#tell({ last: change, happened: listed(this.#known.happened, change, together), ...(lost.length && { lostSolo: { tracks: lost, number: change.edit } }) });
         return this.#send();
       }
-      case "people": return this.#tell({ people: m.people });
+      case "people": this.#takes(undefined, m.people); return this.#tell({ people: m.people });
+      case "taken": this.#takes(m.taken); return this.#tell({ taken: m.taken });
       case "waiting": return this.#tell({ waiting: m.waiting });
       case "plays": return this.#tell({ plays: m.plays });
       case "loop": return this.#tell({ loop: m.loop, looped: this.#looped(m.loop) });
@@ -448,7 +456,7 @@ export class Dawai {
     this.#jump = undefined;
     this.#under.clear();
     this.#held.drop(...all.map((p) => p.key));
-    this.#tell({ state, fault, music: undefined, people: [], waiting: [], plays: [], moved: [], loop: undefined, solo: undefined, lostSolo: undefined, looped: [], bars: [], happened: [], last: undefined });
+    this.#tell({ state, fault, music: undefined, people: [], waiting: [], plays: [], moved: [], taken: [], loop: undefined, solo: undefined, lostSolo: undefined, looped: [], bars: [], happened: [], last: undefined });
     all.forEach((p) => this.#finish(p, { is: "gone" }));
     this.#noHands();
   }
@@ -489,7 +497,8 @@ export class Dawai {
     this.#at(m.playback.place);
     const { songs } = this;
     this.#moved = false;
-    this.#tell({ state: "on", fault: undefined, people: m.people, waiting: m.waiting, plays: m.plays, moved: m.moved, loop: m.loop, solo: m.solo, bars: m.bars ?? [], playback: m.playback, saving: m.saving, next: m.next, songs, openedBy: this.#hello?.opened_by, ...(m.happened && { happened: this.#before(m.happened) }) });
+    this.#takes(m.taken, m.people);
+    this.#tell({ state: "on", fault: undefined, taken: m.taken, people: m.people, waiting: m.waiting, plays: m.plays, moved: m.moved, loop: m.loop, solo: m.solo, bars: m.bars ?? [], playback: m.playback, saving: m.saving, next: m.next, songs, openedBy: this.#hello?.opened_by, ...(m.happened && { happened: this.#before(m.happened) }) });
     if (!this.#places) this.#watchPlace();
     for (const p of this.#plain) if (p.ask === undefined) this.#put(p, { ...p.plain!, ask: ++this.#asks });
     this.#send();

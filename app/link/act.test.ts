@@ -395,3 +395,32 @@ test("a mark of the ruler: what it lands on takes its place and the notice says 
   assert.equal(await move([seven, slow], 8, [is("signature", 8), is("tempo", 8)]), "7/8 and 90 bpm took the place of 3/4 and 70 bpm at bar 3.");
   assert.equal(said.at(-1)!.actions?.[0]?.name, "Undo");
 });
+
+test("what dawai says is taken gets a way back and a name, and the press says whose ramp it ended", async () => {
+  const { pretend, act, asked, ids, said, track, dawai } = await start(), song = () => songOf(dawai.known(), [], new Map(), peopleOf(dawai.known(), new Shapes()));
+  pretend.say({ is: "people", people: [{ id: "p1", name: "You", person: true }, { id: "a2", name: "Moss", person: false }] });
+  // Moss's ramp on the filter is still on its way, your hand has let go of the level, Moss holds Energy, and a ramp of Moss's on
+  // a setting without automation has arrived.
+  const taken = (hand: boolean) => pretend.say({ is: "taken", taken: (pretend.taken = [
+    { set: ids.filter, field: "set.cutoff", by: "a2", back: "curve", does: "ramp", ends: 64 },
+    { set: ids.level, field: "set.level", by: "p1", back: "curve", does: "hand", on: hand },
+    { set: ids.macro, field: "set.value", by: "a2", back: "curve", does: "hand", on: true },
+    { set: ids.lfo, field: "set.depth", by: "a2", back: "song", does: "ramp", ends: -1 },
+  ]) });
+  taken(true);
+  assert.equal(track().levelBack, undefined, "nothing while your own hand is on it");
+  taken(false);
+  assert.deepEqual(song().off, ["Bass cutoff", "Bass level", "Energy"]);
+  assert.deepEqual([track().levelBack, track().nodes[1]!.settings[1]!.back, song().macros[0]!.back, track().controls[0]!.settings[0]!.back],
+    [{ id: `${ids.level} level` }, { id: `${ids.filter} cutoff`, since: "Moss’s ramp" }, { id: `${ids.macro} value` }, { id: `${ids.lfo} depth`, held: track().controls[0]!.settings[0]!.text }]);
+  act.allBack();
+  await settled();
+  assert.deepEqual(asked().at(-1), { is: "give_back", all: true });
+  assert.equal(said.at(-1)?.text, "Automation is back on. Moss’s ramp on Bass cutoff ended. Moss has hold of Energy, so its automation is still off.");
+  assert.deepEqual([song().off, track().levelBack, track().controls[0]!.settings[0]!.back?.id], [["Energy"], undefined, `${ids.lfo} depth`]);
+  // One setting: a ramp that had arrived isn't ended by it, so there's nothing to say.
+  const before = said.length;
+  act.giveBack!(`${ids.lfo} depth`);
+  await settled();
+  assert.deepEqual([asked().at(-1), said.length, track().controls[0]!.settings[0]!.back], [{ is: "give_back", set: ids.lfo, field: "set.depth" }, before, undefined]);
+});
