@@ -533,7 +533,7 @@ fn where_the_clock_goes_back_into_its_loop_each_track_has_over_what_it_had() {
     assert_eq!(over(&t), [4 * BAR, 4 * BAR]);
     t.stage.pause();
     let near = Ticks(4 * BAR - 7);
-    t.stage.was_heard_to(engine::Next {
+    t.stage.was_heard_to(time::Next {
         tick: near,
         running: near,
     });
