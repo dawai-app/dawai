@@ -1098,7 +1098,7 @@ mod tests {
             is,
             by,
         });
-        let settings = SettingsNow::new(&settings, &people);
+        let settings = SettingsNow::new(&settings, &someone);
         // The example's places aren't on a whole tick.
         assert_eq!(
             shape(&json(place_now(
