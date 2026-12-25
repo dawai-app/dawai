@@ -1,4 +1,4 @@
 #!/bin/sh
 # A throwaway try of builder-94 for #853: never for main.
-for s in 23117 20742; do echo "=== $s"; STAGE_SEED=$s STAGE_SESSIONS=1 cargo test --release --locked -p stage --test sessions once_every -- --nocapture 2>&1 | grep -v Compiling | cut -c 1-20000; done
+for s in 23117; do echo "=== $s"; STAGE_SEED=$s STAGE_SESSIONS=1 cargo test --release --locked -p stage --test sessions once_every -- --nocapture 2>&1 | grep -v Compiling | cut -c 1-9000 | tail -n 400; done
 exit 1

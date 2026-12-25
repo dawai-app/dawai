@@ -276,6 +276,7 @@ impl Session {
     fn take_news(&mut self) -> Vec<News> {
         let all = self.stage.take_news();
         for news in &all {
+            println!("TOLD at {:?} {news:?}", self.stage.now());
             if let Told::WentBy { .. } = news.what {
                 self.missed.insert(news.number);
                 self.went_by += 1;
@@ -503,6 +504,7 @@ impl Session {
                 self.lands_when_it_should(&asked, &ask, &course, &sound);
                 self.asked.insert(asked.number);
                 self.is_for_the_next_time(asked.number, ask.when, &course);
+                if matches!(ask.when, Some(When::AtBar(_))) { println!("ASKED {asked:?} at {:?} course {course:?}", ask.when); }
                 self.check_asked(&asked, &ask, counts);
                 Some(asked.number)
             }
@@ -611,6 +613,13 @@ impl Session {
                 _ => after.moment(asked, Some(bars), sound, &self.launched),
             };
             let lands = line.lands.map(|at| at.running);
+            if Ok(lands) != moment {
+                println!("MOVED old {old:?}\n now {line:?}\n test {moment:?} bars {bars} missed {missed} again {:?}\n before {before:?}\n after {after:?}\n stage now {:?} course {:?} looping {:?}", self.again, self.stage.now(), self.stage.course(), self.stage.looping());
+                println!(" loaded {:?} landed {:?} gone {:?} times {:?} played {}", self.loaded, self.landed, self.gone, self.when, self.played);
+                println!(" change {:?}", self.change(line.number));
+                println!(" old lines {lines:?}");
+                println!(" news {:?}", self.stage.clone().take_news());
+            }
             assert_eq!(Ok(lands), moment, "{old:?}\nnow {line:?}");
         }
     }
