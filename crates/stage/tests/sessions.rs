@@ -1159,7 +1159,7 @@ impl Session {
                 on_it.any(|n| !all.contains(n) && self.is_to_come(landed, *n))
                     && !self.is_settled(&all, *number, fact)
             });
-            // Removing a clip waits for as long as what was cut from it does.
+            // Removing a clip waits for as long as what was cut from it does, and so does bringing it back.
             let silent = facts.iter().any(|fact| {
                 self.goes_before_its_part(landed, &all, *number, fact)
                     && !self.is_settled(&all, *number, fact)
@@ -1174,8 +1174,9 @@ impl Session {
         check(&song, &self.start).is_ok().then_some(song)
     }
 
-    /// Whether this removes a clip, and not a second part that was cut from it before, which is still to be made and has something
-    /// that waits. `all`: `landed`, and what lands with this.
+    /// Whether this removes a clip, or brings back one that sounds, and not a second part that was cut from it before, which is still to be made and has something
+    /// that waits. One that's brought back doesn't wait for what's settled once this has landed. `all`: `landed`, and what lands
+    /// with this.
     fn goes_before_its_part(
         &self,
         landed: &BTreeSet<u64>,
@@ -1183,8 +1184,14 @@ impl Session {
         number: u64,
         fact: &Fact,
     ) -> bool {
-        let Fact::Gone(clip, _) = fact else {
-            return false;
+        let sounds = |clip| {
+            let known = self.known(landed);
+            known.sounding.as_ref().unwrap().contains_key(clip)
+        };
+        let (clip, comes_back) = match fact {
+            Fact::Gone(clip, _) => (clip, false),
+            Fact::Made(clip, _) if clip.kind() == Kind::Clip && sounds(clip) => (clip, true),
+            _ => return false,
         };
         let mut parts = self.cut_from.iter().filter(|(_, of)| *of == clip);
         parts.any(|(part, _)| {
@@ -1192,7 +1199,11 @@ impl Session {
             let mut own = self.change(number).facts.iter().filter(is);
             let goes_too = own.any(|f| matches!(f, Fact::Gone(..)));
             let mut waits = self.parts[part].iter();
-            let waits = waits.any(|n| self.is_to_come(landed, *n));
+            let is_left = |n: u64| {
+                let mut facts = self.change(n).facts.iter();
+                facts.any(|fact| !self.is_settled(all, n, fact))
+            };
+            let waits = waits.any(|n| self.is_to_come(landed, *n) && (!comes_back || is_left(*n)));
             let mut changes = self.stage.song().since(0);
             !goes_too
                 && waits

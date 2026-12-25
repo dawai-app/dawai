@@ -2976,3 +2976,35 @@ fn a_cut_needs_only_what_waits_on_the_clip_it_cuts() {
     assert_eq!(again.landed.unwrap().edits, [waits, again.number]);
     assert_eq!(t.lands(&knob).unwrap().1, 4 * SAMPLES);
 }
+
+/// It comes back already cut. What the cut waits for also changes something outside the clip, so bringing the clip back doesn't settle
+/// that, and the second part goes on waiting.
+#[test]
+fn a_clip_that_comes_back_never_lacks_its_second_part() {
+    for who in ["person", "agent"] {
+        let mut t = tried();
+        t.stage.play_to(2 * SAMPLES + 1_000);
+        let clip = t.stage.sound().get(t.notes[0]).unwrap().owner().unwrap();
+        let whole = t.stage.sound().value(clip, "for");
+        let both = vec![
+            Step::set(t.notes[0], "pitch", 72i64),
+            Step::set(t.level, "set.level", -3.0),
+        ];
+        t.stage.edit(both, agent(When::AtBar(6))).unwrap();
+        let (part, _) = cut(&mut t, clip, 3 * BAR + 960);
+        let tempo = Id::new(Kind::Tempo, 1);
+        let faster = |to: f64| Step::set(tempo, "bpm", to);
+        let gone = vec![Step::Remove(clip), faster(130.0)];
+        let gone = t.stage.edit(gone, agent(When::Bar)).unwrap().unwrap();
+        let persons = t.stage.edit(vec![faster(125.0)], person()).unwrap();
+        t.stage.undo(persons.unwrap().number, person()).unwrap();
+        t.stage.play_to(3 * SAMPLES + 1_000);
+        t.stage.cancel(gone.number, by(who)).unwrap();
+        let sound = t.stage.sound();
+        let is_whole = sound.value(clip, "for") == whole;
+        assert!(is_whole || sound.get(part).is_some(), "{who}: it's silent");
+        finish(&mut t.stage);
+        assert_eq!(t.stage.waiting(), [], "{who}");
+        assert!(t.stage.sound().get(part).is_some(), "{who}");
+    }
+}
