@@ -223,6 +223,10 @@ fn nothing_changes_for_an_agent_that_has_left() {
     );
     held.slow.lock().unwrap().try_recv().unwrap()();
     assert!(before == held.records());
+    // Its call isn't running any more.
+    let calls = held.stand.lock().unwrap().calls.clone();
+    let begun = calls.iter().filter(|begins| **begins).count();
+    assert_eq!((calls.last(), calls.len()), (Some(&false), 2 * begun));
 }
 
 #[test]

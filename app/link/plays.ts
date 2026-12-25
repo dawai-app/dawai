@@ -51,12 +51,12 @@ export function playingOf(tracks: Track[], { plays, waiting, you, playback, solo
   const soloed = new Map(solo?.tracks.map((s) => [s.track as string, s.by])), shut = new Set<string>(solo?.unheard);
   return tracks.map((t) => {
     const is = launched(t, now.get(t.id)), next = nextOf(t, waiting, you);
-    const changed = marks?.get(t.id), by = soloed.get(t.id), hushed = shut.has(t.id), soloedBy = by === undefined ? undefined : who.get(by) ?? { name: "Someone", shape: 1, is: "here" as const };
+    const changed = marks?.get(t.id), by = soloed.get(t.id), hushed = shut.has(t.id), soloedBy = by === undefined ? undefined : who.get(by) ?? { name: "Someone", shape: 1 as const };
     if (is === undefined && !next && !soloedBy && !hushed && !changed) return t;
     let asked: Track["waiting"];
     if (next) {
       const change = coming.find((c) => c.id === String(next.by.number));
-      asked = { slot: next.slot, who: who.get(next.by.who) ?? { name: "Someone", shape: 1, is: "here" }, text: when(next.by, change, playback.playing, next.slot === "stop" ? "Stops" : undefined) };
+      asked = { slot: next.slot, who: who.get(next.by.who) ?? { name: "Someone", shape: 1 }, text: when(next.by, change, playback.playing, next.slot === "stop" ? "Stops" : undefined) };
     }
     const says = JSON.stringify([is, asked, soloedBy, hushed, changed]), was = made.get(t);
     if (was?.says === says) return was.track;
