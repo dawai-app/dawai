@@ -8,7 +8,7 @@ import { Spots } from "./shape.tsx";
 import { Button, Rename, cannotYet, keyName, useMenu, type MenuItem } from "./basic.tsx";
 
 /** Something that will happen, and who asked for it. */
-export interface Waiting { who: Person; text: string } // "Next bar", "Stops next bar"
+export interface Waiting { who: Person; text: string; said?: string } // "Next bar", "Stops next bar". `said`: in full, where `text` is short
 
 const NONE: Note[] = [];
 
@@ -41,7 +41,7 @@ export function ClipTile({ why, name, track, trackName, notes = NONE, length = 4
   if (name === undefined) {
     return <button type="button" className="tile empty" data-item title={why} aria-disabled={why ? true : undefined} aria-label={`Empty slot on ${trackName}`} onClick={(e) => { onPress(); if (e.detail === 0) onAdd?.(); }} onDoubleClick={onAdd}><span aria-hidden>{why ? "" : "+"}</span></button>;
   }
-  const says = [playing && "playing", silent, waiting && `${waiting.text}, asked for by ${waiting.who.name}`, open && "open in the editor", loading && "loading", problem, note, !waiting && why].filter(Boolean);
+  const says = [playing && "playing", silent, waiting && `${waiting.said ?? waiting.text}, asked for by ${waiting.who.name}`, open && "open in the editor", loading && "loading", problem, note, !waiting && why].filter(Boolean);
   return (<>
     <button type="button" title={why ?? hint} className={"tile" + (playing && !unheard ? " playing" : "") + (waiting || why ? " waiting" : "") + (open ? " open" : "")} data-item
       style={trackVars(track)} aria-label={[`${name}, ${trackName}`, ...says].join(", ")} onClick={(e) => (e.altKey && onOpen ? onOpen() : onPress())}
@@ -53,7 +53,7 @@ export function ClipTile({ why, name, track, trackName, notes = NONE, length = 4
       } : undefined} />
       {(waiting || loading || problem || note || silent) && (
         <span className={"state" + (problem ? " problem" : "")}>
-          {waiting ? <><Mark who={waiting.who} />{waiting.text}</> : problem ?? (loading ? "Loading" : silent ? unheard[0]!.toUpperCase() + unheard.slice(1) : note)}
+          {waiting ? <><Mark who={waiting.who} /><span>{waiting.text}</span></> : problem ?? (loading ? "Loading" : silent ? unheard[0]!.toUpperCase() + unheard.slice(1) : note)}
         </span>
       )}
     </button>

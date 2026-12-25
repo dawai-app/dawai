@@ -98,7 +98,7 @@ test("in Sound: its boxes and level can't be pressed, and the panel cancels", as
 });
 
 test("a clip that goes: it stays in its place with the words, pressing it launches nothing, and its menu cancels", async () => {
-  const { page, faults } = await gallery.open("view=Clips&pretend=goingclip"), tile = page.locator(".clips .tile", { hasText: "Goes at bar 20" });
+  const { page, faults } = await gallery.open("view=Clips&pretend=goingclip"), tile = page.locator(".clips .tile", { hasText: "Goes at 20" });
   await tile.waitFor();
   assert.deepEqual(await problems(page), []);
   assert.match((await tile.getAttribute("aria-label"))!, /, Bass, Goes at bar 20, asked for by Moss$/);
