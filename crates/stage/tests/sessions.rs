@@ -494,7 +494,7 @@ impl Session {
             if self.asks_again {
                 self.stage.nothing_more_can_land();
             }
-            if turn % 5 == 0 || persons {
+            if turn % 2 == 0 || persons {
                 self.nothing_waits_for_nothing(counts);
             }
         }
