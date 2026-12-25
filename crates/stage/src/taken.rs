@@ -73,7 +73,7 @@ pub struct Line {
     /// Where the song was when it was taken.
     pub told_at: Ticks,
     /// What it was then.
-    means: Means,
+    pub(crate) means: Means,
     /// A hand that let go, of a setting that nothing else moves. It's only here until its edit has landed, and then what's stored
     /// is the same.
     until_landed: bool,
@@ -460,7 +460,9 @@ impl Stage {
             means,
             until_landed: false,
         };
-        self.taken.0.insert((node, id.to_string()), line);
+        let which = (node, id.to_string());
+        self.taken.0.insert(which.clone(), line);
+        self.notes_the_setting(&which);
         true
     }
 
