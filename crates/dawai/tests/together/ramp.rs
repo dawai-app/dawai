@@ -105,7 +105,7 @@ fn a_hand_takes(knob: &str, is_automated: bool) {
     goes_on(&mut dawai, 12 * BAR);
     says(
         &at(&juniper, &name),
-        "57 % now [the person moved it by hand",
+        "57 % now [the person moved it by hand at bar 10",
     );
     assert!(song(&dawai, &place) == left, "something changed by itself");
 
@@ -125,7 +125,12 @@ fn a_hand_takes(knob: &str, is_automated: bool) {
     } else {
         says(&why, r#"use {"back": "energy"}"#);
         // Their value is the song's, so there's nothing for `back` to change.
-        goes(&mut dawai, &right);
+        let said = goes(&mut dawai, &right);
+        says(&said, "give Energy back to the song.");
+        assert!(
+            !said.contains('%'),
+            "it names no value it gave back: {said}"
+        );
         says(&at(&juniper, &name), "57 %, moves nothing");
         assert!(song(&dawai, &place) == left, "`back` changed the song");
     }
