@@ -36,6 +36,8 @@ fn an_agent_keeps_its_jam_and_the_kept_bars_play_as_performed() {
         "edit",
         json!({"steps": [
             {"set": {"song.tempo": 300}},
+            {"add": "row", "name": "Row 1"},
+            {"add": "row", "name": "Row 2"},
             clip("bass", "Low", "Row 1", "1|1 C2 1\n1|3 C2 1"),
             clip("bass", "High", "Row 2", "1|1 G2 1\n1|2 A2 1\n1|4 G2 1"),
             clip("tune", "Call", "Row 1", "1|2 E4 1\n1|4 G4 1")

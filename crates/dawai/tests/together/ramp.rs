@@ -37,7 +37,7 @@ fn a_hand_takes(knob: &str, is_automated: bool) {
     let marlow = Agent::joins(&place, &dawai);
     let mut steps = vec![
         json!({"set": {"song.tempo": 300}}),
-        json!({"add": "node", "is": "macro", "name": knob, "to": "song", "set": {"value": "40 %"}}),
+        json!({"add": "macro", "name": knob, "value": "40 %"}),
     ];
     if is_automated {
         steps.push(json!({"curve": knob, "are": "1|1 20 %"}));
