@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-25
 
+- While someone has a hand on the tempo, only they can give it back. The window shows the tempo that is heard while it's moved, so the playhead stays in step. ([#1187](https://github.com/dawai-app/dawai/pull/1187))
 - A clip launched at the bar where an agent removes it now plays from its launch, not silence, when the removal is undone later. A player's loop also stops with its clip where the bars go round. ([#1181](https://github.com/dawai-app/dawai/pull/1181))
 - Keep writes a macro that was turned, as automation, as it does for other settings. A macro that can't be kept is now named. ([#1185](https://github.com/dawai-app/dawai/pull/1185))
 - For building dawai: the stage follows a tempo that's moved, and the player with it. Nothing in the app uses it yet. ([#1180](https://github.com/dawai-app/dawai/pull/1180))
