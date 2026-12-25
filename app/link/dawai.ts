@@ -586,7 +586,7 @@ export class Dawai {
     const now = this.#clock.now(), time = this.#known.music?.time;
     let off = 0;
     if (on && time) {
-      const was = this.#place(), ahead = was.running - place.running, apart = Math.abs(time.seconds((place.at + ahead) * TICKS_PER_QUARTER) - time.seconds(place.at * TICKS_PER_QUARTER));
+      const was = this.#place(), ahead = was.running - place.running, apart = Math.abs(place.tempo ? (ahead * 60) / place.tempo : time.seconds((place.at + ahead) * TICKS_PER_QUARTER) - time.seconds(place.at * TICKS_PER_QUARTER));
       // It slides there, so the playhead never jerks. Not when the song went elsewhere, or back, between the two.
       if (apart < JUMP && Math.abs(was.at - place.at - ahead) < 0.01) off = ahead;
     }
@@ -597,17 +597,17 @@ export class Dawai {
     const { place, since, off } = this.#from, { playback, music } = this.#known;
     if (!playback.playing || !music) return place;
     const gone = this.#clock.now() - since, here = this.#after(place, gone / 1000, music.time), more = off * Math.max(0, 1 - gone / CATCH_UP), running = here.running + more, { back } = here;
-    return back && running >= back.running ? { at: back.at + running - back.running, running } : { ...here, at: here.at + more, running };
+    return back && running >= back.running ? { at: back.at + running - back.running, running, ...(here.tempo && { tempo: here.tempo }) } : { ...here, at: here.at + more, running };
   }
 
   /** Where it is so many seconds after `place`. It goes back when it's time, also a few times if dawai says nothing for long. */
   #after(place: Playing, seconds: number, time: Music["time"]): Playing {
-    const at = (beat: number) => time.seconds(beat * TICKS_PER_QUARTER), { now } = this.#known.loop ?? {};
+    const { tempo } = place, at = (beat: number) => (tempo ? (beat * 60) / tempo : time.seconds(beat * TICKS_PER_QUARTER)), { now } = this.#known.loop ?? {};
     for (let { at: from, running, back } = place; ;) {
       const end = back && from + back.running - running, left = end === undefined ? Infinity : at(end) - at(from);
       if (!back || seconds < left) {
-        const to = time.ticksAtSeconds(at(from) + seconds) / TICKS_PER_QUARTER;
-        return { at: to, running: running + to - from, ...(back && { back }) };
+        const to = tempo ? from + (seconds * tempo) / 60 : time.ticksAtSeconds(at(from) + seconds) / TICKS_PER_QUARTER;
+        return { at: to, running: running + to - from, ...(back && { back }), ...(tempo && { tempo }) };
       }
       seconds -= left;
       from = back.at;

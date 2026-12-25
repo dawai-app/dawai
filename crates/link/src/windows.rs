@@ -82,6 +82,8 @@ pub struct Playback {
     pub running: Ticks,
     /// The running tick on which the song goes back next, and to where, while some bars go round.
     pub back: Option<(Ticks, Ticks)>,
+    /// The tempo that's heard, in quarter notes a minute, while it's moved away from the song's own.
+    pub tempo: Option<f64>,
     /// Something was changed that can't be heard before the next Play.
     pub unheard: bool,
     /// It comes out of the speakers. An agent's Play alone doesn't.
@@ -493,6 +495,7 @@ impl Windows {
             at: playback.at,
             running: playback.running,
             back: playback.back,
+            tempo: playback.tempo,
             ..self.playback.clone()
         } == playback;
         if !same {
