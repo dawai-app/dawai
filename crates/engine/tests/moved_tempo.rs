@@ -180,7 +180,7 @@ fn session(seed: u64) -> Result<usize, String> {
             remote.change_course(song.plan(&map), from, &[], clock)?;
             legs.push((at, clock, map.clone()));
             // Another move right behind it, asked for while the plan waits. The plan lands with the first tick from there on.
-            at = clock.sample_of(from, &map).max(at) + luck.below(50);
+            at = clock.sample_of(from, &map).max(at) + 1 + luck.below(50);
         }
         if at != planned || luck.below(2) == 0 {
             clock = moves(&clock, at, &map, &mut luck);
@@ -311,12 +311,14 @@ fn late_session(seed: u64) -> Result<usize, String> {
     player.fill(&mut before[played as usize..]);
     let ends = remote.next().running;
     player.fill(after);
+    // If the song got ahead while moves waited for a plan, it stands still until the clock is there. Then both go on together.
     let mut later = vec![[0.0; 2]; 30_000];
-    player.fill(&mut later);
-    let (is, should) = (remote.next().running, all + CLICK + 30_000);
-    let should = clock.running_tick(should, &map);
-    if is != should {
-        return Err(format!("seed {seed}: in the end at {is:?}, not {should:?}"));
+    let together = (1..=20).any(|i| {
+        player.fill(&mut later);
+        remote.next().running == clock.running_tick(all + CLICK + i * 30_000, &map)
+    });
+    if !together {
+        return Err(format!("seed {seed}: it never gets to where the clock is"));
     }
     if let Some(failed) = remote.failed() {
         return Err(format!("seed {seed}: {failed:?}"));

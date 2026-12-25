@@ -712,12 +712,13 @@ impl Way {
     /// song would have to go back in time, it waits. So no tick is left out or played twice.
     pub fn follow(&mut self, given: &time::Course, played: i64) -> Option<i64> {
         let mut at = given.began();
-        if at < played {
-            // The sample before it is still to come, for what's left of a time round that's over by now.
+        // The sample before it is still to come, for what's left of a time round that's over by now. A move that comes in time can
+        // leave something out too, if those before it had to wait for a plan.
+        if at <= played && played > 0 {
             at = played + 1;
         }
         // It was asked for after the plan, so it doesn't come before that.
-        if let Some(turn) = self.turn.as_ref().filter(|turn| turn.at > at) {
+        if let Some(turn) = self.turn.as_ref().filter(|turn| turn.at >= at) {
             at = turn.at + 1;
         }
         // A block has room for one of them.
@@ -744,15 +745,18 @@ impl Way {
         // What it leaves out in this time round begins with it, and what it leaves out in the one before comes right before it.
         // The course itself can have begun further on than that.
         let heard = Ticks(next.running.0 - there.pass.running);
-        let first = match (jumps, of.goes_round()) {
-            (None, _) => heard,
-            (Some(_), Some((from, _))) => heard.max(from),
-            (Some(_), None) => heard.max(there.pass.ticks.0),
+        // Also right on the sample where it goes back.
+        let goes_back = there.pass.running != next.running.0 - next.tick.0;
+        let first = match of.goes_round() {
+            _ if !goes_back => heard,
+            Some((from, _)) => heard.max(from),
+            None => heard.max(there.pass.ticks.0),
         };
         let moved = MovedHere {
-            until: match jumps {
-                Some(_) if own.of.goes_round().is_some() => own.of.pass(at).ticks.1,
-                _ => own.tick_in_pass(at, map),
+            until: if goes_back && own.of.goes_round().is_some() {
+                own.of.pass(at).ticks.1
+            } else {
+                own.tick_in_pass(at, map)
             },
             begins: first.min(there.begins),
             is_late: given.began() < at,

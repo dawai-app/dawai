@@ -362,7 +362,7 @@ impl Remote {
     ///
     /// The course is as in [`change_course`](Self::change_course), and it's in the same place there as before, going round the
     /// same. If the song goes elsewhere or round something else, that takes a plan. It counts after every plan that was asked for
-    /// before it, and those that come after it bring its tempo along in their own course.
+    /// before it, one sample later at the earliest, and those that come after it bring its tempo along in their own course.
     ///
     /// Have it here some 6 ms before its first sample, and leave 10 ms or more between two. If it's late, the song is where it
     /// would have been. Says no if the player hasn't kept up: then ask again with the newest one.
