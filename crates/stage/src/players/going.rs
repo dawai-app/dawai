@@ -144,6 +144,10 @@ impl Stage {
                 self.start_goes_on(player, at, turned);
             }
         }
+        // An edit can have moved a clip to a track where nobody has played yet, in the middle of a loop.
+        for player in self.players.runs.keys().copied().collect::<Vec<_>>() {
+            self.over_on(self.track_of_player(player), None);
+        }
         self.compares_loops(turned);
         self.settings_go_on(were, turned);
     }

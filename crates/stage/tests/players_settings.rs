@@ -543,3 +543,33 @@ fn new_code_that_is_cancelled_doesnt_make_the_player_look_its_names_up_again() {
     t.plays_on(6.5, gives);
     assert_eq!((t.runs(0), t.is(), t.has()), (true, 500.0, Some(0)));
 }
+
+/// Not about settings, but it needs the same small song.
+#[test]
+fn a_clip_that_moves_to_another_track_takes_what_its_player_plays_with_it() {
+    let mut t = tried(false);
+    t.edits(Step::set(t.clips[1], "at", Ticks(100 * BAR)));
+    t.cue(vec![t.starts(0)]);
+    let answer = |_, _| {
+        let note = Note {
+            at: 3.0,
+            pitch: 50.0,
+            length: 0.5,
+            velocity: 90.0,
+        };
+        let notes = Some(vec![note]);
+        Some(Ok(Gave {
+            notes,
+            ..Gave::default()
+        }))
+    };
+    let plays_on = |t: &Tried| {
+        let all = t.stage.performed(Ticks(0)).players;
+        let all = all.into_iter().filter(|(_, by)| by.given.is_some());
+        all.map(|(track, _)| track).collect::<Vec<_>>()
+    };
+    t.plays_on(1.25, answer);
+    assert_eq!(plays_on(&t), [t.tracks[0]]);
+    t.edits(Step::set(t.clips[0], "in", t.tracks[1]));
+    assert_eq!(plays_on(&t), [t.tracks[1]]);
+}

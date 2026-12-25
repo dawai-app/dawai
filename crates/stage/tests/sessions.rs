@@ -1384,7 +1384,9 @@ impl Session {
             let changed = !were.contains(&(player, is.clone()));
             match is {
                 PlayerIs::Running { in_loop, .. } => {
-                    assert!(taken.insert(on), "two run on {on}");
+                    let setting = sound.value(player, "setting").filter(|_| is_on_a_setting);
+                    let setting = setting.map(|setting| setting.to_string());
+                    assert!(taken.insert((on, setting)), "two run on {on}");
                     let Some(one) = in_loop else { continue };
                     assert!(one.n > 0 && one.began.running <= now.running);
                     if is_on_a_setting {
