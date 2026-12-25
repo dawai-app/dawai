@@ -36,20 +36,14 @@ fn a_track_that_another_agent_removes_later_can_be_soloed_and_stopped() {
 
     // Only it is heard then, so all that sounds is its own.
     let said = marlow.does("cue", now(json!({"solo": "lead"})));
-    println!("=== {said}");
     assert!(said.contains("Soloed now: Lead by"), "{said}");
     let alone = heard(&mut dawai);
-    println!("=== soloed: {alone}");
     assert!(alone > 0.01, "{alone}");
     let said = marlow.does("cue", now(json!({"stop": "lead"})));
-    println!("=== {said}");
     assert!(said.contains("stop Lead"), "{said}");
     let stopped = heard(&mut dawai);
-    println!("=== stopped: {stopped}");
     assert!(stopped < 0.0001, "{stopped}");
-    let said = marlow.does("cue", now(json!({"back": "lead"})));
-    println!("=== {said}");
+    marlow.does("cue", now(json!({"back": "lead"})));
     let back = heard(&mut dawai);
-    println!("=== back: {back}");
     assert!(back > 0.01, "{back}");
 }

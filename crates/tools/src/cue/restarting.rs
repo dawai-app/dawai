@@ -1,7 +1,7 @@
 //! What `cue` does with a node that failed: `restart`. How it's read, and how it's said to have gone.
 use super::{Action, Does, does};
 use crate::names::Names;
-use crate::places::{Bars, plain};
+use crate::places::plain;
 use crate::{Call, Failed, GoesOn, Refusal, Tried};
 use serde_json::json;
 use song::{Id, Kind, Records};
