@@ -197,3 +197,76 @@ fn a_note_that_comes_back_with_another_value_was_changed_by_that() {
     song.undo(again.unwrap(), by("anna")).unwrap();
     assert_eq!((vel(&song, a), last(&song, "vel")), (Some(90), agents));
 }
+
+/// Bob's new track, and Anna's clip on another one, which the agent moves to Bob's. Gives the clip, both tracks, Bob's change
+/// and the agent's.
+fn a_clip_moved_to_bobs_track() -> (Song, Id, [Id; 2], [u64; 2]) {
+    let mut song = Song::new(common::nodes());
+    let [bass, bobs, clip] = [Kind::Track, Kind::Track, Kind::Clip].map(|kind| song.new_id(kind));
+    let on_bass = format!("in={bass} name=Line loop=4q from=0q at=0q for=4q");
+    let annas = vec![
+        make(bass, "name=Bass colour=1 order=1.0"),
+        make(clip, &on_bass),
+    ];
+    song.edit(annas, by("anna")).unwrap();
+    let track = vec![make(bobs, "name=Keys colour=2 order=2.0")];
+    let made = song.edit(track, by("bob")).unwrap().unwrap();
+    let to_bobs = vec![Step::set(clip, "in", bobs)];
+    let moved = song.edit(to_bobs, by("agent")).unwrap().unwrap();
+    (song, clip, [bass, bobs], [made, moved])
+}
+
+/// Removes the clip in a group and starts that again, so that it's back as it was. Gives the change that brought it back.
+fn removed_and_back(song: &mut Song, clip: Id) -> u64 {
+    song.edit_group("panel", vec![remove(clip)], by("anna"))
+        .unwrap();
+    let back = song.edit_again("panel", vec![], by("anna")).unwrap();
+    assert!(song.records().get(clip).is_some());
+    back.unwrap()
+}
+
+/// The change and the field that the refusal to undo this names.
+fn in_the_way(song: &mut Song, number: u64) -> (u64, Option<String>) {
+    let refusal = song.undo(number, by("bob")).unwrap_err();
+    assert_eq!(refusal.why, Why::AddedToSince);
+    let [cause] = &refusal.causes[..] else {
+        panic!("{refusal}");
+    };
+    (cause.change.unwrap(), cause.field.clone())
+}
+
+/// From a random session (#1058). The group brought the clip back on the bass track, so it isn't what's in the way.
+#[test]
+fn a_refused_undo_names_the_move_and_not_what_brought_the_clip_back_elsewhere() {
+    let (mut song, clip, _, [made, moved]) = a_clip_moved_to_bobs_track();
+    let away = song.undo(moved, by("agent")).unwrap();
+    removed_and_back(&mut song, clip);
+    song.undo(away, by("agent")).unwrap();
+    assert_eq!(in_the_way(&mut song, made), (moved, Some("in".into())));
+    // And doing as it says works.
+    song.undo(moved, by("agent")).unwrap();
+    song.undo(made, by("bob")).unwrap();
+}
+
+/// The other way round: it was brought back on Bob's track, and an undo of something later only put it there again.
+#[test]
+fn a_refused_undo_names_what_brought_the_clip_back_there() {
+    let (mut song, clip, [bass, _], [made, _]) = a_clip_moved_to_bobs_track();
+    let back = removed_and_back(&mut song, clip);
+    let away = vec![Step::set(clip, "in", bass)];
+    let away = song.edit(away, by("agent")).unwrap().unwrap();
+    song.undo(away, by("agent")).unwrap();
+    assert_eq!(in_the_way(&mut song, made), (back, None));
+}
+
+/// The same, but an undo brought it back, as it was. So the agent's move is still why it's there.
+#[test]
+fn a_refused_undo_names_the_move_when_an_undo_brought_the_clip_back() {
+    let (mut song, clip, [bass, _], [made, moved]) = a_clip_moved_to_bobs_track();
+    let gone = song.edit(vec![remove(clip)], by("anna")).unwrap().unwrap();
+    song.undo(gone, by("anna")).unwrap();
+    let away = vec![Step::set(clip, "in", bass)];
+    let away = song.edit(away, by("agent")).unwrap().unwrap();
+    song.undo(away, by("agent")).unwrap();
+    assert_eq!(in_the_way(&mut song, made), (moved, Some("in".into())));
+}
