@@ -121,10 +121,17 @@ impl Stage {
 impl Keep {
     /// Whether it writes where another did.
     fn touches(&self, other: &Keep) -> bool {
-        self.over.iter().any(|(track, ranges)| {
+        let on_a_track = self.over.iter().any(|(track, ranges)| {
             let others = other.writes_on(*track);
             let touch = |(a, b): &(Ticks, Ticks)| others.iter().any(|(x, y)| a < y && x < b);
             ranges.iter().any(touch)
-        })
+        });
+        on_a_track
+            || self.moves.iter().any(|one| {
+                other.moves.iter().any(|other| {
+                    let is_same = (one.node, &one.setting) == (other.node, &other.setting);
+                    is_same && one.from < other.until && other.from < one.until
+                })
+            })
     }
 }

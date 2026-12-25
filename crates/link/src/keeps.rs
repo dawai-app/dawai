@@ -77,6 +77,16 @@ fn kept(keep: &Keep) -> Json {
     if !left_out.is_empty() {
         said["left_out"] = left_out.into();
     }
+    let named =
+        |(node, setting): &(Id, String)| json!({"node": node.to_string(), "setting": setting});
+    let moved: Vec<Json> = keep.moved.keys().map(named).collect();
+    if !moved.is_empty() {
+        said["moved"] = moved.into();
+    }
+    let stay: Vec<Json> = keep.stay().map(named).collect();
+    if !stay.is_empty() {
+        said["still"] = stay.into();
+    }
     if let Some(top) = keep.top.filter(|top| top.newer > 0) {
         said["newer"] = top.newer.into();
         if let GoesRound::Clip(clip) = top.of {

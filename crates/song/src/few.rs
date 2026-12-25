@@ -220,7 +220,7 @@ impl Setting {
     }
 
     /// Where a number is in the setting's range, from 0 to 1 along its scale.
-    fn share(&self, value: &Value) -> Option<f64> {
+    pub fn share(&self, value: &Value) -> Option<f64> {
         let (low, high) = self.ends()?;
         Some((self.scale.place(value.number()?) - low) / (high - low))
     }

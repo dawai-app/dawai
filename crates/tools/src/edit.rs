@@ -280,6 +280,10 @@ fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
     }
     let new: Vec<_> = found.iter().flat_map(Found::new).collect();
     let ask = ask.cutting(&whole.outcome.cut);
+    let ask = match &keep {
+        Some(asked) => ask.holding(asked.keep.stay()),
+        None => ask,
+    };
     let asked = match &new[..] {
         [] => call.dawai.edit(whole.steps.clone(), ask),
         new => call.dawai.edit_with(whole.steps.clone(), ask, new),

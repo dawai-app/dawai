@@ -77,6 +77,9 @@ pub struct Line {
     /// A hand that let go, of a setting that nothing else moves. It's only here until its edit has landed, and then what's stored
     /// is the same.
     until_landed: bool,
+    /// If there are any, it's only here because of these keeps: they wrote automation for a setting that had none and that a hand had
+    /// turned. It goes once all of them are undone.
+    kept: Vec<u64>,
 }
 
 impl Line {
@@ -348,6 +351,7 @@ impl Stage {
         };
         let mut edits = edits.iter().filter_map(|(edit, _)| *edit);
         line.until_landed && !edits.any(|edit| self.queue.contains_key(&edit))
+            || !line.kept.is_empty() && !line.kept.iter().any(|keep| self.stands(*keep))
     }
 
     /// The same for a turn, which may have changed nothing in the song.
@@ -459,6 +463,7 @@ impl Stage {
             told_at: self.now().song,
             means,
             until_landed: false,
+            kept: vec![],
         };
         let which = (node, id.to_string());
         self.taken.0.insert(which.clone(), line);
@@ -481,14 +486,16 @@ impl Stage {
             told_at: self.now().song,
             means,
             until_landed: false,
+            kept: vec![],
         };
+        let has_ended = { self.taken.0.get(which) }.is_some_and(|line| self.has_ended(line));
         match self.taken.0.get_mut(which) {
             Some(Line {
                 by: Taker::Hand { before, .. },
                 means: of_hand,
                 until_landed: false,
                 ..
-            }) if of_hand.unit == means.unit => *before = Some(Box::new(new)),
+            }) if of_hand.unit == means.unit && !has_ended => *before = Some(Box::new(new)),
             _ => drop(self.taken.0.insert(which.clone(), new)),
         }
     }
@@ -568,7 +575,12 @@ impl Stage {
     pub fn with_automation_off(&self, track: Option<Id>) -> Vec<(Id, String)> {
         let sound = self.sound();
         let here = |node: Id| track.is_none() || sound.track_of(node) == track;
-        let all = self.taken.0.keys();
+        let all = self
+            .taken
+            .0
+            .iter()
+            .filter(|(_, line)| !self.has_ended(line));
+        let all = all.map(|(which, _)| which);
         let off = all.filter(|(node, setting)| here(*node) && has_curve(sound, *node, setting));
         off.cloned().collect()
     }
@@ -600,7 +612,26 @@ impl Stage {
         let mut settings = settings;
         settings.retain(|one| !spares.contains(one));
         let stopped = self.players_leave(&settings, by);
-        settings.retain(|one| self.taken.0.remove(one).is_some() || stopped.contains(one));
+        settings.retain(|one| {
+            // One that only says who turned it last goes too, but nobody has to be told.
+            let was_over = self.is_over(one);
+            let was_there = self.taken.0.remove(one).is_some();
+            was_there && !was_over || stopped.contains(one)
+        });
         settings
+    }
+
+    /// All automation is turned on, on this track or everywhere. So a setting that a hand had turned and that has none counts as
+    /// given back too, and a keep that writes some for it doesn't hold it.
+    pub(crate) fn forgets_turns(&mut self, track: Option<Id>, spares: &BTreeSet<(Id, String)>) {
+        let sound = self.sound();
+        let here = |node: Id| track.is_none() || sound.track_of(node) == track;
+        let over = self.taken.0.iter().filter(|(which, line)| {
+            here(which.0) && !spares.contains(which) && self.has_ended(line)
+        });
+        let over: Vec<(Id, String)> = over.map(|(which, _)| which.clone()).collect();
+        for which in over {
+            self.taken.0.remove(&which);
+        }
     }
 }

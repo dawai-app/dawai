@@ -11,8 +11,8 @@ use song::{
     Value, Who,
 };
 use stage::{
-    Act, Ask, CantKeep, First, GoesRound, ItsPlayer, Keep, KeepPress, Loops, NotKept, OnTrack,
-    ToKeep, When, WhichBars,
+    Act, Ask, CantKeep, First, GoesRound, ItsPlayer, Keep, KeepPress, Long, Loops, NotKept,
+    OnTrack, ToKeep, When, WhichBars,
 };
 use std::collections::BTreeMap;
 use time::Ticks;
@@ -64,6 +64,10 @@ fn by() -> By {
 
 fn person() -> Ask {
     Ask::person(by())
+}
+
+fn an_agent() -> Ask {
+    Ask::agent(By::new(&Who::new("a2"), 0, 2)).at(When::Now)
 }
 
 fn edit(song: &mut Song, steps: Vec<Step>) {
@@ -2470,4 +2474,338 @@ fn a_keep_isnt_swapped_for_one_where_a_clip_is_still_to_come() {
     let waiting = jam.open.stage().waiting();
     let waiting: Vec<u64> = waiting.iter().map(|one| one.number).collect();
     assert_eq!(waiting, [waits]);
+}
+
+/// A setting that says what it's at, of the first or the second track.
+fn says_of(song: &Song, track: Id) -> Id {
+    let records = song.records();
+    let says = records.of(Kind::Node).find(|(id, node)| {
+        node.get("is") == Some(&"test_says".into()) && records.track_of(*id) == Some(track)
+    });
+    says.unwrap().0
+}
+
+/// A long note on each track, so that the settings can be heard, and a clip in the grid of the second that moves its setting itself.
+/// Something that goes up and down moves the first one's too.
+fn that_can_be_heard() -> (Song, [Id; 2], [Id; 2], Id) {
+    let (mut song, tracks) = two_tracks();
+    for track in tracks {
+        let to = ClipAt::Song {
+            track,
+            at: Ticks(0),
+            long: Some(Ticks(32 * BAR)),
+        };
+        put(&mut song, to, (32 * BAR, 0), notes(&[(0, 32 * BAR, 50)]));
+    }
+    let says = tracks.map(|track| says_of(&song, track));
+    let row = RowAt::New("Row".into());
+    let to = ClipAt::Grid {
+        track: tracks[1],
+        row,
+    };
+    let clip = put(&mut song, to, (BAR, 0), notes(&[(0, BAR, 60)]));
+    curve_in(&mut song, clip, vec![(0, 10.0, true), (1_920, 60.0, false)]);
+    let holder = song.records().get(says[0]).unwrap().owner().unwrap();
+    let (lfo, cable) = (song.new_id(Kind::Node), song.new_id(Kind::Cable));
+    let of_lfo: [(&str, Value); 4] = [
+        ("in", holder.into()),
+        ("is", "lfo".into()),
+        ("name", "lfo".into()),
+        ("on", true.into()),
+    ];
+    let of_cable: [(&str, Value); 4] = [
+        ("from", lfo.into()),
+        ("to", says[0].into()),
+        ("into", "more".into()),
+        ("amount", 10.0.into()),
+    ];
+    edit(
+        &mut song,
+        vec![Step::make(lfo, of_lfo), Step::make(cable, of_cable)],
+    );
+    (song, tracks, says, clip)
+}
+
+/// Holds all of the kept bars against what was heard, on both tracks. A setting that jumps slides there, a little sooner or later.
+fn sounds_the_same(jam: &Jam, keep: &Keep) {
+    let (from, to) = (keep.heard.0.0, keep.heard.1.0);
+    let kept = plays_from(jam.song(), keep.at, to - from);
+    for tick in from + 16..to - 16 {
+        let Some(heard) = jam.heard.get(&tick) else {
+            continue;
+        };
+        for (side, heard) in heard.iter().enumerate() {
+            let near = kept.range(tick - from - 14..=tick - from + 14);
+            let near = near.map(|(_, one)| one[side]);
+            let (low, high) = near.fold((f32::MAX, f32::MIN), |(low, high), one| {
+                (low.min(one), high.max(one))
+            });
+            // Half a percent of the setting, of the 400 that all of it is.
+            let is_near = (low - 2e-9..=high + 2e-9).contains(heard);
+            assert!(
+                is_near,
+                "side {side}, {} after the start: {heard} was heard, and {low} to {high} kept",
+                tick - from
+            );
+        }
+    }
+}
+
+fn hand(jam: &mut Jam, node: Id, values: impl IntoIterator<Item = f64>) {
+    let mut last = 0.0;
+    for value in values {
+        last = value;
+        let to = Step::set(node, "set.more", value);
+        link::Dawai::turns(&mut jam.open, to, person()).unwrap();
+        jam.goes(32);
+    }
+    let to = Step::set(node, "set.more", last);
+    link::Dawai::lets_go(&mut jam.open, to, person()).unwrap();
+}
+
+fn is_at(jam: &Jam, node: Id) -> f32 {
+    jam.open.stage().is_at(node, "more").unwrap()
+}
+
+/// A ramp on one that the arrangement gets, and a hand on one that the clip moves itself.
+#[test]
+fn settings_that_were_moved_are_kept_as_automation() {
+    let (song, tracks, says, clip) = that_can_be_heard();
+    let mut jam = Jam::new(song);
+    jam.plays();
+    jam.goes(BAR - 200);
+    jam.cue(Act::Launch { clip }, When::Bar);
+    let ramp = Act::Ramp {
+        node: says[0],
+        setting: "more".into(),
+        to: 80.0.into(),
+        over: Long::Bars(1),
+    };
+    jam.cue(ramp, When::Bar);
+    jam.goes(BAR + 1_000);
+    // It turns up and rests, and then turns on and stays.
+    hand(&mut jam, says[1], (0..30).map(|n| 50.0 + f64::from(n)));
+    jam.goes(400);
+    hand(
+        &mut jam,
+        says[1],
+        (0..20).map(|n| 79.0 - f64::from(n) * 3.0),
+    );
+    jam.goes(BAR);
+
+    let keep = jam.would(2, None).unwrap();
+    let both = says.map(|node| (node, "more".to_string()));
+    let mut want = both.to_vec();
+    want.sort();
+    assert_eq!(keep.stay().cloned().collect::<Vec<_>>(), want);
+    let before = says.map(|node| is_at(&jam, node));
+    let number = jam.keeps(&keep);
+    assert_eq!(says.map(|node| is_at(&jam, node)), before);
+    sounds_the_same(&jam, &keep);
+
+    // Few points, and only the first one's are the arrangement's.
+    let song = jam.song();
+    let records = song.records();
+    let curves = records.of(Kind::Curve).map(|(id, curve)| {
+        let is_the_songs = curve.owner().is_none();
+        let node = curve.get("node").and_then(Value::id).unwrap();
+        let points = records.naming_of(id, Kind::Point).count();
+        assert!(points < 40, "{points}");
+        (is_the_songs, node)
+    });
+    let songs: Vec<Id> = curves
+        .filter(|(songs, _)| *songs)
+        .map(|one| one.1)
+        .collect();
+    assert_eq!(songs, [says[0]]);
+    assert!(keep.writes_on(tracks[0]).is_empty());
+
+    let again = jam.would(2, None);
+    let is_nothing = matches!(again, Err(CantKeep::NothingNew { .. }));
+    assert!(is_nothing, "{again:?}");
+    // Somewhere else the song's own automation goes along, and so does the clip's.
+    let away = jam.would(2, Some(16 * BAR)).unwrap();
+    let second = jam.keeps(&away);
+    sounds_the_same(&jam, &away);
+
+    jam.open.undo(second, person()).unwrap();
+    jam.open.undo(number, person()).unwrap();
+    assert_eq!(says.map(|node| is_at(&jam, node)), before);
+}
+
+/// Pressing Keep must not let it jump back when the song comes there again.
+#[test]
+fn a_knob_without_automation_is_held_by_a_keep_as_long_as_that_stands() {
+    let (song, _, [node, _], _) = that_can_be_heard();
+    let mut jam = Jam::new(song);
+    jam.plays();
+    jam.goes(BAR + 960);
+    hand(&mut jam, node, [20.0, 30.0, 40.0]);
+    jam.goes(BAR);
+    assert_eq!(is_at(&jam, node), 40.0);
+    let keep = jam.would(2, None).unwrap();
+    assert_eq!(keep.stay().count(), 1);
+    let number = jam.keeps(&keep);
+    // Back in the kept bars, where it was at 0.
+    let back = |jam: &mut Jam, at: i64| {
+        link::Dawai::jump(&mut jam.open, Ticks(at), by()).unwrap();
+        jam.goes(480);
+        is_at(jam, node)
+    };
+    assert_eq!(back(&mut jam, 0), 40.0, "it's held");
+
+    // Without the hold: as it was heard, and outside those bars as it's stored.
+    let mut fresh = Jam::new(jam.song());
+    fresh.plays();
+    let there = [0, BAR + 1_920, 2 * BAR, 10 * BAR].map(|at| back(&mut fresh, at));
+    assert_eq!(there, [0.0, 40.0, 40.0, 40.0]);
+
+    jam.open.undo(number, person()).unwrap();
+    assert_eq!(back(&mut jam, 0), 40.0);
+    assert!(jam.open.stage().settings().is_empty(), "the hold is over");
+    let agents = Step::set(node, "set.more", 70);
+    jam.open.edit(vec![agents], an_agent()).unwrap();
+    jam.goes(480);
+    assert_eq!(is_at(&jam, node), 70.0);
+
+    // Given back before the keep, it isn't held.
+    hand(&mut jam, node, [10.0]);
+    jam.cue(Act::AutomationOn { track: None }, When::Now);
+    jam.goes(2 * BAR);
+    let keep = jam.would(2, None).unwrap();
+    assert_eq!((keep.moved.len(), keep.stay().count()), (1, 0));
+}
+
+#[test]
+fn what_a_player_set_is_kept() {
+    let (mut song, tracks, says, clip) = that_can_be_heard();
+    let code =
+        "function loop({n, notes}) { return {notes, set: {'Two/test_says.more': 20 + 15 * n}} }";
+    let player = a_player(&mut song, clip, code);
+    let mut jam = Jam::new(song);
+    jam.plays();
+    jam.goes(200);
+    jam.cue(Act::Launch { clip }, When::Bar);
+    jam.cue(Act::StartPlayer { player }, When::Bar);
+    jam.goes(4 * BAR);
+    let keep = jam.would(2, None).unwrap();
+    assert_eq!(keep.left_out, []);
+    assert!(keep.moved.contains_key(&(says[1], "more".into())));
+    assert_eq!(keep.tracks().collect::<Vec<_>>(), [tracks[1]]);
+    jam.keeps(&keep);
+    sounds_the_same(&jam, &keep);
+}
+
+/// Two clips side by side: the first moves two settings and the other none. A hand takes one of the two.
+#[test]
+fn a_clips_other_automation_stays_when_one_of_its_settings_was_moved() {
+    let (mut song, [track, _]) = two_tracks();
+    let says = says_of(&song, track);
+    let [first, _] = [0, 2 * BAR].map(|at| {
+        let to = ClipAt::Song {
+            track,
+            at: Ticks(at),
+            long: Some(Ticks(2 * BAR)),
+        };
+        put(&mut song, to, (2 * BAR, 0), notes(&[(0, 2 * BAR, 50)]))
+    });
+    let records = song.records();
+    let holder = records.get(says).unwrap().owner().unwrap();
+    // The other setting is the box's own.
+    for (node, setting, points) in [
+        (says, "more", [(0, 10.0), (BAR, 40.0)]),
+        (holder, "glide", [(0, 5.0), (BAR, 90.0)]),
+    ] {
+        let of = CurveOf {
+            node,
+            setting: setting.into(),
+            clip: Some(first),
+        };
+        let points = points.map(|(at, value)| Timed {
+            at: Ticks(at),
+            value: value.into(),
+            line: false,
+        });
+        let points = points.to_vec();
+        let mut draft = song.draft();
+        let jump = false;
+        draft.put_points(PutPoints { of, points, jump }).unwrap();
+        let steps = draft.steps().to_vec();
+        drop(draft);
+        edit(&mut song, steps);
+    }
+    let mut jam = Jam::new(song);
+    jam.plays();
+    jam.goes(BAR / 2);
+    hand(&mut jam, says, [70.0, 72.0]);
+    jam.goes(4 * BAR);
+    let keep = jam.would(4, None).unwrap();
+    assert_eq!((keep.at, keep.left_out.len()), (Ticks(0), 0));
+    assert_eq!(keep.moved.len(), 1, "only one was moved");
+    jam.keeps(&keep);
+    sounds_the_same(&jam, &keep);
+    let mut fresh = Jam::new(jam.song());
+    fresh.plays();
+    let there = [BAR / 2, BAR + 960, 3 * BAR].map(|at| {
+        link::Dawai::jump(&mut fresh.open, Ticks(at), by()).unwrap();
+        fresh.goes(480);
+        fresh.open.stage().is_at(holder, "glide").unwrap()
+    });
+    assert_eq!(
+        there,
+        [5.0, 90.0, 0.1],
+        "where the next clip has none, it's as stored"
+    );
+}
+
+/// The hand's turn is still in the song then, but nobody holds the knob any more.
+#[test]
+fn a_player_can_have_a_knob_after_a_keep_that_held_it_is_undone() {
+    let (mut song, tracks, [node, _], _) = that_can_be_heard();
+    let on = timeline_clip(&song, tracks[0]);
+    let code = "function loop({notes}) { return {notes, set: {'One/test_says.more': 90}} }";
+    let player = a_player(&mut song, on, code);
+    let mut jam = Jam::new(song);
+    jam.plays();
+    jam.goes(BAR + 960);
+    hand(&mut jam, node, [20.0, 40.0]);
+    jam.goes(BAR);
+    let keep = jam.would(2, None).unwrap();
+    let number = jam.keeps(&keep);
+    jam.open.undo(number, person()).unwrap();
+    jam.cue(Act::StartPlayer { player }, When::Now);
+    jam.goes(2 * BAR);
+    assert_eq!(is_at(&jam, node), 90.0);
+}
+
+/// Keep is pressed while the hand is still on it. Undoing that ends the hold too, so an edit is heard.
+#[test]
+fn a_keep_under_a_hand_leaves_no_hold_once_its_undone() {
+    let (song, _, [node, _], _) = that_can_be_heard();
+    let mut jam = Jam::new(song);
+    jam.plays();
+    jam.goes(BAR + 960);
+    let to = Step::set(node, "set.more", 30.0);
+    link::Dawai::turns(&mut jam.open, to.clone(), person()).unwrap();
+    jam.goes(BAR);
+    let keep = jam.would(2, None).unwrap();
+    let number = jam.keeps(&keep);
+    link::Dawai::lets_go(&mut jam.open, to, person()).unwrap();
+    jam.goes(480);
+    assert_eq!(is_at(&jam, node), 30.0);
+    assert_eq!(jam.open.stage().settings().len(), 1, "it's held");
+    jam.open.undo(number, person()).unwrap();
+    assert_eq!(is_at(&jam, node), 30.0);
+    let agents = Step::set(node, "set.more", 70);
+    jam.open.edit(vec![agents], an_agent()).unwrap();
+    jam.goes(480);
+    assert_eq!(is_at(&jam, node), 70.0);
+}
+
+fn timeline_clip(song: &Song, track: Id) -> Id {
+    let records = song.records();
+    let mut clips = records.naming_of(track, Kind::Clip);
+    clips
+        .find(|clip| records.value(*clip, "at").is_some())
+        .unwrap()
 }

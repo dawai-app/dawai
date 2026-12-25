@@ -30,6 +30,7 @@ impl Stage {
         let line = line.filter(|line| Some(line.means.unit) == unit && !over);
         // A turn before this one can still be waiting to land. That's no hold.
         let until_landed = line.is_some_and(|line| line.until_landed);
+        let kept = line.map_or(vec![], |line| line.kept.clone());
         let (before, edits) = match line {
             // What had it before any hand is kept once, whoever's hand comes next. If all turns are undone, that has it now.
             Some(
@@ -56,6 +57,7 @@ impl Stage {
         let is_there = self.takes(node, id, by, who);
         if let Some(line) = self.taken.0.get_mut(&key).filter(|_| is_there) {
             line.until_landed = until_landed;
+            line.kept = kept;
         }
         is_there
     }
@@ -97,8 +99,51 @@ impl Stage {
             edits.push((edit, last));
         }
         line.until_landed = !holds;
-        if !self.has_ended(&line) {
-            self.taken.0.insert(key, line);
+        // It stays in the list also if it's over, because a keep asks who set it last.
+        self.taken.0.insert(key, line);
+    }
+
+    /// A setting without automation that a hand turned, and nothing has set since: what's stored is what the hand left.
+    pub(crate) fn was_turned_last(&self, (node, id): &(Id, String)) -> bool {
+        let Some(line) = self.taken.0.get(&(*node, id.clone())) else {
+            return false;
+        };
+        let Taker::Hand {
+            on: None, edits, ..
+        } = &line.by
+        else {
+            return false;
+        };
+        let newest = edits.iter().rev().find(|(edit, _)| self.counts(*edit));
+        let stored = self.sound().value(*node, &format!("set.{id}"));
+        (line.until_landed || self.has_ended(line))
+            && !has_curve(self.sound(), *node, id)
+            && newest.is_some_and(|(_, value)| stored.as_ref() == Some(value))
+    }
+
+    /// A keep with this number writes automation for a setting that stays where it is. If a hand turned it when it had none, the
+    /// hand holds it from now on, for as long as such a keep stands. One that's still on it does so once it lets go.
+    pub(crate) fn stays_for(&mut self, which: &(Id, String), keep: u64) {
+        // The song has the keep's own curve already, and what sounds doesn't yet.
+        let is_free = !has_curve(self.sound(), which.0, &which.1);
+        let is_on = |line: &Line| {
+            let by = &line.by;
+            matches!(
+                by,
+                Taker::Hand {
+                    on: Some(_),
+                    before: None,
+                    ..
+                }
+            )
+        };
+        let is_on = is_free && self.taken.0.get(which).is_some_and(is_on);
+        let is_turned = is_on || self.was_turned_last(which);
+        if let Some(line) = self.taken.0.get_mut(which)
+            && (is_turned || !line.kept.is_empty())
+        {
+            line.until_landed = false;
+            line.kept.push(keep);
         }
     }
 
@@ -149,7 +194,7 @@ impl Stage {
     }
 
     /// A line that was only there until its edit landed.
-    fn is_over(&self, key: &(Id, String)) -> bool {
+    pub(super) fn is_over(&self, key: &(Id, String)) -> bool {
         self.taken
             .0
             .get(key)

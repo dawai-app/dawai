@@ -309,7 +309,9 @@ export interface Changed { is: "change"; change: Edit; together?: string; answer
 /** What a Keep did, or would do. `moment`: its press, see `Keeping`. `bars`: fewer than asked for if only that many were
  *  played. `from` and `to`: where they go in the song, in quarter notes. `replaces`: for each track, how many of its clips go or
  *  lose a part. `players`: those that are taken out with a clip that goes, by their names in the song as it was. `notes_stay`:
- *  notes it gave are in what's kept. `left_out`: automation of clips that couldn't be kept. `newer`: so many newer bars were
+ *  notes it gave are in what's kept. `left_out`: automation of clips, and settings that were moved, that couldn't be kept. `moved`:
+ *  the settings it writes automation for. `still`: those of them that stay where a hand, a ramp or a player left them, so their
+ *  automation isn't heard until they're given back. `newer`: so many newer bars were
  *  left out, so that the bars begin where what goes round does: the clip `round`, or without it the bars that loop. `stays`:
  *  with `of`, the first keep can't be taken away, because `who` has changed it, so both are there. */
 export interface Kept {
@@ -320,6 +322,8 @@ export interface Kept {
   replaces: { track: Id; clips: number }[];
   players?: { id: Id; track: Id; notes_stay?: true }[];
   left_out?: { track: Id; node: Id; setting: string }[];
+  moved?: { node: Id; setting: string }[];
+  still?: { node: Id; setting: string }[];
   newer?: number;
   round?: Id;
   stays?: { who?: string; from: number; to: number };

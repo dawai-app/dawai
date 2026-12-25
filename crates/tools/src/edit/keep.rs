@@ -108,12 +108,12 @@ fn these(first: usize, bars: usize) -> String {
     }
 }
 
-/// The settings whose automation isn't kept, by name.
+/// The settings that aren't kept, by name.
 fn settings(names: &Names, left_out: &[(Id, Id, String)]) -> String {
     let all = left_out.iter().map(|(track, node, setting)| {
         // A node that's gone by now has no name any more.
         match names.records.get(*node).is_some() {
-            true => format!("{}.{setting}", names.name(*node)),
+            true => names.setting(*node, setting),
             false => format!(
                 "{setting} of a node that's gone from {}",
                 names.name(*track)
@@ -177,7 +177,7 @@ fn why_not(cant: CantKeep, text: &str, song: &Records) -> Refusal {
         ),
         CantKeep::NothingNew { left_out, .. } if !left_out.is_empty() => Refusal::new(
             format!(
-                "The notes of those bars are in the song already, and the automation their clips had can't be kept, for {}",
+                "The notes of those bars are in the song already, and what moved {} can't be kept",
                 settings(&Reading::of(song).names, &left_out)
             ),
             "Write it with a `curve` step, in the clip that's there",
@@ -239,6 +239,14 @@ fn whats_left_out(before: &Reading, top: &Top, asked: &Asked) -> String {
     )
 }
 
+/// The settings that it wrote automation for. Which of them stay where they were left, so that this isn't heard yet, is said of
+/// every edit: see `performed::moved`.
+fn moved(names: &Names, keep: &Keep) -> Option<String> {
+    let all = keep.moved.keys();
+    let all: Vec<String> = all.map(|(node, id)| names.setting(*node, id)).collect();
+    (!all.is_empty()).then(|| format!("It wrote automation for {}.", few(&all)))
+}
+
 /// What the reply says of it. The names are those from before.
 pub fn says(before: &Reading, asked: &Asked) -> Vec<String> {
     let Asked {
@@ -246,11 +254,16 @@ pub fn says(before: &Reading, asked: &Asked) -> Vec<String> {
     } = asked;
     let place = by_bars(before, (keep.at, keep.until));
     let tracks: Vec<String> = keep.tracks().map(|id| before.names.name(id)).collect();
-    let mut lines = vec![format!(
-        "Kept {} of what was heard, as {place} of {}.",
-        so_many(keep.bars),
-        few(&tracks)
-    )];
+    let kept = so_many(keep.bars);
+    let mut lines = vec![match tracks.is_empty() {
+        true => format!(
+            "Kept {kept} of what was heard, as automation in {place}. The clips there stay as they are."
+        ),
+        false => format!(
+            "Kept {kept} of what was heard, as {place} of {}.",
+            few(&tracks)
+        ),
+    }];
     if let Some(top) = keep.top.filter(|top| top.newer > 0) {
         lines.push(whats_left_out(before, &top, asked));
     }
@@ -284,11 +297,11 @@ pub fn says(before: &Reading, asked: &Asked) -> Vec<String> {
     }
     if !keep.left_out.is_empty() {
         lines.push(format!(
-            "The automation those clips had isn't kept, for {}.",
+            "What moved {} isn't kept.",
             settings(&before.names, &keep.left_out)
         ));
     }
-    lines.push("Settings that were moved while it played aren't kept yet.".into());
+    lines.extend(moved(&before.names, keep));
     lines
 }
 
