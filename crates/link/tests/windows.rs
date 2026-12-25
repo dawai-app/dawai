@@ -1421,7 +1421,7 @@ fn every_example_of_an_action_is_done() {
         assert_eq!(answer["is"], "change", "{}: {answer}", path.display());
         done += 1;
     }
-    assert_eq!(done, 28);
+    assert_eq!(done, 29);
 }
 
 #[test]
