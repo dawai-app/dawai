@@ -386,12 +386,12 @@ fn a_cue_ramps_it_ends_that_where_it_is_and_gives_it_back() {
     assert_eq!((landed.len(), only.at.running), (1, Ticks(BAR)));
     assert_eq!(std::mem::take(&mut only.cues), [number]);
     assert!(only.turn.is_none() && only.settings.is_empty() && only.afresh.is_empty());
-    let by = TempoBy::Ramp {
+    let ramps = TempoBy::Ramp {
         cue: Some(number),
         from: (Ticks(BAR), 120.0),
         to: (Ticks(3 * BAR), 60.0),
     };
-    assert_eq!(stage.tempo_taken().unwrap().by, by);
+    assert_eq!(stage.tempo_taken().unwrap().by, ramps);
     assert!((stage.tempo() - 90.0).abs() < 0.1, "{}", stage.tempo());
 
     let is = stage.tempo();
@@ -470,7 +470,7 @@ fn a_hand_takes_it_from_an_agents_ramp_and_from_all_that_waits() {
     let mut stage = playing();
     stage.play_to(100);
     let runs = cue(&mut stage, vec![ramp(60.0, Long::Bars(4))], When::Bar);
-    plays_until(&mut stage, 3 * BAR);
+    plays_until(&mut stage, 3 * BAR + 100);
     let there = Ticks(12 * BAR);
     let acts = vec![Act::GiveTempoBack, Act::Play { from: Some(there) }];
     let waits = cue(&mut stage, acts, When::Bar);

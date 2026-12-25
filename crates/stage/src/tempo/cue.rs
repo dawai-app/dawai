@@ -50,7 +50,7 @@ impl Stage {
         // A hand takes out what waits, so this is only for one that was on it already and that has got to someone else since.
         if self.is_under_anothers_hand(&who) {
             let hand = self.tempo_taken().map(|taken| taken.who.clone());
-            for by in hand {
+            if let Some(by) = hand {
                 self.tell(&who, cue, Told::TempoTaken { by });
             }
             return;

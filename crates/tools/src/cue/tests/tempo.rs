@@ -122,7 +122,7 @@ fn what_the_tempo_cannot_be_is_refused() {
         let said = playing().does_now(ramp);
         assert!(said.starts_with(says), "{fields}: {said}");
     }
-    let said = paused().does_now(json!({"ramp": "song.tempo", "to": 96}));
+    let said = paused().cues(json!({"do": [{"ramp": "song.tempo", "to": 96}]}));
     assert!(said.contains(WAITS_FOR_PLAY), "{said}");
 }
 

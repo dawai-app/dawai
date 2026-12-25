@@ -546,7 +546,7 @@ fn a_macro_that_was_turned_is_kept() {
 /// Only where it was moved in the bars that are kept.
 #[test]
 fn it_says_that_a_moved_tempo_is_not_kept() {
-    let mut desk = Desk::with_two_tracks();
+    let mut desk = a_round();
     let lost = "The tempo was moved then, and that isn't kept.";
     desk.cues(json!([{"play": true}]));
     desk.goes_on(2);
