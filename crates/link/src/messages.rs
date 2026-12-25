@@ -529,13 +529,19 @@ pub fn next((undo, redo): (Option<u64>, Option<u64>)) -> Json {
 }
 
 /// On the connection for what can be dropped.
-pub fn place_now(now: &Playback, levels: &Map<String, Json>, settings: &SettingsNow) -> Vec<u8> {
+pub fn place_now(
+    now: &Playback,
+    levels: &Map<String, Json>,
+    clipped: u64,
+    settings: &SettingsNow,
+) -> Vec<u8> {
     let place = where_it_is(now);
     text(&json!({
         "is": "place",
         "turn": now.turn,
         "place": place,
         "levels": levels,
+        "clipped": clipped,
         "moving": settings.moving,
         "movers": settings.movers,
     }))
@@ -1213,6 +1219,7 @@ mod tests {
             shape(&json(place_now(
                 &later,
                 &levels(&[(Id::new(Kind::Track, 10), [0.41, 0.38])]),
+                2,
                 &settings
             ))),
             shape(&example("dawai-place"))

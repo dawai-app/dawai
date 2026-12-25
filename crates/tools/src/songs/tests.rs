@@ -84,3 +84,51 @@ fn a_person_reads_only_whats_wrong() {
         assert_eq!(no.for_a_person(), says);
     }
 }
+
+/// Tells which thread let go of it.
+struct Held(std::sync::mpsc::Sender<std::thread::ThreadId>);
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        let _ = self.0.send(std::thread::current().id());
+    }
+}
+
+/// Its turns are refused before they begin, on another thread, as the song's is.
+struct Refused;
+
+impl Asks for Refused {
+    fn turn<T: Send + 'static>(
+        &self,
+        run: impl FnOnce(&mut Call) -> T + Send + 'static,
+    ) -> Result<T, Refusal> {
+        std::thread::spawn(move || drop(run)).join().unwrap();
+        Err(Refusal::new("That took too long", ""))
+    }
+
+    fn goes_on(&self) -> Result<(), Refusal> {
+        Ok(())
+    }
+
+    fn until(&self) -> Instant {
+        Instant::now() + Duration::from_secs(60)
+    }
+
+    fn may(_: &Call) -> Result<Vec<String>, Refusal> {
+        Ok(vec![])
+    }
+}
+
+/// It waits for the disk, which would hold up everyone's edits and every window.
+#[test]
+fn a_song_that_came_too_late_isnt_closed_on_the_songs_thread() {
+    let (tell, told) = std::sync::mpsc::channel();
+    let other = Other {
+        notes: vec![],
+        made_after: None,
+        song: Box::new(Held(tell)),
+    };
+    assert!(swap(&Refused, other).is_err());
+    let here = std::thread::current().id();
+    assert_eq!(told.try_iter().collect::<Vec<_>>(), [here]);
+}

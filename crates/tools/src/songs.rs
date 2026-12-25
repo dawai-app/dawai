@@ -7,6 +7,7 @@
 use crate::{Call, Refusal};
 use std::any::Any;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
@@ -243,43 +244,59 @@ fn until_saved(asks: &impl Asks) -> Result<(), No> {
 enum Turn {
     /// With who else was here.
     Swapped(Vec<String>, Closing),
-    /// Something isn't on the disk yet. This is the other song again.
-    NotYet(Other),
-    /// The other song is closed again, which waits for the disk, so it goes back too.
-    No(No, Other),
+    /// Something isn't on the disk yet.
+    NotYet,
+    No(No),
 }
 
 /// Everything is looked at and done in one turn, so nobody can change anything between.
-fn swap<A: Asks>(asks: &A, mut other: Other) -> Result<(Vec<String>, Closing), No> {
+///
+/// Letting go of the other song waits for the disk, so that's only ever done here, on the asker's thread. A turn takes it out in
+/// the moment it swaps, and one that's refused before it even begins hasn't got it.
+fn swap<A: Asks>(asks: &A, other: Other) -> Result<(Vec<String>, Closing), No> {
     let may: May = A::may;
-    loop {
+    let made_after = other.made_after;
+    let other = Arc::new(Mutex::new(Some(other)));
+    let took = |other: &Mutex<Option<Other>>| {
+        let mut other = other.lock().unwrap_or_else(PoisonError::into_inner);
+        other.take()
+    };
+    let went = loop {
+        let there = other.clone();
         let went = asks.turn(move |call| {
             let others = match may(call) {
                 Ok(others) => others,
-                Err(no) => return Turn::No(no.into(), other),
+                Err(no) => return Turn::No(no.into()),
             };
             match call.dawai.saved() {
                 Saved::All => {}
-                Saved::NotYet => return Turn::NotYet(other),
-                Saved::Cant(why) => return Turn::No(No::NotSaved(why), other),
+                Saved::NotYet => return Turn::NotYet,
+                Saved::Cant(why) => return Turn::No(No::NotSaved(why)),
             }
             let newest = call.dawai.stage().song().since(0).next_back();
             let newest = newest.map_or(0, |change| change.number);
-            if other.made_after.is_some_and(|after| after != newest) {
-                return Turn::No(No::Changed, other);
+            if made_after.is_some_and(|after| after != newest) {
+                return Turn::No(No::Changed);
             }
+            // Gone if the asker has given up meanwhile.
+            let Some(other) = took(&there) else {
+                return Turn::NotYet;
+            };
             let closing = call.dawai.opens(other, call.by, call.name);
             Turn::Swapped(others, closing)
-        })?;
+        });
         match went {
-            Turn::Swapped(others, closing) => return Ok((others, closing)),
-            Turn::NotYet(again) => other = again,
-            Turn::No(no, other) => {
-                drop(other);
-                return Err(no);
-            }
+            Ok(Turn::Swapped(others, closing)) => break Ok((others, closing)),
+            Ok(Turn::NotYet) => {}
+            Ok(Turn::No(no)) => break Err(no),
+            Err(no) => break Err(no.into()),
         }
-        has_time(asks)?;
+        if let Err(no) = has_time(asks) {
+            break Err(no);
+        }
         sleep(LOOKS);
-    }
+    };
+    // Whoever still holds on to a turn that was refused has nothing in it now.
+    drop(took(&other));
+    went
 }

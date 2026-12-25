@@ -142,6 +142,8 @@ pub struct OpenSong {
     /// Goes up with every play, pause and jump.
     turn: u64,
     heard: Option<Heard>,
+    /// How many looks at the levels have found Master over 0 dB. It only goes up.
+    clipped: u64,
     /// Where players are run.
     runs: runs::Runs,
     /// In steps, the player that was let go, while it fades.
@@ -401,6 +403,7 @@ impl OpenSong {
             late: Late::default(),
             turn: 1,
             heard: None,
+            clipped: 0,
             runs: runs::Runs::default(),
             hands: hands::Hands::default(),
             tries: tries::Tries::default(),
@@ -1618,6 +1621,7 @@ impl OpenSong {
     /// which has nothing in it. The song has to stand still. Says whether there was a player, also one of a song that was open
     /// before this one.
     pub(crate) fn lets_go(&mut self) -> bool {
+        link::Dawai::levels(self); // they go with it, and so would a clip
         let heard = self.heard.take();
         if let Moves::Speakers(speakers) = &mut self.moves {
             return speakers.let_go();
@@ -1920,6 +1924,8 @@ impl OpenSong {
             Moves::Speakers(speakers) => PlayedBy::Device(speakers.play(player, rate, is_wanted)?),
             _ => PlayedBy::Steps(Box::new(player), 0),
         };
+        // The player before takes its levels with it, and a clip that nobody has looked at yet.
+        link::Dawai::levels(self);
         self.heard = Some(Heard {
             by,
             remote,
@@ -2493,9 +2499,18 @@ impl link::Dawai for OpenSong {
         let records = self.stage.sound();
         let levels = heard.remote.levels().into_iter();
         let track = |node| records.get(song_id(node))?.owner();
-        levels
+        let levels: Vec<_> = levels
             .filter_map(|(node, sides)| Some((track(node)?, sides)))
-            .collect()
+            .collect();
+        // As the engine gave it. Rounded for a message, a small one would be missed.
+        let clips =
+            |(id, sides): &(Id, [f32; 2])| *id == Id::MAIN && sides.iter().any(|x| *x > 1.0);
+        self.clipped += u64::from(levels.iter().any(clips));
+        levels
+    }
+
+    fn clipped(&self) -> u64 {
+        self.clipped
     }
 
     fn moving(&mut self) -> Vec<stage::Moving> {
