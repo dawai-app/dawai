@@ -128,8 +128,9 @@ test("a level says once that automation moves it, and that a ramp has turned tha
     p.by("a2", ...[{ make: { id: "?v", kind: "curve", node: level, setting: "level" } }, { make: { id: "?q", kind: "point", in: "?v", at: 0, value: -12.4, then: "line" } }] as never[]);
   });
   const level = page.getByRole("slider", { name: "Bass level" }).first(), left = /^Left at -?[\d.]+ dB\. /;
-  const bubble = (text: RegExp) => level.evaluate((e, text) => new Promise<void>((done) => { const look = () => (new RegExp(text).test(e.querySelector(".bubble")!.textContent!) ? done() : requestAnimationFrame(look)); look(); }), text.source);
-  await level.evaluate((e) => new Promise<void>((done) => { const look = () => (/moved by automation/.test(e.getAttribute("aria-valuetext")!) ? done() : requestAnimationFrame(look)); look(); }));
+  const handle = (await level.elementHandle())!;
+  const bubble = (text: RegExp) => page.waitForFunction(([e, text]) => new RegExp(text).test(e.querySelector(".bubble")!.textContent!), [handle, text.source] as const);
+  await page.waitForFunction((e) => /moved by automation/.test(e.getAttribute("aria-valuetext")!), handle);
   await has(page, { does: "curve" });
   await bubble(/^-12\.4 dB, left at -?[\d.]+ dB, automation$/);
   assert.equal((await level.getAttribute("aria-valuetext"))!.replace(left, ""), "Automation is moving it.");
