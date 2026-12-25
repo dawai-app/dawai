@@ -36,6 +36,121 @@ fn from_outside(name: &str, usual: u64) -> u64 {
     given.map_or(usual, |n| n.parse().expect("a number"))
 }
 
+/// Which rule the dice keep to: `a` as they are, `b` agents' changes always in order, `c` nothing cuts a clip that a waiting change
+/// is about, `d` nothing that waits is undone or cancelled.
+fn rule(which: &str) -> bool {
+    static RULE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    RULE.get_or_init(|| std::env::var("STAGE_RULE").unwrap_or_default()) == which
+}
+
+fn traces() -> bool {
+    static TRACES: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *TRACES.get_or_init(|| std::env::var("STAGE_TRACE").is_ok())
+}
+
+static STATS: Mutex<BTreeMap<String, u64>> = Mutex::new(BTreeMap::new());
+
+fn stat(what: &str, n: u64) {
+    let mut all = STATS.lock().unwrap_or_else(|e| e.into_inner());
+    *all.entry(what.into()).or_default() += n;
+}
+
+thread_local! {
+    static WENT_WRONG: RefCell<String> = const { RefCell::new(String::new()) };
+}
+
+/// Goes on past what fails, and counts what was tried also in the sessions that fail.
+fn goes_on(seeds: impl Iterator<Item = u64> + Send) {
+    use std::time::Instant;
+    let began = Instant::now();
+    std::panic::set_hook(Box::new(|info| {
+        let place = info
+            .location()
+            .map(|at| format!("{}:{}", at.file(), at.line()));
+        let what = info.payload();
+        let said = what.downcast_ref::<String>().cloned();
+        let said = said.or_else(|| what.downcast_ref::<&str>().map(|s| s.to_string()));
+        let all = format!("{} {}", place.unwrap_or_default(), said.unwrap_or_default());
+        let all = all.replace('\n', " / ");
+        WENT_WRONG.with(|w| {
+            let mut w = w.borrow_mut();
+            if w.is_empty() {
+                *w = all
+                    .chars()
+                    .take(if traces() { 3000 } else { 350 })
+                    .collect();
+            }
+        });
+    }));
+    let seeds = Mutex::new(seeds);
+    let (sessions, failed) = (AtomicU64::new(0), AtomicU64::new(0));
+    let running: Mutex<BTreeMap<usize, (u64, Instant)>> = Mutex::new(BTreeMap::new());
+    let total = Mutex::new(Counts::new());
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+    let left = AtomicU64::new(threads as u64);
+    let sums = |how: &str| {
+        let (sessions, failed) = (
+            sessions.load(Ordering::Relaxed),
+            failed.load(Ordering::Relaxed),
+        );
+        println!(
+            "=== {how}: {sessions} sessions, {failed} failed, {} s",
+            began.elapsed().as_secs()
+        );
+        for (what, n) in STATS.lock().unwrap().iter() {
+            println!("=== stat {n:10}  {what}");
+        }
+        for (what, n) in total.lock().unwrap().iter() {
+            println!("=== count {n:10}  {what}");
+        }
+    };
+    std::thread::scope(|scope| {
+        for thread in 0..threads {
+            let (seeds, sessions, failed) = (&seeds, &sessions, &failed);
+            let (running, total, left) = (&running, &total, &left);
+            scope.spawn(move || {
+                loop {
+                    let Some(seed) = seeds.lock().unwrap().next() else {
+                        break;
+                    };
+                    let from = Instant::now();
+                    running.lock().unwrap().insert(thread, (seed, from));
+                    WENT_WRONG.with(|w| w.borrow_mut().clear());
+                    let mut counts = Counts::new();
+                    let run = AssertUnwindSafe(|| Session::new(seed).run(&mut counts));
+                    if catch_unwind(run).is_err() {
+                        failed.fetch_add(1, Ordering::Relaxed);
+                        WENT_WRONG.with(|w| println!("=== failed seed {seed} {}", w.borrow()));
+                    }
+                    running.lock().unwrap().remove(&thread);
+                    sessions.fetch_add(1, Ordering::Relaxed);
+                    if from.elapsed().as_secs() > 20 {
+                        println!("=== slow seed {seed} {} s", from.elapsed().as_secs());
+                    }
+                    let mut total = total.lock().unwrap();
+                    for (what, n) in counts {
+                        *total.entry(what).or_default() += n;
+                    }
+                }
+                left.fetch_sub(1, Ordering::Relaxed);
+            });
+        }
+        while left.load(Ordering::Relaxed) > 0 {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            let old = running.lock().unwrap().clone();
+            let stuck = |at: &&(u64, Instant)| at.1.elapsed().as_secs() > 400;
+            // Its thread can't be stopped, so all of it ends once only such are left.
+            let stuck: Vec<u64> = old.values().filter(stuck).map(|at| at.0).collect();
+            if !stuck.is_empty() && stuck.len() as u64 == left.load(Ordering::Relaxed) {
+                println!("=== stuck seeds {stuck:?}");
+                sums("ended by those");
+                std::process::exit(0);
+            }
+        }
+    });
+    sums("done");
+}
+
 /// Always the same ones, unless it's told otherwise.
 fn seeds(usual: u64) -> impl Iterator<Item = u64> + Send {
     let first = from_outside("STAGE_SEED", 1);
@@ -44,6 +159,9 @@ fn seeds(usual: u64) -> impl Iterator<Item = u64> + Send {
 
 #[test]
 fn once_everything_has_landed_the_sound_is_the_song() {
+    if std::env::var("STAGE_ON").is_ok() {
+        return goes_on(seeds(10));
+    }
     run(seeds(10));
 }
 
@@ -380,6 +498,8 @@ struct Session {
     when: Vec<(i64, u64)>,
     /// What had each setting on some running ticks.
     sets: Vec<(Ticks, common::Sets)>,
+    came_forward: BTreeSet<u64>,
+    were_held: BTreeSet<u64>,
 }
 
 impl Session {
@@ -421,6 +541,8 @@ impl Session {
             now: BTreeSet::new(),
             when: vec![],
             sets: vec![],
+            came_forward: BTreeSet::new(),
+            were_held: BTreeSet::new(),
         }
     }
 
@@ -428,6 +550,11 @@ impl Session {
     fn take_news(&mut self) -> Vec<News> {
         let all = self.stage.take_news();
         for news in &all {
+            if let Told::CameForward { .. } = news.what
+                && self.came_forward.insert(news.number)
+            {
+                stat("brought forward by a person's", 1);
+            }
             if let Told::WentBy { .. } = news.what {
                 self.missed.insert(news.number);
                 self.went_by += 1;
@@ -475,6 +602,14 @@ impl Session {
                     .entry("its bar didn't come again".into())
                     .or_default() += self.went_by;
                 self.went_by = 0;
+            }
+            for line in self.stage.waiting().iter().filter(|w| w.held && !w.is_cue) {
+                if self.were_held.insert(line.number) {
+                    stat("edits that were held", 1);
+                    if self.people[0] != line.who {
+                        stat("agents' edits that were held", 1);
+                    }
+                }
             }
             self.note_the_longest(&plain(self.stage.sound()));
             self.keeps_to_the_loop(counts);
@@ -535,7 +670,7 @@ impl Session {
             false => proposed(song, dice),
         });
         // Not in those of `FOUND`: another throw of the dice, and they no longer try what they're kept for.
-        let again = self.performs && ask.group.is_some() && self.dice.one_in(2);
+        let again = self.performs && ask.group.is_some() && self.dice.one_in(2) && !rule("d");
         let ask = if again { ask.again() } else { ask };
         let went = self.asks(steps, ask, counts);
         if let Some(number) = went.filter(|_| again) {
@@ -566,6 +701,7 @@ impl Session {
         let notes = notes.filter(|(_, note)| note.owner() == Some(clip));
         if let Some((note, _)) = self.dice.pick(notes)
             && !self.dice.one_in(4)
+            && !rule("c")
         {
             let vel = self.dice.whole(1, 127);
             let ask = Ask::agent(By::new(&self.people[1], 0, 1)).at(When::FourBars);
@@ -583,6 +719,9 @@ impl Session {
         let mut on_it = self.waits_on(clip);
         on_it.extend(self.parts.get(&clip).into_iter().flatten());
         let needs = on_it.iter().any(|n| self.is_to_come(&self.landed, *n));
+        if needs && rule("c") {
+            return;
+        }
         // Before it's asked for, because that's looked at right after it.
         self.parts.insert(part, on_it);
         self.cut_from.insert(part, clip);
@@ -647,13 +786,100 @@ impl Session {
             && facts.any(|fact| !self.is_settled(landed, number, fact))
     }
 
-    fn asks(&mut self, steps: Vec<Step>, ask: Ask, counts: &mut Counts) -> Option<u64> {
+    /// With rule `b` an agent's never asks for a moment before one that an agent's change already waits for. It takes that one.
+    fn in_order(&mut self, ask: &mut Ask) {
+        if ask.person || !self.stage.is_playing() || !rule("b") {
+            return;
+        }
+        let waiting = self.stage.waiting();
+        let agents = waiting
+            .iter()
+            .filter(|w| !w.is_cue && w.who != self.people[0]);
+        let last = agents.filter_map(|w| Some((w.lands?, w.asked)));
+        let Some((last, asked)) = last.max_by_key(|(at, _)| at.running) else {
+            return;
+        };
+        let (course, sound) = (self.course(), self.stage.sound());
+        let moment = |when| course.moment(when, None, sound, &self.launched);
+        let Ok(Some(own)) = moment(ask.when.unwrap_or(When::Bar)) else {
+            return;
+        };
+        if own >= last.running {
+            return;
+        }
+        let bar = self.stage.time_map().bar_beat(last.song).bar;
+        let mut ways = vec![asked, When::Bar, When::FourBars, When::Loop, When::Beat];
+        ways.extend((bar..bar + 4).map(When::AtBar));
+        let ways = ways.into_iter().filter_map(|when| {
+            let at = moment(when).ok()??;
+            (at >= last.running).then_some((at, when))
+        });
+        let Some((at, when)) = ways.min_by_key(|(at, _)| *at) else {
+            return stat("rule b: found no such moment", 1);
+        };
+        stat(
+            match at == last.running {
+                true => "rule b: took the moment of another",
+                false => "rule b: took a later one",
+            },
+            1,
+        );
+        ask.when = Some(when);
+    }
+
+    fn note_asked(&self, asked: &Asked, ask: &Ask) {
+        let who = if ask.person { "a person's" } else { "agents'" };
+        stat(&format!("{who} edits asked"), 1);
+        if asked.waiting.is_some() {
+            stat(&format!("{who} edits that waited"), 1);
+        }
+    }
+
+    /// What landed at one moment, or for agents before an earlier one of an agent's.
+    fn note_landed(&self, edits: &[u64], later: &[u64]) {
+        if edits.len() > 1 {
+            stat("edits that landed with others", edits.len() as u64);
+        }
+        let agents = |n: &u64| self.change(*n).by.who != self.people[0];
+        let waiting = self.stage.waiting();
+        let waiting = waiting.iter().filter(|w| !w.is_cue).map(|w| w.number);
+        let left: Vec<u64> = waiting
+            .chain(later.iter().copied())
+            .filter(agents)
+            .collect();
+        let before = edits
+            .iter()
+            .filter(|n| agents(n) && left.iter().any(|l| l < *n));
+        stat(
+            "agents' edits that landed before an earlier one of an agent's",
+            before.count() as u64,
+        );
+    }
+
+    fn asks(&mut self, steps: Vec<Step>, mut ask: Ask, counts: &mut Counts) -> Option<u64> {
+        self.in_order(&mut ask);
+        if traces() {
+            println!(
+                "=== step asks {:?} {} {}",
+                self.stage.now(),
+                short(&ask, 400),
+                short(&steps, 500)
+            );
+        }
         let before = self.stage.song().since(0).count();
         let course = self.course();
         let sound = self.stage.sound().clone();
         let result = self.stage.edit(steps, ask.clone());
         match result {
             Ok(Some(asked)) => {
+                self.note_asked(&asked, &ask);
+                if traces() {
+                    println!(
+                        "=== step   is #{} waiting {}",
+                        asked.number,
+                        short(&asked.waiting, 500)
+                    );
+                }
                 self.lands_when_it_should(&asked, &ask, &course, &sound);
                 self.asked.insert(asked.number);
                 self.is_for_the_next_time(asked.number, ask.when, &course);
@@ -765,6 +991,9 @@ impl Session {
     }
 
     fn goes(&mut self, to: Ticks) {
+        if traces() {
+            println!("=== step goes {:?} to {to:?}", self.stage.now());
+        }
         let was = self.was();
         self.stage.jump(to);
         assert_eq!(self.stage.now().song, to);
@@ -892,6 +1121,16 @@ impl Session {
     fn landed_now(&mut self, landed: Option<&Landed>, counts: &mut Counts) {
         let mut count = |what: &str| *counts.entry(what.into()).or_default() += 1;
         let Some(now) = landed else { return };
+        if traces() {
+            println!(
+                "=== step landed {:?} edits {:?} cues {:?} {}",
+                now.at,
+                now.edits,
+                now.cues,
+                short(&now.facts, 600)
+            );
+        }
+        self.note_landed(&now.edits, &[]);
         for cue in &now.cues {
             self.lands_once(*cue);
             self.cued.remove(cue);
@@ -1527,6 +1766,9 @@ impl Session {
                         })
                     }
                 };
+                if traces() {
+                    println!("=== step came {:?} {}", self.stage.now(), short(&went, 400));
+                }
                 let landed = self.stage.loop_came(id, went);
                 self.landed_now(landed.as_ref(), counts);
             }
@@ -1767,10 +2009,29 @@ impl Session {
     }
 
     fn undo(&mut self, counts: &mut Counts) {
-        let (Some(number), ask) = (self.some_change(), self.ask()) else {
+        let (Some(number), mut ask) = (self.some_change(), self.ask()) else {
             return;
         };
+        if rule("d") && self.stage.waiting().iter().any(|w| w.number == number) {
+            return;
+        }
+        self.in_order(&mut ask);
+        if traces() {
+            println!(
+                "=== step undoes {:?} #{number} {}",
+                self.stage.now(),
+                short(&ask, 400)
+            );
+        }
         if let Ok(asked) = self.stage.undo(number, ask.clone()) {
+            self.note_asked(&asked, &ask);
+            if traces() {
+                println!(
+                    "=== step   is #{} waiting {}",
+                    asked.number,
+                    short(&asked.waiting, 500)
+                );
+            }
             self.check_asked(&asked, &ask, counts);
         }
     }
@@ -1785,6 +2046,9 @@ impl Session {
     }
 
     fn cancel(&mut self, counts: &mut Counts) {
+        if rule("d") {
+            return;
+        }
         let Some(waiting) = self.dice.pick(self.stage.waiting()) else {
             return;
         };
@@ -1793,6 +2057,14 @@ impl Session {
     }
 
     fn cancels(&mut self, waiting: Waiting, by: By, counts: &mut Counts) {
+        if traces() {
+            println!(
+                "=== step cancels {:?} #{} by {:?}",
+                self.stage.now(),
+                waiting.number,
+                by.who
+            );
+        }
         let mut held = self.stage.waiting();
         held.retain(|w| w.held);
         let mut count = |what: &str| *counts.entry(what.into()).or_default() += 1;
@@ -1942,6 +2214,7 @@ impl Session {
         };
         let ask = Ask::person(person);
         if let Ok(asked) = self.stage.undo(turned, ask.clone()) {
+            self.note_asked(&asked, &ask);
             self.check_asked(&asked, &ask, counts);
         }
     }
@@ -2000,6 +2273,14 @@ impl Session {
 
     /// `about`: what it launches, or the track it's for, if it can be.
     fn cues_it(&mut self, acts: Vec<Act>, ask: Ask, about: Option<Id>) {
+        if traces() {
+            println!(
+                "=== step cue {:?} {} {}",
+                self.stage.now(),
+                short(&acts, 300),
+                short(&ask, 300)
+            );
+        }
         let now = ask.when == Some(When::Now) || (ask.person && ask.when.is_none());
         let when = ask.when;
         let about = about.unwrap_or(Id::MAIN);
@@ -2022,6 +2303,20 @@ impl Session {
                 return;
             }
         };
+        if traces() {
+            println!(
+                "=== step   is #{} waiting {}",
+                asked.number,
+                short(&asked.waiting, 500)
+            );
+        }
+        for act in &acts {
+            match act {
+                Act::Launch { .. } => stat("launches", 1),
+                Act::StartPlayer { .. } => stat("players started", 1),
+                _ => {}
+            }
+        }
         self.is_for_the_next_time(asked.number, when, &was.0);
         if let (Some(_), [Act::Play { from: Some(to) }]) = (&asked.landed, &acts[..]) {
             assert_eq!(self.stage.now().song, *to);
@@ -2460,7 +2755,21 @@ impl Session {
             self.played = to;
             return;
         }
-        for now in landed {
+        for (nth, now) in landed.iter().enumerate() {
+            if traces() {
+                println!(
+                    "=== step landed {:?} edits {:?} cues {:?} {}",
+                    now.at,
+                    now.edits,
+                    now.cues,
+                    short(&now.facts, 600)
+                );
+            }
+            let later: Vec<u64> = landed[nth + 1..]
+                .iter()
+                .flat_map(|l| l.edits.clone())
+                .collect();
+            self.note_landed(&now.edits, &later);
             let at = now.at.sample;
             self.when.extend(now.edits.iter().map(|n| (at, *n)));
             let edits = now.edits.iter();
@@ -2654,5 +2963,68 @@ impl Session {
         if self.missed_some {
             *counts.entry(MISSED.into()).or_default() += 1;
         }
+    }
+}
+
+fn short(what: &impl std::fmt::Debug, long: usize) -> String {
+    let all = format!("{what:?}").replace(&"x".repeat(40), "");
+    all.chars().take(long).collect()
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        if !std::thread::panicking() || !traces() {
+            return;
+        }
+        let _ = catch_unwind(AssertUnwindSafe(|| self.says_how_it_is()));
+    }
+}
+
+impl Session {
+    fn says_how_it_is(&self) {
+        let stage = &self.stage;
+        println!(
+            "=== now {:?} playing {} round {:?}",
+            stage.now(),
+            stage.is_playing(),
+            stage.course().goes_round()
+        );
+        for t in stage.tracks() {
+            println!("=== track {}", short(&t, 400));
+        }
+        for p in stage.players() {
+            println!("=== player {}", short(&p, 900));
+        }
+        let waiting = stage.waiting();
+        for w in &waiting {
+            println!("=== line {w:?}");
+        }
+        let ids: BTreeSet<Id> = waiting
+            .iter()
+            .filter_map(|w| stage.song().change(w.number))
+            .flat_map(|c| c.facts.iter().map(Fact::id))
+            .collect();
+        for c in stage.song().since(0) {
+            let is = waiting.iter().any(|w| w.number == c.number);
+            let same = c.facts.iter().filter(|f| ids.contains(&f.id())).count();
+            if is || c.number > 15 && same > 0 && same < 30 {
+                println!(
+                    "=== change #{} {} waits {is} landed {} gone {} undoes {:?} {}",
+                    c.number,
+                    c.by.who,
+                    self.landed.contains(&c.number),
+                    self.gone.contains(&c.number),
+                    c.undoes,
+                    short(&c.facts, if is { 1500 } else { 500 })
+                );
+            }
+        }
+        println!(
+            "=== parts {} from {:?} missed {} beside {:?}",
+            short(&self.parts, 1500),
+            self.cut_from,
+            self.missed_some,
+            self.beside
+        );
     }
 }
