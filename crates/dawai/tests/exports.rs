@@ -18,7 +18,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::sleep;
 use std::time::Duration;
 use time::Ticks;
-use tools::{Call, edit, look};
+use tools::{Call, Finished, edit, look};
 
 const BAR: i64 = 4 * 960;
 
@@ -91,11 +91,12 @@ impl Desk {
             stems: None,
             format,
             bars,
+            some: None,
             by: Who::new("a1"),
             by_name: "Juniper".into(),
             says: Box::new(move |made| {
                 let _ = tell.send(made.clone());
-                "made".into()
+                says("made")
             }),
         })?;
         Ok((export, told))
@@ -135,6 +136,13 @@ impl Desk {
     }
 }
 
+fn says(said: &str) -> Finished {
+    Finished {
+        said: said.into(),
+        ..Finished::default()
+    }
+}
+
 fn ended(export: &Export) -> HowItIs {
     until("it ended", || {
         !matches!(export.how(), HowItIs::Waiting | HowItIs::Going { .. })
@@ -150,7 +158,7 @@ fn is_under_way(export: &Export) {
 }
 
 fn done(export: &Export, made: &Made) -> Exported {
-    assert_eq!(ended(export), HowItIs::Done("made".into()));
+    assert_eq!(ended(export), HowItIs::Done(says("made")));
     let made = made.recv().unwrap();
     assert_eq!(made.file, export.file());
     assert_eq!(made.off, []);
@@ -300,9 +308,9 @@ fn one_that_is_cancelled_halfway_leaves_nothing() {
             let render = desk.open.to_hear(bars(1, 1));
             assert!(desk.begin("More", render, Format::Int24, vec![]).is_err());
         } else {
-            export.cancel();
+            export.cancel(None);
         }
-        assert_eq!(ended(&export), HowItIs::Cancelled);
+        assert_eq!(ended(&export), HowItIs::Cancelled { by: None });
         assert_eq!(desk.files(), ["Old.wav"]);
         assert_eq!(
             fs::read(desk.folder().join("Old.wav")).unwrap(),
@@ -337,9 +345,9 @@ fn it_waits_for_a_render_that_someone_waits_for_in_full() {
     let before = export.how();
     sleep(Duration::from_millis(100));
     assert_eq!(export.how(), before);
-    export.cancel();
+    export.cancel(None);
     drop(held);
-    assert_eq!(ended(&export), HowItIs::Cancelled);
+    assert_eq!(ended(&export), HowItIs::Cancelled { by: None });
 }
 
 #[test]
@@ -353,15 +361,15 @@ fn only_ten_can_be_unfinished() {
         why.unwrap(),
         "10 files are being exported already. Wait until one is done, or cancel one"
     );
-    all[3].0.cancel();
-    assert_eq!(all[3].0.how(), HowItIs::Cancelled);
+    all[3].0.cancel(None);
+    assert_eq!(all[3].0.how(), HowItIs::Cancelled { by: None });
     let (more, _made) = desk.short("Song");
     // The cancelled one's name is free again.
     assert_eq!(more.file(), desk.folder().join("Song 4.wav"));
     for (export, _) in &all {
-        export.cancel();
+        export.cancel(None);
     }
-    more.cancel();
+    more.cancel(None);
     drop(held);
     until("only the newest are kept", || {
         desk.exports.list().len() == 5
@@ -650,7 +658,7 @@ impl Desk {
         &self,
         bars: i64,
         stems: Vec<(Id, String)>,
-        says: impl FnOnce(&Exported) -> String + Send + 'static,
+        says: impl FnOnce(&Exported) -> Finished + Send + 'static,
     ) -> Result<Export, String> {
         let bars = Some((Ticks(0), Ticks(bars * BAR)));
         self.exports.begin(ToExport {
@@ -660,6 +668,7 @@ impl Desk {
             stems: Some(stems),
             format: Format::Float32,
             bars: vec![],
+            some: None,
             by: Who::new("a1"),
             by_name: "Juniper".into(),
             says: Box::new(says),
@@ -670,7 +679,7 @@ impl Desk {
         let (tell, told) = channel();
         let says = move |made: &Exported| {
             let _ = tell.send(made.clone());
-            "made".into()
+            says("made")
         };
         (self.stems(bars, named(&self.open), says).unwrap(), told)
     }
@@ -758,8 +767,8 @@ fn stems_that_are_cancelled_or_fail_halfway_leave_nothing() {
             let how = ended(&export);
             assert!(matches!(how, HowItIs::Failed(_)), "{how:?}");
         } else {
-            export.cancel();
-            assert_eq!(ended(&export), HowItIs::Cancelled);
+            export.cancel(None);
+            assert_eq!(ended(&export), HowItIs::Cancelled { by: None });
         }
         assert_eq!(desk.files(), ["Old.wav"]);
         let old = fs::read(desk.folder().join("Old.wav")).unwrap();
@@ -803,7 +812,7 @@ fn a_stem_that_is_silent_all_through_has_no_file() {
     assert_eq!(made.stems, [(track(&desk.open, "Bass"), 0)]);
 
     let tune = vec![(track(&desk.open, "Tune"), "Tune".to_string())];
-    let export = desk.stems(1, tune, |_| "made".into()).unwrap();
+    let export = desk.stems(1, tune, |_| says("made")).unwrap();
     let why = "every track that goes to Master is silent";
     assert_eq!(ended(&export), HowItIs::Failed(why.into()));
     assert_eq!(desk.files(), ["Night stems"]);
@@ -819,7 +828,7 @@ fn stems_with_names_that_do_not_fit_a_folder_are_refused() {
     let wrong = ["../Bass", "", ".Bass", "a/b"].map(|name| vec![name.to_string()]);
     for names in wrong.into_iter().chain([many, twice]) {
         let stems = names.iter().map(|name| (id, name.clone())).collect();
-        let refused = desk.stems(1, stems, |_| "made".into());
+        let refused = desk.stems(1, stems, |_| says("made"));
         assert!(refused.is_err(), "{names:?}");
     }
     assert_eq!(fs::read_dir(desk.songs()).unwrap().count(), 0);

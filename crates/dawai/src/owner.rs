@@ -61,10 +61,9 @@ enum Work {
 /// What was asked next, or `Some(None)` if that's nothing and there's `more` to do meanwhile. `None` once nobody is left to
 /// ask.
 ///
-/// It waits no longer than [`LOOKS`], or [`WAKES`] while the song's clock `moves` by itself or something may ring.
-fn next(asked: &Receiver<Work>, more: bool, moves: bool) -> Option<Option<Work>> {
+/// It waits no longer than `long`.
+fn next(asked: &Receiver<Work>, more: bool, long: Duration) -> Option<Option<Work>> {
     if !more {
-        let long = if moves { WAKES } else { LOOKS };
         return match asked.recv_timeout(long) {
             Ok(work) => Some(Some(work)),
             Err(RecvTimeoutError::Timeout) => Some(None),
@@ -236,14 +235,20 @@ fn keep(
     let mut more = true;
     let mut saving = song.saving();
     let mut told_where = Instant::now();
-    let wakes = |song: &OpenSong, windows: &Windows| {
-        song.needs_waking()
+    let long = |song: &OpenSong, windows: &Windows| {
+        let wakes = song.needs_waking()
             || song.is_reading()
             || windows.may_ring()
             || windows.owes_places()
-            || windows.wait_for_the_disk()
+            || windows.wait_for_the_disk();
+        match wakes {
+            true => WAKES,
+            // An export needs nothing of the song. Only the windows want to know how far it is.
+            false if windows.watch_exports() => Windows::WATCHES,
+            false => LOOKS,
+        }
     };
-    while let Some(work) = next(asked, more, wakes(song, windows)) {
+    while let Some(work) = next(asked, more, long(song, windows)) {
         // Whatever is due on the song's clock goes first, here and before the piece below. Each of the two can take some
         // 20 ms.
         let mut news = song.wake() || work.is_some();
@@ -288,6 +293,7 @@ fn keep(
             windows.tell_place(song);
             told_where = Instant::now();
         }
+        windows.tell_exports(song);
         // One piece after every request, even if the next is there already. Or while they never stop, there would never
         // be a whole list.
         let had_more = std::mem::replace(&mut more, song.work_on_the_list());
@@ -541,10 +547,10 @@ mod in_turn {
     #[test]
     fn it_ends_when_nobody_is_left_even_with_more_to_do() {
         let (ask, asked) = channel::<Work>();
-        assert!(matches!(next(&asked, true, false), Some(None)));
+        assert!(matches!(next(&asked, true, LOOKS), Some(None)));
         drop(ask);
-        assert!(next(&asked, true, false).is_none());
-        assert!(next(&asked, false, false).is_none());
-        assert!(next(&asked, false, true).is_none());
+        assert!(next(&asked, true, LOOKS).is_none());
+        assert!(next(&asked, false, LOOKS).is_none());
+        assert!(next(&asked, false, WAKES).is_none());
     }
 }

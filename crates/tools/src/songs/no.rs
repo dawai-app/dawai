@@ -144,7 +144,7 @@ pub(super) fn bad_name(wrong: &str) -> Refusal {
 }
 
 /// dawai is never "Dawai".
-fn a_sentence(text: &str) -> String {
+pub(crate) fn a_sentence(text: &str) -> String {
     match text.starts_with("dawai") {
         true => text.into(),
         false => capital(text),
