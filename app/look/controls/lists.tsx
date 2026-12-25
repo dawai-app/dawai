@@ -121,6 +121,7 @@ export const ControlHeads = ({ name, controls }: { name: string; controls: { nam
 export const ControlRows = ({ label, add, children }: { label: string; add?: ReactNode; children: ReactNode }) => <div className="control-rows"><ul aria-label={label}>{children}</ul>{add}</div>;
 
 export interface RefusalProps {
+  failed?: string; // what failed, in red before the rest, such as "Export failed."
   text: string;
   causes?: { text: string; onShow: () => void }[]; // when there are several. Three are shown, then "and 3 more"
   actions?: Action[];
@@ -128,10 +129,10 @@ export interface RefusalProps {
 }
 
 /** Why something didn't happen, right beside it. It stays until it's closed. */
-export function Refusal({ text, causes = [], actions = [], onClose }: RefusalProps) {
+export function Refusal({ failed, text, causes = [], actions = [], onClose }: RefusalProps) {
   return (
     <div className="refusal" role="alert">
-      <p>{text}</p>
+      <p>{failed && <b className="failed">{failed} </b>}{text}</p>
       {causes.length > 0 && <ul>
         {causes.slice(0, 3).map((c) => <li key={c.text}><span>{c.text}</span><Button small label={`Show it: ${c.text}`} onPress={c.onShow}>Show it</Button></li>)}
         {causes.length > 3 && <li className="dim">and {causes.length - 3} more</li>}
