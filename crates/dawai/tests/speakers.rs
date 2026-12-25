@@ -2,9 +2,10 @@
 use common::Pretend;
 use dawai::songs::{self, Asked};
 use dawai::{FIRST, Moves, OpenSong, Owner, first_song, test_song};
+use link::Dawai;
 use mac::{Out, Speakers, State};
 use serde_json::json;
-use song::{By, Kind, Song, Step, Who};
+use song::{By, Id, Kind, Part, Song, Step, Who};
 use stage::{Act, Ask, Loops, When};
 use std::time::{Duration, Instant};
 use time::Ticks;
@@ -583,6 +584,50 @@ fn an_echo_after_a_pause() -> Option<(Pretend, OpenSong, f32)> {
     stayed_open(&[(&device, 1)])?;
     assert!(rings > 0.001, "nothing rings: {rings}");
     Some((device, open, loudest(&before)))
+}
+
+/// A person's hand goes to this and lets go, while the song is stopped.
+fn turns_the_level(open: &mut OpenSong, to: f64) {
+    let records = open.stage().song().records();
+    let level = records.own_node(Id::MAIN, Part::Level).unwrap();
+    let step = Step::set(level, "set.level", to);
+    let drag = || Ask::person(by()).in_group("drag");
+    Dawai::turns(open, step.clone(), drag()).unwrap();
+    Dawai::lets_go(open, step, drag()).unwrap();
+}
+
+#[test]
+fn a_hand_after_a_pause_is_heard_at_once() {
+    steadily(|| {
+        let (device, mut open, _) = an_echo_after_a_pause()?;
+        let before = loudest(&ask_often(&device, 48_000));
+        turns_the_level(&mut open, -40.0);
+        // The device asks for so much at once, and the slide is over soon after.
+        ask_often(&device, 1_440);
+        let after = loudest(&ask_often(&device, 48_000));
+        stayed_open(&[(&device, 1)])?;
+        assert!(after < before / 50.0, "{after}, and {before} before");
+        assert!(after > 0.0);
+        Some(())
+    });
+}
+
+/// What an agent started plays with the sound off, and so does its echo once it has stopped.
+#[test]
+fn a_hand_never_turns_the_sound_on() {
+    let (device, mut open) = open(LOUD);
+    echo::add(&mut open, 95.0);
+    open.play().unwrap();
+    for _ in 0..25 {
+        ask(&device, 4_800);
+        open.wake();
+    }
+    open.pause().unwrap();
+    for to in [-20.0, 6.0] {
+        turns_the_level(&mut open, to);
+        assert!(silent(&ask(&device, 48_000)));
+        open.wake();
+    }
 }
 
 /// What's heard in the next second and a half, while the song plays or stands still.

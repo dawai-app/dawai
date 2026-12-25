@@ -512,6 +512,12 @@ impl Remote {
         Ok(())
     }
 
+    /// Which kind of node this is in the last plan, by its id. Nothing if it isn't there.
+    pub fn kind_of(&self, node: NodeId) -> Option<&'static str> {
+        let (_, knobs) = self.plans.back()?;
+        knobs.get(&node).map(|(_, _, is)| is.id)
+    }
+
     /// Frees what the player has handed back. Call it now and then, when nothing is more pressing: an echo can have many
     /// megabytes.
     pub fn tidy(&mut self) {

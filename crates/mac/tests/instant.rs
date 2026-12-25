@@ -303,6 +303,28 @@ fn the_device_is_closed_a_minute_after_the_last_sound_and_opened_for_play() {
     assert!(seconds(&mut it, 5));
 }
 
+/// Nothing rings, and a hand on a knob says once more that the song stands still.
+#[test]
+fn whoever_moves_something_while_its_paused_has_another_minute() {
+    let mut it = open(LOUD);
+    let seconds = |it: &mut Open, n: usize| {
+        for _ in 0..n {
+            if it.device.is_playing() {
+                it.ask(RATE as usize);
+            }
+            it.song.look_after();
+        }
+        it.device.is_playing()
+    };
+    assert!(seconds(&mut it, 50));
+    it.song.hands.rest();
+    assert!(seconds(&mut it, 59));
+    assert!(!seconds(&mut it, 2));
+    // Once it's closed that doesn't open it.
+    it.song.hands.rest();
+    assert!(!seconds(&mut it, 2));
+}
+
 /// Such as a song with a long rest in it.
 #[test]
 fn a_silent_song_keeps_it_open_until_a_while_after_its_paused() {

@@ -1,10 +1,11 @@
 //! Hands on knobs in the windows. What a hand does is heard at once and is one edit when it lets go. Which setting it holds is
 //! the stage's to know. Here is which drag it is, and the quick way to the player.
-use super::OpenSong;
+use super::{Moves, OpenSong};
 use kit::describe::find;
-use song::{Id, Records, Step, Value};
-use stage::{Ask, Asked, Refused};
-use std::collections::{BTreeMap, HashSet};
+use mac::State;
+use song::{Fact, Id, Kind, Records, Step, Value};
+use stage::{Ask, Asked, Landed, Refused};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use translator::{node_id, number};
 
 /// The drags that are under way. Each has its own group.
@@ -14,6 +15,9 @@ pub(super) struct Hands {
     on: BTreeMap<(Id, String), Hand>,
     /// Those that another one, or an edit by a person, took their setting from. They do nothing when they let go.
     lost: HashSet<String>,
+    /// The settings that what still rings couldn't be told of, because it hadn't kept up. While the song stands still no plan puts
+    /// that right, so they're told again.
+    owed: BTreeSet<(Id, String)>,
 }
 
 #[derive(Clone)]
@@ -29,6 +33,21 @@ struct Hand {
 fn unit(records: &Records, node: Id, setting: &str) -> Option<&'static str> {
     let is = records.get(node)?.get("is")?.text()?;
     Some(records.nodes().get(is)?.setting(setting)?.unit)
+}
+
+/// Which setting of a node this field is, if it's one.
+fn setting(id: Id, field: &str) -> Option<(Id, String)> {
+    let setting = field.strip_prefix("set.")?;
+    (id.kind() == Kind::Node).then(|| (id, setting.to_string()))
+}
+
+/// The settings of nodes that these steps set.
+pub(super) fn set_by(steps: &[Step]) -> Vec<(Id, String)> {
+    let set = steps.iter().filter_map(|step| match step {
+        Step::Set { id, field, .. } => setting(*id, field),
+        _ => None,
+    });
+    set.collect()
 }
 
 impl Hands {
@@ -155,13 +174,82 @@ impl OpenSong {
         self.stage.gives_up(node, setting);
         self.sounds_different(self.stage.now().running);
         self.hand_over();
+        self.what_rings_hears(&[(node, setting.to_string())]);
+    }
+
+    /// While the song stands still, a person has moved these settings, or put them back. What still rings hears it at once, by the
+    /// same quick way as in a song that plays, and slides there. The next Play brings a plan that says the same.
+    ///
+    /// Whatever else is changed meanwhile waits for that plan, so a node that's new or was swapped since isn't there yet.
+    pub(super) fn what_rings_hears(&mut self, all: &[(Id, String)]) {
+        if self.stage.is_playing() || all.is_empty() {
+            return;
+        }
+        let Some(heard) = &mut self.heard else {
+            return; // nothing rings
+        };
+        let sound = self.stage.sound();
+        for ((node, setting), is) in all.iter().zip(self.stage.are_at(all)) {
+            let kind = sound.get(*node).and_then(|node| node.get("is")?.text());
+            // The number would mean something else to another kind of node: 90 % would be 90 dB.
+            let is = is.filter(|_| kind.is_some() && heard.remote.kind_of(node_id(*node)) == kind);
+            // There is such a setting then, and it's in range. So if it isn't taken, there's no room.
+            let told = is.is_none_or(|is| heard.remote.turn(node_id(*node), setting, is).is_ok());
+            if !told {
+                self.hands.owed.insert((*node, setting.clone()));
+            }
+        }
+        if let Moves::Speakers(speakers) = &self.moves {
+            speakers.rest(); // it stays open for another minute
+        }
+    }
+
+    /// Whether some of that has to be told again, and can be. Play brings a plan with everything in it. On a device that's closed or
+    /// has another rate nothing rings, and nothing is taken in.
+    pub(super) fn owes_what_rings(&self) -> bool {
+        if self.hands.owed.is_empty() || self.stage.is_playing() {
+            return false;
+        }
+        let Some(heard) = &self.heard else {
+            return false;
+        };
+        match &self.moves {
+            Moves::Speakers(speakers) => {
+                matches!(speakers.state(), Some(State::Playing(device)) if device.rate == heard.rate)
+            }
+            _ => true,
+        }
+    }
+
+    /// Tells it, each at the value it has by now.
+    pub(super) fn tells_what_rings_again(&mut self) {
+        if self.owes_what_rings() {
+            let owed = std::mem::take(&mut self.hands.owed);
+            self.what_rings_hears(&owed.into_iter().collect::<Vec<_>>());
+        }
+    }
+
+    /// The same as [`what_rings_hears`](Self::what_rings_hears), after something that a person did: for what they `set` themselves,
+    /// and for what landed. If a curve had a setting and they typed what's stored already, it's theirs now and nothing landed.
+    pub(super) fn what_rings_follows(&mut self, set: Vec<(Id, String)>, landed: Option<&Landed>) {
+        let mut all = set;
+        if let Some(landed) = landed {
+            let facts = landed.facts.iter().filter_map(|fact| match fact {
+                Fact::Set { id, field, .. } => setting(*id, &field.to_string()),
+                _ => None,
+            });
+            all.extend(facts.chain(landed.settings.iter().cloned()));
+        }
+        all.sort();
+        all.dedup();
+        self.what_rings_hears(&all);
     }
 
     /// The player has it with its next block, and so do the plans that are on their way to it. If it can't, it gets another plan,
     /// as after an edit.
     fn hears_now(&mut self, node: Id, setting: &str, value: &Value) {
         if !self.stage.is_playing() {
-            return; // the next Play begins with it
+            return self.what_rings_hears(&[(node, setting.to_string())]);
         }
         let is = self.stage.sound().get(node).and_then(|node| node.get("is"));
         let of = is.and_then(|is| find(is.text()?)?.setting(setting));
