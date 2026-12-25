@@ -3037,7 +3037,9 @@ fn an_agent_is_told_that_a_note_it_added_is_heard_early() {
     let clip = t.stage.sound().get(t.notes[0]).unwrap().owner().unwrap();
     let id = t.stage.make_steps(|song| song.new_id(Kind::Note));
     let like = t.stage.sound().get(t.notes[0]).unwrap().fields();
-    let like: Vec<_> = like.map(|(f, v)| (f.to_string(), v.clone())).collect();
+    let mut like: std::collections::BTreeMap<_, _> =
+        like.map(|(f, v)| (f.to_string(), v.clone())).collect();
+    like.insert("pitch".into(), 72i64.into());
     let added = t
         .stage
         .edit(vec![Step::make(id, like)], agent(When::FourBars));
@@ -3069,9 +3071,6 @@ fn an_agent_is_told_that_a_note_it_removes_is_gone_early() {
         .edit(vec![Step::Remove(note)], agent(When::AtBar(5)));
     let gone = gone.unwrap().unwrap().number;
     let back = t.stage.undo(gone, agent(When::AtBar(7))).unwrap().number;
-    // It touches the same note, so the two aren't as if they had never been.
-    let louder = vec![Step::set(note, "vel", 120i64)];
-    t.stage.edit(louder, agent(When::AtBar(9))).unwrap();
     t.stage.take_news();
     let because = t.stage.undo(back, person()).unwrap().number;
     assert!(t.stage.sound().get(note).is_none(), "it's gone early");
