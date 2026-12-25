@@ -73,7 +73,7 @@ pub struct Line {
     /// Where the song was when it was taken.
     pub told_at: Ticks,
     /// What it was then.
-    means: Means,
+    pub(crate) means: Means,
     /// A hand that let go, of a setting that nothing else moves. It's only here until its edit has landed, and then what's stored
     /// is the same.
     until_landed: bool,

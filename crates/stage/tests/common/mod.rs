@@ -49,7 +49,7 @@ pub fn was_set_at(stage: &Stage, at: Ticks) -> Sets {
         let ends_later = |one: &&WasSet| one.until.is_none_or(|until| at < until);
         let mut on_it = stage.was_set(node, setting);
         let one = on_it.find(ends_later).filter(|one| one.from <= at)?;
-        let is = (one.by, one.who.clone(), one.is.clone());
+        let is = (one.by, one.who.clone(), one.is_at(at));
         Some(((node, setting.to_string()), is))
     });
     all.collect()

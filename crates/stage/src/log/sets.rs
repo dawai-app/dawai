@@ -4,6 +4,7 @@ use crate::Stage;
 use crate::taken::{Line, Means, Taker};
 use song::{Id, Value, Who};
 use std::collections::{BTreeMap, VecDeque};
+use std::sync::Arc;
 use time::Ticks;
 use translator::IsSet;
 
@@ -20,29 +21,77 @@ pub enum SetBy {
     Left,
 }
 
-/// One setting, for as long as the same had it at the same. While a hand moves it, each place it comes to is one of these.
+/// One setting, for as long as the same had it at the same. All that one hand does without a break is one of these.
 #[derive(Clone, Debug)]
 pub struct WasSet {
     pub by: SetBy,
     pub who: Who,
     /// Apart from what cables add. What's in it is by the running clock.
     pub is: IsSet,
+    /// Where a hand moved it since, and on which running tick. See [`WasSet::is_at`].
+    pub places: Vec<(Ticks, Value)>,
     /// The running tick from which on it was so.
     pub from: Ticks,
     /// Nothing while it still is.
     pub until: Option<Ticks>,
-    /// It came after the entry with this number, or with that entry.
+    /// It came after the entry with this number, or with that entry. What time brought, such as a landing, names the entry before.
     pub after: u64,
     /// What the setting was then.
     pub(crate) means: Means,
 }
 
 impl WasSet {
-    fn is_like(&self, other: &WasSet) -> bool {
-        self.by == other.by
-            && self.who == other.who
-            && self.means == other.means
-            && self.is == other.is
+    /// What it was set to on a running tick that's in it.
+    pub fn is_at(&self, at: Ticks) -> IsSet {
+        let count = self.places.partition_point(|(from, _)| *from <= at);
+        match count.checked_sub(1) {
+            Some(last) => IsSet::Still(self.places[last].1.clone()),
+            None => self.is.clone(),
+        }
+    }
+
+    /// What's after this place wasn't heard.
+    fn is_cut(&mut self, at: Ticks) {
+        let count = self.places.partition_point(|(from, _)| *from < at);
+        self.places.truncate(count);
+    }
+
+    /// Goes on like this from a place on, if that's still the same one.
+    fn goes_on(&mut self, at: Ticks, now: &WasSet) -> bool {
+        let who = |one: &WasSet| (one.by, one.means);
+        if who(self) != who(now) || self.who != now.who {
+            return false;
+        }
+        let is_same = match (&self.is, &now.is) {
+            // Mostly it's the same loop, and then nobody has to look at each point of it.
+            (
+                IsSet::Loop {
+                    from,
+                    long,
+                    before,
+                    points,
+                },
+                IsSet::Loop {
+                    from: its_from,
+                    long: its_long,
+                    before: its_before,
+                    points: its_points,
+                },
+            ) => {
+                (from, long, before) == (its_from, its_long, its_before)
+                    && (Arc::ptr_eq(points, its_points) || points == its_points)
+            }
+            (IsSet::Still(first), IsSet::Still(value)) => {
+                let last = self.places.last().map_or(first, |(_, last)| last);
+                if last != value && self.by == SetBy::Hand {
+                    self.places.push((at, value.clone()));
+                    return true;
+                }
+                last == value
+            }
+            (one, other) => one == other,
+        };
+        is_same
     }
 
     /// Only what players give can be much. The rest is as much as a hand can do in ten minutes.
@@ -76,22 +125,25 @@ impl Row {
         let last = self.all.back_mut();
         let last = last.filter(|last| last.until.is_none_or(|until| until >= at));
         if let Some(last) = last {
-            if now.as_ref().is_some_and(|now| now.is_like(last)) {
+            last.is_cut(at);
+            if now.as_ref().is_some_and(|now| last.goes_on(at, now)) {
                 last.until = None;
                 return;
             }
             last.until = Some(at);
         }
+        let Some(mut now) = now else {
+            return;
+        };
         // It can have been here before this step.
-        let same = here.filter(|here| now.as_ref().is_some_and(|now| now.is_like(here)));
-        let same = same.map(|here| WasSet {
-            until: None,
-            ..here
-        });
-        if let Some(new) = same.or(now) {
-            self.bytes += new.bytes();
-            self.all.push_back(new);
+        if let Some(mut here) = here {
+            here.is_cut(at);
+            if here.goes_on(at, &now) {
+                now.after = here.after;
+            }
         }
+        self.bytes += now.bytes();
+        self.all.push_back(now);
     }
 
     fn lets_go_of_the_first(&mut self) {
@@ -180,6 +232,7 @@ impl Stage {
             },
             who: line.who.clone(),
             is: self.is_set((which.0, &which.1), line)?,
+            places: vec![],
             from: self.now().running,
             until: None,
             after: self.song.next_number() - 1,
@@ -238,6 +291,7 @@ mod tests {
                 },
                 _ => IsSet::Still(value),
             },
+            places: vec![],
             from: Ticks(from),
             until: None,
             after: 0,
@@ -256,35 +310,40 @@ mod tests {
 
     #[test]
     fn what_nobody_heard_is_gone_and_what_was_before_goes_on() {
-        let first = one(SetBy::Hand, 0, 0);
-        let mut row = Row::default();
-        row.goes_on(Ticks(0), Some(first.clone()));
-        // Two places of a hand on one tick, such as while the song stands still: the newest counts.
-        row.goes_on(Ticks(50), Some(one(SetBy::Hand, 50, 0)));
-        let newer = WasSet {
-            from: Ticks(50),
-            ..one(SetBy::Hand, 51, 0)
+        let hand = |from: i64, x: f64| WasSet {
+            is: IsSet::Still(x.into()),
+            ..one(SetBy::Hand, from, 0)
         };
-        row.goes_on(Ticks(50), Some(newer.clone()));
-        assert_eq!(all(&row), [(0, Some(50)), (50, None)]);
-        assert!(row.all[1].is_like(&newer));
-        // It was given back, and the clock went back over that, and then over both.
-        row.goes_on(Ticks(80), None);
-        assert_eq!(all(&row), [(0, Some(50)), (50, Some(80))]);
-        row.goes_on(Ticks(70), None);
-        assert_eq!(all(&row), [(0, Some(50)), (50, Some(70))]);
-        row.goes_on(Ticks(90), None);
-        assert_eq!(all(&row), [(0, Some(50)), (50, Some(70))]);
-        row.goes_on(Ticks(40), Some(first.clone()));
+        let mut row = Row::default();
+        row.goes_on(Ticks(0), Some(hand(0, 1.0)));
+        // Two places on one tick, such as while the song stands still: the newest counts.
+        row.goes_on(Ticks(50), Some(hand(50, 2.0)));
+        row.goes_on(Ticks(50), Some(hand(50, 3.0)));
         assert_eq!(all(&row), [(0, None)]);
+        let is = |row: &Row, at: i64| row.all[0].is_at(Ticks(at));
+        let places = [0, 49, 50, 60].map(|at| is(&row, at));
+        assert_eq!(places, [1.0, 1.0, 3.0, 3.0].map(|x| IsSet::Still(x.into())));
+        // It was given back, and the clock went back over that, and then over the second place too.
+        row.goes_on(Ticks(80), None);
+        assert_eq!(all(&row), [(0, Some(80))]);
+        row.goes_on(Ticks(70), None);
+        row.goes_on(Ticks(90), None);
+        assert_eq!(all(&row), [(0, Some(70))]);
+        row.goes_on(Ticks(40), Some(hand(40, 1.0)));
+        assert_eq!(all(&row), [(0, None)]);
+        assert_eq!(row.all[0].places, []);
         row.goes_on(Ticks(60), None);
         // The song had it in between.
-        let again = WasSet {
-            from: Ticks(75),
-            ..first
-        };
-        row.goes_on(Ticks(75), Some(again));
+        row.goes_on(Ticks(75), Some(hand(75, 1.0)));
         assert_eq!(all(&row), [(0, Some(60)), (75, None)]);
+        // A value that isn't a hand's is one of its own each time.
+        let left = |from: i64, x: f64| WasSet {
+            by: SetBy::Left,
+            ..hand(from, x)
+        };
+        row.goes_on(Ticks(80), Some(left(80, 1.0)));
+        row.goes_on(Ticks(90), Some(left(90, 2.0)));
+        assert_eq!(all(&row)[1..], [(75, Some(80)), (80, Some(90)), (90, None)]);
     }
 
     #[test]
@@ -295,7 +354,7 @@ mod tests {
         for at in (0..1_000).step_by(100) {
             let gave = one(SetBy::Player(player), at, 50);
             sets.goes_on(&theirs, Ticks(at), Some(gave));
-            sets.goes_on(&hands, Ticks(at), Some(one(SetBy::Hand, at, 0)));
+            sets.goes_on(&hands, Ticks(at), Some(one(SetBy::Left, at, 0)));
         }
         let each = sets.rows[&theirs].all[0].bytes();
         assert_eq!(sets.bytes(), 10 * each);

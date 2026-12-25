@@ -1,6 +1,7 @@
 //! What the log says, held against what was really there: each moment is written down here as it comes, in a simple way.
+use nodes as _;
 use song::random::{Dice, allowed};
-use song::{By, Id, Kind, Records, Song, Step, Value, Who};
+use song::{By, Hold, Id, Kind, Records, Scale, Song, Step, Value, Who};
 use stage::{Act, Ask, Did, Entry, Long, Loops, Noted, OnTrack, Press, SetBy, Stage, What, When};
 use std::collections::BTreeMap;
 use time::{Next, Ticks};
@@ -34,7 +35,7 @@ struct Jam {
 
 impl Jam {
     fn new(seed: u64) -> Jam {
-        let song = Song::new(common::all_nodes());
+        let song = Song::new(translator::nodes());
         let mut jam = Jam {
             dice: Dice::new(seed.wrapping_mul(0xd1342543de82ef95)),
             stage: Stage::new(song, 48_000.0),
@@ -166,7 +167,7 @@ impl Jam {
             }
             17 | 18 => return self.turns_a_knob(),
             19 | 20 => {
-                let Some((node, setting)) = self.some_setting() else {
+                let Some((node, setting, to)) = self.some_setting() else {
                     return;
                 };
                 let act = match self.dice.whole(0, 3) {
@@ -175,7 +176,7 @@ impl Jam {
                     _ => Act::Ramp {
                         node,
                         setting,
-                        to: self.dice.whole(1, 100) as f64,
+                        to,
                         over: Long::Ticks(Ticks(self.dice.whole(1, 9_000))),
                     },
                 };
@@ -206,27 +207,35 @@ impl Jam {
         self.looks();
     }
 
-    fn some_setting(&mut self) -> Option<(Id, String)> {
+    /// One that a hand and a ramp can move, and a value for it.
+    fn some_setting(&mut self) -> Option<(Id, String, f64)> {
         let sound = self.stage.sound();
-        let nodes = sound.of(Kind::Node).flat_map(|(id, node)| {
-            let all = node.fields().filter_map(move |(field, value)| {
-                let field = field.to_string();
-                let setting = field.strip_prefix("set.")?.to_string();
-                matches!(value, Value::Number(_)).then_some((id, setting))
+        let nodes = sound.of(Kind::Node).filter_map(|(id, node)| {
+            let is = sound.nodes().get(node.get("is")?.text()?)?;
+            Some((id, is))
+        });
+        let settings = nodes.flat_map(|(id, is)| {
+            let all = is.settings.iter().filter_map(move |one| match one.holds {
+                Hold::Number { low, high } if one.scale != Scale::Never => {
+                    Some((id, one.id.to_string(), low, high))
+                }
+                _ => None,
             });
             all.collect::<Vec<_>>()
         });
-        let all: Vec<_> = nodes.collect();
-        self.dice.pick(all)
+        let all: Vec<_> = settings.collect();
+        let (node, setting, low, high) = self.dice.pick(all)?;
+        let part = self.dice.whole(0, 100) as f64 / 100.0;
+        Some((node, setting, low + (high - low) * part))
     }
 
     /// Some places, one after the other, and then it's let go of, or given up, or it stays on the knob.
     fn turns_a_knob(&mut self) {
-        let Some((node, setting)) = self.some_setting() else {
+        let Some((node, setting, last)) = self.some_setting() else {
             return;
         };
         for _ in 0..self.dice.whole(1, 4) {
-            let to = Value::Number(self.dice.whole(1, 100) as f64);
+            let to = Value::Number(last * self.dice.whole(1, 100) as f64 / 100.0);
             self.stage.turns(node, &setting, to, &Who::new("p1"));
             self.looks();
             let samples = self.dice.whole(0, 4_000);
@@ -235,8 +244,7 @@ impl Jam {
         match self.dice.whole(0, 3) {
             0 => self.stage.gives_up(node, &setting),
             1 | 2 => {
-                let to = self.dice.whole(1, 100) as f64;
-                let step = Step::set(node, format!("set.{setting}"), to);
+                let step = Step::set(node, format!("set.{setting}"), last);
                 let _ = self.stage.edit(vec![step], Ask::person(by("p1")));
             }
             _ => {}
