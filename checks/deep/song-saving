@@ -1,6 +1,10 @@
 #!/bin/sh
 # Crashes while songs 1 to 40 are saved: more than the full check has, and the large ones too. Every byte would take more
-# than a day, so a run takes one part in 200 of them, from the dice. A failure prints what to give this to run it again.
+# than a day, so a run takes one part in 200 of them, from the dice. 19 songs also get every byte near where a line or a
+# file begins or ends, which is where a fault is likeliest. A failure prints what to give this to run it again.
+# For those 19 alone:
+#   for r in 4:2 7:3 12:2 16:1 20:6 32:2 36:2 40:1; do SAVING_SEED=${r%:*} SAVING_SESSIONS=${r#*:} SAVING_EVERY=97 \
+#       SAVING_ENDS=1 cargo test --release -p song --test saving -- --ignored in_full; done
 
 # Runs the tests with this in their name, and wants so many. With another name for a test, cargo would leave it out and pass.
 run() {
@@ -8,6 +12,8 @@ run() {
     case "$out" in *" $2 passed"*) ;; *) echo "$out"; echo "It should have run $2 with $1 in their name."; exit 1 ;; esac
 }
 
+# Whoever gives one of these runs one failure again, or one part, and wants nothing more along with it.
+given=${SAVING_SEED-}${SAVING_SESSIONS-}${SAVING_EVERY-}${SAVING_PARTS-}${SAVING_PART-}
 SAVING_SEED=${SAVING_SEED:-1} SAVING_SESSIONS=${SAVING_SESSIONS:-40} SAVING_EVERY=${SAVING_EVERY:-1}
 export SAVING_SEED SAVING_SESSIONS SAVING_EVERY
 # Parts only go with a crash at every byte.
@@ -19,5 +25,11 @@ part=${SAVING_PART:-$(($(date +%s) % parts))}
 unset SAVING_PARTS SAVING_PART
 echo "Note: part $part of $parts"
 (export SAVING_PARTS="$parts" SAVING_PART="$part"; run in_full 2) || exit 1
+# The quick songs, as first song:how many. They're only picked for that: one that gets long is taken out.
+if [ -z "$given" ]; then
+    for r in 4:2 7:3 12:2 16:1 20:6 32:2 36:2 40:1; do
+        (export SAVING_SEED="${r%:*}" SAVING_SESSIONS="${r#*:}" SAVING_EVERY=97 SAVING_ENDS=1; run in_full 2) || exit 1
+    done
+fi
 # And each step of the disk fails in turn.
 run all_of_it 1
