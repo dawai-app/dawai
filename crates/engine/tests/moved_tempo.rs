@@ -273,13 +273,18 @@ fn notes_and_curves_stay_on_the_beat_while_the_tempo_moves_in_full() {
 /// Moves come late, and the song goes round. Where a note is heard then can't be said so easily, but each is heard once.
 fn late_session(seed: u64) -> Result<usize, String> {
     let mut luck = Luck::of(seed + 1);
-    let song = Song::some(&mut luck, seed.is_multiple_of(2));
+    let mut song = Song::some(&mut luck, seed.is_multiple_of(2));
     let late = if song.late { LATEST } else { 0 };
     let map = some_map(&mut luck);
     let start = Start {
         at: Ticks(luck.below(100)),
         round: some_round(&mut luck).map(|(from, to)| (from, Ticks(to.0 + 800))),
     };
+    if let Some((_, to)) = start.round {
+        // A late move can put the song past the end of what goes round. What's left there begins, and is let go with the next
+        // sample because the song goes back. So nobody hears it. What's launched plays on over that, and has to be heard.
+        song.notes.retain(|at| !(to.0 - 300..to.0).contains(at));
+    }
     let (mut player, mut remote) = Player::new(Ready::new(song.plan(&map), RATE)?, start)?;
     let mut clock = Course::begin(start.at, start.round, (0, Ticks(0)), &map, PER_SECOND);
     let (all, mut played, mut count) = (150_000, 0, 0);
