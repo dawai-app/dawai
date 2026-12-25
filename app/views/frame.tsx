@@ -412,11 +412,22 @@ export function SoundTrouble({ trouble, none, act, saved, fault, quit }: { troub
   );
 }
 
+/** What the Master tab says while Master is marked. The same mark as "Clipped" on its level in Clips. */
+function Clipped({ onSeen }: { onSeen?: () => void }) {
+  return (<>
+    <p>Master has been over 0 dB, so the loudest moments may crackle. Turn down Master, or the loudest tracks, in Clips.</p>
+    <span><Button onPress={() => {
+      document.querySelector<HTMLElement>('.side [role="tab"][aria-selected="true"]')?.focus(); // the button goes, so the keyboard goes to its tab
+      onSeen?.();
+    }}>Clear</Button></span>
+  </>);
+}
+
 const PANELS = ["Agents", "Sounds", "Master"] as const;
 export type Panel = (typeof PANELS)[number];
 
 /** Puts the parts in their places. */
-export function Frame({ top, macros, road, side, sounds, notices, bar, panel, onPanel, off, children }: { top: ReactNode; macros: ReactNode; road: ReactNode; side: ReactNode; sounds?: ReactNode; notices?: ReactNode; bar?: ReactNode; panel: Panel; onPanel: (panel: Panel) => void; off?: boolean; children: ReactNode }) {
+export function Frame({ top, macros, road, side, sounds, notices, bar, panel, onPanel, clipped, onSeen, off, children }: { top: ReactNode; macros: ReactNode; road: ReactNode; side: ReactNode; sounds?: ReactNode; notices?: ReactNode; bar?: ReactNode; panel: Panel; onPanel: (panel: Panel) => void; clipped?: boolean; onSeen?: () => void; off?: boolean; children: ReactNode }) {
   return (
     <div className={"frame" + (bar ? " picking" : "")}>
       {top}
@@ -424,8 +435,8 @@ export function Frame({ top, macros, road, side, sounds, notices, bar, panel, on
       {road}
       <main className="view" {...switchedOff(off)}>{bar}{children}</main>
       <aside className="side" aria-label={panel}>
-        <Choices tabs label="Panel" options={PANELS} value={panel} onChoose={onPanel} />
-        <div className="scrolls" {...switchedOff(off)}>{panel === "Agents" ? side : panel === "Sounds" ? sounds : <p className="none">Mastering isn’t built yet.</p>}</div>
+        <Choices tabs label="Panel" options={PANELS} value={panel} after={clipped ? { Master: <span className="clipped-word">clipped</span> } : undefined} onChoose={onPanel} />
+        <div className="scrolls" {...switchedOff(off)}>{panel === "Agents" ? side : panel === "Sounds" ? sounds : clipped ? <Clipped onSeen={onSeen} /> : <p className="none">Mastering isn’t built yet.</p>}</div>
       </aside>
       {notices}
     </div>

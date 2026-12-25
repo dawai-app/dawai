@@ -1,4 +1,5 @@
-// Over 0 dB, on a song that a program sends: Master says "Clipped" until it's cleared, and a track only says how far over.
+// Over 0 dB, on a song that a program sends: Master says "Clipped" until it's cleared, its tab says so in every view, and
+// a track only says how far over.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { settled, theGallery } from "./open.ts";
@@ -39,5 +40,41 @@ test("Master over 0 dB says Clipped until it's pressed, and a track over 0 dB on
   assert.equal(await mark.count(), 0);
   await clips(2);
   await mark.waitFor();
+  assert.deepEqual(faults, []);
+});
+
+test("in Song and Sound the Master tab says it has clipped, and Clear there or Clipped in Clips takes both marks away", async () => {
+  const { page, faults } = await gallery.open("view=Song&pretend=");
+  await page.setViewportSize({ width: 1080, height: 700 });
+  const marked = page.getByRole("tab", { name: "Master clipped" }), plain = page.getByRole("tab", { name: "Master", exact: true }), clear = page.getByRole("button", { name: "Clear", exact: true });
+  const clips = (count: number) => page.evaluate((count) => { const p = (window as unknown as Its).pretend; p.clipped = count; p.place(0, 0, undefined, { main: [1.2, 1.2] }); }, count);
+  await plain.waitFor();
+  await clips(1);
+  await marked.waitFor();
+  assert.equal(await page.getByRole("tab", { name: "Agents" }).getAttribute("aria-selected"), "true", "it never opens by itself");
+  // By keyboard: along the tabs, into the panel, and Clear.
+  await page.getByRole("tab", { name: "Agents" }).focus();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+  await page.getByText("Master has been over 0 dB, so the loudest moments may crackle.").waitFor();
+  await settled(page);
+  assert.deepEqual(await problems(page), []);
+  await marked.focus(); // the screen check takes the keyboard away
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await page.getByText("Mastering isn’t built yet.").waitFor();
+  assert.equal(await marked.count(), 0);
+  assert.equal(await plain.evaluate((e) => e === document.activeElement), true, "the keyboard is on its tab");
+  // It comes back with the next clip, in Sound too, and Clipped in Clips takes it away.
+  await clips(2);
+  await marked.waitFor();
+  await page.getByRole("tab", { name: "Sound", exact: true }).click();
+  await clear.waitFor();
+  await marked.waitFor();
+  await page.getByRole("tab", { name: "Clips" }).click();
+  await page.getByRole("button", { name: "Master level clipped. Clear the mark" }).click();
+  await plain.waitFor();
+  assert.equal(await clear.count(), 0);
   assert.deepEqual(faults, []);
 });
