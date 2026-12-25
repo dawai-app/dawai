@@ -653,3 +653,30 @@ fn a_clip_that_moves_to_another_track_takes_what_its_player_plays_with_it() {
     t.edits(Step::set(t.clips[0], "in", t.tracks[1]));
     assert_eq!(plays_on(&t), [t.tracks[1]]);
 }
+
+#[test]
+fn try_what_is_refused_while_its_removal_waits() {
+    let mut t = tried(false);
+    t.cue(vec![t.starts(0)]);
+    t.plays_on(1.5, |_, _| cutoff(500.0));
+    let (player, track, node, clip) = (t.players[0], t.tracks[0], t.filter, t.clips[0]);
+    let later = || Ask::agent(by("a1")).at(When::AtBar(40));
+    let ask = || Ask::person(by("p1")).at(When::Now);
+    let removal = t.stage.edit(vec![Step::Remove(player)], later()).unwrap().unwrap();
+    println!("TRY removal waits {} runs {}", removal.waiting.is_some(), t.runs(0));
+    let said = t.stage.cue("stop", vec![Act::EndPlayer { player }], ask());
+    println!("TRY stop the player: {:?} runs {}", said.map(|a| a.waiting.is_some()), t.runs(0));
+    let removal = t.stage.edit(vec![Step::Remove(track)], later()).unwrap().unwrap();
+    println!("TRY track's removal waits {}", removal.waiting.is_some());
+    for act in [
+        Act::Silence { track },
+        Act::Solo { track },
+        Act::Unsolo { track: Some(track) },
+        Act::Back { track: Some(track) },
+        Act::GiveBack { node, setting: "cutoff".into() },
+        Act::Launch { clip },
+    ] {
+        let said = t.stage.cue("it", vec![act.clone()], ask());
+        println!("TRY {act:?}: {:?}", said.map(|a| a.waiting.is_some()));
+    }
+}
