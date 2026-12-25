@@ -1106,31 +1106,6 @@ fn the_same_loop_twice_keeps_the_automation_under_it() {
     assert!(compares(&jam, &keep, tracks, true, "the same loop twice") > 10_000);
 }
 
-/// The player starts in the second bar, so its long note from the first isn't heard. It isn't either when a clip begins in the
-/// third, though a clip's own note would play its rest there.
-#[test]
-fn a_clip_that_begins_under_a_player_on_the_song_starts_none_of_its_notes() {
-    let (mut song, tracks) = two_tracks();
-    for bar in [0, 2] {
-        let to = ClipAt::Song {
-            track: tracks[0],
-            at: Ticks(bar * BAR),
-            long: Some(Ticks(2 * BAR)),
-        };
-        put(&mut song, to, (2 * BAR, 0), notes(&[(0, 500, 50)]));
-    }
-    let code = "function loop() { return {One: [note(0, 50, 16), note(13, 60, 1)]} }";
-    let player = on_the_song(&mut song, code);
-    let mut jam = Jam::new(song);
-    jam.plays();
-    jam.goes(BAR + BAR / 2);
-    jam.cue(Act::StartPlayer { player }, When::Now);
-    jam.goes(5 * BAR / 2 + 200);
-    let keep = jam.would(2, None).unwrap();
-    jam.keeps(&keep);
-    assert!(compares(&jam, &keep, tracks, true, "from the third bar") > 3_000);
-}
-
 /// A launched clip goes by the clock of what was played, and not by where the song is.
 #[test]
 fn a_launch_goes_by_its_own_clock_after_the_song_began_elsewhere() {

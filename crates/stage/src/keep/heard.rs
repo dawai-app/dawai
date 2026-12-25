@@ -277,11 +277,7 @@ fn with_loops(spans: Vec<Span>, loops: &[&LoopPlayed], afresh: &[i64], name: &st
                 Span {
                     from,
                     to,
-                    // Its notes don't care which clip is there.
-                    begins: match begins {
-                        Begins::Clip => Begins::GoesOn,
-                        begins => begins,
-                    },
+                    begins,
                     lets_go,
                     source: has_any.then(|| gave_by(one, notes, None, name, vec![])),
                     under: under.cloned(),
