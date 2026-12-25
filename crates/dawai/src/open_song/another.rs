@@ -3,11 +3,11 @@ use super::{OpenSong, OpenedBy};
 use crate::exports::FromSong;
 use crate::shelf::{Ready, Shelf};
 use crate::{Exports, Moves, What};
-use link::Saving;
+use link::{ExportIs, Saving};
 use song::Who;
 use std::sync::Arc;
 use time::Ticks;
-use tools::{Closing, Exporter, Exporting, OtherSong, Saved, Songs};
+use tools::{Closing, Exporter, Exporting, HowItIs, OtherSong, Saved, Songs};
 
 impl OpenSong {
     /// From here on another song can be opened.
@@ -61,6 +61,40 @@ impl OpenSong {
     pub(crate) fn being_exported(&self) -> Vec<Box<dyn Exporting>> {
         let all = self.exports.iter().flat_map(Exports::list);
         all.map(|one| Box::new(one) as Box<dyn Exporting>).collect()
+    }
+
+    /// The same, as windows are told.
+    pub(crate) fn exports_for_windows(&self) -> Vec<link::Export> {
+        let all = self.exports.iter().flat_map(Exports::list);
+        all.map(|one| link::Export {
+            number: one.number(),
+            name: one.name(),
+            by: one.by().clone(),
+            by_name: one.by_name().into(),
+            bars: one.bars(),
+            how: match one.how() {
+                HowItIs::Waiting => ExportIs::Waiting,
+                HowItIs::Going { done } => ExportIs::Going(done),
+                HowItIs::Done(done) => ExportIs::Done {
+                    seconds: done.seconds,
+                    over: done.over,
+                    silent: done.silent,
+                    files: done.files,
+                    still_sounding: done.still_sounding,
+                    broke: done.broke,
+                },
+                HowItIs::Failed(why) => ExportIs::Failed(why),
+                HowItIs::Cancelled { .. } => ExportIs::Cancelled,
+            },
+        })
+        .collect()
+    }
+
+    /// Whoever asked for it. Says whether there's one with this number.
+    pub(crate) fn cancel_export(&self, number: u64, by: &Who) -> bool {
+        let mut all = self.exports.iter().flat_map(Exports::list);
+        let one = all.find(|one| one.number() == number);
+        one.inspect(|one| one.cancel(Some(by))).is_some()
     }
 
     /// `copies`: if this song is to be copied.

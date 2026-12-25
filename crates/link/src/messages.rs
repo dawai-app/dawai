@@ -193,6 +193,7 @@ pub fn whole(number: u64, song: &Song, now: &Now, you: &Who) -> Vec<u8> {
         ("taken", &now.taken),
         ("given", &now.given),
         ("keeps", &now.keeps),
+        ("exports", &now.exports),
     ] {
         out.extend(format!(",\"{name}\":").as_bytes());
         put(&mut out, what);
@@ -247,6 +248,7 @@ pub struct Now {
     pub taken: Json,
     pub given: Json,
     pub keeps: Json,
+    pub exports: Json,
 }
 
 impl Now {
@@ -287,6 +289,7 @@ impl Now {
             ("playback", &self.playback, &before.playback),
             ("saving", &self.saving, &before.saving),
             ("next", &self.next, &before.next),
+            ("exports", &self.exports, &before.exports),
         ];
         let new = all.into_iter().filter(|(_, now, before)| now != before);
         new.map(|(name, now, _)| text(&json!({"is": name, name: now})))
@@ -772,10 +775,13 @@ impl Answer {
                 });
                 json!({"is": "answer", "ask": ask, "songs": all.collect::<Vec<_>>()})
             }
-            SongsWent::Refused { wrong, is_name } => {
+            SongsWent::Exports(number) => {
+                json!({"is": "answer", "ask": ask, "export": number})
+            }
+            SongsWent::Refused { wrong, field } => {
                 let mut refused = json!({"is": "refused", "ask": ask, "wrong": wrong});
-                if *is_name {
-                    refused["field"] = "name".into();
+                if let Some(field) = field {
+                    refused["field"] = (*field).into();
                 }
                 refused
             }
@@ -809,6 +815,13 @@ impl Answer {
 
     pub fn wrong(ask: u64, Wrong { wrong, fix }: &Wrong) -> Answer {
         Answer::no(ask, plain(ask, wrong, Some(fix)))
+    }
+
+    /// The export that was to be stopped is on no list.
+    pub fn no_such_export(ask: u64) -> Answer {
+        let mut refused = plain(ask, "That export isn't there any more", None);
+        refused["why"] = why(Why::NotThere).into();
+        Answer::no(ask, refused)
     }
 
     /// For what only has one sentence to say.
@@ -1136,6 +1149,7 @@ fn put(out: &mut Vec<u8>, json: &Json) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::exports::{self, Export, ExportIs};
     use nodes as _;
     use song::saving::text::Reader;
     use song::{
@@ -1403,7 +1417,7 @@ mod tests {
         let songs = songs.map(|(name, is_open)| (name.into(), is_open));
         let taken = SongsWent::Refused {
             wrong: "There's already a song called “Rain 2”.".into(),
-            is_name: true,
+            field: Some("name"),
         };
         // A node that a word of its settings finds, and a sample, which says nothing of itself.
         let mut sounds = Stage::new(Song::new(nodes()), 48_000.0);
@@ -1433,6 +1447,17 @@ mod tests {
                 json(Answer::songs(14, &SongsWent::Listed(songs.into())).text()),
             ),
             ("dawai-refused-name", json(Answer::songs(16, &taken).text())),
+            (
+                "dawai-answer-export",
+                json(Answer::songs(21, &SongsWent::Exports(2)).text()),
+            ),
+            (
+                "dawai-exports",
+                now(Now {
+                    exports: exports::told(&some_exports(), &Who::new("p1")),
+                    ..Now::default()
+                }),
+            ),
             (
                 "dawai-hello",
                 json(hello(
@@ -1986,6 +2011,7 @@ mod tests {
             taken: example["taken"].clone(),
             given: example["given"].clone(),
             keeps: example["keeps"].clone(),
+            exports: example["exports"].clone(),
         };
         let answers = [
             Answer::done(5, None, &MadeUp::new()),
@@ -2043,6 +2069,35 @@ mod tests {
                 setting.unit
             );
         }
+    }
+
+    fn some_exports() -> Vec<Export> {
+        let done = |over, silent, files| ExportIs::Done {
+            seconds: 126.4,
+            over,
+            silent,
+            files,
+            still_sounding: over > 0,
+            broke: (over > 0).then(|| "Echo".into()).into_iter().collect(),
+        };
+        let failed = ExportIs::Failed("the disk is full".into());
+        let all = [
+            ("Rain song.wav", "p1", done(412, vec![(1, 2), (9, 9)], None)),
+            ("Rain song stems", "p1", done(0, vec![], Some(6))),
+            ("Rain song 2.wav", "p1", failed),
+            ("Rain song 3.wav", "a1", ExportIs::Cancelled),
+            ("Rain song 4.wav", "a1", ExportIs::Going(0.6204)),
+            ("Rain song stems 2", "p1", ExportIs::Waiting),
+        ];
+        let all = (1..).zip(all).map(|(number, (name, by, how))| Export {
+            number,
+            name: name.into(),
+            by: Who::new(by),
+            by_name: "Moss".into(),
+            bars: (number == 3).then_some((17, 32)),
+            how,
+        });
+        all.collect()
     }
 
     /// A new example has to get a test here too.

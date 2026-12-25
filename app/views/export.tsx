@@ -1,0 +1,148 @@
+// Export, in the Master tab: two buttons, a form in their place, and under them how each file that was asked for went.
+import { useEffect, useRef, useState } from "react";
+import { Button, Field, Heading, List, Menu, Progress, Refusal, Row } from "../look/index.ts";
+import type { Asks, Bars, Depth, Exporting } from "../link/messages.ts";
+import type { Act, Song, Stems } from "./model.ts";
+
+/** What's kept while another tab is shown. `asked`: what this window sent for each of its exports, for "Try again".
+ *  `closed`: the ended ones that the person has put away. */
+export interface ExportState { form?: Form; asked: ReadonlyMap<number, Asks["export"]>; closed: ReadonlySet<number> }
+interface Form { stems: boolean; some: boolean; first: string; last: string; name?: string; depth: Depth; rate: 44100 | 48000; wrong?: { text: string; field?: string } }
+export const NO_EXPORT: ExportState = { asked: new Map(), closed: new Set() };
+
+const WHAT = ["Whole song", "Some bars"] as const, DEPTHS = ["24-bit", "16-bit", "32-bit float"] as const, RATES = ["48 kHz", "44.1 kHz"] as const;
+
+const and = (all: string[]) => (all.length < 2 ? all.join("") : `${all.slice(0, -1).join(", ")} and ${all.at(-1)}`);
+const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+const barsIn = ({ first, last }: Bars) => (first === last ? `${first}` : `${first}–${last}`);
+const clock = (seconds: number) => { const s = Math.round(seconds); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+
+export function stemWords({ files, without }: Stems) {
+  const why = (w: Stems["without"][number]) => (w.why === "muted" ? `${w.name} is muted, so it has none.` : w.why === "silent" ? `${w.name} is silent, so it has none.`
+    : w.why === "nowhere" ? `${w.name} goes nowhere, so it has none.` : `${w.name} only goes to ${and(w.into!)}, so it’s in ${w.into!.length > 1 ? "their files" : `${w.into![0]}’s file`}.`);
+  return [files ? `${count(files, "file")}, one for each track.` : "No track would get a file.", ...without.map(why)].join(" ");
+}
+
+/** What the "Done" row says. */
+function doneWords(e: Extract<Exporting, { how: "done" }>) {
+  const silent = e.silent?.map(barsIn) ?? [], one = silent.length === 1 && e.silent![0]!.first === e.silent![0]!.last;
+  return [
+    `${clock(e.seconds)}.`,
+    e.files !== undefined && `${count(e.files, "file")}. Master’s effects aren’t in them.`,
+    silent.length > 0 && `${one ? "Bar" : "Bars"} ${and(silent)} ${one ? "is" : "are"} silent.`,
+    e.bars && `${e.bars.first === e.bars.last ? `Bar ${e.bars.first} loops` : `Bars ${barsIn(e.bars)} loop`}, with no tail.`,
+    e.over > 0 && `${count(e.over, "sample")} went over 0 dB and ${e.over === 1 ? "was" : "were"} clipped.`,
+    e.still_sounding && "It never went quiet, so it fades out 30 s after the last clip.",
+    !!e.broke?.length && `${and(e.broke)} broke on the way, and ${e.broke.length > 1 ? "are" : "is"} missing from there on.`,
+    "In Exports, with your songs.",
+  ].filter(Boolean).join(" ");
+}
+
+const named = (e: Exporting) => (e.by_name ? `${e.by_name}: ${e.name}` : e.name);
+const isGoing = (e: Exporting) => e.how === "waiting" || e.how === "going";
+const OPEN = ".open-export button, .export-form select";
+
+export function Export({ song, act, state, set }: { song: Song; act: Act; state: ExportState; set: (change: (was: ExportState) => ExportState) => void }) {
+  const all = song.exports ?? [], { form, asked, closed } = state, at = useRef<HTMLElement>(null);
+  const [sending, setSending] = useState(false), [focus, setFocus] = useState<string>();
+  // Once what it's for is there.
+  useEffect(() => {
+    const found = focus && at.current?.querySelector<HTMLElement>(focus);
+    if (!found) return;
+    found.focus({ focusVisible: true } as FocusOptions);
+    setFocus(undefined);
+  });
+  // A dawai that started again counts from 1, so what's gone from the list is forgotten.
+  useEffect(() => {
+    const there = new Set(all.map((e) => e.export));
+    if ([...closed, ...asked.keys()].some((id) => !there.has(id))) set((was) => ({ ...was, closed: new Set([...was.closed].filter((id) => there.has(id))), asked: new Map([...was.asked].filter(([id]) => there.has(id))) }));
+  }, [song.exports]);
+  // Said once, when one ends while this is shown.
+  const [said, say] = useState(""), before = useRef(new Map(all.map((e) => [e.export, e.how])));
+  useEffect(() => {
+    const ended = all.filter((e) => !isGoing(e) && before.current.get(e.export) !== e.how);
+    before.current = new Map(all.map((e) => [e.export, e.how]));
+    // A failure is read out by its own box.
+    for (const e of ended) if (e.how !== "failed") say(e.how === "done" ? `${named(e)} is exported.` : `${named(e)} was cancelled.`);
+  }, [song.exports]);
+
+  const inSong = song.tracks.some((t) => t.placed.some((p) => !p.waiting));
+  const change = (more: Partial<Form>) => set((was) => (was.form ? { ...was, form: { ...was.form, wrong: undefined, ...more } } : was));
+  const close = (id: number) => { set((was) => ({ ...was, closed: new Set(was.closed).add(id) })); setFocus(OPEN); };
+  const open = (stems: boolean) => {
+    set((was) => ({ ...was, form: { stems, some: false, first: "1", last: String(song.bars), depth: "24-bit", rate: 48000 } }));
+    setFocus(".export-form select");
+  };
+  const shut = (stems: boolean) => { set((was) => ({ ...was, form: undefined })); setFocus(`.open-export button[data-stems="${stems}"]`); };
+  const formOf = ({ stems, bars, name, depth, rate }: Asks["export"]): Form => ({ stems: !!stems, some: !!bars, first: String(bars?.first ?? 1), last: String(bars?.last ?? song.bars), name, depth, rate });
+  // `fromForm`: the form asked. "Try again" doesn't, and leaves alone what's being filled in unless it's refused.
+  const send = async (what: Asks["export"], fromForm = true) => {
+    setSending(true);
+    const answer = await act.startExport?.(what);
+    setSending(false);
+    if (!answer) return;
+    if ("export" in answer) {
+      set((was) => ({ ...was, ...(fromForm && { form: undefined }), asked: new Map(was.asked).set(answer.export, what) }));
+      setFocus(`[data-export="${answer.export}"] button`);
+    } else set((was) => ({ ...was, form: { ...((fromForm && was.form) || formOf(what)), wrong: { text: answer.wrong, field: answer.field } } }));
+  };
+
+  const number = (text: string) => (/^\s*\d+\s*$/.test(text) && +text >= 1 && +text <= song.bars ? +text : undefined);
+  const first = form?.some ? number(form.first) : 1, last = form?.some ? number(form.last) : 1;
+  const outside = `Type a bar from 1 to ${song.bars}.`;
+  const lastWrong = last === undefined ? outside : first !== undefined && form?.some && last < first ? "That’s before the first bar." : undefined;
+  const stems = form?.stems ? act.exportStems?.() : undefined;
+  const submit = () => {
+    if (!form || sending || first === undefined || lastWrong || (form.stems && !stems?.files)) return;
+    const name = form.name?.trim();
+    void send({ depth: form.depth, rate: form.rate, ...(name && { name }), ...(form.some && { bars: { first, last: last! } }), ...(form.stems && { stems: true as const }) });
+  };
+
+  const shown = all.filter((e) => !closed.has(e.export) && e.how !== "cancelled");
+  return (
+    <section className="export" ref={at} aria-label="Export">
+      <Heading>{!form ? "Export" : form.stems ? "Export stems" : "Export WAV"}</Heading>
+      {!inSong ? <p className="none">There’s nothing in the song yet. Put clips in the song, or use “Keep what I’m hearing”. Then export.</p>
+        : !form ? <span className="open-export">
+          <Button data-stems="false" onPress={() => open(false)}>Export WAV…</Button>
+          <Button data-stems="true" onPress={() => open(true)}>Export stems…</Button>
+        </span>
+        : <div className="export-form">
+          <div className="pair"><span aria-hidden>Bars</span><Menu label="Bars" options={WHAT} value={WHAT[form.some ? 1 : 0]} onChoose={(v) => change({ some: v === WHAT[1] })} /></div>
+          {form.some && <>
+            <div className="halves">
+              <Field label="From bar" value={form.first} problem={first === undefined ? outside : undefined} onChange={(v) => change({ first: v })} onEnter={submit} />
+              <Field label="To the end of bar" value={form.last} problem={lastWrong} onChange={(v) => change({ last: v })} onEnter={submit} />
+            </div>
+            {form.wrong?.field === "bars" && <p className="problem" role="alert">{form.wrong.text}</p>}
+            <p className="dim">It’s cut at the last bar line, so it loops.</p>
+          </>}
+          <div className="pair"><span aria-hidden>Quality</span><span className="halves">
+            <Menu label="Bits" options={DEPTHS} value={form.depth} onChoose={(depth) => change({ depth })} />
+            <Menu label="Sample rate" options={RATES} value={RATES[form.rate === 48000 ? 0 : 1]} onChoose={(v) => change({ rate: v === RATES[0] ? 48000 : 44100 })} />
+          </span></div>
+          <Field label={form.stems ? "Folder name" : "File name"} value={form.name ?? (form.stems ? `${song.name} stems` : song.name)} problem={form.wrong?.field === "name" ? form.wrong.text : undefined} onChange={(name) => change({ name })} onEnter={submit} />
+          <p>In the folder Exports, with your songs.</p>
+          {!form.some && <p className="dim">It ends when the last echo has gone.</p>}
+          {stems && <><p>{stemWords(stems)}</p><p className="dim">Together they make the mix as it is before Master’s level and limiter.</p></>}
+          <p className="dim">The song as written. Launched clips and players are left out until you keep them. Solo is ignored.</p>
+          {form.wrong && form.wrong.field !== "name" && form.wrong.field !== "bars" && <Refusal text={form.wrong.text} onClose={() => change({})} />}
+          <span className="buttons">
+            <Button kind="main" disabled={sending || (!!form.stems && !stems?.files)} onPress={submit}>{stems?.files ? `Export ${count(stems.files, "file")}` : "Export"}</Button>
+            <Button kind="quiet" onPress={() => shut(form.stems)}>Cancel</Button>
+          </span>
+        </div>}
+      {shown.filter(isGoing).map((e) => <div key={e.export} data-export={e.export}>
+        <Progress name={named(e)} done={e.how === "going" ? e.done : 0} text={e.how === "going" ? `${Math.floor(e.done * 100)} %` : "Waiting"} onCancel={() => { act.cancelExport?.(e.export); setFocus(OPEN); }} />
+      </div>)}
+      {shown.map((e) => e.how === "failed" && <div key={e.export} data-export={e.export}>
+        <Refusal failed="Export failed." text={`${named(e)}: ${e.why}. No file was left behind.`} onClose={() => close(e.export)}
+          actions={asked.has(e.export) ? [{ name: "Try again", onPress: () => { close(e.export); void send(asked.get(e.export)!, false); } }] : []} />
+      </div>)}
+      {shown.some((e) => e.how === "done") && <List label="Exported">
+        {[...shown].reverse().map((e) => e.how === "done" && <Row key={e.export} title={named(e)} when="Done" what={doneWords(e)} actions={[{ name: "Close", label: `Close: ${named(e)}`, onPress: () => close(e.export) }]} />)}
+      </List>}
+      <p className="unseen" role="status">{said}</p>
+    </section>
+  );
+}

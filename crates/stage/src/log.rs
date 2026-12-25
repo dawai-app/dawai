@@ -9,9 +9,11 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use time::Ticks;
 
 mod loops;
+mod sets;
 mod steps;
 mod then;
 pub use loops::LoopPlayed;
+pub use sets::{SetBy, WasSet};
 pub use then::Then;
 
 /// How the song moves from a moment on. In ticks, so it's the same whatever the tempo.
@@ -247,6 +249,7 @@ pub(crate) struct Log {
     known: Known,
     pressed: Option<Pressed>,
     loops: loops::Loops,
+    sets: sets::Sets,
     /// The edits and the cues that have landed in the step that isn't over yet.
     landed: (Vec<Together>, Vec<u64>),
     /// What a press had taken out before, for the entry that's written next.
@@ -288,6 +291,7 @@ impl Log {
             },
             pressed: None,
             loops: loops::Loops::default(),
+            sets: sets::Sets::default(),
             landed: (vec![], vec![]),
             took_out: vec![],
             is_looking: false,

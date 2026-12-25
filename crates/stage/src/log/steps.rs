@@ -292,6 +292,7 @@ impl Stage {
             });
         }
         self.notes_loops();
+        self.notes_settings();
         (did, gone)
     }
 

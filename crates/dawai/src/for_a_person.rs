@@ -1,16 +1,16 @@
-//! What the person asks for in a window about their songs: which there are, a new one, or another one. The rules are in `tools`,
-//! the same as for agents. But nobody asks a person whether they really want it.
+//! What the person asks for in a window about their songs: which there are, a new one, another one, or a file of
+//! this one. The rules are in `tools`, the same as for agents. But nobody asks a person whether they really want it.
 //!
 //! Each request has a thread, which waits for the disk and takes turns on the song's. `link` sees to it that there are few.
 use crate::OpenSong;
 use crate::owner::Back;
-use link::{OfSongs, SongsAsked, SongsWent};
+use link::{OfSongs, SongsAsked, SongsWent, WantsExport};
 use serde_json::Map;
 use song::Who;
 use std::io::Write;
 use std::thread;
 use std::time::{Duration, Instant};
-use tools::{Asks, Call, Cant, No, Refusal, Which, list_songs, open_another};
+use tools::{Asks, Call, Cant, Depth, No, Refusal, Which, begin_export, list_songs, open_another};
 
 /// How long it goes on at most, where it isn't the disk that hangs. By then the window has been told.
 const MOST: Duration = Duration::from_secs(30);
@@ -57,6 +57,7 @@ fn does(
         }),
         OfSongs::Open(name) => opens(person, Which::Open, name),
         OfSongs::New(name) => opens(person, Which::New, name),
+        OfSongs::Export(wants) => return Some(exports(person, wants)),
     };
     went.unwrap_or_else(|no| {
         if let No::Cant(Cant { why, said: Some(_) }) = &no {
@@ -65,7 +66,7 @@ fn does(
         }
         Some(SongsWent::Refused {
             wrong: no.for_a_person(),
-            is_name: no.is_about_the_name(),
+            field: no.is_about_the_name().then_some("name"),
         })
     })
 }
@@ -75,6 +76,40 @@ fn opens(person: &impl Asks, which: Which, name: &str) -> Result<Option<SongsWen
     // The windows have the new song by now, with its own notes.
     went.closing.iter().for_each(|note| say(note));
     Ok(None)
+}
+
+fn exports(
+    person: &Person<impl Fn() -> bool + Send + Clone + 'static>,
+    wants: &WantsExport,
+) -> SongsWent {
+    let refused = |wrong: String, field| SongsWent::Refused { wrong, field };
+    let Some(depth) = Depth::called(&wants.depth) else {
+        return refused(format!("dawai can't export as {}.", wants.depth), None);
+    };
+    let begun = begin_export(
+        person,
+        tools::WantsExport {
+            name: wants.name.clone(),
+            stems: wants.stems,
+            bars: wants.bars.map(|(first, last)| format!("{first}-{last}")),
+            depth,
+            rate: wants.rate,
+        },
+    );
+    let export = match begun {
+        Ok(export) => export,
+        Err(no) => return refused(no.for_a_person(), no.field),
+    };
+    // A window that has been told that nothing is exported mustn't find a file later. If another song is open by now it goes
+    // on, as any does.
+    let (song, is_wanted) = (person.run, person.is_wanted.clone());
+    let is_late = person
+        .back
+        .ask(move |open| open.run() == song && !is_wanted());
+    if is_late == Ok(true) {
+        export.cancel(None);
+    }
+    SongsWent::Exports(export.number())
 }
 
 /// On the error stream. Nobody has to be listening.

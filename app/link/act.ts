@@ -1,4 +1,5 @@
 // What a person does in the views, as requests to dawai, and what to say when one didn't happen.
+import { exportActs } from "./exports.ts";
 import { barAt, startOf } from "../views/bars.ts";
 import type { Act, Said, Song } from "../views/model.ts";
 import { fillActs } from "./fills.ts";
@@ -233,6 +234,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     ...fillActs({ dawai, change, tell, notice }),
     ...trackActs({ dawai, change, tell, rename, notice, window: { gesture } }),
     ...keepActs({ dawai, ask, tell, say, unsay, named }),
+    ...(takes.has("export") && exportActs({ dawai, ask, reason: (why) => curly(reason(why)), say: (text) => say({ id: "no cancel", stays: true, text }) })),
     play: () => {
       if (!here()) return;
       // A press goes by what was last asked, so a second one before the answer takes the first back.
