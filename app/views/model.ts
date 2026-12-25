@@ -110,6 +110,10 @@ export interface Goes {
  *  `delays`: the Delays that the sound goes round through. With one of them off or failed, nothing goes round. */
 export interface GoesBack { id: string; from: string; to: string; delays: readonly string[] }
 
+/** A clip that's removed and still heard. It isn't among the track's `clips` or `placed`, so nothing done to the song gets it.
+ *  `slot`: its place in the grid. Without one it's on the timeline, at `from`. */
+export interface Lingering { clip: Clip; leaving: Leaving; slot?: number; from?: number; beats?: number; into?: number }
+
 export interface Track {
   id: string;
   name: string;
@@ -122,6 +126,7 @@ export interface Track {
   free?: boolean; // it has no sound, so it can be given one: nothing on it makes any, and nothing is sent to it
   clips: (Clip | undefined)[]; // the grid, top first
   placed: Placed[]; // the timeline
+  lingering?: Lingering[];
   launched?: number | "stopped"; // instead of the timeline, until "Back to the song"
   waiting?: { slot: number | "stop"; who: Person; text: string };
   level: number;

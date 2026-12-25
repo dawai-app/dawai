@@ -149,3 +149,30 @@ test("a level that something else has had stays still: what shows may not be wha
   ramped.pretend.later("a2", lands, bass);
   assert.deepEqual(flags(ramped.seen().going![0]), [undefined, true]);
 });
+
+test("a clip that's removed for later is kept beside its track until it goes, and never where something has taken its place", async () => {
+  const { pretend, dawai, seen, again, landed } = await start();
+  const clip = [...pretend.song.values()].find((x) => x.kind === "clip" && x.in === bass && x.row)!.id as Id;
+  const track = () => seen().tracks.find((t) => t.id === bass)!, ids = () => [...track().clips, ...track().placed.map((p) => p.clip)].map((c) => c?.id);
+  const slot = track().clips.findIndex((c) => c?.id === clip);
+  pretend.later("a2", lands, clip);
+  const [kept] = track().lingering!;
+  assert.deepEqual([ids().includes(clip), kept!.clip.id, kept!.slot, kept!.leaving.words, kept!.leaving.who.name], [false, clip, slot, "Goes at bar 20", "Moss"], "what's done to the song doesn't get it");
+  assert.equal(dawai.song.is(clip, "clip"), undefined);
+  // Taken back, the list comes first: it stays, and then it's the song's again, once.
+  pretend.takesBack();
+  again();
+  assert.deepEqual([track().lingering, ids().filter((id) => id === clip).length], [undefined, 1]);
+  pretend.later("a2", lands, clip);
+  landed();
+  assert.deepEqual([track().lingering, dawai.known().goingClips], [undefined, []]);
+});
+
+test("a clip and then its track, both waiting: the track that's kept still shows the clip", async () => {
+  const { pretend, seen } = await start();
+  const clip = [...pretend.song.values()].find((x) => x.kind === "clip" && x.in === bass && x.row)!.id as Id;
+  pretend.later("a2", lands, clip);
+  pretend.later("a2", lands, bass);
+  const [going] = seen().going!;
+  assert.deepEqual([going!.lingering!.map((l) => l.clip.id), going!.clips.some((c) => c?.id === clip)], [[clip], false]);
+});

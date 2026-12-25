@@ -96,3 +96,42 @@ test("in Sound: its boxes and level can't be pressed, and the panel cancels", as
   await row.waitFor({ state: "detached" });
   assert.deepEqual(faults, []);
 });
+
+test("a clip that goes: it stays in its place with the words, pressing it launches nothing, and its menu cancels", async () => {
+  const { page, faults } = await gallery.open("view=Clips&pretend=goingclip"), tile = page.locator(".clips .tile", { hasText: "Goes at bar 20" });
+  await tile.waitFor();
+  assert.deepEqual(await problems(page), []);
+  assert.match((await tile.getAttribute("aria-label"))!, /, Bass, Goes at bar 20, asked for by Moss$/);
+  await tile.click();
+  await answered(page);
+  assert.deepEqual(await asked(page), []);
+  const number = await pretend(page, (p) => p.waiting[0]!.number);
+  await tile.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Cancel, so it stays" }).click();
+  await answered(page);
+  assert.deepEqual(await asked(page), [{ is: "cancel", number }]);
+  await tile.waitFor({ state: "detached" });
+  assert.deepEqual(faults, []);
+});
+
+test("in Song a clip that goes is on its lane: pointing says why, a double-click adds nothing, and the menu cancels", async () => {
+  const { page, faults } = await gallery.open("view=Song&pretend=goingclip"), lane = page.locator(".timeline", { has: page.getByRole("img", { name: /^Bass on the timeline: .*goes at bar 20, asked for by Moss/ }) });
+  await lane.waitFor();
+  assert.deepEqual(await problems(page), []);
+  const number = await pretend(page, (p) => p.waiting.at(-1)!.number), box = (await lane.boundingBox())!;
+  // Along the lane until the pointer is on it.
+  let at = 4;
+  for (; at < box.width; at += 8) {
+    await page.mouse.move(box.x + at, box.y + box.height / 2);
+    if ((await lane.getAttribute("title"))?.endsWith("goes at bar 20.")) break;
+  }
+  assert.ok(at < box.width, "it's on the lane");
+  await page.mouse.dblclick(box.x + at, box.y + box.height / 2);
+  await answered(page);
+  assert.deepEqual(await asked(page), []);
+  await page.mouse.click(box.x + at, box.y + box.height / 2, { button: "right" });
+  await page.getByRole("menuitem", { name: "Cancel, so it stays" }).click();
+  await answered(page);
+  assert.deepEqual(await asked(page), [{ is: "cancel", number }]);
+  assert.deepEqual(faults, []);
+});

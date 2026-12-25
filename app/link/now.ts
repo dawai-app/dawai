@@ -1,7 +1,7 @@
 // The rest of what the views need, besides the music itself: who's here, what's waiting and what has happened.
 import { barAt, startOf, through } from "../views/bars.ts";
 import { inWords } from "../views/loop.ts";
-import { landsAt, type Ahead, type Change, type Changed, type Event, type Hand, type Looping, type MovedTempo, type Song, type Track } from "../views/model.ts";
+import { landsAt, type Ahead, type Change, type Changed, type Event, type Hand, type Leaving, type Lingering, type Looping, type MovedTempo, type Song, type Track } from "../views/model.ts";
 import type { Person } from "../look/index.ts";
 import type { Lately } from "./changed.ts";
 import type { Dawai, Known } from "./dawai.ts";
@@ -154,22 +154,43 @@ export function movedTempoOf(taken: TempoTaken, who: ReadonlyMap<string, Person>
 }
 
 /** All of it. */
-/** The tracks that are still heard, with the words for when each goes: its bar, or what the list says where nobody can say one. */
-export function goingOf(known: Pick<Known, "going" | "waiting">, coming: readonly Change[], who: ReadonlyMap<string, Person>, music: Pick<Music, "time">, changed?: ReadonlyMap<string, Changed>): Track[] {
-  return known.going.map(({ number, track, before, more, asked }) => {
-    // Just off the list, it still says what it said: see `#going` in dawai.ts.
-    const w = known.waiting.find((x) => x.number === number) ?? asked, c = coming.find((x) => x.id === String(number));
-    const at = w?.lands && !w.held && !w.not_while_looping ? `at bar ${barAt(music, w.lands.at)}` : undefined;
-    const words = c?.loading ? "when loaded" : at ?? (c?.when?.startsWith("bar ") ? `at ${c.when}` : c?.when) ?? "soon";
-    return { ...track, leaving: { words: `Goes ${words}`, who: (w && who.get(w.who)) ?? SOMEONE, change: String(number), more, ...(before && { before }) } };
+/** The words for when what's removed goes: its bar, or what the list says where nobody can say one. */
+function leavingOf({ number, asked, more }: { number: number; asked: Waiting; more: boolean }, waiting: readonly Waiting[], coming: readonly Change[], who: ReadonlyMap<string, Person>, music: Pick<Music, "time">): Leaving {
+  // Just off the list, it still says what it said: see `#going` in dawai.ts.
+  const w = waiting.find((x) => x.number === number) ?? asked, c = coming.find((x) => x.id === String(number));
+  const at = w.lands && !w.held && !w.not_while_looping ? `at bar ${barAt(music, w.lands.at)}` : undefined;
+  const words = c?.loading ? "when loaded" : at ?? (c?.when?.startsWith("bar ") ? `at ${c.when}` : c?.when) ?? "soon";
+  return { words: `Goes ${words}`, who: who.get(w.who) ?? SOMEONE, change: String(number), more };
+}
+
+/** The tracks that are still heard. */
+export function goingOf(known: Pick<Known, "going" | "waiting">, coming: readonly Change[], who: ReadonlyMap<string, Person>, music: Pick<Music, "time">): Track[] {
+  return known.going.map(({ before, track, ...g }) => ({ ...track, leaving: { ...leavingOf(g, known.waiting, coming, who, music), ...(before && { before }) } }));
+}
+
+/** Each track with the clips on it that are still heard. One whose place something in the song has taken isn't shown. A launched
+ *  one plays on in its slot. */
+export function lingeringOn(tracks: Track[], known: Pick<Known, "goingClips" | "waiting" | "plays">, coming: readonly Change[], who: ReadonlyMap<string, Person>, music: Pick<Music, "time" | "rows">): Track[] {
+  if (!known.goingClips.length) return tracks;
+  return tracks.map((t) => {
+    const lingering = known.goingClips.flatMap((g): Lingering[] => {
+      if (g.track !== t.id) return [];
+      const slot = g.row === undefined ? -1 : music.rows?.findIndex((r) => r.id === g.row) ?? -1;
+      if (g.at ? t.placed.some((p) => p.from < g.at!.from + g.at!.beats && g.at!.from < p.from + p.beats) : slot < 0 || t.clips[slot]) return [];
+      return [{ clip: g.clip, leaving: leavingOf(g, known.waiting, coming, who, music), ...(g.at ?? { slot }) }];
+    });
+    if (!lingering.length) return t;
+    const on = known.plays.find((p) => p.track === t.id), playing = on && "clip" in on && !on.gone && lingering.find((l) => l.slot !== undefined && l.clip.id === on.clip);
+    return { ...t, lingering, ...(playing && { launched: playing.slot! }) };
   });
 }
 
 export function songOf(known: Known, coming: Change[], refused: ReadonlyMap<string, string>, who: ReadonlyMap<string, Person>, loop?: Looping, needed: ReadonlyMap<string, string[]> = new Map(), changed?: ReadonlyMap<string, Changed>): Song {
   const music = known.music ?? NO_MUSIC, back = backOf(known, coming);
-  const going = playingOf(goingOf(known, coming, who, music), known, coming, who, changed);
+  const lingering = (tracks: Track[]) => lingeringOn(tracks, known, coming, who, music);
+  const going = lingering(playingOf(goingOf(known, coming, who, music), known, coming, who, changed));
   return {
-    ...music, ...(going.length && { going }), tracks: playingOf(music.tracks, known, coming, who, changed), people: known.people.filter((p) => p.id === known.you || p.is).map((p) => who.get(p.id)!), players: [], noteTools: known.noteTools, sounds: known.sounds, happened: happenedOf(known.happened, who, refused, known.looped, known.music, known.keeps, known.turnedOn), ...(loop && { loop }), ...(back && { back }),
+    ...music, ...(going.length && { going }), tracks: lingering(playingOf(music.tracks, known, coming, who, changed)), people: known.people.filter((p) => p.id === known.you || p.is).map((p) => who.get(p.id)!), players: [], noteTools: known.noteTools, sounds: known.sounds, happened: happenedOf(known.happened, who, refused, known.looped, known.music, known.keeps, known.turnedOn), ...(loop && { loop }), ...(back && { back }),
     coming: coming.map((c) => (refused.has(`cancel ${c.id}`) ? { ...c, refused: refused.get(`cancel ${c.id}`), needs: needed.get(`cancel ${c.id}`) } : c)),
   };
 }

@@ -1,7 +1,7 @@
-// A track that's removed for later is heard until the removal lands, and so it stays in sight. dawai takes it out of the song
+// A track or a clip that's removed for later is heard until the removal lands, and so it stays in sight. dawai takes it out of the song
 // at once, so the window keeps it, as it last drew it, beside the song and never in it: whatever asks for the song doesn't get
 // a track that isn't there. Each is kept under its change's number, for as long as that one waits.
-import type { Track } from "../views/model.ts";
+import type { Placed, Track } from "../views/model.ts";
 import type { Of } from "./held.ts";
 import type { Waiting } from "./messages.ts";
 import type { Edit, Fact, Id } from "./records.ts";
@@ -11,9 +11,9 @@ import type { Edit, Fact, Id } from "./records.ts";
  *  own has left them. `asked`: what the list last said of its change. */
 export interface Gone { number: number; order: number; track: Track; more: boolean; strip?: Of<"node">; asked: Waiting }
 
-/** Whether the change is only the removal of that track, with all that's part of it. */
-function alone(did: readonly Fact[], track: Id) {
-  const its = new Set<string>([track]), left = new Set(did);
+/** Whether the change is only the removal of that track or clip, with all that's part of it. */
+function alone(did: readonly Fact[], removed: Id) {
+  const its = new Set<string>([removed]), left = new Set(did);
   for (let found = true; found; ) {
     found = false;
     for (const f of left) {
@@ -22,7 +22,7 @@ function alone(did: readonly Fact[], track: Id) {
       // What's in it or on it, a cable to or from it, and a send to it, which is on another track.
       const part = [x.in, x.node, x.kind === "cable" ? x.from : undefined, x.kind === "cable" ? x.to : undefined, x.kind === "player" ? x.on : undefined].some((id) => typeof id === "string" && its.has(id))
         || (x.is === "feed" && did.some((o) => "gone" in o && o.gone.kind === "cable" && o.gone.from === x.id && its.has(o.gone.to)));
-      if (!part && x.id !== track) continue;
+      if (!part && x.id !== removed) continue;
       its.add(x.id);
       left.delete(f);
       found = true;
@@ -46,6 +46,25 @@ export function keptOf(change: Edit, waiting: readonly Waiting[], drawn: readonl
     if (!track || waiting.some((w) => w.number !== change.edit && w.makes?.includes(id))) return [];
     const found = strip(id), { node, ...held } = found ?? { node: undefined };
     return [{ number: change.edit, order, track: { ...still(track), ...held }, more: !alone(change.did, id), asked, ...(node && { strip: node }) }];
+  });
+}
+
+/** A clip that's kept, on a track that's in the song or kept itself. `row`: its place in the grid, or `at`: on the timeline. */
+export interface GoneClip { number: number; id: string; track: string; row?: string; at?: Omit<Placed, "clip">; clip: Placed["clip"]; more: boolean; asked: Waiting }
+
+/** The clips that this change removes and that are still heard. Those of a track that goes with them are kept with it. */
+export function clipsKeptOf(change: Edit, waiting: readonly Waiting[], drawn: readonly Track[]): GoneClip[] {
+  const asked = waiting.find((w) => w.number === change.edit);
+  if (!asked) return [];
+  const tracks = new Set(change.did.flatMap((f) => ("gone" in f && f.gone.kind === "track" ? [f.gone.id as string] : [])));
+  return change.did.flatMap((f): GoneClip[] => {
+    if (!("gone" in f) || f.gone.kind !== "clip") return [];
+    const { id, in: on, row } = f.gone as { id: Id; in: Id; row?: Id }, track = drawn.find((t) => t.id === on);
+    if (!track || tracks.has(on) || waiting.some((w) => w.number !== change.edit && w.makes?.includes(id))) return [];
+    const placed = track.placed.find((p) => p.clip.id === id), clip = placed?.clip ?? track.clips.find((c) => c?.id === id);
+    if (!clip) return [];
+    const { clip: _, ...at } = placed ?? { clip };
+    return [{ number: change.edit, id, track: on, ...(row && { row }), ...(placed && { at: at as Omit<Placed, "clip"> }), clip, more: !alone(change.did, id), asked }];
   });
 }
 
