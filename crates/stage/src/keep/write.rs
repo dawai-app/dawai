@@ -5,7 +5,8 @@ use song::{ClipAt, Id, NewClip, NewCurve, NewNote, Records};
 use time::Ticks;
 
 impl Keep {
-    /// Works out what's written on one track. `is_elsewhere`: it doesn't go where it was heard, so all of it is written.
+    /// Works out what's written on one track. The stretches go on for a tick after the kept bars. `is_elsewhere`: it doesn't go
+    /// where it was heard, so all of it is written.
     pub(super) fn writes(&mut self, track: Id, spans: &[Span], is_elsewhere: bool, song: &Records) {
         let (from, to) = (self.heard.0.0, self.heard.1.0);
         let by = self.at.0 - from;
@@ -16,6 +17,15 @@ impl Keep {
         edges.push(to);
         edges.dedup();
         let mut on_the_song = There::on(song, track);
+        // What the clips that stay play right before the kept bars and right after them, by the running tick.
+        let mut stays = |at: i64| {
+            let mut notes = sounded(&on_the_song.plays(at + by, at + by + 1)).0;
+            notes
+                .iter_mut()
+                .for_each(|one| (one.start, one.end) = (one.start - by, one.end - by));
+            notes
+        };
+        let (before, after) = (stays(from - 1), stays(to));
         for edge in edges.windows(2) {
             let (x, y) = (edge[0], edge[1]);
             let first = spans.partition_point(|span| span.to <= x);
@@ -26,14 +36,30 @@ impl Keep {
             }
             let near = all.partition_point(|one| one.start < y);
             let mut heard = part(&all[..near], x, y);
-            let anew = all[near..].iter().take_while(|one| one.start == y);
-            let anew: Vec<&Sounded> = anew.filter(|one| one.since > 0).collect();
-            for one in heard.iter_mut().filter(|one| one.end == y) {
-                // In two clips side by side the same note goes on. It was let go here, so it ends a tick before.
-                if one.end - one.start > 1 && anew.iter().any(|new| new.is_same_note(one)) {
-                    one.end -= 1;
+            // In two clips side by side the same note goes on. These are in the next one, and those that really went on.
+            let next = if y == to { &after[..] } else { &all[near..] };
+            let next = next.iter().take_while(|one| one.start == y);
+            let next: Vec<&Sounded> = next.filter(|one| one.since > 0).collect();
+            let over = |at: i64| {
+                all[..near]
+                    .iter()
+                    .filter(move |one| one.start < at && at < one.end)
+            };
+            for one in &mut heard {
+                let is_in = |notes: &[&Sounded]| notes.iter().any(|other| other.is_same_note(one));
+                let is_let_go =
+                    one.end == y && is_in(&next) && !over(y).any(|on| on.is_same_note(one));
+                let is_hit_again = one.start == from
+                    && before.iter().any(|other| other.is_same_note(one))
+                    && !over(from).any(|on| on.is_same_note(one));
+                if is_let_go && one.end - one.start > 1 {
+                    one.end -= 1; // so it ends a tick before
+                }
+                if is_hit_again {
+                    one.since += 1; // the one before stays as it is, so this is written a tick before, as another note
                 }
             }
+            heard.sort();
             let (at, until) = (x + by, y + by);
             let there = on_the_song.plays(at, until);
             let has_notes = heard.iter().map(|one| Sounded {
