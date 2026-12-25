@@ -49,6 +49,8 @@ Soloed tracks are heard with what they send to and what's sent to them. The othe
 
 A node that fails while the song plays is switched off, and `look` says so. `{"restart": "bass/phaser"}` gives it one more try, from nothing: an echo that was in it is gone. With the name of a track, it's for everything on it that failed. If it fails again, change its settings or swap it.
 
+What's to be removed at a later bar is heard until then. Until then its name still works for `stop`, `solo`, `unsolo`, `back`, `automation_on` and `restart`.
+
 Stopping a track is for playing live, and isn't saved in the song. To silence it in the song itself, turn on its mute:
 
 {"set": {"bass.mute": "on"}}

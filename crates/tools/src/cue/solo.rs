@@ -130,8 +130,7 @@ impl Before {
         if !any {
             return vec![];
         }
-        let records = call.dawai.stage().song().records();
-        let names = Names::new(records);
+        let names = Names::and_heard(call.dawai.stage());
         let after: Vec<(Id, Who)> = after.into_iter().collect();
         let mut says: Vec<String> = ended
             .iter()

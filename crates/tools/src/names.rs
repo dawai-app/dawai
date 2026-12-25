@@ -7,6 +7,7 @@ use crate::about::{
 };
 use crate::places::{Bars, plain};
 use song::{Id, Kind, NoteNames, Part, Record, Records};
+use stage::Stage;
 use std::cell::{OnceCell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -118,6 +119,8 @@ pub struct Names<'a> {
     /// How the song's key spells a note.
     pub notes: NoteNames,
     known: Known,
+    /// What sounds now. Something in it can be gone from the song already, while its removal waits.
+    heard: Option<Box<Names<'a>>>,
 }
 
 /// From a name to the thing.
@@ -134,7 +137,31 @@ impl<'a> Names<'a> {
             records,
             notes,
             known,
+            heard: None,
         }
+    }
+
+    /// Every name in the song as it will be. From an id to a name it also knows what's only still heard, but not the other way.
+    pub fn and_heard(stage: &'a Stage) -> Names<'a> {
+        let heard = Some(Box::new(Names::new(stage.sound())));
+        let records = stage.song().records();
+        Names {
+            heard,
+            ..Names::new(records)
+        }
+    }
+
+    /// The names of what sounds, if this is only in that.
+    fn only_heard(&self, id: Id) -> Option<&Names<'a>> {
+        let heard = self.heard.as_deref()?;
+        let is_only = self.records.get(id).is_none() && heard.records.get(id).is_some();
+        is_only.then_some(heard)
+    }
+
+    /// What has this in it: the song as it will be, or else what sounds.
+    pub fn records_with(&self, id: Id) -> &'a Records {
+        self.only_heard(id)
+            .map_or(self.records, |heard| heard.records)
     }
 
     /// Whether what's known is what working it out again gives.
@@ -693,6 +720,14 @@ impl<'a> Names<'a> {
 impl Names<'_> {
     /// The shortest name that finds just this, such as `Bass/Filter`, or its id if there's none.
     pub fn name(&self, id: Id) -> String {
+        if let Some(heard) = self.only_heard(id) {
+            let name = heard.name(id);
+            // Something new can have its name.
+            return match self.find(&name) {
+                Ok(_) => id.to_string(),
+                Err(_) => name,
+            };
+        }
         self.name_of(id).unwrap_or_else(|| id.to_string())
     }
 
@@ -765,6 +800,13 @@ impl Names<'_> {
 
     /// What to call a setting: `Bass/Filter.cutoff`, `Bass.level`, or `Energy` for a macro's knob.
     pub fn setting(&self, node: Id, setting: &str) -> String {
+        if let Some(heard) = self.only_heard(node) {
+            let name = heard.setting(node, setting);
+            return match self.find(&name) {
+                Ok(_) => format!("{node}.{setting}"),
+                Err(_) => name,
+            };
+        }
         let own = self
             .records
             .get(node)

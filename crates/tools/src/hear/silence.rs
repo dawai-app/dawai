@@ -187,7 +187,7 @@ fn is_still(
     setting: &str,
     like: impl Fn(&Hold, &Value) -> bool,
 ) -> bool {
-    let records = names.records;
+    let records = names.records_with(track);
     let Some(node) = records.own_node(track, part) else {
         return false;
     };

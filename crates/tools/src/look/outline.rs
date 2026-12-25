@@ -310,14 +310,15 @@ fn soloed(room: &Room, reading: &Reading) -> Option<String> {
     if all.is_empty() {
         return None;
     }
-    let track = |id| shown_name(reading.song, id);
+    let names = Names::and_heard(room.stage);
+    let track = |id| shown_name(names.records_with(id), id);
     let list = solo::listed(&all, track, |who| (room.name_of)(who));
     let mut line = format!(
         "Soloed: {}. {} `hear` measures the song as if nothing were soloed.",
         shortened(&list, MOST_SOLOED),
         solo::only(all.len())
     );
-    for muted in solo::muted(&reading.names, &all) {
+    for muted in solo::muted(&names, &all) {
         line += &format!(" {muted}");
     }
     Some(line)
