@@ -131,7 +131,7 @@ impl Player {
         now.chokes.iter_mut().for_each(|c| c.begin_afresh());
         carry_gates(now, was, (at, self.played));
 
-        let time = self.way.times();
+        let time = &self.way.times();
         for (late, places) in now.latenesses.iter().zip(&mut self.places) {
             // Where it stood still already, it goes on doing so.
             let same = was.latenesses.iter().position(|was| was == late);

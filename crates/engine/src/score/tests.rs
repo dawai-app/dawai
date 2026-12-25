@@ -100,7 +100,7 @@ fn play(score: &Score, place: &Place, time: &TimeMap, take: impl FnMut(Event)) {
         before: None,
         afresh: false,
     };
-    scores.block(&place.all_new(), Times::by(time), RATE, take);
+    scores.block(&place.all_new(), &Times::by(time), RATE, take);
 }
 
 #[test]

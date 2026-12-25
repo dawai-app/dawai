@@ -317,7 +317,7 @@ impl Moving {
     }
 
     /// Works it out for the next block. `places` has that block, and then those after it, as far as a slide is long.
-    pub fn next(&mut self, places: &[Place], time: Times, rate: f64, outs: &[Out]) {
+    pub fn next(&mut self, places: &[Place], time: &Times, rate: f64, outs: &[Out]) {
         self.went.turned = None;
         if !self.moves() {
             // It has its value already. When it's changed later, it slides.
@@ -517,7 +517,7 @@ impl Moving {
     }
 
     /// For a switch or a choice: where in the block it changes. `turned` is the sample from which something else sets it.
-    fn change(&mut self, place: &Place, time: Times, rate: f64, turned: Option<usize>) {
+    fn change(&mut self, place: &Place, time: &Times, rate: f64, turned: Option<usize>) {
         let mut now = self.whole.1;
         self.step = 0;
         let mut change = |to, step| {

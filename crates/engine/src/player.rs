@@ -176,7 +176,7 @@ impl Player {
             ..
         } = &mut self.ready;
         let before = self.before.as_ref().map(|before| &before.swap);
-        let time = self.way.times();
+        let time = &self.way.times();
         let now = self.played;
         gates.iter_mut().for_each(|(_, gate)| gate.next(now));
         fades.iter_mut().for_each(|fade| fade.gate.next(now));

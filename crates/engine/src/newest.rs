@@ -20,7 +20,7 @@ pub(crate) struct Newest {
 
 impl Newest {
     /// Finds what begins in the next block.
-    pub fn next(&mut self, scores: Scores, place: &Place, time: Times, rate: f64) {
+    pub fn next(&mut self, scores: Scores, place: &Place, time: &Times, rate: f64) {
         self.now += BLOCK as i64;
         self.started = std::mem::take(&mut self.missed);
         let (now, had) = (self.now, self.had);
@@ -39,7 +39,7 @@ impl Newest {
         by: i64,
         scores: Scores,
         block: impl Fn(i64) -> Option<Place>,
-        time: Times,
+        time: &Times,
         rate: f64,
     ) {
         self.ends += by;
@@ -65,7 +65,7 @@ impl Newest {
     }
 
     /// What happens in the block that starts at `now`.
-    fn take(&mut self, event: Event, now: i64, scores: &Scores, time: Times, rate: f64) {
+    fn take(&mut self, event: Event, now: i64, scores: &Scores, time: &Times, rate: f64) {
         let Newest {
             note,
             ends,

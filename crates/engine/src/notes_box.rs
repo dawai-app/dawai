@@ -135,7 +135,7 @@ pub(crate) struct Shared {
 #[derive(Clone, Copy)]
 pub(crate) struct Around<'a> {
     pub places: &'a [Box<[Place]>],
-    pub time: Times<'a>,
+    pub time: &'a Times<'a>,
     pub rate: SampleRate,
     pub gates: Gates<'a>,
     /// What the nodes before the box gave.

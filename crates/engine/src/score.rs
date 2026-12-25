@@ -39,8 +39,8 @@ pub(crate) enum Event {
     /// The track begins afresh at this sample, as with a launch, or the song goes elsewhere. Every note is let go, and what's left of it rings out
     /// whether later plans have it or not.
     Afresh(usize),
-    /// Another plan takes over, the tempo is moved, or the song goes back or elsewhere under a track that plays on. Every note that sounds asks
-    /// when it ends now, with [`Turned::ends`].
+    /// Another plan takes over, the tempo is moved, or the song goes back or elsewhere under a track that plays on. Every note
+    /// that sounds asks when it ends now, with [`Turned::ends`].
     Turns(Turned),
     Begins(Begins),
 }
@@ -79,7 +79,7 @@ pub(crate) struct Scores<'a> {
 
 impl Scores<'_> {
     /// Everything that happens in a block.
-    pub fn block(&self, place: &Place, time: Times, rate: f64, mut take: impl FnMut(Event)) {
+    pub fn block(&self, place: &Place, time: &Times, rate: f64, mut take: impl FnMut(Event)) {
         if place.stands {
             take(Event::Back(0));
         }
@@ -213,7 +213,7 @@ impl Turned {
     ///
     /// **This is the one place where it's worked out again when a sounding note ends.** While the song is still to go back,
     /// the end of one that plays on over that isn't right yet. But it's never before that, and there it's asked again.
-    pub fn ends(&self, scores: &Scores, note: &Written, time: Times, rate: f64) -> Ends {
+    pub fn ends(&self, scores: &Scores, note: &Written, time: &Times, rate: f64) -> Ends {
         let s = &self.stretch;
         let Some(score) = (if s.new { Some(scores.now) } else { scores.was }) else {
             return Ends::Gone;
