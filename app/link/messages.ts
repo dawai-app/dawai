@@ -10,8 +10,8 @@
 //   caused comes before its answer: `playback` before the answer to `play`, `waiting` before the answer to `cancel`.
 // - The requests of one window are answered in the order they were asked, refusals too. An edit is answered when it's accepted
 //   or refused, not when it's heard. If another one takes long, its answer says that it has begun, so it never holds up the rest.
-//   Only `save` is different: its answer waits for the disk, for a second at most, and later requests are answered before it.
-//   A window that comes back can get that answer again.
+//   Only those that wait for the disk are different: `save`, for a second at most, and `songs`, `open_song` and `new_song`, for
+//   30 at most. Later requests are answered before them. A window that comes back can get such an answer again.
 // - When a connection breaks, nothing is sent again by itself. A new one starts from `hello`. Before dawai answers with
 //   `back`, it closes the window's old connection and takes nothing more from it.
 import type { Edit, Id, Kind, Kinds, Past, Settings, Thing, Value } from "./records.ts";
@@ -136,6 +136,14 @@ export interface Asks {
    *  which leaves alone what a hand is on. What a ramp or a player does with it ends. It's now, unless it says another. */
   give_back: ({ set: Id; field: string } | { all: true }) & { when?: Moment };
   save: object; // dawai saves by itself. This is answered once everything is really on the disk
+  /** The names of all songs, which are in the answer. It's read from the disk each time. One at a time for each window. */
+  songs: object;
+  /** Another song in place of this one, for every window and agent: one by its name in `songs`, or a new, empty one. This one is
+   *  saved first, and the other is paused. When it works there's no answer. Every connection is cut instead, and each window
+   *  comes back to the other song, with another `run`. If it's refused, this one stays open. For all windows together only one
+   *  of these is on its way at a time. */
+  open_song: { name: string };
+  new_song: { name: string };
   address: object; // where agents connect. It has the key in it, so it's only ever in the answer to this
 }
 /** When a launch, a stop, a way back or a solo happens, counted from when it's asked. `loop`: when the longest thing that goes round
@@ -150,10 +158,12 @@ export type Ask = { [A in AskName]: { is: A; ask: number } & Asks[A] }[AskName];
 
 /** `version` is always first looked at: if it's another one, dawai has to be opened again and nothing else here counts.
  *  `run` is new for each song that's opened, and so each time dawai starts too. `started` only
- *  changes when dawai starts, and is only there for what the window says. `opened_by`: who opened this song in place of another. `window` is this window's name, to come back with. `you` is who its edits are by.
+ *  changes when dawai starts, and is only there for what the window says. `opened_by`: who opened this song in place of another, "You" for the
+ *  person at this Mac. `before`: that other one, by its name in `songs`. `notes`: what was wrong with this song when it was opened,
+ *  in sentences for a person. It's the same each time a window comes to this `run`. `window` is this window's name, to come back with. `you` is who its edits are by.
  *  `takes`: what can be asked for. The rest is off. `back`: it was connected before, and `until` is the last request that
  *  got here. Any later one was never made. It's left out if this is another run, or if too many answers were missed. */
-export interface Hello { is: "hello"; version: number; run: string; started: string; opened_by?: string; window: string; you: string; takes: string[]; back?: { until: number } }
+export interface Hello { is: "hello"; version: number; run: string; started: string; opened_by?: string; before?: string; notes?: string[]; window: string; you: string; takes: string[]; back?: { until: number } }
 
 /** Instead of `hello`, and then the connection closes. */
 export interface No { is: "no"; version: number; wrong: string; fix: string }
@@ -318,8 +328,9 @@ export interface NextNow { is: "next"; next: Next }
  *  the change it made, and `ids` and `outcome` are as in `change`. If an edit changed nothing, `ids` can still have a name for
  *  something that was there already. `address` is where agents connect, whole, and `key` is the
  *  part of it that nobody should see: it's only there to be copied, and never in a log or a message about what's wrong.
- *  `new_key`: the old one was damaged, so agents that knew it have to be told this address. */
-export interface Answer { is: "answer"; ask: number; number?: number; ids?: Record<MadeUp, Id>; outcome?: WhatItDid; address?: string; key?: string; new_key?: true }
+ *  `new_key`: the old one was damaged, so agents that knew it have to be told this address. `songs`: by name, and one is `open`. */
+export interface Answer { is: "answer"; ask: number; number?: number; ids?: Record<MadeUp, Id>; outcome?: WhatItDid; address?: string; key?: string; new_key?: true; songs?: SongName[] }
+export interface SongName { name: string; open?: true }
 export type Why = "not_allowed" | "not_there" | "in_the_way" | "loop" | "in_use" | "changed_since" | "gone_since" | "added_to_since" | "already_undone";
 /** A request that changed nothing. `wrong` and `fix` are one sentence each, for a person. A new thing goes by its made-up name.
  *  `step`: which of an edit's steps it's about, counted from 0, if that's known. */

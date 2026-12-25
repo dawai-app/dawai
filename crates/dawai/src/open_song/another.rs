@@ -1,5 +1,5 @@
 //! Another song in place of the one that's open, while dawai runs.
-use super::OpenSong;
+use super::{OpenSong, OpenedBy};
 use crate::exports::FromSong;
 use crate::shelf::{Ready, Shelf};
 use crate::{Exports, Moves, What};
@@ -91,7 +91,7 @@ impl OpenSong {
 
     /// Puts a song that's ready in place of this one, and keeps what belongs to dawai and not to a song. It's paused, and
     /// silent until the person presses Play. Look at [`saved`](Self::saved) in the same turn: this one can't be saved after
-    /// this. What still rings of it goes on.
+    /// this. What still rings of it goes on. `name`: what `by` is called.
     ///
     /// The work that's left can wait for the disk, so it's done elsewhere.
     pub(crate) fn opens(&mut self, ready: Ready, by: &Who, name: &str) -> Closing {
@@ -130,7 +130,11 @@ impl OpenSong {
             self.knows.entry(who).or_insert_with(|| before.clone());
         }
         self.knows.insert(by.clone(), now);
-        self.opened_by = Some(name.into());
+        self.opened_by = Some(OpenedBy {
+            name: name.into(),
+            is_person: by.is_person(),
+            before,
+        });
 
         // Those here now may have come since dawai looked who it knows.
         let mut named = std::mem::take(&mut old.named);
@@ -177,7 +181,13 @@ impl OpenSong {
         let now = self.shelf.as_ref()?.name();
         let knows = self.knows.get_mut(who).filter(|knows| **knows != now)?;
         Some(OtherSong {
-            by: self.opened_by.clone()?,
+            by: match &self.opened_by {
+                Some(OpenedBy {
+                    is_person: true, ..
+                }) => "The person".into(),
+                Some(one) => one.name.clone(),
+                None => return None,
+            },
             before: std::mem::replace(knows, now.clone()),
             now,
         })

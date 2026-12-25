@@ -192,8 +192,8 @@ pub struct OpenSong {
     run: u64,
     /// For opening another one. None for a song that nobody saves.
     shelf: Option<Shelf>,
-    /// The name of whoever opened this one in place of another.
-    opened_by: Option<String>,
+    /// Who opened this one in place of another.
+    opened_by: Option<OpenedBy>,
     /// Which song each agent thinks is open, for those that were here when another was opened. Kept from song to song.
     knows: HashMap<Who, String>,
     /// Whether there's a window.
@@ -201,6 +201,13 @@ pub struct OpenSong {
     /// Why the player refuses every plan, for a test: no song that's valid is known to make it do that.
     #[cfg(test)]
     refuses: Option<&'static str>,
+}
+
+struct OpenedBy {
+    name: String,
+    is_person: bool,
+    /// The song before, as the list has it.
+    before: String,
 }
 
 /// What's playing, or still ringing after a pause, and what of the song it was made from.
@@ -2437,8 +2444,16 @@ impl link::Dawai for OpenSong {
         self.run
     }
 
-    fn opened_by(&self) -> Option<&str> {
-        self.opened_by.as_deref()
+    fn opened(&self) -> link::Opened<'_> {
+        let one = self.opened_by.as_ref();
+        link::Opened {
+            by: one.map(|one| match one.is_person {
+                true => "You",
+                false => &one.name,
+            }),
+            before: one.map(|one| one.before.as_str()),
+            notes: &self.notes,
+        }
     }
 
     fn playback(&self) -> link::Playback {
