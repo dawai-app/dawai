@@ -756,8 +756,8 @@ fn what_is_refused_says_what_to_do() {
             "An \"add\" step has no \"colour\"",
         ),
         (
-            json!({"add": "tempo", "bpm": 90}),
-            "dawai can't add a tempo yet. An edit can",
+            json!({"add": "cable"}),
+            "dawai can't add a cable yet. An edit can",
         ),
         (
             json!({"add": "node", "to": "bass"}),

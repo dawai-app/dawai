@@ -46,7 +46,7 @@ impl Stage {
     /// A cue starts it. What its first run gives decides that, so what plays goes on until then.
     /// Says whether it's there.
     pub(crate) fn starts_player(&mut self, player: Id, item: &Item, number: u64) -> bool {
-        if self.clip_of(player).is_none() {
+        if self.on(player).is_none() {
             return false;
         }
         let starts = Starts {
@@ -125,16 +125,16 @@ impl Stage {
         if self.players.is_idle() && self.players.sounding.is_empty() {
             return self.settings_go_on(were, turned);
         }
-        // One that was taken out, or whose clip was, is only gone: its undo doesn't start it again.
+        // One that was taken out, or whose clip or setting was, is only gone: its undo doesn't start it again.
         let all = self.players.runs.keys().chain(self.players.starting.keys());
-        let gone = all.copied().filter(|id| self.clip_of(*id).is_none());
+        let gone = all.copied().filter(|id| self.on(*id).is_none());
         for player in gone.collect::<Vec<_>>() {
             self.players.runs.remove(&player);
             self.players.starting.remove(&player);
             self.players.forgets(player);
             self.players.names.remove(&player);
         }
-        self.one_runs_on_each_clip(turned);
+        self.one_runs_on_each(turned);
         for player in self.players.runs.keys().copied().collect::<Vec<_>>() {
             self.loop_goes_on(player, at, turned);
         }
@@ -144,21 +144,25 @@ impl Stage {
                 self.start_goes_on(player, at, turned);
             }
         }
+        // An edit can have moved a clip to a track where nobody has played yet, in the middle of a loop.
+        for player in self.players.runs.keys().copied().collect::<Vec<_>>() {
+            self.over_on(self.track_of_player(player), None);
+        }
         self.compares_loops(turned);
         self.settings_go_on(were, turned);
     }
 
-    /// An edit can put a player that runs on a clip where another does. The one that was started last goes on.
-    fn one_runs_on_each_clip(&mut self, turned: &mut Turned) {
+    /// An edit can put a player that runs on a clip or a setting where another does. The one that was started last goes on.
+    fn one_runs_on_each(&mut self, turned: &mut Turned) {
         let runs = self.players.runs.iter();
         let mut all: Vec<(u64, Id)> = runs.map(|(id, runs)| (runs.number, *id)).collect();
         all.sort_unstable();
         let mut taken = BTreeMap::new();
         for (_, player) in all.into_iter().rev() {
-            let Some(clip) = self.clip_of(player) else {
+            let Some(on) = self.on(player) else {
                 continue;
             };
-            let first = *taken.entry(clip).or_insert(player);
+            let first = *taken.entry(on).or_insert(player);
             if first != player {
                 self.ends(player, Ended::TookOver(first), turned);
             }
@@ -186,8 +190,7 @@ impl Stage {
 
     /// If another of its loops plays now, that has just begun.
     fn loop_goes_on(&mut self, player: Id, at: Place, turned: &mut Turned) {
-        let round = self.clip_of(player);
-        let round = round.and_then(|clip| self.round_at(clip, at.running));
+        let round = self.round_of(player, at.running);
         let track = self.track_of_player(player);
         let Some(mut runs) = self.players.runs.remove(&player) else {
             return;
@@ -366,8 +369,7 @@ impl Stage {
 
     /// Whether its first run is there, and what comes of that.
     fn start_goes_on(&mut self, player: Id, at: Place, turned: &mut Turned) {
-        let round = self.clip_of(player);
-        let round = round.and_then(|clip| self.round_at(clip, at.running));
+        let round = self.round_of(player, at.running);
         let Some(mut starts) = self.players.starting.remove(&player) else {
             return;
         };
@@ -403,7 +405,7 @@ impl Stage {
                 let told = Told::PlayerDidntStart {
                     player,
                     why: why.clone(),
-                    goes_on: self.on_the_clip_of(player),
+                    goes_on: self.on_the_same_as(player),
                 };
                 self.tell(&starts.by, starts.number, told);
                 // One that was running already goes on.
@@ -415,14 +417,14 @@ impl Stage {
         }
     }
 
-    /// The one that runs on the same clip, which can be this one.
-    pub fn on_the_clip_of(&self, player: Id) -> Option<Id> {
-        let clip = self.clip_of(player)?;
+    /// The one that runs on the same clip or setting, which can be this one.
+    pub fn on_the_same_as(&self, player: Id) -> Option<Id> {
+        let on = self.on(player)?;
         let mut all = self.players.runs.keys().copied();
-        all.find(|other| self.clip_of(*other) == Some(clip))
+        all.find(|other| self.on(*other).as_ref() == Some(&on))
     }
 
-    /// It runs from here on, in the place of whichever ran on its clip.
+    /// It runs from here on, in the place of whichever ran on its clip or setting.
     fn has_started(
         &mut self,
         player: Id,
@@ -433,7 +435,7 @@ impl Stage {
     ) {
         let (at, track) = (self.now(), self.track_of_player(player));
         let mut old = None;
-        if let Some(other) = self.on_the_clip_of(player) {
+        if let Some(other) = self.on_the_same_as(player) {
             let was = self.players.runs.remove(&other);
             self.players.forgets(other);
             if other != player {

@@ -1,6 +1,6 @@
 //! Which loops begin soon, and what their players are given. The stage looks by playing on a little and taking all of it back, so
 //! what waits to land is in it: a jump, a launch, a start, or new code.
-use super::{Asked, EARLY, Players, Round, Runs, Tracks};
+use super::{Asked, EARLY, On, Players, Round, Runs, Tracks};
 use crate::{Act, OnTrack, Place, Stage};
 use players::{Ask, Note, To};
 use song::{Id, Kind, Records, Value};
@@ -40,8 +40,11 @@ fn given(notes: &[translator::Note]) -> Vec<Note> {
     notes.iter().map(note).collect()
 }
 
-/// How long the loop of its clip is.
-fn long_of(song: &Records, player: Id) -> Ticks {
+/// How long this loop is. While its clip isn't playing, that's what the clip has.
+fn long_of(song: &Records, player: Id, round: Option<Round>) -> Ticks {
+    if let Some(round) = round {
+        return round.long;
+    }
     let clip = song.value(player, "on").and_then(|on| on.id());
     let long = clip.and_then(|clip| song.value(clip, "loop")?.time());
     long.unwrap_or(Ticks(time::TICKS_PER_QUARTER))
@@ -158,9 +161,10 @@ impl Stage {
         let ask = match self.asked_for(player, n, round) {
             Some(_) => None,
             None => {
-                let (long, begins) = (long_of(self.sound(), player), begins(round, began));
+                let long = long_of(self.sound(), player, round);
+                let begins = begins(round, began);
                 let tracks = self.shares_tracks(begins, long);
-                Some(self.ask_in(self.sound(), player, n, begins, tracks))
+                Some(self.ask_in(self.sound(), player, n, (begins, long), tracks))
             }
         };
         self.players.expected.push(Expected {
@@ -206,17 +210,18 @@ impl Stage {
     /// What it's given for a loop that's first heard here.
     fn ask_of(&self, player: Id, n: u64, round: Option<Round>, at: Place) -> Ask {
         let (song, begins) = (self.sound(), begins(round, at));
-        let tracks = self.notes_of_tracks(song, begins, long_of(song, player));
-        self.ask_in(song, player, n, begins, tracks)
+        let long = long_of(song, player, round);
+        let tracks = self.notes_of_tracks(song, begins, long);
+        self.ask_in(song, player, n, (begins, long), tracks)
     }
 
-    /// The same by any copy of the song. `begins` is where the loop does, by the running clock and in the song.
+    /// The same by any copy of the song. `begins` is where the loop does, by the running clock and in the song, and how long it is.
     fn ask_in(
         &self,
         song: &Records,
         player: Id,
         n: u64,
-        begins: (i64, Ticks),
+        (begins, long): ((i64, Ticks), Ticks),
         tracks: Tracks,
     ) -> Ask {
         let text = |id, field| {
@@ -227,16 +232,22 @@ impl Stage {
                 .unwrap_or_default()
                 .to_string()
         };
-        let on = song.value(player, "on").and_then(|on| on.id());
-        let written = on.and_then(|clip| translator::notes(song, clip));
+        let to = match On::of(song, player) {
+            Some(On::Setting(_)) => To::Setting,
+            Some(On::Clip(clip)) => {
+                let written = translator::notes(song, clip);
+                To::Clip(written.map_or(vec![], |notes| given(&notes)))
+            }
+            None => To::Clip(vec![]),
+        };
         let seed = song.value(player, "seed").and_then(|seed| seed.whole());
         Ask {
-            to: To::Clip(written.map_or(vec![], |notes| given(&notes))),
+            to,
             code: text(player, "code"),
             seed: seed.unwrap_or(0) as u64,
             n,
             bar: self.time_map().bar_beat(begins.1).bar,
-            beats: long_of(song, player).quarters(),
+            beats: long.quarters(),
             key: text(Id::SONG, "key"),
             tracks,
         }
@@ -245,10 +256,33 @@ impl Stage {
     /// The next two loops of a player as this copy of the song has it, to see how they go before anybody hears it. If it doesn't
     /// run, they're its first two, where they'd begin if it was started now.
     pub fn loops_to_try(&self, song: &Records, player: Id) -> Vec<Ask> {
-        let long = long_of(song, player);
-        let clip = song.value(player, "on").and_then(|on| on.id());
         let now = self.now();
         let runs = self.players.runs.get(&player);
+        let n = runs.map_or(0, |runs| runs.n);
+        let tries = |more: u64, begins, long| {
+            let tracks = self.notes_of_tracks(song, begins, long);
+            self.ask_in(song, player, n + 1 + more, (begins, long), tracks)
+        };
+        let clip = match On::of(song, player) {
+            Some(On::Setting(_)) => {
+                let first = match runs {
+                    None => now,
+                    Some(_) => self.clock.place(self.next_fours(now.running)),
+                };
+                let (from, to) = self.fours_in_the_song(first.song);
+                let begins = first.running.0 - (first.song.0 - from.0);
+                let long = Ticks(to.0 - from.0);
+                let (_, end) = self.fours_in_the_song(to);
+                let second = (begins + long.0, to);
+                return vec![
+                    tries(0, (begins, from), long),
+                    tries(1, second, Ticks(end.0 - to.0)),
+                ];
+            }
+            Some(On::Clip(clip)) => Some(clip),
+            None => None,
+        };
+        let long = long_of(song, player, None);
         let begins = match clip.and_then(|clip| self.round_at(clip, now.running)) {
             // It would begin in the loop that plays now.
             Some(round) if runs.is_none() => {
@@ -265,11 +299,9 @@ impl Stage {
                 (now.running.0 - now.song.0 + at.0, at)
             }
         };
-        let n = runs.map_or(0, |runs| runs.n);
         let each = [0, 1].map(|more| {
-            let begins = (begins.0 + more * long.0, Ticks(begins.1.0 + more * long.0));
-            let tracks = self.notes_of_tracks(song, begins, long);
-            self.ask_in(song, player, n + 1 + more as u64, begins, tracks)
+            let gone = more as i64 * long.0;
+            tries(more, (begins.0 + gone, Ticks(begins.1.0 + gone)), long)
         });
         each.into()
     }

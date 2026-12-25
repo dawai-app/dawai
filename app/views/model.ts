@@ -1,8 +1,9 @@
 // What the three views need to be drawn, in plain words. They own none of it: whoever connects them to the core turns
 // the song into this, and turns `Act` into the same actions agents send.
 import type { Message, Meter, Mover, Note, Person } from "../look/index.ts";
-import type { SettingInfo } from "../link/messages.ts";
+import type { SettingInfo, SongName } from "../link/messages.ts";
 import type { AmountScale } from "../link/units.ts";
+export type { SongName };
 import type { TimeMap } from "../time/map.ts";
 import type { NoteActs } from "./notes.ts";
 import type { ClipActs, Put } from "./picked.ts";
@@ -231,6 +232,9 @@ export const closes = (wrong: Wrong | Promise<Wrong>, close: () => void): Wrong 
   return wrong;
 };
 
+/** Why the song that was open still is. `field`: it's the new name that's wrong. */
+export interface NotOpened { wrong: string; field?: boolean }
+
 /** Everything a person can do from the three views. `cannot`: what dawai can't do yet, by its name here, and for a box by what it
  *  `does`. */
 /** A track that was just added. `group`: what its first name goes with, so one undo takes back both. */
@@ -304,6 +308,13 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs 
   wouldKeep?: (what: Keep) => WouldKeep | Promise<WouldKeep>; // asked before pressing Keep
   ramp?: (macro: string, to: number, bars: number) => NotRamped | Promise<NotRamped>;
   startSound: () => void; // after it stopped
+  /** The songs there are, or why they can't be listed. Nothing if dawai doesn't answer. Without these three there's only this song. */
+  songs?: () => Promise<readonly SongName[] | { wrong: string } | undefined>;
+  /** Another song in place of this one: one by its name in the list, or a new, empty one. It only comes back if this one stays open. */
+  openSong?: (name: string) => Promise<NotOpened | undefined>;
+  newSong?: (name: string) => Promise<NotOpened | undefined>;
+  /** Says so in a notice, for when nothing else is there to say it. */
+  notOpened?: (name: string, why: NotOpened) => void;
   connect?: () => Promise<{ address: string; key: string; isNew?: boolean } | { wrong: string } | undefined>; // where agents connect, and the part of that to hide, or why they can't. Nothing if dawai doesn't answer. Without `connect` there's no way to connect one yet
 }
 

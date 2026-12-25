@@ -1,226 +1,14 @@
-//! Settings that players move, with the program's own nodes. The test says what each loop gives and when that comes. At 120 beats a
-//! minute in 4/4, a bar is 3,840 ticks and 96,000 samples.
-use common::{by, finds};
+//! Settings that players on clips move, with the program's own nodes.
+use common::{by, finds, movers::*};
 use nodes as _;
-use players::{Gave, Moves, Note, Point, Setting, Stopped, Then};
-use song::{Id, Kind, Song, Step, Value, Who};
+use players::{Gave, Moves, Note, Point, Setting, Then};
+use song::{Step, Value, Who};
 use stage::{
-    Act, Ask, Ended, IsSet, Landed, LoopPlays, Mover, PlayerIs, PlayersSetting, Stage, Taker, Told,
-    When,
+    Act, Ask, IsSet, Landed, LoopPlays, Mover, PlayerIs, PlayersSetting, Taker, Told, When,
 };
 use time::Ticks;
-use translator::Translator;
 
 mod common;
-
-const BAR: i64 = 3_840;
-const SAMPLES: i64 = 96_000;
-
-struct Tried {
-    stage: Stage,
-    filter: Id,
-    tracks: [Id; 2],
-    clips: [Id; 2],
-    /// One on each clip.
-    players: [Id; 2],
-}
-
-fn time(ticks: i64) -> Value {
-    Value::Time(Ticks(ticks))
-}
-
-fn make(id: Id, fields: &[(&'static str, Value)]) -> Step {
-    Step::make(id, fields.iter().cloned())
-}
-
-/// The cutoff goes from 100 Hz to 200 Hz in the first bar. In the arrangement, or in this clip.
-fn curve(song: &mut Song, filter: Id, clip: Option<Id>) -> Vec<Step> {
-    let curve = song.new_id(Kind::Curve);
-    let mut fields = vec![("node", filter.into()), ("setting", "cutoff".into())];
-    fields.extend(clip.map(|clip| ("in", clip.into())));
-    let mut steps = vec![make(curve, &fields)];
-    for (at, value) in [(0, 100.0), (BAR, 200.0)] {
-        let fields = [
-            ("in", curve.into()),
-            ("at", time(at)),
-            ("value", value.into()),
-            ("then", "line".into()),
-        ];
-        steps.push(make(song.new_id(Kind::Point), &fields));
-    }
-    steps
-}
-
-/// Two tracks, each with a clip that goes round every bar for eight, and a player on each. The first has a filter that automation
-/// moves.
-fn tried(in_the_clip: bool) -> Tried {
-    let mut song = Song::new(translator::nodes());
-    let filter = song.new_id(Kind::Node);
-    let mut all = vec![];
-    for (n, name) in ["Bass", "Drums"].into_iter().enumerate() {
-        let (track, steps) = song.new_track(name, n as i64 + 1, 1.0);
-        let [clip, note, player] = [Kind::Clip, Kind::Note, Kind::Player].map(|k| song.new_id(k));
-        song.edit(steps, by("p1")).unwrap();
-        let clips = [
-            ("in", track.into()),
-            ("name", "Riff".into()),
-            ("loop", time(BAR)),
-            ("from", time(0)),
-            ("at", time(0)),
-            ("for", time(8 * BAR)),
-        ];
-        let notes = [
-            ("in", clip.into()),
-            ("at", time(0)),
-            ("pitch", 36i64.into()),
-            ("len", time(2 * BAR)),
-            ("vel", 100i64.into()),
-        ];
-        let its = [
-            ("on", clip.into()),
-            ("name", format!("Mover {n}").into()),
-            ("code", format!("// {n}").into()),
-            ("seed", 7i64.into()),
-            ("by", "Agent".into()),
-        ];
-        let steps = vec![make(clip, &clips), make(note, &notes), make(player, &its)];
-        song.edit(steps, by("p1")).unwrap();
-        all.push((track, clip, player));
-    }
-    let fields = [
-        ("in", all[0].0.into()),
-        ("is", "filter".into()),
-        ("name", "Filter".into()),
-        ("on", true.into()),
-    ];
-    let mut steps = vec![make(filter, &fields)];
-    steps.extend(curve(&mut song, filter, in_the_clip.then_some(all[0].1)));
-    song.edit(steps, by("p1")).unwrap();
-    let mut stage = Stage::new(song, 48_000.0);
-    stage.play();
-    Tried {
-        stage,
-        filter,
-        tracks: [all[0].0, all[1].0],
-        clips: [all[0].1, all[1].1],
-        players: [all[0].2, all[1].2],
-    }
-}
-
-type Went = Option<Result<Gave, Stopped>>;
-
-fn sets(name: &str, moves: Moves) -> Gave {
-    Gave {
-        set: vec![(name.into(), moves)],
-        ..Gave::default()
-    }
-}
-
-fn to(value: f64) -> Moves {
-    Moves::To(Setting::Number(value))
-}
-
-/// It gives only this.
-fn cutoff(value: f64) -> Went {
-    Some(Ok(sets("Filter.cutoff", to(value))))
-}
-
-impl Tried {
-    fn cue(&mut self, acts: Vec<Act>) {
-        let ask = Ask::agent(by("a1")).at(When::Now);
-        self.stage.cue("it", acts, ask).unwrap();
-    }
-
-    fn starts(&self, which: usize) -> Act {
-        let player = self.players[which];
-        Act::StartPlayer { player }
-    }
-
-    fn ends(&self, which: usize) -> Act {
-        let player = self.players[which];
-        Act::EndPlayer { player }
-    }
-
-    fn gives_back(&self) -> Act {
-        let (node, setting) = (self.filter, "cutoff".into());
-        Act::GiveBack { node, setting }
-    }
-
-    /// Plays on up to this many bars, and answers at once with what this gives for a player and its loop. Gives all that landed.
-    fn plays_on(&mut self, bars: f64, answer: impl Fn(usize, u64) -> Went) -> Vec<Landed> {
-        let to = (bars * SAMPLES as f64) as i64;
-        let mut all = vec![];
-        loop {
-            for (id, ask) in self.stage.loops_to_run() {
-                let which = usize::from(!ask.code.contains('0'));
-                if let Some(went) = answer(which, ask.n) {
-                    all.extend(self.stage.loop_came(id, went, &finds));
-                }
-            }
-            if self.stage.played() >= to {
-                return all;
-            }
-            let next = (self.stage.played() + 480).min(to);
-            all.extend(self.stage.play_to_next(next));
-        }
-    }
-
-    /// In whole Hz.
-    fn is(&self) -> f32 {
-        self.stage.is_at(self.filter, "cutoff").unwrap().round()
-    }
-
-    fn mover(&self) -> Option<Mover> {
-        let mut all = self.stage.moving(&mut Translator::default());
-        all.pop().and_then(|one| one.by)
-    }
-
-    /// The number of the player that has it, if one does.
-    fn has(&self) -> Option<usize> {
-        let line = self.stage.settings().pop()?;
-        let Taker::Player { player } = line.line.by else {
-            return None;
-        };
-        self.players.iter().position(|one| *one == player)
-    }
-
-    fn how(&self, which: usize) -> Vec<PlayersSetting> {
-        let all = self.stage.settings_of(self.players[which]);
-        all.into_iter().map(|(_, _, how)| how).collect()
-    }
-
-    /// A person turns the knob to this. The edit's number.
-    fn turns(&mut self, x: f64) -> u64 {
-        let who = Who::new("p1");
-        self.stage.turns(self.filter, "cutoff", x.into(), &who);
-        self.edits(Step::set(self.filter, "set.cutoff", x))
-    }
-
-    fn edits(&mut self, step: Step) -> u64 {
-        let asked = self.stage.edit(vec![step], Ask::person(by("p1")));
-        asked.unwrap().unwrap().number
-    }
-
-    fn undoes(&mut self, number: u64) -> u64 {
-        let ask = Ask::person(by("p1"));
-        self.stage.undo(number, ask).unwrap().number
-    }
-
-    fn failed(&self, which: usize) -> String {
-        match self.stage.player(self.players[which]) {
-            PlayerIs::Ended {
-                how: Ended::Failed { why, .. } | Ended::DidntStart(why),
-                ..
-            } => why,
-            other => panic!("it's {other:?}"),
-        }
-    }
-
-    fn runs(&self, which: usize) -> bool {
-        let is = self.stage.player(self.players[which]);
-        matches!(is, PlayerIs::Running { .. })
-    }
-}
 
 #[test]
 fn a_player_moves_a_setting_and_late_or_stopped_it_stays_until_its_given_back() {
@@ -619,20 +407,6 @@ fn an_undone_turn_leaves_it_where_a_player_that_has_stopped_had_it() {
     assert_eq!((t.is(), t.has()), (500.0, None));
 }
 
-/// One more node on the first track, called Both. A Multiply's amount is in %, and a Drive's is in dB.
-fn with_a(is: &'static str) -> (Tried, Id) {
-    let mut t = tried(false);
-    let node = t.stage.make_steps(|song| song.new_id(Kind::Node));
-    let fields = [
-        ("in", t.tracks[0].into()),
-        ("is", is.into()),
-        ("name", "Both".into()),
-        ("on", true.into()),
-    ];
-    t.edits(make(node, &fields));
-    (t, node)
-}
-
 fn amount(value: f64) -> Went {
     Some(Ok(sets("Both.amount", to(value))))
 }
@@ -750,4 +524,52 @@ fn whole_numbers_and_choices_are_heard_and_a_swapped_node_never_gets_what_it_can
     let ([before, after], how) = swapped(["echo", "phaser"], "feedback", most);
     assert_eq!(before, Some(120.0.into()));
     assert_eq!((after, how), (Some(90.0.into()), PlayersSetting::Heard));
+}
+
+/// Whoever takes an edit back doesn't expect the music to be different.
+#[test]
+fn new_code_that_is_cancelled_doesnt_make_the_player_look_its_names_up_again() {
+    let mut t = tried(false);
+    let gives = |_, _| cutoff(500.0);
+    t.cue(vec![t.starts(0)]);
+    t.plays_on(1.5, gives);
+    t.edits(Step::set(t.filter, "name", "Low"));
+    let ask = Ask::agent(by("a1")).at(When::AtBar(5));
+    let step = Step::set(t.players[0], "code", "// 0, better");
+    let edit = t.stage.edit(vec![step], ask).unwrap().unwrap();
+    // The first loop with the new code is asked for before that.
+    t.plays_on(3.9, gives);
+    t.stage.cancel(edit.number, by("a1")).unwrap();
+    t.plays_on(6.5, gives);
+    assert_eq!((t.runs(0), t.is(), t.has()), (true, 500.0, Some(0)));
+}
+
+/// Not about settings, but it needs the same small song.
+#[test]
+fn a_clip_that_moves_to_another_track_takes_what_its_player_plays_with_it() {
+    let mut t = tried(false);
+    t.edits(Step::set(t.clips[1], "at", Ticks(100 * BAR)));
+    t.cue(vec![t.starts(0)]);
+    let answer = |_, _| {
+        let note = Note {
+            at: 3.0,
+            pitch: 50.0,
+            length: 0.5,
+            velocity: 90.0,
+        };
+        let notes = Some(vec![note]);
+        Some(Ok(Gave {
+            notes,
+            ..Gave::default()
+        }))
+    };
+    let plays_on = |t: &Tried| {
+        let all = t.stage.performed(Ticks(0)).players;
+        let all = all.into_iter().filter(|(_, by)| by.given.is_some());
+        all.map(|(track, _)| track).collect::<Vec<_>>()
+    };
+    t.plays_on(1.25, answer);
+    assert_eq!(plays_on(&t), [t.tracks[0]]);
+    t.edits(Step::set(t.clips[0], "in", t.tracks[1]));
+    assert_eq!(plays_on(&t), [t.tracks[1]]);
 }

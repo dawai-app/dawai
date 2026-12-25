@@ -3,6 +3,7 @@ use super::copy;
 use super::curve;
 use super::files;
 use super::from_song;
+use super::marks;
 use super::notes::Diff;
 use super::players;
 use super::record;
@@ -37,6 +38,10 @@ pub enum Act {
     Imported(files::Done),
     /// A clip, some bars or a track again.
     Copied(copy::Done),
+    /// A tempo or a signature, added or removed.
+    Mark(marks::Done),
+    /// Clips and sections that a change of signature took off the bar lines.
+    OffTheLines(Vec<Id>),
     /// Something whose words were clear at once.
     Said(String),
 }
@@ -48,14 +53,15 @@ pub struct Change {
     pub was: String,
     /// Whether it was like that already.
     pub same: bool,
-    /// The section whose place it takes, if it moves one to where another starts.
+    /// What it takes the place of, if it moves a section, a tempo or a signature to where another starts.
     pub took: Option<String>,
 }
 
 impl Change {
-    /// Where to, if this moves a section.
-    pub fn moves_a_section(&self) -> Option<Ticks> {
-        let is_one = self.thing.id.kind() == Kind::Section && !self.same;
+    /// Where to, if this moves a section, a tempo or a signature.
+    pub fn moves_a_mark(&self) -> Option<Ticks> {
+        let marks = [Kind::Section, Kind::Tempo, Kind::Signature];
+        let is_one = marks.contains(&self.thing.id.kind()) && !self.same;
         let at = self
             .fields
             .iter()
@@ -229,14 +235,14 @@ impl Act {
         }
         match &self {
             Act::Set(changes) => {
-                // Sections move all at once, so two that change places don't remove each other.
+                // They move all at once, so two that change places don't remove each other.
                 let moves: Vec<(Id, Ticks)> = changes
                     .iter()
-                    .filter_map(|c| Some((c.thing.id, c.moves_a_section()?)))
+                    .filter_map(|c| Some((c.thing.id, c.moves_a_mark()?)))
                     .collect();
                 draft.move_marks(&moves)?;
                 for change in changes.iter().filter(|change| !change.same) {
-                    if change.moves_a_section().is_none() {
+                    if change.moves_a_mark().is_none() {
                         set_all(draft, change.thing.id, &change.fields)?;
                     }
                 }
@@ -277,6 +283,8 @@ impl Act {
             | Act::Recorded(_)
             | Act::Imported(_)
             | Act::Copied(_)
+            | Act::Mark(_)
+            | Act::OffTheLines(_)
             | Act::Said(_)
             | Act::Shape(_) => {}
         }
@@ -316,7 +324,18 @@ impl Act {
                         false => line + &silent(change.thing.id),
                     }
                 };
-                still.map(&mut line).collect()
+                let mut lines = vec![];
+                for change in still {
+                    lines.push(line(change));
+                    let id = change.thing.id;
+                    if id.kind() == Kind::Signature
+                        && change.moves_a_mark().is_some()
+                        && marks::cuts_a_bar_short(song, id)
+                    {
+                        lines.push(marks::SHORT_BAR.into());
+                    }
+                }
+                lines
             }
             Act::Notes { clip, .. } if song.get(*clip).is_none() => vec![],
             Act::Notes { clip, diff } => {
@@ -395,6 +414,10 @@ impl Act {
                 };
                 done.lines(reading, outcome, unheard)
             }
+            Act::Mark(done) => done.lines(reading),
+            Act::OffTheLines(ids) => marks::off_the_lines_said(reading, ids)
+                .into_iter()
+                .collect(),
             Act::Said(says) => vec![says.clone()],
         }
     }
