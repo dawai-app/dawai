@@ -199,6 +199,17 @@ function Lane({ p, a, onEdit }: { p: TabPart; a: Automates; onEdit: () => void }
                 last = dot;
                 if (on && !told && (picked.size === 1 || k.id === added)) told = { ...dot, value: k.value };
               }
+              const area = pointer.boxed();
+              if (area) {
+                const l = x(area.from), t = y(area.high), wide = x(area.to) - l, high = y(area.low) - t;
+                c.save();
+                c.fillStyle = c.strokeStyle = colours.ink;
+                c.globalAlpha = 0.14;
+                c.fillRect(l, t, wide, high);
+                c.globalAlpha = 1;
+                c.strokeRect(l + 0.5, t + 0.5, wide - 1, high - 1);
+                c.restore();
+              }
               if (covers.length) words(PLAYS, covers[0]![0] + 2, 2);
               const text = told && p.act.heightAt(a.id, told.value).text;
               if (told && text) words(text, told.x + 12, Math.max(2, Math.min(h - 20, told.y - 9))); // what it says, beside it

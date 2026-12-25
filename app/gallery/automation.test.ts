@@ -197,6 +197,50 @@ test("a stroke with Option asks once, when it's let go, and Option+Right moves a
   assert.deepEqual(faults, []);
 });
 
+test("a box with Shift selects points, Escape gives back the ones from before, and they're copied, pasted and duplicated", async () => {
+  const { page, faults, x, y, hz, asked, answered, drag, ready } = await drawing();
+  const selected = (words: string) => page.getByRole("status").filter({ hasText: words }).waitFor({ state: "attached" });
+  const box = async (from: number, to: number) => {
+    const lane = (await page.getByRole("application", { name: "Filter: Cutoff line" }).boundingBox())!; // `problems` scrolls
+    await page.keyboard.down("Shift");
+    await drag([x(from), lane.y + 8], [x(to), lane.y + lane.height - 8]);
+    await page.keyboard.up("Shift");
+  };
+  /** A key that asks, and what it asked. */
+  const press = async (key: string) => {
+    const before = (await asked()).length;
+    await ready();
+    await page.keyboard.press(key);
+    await answered();
+    type Stretch = { do: string; from: number; until: number; within?: number; points: { at: number; value: number }[] };
+    return (await asked()).slice(before) as unknown as [[Stretch], ...[Stretch][]];
+  };
+  await page.mouse.click(x(32), y(hz(2000)));
+  await box(4, 12);
+  await selected("2 points selected"); // added to the one that was
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await selected("2 kHz, 9.1, selected");
+  await page.keyboard.press("Escape"); // nothing selected
+  await box(4, 40);
+  await selected("2 points selected");
+  assert.deepEqual(await problems(page), []); // with the box
+  await page.mouse.up();
+  assert.deepEqual(await asked(), []);
+  await page.getByRole("application", { name: "Filter: Cutoff line" }).evaluate((lane: HTMLElement) => lane.focus({ preventScroll: true })); // `problems` took it
+  // The playhead is at beat 40.5, and the grid is a bar.
+  await page.keyboard.press("Meta+c");
+  const [[pasted], ...more] = await press("Meta+v");
+  assert.deepEqual([more, pasted!.do, pasted!.from, "within" in pasted!, pasted!.points.map((p) => [p.at, p.value])], [[], "replace_stretch", 40, false, [[40, 200], [64, 2000]]]);
+  await box(60, 68);
+  await page.mouse.up();
+  await selected("2 points selected");
+  const [[again]] = await press("Meta+d"); // both ends of the jump, in one bar
+  assert.deepEqual([again!.do, again!.points.map((p) => [p.at, p.value])], ["replace_stretch", [[68, 2000], [68 + 1 / 960, 200]]]);
+  assert.deepEqual(await problems(page), []);
+  assert.deepEqual(faults, []);
+});
+
 test("a selected point's value is typed, from Enter or its menu: one move_points, and none for words that can't be read", async () => {
   const { page, faults, x, hz, asked, answered, ready } = await drawing();
   const lane = page.getByRole("application", { name: "Filter: Cutoff line" }), box = (await lane.boundingBox())!;
