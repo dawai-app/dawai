@@ -1205,6 +1205,12 @@ fn it_says_when_theres_nothing_or_less_to_keep() {
     };
     assert_eq!(jam.would(8, None), Err(nothing_new(5)));
     assert!(matches!(jam.would(8, Some(7)), Err(CantKeep::NotOnABar)));
+    // The first of these is on a bar line, but a song doesn't get that far.
+    let far = song::LONGEST / BAR * BAR;
+    for at in [far, i64::MAX - 1, i64::MAX, i64::MIN] {
+        let no = jam.would(8, Some(at));
+        assert_eq!(no, Err(CantKeep::NotOnABar), "{at}");
+    }
 
     let (song, _) = two_tracks();
     let mut jam = Jam::new(song);
@@ -2011,6 +2017,31 @@ fn a_keep_can_be_swapped_for_another() {
     assert_eq!(jam.song().next_undo(&me).0, Some(second));
     jam.open.undo(second, person()).unwrap();
     assert!(before == *jam.song().records());
+}
+
+/// The undo of the first says that it's an undo, or it would look as if there were two keeps.
+#[test]
+fn only_the_new_keep_gets_the_title_when_one_is_swapped() {
+    let (mut jam, ..) = with_a_launch();
+    let keep = jam.would(2, None).unwrap();
+    let first = jam.keeps(&keep);
+    let instead = KeepPress::Instead {
+        of: first,
+        bars: WhichBars::Last(1),
+        at: Some(Ticks(8 * BAR)),
+    };
+    let mut ask = person();
+    ask.by.title = Some("kept the last bar".into());
+    let (_, made) = jam.open.keep(&instead, ask).unwrap();
+    let song = jam.song();
+    let changes: Vec<_> = song.since(first).collect();
+    let [undo, second] = changes[..] else {
+        panic!("{changes:?}");
+    };
+    assert_eq!(undo.undoes, [first]);
+    assert_eq!(undo.by.title, None);
+    assert_eq!(second.number, made.number);
+    assert_eq!(second.shown_title(), "kept the last bar");
 }
 
 /// The same bars can still go somewhere else, and then both are there.

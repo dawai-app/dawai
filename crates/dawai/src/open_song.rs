@@ -695,12 +695,15 @@ impl OpenSong {
         let ask = ask.at(When::Now);
         let keep = self.stage.would_press(press)?;
         let (steps, cuts) = self.stage.steps_to_keep(&keep, ask.person)?;
+        // A title is what the keep is called. An undo says itself what it undid.
+        let mut undoes = ask.clone();
+        undoes.by.title = None;
         let mut undone = None;
         if let Some(First::Goes(first)) = keep.first {
             // With nothing to wait for it can't have to.
             if !self.stage.waiting().is_empty() {
                 let mut tried = self.stage.clone();
-                tried.undo(first, ask.clone())?;
+                tried.undo(first, undoes.clone())?;
                 let asked = tried.edit(steps.clone(), ask.clone().cutting(&cuts))?;
                 if asked.is_some_and(|asked| asked.waiting.is_some()) {
                     return Err(NotKept::Refused(Refused::Stage {
@@ -712,11 +715,11 @@ impl OpenSong {
                 }
             }
             // Not handed over yet, so the sound only ever gets both.
-            let asked = self.stage.undo(first, ask.clone())?;
+            let asked = self.stage.undo(first, undoes.clone())?;
             self.has_landed(asked.landed.as_ref());
             undone = Some(asked.number);
         }
-        let not = match self.edit(steps, ask.clone().cutting(&cuts)) {
+        let not = match self.edit(steps, ask.cutting(&cuts)) {
             Ok(Some(asked)) => {
                 self.stage.has_kept(asked.number, &keep);
                 return Ok((keep, asked));
@@ -725,7 +728,7 @@ impl OpenSong {
         };
         // It was tried before, so there's no way here. But then the first is still wanted.
         if let Some(undone) = undone {
-            self.undo(undone, ask)?;
+            self.undo(undone, undoes)?;
         }
         not?;
         let (most, left_out) = (keep.most, keep.left_out);

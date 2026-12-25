@@ -5,7 +5,7 @@
 //!
 //! So far it's clips and their notes. Settings that were moved come once the log has them.
 use crate::{Act, Loops, OnTrack, Refused, Stage, time_map};
-use song::{ClipAt, Id, Kind, NewClip, Records, Refusal, SecondStays, SongDraft};
+use song::{ClipAt, Id, Kind, LONGEST, NewClip, Records, Refusal, SecondStays, SongDraft};
 use std::collections::{BTreeMap, BTreeSet};
 use time::{Line, Ticks, TimeMap};
 
@@ -247,9 +247,11 @@ impl Stage {
         let bars = lines.len() + 1;
         // Where they were in the song, if it went straight on.
         let place = place(all, map, from, to).map(|(at, _)| at);
-        let end = |at: Ticks| Ticks(at.0 + to - from);
+        let end = |at: Ticks| Ticks(at.0.saturating_add(to - from));
         let at = wish.at.or(place).ok_or(CantKeep::NeedsAPlace { most })?;
-        if !is_line(map, at) || !is_line(map, end(at)) {
+        // Someone can ask for any place, also one that no song gets to.
+        let is_too_far = end(at) > Ticks(LONGEST);
+        if is_too_far || !is_line(map, at) || !is_line(map, end(at)) {
             return Err(CantKeep::NotOnABar);
         }
         let tracks: Vec<Id> = song.of(Kind::Track).map(|(id, _)| id).collect();
