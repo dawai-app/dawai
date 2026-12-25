@@ -483,7 +483,7 @@ fn a_wrong_field_is_refused_before_anyone_gets_a_name() {
     let (text, is_error) = look(&desk, json!({"mee": "Juniper"}));
     assert_eq!(
         text,
-        "`look` has no field \"mee\". `look` takes `at`, `bars`, `me`, `wait`."
+        "`look` has no field \"mee\". `look` takes `at`, `bars`, `me`, `try`, `wait`."
     );
     assert!(is_error && !desk.agents.any());
 }
