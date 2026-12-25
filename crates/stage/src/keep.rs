@@ -28,7 +28,7 @@ pub use round::{GoesRound, Top};
 /// | 50 tracks, 39 bars | 2 | 17 | 33 |
 /// | 10 tracks, 199 bars | 1 | 13 | 28 |
 ///
-/// After nine of those, each changed and undone, asking takes 7 at most. What a cut copies doesn't count: with 2,000 notes in each
+/// After nine of those, each changed and undone, asking takes 10 at most. What a cut copies doesn't count: with 2,000 notes in each
 /// clip that's cut, on 20 tracks, doing it takes 262 (#931).
 pub const MOST_WRITTEN: usize = 2_500;
 

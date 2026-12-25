@@ -5,7 +5,7 @@ use super::is_line;
 use crate::{OnTrack, Stage};
 use song::{Fact, Id, Kind, Value};
 use std::cmp::Reverse;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use time::{Ticks, TimeMap};
 
 /// What goes round, as for [`When::Loop`](crate::When::Loop).
@@ -59,11 +59,29 @@ fn is_of_a_round(fact: &Fact) -> bool {
         }
 }
 
-/// The running tick on which each clip's round was last changed, until a moment and not before another.
-fn changed(stage: &Stage, from: i64, moment: i64) -> HashMap<Id, i64> {
+/// The running tick on which the round of any of these clips was last changed, until a moment and not before another.
+fn changed(stage: &Stage, clips: &[Id], from: i64, moment: i64) -> HashMap<Id, i64> {
+    // Reading all that landed takes long after a few large edits, and it's seldom needed: the newest change of a clip's round tells
+    // if there's any.
+    let of_each = clips.iter().flat_map(|clip| {
+        let fields = ["in", "loop", "from"].map(|field| stage.song.last_changed(*clip, field));
+        fields.into_iter().chain([stage.song.made_by(*clip)])
+    });
+    let newest: HashSet<u64> = of_each.flatten().map(|change| change.number).collect();
+    let near = || {
+        let noted = stage.log_from_the_newest();
+        noted.take_while(|noted| noted.at.running.0 > from)
+    };
+    let mut landed = near().flat_map(|noted| &noted.landed);
+    // Of a clip that's gone from the song nothing is known any more.
+    let are_there = clips
+        .iter()
+        .all(|clip| stage.song.records().get(*clip).is_some());
+    if are_there && !landed.any(|one| one.edits.iter().any(|number| newest.contains(number))) {
+        return HashMap::new();
+    }
     let mut all = HashMap::new();
-    let noted = stage.log_from_the_newest();
-    for noted in noted.take_while(|noted| noted.at.running.0 > from) {
+    for noted in near() {
         let at = noted.at.running.0;
         if at <= moment {
             for fact in noted.facts_that(stage, is_of_a_round).unwrap_or_default() {
@@ -91,7 +109,8 @@ pub(super) fn top(
     }
     let moment = moment.min(stage.now().running);
     let then = stage.then().back_to(stage, moment)?;
-    let changed = changed(stage, first, moment.0);
+    let launched = then.tracks.values().filter_map(OnTrack::clip);
+    let changed = changed(stage, &launched.collect::<Vec<_>>(), first, moment.0);
     let clips = then.tracks.iter().filter_map(|(track, plays)| {
         let OnTrack::Clip { clip, since, .. } = plays else {
             return None;
