@@ -216,12 +216,21 @@ fn from_a_top(jam: &Jam, keep: &Keep, end: i64, long: i64) -> Option<i64> {
     None
 }
 
-/// Whether the song went straight on between these running ticks, from a bar line of its own.
+/// Whether the song went straight on between these running ticks, from a bar line of its own. What's seen right on a jump can be from
+/// before it or after it, or from one that was called off just then. So a step that the next doesn't go on from says nothing.
 fn has_place(jam: &Jam, from: i64, to: i64) -> bool {
-    let seen = jam.seen.range(from + 1..=to);
-    let mut apart = seen.map(|(at, seen)| at - seen.song);
-    let first = apart.next().unwrap();
-    (from - first) % BAR == 0 && apart.all(|one| one == first)
+    let apart = |(at, seen): (&i64, &Seen)| at - seen.song;
+    let all: Vec<i64> = jam.seen.range(from + 1..to).map(apart).collect();
+    let all: Vec<i64> = (all.windows(2).filter(|two| two[0] == two[1]))
+        .map(|two| two[0])
+        .collect();
+    (from - all[0]) % BAR == 0 && all.iter().all(|one| *one == all[0])
+}
+
+/// Whether nothing began in these running ticks. What rang on into them is over by then.
+fn is_silent(jam: &Jam, from: i64, to: i64) -> bool {
+    let mut heard = jam.heard.range(from + 40..to);
+    heard.all(|(_, sound)| *sound == [0.0, 0.0])
 }
 
 /// The press that this came from. Those of [`Keep::bars`] are the last ones before it.
@@ -666,8 +675,14 @@ fn begin_at_tops(jam: &Jam, long: i64, far: Ticks, jam_is: &str) -> (usize, usiz
         };
         let newer = keep.top.map_or(0, |top| top.newer as i64);
         let end = keep.heard.1.0 + newer * long;
-        let from = from_a_top(jam, &keep, end, long);
         let what = format!("{jam_is}, the last {count} bars: {:?}", keep.top);
+        let from = from_a_top(jam, &keep, end, long);
+        // There's nothing to keep in bars without a sound, and then it's the newest.
+        let much = keep.bars as i64 * long;
+        let from = from.filter(|from| {
+            let is_the_newest = keep.top.is_none() && *from != end - much;
+            !(is_the_newest && is_silent(jam, *from, from + much))
+        });
         assert_eq!(keep.top.map(|_| keep.heard.0.0), from, "{what}");
         // Where the newest could be kept without saying where they go, these can too.
         if has_place(jam, end - keep.bars as i64 * long, end) {
