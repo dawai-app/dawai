@@ -1,5 +1,5 @@
 // What a person does to a macro's list, as requests to dawai, and what the notices say of it.
-import type { Act } from "../views/model.ts";
+import type { Act, MoveTarget } from "../views/model.ts";
 import { curly, reason, sentence, type Notice, type telling, type Window } from "./act.ts";
 import type { Dawai } from "./dawai.ts";
 import type { Ref, Step } from "./messages.ts";
@@ -12,7 +12,7 @@ let made = 0; // for a name of its own for each new macro's group
 
 export const deletedMacro = (name: string, moves: number) => `Deleted ${name}.${moves ? ` It moved ${moves === 1 ? "1 thing" : `${moves} things`}.` : ""}`;
 
-export function macroActs({ dawai, change, tell, notice, window: { gesture } }: With): Pick<Act, "addMacro" | "connectMacro" | "setAmount" | "unlink" | "removeMacro" | "lostMacro"> {
+export function macroActs({ dawai, change, tell, notice, window: { gesture } }: With): Pick<Act, "addMacro" | "connectMacro" | "setAmount" | "unlink" | "removeMacro" | "lostMacro" | "laneOf"> {
   const { song } = dawai;
   /** A macro with the next free number, and the group that takes it and its name back in one. */
   const newMacro = () => {
@@ -30,7 +30,17 @@ export function macroActs({ dawai, change, tell, notice, window: { gesture } }: 
     if (o.is === "refused") return reason(o.why);
     tell(o, { name: from.name, done, doing });
   };
+  /** The box and the setting that a `MoveTarget` stands for, if the song has them. */
+  const named = (to: MoveTarget) => {
+    const node = "box" in to ? song.is(to.box as Ref, "node") : song.naming(to.track as Ref, "node").find((n) => n.in === to.track && n.own && n.is === "level");
+    const all = dawai.known().nodes.find((n) => n.id === node?.is)?.settings, s = typeof to.setting === "number" ? all?.[to.setting] : all?.find((x) => x.id === to.setting);
+    return node && s ? { node, s } : undefined;
+  };
   return {
+    laneOf: (to) => {
+      const at = named(to), id = at && `${at.node.id} ${at.s.id}`;
+      return id !== undefined && dawai.lane(id) ? id : undefined;
+    },
     addMacro: async () => {
       const { name, make, group } = newMacro(), o = await change([make], group);
       tell(o, { name, done: "added", doing: "adding" });
@@ -38,10 +48,9 @@ export function macroActs({ dawai, change, tell, notice, window: { gesture } }: 
       return id ? { id, group } : undefined;
     },
     connectMacro: async (macro, to, quiet) => {
-      const node = "box" in to ? song.is(to.box as Ref, "node") : song.naming(to.track as Ref, "node").find((n) => n.in === to.track && n.own && n.is === "level");
-      const all = dawai.known().nodes.find((n) => n.id === node?.is)?.settings, s = typeof to.setting === "number" ? all?.[to.setting] : all?.find((x) => x.id === to.setting);
-      const by = macro === undefined ? undefined : song.is(macro as Ref, "node");
-      if (!node || !s || (macro !== undefined && !by)) return;
+      const at = named(to), by = macro === undefined ? undefined : song.is(macro as Ref, "node");
+      if (!at || (macro !== undefined && !by)) return;
+      const { node, s } = at;
       if (!s.amount) return { refused: "This can be set, but not moved." };
       const there = by && song.naming(by.id, "cable").find((w) => w.from === by.id && w.to === node.id && w.into === s.id);
       if (by && there) return { macro: by.id, link: there.id };

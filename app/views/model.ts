@@ -324,6 +324,7 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   addMacro: () => Promise<NewMacro | void> | void;
   /** The macro moves that from now on, and without `macro` a new one does. `quiet`: whoever asks shows why it was refused. */
   connectMacro: (macro: string | undefined, to: MoveTarget, quiet?: boolean) => Promise<Connected | void> | void;
+  laneOf?: (to: MoveTarget) => string | undefined; // the `Automates.id` of that setting, if a line can move it
   setAmount: (link: string, amount: number) => Wrong | Promise<Wrong>; // how far a macro moves one thing. It answers as `renameMacro` does
   unlink: (link: string) => Wrong | Promise<Wrong>; // the macro no longer moves that
   removeMacro: (id: string, name: string, moves: number) => Promise<void> | void;
