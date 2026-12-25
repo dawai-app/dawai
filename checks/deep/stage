@@ -1,0 +1,3 @@
+#!/bin/bash
+bash checks/stage-on.sh 1 50000
+n=2000001; while [ $SECONDS -lt 4200 ]; do bash checks/stage-on.sh $n 25000; n=$((n + 25000)); done

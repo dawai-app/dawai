@@ -1,3 +1,0 @@
-#!/bin/sh
-# Which Rust this is. In a new sandbox the first call installs it.
-exec rustc -vV
