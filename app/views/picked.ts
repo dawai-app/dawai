@@ -2,7 +2,7 @@
 // React, so a drag never renders the page: `changes` goes in a `Drawing`'s list, as it does for `Kept`.
 import { barAt, startOf } from "./bars.ts";
 import type { Note } from "../look/index.ts";
-import type { Placed, Song, Track } from "./model.ts";
+import type { CopiedPoints, Placed, Song, Track } from "./model.ts";
 import { near } from "./snap.ts";
 
 /** One step of the Grid, on one track. */
@@ -112,7 +112,7 @@ export class Picked {
 }
 
 /** What was copied last. It's still there when another song is open. */
-export const board: { copied?: Copied; notes?: readonly Note[] } = {};
+export const board: { copied?: Copied; notes?: readonly Note[]; points?: CopiedPoints } = {};
 
 /** Every clip on the timeline that can be named, in the order of the tracks. */
 export const clipsOf = (tracks: readonly Track[]): There[] => tracks.flatMap((t) => t.placed.flatMap((is) => (is.clip.id === undefined ? [] : [{ id: is.clip.id, track: t.id, is }])));
