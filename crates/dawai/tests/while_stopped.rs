@@ -1,0 +1,416 @@
+//! With the song stopped, a person's hand is heard at once on whatever still rings (#1164). It's all judged by the sound itself.
+use dawai::{Moves, OpenSong, test_song};
+use link::Dawai;
+use song::{By, Id, Kind, Part, Step, Value, Who};
+use stage::{Act, Ask, When};
+
+#[path = "common/echo.rs"]
+mod echo;
+
+/// A tenth of a second.
+const PIECE: usize = 4_800;
+
+fn by() -> By {
+    By::new(&Who::new("p1"), 0, 1)
+}
+
+fn drag(name: &str) -> Ask {
+    Ask::person(by()).in_group(name)
+}
+
+fn played(open: &mut OpenSong, samples: usize) -> Vec<[f32; 2]> {
+    let mut sound = vec![];
+    open.go_on(samples, |piece| sound.extend_from_slice(piece))
+        .unwrap();
+    sound
+}
+
+fn loudest(sound: &[[f32; 2]]) -> f32 {
+    let all = sound.as_flattened().iter();
+    all.fold(0.0, |most, x| x.abs().max(most))
+}
+
+/// The furthest from one sample to the next, on either side.
+fn steepest(sound: &[[f32; 2]]) -> f32 {
+    let steps = sound
+        .windows(2)
+        .flat_map(|w| [0, 1].map(|i| w[1][i] - w[0][i]));
+    steps.fold(0.0, |most, step| step.abs().max(most))
+}
+
+/// How far apart two sounds are at most.
+fn apart(a: &[[f32; 2]], b: &[[f32; 2]]) -> f32 {
+    let pairs = a.as_flattened().iter().zip(b.as_flattened());
+    pairs.fold(0.0, |most, (a, b)| (a - b).abs().max(most))
+}
+
+fn node(open: &OpenSong, is: &str) -> Id {
+    let mut nodes = open.stage().song().records().of(Kind::Node);
+    let found = nodes.find(|(_, node)| node.get("is") == Some(&is.into()));
+    found.unwrap().0
+}
+
+fn tune(open: &OpenSong) -> Id {
+    let records = open.stage().song().records();
+    let mut tracks = records.of(Kind::Track).map(|(id, _)| id);
+    tracks.find(|id| records.name(*id) == Some("Tune")).unwrap()
+}
+
+fn tunes_level(open: &OpenSong) -> Id {
+    let records = open.stage().song().records();
+    records.own_node(tune(open), Part::Level).unwrap()
+}
+
+/// A test song with an echo on its tune.
+fn with_an_echo(feedback: f64) -> OpenSong {
+    let mut open = OpenSong::new(test_song(1).unwrap(), Moves::Steps);
+    echo::add(&mut open, feedback);
+    open
+}
+
+/// A macro on the tune's track that stands at 100 % and moves these settings by so much.
+fn add_a_macro(open: &mut OpenSong, moves: &[(Id, &'static str, f64)]) -> Id {
+    let track = tune(open);
+    let knob = open.make_steps(|song| song.new_id(Kind::Node));
+    let fields = [
+        ("in", track.into()),
+        ("is", "macro".into()),
+        ("name", "Ride".into()),
+        ("on", true.into()),
+        ("set.value", 100.0.into()),
+    ];
+    let mut steps = vec![Step::make(knob, fields)];
+    for (to, into, amount) in moves {
+        let cable = open.make_steps(|song| song.new_id(Kind::Cable));
+        let ends = [
+            ("from", knob.into()),
+            ("to", (*to).into()),
+            ("into", (*into).into()),
+            ("amount", (*amount).into()),
+        ];
+        steps.push(Step::make(cable, ends));
+    }
+    open.edit(steps, Ask::person(by())).unwrap();
+    knob
+}
+
+/// It plays for a while, the person presses Pause, and it rings.
+fn stopped(open: &mut OpenSong) -> Vec<[f32; 2]> {
+    open.play().unwrap();
+    played(open, 100_000);
+    open.pause().unwrap();
+    played(open, 48_000)
+}
+
+/// A hand goes evenly from one value to another in half a second, sixty moves a second, and lets go there. Gives what's heard.
+fn drags(open: &mut OpenSong, node: Id, id: &str, (from, to): (f64, f64)) -> Vec<[f32; 2]> {
+    let field = format!("set.{id}");
+    let step = |x: f64| Step::set(node, field.clone(), x);
+    let mut heard = vec![];
+    for i in 1..=30 {
+        let x = from + (to - from) * f64::from(i) / 30.0;
+        open.turns(step(x), drag("drag")).unwrap();
+        heard.extend(played(open, 800));
+    }
+    let edits = |open: &OpenSong| open.stage().song().since(0).count();
+    let before = edits(open);
+    open.lets_go(step(to), drag("drag")).unwrap();
+    assert_eq!(edits(open), before + 1, "it's one edit");
+    let stored = open.stage().song().records().value(node, &field);
+    assert_eq!(stored.and_then(|x| x.number()), Some(to));
+    heard
+}
+
+/// A tail that grows by itself, turned down by whatever this makes: it dies away, with no click, and Play brings none of it back.
+fn dies_away(turned: impl FnOnce(&mut OpenSong) -> (Id, &'static str, (f64, f64)), feedback: f64) {
+    let mut open = with_an_echo(feedback);
+    let (node, id, way) = turned(&mut open);
+    stopped(&mut open);
+    let first = loudest(&played(&mut open, 20 * PIECE));
+    played(&mut open, 40 * PIECE);
+    let before = played(&mut open, 20 * PIECE);
+    assert!(
+        loudest(&before) > 0.05 && loudest(&before) > first,
+        "it doesn't grow"
+    );
+    let at = open.sounding();
+
+    let heard = drags(&mut open, node, id, way);
+    let after = played(&mut open, 100 * PIECE);
+    let all = [&before[..], &heard, &after].concat();
+    assert!(steepest(&all) <= 1.05 * steepest(&before), "a click");
+    assert!(loudest(&heard) <= 1.05 * loudest(&before));
+    let ends = loudest(&after[80 * PIECE..]);
+    assert!(ends < loudest(&before) / 100.0, "it still rings: {ends}");
+    assert_eq!(open.sounding(), at, "the song stands still");
+
+    // And with Play there's what a song that never rang plays, so the value holds.
+    let song = open.stage().song().clone();
+    let mut new = OpenSong::new(song, Moves::Steps);
+    assert_eq!(open.stage().is_at(node, id), new.stage().is_at(node, id));
+    new.jump(at.at).unwrap();
+    for each in [&mut open, &mut new] {
+        each.play().unwrap();
+    }
+    let [a, b] = [&mut open, &mut new].map(|open| loudest(&played(open, 40 * PIECE)));
+    assert!(a < 1.1 * b, "{a} after Play, and {b} without what rang");
+}
+
+#[test]
+fn a_tail_that_grows_by_itself_is_turned_down_by_its_macro() {
+    let with_macro = |open: &mut OpenSong| {
+        let echo = node(open, "echo");
+        let moves = [(echo, "feedback", 100.0), (echo, "sides", 50.0)];
+        (add_a_macro(open, &moves), "value", (100.0, 0.0))
+    };
+    dies_away(with_macro, 10.0);
+}
+
+#[test]
+fn a_tail_that_grows_by_itself_is_turned_down_by_its_knob() {
+    dies_away(
+        |open| (node(open, "echo"), "feedback", (110.0, 10.0)),
+        110.0,
+    );
+}
+
+/// Up again as well as down, and to one side: each is just as much louder or quieter as while playing, and as soon.
+#[test]
+fn a_level_and_a_pan_are_heard_on_what_rings() {
+    let [mut open, mut same] = [with_an_echo(100.0), with_an_echo(100.0)];
+    for each in [&mut open, &mut same] {
+        // So that nothing but the level says how loud it is.
+        let (limiter, _) = each.stage().song().records().final_mix_louder().unwrap();
+        let off = Step::set(limiter, "on", false);
+        each.edit(vec![off], Ask::person(by())).unwrap();
+        stopped(each);
+    }
+    let level = tunes_level(&open);
+    // By how much the tail is louder than without a hand, left and right.
+    let mut is = |open: &mut OpenSong| {
+        played(open, 1_000);
+        played(&mut same, 1_000);
+        let [a, b] = [open, &mut same].map(|open| played(open, 48_000));
+        let most = |sound: &[[f32; 2]], side: usize| {
+            sound
+                .iter()
+                .fold(0.0, |most: f32, x| x[side].abs().max(most))
+        };
+        [0, 1].map(|side| most(&a, side) / most(&b, side))
+    };
+    let near = |[a, b]: [f32; 2], [c, d]: [f32; 2]| {
+        assert!((a - c).abs() < 0.01 && (b - d).abs() < 0.01, "{a} {b}");
+    };
+    let quiet = 10f32.powf(-20.0 / 20.0);
+    near(is(&mut open), [1.0; 2]);
+    let turn = |open: &mut OpenSong, id: &str, x: f64| {
+        let step = Step::set(level, format!("set.{id}"), x);
+        open.turns(step, drag(id)).unwrap();
+    };
+    turn(&mut open, "level", -20.0);
+    near(is(&mut open), [quiet; 2]);
+    // Up again with one big move: it slides.
+    turn(&mut open, "level", 0.0);
+    near(is(&mut open), [1.0; 2]);
+    turn(&mut open, "pan", 100.0);
+    near(is(&mut open), [0.0, 1.0]);
+}
+
+/// A hand that turns up by far in one move: what rings gets louder over 5 ms, with no step in it.
+#[test]
+fn turned_up_in_one_move_nothing_jumps() {
+    let mut open = with_an_echo(100.0);
+    let level = tunes_level(&open);
+    let to = |x: f64| Step::set(level, "set.level", x);
+    open.edit(vec![to(-40.0)], Ask::person(by())).unwrap();
+    stopped(&mut open);
+    let before = played(&mut open, 60_000);
+    open.turns(to(0.0), drag("up")).unwrap();
+    let up = played(&mut open, 60_000);
+    let later = played(&mut open, 60_000);
+    let [quiet, loud] = [&before, &later].map(|sound| loudest(sound));
+    assert!(loud > 50.0 * quiet, "{quiet}, then {loud}");
+    // 40 dB in the 240 samples of 5 ms are 0.17 dB from one to the next, so 2 % of how loud it is, and a slide is up to twice as
+    // steep in its middle.
+    let all = [&before[59_999..], &up].concat();
+    let (is, itself) = (steepest(&all), steepest(&later));
+    println!("steepest {is}, the tail itself {itself}, as loud as {loud}");
+    assert!(is <= itself + 0.04 * loud, "{is} {itself} {loud}");
+}
+
+/// Notes that were let go still ring in their Notes box. One macro there moves the filter and the level of every voice.
+#[test]
+fn a_macro_moves_several_settings_of_notes_that_still_ring() {
+    let ready = || {
+        let mut open = OpenSong::new(test_song(1).unwrap(), Moves::Steps);
+        let nodes = open.stage().song().records().of(Kind::Node);
+        let notes = nodes.filter(|(_, node)| node.get("is") == Some(&"notes".into()));
+        let long: Vec<Step> = notes
+            .map(|(id, _)| Step::set(id, "set.release", 10_000.0))
+            .collect();
+        open.edit(long, Ask::person(by())).unwrap();
+        // It would hold back the loud end.
+        let (limiter, _) = open.stage().song().records().final_mix_louder().unwrap();
+        let off = Step::set(limiter, "on", false);
+        open.edit(vec![off], Ask::person(by())).unwrap();
+        let mut moves = vec![];
+        for (id, node) in open.stage().song().records().of(Kind::Node) {
+            match node.get("is").and_then(Value::text) {
+                Some("saw") => moves.push((id, "level", 20.0)),
+                Some("filter") => moves.push((id, "cutoff", 36.0)),
+                _ => {}
+            }
+        }
+        assert_eq!(moves.len(), 4);
+        let knob = add_a_macro(&mut open, &moves);
+        stopped(&mut open);
+        (open, knob)
+    };
+    let [(mut open, knob), (mut same, _)] = [ready(), ready()];
+    let ratio = |open: &mut OpenSong, same: &mut OpenSong| {
+        let [a, b] = [open, same].map(|open| loudest(&played(open, 9_600)));
+        assert!(b > 0.01, "nothing rings: {b}");
+        a / b
+    };
+    assert_eq!(ratio(&mut open, &mut same), 1.0);
+    let heard = drags(&mut open, knob, "value", (100.0, 0.0));
+    let should = played(&mut same, heard.len());
+    assert!(steepest(&heard) <= 1.05 * steepest(&should), "a click");
+    let down = ratio(&mut open, &mut same);
+    assert!(down < 0.1, "20 dB down, and duller: {down}");
+}
+
+/// What the window shows is what's heard, also after an undo, a typed value, and a hand that gives up or is taken off.
+#[test]
+fn undone_typed_or_given_up_what_rings_follows() {
+    let [mut open, mut same] = [with_an_echo(100.0), with_an_echo(100.0)];
+    let _ = [&mut open, &mut same].map(stopped);
+    let level = tunes_level(&open);
+    let to = |x: f64| Step::set(level, "set.level", x);
+    let mut is = |open: &mut OpenSong| {
+        let _ = [&mut *open, &mut same].map(|open| played(open, 1_000));
+        let [a, b] = [open, &mut same].map(|open| loudest(&played(open, 48_000)));
+        20.0 * (a / b).log10()
+    };
+    let near = |a: f32, b: f32| assert!((a - b).abs() < 0.5, "{a} dB, not {b}");
+    open.turns(to(-30.0), drag("one")).unwrap();
+    near(is(&mut open), -30.0);
+    let one = open.lets_go(to(-30.0), drag("one")).unwrap().unwrap();
+    near(is(&mut open), -30.0);
+    open.undo(one.number, Ask::person(by())).unwrap();
+    near(is(&mut open), 0.0);
+    open.edit(vec![to(-20.0)], Ask::person(by())).unwrap();
+    near(is(&mut open), -20.0);
+    open.turns(to(-40.0), drag("two")).unwrap();
+    near(is(&mut open), -40.0);
+    open.gives_up(level, "set.level", drag("two"));
+    near(is(&mut open), -20.0);
+    // What an agent does meanwhile waits for Play.
+    let agent = Ask::agent(By::new(&Who::new("a1"), 0, 1));
+    open.edit(vec![to(0.0)], agent).unwrap();
+    near(is(&mut open), -20.0);
+}
+
+/// A curve has the level. A hand takes it while the song is stopped, and given back it's where the curve is there.
+#[test]
+fn a_setting_with_automation_is_taken_and_given_back() {
+    let [mut open, mut same] = [with_an_echo(100.0), with_an_echo(100.0)];
+    let level = tunes_level(&open);
+    let curve = open.make_steps(|song| song.new_id(Kind::Curve));
+    let point = open.make_steps(|song| song.new_id(Kind::Point));
+    let steps = vec![
+        Step::make(curve, [("node", level.into()), ("setting", "level".into())]),
+        Step::make(
+            point,
+            [
+                ("in", curve.into()),
+                ("at", time::Ticks(0).into()),
+                ("value", (-6.0).into()),
+                ("then", "hold".into()),
+            ],
+        ),
+    ];
+    open.edit(steps, Ask::person(by())).unwrap();
+    let _ = [&mut open, &mut same].map(stopped);
+    let mut is = |open: &mut OpenSong| {
+        let _ = [&mut *open, &mut same].map(|open| played(open, 1_000));
+        let [a, b] = [open, &mut same].map(|open| loudest(&played(open, 48_000)));
+        20.0 * (a / b).log10()
+    };
+    let near = |a: f32, b: f32| assert!((a - b).abs() < 0.5, "{a} dB, not {b}");
+    near(is(&mut open), -6.0);
+    let to = Step::set(level, "set.level", -30.0);
+    open.turns(to.clone(), drag("one")).unwrap();
+    near(is(&mut open), -30.0);
+    open.lets_go(to, drag("one")).unwrap();
+    near(is(&mut open), -30.0);
+    let back = Act::GiveBack {
+        node: level,
+        setting: "level".into(),
+    };
+    open.cue("Back", vec![back], Ask::person(by()).at(When::Now))
+        .unwrap();
+    near(is(&mut open), -6.0);
+}
+
+/// A multiply's amount is in percent, and a drive's in decibels. One that was swapped while the song is stopped isn't there before
+/// Play, and what's meant for it never reaches the one that still rings.
+#[test]
+fn a_node_that_was_swapped_since_never_gets_the_others_number() {
+    let [mut open, mut same] = [with_an_echo(100.0), with_an_echo(100.0)];
+    let _ = [&mut open, &mut same].map(stopped);
+    let echo = node(&open, "echo");
+    let records = open.stage().song().records();
+    let had = records.get(echo).unwrap().fields();
+    let had = had.map(|(field, _)| field.to_string());
+    let had = had.filter(|field| field.starts_with("set."));
+    let mut steps: Vec<Step> = had.map(|field| Step::clear(echo, field)).collect();
+    steps.push(Step::set(echo, "is", "delay"));
+    open.edit(steps, Ask::person(by())).unwrap();
+    // 0.75 beats and 300 ms are both a `time`.
+    let to = Step::set(echo, "set.time", 300.0);
+    open.turns(to.clone(), drag("one")).unwrap();
+    open.lets_go(to, drag("one")).unwrap();
+    let [a, b] = [&mut open, &mut same].map(|open| played(open, 48_000));
+    assert_eq!(apart(&a, &b), 0.0);
+}
+
+/// Far more moves than there's room for before the player takes any. The last one is a hand that turns down, and it isn't lost.
+#[test]
+fn the_last_of_too_many_moves_is_heard_all_the_same() {
+    for lets_go in [true, false] {
+        let [mut open, mut same] = [with_an_echo(100.0), with_an_echo(100.0)];
+        let _ = [&mut open, &mut same].map(stopped);
+        let level = tunes_level(&open);
+        let to = |x: f64| Step::set(level, "set.level", x);
+        for i in 0..5_000 {
+            open.turns(to(-f64::from(i % 10)), drag("wild")).unwrap();
+        }
+        open.turns(to(-20.0), drag("wild")).unwrap();
+        if lets_go {
+            open.lets_go(to(-20.0), drag("wild")).unwrap();
+        }
+        let _ = [&mut open, &mut same].map(|open| played(open, 4_000));
+        let [a, b] = [&mut open, &mut same].map(|open| loudest(&played(open, 48_000)));
+        let is = 20.0 * (a / b).log10();
+        assert!((is + 20.0).abs() < 0.5, "{is} dB");
+        assert!(!open.needs_waking(), "nothing is left to do");
+    }
+}
+
+/// Whatever is turned after everything that rings was cut, it stays silent.
+#[test]
+fn a_hand_never_brings_back_what_was_cut() {
+    let mut open = with_an_echo(110.0);
+    stopped(&mut open);
+    Dawai::silence(&mut open, by()).unwrap();
+    played(&mut open, 480);
+    let (echo, level) = (node(&open, "echo"), tunes_level(&open));
+    for (node, field, x) in [(echo, "set.feedback", 120.0), (level, "set.level", 6.0)] {
+        open.turns(Step::set(node, field, x), drag(field)).unwrap();
+        assert_eq!(loudest(&played(&mut open, 48_000)), 0.0);
+        open.lets_go(Step::set(node, field, x), drag(field))
+            .unwrap();
+        assert_eq!(loudest(&played(&mut open, 48_000)), 0.0);
+    }
+}

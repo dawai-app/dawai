@@ -589,6 +589,9 @@ impl OpenSong {
             self.sounds_different(self.stage.now().running);
         }
         self.hand_over();
+        if is_person {
+            self.what_rings_follows(landed);
+        }
         Ok(asked)
     }
 
@@ -673,9 +676,13 @@ impl OpenSong {
     }
 
     pub fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
+        let is_person = ask.person;
         let asked = self.stage.undo(number, ask)?;
         self.has_landed(asked.landed.as_ref());
         self.hand_over();
+        if is_person {
+            self.what_rings_follows(asked.landed.as_ref());
+        }
         Ok(asked)
     }
 
@@ -818,7 +825,7 @@ impl OpenSong {
     pub fn cue(&mut self, title: &str, acts: Vec<Act>, ask: Ask) -> Result<Asked, Refused> {
         let was_playing = self.stage.is_playing();
         let before = self.stage.now().song;
-        let who = ask.by.who.clone();
+        let (who, is_person) = (ask.by.who.clone(), ask.person);
         let cant = |why: String| Refused::Stage {
             wrong: why,
             fix: "Ask the person to look at the Mac's sound, and then try again".into(),
@@ -843,6 +850,8 @@ impl OpenSong {
             self.begin(before).map_err(cant)?;
             self.started_by = Some(who);
             self.wake();
+        } else if is_person {
+            self.what_rings_follows(asked.landed.as_ref());
         }
         Ok(asked)
     }
@@ -1732,6 +1741,7 @@ impl OpenSong {
             let much = left.min(piece.len());
             // Before it's played, so that every new plan is there in time.
             landed.extend(self.run_ahead(much).0);
+            self.tells_what_rings_again();
             // Without a player it stays silent.
             if let Some(heard) = &mut self.heard {
                 if let PlayedBy::Steps(player, given) = &mut heard.by {
@@ -1803,6 +1813,7 @@ impl OpenSong {
         };
         self.moves_by_itself()
             || self.runs.is_busy()
+            || self.owes_what_rings()
             || matches!(self.moves, Moves::Speakers(_)) && comes_back()
     }
 
@@ -1820,6 +1831,7 @@ impl OpenSong {
             if let Some(heard) = &mut self.heard {
                 heard.follow(&mut self.late);
             }
+            self.tells_what_rings_again();
             return false;
         }
         let (_, mut news) = self.run_ahead(self.piece());

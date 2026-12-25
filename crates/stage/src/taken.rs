@@ -391,6 +391,15 @@ impl Stage {
         )
     }
 
+    /// The same for several.
+    pub fn are_at(&self, all: &[(Id, String)]) -> Vec<Option<f32>> {
+        let performed = self.performed(Ticks(0));
+        let all = all.iter().map(|(node, setting)| (*node, &**setting));
+        // One that knows nothing yet, as for one setting.
+        let mut new = Translator::default();
+        new.values_before(self.sound(), &performed, all, self.just_before())
+    }
+
     /// The end of the tick before this one, in the song and by the running clock. Where bars have just come round, or the song has
     /// jumped, that's another place in the song than right before this.
     pub(crate) fn just_before(&self) -> (Ticks, Ticks) {
