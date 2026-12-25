@@ -375,6 +375,8 @@ struct Session {
     now: BTreeSet<u64>,
     /// How many samples had been played when each change landed or was cancelled.
     when: Vec<(i64, u64)>,
+    /// What had each setting on some running ticks.
+    sets: Vec<(Ticks, common::Sets)>,
 }
 
 impl Session {
@@ -414,6 +416,7 @@ impl Session {
             parts: BTreeMap::new(),
             now: BTreeSet::new(),
             when: vec![],
+            sets: vec![],
         }
     }
 
@@ -1200,6 +1203,13 @@ impl Session {
     /// A moment that was is found in one go as it is entry by entry, from now and from another moment that was. No dice: the
     /// sessions stay what they were.
     fn goes_back_both_ways(&self, counts: &mut Counts) {
+        let reach = self.stage.log_goes_back_to();
+        for (at, sets) in self.sets.iter().filter(|(at, _)| *at >= reach) {
+            assert_eq!(common::was_set_at(&self.stage, *at), *sets, "at {at:?}");
+            let theirs = |by| matches!(by, SetBy::Player(_) | SetBy::Left);
+            let theirs = sets.values().filter(|(by, ..)| theirs(*by)).count();
+            *counts.entry("a player had a setting".into()).or_default() += theirs as u64;
+        }
         let now = self.stage.then();
         let from = self.stage.log_goes_back_to().0;
         let long = now.at.0 - from;
@@ -2239,6 +2249,7 @@ impl Session {
 
     fn plays_to(&mut self, mut to: i64, counts: &mut Counts) {
         let from = self.played;
+        let began = self.stage.now().running;
         self.take_news();
         // Only just past where a cue starts or stops the song, or a track. What's worked out here has one course.
         let turns = self.stage.coming(to);
@@ -2257,6 +2268,12 @@ impl Session {
         assert_eq!(self.stage.take_news(), []);
         let mut ahead = self.stage.clone();
         let landed = self.stage.play_to(to);
+        // On the last tick that was played it was as it is now.
+        let now = self.stage.now().running;
+        if now > began {
+            let sets = common::set_now(&self.stage);
+            self.sets.push((Ticks(now.0 - 1), sets));
+        }
         let whole = landed.clone();
         // What a player will give isn't known before.
         let mut landed = self.but_for_players(landed);

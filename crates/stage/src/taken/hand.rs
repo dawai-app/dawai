@@ -63,6 +63,11 @@ impl Stage {
     /// The hand is off, and this is the edit it made, if anything in the song is different by it. It keeps the setting if
     /// something else would move it. If not, what's stored is what's heard, once that has landed.
     pub fn lets_go(&mut self, node: Id, id: &str, edit: Option<u64>) {
+        self.takes_the_hand_off(node, id, edit);
+        self.notes_the_setting(&(node, id.to_string()));
+    }
+
+    fn takes_the_hand_off(&mut self, node: Id, id: &str, edit: Option<u64>) {
         let key = (node, id.to_string());
         if !self.is_in_the_songs_unit(node, id) {
             // The edit is for a node that isn't heard yet. What this hand did to the one before it was no edit.
@@ -116,10 +121,11 @@ impl Stage {
             _ => Some(line),
         };
         if let Some(line) = before {
-            self.taken.0.insert(key, line);
+            self.taken.0.insert(key.clone(), line);
         }
         // A player that had it moves it again.
         self.settings_moved_by_hand(&were);
+        self.notes_the_setting(&key);
     }
 
     /// A person's edit has set these. Each is a turn that's over already. It only takes a setting that something else moves or

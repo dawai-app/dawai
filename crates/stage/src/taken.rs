@@ -460,7 +460,9 @@ impl Stage {
             means,
             until_landed: false,
         };
-        self.taken.0.insert((node, id.to_string()), line);
+        let which = (node, id.to_string());
+        self.taken.0.insert(which.clone(), line);
+        self.notes_the_setting(&which);
         true
     }
 
