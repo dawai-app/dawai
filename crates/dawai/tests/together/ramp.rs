@@ -35,90 +35,114 @@ fn a_hand_takes(knob: &str, is_automated: bool) {
     let mut dawai = Dawai::stepped(&place, "data", 1);
     let juniper = Agent::joins(&place, &dawai);
     let marlow = Agent::joins(&place, &dawai);
+    let name = knob.to_lowercase();
     let mut steps = vec![
         json!({"set": {"song.tempo": 300}}),
-        json!({"add": "macro", "name": knob, "value": "40 %"}),
+        json!({"add": "macro", "name": knob}),
+        json!({"set": {name.as_str(): "40 %"}}),
     ];
     if is_automated {
-        steps.push(json!({"curve": knob, "are": "1|1 20 %"}));
+        steps.push(json!({"curve": name, "are": "1|1 20 %"}));
     }
     juniper.does("edit", json!({"steps": steps}));
     let (mut window, new) = person(&dawai, &place);
     let all = new.as_array().expect("records");
-    let id = all
-        .iter()
-        .find(|one| one["name"] == knob)
-        .expect("it's there")["id"]
-        .clone();
+    let knobs = all.iter().find(|one| one["name"] == knob);
+    let id = knobs.expect("it's there")["id"].clone();
 
     dawai.does(r#"{"do":"play"}"#);
     goes_on(&mut dawai, 1_000);
-    println!("{}", juniper.does("cue", a_ramp(knob)));
-    // It begins at bar 2, so eight and a half bars on it's halfway, in bar 10.
+    juniper.does("cue", a_ramp(&name));
+    // It begins at bar 2, so eight and a half bars on it's halfway, in bar 10. A curve at 20 % is where the second knob
+    // is, and the value in the song is where the first one is.
     goes_on(&mut dawai, 9 * BAR);
-    let moving = at(&juniper, knob);
-    println!("{moving}");
-    assert!(moving.contains("on a ramp"), "{moving}");
+    let halfway = if is_automated { "55.2 %" } else { "65.1 %" };
+    let moving = at(&juniper, &name);
+    says(&moving, &format!("{halfway} now"));
+    says(&moving, "is taking it to 90 %, since bar 2");
     assert!(
         song(&dawai, &place) == new,
         "a ramp doesn't change the song"
     );
 
     let waits = {
-        let (juniper, knob) = (juniper.clone(), knob.to_string());
-        thread::spawn(move || juniper.told("look", json!({"wait": 50, "at": [knob]})))
+        let (juniper, name) = (juniper.clone(), name.clone());
+        thread::spawn(move || juniper.told("look", json!({"wait": 50, "at": [name]})))
     };
     let hand =
         |is: &str| json!({"is": is, "set": id, "field": "set.value", "group": "drag 1", "now": 57});
     let ask = window.asks(hand("turn"));
     window.until(ask);
-    let name = knob.to_lowercase();
-    for refused in [
-        a_ramp(knob),
+    // The hand has it at once, and while it does nobody else moves it.
+    says(&at(&marlow, &name), "57 % now [the person has a hand on it");
+    // All three are refused. The word that isn't this knob's way back says so instead, as it would at any time.
+    let (back, on) = (
         json!({"do": [{"back": name}]}),
         json!({"do": [{"automation_on": name}]}),
-    ] {
-        let why = marlow.refused("cue", refused);
-        println!("{why}");
+    );
+    let (right, wrong) = match is_automated {
+        true => (on.clone(), back.clone()),
+        false => (back.clone(), on.clone()),
+    };
+    for act in [a_ramp(&name), right.clone()] {
+        says(&marlow.refused("cue", act), "the person has a hand on");
     }
+    marlow.refused("cue", wrong.clone());
     let ask = window.asks(hand("let_go"));
     let answer = window.until(ask).pop().expect("an answer");
-    let theirs = answer["change"]["number"].clone();
-    println!("{answer}");
+    let theirs = answer["change"]["edit"].clone();
+    assert!(theirs.is_number(), "{answer}");
+    // Who, and how far the ramp had got. The wait can end while the hand is still on, so the bar is looked for below.
     let told = waits.join().expect("it's answered");
-    println!("{told}");
+    says(
+        &told,
+        &format!("has ended at {halfway}, on its way to 90 %: the person took hold of it"),
+    );
 
     // It stays where they left it, also once the sixteen bars are over.
     let left = song(&dawai, &place);
     assert!(left != new, "the turn is an edit of theirs");
     goes_on(&mut dawai, 12 * BAR);
-    let stays = at(&juniper, knob);
-    println!("{stays}");
-    assert!(stays.contains("57 %"), "{stays}");
+    says(
+        &at(&juniper, &name),
+        "57 % now [the person moved it by hand",
+    );
     assert!(song(&dawai, &place) == left, "something changed by itself");
 
-    let back = json!({"do": [{"back": name}]});
-    let on = json!({"do": [{"automation_on": name}]});
-    let (right, wrong) = match is_automated {
-        true => (on.clone(), back.clone()),
-        false => (back.clone(), on.clone()),
+    let goes = |dawai: &mut Dawai, act: &Value| {
+        let said = juniper.does("cue", act.clone());
+        goes_on(dawai, BAR);
+        said
     };
-    println!("{}", juniper.refused("cue", wrong));
-    println!("{}", juniper.told("cue", right));
-    goes_on(&mut dawai, BAR);
-    let after = at(&juniper, knob);
-    println!("{after}");
+    let why = juniper.refused("cue", wrong);
+    if is_automated {
+        says(&why, r#"Turn it back on with {"automation_on": "air"}"#);
+        says(
+            &goes(&mut dawai, &right),
+            "turn the automation of Air back on",
+        );
+        says(&at(&juniper, "air.value"), "these points are heard instead");
+    } else {
+        says(&why, r#"use {"back": "energy"}"#);
+        // Their value is the song's, so there's nothing for `back` to change.
+        goes(&mut dawai, &right);
+        says(&at(&juniper, &name), "57 %, moves nothing");
+        assert!(song(&dawai, &place) == left, "`back` changed the song");
+    }
 
-    // A new ramp starts from there, and `back` gives back what nobody took over.
-    println!("{}", juniper.does("cue", a_ramp(knob)));
+    // A new ramp starts from where it is: where the person left it, or back on its curve at 20 %.
+    juniper.does("cue", a_ramp(&name));
     goes_on(&mut dawai, 9 * BAR);
-    println!("{}", at(&juniper, knob));
-    println!(
-        "{}",
-        juniper.told("cue", if is_automated { on } else { back })
-    );
-    goes_on(&mut dawai, BAR);
-    println!("{}", at(&juniper, knob));
+    let halfway = if is_automated { "55.2 %" } else { "73.6 %" };
+    says(&at(&juniper, &name), &format!("{halfway} now"));
+    // Nobody took this one over, and it goes back.
+    goes(&mut dawai, &right);
+    let back_at = if is_automated {
+        "[automated in the song]"
+    } else {
+        "57 %, moves nothing"
+    };
+    says(&at(&juniper, &name), back_at);
 
     let ask = window.asks(json!({"is": "undo", "number": theirs}));
     window.until(ask);
@@ -126,4 +150,8 @@ fn a_hand_takes(knob: &str, is_automated: bool) {
         song(&dawai, &place) == new,
         "the person's undo left something"
     );
+}
+
+fn says(said: &str, so: &str) {
+    assert!(said.contains(so), "{so:?} isn't in:\n{said}");
 }
