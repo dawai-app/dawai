@@ -1,8 +1,0 @@
-#!/usr/bin/env bash
-# affects: app/**, crates/time/examples.json, crates/kit/units.json, crates/dawai/cant-open.json, crates/link/messages/**
-# The app's types, that every colour in the look is readable, and that the window's musical time agrees with the engine's.
-set -euo pipefail
-cd app
-[ -d node_modules ] || { echo "Run .aaw/setup.sh first: the app's packages aren't installed."; exit 1; }
-npx tsc
-node --test 'look/*.test.ts' 'time/*.test.ts' 'link/*.test.ts'

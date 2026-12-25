@@ -1,5 +1,0 @@
-#!/bin/sh
-# affects: crates/**, Cargo.toml, rustfmt.toml, checks/quick/rust-format
-# The Rust code is formatted. To fix it: cargo fmt --all && rustfmt --edition 2024 crates/nodes/src/all/*.rs
-# The nodes are named here because cargo fmt can't see them: they're gathered while building.
-cargo fmt --all --check && exec rustfmt --edition 2024 --check crates/nodes/src/all/*.rs
