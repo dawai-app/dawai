@@ -66,6 +66,27 @@ function useMover(s: Setting, turning: boolean) {
   useLayoutEffect(step);
   return now;
 }
+/** A setting's number where it stands apart from its control, such as beside a name: what's heard while something else moves it,
+ *  bright. For the eye only: its control says it. */
+export function HeardNumber(s: Setting) {
+  const ref = useRef<HTMLSpanElement>(null), running = useRunning(s);
+  useLive(s, false, (_, at) => {
+    const words = running(at);
+    rewrite(ref.current, words ?? s.text);
+    flag(ref.current, "data-moving", words !== undefined);
+  });
+  return <span ref={ref} className="dim heard-number" aria-hidden>{s.text}</span>;
+}
+/** The line under such a control: what moves it, as far as that's known, and while something does, where it was left. */
+export function LeftAt(s: Setting) {
+  const ref = useRef<HTMLSpanElement>(null), by = s.movedBy && !s.back ? `Moved by ${s.movedBy}` : undefined, left = `left at ${s.text}`;
+  const rest = by ?? `Left at ${s.text}`;
+  useLive(s, false, (_, at) => {
+    rewrite(ref.current, at === undefined ? rest : by ? `${by}, ${left}` : rest);
+    flag(ref.current, "hidden", at === undefined && !by);
+  });
+  return <span ref={ref} className="dim" aria-hidden hidden={!by}>{rest}</span>;
+}
 /** At a knob's top right: an agent's shape for its ramp, "A" once that has left its automation off, and otherwise the wave. */
 function Has({ m }: { m?: Named }) {
   if (m?.does !== "ramp" || (!m.who && m.on)) return <Wave />;

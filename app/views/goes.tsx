@@ -2,7 +2,7 @@
 // taken, and Remove.
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { BackButton, Button, Choices, Heading, Level, Popover, Refusal } from "../look/index.ts";
+import { BackButton, Button, Choices, Heading, HeardNumber, LeftAt, Level, Popover, Refusal } from "../look/index.ts";
 import { useConnects } from "./connecting.tsx";
 import { wayBack, type Act, type Goes, type Song, type Tap, type Track } from "./model.ts";
 
@@ -70,6 +70,8 @@ function Panel({ song, act, track: t }: { song: Song; act: Act; track: Track }) 
   );
 }
 
+/** A number and its line are only read. */
+const heardOnly = () => {};
 const TAPS: Record<Tap, string> = { after: "After its level", before: "Before", raw: "Even when muted" };
 
 function Place({ act, from, to, goes }: { act: Act; from: string; to: string; goes: Goes }) {
@@ -78,13 +80,13 @@ function Place({ act, from, to, goes }: { act: Act; from: string; to: string; go
     <div className="place">
       <div className="top">
         <b>{to}</b>
-        {level && <span className="dim" aria-hidden>{level.text}</span>}
+        {level && <HeardNumber {...level} name={called} back={back} onTurn={heardOnly} />}
         <Button small kind="quiet" label={`Stop sending ${from} to ${to}`} onPress={() => act.stopSending(goes.id, called)}>Remove</Button>
       </div>
       {send && level && (<>
         {/* A send is never metered, so it's the plain line. It says it's off in words below, and so has no "A". */}
         <Level along="right" noMark name={called} value={level.value} text={level.text} at={level.at} says={level.says} mover={level.mover} movedBy={level.movedBy} back={back} menu={shows?.length ? shows : undefined} onTurn={(v) => act.sendLevel(send.node, v, called)} />
-        {level.movedBy && !back && <span className="dim" aria-hidden>Moved by {level.movedBy}</span>}
+        <LeftAt {...level} name={called} back={back} onTurn={heardOnly} />
         {back && <div className="off"><span className="dim">{back.held === undefined ? "Automation off" : "Held"}</span>
           <BackButton name={`${back.held === undefined ? "Turn back on" : `Back to ${back.held}`}: ${called}`} words={back.held === undefined ? "Turn back on" : `Back to ${back.held}`} back={back} home=".place" /></div>}
         {/* A third one only for what an agent connected so. */}

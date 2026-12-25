@@ -98,6 +98,7 @@ export interface Goes {
     level: Setting; // how much is sent. `movedBy`: whatever else moves it
     tap?: Tap; // where it leaves the track, and the cables that say so. Without it, it isn't from the track's own end
     cables: readonly string[];
+    plain?: true; // fed straight from the track, with nothing between it and where it goes
   };
 }
 
