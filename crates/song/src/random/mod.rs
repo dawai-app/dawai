@@ -580,7 +580,9 @@ fn one_proposed(records: &Records, number: u64, dice: &mut Dice) -> Vec<Step> {
         let steps = match dice.whole(1, 12) {
             11 => cable_of_a_box(records, Id::new(Kind::Cable, number), dice),
             12 if dice.one_in(3) => filled_box(records, number, dice),
-            12 if dice.one_in(4) => round_a_delay(records, Id::new(Kind::Cable, number), dice),
+            12 if has_delays(records) && dice.one_in(4) => {
+                round_a_delay(records, Id::new(Kind::Cable, number), dice)
+            }
             12 if dice.one_in(2) => up_to_the_next(records, dice),
             12 => slice_in_use(records, Id::new(Kind::Entry, number), dice),
             1..=5 => {
@@ -624,6 +626,12 @@ fn cable_of_a_box(records: &Records, id: Id, dice: &mut Dice) -> Option<Vec<Step
     let ends = [("from", from.into()), ("to", to.into())];
     let cable = content_with(records, id, &ends, dice)?;
     Some(vec![make(id, &cable)])
+}
+
+/// Without any, the dice aren't thrown for them either, so sessions with other nodes stay as they were.
+fn has_delays(records: &Records) -> bool {
+    let mut all = records.nodes().all().iter();
+    all.any(|info| info.late_on_purpose)
 }
 
 /// A cable from a Delay, or from what it goes to, back to what goes into it.
