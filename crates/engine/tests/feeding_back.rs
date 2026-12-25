@@ -464,15 +464,22 @@ fn a_delay_in_a_notes_box_that_is_off_lets_nothing_round() {
     assert!(howl > 2.0 && howl <= 9.0, "{howl}");
 }
 
-/// A string: one click into a Delay that follows the note, round through a cable.
-fn string(notes: &[Note], long: usize) -> Sound {
+/// A string: one click into a Delay that follows the note, round through a cable. `beside`: some of it goes round through
+/// a late node too, so what comes by the first cable waits for that.
+fn string(notes: &[Note], beside: bool, long: usize) -> Sound {
     let mut w = Write::default();
     let holds = w.notes_box(&[("release", still(5.0)), ("voices", still(1.0))]);
     let hit = w.inside(holds, "test_ping", &[]);
     let set = [("follow", still(1.0)), ("feedback", still(0.0))];
     let delay = w.inside(holds, "delay", &set);
-    let back = w.inside(holds, "level", &[("level", still(-0.1))]);
+    let much = if beside { -1.0 } else { -0.1 };
+    let back = w.inside(holds, "level", &[("level", still(much))]);
     w.chain(&[hit, delay, back, delay]);
+    if beside {
+        let late = w.inside(holds, "test_late", &[]);
+        let less = w.inside(holds, "level", &[("level", still(-20.0))]);
+        w.chain(&[delay, late, less, delay]);
+    }
     w.chain(&[delay, holds]);
     let out = w.node("out", &[]);
     w.chain(&[holds, out]);
@@ -485,7 +492,7 @@ fn string(notes: &[Note], long: usize) -> Sound {
 fn a_new_note_has_nothing_of_what_went_round_in_the_one_before() {
     let notes: Vec<_> = (0..30).map(|i| note(i * 60, 90, 48, 100)).collect();
     let last = *notes.last().unwrap();
-    let (all, alone) = (string(&notes, 60_000), string(&[last], 60_000));
+    let (all, alone) = (string(&notes, true, 60_000), string(&[last], true, 60_000));
     // The one it cut short has faded out by then.
     let from = 29 * 1_500 + 1_000;
     assert!(loudest(&alone[from..]) > 0.05, "it rings");
@@ -498,8 +505,8 @@ fn in_a_notes_box_each_note_goes_round_by_itself() {
     for (key, round) in [(108, None), (48, Some(367))] {
         // The second begins at sample 24,000.
         let (first, second) = (note(0, 480, key, 100), note(960, 480, key, 100));
-        let both = string(&[first, second], 48_000);
-        let alone = string(&[second], 48_000);
+        let both = string(&[first, second], false, 48_000);
+        let alone = string(&[second], false, 48_000);
         assert!(both.iter().all(|x| x[0].is_finite() && x[0].abs() <= 8.0));
         assert!(loudest(&both[2_000..10_000]) > 0.05, "key {key} rings");
         assert!(both[24_000..] == alone[24_000..], "key {key}");
