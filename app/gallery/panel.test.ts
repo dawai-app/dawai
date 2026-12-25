@@ -74,3 +74,31 @@ test("Add a clip asks for one on the song, in the playhead's bar", async () => {
   assert.deepEqual(steps.map((s) => ("do" in s && s.do === "put_clip" ? [(s.to as { at: number }).at, (s.to as { for: number }).for] : s)), [[40, 4]]);
   assert.deepEqual(faults, []);
 });
+
+test("Escape closes the panel from a track's name and from the timeline: a selection goes first, and a notice after", async () => {
+  const { page, faults } = await gallery.open("view=Song&open=bass&said=keep-nothing"), panel = page.locator(".editor"), notice = page.locator(".notice"), lane = page.locator('[data-lane="bass"]');
+  await name(page, "Bass").click(); // closes it
+  await name(page, "Bass").click();
+  await panel.waitFor();
+  await page.keyboard.press("Escape");
+  await panel.waitFor({ state: "detached" });
+  assert.deepEqual([await focused(page), await notice.count()], ["Bass", 1]);
+  // With clips selected and the keyboard on the name, and again from the timeline.
+  await name(page, "Bass").click();
+  await lane.focus();
+  await page.keyboard.press("Meta+a");
+  await name(page, "Bass").focus();
+  await page.keyboard.press("Escape");
+  await settled(page);
+  assert.equal(await panel.count(), 1, "the first press lets go of the clips");
+  await page.keyboard.press("Escape");
+  await panel.waitFor({ state: "detached" });
+  await name(page, "Bass").click();
+  await lane.focus();
+  await page.keyboard.press("Escape");
+  await panel.waitFor({ state: "detached" });
+  assert.deepEqual([await focused(page), await notice.count()], ["Bass", 1]);
+  await page.keyboard.press("Escape");
+  await notice.waitFor({ state: "detached" });
+  assert.deepEqual(faults, []);
+});
