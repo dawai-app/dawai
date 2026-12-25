@@ -87,7 +87,7 @@ test("while music plays the panel says it stops, and who comes along; then it ha
 test("somebody else opens one: a way back, and what was wrong with it stays, once", async () => {
   const { page } = await open(), was = await name(page).textContent();
   await pretend(page, (p) => p.opens("Rain 2", "Moss", ["The last change in it was damaged, so it's left out"]));
-  await says(page, `Moss opened “Rain 2”. “${was}” is saved. The last change in it was damaged, so it’s left out.`);
+  await says(page, `Moss opened “Rain 2”. The last change in it was damaged, so it’s left out. “${was}” is saved.`);
   await pretend(page, (p) => p.cut());
   await frames(page, 10);
   assert.equal(await page.locator(".notice").count(), 1);

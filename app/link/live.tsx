@@ -90,7 +90,8 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
     const other = songs > 0 && openedBy !== undefined;
     opened.current = run;
     if (!other && !notes.length) return;
-    const text = [other ? `${openedBy} opened “${music?.name}”. ${songBefore ? `“${songBefore}”` : "The song before it"} is saved.` : `“${music?.name}” is open.`, ...notes.map((n) => sentence(n).trim())].join(" ");
+    const text = [other ? `${openedBy} opened “${music?.name}”.` : `“${music?.name}” is open.`, ...notes.map((n) => sentence(n).trim()), // right after the song they're about
+      ...(other ? [`${songBefore ? `“${songBefore}”` : "The song before it"} is saved.`] : [])].join(" ");
     const back = other && openedBy !== "You" && songBefore && act.openSong ? { actions: [{ name: `Open ${songBefore}`, onPress: () => {
       unsay("another song");
       void act.openSong!(songBefore).then((no) => { if (no) act.notOpened?.(songBefore, no); });
