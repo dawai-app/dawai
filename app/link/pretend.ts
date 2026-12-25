@@ -98,8 +98,10 @@ export class Pretend {
     const solo = this.solo, says = JSON.stringify(solo);
     if (says !== this.#soloTold) { this.#soloTold = says; this.say({ is: "solo", solo }); }
   }
+  /** How often Master has clipped, for the next `place`. */
+  clipped = 0;
   /** On the second connection. */
-  place(at: number, running = at, turn = this.playback.turn, levels: PlaceNow["levels"] = {}, moving: PlaceNow["moving"] = {}, movers: PlaceNow["movers"] = {}) { this.#place?.heard(JSON.stringify({ is: "place", turn, place: { at, running }, levels, moving, movers } satisfies PlaceNow)); }
+  place(at: number, running = at, turn = this.playback.turn, levels: PlaceNow["levels"] = {}, moving: PlaceNow["moving"] = {}, movers: PlaceNow["movers"] = {}) { this.#place?.heard(JSON.stringify({ is: "place", turn, place: { at, running }, levels, clipped: this.clipped, moving, movers } satisfies PlaceNow)); }
 
   /** The connection breaks. What it heard before still counts. */
   cut(down = false) {

@@ -36,6 +36,7 @@ pub struct Program {
     pub address: Result<Address, String>,
     pub agents_can_edit: bool,
     pub levels: Vec<(Id, [f32; 2])>,
+    pub clipped: u64,
     pub moving: Vec<stage::Moving>,
     pub run: u64,
     /// What windows asked about other songs.
@@ -144,6 +145,9 @@ impl Dawai for Program {
     fn levels(&mut self) -> Vec<(Id, [f32; 2])> {
         std::mem::take(&mut self.levels)
     }
+    fn clipped(&self) -> u64 {
+        self.clipped
+    }
     fn moving(&mut self) -> Vec<stage::Moving> {
         self.moving.clone() // crates/dawai tries that, with nodes that sound
     }
@@ -206,6 +210,7 @@ impl Desk {
                 address: Err("no agents can connect here".into()),
                 agents_can_edit: true,
                 levels: vec![],
+                clipped: 0,
                 moving: vec![],
                 run: 0,
                 songs: vec![],
