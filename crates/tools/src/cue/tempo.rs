@@ -167,7 +167,7 @@ impl Before {
     /// What it leaves as it was, though it sounds as if it wouldn't.
     pub fn says_whats_left(&self) -> Option<String> {
         self.stays
-            .then(|| format!("The tempo was moved too, and stays so. To give that back: {BACK}."))
+            .then(|| format!("The tempo stays moved. To give it back: {BACK}."))
     }
 
     /// What's worth knowing about it, each as a sentence.

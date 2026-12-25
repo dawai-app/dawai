@@ -70,8 +70,7 @@ fn a_ramp_on_the_tempo_from_the_first_word_to_the_way_back() {
     let unheard = "The tempo was moved by Juniper (you), so this isn't heard until it's given back: cue {\"back\": \"song.tempo\"}";
     assert!(said.contains(unheard), "{said}");
 
-    let stays =
-        "The tempo was moved too, and stays so. To give that back: {\"back\": \"song.tempo\"}.";
+    let stays = "The tempo stays moved. To give it back: {\"back\": \"song.tempo\"}.";
     for all in [json!({"back": true}), json!({"automation_on": true})] {
         let said = song.does_now(all);
         assert!(said.ends_with(stays), "{said}");
