@@ -147,6 +147,7 @@ struct Jam {
 /// Where the song was, and each clip that was launched: which, on which running tick, how long its loop is and how far in it began.
 struct Seen {
     song: i64,
+    round: Option<(Ticks, Ticks)>,
     clips: Vec<(Id, [i64; 3])>,
 }
 
@@ -163,6 +164,7 @@ impl Seen {
         });
         Seen {
             song: stage.now().song.0,
+            round: stage.course().goes_round(),
             clips: clips.collect(),
         }
     }
@@ -170,9 +172,11 @@ impl Seen {
 
 /// Where the last bars should begin, worked out from what was seen on the way and not from the log. `None` if nothing says so.
 /// All bars of a jam are as long, and `end` is the last bar line.
-fn from_a_top(jam: &Jam, (count, most): (i64, i64), end: i64, long: i64) -> Option<i64> {
-    let now = Seen::now(&jam.open);
-    let round = jam.open.stage().course().goes_round();
+fn from_a_top(jam: &Jam, keep: &Keep, end: i64, long: i64) -> Option<i64> {
+    let (count, most) = (keep.bars as i64, keep.most as i64);
+    let press = keep.moment.0;
+    let now = jam.seen.range(..=press).next_back()?.1;
+    let round = now.round;
     let mut all: Vec<(i64, i64, Option<Id>)> = vec![];
     all.extend(round.map(|(from, to)| (to.0 - from.0, i64::MIN, None)));
     all.extend(
@@ -181,7 +185,7 @@ fn from_a_top(jam: &Jam, (count, most): (i64, i64), end: i64, long: i64) -> Opti
             .map(|(id, [since, long, _])| (*long, *since, Some(*id))),
     );
     all.sort_by_key(|(long, since, id)| (-*long, *since, *id));
-    let later = |at: i64| jam.seen.range(at + 1..).map(|(at, seen)| (*at, seen));
+    let later = |at: i64| jam.seen.range(at + 1..=press).map(|(at, seen)| (*at, seen));
     for (round_long, _, id) in all {
         for newer in 0..=most - count {
             let from = end - (newer + count) * long;
@@ -191,8 +195,10 @@ fn from_a_top(jam: &Jam, (count, most): (i64, i64), end: i64, long: i64) -> Opti
             let is_top = match id {
                 None => {
                     let (a, b) = round.unwrap();
-                    let on = jam.seen.get(&from).is_some_and(|seen| seen.song == a.0);
-                    on && later(from).all(|(_, seen)| (a.0..b.0).contains(&seen.song))
+                    // It can be between two steps, and what's seen right on a jump is from before it.
+                    let on = later(from).next();
+                    let on = on.is_some_and(|(at, seen)| seen.song - (at - from) == a.0);
+                    on && later(from).all(|(_, seen)| (a.0..=b.0).contains(&seen.song))
                 }
                 Some(id) => {
                     let is = now.clips.iter().find(|(one, _)| *one == id).unwrap();
@@ -240,9 +246,10 @@ impl Jam {
     fn goes(&mut self, ticks: i64) {
         for _ in 0..ticks / STEP {
             let before = running(&self.open);
-            // After a pause the clock can have gone back.
-            self.seen.split_off(&before);
-            self.seen.insert(before, Seen::now(&self.open));
+            // The stage is a little ahead of what's heard. After a pause its clock can have gone back.
+            let ahead = self.open.stage().now().running.0;
+            self.seen.split_off(&ahead);
+            self.seen.insert(ahead, Seen::now(&self.open));
             let mut sound = vec![];
             let much = STEP as usize * TICK;
             let open = &mut self.open;
@@ -640,11 +647,108 @@ fn goes_on_until_whats_kept(jam: &mut Jam, keep: &Keep) -> i64 {
     end
 }
 
+/// Asks for the last bar up to the last 8, and compares where they begin with what was seen. How often that was at a top, and how
+/// often newer bars were left out for it.
+fn begin_at_tops(jam: &Jam, long: i64, far: Ticks, jam_is: &str) -> (usize, usize) {
+    let (mut began, mut left) = (0, 0);
+    for count in 1..=8 {
+        let Ok(keep) = jam.would(count, Some(far.0)) else {
+            continue;
+        };
+        let newer = keep.top.map_or(0, |top| top.newer as i64);
+        let end = keep.heard.1.0 + newer * long;
+        let from = from_a_top(jam, &keep, end, long);
+        let what = format!("{jam_is}, the last {count} bars: {:?}", keep.top);
+        assert_eq!(keep.top.map(|_| keep.heard.0.0), from, "{what}");
+        began += usize::from(keep.top.is_some());
+        left += usize::from(newer > 0);
+    }
+    (began, left)
+}
+
+/// Clips and bars that go round, mostly on bar lines, with everything that can move a top.
+fn rounds(seeds: impl Iterator<Item = u64>) -> (usize, usize) {
+    let mut all = (0, 0);
+    for seed in seeds {
+        let mut dice = Dice::new(seed);
+        let (mut song, tracks) = two_tracks();
+        let clips: [Id; 4] = std::array::from_fn(|n| {
+            let track = tracks[n % 2];
+            let row = RowAt::New(format!("Row {n}"));
+            let long = BAR * dice.whole(1, 6);
+            let from = if dice.one_in(3) { BAR } else { 0 };
+            let inside = notes(&[(0, 400, 50 + n as i64)]);
+            put(
+                &mut song,
+                ClipAt::Grid { track, row },
+                (long, from % long),
+                inside,
+            )
+        });
+        let mut jam = Jam::new(song);
+        jam.plays();
+        for _ in 0..dice.whole(3, 9) {
+            jam.goes(STEP * dice.whole(100, 4_000));
+            let clip = dice.pick(clips.iter().copied()).unwrap();
+            let when = if dice.one_in(6) {
+                When::Beat
+            } else {
+                When::Bar
+            };
+            match dice.whole(1, 10) {
+                1..=5 => jam.cue(Act::Launch { clip }, when),
+                6 | 7 => {
+                    let from = Ticks(BAR * dice.whole(0, 9));
+                    let to = Ticks(from.0 + BAR * dice.whole(1, 6));
+                    let loops = Loops::These { from, to };
+                    let loops = if dice.one_in(3) { Loops::Off } else { loops };
+                    jam.cue(Act::Loop(loops), when);
+                }
+                8 => {
+                    let long = Value::Time(Ticks(BAR * dice.whole(1, 6)));
+                    let step = Step::set(clip, "loop", long);
+                    let _ = jam.open.edit(vec![step], person().at(when));
+                }
+                9 => {
+                    let to = Ticks(BAR * dice.whole(0, 12));
+                    link::Dawai::jump(&mut jam.open, to, by()).unwrap();
+                }
+                _ => {
+                    link::Dawai::pause(&mut jam.open, by()).unwrap();
+                    jam.plays();
+                }
+            }
+        }
+        jam.goes(STEP * dice.whole(1_000, 9_000));
+        let (began, left) = begin_at_tops(&jam, BAR, Ticks(60 * BAR), &format!("rounds {seed}"));
+        all = (all.0 + began, all.1 + left);
+    }
+    println!(
+        "{} times the last bars began at a top, {} times without the newest",
+        all.0, all.1
+    );
+    all
+}
+
+#[test]
+fn the_last_bars_begin_at_tops_that_were_heard() {
+    let (began, left) = rounds(1..=2);
+    assert!(began > 2 && left > 0, "{began} and {left}");
+}
+
+#[test]
+#[ignore = "./check full runs it"]
+fn the_last_bars_begin_at_tops_that_were_heard_in_full() {
+    let first = from_outside("KEEP_SEED", 100);
+    let (began, left) = rounds(first..first + from_outside("KEEP_JAMS", 20));
+    assert!(began > 20 && left > 5, "{began} and {left}");
+}
+
 /// How many were kept, how many ticks of them were compared, and how many ticks after the press.
 fn jams(seeds: impl Iterator<Item = u64>, length: Length) -> (usize, usize, usize) {
     let (mut curves, mut left_out) = (0, 0);
     let (mut kept, mut many_bars, mut ticks, mut after) = (0, 0, 0, 0);
-    let mut tops = 0;
+    let (mut rounds, mut tops) = (0, 0);
     for seed in seeds {
         let (mut jam, tracks, mut dice) = a_jam(seed, length);
         let bars = dice.whole(1, 8) as usize;
@@ -659,16 +763,8 @@ fn jams(seeds: impl Iterator<Item = u64>, length: Length) -> (usize, usize, usiz
         let what = format!("jam {seed}, {bars} bars, at {place:?}: {keep:?}");
         let Ok(keep) = keep else { continue };
         let long = map.next(time::Line::Bar, Ticks(1)).0;
-        let newer = keep.top.map_or(0, |top| top.newer as i64);
-        let end = keep.heard.1.0 + newer * long;
-        let counts = (keep.bars as i64, keep.most as i64);
-        let from = from_a_top(&jam, counts, end, long);
-        assert_eq!(keep.top.map(|_| keep.heard.0.0), from, "{what}");
-        assert!(
-            (0..long + STEP).contains(&(keep.moment.0 - end)) || newer == 0,
-            "{what}"
-        );
-        tops += usize::from(newer > 0);
+        let (began, left) = begin_at_tops(&jam, long, Ticks(far), &format!("jam {seed}"));
+        (rounds, tops) = (rounds + began, tops + left);
         let before = jam.song();
         let number = jam.keeps(&keep);
         ticks += compares(&jam, &keep, tracks, !has_edits(seed), &what);
@@ -707,7 +803,7 @@ fn jams(seeds: impl Iterator<Item = u64>, length: Length) -> (usize, usize, usiz
         assert!(is_as_before, "{what}: it isn't undone");
     }
     println!(
-        "{kept} kept, {many_bars} of them more than a bar, {ticks} ticks compared, and {after} after the press. {curves} curves more than before, and {left_out} left out. {tops} left newer bars out"
+        "{kept} kept, {many_bars} of them more than a bar, {ticks} ticks compared, and {after} after the press. {curves} curves more than before, and {left_out} left out. {rounds} times the last bars began at a top, and {tops} times without the newest"
     );
     (kept, ticks, after)
 }
