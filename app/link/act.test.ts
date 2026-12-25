@@ -413,6 +413,9 @@ test("what dawai says is taken gets a way back and a name, and the press says wh
   assert.deepEqual(song().off, ["Bass cutoff", "Bass level", "Energy"]);
   assert.deepEqual([track().levelBack, track().nodes[1]!.settings[1]!.back, song().macros[0]!.back, track().controls[0]!.settings[0]!.back],
     [{ id: `${ids.level} level` }, { id: `${ids.filter} cutoff`, since: "Moss’s ramp" }, { id: `${ids.macro} value` }, { id: `${ids.lfo} depth`, held: track().controls[0]!.settings[0]!.text }]);
+  pretend.say({ is: "taken", taken: pretend.taken.map((t) => (t.set === ids.macro ? { ...t, does: "hand" as const, on: false } : t)) });
+  assert.deepEqual(song().macros[0]!.back, { id: `${ids.macro} value`, since: "Moss turned it" }, "once Moss has let go");
+  taken(false);
   act.allBack();
   await settled();
   assert.deepEqual(asked().at(-1), { is: "give_back", all: true });

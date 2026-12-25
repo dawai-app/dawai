@@ -27,14 +27,14 @@ export interface Mover { does: "curve" | "ramp"; on: boolean; to?: string; by?: 
 export interface Named extends Mover { who?: Person; left?: string }
 
 /** The way back for a setting something has moved. Without `held` its automation is off. With it, it has none, and `held` is
- *  what it was, such as "35 %". `since`: "Moss’s ramp", when someone else turned it off. */
+ *  what it was, such as "35 %". `since`: "Moss’s ramp" or "Moss turned it", when someone else turned it off. */
 export interface Back { held?: string; since?: string; onBack: () => void }
 /** The line in its menu, and the words on its button where there's room for one. */
 export const backLine = (b: Back) => (b.held === undefined ? "Turn automation back on" : `Back to ${b.held}`);
 /** Its automation is off, so where there's no room for words an "A" stands for it. */
 export const isOff = (s: { back?: Back }) => !!s.back && s.back.held === undefined;
 /** What a person reads and hears of it: "1.6 kHz, automation off since Moss’s ramp". */
-export const reads = (s: Setting) => s.text + (s.movedBy ? `, moved by ${s.movedBy}` : "") + (isOff(s) ? `, automation off${s.back!.since ? ` since ${s.back!.since}` : ""}` : "");
+export const reads = (s: Pick<Setting, "text" | "movedBy" | "back">) => s.text + (s.movedBy ? `, moved by ${s.movedBy}` : "") + (isOff(s) ? `, automation off${s.back!.since ? ` since ${s.back!.since}` : ""}` : "");
 
 /** Where it was left. What has it now is said beside this, so two things are left out: that it has automation, and that a ramp
  *  has turned that off. */
