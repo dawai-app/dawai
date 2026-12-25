@@ -452,7 +452,11 @@ fn session(seed: u64) {
     // Whatever takes the song elsewhere on the way has it begin again from there.
     while !one.play_to(one.played() + BACK).is_empty() {}
     let own = one.time_map().bpm(one.now().song);
-    let near = [Ticks(one.now().song.0 - 1), one.now().song].map(|at| one.time_map().bpm(at));
+    // Between two ticks it's still the one before's. At the start of a loop that's the loop's last one.
+    let end = (one.looping())
+        .filter(|bars| bars.is_on && bars.from == one.now().song)
+        .map_or(one.now().song, |bars| bars.to);
+    let near = [Ticks(end.0 - 1), one.now().song].map(|at| one.time_map().bpm(at));
     assert!(!one.course().is_moved(), "seed {seed}");
     assert!(
         near.contains(&one.tempo()),

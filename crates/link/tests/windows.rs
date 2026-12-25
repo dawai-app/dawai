@@ -664,9 +664,11 @@ fn a_moved_tempo_comes_with_the_place() {
     let track = Id::new(Kind::Track, 10);
     let ask = window.asks(json!({"is": "play"}));
     window.until(ask);
+    while !desk.sounds(&[(track, [0.5, 0.5])]) {}
+    while places.hears("place")["levels"] == json!({}) {}
     let mut tells = |tempo| {
         desk.does(move |dawai| dawai.playback.tempo = tempo);
-        while !desk.sounds(&[(track, [0.5, 0.5])]) {}
+        desk.sounds(&[(track, [0.5, 0.5])]);
         let ask = window.asks(json!({"is": "save"}));
         let all = window.until(ask);
         assert!(!are(&all).contains(&"playback"), "{all:?}");
