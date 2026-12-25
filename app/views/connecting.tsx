@@ -2,6 +2,8 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { ActionsAt, PickBar, type MenuItem, type Picked } from "../look/index.ts";
 import type { Act, MoveTarget, NewMacro, Node, Song } from "./model.ts";
+import type { Open } from "./slot.ts";
+import { openAutomation } from "./tabs/automation.tsx";
 
 /** A macro's list to open at this row. `n`: each time counts. */
 export interface ShowLink { macro: string; link: string; n: number }
@@ -22,6 +24,14 @@ const FIXED = "This can be set, but not moved.";
 const GOES = ".topbar, .pickbar, .notices, [role=tablist], [role=menu], .track-name, .source, .box-panel .back, [data-nodes]";
 const nodesOf = (song: Song) => song.tracks.flatMap((t) => [...t.nodes, ...t.controls]);
 
+/** The track a setting is on. A big knob and Master are on none, and every track shows their lanes: the selected one, or the first. */
+function trackFor(song: Song, to: MoveTarget, selected?: string) {
+  const on = "box" in to
+    ? song.tracks.find((t) => [...t.nodes, ...t.controls].some((n) => n.id === to.box) || t.goes?.some((g) => g.send?.node === to.box))
+    : song.tracks.find((t) => t.id === to.track);
+  return (on ?? song.tracks.find((t) => t.id === selected) ?? song.tracks[0])?.id;
+}
+
 type Hit = { target: MoveTarget; fixed?: boolean } | { box: string };
 /** What a press on this would pick: a knob, or a box whose setting is then asked for. */
 function hitAt(song: Song, picking: string, on: Element): Hit | undefined {
@@ -36,7 +46,7 @@ function hitAt(song: Song, picking: string, on: Element): Hit | undefined {
 
 interface Asked { x: number; y: number; target: MoveTarget }
 /** `onList`: show what was connected. `onNamed`: a new macro's name is to be typed. `over`: nothing can be changed. */
-export function useConnecting({ song, act, over, onList, onNamed }: { song: Song; act: Act; over: boolean; onList: (macro: string, link: string) => void; onNamed: (made: NewMacro) => void }) {
+export function useConnecting({ song, act, over, open, selected, onList, onNamed }: { song: Song; act: Act; over: boolean; open: Open; selected?: string; onList: (macro: string, link: string) => void; onNamed: (made: NewMacro) => void }) {
   const [picking, pick] = useState<{ macro: string; name: string }>(), [refused, refuse] = useState<string>();
   const [choosing, choose] = useState<Asked>(), [boxAt, ask] = useState<{ x: number; y: number; box: string; more: boolean }>();
   const where = useRef({ x: 0, y: 0 }), asks = useRef(0);
@@ -117,7 +127,13 @@ export function useConnecting({ song, act, over, onList, onNamed }: { song: Song
 
   const connecting: Connecting = {
     picking: picking?.macro,
-    menu: (target, fixed) => [{ name: "Move this with…", cannot: fixed ? FIXED : undefined, onPress: () => choose({ ...where.current, target }) }],
+    menu: (target, fixed) => {
+      const lane = act.laneOf?.(target), track = lane === undefined ? undefined : trackFor(song, target, selected);
+      return [
+        { name: "Move this with…", cannot: fixed ? FIXED : undefined, onPress: () => choose({ ...where.current, target }) },
+        ...(track === undefined ? [] : [{ name: "Show its automation", onPress: () => openAutomation(open, track, lane!) }]),
+      ];
+    },
     start: (id) => { stop(); const is = song.macros.find((m) => m.id === id); if (is) pick({ macro: id, name: is.name }); },
   };
   const moveWith = (from: string | undefined, target: MoveTarget) => void Promise.resolve(act.connectMacro(from, target)).then((is) => {

@@ -149,9 +149,9 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   }, [live.act]);
 
   // Nothing reaches the song meanwhile, not even from a drag that was already under way.
-  const act = useMemo<Act>(() => (trouble ? { ...(Object.fromEntries(Object.keys(live.act).map((k) => [k, NOTHING])) as unknown as Act), startSound: live.act.startSound, silence: live.act.silence, cannot: live.act.cannot } : { ...live.act, addTrack, addClip, findSound }), [live.act, trouble, addTrack, addClip, findSound]);
+  const act = useMemo<Act>(() => (trouble ? { ...(Object.fromEntries(Object.keys(live.act).map((k) => [k, NOTHING])) as unknown as Act), startSound: live.act.startSound, silence: live.act.silence, cannot: live.act.cannot, laneOf: live.act.laneOf } : { ...live.act, addTrack, addClip, findSound }), [live.act, trouble, addTrack, addClip, findSound]);
 
-  const { connecting: connects, bar, menus } = useConnecting({ song, act, over: !!trouble, onNamed: setAddedMacro, onList: (macro, link) => setShowLink((was) => ({ macro, link, n: (was?.n ?? 0) + 1 })) });
+  const { connecting: connects, bar, menus } = useConnecting({ song, act, over: !!trouble, open: openTab, selected, onNamed: setAddedMacro, onList: (macro, link) => setShowLink((was) => ({ macro, link, n: (was?.n ?? 0) + 1 })) });
 
   // The selected track goes while the panel below shows it.
   const watched = view !== "Song" || open ? selected : undefined, there = song.tracks.find((t) => t.id === watched), had = useRef<{ id: string; name: string }>(undefined);
