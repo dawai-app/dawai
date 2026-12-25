@@ -1,6 +1,7 @@
 [package]
 name = "kit"
 edition.workspace = true
+license.workspace = true
 
 [dependencies]
 # Gathers every `node!` into one list, wherever it is, without anyone naming it.

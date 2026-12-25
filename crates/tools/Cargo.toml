@@ -1,6 +1,7 @@
 [package]
 name = "tools"
 edition.workspace = true
+license.workspace = true
 
 [dependencies]
 # Reads the head of an HTTP request.
