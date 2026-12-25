@@ -166,7 +166,11 @@ test("the menu on selected bars duplicates, copies and deletes them, by mouse an
   await page.mouse.up();
   await saying(page, "bars 3 to 6 selected on 2 tracks");
   const menu = page.getByRole("menu", { name: "Selected bars" });
-  const acts = () => pretend(page, (p) => { p.acts = { did: [] }; });
+  // Only once the last edit is answered: its answer would take the next one's `acts` with it.
+  const acts = async () => {
+    await page.waitForFunction(() => !(window as unknown as Its).pretend.unanswered);
+    await pretend(page, (p) => { p.acts = { did: [] }; });
+  };
   const choose = async (name: string) => { await menu.locator("button", { hasText: name }).click(); await menu.waitFor({ state: "detached" }); };
   await page.mouse.click(x(4.5), await y("Bass"), { button: "right" });
   await menu.waitFor();
