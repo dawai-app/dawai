@@ -2,6 +2,12 @@
 
 What's new in dawai, newest first.
 
+## 2026-12-25
+
+- For building dawai: GitHub can test an approved change in its merge queue before it goes in, with the whole full check. ([#1014](https://github.com/dawai-app/dawai/pull/1014))
+- For building dawai: tests of players' code that aren't about time pass however slow the computer is. ([#1025](https://github.com/dawai-app/dawai/pull/1025))
+- dawai is now licensed under GPL-3.0-only. ([#999](https://github.com/dawai-app/dawai/pull/999))
+
 ## 2026-12-24
 
 - Agents can solo a track, and look and hear say who is soloed. Only the soloed tracks are heard, and a clip or Master can't be soloed. ([#993](https://github.com/dawai-app/dawai/pull/993))
