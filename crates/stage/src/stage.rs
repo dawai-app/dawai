@@ -389,7 +389,7 @@ impl Stage {
             self.all_until_here_is_due();
             done = self.settle(self.now(), false).1;
         } else if from_here {
-            self.players_go_on(&mut Turned::default());
+            self.players_go_on(&Were::default(), &mut Turned::default());
         }
         let (landed, more) = self.run(sample, usize::MAX);
         done.extend(more);

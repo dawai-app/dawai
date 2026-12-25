@@ -1,0 +1,468 @@
+//! The settings that players move: what a loop gives for each, and who has one. "Performing" in plan/core.md has the rules.
+//!
+//! What a player gives is kept with its loop, and [`Stage::player_for`] works out who's heard from that. The line in `taken` only
+//! says that a player has the setting, so nothing has to be kept in step.
+use super::{Players, Turned};
+use crate::taken::{Line, Taker, setting};
+use crate::Stage;
+use players::{Gave, Moves, Setting as Given, Stopped};
+use song::{Hold, Id, Records, Said, Value, Who};
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+use time::Ticks;
+use translator::{IsSet, Then, Translator};
+
+/// A node and which of its settings.
+pub(crate) type Which = (Id, String);
+
+/// Finds settings by the names a player gives, in one copy of the song: each one's node and setting, or why there's none.
+pub type Finds<'a> = &'a dyn Fn(&Records, &[&str]) -> Vec<Result<(Id, String), String>>;
+
+type Points = Arc<[(Ticks, Value, Then)]>;
+
+/// A value that a player gave and that its setting can't have, so it has the nearest it can.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PutRight {
+    pub node: Id,
+    pub setting: String,
+    /// As the player gave it.
+    pub gave: String,
+    pub is: Value,
+}
+
+/// What a loop gave, with its settings found and its values read.
+#[derive(Clone, Debug)]
+pub(super) struct Came {
+    pub gave: Arc<Gave>,
+    /// Counted from where the loop begins.
+    pub sets: BTreeMap<Which, Points>,
+    pub put_right: Vec<PutRight>,
+}
+
+/// What a player does with settings: what its last loop gave that was ready. While a later one is late, or is still to come after a
+/// jump, that goes on, but no further than where its own loop was over. So each setting stays where it was then.
+#[derive(Clone, Debug)]
+pub(super) struct Moved {
+    /// On the running clock.
+    from: Ticks,
+    /// It ends earlier if the song went elsewhere.
+    long: Ticks,
+    sets: BTreeMap<Which, Set>,
+}
+
+#[derive(Clone, Debug)]
+struct Set {
+    points: Points,
+    /// Where the setting was when the player got it, or this loop began. Nothing while it isn't heard.
+    before: Option<Value>,
+}
+
+impl Moved {
+    pub fn new(came: &Came, from: Ticks, long: Ticks) -> Moved {
+        let set = |points: &Points| Set {
+            points: points.clone(),
+            before: None,
+        };
+        let sets = came.sets.iter();
+        Moved {
+            from,
+            long,
+            sets: sets.map(|(which, points)| (which.clone(), set(points))).collect(),
+        }
+    }
+
+    /// The same for as long as nothing newer is ready, from this running tick on.
+    pub fn stays(mut self, now: Ticks) -> Moved {
+        self.long = self.long.min(Ticks(now.0 - self.from.0));
+        self
+    }
+}
+
+/// Where settings were heard just before a moment, and in which unit.
+#[derive(Default)]
+pub(crate) struct Were(BTreeMap<Which, (&'static str, Value)>);
+
+/// The names that a player's code has used, and what each stands for. A new name for a track or a node doesn't change that.
+#[derive(Clone, Debug)]
+pub(super) struct Names {
+    code: String,
+    found: BTreeMap<String, Which>,
+}
+
+/// A setting was given back, so the players that ran then leave it alone.
+#[derive(Clone, Debug)]
+pub(super) struct GivenBack {
+    /// How many times a player had been started.
+    starts: u64,
+    by: Who,
+}
+
+/// How it is with a setting that a running player gives a value for.
+#[derive(Clone, Debug, PartialEq)]
+pub enum PlayersSetting {
+    Heard,
+    /// Somebody gave it back, so the player leaves it alone until it's started again.
+    GivenBack { by: Who },
+    /// A hand or a ramp has it, and whose that is.
+    Held { by: Who },
+    /// This player is heard there.
+    Other(Id),
+    /// The node that sounds has no such setting.
+    IsGone,
+}
+
+fn failed<T>(message: String) -> Result<T, Stopped> {
+    let line = None;
+    Err(Stopped::Failed { message, line })
+}
+
+/// A setting's number as the sound has it, as the song would store it.
+fn as_stored(holds: Hold, x: f32) -> Option<Value> {
+    Some(match holds {
+        Hold::Switch => Value::Switch(x >= 0.5),
+        Hold::Choice(all) => Value::from(*all.get(x.round() as usize)?),
+        Hold::Whole { .. } => Value::Whole(x.round() as i64),
+        _ => Value::Number(x.into()),
+    })
+}
+
+impl Players {
+    /// So many starts there have been, with this one.
+    pub(super) fn counts_a_start(&mut self) -> u64 {
+        self.starts += 1;
+        self.starts
+    }
+
+    /// The names it has used, if its code is still this.
+    fn names_in(&mut self, player: Id, code: &str) -> &mut BTreeMap<String, Which> {
+        let new = || Names {
+            code: code.into(),
+            found: BTreeMap::new(),
+        };
+        let names = self.names.entry(player).or_insert_with(new);
+        if names.code != code {
+            *names = new();
+        }
+        &mut names.found
+    }
+
+    /// Those that run now leave this setting alone from here on.
+    fn leave(&mut self, which: &Which, by: &Who) {
+        let (starts, by) = (self.starts, by.clone());
+        self.given_back
+            .insert(which.clone(), GivenBack { starts, by });
+    }
+
+    /// Whether this player may have it. One that was started before somebody gave it back may not.
+    fn may_have(&self, start: u64, which: &Which) -> bool {
+        let given_back = self.given_back.get(which);
+        given_back.is_none_or(|given_back| given_back.starts < start)
+    }
+
+    /// What a player gives for a setting, on the running clock.
+    pub(crate) fn sets(&self, player: Id, which: &Which) -> Option<IsSet> {
+        let moved = self.runs.get(&player)?.now.as_ref()?.moved.as_ref()?;
+        let set = moved.sets.get(which)?;
+        Some(IsSet::Loop {
+            from: moved.from,
+            long: moved.long,
+            before: set.before.clone()?,
+            points: set.points.clone(),
+        })
+    }
+
+    fn gives(&self) -> impl Iterator<Item = (Id, &Moved)> {
+        let runs = self.runs.iter();
+        runs.filter_map(|(player, runs)| Some((*player, runs.now.as_ref()?.moved.as_ref()?)))
+    }
+}
+
+impl Stage {
+    /// Finds the settings that a loop gave values for, and reads those. An error is the player's.
+    pub(super) fn reads(
+        &mut self,
+        player: Id,
+        code: &str,
+        gave: Gave,
+        finds: Finds,
+    ) -> Result<Came, Stopped> {
+        let mut came = Came {
+            gave: Arc::new(gave),
+            sets: BTreeMap::new(),
+            put_right: vec![],
+        };
+        if came.gave.set.is_empty() {
+            return Ok(came);
+        }
+        let mut found = std::mem::take(self.players.names_in(player, code));
+        let names = came.gave.set.iter().map(|(name, _)| name.as_str());
+        let new: Vec<&str> = names.filter(|name| !found.contains_key(*name)).collect();
+        // What its new code names can land at the same moment as the code, and its first loop is asked for before that.
+        let mut wrong = vec![];
+        for (name, one) in new.iter().zip(finds(self.sound(), &new)) {
+            match one {
+                Ok(which) => drop(found.insert(name.to_string(), which)),
+                Err(_) => wrong.push(*name),
+            }
+        }
+        if !wrong.is_empty() {
+            for (name, one) in wrong.iter().zip(finds(self.song.records(), &wrong)) {
+                match one {
+                    Ok(which) => drop(found.insert(name.to_string(), which)),
+                    Err(why) => return failed(why),
+                }
+            }
+        }
+        let mut called = BTreeMap::<&Which, &str>::new();
+        for (name, moves) in &came.gave.set {
+            let which = &found[name.as_str()];
+            if let Some(other) = called.insert(which, name) {
+                return failed(format!(
+                    "\"{other}\" and \"{name}\" are the same setting, and it can only have one value"
+                ));
+            }
+            let (node, id) = which;
+            let songs = [self.sound(), self.song.records()];
+            // It was there once, so if it isn't now, somebody took it out. The rest plays on.
+            let Some(of) = songs.iter().find_map(|song| setting(song, *node, id)) else {
+                continue;
+            };
+            if !of.can_be_automated() {
+                return failed(format!("\"{name}\" can't be moved while it plays"));
+            }
+            let mut read = |value: &Given| {
+                let (said, words) = match value {
+                    Given::Number(x) => (Said::Number(*x), x.to_string()),
+                    Given::Text(text) => (Said::Text(text), text.clone()),
+                };
+                let (is, is_other) = of
+                    .read_near(said)
+                    .map_err(|may_be| format!("\"{name}\" can't be \"{words}\". {may_be}"))?;
+                // One line for each setting is enough.
+                if is_other && !came.put_right.iter().any(|one| (one.node, &one.setting) == (*node, id)) {
+                    came.put_right.push(PutRight {
+                        node: *node,
+                        setting: id.clone(),
+                        gave: words,
+                        is: is.clone(),
+                    });
+                }
+                Ok(is)
+            };
+            let points: Result<Points, String> = match moves {
+                Moves::To(value) => read(value).map(|is| Arc::from([(Ticks(0), is, Then::Hold)])),
+                Moves::Along(points) => points
+                    .iter()
+                    .map(|point| {
+                        let then = match point.then {
+                            players::Then::Hold => Then::Hold,
+                            players::Then::Line => Then::Line,
+                        };
+                        Ok((Ticks::from_quarters(point.at), read(&point.value)?, then))
+                    })
+                    .collect(),
+            };
+            match points {
+                Ok(points) => drop(came.sets.insert(which.clone(), points)),
+                Err(why) => return failed(why),
+            }
+        }
+        *self.players.names_in(player, code) = found;
+        Ok(came)
+    }
+
+    /// Where every setting is that a player moves or is about to, just before whatever happens now. So ask before anything does.
+    pub(crate) fn settings_were(&self) -> Were {
+        if self.log.is_looking {
+            return Were::default();
+        }
+        let gives = self.players.gives().flat_map(|(_, moved)| moved.sets.keys());
+        let asked = self.players.asked.iter();
+        let ready = asked.filter_map(|asked| asked.went.as_ref()?.as_ref().ok());
+        let ready = ready.flat_map(|came| came.sets.keys());
+        let has = self.taken.of_players().map(|(which, _)| which);
+        let all: BTreeSet<&Which> = gives.chain(ready).chain(has).collect();
+        if all.is_empty() {
+            return Were::default();
+        }
+        let performed = self.performed(Ticks(0));
+        let settings = all.iter().map(|(node, id)| (*node, id.as_str()));
+        let mut translator = Translator::default();
+        let values =
+            translator.values_before(self.sound(), &performed, settings, self.just_before());
+        let were = all.iter().zip(values).filter_map(|(which, is)| {
+            let of = setting(self.sound(), which.0, &which.1)?;
+            Some(((*which).clone(), (of.unit, as_stored(of.holds, is?)?)))
+        });
+        Were(were.collect())
+    }
+
+    /// Where a setting is just before now, as the song would store it. See [`Stage::is_at`].
+    pub fn is_stored_at(&self, node: Id, id: &str) -> Option<Value> {
+        let of = setting(self.sound(), node, id)?;
+        as_stored(of.holds, self.is_at(node, id)?)
+    }
+
+    /// The same for one, in this unit. What has only just come into the song was nowhere before.
+    fn was_at(&self, were: &Were, which: &Which, unit: &str) -> Option<Value> {
+        let was = were.0.get(which).filter(|(was_in, _)| *was_in == unit);
+        was.map(|(_, was)| was.clone()).or_else(|| {
+            let now_in = self.unit(which.0, &which.1)?;
+            self.is_stored_at(which.0, &which.1).filter(|_| now_in == unit)
+        })
+    }
+
+    /// The running player that's heard on a setting, if no hand and no ramp has it. **Nothing else decides that.** Of those that give
+    /// it a value and may have it, it's the one that was started last.
+    pub(crate) fn player_for(&self, which: &Which) -> Option<Id> {
+        setting(self.sound(), which.0, &which.1).filter(|of| of.can_be_automated())?;
+        let runs = self.players.runs.iter().filter(|(_, runs)| {
+            let moved = runs.now.as_ref().and_then(|now| now.moved.as_ref());
+            moved.is_some_and(|moved| moved.sets.contains_key(which))
+                && self.players.may_have(runs.start, which)
+        });
+        let newest = runs.max_by_key(|(_, runs)| runs.start);
+        newest.map(|(player, _)| *player)
+    }
+
+    /// Whether a hand or a ramp has it, also one that's done. A hand doesn't any more once all of its turns are undone.
+    fn is_held(&self, which: &Which) -> Option<&Line> {
+        let line = self.in_force(self.taken.0.get(which)?);
+        let is_theirs = matches!(line.by, Taker::Hand { .. } | Taker::Ramp { .. });
+        (is_theirs && self.is_set((which.0, &which.1), line).is_some()).then_some(line)
+    }
+
+    /// Goes by which players run and what they give now, and says who has each setting. It comes after everything that can change
+    /// one of these.
+    pub(crate) fn settings_go_on(&mut self, were: &Were, turned: &mut Turned) {
+        if self.log.is_looking {
+            return;
+        }
+        let mut all: BTreeSet<Which> = self.taken.of_players().map(|(which, _)| which.clone()).collect();
+        for (_, moved) in self.players.gives() {
+            all.extend(moved.sets.keys().cloned());
+        }
+        for which in &all {
+            self.setting_goes_on(which, were);
+        }
+        let now = all.into_iter().filter_map(|which| {
+            let line = self.in_force(self.taken.0.get(&which)?);
+            let Taker::Player { .. } = line.by else {
+                return None;
+            };
+            let is = self.is_set((which.0, &which.1), line)?;
+            Some((which, is))
+        });
+        let now: BTreeMap<Which, IsSet> = now.collect();
+        let had = &self.players.moving;
+        for which in had.keys().chain(now.keys()) {
+            if had.get(which) != now.get(which) {
+                turned.settings.insert(which.clone());
+            }
+        }
+        self.players.moving = now;
+        // Nobody is left who'd have to leave it alone.
+        let Players {
+            runs,
+            starting,
+            given_back,
+            ..
+        } = &mut self.players;
+        let runs = runs.values().map(|runs| runs.start);
+        let oldest = runs.chain(starting.values().map(|one| one.start)).min();
+        given_back.retain(|_, one| oldest.is_some_and(|oldest| oldest <= one.starts));
+    }
+
+    fn setting_goes_on(&mut self, which: &Which, were: &Were) {
+        let is_held = self.is_held(which).is_some();
+        let has = self.taken.player_that_has(which);
+        let next = self.player_for(which).filter(|_| !is_held);
+        let has_line = has.is_some();
+        match next {
+            Some(player) => {
+                let Some(unit) = self.unit(which.0, &which.1) else {
+                    return;
+                };
+                let is_new = has != Some(player);
+                let was = self.was_at(were, which, unit);
+                let runs = self.players.runs.get_mut(&player);
+                let Some((runs, was)) = runs.zip(was) else {
+                    return;
+                };
+                let who = runs.by.clone();
+                let moved = runs.now.as_mut().and_then(|now| now.moved.as_mut());
+                if let Some(set) = moved.and_then(|moved| moved.sets.get_mut(which))
+                    && (is_new || set.before.is_none())
+                {
+                    set.before = Some(was);
+                }
+                if is_new {
+                    self.a_player_took(which, Taker::Player { player }, &who, unit);
+                }
+            }
+            // It stays where it is right then, also under a hand.
+            None if has_line => {
+                let unit = self.taken.unit_of_player(which).unwrap_or_default();
+                if let Some(value) = self.was_at(were, which, unit) {
+                    self.taken.player_leaves(which, value);
+                }
+            }
+            None => {}
+        }
+    }
+
+    /// Some settings are given back, whether or not anything had them: the players that run leave them alone.
+    pub(crate) fn players_leave(&mut self, settings: &[Which], by: &Who) {
+        for which in settings {
+            self.players.leave(which, by);
+        }
+    }
+
+    /// Its clip was launched, so its own player counts as starting with it.
+    pub(crate) fn starts_with_its_clip(&mut self, clip: Id) {
+        let its = |stage: &Stage, player: &Id| stage.clip_of(*player) == Some(clip);
+        let players = &self.players;
+        let all = players.runs.keys().chain(players.starting.keys());
+        let all: BTreeSet<Id> = all.filter(|player| its(self, player)).copied().collect();
+        for player in all {
+            let start = self.players.counts_a_start();
+            if let Some(runs) = self.players.runs.get_mut(&player) {
+                runs.start = start;
+            }
+            if let Some(starts) = self.players.starting.get_mut(&player) {
+                starts.start = start;
+            }
+        }
+    }
+
+    /// The settings that a running player gives a value for, and how it is with each. Nothing for one that doesn't run.
+    pub fn settings_of(&self, player: Id) -> Vec<(Id, String, PlayersSetting)> {
+        let Some(runs) = self.players.runs.get(&player) else {
+            return vec![];
+        };
+        let moved = runs.now.as_ref().and_then(|now| now.moved.as_ref());
+        let all = moved.into_iter().flat_map(|moved| moved.sets.keys());
+        let each = all.map(|which| {
+            let heard = self.player_for(which);
+            let is = if self.unit(which.0, &which.1).is_none() {
+                PlayersSetting::IsGone
+            } else if let Some(line) = self.is_held(which) {
+                let by = line.who.clone();
+                PlayersSetting::Held { by }
+            } else if let (false, Some(given_back)) = (
+                self.players.may_have(runs.start, which),
+                self.players.given_back.get(which),
+            ) {
+                let by = given_back.by.clone();
+                PlayersSetting::GivenBack { by }
+            } else {
+                match heard {
+                    Some(other) if other != player => PlayersSetting::Other(other),
+                    _ => PlayersSetting::Heard,
+                }
+            };
+            (which.0, which.1.clone(), is)
+        });
+        each.collect()
+    }
+}

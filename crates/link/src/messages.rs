@@ -463,7 +463,7 @@ pub fn taken(all: &[SettingTaken]) -> Json {
                 said["does"] = "ramp".into();
                 said["ends"] = to.0.quarters().into();
             }
-            Taker::Left { .. } => said["does"] = "player".into(),
+            Taker::Player { .. } | Taker::Left { .. } => said["does"] = "player".into(),
         }
         Some(said)
     });
@@ -541,9 +541,9 @@ impl SettingsNow {
             let node = one.node.to_string();
             // As short as it's written, and not with the digits it gets by being made longer.
             let is: f64 = one.is.to_string().parse().unwrap_or(f64::from(one.is));
-            if let Some(by) = &one.by {
+            if let Some(by) = one.by.as_ref().and_then(|by| mover(by, people)) {
                 let of = now.movers.entry(node.clone()).or_insert_with(|| json!({}));
-                of[&one.setting] = mover(by, people);
+                of[&one.setting] = by;
             }
             let of = now.moving.entry(node).or_insert_with(|| json!({}));
             of[&one.setting] = is.into();
@@ -552,9 +552,12 @@ impl SettingsNow {
     }
 }
 
-fn mover(by: &Mover, people: &[Someone]) -> Json {
-    let Mover::Ramp { who, on_its_way } = by else {
-        return json!({"does": "curve"});
+/// Nothing for a player: the window has no words for that yet (#142), and names nothing then.
+fn mover(by: &Mover, people: &[Someone]) -> Option<Json> {
+    let (who, on_its_way) = match by {
+        Mover::Curve => return Some(json!({"does": "curve"})),
+        Mover::Player { .. } => return None,
+        Mover::Ramp { who, on_its_way } => (who, on_its_way),
     };
     let mut said = json!({"does": "ramp", "on": on_its_way.is_some()});
     if people.iter().any(|one| one.id == who.id()) {
@@ -564,7 +567,7 @@ fn mover(by: &Mover, people: &[Someone]) -> Json {
         said["to"] = json!(to);
         said["ends"] = json!(ends.quarters());
     }
-    said
+    Some(said)
 }
 
 /// `{"t10": [0.41, 0.38]}`, without those under -80 dB, which nobody hears.

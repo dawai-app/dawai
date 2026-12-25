@@ -205,7 +205,7 @@ impl Both {
     }
 
     pub fn loop_came(&mut self, id: u64, went: Result<Gave, Stopped>) -> Option<Landed> {
-        self.both(|stage| stage.loop_came(id, went.clone()))
+        self.both(|stage| stage.loop_came(id, went.clone(), &finds))
     }
 
     pub fn make_steps<T>(&mut self, make: impl FnOnce(&mut Song) -> T) -> T {

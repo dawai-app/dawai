@@ -1,6 +1,6 @@
 //! Players that run, in examples where the test says what each loop gives and when that comes. At 120 beats a minute in 4/4 a bar is
 //! 3,840 ticks, two seconds and 96,000 samples.
-use common::{all_nodes, by, plain};
+use common::{all_nodes, by, finds, plain};
 use players::{Gave, Note, Stopped};
 use song::{Id, Kind, Song, Step, Value};
 use stage::{Act, Ask, Did, Ended, Landed, LoopPlays, PlayerIs, Ran, Stage, Told, When};
@@ -141,7 +141,7 @@ impl Tried {
             }
             for (id, n, _) in asked {
                 if let Some(went) = answer(n) {
-                    self.stage.loop_came(id, went);
+                    self.stage.loop_came(id, went, &finds);
                 }
             }
         }
@@ -237,7 +237,7 @@ fn it_says_which_bar_each_loop_begins_in_also_when_the_song_goes_back() {
     while t.stage.played() < 4 * SAMPLES {
         for (id, n, bar) in t.asked() {
             all.push((n, bar));
-            t.stage.loop_came(id, hat(n).unwrap());
+            t.stage.loop_came(id, hat(n).unwrap(), &finds);
         }
         let next = t.stage.played() + 480;
         while t.stage.play_to_next(next).is_some() {}
@@ -259,7 +259,7 @@ fn its_first_run_decides_whether_it_starts_and_what_ran_goes_on() {
     let first = t.asked()[0].0;
     assert!(matches!(t.is(1), PlayerIs::Starting { .. }));
     assert_eq!(t.in_loop(0), Some((1, true)), "it isn't decided yet");
-    t.stage.loop_came(first, error());
+    t.stage.loop_came(first, error(), &finds);
     assert_eq!(t.in_loop(0), Some((1, true)));
     let told = t.told();
     let [
@@ -310,7 +310,7 @@ fn a_start_waits_for_play_and_a_stop_doesnt() {
     // It's run ahead, so that it's there from the first sample.
     let asked = t.asked();
     assert_eq!(asked.len(), 1);
-    t.stage.loop_came(asked[0].0, hat(1).unwrap());
+    t.stage.loop_came(asked[0].0, hat(1).unwrap(), &finds);
     t.stage.play();
     t.stage.land_whats_due_here();
     assert_eq!(t.in_loop(0), Some((1, true)));
@@ -411,7 +411,7 @@ fn a_stuck_one_is_stopped_and_those_that_wait_for_it_go_on() {
             let before = line.len();
             line.retain(|one| one.0 != id);
             if line.len() < before {
-                t.stage.loop_came(id, Err(Stopped::LetGo));
+                t.stage.loop_came(id, Err(Stopped::LetGo), &finds);
             }
         }
         let now = t.stage.played();
@@ -421,7 +421,7 @@ fn a_stuck_one_is_stopped_and_those_that_wait_for_it_go_on() {
             } else {
                 hat(1).unwrap()
             };
-            t.stage.loop_came(id, went);
+            t.stage.loop_came(id, went, &finds);
         }
         if running.is_none()
             && let Some((id, is_stuck)) = line.pop_front()
@@ -499,7 +499,7 @@ fn one_that_sets_something_fails_until_players_can_do_that() {
     t.stage.play();
     t.starts(0, When::Now);
     let id = t.asked()[0].0;
-    t.stage.loop_came(id, Ok(Gave::default()));
+    t.stage.loop_came(id, Ok(Gave::default()), &finds);
     let told = t.told();
     let [Told::PlayerDidntStart { why, .. }] = &told[..] else {
         panic!("{told:?}");
@@ -528,7 +528,7 @@ fn quick_jumps_by_hand_dont_stop_it_and_a_held_chord_is_heard_after_them() {
     let id = t.asked().last().unwrap().0;
     let played = t.stage.played();
     t.stage.play_to(played + 2_000);
-    let landed = t.stage.loop_came(id, chord(0).unwrap()).unwrap();
+    let landed = t.stage.loop_came(id, chord(0).unwrap(), &finds).unwrap();
     // Nothing has begun since, so what it holds there plays the rest.
     assert_eq!(landed.afresh, [t.track]);
     assert_eq!(t.sounds(), (jumped, Some(vec![(0, BAR)])));
@@ -547,7 +547,7 @@ fn a_loop_that_comes_after_something_has_begun_only_adds_what_is_still_to_come()
     t.stage.jump(Ticks(4 * BAR));
     let id = t.asked()[0].0;
     t.stage.play_to(t.stage.played() + SAMPLES / 4 + 1_000);
-    let landed = t.stage.loop_came(id, gives(&four)).unwrap();
+    let landed = t.stage.loop_came(id, gives(&four), &finds).unwrap();
     assert_eq!((landed.afresh, landed.loops), (vec![], vec![t.track]));
     // The written kick to its end, and the player's from here on.
     let notes = vec![(0, 240), (1_920, 480), (2_880, 480)];
@@ -732,7 +732,7 @@ fn on_a_tiny_loop_whats_written_plays_and_nothing_is_asked_for() {
         t.starts(0, When::Now);
         // Its first run still decides whether it starts.
         assert_eq!(t.asked()[0].1, 1);
-        t.stage.loop_came(1, hat(1).unwrap());
+        t.stage.loop_came(1, hat(1).unwrap(), &finds);
         t.stage.play_to(1_000);
         assert_eq!(!t.asked().is_empty(), is_asked, "{long}");
         let is = t.is(0);
@@ -752,12 +752,12 @@ fn a_loop_that_couldnt_be_asked_for_in_time_is_still_waited_for() {
     t.starts(0, When::Now);
     let first = t.asked();
     assert_eq!(first[0].1, 1);
-    t.stage.loop_came(first[0].0, hat(1).unwrap());
+    t.stage.loop_came(first[0].0, hat(1).unwrap(), &finds);
     let mut asked = first.into_iter().chain(t.asked());
     let (second, ..) = asked.find(|(_, n, _)| *n == 2).unwrap();
     t.stage.play_to(SAMPLES + 1_000);
     assert_eq!(t.in_loop(0), Some((2, false)));
-    t.stage.loop_came(second, hat(2).unwrap());
+    t.stage.loop_came(second, hat(2).unwrap(), &finds);
     assert_eq!(t.in_loop(0), Some((2, true)));
 }
 
@@ -794,13 +794,13 @@ fn a_loop_its_track_waits_for_stops_it_if_that_fails_also_if_its_to_start_again(
     t.stage.play_to(SAMPLES - 16_000);
     t.starts(0, When::Now);
     let first = t.asked();
-    t.stage.loop_came(first[0].0, hat(1).unwrap());
+    t.stage.loop_came(first[0].0, hat(1).unwrap(), &finds);
     let mut asked = first.into_iter().chain(t.asked());
     let (second, ..) = asked.find(|(_, n, _)| *n == 2).unwrap();
     t.stage.play_to(SAMPLES + 1_000);
     assert_eq!(t.in_loop(0), Some((2, false)));
     t.starts(0, When::Bar);
-    t.stage.loop_came(second, error());
+    t.stage.loop_came(second, error(), &finds);
     let is = t.is(0);
     assert!(
         matches!(
@@ -865,7 +865,7 @@ fn a_loop_come_across_after_an_edit_landed_is_given_what_the_tracks_play_then() 
     t.stage.play();
     t.starts(0, When::Now);
     let first = t.asked();
-    t.stage.loop_came(first[0].0, hat(1).unwrap());
+    t.stage.loop_came(first[0].0, hat(1).unwrap(), &finds);
     // Nobody asks until the second loop, the edit and the other player are all less than half a second away.
     t.stage.play_to(SAMPLES * 4 / 5);
     let steps = vec![Step::set(kick, "pitch", 40i64)];

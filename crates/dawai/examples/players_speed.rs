@@ -136,7 +136,7 @@ fn by_itself(loops: &[i64]) -> Result<(), String> {
                 let asks = run.of(|| stage.loops_to_run());
                 count += asks.len();
                 for (id, _) in asks {
-                    came.of(|| stage.loop_came(id, Ok(gave.clone())));
+                    came.of(|| stage.loop_came(id, Ok(gave.clone()), &tools::settings_called));
                 }
                 stage.loops_let_go();
                 if plays.of(|| stage.play_to_next(next)).is_none() {

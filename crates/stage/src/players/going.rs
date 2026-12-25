@@ -1,5 +1,7 @@
 //! What happens to players: a loop begins, its notes come, one starts, stops or fails.
-use super::{Asked, EARLY, Ended, Is, Now, Round, Runs, Starts, Turned};
+use super::{
+    Asked, Came, EARLY, Ended, Finds, Is, Moved, Now, Round, Runs, Starts, Turned, Were,
+};
 use crate::log::What;
 use crate::stage::Item;
 use crate::{Landed, Place, Stage, Told};
@@ -37,15 +39,9 @@ fn in_ticks(gave: &Gave, long: Ticks) -> Vec<Note> {
     notes
 }
 
-/// Until #142 a player only gives notes, and one that also sets something would do that silently.
-fn only_notes(gave: Gave) -> Result<Arc<Gave>, Stopped> {
-    if gave.set.is_empty() && gave.notes.is_some() {
-        return Ok(Arc::new(gave));
-    }
-    Err(Stopped::Failed {
-        message: "it gave a set, and a player can't move settings yet".into(),
-        line: None,
-    })
+/// What this loop does with settings.
+fn moved(came: &Came, round: Round) -> Moved {
+    Moved::new(came, Ticks(round.from.0 + round.apart), round.long)
 }
 
 impl Stage {
@@ -58,6 +54,7 @@ impl Stage {
         let starts = Starts {
             by: item.who.clone(),
             number,
+            start: self.players.counts_a_start(),
             since: self.now().running,
             waits: None,
         };
@@ -90,8 +87,9 @@ impl Stage {
         let track = self.track_of_player(player);
         self.players.starting.remove(&player);
         self.players.forgets(player);
+        self.players.names.remove(&player);
         if let Some(runs) = self.players.runs.remove(&player)
-            && runs.now.is_some_and(|now| now.is.is_given())
+            && runs.now.is_some_and(|now| now.is.gives_notes())
         {
             self.begins_afresh(track, turned);
         }
@@ -118,8 +116,8 @@ impl Stage {
     }
 
     /// Goes by what's there now: which loops have begun, which starts are decided, and which players are gone. It comes after
-    /// everything that can change one of these, and right where each loop begins.
-    pub(crate) fn players_go_on(&mut self, turned: &mut Turned) {
+    /// everything that can change one of these, and right where each loop begins. `were` is from before any of that.
+    pub(crate) fn players_go_on(&mut self, were: &Were, turned: &mut Turned) {
         let at = self.now();
         self.players.seen = at.running;
         // Where the clock went back, everything was let go.
@@ -127,7 +125,7 @@ impl Stage {
             *over = (*over).min(at.running);
         }
         if self.players.is_idle() && self.players.sounding.is_empty() {
-            return;
+            return self.settings_go_on(were, turned);
         }
         // One that was taken out, or whose clip was, is only gone: its undo doesn't start it again.
         let all = self.players.runs.keys().chain(self.players.starting.keys());
@@ -136,6 +134,7 @@ impl Stage {
             self.players.runs.remove(&player);
             self.players.starting.remove(&player);
             self.players.forgets(player);
+            self.players.names.remove(&player);
         }
         self.one_runs_on_each_clip(turned);
         for player in self.players.runs.keys().copied().collect::<Vec<_>>() {
@@ -148,6 +147,7 @@ impl Stage {
             }
         }
         self.compares_loops(turned);
+        self.settings_go_on(were, turned);
     }
 
     /// An edit can put a player that runs on a clip where another does. The one that was started last goes on.
@@ -198,6 +198,9 @@ impl Stage {
             self.players.runs.insert(player, runs);
             return;
         }
+        // Until its next loop is ready, what it does with settings stays as it is now.
+        let stays = runs.now.as_ref().and_then(|now| now.moved.clone());
+        let stays = stays.map(|moved| moved.stays(at.running));
         // Nobody heard anything of the one that plays: the clock went back over where it began, or it's paused there. So it's
         // still to come, or never was, and keeps its number.
         if let Some(now) = (runs.now).take_if(|now| now.began.running >= at.running) {
@@ -224,7 +227,7 @@ impl Stage {
             return;
         }
         runs.before = runs.now.take();
-        let was_given = (runs.before.as_ref()).is_some_and(|before| before.is.is_given());
+        let was_given = (runs.before.as_ref()).is_some_and(|before| before.is.gives_notes());
         let Some(round) = round else {
             // What it gave ends with its loop. What's written goes on into the next clip, as it does without a player.
             // Only on the track where it sounded: an edit can have put the clip on another.
@@ -248,14 +251,19 @@ impl Stage {
             false => self.begins(player, &mut runs, round, at),
         };
         // From one loop with what's written to the next, nothing is another note than it was.
-        let is_over = was_given || is.is_given();
+        let is_over = was_given || is.gives_notes();
         let over = self.over_on(track, is_over.then_some(at.running));
+        let moved = match &is {
+            Is::Given { came, .. } => Some(moved(came, round)),
+            Is::Waits { .. } | Is::Written => stays,
+        };
         runs.now = Some(Now {
             round,
             n: runs.n,
             began: at,
             over,
             is,
+            moved,
         });
         self.players.runs.insert(player, runs);
         match lacks {
@@ -281,7 +289,7 @@ impl Stage {
 
     /// What it gave is kept for when that loop begins after all.
     fn comes_again(&mut self, player: Id, now: Now) {
-        let Is::Given { gave, .. } = now.is else {
+        let Is::Given { came, .. } = now.is else {
             return;
         };
         self.players.last_id += 1;
@@ -292,7 +300,7 @@ impl Stage {
             round: Some(now.round),
             code: self.code_of(player),
             early: true,
-            went: Some(Ok(gave)),
+            went: Some(Ok(came)),
         };
         self.players.asked.push(asked);
     }
@@ -317,11 +325,13 @@ impl Stage {
         let own = EARLY * self.clock.rate();
         let behind = early && self.players.line.was_held_up(asked.id, at.sample, own);
         match &asked.went {
-            Some(Ok(gave)) => {
+            Some(Ok(came)) => {
                 if early {
                     runs.row.clear();
                 }
-                (Is::given(gave.clone(), in_ticks(gave, round.long)), None)
+                let notes = came.gave.notes.is_some();
+                let notes = notes.then(|| in_ticks(&came.gave, round.long));
+                (Is::given(came.clone(), notes), None)
             }
             Some(Err(Stopped::OutOfTime { .. })) => {
                 (Is::Written, Some(Lacks::Late { out_of_time: true }))
@@ -386,9 +396,9 @@ impl Stage {
         };
         match went {
             // If its loop is over by now, the next one is its second.
-            Ok(gave) => {
-                let gave = (was_for == round).then_some(gave);
-                self.has_started(player, starts, round, gave, turned);
+            Ok(came) => {
+                let came = (was_for == round).then_some(came);
+                self.has_started(player, starts, round, came, turned);
             }
             Err(why) => {
                 let why = why.to_string();
@@ -420,7 +430,7 @@ impl Stage {
         player: Id,
         starts: Starts,
         round: Option<Round>,
-        gave: Option<Arc<Gave>>,
+        came: Option<Arc<Came>>,
         turned: &mut Turned,
     ) {
         let (at, track) = (self.now(), self.track_of_player(player));
@@ -429,6 +439,7 @@ impl Stage {
             let was = self.players.runs.remove(&other);
             self.players.forgets(other);
             if other != player {
+                self.players.names.remove(&other);
                 let how = Ended::TookOver(player);
                 if let Some(was) = was.as_ref().filter(|was| was.by != starts.by) {
                     let (player, how) = (other, how.clone());
@@ -441,19 +452,22 @@ impl Stage {
         self.players.ended.remove(&player);
         let old = old.filter(|old| Some(old.round) == round);
         let old = old.and_then(|old| match old.is {
-            Is::Given { notes, .. } => Some(notes),
+            Is::Given { notes, .. } => notes,
             Is::Waits { .. } | Is::Written => None,
         });
-        let is = match (round, gave) {
-            (Some(round), Some(gave)) => {
-                let (notes, afresh) = self.goes_over(player, round, &gave, starts.since, old);
+        let its = round.zip(came);
+        let moved = its.as_ref().map(|(round, came)| moved(came, *round));
+        let is = match its {
+            Some((round, came)) if came.gave.notes.is_some() => {
+                let gave = &came.gave;
+                let (notes, afresh) = self.goes_over(player, round, gave, starts.since, old);
                 self.begins_afresh(track.filter(|_| afresh), turned);
-                Is::given(gave, notes)
+                Is::given(came, Some(notes))
             }
             // The other one's notes don't play on without it.
-            _ => {
+            its => {
                 self.begins_afresh(track.filter(|_| old.is_some()), turned);
-                Is::Written
+                its.map_or(Is::Written, |(_, came)| Is::given(came, None))
             }
         };
         // What sounds now may belong to a loop that isn't over, so nothing more is than was before.
@@ -464,10 +478,12 @@ impl Stage {
             began: at,
             over,
             is,
+            moved,
         });
         let runs = Runs {
             by: starts.by,
             number: starts.number,
+            start: starts.start,
             // While its clip doesn't play, its first loop is still to come.
             n: u64::from(now.is_some()),
             now,
@@ -508,14 +524,20 @@ impl Stage {
     }
 
     /// What a loop gave that was asked for. If its place in the song is here, the track goes over to it. If its player did
-    /// something wrong, that's stopped at once. Says what sounds otherwise by it.
-    pub fn loop_came(&mut self, id: u64, went: Result<Gave, Stopped>) -> Option<Landed> {
+    /// something wrong, that's stopped at once. `finds` is for the settings it names. Says what sounds otherwise by it.
+    pub fn loop_came(
+        &mut self,
+        id: u64,
+        went: Result<Gave, Stopped>,
+        finds: Finds,
+    ) -> Option<Landed> {
         let played = self.played();
         let was = self.players.line.leaves(id, played);
         let is_late = was.and_then(|was| Some((was.player, was.is_late(&went)?)));
         if self.players.is_stale {
             self.looks_ahead(); // so that it's known what's still wanted
         }
+        let were = self.settings_were();
         let Some(place) = self.players.asked.iter().position(|asked| asked.id == id) else {
             // Nobody wants it any more: the song went elsewhere, its loop is over, or its player is gone. But it can have held up
             // the others.
@@ -523,15 +545,19 @@ impl Stage {
             self.step_begins();
             let mut turned = Turned::default();
             self.is_late(player, out_of_time, &mut turned);
-            self.players_go_on(&mut turned);
+            self.players_go_on(&were, &mut turned);
             self.notes(None, None, What::Itself);
             return self.lands_loops(turned);
         };
         self.step_begins();
-        let went = went.and_then(only_notes);
-        let asked = &mut self.players.asked[place];
-        asked.went = Some(went.clone());
+        let asked = &self.players.asked[place];
         let (player, n, code) = (asked.player, asked.n, asked.code.clone());
+        if n == 1 && self.is_to_start_again(player) {
+            self.players.names.remove(&player); // a new start goes by the names of now
+        }
+        let went = went.and_then(|gave| self.reads(player, &code, gave, finds));
+        let went = went.map(Arc::new);
+        self.players.asked[place].went = Some(went.clone());
         // New code can still wait for its moment. Until then the player plays what it had.
         let is_heard = code == self.code_of(player);
         let mut turned = Turned::default();
@@ -563,7 +589,7 @@ impl Stage {
                 }
             }
         }
-        self.players_go_on(&mut turned);
+        self.players_go_on(&were, &mut turned);
         self.notes(None, None, What::Itself);
         self.lands_loops(turned)
     }
@@ -579,6 +605,7 @@ impl Stage {
         (!turned.is_nothing()).then(|| Landed {
             loops: turned.loops.into_iter().collect(),
             afresh: turned.afresh.into_iter().collect(),
+            settings: turned.settings.into_iter().collect(),
             ..Landed::nothing(self.now())
         })
     }
@@ -586,8 +613,9 @@ impl Stage {
     /// The song was started, stopped or moved by hand, and that began or ended loops.
     pub(crate) fn players_were_moved(&mut self) {
         self.players.is_stale = true;
+        let were = self.settings_were();
         let mut turned = std::mem::take(&mut self.players.by_hand);
-        self.players_go_on(&mut turned);
+        self.players_go_on(&were, &mut turned);
         self.players.by_hand = turned;
     }
 
@@ -602,17 +630,21 @@ impl Stage {
         &mut self,
         player: Id,
         mut now: Now,
-        went: Result<Arc<Gave>, Stopped>,
+        went: Result<Arc<Came>, Stopped>,
         turned: &mut Turned,
     ) {
+        if let Ok(came) = &went {
+            now.moved = Some(moved(came, now.round));
+        }
         now.is = match went {
-            Ok(gave) => {
-                let since = now.began.running;
-                let (notes, afresh) = self.goes_over(player, now.round, &gave, since, None);
+            Ok(came) if came.gave.notes.is_some() => {
+                let (since, gave) = (now.began.running, &came.gave);
+                let (notes, afresh) = self.goes_over(player, now.round, gave, since, None);
                 let track = self.track_of_player(player).filter(|_| afresh);
                 self.begins_afresh(track, turned);
-                Is::given(gave, notes)
+                Is::given(came, Some(notes))
             }
+            Ok(came) => Is::given(came, None),
             Err(_) => Is::Written,
         };
         if let Some(runs) = self.players.runs.get_mut(&player) {
@@ -622,12 +654,13 @@ impl Stage {
 }
 
 impl Is {
-    fn given(gave: Arc<Gave>, notes: Vec<Note>) -> Is {
-        let notes = notes.into();
-        Is::Given { gave, notes }
+    fn given(came: Arc<Came>, notes: Option<Vec<Note>>) -> Is {
+        let notes = notes.map(Arc::from);
+        Is::Given { came, notes }
     }
 
-    fn is_given(&self) -> bool {
-        matches!(self, Is::Given { .. })
+    /// While a player only gives settings, what's written plays as if there were none.
+    fn gives_notes(&self) -> bool {
+        matches!(self, Is::Given { notes: Some(_), .. })
     }
 }

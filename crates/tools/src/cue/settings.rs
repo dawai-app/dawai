@@ -25,6 +25,17 @@ pub fn setting_called(name: &str, names: &Names) -> Result<Option<Which>, Refusa
     })
 }
 
+/// The settings that a player names, each as an agent names it, or what's wrong with that name. The stage asks for these.
+pub fn settings_called(records: &Records, all: &[&str]) -> Vec<Result<Which, String>> {
+    let names = Names::new(records);
+    let find = |name: &&str| match setting_called(name, &names) {
+        Ok(Some(which)) => Ok(which),
+        Ok(None) => Err(format!("\"{name}\" in set isn't a setting. Say which, such as \"Bass/Filter.cutoff\".")),
+        Err(no) => Err(no.to_string()),
+    };
+    all.iter().map(find).collect()
+}
+
 /// Whether anything in the song moves it. One without points is no curve.
 fn is_automated(records: &Records, (node, setting): &Which) -> bool {
     let mut curves = records.naming_of(*node, Kind::Curve);
