@@ -65,7 +65,10 @@ def look(file):
     # What it may do.
     jobs = block(lines, "jobs") or []
     tell = block(jobs, "tell", 2) or []
-    rest = "\n".join(line for line in lines if line not in tell)
+    # Everything but that job, by its place and not by its words: the same line in another job isn't fine.
+    place = lines.index("  tell:") + 1 if tell else 0
+    others = lines[:place] + lines[place + len(tell) :]
+    rest = "\n".join(others)
     if len(re.findall(r"\bpermissions\b", rest)) != 1 or block(lines, "permissions") != ["  contents: read"]:
         no("it has `permissions:` at the top, with only `contents: read`, and in no job but `tell`")
     if re.search(r"\bsecrets\b|\btoken\b|GITHUB_TOKEN|\benvironment:|toJSON", rest, re.I):
@@ -92,8 +95,8 @@ def look(file):
         if "    runs-on: ubuntu-24.04-arm" not in (block(jobs, name, 2) or []):
             no(f"the job `{name}` runs on ubuntu-24.04-arm, which is like our Docker and costs least")
     # What's skipped passes, for GitHub. So the job `queue`, which main asks for, always runs, and so does its step that checks.
-    for line in lines:
-        if re.search(r"(^|[\s\"'-])if[\"']?\s*:", line) and line not in IFS and not (line == TELLS and line in tell):
+    for line in [*others, *(line for line in tell if line != TELLS)]:
+        if re.search(r"(^|[\s\"'-])if[\"']?\s*:", line) and line not in IFS:
             no(f"an `if` that checks/quick/github-workflows doesn't know: {line.strip()}")
     if "merge_group" in starts or "pull_request" in starts:
         check = block(jobs, "check", 2) or []
