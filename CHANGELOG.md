@@ -4,6 +4,9 @@ What's new in dawai, newest first.
 
 ## 2026-12-25
 
+- An agent can add a clip and launch it in one call. ([#1053](https://github.com/dawai-app/dawai/pull/1053))
+- For building dawai: a page in plan/evidence shows how long the merge queue takes, and what a failure and a clash look like. AGENTS.md says switching the rule off empties the queue. ([#1041](https://github.com/dawai-app/dawai/pull/1041))
+- An automation lane says when its automation is off, and has "Turn back on" beside it. ([#1051](https://github.com/dawai-app/dawai/pull/1051))
 - For building dawai: AGENTS.md says a push to a branch that is in the merge queue is refused, and the queue is on. ([#1040](https://github.com/dawai-app/dawai/pull/1040))
 - The window can turn automation back on. When a hand or a ramp takes a setting from its automation, the knob shows "Turn back on". ([#1045](https://github.com/dawai-app/dawai/pull/1045))
 - Keep's "last 8 bars" now begins where a round begins, so what is kept sounds right when it is looped. ([#1027](https://github.com/dawai-app/dawai/pull/1027))
