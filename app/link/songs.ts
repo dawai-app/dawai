@@ -2,7 +2,12 @@
 import type { NodeInfo, NoteTool, SettingInfo, SoundInfo } from "./messages.ts";
 import type { Id, Thing } from "./records.ts";
 
-const setting = (id: string, unit: SettingInfo["unit"], moves: SettingInfo["moves"], more: Partial<SettingInfo> = {}): SettingInfo => ({ id, name: id[0]!.toUpperCase() + id.slice(1), help: "", unit, moves, fast: false, automates: true, ...more });
+const setting = (id: string, unit: SettingInfo["unit"], moves: SettingInfo["moves"], more: Partial<SettingInfo> = {}): SettingInfo => ({ id, name: id[0]!.toUpperCase() + id.slice(1), help: "", unit, moves, fast: false, automates: true, ...more, ...(moves !== "never" && { amount: farthest(moves, more.low ?? 0, more.high ?? 0) }) });
+/** As dawai works it out: from one end of the range to the other. */
+function farthest(moves: SettingInfo["moves"], low: number, high: number) {
+  const most = moves === "times" ? high / low : Number((moves === "semitones" ? 12 * Math.log2(high / low) : high - low).toPrecision(6));
+  return { low: moves === "times" ? 1 / most : -most, high: most };
+}
 const node = (id: string, settings: SettingInfo[], more: Partial<NodeInfo> = {}): NodeInfo => ({ id, name: id === "notes" ? "Notes box" : id === "lfo" ? "LFO" : id[0]!.toUpperCase() + id.slice(1), about: "", inputs: ["sound"], notes: false, gives: "sound", once: false, holds: false, settings, ...more });
 export const NODES: NodeInfo[] = [
   node("in", []), node("out", []), node("mute", [setting("mute", "switch", "never", { start: false })]),

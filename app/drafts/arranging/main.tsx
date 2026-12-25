@@ -43,7 +43,7 @@ function Page() {
   const song: Song = {
     name: "Sevens", bars: 200, time, tempos: tempos.map((t, i) => ({ id: `b${i}`, at: t.at, bpm: t.bpm, glides: t.then === "line" })), signatures: signatures.map((s, i) => ({ ...s, id: `g${i}` })), key: key && `${key.note} ${key.mode}`, sections: sections.map((s, i) => ({ id: `s${i}`, name: s.name, at: s.at, bar: barAt(all, s.at).number - 1, bars: 8 })),
     tracks: [{ id: "lead", name: "Lead", colour: 5, clips: [], placed: [], level: 0.7, levelText: "", nodes: [], controls: [], fills: [] }],
-    macros: [["Energy", 0.35], ["Dirt", 0.2], ["Space", 0.3]].map(([name, value]) => ({ id: name as string, name: name as string, value: value as number, text: `${Math.round((value as number) * 100)} %`, moves: [], movesMacros: [] })),
+    macros: [["Energy", 0.35], ["Dirt", 0.2], ["Space", 0.3]].map(([name, value]) => ({ id: name as string, name: name as string, value: value as number, text: `${Math.round((value as number) * 100)} %`, moves: [], movesMacros: [], links: [] })),
     coming: [...(jump ? [{ id: "jump", who: you, text: `jump to bar ${jump.number}`, bar: 1 }] : []), ...agents], happened: [], players: [], people: [{ ...you, is: "working" }, { ...moss, is: "working" }, { ...pico, is: "here" }],
   };
   return (
