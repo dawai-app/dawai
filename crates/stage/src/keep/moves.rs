@@ -192,11 +192,12 @@ impl Joins<'_> {
 }
 
 impl Stage {
-    /// The settings that something else than the song had in these running ticks.
+    /// The settings that something else than the song had in these running ticks, also if a hand had one for no time at all.
     pub(super) fn were_had(&self, (from, to): (i64, i64)) -> BTreeSet<Which> {
         let all = self.were_set().filter(|(node, id)| {
             let mut all = self.was_set(*node, id);
             all.any(|one| is_in(one, (from, to)))
+                || self.was_left_by_hand(*node, id, (Ticks(from), Ticks(to)))
         });
         all.map(|(node, id)| (node, id.to_string())).collect()
     }

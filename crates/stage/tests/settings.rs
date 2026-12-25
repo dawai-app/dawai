@@ -1129,3 +1129,29 @@ fn a_launch_that_a_person_goes_before_gives_nothing_back() {
     };
     assert_eq!(told, [(&Who::new("a1"), launch.number, &what)]);
 }
+
+/// Taken, turned and let go of on one tick. Only what a hand left there counts, and not what it gave up or never took.
+#[test]
+fn a_turn_in_no_time_is_known_afterwards() {
+    let (mut stage, filter) = tried("filter");
+    let left =
+        |stage: &Stage| stage.was_left_by_hand(filter, "cutoff", (Ticks(0), Ticks(i64::MAX)));
+    stage.play_to(SAMPLES);
+    let sets = |to: f64| vec![Step::set(filter, "set.cutoff", to)];
+    let ask = || Ask::person(by("p1"));
+    stage.edit(sets(500.0), ask()).unwrap();
+    stage.play_to(2 * SAMPLES);
+    stage.turns(filter, "cutoff", 900.0.into(), &hand());
+    stage.gives_up(filter, "cutoff");
+    stage.play_to(3 * SAMPLES);
+    assert!(!left(&stage));
+
+    let at = stage.now().running;
+    stage.turns(filter, "cutoff", 900.0.into(), &hand());
+    stage.edit(sets(900.0), ask()).unwrap();
+    stage.play_to(4 * SAMPLES);
+    assert!(left(&stage) && stage.was_set(filter, "cutoff").next().is_none());
+    // What it left is what was there from the first bar on that begins with it.
+    let later = (at, Ticks(i64::MAX));
+    assert!(!stage.was_left_by_hand(filter, "cutoff", later));
+}
