@@ -49,11 +49,14 @@ fn by(who: &str) -> By {
     By::new(&Who::new(who), 0, 1)
 }
 
+fn time(n: i64) -> Value {
+    Value::Time(Ticks(n))
+}
+
 /// 30 tracks with a sampler and a clip of 200 notes each, playing.
 fn playing() -> (Stage, Vec<Id>, Vec<Id>) {
     let mut song = Song::new(nodes());
     let (mut steps, mut samplers, mut notes) = (vec![], vec![], vec![]);
-    let time = |n: i64| Value::Time(Ticks(n));
     for t in 0..30 {
         let (track, new) = song.new_track("Track", 1, f64::from(t));
         steps.extend(new);
