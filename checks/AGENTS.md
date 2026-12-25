@@ -19,6 +19,12 @@
 - Many records in a test go in with one edit: one by one, 75 samples took 9 s.
 - Before running more side by side in a check, measure the lowest `MemAvailable` in `/proc/meminfo` by the second, not only the time.
 - Compare the full check's times only when nobody else is building.
+- `taskset -c 0` busy loops hardly raise processor time, so divide a time limit by 2 to 5 to see a starved test fail.
+- To prove a timing fault, put a 150 ms sleep in the gap and run many good cases.
+- A test that makes something fail counts that it did.
+- A random test that asks "was everything tried" can pass by a lucky seed: run it from 20 others.
+- To test "the same rule as X", compare with X itself on thousands of random cases.
+- A change under `jobs:` in `.github/workflows/checks.yml` changes a sum in `checks/quick/github-workflows`, and the chief architect's yes is for the new commands, not the sum. To try a step's script without GitHub, cut out its `run` text and run it with `bash -e`, with a stand-in `./check` that fails.
 
 ## Planting faults
 

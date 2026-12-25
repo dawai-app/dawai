@@ -34,3 +34,7 @@ TypeScript, React and Vite. It only draws the song and sends actions: nothing he
 - **The window on the real program:** `npm run window`, hand out `dist/window/`, and start dawai with `--first-song --stepped --window-page <address>`, with no slash at the end. Write `{"do":"go on","samples":1584}` to its input every 33 ms: each answer's `loudest` shows whether there was sound. First song has no automation, and its Chord and Echo tracks are silent in the first bars. Without a build, take dawai from a draft release `rehearsal-<commit>` (`gh release download`).
 - **After joining main into your branch,** `./check quick` may compile Rust for an app-only change: commit the join first, or run `./checks/quick/app`.
 - **Trying Undo on a knob:** each arrow or PageUp press is its own edit, so drag once. A refusal line quotes other rows' titles, so press Cancel by its full name, `Cancel: <title>`.
+- **Compare what a screen reader gets with what's drawn,** above all in 7/8.
+- **Make a scrolling box lower and drag back near its top:** the browser can move it.
+- **What's read through `useSyncExternalStore` can flicker** when the object it watches is replaced.
+- **Don't key what can be held by its place in a list:** when an agent removes one, a held knob turns another.

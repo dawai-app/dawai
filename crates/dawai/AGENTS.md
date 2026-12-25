@@ -16,3 +16,4 @@
 - **A speed test that fails though nothing it measures changed** (`tests/stays_fast.rs`): the depth of the stack moves it. Add 64 unused bytes to the struct and measure again.
 - **To see why a Keep jam fails,** print `jam.seen` where (running - song), the round or the clips change, and both levels by tick. A straight rise over 10 ticks is a note begun anew. The test looks every 4 ticks: for a step right on a jump, jump by hand after `goes(400)`. On GitHub, use a throwaway branch with only that check, and `exit 1` to get its output in the log. After a mend, run 1,000 songs from new seeds (`KEEP_SEED`, `KEEP_JAMS`).
 - **`examples/players_speed.rs` can differ by chance:** run the one case six more times, turn about, before looking for a cause.
+- **A hard kill can miss a file written in place:** read it all the while.
