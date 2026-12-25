@@ -1,0 +1,80 @@
+// A track that's removed for later stays on the screen while it's heard: what can be pressed there, and how it ends.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Page } from "playwright";
+import { settled, theGallery } from "./open.ts";
+import { problems } from "../look/check-screen.ts";
+import { frames, pretend, type Its } from "./pretending.ts";
+
+const gallery = theGallery();
+const open = (view: string, more = "") => gallery.open(`view=${view}&pretend=going${more}`);
+/** What was just done has been asked for, answered and drawn. */
+const answered = async (page: Page) => { await frames(page); await page.waitForFunction(() => !(window as unknown as Its).pretend.unanswered); await settled(page); };
+const asked = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "hello" ? [] : [m as { is: string; number?: number; track?: string }])).map(({ is, number, track }) => ({ is, ...(number !== undefined && { number }), ...(track && { track }) })));
+
+test("in Song: Stop and Solo ask, the rest says why not, and Cancel takes back exactly that change", async () => {
+  const { page, faults } = await open("Song", "&open=bass"), words = page.locator(".song-track.leaving .goes-words");
+  await words.waitFor();
+  assert.equal(await words.innerText(), "Goes at bar 20");
+  assert.deepEqual(await problems(page), []);
+  const row = page.locator(".song-track.leaving"), name = row.locator(".track-name");
+  assert.match((await name.getAttribute("aria-label"))!, /^Bass, goes at bar 20, asked for by Moss$/);
+  assert.equal(await row.getByRole("button", { name: "Mute Bass" }).getAttribute("title"), "Bass goes at bar 20.");
+  await page.getByRole("heading", { name: "Bass goes at bar 20, so it can’t be changed." }).waitFor();
+  // Its keys do nothing: Delete, Duplicate, a copy after it and Mute.
+  await name.focus();
+  for (const key of ["Delete", "Control+d", "m"]) await page.keyboard.press(key);
+  await answered(page);
+  assert.deepEqual(await asked(page), []);
+  await row.getByRole("button", { name: "Solo Bass" }).click();
+  await answered(page);
+  await page.getByRole("button", { name: "Clear solo" }).waitFor();
+  const [track, number] = await pretend(page, (p) => [p.waiting[0]!.tracks[0]!, p.waiting[0]!.number] as const);
+  await name.focus();
+  await page.locator(".editor").getByRole("button", { name: "Cancel, so it stays" }).click();
+  await answered(page);
+  assert.deepEqual(await asked(page), [{ is: "solo", track }, { is: "cancel", number }]);
+  await page.locator(".song-track.leaving").waitFor({ state: "detached" });
+  assert.equal(await page.locator(".song-track", { hasText: "Bass" }).count(), 1);
+  assert.equal(await page.locator(".editor").getByRole("tab", { name: "Sound" }).count(), 1, "its editors are back");
+  assert.deepEqual(faults, []);
+});
+
+test("in Clips: Stop asks for the stop, the name's menu has Cancel, and when it lands it's gone without a notice", async () => {
+  const { page, faults } = await open("Clips"), strip = page.locator(".strip.leaving");
+  await strip.locator(".goes-words").waitFor();
+  assert.deepEqual(await problems(page), []);
+  const track = await pretend(page, (p) => p.waiting[0]!.tracks[0]!);
+  await page.getByRole("button", { name: "Stop Bass" }).click();
+  await answered(page);
+  assert.deepEqual(await asked(page), [{ is: "stop", track }]);
+  await page.locator(".clips .names .leaving").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Cancel, so it stays" }).waitFor();
+  await page.keyboard.press("Escape");
+  await strip.locator(".goes-words").click();
+  await page.locator(".side :focus", { hasText: "removed Bass" }).waitFor();
+  await pretend(page, (p) => p.say({ is: "waiting", waiting: (p.waiting = []) }));
+  await strip.waitFor({ state: "detached" });
+  await settled(page);
+  assert.equal(await page.locator(".clips .names button").count(), 2);
+  assert.equal(await page.locator(".notice").count(), 0);
+  // Undoing it brings the track back.
+  await page.getByRole("list", { name: "What’s happened" }).getByRole("button", { name: /^Undo/ }).press("Enter");
+  await answered(page);
+  await page.locator(".clips .names button", { hasText: "Bass" }).waitFor();
+  assert.equal(await page.locator(".leaving").count(), 0);
+  assert.deepEqual(faults, []);
+});
+
+test("in Sound: its boxes and level can't be pressed, and the panel cancels", async () => {
+  const { page, faults } = await open("Sound"), row = page.locator(".sound-row.leaving");
+  await row.locator(".goes-words").waitFor();
+  assert.deepEqual(await problems(page), []);
+  assert.deepEqual([await row.getByRole("slider").count(), await row.locator(".row-nodes > [data-box]:not([inert])").count()], [0, 0]);
+  const number = await pretend(page, (p) => p.waiting[0]!.number);
+  await page.locator(".editor").getByRole("button", { name: "Cancel, so it stays" }).click();
+  await answered(page);
+  assert.deepEqual(await asked(page), [{ is: "cancel", number }]);
+  await row.waitFor({ state: "detached" });
+  assert.deepEqual(faults, []);
+});

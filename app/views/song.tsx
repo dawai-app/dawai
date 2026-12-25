@@ -3,7 +3,8 @@ import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react"
 import { Button, trackVars } from "../look/index.ts";
 import { ClipLane, Spoken, useClips, type Lanes } from "./clips.tsx";
 import { Editor } from "./editor.tsx";
-import { notYet } from "./model.ts";
+import { saidLeaving } from "./leaving.tsx";
+import { drawn, notYet } from "./model.ts";
 import { Head, type HeadOf } from "./head.tsx";
 import { clipAt, roomAt, type Picked } from "./picked.ts";
 import { useReorder } from "./reorder.ts";
@@ -15,8 +16,8 @@ import { NoTracks, type ViewProps, type WithEditor } from "./views.tsx";
 
 export function SongView({ slots, tabs, tab, onTab, tall, part, keeping, selected, onSelect, opened, open, onOpen, line, picked, naming, onNaming }: ViewProps & WithEditor & { slots: Slots; open: boolean; onOpen: (open: boolean) => void; line: Timeline; picked: Picked;
   naming?: { id: string; group?: string }; onNaming: (naming?: { id: string }) => void }) { // the track whose name is being typed. `group`: it's new
-  const page = useRef<HTMLDivElement>(null), { song } = part, shown = song.tracks.find((t) => t.id === selected);
-  useScrolling(page, line, () => page.current!.querySelector(".ruler-strip")!.getBoundingClientRect().left, !!song.tracks.length);
+  const page = useRef<HTMLDivElement>(null), { song } = part, tracks = drawn(song), shown = tracks.find((t) => t.id === selected);
+  useScrolling(page, line, () => page.current!.querySelector(".ruler-strip")!.getBoundingClientRect().left, !!tracks.length);
   const nameOf = (track: string) => page.current?.querySelector<HTMLElement>(`[data-track-name="${CSS.escape(track)}"]`);
   /** At the clip that starts there, in Notes, or without a beat, opens or closes the panel on that track. */
   const opens = (track: string, at?: number) => {
@@ -48,7 +49,7 @@ export function SongView({ slots, tabs, tab, onTab, tall, part, keeping, selecte
   const adding = useRef(false);
   /** On the timeline, in the first free place from the playhead's bar. */
   const addClip = async () => {
-    const room = shown && roomAt(song, shown, part.now.beat());
+    const room = shown && !shown.leaving && roomAt(song, shown, part.now.beat());
     if (!room || adding.current) return;
     adding.current = true;
     const made = await part.act.newClip(shown.id, room);
@@ -75,15 +76,15 @@ export function SongView({ slots, tabs, tab, onTab, tall, part, keeping, selecte
     void part.act.moveTrack(id, at ? { after: rest[at - 1]! } : "first");
   };
   const reorder = useReorder(page, move);
-  if (!song.tracks.length) return <NoTracks act={part.act} />;
+  if (!tracks.length) return <NoTracks act={part.act} />;
   return (<>
     <div className="song scrolls" ref={page}>
       <div className="pair-row ruler">
         <Corner line={line} snap={part} />
         <Ruler song={song} now={part.now} act={part.act} line={line} picked={picked} />
       </div>
-      {song.tracks.map((t, i) => {
-        const m = reorder.moving, from = m ? ids.indexOf(m.id) : -1, there = m && m.to !== from && m.to !== from + 1 ? m.to : undefined;
+      {tracks.map((t) => {
+        const i = ids.indexOf(t.id), m = reorder.moving, from = m ? ids.indexOf(m.id) : -1, there = m && m.to !== from && m.to !== from + 1 ? m.to : undefined;
         const head: HeadOf = {
           track: t, now: part.now, act: part.act, open: open && t.id === selected, selected: t.id === selected, naming: naming?.id === t.id ? naming : undefined, above: ids[i - 1], below: ids[i + 1],
           onOpen: () => opens(t.id), onRename: () => onNaming({ id: t.id }), onName: () => onNaming(undefined),
@@ -92,7 +93,7 @@ export function SongView({ slots, tabs, tab, onTab, tall, part, keeping, selecte
           onRemove: () => { next.current = ids[i + 1] ?? ids[i - 1]; void part.act.removeTrack(t.id); },
         };
         return <SongTrack key={t.id} slots={slots} lanes={lanes} head={head} onSelect={() => { clicked.current = t.id === selected ? undefined : t.id; onSelect(t.id); }}
-          moved={(m?.id === t.id ? " moving" : "") + (there === i ? " drop-before" : there === ids.length && i === there - 1 ? " drop-after" : "")}
+          moved={(m?.id === t.id ? " moving" : "") + (t.leaving ? "" : there === i ? " drop-before" : there === ids.length && i === there - 1 ? " drop-after" : "")}
           part={{ ...part, track: t, line, kept: keeping.of("over", t.id) }} />;
       })}
       <div className="pair-row add-track"><Button small cannot={notYet(part.act, "addTrack")} onPress={() => void part.act.addTrack()}>Add a track</Button><span /></div>
@@ -106,7 +107,7 @@ export function SongView({ slots, tabs, tab, onTab, tall, part, keeping, selecte
 function SongTrack({ slots, lanes, part: p, onSelect, head, moved }: { slots: Slots; lanes: Lanes; part: LanePart; onSelect: () => void; head: HeadOf; moved: string }) {
   const t = p.track;
   return (
-    <section className={"song-track" + (head.selected ? " selected" : "") + moved} style={trackVars(t.colour)} aria-label={t.name} data-drop-track={t.id}
+    <section className={"song-track" + (head.selected ? " selected" : "") + (t.leaving ? " leaving" : "") + moved} style={trackVars(t.colour)} aria-label={t.leaving ? `${t.name}, ${saidLeaving(t.leaving)}` : t.name} data-drop-track={t.id}
       onClick={(e) => { if (!(e.target as Element).closest(".head")) onSelect(); }}> {/* by keyboard, the name does */}
       <div className="pair-row">
         <Head {...head} />

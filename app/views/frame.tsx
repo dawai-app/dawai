@@ -10,7 +10,7 @@ import { KeepBox, type KeepAsked } from "./keep.tsx";
 import { aloud, inNumbers, inWords, nextBars, pressLoop } from "./loop.ts";
 import { useConnects, type ShowLink } from "./connecting.tsx";
 import { Moves } from "./moves.tsx";
-import { LAST_LOST, LOST, MAYBE, canSilence, closes, kept, landsAt, notYet, typed, wayBack, type Act, type Change, type Fault, type NewMacro, type NotRamped, type Now, type Saved, type Song, type Track, type Trouble, type View } from "./model.ts";
+import { LAST_LOST, LOST, MAYBE, canSilence, closes, drawn, kept, landsAt, notYet, typed, wayBack, type Act, type Change, type Fault, type NewMacro, type NotRamped, type Now, type Saved, type Song, type Track, type Trouble, type View } from "./model.ts";
 import { Songs } from "./songs.tsx";
 import { Times } from "./times.tsx";
 
@@ -26,7 +26,7 @@ function Position({ song, now }: { song: Song; now: Now }) {
 export function TopBar({ song, now, view, act, trouble, none, saved, quit, saveAsked, onWhyNotSaved, unheard, agents, keepAt, keeping, connecting, onView, onKeeping = () => {}, onConnecting }: { song: Song; now: Now; view: View; act: Act; trouble?: Trouble; none: boolean; saved: Saved; quit?: string; saveAsked: number; onWhyNotSaved?: () => void; unheard: boolean; agents: boolean; keepAt?: RefObject<HTMLSpanElement | null>; keeping?: KeepAsked; connecting: boolean; onView: (view: View) => void; onKeeping?: (asked?: Omit<KeepAsked, "n">) => void; onConnecting: (on: boolean) => void }) {
   // When the song jumped, the press keeps nothing and asks where.
   const press = () => void Promise.resolve(act.keep()).then((no) => { if (no && "place" in no) onKeeping({ bars: no.place, place: true, ...(no.moment !== undefined && { moment: no.moment }) }); });
-  const solo = song.tracks.filter((t) => t.soloed), away = song.tracks.filter((t) => t.launched !== undefined).map((t) => t.name);
+  const tracks = drawn(song), solo = tracks.filter((t) => t.soloed), away = tracks.filter((t) => t.launched !== undefined).map((t) => t.name);
   const off = !!trouble, bar = useRef<HTMLElement>(null);
   useShortWords(bar);
   return (<>
@@ -352,7 +352,7 @@ export function Road({ song, now, unused, onOpen }: { song: Song; now: Now; unus
       {unused && <p className="for">What’s about to change shows up here, in the bar where it lands.</p>}
       <div role="group" aria-label="The next 8 bars" {...arrows}>
         {across.map((c) => {
-          const track = song.tracks.find((t) => t.id === c.track);
+          const track = drawn(song).find((t) => t.id === c.track);
           return <div key={c.id} className={"landing" + (c.long ? " lasts" : "") + (c.on ? " on" : "")} style={{ "--bar": c.at, "--long": c.long, "--line": c.line, right: c.end } as CSSProperties}><WaitingLabel who={c.who} text={c.text} track={track?.colour} lasts={!!c.long} onPress={() => onOpen(c.id)} /></div>;
         })}
       </div>
