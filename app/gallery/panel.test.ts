@@ -76,7 +76,7 @@ test("Add a clip asks for one on the song, in the playhead's bar", async () => {
 });
 
 test("Escape closes the panel from a track's name and from the timeline: a selection goes first, and a notice after", async () => {
-  const { page, faults } = await gallery.open("view=Song&open=bass&said=dropped"), panel = page.locator(".editor"), notice = page.locator(".notice"), lane = page.locator('[data-lane="bass"]');
+  const { page, faults } = await gallery.open("view=Song&open=bass&said=keep-nothing"), panel = page.locator(".editor"), notice = page.locator(".notice"), lane = page.locator('[data-lane="bass"]');
   await name(page, "Bass").click(); // closes it
   await name(page, "Bass").click();
   await panel.waitFor();
