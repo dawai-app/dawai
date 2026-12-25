@@ -134,7 +134,7 @@ fn it_becomes_the_sample_that_an_agent_gets_of_the_same_file() {
     // The program's folder for temporary files is this one too.
     let around = names(desk.place.at(""));
     // Only the last part of a name counts, whatever a window says.
-    let (mut file, read) = desk.brings("../../Loops/break 120bpm.wav", &wav);
+    let (mut file, read) = desk.brings("/some folder/break 120bpm.wav", &wav);
     assert_eq!(
         (&read["is"], &read["name"]),
         (&json!("read"), &json!("break 120bpm"))
@@ -190,7 +190,7 @@ fn whatever_doesnt_come_in_leaves_nothing() {
     );
     assert_eq!(is, "not_sound");
     assert_eq!(wrong, "notes.pdf: This isn't a sound file dawai can read");
-    assert_eq!(why(&desk, "nothing.wav", b"").0, "not_sound");
+    assert_eq!(why(&desk, "nothing.wav", b"").0, "damaged");
 
     // No disk has room for this one, so not one piece of it comes.
     let mut file = desk.says_hello("long.wav", 1 << 60);

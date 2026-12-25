@@ -2131,6 +2131,24 @@ mod tests {
         all.collect()
     }
 
+    #[test]
+    fn what_a_file_is_told_is_the_example() {
+        assert_eq!(json(ready()), example("dawai-ready"));
+        assert_eq!(json(took(1 << 20)), example("dawai-took"));
+        let file = "00c5a4c1d2e3f405162738495a6b7c8d.wav";
+        assert_eq!(
+            json(read(file, "break 120bpm", None)),
+            example("dawai-read")
+        );
+        let same = "a12".parse().ok();
+        let again = read(file, "break 120bpm 2", same);
+        assert_eq!(json(again), example("dawai-read-same"));
+        let wrong = "notes.pdf: This isn't a sound file dawai can read";
+        let fix = "Use a WAV, AIFF, FLAC, MP3 or M4A file";
+        let no = NotTaken::new(crate::Cant::NotSound, wrong, fix);
+        assert_eq!(json(no_file(&no)), example("dawai-no-file"));
+    }
+
     /// A new example has to get a test here too.
     #[test]
     fn every_example_is_looked_at() {
