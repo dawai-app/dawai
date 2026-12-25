@@ -27,6 +27,7 @@ export interface CopiedClip {
   notes: { at: number; pitch: number; len: number; vel: number }[];
   curves: { node: string; setting: string; points: { at: number; value: unknown; then: "hold" | "line" }[] }[];
   top?: number; bottom?: number; // a grid clip's own signature, for when it goes back into the grid
+  there?: { top: number; bottom: number }; // a timeline clip's: the song's signature where it starts
 }
 /** `song`: which one it's from. In another, the same ids are other nodes, so the clips go there without their curves. */
 export interface Copied { song: number; long: number; clips: readonly CopiedClip[] }
