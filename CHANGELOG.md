@@ -4,6 +4,10 @@ What's new in dawai, newest first.
 
 ## 2026-12-25
 
+- Agents can add, move and remove a tempo or a signature change in the song. ([#1094](https://github.com/dawai-app/dawai/pull/1094))
+- Keep writes a note hit again at the edge of the kept bars as two notes, so it doesn't run into the next clip. ([#1090](https://github.com/dawai-app/dawai/pull/1090))
+- The song's name in the top bar opens another song or a new one, and Cmd O does the same. The list shows the open song first. ([#1078](https://github.com/dawai-app/dawai/pull/1078))
+- A setting can have a player of its own. Only a clip's player could move settings until now. Agents can't make one yet. ([#1089](https://github.com/dawai-app/dawai/pull/1089))
 - For building dawai: the merge queue tests three changes side by side, and AGENTS.md says so. ([#1091](https://github.com/dawai-app/dawai/pull/1091))
 - A macro shows what it moves, with a Moves button to change how far, take a connection away, or delete the macro. ([#1088](https://github.com/dawai-app/dawai/pull/1088))
 - A clip's player can move settings as well as play notes, such as a filter that opens over a loop. It is the first of four parts. ([#1081](https://github.com/dawai-app/dawai/pull/1081))

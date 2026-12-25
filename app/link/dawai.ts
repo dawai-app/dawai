@@ -45,6 +45,8 @@ export interface Known {
   plays: readonly Plays[]; // the tracks that don't follow the timeline
   moved: readonly Moved[]; // the settings that aren't as the song has them
   taken: readonly Taken[]; // those that can be given back
+  clipped: boolean; // Master has been over 0 dB since it was last cleared in this window
+  peaks: Readonly<Record<string, string>>; // by track, "peaks at +2.1 dB": over 0 dB since the song last started
   loop?: Looping; // nothing from a dawai that can't loop
   solo?: Solo; // nothing from a dawai that can't solo
   /** The soloed tracks that the last change to remove one took away, with that change's number. */
@@ -91,6 +93,11 @@ export class Dawai {
   #levels: PlaceNow["levels"] = {};
   #moving: PlaceNow["moving"] = {};
   #movers: PlaceNow["movers"] = {};
+  /** How often Master has clipped, as dawai last said, and as far as this window has cleared it. */
+  #clips = 0;
+  #cleared = 0;
+  /** The loudest each track has been over 0 dB since the song last started. */
+  #highest = new Map<string, number>();
   #hello: Hello | undefined;
   #greeted = false; // dawai has said hello on this connection
   #moved = false; // the whole song that comes next is another one
@@ -124,7 +131,7 @@ export class Dawai {
   constructor(connect: Connect, clock = REAL) {
     this.#connect = connect;
     this.#clock = clock;
-    this.#known = { state: "opening", nodes: [], noteTools: [], sounds: [], you: "", there: false, takes: new Set(), people: [], waiting: [], plays: [], moved: [], taken: [], looped: [], bars: [], playback: { playing: false, turn: 0, place: { at: 0, running: 0 }, unheard: false }, next: {}, happened: [], songs: 0, restarted: 0 };
+    this.#known = { state: "opening", nodes: [], noteTools: [], sounds: [], you: "", there: false, takes: new Set(), people: [], waiting: [], plays: [], moved: [], taken: [], clipped: false, peaks: {}, looped: [], bars: [], playback: { playing: false, turn: 0, place: { at: 0, running: 0 }, unheard: false }, next: {}, happened: [], songs: 0, restarted: 0 };
     this.#open();
   }
 
@@ -237,6 +244,26 @@ export class Dawai {
 
   /** How far from 0 a track's sound is on its louder side: 1 is the most a sound device can play. It changes without `watch`. */
   loud = (track: string) => Math.max(...(this.#levels[track] ?? [0]));
+
+  clearClipped() {
+    this.#cleared = this.#clips;
+    this.#tell({ clipped: false });
+  }
+
+  /** What a `place` says about going over 0 dB. The screen is only told what has changed. */
+  #over({ clipped, levels }: PlaceNow) {
+    this.#clips = clipped;
+    let peaks: Record<string, string> | undefined;
+    for (const [track, [left, right]] of Object.entries(levels)) {
+      const loud = Math.max(left, right);
+      if (track === "main" || loud <= (this.#highest.get(track) ?? 1)) continue;
+      this.#highest.set(track, loud);
+      const words = `peaks at +${Math.max(0.1, 20 * Math.log10(loud)).toFixed(1)} dB`;
+      if (words !== this.#known.peaks[track]) (peaks ??= { ...this.#known.peaks })[track] = words;
+    }
+    const shows = clipped > this.#cleared;
+    if (peaks || shows !== this.#known.clipped) this.#tell({ clipped: shows, ...(peaks && { peaks }) });
+  }
 
   /** Where a ramp, a player or a curve has a setting now, in its own unit. Nothing while it's as this window shows it: a hand's
    *  value and the person's own requests count before what's told here, which can be from just before them. */
@@ -477,6 +504,8 @@ export class Dawai {
     this.#held.drop(...over.map(([p]) => p.key));
     over.forEach(([p, what]) => this.#finish(p, what));
     if (again) { this.#jump = undefined; this.#noHands(); }
+    // Another run is dawai started again, or another song: what clipped was before.
+    if (again) { this.#clips = this.#cleared = 0; this.#highest.clear(); }
     if (this.#jump && !this.#plain.some((p) => p.plain!.is === "jump")) { // the one it waited for never got there
       const { at, made: next } = this.#jump;
       this.#jump = undefined;
@@ -486,7 +515,7 @@ export class Dawai {
     // What was to come after one that's gone now may be about its new things, and never can be sent.
     for (const p of [...this.#pending]) if (p.steps && p.ask === undefined && [...needs(p.steps)].some((id) => !this.#pending.some((o) => made(o.steps).includes(id)))) { this.#held.drop(p.key); this.#finish(p, { is: "went along" }); }
     if (!was || again || !m.back) { this.#answered = 0; this.#asks = again ? 0 : this.#asks; }
-    this.#tell({ there: true, you: m.you, takes: new Set(m.takes), ...((!was || again) && { saving: undefined }), ...(again && { before: this.#known.saving ?? this.#known.before, restarted: this.#known.restarted + Number(!other && this.#known.state !== "stopped" && this.#known.state !== "fault"), happened: [], looped: [], last: undefined }) });
+    this.#tell({ there: true, you: m.you, takes: new Set(m.takes), ...((!was || again) && { saving: undefined }), ...(again && { clipped: false, peaks: {}, before: this.#known.saving ?? this.#known.before, restarted: this.#known.restarted + Number(!other && this.#known.state !== "stopped" && this.#known.state !== "fault"), happened: [], looped: [], last: undefined }) });
   }
 
   #whole(m: Whole) {
@@ -523,6 +552,7 @@ export class Dawai {
         this.#moving = m.moving;
         this.#movers = m.movers;
         if (playing && m.turn === turn) this.#at(m.place, true);
+        this.#over(m);
       },
       closed: () => {
         if (this.#places !== line) return;
@@ -578,6 +608,7 @@ export class Dawai {
   }
 
   #tell(what: Partial<Known>) {
+    if (what.playback?.playing && !this.#known.playback.playing) { this.#highest.clear(); what = { ...what, peaks: {} }; }
     const music = "music" in what ? undefined : this.#shown && this.#known.state !== "other" && (this.#ready || this.#known.music) ? this.#shown.music(new Set((what.waiting ?? this.#known.waiting).flatMap((w) => w.makes ?? []))) : undefined, now = { ...this.#known, ...what, music };
     if (music && this.#known.music && music.time !== this.#known.music.time) this.#from = { place: this.#place(), since: this.#clock.now(), off: 0 }; // from here on it goes by the new tempo
     if ((Object.keys(now) as (keyof Known)[]).every((k) => now[k] === this.#known[k])) return;
