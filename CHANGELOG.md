@@ -4,6 +4,11 @@ What's new in dawai, newest first.
 
 ## 2026-12-25
 
+- An agent can stop everything it has waiting or running in one step, when asked to stop. The button comes in a later change. ([#1292](https://github.com/dawai-app/dawai/pull/1292))
+- For building dawai: the random tests of the stage follow the plan, and three faults in their own sums are fixed. ([#1291](https://github.com/dawai-app/dawai/pull/1291))
+- The loop moves with its music when bars are put into or taken out of the song. ([#1288](https://github.com/dawai-app/dawai/pull/1288))
+- A removal and its undo, and a swap with what makes room, can land together instead of waiting longer than they need to. ([#1283](https://github.com/dawai-app/dawai/pull/1283))
+- A box that's removed for later stays in its place in the Sound tab and in Sound, dashed, with "Goes at bar 40". ([#1280](https://github.com/dawai-app/dawai/pull/1280))
 - The top bar no longer runs over between 1200 and 1500 px in a full state; it gives way a step at a time at any width. ([#1279](https://github.com/dawai-app/dawai/pull/1279))
 - A clip that's removed for later stays on the screen while it's heard, marked "Goes at 20", with Cancel, so it stays. ([#1275](https://github.com/dawai-app/dawai/pull/1275))
 - In Song, Notes dims the part of a loop that the clip never plays, and Escape closes the panel from anywhere. ([#1278](https://github.com/dawai-app/dawai/pull/1278))
