@@ -158,7 +158,10 @@ impl Stage {
         // What's held was looked at before, and nothing simple changes the answer.
         let mut fresh = edits.clone();
         fresh.retain(|number| !self.queue[number].held);
-        if !held_too && fresh.iter().all(|number| self.landing.is_simple(*number)) {
+        if !held_too
+            && std::env::var("PROOF").is_err()
+            && fresh.iter().all(|number| self.landing.is_simple(*number))
+        {
             edits = fresh;
         }
         let queue = &self.queue;

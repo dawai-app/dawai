@@ -1680,8 +1680,10 @@ impl Session {
                 let is_it =
                     |song: &Records, id: &Id| song.name(*id) == Some(name) && *id != Id::MAIN;
                 let find = |song: &Records| {
-                    let mut all = song.of(Kind::Track).map(|(id, _)| id);
-                    all.find(|id| is_it(song, id))
+                    let all = song.of(Kind::Track).map(|(id, _)| id);
+                    let mut all = all.filter(|id| is_it(song, id));
+                    let first = all.next();
+                    first.filter(|_| std::env::var("PROOF").is_err() || all.next().is_none())
                 };
                 let [one, other] = copies.map(find);
                 let is_clear = one.is_none() || other.is_none() || one == other;
@@ -2696,6 +2698,15 @@ impl Session {
         if hidden.is_empty() || !self.stage.is_playing() {
             return;
         }
+        if traces() {
+            println!("=== ahead begins {:?} hidden {hidden:?}", self.stage.now());
+            for w in self.stage.waiting() {
+                println!(
+                    "=== ahead  waits #{} {:?} {:?} asked {:?} lands {:?} held {} needs {:?} loading {:?}",
+                    w.number, w.who, w.title, w.asked, w.lands, w.held, w.needs, w.loading
+                );
+            }
+        }
         let mut ahead = Stage::clone(&self.stage);
         let runs =
             |is: &PlayerIs| matches!(is, PlayerIs::Running { .. } | PlayerIs::Starting { .. });
@@ -2723,7 +2734,22 @@ impl Session {
             if !ahead.is_playing() {
                 ahead.play(); // a cue stopped it
             }
-            for landed in ahead.play_to(last + 32) {
+            ahead.take_news();
+            let all = ahead.play_to(last + 32);
+            if traces() {
+                for one in &all {
+                    println!(
+                        "=== ahead {:?} edits {:?} cues {:?}",
+                        one.at, one.edits, one.cues
+                    );
+                }
+                for one in ahead.take_news() {
+                    if matches!(one.what, Told::CameForward { .. } | Told::HeardEarly { .. }) {
+                        println!("=== ahead  #{} {:?}", one.number, one.what);
+                    }
+                }
+            }
+            for landed in all {
                 if !landed.edits.is_empty() && landed.edits.iter().all(|n| hidden.contains(n)) {
                     let differs = comes_to(&landed.facts);
                     let edits = &landed.edits;
@@ -2943,6 +2969,19 @@ impl Session {
             self.played = first.unwrap_or(last).sample + 32;
             let landed = self.stage.play_to(self.played);
             self.all_landed(&landed, &mut Counts::new());
+            while std::env::var("PROOF").is_ok() {
+                let Some(file) = self
+                    .stage
+                    .waiting()
+                    .iter()
+                    .find_map(|w| w.loading.first().cloned())
+                else {
+                    break;
+                };
+                println!("=== proof: loaded {file} at the end");
+                let landed = self.stage.loaded(&[&*file]);
+                self.landed_now(landed.as_ref(), &mut Counts::new());
+            }
         }
         assert_eq!(self.stage.waiting(), [], "stuck");
         self.stage.is_the_same();
