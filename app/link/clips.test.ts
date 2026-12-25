@@ -299,3 +299,18 @@ test("a paste with fewer tracks says what was left out, a lost trim says who, an
   act.lostClip(clip, "Rolling", "trimmed");
   assert.deepEqual(said.map((m) => m.text), ["Moss removed “Rolling”, so it wasn’t trimmed."]);
 });
+
+test("a 7/8 clip from the timeline is still 7/8 in the grid. One in the song's first signature gets none of its own", async () => {
+  const { act, asked, pretend, bass, clip } = await start(), pasted = async (copied: Parameters<typeof act.pasteSlot>[0]) => {
+    pretend.acts = { did: [], ids: { "?clip": "c9000" } };
+    await act.pasteSlot(copied, bass, 0);
+    const { top, bottom } = (asked().at(-1) as Extract<Ask, { is: "edit" }>).steps[0] as { top?: number; bottom?: number };
+    return [top, bottom];
+  };
+  const before = act.takeClips([clip])!; // at 4
+  pretend.by("a2", { make: { id: "?s", kind: "signature", at: 4, top: 7, bottom: 8 } });
+  await settled();
+  assert.deepEqual(await pasted(act.takeClips([clip])!), [7, 8]);
+  assert.deepEqual(await pasted(act.takeClips({ tracks: [bass], from: 8, to: 16 })!), [7, 8], "part of it, copied as bars");
+  assert.deepEqual(await pasted(before), [undefined, undefined]);
+});

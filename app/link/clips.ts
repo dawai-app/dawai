@@ -53,12 +53,18 @@ export function clipActs({ dawai, change, ask, tell, named, rename, window: { sa
   };
   const places = (to: readonly { id: string; track: string; at: number }[]) => to.map(({ id, track, at }) => ({ id: id as Ref, to: { in: track as Ref, at } }));
 
+  const byTime = () => song.all("signature").sort((a, b) => a.at - b.at);
+  /** A clip on the timeline keeps the signature the song has where it starts. */
+  const signatureAt = (at: number) => { const s = byTime().findLast((x) => x.at <= at)!; return { top: s.top, bottom: s.bottom }; };
+  /** As "Copy to Clips" does it: that's the clip's own in the grid, unless it's the song's first. */
+  const unlikeFirst = (there: CopiedClip["there"]) => { const first = byTime()[0]!; return there && (there.top !== first.top || there.bottom !== first.bottom) ? there : undefined; };
+
   /** What a clip has in it, from so many beats after its start, and for so long. */
   const taken = (id: string, start: number, down: number, from = 0, until = Infinity): CopiedClip[] => {
     const c = song.is(id as Ref, "clip");
     if (!c || c.at === undefined) return [];
     const first = Math.max(0, from - c.at), long = Math.min(c.for, until - c.at) - first;
-    return [{ track: c.in, down, after: c.at + first - start, name: c.name, loop: c.loop, from: first ? (c.from + first) % c.loop : c.from, long, ...inside(c.id) }];
+    return [{ track: c.in, down, after: c.at + first - start, name: c.name, loop: c.loop, from: first ? (c.from + first) % c.loop : c.from, long, there: signatureAt(c.at), ...inside(c.id) }];
   };
   const inside = (clip: Ref) => ({
     notes: song.naming(clip, "note").map(({ at, pitch, len, vel }) => ({ at, pitch, len, vel })),
@@ -286,8 +292,8 @@ export function clipActs({ dawai, change, ask, tell, named, rename, window: { sa
     pasteSlot: async ({ clips, song: from }, track, slot) => {
       const [c] = clips, row = rows()[slot]?.id, over = inSlot(track, row);
       if (!c) return;
-      const { name, loop, notes, top, bottom } = c;
-      const o = await does([{ do: "put_clip", as: "?clip", name, loop, from: c.from, notes, ...curvesIn(c, from), ...(top !== undefined && { top, bottom }), to: { in: track as Ref, row: row ?? "new" } }], [name], "pasted", "pasting");
+      const { name, loop, notes, top, bottom } = c, signature = top !== undefined ? { top, bottom } : unlikeFirst(c.there);
+      const o = await does([{ do: "put_clip", as: "?clip", name, loop, from: c.from, notes, ...curvesIn(c, from), ...signature, to: { in: track as Ref, row: row ?? "new" } }], [name], "pasted", "pasting");
       if (!o) return;
       const lost = (o.outcome?.no_place ?? []).map((x) => settingOf(x.node, x.setting));
       const more = `${clips.length > 1 ? ` A slot takes one of the ${clips.length} clips.` : ""}${lost.length ? ` ${leftOut(lost, 1)}` : ""}`;
