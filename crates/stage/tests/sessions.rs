@@ -852,6 +852,7 @@ impl Session {
             let time = |id: Id| [Kind::Tempo, Kind::Signature].contains(&id.kind());
             line.asked == When::Loop
                 || !line.is_cue && facts(line.number).any(time)
+                || !line.is_cue && !self.change(line.number).moved_bars.is_empty()
                 || line
                     .acts
                     .iter()
