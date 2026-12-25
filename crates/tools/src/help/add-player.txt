@@ -1,5 +1,5 @@
 Add a player: a little JavaScript that gives a clip, a setting or the whole song something new each time round
-also: generator generative random vary variation change changing different every loop script code algorithm program itself improvise repetitive start knob setting filter movement modulate
+also: generator generative random vary variation change changing different every loop script code algorithm program itself improvise repetitive start knob movement modulate
 
 Before each loop of the clip, dawai runs its function `loop`. What that returns plays instead of what's written in the clip, which isn't changed. This one leaves out some of the hits, others each time:
 
