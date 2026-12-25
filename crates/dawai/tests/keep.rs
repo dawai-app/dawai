@@ -996,7 +996,7 @@ fn the_last_bars_begin_at_the_top_of_what_goes_round() {
 fn a_top_from_before_the_loop_was_changed_doesnt_count_and_a_later_change_does_nothing() {
     let (mut jam, on) = with_rounds(&[(16, 2)], 30);
     let is = Some(GoesRound::Clip(on[0]));
-    let mut long = |jam: &mut Jam, bars: i64| {
+    let long = |jam: &mut Jam, bars: i64| {
         let step = Step::set(on[0], "loop", Value::Time(Ticks(bars * BAR)));
         jam.open.edit(vec![step], person().at(When::Now)).unwrap();
     };
