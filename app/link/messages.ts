@@ -160,7 +160,7 @@ export interface Asks {
    *  bars, `field` says so. One at a time for each window, until it's answered. */
   export: { depth: Depth; rate: 44100 | 48000; name?: string; bars?: Bars; stems?: true };
   /** Stops one that waits or is going, whoever asked for it, and nothing of it is left. One that has ended stays
-   *  as it is, and that's no refusal: `exports` says how it ended. */
+   *  as it is, and that's no refusal: `exports` says how it ended. One that isn't in `exports` is refused with `not_there`. */
   cancel_export: { export: number };
 }
 /** Which bars of what was heard: the last so many. `at`: the bar line of the song where they go, in quarter notes. Without it
@@ -371,12 +371,12 @@ export interface KeepsNow { is: "keeps"; keeps: ChangeableKeep[] }
 /** A file or a folder of stems that's asked for, by anyone. `export` is its number, never used again while dawai runs.
  *  `name`: what the file or folder is called: the one it's promised, and once it's done the one it got. `by`: who asked. If
  *  that's not the person here, `by_name` is what they're called: they may have asked in another song, whose people aren't in
- *  `people`. `going`: `done` is how far it is, from 0 to 1, and it can go back a little. `done`: how long the sound is, and how many samples were over 0 dB and
+ *  `people`. `bars`: when only some were asked for. Such a file loops: it's cut at the last bar line, without a tail. `going`: `done` is how far it is, from 0 to 1, and it can go back a little. `done`: how long the sound is, and how many samples were over 0 dB and
  *  were cut there (`over`, in all files together). `silent`: the bars that are, never said for stems. `files`: how many a folder
  *  got. `still_sounding`: it never went quiet, so it fades out 30 seconds after the last clip. `broke`: the names of what broke
  *  on the way, which is missing from there on. `failed`: `why` is for a person, without a capital or a full stop, and nothing of
  *  it is left. */
-export type Exporting = { export: number; name: string; by: string; by_name?: string } & (
+export type Exporting = { export: number; name: string; by: string; by_name?: string; bars?: Bars } & (
   | { how: "waiting" }
   | { how: "going"; done: number }
   | { how: "done"; seconds: number; over: number; silent?: Bars[]; files?: number; still_sounding?: true; broke?: string[] }
