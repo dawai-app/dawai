@@ -57,26 +57,45 @@ impl Span {
         if given.long != self.round || phase(given.from) != 0 || from >= to {
             return vec![self.pattern(written)];
         }
-        let before = Span {
-            to: Some(from),
-            ..self
-        };
-        let after = Span {
-            from: to,
-            into: Ticks(phase(to)),
-            ..self
-        };
         let its = Span {
             from,
             to: Some(to),
             into: Ticks(from.0 - given.from.0),
             ..self
         };
+        let [before, after] = self.around(from, to);
         let mut all = vec![];
-        all.extend((self.from < from).then(|| before.pattern(written.clone())));
+        all.extend(before.map(|before| before.pattern(written.clone())));
         all.push(its.pattern(given.notes.clone()));
-        all.extend((to < ends).then(|| after.pattern(written)));
+        all.extend(after.map(|after| after.pattern(written)));
         all
+    }
+
+    /// What's written, but for this stretch.
+    pub fn without(self, given: &Given, written: Arc<[Note]>) -> Vec<Pattern> {
+        let around = self.around(given.from, Ticks(given.from.0 + given.long.0));
+        let around = around.into_iter().flatten();
+        around.map(|span| span.pattern(written.clone())).collect()
+    }
+
+    /// The part of it before one tick, and the part from another on.
+    fn around(self, from: Ticks, to: Ticks) -> [Option<Span>; 2] {
+        let ends = self.to.unwrap_or(Ticks(i64::MAX));
+        let before = Span {
+            to: Some(from.min(ends)),
+            ..self
+        };
+        let to = to.max(self.from);
+        let gone = to.0 - self.from.0 + self.into.0;
+        let after = Span {
+            from: to,
+            into: Ticks(gone.rem_euclid(self.round.0)),
+            ..self
+        };
+        [
+            (self.from < from).then_some(before),
+            (to < ends).then_some(after),
+        ]
     }
 }
 

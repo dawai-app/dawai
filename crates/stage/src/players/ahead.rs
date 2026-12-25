@@ -4,7 +4,7 @@ use super::{Asked, EARLY, On, Players, Round, Runs, Tracks};
 use crate::{Act, OnTrack, Place, Stage};
 use players::{Ask, Note, To};
 use song::{Id, Kind, Records, Value};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use time::{Line, Ticks};
 
@@ -139,6 +139,10 @@ impl Stage {
             n,
             round,
             code: ask.code.clone(),
+            called: match ask.to {
+                To::Song => self.called(),
+                To::Clip(_) | To::Setting => BTreeMap::new(),
+            },
             early,
             went: None,
         });
@@ -234,6 +238,7 @@ impl Stage {
         };
         let to = match On::of(song, player) {
             Some(On::Setting(_)) => To::Setting,
+            Some(On::Song) => To::Song,
             Some(On::Clip(clip)) => {
                 let written = translator::notes(song, clip);
                 To::Clip(written.map_or(vec![], |notes| given(&notes)))
@@ -264,7 +269,7 @@ impl Stage {
             self.ask_in(song, player, n + 1 + more, (begins, long), tracks)
         };
         let clip = match On::of(song, player) {
-            Some(On::Setting(_)) => {
+            Some(On::Setting(_) | On::Song) => {
                 let first = match runs {
                     None => now,
                     Some(_) => self.clock.place(self.next_fours(now.running)),

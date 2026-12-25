@@ -1,14 +1,14 @@
 //! The song as a plan.
-use crate::clips::{Span, notes, spans};
+use crate::clips::{Plays, Span, notes, spans};
 use crate::ids::{beside_mute, cable_id, copy_id, node_id};
 use crate::nodes::{SOUND, TRIGGER, VOICES_LEAVE};
-use crate::performed::{ByPlayer, Performed};
+use crate::performed::Performed;
 use crate::recordings::{Made, Recordings};
 use crate::values::{at, number, points};
 use engine::plan::Node;
 use engine::{
-    Cable, Curve, CurvePattern, Entry, EntryValue, Goes, NodeId, Note, Plan, Point, Set, Then,
-    Track,
+    Cable, Clock, Curve, CurvePattern, Entry, EntryValue, Goes, NodeId, Note, Plan, Point, Set,
+    Then, Track,
 };
 use kit::describe::{Def, Setting, Unit, find};
 use song::{Fact, Id, Kind, Part, Record, Records, Value};
@@ -95,7 +95,7 @@ impl Translator {
             };
             let mut track = Track {
                 nodes: work.nodes(holder)?,
-                plays: work.plays(performed.players.get(&holder))?,
+                plays: work.plays(holder)?,
                 over: performed.players.get(&holder).map(|player| player.over),
                 loud: match holder.kind() {
                     // How loud it is once it leaves. For the main track that's after its limiter.
@@ -181,9 +181,24 @@ struct Work<'a> {
 }
 
 impl Work<'_> {
-    /// The notes of its clips, with what a player gives in the place of one time round.
-    fn plays(&mut self, player: Option<&ByPlayer>) -> Result<Vec<engine::Pattern>, String> {
-        let given = player.and_then(|player| player.given.as_ref());
+    /// The notes of its clips, with what a player gives in the place of one time round, or of all of them for a while.
+    fn plays(&mut self, track: Id) -> Result<Vec<engine::Pattern>, String> {
+        let given = self.performed.players.get(&track);
+        let given = given.and_then(|player| player.given.as_ref());
+        let counts = match self.performed.tracks.get(&track) {
+            None | Some(Plays::Timeline) => Some(Clock::Song),
+            Some(Plays::Clip { .. }) => Some(Clock::Running),
+            Some(Plays::Nothing) => None,
+        };
+        let whole = given.filter(|given| given.clip.is_none());
+        let whole = whole.zip(counts).map(|(given, counts)| engine::Pattern {
+            counts,
+            from: given.from,
+            to: Some(Ticks(given.from.0 + given.long.0)),
+            round: given.long,
+            into: Ticks(0),
+            notes: given.notes.clone(),
+        });
         let patterns = |span: &Span| {
             let notes = match self.kept.notes.get(&span.clip) {
                 Some(notes) => notes.clone(),
@@ -193,13 +208,14 @@ impl Work<'_> {
                     made
                 }
             };
-            Ok(match given.filter(|given| given.clip == span.clip) {
-                Some(given) => span.with(given, notes),
-                None => vec![span.pattern(notes)],
+            Ok(match given.map(|given| (given, given.clip)) {
+                Some((given, None)) => span.without(given, notes),
+                Some((given, Some(clip))) if clip == span.clip => span.with(given, notes),
+                _ => vec![span.pattern(notes)],
             })
         };
         let all: Result<Vec<_>, String> = self.spans.iter().map(patterns).collect();
-        Ok(all?.into_iter().flatten().collect())
+        Ok(all?.into_iter().flatten().chain(whole).collect())
     }
 
     /// The nodes in a track, in the song or in a Notes box.

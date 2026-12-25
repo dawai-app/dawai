@@ -15,7 +15,8 @@ const MOST: usize = 64 << 20;
 #[derive(Clone, Debug)]
 pub struct LoopPlayed {
     pub track: Id,
-    pub clip: Id,
+    /// Nothing for a player on the song, whose loops are the whole track's.
+    pub clip: Option<Id>,
     pub player: Id,
     /// Which loop it is for the player.
     pub n: u64,
@@ -155,7 +156,7 @@ impl Stage {
     pub(super) fn notes_loops(&mut self) {
         let (at, played) = (self.now().running, self.played());
         let after = self.song.next_number() - 1;
-        let now = self.loops_heard().map(|heard| {
+        let now = self.loops_heard().into_iter().map(|heard| {
             let one = LoopPlayed {
                 track: heard.track,
                 clip: heard.clip,
@@ -193,7 +194,7 @@ mod tests {
         };
         LoopPlayed {
             track,
-            clip: track,
+            clip: Some(track),
             player: track,
             n,
             begins: Ticks(begins),

@@ -5,7 +5,7 @@ use song::{Id, Records, Value};
 use std::num::NonZeroU32;
 use time::{Line, Ticks};
 
-/// A player on a setting has a loop for each of the song's fours of bars. They're counted from the last change of signature.
+/// A player on a setting or on the song has a loop for each of the song's fours of bars. They're counted from the last change of signature.
 const FOURS: Line = Line::Bars(NonZeroU32::new(4).unwrap());
 
 /// One time round of a clip while it plays, or four bars of the song. When the song goes back or elsewhere it's another, also in the same place.
@@ -119,7 +119,7 @@ impl Stage {
     pub(super) fn round_of(&self, player: Id, running: Ticks) -> Option<Round> {
         match self.on(player)? {
             On::Clip(clip) => self.round_at(clip, running),
-            On::Setting(_) => Some(self.fours_at(running)),
+            On::Setting(_) | On::Song => Some(self.fours_at(running)),
         }
     }
 
@@ -157,7 +157,7 @@ impl Stage {
         let after = self.players.seen;
         let next = |on| match on {
             On::Clip(clip) => self.next_of(clip, after),
-            On::Setting(_) => Some(self.next_fours(after)),
+            On::Setting(_) | On::Song => Some(self.next_fours(after)),
         };
         let all = self.players.runs.keys().filter_map(|id| self.on(*id));
         all.filter_map(next).min()

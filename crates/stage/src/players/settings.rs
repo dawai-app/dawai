@@ -34,6 +34,8 @@ pub struct PutRight {
 #[derive(Clone, Debug)]
 pub(super) struct Came {
     pub gave: Arc<Gave>,
+    /// The tracks it gave notes for, each with its place in what it gave.
+    pub tracks: BTreeMap<Id, usize>,
     pub sets: BTreeMap<Which, Read>,
     pub put_right: Vec<PutRight>,
 }
@@ -91,6 +93,11 @@ impl Moved {
     /// The same for as long as nothing newer is ready, from this running tick on.
     pub fn stays(mut self, now: Ticks) -> Moved {
         self.long = self.long.min(Ticks(now.0 - self.from.0));
+        self
+    }
+
+    pub fn only(mut self, keeps: impl Fn(&Which) -> bool) -> Moved {
+        self.sets.retain(|which, _| keeps(which));
         self
     }
 }
@@ -206,15 +213,19 @@ impl Players {
 }
 
 impl Stage {
-    /// Finds the settings that a loop gave values for, and reads those. An error is the player's.
+    /// Finds the settings that a loop gave values for, and reads those. An error is the player's. `called` is which track each name
+    /// was when it was asked.
     pub(super) fn reads(
         &mut self,
         player: Id,
-        code: &str,
+        (code, called): (&str, &BTreeMap<String, Id>),
         gave: Gave,
         finds: Finds,
     ) -> Result<Came, Stopped> {
+        let tracks = gave.tracks.iter().enumerate();
+        let tracks = tracks.filter_map(|(n, (name, _))| Some((*called.get(name)?, n)));
         let mut came = Came {
+            tracks: tracks.collect(),
             gave: Arc::new(gave),
             sets: BTreeMap::new(),
             put_right: vec![],
@@ -419,7 +430,8 @@ impl Stage {
     }
 
     /// The running player that's heard on a setting, if no hand and no ramp has it. **Nothing else decides that.** Of those that give
-    /// it a value that means something there and may have it, it's the setting's own, and otherwise the one that was started last.
+    /// it a value that means something there and may have it, it's the setting's own, then one on a clip, then one on the song, and among
+    /// those the one that was started last.
     pub(crate) fn player_for(&self, which: &Which) -> Option<Id> {
         let of = setting(self.sound(), which.0, &which.1).filter(|of| of.can_be_automated())?;
         let runs = self.players.runs.iter().filter(|(_, runs)| {
@@ -428,19 +440,26 @@ impl Stage {
             set.is_some_and(|set| set.read.is_for(of)) && self.players.may_have(runs.start, which)
         });
         let ranks = runs.filter_map(|(player, runs)| {
-            let is_its_own = self.may_move(*player, which)?;
-            Some(((is_its_own, runs.start), *player))
+            let rank = self.may_move(*player, which)?;
+            Some(((rank, runs.start), *player))
         });
         ranks.max().map(|(_, player)| player)
     }
 
-    /// Whether it's the setting's own player. Nothing for one that's on another setting: an edit can have put it there since, and
-    /// what it gave for this one is over.
-    fn may_move(&self, player: Id, which: &Which) -> Option<bool> {
+    /// How far ahead of others it is on this setting. Nothing for one that's on another setting: an edit can have put it there since,
+    /// and what it gave for this one is over.
+    fn may_move(&self, player: Id, which: &Which) -> Option<u8> {
         match self.on(player)? {
-            On::Clip(_) => Some(false),
-            On::Setting(own) => (own == *which).then_some(true),
+            On::Song => Some(0),
+            On::Clip(_) => Some(1),
+            On::Setting(own) => (own == *which).then_some(2),
         }
+    }
+
+    /// Whether this player is the one that has it, also under a hand.
+    pub(super) fn has_setting(&self, player: Id, which: &Which) -> bool {
+        let line = self.taken.line_of_a_player(which);
+        line.is_some_and(|line| line.by == Taker::Player { player })
     }
 
     /// Whether a hand or a ramp has it, also one that's done. A hand doesn't any more once all of its turns are undone.

@@ -289,7 +289,10 @@ fn lets_go(loops: &[&LoopPlayed], near: usize, at: i64) -> bool {
 
 /// What a clip played in one loop of its player. Nothing if that was what's written.
 fn gave_in(one: &LoopPlayed, written: &Source) -> Option<Source> {
-    let notes = one.notes.as_ref().filter(|_| one.clip == written.clip)?;
+    let notes = one
+        .notes
+        .as_ref()
+        .filter(|_| one.clip == Some(written.clip))?;
     let notes = notes.iter().map(|note| Written {
         at: note.at.0,
         len: note.long.0,
@@ -297,7 +300,7 @@ fn gave_in(one: &LoopPlayed, written: &Source) -> Option<Source> {
         vel: note.velocity.into(),
     });
     Some(Source {
-        clip: one.clip,
+        clip: written.clip,
         zero: one.begins.0,
         repeats: one.long.0,
         inside: Arc::new(Inside {

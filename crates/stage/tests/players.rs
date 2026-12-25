@@ -596,7 +596,7 @@ fn a_launched_clips_player_goes_on_through_a_jump() {
 fn record(t: &Tried) -> Vec<(u64, i64, Option<i64>, bool)> {
     let loops = t.stage.loops_played();
     let each = loops.map(|one| {
-        assert_eq!((one.track, one.clip), (t.track, t.clip));
+        assert_eq!((one.track, one.clip), (t.track, Some(t.clip)));
         let until = one.until.map(|until| until.0);
         (one.n, one.from.0, until, one.notes.is_some())
     });
