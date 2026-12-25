@@ -66,6 +66,7 @@
   "saving": {"saving": "never"},
   "next": {"undo": 409},
   "moved": [], "taken": [], "keeps": [{"number": 410, "bars": 8}],
+  "exports": [],
   "given": [],
   "answers": []
 }

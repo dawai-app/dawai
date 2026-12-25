@@ -10,6 +10,7 @@
 mod actions;
 mod door;
 mod edits;
+mod exports;
 mod keeps;
 mod line;
 mod messages;
@@ -20,13 +21,14 @@ mod steps;
 mod windows;
 
 pub use door::{Door, Heard, open};
+pub use exports::{Export, ExportIs};
 pub use line::Line;
 pub use messages::{Fault, Opened, Someone, node_list};
-pub use songs::{OfSongs, SongsAnswer, SongsAsked, SongsWent};
+pub use songs::{OfSongs, SongsAnswer, SongsAsked, SongsWent, WantsExport};
 pub use sounds::{Not, NotAdded, Of, SOUNDS, Sort, Sound, add_sound};
 pub use windows::{Playback, Saving, Windows};
 
-use song::{Id, Song, Step};
+use song::{Id, Song, Step, Who};
 use stage::{
     Act, Ask, Asked, Cancelled, CantKeep, Keep, KeepPress, Moving, NotKept, Refused, Stage, When,
 };
@@ -113,6 +115,14 @@ pub trait Dawai {
     fn saved(&self) -> u64;
     /// Who works on the song, now or before. Windows are told when anyone joins.
     fn people(&self) -> &[Someone];
+    /// The files being made, of this song or one before, and the last ones that ended.
+    fn exports(&self) -> Vec<Export> {
+        vec![]
+    }
+    /// Stops the export with this number, whoever asked for it. One that has ended stays as it is. Says whether there's one.
+    fn cancel_export(&mut self, _number: u64, _by: &Who) -> bool {
+        false
+    }
     /// Whether an agent that connects can do something to the song. Until then no window offers to connect one.
     fn agents_can_edit(&self) -> bool;
     /// Where agents connect, or why they can't.
