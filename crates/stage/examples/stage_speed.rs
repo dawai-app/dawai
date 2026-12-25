@@ -1,4 +1,4 @@
-//! What an edit costs while others wait. `cargo run --release -p stage --example speed`
+//! What an edit costs while others wait. `cargo run --release -p stage --example stage_speed`
 use song::*;
 use stage::{Ask, Stage, When};
 use std::sync::Arc;

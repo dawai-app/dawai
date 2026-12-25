@@ -2,7 +2,7 @@
 //!
 //! - `outline` is the whole song in one reply, and what others changed.
 //! - `full` and `others` are one thing with everything it has.
-//! - `ramps` is for one that waits until a ramp ends.
+//! - `ramps`, `players` and `landings` are for one that waits until something of its own ends or lands.
 //! - `page` cuts a reply that's too long, and says what's missing.
 use crate::about::plain_spaces;
 use crate::heard::WHILE_PLAYING;
@@ -13,6 +13,7 @@ use time::Ticks;
 
 mod flow;
 pub(crate) mod full;
+pub(crate) mod landings;
 mod others;
 pub(crate) mod outline;
 pub(crate) mod page;
@@ -83,6 +84,9 @@ pub fn look(call: &mut Call) -> Result<String, Refusal> {
         false => Seen::forgotten(song),
     });
     let reply = read_with(call, &mut seen, is_first);
+    if reply.is_ok() {
+        landings::forget(&mut seen, call.dawai.stage(), call.by);
+    }
     call.dawai.keep_seen(call.by, seen);
     let unheard = unheard(&call.dawai.unheard(call.by));
     reply.map(|text| unheard.map_or(String::new(), |line| line + "\n\n") + &text)
@@ -110,9 +114,10 @@ fn unheard(numbers: &[u64]) -> Option<String> {
     ))
 }
 
-/// What an agent has going itself. When one of these ends, a `look` that waits is over.
+/// What an agent has going itself. When one of these ends or lands, a `look` that waits is over.
 #[derive(Default)]
 pub(crate) struct Own {
+    landings: landings::Landings,
     ramps: ramps::Ramps,
     players: players::Players,
 }
@@ -121,31 +126,40 @@ impl Own {
     fn under_way(call: &Call) -> Own {
         let stage = call.dawai.stage();
         Own {
+            landings: landings::under_way(stage, call.by),
             ramps: ramps::under_way(stage, call.by),
             players: players::under_way(stage, call.by),
         }
     }
 
     pub fn is_empty(&self) -> bool {
-        self.ramps.is_empty() && self.players.is_empty()
+        self.landings.is_empty() && self.ramps.is_empty() && self.players.is_empty()
     }
 
     /// What became of the first of these to end, or nothing while all of them go on. And what's under way now.
     pub fn ended(&self, call: &Call) -> (Option<String>, Own) {
+        let (landed, landings) = landings::ended(call, &self.landings);
         let (player, players) = players::ended(call, &self.players);
         let (ramp, ramps) = ramps::ended(call, &self.ramps);
-        let said = Vec::from_iter(player.into_iter().chain(ramp));
+        let said = Vec::from_iter(landed.into_iter().chain(player).chain(ramp));
         let said = (!said.is_empty()).then(|| said.join(" and "));
-        (said, Own { ramps, players })
+        let now = Own {
+            landings,
+            ramps,
+            players,
+        };
+        (said, now)
     }
 }
 
-/// The same question [`news`] answers, and what the agent has going itself, or the refusal that `look` would give. Nothing counts as seen.
-pub(crate) fn before_waiting(call: &mut Call) -> Result<(News, Own), Refusal> {
+/// The same question [`news`] answers, what landed since the agent's last call, and what it has going itself, or the refusal
+/// that `look` would give. Nothing counts as seen.
+pub(crate) fn before_waiting(call: &mut Call) -> Result<(News, Option<String>, Own), Refusal> {
     let found = news(call);
+    let landed = landings::before_looking(call);
     let mut seen = Seen::from_now(call.dawai.stage().song());
     read_with(call, &mut seen, false)?;
-    Ok((found, Own::under_way(call)))
+    Ok((found, landed, Own::under_way(call)))
 }
 
 pub(crate) fn news(call: &mut Call) -> News {

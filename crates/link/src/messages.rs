@@ -892,6 +892,7 @@ fn about_sound(sound: &Sound) -> Json {
     let sort = match sound.sort {
         Sort::Instrument => "instrument",
         Sort::Drum => "drum",
+        Sort::Effect => "effect",
     };
     json!({"id": sound.id, "name": sound.name, "about": sound.about, "sort": sort})
 }

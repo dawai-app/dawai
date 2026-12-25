@@ -25,7 +25,7 @@
           },
           "wait": {
             "type": "number",
-            "description": "Wait up to this many seconds, 50 at most, for someone else's change or the end of your ramp"
+            "description": "Wait up to this many seconds, 50 at most, for someone else's change, yours to land or your ramp to end"
           }
         }
       }

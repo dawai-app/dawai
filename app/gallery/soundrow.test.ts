@@ -206,3 +206,24 @@ test("a box’s menu moves, duplicates and removes it from the keyboard, and the
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });
+
+test("a box’s menu opens again at once after it was closed", async () => {
+  const { page, faults } = await open("view=Sound&pretend");
+  const saw = page.getByRole("group", { name: "Bass: sound" }).getByRole("button", { name: /^Saw(,|$)/ });
+  await saw.focus();
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await page.getByRole("menu").waitFor();
+  // The browser reports a closed popover a little later, and the key can be quicker than that. So it's pressed from the page,
+  // with nothing but React in between.
+  await saw.evaluate(async (box) => {
+    document.querySelector<HTMLElement>("[role=menu]:popover-open")!.hidePopover();
+    for (let i = 0; i < 5; i++) await null;
+    box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", ctrlKey: true, bubbles: true }));
+  });
+  await settled(page);
+  assert.equal(await page.getByRole("menu").count(), 1);
+  await page.keyboard.press("Escape");
+  await page.getByRole("menu").waitFor({ state: "detached" });
+  assert.equal(await saw.evaluate((box) => box === document.activeElement), true, "the keyboard is back on the box");
+  assert.deepEqual(faults, []);
+});
