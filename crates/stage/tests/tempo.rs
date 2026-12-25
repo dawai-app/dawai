@@ -639,8 +639,9 @@ fn session(seed: u64) {
         let moves = [one.take_moves(None), pieces.take_moves(None)];
         assert_eq!(moves[0], moves[1], "seed {seed}, {step}");
     }
-    let has = one.tempo_taken().map_or(hand(), |taken| taken.who.clone());
-    one.gives_the_tempo_back(&has);
+    // Nothing that waits moves it after this.
+    one.turns_the_tempo(100.0, &hand());
+    one.gives_the_tempo_back(&hand());
     // Whatever takes the song elsewhere on the way has it begin again from there.
     while !one.play_to(one.played() + BACK).is_empty() {}
     let own = one.time_map().bpm(one.now().song);
