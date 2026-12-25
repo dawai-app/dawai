@@ -262,13 +262,14 @@ fn one_on_the_song_is_tried_looked_at_and_named_where_its_heard() {
     let outline = desk.call("Robin", look, json!({})).unwrap();
     assert!(outline.contains(": breaks gives its notes. "), "{outline}");
     // A clip that's launched under it.
-    desk.does(json!([{"add": "clip", "to": "drums", "name": "Fill", "row": "A", "loop": "1 bar", "notes": "1|1 C2 .25 v90"}]));
-    let launch = desk.cue_as("Robin", json!({"launch": "drums/Fill"}));
+    desk.does(json!([{"add": "row", "name": "Loops"}, {"add": "clip", "to": "drums", "name": "Fill", "row": "Loops", "loop": "1 bar", "notes": "1|1 C2 .25 v90"}]));
+    let on_the_bar = json!({"do": [{"launch": "drums/Fill"}], "when": "bar"});
+    let launch = desk.call("Robin", cue, on_the_bar).unwrap();
     let says = "Drums/Fill isn't heard as it's written, because breaks, a player on the song, gives Drums its notes.";
     assert!(launch.contains(says), "{launch}");
     desk.plays_on(8.0);
     let full = desk.looks("breaks");
-    let says = "Drums gets 2 notes: 5|1 C2 .25 v110, 5|2 C2 .25 v110\n";
+    let says = "Drums gets 2 notes: 5|1 C2 .25 v90, 6|1 C2 .25 v90\n";
     assert!(full.contains(says), "{full}");
     // Another that's started later comes first, and then a stopped track is silent for both.
     desk.does(on(
@@ -294,16 +295,14 @@ fn one_on_the_song_is_tried_looked_at_and_named_where_its_heard() {
 #[test]
 fn two_tracks_with_one_name_are_left_out_and_its_said() {
     let mut desk = desk();
-    desk.does(json!([{"add": "track", "name": "Lead"}, {"add": "track", "name": "Other"}]));
-    let ids: Vec<Id> = desk.records().of(Kind::Track).map(|(id, _)| id).collect();
-    let last = ids.iter().max().unwrap();
+    let last = desk.id(Kind::Track, "Drums");
     // Only a person can give a name that another track has.
-    let steps = vec![Step::set(*last, "name", "lead")];
+    let steps = vec![Step::set(last, "name", "bass")];
     desk.song
         .edit(steps, Ask::person(By::new(&Who::new("p1"), 0, 1)))
         .unwrap();
     let said = desk.does(on("breaks", "song", "function loop() { return {} }"));
-    let ends = "Left out: two tracks are called Lead. Rename one to use them";
+    let ends = "Left out: two tracks are called Bass. Rename one to use them";
     assert!(said.ends_with(ends), "{said}");
 }
 
@@ -390,7 +389,7 @@ fn a_setting_that_isnt_there_or_a_value_it_cant_have_refuses_the_edit() {
         on("gaps", "drums/Four", &code)
     };
     for (set, why) in [
-        ("{'bass/filter.cutof': 5}", "\"bass/filter.cutof\""),
+        ("{'bass/filter.cutof': 5}", "Bass/Filter has no \"cutof\""),
         (
             "{'bass/filter.cutoff': 'high'}",
             "\"bass/filter.cutoff\" can't be \"high\"",
