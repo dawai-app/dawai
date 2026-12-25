@@ -351,3 +351,10 @@
 .sounds .what .name.own { flex: none; }
 .sounds .what .name.own + .dim { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .patch .no-sound { position: sticky; left: 0; margin: 0; padding: 12px 20px 0; color: var(--dim); }
+/* While picking: what can't be moved has its dial faded, and its words stay readable. Why a pick was refused stands under
+   what's asked. */
+.frame.picking .knob[data-pick="cannot"] { opacity: 1; }
+.frame.picking .knob[data-pick="cannot"] .face, .frame.picking .knob.holds > * { color: var(--dim); }
+.frame.picking .knob[data-pick="cannot"] .face { opacity: 0.35; }
+.view > .pickbar { flex: none; margin-bottom: 8px; padding-block: 6px; }
+.pickbar .refused { display: block; font-weight: 400; }

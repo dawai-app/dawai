@@ -1,0 +1,142 @@
+// Connecting a macro by hand: "Move this with…" in a control's menu, and picking what a macro should move.
+import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { ActionsAt, PickBar, type MenuItem, type Picked } from "../look/index.ts";
+import type { Act, MoveTarget, NewMacro, Node, Song } from "./model.ts";
+
+/** A macro's list to open at this row. `n`: each time counts. */
+export interface ShowLink { macro: string; link: string; n: number }
+export interface Connecting {
+  picking?: string; // the macro that something is being picked for
+  menu: (target: MoveTarget, fixed?: boolean) => MenuItem[];
+  start: (macro: string) => void;
+}
+const NOT_HERE: Connecting = { menu: () => [], start: () => {} };
+export const Connects = createContext<Connecting>(NOT_HERE);
+export const useConnects = () => useContext(Connects);
+
+/** What the knobs of a box are while picking. */
+export const pickable = (node: Node) => (knob: string): Picked => (node.settings.find((s) => s.name === knob)?.fixed ? "cannot" : "can");
+
+const FIXED = "This can be set, but not moved.";
+/** What a press still does while picking: it goes somewhere else to look, or answers the pick itself. */
+const GOES = ".topbar, .pickbar, .notices, [role=tablist], [role=menu], .track-name, .source, .box-panel .back, [data-nodes]";
+const nodesOf = (song: Song) => song.tracks.flatMap((t) => [...t.nodes, ...t.controls]);
+
+type Hit = { target: MoveTarget; fixed?: boolean } | { box: string };
+/** What a press on this would pick: a knob, or a box whose setting is then asked for. */
+function hitAt(song: Song, picking: string, on: Element): Hit | undefined {
+  const knob = on.closest(".knob"), macro = on.closest<HTMLElement>("[data-macro]")?.dataset.macro;
+  if (macro) return knob && macro !== picking ? { target: { box: macro, setting: "value" } } : undefined;
+  const box = on.closest<HTMLElement>("[data-box-id]")?.dataset.boxId, node = nodesOf(song).find((n) => n.id === box);
+  if (!node) return undefined;
+  if (!knob) return on.closest(".node > [data-item]") ? { box: node.id } : undefined;
+  const name = knob.querySelector(".face")?.getAttribute("aria-label"), setting = node.settings.findIndex((s) => s.name === name);
+  return { target: { box: node.id, setting }, fixed: setting < 0 || node.settings[setting]!.fixed };
+}
+
+interface Asked { x: number; y: number; target: MoveTarget }
+/** `onList`: show what was connected. `onNamed`: a new macro's name is to be typed. `over`: nothing can be changed. */
+export function useConnecting({ song, act, over, onList, onNamed }: { song: Song; act: Act; over: boolean; onList: (macro: string, link: string) => void; onNamed: (made: NewMacro) => void }) {
+  const [picking, pick] = useState<{ macro: string; name: string }>(), [refused, refuse] = useState<string>();
+  const [choosing, choose] = useState<Asked>(), [boxAt, ask] = useState<{ x: number; y: number; box: string; more: boolean }>();
+  const where = useRef({ x: 0, y: 0 }), asks = useRef(0);
+  const stop = () => { asks.current++; pick(undefined); refuse(undefined); ask(undefined); };
+  const macro = song.macros.find((m) => m.id === picking?.macro);
+  useEffect(() => {
+    if (!picking) return;
+    if (over) return stop();
+    if (macro) return void (picking.name = macro.name);
+    act.lostMacro(picking.macro, picking.name);
+    stop();
+  }, [picking, macro, over]);
+
+  /** One pick. It ends picking, unless Shift was held. */
+  const connect = (target: MoveTarget, more: boolean) => {
+    const from = picking!.macro, mine = ++asks.current;
+    refuse(undefined);
+    void Promise.resolve(act.connectMacro(from, target, true)).then((is) => {
+      if (!is || mine !== asks.current) return;
+      if ("refused" in is) return refuse(is.refused);
+      if (more) return;
+      stop();
+      onList(is.macro, is.link);
+    });
+  };
+
+  // Where a menu that's asked for next goes: at what was right-clicked, or had the keyboard.
+  useEffect(() => {
+    const at = (e: MouseEvent) => { where.current = { x: e.clientX, y: e.clientY }; };
+    const key = (e: KeyboardEvent) => { const r = (e.target as Element).getBoundingClientRect?.(); if (e.key === "Enter" && r) where.current = { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
+    addEventListener("contextmenu", at, true);
+    addEventListener("keydown", key, true);
+    return () => { removeEventListener("contextmenu", at, true); removeEventListener("keydown", key, true); };
+  }, []);
+
+  // While picking, no press turns, opens or launches anything. These come before whatever was pressed hears of it.
+  const latest = useRef({ song, connect, stop });
+  latest.current = { song, connect, stop };
+  const from = picking?.macro;
+  useEffect(() => {
+    if (from === undefined) return;
+    const pressed = (e: Event) => {
+      const on = e.target as HTMLElement, key = e instanceof KeyboardEvent ? e : undefined;
+      if (!(on instanceof Element)) return;
+      const take = () => { e.preventDefault(); e.stopPropagation(); };
+      if (key) {
+        if (key.key === "Escape" && e.type !== "keydown") return;
+        // Escape closes an open menu alone, wherever the keyboard is, and picking goes on.
+        const menu = document.querySelector<HTMLElement>("[role=menu]:popover-open");
+        if (menu && key.key === "Escape") { take(); return menu.hidePopover(); }
+        if (on.closest("[role=menu]")) return;
+        if (key.key === "Escape") { take(); return latest.current.stop(); }
+        if (on.matches("input, textarea")) return; // what's typed is the field's
+        const command = key.metaKey || key.ctrlKey, turns = on.matches("[role=slider]") && /^(Arrow|Home|End|Page)/.test(key.key);
+        const does = turns || key.key === "Backspace" || key.key === "Delete" || (command && ["Enter", "d", "r", "t"].includes(key.key)) || (key.key === "0" && !!on.closest(".node"));
+        // Space is left to play and pause.
+        const presses = key.key === "Enter" && on.matches("button, [role=slider], select, input, [tabindex]");
+        if (!does && !presses) return;
+        if (on.closest(GOES) && !does) return;
+        take();
+        if (!presses || command || key.repeat || e.type !== "keydown") return;
+      } else {
+        // A part's own scrollbar is still dragged.
+        if (on.closest(GOES) || on.matches(".scrolls, .bigs")) return;
+        take();
+        if (e.type !== "click") return;
+      }
+      const hit = hitAt(latest.current.song, from, on), more = (e as MouseEvent).shiftKey;
+      if (!hit) return;
+      if ("box" in hit) { const r = on.getBoundingClientRect(); return ask({ x: r.left + r.width / 2, y: r.bottom, box: hit.box, more }); }
+      if (hit.fixed) return refuse(FIXED);
+      latest.current.connect(hit.target, more);
+    };
+    const all = ["pointerdown", "mousedown", "click", "dblclick", "contextmenu", "keydown", "keyup"];
+    all.forEach((is) => addEventListener(is, pressed, true));
+    return () => all.forEach((is) => removeEventListener(is, pressed, true));
+  }, [from]);
+
+  const connecting: Connecting = {
+    picking: picking?.macro,
+    menu: (target, fixed) => [{ name: "Move this with…", cannot: fixed ? FIXED : undefined, onPress: () => choose({ ...where.current, target }) }],
+    start: (id) => { stop(); const is = song.macros.find((m) => m.id === id); if (is) pick({ macro: id, name: is.name }); },
+  };
+  const moveWith = (from: string | undefined, target: MoveTarget) => void Promise.resolve(act.connectMacro(from, target)).then((is) => {
+    if (!is || "refused" in is) return;
+    if (is.group !== undefined) onNamed({ id: is.macro, group: is.group });
+    else onList(is.macro, is.link);
+  });
+  const box = boxAt && nodesOf(song).find((n) => n.id === boxAt.box);
+  const menus = !over && (<>
+    {choosing && <ActionsAt at={choosing} label="Move this with" onClose={() => choose(undefined)}
+      items={[
+        ...song.macros.filter((m) => !("box" in choosing.target) || m.id !== choosing.target.box).map((m) => ({ name: m.name, onPress: () => moveWith(m.id, choosing.target) })),
+        { name: "A new macro", onPress: () => moveWith(undefined, choosing.target) },
+      ]} />}
+    {box && macro && <ActionsAt at={boxAt} label={`What ${macro.name} should move on ${box.name}`} onClose={() => ask(undefined)}
+      items={box.settings.length
+        ? box.settings.map((s, i) => ({ name: s.name, cannot: s.fixed ? FIXED : undefined, onPress: () => connect({ box: box.id, setting: i }, boxAt.more) }))
+        : [{ name: "Nothing to move here", disabled: true, onPress: () => {} }]} />}
+  </>);
+  const bar = macro && <PickBar onStop={stop}>Pick what {macro.name} should move{refused && <span className="refused">{refused}</span>}</PickBar>;
+  return { connecting, bar, menus };
+}

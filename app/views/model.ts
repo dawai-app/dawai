@@ -14,7 +14,7 @@ export interface Clip { id?: string; name: string; beats: number; notes: Note[];
 export interface Placed { clip: Clip; from: number; beats: number; into?: number; waiting?: boolean }
 /** `movedBy`: a macro. `moved`: anything moves it, such as an LFO. `words`: it holds a recording or some text, so there's nothing
  *  to turn: only `text` says what's in it. */
-export interface Setting { name: string; value: number; live?: number; at?: () => number | undefined; says?: (at: number) => string; mover?: () => Mover | undefined; text: string; movedBy?: string; moved?: boolean; words?: boolean; back?: WayBack }
+export interface Setting { name: string; value: number; live?: number; at?: () => number | undefined; says?: (at: number) => string; mover?: () => Mover | undefined; text: string; movedBy?: string; moved?: boolean; words?: boolean; fixed?: boolean; back?: WayBack }
 /** A setting something has moved, as dawai says it, with the way back. Without `held` its automation is off. With it, it has
  *  none, and `held` is what it was, such as "35 %". `since`: "Moss’s ramp" or "Moss turned it", when someone else turned it off. */
 export interface WayBack { id: string; held?: string; since?: string }
@@ -123,6 +123,12 @@ export interface Track {
 }
 
 export interface Macro extends Setting { id: string; moves: { track: string; node: number }[]; movesMacros: string[]; links: MacroLink[]; ramp?: { to: number; text: string }; back?: WayBack }
+/** What a macro can be asked to move: a setting of a box or a macro, by its name's place among them or its id, or a
+ *  track's own level or pan. Master is the track "main". */
+export type MoveTarget = { box: string; setting: number | string } | { track: string; setting: "level" | "pan" };
+/** `group`: the name typed for a new macro goes in it, so one undo takes back both. */
+export interface NewMacro { id: string; group: string }
+export type Connected = { refused: string } | { macro: string; link: string; group?: string };
 /** One thing a macro moves, by its cable's `id`. `says`: what that is, "Bass: Filter cutoff" or a macro's name. `macro`: its id,
  *  if it's a macro. `value`: how far, from 0 to 1 with none in the middle, and `text` the same in words. Without `scale`
  *  nobody said how far it can go. */
@@ -269,7 +275,10 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs 
   closeRefusal?: (row: string) => void; // of a change or an event
   player: (id: string) => void;
   stopAgents: () => void;
-  renameMacro: (id: string, name: string) => Wrong | Promise<Wrong>; // answers with what's wrong, if anything
+  renameMacro: (id: string, name: string, group?: string) => Wrong | Promise<Wrong>; // answers with what's wrong, if anything
+  addMacro: () => Promise<NewMacro | void> | void;
+  /** The macro moves that from now on, and without `macro` a new one does. `quiet`: whoever asks shows why it was refused. */
+  connectMacro: (macro: string | undefined, to: MoveTarget, quiet?: boolean) => Promise<Connected | void> | void;
   setAmount: (link: string, amount: number) => Wrong | Promise<Wrong>; // how far a macro moves one thing. It answers as `renameMacro` does
   unlink: (link: string) => Wrong | Promise<Wrong>; // the macro no longer moves that
   removeMacro: (id: string, name: string, moves: number) => Promise<void> | void;

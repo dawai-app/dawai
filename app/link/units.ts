@@ -223,6 +223,16 @@ export function amountAt({ unit, moves, low, high }: AmountScale, at: number): n
   return Math.max(low, Math.min(high, x));
 }
 
+/** How far a new connection goes: a quarter of the way to the highest, or ×2 at most, as round as dragging leaves it. Never
+ *  more than 6 dB, so that nothing gets suddenly loud. */
+export function firstAmount(scale: AmountScale): number {
+  const { unit, moves, high } = scale;
+  if (moves === "times") return digits(Math.min(2, high ** 0.25), 3);
+  const quarter = high / 4;
+  if (unit === "count") return Math.max(1, Math.round(quarter));
+  return amountAt(scale, amountPlace(scale, unit === "db" || unit === "level" ? Math.min(6, quarter) : quarter));
+}
+
 /** Such as "+12 semitones", "-6 dB", "+20 %", "×2" or "+3". */
 export function amountWords({ unit, moves }: AmountScale, x: number): string {
   if (moves === "times") return `×${digits(x)}`;
