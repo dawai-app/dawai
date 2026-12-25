@@ -9,5 +9,13 @@ echo "=== part $PART rule $RULE program $P"
 T=once_everything_has_landed_the_sound_is_the_song
 trace() { STAGE_TRACE=1 STAGE_RULE=$RULE STAGE_SEED=$1 STAGE_SESSIONS=1 timeout 300 "$P" --exact $T --nocapture > /tmp/t 2>&1; echo "=== TRACE $1"; { grep "^=== step" /tmp/t | tail -70; grep "^===" /tmp/t | grep -vE "^=== (step|stat|count)"; } | cut -c1-900; }
 cd crates/stage; P=$OLDPWD/$P
-for r in a b; do echo "=== RULE $r"; STAGE_RULE=$r STAGE_SEED=4000001 STAGE_SESSIONS=1500 "$P" --exact $T --nocapture 2>&1 | grep -E "^=== (stat|done|failed)" | cut -c1-200; done
+run() { "$P" --exact $T --nocapture 2>&1 | grep -E "^=== (stat|done|failed|later|shown)" | cut -c1-260; }
+export STAGE_SEED=4000001 STAGE_SESSIONS=1000
+[ "$PART" = 0 ] && COUNT=1 STAGE_RULE=a run
+[ "$PART" = 1 ] && STAGE_RULE=b run
+if [ "$PART" = 2 ]; then
+  export STAGE_SEED=4046383 STAGE_SESSIONS=1
+  echo "=== WITHOUT"; run; echo "=== WITH"; PROOF=1 run
+  export STAGE_SEED=4000913; echo "=== b 4000913"; STAGE_RULE=b run
+fi
 exit 1

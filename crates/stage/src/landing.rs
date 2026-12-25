@@ -1030,8 +1030,10 @@ impl Landing {
             // What brings the recording in goes before what only uses it, which may be fine with the one before.
             Stop::Loading { users, samples } => {
                 let bring: Vec<u64> = others().filter(|n| self.brings(*n, samples)).collect();
+                let one = bring.first().filter(|_| std::env::var("PROOF").is_ok());
+                let one = one.map(|one| vec![*one]);
                 let bring = (!bring.is_empty()).then_some(bring);
-                bring.into_iter().chain(each_of(users)).collect()
+                one.into_iter().chain(bring).chain(each_of(users)).collect()
             }
             Stop::Refused(refusal) => {
                 let mut choices = each_of(&refusal.id.into_iter().collect());

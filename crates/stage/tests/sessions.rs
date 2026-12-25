@@ -55,6 +55,15 @@ fn stat(what: &str, n: u64) {
     *all.entry(what.into()).or_default() += n;
 }
 
+static LATER: Mutex<Vec<i64>> = Mutex::new(vec![]);
+static MORE: Mutex<Vec<(i64, i64)>> = Mutex::new(vec![]);
+
+fn part_of(all: &mut [i64], part: f64) -> i64 {
+    all.sort();
+    let at = (all.len() as f64 * part) as usize;
+    all.get(at.min(all.len().max(1) - 1)).copied().unwrap_or(0)
+}
+
 thread_local! {
     static WENT_WRONG: RefCell<String> = const { RefCell::new(String::new()) };
     static WAITED: RefCell<BTreeSet<u64>> = const { RefCell::new(BTreeSet::new()) };
@@ -151,6 +160,26 @@ fn goes_on(seeds: impl Iterator<Item = u64> + Send) {
         }
     });
     sums("done");
+    let mut later = LATER.lock().unwrap().clone();
+    println!(
+        "=== later, in quarter notes: {} of them, half {} worst tenth {} most {}",
+        later.len(),
+        part_of(&mut later, 0.5),
+        part_of(&mut later, 0.9),
+        part_of(&mut later, 1.0)
+    );
+    let more = MORE.lock().unwrap().clone();
+    let mut shown: Vec<i64> = more.iter().map(|m| m.0).collect();
+    let mut extra: Vec<i64> = more.iter().map(|m| m.1).collect();
+    println!(
+        "=== shown now: half {} worst tenth {} most {}; more: half {} worst tenth {} most {}",
+        part_of(&mut shown, 0.5),
+        part_of(&mut shown, 0.9),
+        part_of(&mut shown, 1.0),
+        part_of(&mut extra, 0.5),
+        part_of(&mut extra, 0.9),
+        part_of(&mut extra, 1.0)
+    );
 }
 
 /// Always the same ones, unless it's told otherwise.
@@ -613,6 +642,7 @@ impl Session {
                     }
                 }
             }
+            self.note_hidden();
             self.note_the_longest(&plain(self.stage.sound()));
             self.keeps_to_the_loop(counts);
             self.the_next_bars_come(counts);
@@ -826,7 +856,48 @@ impl Session {
             },
             1,
         );
+        let quarters = (at.0 - own.0) / 960;
+        LATER.lock().unwrap().push(quarters);
         ask.when = Some(when);
+    }
+
+    /// How many lines the list has at each step, and how many of them a person isn't shown.
+    fn note_hidden(&self) {
+        if std::env::var("COUNT").is_err() || !self.stage.is_playing() {
+            return;
+        }
+        let waiting = self.stage.waiting();
+        if waiting.is_empty() {
+            return;
+        }
+        let unheard = self.stage.unheard();
+        let (mut never, mut settled, mut nothing, mut both) = (0, 0, 0, 0);
+        for line in &waiting {
+            let n = line.number;
+            match (unheard.is_never_heard(n), unheard.is_settled(n)) {
+                (true, true) => both += 1,
+                (true, false) => never += 1,
+                (false, true) => settled += 1,
+                _ if unheard.comes_to_nothing(n) => nothing += 1,
+                _ => {}
+            }
+        }
+        stat("list: looked at", 1);
+        stat("list: lines that wait", waiting.len() as u64);
+        stat("list: hidden, never", never);
+        stat("list: hidden, never and settled", both);
+        stat("list: hidden, settled only", settled);
+        stat("list: hidden, an undo that comes to nothing", nothing);
+        let more = never + nothing;
+        stat(
+            "list: lists with a line more if never and nothing were shown",
+            u64::from(more > 0),
+        );
+        let mut all = MORE.lock().unwrap();
+        all.push((
+            (waiting.len() as u64 - never - nothing - settled - both) as i64,
+            more as i64,
+        ));
     }
 
     fn note_asked(&self, asked: &Asked, ask: &Ask) {
