@@ -1330,6 +1330,9 @@ fn the_last_and_then_the_newest(
     let mut keeps = |press: KeepPress, what: &str| {
         let keep = jam.open.would_press(&press).unwrap();
         let number = jam.presses(&press, &keep);
+        let changeable = jam.open.stage().changeable();
+        let changeable: Vec<_> = changeable.map(|(n, keep)| (n, keep.is_newest)).collect();
+        assert_eq!(changeable, [(number, what == "the newest 8")]);
         assert!(compares(jam, &keep, tracks, true, what) > 10_000);
         jam.goes(2 * BAR);
         (number, [keep.heard.0.0 / BAR, keep.heard.1.0 / BAR])
@@ -1518,6 +1521,8 @@ fn if_only_the_newest_bars_arent_too_much_its_those() {
     }
     jam.goes(11 * BAR + 400 - running(&jam.open));
     assert_eq!(last(&jam, 4), (7, 11, 0, None));
+    // They weren't asked for as the newest.
+    assert!(!jam.would(4, None).unwrap().is_newest);
     // With the full one in both, it's refused as before.
     let no = jam.would(5, None);
     assert!(matches!(no, Err(CantKeep::TooMuch { .. })), "{no:?}");
@@ -2627,13 +2632,16 @@ fn a_keep_isnt_swapped_for_one_where_a_clip_is_still_to_come() {
     assert!(matches!(did, Err(NotKept::Refused(_))), "{did:?}");
     assert!(before.0.records() == jam.song().records());
     assert!(before.1 == *jam.open.stage().sound());
-    let changeable = |jam: &Jam| -> Vec<(u64, usize)> { jam.open.stage().changeable().collect() };
+    let changeable = |jam: &Jam| -> Vec<(u64, Keep)> {
+        let all = jam.open.stage().changeable();
+        all.map(|(number, keep)| (number, keep.clone())).collect()
+    };
     let one = changeable(&jam);
     assert!(one.len() == 1 && one[0].0 == first, "{one:?}");
 
     let (did, made) = jam.open.keep(&instead(first, 40 * BAR), person()).unwrap();
     // The first is undone by that.
-    assert_eq!(changeable(&jam), [(made.number, did.bars)]);
+    assert_eq!(changeable(&jam), [(made.number, did)]);
     assert_eq!(made.landed.unwrap().edits, [made.number]);
     let waiting = jam.open.stage().waiting();
     let waiting: Vec<u64> = waiting.iter().map(|one| one.number).collect();
