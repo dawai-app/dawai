@@ -1,0 +1,2 @@
+#!/bin/bash
+seq 1 40 | xargs -P 2 -I{} bash checks/saving-ends.sh {}
