@@ -918,6 +918,95 @@ fn a_players_chord_thats_held_into_the_kept_bar_is_kept_and_the_player_goes_on()
     }
 }
 
+/// Every note on a track's timeline: where it's written, how long it is, and its pitch.
+fn written_on(song: &Song, track: Id) -> Vec<(i64, i64, i64)> {
+    let records = song.records();
+    let ticks = |id, field| records.value(id, field).unwrap().time().unwrap().0;
+    let mut all = vec![];
+    for clip in records.naming_of(track, Kind::Clip) {
+        if records.value(clip, "at").is_none() {
+            continue; // it's in the grid
+        }
+        let zero = ticks(clip, "at") - ticks(clip, "from");
+        for note in records.naming_of(clip, Kind::Note) {
+            let pitch = records.value(note, "pitch").unwrap().whole().unwrap();
+            all.push((zero + ticks(note, "at"), ticks(note, "len"), pitch));
+        }
+    }
+    all.sort_unstable();
+    all
+}
+
+/// The player gives one of the notes that the next clip holds over the edge, begun on the same tick, and the other is only written.
+/// Its own is let go there, so both play their rest. If what's written played, they'd go on.
+#[test]
+fn whats_held_into_the_clip_after_a_players_is_kept_as_it_was_heard() {
+    let (mut song, tracks) = two_tracks();
+    let held = [(BAR - 480, 1_440, 50), (BAR - 480, 1_440, 57)];
+    let mut place = |at: i64, repeats, from| {
+        let to = ClipAt::Song {
+            track: tracks[0],
+            at: Ticks(at),
+            long: Some(Ticks(BAR)),
+        };
+        put(&mut song, to, (repeats, from), notes(&held))
+    };
+    let line = place(0, BAR, 0);
+    place(BAR, 2 * BAR, BAR);
+    let player = song.new_id(Kind::Player);
+    let code = "function loop({notes}) { return notes.filter(note => note.pitch == 50) }";
+    let fields: [(&str, Value); 5] = [
+        ("name", "Line".into()),
+        ("on", line.into()),
+        ("code", code.into()),
+        ("seed", 1.into()),
+        ("by", "Fern".into()),
+    ];
+    edit(&mut song, vec![Step::make(player, fields)]);
+    let mut jam = Jam::new(song);
+    jam.cue(Act::StartPlayer { player }, When::Now);
+    jam.plays();
+    jam.goes(2 * BAR + 200);
+    let keep = jam.would(2, None).unwrap();
+    assert_eq!(keep.heard, (Ticks(0), Ticks(2 * BAR)));
+    // One note before the edge, and two after it.
+    let is = |tick: i64| jam.heard[&tick][0];
+    assert!(is(BAR - 100) > 0.0 && is(BAR + 100) > is(BAR - 100));
+    jam.keeps(&keep);
+    assert!(compares(&jam, &keep, tracks, true, "the edge") > 3_000);
+    // One that goes on is as loud as one that's hit again, so that shows only in what's written.
+    let kept = written_on(&jam.song(), tracks[0]);
+    let [first, second] = [479, 1_440].map(|len| (BAR - 480, len, 50));
+    assert_eq!(kept, [first, second, (BAR - 480, 1_440, 57)]);
+}
+
+/// The clip begins a beat in and is launched again after one time round, while its note is held. That's let go there, and its rest
+/// played.
+#[test]
+fn a_note_thats_hit_again_by_the_same_launch_is_two_notes() {
+    let (mut song, tracks) = two_tracks();
+    let [track, _] = tracks;
+    let to = ClipAt::Grid {
+        track,
+        row: RowAt::New("Row".into()),
+    };
+    let clip = put(&mut song, to, (BAR, 960), notes(&[(0, 1_500, 50)]));
+    let mut jam = Jam::new(song);
+    jam.plays();
+    for ticks in [BAR, BAR, BAR + 200] {
+        jam.goes(ticks - 200);
+        jam.cue(Act::Launch { clip }, When::Bar);
+        jam.goes(200);
+    }
+    let keep = jam.would(2, None).unwrap();
+    assert_eq!(keep.heard, (Ticks(BAR), Ticks(3 * BAR)));
+    jam.keeps(&keep);
+    assert!(compares(&jam, &keep, tracks, true, "the launches") > 3_000);
+    let [first, second] = [BAR, 2 * BAR].map(|at| at - 960);
+    let wants = [(first, 1_500, 50), (second, 959, 50), (second, 1_500, 50)];
+    assert_eq!(written_on(&jam.song(), track), wants);
+}
+
 /// A loop of two beats whose curve goes up, jumps, and goes on towards a point beyond its end. A player gives other notes in each,
 /// so the clip is written out, and its curve with it: what's heard is the same, and the points count.
 #[test]

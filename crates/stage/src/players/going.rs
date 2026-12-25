@@ -122,6 +122,10 @@ impl Stage {
     pub(crate) fn players_go_on(&mut self, turned: &mut Turned) {
         let at = self.now();
         self.players.seen = at.running;
+        // Where the clock went back, everything was let go.
+        for over in self.players.over.values_mut() {
+            *over = (*over).min(at.running);
+        }
         if self.players.is_idle() && self.players.sounding.is_empty() {
             return;
         }
@@ -208,16 +212,34 @@ impl Stage {
                 return;
             }
         }
+        // The same for the end of its last one: that still plays.
+        if runs.ended.take().is_some_and(|ended| ended > at.running)
+            && let Some(before) = runs.before.take_if(|before| Some(before.round) == round)
+        {
+            if let Some(track) = track {
+                self.players.over.insert(track, before.over);
+            }
+            runs.now = Some(before);
+            self.players.runs.insert(player, runs);
+            return;
+        }
         runs.before = runs.now.take();
+        let was_given = (runs.before.as_ref()).is_some_and(|before| before.is.is_given());
         let Some(round) = round else {
+            // What it gave ends with its loop. What's written goes on into the next clip, as it does without a player.
+            // Only on the track where it sounded: an edit can have put the clip on another.
+            let was = runs.before.as_ref().map(|before| before.round);
+            if let Some(track) = track
+                && let Some(sounded) = self.players.sounding.get(&track)
+                && Some(sounded.round) == was
+            {
+                self.players.over.insert(track, at.running);
+            }
+            runs.ended = runs.before.as_ref().map(|_| at.running);
             self.players.runs.insert(player, runs);
             return;
         };
         runs.n += 1;
-        let over = at.running;
-        if let Some(track) = track {
-            self.players.over.insert(track, over);
-        }
         let (is, lacks) = match self.log.is_looking {
             true => {
                 self.expects(player, runs.n, Some(round), at);
@@ -225,6 +247,9 @@ impl Stage {
             }
             false => self.begins(player, &mut runs, round, at),
         };
+        // From one loop with what's written to the next, nothing is another note than it was.
+        let is_over = was_given || is.is_given();
+        let over = self.over_on(track, is_over.then_some(at.running));
         runs.now = Some(Now {
             round,
             n: runs.n,
@@ -241,6 +266,17 @@ impl Stage {
                 self.ends_by_itself(player, Ended::Failed { n, why }, turned);
             }
         }
+    }
+
+    /// What's over on this track, which is now what began before this running tick if there's one.
+    fn over_on(&mut self, track: Option<Id>, now: Option<Ticks>) -> Ticks {
+        let never = Ticks(i64::MIN / 2);
+        let Some(track) = track else {
+            return never;
+        };
+        let over = self.players.over.entry(track).or_insert(never);
+        *over = now.unwrap_or(*over);
+        *over
     }
 
     /// What it gave is kept for when that loop begins after all.
@@ -421,10 +457,7 @@ impl Stage {
             }
         };
         // What sounds now may belong to a loop that isn't over, so nothing more is than was before.
-        let never = Ticks(i64::MIN / 2);
-        let over = track.map_or(never, |track| {
-            *self.players.over.entry(track).or_insert(never)
-        });
+        let over = self.over_on(track, None);
         let now = round.map(|round| Now {
             round,
             n: 1,
@@ -439,6 +472,7 @@ impl Stage {
             n: u64::from(now.is_some()),
             now,
             before: None,
+            ended: None,
             row: vec![],
         };
         self.players.runs.insert(player, runs);

@@ -18,10 +18,11 @@ mod players;
 mod restarting;
 pub(crate) use restarting::how as how_to_restart;
 mod settings;
+pub(crate) mod solo;
 #[cfg(test)]
 mod tests;
 
-const TAKES: &str = "So far `cue` takes {\"play\": true}, {\"play\": \"17|1\"}, {\"loop\": \"bars 17-20\"}, {\"launch\": \"bass/Answer\"}, {\"stop\": true}, {\"stop\": \"bass\"}, {\"start\": \"gaps\"}, {\"back\": \"bass\"}, {\"ramp\": \"energy\", \"to\": \"90 %\", \"over\": \"16 bars\"}, {\"automation_on\": \"bass/filter.cutoff\"}, {\"cancel\": 415} and {\"restart\": \"bass/phaser\"}";
+const TAKES: &str = "So far `cue` takes {\"play\": true}, {\"play\": \"17|1\"}, {\"loop\": \"bars 17-20\"}, {\"launch\": \"bass/Answer\"}, {\"stop\": true}, {\"stop\": \"bass\"}, {\"start\": \"gaps\"}, {\"back\": \"bass\"}, {\"solo\": \"bass\"}, {\"unsolo\": \"bass\"}, {\"ramp\": \"energy\", \"to\": \"90 %\", \"over\": \"16 bars\"}, {\"automation_on\": \"bass/filter.cutoff\"}, {\"cancel\": 415} and {\"restart\": \"bass/phaser\"}";
 
 /// What an agent can't do about it itself, so it has to be told not to keep trying.
 const SILENT: &str = "It plays with the sound off, and only the person can turn that on: by pressing \"Hear it\" in dawai's window. Ask them to, and don't try again before they have.";
@@ -38,7 +39,7 @@ const WAITS_FOR_PLAY: &str = "Nothing is playing, so it waits for that. If the p
 const WAITS_AND_IS_HEARD: &str = "Nothing is playing, so it waits for that. {\"play\": true} starts the song, and the person hears it at once.";
 
 /// What plan/tools.md has for later.
-const NOT_YET: [&str; 3] = ["solo", "unsolo", "stop_agents"];
+const NOT_YET: [&str; 1] = ["stop_agents"];
 
 enum Action {
     Does(Does),
@@ -122,6 +123,7 @@ fn says(call: &mut Call, waits: &mut Option<restarting::Waits>) -> Result<String
     let before = launching::Before::new(call, &acts, &rows);
     let moved = settings::Before::new(call, &acts)?;
     let the_loop = looping::Before::new(call, &acts);
+    let soloed = solo::Before::new(call);
     let waits_for_play = !was_playing && !will_play && {
         let mut acts = acts.iter();
         acts.any(|act| {
@@ -218,6 +220,9 @@ fn says(call: &mut Call, waits: &mut Option<restarting::Waits>) -> Result<String
         said += &format!(" {one}");
     }
     for one in the_loop.says(call, &acts, &asked) {
+        said += &format!(" {one}");
+    }
+    for one in soloed.says(call, &acts, &asked) {
         said += &format!(" {one}");
     }
     if tries_with_play {
@@ -317,6 +322,10 @@ fn read(
         ("loop", what) => looping::read(what, stage),
         ("restart", Value::String(name)) => restarting::restart(name, failed, records, names),
         ("launch", Value::String(name)) => launching::launch(name, records, names),
+        ("solo", Value::String(name)) => solo::solo(name, records, names),
+        ("unsolo", Value::String(name)) => solo::unsolo(name, records, names),
+        ("unsolo", Value::Bool(true)) => solo::unsolo_all(),
+        ("solo" | "unsolo", _) => Err(solo::takes(name)),
         ("back", Value::Bool(true)) => {
             let title = "give every track back to the song".into();
             does(vec![Act::Back { track: None }], title)
