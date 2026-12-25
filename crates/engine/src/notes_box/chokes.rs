@@ -36,6 +36,12 @@ impl Chokes {
         self.highest.begin_afresh();
     }
 
+    /// The song gets to what's ahead at another time than before.
+    pub fn look_again(&mut self) {
+        self.lowest.look_again();
+        self.highest.look_again();
+    }
+
     /// Someone turns a knob of the box.
     pub fn hold(&mut self, setting: &str, x: f32, played: i64) {
         let own = [&mut self.lowest, &mut self.highest].into_iter();

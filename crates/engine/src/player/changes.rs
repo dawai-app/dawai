@@ -82,6 +82,7 @@ impl Player {
                 notes.look_again();
             }
         }
+        self.ready.chokes.iter_mut().for_each(|c| c.look_again());
     }
 
     /// Another plan takes over somewhere in the block that comes next, or soon after it. Until then the one before is heard.

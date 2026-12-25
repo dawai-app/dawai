@@ -487,6 +487,8 @@ pub(crate) struct Way {
 /// one.
 const LEGS: usize = 64 + FOR_PLANS;
 const FOR_PLANS: usize = 16;
+/// How many are kept in any case.
+const KEPT: usize = 32;
 
 /// One course, and from which sample on it counts.
 #[derive(Clone, Copy)]
@@ -670,9 +672,10 @@ impl Way {
         self.legs.len() < LEGS - FOR_PLANS
     }
 
-    /// Nothing asks any more for what was played before this sample.
+    /// Nothing that plays now asks any more for what was played before this sample. Some are kept even so: with the next plan
+    /// a node can run later than any does now.
     pub fn forget(&mut self, before: i64) {
-        while self.legs.get(1).is_some_and(|leg| leg.from <= before) {
+        while self.legs.len() > KEPT && self.legs.get(1).is_some_and(|leg| leg.from <= before) {
             self.legs.pop_front();
         }
     }
@@ -680,12 +683,20 @@ impl Way {
     /// The tempo is moved: the song follows this course from its first sample on, or from `played` on if it comes late. It's in
     /// the same place there, and goes on by another tempo. Says from which sample, if anything is different.
     ///
-    /// If it's late and puts the song forward, what's left out begins at once. If the song would have to go back, it waits. So
-    /// no tick is left out or played twice, unless what's left out is from before the song went back.
+    /// If it's late and puts the song forward, what's left out begins at once, also where the song goes back meanwhile. If the
+    /// song would have to go back in time, it waits. So no tick is left out or played twice.
     pub fn follow(&mut self, given: &time::Course, played: i64) -> Option<i64> {
-        let mut at = given.began().max(played);
+        let mut at = given.began();
+        if at < played {
+            // The sample before it is still to come, for what's left of a time round that's over by now.
+            at = played + 1;
+        }
+        // It was asked for after the plan, so it doesn't come before that.
+        if let Some(turn) = &self.turn {
+            at = at.max(turn.at);
+        }
         // A block has room for one of them.
-        if let Some(last) = self.legs.back().filter(|last| last.moved.is_some())
+        if let Some(last) = self.legs.iter().rfind(|leg| leg.moved.is_some())
             && at > last.from
         {
             at = at.max(last.from + BLOCK as i64);
@@ -705,15 +716,14 @@ impl Way {
         // The song itself starts here.
         let is_start = !own.goes_on && at <= own.of.began();
         let jumps = jumps((next, of.next(at, map)));
-        // What it leaves out in this time round begins with it.
+        // What it leaves out in this time round begins with it, and what it leaves out in the one before comes right before it.
         let heard = Ticks(next.running.0 - there.pass.running);
-        let begins = match jumps {
-            None => heard.max(there.pass.ticks.0).min(there.begins),
-            Some(_) => there.begins,
-        };
         let moved = MovedHere {
-            until: own.tick_in_pass(at, map),
-            begins,
+            until: match jumps {
+                Some(_) if own.of.goes_round().is_some() => own.of.pass(at).ticks.1,
+                _ => own.tick_in_pass(at, map),
+            },
+            begins: heard.max(there.pass.ticks.0).min(there.begins),
             jumps,
         };
         let course = Course {
