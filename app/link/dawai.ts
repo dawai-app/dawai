@@ -8,7 +8,7 @@ import { Held, made, needs, renamed, withField } from "./held.ts";
 import { VERSION, type Answer, type Ask, type AskName, type Asks, type Droppable, type Exporting, type Fault, type Found, type FoundKind, type FromDawai, type ChangeableKeep, type Given, type Kept, type Hello, type HelloAgain, type Looping, type Solo, type SongName, type MadeUp, type Moved, type Mover, type NextBar, type NodeInfo, type NoteTool, type SoundInfo, type Next, type PlaceNow, type Plays, type Playing, type Playback, type Ref, type Refused, type Saving, type Someone, type Step, type Taken, type TempoTaken, type TurnedOn, type Waiting, type WhatItDid, type Whole } from "./messages.ts";
 import type { Edit, Id, Past } from "./records.ts";
 import type { More } from "./off.ts";
-import { clipsKeptOf, keptOf, type Gone, type GoneClip } from "./going.ts";
+import { boxesKeptOf, clipsKeptOf, keptOf, stillGoing, type Gone, type GoneBox, type GoneClip } from "./going.ts";
 import { byOrder, Shown, type Music } from "./shown.ts";
 
 /** One of the connections, and what it calls. Where dawai listens and its secret are new each time it starts, so both are
@@ -57,6 +57,8 @@ export interface Known {
   going: readonly (Gone & { before?: string })[];
   /** The clips that are removed but still heard. */
   goingClips: readonly GoneClip[];
+  /** The boxes that are removed but still heard. */
+  goingBoxes: readonly GoneBox[];
   moved: readonly Moved[]; // the settings that aren't as the song has them
   taken: readonly Taken[]; // those that can be given back
   tempoTaken?: TempoTaken; // nothing while the tempo is the song's own
@@ -122,6 +124,7 @@ export class Dawai {
   #movers: PlaceNow["movers"] = {};
   #gone: Gone[] = []; // the tracks that are kept, see going.ts
   #clipsGone: GoneClip[] = [];
+  #boxesGone: GoneBox[] = [];
   /** By number, those the list no longer has, which wait a moment for why: true once it's over. */
   readonly #moment = new Map<number, boolean>();
   /** Every track that has been kept, and under which change, to say so if it was soloed. */
@@ -180,7 +183,7 @@ export class Dawai {
   constructor(connect: Connect, clock = REAL) {
     this.#connect = connect;
     this.#clock = clock;
-    this.#known = { state: "opening", nodes: [], noteTools: [], sounds: [], you: "", there: false, takes: new Set(), people: [], waiting: [], plays: [], going: [], goingClips: [], moved: [], taken: [], given: [], keeps: [], exports: [], clipped: false, peaks: {}, lately: [], looped: [], turnedOn: [], bars: [], playback: { playing: false, turn: 0, place: { at: 0, running: 0 }, unheard: false }, next: {}, happened: [], songs: 0, restarted: 0 };
+    this.#known = { state: "opening", nodes: [], noteTools: [], sounds: [], you: "", there: false, takes: new Set(), people: [], waiting: [], plays: [], going: [], goingClips: [], goingBoxes: [], moved: [], taken: [], given: [], keeps: [], exports: [], clipped: false, peaks: {}, lately: [], looped: [], turnedOn: [], bars: [], playback: { playing: false, turn: 0, place: { at: 0, running: 0 }, unheard: false }, next: {}, happened: [], songs: 0, restarted: 0 };
     this.#open();
   }
 
@@ -519,6 +522,7 @@ export class Dawai {
         });
         this.#gone.push(...kept);
         this.#clipsGone.push(...clipsKeptOf(change, this.#known.waiting, this.#known.music?.tracks ?? []));
+        this.#boxesGone.push(...boxesKeptOf(change, this.#known.waiting, this.#known.music?.tracks ?? []));
         this.#held.change(change, answer && { ask: this.#keyOf(answer.ask), ids: answer.ids });
         for (const id of this.#kept.keys()) if (this.#held.get(id as Id)) this.#kept.delete(id); // it's back
         for (const { number, track } of kept) this.#kept.set(track.id, { number, name: track.name });
@@ -577,7 +581,7 @@ export class Dawai {
     this.#next.clear();
     this.#under.clear();
     this.#held.drop(...all.map((p) => p.key));
-    this.#tell({ state, fault, music: undefined, people: this.#people([]), waiting: [], plays: [], going: [], goingClips: [], moved: [], taken: [], tempoTaken: undefined, given: [], keeps: [], exports: [], loop: undefined, solo: undefined, lostSolo: undefined, looped: [], turnedOn: [], bars: [], happened: [], last: undefined, lately: [] });
+    this.#tell({ state, fault, music: undefined, people: this.#people([]), waiting: [], plays: [], going: [], goingClips: [], goingBoxes: [], moved: [], taken: [], tempoTaken: undefined, given: [], keeps: [], exports: [], loop: undefined, solo: undefined, lostSolo: undefined, looped: [], turnedOn: [], bars: [], happened: [], last: undefined, lately: [] });
     all.forEach((p) => this.#finish(p, { is: "gone" }));
     this.#forget();
     this.#noHands();
@@ -621,6 +625,7 @@ export class Dawai {
     const stays = (g: { number: number }) => m.waiting.some((w) => w.number === g.number);
     this.#gone = this.#gone.filter(stays);
     this.#clipsGone = this.#clipsGone.filter(stays);
+    this.#boxesGone = this.#boxesGone.filter(stays);
     this.#moment.clear();
     const lost = this.#soloWent(m.solo, m.waiting);
     const missed = m.number !== this.#number;
@@ -732,6 +737,7 @@ export class Dawai {
   #forget() {
     this.#gone = [];
     this.#clipsGone = [];
+    this.#boxesGone = [];
     this.#moment.clear();
     this.#kept.clear();
   }
@@ -748,11 +754,11 @@ export class Dawai {
   /** The kept tracks and clips whose removal still waits, or is being cancelled by this window: the change that brings one back comes
    *  before that's answered, so it never blinks. When someone else takes it back, the list comes first and then the change,
    *  so one that's off the list stays a moment. One that's back in the song isn't shown: the song wins. */
-  #going(waiting: readonly Waiting[]): { going?: Known["going"]; goingClips?: Known["goingClips"] } {
-    if (!this.#gone.length && !this.#known.going.length && !this.#clipsGone.length && !this.#known.goingClips.length) return {};
+  #going(waiting: readonly Waiting[]): { going?: Known["going"]; goingClips?: Known["goingClips"]; goingBoxes?: Known["goingBoxes"] } {
+    if (![this.#gone, this.#known.going, this.#clipsGone, this.#known.goingClips, this.#boxesGone, this.#known.goingBoxes].some((all) => all.length)) return {};
     const cancels = new Set(this.#plain.flatMap((p) => (p.plain!.is === "cancel" ? [(p.plain as { number: number }).number] : [])));
     const listed = new Map(waiting.map((w) => [w.number, w]));
-    for (const { number } of [...this.#gone, ...this.#clipsGone]) {
+    for (const { number } of [...this.#gone, ...this.#clipsGone, ...this.#boxesGone]) {
       if (listed.has(number) || cancels.has(number) || this.#moment.has(number)) continue;
       this.#moment.set(number, false);
       this.#later(MOMENT, () => { this.#moment.set(number, true); this.#tell({}); });
@@ -760,7 +766,10 @@ export class Dawai {
     const stays = (g: { number: number }) => listed.has(g.number) || cancels.has(g.number) || !this.#moment.get(g.number);
     this.#gone = this.#gone.filter(stays);
     this.#clipsGone = this.#clipsGone.filter(stays);
-    for (const g of this.#clipsGone) g.asked = listed.get(g.number) ?? g.asked;
+    this.#boxesGone = this.#boxesGone.filter(stays);
+    for (const g of [...this.#clipsGone, ...this.#boxesGone]) g.asked = listed.get(g.number) ?? g.asked;
+    const boxes = stillGoing(this.#boxesGone, this.#held);
+    const sameBoxes = boxes.length === this.#known.goingBoxes.length && boxes.every((g, i) => g === this.#known.goingBoxes[i]);
     const clips = this.#clipsGone.filter((g) => !this.#held.get(g.id as Id)); // the song wins
     const sameClips = clips.length === this.#known.goingClips.length && clips.every((g, i) => g === this.#known.goingClips[i]);
     const tracks = this.#gone.length ? this.#held.all("track").filter((t) => t.id !== "main").sort(byOrder) : [];
@@ -772,7 +781,7 @@ export class Dawai {
       return same ? was : { ...g, track: { ...g.track, level: is.level, levelText: is.levelText, pan: is.pan, panText: is.panText }, ...(before && { before }) };
     });
     const same = going.length === this.#known.going.length && going.every((g, i) => g === this.#known.going[i]);
-    return { ...(!same && { going }), ...(!sameClips && { goingClips: clips }) };
+    return { ...(!same && { going }), ...(!sameClips && { goingClips: clips }), ...(!sameBoxes && { goingBoxes: boxes }) };
   }
 
   #tell(what: Partial<Known>) {
