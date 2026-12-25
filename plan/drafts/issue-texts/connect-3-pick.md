@@ -1,6 +1,6 @@
 Instruments lead: a person adds a macro and connects it to a knob, without an agent. It's 75 in the list on #2, and the last of three for connecting by hand (#1005).
 
-**Read first:** "Connecting always works the same way" in part 1, and part 6, of [designer-2's spec](https://github.com/dawai-app/dawai/issues/2#issuecomment-7971757394). This ticket wins where they differ. Then the ticket before this one (74) and what it brought, `PickBar` and `PickIn` in `app/look`, and `control` in `crates/tools/src/edit/connect.rs`.
+**Read first:** "Connecting always works the same way" in part 1, and part 6, of [designer-2's spec](https://github.com/dawai-app/dawai/issues/2#issuecomment-7971757394). This ticket wins where they differ. Then #1019 and what it brought, `PickBar` and `PickIn` in `app/look`, and `control` in `crates/tools/src/edit/connect.rs`.
 
 **Done when**
 - **+ Macro** adds one, with its name ready to type.
@@ -34,7 +34,7 @@ Instruments lead: a person adds a macro and connects it to a knob, without an ag
 
 **If something here turns out wrong:** say so here and ask architect-3.
 
-**Needs:** the ticket before this one.
+**Needs:** #1019.
 
 **Builder: sonnet.** Nothing new goes over the connection. **Yes:** designer-2's, and the chief designer's if a shared control in `look/` changes.
 
