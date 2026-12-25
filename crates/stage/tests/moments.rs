@@ -3003,7 +3003,10 @@ fn a_clip_that_comes_back_never_lacks_its_second_part() {
         if at_once {
             t.stage.undo(gone.number, person()).unwrap();
         } else {
-            t.stage.cancel(gone.number, by("person")).unwrap();
+            let cancelled = t.stage.cancel(gone.number, by("person")).unwrap();
+            finish(&mut t.stage);
+            // Its line stays in a person's list until it's heard.
+            assert!(hears(&t).contains(&(cancelled.undo.unwrap(), false, false)));
             assert_eq!(t.stage.sound().value(clip, "for"), whole);
             assert!(t.stage.sound().get(part).is_none());
             t.stage.play_to(6 * SAMPLES);
