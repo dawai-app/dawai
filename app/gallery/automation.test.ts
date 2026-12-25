@@ -21,7 +21,7 @@ test("open lanes are chosen from the menu, added and closed, and are the same af
   assert.deepEqual(await lanes(page), ["Filter: Cutoff", "Filter: Reso", "Energy"]);
   await menu(page, "Filter: Reso");
   await choose(page, "Level");
-  await page.getByRole("button", { name: "Close Energy" }).click();
+  await page.getByRole("button", { name: "Hide Energy" }).click();
   await settled(page);
   assert.deepEqual(await lanes(page), ["Filter: Cutoff", "Level"]);
   await menu(page, "Add lane");
@@ -76,7 +76,7 @@ test("nothing wrong with no lane, three lanes, a long name and a long menu, whic
   const popover = page.getByRole("menu", { name: "Add a lane" });
   assert.ok(await popover.evaluate((e) => e.scrollHeight > e.clientHeight + 100 && getComputedStyle(e).overflowY === "auto"));
   await page.keyboard.press("Escape");
-  for (const name of ["Level", "Box 1: Amount", "Filter with the long name someone gave it: Cutoff"]) await page.getByRole("button", { name: `Close ${name}` }).click();
+  for (const name of ["Level", "Box 1: Amount", "Filter with the long name someone gave it: Cutoff"]) await page.getByRole("button", { name: `Hide ${name}` }).click();
   await settled(page);
   assert.deepEqual(await lanes(page), []);
   await page.getByText("No lane is open.").waitFor();
@@ -156,7 +156,7 @@ test("a first click puts a point where the knob is, a point's menu makes it hold
   await answered();
   const [put] = (await asked())[0] as { do: string; points: unknown[] }[];
   assert.deepEqual([put!.do, put!.points], ["put_points", [{ at: 16, value: 0, then: "line" }]]);
-  await page.getByRole("button", { name: "Close Level" }).click();
+  await page.getByRole("button", { name: "Hide Level" }).click();
   await page.getByRole("application", { name: "Filter: Cutoff line" }).scrollIntoViewIfNeeded();
   await settled(page);
   const lane = (await page.getByRole("application", { name: "Filter: Cutoff line" }).boundingBox())!, up = lane.y + 8 + (1 - hz(2000)) * (lane.height - 16);

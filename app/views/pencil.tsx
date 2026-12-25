@@ -8,7 +8,7 @@ import { follow } from "./drag.ts";
 import { barsIn } from "./bars.ts";
 import { boxOf, stepOf } from "./grid.tsx";
 import { NAME, SHORTEST, barsOf, chosenIn, copiedTo, edgeAt, inBox, inLoop, kept, loudAt, moved, noteAt, ownBars, pastedAt, reached, repeatsIn, same, shown, spanOf, stretched, type Changed, type Chosen, type Draft, type Loop, type Spot } from "./notes.ts";
-import { board, clipAt, roomAt } from "./picked.ts";
+import { board } from "./picked.ts";
 import { BOX, boxes } from "./rows.ts";
 import type { TabPart } from "./slot.ts";
 import { near, nextLine, snapTo, stepLong } from "./snap.ts";
@@ -75,10 +75,10 @@ export function usePencil(given: Given) {
     }
     return undefined;
   };
-  /** The Grid's lines: in an open track the song's, and otherwise the clip's own. */
+  /** The Grid's lines: the clip's own. */
   const grid = (c: Now, free: boolean) => {
-    const { song, openTrack, grid } = latest.current.part;
-    return { timed: openTrack ? song : ownBars(song, c.clip), step: free ? 0 : stepOf(grid, c.line.beat) };
+    const { song, grid } = latest.current.part;
+    return { timed: ownBars(song, c.clip), step: free ? 0 : stepOf(grid, c.line.beat) };
   };
 
   /** Follows the pointer for one drag, which `work` turns into the draft. */
@@ -129,10 +129,10 @@ export function usePencil(given: Given) {
   /** The boxes along the line, the same as are drawn, and why there are none if there are none. They're those on screen, and
    *  those out to \`reach\`, which a drag or the keys may have left behind: \`view\` is both together. */
   const cells = (c: Now, reach: readonly [number, number] = c.line.view): { cells: readonly Cell[]; view: readonly [number, number]; why?: string } => {
-    const { grid: by, song, openTrack } = latest.current.part, step = boxOf(by);
+    const { grid: by, song } = latest.current.part, step = boxOf(by);
     const view = [Math.min(c.line.view[0], reach[0]), Math.max(c.line.view[1], reach[1])] as const, [left, right] = view;
     if (!step) return { cells: [], view, why: "Turn the Grid on to change hits." };
-    const bars = barsIn(openTrack ? song : ownBars(song, c.clip), [left - 8, right + 8]);
+    const bars = barsIn(ownBars(song, c.clip), [left - 8, right + 8]);
     const all = boxes(bars, step, c.from, c.until, c.line.beat);
     return all.length || bars.some((b) => (step === "bar" ? b.length : step) * c.line.beat >= BOX) ? { cells: all, view } : { cells: all, view, why: "Zoom in to change hits." };
   };
@@ -242,12 +242,11 @@ export function usePencil(given: Given) {
     if (part.track.rows) {
       const { beat, index } = under(e);
       if (c && beat >= c.from && beat < c.until) paint(e, c, beat, index);
-      else if (part.openTrack) outside(e, beat, rowOf(index));
       return;
     }
     const { beat, pitch } = under(e), hit = c && hitAt(c, beat, pitch), id = hit?.note.id;
     presses.current = [presses.current[1], id];
-    if (!c || beat < c.from || beat >= c.until) return void (part.openTrack && outside(e, beat, pitch));
+    if (!c || beat < c.from || beat >= c.until) return;
     if (e.shiftKey) return around(e, c, beat, pitch, id);
     if (!hit) {
       if (c.sel.ids.size) choose(c.id, []); else add(e, c, beat, pitch);
@@ -298,24 +297,6 @@ export function usePencil(given: Given) {
       else set({ box: undefined, ...(how === "dropped" && { ids: new Set(before) }) });
     } });
     boxing.current = { clip: c.id, stop };
-  }
-
-  /** In an open track, outside the clip that's shown: another clip there is shown, and where there's none a click makes
-   *  one with this note. */
-  function outside(e: Press<HTMLElement>, beat: number, pitch: number | undefined) {
-    follow(e, { move: () => {}, over: (how) => {
-      if (how !== "click") return;
-      const { part } = latest.current, { track, song, inSong: { line }, showClip } = part, there = clipAt(track, beat), c = now();
-      if (there) return there.waiting ? undefined : showClip?.(there.from);
-      if (c?.sel.ids.size) return choose(c.id, []);
-      // On drums it's a hit in the box there, if there are boxes, and the row has a note of its own.
-      const room = roomAt(song, track, beat), drums = !!track.rows, step = drums ? boxOf(part.grid) : stepOf(part.grid, line.beat);
-      if (!room || pitch === undefined || (drums && (!step || (step !== "bar" && step * line.beat < BOX)))) return;
-      const at = Math.max(0, near(snapTo(song, beat, step, true) - room.at)), one = step ? stepLong(song, room.at + at, step) : 0.25;
-      const long = Math.min(room.long - at, drums ? Math.min(one, 0.25) : (all().long ?? one));
-      if (line instanceof Zooming) line.following = false;
-      void Promise.resolve(act().newClip(track.id, room, [{ at, long, pitch, loud: LOUD }])).then((made) => { if (made) latest.current.part.showClip?.(room.at); });
-    } });
   }
 
   /** Puts new notes where a draft has them, and selects them once they're there. */

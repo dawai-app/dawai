@@ -4,7 +4,6 @@ import { onRows, type Track } from "./model.ts";
 
 /** Pixels. `key`: one row of a piano roll. */
 export const HIGH = { key: 12, least: 30, most: 48 };
-const OPEN = { keys: 216, row: 44, most: 270, half: 8.5 }; // in an open track: 18 whole keys, or up to so much for each drum and for all
 
 /** Top first, `high` to `low`. `names`: of a drum track's rows. Notes on none of those are moved to a last one. */
 export interface Rows { notes: Note[]; low: number; high: number; names?: string[] }
@@ -18,18 +17,8 @@ export function rowsOf(rows: Track["rows"], notes: Note[]): Rows {
 
 export const many = ({ low, high }: Rows) => high - low + 1;
 
-/** How many rows the largest of a track's clips has, on the timeline or not. */
-export const mostRows = ({ rows, clips, placed }: Pick<Track, "rows" | "clips" | "placed">) =>
-  Math.max(...[...new Set([undefined, ...clips, ...placed.map((p) => p.clip)])].map((c) => many(rowsOf(rows, c?.notes ?? []))));
-
-/** How high the notes are in an open track, with room for `n` rows. Nine drums show whole. With more, half a row says there's more. */
-export function openHigh(rows: Rows, n = many(rows)) {
-  const row = Math.min(OPEN.row, Math.floor(OPEN.most / n));
-  return !rows.names ? OPEN.keys : row < HIGH.least ? OPEN.half * HIGH.least : n * row;
-}
-
-/** How high one row is, with so many pixels for `n` of them. Drums share them. When that gets too low they scroll. */
-export const rowHigh = (rows: Rows, tall: number, n = many(rows)) => (rows.names ? Math.max(HIGH.least, Math.min(HIGH.most, Math.floor(tall / n))) : HIGH.key);
+/** How high one row is, with so many pixels for all of them. Drums share them. When that gets too low they scroll. */
+export const rowHigh = (rows: Rows, tall: number) => (rows.names ? Math.max(HIGH.least, Math.min(HIGH.most, Math.floor(tall / many(rows)))) : HIGH.key);
 
 /** How far down it starts: with the clip's notes in the middle, or middle C when there are none. Drums start at the top. */
 export function firstTop({ notes, high, names }: Rows, tall: number) {

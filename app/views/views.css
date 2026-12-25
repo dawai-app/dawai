@@ -138,7 +138,7 @@
 .tool-panel .knobs { display: flex; gap: 14px; }
 .tool-panel p { margin: 0; }
 .tool-panel > [aria-live]:empty { display: none; }
-/* The note editor. The strip is left of the first beat: below Clips inside the lane, and drawn along the song beside it. */
+/* The note editor. The strip is left of the first beat: inside the lane. */
 .with-numbers { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .with-numbers .numbers { flex: none; height: 18px; margin-left: var(--strip); }
 .lane.notes { display: flex; flex-direction: column; }
@@ -148,7 +148,6 @@
 .notes .velocity .bars:focus-visible { outline-offset: -2px; }
 .notes .velocity span { position: absolute; left: 7px; top: 10px; width: calc(var(--strip) - 11px); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--text-small); line-height: 14px; }
 .notes .rows { height: 100%; overflow: hidden auto; overflow-anchor: none; scrollbar-width: none; } /* or the browser scrolls it when its height changes */
-.notes .rows.empty { overflow: hidden; } /* no clip: the page scrolls */
 .notes .rows:focus-visible { outline-offset: -2px; }
 /* The strip with the keys would hide its left side, so it's drawn once more over that, all the way round. */
 .lane.notes:has(> .rows:focus-visible)::after { content: ""; position: absolute; inset: 0; border: 2px solid var(--ink); border-radius: inherit; pointer-events: none; }
@@ -169,7 +168,6 @@
 .editor .bar .typed .problem { grid-column: 3; } /* what's wrong stands beside the field: under it, the bar would grow */
 .typed.shown .box { width: 72px; }
 .typed.shown input { padding: 0 6px; min-height: var(--size-small); }
-.row-head .loop { min-height: calc(var(--size-small) + 6px); padding-bottom: 6px; } /* kept while no clip is there, so the page doesn't move */
 .patch { overflow: auto; scrollbar-width: thin; scrollbar-color: var(--lifted) transparent; }
 .patch .inner { position: relative; width: max-content; min-width: 100%; min-height: 100%; padding: 16px 20px; }
 .patch .chain { display: flex; gap: 34px; align-items: start; }
@@ -254,7 +252,6 @@
 .along-song h3 { font-size: var(--text-body); padding: 4px 0 6px; }
 .row-head { padding-left: 18px; }
 .row-head h3, .row-head .tools { padding-left: 0; }
-.row-head .with-tools.apart { padding-top: 12px; } /* a different kind of thing from the tools */
 .along-song .lane.auto { height: 96px; }
 .along-song > .pair-row:has(> .fills) { flex: 1; min-height: 80px; } /* all the height there is */
 .point-under { position: fixed; width: 1px; height: 8px; margin-top: -4px; pointer-events: none; }

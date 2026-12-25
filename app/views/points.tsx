@@ -86,9 +86,9 @@ export function usePoints(given: Given) {
   const where = (m: { clientX: number; clientY: number }) => {
     const { box, line, part } = latest.current, r = box.current!.getBoundingClientRect(), [from, to] = line.view;
     const x = m.clientX - r.left, y = m.clientY - r.top, wide = r.width / (to - from);
-    // In an open track it's the song's timeline, which the ruler measures. Below Clips and Sound the lane is its own width.
-    const at = (beat: number) => (part.openTrack ? line.x(beat) : (beat - from) * wide), beat = part.openTrack ? line.beatAt(x) : from + x / wide;
-    return { x, y, h: r.height, at, beat, per: part.openTrack ? line.beat : wide };
+    // Along the song it's the song's timeline, which the ruler measures. Below Clips and Sound the lane is its own width.
+    const at = (beat: number) => (part.alongSong ? line.x(beat) : (beat - from) * wide), beat = part.alongSong ? line.beatAt(x) : from + x / wide;
+    return { x, y, h: r.height, at, beat, per: part.alongSong ? line.beat : wide };
   };
   const hitAt = (m: { clientX: number; clientY: number }) => {
     const w = where(m);
@@ -97,11 +97,11 @@ export function usePoints(given: Given) {
   const heightAt = (y: number, h: number) => Math.max(0, Math.min(1, 1 - (y - PAD) / (h - 2 * PAD)));
   const rounded = (value: number) => latest.current.part.act.heightAt(latest.current.a.id, value).value;
   /** Whose bars what's drawn goes by. */
-  const timing = () => { const { part, clip } = latest.current; return part.openTrack || !clip ? part.song : ownBars(part.song, clip.of); };
+  const timing = () => { const { part, clip } = latest.current; return part.alongSong || !clip ? part.song : ownBars(part.song, clip.of); };
   /** The Grid's line nearest a beat of what's drawn, or with `free`, where it is. */
   const snapped = (beat: number, per: number, free: boolean) => snapTo(timing(), beat, free ? 0 : stepOf(latest.current.part.grid, per));
   /** Pixels to a beat, as `where` has it: below Clips the lane is its own width. */
-  const perBeat = () => { const { part, line, box } = latest.current, [from, to] = line.view; return part.openTrack ? line.beat : box.current!.clientWidth / (to - from); };
+  const perBeat = () => { const { part, line, box } = latest.current, [from, to] = line.view; return part.alongSong ? line.beat : box.current!.clientWidth / (to - from); };
   const jumps = (at: number, value: number | undefined, not: string) => onto(points(), at, value, not);
 
   /** Follows the pointer for one drag, which `move` turns into the draft. */
@@ -276,7 +276,7 @@ export function usePoints(given: Given) {
     const moving = new Set(chosen.flatMap((p) => (along ? [p.id, partner(all, p.id)?.id ?? p.id] : [p.id])));
     let by = 0;
     if (along) {
-      const first = chosen[0]!, origin = clip ? clip.from - clip.into : 0, timed = part.openTrack || !clip ? part.song : ownBars(part.song, clip.of);
+      const first = chosen[0]!, origin = clip ? clip.from - clip.into : 0, timed = part.alongSong || !clip ? part.song : ownBars(part.song, clip.of);
       const [down, most] = room(all, moving, clip?.every), step = stepOf(part.grid, perBeat());
       by = Math.max(down, Math.min(most, near(nextLine(timed, origin + first.at, step, along as 1 | -1) - origin - first.at)));
     }
@@ -341,7 +341,7 @@ export function usePoints(given: Given) {
       const origin = clip ? clip.from - clip.into : 0;
       reveal(p.at);
       const r = box.current!.getBoundingClientRect(), [from, to] = line.view, beat = origin + p.at;
-      const x = part.openTrack ? line.x(beat) : ((beat - from) * r.width) / (to - from);
+      const x = part.alongSong ? line.x(beat) : ((beat - from) * r.width) / (to - from);
       at = { x: r.left + Math.max(0, Math.min(r.width, x)), y: r.top + PAD + (1 - p.value) * (r.height - 2 * PAD) };
     }
     type({ id, ...at });
@@ -385,8 +385,8 @@ export function usePoints(given: Given) {
   const said = useSyncExternalStore(given.part.kept.watch, () => {
     const all = points().filter((p) => picked().has(p.id)), { part, clip } = latest.current;
     if (all.length !== 1) return all.length ? `${all.length} points selected` : "";
-    const [p] = all, timed = part.openTrack || !clip ? part.song : ownBars(part.song, clip.of);
-    return `${p!.text}, ${position(timed, (part.openTrack && clip ? clip.from - clip.into : 0) + p!.at)}, selected`;
+    const [p] = all, timed = part.alongSong || !clip ? part.song : ownBars(part.song, clip.of);
+    return `${p!.text}, ${position(timed, (part.alongSong && clip ? clip.from - clip.into : 0) + p!.at)}, selected`;
   });
   const typed = typing && points().find((p) => p.id === typing.id), value = typed && given.part.act.pointValue(a.id, typed.id);
   const panel = typing && typed && value !== undefined && <>

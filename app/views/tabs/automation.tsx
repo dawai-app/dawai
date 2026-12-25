@@ -110,7 +110,7 @@ function Head({ p, a, items, onClose }: { p: TabPart; a: Automates; items: MenuI
     <>
       <span className="line-up">
         <Actions small button={<span className="lane-name" title={a.name}>{a.name}</span>} label="Which setting this lane shows" items={items} />
-        {onClose && <Button small kind="quiet" label={`Close ${a.name}`} onPress={onClose}>Close</Button>}
+        {onClose && <Button small kind="quiet" label={`Hide ${a.name}`} onPress={onClose}>Hide</Button>}
       </span>
       {clip !== undefined && <Choices label={`Which ${a.name} line to show`} options={["Song", "Clip"] as const} value={which} onChoose={show} />}
     </>
@@ -118,13 +118,13 @@ function Head({ p, a, items, onClose }: { p: TabPart; a: Automates; items: MenuI
 }
 
 function Lane({ p, a, onEdit }: { p: TabPart; a: Automates; onEdit: () => void }) {
-  const ref = useRef<HTMLDivElement>(null), { openTrack, inSong, inClip, track } = p, { clip, has, onClip } = useWhich(p, a);
+  const ref = useRef<HTMLDivElement>(null), { alongSong, inSong, inClip, track } = p, { clip, has, onClip } = useWhich(p, a);
   const { line, at } = onClip ? inClip! : inSong;
   const grey = a.group === SHARED, paint = grey ? { colour: colours.dim, tint: mix(colours.dim, colours.ground, 0.16) } : trackPaint(track.colour); // a shared one belongs to no track
   const shape: Repeats | undefined = inClip && { from: inClip.from, until: inClip.until, into: inClip.into, every: inClip.clip.beats };
   const points = (onClip ? has : a.song) ?? NONE;
   // The other one is faint behind. Below Clips and Sound the two don't share their beats, so there it can't be.
-  const behind = openTrack ? (onClip ? a.song : has) : undefined;
+  const behind = alongSong ? (onClip ? a.song : has) : undefined;
   // A hand that has moved the setting stops both lines. While it's on it, the lane says whose it is and where, and once it
   // has let go, that the automation is off.
   const hand = p.song.hands?.get(a.id), held = hand?.on ? hand : undefined, off = hand?.off ? hand : undefined, still = held ?? off;
@@ -137,10 +137,10 @@ function Lane({ p, a, onEdit }: { p: TabPart; a: Automates; onEdit: () => void }
       <div className={off ? "lane-of off" : "lane-of"}>
         <div ref={ref} className="lane auto" role="application" tabIndex={0} aria-label={`${a.name} line`} {...pointer.on}>
           <Drawing label={`${said(a.name, points.length ? points : undefined)}${cover.length ? `. ${PLAYS}.` : ""}${off ? ". Automation off." : ""}`}
-            when={() => [points, behind, a.steps, paint.colour, openTrack, shape?.from, shape?.until, shape?.into, shape?.every, p.kept.changes, still?.value, !!off, cover.join(), line.bars(), ...line.view]}
+            when={() => [points, behind, a.steps, paint.colour, alongSong, shape?.from, shape?.until, shape?.into, shape?.every, p.kept.changes, still?.value, !!off, cover.join(), line.bars(), ...line.view]}
             draw={(c, w, h) => {
               const view = line.view, wide = view[1] - view[0];
-              const x = (b: number) => (openTrack ? line.x(b) : ((b - view[0]) * w) / wide), y = (v: number) => yOf(v, h);
+              const x = (b: number) => (alongSong ? line.x(b) : ((b - view[0]) * w) / wide), y = (v: number) => yOf(v, h);
               const shown = drafted(points, pointer.draft()), picked = pointer.picked(), added = pointer.draft()?.added?.id;
               const of = (list: readonly Point[], ofClip: boolean) => (ofClip ? repeated(list, shape!, view, a.steps) : corners(list, view, a.steps));
               const draw = (all: Corner[], faint: boolean) => {
@@ -222,7 +222,7 @@ function Lane({ p, a, onEdit }: { p: TabPart; a: Automates; onEdit: () => void }
             moves={() => [at(), track.silent, ...line.moves()]}
             over={(c, w, h) => {
               const view = line.view, now = at();
-              if (now >= view[0] && now <= view[1]) drawPlayhead(c, openTrack ? line.x(now) : ((now - view[0]) * w) / (view[1] - view[0]), 0, h, track.silent);
+              if (now >= view[0] && now <= view[1]) drawPlayhead(c, alongSong ? line.x(now) : ((now - view[0]) * w) / (view[1] - view[0]), 0, h, track.silent);
             }} />
           {held && <span className="lane-held">Held by {held.who.shape === 0 ? "you" : held.who.name}: {held.text}</span>}
         </div>
