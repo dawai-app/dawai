@@ -298,6 +298,13 @@ fn late_session(seed: u64) -> Result<usize, String> {
         clock = moves(&clock, at, &map, &mut luck);
         assert!(remote.goes_by(clock));
         count += 1;
+        if luck.below(12) == 0 && remote.has_room() {
+            // The same song in another plan, which can be late too.
+            let from = clock.running_tick(played + 300 - luck.below(3_000), &map);
+            remote.change_course(song.plan(&map), from, &[], clock)?;
+        }
+        while remote.landed().is_some() {}
+        remote.tidy();
     }
     player.fill(&mut sound[played as usize..]);
     if let Some(failed) = remote.failed() {

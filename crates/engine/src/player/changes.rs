@@ -91,6 +91,7 @@ impl Player {
         if swap.timing.begins {
             at = at.max(self.way.may_begin());
         }
+        at = self.way.may_turn(at);
         // If it comes late, this is where notes that have gone by since then are still played from.
         let longest = latest(self.ready.rate as f64) + self.ready.late as i64;
         let oldest = at - longest;

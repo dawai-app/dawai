@@ -510,6 +510,8 @@ struct MovedHere {
     begins: Ticks,
     /// As in [`Turn`].
     jumps: Option<Ticks>,
+    /// It came late, so it can leave something out.
+    is_late: bool,
 }
 
 /// How the song goes on from one course to another.
@@ -613,6 +615,20 @@ impl Way {
         }
     }
 
+    /// The first sample from this one on that another plan can take over on. The tempo has been moved for the samples before that,
+    /// and what a late move leaves out begins on a sample of its own.
+    pub fn may_turn(&self, at: i64) -> i64 {
+        match self
+            .legs
+            .iter()
+            .rev()
+            .find_map(|leg| Some((leg.from, leg.moved?)))
+        {
+            Some((from, moved)) if from > at || from == at && moved.is_late => from + 1,
+            _ => at,
+        }
+    }
+
     /// The maps of before the moment and from there on, and every course.
     pub fn times(&self) -> Times<'_> {
         Times {
@@ -631,6 +647,15 @@ impl Way {
     /// The course that counts right before this sample.
     fn leg_before(&self, sample: i64) -> &Leg {
         self.leg(sample.saturating_sub(1))
+    }
+
+    /// The course that counted on the sample `then`, if only the tempo was moved between that and `now`. If a plan has brought
+    /// another one meanwhile, it's that: the map from before it may be gone.
+    fn leg_back(&self, now: i64, then: i64) -> &Leg {
+        let after = self.legs.partition_point(|leg| leg.from <= now).max(1);
+        let mut back = self.legs.range(..after).rev();
+        let is_it = |leg: &&Leg| leg.from <= then || leg.moved.is_none();
+        back.find(is_it).unwrap_or(&self.legs[0])
     }
 
     /// From which sample on the course after this one counts.
@@ -692,8 +717,8 @@ impl Way {
             at = played + 1;
         }
         // It was asked for after the plan, so it doesn't come before that.
-        if let Some(turn) = &self.turn {
-            at = at.max(turn.at);
+        if let Some(turn) = self.turn.as_ref().filter(|turn| turn.at > at) {
+            at = turn.at + 1;
         }
         // A block has room for one of them.
         if let Some(last) = self.legs.iter().rfind(|leg| leg.moved.is_some())
@@ -717,13 +742,20 @@ impl Way {
         let is_start = !own.goes_on && at <= own.of.began();
         let jumps = jumps((next, of.next(at, map)));
         // What it leaves out in this time round begins with it, and what it leaves out in the one before comes right before it.
+        // The course itself can have begun further on than that.
         let heard = Ticks(next.running.0 - there.pass.running);
+        let first = match (jumps, of.goes_round()) {
+            (None, _) => heard,
+            (Some(_), Some((from, _))) => heard.max(from),
+            (Some(_), None) => heard.max(there.pass.ticks.0),
+        };
         let moved = MovedHere {
             until: match jumps {
                 Some(_) if own.of.goes_round().is_some() => own.of.pass(at).ticks.1,
                 _ => own.tick_in_pass(at, map),
             },
-            begins: heard.max(there.pass.ticks.0).min(there.begins),
+            begins: first.min(there.begins),
+            is_late: given.began() < at,
             jumps,
         };
         let course = Course {
@@ -787,7 +819,7 @@ impl Way {
         // What has begun since then, and what the song would leave out because it's put forward.
         let on = |played| match &given {
             Some(given) if played >= given.began() => given.running_tick(played, map),
-            _ => self.leg(played).course.of.running_tick_back(played, &was),
+            _ => (self.leg_back(over, played).course.of).running_tick_back(played, &was),
         };
         let new = timing.since.map_or(on(asked), |since| since.min(on(asked)));
         let running_since = new.min(heard).max(on(oldest));
