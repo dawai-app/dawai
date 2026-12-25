@@ -92,8 +92,9 @@ struct Look {
 const TRIES: usize = 100;
 /// How many facts the changes in all of those ways may have together. An edit can have thousands, and 100 tries of many such edits
 /// took over a second. In the random sessions of ordinary edits 100 tries have 10,000 at most, so twice that leaves those alone.
-/// It has to stay well over the largest edit an agent can send, which has about 3,000. It's a count and not a time, so the same
-/// edits always land the same way.
+/// An edit of 2,500 notes and 500 values has about 3,000. One can be larger than the limit, such as the copy of a long track. Then
+/// only the first try is made, and what waits is found by itself or with what's close by, or stays held. It's a count and not a
+/// time, so the same edits always land the same way.
 const MOST_FACTS: usize = 20_000;
 
 #[derive(Default)]
