@@ -2,7 +2,7 @@
 // connection breaks. messages.ts says what goes over it. It knows no React and no browser, so tests can be dawai.
 import { TICKS_PER_QUARTER } from "../time/map.ts";
 import { Held, made, needs, renamed } from "./held.ts";
-import { VERSION, type Answer, type Ask, type AskName, type Asks, type Droppable, type Fault, type FromDawai, type Hello, type HelloAgain, type Looping, type MadeUp, type Moved, type NextBar, type NodeInfo, type NoteTool, type Next, type PlaceNow, type Plays, type Playing, type Playback, type Ref, type Refused, type Saving, type Someone, type Step, type Waiting, type WhatItDid, type Whole } from "./messages.ts";
+import { VERSION, type Answer, type Ask, type AskName, type Asks, type Droppable, type Fault, type FromDawai, type Hello, type HelloAgain, type Looping, type Solo, type MadeUp, type Moved, type NextBar, type NodeInfo, type NoteTool, type Next, type PlaceNow, type Plays, type Playing, type Playback, type Ref, type Refused, type Saving, type Someone, type Step, type Waiting, type WhatItDid, type Whole } from "./messages.ts";
 import type { Edit, Id, Past } from "./records.ts";
 import { Shown, type Music } from "./shown.ts";
 
@@ -44,6 +44,9 @@ export interface Known {
   plays: readonly Plays[]; // the tracks that don't follow the timeline
   moved: readonly Moved[]; // the settings that aren't as the song has them
   loop?: Looping; // nothing from a dawai that can't loop
+  solo?: Solo; // nothing from a dawai that can't solo
+  /** The soloed tracks that the last change to remove one took away, with that change's number. */
+  lostSolo?: { tracks: { id: string; name: string }[]; number: number };
   looped: readonly Looped[]; // since this window opened, newest first
   bars: readonly NextBar[];
   playback: Playback;
@@ -388,9 +391,12 @@ export class Dawai {
       case "change": {
         const { change, answer, together } = m;
         this.#number = change.edit;
+        // dawai says who's soloed after the change, so a soloed track that it removes is still in the list here.
+        const soloed = (this.#known.solo?.tracks ?? []).flatMap(({ track }) => { const t = this.#held.is(track, "track"); return t ? [{ id: track as string, name: t.name }] : []; });
         this.#held.change(change, answer && { ask: this.#keyOf(answer.ask), ids: answer.ids });
+        const lost = soloed.filter((t) => !this.#held.get(t.id as Id));
         if (answer) this.#settle(answer.ask, undefined, { ...answer, number: change.edit });
-        this.#tell({ last: change, happened: listed(this.#known.happened, change, together) });
+        this.#tell({ last: change, happened: listed(this.#known.happened, change, together), ...(lost.length && { lostSolo: { tracks: lost, number: change.edit } }) });
         return this.#send();
       }
       case "people": return this.#tell({ people: m.people });
@@ -398,6 +404,7 @@ export class Dawai {
       case "plays": return this.#tell({ plays: m.plays });
       case "loop": return this.#tell({ loop: m.loop, looped: this.#looped(m.loop) });
       case "bars": return this.#tell({ bars: m.bars });
+      case "solo": return this.#tell({ solo: m.solo });
       case "playback": this.#at(m.playback.place, m.playback.playing && this.#known.playback.playing && m.playback.turn === this.#known.playback.turn); return this.#tell({ playback: m.playback });
       case "saving": return this.#tell({ saving: m.saving });
       case "moved": this.#held.moves(m.moved); return this.#tell({ moved: m.moved });
@@ -436,7 +443,7 @@ export class Dawai {
     this.#jump = undefined;
     this.#under.clear();
     this.#held.drop(...all.map((p) => p.key));
-    this.#tell({ state, fault, music: undefined, people: [], waiting: [], plays: [], moved: [], loop: undefined, looped: [], bars: [], happened: [], last: undefined });
+    this.#tell({ state, fault, music: undefined, people: [], waiting: [], plays: [], moved: [], loop: undefined, solo: undefined, lostSolo: undefined, looped: [], bars: [], happened: [], last: undefined });
     all.forEach((p) => this.#finish(p, { is: "gone" }));
     this.#noHands();
   }
@@ -477,7 +484,7 @@ export class Dawai {
     this.#at(m.playback.place);
     const { songs } = this;
     this.#moved = false;
-    this.#tell({ state: "on", fault: undefined, people: m.people, waiting: m.waiting, plays: m.plays, moved: m.moved, loop: m.loop, bars: m.bars ?? [], playback: m.playback, saving: m.saving, next: m.next, songs, openedBy: this.#hello?.opened_by, ...(m.happened && { happened: this.#before(m.happened) }) });
+    this.#tell({ state: "on", fault: undefined, people: m.people, waiting: m.waiting, plays: m.plays, moved: m.moved, loop: m.loop, solo: m.solo, bars: m.bars ?? [], playback: m.playback, saving: m.saving, next: m.next, songs, openedBy: this.#hello?.opened_by, ...(m.happened && { happened: this.#before(m.happened) }) });
     if (!this.#places) this.#watchPlace();
     for (const p of this.#plain) if (p.ask === undefined) this.#put(p, { ...p.plain!, ask: ++this.#asks });
     this.#send();

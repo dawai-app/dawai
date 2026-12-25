@@ -6,11 +6,12 @@ import { inWords } from "../views/loop.ts";
 import { placedAt, type Act, type Change, type Now, type Said, type Trouble } from "../views/model.ts";
 import { CouldNotStart, Reaching } from "../views/opening.tsx";
 import { Window } from "../views/window.tsx";
-import { acting, curly, linedUp, sentence } from "./act.ts";
+import { acting, curly, linedUp, noticing, sentence, telling } from "./act.ts";
 import type { Dawai, Known } from "./dawai.ts";
 import { aheadOf, begun, comingOf, loopOf, peopleOf, Shapes, handsOf, songOf } from "./now.ts";
 import { useRinging } from "./ringing.ts";
 import { launchedAt } from "./plays.ts";
+import { removedBy } from "./who.ts";
 import { savedAs, useSaving } from "./saving.ts";
 import type { Stuck } from "./socket.ts";
 import { place } from "./units.ts";
@@ -50,7 +51,7 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
   const coming = useComing(dawai, known, who);
   const loop = useMemo(() => loopOf(known, who), [known.loop, takes, who]);
   const hands = useMemo(() => handsOf(known.moved, who, dawai.hand), [dawai, music, known.moved, who]);
-  const song = useMemo(() => ({ ...songOf(known, coming, refused, who, loop, needed), hands }), [music, coming, refused, needed, who, known.happened, known.looped, loop, known.plays, playback.playing, hands]);
+  const song = useMemo(() => ({ ...songOf(known, coming, refused, who, loop, needed), hands }), [music, coming, refused, needed, who, known.happened, known.looped, loop, known.plays, known.solo, playback.playing, hands]);
   const silent = playback.playing && playback.silent ? who.get(playback.by ?? "")?.name ?? "An agent" : undefined;
   const level = useMemo(() => known.nodes.find((n) => n.id === "level")?.settings.find((s) => s.id === "level"), [known.nodes]);
   const newest = useRef(known); // the next bars are told at every bar, and nothing that's drawn from `now` should be drawn again for that
@@ -84,6 +85,7 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
   const over = known.state === "on" || known.state === "stopped" || !!known.fault?.quiet;
   useEffect(() => { if (over) unsay("not silenced"); }, [over]); // it is quiet, or it can be asked again
   useArrivals(known, say);
+  useLostSolo(dawai, known, say, unsay);
   useLooped(known, who, act, say, unsay);
   useLinedUp(dawai, known, said.some((m) => m.id === "off bar"), unsay);
   const { saveAsked, onWhyNotSaved } = useSaving(dawai, known, say, unsay);
@@ -143,6 +145,23 @@ function useArrivals({ state, people }: Known, say: (m: Said) => void) {
     if (known.current) for (const p of here) if (!known.current.has(p.id)) say({ id: `here ${p.id}`, text: `${p.name} is here.` });
     known.current = new Set(here.map((p) => p.id));
   }, [state, people]);
+}
+
+/** Says so when someone else removes a soloed track, open here or not: what's heard changes with it. */
+function useLostSolo(dawai: Dawai, { lostSolo }: Known, say: (m: Said) => void, unsay: (id: string) => void) {
+  useEffect(() => {
+    if (!lostSolo) return;
+    const { happened, people, you, solo } = dawai.known(), gone = lostSolo.tracks.map((t) => t.id);
+    const still = (solo?.tracks ?? []).flatMap((s) => (gone.includes(s.track) ? [] : dawai.song.is(s.track, "track") ?? []));
+    for (const { id, name } of lostSolo.tracks) {
+      const by = removedBy(happened, id);
+      if (!by || by.who === you) continue;
+      const rest = still.length > 1 ? `${still.length} tracks are still soloed.` : still.length ? `${still[0]!.name} is still soloed.` : "It was soloed, so the other tracks are heard again.";
+      // The same id as the notice about any track that was open, so there's only ever one.
+      const notice = noticing(dawai, dawai.ask, telling(say), { say, unsay });
+      notice("lost track", curly(`${people.find((p) => p.id === by.who)?.name ?? "Someone"} removed “${name}”. ${rest}`), by.number, { back: "Undo theirs" });
+    }
+  }, [lostSolo]);
 }
 
 /** Says so when an agent makes some bars go round, or stops it, with a way back. */
