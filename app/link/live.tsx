@@ -58,7 +58,7 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
   const song = useMemo(() => {
     const all = { ...songOf(known, coming, refused, who, loop, needed), hands, exports: exportsOf(known), ...(known.tempoTaken && { tempoMoved: movedTempoOf(known.tempoTaken, who, dawai.running) }) };
     return all.master ? { ...all, master: { ...all.master, clipped: known.clipped } } : all;
-  }, [music, coming, refused, needed, who, known.happened, known.looped, known.turnedOn, loop, known.plays, known.keeps, known.exports, takes, known.solo, playback.playing, hands, known.clipped, known.tempoTaken]);
+  }, [music, coming, refused, needed, who, known.happened, known.looped, known.turnedOn, loop, known.plays, known.going, known.waiting, known.keeps, known.exports, takes, known.solo, playback.playing, hands, known.clipped, known.tempoTaken]);
   const silent = playback.playing && playback.silent ? who.get(playback.by ?? "")?.name ?? "An agent" : undefined;
   const level = useMemo(() => known.nodes.find((n) => n.id === "level")?.settings.find((s) => s.id === "level"), [known.nodes]);
   const newest = useRef(known); // the next bars are told at every bar, and nothing that's drawn from `now` should be drawn again for that

@@ -277,7 +277,8 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     removeLoop: () => loops({ set: "remove" }),
     // What's then on each track comes back from dawai, so nothing is shown before it does.
     launch: (track, slot) => {
-      const t = dawai.known().music?.tracks.find((x) => x.id === track);
+      // One that's only still heard can be stopped.
+      const t = dawai.known().music?.tracks.find((x) => x.id === track) ?? (slot === "stop" ? dawai.known().going.find((g) => g.track.id === track)?.track : undefined);
       if (!t) return;
       if (slot === "stop") return void ask("stop", { track: t.id as Id }).then((o) => tell(o, { name: t.name, done: "stopped", doing: "stopping" }));
       const clip = t.clips[slot];
@@ -353,7 +354,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     // A press on a soloed track takes it off, whoever put it on. It shows once dawai says so.
     solo: (track) => {
       if (cannot.has("solo")) return say({ id: "no solo", text: "dawai can’t solo tracks yet." });
-      const name = song.is(track as Ref, "track")?.name, on = dawai.known().solo?.tracks.some((s) => s.track === track);
+      const name = song.is(track as Ref, "track")?.name ?? dawai.known().going.find((g) => g.track.id === track)?.track.name, on = dawai.known().solo?.tracks.some((s) => s.track === track);
       if (name === undefined) return;
       void ask(on ? "unsolo" : "solo", { track: track as Id }).then((o) => tell(o, { name, done: on ? "unsoloed" : "soloed", doing: on ? "unsoloing" : "soloing" }));
     },

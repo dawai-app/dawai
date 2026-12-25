@@ -1,0 +1,44 @@
+// A track that's removed for later is heard until the removal lands, and so it stays in sight. dawai takes it out of the song
+// at once, so the window keeps it, as it last drew it, beside the song and never in it: whatever asks for the song doesn't get
+// a track that isn't there. Each is kept under its change's number, for as long as that one waits.
+import type { Track } from "../views/model.ts";
+import type { Waiting } from "./messages.ts";
+import type { Edit, Fact, Id } from "./records.ts";
+
+/** `order`: its place among the tracks. `more`: the change does more than remove this one. */
+export interface Gone { number: number; order: number; track: Track; more: boolean }
+
+/** Whether the change is only the removal of that track, with all that's part of it. */
+function alone(did: readonly Fact[], track: Id) {
+  const its = new Set<string>([track]), left = new Set(did);
+  for (let found = true; found; ) {
+    found = false;
+    for (const f of left) {
+      if (!("gone" in f)) continue;
+      const x = f.gone as { id: string; kind: string; in?: string; from?: unknown; to?: unknown; node?: string; on?: unknown; is?: string };
+      // What's in it or on it, a cable to or from it, and a send to it, which is on another track.
+      const part = [x.in, x.node, x.kind === "cable" ? x.from : undefined, x.kind === "cable" ? x.to : undefined, x.kind === "player" ? x.on : undefined].some((id) => typeof id === "string" && its.has(id))
+        || (x.is === "feed" && did.some((o) => "gone" in o && o.gone.kind === "cable" && o.gone.from === x.id && its.has(o.gone.to)));
+      if (!part && x.id !== track) continue;
+      its.add(x.id);
+      left.delete(f);
+      found = true;
+    }
+  }
+  return [...left].every((f) => "set" in f && its.has(f.set));
+}
+
+/** What's to be kept of this change: the tracks it removes, if it waits. One that a change which still waits has made has never
+ *  been heard. `drawn`: the tracks as they were drawn before it. */
+export function keptOf(change: Edit, waiting: readonly Waiting[], drawn: readonly Track[]): Gone[] {
+  if (!waiting.some((w) => w.number === change.edit)) return [];
+  return change.did.flatMap((f): Gone[] => {
+    if (!("gone" in f) || f.gone.kind !== "track") return [];
+    const { id, order } = f.gone, track = drawn.find((t) => t.id === id);
+    if (!track || waiting.some((w) => w.number !== change.edit && w.makes?.includes(id))) return [];
+    return [{ number: change.edit, order, track: still(track), more: !alone(change.did, id) }];
+  });
+}
+
+/** Without what moves it or turns it back on: nothing of it can be turned, and it isn't in the song to be asked about. */
+const still = ({ levelAt, levelSays, levelMover, levelBack, panAt, panSays, panMover, panBack, muteBack, ...track }: Track): Track => track;

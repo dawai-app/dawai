@@ -1,7 +1,7 @@
 // The rest of what the views need, besides the music itself: who's here, what's waiting and what has happened.
 import { barAt, startOf, through } from "../views/bars.ts";
 import { inWords } from "../views/loop.ts";
-import { landsAt, type Ahead, type Change, type Event, type Hand, type Looping, type MovedTempo, type Song } from "../views/model.ts";
+import { landsAt, type Ahead, type Change, type Event, type Hand, type Looping, type MovedTempo, type Song, type Track } from "../views/model.ts";
 import type { Person } from "../look/index.ts";
 import type { Dawai, Known } from "./dawai.ts";
 import { backOnLine } from "./off.ts";
@@ -143,10 +143,21 @@ export function movedTempoOf(taken: TempoTaken, who: ReadonlyMap<string, Person>
 }
 
 /** All of it. */
+/** The tracks that are still heard, with the words for when each goes: its bar, or what the list says where nobody can say one. */
+export function goingOf(known: Pick<Known, "going" | "waiting">, coming: readonly Change[], who: ReadonlyMap<string, Person>, music: Pick<Music, "time">): Track[] {
+  return known.going.map(({ number, track, before, more }) => {
+    const w = known.waiting.find((x) => x.number === number), c = coming.find((x) => x.id === String(number));
+    const at = w?.lands && !w.held && !w.not_while_looping ? `at bar ${barAt(music, w.lands.at)}` : undefined;
+    const words = c?.loading ? "when loaded" : at ?? (c?.when?.startsWith("bar ") ? `at ${c.when}` : c?.when) ?? "soon";
+    return { ...track, leaving: { words: `Goes ${words}`, who: (w && who.get(w.who)) ?? SOMEONE, change: String(number), more, ...(before && { before }) } };
+  });
+}
+
 export function songOf(known: Known, coming: Change[], refused: ReadonlyMap<string, string>, who: ReadonlyMap<string, Person>, loop?: Looping, needed: ReadonlyMap<string, string[]> = new Map()): Song {
   const music = known.music ?? NO_MUSIC, back = backOf(known, coming);
+  const going = playingOf(goingOf(known, coming, who, music), known, coming, who);
   return {
-    ...music, tracks: playingOf(music.tracks, known, coming, who), people: known.people.filter((p) => p.id === known.you || p.is).map((p) => who.get(p.id)!), players: [], noteTools: known.noteTools, sounds: known.sounds, happened: happenedOf(known.happened, who, refused, known.looped, known.music, known.keeps, known.turnedOn), ...(loop && { loop }), ...(back && { back }),
+    ...music, ...(going.length && { going }), tracks: playingOf(music.tracks, known, coming, who), people: known.people.filter((p) => p.id === known.you || p.is).map((p) => who.get(p.id)!), players: [], noteTools: known.noteTools, sounds: known.sounds, happened: happenedOf(known.happened, who, refused, known.looped, known.music, known.keeps, known.turnedOn), ...(loop && { loop }), ...(back && { back }),
     coming: coming.map((c) => (refused.has(`cancel ${c.id}`) ? { ...c, refused: refused.get(`cancel ${c.id}`), needs: needed.get(`cancel ${c.id}`) } : c)),
   };
 }

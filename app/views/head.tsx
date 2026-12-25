@@ -3,7 +3,8 @@
 import { useRef, useState } from "react";
 import { Actions, ActionsAt, Button, Launch, Level, Mute, Rename, Solo, useArrows, useMenu, type MenuItem } from "../look/index.ts";
 import { useConnects } from "./connecting.tsx";
-import { closes, notYet, unheard, wayBack, type Act, type Now, type Track } from "./model.ts";
+import { cancelItem, Goes, saidLeaving } from "./leaving.tsx";
+import { closes, notYet, unheard, wayBack, whyLeaving, type Act, type Now, type Track } from "./model.ts";
 
 /** Where this track stands among the others, and what opens it, drags it and names it. */
 export interface HeadOf {
@@ -22,29 +23,32 @@ export interface HeadOf {
 export function Head(p: HeadOf) {
   const connects = useConnects();
   const { track: t, now, act } = p, playing = typeof t.launched === "number" ? t.launched : -1;
+  const why = whyLeaving(t), cannot = why; // one that's only still heard can't be changed
   const items: MenuItem[] = [
     { name: "Open", onPress: () => { if (!p.open) p.onOpen(); } },
-    { name: "Rename", keys: "⌘R", onPress: p.onRename },
-    { name: "Duplicate", keys: "⌘D", onPress: () => void act.duplicateTrack(t.id) },
-    { name: "Add a track after", keys: "⌘T", onPress: () => void act.addTrack(t.id) },
-    { name: "Move up", keys: "⌥↑", disabled: !p.above, onPress: () => p.onMove(true) },
-    { name: "Move down", keys: "⌥↓", disabled: !p.below, onPress: () => p.onMove(false) },
-    { name: "Delete", keys: "⌫", onPress: p.onRemove },
+    ...(t.leaving ? [cancelItem(act, t.leaving)] : []),
+    { name: "Rename", keys: "⌘R", cannot, onPress: p.onRename },
+    { name: "Duplicate", keys: "⌘D", cannot, onPress: () => void act.duplicateTrack(t.id) },
+    { name: "Add a track after", keys: "⌘T", cannot, onPress: () => void act.addTrack(t.id) },
+    { name: "Move up", keys: "⌥↑", cannot, disabled: !p.above && !why, onPress: () => p.onMove(true) },
+    { name: "Move down", keys: "⌥↓", cannot, disabled: !p.below && !why, onPress: () => p.onMove(false) },
+    { name: "Delete", keys: "⌫", cannot, onPress: p.onRemove },
   ];
   const { props, menu } = useMenu(t.name, items);
   return (
     // A level has a menu of its own.
     <div className="head" onContextMenu={(e) => { if (!e.defaultPrevented) props?.onContextMenu(e); }}>
-      {p.naming
+      {p.naming && !t.leaving
         ? <Rename label={`Name of ${t.name}`} name={t.name} onDone={(name) => closes(name && name !== t.name ? act.renameTrack(t.id, name, p.naming?.group) : undefined, () => p.onName(name))} />
         // The keys are the name's alone: on a level, Delete means something else.
-        : <button type="button" className="track-name" data-track-name={t.id} aria-expanded={p.open} aria-current={p.selected || undefined} onKeyDownCapture={props?.onKeyDownCapture}
-          onPointerDown={p.onDrag} onClick={(e) => { if (!e.detail || !p.dragged()) p.onOpen(); }}>{t.name}</button>}
+        : <button type="button" className="track-name" data-track-name={t.id} aria-expanded={p.open} aria-current={p.selected || undefined} aria-label={t.leaving && `${t.name}, ${saidLeaving(t.leaving)}`} onKeyDownCapture={props?.onKeyDownCapture}
+          onPointerDown={t.leaving ? undefined : p.onDrag} onClick={(e) => { if (!e.detail || !p.dragged()) p.onOpen(); }}>{t.name}</button>}
       <span className="more-button"><Actions small button={<span aria-label={`${t.name} menu`}>⋯</span>} label={`${t.name} menu`} items={items} /></span>
       <Launches track={t} playing={playing} act={act} />
       <div className="mix">
-        <Level along="right" name={`${t.name} level`} value={t.level} at={t.levelAt} says={t.levelSays} mover={t.levelMover} text={t.levelText} movedBy={t.levelBy} meter={now.meter?.(t.id)} muted={t.muted || t.hushed} peaks={now.peaks?.(t.id)} peaksUnsaid={now.playing} onTurn={(v) => act.level(t.id, v)} back={wayBack(act, t.levelBack)} menu={connects.menu({ track: t.id, setting: "level" })} />
-        <span className="two"><Mute track={t.name} on={!!t.muted} back={wayBack(act, t.muteBack)} onPress={() => act.mute(t.id)} /><Solo track={t.name} on={!!t.soloed} cannot={notYet(act, "solo")} onPress={() => act.solo(t.id)} /></span>
+        {t.leaving ? <Goes track={t} act={act} />
+          : <Level along="right" name={`${t.name} level`} value={t.level} at={t.levelAt} says={t.levelSays} mover={t.levelMover} text={t.levelText} movedBy={t.levelBy} meter={now.meter?.(t.id)} muted={t.muted || t.hushed} peaks={now.peaks?.(t.id)} peaksUnsaid={now.playing} onTurn={(v) => act.level(t.id, v)} back={wayBack(act, t.levelBack)} menu={connects.menu({ track: t.id, setting: "level" })} />}
+        <span className="two"><Mute track={t.name} on={!!t.muted} back={wayBack(act, t.muteBack)} cannot={why} onPress={() => act.mute(t.id)} /><Solo track={t.name} on={!!t.soloed} cannot={notYet(act, "solo")} onPress={() => act.solo(t.id)} /></span>
       </div>
       {menu}
     </div>
@@ -55,12 +59,13 @@ export function Head(p: HeadOf) {
  *  the one that's waiting always have a button, and clips from the top fill what's left. */
 function Launches({ track: t, playing, act }: { track: Track; playing: number; act: Act }) {
   const arrows = useArrows<HTMLDivElement>("row"), [at, open] = useState<{ x: number; y: number }>(), dots = useRef<HTMLSpanElement>(null);
-  const all = t.clips.flatMap((c, slot) => (c ? [{ slot, name: c.name }] : [])), more = all.length > 3, cannot = notYet(act, "launch");
+  const all = t.clips.flatMap((c, slot) => (c ? [{ slot, name: c.name }] : [])), more = all.length > 3, stops = notYet(act, "launch");
   const sure = all.filter((c) => c.slot === playing || c.slot === t.waiting?.slot);
   const shown = more ? [...sure, ...all.filter((c) => !sure.includes(c))].slice(0, 2).sort((a, b) => a.slot - b.slot) : all;
+  const why = whyLeaving(t), cannot = why ?? stops;
   const items: MenuItem[] = [
     ...all.map((c) => ({ name: `${c.slot + 1}\u2002${c.name}`, ticked: c.slot === playing, cannot, onPress: () => act.launch(t.id, c.slot) })),
-    { name: `Stop ${t.name}`, disabled: t.launched === "stopped", cannot, onPress: () => act.launch(t.id, "stop") },
+    { name: `Stop ${t.name}`, disabled: t.launched === "stopped", cannot: stops, onPress: () => act.launch(t.id, "stop") },
   ];
   return (<>
     <div className="launches" role="group" aria-label={`${t.name} clips`} {...arrows}>

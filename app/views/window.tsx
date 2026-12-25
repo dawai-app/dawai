@@ -12,7 +12,7 @@ import { openSound } from "./tabs/sound.tsx";
 import type { Grid } from "./grid.tsx";
 import { pressLoop } from "./loop.ts";
 import { Keeping } from "./kept.ts";
-import { type NewMacro, canSilence, type Act, type Fault, type Importing, type Now, type Said, type Saved, type Song, type Trouble, type View } from "./model.ts";
+import { type NewMacro, canSilence, drawn, type Act, type Fault, type Importing, type Now, type Said, type Saved, type Song, type Track, type Trouble, type View } from "./model.ts";
 import { Picked, type Put } from "./picked.ts";
 import { PutBox } from "./put.tsx";
 import { zoomKey } from "./scroll.ts";
@@ -125,7 +125,10 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   if (!trouble) lastBeat.current = live.now.beat();
   const silent = live.now.silent !== undefined; // bright means heard, so nothing lights up then
   const paused = !live.now.playing; // nor then, though the playhead stays bright
-  const song = useMemo(() => (trouble ? { ...live.song, tracks: live.song.tracks.map((t) => ({ ...t, hushed: true, launched: undefined, waiting: undefined })), people: live.song.people.filter((p) => p.shape === 0) } : silent || paused ? { ...live.song, tracks: live.song.tracks.map((t) => ({ ...t, silent, paused })) } : live.song), [live.song, trouble, silent, paused]);
+  const song = useMemo(() => {
+    const { tracks, going } = live.song, all = (change: Partial<Track>) => ({ tracks: tracks.map((t) => ({ ...t, ...change })), ...(going && { going: going.map((t) => ({ ...t, ...change })) }) });
+    return trouble ? { ...live.song, ...all({ hushed: true, launched: undefined, waiting: undefined }), people: live.song.people.filter((p) => p.shape === 0) } : silent || paused ? { ...live.song, ...all({ silent, paused }) } : live.song;
+  }, [live.song, trouble, silent, paused]);
   const now = useMemo<Now>(() => (trouble ? { ...live.now, playing: false, silent: undefined, agentsHeard: false, beat: () => lastBeat.current, meter: live.now.meter && (() => gone) } : silent ? { ...live.now, meter: live.now.meter && (() => gone) } : live.now), [live.now, trouble, silent]);
 
   useLayoutEffect(() => { line.song = song; }, [line, song]);
@@ -160,17 +163,18 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   }, [live.act]);
 
   // Nothing reaches the song meanwhile, not even from a drag that was already under way.
-  const act = useMemo<Act>(() => (trouble ? { ...(Object.fromEntries(Object.keys(live.act).map((k) => [k, NOTHING])) as unknown as Act), startSound: live.act.startSound, silence: live.act.silence, cannot: live.act.cannot, laneOf: live.act.laneOf } : { ...live.act, addTrack, addClip, findSound }), [live.act, trouble, addTrack, addClip, findSound]);
+  const showChange = useCallback((change: string) => { setPanel("Agents"); want({ change }); }, []);
+  const act = useMemo<Act>(() => (trouble ? { ...(Object.fromEntries(Object.keys(live.act).map((k) => [k, NOTHING])) as unknown as Act), startSound: live.act.startSound, silence: live.act.silence, cannot: live.act.cannot, laneOf: live.act.laneOf } : { ...live.act, addTrack, addClip, findSound, showChange }), [live.act, trouble, addTrack, addClip, findSound, showChange]);
 
   const { connecting: connects, bar, menus } = useConnecting({ song, act, over: !!trouble, open: openTab, selected, onNamed: setAddedMacro, onList: (macro, link) => setShowLink((was) => ({ macro, link, n: (was?.n ?? 0) + 1 })) });
 
-  // The selected track goes while the panel below shows it.
-  const watched = view !== "Song" || open ? selected : undefined, there = song.tracks.find((t) => t.id === watched), had = useRef<{ id: string; name: string }>(undefined);
+  // The selected track goes while the panel below shows it. Of one that was still heard it's been said all along.
+  const watched = view !== "Song" || open ? selected : undefined, there = drawn(song).find((t) => t.id === watched), had = useRef<{ id: string; name: string; leaving: boolean }>(undefined);
   useEffect(() => {
-    if (there) return void (had.current = { id: there.id, name: there.name });
+    if (there) return void (had.current = { id: there.id, name: there.name, leaving: !!there.leaving });
     const was = had.current;
     had.current = undefined;
-    if (!was || was.id !== watched) return;
+    if (!was || was.id !== watched || was.leaving) return;
     act.lostTrack(was.id, was.name);
   }, [there, watched]);
 
@@ -212,7 +216,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       else if (trouble) return; // the rest changes something
       else if (e.repeat && [" ", "m", "s", "l"].includes(key)) {} // held down: once is enough
       else if (key === " ") act.play();
-      else if (key === "m" && selected) act.mute(selected);
+      else if (key === "m" && selected) { if (!song.going?.some((t) => t.id === selected)) act.mute(selected); }
       else if (key === "s" && selected) act.solo(selected);
       else if (key === "/") findSound();
       else if (key === "l") pressLoop(song, act, now.beat(), view === "Song" ? picked.bars : undefined);
@@ -346,7 +350,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       bar={bar}
       top={<TopBar song={song} now={now} view={view} act={act} trouble={trouble} none={none} saved={saved} quit={quit} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} unheard={unheard} onView={setView} keepAt={keepAt} keeping={keepBox} onKeeping={openKeep} agents={agents} connecting={connecting} onConnecting={connect} />}
       macros={!none && <Macros song={song} act={act} knobs={(id, e) => macros.current.set(id, e)} added={addedMacro} shows={showLink} />}
-      road={trouble ? <SoundTrouble trouble={trouble} none={none} act={act} saved={saved} fault={fault} quit={quit} /> : <Road song={song} now={now} unused={!waited} onOpen={(change) => { setPanel("Agents"); want({ change }); }} />}
+      road={trouble ? <SoundTrouble trouble={trouble} none={none} act={act} saved={saved} fault={fault} quit={quit} /> : <Road song={song} now={now} unused={!waited} onOpen={showChange} />}
       side={!none && <AgentsPanel song={song} playing={live.now.playing} act={act} agents={agents} onConnect={() => connect(true)} onChangeKeep={trouble ? undefined : (of, bars) => openKeep({ of, bars })} />}
       sounds={!none && <SoundsPanel song={song} selected={selected} act={act} search={searched} onBack={back} onAdded={select} onEffect={effectAdded} importing={importing} />}
       notices={<>
