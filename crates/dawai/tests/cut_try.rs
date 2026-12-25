@@ -43,7 +43,7 @@ fn a_launch() {
     say(&one, "edit", json!({"steps": [
         {"add": "track", "name": "Try"},
         {"add": "node", "is": "notes", "name": "Voice", "to": "Try", "inside": [{"is": "saw"}]},
-        {"add": "clip", "to": "Try", "name": "Answer", "row": "Row 1", "loop": "1 bar", "notes": "1|1 C3 4 v100"}]}));
+        {"add": "clip", "to": "Try", "name": "Answer", "row": "Main", "loop": "1 bar", "notes": "1|1 C3 4 v100"}]}));
     quiet(&two);
     dawai.does(r#"{"do":"play"}"#);
     plays(&mut dawai, 0..1);
@@ -66,6 +66,8 @@ fn a_player() {
         {"add": "node", "is": "notes", "name": "Voice", "to": "Try", "inside": [{"is": "saw"}]},
         {"add": "clip", "to": "Try", "name": "Drone", "at": "1|1", "loop": "1 bar", "for": "8 bars", "notes": "1|1 C3 4 v100"},
         {"add": "track", "name": "Other"},
+        {"add": "node", "is": "notes", "name": "Low", "to": "Other", "inside": [{"is": "saw"}]},
+        {"set": {"Other.mute": "on"}},
         {"add": "clip", "to": "Other", "name": "Line", "at": "3|1", "loop": "2 bars", "for": "2 bars", "notes": "1|1 C3 1 v100"},
         {"add": "player", "name": "fades", "to": "Other/Line", "code": "function loop({notes}) { return {notes, set: {\"Try.level\": [{at: 0, value: 0, then: 'line'}, {at: 8, value: -40}]}} }"}]}));
     quiet(&two);
