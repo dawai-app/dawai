@@ -23,7 +23,11 @@ export interface WayBack { id: string; held?: string; since?: string }
  *  its sound goes nowhere, or nothing goes into it. Those come after all that are.
  *  `inLoose`: it's in a Notes box that isn't. `order`: it's an effect that's joined up, so it can change places with the effect
  *  whose sound it gets (`earlier`) or the one it goes into (`later`), where there is one. `null`: two sounds join there. */
-export interface Node { id: string; name: string; settings: Setting[]; state?: string; progress?: number; holds?: boolean; inside?: string; apart?: boolean; after?: number; off?: boolean; loose?: "out" | "in"; inLoose?: boolean; order?: { earlier?: string | null; later?: string | null } }
+export interface Node { id: string; name: string; hears?: Hears; settings: Setting[]; state?: string; progress?: number; holds?: boolean; inside?: string; apart?: boolean; after?: number; off?: boolean; loose?: "out" | "in"; inLoose?: boolean; order?: { earlier?: string | null; later?: string | null } }
+/** What a box with a trigger listens to: tracks or boxes, by their ids. With none it's its own sound, if sound goes into it
+ *  (`sound`), and nothing if not. `tap`: where a track's sound is taken. */
+export interface Hears { from: readonly string[]; tap?: Tap; sound: boolean }
+export type Tap = "raw" | "before" | "after";
 export interface Control extends Node { moves: { node: number; setting: number } } // an LFO or envelope in the patch
 
 /** Which note plays it. A clip's notes keep their own, on drums too. */
@@ -112,8 +116,6 @@ export interface Track {
   silent?: boolean; // the song plays with the sound off
   paused?: boolean; // the song doesn't play
   clipped?: boolean;
-  trigger?: string; // the track its compressor listens to
-  listens?: number; // which of its nodes that is. Without it, the last
   nodes: Node[]; // sound goes through them in this order
   mixes?: number; // which of its nodes goes to the mixer, last of all that do, or -1. Without it, the last
   unreached?: boolean; // no sound gets to its level: nothing here goes there, and no other track's does
@@ -275,6 +277,8 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs 
   setKey: (key?: string) => Wrong | Promise<Wrong>; // none for no key
   box: (track: string, box: string, does: "switch" | "restart" | "duplicate" | "sample" | "remove" | "earlier" | "later") => void | Promise<string | void>; // a box in a track's sound. It answers once it's done, with a copy's id
   renameBox: (track: string, box: string, name: string) => Wrong | Promise<Wrong>;
+  /** What a box listens to, in place of all it did. Without `from`, its own sound. Without `tap`, the one it had. */
+  listen: (box: string, from?: string, tap?: Tap) => Wrong | Promise<Wrong>;
   addSection: (at: number, name: string) => Wrong | Promise<Wrong>; // these two answer as `renameMacro` does
   renameSection: (id: string, name: string) => Wrong | Promise<Wrong>;
   moveSection: (id: string, at: number) => void;
@@ -326,6 +330,20 @@ export function onLine({ nodes }: Pick<Track, "nodes">): { node: Node; at: numbe
 }
 /** Where on that line the box is that has this one of its `nodes`: itself, or the Notes box it's in. -1 when it isn't joined up. */
 export const lineOf = (t: Pick<Track, "nodes">, at: number) => onLine(t).find((x) => x.at === at || (t.nodes[at] && x.inside.includes(t.nodes[at])))?.at ?? -1;
+
+/** The boxes of a track that have a trigger, the ones sound goes through first. `at`: the one of its `nodes` it's drawn at. */
+export const listeners = (t: Pick<Track, "nodes" | "controls">): { node: Node; at: number; hears: Hears }[] =>
+  [...t.nodes.map((node, at) => ({ node, at })), ...t.controls.map((node) => ({ node, at: node.moves.node }))].flatMap(({ node, at }) => (node.hears ? [{ node, at, hears: node.hears }] : []));
+
+/** What something listened to is called, "Kick" or "Drums: Kick", and the track it's of. */
+export function heardAt({ tracks }: Pick<Song, "tracks">, id: string): { name: string; track?: Track } {
+  for (const track of tracks) {
+    if (track.id === id) return { name: track.name, track };
+    const node = track.nodes.find((n) => n.id === id);
+    if (node) return { name: `${track.name}: ${node.name}`, track };
+  }
+  return { name: "Something else" };
+}
 
 /** What's wrong with a box that isn't joined up. */
 export const whyLoose = ({ loose }: Node) => loose && (loose === "out" ? "Its sound doesn’t reach the mixer." : "No sound goes into it.");

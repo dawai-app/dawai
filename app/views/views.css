@@ -162,6 +162,13 @@
 .patch .chain { display: flex; gap: 34px; align-items: start; }
 .patch .stack { display: grid; gap: 30px; justify-items: start; }
 .patch .stack.beside { margin-left: 34px; } /* another Notes box: it plays beside the one before, not after it */
+/* “Listens to”, under a box with a trigger and in its panel. */
+.listens { display: grid; justify-items: start; gap: 3px; }
+.listens > .node { grid-auto-flow: column; align-items: center; gap: 6px; padding: 4px 4px 4px 11px; white-space: nowrap; }
+.listens .menu { max-width: 190px; }
+.listens .bad { position: relative; z-index: 1; background: var(--well); margin: 0; max-width: 230px; color: var(--alarm); font-size: var(--text-small); }
+.box-panel .hears { display: flex; flex-wrap: wrap; align-items: start; gap: 10px 18px; padding-top: 12px; }
+.box-panel .hears p.dim { margin: 0; align-self: center; }
 .box-panel { overflow: auto; padding: 6px 14px 14px; }
 .box-panel > .back { margin-left: -8px; }
 .box-panel .all { display: flex; flex-wrap: wrap; gap: 10px 14px; padding-top: 8px; }
@@ -256,6 +263,10 @@
 .point-value .typed.shown .box { width: 112px; }
 .lane-held { position: absolute; top: 2px; right: 2px; padding: 0 6px; background: var(--well); border-radius: var(--size-radius); font-size: 12px; pointer-events: none; }
 .lane-off { position: absolute; top: 2px; right: 2px; display: flex; align-items: center; gap: 6px; padding-left: 6px; background: var(--well); border-radius: var(--size-radius); font-size: 12px; white-space: nowrap; }
+/* The line is drawn under the words, so they never cover a point. No row moves for it. */
+.lane-of.off { background: var(--well); border-radius: var(--size-radius); }
+.lane-of.off > .lane { margin-top: 28px; }
+.inside .lane-of.off > .lane.auto { height: 68px; }
 .lane-head { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
 .lane-head h3 { padding: 2px 0; }
 .lane-head .line-up { display: flex; align-items: center; gap: 2px; max-width: 100%; }
