@@ -1621,7 +1621,8 @@ fn a_player_goes_with_the_part_that_plays() {
     }
 }
 
-/// Four players on one clip: one gives a note, one silence, one is started but plays only before the kept bars, and one never runs.
+/// Three players on one clip: one gives a note, one gives silence, and one never runs. What the first gives doesn't stay if other bars
+/// go where its clip is.
 #[test]
 fn whether_the_notes_of_a_player_stay_when_it_goes_is_said() {
     let (mut song, tracks) = two_tracks();
@@ -1631,7 +1632,7 @@ fn whether_the_notes_of_a_player_stay_when_it_goes_is_said() {
             at: Ticks(bar * BAR),
             long: Some(Ticks(2 * BAR)),
         };
-        put(&mut song, to, (BAR, 0), notes(&[(0, 500, 50)]))
+        put(&mut song, to, (BAR, 0), notes(&[(0, 500, 50 + bar)]))
     };
     let (line, _) = (clip(0), clip(2));
     let gives = "function loop() { return [note(1, 60, 1)] }";
