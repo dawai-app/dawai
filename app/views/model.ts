@@ -177,6 +177,7 @@ export interface Song {
   key?: string; // as the song keeps it, such as "Db major"
   sections: { id: string; name: string; at: number; bar: number; bars: number }[]; // in order of time, `at` in quarter notes. `bar`: the one it's in, from 0
   tracks: Track[];
+  rows?: { id: string; name: string }[]; // of the Clips grid, top first
   master?: Master;
   macros: Macro[];
   shared?: readonly Automates[]; // what every track can show: macros, then Master

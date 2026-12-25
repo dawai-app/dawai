@@ -26,6 +26,7 @@ export interface CopiedClip {
   name: string; loop: number; from: number; long: number;
   notes: { at: number; pitch: number; len: number; vel: number }[];
   curves: { node: string; setting: string; points: { at: number; value: unknown; then: "hold" | "line" }[] }[];
+  top?: number; bottom?: number; // a grid clip's own signature, for when it goes back into the grid
 }
 /** `song`: which one it's from. In another, the same ids are other nodes, so the clips go there without their curves. */
 export interface Copied { song: number; long: number; clips: readonly CopiedClip[] }
@@ -57,6 +58,13 @@ export interface ClipActs {
   copyToClips: (ids: readonly string[]) => Promise<void> | void; // copies of clips on the timeline, in the grid
   // An empty one-bar clip in the grid. Without `slot`: in the first free one. It answers with where it went
   addClip: (track: string, slot?: number) => Promise<{ id: string; slot: number } | void> | void;
+  // The grid. A `slot` is a row's place from the top, and one past the last is a new row. A clip that's there makes way.
+  slotClip: (id: string, track: string, slot: number, copy?: boolean) => Promise<void> | void;
+  duplicateSlot: (id: string) => Promise<{ slot: number } | void> | void; // into the next empty slot below
+  removeSlot: (id: string, cut?: boolean) => Promise<void> | void;
+  pasteSlot: (copied: Copied, track: string, slot: number) => Promise<void> | void;
+  addRow: () => Promise<string | void> | void; // its id
+  renameRow: ClipActs["renameClip"];
   lostClip: (id: string, name: string, doing: "moved" | "copied" | "trimmed" | "changed") => void; // someone removed what was being dragged
 }
 
