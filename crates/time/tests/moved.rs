@@ -42,7 +42,7 @@ fn begin(at: i64, round: Option<(i64, i64)>, map: &TimeMap) -> Course {
 fn a_tick_and_its_sample_agree_on_every_sample() {
     let mut r = Random(1);
     let (mut backs, mut given) = (0, 0);
-    for _ in 0..150 {
+    for _ in 0..200 {
         let map = map(&[
             (0, 40.0 + r.below(300) as f64, r.below(2) == 0),
             (700, 40.0 + r.below(300) as f64, false),

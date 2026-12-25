@@ -151,14 +151,16 @@ fn session(seed: u64) -> Result<usize, String> {
         assert!(remote.goes_by(clock));
         count += 1;
     }
+    let mut plans = vec![];
     let mut legs: Vec<Leg> = vec![(0, clock, map.clone())];
     let all = 150_000;
-    let mut sound = vec![[0.0; 2]; (all + late + 100) as usize];
+    let mut sound = vec![[0.0; 2]; (all + late + 1_000) as usize];
     let (mut played, mut planned, mut last) = (0, 0, 0);
     while played < all {
         let mut at = (played + 400 + luck.below(200)).max(last + 480);
         if at > planned + 9_000 && luck.below(6) == 0 {
             planned = at;
+            plans.push(at);
             let was = map.clone();
             clock = match luck.below(4) {
                 0 => {
@@ -177,8 +179,8 @@ fn session(seed: u64) -> Result<usize, String> {
             let from = clock.running_tick(at, &map);
             remote.change_course(song.plan(&map), from, &[], clock)?;
             legs.push((at, clock, map.clone()));
-            // Another move right behind it, asked for while the plan waits.
-            at += luck.below(50);
+            // Another move right behind it, asked for while the plan waits. The plan lands with the first tick from there on.
+            at = clock.sample_of(from, &map).max(at) + luck.below(50);
         }
         if at != planned || luck.below(2) == 0 {
             clock = moves(&clock, at, &map, &mut luck);
@@ -212,7 +214,13 @@ fn session(seed: u64) -> Result<usize, String> {
         let notes = (at >= CLICK).then(|| should[(at - CLICK) as usize].0);
         let is = [right / one, left - right];
         let expected = [notes.unwrap_or(0), should[at as usize].1];
-        if (0..2).any(|i| (is[i] - expected[i] as f64).abs() > 0.3) {
+        // A switch can change once in a block. With more of its steps in one, only the last can be heard, or none. And in
+        // the block where a plan takes over, it steps with the plan.
+        let block = at as usize / 32 * 32;
+        let steps: i64 = should[block..block + 32].iter().map(|x| x.1).sum();
+        let by_plan = plans.iter().any(|at| *at as usize / 32 * 32 == block);
+        let compared = if steps > 1 || by_plan { 1 } else { 2 };
+        if (0..compared).any(|i| (is[i] - expected[i] as f64).abs() > 0.3) {
             let near = legs.iter().filter(|leg| (leg.0 - at).abs() < 1_500);
             let near: Vec<_> = near.map(|leg| (leg.0, leg.1)).collect();
             return Err(format!(
