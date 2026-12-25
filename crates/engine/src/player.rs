@@ -184,7 +184,7 @@ impl Player {
         for chokes in chokes.iter_mut() {
             chokes.next(&self.places[chokes.place], time, rate, outs);
         }
-        let mut failed_delay = None;
+        let mut a_delay_failed = false;
         for node in nodes.iter_mut() {
             let behind = node.behind.as_mut();
             let round = behind.map(|behind| comes_round(behind, &node.back, outs, gates));
@@ -284,14 +284,14 @@ impl Player {
                 node.on = false;
                 node.round.fade_from(out.last());
                 node.round.go(&mut io);
-                failed_delay = node.time.map(|_| node.out).or(failed_delay);
+                a_delay_failed |= node.time.is_some();
                 let failed = Failed { node: node.id, why };
                 let _ = self.line.failed.push((node.serial, failed));
             }
             out.take(&io, first);
         }
-        if let Some(out) = failed_delay {
-            shut_round(nodes, out);
+        if a_delay_failed {
+            shut_failed(nodes);
         }
         self.sound = [Stereo::SILENCE; BLOCK];
         add_up(&mut self.sound, heard, outs, gates);
@@ -342,6 +342,15 @@ fn comes_round<'a>(
         came: behind.next(),
         late,
         opened,
+    }
+}
+
+/// A Delay that has failed lets everything through, so nothing may lead from it back to it. Several can fail at once.
+fn shut_failed(nodes: &mut [Playing]) {
+    for i in 0..nodes.len() {
+        if !nodes[i].on && nodes[i].time.is_some() {
+            shut_round(nodes, nodes[i].out);
+        }
     }
 }
 

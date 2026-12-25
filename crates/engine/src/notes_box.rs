@@ -272,6 +272,13 @@ impl NotesBox {
                 }
             }
         }
+        // One that had failed stays off, and the new plan doesn't know that.
+        for at in 0..self.inside.len() {
+            let node = &self.inside[at];
+            if !node.on && node.is.late_on_purpose {
+                shut_round(&mut self.inside, at);
+            }
+        }
     }
 
     /// The settings of the nodes in it will be as in `parts`, from a moment that's still to come.

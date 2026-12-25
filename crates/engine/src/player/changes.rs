@@ -1,7 +1,7 @@
 //! Another plan takes over while the song plays. What's in both goes on with everything it has. Its place, its cables and
 //! its order are new from the block that has the moment in it, and what sets it changes on the exact sample, for each node
 //! once it has got there: one that's late gets there later.
-use super::{Before, Player, shut_round};
+use super::{Before, Player, shut_failed};
 use crate::joined::Turned;
 use crate::place::Coming;
 use crate::ready::{Does, Playing, Ready};
@@ -80,13 +80,7 @@ impl Player {
             }
         }
         // One that had failed stays off, and the new plan doesn't know that.
-        for i in 0..now.nodes.len() {
-            let node = &now.nodes[i];
-            if node.time.is_some() && !node.on {
-                let out = node.out;
-                shut_round(&mut now.nodes, out);
-            }
-        }
+        shut_failed(&mut now.nodes);
         now.chokes.iter_mut().for_each(|c| c.begin_afresh());
         carry_gates(now, was, (at, self.played));
 
