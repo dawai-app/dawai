@@ -371,6 +371,8 @@ struct Session {
     asked: BTreeSet<u64>,
     /// The second part of each clip that was cut in two, and what was waiting on that clip then.
     parts: BTreeMap<Id, BTreeSet<u64>>,
+    /// And the clip that was cut.
+    cut_from: BTreeMap<Id, Id>,
     /// The edits that were asked for right now: they get no new moment.
     now: BTreeSet<u64>,
     /// How many samples had been played when each change landed or was cancelled.
@@ -412,6 +414,7 @@ impl Session {
             performs: !FOUND.contains(&seed),
             asked: BTreeSet::new(),
             parts: BTreeMap::new(),
+            cut_from: BTreeMap::new(),
             now: BTreeSet::new(),
             when: vec![],
         }
@@ -578,9 +581,11 @@ impl Session {
         let needs = on_it.iter().any(|n| self.is_to_come(&self.landed, *n));
         // Before it's asked for, because that's looked at right after it.
         self.parts.insert(part, on_it);
+        self.cut_from.insert(part, clip);
         let ask = self.ask().cutting(&outcome.cut);
         if self.asks(steps, ask, counts).is_none() {
             self.parts.remove(&part);
+            self.cut_from.remove(&part);
         } else if needs {
             let what = if self.stage.sound().get(part).is_some() {
                 "a cut brought forward what waits"
@@ -1133,12 +1138,18 @@ impl Session {
                 };
                 there && !all.contains(&on.copy) && !settled()
             });
-            // The second part of a clip that was cut has what was waiting on that clip.
+            // The second part of a clip that was cut has what was waiting on that clip. While it, or a piece cut from it
+            // since, is still to come, all the cut has left to do waits for that.
+            let has_more = || facts.iter().any(|f| !self.is_settled(&all, *number, f));
             let too_soon = facts.iter().any(|fact| {
                 let on_it = matches!(fact, Fact::Made(..)).then(|| self.parts.get(&fact.id()));
                 let mut on_it = on_it.flatten().into_iter().flatten();
-                on_it.any(|n| !all.contains(n) && self.is_to_come(landed, *n))
-                    && !self.is_settled(&all, *number, fact)
+                on_it.any(|n| {
+                    !all.contains(n)
+                        && self.is_to_come(landed, *n)
+                        && (!self.is_settled(&all, *number, fact)
+                            || self.a_piece_waits(&all, fact.id(), *n) && has_more())
+                })
             });
             if twice || too_soon {
                 return None;
@@ -1148,6 +1159,26 @@ impl Session {
         let changes = changes.filter(|c| all.contains(&c.number));
         let song = replay(&self.start, changes, made_on).ok()?;
         check(&song, &self.start).is_ok().then_some(song)
+    }
+
+    /// Whether a piece that was cut from this one, or from such a piece, is still to be made and has that change.
+    fn a_piece_waits(&self, landed: &BTreeSet<u64>, from: Id, on: u64) -> bool {
+        let is_from = |piece: &Id| {
+            let before = |id: &Id| self.cut_from.get(id).copied();
+            std::iter::successors(before(piece), before).any(|id| id == from)
+        };
+        let mut pieces =
+            { self.parts.iter() }.filter(|(id, on_it)| on_it.contains(&on) && is_from(id));
+        pieces.any(|(id, _)| {
+            let mut changes = self.stage.song().since(0);
+            changes.any(|c| {
+                let makes = |f: &Fact| matches!(f, Fact::Made(made, _) if made == id);
+                let mut makes = c.facts.iter().filter(|f| makes(f));
+                !landed.contains(&c.number)
+                    && !self.gone.contains(&c.number)
+                    && makes.any(|f| !self.is_settled(landed, c.number, f))
+            })
+        })
     }
 
     fn fits(&self, landed: &BTreeSet<u64>, more: &BTreeSet<u64>) -> bool {

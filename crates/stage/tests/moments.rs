@@ -2715,6 +2715,47 @@ fn a_clip_cut_twice_sounds_as_it_was_until_the_change_its_last_piece_waits_for()
     assert!(t.stage.sound() == t.stage.song().records());
 }
 
+/// The last piece can stop waiting, by being removed, and so can the change, by being cancelled. A person's edit on the last piece
+/// doesn't wait: it brings the change forward.
+#[test]
+fn a_clip_cut_twice_is_shortened_when_nothing_cut_from_it_waits_any_more() {
+    for what in ["removed", "cancelled", "a person's edit"] {
+        let mut t = tried();
+        t.stage.play_to(2 * SAMPLES + 1_000);
+        let clip = t.stage.sound().get(t.notes[0]).unwrap().owner().unwrap();
+        let whole = t.stage.sound().value(clip, "for");
+        let higher = vec![Step::set(t.notes[0], "pitch", 72i64)];
+        let waits = t.stage.edit(higher, agent(When::AtBar(6))).unwrap();
+        let waits = waits.unwrap().number;
+        let (middle, _) = cut(&mut t, clip, 3 * BAR + 960);
+        let (last, _) = cut(&mut t, middle, 5 * BAR);
+        let gone = |id| vec![Step::Remove(id)];
+        t.stage.edit(gone(middle), agent(When::Bar)).unwrap();
+        let is_whole = |t: &Tried| t.stage.sound().value(clip, "for") == whole;
+        let pitch = |t: &Tried| t.stage.sound().value(t.notes[0], "pitch");
+        if what == "removed" {
+            t.stage.edit(gone(last), agent(When::Bar)).unwrap();
+            t.stage.play_to(3 * SAMPLES + 1);
+            assert!(!is_whole(&t) && pitch(&t) == Some(60i64.into()));
+            assert_eq!(t.stage.waiting().len(), 1);
+            continue;
+        }
+        t.stage.play_to(3 * SAMPLES + 1_000);
+        assert!(is_whole(&t), "{what}");
+        if what == "cancelled" {
+            t.stage.cancel(waits, by("person")).unwrap();
+            assert!(is_whole(&t), "it's shortened off the bar");
+            t.stage.play_to(4 * SAMPLES + 1);
+        } else {
+            let name = vec![Step::set(last, "name", "End")];
+            t.stage.edit(name, person()).unwrap();
+            assert_eq!(pitch(&t), Some(72i64.into()));
+        }
+        assert!(!is_whole(&t) && t.stage.sound().get(last).is_some());
+        assert!(t.stage.waiting().is_empty(), "{what}");
+    }
+}
+
 #[test]
 fn try_a_clip_cut_once_whose_first_part_is_gone() {
     let mut t = tried();
