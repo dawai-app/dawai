@@ -18,6 +18,7 @@ const NONE: Note[] = [];
 const KEYS = 34, NAMES = 60; // pixels: the strip left of the first beat, with a piano's keys or the drums' names
 const FULL = 0.8; // of a row: how much of it a note or a box fills
 const REPEATS = 20; // pixels: closer together than this, repeats have no line, as in Song
+const NEVER = "Not played: the clip is shorter than its loop.";
 const black = (pitch: number) => [1, 3, 6, 8, 10].includes(pitch % 12);
 
 /** The clip's notes, repeated from `from` until `until`. The rows scroll in a box of their own. What's drawn stays put in it
@@ -95,7 +96,9 @@ export function Roll(part: TabPart & { inClip: NonNullable<TabPart["inClip"]> })
   const says = (e: { currentTarget: HTMLElement; clientX: number }) => {
     const beat = line.beatAt(e.clientX - e.currentTarget.getBoundingClientRect().left);
     const never = !!played && beat >= from && beat < until && !played.some(([a, b]) => beat >= a && beat < b);
-    e.currentTarget.title = never ? "Not played: the clip is shorter than its loop." : "";
+    // On drums the pencil has its own words there, so only these are ever taken away.
+    if (never) e.currentTarget.title = NEVER;
+    else if (e.currentTarget.title === NEVER) e.currentTarget.title = "";
   };
   const lane = (
     <>
