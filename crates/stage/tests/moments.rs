@@ -2837,7 +2837,7 @@ fn a_removal_that_waits_for_a_cut_lands_with_its_undo() {
     let clip = t.stage.sound().get(t.notes[0]).unwrap().owner().unwrap();
     let higher = vec![Step::set(t.notes[0], "pitch", 72i64)];
     t.stage.edit(higher, agent(When::FourBars)).unwrap();
-    cut(&mut t, clip, 3 * BAR + 960);
+    let (_, cut) = cut(&mut t, clip, 3 * BAR + 960);
     let tempo = Id::new(Kind::Tempo, 1);
     let faster = |to: f64| Step::set(tempo, "bpm", to);
     let gone = vec![Step::Remove(clip), faster(130.0)];
@@ -2852,9 +2852,11 @@ fn a_removal_that_waits_for_a_cut_lands_with_its_undo() {
 
     let back = t.stage.cancel(gone.number, by("person")).unwrap();
     assert_eq!(bpm(&t), Some(120.0.into()));
+    // The clip comes back as the song has it, with the higher note. So the cut has nothing left to wait for.
     let landed = back.landed.unwrap().edits;
-    assert_eq!(landed, [gone.number, back.undo.unwrap()]);
-    assert!(t.stage.sound().get(clip).is_some());
+    assert_eq!(landed, [cut, gone.number, back.undo.unwrap()]);
+    let pitch = t.stage.sound().value(t.notes[0], "pitch");
+    assert_eq!(pitch, Some(72i64.into()));
 }
 
 /// As sessions 320037 and 300638 found. A rename matters to nothing else that's held, but the second part of a clip has the new

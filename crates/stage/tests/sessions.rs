@@ -2554,14 +2554,16 @@ impl Session {
                 assert!(!line.loading.is_empty(), "rule 1: {line:?}");
                 let others = waiting.iter().filter(|w| !w.is_cue).map(|w| w.number);
                 let others: Vec<u64> = others.filter(|n| *n != line.number).collect();
-                let undone = |n: &&u64| self.stage.song().undone_by(**n).is_some();
-                for other in others.iter().filter(|n| !undone(n)) {
+                let undone_by = |n: &u64| self.stage.song().undone_by(*n);
+                for other in others.iter().filter(|n| undone_by(n).is_none()) {
                     let ready = self.is_ready(&self.landed, &[line.number, *other].into());
                     assert!(!ready, "#{other} would let it land: {line:?}");
                 }
                 for _ in 0..8 {
                     let some = others.iter().copied().filter(|_| !dice.one_in(3));
-                    let group = some.chain([line.number]).collect();
+                    let mut group: BTreeSet<u64> = some.chain([line.number]).collect();
+                    let whole = group.clone();
+                    group.retain(|n| undone_by(n).is_none_or(|undo| whole.contains(&undo)));
                     self.missed_some |= self.is_ready(&self.landed, &group);
                 }
             }
