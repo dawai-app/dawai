@@ -34,8 +34,22 @@ const SLOW: &str =
 
 /// What can always be asked for.
 const TAKES: [&str; 16] = [
-    "edit", "turn", "undo", "cancel", "play", "pause", "silence", "jump", "loop", "launch", "stop",
-    "back", "solo", "unsolo", "give_back", "save",
+    "edit",
+    "turn",
+    "undo",
+    "cancel",
+    "play",
+    "pause",
+    "silence",
+    "jump",
+    "loop",
+    "launch",
+    "stop",
+    "back",
+    "solo",
+    "unsolo",
+    "give_back",
+    "save",
 ];
 /// How many of the next bars a window is told.
 const BARS: usize = 8;

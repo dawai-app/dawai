@@ -1788,22 +1788,19 @@ fn a_window_is_told_what_was_taken_from_the_song_and_can_give_it_back() {
     let hand = json!({"is": "edit", "steps": [{"set": node, "field": "set.depth", "now": 30}]});
     let ask = window.asks(hand);
     window.until(ask);
+    // The ramp is put there as it is: this node has no cable, so the stage can't hear where a cue's would start.
     desk.does(move |dawai| {
-        let ramp = stage::Act::Ramp {
-            node: id,
-            setting: "speed".into(),
-            to: 2_000.0,
-            over: stage::Long::Ticks(Ticks::from_quarters(8.0)),
+        let ramp = stage::Taker::Ramp {
+            cue: 1,
+            from: (Ticks(0), 800.0),
+            to: (Ticks::from_quarters(8.0), 2_000.0),
         };
-        dawai
-            .stage
-            .cue("Ramp", vec![ramp], Ask::person(agent()))
-            .unwrap();
+        assert!(dawai.stage.takes(id, "speed", ramp, &Who::new("a2")));
     });
     let taken = loop {
-        let told = window.hears("taken")["taken"].clone();
-        if told.as_array().unwrap().len() == 2 {
-            break told;
+        let told = window.hear().unwrap();
+        if told["is"] == "taken" && told["taken"].as_array().unwrap().len() == 2 {
+            break told["taken"].clone();
         }
     };
     let of = |field: &str| {
@@ -1822,8 +1819,9 @@ fn a_window_is_told_what_was_taken_from_the_song_and_can_give_it_back() {
     // "Turn automation back on" is for what has automation.
     let ask = window.asks(json!({"is": "give_back", "all": true}));
     let all = window.until(ask);
-    assert_eq!(are(&all), ["taken", "answer"]);
-    assert_eq!(all[0]["taken"], json!([ramp]));
+    // What the hand had isn't moved any more either.
+    assert_eq!(are(&all), ["moved", "taken", "answer"]);
+    assert_eq!(all[1]["taken"], json!([ramp]));
     // And one setting's way back is for it, curve or not.
     let ask = window.asks(json!({"is": "give_back", "set": node, "field": "set.speed"}));
     let all = window.until(ask);
