@@ -8,7 +8,7 @@ import { STATES } from "./state.ts";
 const folder = process.argv[2] ?? "/tmp/mixing";
 const server = await createServer({ configFile: fileURLToPath(new URL("./vite.config.ts", import.meta.url)), logLevel: "error" });
 await server.listen();
-const browser = await chromium.launch(), open: Record<string, string> = { loop: "Bass", mixer: "Chords", early: "Perc", moved: "Bass", full: "Pad" };
+const browser = await chromium.launch();
 const left = Object.keys(STATES);
 
 async function look() {
@@ -23,15 +23,6 @@ async function look() {
       await page.getByRole("slider", { name: "Perc level" }).first().focus();
       await page.screenshot({ path: `${folder}/${state}-value.png` });
     }
-    if (!open[state]) continue;
-    await page.locator(".column", { has: page.locator("b.track-name", { hasText: new RegExp(`^${open[state]}$`) }) }).locator("button[popovertarget]").first().click();
-    if (state === "mixer" || state === "full") await page.locator(".popover:popover-open button[popovertarget]").click();
-    await page.waitForTimeout(100);
-    await page.screenshot({ path: `${folder}/${state}-open.png` });
-    if (state !== "loop") continue;
-    await page.locator(".popover:popover-open button[popovertarget]").click(); // Kick is greyed, and says why
-    await page.waitForTimeout(100);
-    await page.screenshot({ path: `${folder}/loop-menu.png` });
   }
 }
 await Promise.all([look(), look(), look(), look()]);

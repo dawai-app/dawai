@@ -123,6 +123,7 @@ export interface Track {
   panBack?: WayBack;
   muteBack?: WayBack;
   goes?: Goes[]; // where its sound goes. Without it nobody has said, so there's no button for it
+  delays?: true; // it has a Delay, so a way round through it may be allowed
   pan?: number; // 0 is all the way left. Without it, in the centre
   panText?: string;
   panAt?: Setting["at"];
@@ -149,6 +150,8 @@ export interface Macro extends Setting { id: string; moves: { track: string; nod
 export type MoveTarget = { box: string; setting: number | string } | { track: string; setting: "level" | "pan" };
 /** `group`: the name typed for a new macro goes in it, so one undo takes back both. */
 export interface NewMacro { id: string; group: string }
+/** Where it goes now, or why not. `who`: who else was quicker, if that's why and it's known. */
+export type SentOn = { to: string } | { refused: "there" | "loop" | "other"; text: string; who?: string };
 export type Connected = { refused: string } | { macro: string; link: string; group?: string };
 /** One thing a macro moves, by its cable's `id`. `says`: what that is, "Bass: Filter cutoff" or a macro's name. `macro`: its id,
  *  if it's a macro. `value`: how far, from 0 to 1 with none in the middle, and `text` the same in words. Without `scale`
@@ -318,6 +321,9 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   sendLevel: (feed: string, value: number, called: string) => void; // `called`: "Bass to Room"
   sendTap: (cables: readonly string[], tap: Tap, called: string) => void;
   stopSending: (cable: string, called: string) => void;
+  /** A new way from a track to another, to `main`, which is Master, or to a `new` one, made in the same edit. Without `level`,
+   *  Master gets the plain connection. Nothing if nobody knows what became of it: that's been said. */
+  sendOn: (track: string, to: string, level?: number) => Promise<SentOn | void>;
   /** Who else removed a track, and the way to have it back. Nothing if it was you, or nobody knows. */
   whoRemoved: (track: string, name: string) => { who: string; undo?: () => void } | undefined;
   macro: (id: string, value: number) => void;

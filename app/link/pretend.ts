@@ -42,7 +42,7 @@ export class Pretend {
   /** Nothing is answered until `answer` is called. */
   holding = false;
   /** Said to the next request that comes to its answer, instead of doing it. */
-  refusal: Pick<Refused, "wrong" | "fix" | "field" | "why" | "causes" | "causes_in_all" | "needs_place" | "moment"> | undefined;
+  refusal: Pick<Refused, "wrong" | "fix" | "field" | "why" | "id" | "causes" | "causes_in_all" | "needs_place" | "moment"> | undefined;
   /** What it adds to its answer to `would_keep` and `keep`, such as what was kept. */
   keeping: ((m: Ask) => object) | undefined;
   /** After a fault: what it says once it's silenced. */

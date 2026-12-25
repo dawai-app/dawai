@@ -16,10 +16,6 @@
 .nowhere { color: var(--ink); }
 
 
-.goes { display: grid; gap: 10px; width: 244px; }
-.goes > * { justify-self: start; }
-.goes > .refusal { justify-self: stretch; margin: 0; }
-.popover.actions { max-height: 320px; overflow: auto; }
 
 .stack { display: grid; gap: 8px; }
 .stack .refusal { margin: 0; }
