@@ -648,6 +648,7 @@ impl Session {
     }
 
     fn asks(&mut self, steps: Vec<Step>, ask: Ask, counts: &mut Counts) -> Option<u64> {
+        println!("=== step asks {:?} {} {}", self.stage.now(), short(&ask, 300), short(&steps, 300));
         let before = self.stage.song().since(0).count();
         let course = self.course();
         let sound = self.stage.sound().clone();
@@ -765,6 +766,7 @@ impl Session {
     }
 
     fn goes(&mut self, to: Ticks) {
+        println!("=== step goes {:?} to {to:?}", self.stage.now());
         let was = self.was();
         self.stage.jump(to);
         assert_eq!(self.stage.now().song, to);
@@ -890,6 +892,7 @@ impl Session {
 
     /// What should be sounding, and whether it is.
     fn landed_now(&mut self, landed: Option<&Landed>, counts: &mut Counts) {
+        if let Some(l) = landed { println!("=== step landed {:?} edits {:?} cues {:?} {}", l.at, l.edits, l.cues, short(&l.facts, 500)); }
         let mut count = |what: &str| *counts.entry(what.into()).or_default() += 1;
         let Some(now) = landed else { return };
         for cue in &now.cues {
@@ -1521,6 +1524,7 @@ impl Session {
                         })
                     }
                 };
+                println!("=== step came {:?} {}", self.stage.now(), short(&went, 400));
                 let landed = self.stage.loop_came(id, went);
                 self.landed_now(landed.as_ref(), counts);
             }
@@ -1787,6 +1791,7 @@ impl Session {
     }
 
     fn cancels(&mut self, waiting: Waiting, by: By, counts: &mut Counts) {
+        println!("=== step cancels {:?} {} by {:?}", self.stage.now(), waiting.number, by.who);
         let mut held = self.stage.waiting();
         held.retain(|w| w.held);
         let mut count = |what: &str| *counts.entry(what.into()).or_default() += 1;
@@ -1994,6 +1999,7 @@ impl Session {
 
     /// `about`: what it launches, or the track it's for, if it can be.
     fn cues_it(&mut self, acts: Vec<Act>, ask: Ask, about: Option<Id>) {
+        println!("=== step cue {:?} {} {}", self.stage.now(), short(&acts, 300), short(&ask, 300));
         let now = ask.when == Some(When::Now) || (ask.person && ask.when.is_none());
         let when = ask.when;
         let about = about.unwrap_or(Id::MAIN);
@@ -2636,5 +2642,30 @@ impl Session {
         if self.missed_some {
             *counts.entry(MISSED.into()).or_default() += 1;
         }
+    }
+}
+
+fn short(what: &impl std::fmt::Debug, long: usize) -> String {
+    format!("{what:?}").chars().take(long).collect()
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        if !std::thread::panicking() { return; }
+        let stage = &self.stage;
+        println!("=== now {:?} playing {}", stage.now(), stage.is_playing());
+        for t in stage.tracks() { println!("=== track {}", short(&t, 400)); }
+        for p in stage.players() { println!("=== player {} on {:?}", short(&p, 900), stage.sound().get(p.0).map(|r| short(r, 300))); }
+        for (t, by) in &stage.performed(Ticks(0)).players { println!("=== performed {t} {}", short(by, 900)); }
+        let waiting = stage.waiting();
+        let unheard = stage.unheard();
+        for w in &waiting { println!("=== line hidden {} (never {} settled {}) {w:?}", unheard.comes_to_nothing(w.number), unheard.is_never_heard(w.number), unheard.is_settled(w.number)); }
+        let ids: BTreeSet<Id> = waiting.iter().filter_map(|w| stage.song().change(w.number)).flat_map(|c| c.facts.iter().map(Fact::id)).collect();
+        for c in stage.song().since(0) {
+            let is = waiting.iter().any(|w| w.number == c.number);
+            let same = c.facts.iter().filter(|f| ids.contains(&f.id())).count();
+            if is || c.number > 15 && same > 0 && same < 30 { println!("=== change #{} {} waits {is} landed {} gone {} undoes {:?} {}", c.number, c.by.who, self.landed.contains(&c.number), self.gone.contains(&c.number), c.undoes, short(&c.facts, if is { 1500 } else { 500 })); }
+        }
+        println!("=== parts {} from {:?} missed {} beside {:?}", short(&self.parts, 1500), self.cut_from, self.missed_some, self.beside);
     }
 }

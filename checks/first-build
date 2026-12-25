@@ -1,33 +1,15 @@
-#!/usr/bin/env python3
-"""A branch's first build and its quick checks on GitHub, for when there's no room on the Mac. AGENTS.md says how to start it.
-
-It isn't a check of its own, and never enough to merge: it has no time limits. It tells as much as it can in one run. So one
-crate that doesn't compile doesn't stop the others that can, and one step that fails doesn't stop the next.
-"""
-import os, re, subprocess, sys
-from pathlib import Path
-
-# Everything goes to one stream: GitHub mixes up the order of two.
-os.chdir(Path(__file__).resolve().parent.parent)
-# Everything that the Rust tests build, so nothing is built twice after this.
-built = subprocess.run(["cargo", "build", "--locked", "--workspace", "--tests", "--examples", "--keep-going"], stderr=subprocess.PIPE, text=True)
-if built.returncode:
-    # Without the lines on what went well, and without Cargo's warnings on examples that share a name.
-    dull = r"^ +(Compiling|Downloading|Downloaded|Updating|Fresh|Locking) .*\n|^warning: output filename collision.*\n(  +[|=].*\n)*"
-    print(re.sub(dull, "", built.stderr, flags=re.M), flush=True)
-    broken = re.findall(r"^error: could not compile `(\S+)`", built.stderr, re.M)
-    print(f"FAILED: {', '.join(dict.fromkeys(broken)) or 'the build'} didn't compile, so nothing was tested. What needs one of those hasn't been tried.")
-    sys.exit(1)
-failed = []
-for step in sorted(Path("checks/quick").iterdir()):
-    if not step.is_file() or not os.access(step, os.X_OK):
-        continue
-    ran = subprocess.run([f"./{step}"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
-    print(f"{'failed' if ran.returncode else 'passed'}  {step}", flush=True)
-    if ran.returncode:
-        failed.append(str(step))
-        print(ran.stdout, flush=True)
-if failed:
-    print(f"FAILED: {', '.join(failed)}")
-    sys.exit(1)
-print("PASSED: it compiles, and every quick step passed. Before merging it still needs the full check.")
+#!/bin/bash
+# A throwaway try of builder-94: never for main.
+echo "=== $PART"
+cargo test --locked -p stage --test sessions --no-run > /tmp/build 2>&1; grep -E "^error" -A9 /tmp/build
+bin=$(realpath "$(sed -n 's/.*Executable.*(\(.*\))$/\1/p' /tmp/build | head -1)"); echo "=== bin $bin"
+[ "$PART" = steps ] || which gdb || (sudo apt-get update -q; sudo apt-get install -yq gdb) > /dev/null 2>&1
+cd crates/stage; export STAGE_SEED=3034732 STAGE_SESSIONS=1
+"$bin" once_every --nocapture 2>&1 | while IFS= read -r l; do printf '%(%s)T %s\n' -1 "$l"; done > /tmp/o &
+sleep 20; p=$(pgrep -f "sessions-.*once_every" | head -1); echo "=== pid $p"
+if [ "$PART" = stack ]; then
+  for n in 1 2 3 4 5 6; do echo "=== stack $n"; sudo gdb -p $p -batch -ex "thread apply all bt 60" 2>/dev/null | grep -E "^#" | grep -E "stage::|song::|sessions::|time::" | sed 's/0x[0-9a-f]* in //; s/(.*) at / at /' | cut -c 1-170 | head -40; sleep 5; done
+else
+  sleep 30; echo "=== steps"; wc -l /tmp/o; grep "=== step" /tmp/o | tail -25 | cut -c 1-600; echo "=== last"; tail -5 /tmp/o | cut -c 1-900; date +%s
+fi
+pkill -f "sessions-.*once_every"; exit 1
