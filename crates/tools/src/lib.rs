@@ -49,6 +49,7 @@ pub use bell::Bell;
 pub use cue::{cue, news, settings_called};
 pub use door::{Door, Within, open};
 pub use edit::edit;
+pub use edit::files::{not_imported, sample_of};
 pub use edit::private::Tries;
 pub use find::find;
 pub use hear::{Find, Listens, Push, Reach, Sound, ToHear, hear, loudness};

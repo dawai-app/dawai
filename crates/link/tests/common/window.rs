@@ -71,6 +71,16 @@ impl Window {
         let _ = self.socket.send(Message::text(text)); // it may have been closed
     }
 
+    /// A piece of a file.
+    pub fn say_bytes(&mut self, bytes: &[u8]) {
+        let _ = self.socket.send(Message::binary(bytes.to_vec())); // it may have been closed
+    }
+
+    /// Says goodbye, as a browser does when its page closes the connection.
+    pub fn close(&mut self) {
+        let _ = self.socket.close(None);
+    }
+
     /// The text of the next message, or nothing once it's closed.
     pub fn text(&mut self) -> Option<String> {
         loop {
