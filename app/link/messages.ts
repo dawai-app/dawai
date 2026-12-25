@@ -66,7 +66,8 @@ export type Action =
   | { do: "copy_bars"; tracks: Ref[]; from: number; until: number; to: number } // `copied` in the answer says which clips it made
   | { do: "add_track"; as?: MadeUp; name?: string; colour?: number; after?: Ref }
   // A sound of dawai's list (`sound`), or a recording of the song (`sample`), on the track `to` if that has no sound, else
-  // it's refused. Without `to`, on a new track at the end. `as` is the track either way.
+  // it's refused. Without `to`, on a new track at the end. `as` is the track either way. An effect's id goes last on `to`,
+  // which has to be there, whatever that track has, and `as` is the new node.
   | { do: "add_sound"; as?: MadeUp; sound?: string; sample?: Ref; to?: Ref }
   | { do: "copy_track"; as?: MadeUp; id: Ref; name?: string; colour?: number }
   | { do: "take_out"; id: Ref } // a node: the sound on either side of it is joined up
@@ -207,7 +208,7 @@ export interface NoteTool {
   grid?: string; // the id of the one that's filled in from the Grid menu
 }
 /** One that `add_sound` takes, in the order a window lists them. */
-export interface SoundInfo { id: string; name: string; about: string; sort: "instrument" | "drum" }
+export interface SoundInfo { id: string; name: string; about: string; sort: "instrument" | "drum" | "effect" }
 export interface NodeList { is: "nodes"; nodes: NodeInfo[]; note_tools: NoteTool[]; sounds: SoundInfo[] }
 
 /** `is`: an agent that has used dawai since dawai was started. Without it, the agent is from an earlier time: it has a name
