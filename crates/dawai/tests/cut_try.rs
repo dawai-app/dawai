@@ -20,8 +20,11 @@ fn a_clip_cut_twice() {
     say(&one, json!({"steps": [
         {"add": "track", "name": "Try"},
         {"add": "node", "is": "notes", "name": "Voice", "to": "Try", "inside": [{"is": "saw"}]},
-        {"add": "clip", "to": "Try", "name": "Line", "at": "1|1", "loop": "1 bar", "for": "16 bars", "notes": "1|1 C3 .25 v1"}]}));
-    println!("{}", two.told("look", json!({})));
+        {"add": "clip", "to": "Try", "name": "Line", "at": "1|1", "loop": "1 bar", "for": "16 bars", "notes": "1|1 C3 .5 v100"}]}));
+    say(&two, json!({"steps": []}));
+    two.told("look", json!({}));
+    for track in ["Kick", "Drums", "Bass", "Chord", "Echo", "Metal", "Pad"] { say(&two, json!({"steps": [{"set": {format!("{track}.mute"): "on"}}]})); }
+    two.told("look", json!({}));
     dawai.does(r#"{"do":"play"}"#);
     // 120 beats a minute: a bar is 96,000 samples.
     dawai.does(r#"{"do":"go on","samples":10000}"#);
@@ -29,14 +32,19 @@ fn a_clip_cut_twice() {
     two.told("look", json!({}));
     say(&two, json!({"when": "bar 3", "steps": [{"clear": ["Try"], "bars": "4"}]}));
     say(&two, json!({"when": "bar 3", "steps": [{"clear": ["Try"], "bars": "6"}]}));
-    println!("{}", two.told("look", json!({})));
-    println!("{}", two.told("look", json!({"at": "Try"})));
+    two.told("look", json!({}));
+    
     say(&two, json!({"when": "bar 3", "steps": [{"remove": "Try@5"}]}));
-    dawai.does(r#"{"do":"go on","samples":86000}"#);
-    for bar in 2..=11 {
-        if bar == 5 { println!("in bar 5: {}", two.told("look", json!({}))); }
-        let mut loudest = vec![];
-        for _ in 0..4 { loudest.push(dawai.does(r#"{"do":"go on","samples":24000}"#)["loudest"].clone()); }
-        println!("bar {bar}, each beat: {loudest:?}");
+    let line = |samples: i64| format!("{{\"do\":\"go on\",\"samples\":{samples}}}");
+    let at = |bar: i64| (bar - 1) * 640_000 / 7;
+    let mut played = 10_000;
+    for bar in 1..=11 {
+        if bar == 7 {
+            let said = two.told("look", json!({}));
+            for l in said.lines().filter(|l| l.starts_with("#20") || l.contains("Clips: Line")) { println!("in bar 7: {l}"); }
+        }
+        let loudest = dawai.does(&line(at(bar + 1) - played))["loudest"].clone();
+        played = at(bar + 1);
+        println!("bar {bar}: {loudest}");
     }
 }

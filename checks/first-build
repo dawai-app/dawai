@@ -3,17 +3,4 @@
 [ "$PART" = with ] || sed -i 's/^            on_it.extend(self.parts.get(clip).*$//' crates/stage/src/landing.rs
 echo "=== $PART"
 cargo test --locked -p dawai --test cut_try -- --nocapture 2>&1 | grep -v Compiling | cut -c 1-2500
-echo "=== seed 8266 on its own commit"
-git fetch -q origin 8513f518 2>/dev/null; git worktree add -q ../old 8513f518 || exit 1
-cd ../old; export CARGO_TARGET_DIR=$PWD/target
-grep -n "that waits for the rest" -A2 crates/stage/src/landing.rs
-if [ "$PART" = with ]; then
-python3 - <<'P'
-p='crates/stage/src/landing.rs'; s=open(p).read()
-a='            let on_it: BTreeSet<u64> = on_it.collect();\n'
-assert s.count(a)==1
-open(p,'w').write(s.replace(a,'            let mut on_it: BTreeSet<u64> = on_it.collect();\n            on_it.extend(self.parts.get(clip).into_iter().flatten());\n'))
-P
-fi
-STAGE_SEED=8266 STAGE_SESSIONS=1 cargo test --release --locked -p stage --test sessions once_every 2>&1 | grep -v Compiling | tail -25 | cut -c 1-900
 exit 1
