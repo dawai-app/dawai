@@ -1,5 +1,5 @@
 #!/bin/sh
 # A throwaway try of builder-94 for #853: never for main.
 cargo test --release --locked -p stage --test sessions --no-run || exit 1
-for s in 1101 20742 22882 91467 92327 97383 9532 23117 1101 9001; do echo "=== $s"; STAGE_SEED=$s STAGE_SESSIONS=1 timeout 200 cargo test -q --release --locked -p stage --test sessions once_every -- --nocapture 2>&1 | cut -c 1-14000; done
+for s in 22882 91467 92327 97383 9532; do echo "=== $s"; STAGE_SEED=$s STAGE_SESSIONS=1 timeout 200 cargo test -q --release --locked -p stage --test sessions once_every -- --nocapture 2>&1 | cut -c 1-14000; done
 exit 1

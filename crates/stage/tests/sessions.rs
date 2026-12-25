@@ -1080,6 +1080,36 @@ impl Session {
         check(&song, &self.start).is_ok().then_some(song)
     }
 
+    fn explain(&self, with: &BTreeSet<u64>, line: &Waiting, waiting: &[Waiting]) {
+        println!("UNFIT {line:?}\n loaded {:?}\n landed {:?}\n gone {:?}\n parts {:?}", self.loaded, self.landed, self.gone, self.parts);
+        let all = &self.landed | with;
+        let known = self.known(&self.landed);
+        println!(" sounding ok {}", known.sounding.is_ok());
+        for number in with {
+            let facts = &self.change(*number).facts;
+            for (fact, on) in facts.iter().zip(&known.made_on[number]) {
+                let there = matches!(fact, Fact::Made(..)) && known.sounding.as_ref().unwrap().contains_key(&fact.id());
+                if there { println!(" TWICE? #{number} {} on {on:?}", fact.id()); }
+                if let Some(p) = self.parts.get(&fact.id()) { println!(" PART #{number} {} waits {p:?} to come {:?} settled {}", fact.id(), p.iter().filter(|n| self.is_to_come(&self.landed, **n)).collect::<Vec<_>>(), self.is_settled(&all, *number, fact)); }
+            }
+        }
+        let changes = self.stage.song().since(0).filter(|c| all.contains(&c.number));
+        match replay(&self.start, changes, &known.made_on) {
+            Err(e) => println!(" REPLAY {e}"),
+            Ok(song) => println!(" CHECK {:?}", check(&song, &self.start)),
+        }
+        for n in with {
+            let c = self.change(*n);
+            println!("  #{n} {} undoes {:?} on {:?}", c.shown_title(), c.undoes, known.made_on[n]);
+            for f in &c.facts {
+                println!("     {f:?}");
+                println!("        sounds {:?}", self.stage.sound().get(f.id()));
+                for o in self.stage.song().since(0) { for g in &o.facts { if g.id() == f.id() { println!("        on it #{} {} {g:?}", o.number, if self.landed.contains(&o.number) {"landed"} else if self.gone.contains(&o.number) {"gone"} else {"waits"}); } } }
+            }
+        }
+        for w in waiting { println!("  waits #{} {:?} held {} needs {:?} loading {:?} cue {}", w.number, w.title, w.held, w.needs, w.loading, w.is_cue); }
+    }
+
     fn fits(&self, landed: &BTreeSet<u64>, more: &BTreeSet<u64>) -> bool {
         self.with(landed, more).is_some()
     }
@@ -2356,6 +2386,9 @@ impl Session {
                 "{line:?}"
             );
             let with = line.needs.iter().chain([&line.number]).copied().collect();
+            if !self.fits(&self.landed, &with) {
+                self.explain(&with, line, &waiting);
+            }
             assert!(self.fits(&self.landed, &with), "{line:?}");
             for need in &line.needs {
                 let mut without_ = with.clone();
