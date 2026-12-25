@@ -10,6 +10,8 @@ use crate::{IsSet, Long, Stage};
 use song::{Hold, Who};
 use time::{Course, Ticks};
 
+pub(crate) mod cue;
+
 /// The tempos a song can have, in quarter notes a minute. A moved one is kept in them too.
 pub const TEMPOS: (f64, f64) = (20.0, 400.0);
 
@@ -33,6 +35,8 @@ pub enum TempoBy {
     Hand { to: f64, on: bool },
     /// By the running clock. Then it stays there.
     Ramp {
+        /// Nothing if no cue asked for it.
+        cue: Option<u64>,
         from: (Ticks, f64),
         to: (Ticks, f64),
     },
@@ -186,6 +190,7 @@ impl Stage {
             return;
         }
         let to = to.clamp(TEMPOS.0, TEMPOS.1);
+        self.a_hand_took_the_tempo(who);
         self.takes_the_tempo(TempoBy::Hand { to, on: true }, who, Goes::By(to));
     }
 
@@ -202,6 +207,10 @@ impl Stage {
     /// The tempo goes from where it is to another one, evenly by the running clock, and stays there. It takes at least
     /// as long as a hand's move. While the song stands still it waits. Says no if someone else has a hand on it.
     pub fn ramps_the_tempo(&mut self, to: f64, over: Long, who: &Who) -> bool {
+        self.begins_a_tempo_ramp(to, over, who, None)
+    }
+
+    fn begins_a_tempo_ramp(&mut self, to: f64, over: Long, who: &Who, cue: Option<u64>) -> bool {
         if to.is_nan() || self.is_under_anothers_hand(who) {
             return false;
         }
@@ -210,6 +219,7 @@ impl Stage {
         let until = Ticks(now.running.0 + self.long(over, now.song).0);
         let until = until.max(self.clock.glides_until(to));
         let by = TempoBy::Ramp {
+            cue,
             from: (now.running, self.tempo()),
             to: (until, to),
         };
@@ -228,7 +238,7 @@ impl Stage {
     }
 
     /// Only whoever's hand is on it can do anything but take it with their own.
-    fn is_under_anothers_hand(&self, who: &Who) -> bool {
+    pub(crate) fn is_under_anothers_hand(&self, who: &Who) -> bool {
         self.clock.tempo.has.as_ref().is_some_and(|taken| {
             matches!(taken.by, TempoBy::Hand { on: true, .. }) && taken.who != *who
         })
@@ -280,7 +290,7 @@ impl Stage {
         let taken = self.clock.tempo.has.as_ref()?;
         let (by, is) = match taken.by {
             TempoBy::Hand { to, .. } => (SetBy::Hand, IsSet::Still(to.into())),
-            TempoBy::Ramp { from, to } => (SetBy::Ramp, IsSet::Line { from, to }),
+            TempoBy::Ramp { from, to, .. } => (SetBy::Ramp, IsSet::Line { from, to }),
         };
         Some(WasSet {
             by,

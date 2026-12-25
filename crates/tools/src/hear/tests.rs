@@ -550,6 +550,15 @@ fn bars_heard_while_something_is_launched_or_soloed_say_that_neither_is_in_them(
     let stage = &mut dawai.song.made.stage;
     stage.cue("launch", vec![launch], ask()).unwrap();
     let said = hears(&mut dawai, json!({"me": "Juniper", "bars": "1-2"})).unwrap();
+    assert!(!said.contains("tempo is moved"), "{said}");
+    dawai
+        .song
+        .made
+        .stage
+        .turns_the_tempo(90.0, &crate::test_song::who("Fern"));
+    let said = hears(&mut dawai, json!({"me": "Juniper", "bars": "1-2"})).unwrap();
+    let tempo = "\nThe tempo is moved now. This is measured at the song's own.";
+    assert!(said.contains(tempo), "{said}");
     let line = "What's launched or stopped now isn't in it, and it's measured as if nothing were soloed. To hear that:";
     assert!(said.contains(line), "{said}");
 }

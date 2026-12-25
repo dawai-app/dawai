@@ -947,8 +947,8 @@ fn nothing_is_over_where_a_loop_ends_with_whats_written() {
 }
 
 /// What began and landed on which running ticks in six bars: the loops of a player, a clip of five beats that's launched on
-/// another track, and an edit that waits for that to come round. `moves` is asked every 10 ms.
-fn begins_and_lands(moves: impl Fn(&mut Stage, i64)) -> Vec<(String, i64)> {
+/// another track, and an edit that waits for that to come round. `moves` is asked every 10 ms, and says the number of its own cue.
+fn begins_and_lands(moves: impl Fn(&mut Stage, i64) -> Option<u64>) -> Vec<(String, i64)> {
     let mut t = tried();
     let ask = Ask::person(by("person"));
     let (bass, mut steps) = t.stage.make_steps(|song| song.new_track("Bass", 1, 2.0));
@@ -966,9 +966,11 @@ fn begins_and_lands(moves: impl Fn(&mut Stage, i64)) -> Vec<(String, i64)> {
     t.starts(0, When::Now);
     t.stage.play();
     let mut all = vec![];
-    let mut lands = |landed: Landed| {
+    let mut its_own = None;
+    let mut lands = |landed: Landed, its_own: Option<u64>| {
         let edits = landed.edits.iter().map(|_| "an edit");
-        let cues = landed.cues.iter().map(|_| "a cue");
+        let cues = landed.cues.iter().filter(|cue| Some(**cue) != its_own);
+        let cues = cues.map(|_| "a cue");
         all.extend(
             edits
                 .chain(cues)
@@ -997,11 +999,11 @@ fn begins_and_lands(moves: impl Fn(&mut Stage, i64)) -> Vec<(String, i64)> {
             t.stage.edit(vec![step], agent).unwrap();
             asked = 2;
         }
-        moves(&mut t.stage, i);
+        its_own = moves(&mut t.stage, i).or(its_own);
         t.answers(&hat);
         let next = t.stage.played() + 480;
         while let Some(landed) = t.stage.play_to_next(next) {
-            lands(landed);
+            lands(landed, its_own);
             t.answers(&hat);
         }
     }
@@ -1023,15 +1025,26 @@ fn begins_and_lands(moves: impl Fn(&mut Stage, i64)) -> Vec<(String, i64)> {
 
 #[test]
 fn a_moved_tempo_changes_no_loop_of_a_player_or_a_launched_clip() {
-    let still = begins_and_lands(|_, _| {});
+    let still = begins_and_lands(|_, _| None);
     let who = Who::new("p1");
     let moved = begins_and_lands(|stage, i| {
         stage.turns_the_tempo(120.0 + 90.0 * (i as f64 / 40.0).sin(), &who);
+        None
     });
     let slow = begins_and_lands(|stage, i| {
         if i == 30 {
             stage.ramps_the_tempo(40.0, stage::Long::Bars(3), &who);
         }
+        None
+    });
+    // It begins on the beat after that, on which nothing else does.
+    let by_a_cue = begins_and_lands(|stage, i| {
+        let act = Act::RampTempo {
+            to: 300.0,
+            over: stage::Long::Bars(3),
+        };
+        let ask = Ask::agent(by("agent")).at(When::Beat);
+        (i == 30).then(|| stage.cue("it", vec![act], ask).unwrap().number)
     });
     let has = |what: &str, at: i64| still.contains(&(what.to_string(), at));
     assert!(has("loop 3 true", 2 * BAR), "{still:?}");
@@ -1042,4 +1055,5 @@ fn a_moved_tempo_changes_no_loop_of_a_player_or_a_launched_clip() {
     );
     assert_eq!(still, moved);
     assert_eq!(still, slow);
+    assert_eq!(still, by_a_cue);
 }

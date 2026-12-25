@@ -128,6 +128,13 @@ pub enum Act {
     },
     /// The ramp on this setting ends where it is now.
     EndRamp { node: Id, setting: String },
+    /// The tempo goes evenly from where it is to there, in quarter notes a minute, and stays there. It takes at least as long as
+    /// a hand's move, also with no length. It's never in the song, and it begins after everything else of its moment.
+    RampTempo { to: f64, over: Long },
+    /// The ramp on the tempo ends where it is now.
+    EndTempoRamp,
+    /// The song's own tempos count again.
+    GiveTempoBack,
     /// What this player gives is heard in place of what's written, once its first run has worked. If it runs already it starts
     /// again, and another on the same clip or setting stops.
     StartPlayer { player: Id },
@@ -305,6 +312,10 @@ pub enum Told {
         here: f64,
         there: f64,
     },
+    /// It would have done something to the tempo, and someone took hold of that first. The rest of it still happens.
+    TempoTaken { by: Who },
+    /// It was taking the tempo there, and someone took hold of it when it was here. It's over.
+    TempoRampTaken { by: Who, here: f64, there: f64 },
 }
 
 /// What a cancelled edit or cue left behind.

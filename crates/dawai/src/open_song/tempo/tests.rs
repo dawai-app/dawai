@@ -51,6 +51,12 @@ fn sets_tempo(open: &mut OpenSong, bpm: f64) {
         .unwrap();
 }
 
+fn ramps_by_a_cue(open: &mut OpenSong, to: f64, over: Long) {
+    let acts = vec![Act::RampTempo { to, over }];
+    let asked = open.cue("ramp", acts, person().at(When::Now)).unwrap();
+    assert!(asked.landed.is_some());
+}
+
 /// Says how many times both clocks were compared.
 fn session(seed: u64) -> usize {
     let mut dice = Dice::new(seed.wrapping_mul(0xd1342543de82ef95));
@@ -74,8 +80,18 @@ fn session(seed: u64) -> usize {
             }
             9..=11 => {
                 let over = Long::Ticks(Ticks(dice.whole(0, 2 * BAR)));
-                open.ramps_the_tempo(tempo, over, &hand());
-                false
+                match dice.whole(1, 3) {
+                    1 => drop(open.ramps_the_tempo(tempo, over, &hand())),
+                    2 => ramps_by_a_cue(&mut open, tempo, over),
+                    _ => {
+                        let play = Act::Play { from: Some(to) };
+                        let acts = vec![Act::RampTempo { to: tempo, over }, play];
+                        let when = dice.pick([When::Now, When::Beat]).unwrap();
+                        open.cue("both", acts, person().at(when)).unwrap();
+                    }
+                }
+                // The jump with it takes one.
+                true
             }
             12 | 13 => {
                 open.gives_the_tempo_back(&hand());
@@ -183,6 +199,11 @@ fn a_hand_that_drags_makes_no_plans() {
     let had = open.stage.sound().clone();
     for i in 0..100 {
         open.turns_the_tempo(90.0 + i as f64, &hand());
+        let heard = open.heard.as_ref().unwrap();
+        assert!(heard.missing.is_none() && heard.away.is_empty() && !heard.told.owes);
+        plays(&mut open, 480);
+        // Nor does a cue.
+        ramps_by_a_cue(&mut open, 150.0, Long::Bars(1));
         let heard = open.heard.as_ref().unwrap();
         assert!(heard.missing.is_none() && heard.away.is_empty() && !heard.told.owes);
         plays(&mut open, 480);

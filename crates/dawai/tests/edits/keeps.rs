@@ -531,6 +531,7 @@ fn a_macro_that_was_turned_is_kept() {
     desk.goes_on(2);
     let says = desk.does(json!([{"keep": "last 4 bars"}]));
     assert!(says.contains("It wrote automation for Energy."), "{says}");
+    assert!(!says.contains("tempo"), "{says}");
     assert!(!says.contains("What moved"), "{says}");
     assert_eq!(desk.song.stage().is_at(energy, setting), Some(90.0));
     desk.cues(json!([{"automation_on": true}, {"play": "1|1"}]));
@@ -540,4 +541,21 @@ fn a_macro_that_was_turned_is_kept() {
         there.push(desk.song.stage().is_at(energy, setting).unwrap());
     }
     assert_eq!((there[0], there[3]), (was, 90.0), "{there:?}");
+}
+
+/// Only where it was moved in the bars that are kept.
+#[test]
+fn it_says_that_a_moved_tempo_is_not_kept() {
+    let mut desk = Desk::with_two_tracks();
+    let lost = "The tempo was moved then, and that isn't kept.";
+    desk.cues(json!([{"play": true}]));
+    desk.goes_on(2);
+    desk.cues(json!([{"ramp": "song.tempo", "to": 140}]));
+    desk.goes_on(2);
+    desk.cues(json!([{"back": "song.tempo"}]));
+    desk.goes_on(3);
+    let says = desk.does(json!([{"keep": "last bar", "at": "33|1"}]));
+    assert!(!says.contains(lost), "{says}");
+    let says = desk.does(json!([{"keep": "last 5 bars", "at": "33|1"}]));
+    assert!(says.contains(lost), "{says}");
 }

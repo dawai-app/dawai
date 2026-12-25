@@ -1,6 +1,8 @@
 Change the tempo or the signature at a bar of the song
 also: bpm faster slower speed slow down ritardando accelerando glide time signature meter metre 3/4 7/8 half time
 
+This changes the song itself. To move the tempo only for now, while the music plays, see `tempo live`.
+
 A tempo counts from its bar to the next tempo. This is faster from bar 5 on:
 
 {"add": "tempo", "at": "5|1", "bpm": 132}

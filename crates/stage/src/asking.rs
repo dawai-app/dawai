@@ -4,6 +4,7 @@ use crate::landing::Lacks;
 use crate::log::What;
 use crate::stage::{Cue, Item};
 use crate::taken::{can_ramp, set_by, units};
+use crate::tempo::TEMPOS;
 use crate::{Act, Ask, Asked, Cancelled, Landed, Refused, Stage, Told, When};
 use song::{By, Id, Kind, LONGEST, Records, Step, Who};
 use std::collections::BTreeSet;
@@ -74,7 +75,10 @@ impl Stage {
         let waits = has(|act| {
             matches!(
                 act,
-                Act::Launch { .. } | Act::Ramp { .. } | Act::StartPlayer { .. }
+                Act::Launch { .. }
+                    | Act::Ramp { .. }
+                    | Act::RampTempo { .. }
+                    | Act::StartPlayer { .. }
             )
         });
         let plays = has(|act| matches!(act, Act::Play { .. }));
@@ -146,6 +150,16 @@ impl Stage {
                     "Name one that nobody is moving",
                 )
             }
+            Act::RampTempo { to, .. } if !(TEMPOS.0..=TEMPOS.1).contains(to) => (
+                false,
+                "No song can have that tempo",
+                "Name one from 20 to 400",
+            ),
+            Act::RampTempo { .. } | Act::EndTempoRamp | Act::GiveTempoBack => (
+                !self.is_under_anothers_hand(who),
+                "A hand is on the tempo",
+                "Wait until it's off",
+            ),
             Act::Restart { node } => (
                 is_there(node, Kind::Node) || is_there(node, Kind::Track),
                 "That isn't in the song",
@@ -180,7 +194,12 @@ impl Stage {
         let mut tracks = BTreeSet::new();
         for act in acts {
             match act {
-                Act::Play { .. } | Act::Stop | Act::Loop(_) => {}
+                Act::Play { .. }
+                | Act::Stop
+                | Act::Loop(_)
+                | Act::RampTempo { .. }
+                | Act::EndTempoRamp
+                | Act::GiveTempoBack => {}
                 Act::GiveBack { node, .. } | Act::Ramp { node, .. } | Act::EndRamp { node, .. } => {
                     tracks.extend(self.song.records().track_of(*node))
                 }

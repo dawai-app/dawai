@@ -1043,6 +1043,8 @@ impl OpenSong {
                     | Told::KnobTaken { .. }
                     | Told::PersonsTrack { .. }
                     | Told::RampTaken { .. }
+                    | Told::TempoTaken { .. }
+                    | Told::TempoRampTaken { .. }
                     | Told::RampDoesntFit { .. }
                     | Told::PlayerIsGone { .. }
                     | Told::PlayerDidntStart { .. }

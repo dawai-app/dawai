@@ -8,6 +8,7 @@ use crate::cuts::Measure;
 use crate::performed;
 use crate::places::{Bars, Note, Rows};
 use crate::players::{self, LoopAt};
+use crate::tempo;
 use song::{Id, Kind, Record};
 use stage::{InLoop, LoopPlays, PlayerIs, PlayersSetting};
 
@@ -182,8 +183,12 @@ pub fn other(reading: &Reading, id: Id) -> Block {
     let head = match id.kind() {
         Kind::Tempo | Kind::Signature => {
             let from = reading.starts(id);
+            let room = reading.room.filter(|room| room.while_playing);
+            let moved = room.filter(|_| id.kind() == Kind::Tempo);
+            let moved = moved.and_then(|room| tempo::moved(room.stage, room.name_of));
+            let moved = moved.map_or(String::new(), |moved| format!(". {moved}"));
             format!(
-                "{} ({id}): {} from {from}",
+                "{} ({id}): {} from {from}{moved}",
                 id.kind(),
                 time_change(reading, id)
             )

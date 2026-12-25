@@ -6,7 +6,7 @@ use crate::moments::moves_moments;
 use crate::players::Turned;
 use crate::stage::Item;
 use crate::taken::Ramps;
-use crate::{Act, Landed, Place, Restart, Stage, Told, Turn, When};
+use crate::{Act, Landed, Place, Restart, Stage, Told, Turn, When, tempo};
 use song::{Fact, Id, Who};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -27,6 +27,7 @@ struct Did {
     /// The settings that something else sets.
     settings: BTreeSet<(Id, String)>,
     ramps: Ramps,
+    tempo: tempo::cue::Asked,
     /// What sounds otherwise by players.
     players: Turned,
     /// What wants to begin anew.
@@ -101,6 +102,7 @@ impl Stage {
         did.persons = self.persons_tracks(&cues);
         cues.retain(|number| self.does_all(*number, &mut did));
         let began = self.begin(std::mem::take(&mut did.ramps));
+        self.does_to_the_tempo(std::mem::take(&mut did.tempo));
         did.settings.extend(began);
         let turn = did.turned.then(|| Turn {
             is_playing: self.is_playing(),
@@ -295,6 +297,7 @@ impl Stage {
         let (mut theirs, mut rest): (Vec<Theirs>, bool) = (vec![], false);
         for act in acts.into_iter().flatten() {
             did.ramps.asked(number, &item, &act);
+            did.tempo.asked(number, &item.who, &act);
             if let Act::Restart { node } = act {
                 did.restarts.push(Restart {
                     number,
@@ -430,8 +433,13 @@ impl Stage {
             Act::EndPlayer { player } => {
                 return self.stops_player(*player, who, &mut did.players);
             }
-            // A ramp begins once everything else is done, and a restart is for whoever plays the song.
-            Act::Ramp { .. } | Act::Restart { .. } => return true,
+            // A ramp begins once everything else is done, and so does whatever is done to the tempo. A restart is for whoever
+            // plays the song.
+            Act::Ramp { .. }
+            | Act::RampTempo { .. }
+            | Act::EndTempoRamp
+            | Act::GiveTempoBack
+            | Act::Restart { .. } => return true,
         };
         did.turned |= turned;
         turned

@@ -149,6 +149,30 @@ fn a_cue_with_a_ramp_ends_a_wait_when_the_ramp_arrives_and_not_before() {
 }
 
 #[test]
+fn a_ramp_on_the_tempo_ends_a_wait_too() {
+    let (desk, stand) = playing();
+    let ramp = json!([{"ramp": "song.tempo", "to": 60, "over": "2 bars"}]);
+    does(&desk, "cue", json!({"do": ramp, "when": "bar"}));
+    play_to(&stand, 3);
+    let text = a_short_wait(&desk);
+    assert!(text.contains(" s. Nobody else changed anything."), "{text}");
+    let text = waits(&desk, || play_to(&stand, 9));
+    assert!(
+        text.contains("until your ramp on the tempo arrived."),
+        "{text}"
+    );
+    does(&desk, "cue", json!({"do": ramp, "when": "now"}));
+    let text = waits(&desk, || {
+        let robin = crate::test_song::who("Robin");
+        stand.lock().unwrap().stage.turns_the_tempo(100.0, &robin);
+    });
+    assert!(
+        text.contains("Your ramp on the tempo (#") && text.contains("has ended at 60"),
+        "{text}"
+    );
+}
+
+#[test]
 fn one_that_landed_before_the_look_came_is_told_at_once_and_only_once() {
     let (desk, stand) = playing();
     let one = number(&tempo(&desk, 124, "bar 3"));

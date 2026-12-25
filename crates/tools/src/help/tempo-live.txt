@@ -1,0 +1,18 @@
+Slow the music down or speed it up while it plays, for now, without changing the song
+also: tempo bpm faster slower speed slow down speed up live ramp glide now back
+
+This takes the tempo from where it is to 96, evenly over eight bars, and it stays there:
+
+cue {"me": "your name", "do": [{"ramp": "song.tempo", "to": 96, "over": "8 bars"}]}
+
+Without `over` it's there at once. The tempo goes from 20 to 400. While nothing plays, a ramp waits for Play.
+
+`{"stop": "song.tempo"}` ends the ramp where it is. This gives the song its own tempo again, in a short glide:
+
+cue {"me": "your name", "do": [{"back": "song.tempo"}]}
+
+A moved tempo stays until somebody gives it back, also when the song jumps, loops or is stopped. It's for everyone, so give yours back when you're done, unless the person wants to stay there. `{"back": true}` is for tracks and leaves it as it is.
+
+It isn't saved in the song. `hear`, an export and a `keep` don't have it. To change the tempo in the song itself, see `add tempo`, and for its first tempo `{"set": {"song.tempo": 96}}`. While the tempo is moved, that change isn't heard.
+
+If the person takes hold of the tempo, your ramp ends there. Don't move it again unless they ask. While they hold it, `ramp`, `stop` and `back` are refused.

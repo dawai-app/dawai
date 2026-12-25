@@ -1024,6 +1024,10 @@ impl Session {
                 | Act::AutomationOn { .. }
                 | Act::Ramp { .. }
                 | Act::EndRamp { .. }
+                // Those are in tempo.rs.
+                | Act::RampTempo { .. }
+                | Act::EndTempoRamp
+                | Act::GiveTempoBack
                 | Act::StartPlayer { .. }
                 | Act::EndPlayer { .. }
                 // No session here solos anything: those are in log.rs and solo.rs.
