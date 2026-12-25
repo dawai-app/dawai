@@ -1,11 +1,11 @@
 // Stands in for dawai, in tests and the gallery only. It says what it's told to, in the order it's told, and knows no music: an
 // edit is done as it was asked, without looking whether it may be.
 import type { Connect, Hears, Line } from "./dawai.ts";
-import type { Ask, Does, Exporting, Fault, Found, FoundKind, FromDawai, TempoTaken, FromWindow, HelloAgain, Looping, MadeUp, NextBar, NodeInfo, NoteTool, PlaceNow, Playback, Refused, Solo, Step, WhatItDid, WindowHello, Whole } from "./messages.ts";
+import type { AboutFile, Ask, Does, Exporting, Fault, Found, FoundKind, FromDawai, TempoTaken, FromWindow, HelloAgain, HelloFile, Looping, MadeUp, NextBar, NodeInfo, NoteTool, PlaceNow, Playback, Refused, Solo, Step, WhatItDid, WindowHello, Whole } from "./messages.ts";
 import type { Edit, Fact, Id, Kind, Thing } from "./records.ts";
 import { NOTE_TOOLS, SOUNDS } from "./songs.ts";
 
-const TAKES = ["loop", "edit", "turn", "undo", "cancel", "play", "pause", "silence", "jump", "save", "address", "launch", "stop", "back", "solo", "unsolo", "give_back", "turn_tempo", "let_go_tempo", "give_tempo_back", "songs", "open_song", "new_song", "export", "cancel_export", "find", "would_keep", "keep"];
+const TAKES = ["loop", "edit", "turn", "undo", "cancel", "play", "pause", "silence", "jump", "save", "address", "launch", "stop", "back", "solo", "unsolo", "give_back", "turn_tempo", "let_go_tempo", "give_tempo_back", "songs", "open_song", "new_song", "export", "cancel_export", "find", "would_keep", "keep", "file"];
 const LETTERS: Partial<Record<Kind, string>> = { note: "x", clip: "c", track: "t", node: "n", cable: "w", tempo: "b", signature: "g", section: "s" };
 
 export class Pretend {
@@ -84,10 +84,29 @@ export class Pretend {
   connect: Connect = {
     all: (to) => this.#line(to, (m) => this.#hear(m as FromWindow), (now) => { this.#all = now; }),
     place: (to) => this.#line(to, (m) => { this.again.push(m as HelloAgain); }, (now) => { this.#place = now; }),
+    file: (to) => {
+      const it: Pretend["files"][number] = { open: true, pieces: [] }, end = () => { if (!it.open) return; it.open = false; queueMicrotask(() => to.closed()); };
+      const size = () => it.pieces.reduce((n, p) => n + p.byteLength, 0), says = (...all: AboutFile[]) => { for (const m of all) if (it.open) to.heard(JSON.stringify(m)); };
+      const reads = () => { if (size() !== it.hello!.file.bytes) return; says(this.aboutFile ?? { is: "read", file: "pretend.wav", name: it.hello!.file.name.replace(/\.\w+$/, "") }); };
+      this.files.push(it);
+      queueMicrotask(() => { if (this.down) end(); else if (it.open) to.opened(this.secret); });
+      return { close: end, send: (what) => {
+        if (!it.open) return;
+        if (typeof what !== "string") { it.pieces.push(what); says({ is: "took", bytes: size() }); return reads(); }
+        it.hello = JSON.parse(what) as HelloFile;
+        if (this.files.some((f) => f !== it && f.open && f.hello)) { says({ is: "no", version: this.version, why: "busy", wrong: "Another file from this window is still coming in", fix: "Wait for it, and then try again" }); return end(); }
+        says({ is: "ready" });
+        reads();
+      } };
+    },
   };
+  /** The files that windows brought, and those that still come. */
+  readonly files: { hello?: HelloFile; open: boolean; pieces: ArrayBuffer[] }[] = [];
+  /** What it says once it has a file, if that isn't that it can be used. */
+  aboutFile: AboutFile | undefined;
   #line(to: Hears, hear: (m: unknown) => void, set: (to: Hears | undefined) => void): Line {
     queueMicrotask(() => { if (this.down) return to.closed(); set(to); to.opened(this.told ?? this.secret); });
-    return { send: (text) => { if (!this.down && !this.deaf) hear(JSON.parse(text)); }, close: () => { set(undefined); queueMicrotask(() => to.closed()); } }; // as in a browser, closing it says so too
+    return { send: (text) => { if (!this.down && !this.deaf) hear(JSON.parse(text as string)); }, close: () => { set(undefined); queueMicrotask(() => to.closed()); } }; // as in a browser, closing it says so too
   }
 
   say(...all: FromDawai[]) {

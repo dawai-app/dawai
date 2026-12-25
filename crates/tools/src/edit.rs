@@ -38,7 +38,7 @@ mod connect;
 mod copy;
 mod curve;
 mod ends;
-mod files;
+pub(crate) mod files;
 mod from_file;
 mod hits;
 mod keep;

@@ -3,6 +3,7 @@
 //
 // There are two connections. On the first nothing is lost, and everything comes in order. The second only has what can be
 // dropped, so far the position, and never holds up the first. Each message is one JSON text, and `is` says which it is.
+// And there's one more for each sound file that the window brings, while it does: see the end.
 //
 // - Both start with the window's `hello`. On the first dawai answers with `hello`, `nodes` and `whole`, in that order.
 // - After `whole`, each `change` comes in order. `whole` can come again at any time, and then it's what's true.
@@ -70,6 +71,9 @@ export type Action =
   // it's refused. Without `to`, on a new track at the end. `as` is the track either way. An effect's id goes last on `to`,
   // which has to be there, whatever that track has, and `as` is the new node.
   | { do: "add_sound"; as?: MadeUp; sound?: string; sample?: Ref; to?: Ref }
+  // The sound file that this window has just brought, as a recording of the song's. `file` is what `read` gave, and its connection
+  // has to be open still. dawai knows the rest. If the song has that recording already, `as` is the sample that's there.
+  | { do: "add_sample"; as?: MadeUp; file: string }
   | { do: "copy_track"; as?: MadeUp; id: Ref; name?: string; colour?: number }
   | { do: "take_out"; id: Ref } // a node: the sound on either side of it is joined up
   | { do: "copy_node"; as?: MadeUp; id: Ref } // an effect right after it, anything else beside it
@@ -463,3 +467,25 @@ export interface PlaceNow { is: "place"; turn: number; place: Playing; levels: R
  *  `player`: which one moves it, and `by` is who started that. */
 export type Mover = { does: "curve" } | { does: "ramp"; by?: string; on: true; to: number; ends: number } | { does: "ramp"; by?: string; on: false } | { does: "player"; player: Id; by?: string };
 export type Droppable = PlaceNow;
+
+// A connection for a sound file, one for each file, and one at a time for each window. dawai only gets what's in the file and its
+// name, never where it is. After `ready` the window sends the first piece, as a binary message of at most `PIECE` bytes, and
+// another after each `took`. Once all have come, dawai reads the file, which takes a moment, and says `read`. Then one edit can
+// use it, with `add_sample`. The window closes this connection when that's answered: what no edit used goes with it, and so does
+// everything if it closes before. If dawai closes it without a `no`, another song has been opened, or dawai has stopped.
+
+export interface HelloFile { is: "hello"; version: number; secret: string; window: string; file: { name: string; bytes: number } }
+export const PIECE = 1 << 20;
+export interface Ready { is: "ready" }
+/** How many bytes dawai has in all. */
+export interface Took { is: "took"; bytes: number }
+/** `file`: what the sample has in `file`. `name`: what it would be called. `same`: the sample that has that file already. */
+export interface Read { is: "read"; file: string; name: string; same?: Id }
+/** Why a file can't come in. `not_sound`: it's no sound file. `unsupported`: a kind that dawai can't read, or far more in it
+ *  than sound. `memory`, `disk`: no room there, or it couldn't be written. `stopped`: nothing came for a minute. `busy`: the
+ *  window's last one is still there. `no_folder`: this song isn't kept in a folder. */
+export type CantBring = "not_sound" | "unsupported" | "damaged" | "memory" | "disk" | "stopped" | "busy" | "no_folder";
+/** Instead of `ready`, `took` or `read`, and then the connection closes. `wrong` and `fix` are as in `refused`. */
+export interface NoFile extends No { why: CantBring }
+/** With the wrong secret, or from another version, it's a `No` without `why`. */
+export type AboutFile = Ready | Took | Read | NoFile | No;

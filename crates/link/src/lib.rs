@@ -3,6 +3,7 @@
 //! - `door` lets in who has the secret. Each connection has a thread that reads and one that writes.
 //! - [`Windows`] is what's known of each window. It lives on the thread that has the song. Every request goes there, and
 //!   after everything that's done there it looks at what's new and puts that in each window's [`Line`].
+//! - `files` takes in a sound file, on a connection of its own.
 //! - `messages` writes what dawai says. `edits` puts together what a window asks for: `steps` reads the plain steps, and `actions` the larger ones. `line` is what waits to be sent.
 //!
 //! It stands on the stage. The rest of what it needs, it asks for in [`Dawai`].
@@ -11,6 +12,7 @@ mod actions;
 mod door;
 mod edits;
 mod exports;
+mod files;
 mod keeps;
 mod line;
 mod messages;
@@ -22,13 +24,14 @@ mod windows;
 
 pub use door::{Door, Heard, open};
 pub use exports::{Export, ExportIs};
+pub use files::{Cant, NotTaken, TakesFile};
 pub use line::Line;
 pub use messages::{Fault, Opened, Someone, node_list};
 pub use songs::{OfSongs, SongsAnswer, SongsAsked, SongsWent, WantsExport};
 pub use sounds::{Not, NotAdded, Of, SOUNDS, Sort, Sound, add_sound};
 pub use windows::{Playback, Saving, Windows};
 
-use song::{Id, Song, Step, Who};
+use song::{AddSample, Id, Song, Step, Who};
 use stage::{
     Act, Ask, Asked, Cancelled, CantKeep, Keep, KeepPress, Moving, NotKept, Refused, Stage, When,
 };
@@ -69,6 +72,33 @@ pub trait Dawai {
     /// used up.
     fn draft(&mut self, make: &mut dyn FnMut(&mut Song));
     fn edit(&mut self, steps: Vec<Step>, ask: Ask) -> Result<Option<Asked>, Refused>;
+    /// The same with the recording that came over the connection `file`, which a step uses. It's heard at once, and is the
+    /// song's from then on. If the edit is refused, everything is as it was.
+    fn edit_with(
+        &mut self,
+        steps: Vec<Step>,
+        ask: Ask,
+        _file: u64,
+    ) -> Result<Option<Asked>, Refused> {
+        self.edit(steps, ask)
+    }
+    /// What takes in a sound file of this name, over the connection with this number. It only says whether the song can take one:
+    /// all that waits for the disk is done with what it gives.
+    fn takes_file(&mut self, _line: u64, _name: &str) -> Result<Box<dyn TakesFile>, NotTaken> {
+        let wrong = "This dawai can't take in files";
+        Err(NotTaken::new(
+            Cant::NoFolder,
+            wrong,
+            "Quit dawai and open it again",
+        ))
+    }
+    /// What a sample of the file that came over this connection would be, in the song as it is now. Nothing if none has been
+    /// read there, or it's gone.
+    fn brought(&self, _line: u64) -> Option<AddSample> {
+        None
+    }
+    /// That connection is over. What it brought goes too, unless an edit used it.
+    fn file_goes(&mut self, _line: u64) {}
     /// A person's hand has moved a setting to this. It's heard at once, and is no edit yet. The group in `ask` is the drag. If
     /// another one has the setting, this one takes it.
     fn turns(&mut self, to: Step, ask: Ask) -> Result<(), Refused>;

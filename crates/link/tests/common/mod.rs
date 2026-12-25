@@ -51,6 +51,10 @@ pub struct Program {
     /// What windows asked about other songs.
     pub songs: Vec<SongsAsked>,
     pub exports: Vec<link::Export>,
+    /// What takes in the next file that a window brings.
+    pub takes: Option<Box<dyn link::TakesFile>>,
+    /// How many of those are over.
+    pub over: usize,
 }
 
 pub fn someone(id: &str, name: &str, is_person: bool) -> Someone {
@@ -205,6 +209,13 @@ impl Dawai for Program {
         let one = self.exports.iter_mut().find(|one| one.number == number);
         one.map(|one| one.how = link::ExportIs::Cancelled).is_some()
     }
+    fn takes_file(&mut self, _: u64, _: &str) -> Result<Box<dyn link::TakesFile>, link::NotTaken> {
+        let no = || link::NotTaken::new(link::Cant::NoFolder, "It can't", "Don't");
+        self.takes.take().ok_or_else(no)
+    }
+    fn file_goes(&mut self, _: u64) {
+        self.over += 1;
+    }
     fn agents_can_edit(&self) -> bool {
         self.agents_can_edit
     }
@@ -260,6 +271,8 @@ impl Desk {
                 run: 0,
                 songs: vec![],
                 exports: vec![],
+                takes: None,
+                over: 0,
             };
             let mut is_right = true;
             for work in asked {

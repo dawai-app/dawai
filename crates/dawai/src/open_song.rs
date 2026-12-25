@@ -3,6 +3,7 @@
 //! any of them.
 use crate::bring_in::Importer;
 use crate::fresh::Fresh;
+use crate::from_window::{Came, FromWindow, no_more_files};
 use crate::keeping::{Is, Keeping, Player as Started, WhatsKept};
 use crate::recordings::{self, Arrived, Reader};
 use crate::shelf::Shelf;
@@ -12,13 +13,13 @@ use kit::BLOCK;
 use link::{Saving, Someone};
 use mac::{Speakers, State};
 use song::saving::{Opened, Samples, Saver};
-use song::{By, Fact, Id, Kind, People, Records, Song, Step, Value, Who};
+use song::{AddSample, By, Fact, Id, Kind, People, Records, Song, Step, Value, Who};
 use sound_files::NewWav;
 use stage::{
     Act, Ask, Asked, Cancelled, CantKeep, First, Keep, KeepPress, Landed, NotKept, Press, Refused,
     Stage, Told, Turn, When,
 };
-use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
@@ -125,6 +126,8 @@ pub struct OpenSong {
     samples: Option<Samples>,
     /// Recordings that come in with an edit. Nothing until one does.
     fresh: Option<Fresh>,
+    /// The files that windows bring, each by the number of its connection, for as long as that's open.
+    came: BTreeMap<u64, Arc<Came>>,
     /// Reads the files that agents bring in. The Mac can ask the person first, and then this waits until they answer.
     reads_files: Option<Renders>,
     /// The person's home folder, for a file that begins with `~/`.
@@ -396,6 +399,7 @@ impl OpenSong {
             exports: None,
             samples: None,
             fresh: None,
+            came: BTreeMap::new(),
             reads_files: None,
             home: std::env::home_dir(),
             reader: None,
@@ -1313,6 +1317,8 @@ impl OpenSong {
             return Ok(());
         };
         saver.save_people(&self.known);
+        // Before that: once it's closed nothing can be taken out of its folder.
+        no_more_files(std::mem::take(&mut self.came), self.works.as_ref());
         let went = saver.close(self.stage.song());
         // Or dawai could stop before it's written down that this is the song that was open last. That's on another thread.
         let until = Instant::now() + CLOSES;
@@ -2432,6 +2438,46 @@ impl Heard {
 
 /// What a window needs.
 impl link::Dawai for OpenSong {
+    fn takes_file(
+        &mut self,
+        line: u64,
+        name: &str,
+    ) -> Result<Box<dyn link::TakesFile>, link::NotTaken> {
+        let fresh = self.fresh().map_err(|_| {
+            let wrong = "This song isn't saved in a folder, so it can't take in files";
+            let fix = "Open a song that is, or make a new one";
+            link::NotTaken::new(link::Cant::NoFolder, wrong, fix)
+        })?;
+        let came = Arc::<Came>::default();
+        self.came.insert(line, came.clone());
+        Ok(Box::new(FromWindow::new(name, fresh, came)))
+    }
+
+    fn brought(&self, line: u64) -> Option<AddSample> {
+        let one = self.came.get(&line)?.one.get()?;
+        Some(tools::sample_of(one, self.stage.song().records()))
+    }
+
+    fn file_goes(&mut self, line: u64) {
+        let came = self.came.remove(&line);
+        // It can be many megabytes, so it's let go of elsewhere.
+        if let Ok(works) = self.works() {
+            works.ask(move || drop(came));
+        }
+    }
+
+    fn edit_with(
+        &mut self,
+        steps: Vec<Step>,
+        ask: Ask,
+        file: u64,
+    ) -> Result<Option<Asked>, Refused> {
+        let came = self.came.get(&file).cloned();
+        let one = came.as_ref().and_then(|came| came.one.get());
+        let new: Vec<&BroughtIn> = one.map(|one| &one.new).into_iter().collect();
+        self.edit_with(steps, ask, &new)
+    }
+
     fn stage(&self) -> &Stage {
         &self.stage
     }

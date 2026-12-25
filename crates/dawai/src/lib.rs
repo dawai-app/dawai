@@ -20,6 +20,7 @@ mod first_song;
 pub mod folder;
 mod for_a_person;
 mod fresh;
+mod from_window;
 mod keeping;
 mod kept;
 pub mod launch;
