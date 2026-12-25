@@ -187,7 +187,7 @@ export class Shown {
       placed: kept(was?.placed, clips.filter((c) => c.at !== undefined).sort((a, b) => a.at! - b.at!).map((c) => this.#place(c))),
       level: level?.value ?? 0, levelText: level?.text ?? "", ...(level?.at && { levelAt: level.at, levelSays: level.says, levelMover: level.mover }), ...(levelBy && { levelBy }), ...(level?.back && { levelBack: level.back }),
       pan: pan?.value ?? 0.5, panText: side(pan?.value ?? 0.5), ...(pan?.at && { panAt: pan.at, panSays: side, panMover: pan.mover }), ...(panBy && { panBy }), ...(pan?.back && { panBack: pan.back }), ...(muteBack && { muteBack }), muted: mute?.set?.mute === true,
-      trigger: sound.trigger, mixes: sound.mixes, ...(!sound.reached && { unreached: true }), ...(sound.listens !== undefined && { listens: sound.listens }), nodes: sound.nodes, controls: sound.controls, automation, fills: this.#curves.fills(t.id),
+      mixes: sound.mixes, ...(!sound.reached && { unreached: true }), nodes: sound.nodes, controls: sound.controls, automation, fills: this.#curves.fills(t.id),
     };
   }
 
@@ -293,10 +293,8 @@ export class Shown {
       }).sort((a, b) => a.node - b.node || a.setting - b.setting);
       return moves ? [{ ...this.#node(n), moves }] : []; // the Sound view can't draw one that moves nothing in a box yet
     });
-    const listener = [...own.filter((n) => n.own), ...inOrder].flatMap((n) => into.get(n.id) ?? held.naming(n.id, "cable").filter((w) => w.to === n.id)).find((w) => w.into === "trigger" && held.is(w.from, "track"));
-    const listens = heard.findIndex((n) => n.id === listener?.to);
     // One that this window doesn't know may play notes, for all it can tell.
-    return { nodes, mixes, reached, controls: same(was?.controls, controls), plays: top.some((n) => { const i = info(n); return !i || i.notes || i.holds; }), trigger: listener?.from, listens: listens < 0 ? undefined : listens };
+    return { nodes, mixes, reached, controls: same(was?.controls, controls), plays: top.some((n) => { const i = info(n); return !i || i.notes || i.holds; }) };
   }
 
   /** Each effect that's joined up, with the effect it can change places with on either side: the one in the same place that
@@ -348,9 +346,17 @@ export class Shown {
   }
 
   #node(n: Of<"node">, was?: Node[], more: Partial<Node> = {}): Node {
-    const now = { id: n.id, name: nameOf(n, this.#nodes.get(n.is)), settings: this.#settings(n).map(({ id: _, ...s }) => s), ...(n.on ? {} : { state: "Off", off: true }), ...more };
+    const hears = this.#hears(n), now = { id: n.id, name: nameOf(n, this.#nodes.get(n.is)), ...(hears && { hears }), settings: this.#settings(n).map(({ id: _, ...s }) => s), ...(n.on ? {} : { state: "Off", off: true }), ...more };
     const before = was?.find((x) => x.id === n.id);
     return before && JSON.stringify(before) === JSON.stringify(now) ? before : now;
+  }
+
+  #hears(n: Of<"node">): Node["hears"] {
+    const info = this.#nodes.get(n.is);
+    if (!info?.inputs.includes("trigger")) return undefined;
+    const cables = this.#held.naming(n.id, "cable").filter((w) => w.to === n.id && w.into === "trigger");
+    const track = cables.find((w) => this.#held.is(w.from, "track"));
+    return { from: cables.map((w) => w.from), ...(track && { tap: track.tap ?? "raw" }), sound: info.inputs.includes("sound") };
   }
 
   #settings(n?: Of<"node">): (Setting & { id: string })[] {

@@ -427,3 +427,21 @@ test("what dawai says is taken gets a way back and a name, and the press says wh
   await settled();
   assert.equal(said.at(-1)?.text, "Moss has hold of Energy, so its automation is still off.");
 });
+
+test("two compressors on one track listen to different things, and changing one leaves the other", async () => {
+  const w = new Writing(), kick = w.track("Kick", 1), snare = w.track("Snare", 2), bass = w.track("Bass", 3), one = w.node(bass.track, "compressor"), two = w.node(bass.track, "compressor");
+  w.cable(one, two); w.cable(two, bass.mute); w.cable(kick.track, one, "trigger", { tap: "after" }); w.cable(snare.track, two, "trigger", { tap: "raw" });
+  const pretend = new Pretend(w.song, NODES), dawai = new Dawai(pretend.connect);
+  await settled();
+  const said: Said[] = [], act = acting(dawai, { say: (m) => said.push(m), unsay: () => {}, refuse: () => {}, gesture: () => 1, letGo: () => undefined, elsewhere: () => false, before: () => false });
+  const hears = () => dawai.known().music!.tracks[2]!.nodes.map((n) => [n.hears!.from, n.hears!.tap]);
+  assert.deepEqual(hears(), [[[kick.track], "after"], [[snare.track], "raw"]]);
+  assert.equal(await act.listen(one, snare.track), undefined);
+  assert.deepEqual(hears(), [[[snare.track], "after"], [[snare.track], "raw"]], "it keeps the tap it had");
+  assert.equal(pretend.changes.length, 1, "one change, so one undo");
+  await act.listen(two);
+  assert.deepEqual(hears(), [[[snare.track], "after"], [[], undefined]]);
+  pretend.refusal = { wrong: "That goes round in a circle: Bass > Kick > Bass" };
+  assert.equal(await act.listen(two, kick.track), "That goes round in a circle: Bass > Kick > Bass.");
+  assert.deepEqual([hears()[1], said], [[[], undefined], []]);
+});
