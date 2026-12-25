@@ -227,10 +227,11 @@ fn whats_left_out(before: &Reading, top: &Top, asked: &Asked) -> String {
             ""
         };
         let bars = by_bars(before, newest);
-        format!(
-            " For the newest {} bars instead, undo this and keep \"{bars}\"{place}.",
-            asked.keep.bars
-        )
+        let newest = match asked.keep.bars {
+            1 => "bar".into(),
+            many => format!("{many} bars"),
+        };
+        format!(" For the newest {newest} instead, undo this and keep \"{bars}\"{place}.")
     });
     format!(
         "They begin where {round}, so {out}.{}",

@@ -186,6 +186,7 @@ fn from_a_top(jam: &Jam, keep: &Keep, end: i64, long: i64) -> Option<i64> {
     );
     all.sort_by_key(|(long, since, id)| (-*long, *since, *id));
     let later = |at: i64| jam.seen.range(at + 1..=press).map(|(at, seen)| (*at, seen));
+    let newest_has_place = has_place(jam, end - count * long, end);
     for (round_long, _, id) in all {
         for newer in 0..=most - count {
             let from = end - (newer + count) * long;
@@ -207,12 +208,20 @@ fn from_a_top(jam: &Jam, keep: &Keep, end: i64, long: i64) -> Option<i64> {
                     stays && from >= since && (from == since || (from - since + into) % long == 0)
                 }
             };
-            if is_top {
+            if is_top && (!newest_has_place || has_place(jam, from, from + count * long)) {
                 return Some(from);
             }
         }
     }
     None
+}
+
+/// Whether the song went straight on between these running ticks, from a bar line of its own.
+fn has_place(jam: &Jam, from: i64, to: i64) -> bool {
+    let seen = jam.seen.range(from + 1..=to);
+    let mut apart = seen.map(|(at, seen)| at - seen.song);
+    let first = apart.next().unwrap();
+    (from - first) % BAR == 0 && apart.all(|one| one == first)
 }
 
 /// The press that this came from. Those of [`Keep::bars`] are the last ones before it.
@@ -660,6 +669,12 @@ fn begin_at_tops(jam: &Jam, long: i64, far: Ticks, jam_is: &str) -> (usize, usiz
         let from = from_a_top(jam, &keep, end, long);
         let what = format!("{jam_is}, the last {count} bars: {:?}", keep.top);
         assert_eq!(keep.top.map(|_| keep.heard.0.0), from, "{what}");
+        // Where the newest could be kept without saying where they go, these can too.
+        if has_place(jam, end - keep.bars as i64 * long, end) {
+            let there = jam.would(count, None);
+            let no = matches!(there, Err(CantKeep::NeedsAPlace { .. }));
+            assert!(!no, "{what}");
+        }
         began += usize::from(keep.top.is_some());
         left += usize::from(newer > 0);
     }
@@ -1116,6 +1131,63 @@ fn a_top_from_before_the_loop_was_changed_doesnt_count_and_a_later_change_does_n
         other.top.map(|top| (Some(top.of), top.newer)),
         Some((is, 1))
     );
+}
+
+/// The second change is the newest there is of the clip, but it's the first one that was heard.
+#[test]
+fn a_change_that_still_waits_doesnt_hide_the_one_that_was_heard() {
+    let (mut jam, on) = with_rounds(&[(16, 2)], 30);
+    let long = |jam: &mut Jam, bars: i64, when| {
+        let step = Step::set(on[0], "loop", Value::Time(Ticks(bars * BAR)));
+        jam.open.edit(vec![step], person().at(when)).unwrap();
+    };
+    long(&mut jam, 2, When::Now);
+    jam.goes(2 * BAR);
+    // By two bars it would have begun at bar 6, but it was four long then.
+    assert_eq!(last(&jam, 2), (7, 9, 0, None));
+    long(&mut jam, 3, When::Bar);
+    assert_eq!(last(&jam, 2), (7, 9, 0, None));
+}
+
+/// The clip's top was a bar before the song jumped, and the newest four bars are those since then.
+#[test]
+fn a_top_from_before_a_jump_doesnt_take_the_newest_bars_place_away() {
+    let (mut jam, _) = with_rounds(&[(16, 2)], 27);
+    let to = Ticks(20 * BAR);
+    jam.cue(Act::Play { from: Some(to) }, When::Bar);
+    jam.goes(11 * BAR + 400 - running(&jam.open));
+    let keep = jam.would(4, None).unwrap();
+    assert_eq!((keep.heard.0.0, keep.at, keep.top), (7 * BAR, to, None));
+    // Another place doesn't change which bars they are.
+    assert_eq!(last(&jam, 4), (7, 11, 0, None));
+    // The newest five have no place either, so there the top counts.
+    assert!(last(&jam, 5).3.is_some());
+}
+
+/// A clip with too many notes ended right after the top.
+#[test]
+fn if_only_the_newest_bars_arent_too_much_its_those() {
+    let (mut song, [track, other]) = two_tracks();
+    let mut grid = |track, row: &str, bars: i64, inside: &[(i64, i64, i64)]| {
+        let row = RowAt::New(row.into());
+        let to = ClipAt::Grid { track, row };
+        put(&mut song, to, (bars * BAR, 0), notes(inside))
+    };
+    let round = grid(track, "Round", 4, &[(0, 400, 50)]);
+    let many: Vec<_> = (0..2_600).map(|n| (n, 1, 60)).collect();
+    let full = grid(other, "Full", 1, &many);
+    let small = grid(other, "Small", 1, &[(0, 400, 60)]);
+    let mut jam = Jam::new(song);
+    jam.plays();
+    for (bar, clip) in [(2, round), (6, full), (7, small)] {
+        jam.goes(bar * BAR - 400 - running(&jam.open));
+        jam.cue(Act::Launch { clip }, When::Bar);
+    }
+    jam.goes(11 * BAR + 400 - running(&jam.open));
+    assert_eq!(last(&jam, 4), (7, 11, 0, None));
+    // With the full one in both, it's refused as before.
+    let no = jam.would(5, None);
+    assert!(matches!(no, Err(CantKeep::TooMuch { .. })), "{no:?}");
 }
 
 /// Four bars go round. Asked in the middle, the last four went back on the way and had no place. From their top they do.

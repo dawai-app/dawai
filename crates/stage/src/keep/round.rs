@@ -1,11 +1,11 @@
 //! Where the last bars begin: at the top of what goes round, so that what's kept can be looped. "Keep" in plan/tools.md has the
 //! rule.
 use super::bars::Bars;
-use super::is_line;
+use super::place;
 use crate::{OnTrack, Stage};
 use song::{Fact, Id, Kind, Value};
 use std::cmp::Reverse;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use time::{Ticks, TimeMap};
 
 /// What goes round, as for [`When::Loop`](crate::When::Loop).
@@ -61,23 +61,24 @@ fn is_of_a_round(fact: &Fact) -> bool {
 
 /// The running tick on which the round of any of these clips was last changed, until a moment and not before another.
 fn changed(stage: &Stage, clips: &[Id], from: i64, moment: i64) -> HashMap<Id, i64> {
-    // Reading all that landed takes long after a few large edits, and it's seldom needed: the newest change of a clip's round tells
-    // if there's any.
+    // Reading all that landed takes long after a few large edits, and it's seldom needed: if the newest change of every clip's round
+    // is older than all that landed, there's none. That one needn't have landed itself: an older one can have, while it still waits.
     let of_each = clips.iter().flat_map(|clip| {
         let fields = ["in", "loop", "from"].map(|field| stage.song.last_changed(*clip, field));
         fields.into_iter().chain([stage.song.made_by(*clip)])
     });
-    let newest: HashSet<u64> = of_each.flatten().map(|change| change.number).collect();
+    let newest = of_each.flatten().map(|change| change.number).max();
     let near = || {
         let noted = stage.log_from_the_newest();
         noted.take_while(|noted| noted.at.running.0 > from)
     };
-    let mut landed = near().flat_map(|noted| &noted.landed);
+    let landed = near().flat_map(|noted| &noted.landed);
+    let oldest = landed.flat_map(|one| &one.edits).min();
     // Of a clip that's gone from the song nothing is known any more.
     let are_there = clips
         .iter()
         .all(|clip| stage.song.records().get(*clip).is_some());
-    if are_there && !landed.any(|one| one.edits.iter().any(|number| newest.contains(number))) {
+    if are_there && oldest.is_none_or(|oldest| newest < Some(*oldest)) {
         return HashMap::new();
     }
     let mut all = HashMap::new();
@@ -94,7 +95,8 @@ fn changed(stage: &Stage, clips: &[Id], from: i64, moment: i64) -> HashMap<Id, i
 }
 
 /// Where these many last bars begin, if there's anything they can begin at the top of. The longest thing that goes round at that
-/// moment and fits in them counts, and then the next one. It never goes back by a whole round.
+/// moment and fits in them counts, and then the next one. It never goes back by a whole round, nor to bars that have no place in
+/// the song if the newest have one.
 pub(super) fn top(
     stage: &Stage,
     bars: &Bars,
@@ -138,21 +140,21 @@ pub(super) fn top(
         GoesRound::Bars { .. } => (Reverse(round.long), round.launched, None),
         GoesRound::Clip(clip) => (Reverse(round.long), round.launched, Some(clip)),
     });
+    let place = |newer: usize| place(bars, map, whole[newer + count - 1].0, whole[newer].1);
+    let newest = place(0);
     let from_this_top = |round: &Round| {
         let windows = whole.windows(count).enumerate();
         let near = windows.take_while(|(_, bars)| last - bars[0].1 < round.long);
         let mut fits = near.filter(|(_, bars)| bars[0].1 - bars[count - 1].0 >= round.long);
-        let (newer, _) = fits.find(|(_, window)| round.is_top(bars, window[count - 1].0))?;
+        let (newer, _) = fits.find(|(newer, window)| {
+            let can_go = newest.is_none() || place(*newer).is_some();
+            can_go && round.is_top(bars, window[count - 1].0)
+        })?;
         Some((newer, round.of))
     };
     let (newer, of) = rounds.iter().find_map(from_this_top)?;
     // While bars go round, the same ones can have been heard again by the time they're asked for.
     let is_still = newer > 0 && then.course.round.is_none();
-    let newest = bars.apart(whole[count - 1].0, last).filter(|_| is_still);
-    let newest = newest.map(|apart| (Ticks(whole[count - 1].0 - apart), Ticks(last - apart)));
-    Some(Top {
-        of,
-        newer,
-        newest: newest.filter(|(from, until)| is_line(map, *from) && is_line(map, *until)),
-    })
+    let newest = newest.filter(|_| is_still);
+    Some(Top { of, newer, newest })
 }
