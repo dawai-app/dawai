@@ -60,8 +60,8 @@ export function trackActs({ dawai, change, tell, rename, notice, window: { gestu
     },
     lostTrack: (id, name) => {
       const { happened, people, you } = dawai.known(), by = removedBy(happened, id);
-      // Your own, or nobody knows: nothing to say.
-      if (!by || by.who === you) return;
+      // Your own, or nobody knows: nothing to say. Of a soloed one, `useLostSolo` says more.
+      if (!by || by.who === you || dawai.known().lostSolo?.number === by.number) return;
       notice("lost track", curly(`${people.find((p) => p.id === by.who)?.name ?? "Someone"} removed “${name}”.`), by.number, { back: "Undo theirs" });
     },
   };
