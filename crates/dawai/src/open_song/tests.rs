@@ -776,7 +776,9 @@ fn a_level_that_is_taken_or_given_back_never_jumps() {
     assert!(by_curve(&open));
     // And one that has arrived is given back.
     does(&mut open, ramp(0.0));
-    (0..5).for_each(|_| drop(goes_on(&mut open)));
+    for _ in 0..5 {
+        goes_on(&mut open);
+    }
     does(&mut open, back());
     goes_on(&mut open);
     assert!(by_curve(&open));
@@ -796,23 +798,25 @@ fn a_clip_that_nobody_has_looked_at_yet_is_counted_when_the_player_goes() {
         saws.map(|(saw, _)| Step::set(saw, "set.level", 6.0))
             .collect()
     };
-    for cut in [false, true] {
+    for way in ["plays on", "is cut", "another"] {
         let (mut open, level) = with_a_level(false, loud);
         plays(&mut open, 9_600);
         let quiet = vec![Step::set(level, "set.level", -40.0)];
         open.edit(quiet, Ask::agent(by()).at(When::Now)).unwrap();
         plays(&mut open, 9_600);
         assert_eq!(open.clipped(), 0, "nobody has looked");
-        if cut {
-            open.silence();
-        } else {
-            open.pause().unwrap();
-            open.jump(Ticks(0)).unwrap();
+        match way {
+            "is cut" => open.silence(),
+            _ => open.pause().unwrap(),
+        }
+        open.jump(Ticks(0)).unwrap();
+        if way == "another" {
+            open.start(Ticks(0), open.stage.now().running).unwrap();
         }
         open.play().unwrap();
         plays(&mut open, 9_600);
         open.levels();
-        assert_eq!(open.clipped(), 1, "cut: {cut}");
+        assert_eq!(open.clipped(), 1, "the player: {way}");
         // Heard at its own level again, each look that finds a clip counts.
         open.edit(
             vec![Step::set(level, "set.level", 0.0)],
