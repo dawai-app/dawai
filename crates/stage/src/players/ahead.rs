@@ -1,0 +1,326 @@
+//! Which loops begin soon, and what their players are given. The stage looks by playing on a little and taking all of it back, so
+//! what waits to land is in it: a jump, a launch, a start, or new code.
+use super::{Asked, EARLY, Players, Round, Runs, Tracks};
+use crate::{Act, OnTrack, Place, Stage};
+use players::{Ask, Note, To};
+use song::{Id, Kind, Records, Value};
+use std::collections::BTreeSet;
+use std::sync::Arc;
+use time::{Line, Ticks};
+
+/// How far it looks, in seconds. It looks again after `AGAIN`, so what counts is always seen more than `EARLY` ahead.
+const LOOKS: f64 = 0.7;
+const AGAIN: f64 = 0.1;
+/// The most loops of one player that are asked for at once. At a fast tempo short ones come in hundreds.
+const MOST_AT_ONCE: usize = 32;
+
+/// A loop it came across while it looked.
+#[derive(Clone, Debug)]
+pub(crate) struct Expected {
+    player: Id,
+    n: u64,
+    round: Option<Round>,
+    began: Place,
+    code: String,
+    /// Nothing if it was asked for before.
+    ask: Option<Ask>,
+}
+
+/// A player is given what's on the other tracks for this much of its loop at most: 256 beats. A clip's loop can be millions of beats
+/// long, and beside it another can come round many times in each.
+const TRACKS_FOR: i64 = 256 * time::TICKS_PER_QUARTER;
+
+fn given(notes: &[translator::Note]) -> Vec<Note> {
+    let note = |note: &translator::Note| Note {
+        at: note.at.quarters(),
+        pitch: note.key.into(),
+        length: note.long.quarters(),
+        velocity: note.velocity.into(),
+    };
+    notes.iter().map(note).collect()
+}
+
+/// How long the loop of its clip is.
+fn long_of(song: &Records, player: Id) -> Ticks {
+    let clip = song.value(player, "on").and_then(|on| on.id());
+    let long = clip.and_then(|clip| song.value(clip, "loop")?.time());
+    long.unwrap_or(Ticks(time::TICKS_PER_QUARTER))
+}
+
+/// Where a loop begins that's first heard here, by the running clock and in the song. Without a round its clip isn't playing, and
+/// it's as if it began here.
+fn begins(round: Option<Round>, at: Place) -> (i64, Ticks) {
+    // How far into it that is.
+    let gone = round.map_or(0, |round| at.running.0 - round.apart - round.from.0);
+    (at.running.0 - gone, Ticks((at.song.0 - gone).max(0)))
+}
+
+impl Players {
+    /// The stage begins to look ahead.
+    pub(crate) fn begins_to_look(&mut self) {
+        self.expected.clear();
+        self.shared = Some(vec![]);
+    }
+
+    /// Something landed or was performed. A loop that's come across after it can have the same beginning as one before, and other
+    /// notes on the tracks.
+    pub(crate) fn something_landed(&mut self) {
+        if let Some(shared) = &mut self.shared {
+            shared.clear();
+        }
+    }
+}
+
+impl Stage {
+    /// The loops to run now, each with its number for [`Stage::loop_came`]. Ask after everything that was done, and every few
+    /// hundredths of a second while the song plays. The runner takes them in this order.
+    pub fn loops_to_run(&mut self) -> Vec<(u64, Ask)> {
+        self.looks_ahead();
+        std::mem::take(&mut self.players.to_run)
+    }
+
+    /// The loops that nobody wants any more, since this was last asked: each is over, or won't come. The runner takes them out of
+    /// its line, or it would get longer and longer. For each it still says how that went.
+    pub fn loops_let_go(&mut self) -> Vec<u64> {
+        let Players { asked, line, .. } = &mut self.players;
+        line.lets_go(|id| asked.iter().any(|asked| asked.id == id))
+    }
+
+    pub(super) fn looks_ahead(&mut self) {
+        let starts = |act: &Act| matches!(act, Act::StartPlayer { .. });
+        let waits = self.queue.values().any(|item| item.acts().any(starts));
+        if self.players.is_idle() && !waits {
+            self.players.asked.clear();
+            return;
+        }
+        let (played, rate) = (self.played(), self.clock.rate());
+        let is_soon = ((played - self.players.looked) as f64) < AGAIN * rate;
+        if !self.players.is_stale && is_soon {
+            return;
+        }
+        (self.players.is_stale, self.players.looked) = (false, played);
+        let expected = self.loops_coming(played + (LOOKS * rate) as i64);
+        // Those that somebody waits for stay too.
+        let runs = self.players.runs.values().filter_map(Runs::waits);
+        let starting = self.players.starting.values();
+        let mut wanted: BTreeSet<u64> = runs.chain(starting.filter_map(|one| one.waits)).collect();
+        for one in expected {
+            let has = self.players.asked.iter().find(|asked| one.is(asked));
+            let id = match (has, one.ask) {
+                (Some(asked), _) => asked.id,
+                (None, Some(ask)) => {
+                    let early = (one.began.sample - played) as f64 >= EARLY * rate;
+                    self.puts(one.player, one.n, one.round, early, ask)
+                }
+                (None, None) => continue,
+            };
+            wanted.insert(id);
+        }
+        self.players
+            .asked
+            .retain(|asked| wanted.contains(&asked.id));
+    }
+
+    /// Asks for one that couldn't be asked for in time.
+    pub(super) fn asks(&mut self, player: Id, n: u64, round: Option<Round>, at: Place) -> u64 {
+        let ask = self.ask_of(player, n, round, at);
+        self.puts(player, n, round, false, ask)
+    }
+
+    fn puts(&mut self, player: Id, n: u64, round: Option<Round>, early: bool, ask: Ask) -> u64 {
+        self.players.last_id += 1;
+        let id = self.players.last_id;
+        self.players.asked.push(Asked {
+            id,
+            player,
+            n,
+            round,
+            code: ask.code.clone(),
+            early,
+            went: None,
+        });
+        self.players.to_run.push((id, ask));
+        let played = self.played();
+        self.players.line.joins(id, player, early, played);
+        id
+    }
+
+    /// It comes across this loop while it looks ahead.
+    pub(super) fn expects(&mut self, player: Id, n: u64, round: Option<Round>, began: Place) {
+        let of_it = self
+            .players
+            .expected
+            .iter()
+            .filter(|one| one.player == player);
+        if of_it.count() >= MOST_AT_ONCE {
+            return;
+        }
+        let ask = match self.asked_for(player, n, round) {
+            Some(_) => None,
+            None => {
+                let (long, begins) = (long_of(self.sound(), player), begins(round, began));
+                let tracks = self.shares_tracks(begins, long);
+                Some(self.ask_in(self.sound(), player, n, begins, tracks))
+            }
+        };
+        self.players.expected.push(Expected {
+            player,
+            n,
+            round,
+            began,
+            code: self.code_of(player),
+            ask,
+        });
+    }
+
+    /// Reading every track's notes is most of what an ask costs. Many players can have loops that begin and end together.
+    fn shares_tracks(&mut self, begins: (i64, Ticks), long: Ticks) -> Tracks {
+        let stretch = (begins.0, begins.1, long.0.min(TRACKS_FOR));
+        let mut shared = self.players.shared.iter().flatten();
+        if let Some((_, tracks)) = shared.find(|(one, _)| *one == stretch) {
+            return tracks.clone();
+        }
+        let tracks = self.notes_of_tracks(self.sound(), begins, long);
+        if let Some(shared) = &mut self.players.shared {
+            shared.push((stretch, tracks.clone()));
+        }
+        tracks
+    }
+
+    pub(super) fn code_of(&self, player: Id) -> String {
+        let code = self.sound().value(player, "code");
+        let code = code.as_ref().and_then(Value::text);
+        code.unwrap_or_default().into()
+    }
+
+    /// The loop that was asked for already, if its code is still the same.
+    pub(super) fn asked_for(&self, player: Id, n: u64, round: Option<Round>) -> Option<u64> {
+        let code = self.code_of(player);
+        let mut all = self.players.asked.iter();
+        let found = all.find(|asked| {
+            (asked.player, asked.n, asked.round) == (player, n, round) && asked.code == code
+        });
+        found.map(|asked| asked.id)
+    }
+
+    /// What it's given for a loop that's first heard here.
+    fn ask_of(&self, player: Id, n: u64, round: Option<Round>, at: Place) -> Ask {
+        let (song, begins) = (self.sound(), begins(round, at));
+        let tracks = self.notes_of_tracks(song, begins, long_of(song, player));
+        self.ask_in(song, player, n, begins, tracks)
+    }
+
+    /// The same by any copy of the song. `begins` is where the loop does, by the running clock and in the song.
+    fn ask_in(
+        &self,
+        song: &Records,
+        player: Id,
+        n: u64,
+        begins: (i64, Ticks),
+        tracks: Tracks,
+    ) -> Ask {
+        let text = |id, field| {
+            let value = song.value(id, field);
+            value
+                .as_ref()
+                .and_then(Value::text)
+                .unwrap_or_default()
+                .to_string()
+        };
+        let on = song.value(player, "on").and_then(|on| on.id());
+        let written = on.and_then(|clip| translator::notes(song, clip));
+        let seed = song.value(player, "seed").and_then(|seed| seed.whole());
+        Ask {
+            to: To::Clip(written.map_or(vec![], |notes| given(&notes))),
+            code: text(player, "code"),
+            seed: seed.unwrap_or(0) as u64,
+            n,
+            bar: self.time_map().bar_beat(begins.1).bar,
+            beats: long_of(song, player).quarters(),
+            key: text(Id::SONG, "key"),
+            tracks,
+        }
+    }
+
+    /// The next two loops of a player as this copy of the song has it, to see how they go before anybody hears it. If it doesn't
+    /// run, they're its first two, where they'd begin if it was started now.
+    pub fn loops_to_try(&self, song: &Records, player: Id) -> Vec<Ask> {
+        let long = long_of(song, player);
+        let clip = song.value(player, "on").and_then(|on| on.id());
+        let now = self.now();
+        let runs = self.players.runs.get(&player);
+        let begins = match clip.and_then(|clip| self.round_at(clip, now.running)) {
+            // It would begin in the loop that plays now.
+            Some(round) if runs.is_none() => {
+                let gone = now.running.0 - round.apart - round.from.0;
+                (now.running.0 - gone, Ticks((now.song.0 - gone).max(0)))
+            }
+            Some(round) => {
+                let next = Ticks(round.apart + round.from.0 + round.long.0);
+                (next.0, self.clock.place(next).song)
+            }
+            None => {
+                let at = clip.and_then(|clip| song.value(clip, "at")?.time());
+                let at = at.unwrap_or_else(|| self.time_map().next(Line::Bar, now.song));
+                (now.running.0 - now.song.0 + at.0, at)
+            }
+        };
+        let n = runs.map_or(0, |runs| runs.n);
+        let each = [0, 1].map(|more| {
+            let begins = (begins.0 + more * long.0, Ticks(begins.1.0 + more * long.0));
+            let tracks = self.notes_of_tracks(song, begins, long);
+            self.ask_in(song, player, n + 1 + more as u64, begins, tracks)
+        });
+        each.into()
+    }
+
+    /// What's written on each track from one place on, by the running clock and in the song, in the song's order.
+    fn notes_of_tracks(
+        &self,
+        sound: &Records,
+        (running, song): (i64, Ticks),
+        long: Ticks,
+    ) -> Tracks {
+        let mut tracks: Vec<(f64, Id, String)> = sound
+            .of(Kind::Track)
+            .filter(|(id, _)| *id != Id::MAIN)
+            .map(|(id, track)| {
+                let order = track.get("order").and_then(Value::number);
+                let name = sound.name(id).unwrap_or_default();
+                (order.unwrap_or(0.0), id, name.to_string())
+            })
+            .collect();
+        tracks.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+        let notes = |track: Id| {
+            let (plays, from) = match self.on_tracks.of(track) {
+                OnTrack::Timeline => (translator::Plays::Timeline, song.0),
+                OnTrack::Nothing { .. } => return vec![],
+                OnTrack::Clip { clip, since, .. } => {
+                    let (clip, since) = (*clip, *since);
+                    (translator::Plays::Clip { clip, since }, running)
+                }
+            };
+            let part = (Ticks(from), Ticks(from + long.0.min(TRACKS_FOR)));
+            given(&translator::notes_between(sound, track, plays, part))
+        };
+        let each = tracks.into_iter();
+        Arc::new(each.map(|(_, id, name)| (name, notes(id))).collect())
+    }
+}
+
+impl Expected {
+    fn is(&self, asked: &Asked) -> bool {
+        (self.player, self.n, self.round) == (asked.player, asked.n, asked.round)
+            && self.code == asked.code
+    }
+}
+
+impl Runs {
+    /// The loop it waits for, partway through it.
+    fn waits(&self) -> Option<u64> {
+        match self.now.as_ref()?.is {
+            super::Is::Waits { id, .. } => Some(id),
+            _ => None,
+        }
+    }
+}

@@ -28,6 +28,7 @@ mod mcp;
 mod names;
 mod performed;
 mod places;
+mod players;
 mod project;
 mod random;
 mod refusal;
@@ -42,7 +43,7 @@ mod words;
 
 pub use agents::{Agents, Someone};
 pub use bell::Bell;
-pub use cue::cue;
+pub use cue::{cue, news};
 pub use door::{Door, Within, open};
 pub use edit::edit;
 pub use find::find;
@@ -152,6 +153,10 @@ pub trait Dawai {
     fn unheard(&self, _who: &Who) -> Vec<u64> {
         vec![]
     }
+    /// The stage's running tick that's heard now, or would be if the sound were on. While it plays, the stage is ahead of it.
+    fn heard_up_to(&self) -> Ticks {
+        self.stage().now().running
+    }
     /// Whether a recording's sound is there, so that it can be heard.
     fn is_loaded(&self, sample: Id) -> bool;
     /// The sound of a recording, by what a sample has in `file`, for working on it elsewhere. It copies nothing.
@@ -159,6 +164,11 @@ pub trait Dawai {
     /// Does something slow where it doesn't hold up the song or the sound, after whatever was asked for before. It returns at
     /// once. An error says why it can't be done.
     fn works(&mut self, job: Box<dyn FnOnce() + Send>) -> Result<(), String>;
+    /// Runs these loops of a player where nobody hears them, beside those that are about to play, and hands over how each went. It
+    /// returns at once. An error says why it can't be done.
+    fn tries_players(&mut self, _: Vec<stage::ToRun>, _: TriedLoops) -> Result<(), String> {
+        Err("This dawai can't run players".into())
+    }
     /// Plays some of this song where nobody hears it, with the recordings dawai has. It can be any copy, such as one with an edit
     /// that's only tried. It plays it and hands the sound over. That's done elsewhere, after whatever was
     /// asked for before, so this returns at once. An error says why it can't be done.
@@ -235,6 +245,8 @@ fn cant(what: &str) -> stage::Refused {
     }
 }
 
+/// Takes how each loop went, in the order they were asked for.
+pub type TriedLoops = Box<dyn FnOnce(Vec<Result<stage::Gave, stage::Stopped>>) + Send>;
 /// A node that failed while it played, and was switched off.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Failed {

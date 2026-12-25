@@ -172,7 +172,7 @@ impl<'a> Making<'a> {
         let found: &'a [Found] = self.found;
         let files = found.iter().filter_map(|one| match one {
             Found::Files(files) => Some(&files.0),
-            Found::Hits(_) | Found::Recorded(_) => None,
+            Found::Hits(_) | Found::Recorded(_) | Found::Tried(_) => None,
         });
         let one = files.flatten().find(|(step, _)| *step == self.step);
         one.map(|(_, one)| one)

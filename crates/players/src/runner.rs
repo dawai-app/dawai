@@ -2,6 +2,7 @@
 
 use std::collections::VecDeque;
 use std::ffi::OsString;
+use std::fmt;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::process::ExitStatusExt;
 use std::path::PathBuf;
@@ -14,7 +15,8 @@ use serde_json::Value;
 
 use crate::gave::{self, Gave};
 use crate::{
-    Ask, HELPER_TOO_LONG, MOST_GIVEN, PLAYER_TOO_LONG, READY, To, too_long, too_much_given,
+    Ask, HELPER_TOO_LONG, MOST_GIVEN, MOST_NOTES, PLAYER_TOO_LONG, READY, To, too_long,
+    too_much_given,
 };
 
 /// How long a helper may take to start.
@@ -39,20 +41,60 @@ pub struct Answer {
 pub enum Stopped {
     /// The player did something wrong.
     Failed { message: String, line: Option<u32> },
+    /// It used up its processor time. That's most likely the player's doing, but a very busy computer can make a good one
+    /// use several times as much.
+    OutOfTime { message: String, line: Option<u32> },
+    /// It gave this many notes, and that's more than a loop may.
+    TooManyNotes(usize),
     /// There was no answer, and it isn't known to be the player's fault.
     Late(String),
+    /// It was let go before it was its turn, so it never ran.
+    LetGo,
 }
 
-/// Runs players one at a time: those that are playing first, in the order they're asked for, then those being tried.
+impl fmt::Display for Stopped {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            Stopped::Failed {
+                message,
+                line: Some(line),
+            } => write!(f, "{message} (line {line})"),
+            Stopped::Failed { message, .. }
+            | Stopped::OutOfTime { message, .. }
+            | Stopped::Late(message) => f.write_str(message),
+            Stopped::LetGo => f.write_str("Nobody wanted it any more."),
+            Stopped::TooManyNotes(notes) => {
+                let (gave, most) = (thousands(*notes), thousands(MOST_NOTES));
+                write!(f, "It gave {gave} notes, and {most} is the most.")
+            }
+        }
+    }
+}
+
+/// Such as 6,200.
+fn thousands(number: usize) -> String {
+    let digits = number.to_string();
+    let comma = |at: usize| at > 0 && (digits.len() - at).is_multiple_of(3);
+    let each = digits.char_indices();
+    each.flat_map(|(at, digit)| comma(at).then_some(',').into_iter().chain([digit]))
+        .collect()
+}
+
+/// Runs players one at a time, in the order they're asked for. Whoever only wants to try something takes another, so that what
+/// plays never waits for that.
 pub struct Runner {
-    asks: Sender<Asked>,
+    asks: Sender<ToDo>,
     answers: Receiver<Answer>,
+}
+
+enum ToDo {
+    Run(Asked),
+    LetGo(u64),
 }
 
 struct Asked {
     id: u64,
     ask: Ask,
-    trying: bool,
 }
 
 impl Runner {
@@ -64,12 +106,15 @@ impl Runner {
             let mut running = None;
             let mut waiting = Waiting {
                 asked,
+                let_go: vec![],
                 playing: VecDeque::new(),
-                trying: VecDeque::new(),
             };
-            while let Some(Asked { id, ask, .. }) = waiting.next() {
-                let went = run(&helper, &mut running, &ask, patience);
-                if went.is_err() {
+            while let Some((id, ask)) = waiting.next() {
+                let went = match ask {
+                    Some(ask) => run(&helper, &mut running, &ask, patience),
+                    None => Err(Stopped::LetGo),
+                };
+                if went.as_ref().is_err_and(|why| *why != Stopped::LetGo) {
                     // Dropping it ends it. Whatever is asked next gets a new one.
                     running = None;
                 }
@@ -81,27 +126,19 @@ impl Runner {
         Runner { asks, answers }
     }
 
-    /// Asks for a loop that's about to play, and returns at once. The answer has the same `id`.
+    /// Asks for a loop that's about to begin, and returns at once. The answer has the same `id`.
     pub fn play(&self, id: u64, ask: Ask) {
-        self.ask(Asked {
-            id,
-            ask,
-            trying: false,
-        });
+        self.ask(Asked { id, ask });
     }
 
-    /// Asks for a loop only to see how it goes. It waits behind all that's about to play.
-    pub fn try_out(&self, id: u64, ask: Ask) {
-        self.ask(Asked {
-            id,
-            ask,
-            trying: true,
-        });
+    /// Takes this one out of the line. If it hasn't begun, it never runs, and the answer says so.
+    pub fn let_go(&self, id: u64) {
+        let _ = self.asks.send(ToDo::LetGo(id));
     }
 
     fn ask(&self, asked: Asked) {
         // The thread only ends when this is dropped.
-        let _ = self.asks.send(asked);
+        let _ = self.asks.send(ToDo::Run(asked));
     }
 
     /// The next answer, if there is one yet.
@@ -117,23 +154,25 @@ impl Runner {
 
 /// What's been asked for and hasn't run yet.
 struct Waiting {
-    asked: Receiver<Asked>,
+    asked: Receiver<ToDo>,
+    let_go: Vec<u64>,
     playing: VecDeque<Asked>,
-    trying: VecDeque<Asked>,
 }
 
 impl Waiting {
-    /// The next one to run. It waits for one if there's none, and ends when nobody can ask any more.
-    fn next(&mut self) -> Option<Asked> {
+    /// The next one, and what to run for it. Nothing if it was let go. It waits for one if there's none, and ends when nobody can ask any more.
+    fn next(&mut self) -> Option<(u64, Option<Ask>)> {
         loop {
-            // Everything asked since the last one ran is sorted first, so one to play never waits behind a try.
+            // Everything asked since the last one ran is sorted first, so one that's let go never runs.
             match self.asked.try_recv() {
                 Ok(asked) => self.sort(asked),
                 Err(TryRecvError::Disconnected) => return None,
                 Err(TryRecvError::Empty) => {
-                    if let Some(next) = self.playing.pop_front().or_else(|| self.trying.pop_front())
-                    {
-                        return Some(next);
+                    if let Some(id) = self.let_go.pop() {
+                        return Some((id, None));
+                    }
+                    if let Some(next) = self.playing.pop_front() {
+                        return Some((next.id, Some(next.ask)));
                     }
                     let asked = self.asked.recv().ok()?;
                     self.sort(asked);
@@ -142,13 +181,20 @@ impl Waiting {
         }
     }
 
-    fn sort(&mut self, asked: Asked) {
-        if asked.trying {
-            &mut self.trying
-        } else {
-            &mut self.playing
-        }
-        .push_back(asked);
+    fn sort(&mut self, to_do: ToDo) {
+        let asked = match to_do {
+            ToDo::Run(asked) => asked,
+            ToDo::LetGo(id) => {
+                let waiting = self.playing.len();
+                self.playing.retain(|one| one.id != id);
+                // One that has run, or runs now, has its own answer.
+                if self.playing.len() < waiting {
+                    self.let_go.push(id);
+                }
+                return;
+            }
+        };
+        self.playing.push_back(asked);
     }
 }
 
@@ -166,16 +212,25 @@ fn run(
         message,
         line: None,
     };
+    let out_of_time = |message, line| Stopped::OutOfTime { message, line };
     let _ = running.asks.send(ask.lines());
     match running.said.recv_timeout(patience) {
         Ok(Said::Line(line)) => match serde_json::from_str::<Value>(&line) {
             Ok(mut said) if said.get("gave").is_some() => {
-                gave::read(said["gave"].take(), ask).map_err(failed)
+                let gave = said["gave"].take();
+                match gave::how_many(&gave) {
+                    notes if notes > MOST_NOTES => Err(Stopped::TooManyNotes(notes)),
+                    _ => gave::read(gave, ask).map_err(failed),
+                }
             }
-            Ok(said) if said["wrong"].is_string() => Err(Stopped::Failed {
-                message: said["wrong"].as_str().unwrap_or_default().into(),
-                line: said["line"].as_u64().map(|line| line as u32),
-            }),
+            Ok(said) if said["wrong"].is_string() => {
+                let message = said["wrong"].as_str().unwrap_or_default().into();
+                let line = said["line"].as_u64().map(|line| line as u32);
+                Err(match said["out_of_time"].as_bool() {
+                    Some(true) => out_of_time(message, line),
+                    _ => Stopped::Failed { message, line },
+                })
+            }
             Ok(_) if matches!(ask.to, To::Setting) => Err(failed("loop gave nothing back.".into())),
             Ok(_) => Err(failed(
                 "loop gave nothing back. For silence, return an empty list.".into(),
@@ -184,7 +239,7 @@ fn run(
         },
         Ok(Said::TooMuch) => Err(failed(too_much_given())),
         Ok(Said::Gone) | Err(RecvTimeoutError::Disconnected) => Err(match running.end() {
-            Some(how) if how.code() == Some(PLAYER_TOO_LONG) => failed(too_long()),
+            Some(how) if how.code() == Some(PLAYER_TOO_LONG) => out_of_time(too_long(), None),
             Some(how) if how.code() == Some(HELPER_TOO_LONG) => {
                 Stopped::Late("Its helper took too long to get ready or clear up. The song may be too big for it.".into())
             }

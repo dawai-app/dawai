@@ -4,6 +4,12 @@ What's new in dawai, newest first.
 
 ## 2026-12-24
 
+- Agents can solo a track, and look and hear say who is soloed. Only the soloed tracks are heard, and a clip or Master can't be soloed. ([#993](https://github.com/dawai-app/dawai/pull/993))
+- Fixed a player's last note being cut off at the end of a clip. It now rings out, and no note goes on into the next clip. ([#988](https://github.com/dawai-app/dawai/pull/988))
+- Keep also keeps the automation that was playing, and agents can look at a large song. ([#987](https://github.com/dawai-app/dawai/pull/987))
+- Agents can add players to a clip: a short program that adds notes each time the clip goes round. They can start, look at and stop them, and a player that fails is refused without changing anything. This finishes the players work. ([#981](https://github.com/dawai-app/dawai/pull/981))
+- The history goes back to before dawai was started, and players parts 2 and 3 are in. ([#980](https://github.com/dawai-app/dawai/pull/980))
+- Keep waits when the song can go back before the cut, and the first part of players is in. ([#972](https://github.com/dawai-app/dawai/pull/972))
 - Solo is in the stage, a new Pluck sound is in, and the knobs have clearer panels. Note tools have panels in the window. ([#963](https://github.com/dawai-app/dawai/pull/963))
 - Each section shows how loud it is, and Keep is quicker. Typed values also work on automation lanes and points. ([#961](https://github.com/dawai-app/dawai/pull/961))
 - Typed values: a setting can be given in its own unit, and the list of units is in one place. ([#945](https://github.com/dawai-app/dawai/pull/945))

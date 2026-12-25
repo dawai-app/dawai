@@ -148,7 +148,11 @@ fn only_what_was_asked_for_plays_differently() {
                 let was = its(clip, "at");
                 let is_cut = was < from && until < was + its(clip, "for");
                 let bars = (Ticks(from), Ticks(until));
-                draft.clear_around(&tracks, bars.0, bars.1, stays).unwrap();
+                let second = stays.map(|clip| SecondStays {
+                    clip,
+                    first_waits: true,
+                });
+                draft.clear_around(&tracks, bars.0, bars.1, second).unwrap();
                 if is_cut {
                     let at = if stays.is_some() { until } else { was };
                     assert_eq!(time(draft.records(), clip, "at"), Some(at));

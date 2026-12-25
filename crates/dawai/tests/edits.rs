@@ -10,10 +10,20 @@ use tools::{Call, cue, edit, find, look, undo};
 mod help;
 #[path = "edits/keeps.rs"]
 mod keeps;
+#[path = "edits/players.rs"]
+mod players;
 #[path = "edits/slices.rs"]
 mod slices;
 #[path = "edits/stretches.rs"]
 mod stretches;
+
+/// dawai's own program runs players' code.
+fn helper() -> ::players::Helper {
+    ::players::Helper {
+        program: env!("CARGO_BIN_EXE_dawai").into(),
+        words: vec!["run-players".into()],
+    }
+}
 
 struct Desk {
     song: OpenSong,
@@ -21,7 +31,8 @@ struct Desk {
 
 impl Desk {
     fn new() -> Desk {
-        let song = OpenSong::new(Song::new(translator::nodes()), Moves::Steps);
+        let song =
+            OpenSong::new(Song::new(translator::nodes()), Moves::Steps).runs_players_by(helper());
         let mut desk = Desk { song };
         // Everything from before its first look counts as seen.
         for who in ["Juniper", "Robin"] {

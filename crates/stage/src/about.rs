@@ -21,6 +21,8 @@ pub(crate) struct Heard<'a> {
     pub stretches: Option<Vec<(Ticks, Ticks)>>,
     /// Whether this clip of the grid is playing, or about to be launched.
     pub launched: &'a dyn Fn(Id) -> bool,
+    /// Whether this player is running, or about to start.
+    pub runs: &'a dyn Fn(Id) -> bool,
 }
 
 fn names(record: &Record, field: &str) -> Option<Id> {
@@ -101,7 +103,8 @@ impl<'a> About<'a> {
             Kind::Clip | Kind::Note | Kind::Curve | Kind::Point => {
                 self.part_heard(id, before, known)
             }
-            Kind::Tempo | Kind::Signature | Kind::Entry | Kind::Cable | Kind::Player => true,
+            Kind::Player => !sets(&["name"]) && (before.runs)(id),
+            Kind::Tempo | Kind::Signature | Kind::Entry | Kind::Cable => true,
         }
     }
 

@@ -12,10 +12,11 @@ import times from "./times.ts";
  *  note at the end says how long each took. */
 const FIRST = ["states", "more-states", "views", "doing", "speed", "notes", "window", "pretend", "trouble", "still", "clips", "gallery", "connect", "saving", "loop"];
 
-/** So many files at once, each with a browser of its own that has up to five pages open. Measured on 24 December 2026, with
- *  9 GB of Docker's 14 free before: nine files left 1.3 GB and took 46 s, five 3.7 GB and 52 s, four 4.3 GB and 60 s, three
- *  4.9 GB and 78 s. A check should leave 4 GB (#867). */
-const AT_ONCE = 4;
+/** So many files at once, each with a browser of its own that has up to five pages open. A check should leave 4 GB of Docker's
+ *  14 free (#867). Measured on 24 December 2026, each by itself: nine files took 7.6 GB and 46 s, five 5.3 GB and 52 s, four
+ *  4.8 GB and 60 s, three 4.2 GB and 78 s. Before a check nearly 12 GB are free, so there's room for five. Back to four if a
+ *  full check leaves less than 4 GB, or if a screen test runs out of time in the first five groups after this. */
+const AT_ONCE = 5;
 
 const here = fileURLToPath(new URL(".", import.meta.url)), end = ".test.ts";
 const all = readdirSync(here).filter((file) => file.endsWith(end)).map((file) => file.slice(0, -end.length)).sort();

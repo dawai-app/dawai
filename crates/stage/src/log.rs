@@ -3,13 +3,15 @@
 //!
 //! The edits themselves are the song's. What's kept here is everything else, and what was different in what's performed after each
 //! step, **with how it was before.** So any moment is found by walking back from now: `then` does that, and `steps` writes.
-use crate::{Act, Looping, OnTrack, Place, Stage};
+use crate::{Act, Ended, Looping, OnTrack, Place, Stage};
 use song::{By, Change, Fact, Id, Who};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use time::Ticks;
 
+mod loops;
 mod steps;
 mod then;
+pub use loops::LoopPlayed;
 pub use then::Then;
 
 /// How the song moves from a moment on. In ticks, so it's the same whatever the tempo.
@@ -86,6 +88,22 @@ pub(crate) struct Pass {
     pub went_back: bool,
 }
 
+/// Whether a player ran.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum Ran {
+    /// Nobody had started it, or its first run hadn't decided that yet.
+    #[default]
+    No,
+    Yes {
+        by: Who,
+        /// The cue that started it.
+        cue: u64,
+        /// The last of its loops that counts wasn't there in time.
+        is_late: bool,
+    },
+    Ended(Ended),
+}
+
 /// One thing that's performed differently since, with how it was before.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Did {
@@ -101,6 +119,8 @@ pub enum Did {
         was: Option<Looping>,
         now: Option<Looping>,
     },
+    /// It started, stopped, failed, or was late. Each of its loops is in [`Stage::loops_played`].
+    Player { player: Id, was: Ran, now: Ran },
     /// Which tracks are soloed, each with who did it. One that's gone from the song is still in here.
     Solo {
         was: BTreeMap<Id, Who>,
@@ -192,6 +212,8 @@ struct Known {
     looping: Option<Looping>,
     /// Those that don't follow the timeline.
     tracks: BTreeMap<Id, OnTrack>,
+    /// Those that run, or did.
+    players: BTreeMap<Id, Ran>,
     soloed: BTreeMap<Id, Who>,
     /// The cues that wait.
     cues: BTreeSet<u64>,
@@ -213,9 +235,10 @@ struct Pressed {
 #[derive(Clone, Debug)]
 pub(crate) struct Log {
     /// By number.
-    all: VecDeque<Noted>,
+    pub(crate) all: VecDeque<Noted>,
     known: Known,
     pressed: Option<Pressed>,
+    loops: loops::Loops,
     /// The edits and the cues that have landed in the step that isn't over yet.
     landed: (Vec<Together>, Vec<u64>),
     /// What a press had taken out before, for the entry that's written next.
@@ -229,8 +252,10 @@ pub(crate) struct Log {
     marks: VecDeque<(i64, Ticks)>,
     /// No moment before this one can be found any more, besides those that are too old.
     from: Ticks,
-    /// The newest entry that's gone.
+    /// The newest entry that's gone, besides edits.
     dropped: u64,
+    /// The newest that's gone, of edits too.
+    pub(crate) gone: u64,
     since_tidied: usize,
 }
 
@@ -249,10 +274,12 @@ impl Log {
                 course,
                 looping: None,
                 tracks: BTreeMap::new(),
+                players: BTreeMap::new(),
                 soloed: BTreeMap::new(),
                 cues: BTreeSet::new(),
             },
             pressed: None,
+            loops: loops::Loops::default(),
             landed: (vec![], vec![]),
             took_out: vec![],
             is_looking: false,
@@ -261,6 +288,7 @@ impl Log {
             marks: VecDeque::new(),
             from: Ticks(0),
             dropped: 0,
+            gone: 0,
             since_tidied: 0,
         }
     }

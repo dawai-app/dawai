@@ -7,6 +7,8 @@ use stage::{Ask, Asked, Cancelled, OnTrack, Stage, Taker, When};
 use time::Ticks;
 
 mod looping;
+mod players;
+mod soloing;
 
 /// Two seconds a bar, and 48,000 samples a second. `me` is an agent, and Fern another.
 struct Pretend {
@@ -374,8 +376,8 @@ fn what_cant_be_done_is_refused_before_anything_waits() {
             "Energy can't be \"loud\". ",
         ),
         (
-            json!({"do": [{"start": "restless"}]}),
-            "`start` isn't there yet. ",
+            json!({"do": [{"stop_agents": true}]}),
+            "`stop_agents` isn't there yet. ",
         ),
         (
             json!({"do": [{"stop": "bass/filter"}]}),

@@ -9,8 +9,9 @@
 //!    stop, and this is the only thing that ends those.
 //! 3. The runner kills the helper, when there's no answer long after that.
 //!
-//! The first two count the processor time used, so a busy computer never fails a good player. The third goes by the
-//! clock, so it only makes a player late.
+//! The first two count the processor time used, which a busy computer changes much less than the clock. It still can: the same
+//! player has been seen to use 3 to 8 times as much on starved processors. So running out of time is told apart from failing.
+//! The third goes by the clock, so it only makes a player late.
 //!
 //! What a player is given is in `given.rs`, and what it gives back in `gave.rs`.
 
@@ -38,6 +39,9 @@ const MEMORY: usize = 16 << 20;
 const STACK: usize = 256 << 10;
 /// The most a loop may give back, in bytes of text. Both ends check it.
 const MOST_GIVEN: usize = 1 << 20;
+
+/// The most notes a loop may give, on all its tracks together.
+const MOST_NOTES: usize = 5_000;
 
 /// What the helper says when it has started.
 const READY: &str = "ready";

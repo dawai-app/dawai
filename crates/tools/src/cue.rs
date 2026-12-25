@@ -1,7 +1,7 @@
 //! `cue`: plays the song, stops it, goes to another place in it, launches clips, moves settings slowly, gives back what was moved,
 //! and takes back what's still waiting. One call is one thing in the queue, with one number, so all of it happens at one moment,
 //! or none of it does. `launching` has what's only about tracks and the grid, `looping` what's about the bars that go round, and
-//! `settings` what's about settings.
+//! `settings` what's about settings, and `players` what's about players.
 use crate::about::{plain_spaces, title_of};
 use crate::names::Names;
 use crate::places::Bars;
@@ -9,18 +9,20 @@ use crate::undo::{has_shown, whose, why_not};
 use crate::{Call, Failed, Later, Refusal, heard};
 use serde_json::Value;
 use song::Id;
-use stage::{Act, Refused, Stage, Told};
+use stage::{Act, Refused, Stage, Told, When};
 
 mod launching;
 pub(crate) use launching::nothing_in;
 mod looping;
+mod players;
 mod restarting;
 pub(crate) use restarting::how as how_to_restart;
 mod settings;
+pub(crate) mod solo;
 #[cfg(test)]
 mod tests;
 
-const TAKES: &str = "So far `cue` takes {\"play\": true}, {\"play\": \"17|1\"}, {\"loop\": \"bars 17-20\"}, {\"launch\": \"bass/Answer\"}, {\"stop\": true}, {\"stop\": \"bass\"}, {\"back\": \"bass\"}, {\"ramp\": \"energy\", \"to\": \"90 %\", \"over\": \"16 bars\"}, {\"automation_on\": \"bass/filter.cutoff\"}, {\"cancel\": 415} and {\"restart\": \"bass/phaser\"}";
+const TAKES: &str = "So far `cue` takes {\"play\": true}, {\"play\": \"17|1\"}, {\"loop\": \"bars 17-20\"}, {\"launch\": \"bass/Answer\"}, {\"stop\": true}, {\"stop\": \"bass\"}, {\"start\": \"gaps\"}, {\"back\": \"bass\"}, {\"solo\": \"bass\"}, {\"unsolo\": \"bass\"}, {\"ramp\": \"energy\", \"to\": \"90 %\", \"over\": \"16 bars\"}, {\"automation_on\": \"bass/filter.cutoff\"}, {\"cancel\": 415} and {\"restart\": \"bass/phaser\"}";
 
 /// What an agent can't do about it itself, so it has to be told not to keep trying.
 const SILENT: &str = "It plays with the sound off, and only the person can turn that on: by pressing \"Hear it\" in dawai's window. Ask them to, and don't try again before they have.";
@@ -37,7 +39,7 @@ const WAITS_FOR_PLAY: &str = "Nothing is playing, so it waits for that. If the p
 const WAITS_AND_IS_HEARD: &str = "Nothing is playing, so it waits for that. {\"play\": true} starts the song, and the person hears it at once.";
 
 /// What plan/tools.md has for later.
-const NOT_YET: [&str; 4] = ["start", "solo", "unsolo", "stop_agents"];
+const NOT_YET: [&str; 1] = ["stop_agents"];
 
 enum Action {
     Does(Does),
@@ -121,18 +123,38 @@ fn says(call: &mut Call, waits: &mut Option<restarting::Waits>) -> Result<String
     let before = launching::Before::new(call, &acts, &rows);
     let moved = settings::Before::new(call, &acts)?;
     let the_loop = looping::Before::new(call, &acts);
+    let soloed = solo::Before::new(call);
+    let waits_for_play = !was_playing && !will_play && {
+        let mut acts = acts.iter();
+        acts.any(|act| {
+            matches!(
+                act,
+                Act::Launch { .. } | Act::Ramp { .. } | Act::StartPlayer { .. }
+            )
+        })
+    };
+    let at_once = ask.when == Some(When::Now) || !was_playing && !waits_for_play;
+    let ran = players::Before::new(call.dawai.stage(), &acts, at_once);
     let stage = call.dawai.stage();
     let same = the_loop.like_that(stage);
     // What it does about the loop is one of its acts.
-    let others = acts.len() - usize::from(same.is_some()) - moved.unchanged();
+    let others = acts.len() - usize::from(same.is_some()) - moved.unchanged() - ran.unchanged();
     if !turns && (performs || same.is_some()) && before.leaves(others) {
         let records = stage.song().records();
         let tracks = before.like_that(records, "is", "plays");
         let mut all = moved.like_that();
-        all.extend([tracks].into_iter().chain(same));
+        all.extend(
+            [tracks]
+                .into_iter()
+                .chain(ran.like_that(records))
+                .chain(same),
+        );
         all.retain(|one| !one.is_empty());
         let left = moved.says_whats_left(records);
-        let left = left.map_or(String::new(), |left| format!(" {left}"));
+        let mut left = left.map_or(String::new(), |left| format!(" {left}"));
+        for one in players::still_starts(call, &acts, None) {
+            left += &format!(" {one}");
+        }
         return Ok(format!(
             "{}, so nothing was done.{left}",
             all.join(", and ")
@@ -148,10 +170,6 @@ fn says(call: &mut Call, waits: &mut Option<restarting::Waits>) -> Result<String
             false => "Nothing is playing, so there was nothing to stop.".into(),
         });
     }
-    let waits_for_play = !was_playing && !will_play && {
-        let mut acts = acts.iter();
-        acts.any(|act| matches!(act, Act::Launch { .. } | Act::Ramp { .. }))
-    };
     let asked = call.dawai.cue(&titles, acts.clone(), ask);
     let asked = asked.map_err(|why| {
         let why = looping::with_more_bars(why, &acts, call.dawai.stage());
@@ -159,23 +177,28 @@ fn says(call: &mut Call, waits: &mut Option<restarting::Waits>) -> Result<String
     })?;
     let is_wanted = call.dawai.is_wanted();
     let no_sound = call.dawai.no_sound();
+    let for_play = match is_wanted && no_sound.is_none() {
+        true => WAITS_AND_IS_HEARD,
+        false => WAITS_FOR_PLAY,
+    };
+    // With `now` its first loop is made at once, but it still plays only when the song does.
+    let starts_with_play = waits_for_play
+        && asked.waiting.is_none()
+        && acts
+            .iter()
+            .any(|act| matches!(act, Act::StartPlayer { .. }));
     let mut said = match &asked.waiting {
         Some(_) => {
             let lands = heard::landing(call.dawai, &asked);
             let lands = lands.trim_end_matches('.');
             match waits_for_play {
                 true => {
-                    let would_be_heard = is_wanted && no_sound.is_none();
-                    let waits = if would_be_heard {
-                        WAITS_AND_IS_HEARD
-                    } else {
-                        WAITS_FOR_PLAY
-                    };
-                    format!("#{} is waiting: {titles}. {waits}", asked.number)
+                    format!("#{} is waiting: {titles}. {for_play}", asked.number)
                 }
                 false => format!("{lands}: {titles}."),
             }
         }
+        None if starts_with_play => format!("#{} is done: {titles}. {for_play}", asked.number),
         None if !turns => format!("#{} is done: {titles}.", asked.number),
         None => {
             let at = bars.place(call.dawai.stage().now().song);
@@ -192,10 +215,14 @@ fn says(call: &mut Call, waits: &mut Option<restarting::Waits>) -> Result<String
     settings.extend(settings::arrives(call, &acts, &asked));
     settings.extend(settings::had_no_ramp(call, &moved, &acts, &asked));
     let tracks = before.says(call, &acts, &asked);
-    for one in tracks.into_iter().chain(settings) {
+    let players = ran.says(call, &acts, &asked);
+    for one in tracks.into_iter().chain(settings).chain(players) {
         said += &format!(" {one}");
     }
     for one in the_loop.says(call, &acts, &asked) {
+        said += &format!(" {one}");
+    }
+    for one in soloed.says(call, &acts, &asked) {
         said += &format!(" {one}");
     }
     if tries_with_play {
@@ -211,7 +238,11 @@ fn says(call: &mut Call, waits: &mut Option<restarting::Waits>) -> Result<String
     if stops_again && call.dawai.lets_go() {
         said += &format!(" {CUT}");
     }
-    if asked.waiting.is_none() && !was_playing && call.fields.contains_key("when") {
+    if asked.waiting.is_none()
+        && !starts_with_play
+        && !was_playing
+        && call.fields.contains_key("when")
+    {
         said += " Nothing was playing, so it didn't wait.";
     }
     // A launch that waits for Play neither starts nor stops anything.
@@ -291,6 +322,10 @@ fn read(
         ("loop", what) => looping::read(what, stage),
         ("restart", Value::String(name)) => restarting::restart(name, failed, records, names),
         ("launch", Value::String(name)) => launching::launch(name, records, names),
+        ("solo", Value::String(name)) => solo::solo(name, records, names),
+        ("unsolo", Value::String(name)) => solo::unsolo(name, records, names),
+        ("unsolo", Value::Bool(true)) => solo::unsolo_all(),
+        ("solo" | "unsolo", _) => Err(solo::takes(name)),
         ("back", Value::Bool(true)) => {
             let title = "give every track back to the song".into();
             does(vec![Act::Back { track: None }], title)
@@ -305,6 +340,11 @@ fn read(
             let title = format!("give {} back to the song", names.name(track));
             does(vec![Act::Back { track: Some(track) }], title)
         }
+        ("start", Value::String(name)) => players::start(name, records, names),
+        ("start", _) => Err(Refusal::new(
+            "`start` takes the name of a player",
+            "Use {\"start\": \"gaps\"}",
+        )),
         ("launch" | "back" | "automation_on", _) => {
             let (takes, such) = match name.as_str() {
                 "launch" => (
@@ -325,6 +365,9 @@ fn read(
         ("stop", Value::String(name)) => {
             if let Some(which) = settings::setting_called(name, names)? {
                 return Ok(settings::stop(which, names));
+            }
+            if let Some(player) = players::stop(name, names)? {
+                return Ok(player);
             }
             let track = launching::track_for("stop", name, records, names)?;
             does(
@@ -422,7 +465,9 @@ pub fn news(call: &mut Call) -> String {
         .collect();
     says.extend(person_first(&numbers));
     says.extend(all.iter().filter_map(|(number, what)| {
-        looping::told(call, *number, what).or_else(|| settings::told(call, *number, what))
+        let told = looping::told(call, *number, what);
+        let told = told.or_else(|| settings::told(call, *number, what));
+        told.or_else(|| crate::players::told(call.dawai.stage(), what, &|who| call.name_of(who)))
     }));
     let says = says.into_iter().map(|one| one + "\n\n");
     says.collect()

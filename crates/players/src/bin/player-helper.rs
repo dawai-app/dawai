@@ -38,9 +38,10 @@ fn main() {
             code,
             seed: 1,
             n: 1,
+            bar: 1,
             beats: 4.0,
             key: "C".into(),
-            tracks: vec![],
+            tracks: Default::default(),
         },
     );
     std::thread::sleep(LONG);

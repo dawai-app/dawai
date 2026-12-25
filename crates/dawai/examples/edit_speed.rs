@@ -1,7 +1,8 @@
 //! How long one change holds up the song's thread while the song plays: a knob, a tempo, and what agents send. And how long
 //! `hear` takes.
 //! `cargo run --release -p dawai --example edit_speed`, with `-- moving` only where the settings are that something moves, with
-//! `-- turns` only a group that's started again, and with `-- keep` only Keep.
+//! `-- turns` only a group that's started again, with `-- keep` only Keep, and with `-- keep-curves` only Keep of clips whose
+//! automation is written out.
 use dawai::{FIRST, Moves, OpenSong, first_song};
 use serde_json::{Value as Json, json};
 use song::{
@@ -176,7 +177,9 @@ fn moving(song: &Song) -> Result<(usize, [f64; 2]), String> {
 
 /// Plays for this many bars and launches a row every four, first one and then the other. So every four bars of every track are
 /// a clip of their own. Each clip of the timeline gets `more` notes besides. At 400 beats a minute, so that it's soon played: a keep takes as long at any tempo.
-fn a_jam(song: &Song, bars: i64, more: i64) -> Result<OpenSong, String> {
+///
+/// With `sweeps` each clip in the grid has eight points a bar, and a note of each changes while it plays, so both are written out.
+fn a_jam(song: &Song, bars: i64, more: i64, sweeps: bool) -> Result<OpenSong, String> {
     let mut song = song.clone();
     let tempo = song.records().of(Kind::Tempo).next();
     let tempo = tempo.ok_or("it has a tempo")?.0;
@@ -196,6 +199,9 @@ fn a_jam(song: &Song, bars: i64, more: i64) -> Result<OpenSong, String> {
             let clip = copies.map_err(|no| no.to_string())?[0];
             let is_in = draft.records().value(clip, "row").and_then(|row| row.id());
             row = RowAt::In(is_in.ok_or("it's in a row")?);
+            if sweeps {
+                sweeps_in(&mut draft, track, clip)?;
+            }
             launches.push(Act::Launch { clip });
         }
         rows.push(launches);
@@ -211,14 +217,53 @@ fn a_jam(song: &Song, bars: i64, more: i64) -> Result<OpenSong, String> {
     for four in 0..bars / 4 {
         let launch = rows[four as usize % 2].clone();
         let ask = Ask::person(by()).at(When::Now);
+        let played = launch.clone();
         open.cue("it", launch, ask).map_err(|no| no.to_string())?;
         // Four bars are 16 beats, of 7,200 samples each.
-        for _ in 0..24 {
+        for piece in 0..24 {
+            if sweeps && piece == 8 {
+                changes_a_note(&mut open, &played, four)?;
+            }
             open.go_on(4_800, |_| {})?;
         }
     }
     open.go_on(480, |_| {})?;
     Ok(open)
+}
+
+fn sweeps_in(draft: &mut SongDraft, track: Id, clip: Id) -> Result<(), String> {
+    let records = draft.records();
+    let filter = records.of(Kind::Node).find(|(id, node)| {
+        node.get("is") == Some(&"filter".into()) && records.track_of(*id) == Some(track)
+    });
+    let of = CurveOf {
+        node: filter.ok_or("each track has a filter")?.0,
+        setting: "cutoff".into(),
+        clip: Some(clip),
+    };
+    let points = (0..8).map(|n| song::Timed {
+        at: Ticks::from_quarters(f64::from(n) / 2.0),
+        value: (300.0 + f64::from(n) * 100.0).into(),
+        line: true,
+    });
+    let put = PutPoints {
+        of,
+        points: points.collect(),
+        jump: false,
+    };
+    draft.put_points(put).map(drop).map_err(|no| no.to_string())
+}
+
+fn changes_a_note(open: &mut OpenSong, launched: &[Act], four: i64) -> Result<(), String> {
+    let records = open.stage().song().records();
+    let clips = launched.iter().filter_map(|act| match act {
+        Act::Launch { clip } => records.naming_of(*clip, Kind::Note).next(),
+        _ => None,
+    });
+    let steps = clips.map(|note| Step::set(note, "pitch", 60 + four % 12));
+    let ask = Ask::person(by()).at(When::Now);
+    let went = open.edit(steps.collect(), ask);
+    went.map(drop).map_err(|no| no.to_string())
 }
 
 /// The fastest of some tries, and the middle one.
@@ -324,8 +369,9 @@ fn says_keeps(
     song: &Song,
     (played, more): (i64, i64),
     all: &[usize],
+    sweeps: bool,
 ) -> Result<(), String> {
-    let (open, long) = took(|| a_jam(song, played, more));
+    let (open, long) = took(|| a_jam(song, played, more, sweeps));
     let mut open = open?;
     println!(
         "{what}, {played} bars played, which took {:.0} s",
@@ -351,7 +397,7 @@ fn says_keeps(
 /// those clips, so both are tried on a copy of the stage first.
 fn says_a_change_that_cuts(what: &str, song: &Song, edits: usize) -> Result<(), String> {
     for waits in [false, true, false, true] {
-        let mut open = a_jam(song, 16, 0)?;
+        let mut open = a_jam(song, 16, 0, false)?;
         let records = open.stage().song().records();
         let note = records.of(Kind::Note).find(|(note, _)| {
             let clip = records.get(*note).and_then(|note| note.owner());
@@ -799,16 +845,26 @@ fn main() -> Result<(), String> {
     }
     if std::env::args().any(|word| word == "keep") {
         let all = [8, 12, 16, 32, 64, 128, 296];
-        says_keeps("20 tracks of 2,000 notes", &large(20)?, (16, 2_000), &[8])?;
+        says_keeps(
+            "20 tracks of 2,000 notes",
+            &large(20)?,
+            (16, 2_000),
+            &[8],
+            false,
+        )?;
         for (what, tracks) in [("10 tracks", 10), ("50 tracks", 50), ("200 tracks", 200)] {
             let song = large(tracks)?;
-            says_keeps(what, &song, (16, 0), &[8])?;
+            says_keeps(what, &song, (16, 0), &[8], false)?;
             // At 200 tracks it takes three and a half minutes, and only 7 bars fit.
             if tracks < 200 {
-                says_keeps(what, &song, (304, 0), &all)?;
+                says_keeps(what, &song, (304, 0), &all, false)?;
             }
         }
         return Ok(());
+    }
+    if std::env::args().any(|word| word == "keep-curves") {
+        let what = "20 tracks with sweeps";
+        return says_keeps(what, &large(20)?, (32, 0), &[8, 16, 32], true);
     }
     if std::env::args().any(|word| word == "keep-cuts") {
         return says_a_change_that_cuts("200 tracks", &large(200)?, 3_000);
@@ -914,7 +970,7 @@ fn main() -> Result<(), String> {
         }
         says_moving(what, &song)?;
         if what == "200 tracks" {
-            says_keeps(what, &song, (16, 0), &[8])?;
+            says_keeps(what, &song, (16, 0), &[8], false)?;
         }
         let cutoff = format!("{}.cutoff", a_filter(&song).ok_or("it has a filter")?);
         // The clip with the notes is the last step.

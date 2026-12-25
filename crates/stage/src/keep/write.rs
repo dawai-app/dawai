@@ -25,7 +25,15 @@ impl Keep {
                 continue; // it only played what's written
             }
             let near = all.partition_point(|one| one.start < y);
-            let heard = part(&all[..near], x, y);
+            let mut heard = part(&all[..near], x, y);
+            let anew = all[near..].iter().take_while(|one| one.start == y);
+            let anew: Vec<&Sounded> = anew.filter(|one| one.since > 0).collect();
+            for one in heard.iter_mut().filter(|one| one.end == y) {
+                // In two clips side by side the same note goes on. It was let go here, so it ends a tick before.
+                if one.end - one.start > 1 && anew.iter().any(|new| new.is_same_note(one)) {
+                    one.end -= 1;
+                }
+            }
             let (at, until) = (x + by, y + by);
             let there = on_the_song.plays(at, until);
             let has_notes = heard.iter().map(|one| Sounded {
@@ -109,6 +117,7 @@ fn makes_one(
             from: x,
             to: y,
             begins: Begins::Fresh,
+            lets_go: false,
             source: Some(first.clone()),
             is_song: true,
         };
@@ -121,37 +130,59 @@ fn makes_one(
                 vel: note.vel,
             });
             let into = (x - first.zero).rem_euclid(first.repeats);
-            let (mut curves, mut lost) = (vec![], vec![]);
-            for curve in &first.inside.curves {
-                match song.curved_on(curve.node, &curve.setting, track) {
-                    Some(node) => curves.push(NewCurve {
-                        node,
-                        ..curve.clone()
-                    }),
-                    None => lost.push((curve.node, curve.setting.clone())),
-                }
-            }
+            let (curves, lost) = curves_on(track, &first.inside.curves, song);
             let clip = clip(first.repeats, into, notes.collect(), curves);
             return (Some(clip), lost);
         }
     }
-    let sources = spans.iter().filter_map(|span| span.source.as_ref());
-    let curves = sources.flat_map(|source| &source.inside.curves);
-    let lost = curves.map(|curve| (curve.node, curve.setting.clone()));
-    let lost = lost.collect();
-    if heard.is_empty() {
-        return (None, lost);
-    }
     // Written out. It begins as far in as its longest held note, so that one plays only its rest.
     let into = heard.iter().map(|one| one.since).max().unwrap_or(0);
+    let (curves, lost) = match &moving(spans.iter().copied(), (x, y), 0)[..] {
+        // Only the notes differed, as they do with a player.
+        [one] if (one.from, one.to) == (x, y) => {
+            let (mut curves, lost) = curves_on(track, &one.curves, song);
+            let from = Ticks((x - one.zero).rem_euclid(one.repeats));
+            for curve in &mut curves {
+                let points = song.curve_written_out(curve, Ticks(one.repeats), from, Ticks(y - x));
+                curve.points = points.unwrap_or_default();
+                for point in &mut curve.points {
+                    point.at.0 += into;
+                }
+            }
+            (curves, lost)
+        }
+        other => {
+            let curves = other.iter().flat_map(|one| &one.curves);
+            let lost = curves.map(|curve| (curve.node, curve.setting.clone()));
+            (vec![], lost.collect())
+        }
+    };
+    if heard.is_empty() && curves.is_empty() {
+        return (None, lost);
+    }
     let notes = heard.iter().map(|one| NewNote {
         at: Ticks(one.start - x + into - one.since),
         pitch: one.pitch,
         len: Ticks(one.end - one.start + one.since),
         vel: one.vel,
     });
-    let clip = clip(into + (y - x), into, notes.collect(), vec![]);
+    let clip = clip(into + (y - x), into, notes.collect(), curves);
     (Some(clip), lost)
+}
+
+/// The curves that have a place on this track, and the node and setting of each that has none.
+fn curves_on(track: Id, curves: &[NewCurve], song: &Records) -> (Vec<NewCurve>, Vec<(Id, String)>) {
+    let (mut all, mut lost) = (vec![], vec![]);
+    for curve in curves {
+        match song.curved_on(curve.node, &curve.setting, track) {
+            Some(node) => all.push(NewCurve {
+                node,
+                ..curve.clone()
+            }),
+            None => lost.push((curve.node, curve.setting.clone())),
+        }
+    }
+    (all, lost)
 }
 
 /// What moves settings in a clip that's written here.

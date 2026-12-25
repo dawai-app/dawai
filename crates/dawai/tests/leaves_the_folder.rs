@@ -65,9 +65,10 @@ fn stand_in(data: &Path) -> ! {
         code: "function loop() { return [] }".into(),
         seed: 1,
         n: 1,
+        bar: 1,
         beats: 4.0,
         key: "C".into(),
-        tracks: vec![],
+        tracks: Default::default(),
     };
     runner.play(1, ask);
     assert!(runner.wait(LONG).expect("an answer").went.is_ok());

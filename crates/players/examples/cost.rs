@@ -42,9 +42,10 @@ fn ask(inside: &str) -> Ask {
         code,
         seed: 1,
         n: 1,
+        bar: 1,
         beats: 16.0,
         key: "C".into(),
-        tracks: vec![],
+        tracks: Default::default(),
     }
 }
 
@@ -71,9 +72,10 @@ fn ordinary(id: u64) -> Ask {
         code: RESTLESS.into(),
         seed: id,
         n: id,
+        bar: 1,
         beats: 16.0,
         key: "F minor".into(),
-        tracks,
+        tracks: tracks.into(),
     }
 }
 
@@ -173,7 +175,7 @@ fn cost() {
         stopped.push(took);
         let (after, good) = timed(&one, ask(GOOD));
         next.push(after);
-        let bad = good.is_err() || !matches!(went, Err(Stopped::Failed { .. }));
+        let bad = good.is_err() || matches!(went, Ok(_) | Err(Stopped::Late(_)));
         wrong += bad as u32;
         println!(
             "{name:<24} {:7.1} ms  {}{went:?}",

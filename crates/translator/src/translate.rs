@@ -2,7 +2,7 @@
 use crate::clips::{Span, notes, spans};
 use crate::ids::{beside_mute, cable_id, copy_id, node_id};
 use crate::nodes::{SOUND, TRIGGER, VOICES_LEAVE};
-use crate::performed::Performed;
+use crate::performed::{ByPlayer, Performed};
 use crate::recordings::{Made, Recordings};
 use crate::values::{at, number, points};
 use engine::plan::Node;
@@ -95,7 +95,8 @@ impl Translator {
             };
             let mut track = Track {
                 nodes: work.nodes(holder)?,
-                plays: work.plays()?,
+                plays: work.plays(performed.players.get(&holder))?,
+                over: performed.players.get(&holder).map(|player| player.over),
                 loud: match holder.kind() {
                     // How loud it is once it leaves. For the main track that's after its limiter.
                     Kind::Track => Some(node_id(own(records, holder, Part::Out)?)),
@@ -180,8 +181,10 @@ struct Work<'a> {
 }
 
 impl Work<'_> {
-    fn plays(&mut self) -> Result<Vec<engine::Pattern>, String> {
-        let pattern = |span: &Span| {
+    /// The notes of its clips, with what a player gives in the place of one time round.
+    fn plays(&mut self, player: Option<&ByPlayer>) -> Result<Vec<engine::Pattern>, String> {
+        let given = player.and_then(|player| player.given.as_ref());
+        let patterns = |span: &Span| {
             let notes = match self.kept.notes.get(&span.clip) {
                 Some(notes) => notes.clone(),
                 None => {
@@ -190,9 +193,13 @@ impl Work<'_> {
                     made
                 }
             };
-            Ok(span.pattern(notes))
+            Ok(match given.filter(|given| given.clip == span.clip) {
+                Some(given) => span.with(given, notes),
+                None => vec![span.pattern(notes)],
+            })
         };
-        self.spans.iter().map(pattern).collect()
+        let all: Result<Vec<_>, String> = self.spans.iter().map(patterns).collect();
+        Ok(all?.into_iter().flatten().collect())
     }
 
     /// The nodes in a track, in the song or in a Notes box.

@@ -195,17 +195,37 @@ fn a_sweep_in_a_clip_is_kept_with_the_same_notes() {
     assert!(no.starts_with("Those bars played just"), "{no}");
 }
 
-/// Whatever can't be kept is named, and the same bars again are still nothing new.
-#[test]
-fn it_names_automation_that_cant_be_kept() {
+/// The sweep's first note changes while it plays, so what was heard is written out. With `curve_too` its automation changes as well.
+fn a_sweep_that_changed(curve_too: bool) -> Desk {
     let mut desk = a_jam_with_a_sweep();
-    // Its first note changes while it plays, so it's written out.
     let clip = desk.id(Kind::Clip, "Sweep");
     let note = desk.records().naming_of(clip, Kind::Note).next().unwrap();
     let me = || Ask::person(By::new(&Who::new("p1"), 0, 1)).at(stage::When::Now);
-    let up = vec![Step::set(note, "pitch", 60)];
+    let mut up = vec![Step::set(note, "pitch", 60)];
+    if curve_too {
+        let point = desk.records().of(Kind::Point).next().unwrap().0;
+        up.push(Step::set(point, "value", 500.0));
+    }
     desk.song.edit(up, me()).unwrap();
     desk.goes_on(2);
+    desk
+}
+
+#[test]
+fn a_sweep_is_written_out_when_only_a_note_changed() {
+    let mut desk = a_sweep_that_changed(false);
+    let says = desk.does(json!([{"keep": "last 4 bars"}]));
+    assert!(says.contains("Kept 4 bars"), "{says}");
+    assert!(!says.contains("isn't kept, for"), "{says}");
+    assert_eq!(desk.records().of(Kind::Curve).count(), 2);
+    let no = desk.refuses(json!([{"keep": "last 4 bars"}]));
+    assert!(no.starts_with("Those bars played just"), "{no}");
+}
+
+/// Whatever can't be kept is named, and the same bars again are still nothing new.
+#[test]
+fn it_names_automation_that_cant_be_kept() {
+    let mut desk = a_sweep_that_changed(true);
     let says = desk.does(json!([{"keep": "last 4 bars"}]));
     let lost = "The automation those clips had isn't kept, for Bass/filter.cutoff.";
     let has = |says: &str| says.to_lowercase().contains(&lost.to_lowercase());
@@ -290,6 +310,58 @@ fn ahead_of_the_song_it_waits_with_a_change_on_the_clip_it_cuts() {
         says.contains("Kept 1 bar of what was heard, as bar 4 of Bass."),
         "{says}"
     );
+}
+
+/// The part that plays stays the clip here too. But the part before the kept bar is new, and already has the change in it. If the
+/// song can go back there, the keep waits with the change (#939).
+#[test]
+fn behind_the_song_it_waits_if_the_song_can_go_back_before_the_cut() {
+    // The first step of the song's own, when the change is due, whether the keep waits, and the bar line up to which nothing may
+    // differ: the change's own moment.
+    let round = json!([{"loop": "bars 1-4"}]);
+    let jump = json!([{"play": "1|1"}]);
+    let ways = [
+        (Some((round, "now")), "bar 2", true, 6),
+        (Some((jump, "bar 5")), "bar 7", true, 6),
+        (None, "bar 7", false, 7),
+    ];
+    for (goes, due, waits, until) in ways {
+        let hears = |changes: bool, keeps: bool| {
+            let mut desk = Desk::new();
+            desk.does(bass());
+            desk.does(json!([{"set": {"bass/line.for": "8 bars"}}]));
+            desk.cues(json!([{"play": true}]));
+            let mut heard = vec![];
+            let mut goes_on = |desk: &mut Desk, samples: usize| {
+                let took = |piece: &[[f32; 2]]| heard.extend_from_slice(piece);
+                desk.song.go_on(samples, took).unwrap();
+            };
+            goes_on(&mut desk, 2 * 96_000 + 9_600);
+            if let Some((acts, when)) = &goes {
+                let fields = json!({"do": acts, "when": when});
+                desk.call("Juniper", cue, fields).unwrap();
+            }
+            let mut says = String::new();
+            if changes {
+                let new = json!([{"notes": "bass/line", "are": "1|1 D3 8 v100"}]);
+                let change = json!({"steps": new, "when": due});
+                desk.call("Juniper", edit, change).unwrap();
+            }
+            if keeps {
+                let step = json!([{"keep": "bar 1", "at": "2|1"}]);
+                let reply = desk.call("Juniper", edit, json!({"steps": step}));
+                says = no_ids(&reply.unwrap());
+            }
+            goes_on(&mut desk, (until - 3) * 96_000 - 9_600);
+            (heard, says)
+        };
+        let (with, says) = hears(true, true);
+        // The bar goes round over the kept one before that, so what's kept is there in both.
+        let (without, _) = hears(true, false);
+        assert_eq!(differs(&with, &without), None, "due at {due}: {says}");
+        let did_wait = says.contains("The kept bars aren't heard in that place yet.");
+        assert_eq!(did_wait, waits, "due at {due}: {says}");
+    }
 }
 
 /// Nothing is cut here, but the clip that it shortens isn't there yet itself (#940). If it takes all of that clip's place,

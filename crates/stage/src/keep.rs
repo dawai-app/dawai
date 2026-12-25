@@ -4,8 +4,8 @@
 //! what's asked first and what's then done are the same.
 //!
 //! So far it's clips and their notes. Settings that were moved come once the log has them.
-use crate::{OnTrack, Refused, Stage, time_map};
-use song::{ClipAt, Id, Kind, NewClip, Records, Refusal, SongDraft};
+use crate::{Act, Loops, OnTrack, Refused, Stage, time_map};
+use song::{ClipAt, Id, Kind, NewClip, Records, Refusal, SecondStays, SongDraft};
 use std::collections::{BTreeMap, BTreeSet};
 use time::{Line, Ticks, TimeMap};
 
@@ -26,8 +26,8 @@ use heard::{Placed, listen, timeline};
 /// | 50 tracks, 39 bars | 2 | 17 | 33 |
 /// | 10 tracks, 199 bars | 1 | 13 | 28 |
 ///
-/// After nine of those, each changed and undone, asking takes 41 to 49 (#930). What a cut copies doesn't count: with 2,000 notes
-/// in each clip that's cut, on 20 tracks, doing it takes 262 (#931).
+/// After nine of those, each changed and undone, asking takes 7 at most. What a cut copies doesn't count: with 2,000 notes in each
+/// clip that's cut, on 20 tracks, doing it takes 262 (#931).
 pub const MOST_WRITTEN: usize = 2_500;
 
 /// Which bars of what was heard.
@@ -77,8 +77,8 @@ pub struct Keep {
     pub until: Ticks,
     /// The clips that go, or lose a part.
     pub replaces: Vec<Replaced>,
-    /// Automation of clips that isn't kept, because the clip is written out or the node is gone: the track, the node and its
-    /// setting.
+    /// Automation of clips that isn't kept, because it or its loop changed while it played, or the node is gone: the track, the
+    /// node and its setting.
     pub left_out: Vec<(Id, Id, String)>,
     /// For each track that's written: from and until.
     over: BTreeMap<Id, Vec<(Ticks, Ticks)>>,
@@ -86,6 +86,8 @@ pub struct Keep {
     /// Where the song was when it was worked out, and the tracks that followed the timeline then.
     here: Ticks,
     follow: BTreeSet<Id>,
+    /// Where the song could go back to then: the bars that go round, or anywhere if a jump waits.
+    back_in: Option<(Ticks, Ticks)>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -223,6 +225,10 @@ impl Stage {
                 .copied()
                 .filter(|track| *self.on_tracks.of(*track) == OnTrack::Timeline)
                 .collect(),
+            back_in: match self.a_jump_waits() {
+                true => Some((Ticks(i64::MIN), Ticks(i64::MAX))),
+                false => self.course().goes_round(),
+            },
         };
         for (track, spans) in heard {
             keep.writes(track, &spans, place != Some(at), song);
@@ -277,18 +283,31 @@ impl Keep {
     /// About how many of its bars could be written, counted from one end. These are the bar lines inside it, in the song.
     fn fits(&self, lines: &[i64], from_the_end: bool) -> usize {
         let bars = lines.len() + 1;
-        // For each number of bars, what's written more than with one fewer. A clip over a line counts for both bars.
+        // The first number of bars that this tick is in.
+        let needs = |at: i64| match from_the_end {
+            true => bars - lines.partition_point(|line| *line <= at),
+            false => lines.partition_point(|line| *line <= at) + 1,
+        };
+        // For each number of bars, what's written more than with one fewer.
         let mut more = vec![0; bars + 1];
         for clip in &self.puts {
             let ClipAt::Song { at, long, .. } = &clip.to else {
                 continue;
             };
-            let until = at.0 + long.map_or(0, |long| long.0);
-            let needs = match from_the_end {
-                true => bars - lines.partition_point(|line| *line < until),
-                false => lines.partition_point(|line| *line <= at.0) + 1,
-            };
-            more[needs.clamp(1, bars)] += written(clip);
+            let long = long.map_or(0, |long| long.0);
+            let begins = needs(if from_the_end { at.0 + long - 1 } else { at.0 });
+            if clip.repeats.0 != clip.from.0 + long {
+                // It goes round, so any part of it needs all that's in it.
+                more[begins] += written(clip);
+                continue;
+            }
+            more[begins] += 1;
+            let points = clip.curves.iter().flat_map(|curve| &curve.points);
+            let inside = clip.notes.iter().map(|note| note.at);
+            for one in inside.chain(points.map(|point| point.at)) {
+                let place = at.0 + (one.0 - clip.from.0).clamp(0, long - 1);
+                more[needs(place)] += 1;
+            }
         }
         let mut all = 0;
         let fit = more.iter().skip(1).take_while(|more| {
@@ -299,12 +318,13 @@ impl Keep {
     }
 
     /// Makes the steps that do it, for an edit that lands right away and has nothing else in it: which part of a clip that's cut
-    /// in two goes on playing is only known for now.
-    pub fn put(&self, draft: &mut SongDraft<'_>) -> Result<(), Refusal> {
+    /// in two goes on playing is only known for now. An agent's waits rather than let a change on such a clip be heard early.
+    pub fn put(&self, draft: &mut SongDraft<'_>, is_a_persons: bool) -> Result<(), Refusal> {
+        let back_in = self.back_in.filter(|_| !is_a_persons);
         for (track, ranges) in &self.over {
             let here = Some(self.here).filter(|_| self.follow.contains(track));
             for range in ranges {
-                clears(draft, *track, *range, here)?;
+                clears(draft, *track, *range, here, back_in)?;
             }
         }
         for clip in &self.puts {
@@ -325,21 +345,42 @@ impl Keep {
     }
 }
 
+impl Stage {
+    /// Whether a cue is still to come that takes the song elsewhere.
+    fn a_jump_waits(&self) -> bool {
+        let cues = self.queue.values().filter_map(|item| item.cue.as_ref());
+        cues.flat_map(|cue| &cue.acts).any(|act| {
+            matches!(
+                act,
+                Act::Play { from: Some(_) } | Act::Loop(Loops::These { .. } | Loops::On)
+            )
+        })
+    }
+}
+
 fn players_on(song: &Records, clip: Id) -> Vec<Id> {
     song.naming_of(clip, Kind::Player).collect()
 }
 
 /// Makes room on a track. If that cuts a clip in two, the part that plays stays that clip, with its players and whatever waits for
 /// it, so nothing sounds different. If neither plays, or the track plays something else, the first part does.
+///
+/// The other part is a new clip that already has every change that waits. If it's the first, and the song can go back in there,
+/// it waits for those too. For how long isn't worked out: that would be a second reckoning of where the song will be.
 fn clears(
     draft: &mut SongDraft<'_>,
     track: Id,
     (from, until): (Ticks, Ticks),
     here: Option<Ticks>,
+    back_in: Option<(Ticks, Ticks)>,
 ) -> Result<(), Refusal> {
     let clips = timeline(draft.records(), track);
     let plays = |clip: &&Placed| here.is_some_and(|at| (clip.at..clip.until).contains(&at.0));
-    let plays = clips.iter().find(plays).map(|clip| clip.id);
+    let plays = clips.iter().find(plays);
     let second_stays = plays.filter(|_| here >= Some(until));
+    let second_stays = second_stays.map(|clip| SecondStays {
+        clip: clip.id,
+        first_waits: back_in.is_some_and(|(a, b)| a < from && clip.at < b.0),
+    });
     draft.clear_around(&[track], from, until, second_stays)
 }
