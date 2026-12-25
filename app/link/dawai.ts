@@ -4,7 +4,7 @@ import { TICKS_PER_QUARTER } from "../time/map.ts";
 import { barAt, startOf } from "../views/bars.ts";
 import { bring, cut, type Bringing, type Brought, type FileHere } from "./bring.ts";
 import { heard, justChanged, type Lately } from "./changed.ts";
-import { Held, made, needs, renamed } from "./held.ts";
+import { Held, made, needs, renamed, withField } from "./held.ts";
 import { VERSION, type Answer, type Ask, type AskName, type Asks, type Droppable, type Exporting, type Fault, type Found, type FoundKind, type FromDawai, type ChangeableKeep, type Given, type Kept, type Hello, type HelloAgain, type Looping, type Solo, type SongName, type MadeUp, type Moved, type Mover, type NextBar, type NodeInfo, type NoteTool, type SoundInfo, type Next, type PlaceNow, type Plays, type Playing, type Playback, type Ref, type Refused, type Saving, type Someone, type Step, type Taken, type TempoTaken, type TurnedOn, type Waiting, type WhatItDid, type Whole } from "./messages.ts";
 import type { Edit, Id, Past } from "./records.ts";
 import type { More } from "./off.ts";
@@ -137,7 +137,7 @@ export class Dawai {
   #keys = 0;
   #pending: Pending[] = []; // edits, undos and saves, in order
   #plain: Pending[] = []; // the rest: they don't wait for those
-  readonly #hands = new Map<string, { last: Turn; done: (what: Outcome) => void; until: Promise<Outcome> }>(); // on a knob, by the name of the drag
+  readonly #hands = new Map<string, { last: Turn; was?: Gone["strip"]; done: (what: Outcome) => void; until: Promise<Outcome> }>(); // on a knob, by the name of the drag
   #under = new Set<Pending>(); // refused, but still shown, because a hand is on it
   /** Of jumps and of searches only one is open at a time: the newest one that waits for it to be answered. */
   readonly #next = new Map<Latest, { what: Ask; made: Pending }>();
@@ -207,12 +207,17 @@ export class Dawai {
    *  is the same for each call with this `group`. */
   turn(to: Turn, group: string, letGo: Promise<"back" | undefined>): Promise<Outcome> {
     let hand = this.#hands.get(group);
+    const kept = this.#gone.find((g) => g.strip?.id === to.set);
     if (hand) hand.last = to;
     else {
       let done!: (what: Outcome) => void;
       const until = new Promise<Outcome>((r) => { done = r; });
       this.#hands.set(group, (hand = { last: to, done, until }));
       void letGo.then((how) => this.#letGo(group, how));
+    }
+    if (kept) {
+      hand.was ??= kept.strip;
+      kept.strip = withField(kept.strip!, to.field, to.now) as Gone["strip"];
     }
     void this.edit([to], group, letGo, "on");
     return hand.until;
@@ -221,6 +226,9 @@ export class Dawai {
     const hand = this.#hands.get(group);
     if (!hand) return; // there's another song now
     this.#hands.delete(group);
+    // Given up, what's gone is as it was before this hand.
+    const kept = how === "back" && this.#gone.find((g) => g.strip?.id === hand.last.set);
+    if (kept && hand.was) kept.strip = hand.was;
     if (!this.#ready && this.#known.state !== "on") hand.done({ is: "unknown" }); // dawai has let go of it by itself
     else void this.edit([hand.last], group, undefined, how ?? "off").then(hand.done);
   }
@@ -485,7 +493,8 @@ export class Dawai {
         const soloed = (this.#known.solo?.tracks ?? []).flatMap(({ track }) => { const t = this.#held.is(track, "track"); return t ? [{ id: track as string, name: t.name }] : []; });
         const kept = keptOf(change, this.#known.waiting, this.#known.music?.tracks ?? [], (track) => {
           const own = this.#held.naming(track, "node").find((n) => n.in === track && n.own && n.is === "level");
-          return own && this.#held.said(own.id, "node");
+          const said = own && this.#held.said(own.id, "node");
+          return said && this.#held.over(said);
         });
         this.#gone.push(...kept);
         this.#held.change(change, answer && { ask: this.#keyOf(answer.ask), ids: answer.ids });
@@ -727,7 +736,7 @@ export class Dawai {
     const tracks = this.#gone.length ? this.#held.all("track").filter((t) => t.id !== "main").sort(byOrder) : [];
     const going = this.#gone.filter((g) => !this.#held.get(g.track.id as Id)).sort((a, b) => a.order - b.order).map((g) => {
       const before = tracks.find((t) => t.order > g.order)?.id, was = this.#known.going.find((o) => o.number === g.number && o.track.id === g.track.id), asked = listed.get(g.number) ?? g.asked;
-      const is = g.strip && this.#shown ? this.#shown.turned(this.#held.over(g.strip)) : g.track; // a hand can still move it
+      const is = g.strip && this.#shown ? this.#shown.turned(g.strip) : g.track; // a hand can still move it
       g.asked = asked;
       const same = was && was.before === before && was.asked === asked && was.track.level === is.level && was.track.pan === is.pan;
       return same ? was : { ...g, track: { ...g.track, level: is.level, levelText: is.levelText, pan: is.pan, panText: is.panText }, ...(before && { before }) };

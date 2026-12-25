@@ -7,7 +7,8 @@ import type { Waiting } from "./messages.ts";
 import type { Edit, Fact, Id } from "./records.ts";
 
 /** `order`: its place among the tracks. `more`: the change does more than remove this one. `strip`: the node that has its level
- *  and pan, as dawai last said it, since a hand can still move those. `asked`: what the list last said of its change. */
+ *  and pan, since a hand can still move those. dawai doesn't say where a hand has what's gone, so this has where this window's
+ *  own has left them. `asked`: what the list last said of its change. */
 export interface Gone { number: number; order: number; track: Track; more: boolean; strip?: Of<"node">; asked: Waiting }
 
 /** Whether the change is only the removal of that track, with all that's part of it. */

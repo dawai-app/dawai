@@ -239,16 +239,15 @@ export class Pretend {
     if (m.is === "find") return this.say(done({ is: "answer", ask: m.ask, found: this.#find(m.for, m.kind), more: 0 }));
     if (m.is === "new_song" && [...this.others, this.called].some((o) => o.toLowerCase() === m.name.toLowerCase())) return this.say(done({ is: "refused", ask: m.ask, wrong: `There's already a song called “${m.name}”.`, field: "name" }));
     if (m.is === "new_song" || m.is === "open_song") return this.opens(m.name);
-    if (m.is === "turn") {
+    // As dawai does, it says nothing of where a hand has what's gone from the song.
+    if (m.is === "turn" && this.song.has(m.set)) {
       const { set, field, now } = m;
       this.moved = [...this.moved.filter((x) => x.set !== set || x.field !== field), { set, field, now, by: "p1", does: "hand", on: true, back: "song" }];
       this.say({ is: "moved", moved: this.moved });
     }
-    const kept = m.is === "let_go" && "now" in m && !this.song.has(m.set); // gone from the song: the hand keeps it where it left it
-    if (kept) this.say({ is: "moved", moved: (this.moved = this.moved.map((x) => (x.set === m.set && x.field === m.field ? { ...x, now: m.now, on: false } : x))) });
-    else if (m.is === "let_go") this.moved = this.moved.filter((x) => x.set !== m.set || x.field !== m.field);
+    if (m.is === "let_go") this.moved = this.moved.filter((x) => x.set !== m.set || x.field !== m.field);
     if (m.is === "let_go" && "back" in m) this.say({ is: "moved", moved: this.moved });
-    if (kept) return this.say(done({ is: "answer", ask: m.ask })); // and that's no edit
+    if (m.is === "let_go" && "now" in m && !this.song.has(m.set)) return this.say(done({ is: "answer", ask: m.ask })); // gone from the song: the hand keeps it, and that's no edit
     const back = m.is === "edit" && m.again ? this.#takenBack(m.group) : [];
     const sound = m.is === "edit" && m.steps.find((s) => "do" in s && s.do === "add_sound");
     const brought = m.is === "edit" && m.steps.find((s) => "do" in s && s.do === "add_sample");

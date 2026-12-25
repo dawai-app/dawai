@@ -130,4 +130,7 @@ test("a hand can still turn its level: what's kept shows where it has it, and st
   up();
   await made;
   assert.deepEqual([level(), pretend.changes.length], [held, 1], "held where it was left, and no edit");
+  await dawai.turn({ set: strip, field: "set.level", now: -40 }, "h", Promise.resolve("back" as const));
+  await settled();
+  assert.equal(level(), held, "a hand that gives up leaves it as it was");
 });

@@ -21,7 +21,7 @@ export class Held {
   is<K extends Kind>(id: Ref, kind: K) { const x = this.#shown.get(id); return x?.kind === kind ? (x as Of<K>) : undefined; }
   /** As dawai last said it, without what lies over it. */
   said<K extends Kind>(id: Ref, kind: K) { const x = this.#said.get(id); return x?.kind === kind ? (x as Of<K>) : undefined; }
-  /** A record that isn't in the song any more, with what lies over it all the same: where a hand has its settings. */
+  /** This record with what lies over its settings: where a hand has them. */
   over<K extends Kind>(x: Of<K>): Of<K> {
     for (const step of [...this.#moved, ...this.#asked.flatMap((a) => plain(a.steps))]) if ("set" in step && step.set === x.id) x = withField(x, step.field, step.now) as Of<K>;
     return x;
@@ -153,7 +153,7 @@ function named(x: Any) {
 }
 
 /** `field` is such as `pitch` or `set.cutoff`. Without a value it's cleared. */
-function withField(x: Any, field: string, now: Value | { id: MadeUp } | undefined): Any {
+export function withField(x: Any, field: string, now: Value | { id: MadeUp } | undefined): Any {
   const put = (all: Record<string, unknown>, key: string, value: unknown) => {
     const next = { ...all };
     if (value === undefined) delete next[key]; else next[key] = value;
