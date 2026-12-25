@@ -368,6 +368,8 @@ struct Session {
     /// Tracks are stopped too, and cues play and stop the song. Not in the sessions that are kept, so that they stay what they
     /// were.
     performs: bool,
+    /// Asks all that's held again after every turn, the long way.
+    asks_again: bool,
     /// The edits and cues whose moments are worked out here too.
     asked: BTreeSet<u64>,
     /// The second part of each clip that was cut in two, and what was waiting on that clip then.
@@ -415,6 +417,7 @@ impl Session {
             did: BTreeSet::new(),
             launched: Launched::new(),
             performs: !FOUND.contains(&seed),
+            asks_again: seed % 10 == 3,
             asked: BTreeSet::new(),
             parts: BTreeMap::new(),
             cut_from: BTreeMap::new(),
@@ -488,7 +491,10 @@ impl Session {
             if turn % 10 == 5 {
                 self.nothing_is_heard_of_what_is_hidden(counts);
             }
-            if turn % 10 == 0 || persons {
+            if self.asks_again {
+                self.stage.nothing_more_can_land();
+            }
+            if turn % 5 == 0 || persons {
                 self.nothing_waits_for_nothing(counts);
             }
         }
@@ -2541,13 +2547,15 @@ impl Session {
             for file in &line.loading {
                 assert!(!self.loaded.contains(&**file), "{file} is loaded");
             }
-            // Rule 1: no other one that's waiting would let a person's land. For more of them together the stage
-            // only looks so many ways, so now and then it misses some. Those are counted, and still land in the end.
+            // Rule 1: no other one that's waiting would let a person's land. What's already undone doesn't count as making room. For
+            // more of them together the stage only looks so many ways, so now and then it misses some. Those are counted, and
+            // still land in the end.
             if line.who == self.people[0] && !self.beside.contains(&line.number) {
                 assert!(!line.loading.is_empty(), "rule 1: {line:?}");
                 let others = waiting.iter().filter(|w| !w.is_cue).map(|w| w.number);
                 let others: Vec<u64> = others.filter(|n| *n != line.number).collect();
-                for other in &others {
+                let undone = |n: &&u64| self.stage.song().undone_by(**n).is_some();
+                for other in others.iter().filter(|n| !undone(n)) {
                     let ready = self.is_ready(&self.landed, &[line.number, *other].into());
                     assert!(!ready, "#{other} would let it land: {line:?}");
                 }

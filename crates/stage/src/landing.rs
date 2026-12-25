@@ -566,8 +566,7 @@ impl Landing {
 
     /// The same as things are now.
     fn cut_waits_now(&self, number: u64, fact: &Fact) -> Vec<u64> {
-        let newest = |id| self.landed.get(&(id, None)).copied().unwrap_or(0);
-        self.cut_waits_for(number, fact, newest)
+        self.cut_waits_for(number, fact, |id| self.newest_now(id))
     }
 
     /// Whether this one waits for `on` because of a cut.
@@ -754,17 +753,30 @@ impl Landing {
         true
     }
 
-    fn together(&self, set: &BTreeSet<u64>) -> Result<Together<'_>, Stop> {
-        let mut together = Together::new(self);
-        // The newest to make or remove something decides, so what those before it did to that doesn't matter.
+    /// What makes or removes each record last if these land now, for the records where that's one of these.
+    fn newest_of(&self, set: &BTreeSet<u64>) -> HashMap<Id, u64> {
+        let mut newest = HashMap::new();
         for number in set {
             for fact in &self.pending[number].facts {
-                let spot = (fact.id(), None);
-                if !matches!(fact, Fact::Set { .. }) && together.mark(spot) < *number {
-                    together.marks.insert(spot, *number);
+                let id = fact.id();
+                if !matches!(fact, Fact::Set { .. }) && self.newest_now(id) < *number {
+                    newest.insert(id, *number);
                 }
             }
         }
+        newest
+    }
+
+    /// What made or removed it last, of what has landed.
+    fn newest_now(&self, id: Id) -> u64 {
+        self.landed.get(&(id, None)).copied().unwrap_or(0)
+    }
+
+    fn together(&self, set: &BTreeSet<u64>) -> Result<Together<'_>, Stop> {
+        let mut together = Together::new(self);
+        // The newest to make or remove something decides, so what those before it did to that doesn't matter.
+        let newest = self.newest_of(set).into_iter();
+        together.marks = newest.map(|(id, number)| ((id, None), number)).collect();
         for number in set {
             together.add(*number, &self.pending[number], set)?;
         }
@@ -1008,17 +1020,23 @@ impl Landing {
         match stop {
             // Whatever else was made on that same copy of the record can't land either.
             Stop::Needs { by, on, id } => {
-                let same = |(fact, of): (&Fact, &On)| {
-                    matches!(fact, Fact::Set { .. }) && fact.id() == *id && of.is_on(*on)
+                let of_set = self.newest_of(set);
+                let newest = |id| {
+                    of_set
+                        .get(&id)
+                        .copied()
+                        .unwrap_or_else(|| self.newest_now(id))
                 };
                 let too = |n: &u64| {
-                    let change = &self.pending[n];
+                    // As in `Together::add`: what a later one of the set settles isn't done, so it needs nothing. A clip that's
+                    // removed and brought back can stay in, or its undo would have nothing to undo.
+                    let mut left =
+                        { self.still_to_do_on(*n) }.filter(|(f, _)| newest(f.id()) <= *n);
                     n == by
-                        || change.facts.iter().zip(&change.on).any(same)
-                        || change
-                            .facts
-                            .iter()
-                            .any(|fact| self.cut_waits_now(*n, fact).contains(on))
+                        || left.any(|(fact, of)| {
+                            matches!(fact, Fact::Set { .. }) && fact.id() == *id && of.is_on(*on)
+                                || self.cut_waits_for(*n, fact, newest).contains(on)
+                        })
                 };
                 let all: Vec<u64> = others().filter(too).collect();
                 if Some(*by) == number {
@@ -1236,8 +1254,23 @@ impl Landing {
     pub fn is_simple(&mut self, number: u64) -> bool {
         let mut facts = self.pending[&number].facts.iter();
         facts.all(changes_no_more_than_a_number)
+            && !self.lets_a_swap_land(number)
             && !self.lets_a_cut_land(number)
             && self.would(&[number].into(), false).is_ok()
+    }
+
+    /// Whether it takes away a setting of a node that another change is still to make another type. That one may have no place for
+    /// the setting, and wait until it's gone.
+    fn lets_a_swap_land(&self, number: u64) -> bool {
+        let facts = self.pending[&number].facts.iter();
+        let mut cleared = facts.filter_map(|fact| match fact {
+            Fact::Set { id, now: None, .. } if gives_a_setting(fact) => Some(*id),
+            _ => None,
+        });
+        cleared.any(|node| {
+            let mut waiting = self.pending.values().flat_map(|change| &change.facts);
+            waiting.any(|fact| fact.id() == node && gives_a_type(fact).is_some())
+        })
     }
 
     /// Whether the second part of a clip that was cut waits for this one, or for an older one that this one settles.
@@ -1279,6 +1312,13 @@ impl Landing {
             passed: false,
         };
         self.looks.insert(number, look);
+    }
+
+    /// Forgets all that was worked out of what's held, so that it's worked out again, by the same changes as before.
+    pub fn forget_what_was_found(&mut self) {
+        for look in self.looks.values_mut() {
+            (look.found, look.passed, look.old) = (None, false, false);
+        }
     }
 
     pub fn has_found(&self, number: u64) -> bool {
