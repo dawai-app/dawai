@@ -3,7 +3,7 @@
 use dawai::{Moves, OpenSong, test_song};
 use link::Dawai;
 use nodes as _; // so that this test program has them too
-use song::{By, Id, Kind, Part, Step, Value, Who};
+use song::{By, Id, Kind, Part, Record, Step, Value, Who};
 use stage::{Act, Ask, KeepPress, Taker, ToKeep, When, WhichBars};
 use time::Ticks;
 
@@ -38,13 +38,12 @@ fn fader(prepare: impl FnOnce(&mut OpenSong)) -> Fader {
     let mut open = OpenSong::new(test_song(1).unwrap(), Moves::Steps);
     prepare(&mut open);
     let records = open.stage().song().records();
-    let mut tracks = records.of(Kind::Track).map(|(id, _)| id);
-    let is_tune = |id: &Id| records.name(*id) == Some("Tune");
-    let track = tracks.find(is_tune).unwrap();
+    let is_tune = |(id, _): &(Id, &Record)| records.name(*id) == Some("Tune");
+    let track = records.of(Kind::Track).find(is_tune).unwrap().0;
     let level = records.own_node(track, Part::Level).unwrap();
-    let mut clips = records.of(Kind::Clip);
-    let clip = clips.find(|(_, clip)| clip.owner() == Some(track));
-    let lasts = Step::set(clip.unwrap().0, "for", Value::Time(Ticks(40 * 4 * 960)));
+    let its = |(_, clip): &(Id, &Record)| clip.owner() == Some(track);
+    let clip = records.of(Kind::Clip).find(its).unwrap().0;
+    let lasts = Step::set(clip, "for", Value::Time(Ticks(40 * 4 * 960)));
     open.edit(vec![lasts], person()).unwrap();
     open.play().unwrap();
     let solo = vec![Act::Solo { track }];
