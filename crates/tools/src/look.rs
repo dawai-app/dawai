@@ -158,11 +158,12 @@ impl Own {
     }
 }
 
-/// Whether this agent has an edit or a cue waiting, or a ramp or a player that runs.
+/// Whether this agent has an edit or a cue waiting, or a ramp or a player that runs. It's asked often, so it never works out
+/// the whole list of what waits.
 pub fn has_something_going(stage: &Stage, who: &Who) -> bool {
-    stage.waiting().iter().any(|one| one.who == *who)
-        || !ramps::under_way(stage, who).is_empty()
-        || !players::under_way(stage, who).is_empty()
+    stage.has_waiting(who)
+        || ramps::running(stage, who).next().is_some()
+        || players::running(stage, who).next().is_some()
 }
 
 /// The same question [`news`] answers, what landed since the agent's last call, and what it has going itself, or the refusal
