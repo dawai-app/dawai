@@ -306,6 +306,13 @@ function stated(): Song {
       lead: { nodes: more(lead, ["Chorus", "Phaser", "Delay", "Reverb wash", "Limiter", "Stutter", "Tremolo"], { Stutter: "Failed, switched off" }) },
     }), macros: base.macros.map((m) => (m.id === "space" ? { ...m, moves: [...m.moves, { track: "perc", node: 7 }] } : m)) };
   }
+  // Bass goes back: &state=back once, back-two twice into the Delay, back-off with the Delay switched off.
+  if (state.startsWith("back")) {
+    const bass = usual[3]!, delay = { ...n("Delay", s("Time", 0.4, "1/8"), s("Feedback", 0.4, "40 %")), ...(state === "back-off" && { state: "Off", off: true }) };
+    const nodes = [bass.nodes[0]!, delay, bass.nodes[1]!, bass.nodes[2]!];
+    const from = (i: number, id: string) => ({ id, from: nodes[i]!.id, to: delay.id, delays: [delay.id] });
+    return { ...base, tracks: change(usual, { bass: { nodes, controls: [], goesBack: [from(2, "back1"), ...(state === "back-two" ? [from(3, "back2")] : [])] } }), macros: base.macros.map((m) => ({ ...m, moves: m.moves.filter((v) => v.track !== "bass") })) };
+  }
   if (state === "boxes") { // three Notes boxes on one track. Something failed in one, and something is off in another
     const box = (name: string): Node => ({ ...n(name), holds: true, ...(name !== "Clap" && { apart: true }) }), inside = (name: string, x: Node, state?: string): Node => ({ ...x, id: `${name}-${x.id}`, inside: name.toLowerCase(), ...(state && { state, off: state === "Off" }) }), sampler = n("Sampler", s("Pitch", 0.5, "0 st")), filter = n("Filter", s("Cutoff", 0.7, "2.6 kHz"));
     return { ...base, tracks: change(usual, { perc: { nodes: [box("Clap"), inside("Clap", sampler, "Sample missing"), inside("Clap", filter), box("Tom"), inside("Tom", sampler), inside("Tom", filter, "Off"), box("Shaker"), inside("Shaker", sampler), usual[2]!.nodes[1]!], controls: [{ ...n("Envelope", s("Decay", 0.4, "325 ms")), moves: { node: 2, setting: 0 } }] } }),
@@ -509,7 +516,7 @@ export function Views() {
       mute: (id) => track(id, (t) => ({ muted: !t.muted })), solo: (id) => set((o) => { const tracks = o.tracks.map((t) => (t.id === id ? { ...t, soloed: !t.soloed } : t)), any = tracks.some((t) => t.soloed); return { ...o, tracks: tracks.map((t) => ({ ...t, hushed: any && !t.soloed })) }; }), clearSolo: () => all(() => ({ soloed: false, hushed: false })), clearClipped: () => set((o) => ({ ...o, master: { ...o.master!, clipped: false } })),
       sendLevel: (node, value) => set((o) => ({ ...o, tracks: o.tracks.map((t) => ({ ...t, goes: t.goes?.map((g) => (g.send?.node === node ? { ...g, send: { ...g.send, level: { ...g.send.level, value, text: (value * 40 - 34).toFixed(1) + " dB" } } } : g)) })) })),
       sendTap: (cables, tap) => set((o) => ({ ...o, tracks: o.tracks.map((t) => ({ ...t, goes: t.goes?.map((g) => (g.send?.cables[0] === cables[0] ? { ...g, send: { ...g.send!, tap } } : g)) })) })),
-      stopSending: (cable) => set((o) => ({ ...o, tracks: o.tracks.map((t) => ({ ...t, goes: t.goes?.filter((g) => g.id !== cable) })) })),
+      stopSending: (cable) => set((o) => ({ ...o, tracks: o.tracks.map((t) => ({ ...t, goes: t.goes?.filter((g) => g.id !== cable), goesBack: t.goesBack?.filter((g) => g.id !== cable) })) })),
       sendOn: async (id, to, level) => {
         const made = to === "new" ? `new${reached.current++}` : to, goes = { id: `${id} ${made}`, to: made, ...(level !== undefined && { send: { node: `${id} ${made} feed`, level: { name: "level", value: (level + 34) / 40, text: `${level.toFixed(1)} dB` }, tap: "after" as const, cables: [] } }) };
         set((o) => ({ ...o, tracks: [...o.tracks, ...(to === "new" ? [{ ...o.tracks[0]!, id: made, name: "Track 1", clips: [], placed: [], nodes: [], controls: [], automation: [], goes: [{ id: `${made} main`, to: "main" }] }] : [])].map((t) => (t.id === id ? { ...t, goes: [...(t.goes ?? []), goes] } : t)) }));

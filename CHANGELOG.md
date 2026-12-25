@@ -4,6 +4,9 @@ What's new in dawai, newest first.
 
 ## 2026-12-25
 
+- "What's happened" lists turning automation back on, and what that ended, for you and for agents. ([#1247](https://github.com/dawai-app/dawai/pull/1247))
+- After Keep, the box and the notice say which settings stay where they are, such as "Bass: Cutoff stays where it is". ([#1243](https://github.com/dawai-app/dawai/pull/1243))
+- In "Where a track goes", the number beside a place runs while automation or a player moves the send, and a plain send has no box in Sound's rows. ([#1232](https://github.com/dawai-app/dawai/pull/1232))
 - If a track is taken out at a later bar while your hand is on its fader, letting go no longer makes it jump back up. ([#1229](https://github.com/dawai-app/dawai/pull/1229))
 - Drop a sound file on the window to import it as a recording; on an empty track it also gets a Sampler. Import a file… in the Sounds tab does the same. ([#1226](https://github.com/dawai-app/dawai/pull/1226))
 - Agents can stop, solo and give back a track, player or node that's still heard while its removal waits. ([#1224](https://github.com/dawai-app/dawai/pull/1224))

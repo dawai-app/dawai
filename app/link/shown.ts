@@ -1,7 +1,7 @@
 // Turns the song's records into what the views draw: app/views/model.ts. After a change it makes again only what the change
 // touched. Everything else is the very same object as before, so its picture is kept.
 import { TICKS_PER_QUARTER, TimeMap } from "../time/map.ts";
-import type { Goes, Clip, Control, DrumRow, Macro, MacroLink, Master, Node, Placed, Setting, Song, Track } from "../views/model.ts";
+import type { Goes, GoesBack, Clip, Control, DrumRow, Macro, MacroLink, Master, Node, Placed, Setting, Song, Track } from "../views/model.ts";
 import type { Note } from "../look/index.ts";
 import { Curves } from "./curves.ts";
 import type { Held, Of } from "./held.ts";
@@ -14,6 +14,8 @@ export type Music = Pick<Song, "name" | "bars" | "time" | "tempos" | "signatures
 
 const ticks = (beat: number) => Math.round(beat * TICKS_PER_QUARTER);
 export const byOrder = (a: { order: number; id: Ref }, b: { order: number; id: Ref }) => a.order - b.order || (a.id < b.id ? -1 : 1);
+/** Where an id stands among those of its kind: the oldest first. */
+const number = (id: Ref) => Number(/\d+$/.exec(id)?.[0] ?? Infinity);
 const byTime = (a: { at: number }, b: { at: number }) => a.at - b.at;
 
 /** The list as it was if it still has the same things in it. */
@@ -204,7 +206,7 @@ export class Shown {
       level: level?.value ?? 0, levelText: level?.text ?? "", ...(level?.at && { levelAt: level.at, levelSays: level.says, levelMover: level.mover }), ...(levelBy && { levelBy }), ...(level?.back && { levelBack: level.back }),
       pan: pan?.value ?? 0.5, panText: side(pan?.value ?? 0.5), ...(pan?.at && { panAt: pan.at, panSays: side, panMover: pan.mover }), ...(panBy && { panBy }), ...(pan?.back && { panBack: pan.back }), ...(muteBack && { muteBack }), muted: mute?.set?.mute === true,
       goes: kept(was?.goes, goes), ...(nodes.some((n) => n.is === "delay") && { delays: true as const }),
-      mixes: sound.mixes, ...(!sound.reached && { unreached: true }), nodes: sound.nodes, controls: sound.controls, automation, fills: this.#curves.fills(t.id),
+      mixes: sound.mixes, ...(sound.goesBack && { goesBack: sound.goesBack }), ...(!sound.reached && { unreached: true }), nodes: sound.nodes, controls: sound.controls, automation, fills: this.#curves.fills(t.id),
     };
   }
 
@@ -277,7 +279,7 @@ export class Shown {
    *  after it. */
   #sound(t: Of<"track">, own: Of<"node">[], was?: Track) {
     const held = this.#held, info = (n: { is: string }) => this.#nodes.get(n.is), into = new Map<Ref, Of<"cable">[]>(), from = new Map<Ref, Of<"cable">[]>();
-    const top = own.filter((n) => !n.own), loose = new Map<Ref, "out" | "in">(), inOrder: Of<"node">[] = [], boxOf = new Map<Ref, Ref>();
+    const top = own.filter((n) => !n.own), loose = new Map<Ref, "out" | "in">(), inOrder: Of<"node">[] = [], boxOf = new Map<Ref, Ref>(), closing = new Set<Ref>();
     /** These and what's in them. `box`: the Notes box on the track that they're in. */
     const add = (nodes: Of<"node">[], box?: Ref) => {
       for (const n of nodes) for (const w of held.naming(n.id, "cable")) {
@@ -285,7 +287,7 @@ export class Shown {
         if (w.from === n.id) from.set(n.id, [...(from.get(n.id) ?? []), w]);
       }
       for (const [id, why] of this.#loose(nodes, into, from)) loose.set(id, why);
-      const along = this.#along(nodes, into, from);
+      const along = this.#along(nodes, into, from, closing);
       for (const n of [...along.filter((n) => !loose.has(n.id)), ...along.filter((n) => loose.has(n.id))]) {
         inOrder.push(n);
         if (box) boxOf.set(n.id, box);
@@ -306,7 +308,8 @@ export class Shown {
       for (let x: Of<"node"> | undefined = before; x; x = up(x)) if (into.get(n.id)?.some((w) => w.from === x!.id)) return j;
       return undefined;
     };
-    const order = this.#order(heard, (n) => !!looseAt(n), from);
+    const order = this.#order(heard, (n) => !!looseAt(n), from, closing);
+    const goesBack = this.#goesBack(heard, from, closing);
     const nodes = kept(was?.nodes, heard.map((n, i) => {
       const by = source(n, i), why = loose.get(n.id);
       return this.#node(n, was?.nodes, { name: called(n), ...(info(n)?.holds && { holds: true }), ...(boxOf.has(n.id) && { inside: boxOf.get(n.id)! }), ...(i > 0 && by === undefined && { apart: true }), ...(by !== undefined && by !== i - 1 && { after: by }),
@@ -326,17 +329,35 @@ export class Shown {
       return moves ? [{ ...this.#node(n), moves }] : []; // the Sound view can't draw one that moves nothing in a box yet
     });
     // One that this window doesn't know may play notes, for all it can tell.
-    return { nodes, mixes, reached, controls: same(was?.controls, controls), plays: top.some((n) => { const i = info(n); return !i || i.notes || i.holds; }) };
+    return { nodes, mixes, reached, goesBack: goesBack.length ? same(was?.goesBack, goesBack) : undefined, controls: same(was?.controls, controls), plays: top.some((n) => { const i = info(n); return !i || i.notes || i.holds; }) };
+  }
+
+  /** The sound cables that go back, to a box before the one they come from or to that one itself, with the Delays that the
+   *  sound goes round through. */
+  #goesBack(heard: Of<"node">[], from: Map<Ref, Of<"cable">[]>, closing: ReadonlySet<Ref>): GoesBack[] {
+    const byId = new Map(heard.map((n) => [n.id as Ref, n]));
+    /** Everything a cable leads to from here, and here. */
+    const after = (start: Ref) => {
+      const seen = new Set([start]);
+      for (const id of seen) for (const w of from.get(id) ?? []) seen.add(w.to as Ref);
+      return seen;
+    };
+    return heard.flatMap((n) => (from.get(n.id) ?? []).flatMap((w): GoesBack[] => {
+      const to = closing.has(w.id) && (w.into ?? "sound") === "sound" ? byId.get(w.to as Ref) : undefined;
+      if (!to) return [];
+      const round = [...after(to.id as Ref)].filter((id) => byId.get(id)?.is === "delay" && after(id).has(n.id as Ref));
+      return [{ id: w.id, from: n.id, to: to.id, delays: round }];
+    }));
   }
 
   /** Each effect that's joined up, with the effect it can change places with on either side: the one in the same place that
    *  its sound goes right into, if that's the only one, and the only one that goes into that. Where two effects go into one,
    *  neither side has one to change with, and that's `null`. The track's level and the edge of a Notes box aren't effects, so
    *  nothing changes places across them. */
-  #order(heard: Of<"node">[], isLoose: (n: Of<"node">) => boolean, from: Map<Ref, Of<"cable">[]>) {
+  #order(heard: Of<"node">[], isLoose: (n: Of<"node">) => boolean, from: Map<Ref, Of<"cable">[]>, closing: ReadonlySet<Ref>) {
     const effects = heard.filter((n) => { const i = this.#nodes.get(n.is); return !!i && !i.holds && i.gives === "sound" && i.inputs.includes("sound") && !isLoose(n); });
     const byId = new Map(effects.map((n) => [n.id as Ref, n]));
-    const next = effects.map((n) => [n, (from.get(n.id) ?? []).flatMap((w) => { const to = (w.into ?? "sound") === "sound" ? byId.get(w.to as Ref) : undefined; return to && to.in === n.in ? [to] : []; })] as const);
+    const next = effects.map((n) => [n, (from.get(n.id) ?? []).flatMap((w) => { const to = (w.into ?? "sound") === "sound" && !closing.has(w.id) ? byId.get(w.to as Ref) : undefined; return to && to.in === n.in ? [to] : []; })] as const);
     const all = new Map<Ref, { earlier?: string | null; later?: string | null }>(effects.map((n) => [n.id as Ref, {}]));
     for (const [n, [to, more]] of next) {
       if (!to || more) continue;
@@ -362,16 +383,37 @@ export class Shown {
     return nodes.flatMap((n): [Ref, "out" | "in"][] => (info(n)?.gives === "control" ? [] : !goes(n) ? [[n.id, "out"]] : !comes(n) ? [[n.id, "in"]] : []));
   }
 
+  /** The cables that close a circle, going from where sound comes into these. A circle goes through a Delay, so one is where
+   *  the sound goes back. */
+  #closing(byId: Map<Ref, Of<"node">>, into: Map<Ref, Of<"cable">[]>, from: Map<Ref, Of<"cable">[]>) {
+    const closing = new Set<Ref>(), at = new Map<Ref, "on" | "done">();
+    const go = (id: Ref) => {
+      at.set(id, "on");
+      for (const w of (from.get(id) ?? []).filter((w) => byId.has(w.to as Ref)).sort((a, b) => number(a.to as Ref) - number(b.to as Ref))) {
+        const there = at.get(w.to as Ref);
+        if (there === "on") closing.add(w.id);
+        else if (!there) go(w.to as Ref);
+      }
+      at.set(id, "done");
+    };
+    // First from those that nothing here goes into, or that something outside does, then from whatever is left.
+    const all = [...byId.keys()].sort((a, b) => number(a) - number(b)), starts = (id: Ref) => !into.get(id)?.length || into.get(id)!.some((w) => !byId.has(w.from as Ref));
+    for (const id of [...all.filter(starts), ...all]) if (!at.has(id)) go(id);
+    return closing;
+  }
+
   /** In the order the sound goes. What nothing goes into comes first, the oldest before the others. */
-  #along(nodes: Of<"node">[], into: Map<Ref, Of<"cable">[]>, from: Map<Ref, Of<"cable">[]>) {
-    const byId = new Map(nodes.map((n) => [n.id as Ref, n])), left = new Map(nodes.map((n) => [n.id as Ref, (into.get(n.id) ?? []).filter((w) => byId.has(w.from)).length]));
-    const out: Of<"node">[] = [], number = (id: Ref) => Number(/\d+$/.exec(id)?.[0] ?? Infinity);
+  #along(nodes: Of<"node">[], into: Map<Ref, Of<"cable">[]>, from: Map<Ref, Of<"cable">[]>, closing: Set<Ref>) {
+    const byId = new Map(nodes.map((n) => [n.id as Ref, n]));
+    for (const id of this.#closing(byId, into, from)) closing.add(id);
+    const left = new Map(nodes.map((n) => [n.id as Ref, (into.get(n.id) ?? []).filter((w) => byId.has(w.from) && !closing.has(w.id)).length]));
+    const out: Of<"node">[] = [];
     const inTurn = (some: Of<"node">[]) => some.sort((a, b) => number(a.id) - number(b.id)), ready = inTurn(nodes.filter((n) => !left.get(n.id)));
     for (let n = ready.shift(); n; n = ready.shift()) {
       out.push(n);
       // What comes after it stands right after it, before anything that only plays beside it.
       const next: Of<"node">[] = [];
-      for (const w of from.get(n.id) ?? []) if (left.has(w.to)) { left.set(w.to, left.get(w.to)! - 1); if (!left.get(w.to)) next.push(byId.get(w.to)!); }
+      for (const w of from.get(n.id) ?? []) if (left.has(w.to) && !closing.has(w.id)) { left.set(w.to, left.get(w.to)! - 1); if (!left.get(w.to)) next.push(byId.get(w.to)!); }
       ready.unshift(...inTurn(next));
     }
     return out;

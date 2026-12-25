@@ -102,6 +102,10 @@ export interface Goes {
   };
 }
 
+/** A sound cable that goes back, from this box to one before it or to itself. `id`: the cable, which is what's removed.
+ *  `delays`: the Delays that the sound goes round through. With one of them off or failed, nothing goes round. */
+export interface GoesBack { id: string; from: string; to: string; delays: readonly string[] }
+
 export interface Track {
   id: string;
   name: string;
@@ -137,6 +141,7 @@ export interface Track {
   silent?: boolean; // the song plays with the sound off
   paused?: boolean; // the song doesn't play
   nodes: Node[]; // sound goes through them in this order
+  goesBack?: readonly GoesBack[];
   mixes?: number; // which of its nodes goes to the mixer, last of all that do, or -1. Without it, the last
   unreached?: boolean; // no sound gets to its level: nothing here goes there, and no other track's does
   controls: Control[];
