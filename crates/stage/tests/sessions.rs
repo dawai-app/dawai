@@ -92,6 +92,7 @@ fn many_sessions_go_right_and_try_everything() {
         "a player moves a setting",
         "a player leaves a setting alone",
         "a hand has what a player gives",
+        "a player had a setting, and that was found again",
         "a newer player has a setting",
         "a setting's own player has a loop",
         "a player on the song is heard on a track",
@@ -1208,7 +1209,9 @@ impl Session {
             assert_eq!(common::was_set_at(&self.stage, *at), *sets, "at {at:?}");
             let theirs = |by| matches!(by, SetBy::Player(_) | SetBy::Left);
             let theirs = sets.values().filter(|(by, ..)| theirs(*by)).count();
-            *counts.entry("a player had a setting".into()).or_default() += theirs as u64;
+            *counts
+                .entry("a player had a setting, and that was found again".into())
+                .or_default() += theirs as u64;
         }
         let now = self.stage.then();
         let from = self.stage.log_goes_back_to().0;
