@@ -4,7 +4,7 @@ use super::*;
 use common::{by, told};
 use song::random::{Dice, allowed};
 use song::{Fact, Who};
-use stage::When;
+use stage::{Act, When};
 use std::collections::BTreeMap;
 
 #[path = "../../../translator/tests/common/mod.rs"]
@@ -676,4 +676,153 @@ fn a_hand_that_holds_still_while_its_node_is_swapped_leaves_the_new_one_alone() 
     open.hand_turns(to(6.0), drag("four")).unwrap();
     open.hand_lets_go(to(6.0), drag("four")).unwrap();
     assert_eq!(amount(&open), 6.0);
+}
+
+/// A song that plays with its final mix's limiter off, so what its level does is all that's between two of these.
+fn with_a_level(curve: bool, steps: impl FnOnce(&OpenSong) -> Vec<Step>) -> (OpenSong, Id) {
+    let mut open = OpenSong::new(crate::test_song(1).unwrap(), Moves::Steps);
+    let level = open.stage.song().records();
+    let level = level.own_node(Id::MAIN, song::Part::Level).unwrap();
+    let (limiter, _) = open.stage.song().records().final_mix_louder().unwrap();
+    let mut steps = steps(&open);
+    steps.push(Step::set(limiter, "on", false));
+    if curve {
+        let id = open.make_steps(|song| song.new_id(Kind::Curve));
+        let fields = [("node", level.into()), ("setting", "level".into())];
+        steps.push(Step::make(id, fields));
+        for i in 0..8 {
+            let point = open.make_steps(|song| song.new_id(Kind::Point));
+            let fields = [
+                ("in", id.into()),
+                ("at", Ticks::from_quarters(f64::from(i)).into()),
+                ("value", if i % 2 == 0 { -30.0 } else { -2.0 }.into()),
+                ("then", "line".into()),
+            ];
+            steps.push(Step::make(point, fields));
+        }
+    }
+    open.edit(steps, Ask::agent(by()).at(When::Now)).unwrap();
+    open.play().unwrap();
+    (open, level)
+}
+
+/// Every way a level is taken and given back, right on Master, where a jump would be loudest.
+#[test]
+fn a_level_that_is_taken_or_given_back_never_jumps() {
+    let (mut open, level) = with_a_level(true, |_| vec![]);
+    let (mut still, _) = with_a_level(false, |_| vec![]);
+    // By how much the level multiplies the sound, wherever there's enough of it to tell, and the most that goes on in one sample.
+    let (mut last, mut steepest, mut told) = (None, 0f32, 0);
+    let mut goes_on = |open: &mut OpenSong| {
+        let (a, b) = (plays(open, 7_200), plays(&mut still, 7_200));
+        for (a, b) in a.iter().zip(&b) {
+            last = last.map(|(is, ago)| (is, ago + 1.0));
+            if b[0].abs() > 0.02 {
+                let now = a[0] / b[0];
+                if let Some((is, ago)) = last {
+                    steepest = steepest.max((now - is) / ago);
+                    steepest = steepest.max((is - now) / ago);
+                }
+                last = Some((now, 0f32));
+                told += 1;
+            }
+        }
+        last.unwrap().0
+    };
+    let drag = |name| Ask::person(by()).in_group(name);
+    let to = |x: f64| Step::set(level, "set.level", x);
+    let is = |now: f32, db: f32| (now / 10f32.powf(db / 20.0) - 1.0).abs() < 0.01;
+    let does = |open: &mut OpenSong, act| {
+        open.cue("Try", vec![act], Ask::agent(by()).at(When::Now))
+            .unwrap()
+    };
+    let back = || Act::GiveBack {
+        node: level,
+        setting: "level".into(),
+    };
+    let by_curve = |open: &OpenSong| open.stage.settings().is_empty();
+
+    goes_on(&mut open);
+    // A hand takes it from the curve, and lets go.
+    open.hand_turns(to(-40.0), drag("one")).unwrap();
+    assert!(is(goes_on(&mut open), -40.0));
+    open.hand_turns(to(0.0), drag("one")).unwrap();
+    assert!(is(goes_on(&mut open), 0.0));
+    open.hand_lets_go(to(0.0), drag("one")).unwrap();
+    assert!(is(goes_on(&mut open), 0.0));
+    does(&mut open, back());
+    goes_on(&mut open);
+    assert!(by_curve(&open));
+    // A ramp takes it from the curve, a hand from the ramp on its way, and undone it's where the ramp was.
+    let over = stage::Long::Ticks(Ticks::from_quarters(1.0));
+    let ramp = |to| Act::Ramp {
+        node: level,
+        setting: "level".into(),
+        to,
+        over,
+    };
+    does(&mut open, ramp(-50.0));
+    goes_on(&mut open);
+    let was = open.stage.is_at(level, "level").unwrap();
+    open.hand_turns(to(0.0), drag("two")).unwrap();
+    assert!(is(goes_on(&mut open), 0.0));
+    let let_go = open.hand_lets_go(to(-1.0), drag("two")).unwrap().unwrap();
+    assert!(is(goes_on(&mut open), -1.0));
+    open.undo(let_go.number, Ask::person(by())).unwrap();
+    let now = goes_on(&mut open);
+    assert!(was < -10.0 && is(now, was), "{now}, not {was} dB");
+    does(&mut open, back());
+    goes_on(&mut open);
+    assert!(by_curve(&open));
+    // And one that has arrived is given back.
+    does(&mut open, ramp(0.0));
+    (0..5).for_each(|_| drop(goes_on(&mut open)));
+    does(&mut open, back());
+    goes_on(&mut open);
+    assert!(by_curve(&open));
+
+    assert!(told > 50_000, "{told}");
+    // All the way in 5 ms is 0.0042 a sample.
+    assert!(steepest < 0.02, "{steepest} in one sample");
+}
+
+/// What the player had to say goes with it when another takes its place.
+#[test]
+fn a_clip_that_nobody_has_looked_at_yet_is_counted_when_the_player_goes() {
+    use link::Dawai;
+    let loud = |open: &OpenSong| {
+        let nodes = open.stage.song().records().of(Kind::Node);
+        let saws = nodes.filter(|(_, node)| node.get("is") == Some(&"saw".into()));
+        saws.map(|(saw, _)| Step::set(saw, "set.level", 6.0))
+            .collect()
+    };
+    for cut in [false, true] {
+        let (mut open, level) = with_a_level(false, loud);
+        plays(&mut open, 9_600);
+        let quiet = vec![Step::set(level, "set.level", -40.0)];
+        open.edit(quiet, Ask::agent(by()).at(When::Now)).unwrap();
+        plays(&mut open, 9_600);
+        assert_eq!(open.clipped(), 0, "nobody has looked");
+        if cut {
+            open.silence();
+        } else {
+            open.pause().unwrap();
+            open.jump(Ticks(0)).unwrap();
+        }
+        open.play().unwrap();
+        plays(&mut open, 9_600);
+        open.levels();
+        assert_eq!(open.clipped(), 1, "cut: {cut}");
+        // Heard at its own level again, each look that finds a clip counts.
+        open.edit(
+            vec![Step::set(level, "set.level", 0.0)],
+            Ask::agent(by()).at(When::Now),
+        )
+        .unwrap();
+        plays(&mut open, 9_600);
+        open.levels();
+        assert_eq!(open.clipped(), 2);
+        open.levels();
+        assert_eq!(open.clipped(), 2, "nothing was played since");
+    }
 }

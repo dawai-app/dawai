@@ -118,6 +118,8 @@ pub struct Windows {
     told: Option<Playback>,
     /// What they were last told of the settings that move.
     moving: SettingsNow,
+    /// And of how often Master has clipped.
+    clipped: u64,
     /// Something was done since, so those may be elsewhere, also while it's paused.
     owes: bool,
     /// Another one listens, which hasn't been told where they are.
@@ -195,6 +197,7 @@ impl Windows {
             listening: false,
             sounds: false,
             moving: SettingsNow::default(),
+            clipped: 0,
             owes: false,
             is_new: false,
             heard: None,
@@ -523,18 +526,26 @@ impl Windows {
 
     /// Where it's heard now, how loud each track is, and where the settings are that something moves. When it begins or stops,
     /// [`Windows::look`] says exactly where. After a pause it only says anything if something is heard, once each time it falls
-    /// silent, and if such a setting is elsewhere than they know, such as after a jump, or something else has it.
+    /// silent, and if such a setting is elsewhere than they know, such as after a jump, or something else has it. And if Master has
+    /// clipped since, or a window has come that doesn't know it did.
     pub fn tell_place(&mut self, dawai: &mut impl Dawai) {
         self.is_about(dawai);
         let mut levels = messages::levels(&dawai.levels());
         if !std::mem::replace(&mut self.listening, true) {
             levels.clear(); // it's how loud it has been since nobody listened any more, which can be long ago
         }
+        // After the levels, which count it. What nobody listened to counts too.
+        let clipped = dawai.clipped();
+        let has_clipped = clipped != self.clipped;
         let sounds = !levels.is_empty();
         let now = dawai.playback();
         // Nothing has been played since, which isn't silence yet: a device can take a lot at a time. But it can have stopped.
         let is_between = self.heard.is_some_and(|at| at.elapsed() < Self::BETWEEN);
-        if now.is_playing && !sounds && is_between && self.told.as_ref() == Some(&now) {
+        if now.is_playing
+            && !(sounds || has_clipped)
+            && is_between
+            && self.told.as_ref() == Some(&now)
+        {
             return;
         }
         self.told = Some(now.clone());
@@ -545,13 +556,14 @@ impl Windows {
         self.owes = false;
         // With 200 tracks this takes some 0.4 ms, so it can go along each time.
         let moving = SettingsNow::new(&dawai.moving(), dawai.people());
-        let is_new = std::mem::take(&mut self.is_new) && !moving.moving.is_empty();
-        let has_moved = is_new || moving != self.moving;
-        if !(now.is_playing || sounds || before || has_moved) {
+        let has_news = !moving.moving.is_empty() || clipped > 0;
+        let is_new = std::mem::take(&mut self.is_new) && has_news;
+        let has_moved = moving != self.moving;
+        if !(now.is_playing || sounds || before || is_new || has_moved || has_clipped) {
             return;
         }
-        let text = Text::new(messages::place_now(&now, &levels, &moving).into());
-        self.moving = moving;
+        let text = Text::new(messages::place_now(&now, &levels, clipped, &moving).into());
+        (self.moving, self.clipped) = (moving, clipped);
         for (_, to) in &self.places {
             to.newest(text.clone());
         }

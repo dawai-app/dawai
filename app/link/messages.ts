@@ -342,13 +342,15 @@ export type FromWindow = WindowHello | Ask;
 export interface HelloAgain { is: "hello"; version: number; secret: string; window: string }
 /** Where the song is heard now, about 30 times a second while it plays. The place counts only if its `turn` is the one in
  *  the last `playback`. The levels always count: how far from 0 each track's sound has been since the one before, left and
- *  right, where 1 is the most a sound device can play. A track that isn't there is silent. `moving`:
+ *  right, where 1 is the most a sound device can play. A track that isn't there is silent.
+ *  `clipped`: how many times Master has been over 0 dB since dawai opened this song. It only goes up, so if a message is lost
+ *  the next one still says it, and it starts again at 0 only with a new `run`. Count it whatever the `turn`. `moving`:
  *  each number that a ramp, a player or a curve has at another value than the song has stored, and where it is, in its own
  *  unit. One that's just at the stored value isn't there, such as a ramp's in its first moment. Those a hand has are in
  *  `moved` instead. `movers`: what has each of those numbers there. One in `moving` that isn't in `movers` isn't known, and
  *  then nothing may say what moves it. After a pause it only comes while something is heard, once each time that falls
- *  silent, and when something in `moving` or `movers` is different from what the window knows. */
-export interface PlaceNow { is: "place"; turn: number; place: Playing; levels: Record<string, [number, number]>; moving: Record<string, Record<string, number>>; movers: Record<string, Record<string, Mover>> }
+ *  silent, when something in `moving` or `movers` is different from what the window knows, and when `clipped` is. */
+export interface PlaceNow { is: "place"; turn: number; place: Playing; levels: Record<string, [number, number]>; clipped: number; moving: Record<string, Record<string, number>>; movers: Record<string, Record<string, Mover>> }
 /** `curve`: automation, in the clip that plays or in the arrangement. `ramp`: `by` is whose it is, and is only there if that
  *  one is in `people`. While it's `on` its way, `to` is where it goes, in the setting's own unit, and `ends` when it's there,
  *  by the running clock, as in `lands.running`. Once it has arrived or was stopped it stays where it is, without those two. */
