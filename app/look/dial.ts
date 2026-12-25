@@ -36,8 +36,9 @@ export const isOff = (s: { back?: Back }) => !!s.back && s.back.held === undefin
 /** What a person reads and hears of it: "1.6 kHz, automation off since Moss’s ramp". */
 export const reads = (s: Setting) => s.text + (s.movedBy ? `, moved by ${s.movedBy}` : "") + (isOff(s) ? `, automation off${s.back!.since ? ` since ${s.back!.since}` : ""}` : "");
 
-/** Where it was left. That it has automation is left out: what has it now is said beside this. */
-export const leftReads = (s: Setting) => reads(s.movedBy === "automation" ? { ...s, movedBy: undefined } : s);
+/** Where it was left. What has it now is said beside this, so two things are left out: that it has automation, and that a ramp
+ *  has turned that off. */
+const leftReads = (s: Setting, m?: Named) => reads({ ...s, ...(s.movedBy === "automation" && { movedBy: undefined }), ...(m?.does === "ramp" && !m.on && m.curved && { back: undefined }) });
 /** In the middle of a sentence. */
 const whose = ({ who }: Named) => (!who ? "a ramp" : who.shape === 0 ? "your ramp" : `${who.name}’s ramp`);
 const first = (words: string) => words[0]!.toUpperCase() + words.slice(1);
@@ -49,9 +50,9 @@ const moves = (m: Named | undefined, left: boolean) => (!m ? "Something else is 
   : m.on ? `${first(whose(m))} is moving it to ${m.to}${left && m.left ? `, ${m.left}` : ""}.`
   : m.curved ? `Automation off since ${whose(m)}.` : `Held where ${whose(m)} left it.`);
 /** What a person reads and hears of it while something else has it. Without `left` it says nothing that changes from one step to the next. */
-export const heardReads = (s: Setting, m?: Named, left = false) => `Left at ${leftReads(s)}. ${moves(m, left)}`;
+export const heardReads = (s: Setting, m?: Named, left = false) => `Left at ${leftReads(s, m)}. ${moves(m, left)}`;
 /** The same beside the number that's heard, in a bubble: ", left at -8 dB, Moss: to -20 dB, 3 bars left". */
-export const heardBeside = (s: Setting, m?: Named) => `, left at ${leftReads(s)}${!m ? "" : `, ${m.does === "ramp" && m.on ? moverLine(m) : moverLine(m).toLowerCase()}`}`;
+export const heardBeside = (s: Setting, m?: Named) => `, left at ${leftReads(s, m)}${!m ? "" : `, ${m.does === "ramp" && m.on ? moverLine(m) : moverLine(m).toLowerCase()}`}`;
 
 const clamp = (v: number) => Math.max(0, Math.min(1, v));
 
