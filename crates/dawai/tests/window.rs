@@ -183,6 +183,8 @@ fn a_window_is_told_where_a_curve_has_a_knob_also_while_its_paused() {
         let is = |place: &Value| place["moving"][&node]["cutoff"].as_f64().unwrap_or(0.0);
         let mut told = (0..100).map(|_| is(&places.hears("place")));
         assert!(told.any(|is| (is / hz - 1.0).abs() < 0.01), "{hz}");
+        let by = &places.hears("place")["movers"][&node]["cutoff"];
+        assert_eq!(*by, json!({"does": "curve"}));
     };
     hears(&mut places, 200.0);
     let ask = window.asks(json!({"is": "jump", "at": 4}));

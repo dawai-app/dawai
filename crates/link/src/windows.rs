@@ -9,7 +9,7 @@
 use crate::door::wants_quiet;
 use crate::edits::{self, Not};
 use crate::line::Text;
-use crate::messages::{self, Answer, Fault, Now};
+use crate::messages::{self, Answer, Fault, Now, SettingsNow};
 use crate::performs;
 use crate::steps::{self, MadeUp};
 use crate::{Dawai, Heard, Line};
@@ -103,7 +103,7 @@ pub struct Windows {
     /// What they were last told of where it is.
     told: Option<Playback>,
     /// What they were last told of the settings that move.
-    moving: Map<String, Json>,
+    moving: SettingsNow,
     /// Something was done since, so those may be elsewhere, also while it's paused.
     owes: bool,
     /// Another one listens, which hasn't been told where they are.
@@ -180,7 +180,7 @@ impl Windows {
             places: vec![],
             listening: false,
             sounds: false,
-            moving: Map::new(),
+            moving: SettingsNow::default(),
             owes: false,
             is_new: false,
             heard: None,
@@ -501,7 +501,7 @@ impl Windows {
 
     /// Where it's heard now, how loud each track is, and where the settings are that something moves. When it begins or stops,
     /// [`Windows::look`] says exactly where. After a pause it only says anything if something is heard, once each time it falls
-    /// silent, and if such a setting is elsewhere than they know, such as after a jump.
+    /// silent, and if such a setting is elsewhere than they know, such as after a jump, or something else has it.
     pub fn tell_place(&mut self, dawai: &mut impl Dawai) {
         self.is_about(dawai);
         let mut levels = messages::levels(&dawai.levels());
@@ -522,8 +522,8 @@ impl Windows {
         let before = std::mem::replace(&mut self.sounds, sounds);
         self.owes = false;
         // With 200 tracks this takes some 0.4 ms, so it can go along each time.
-        let moving = messages::moving(&dawai.moving());
-        let is_new = std::mem::take(&mut self.is_new) && !moving.is_empty();
+        let moving = SettingsNow::new(&dawai.moving(), dawai.people());
+        let is_new = std::mem::take(&mut self.is_new) && !moving.moving.is_empty();
         let has_moved = is_new || moving != self.moving;
         if !(now.is_playing || sounds || before || has_moved) {
             return;

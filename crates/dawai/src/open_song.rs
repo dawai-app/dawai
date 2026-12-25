@@ -2473,7 +2473,7 @@ impl link::Dawai for OpenSong {
             .collect()
     }
 
-    fn moving(&mut self) -> Vec<(Id, String, f32)> {
+    fn moving(&mut self) -> Vec<stage::Moving> {
         self.stage.moving(&mut self.translator)
     }
 
