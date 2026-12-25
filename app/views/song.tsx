@@ -56,7 +56,7 @@ export function SongView({ slots, part, keeping, selected, onSelect, opened, ope
     <div className="song scrolls" ref={page}>
       <div className="pair-row ruler">
         <Corner line={line} snap={part} />
-        <Ruler song={song} now={part.now} act={part.act} line={line} />
+        <Ruler song={song} now={part.now} act={part.act} line={line} picked={picked} />
       </div>
       {song.tracks.map((t, i) => {
         const isOpen = open?.track === t.id, m = reorder.moving, from = m ? ids.indexOf(m.id) : -1, there = m && m.to !== from && m.to !== from + 1 ? m.to : undefined;

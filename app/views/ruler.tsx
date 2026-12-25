@@ -8,6 +8,7 @@ import { GridMenu, type Snap } from "./grid.tsx";
 import { bandAt, inWords, pressLoop } from "./loop.ts";
 import { Marks } from "./marks.tsx";
 import { notYet, type Act, type Band, type Now, type Song } from "./model.ts";
+import type { Picked } from "./picked.ts";
 import { Sections } from "./sections.tsx";
 import { useSeen, useWide, type Stretch, type Timeline } from "./timeline.ts";
 
@@ -30,7 +31,7 @@ export function Corner({ line, snap }: { line: Timeline; snap: Snap }) {
 }
 
 /** The ruler. While the playhead is out of view, the way back to it is at the edge on that side. */
-export function Ruler(p: { song: Song; now: Now; act: Act; line: Timeline }) {
+export function Ruler(p: { song: Song; now: Now; act: Act; line: Timeline; picked: Picked }) {
   const { line } = p, away = useSeen(line, () => line.away), strip = useRef<HTMLDivElement>(null), back = useRef<HTMLDivElement>(null), covers = useRef(0), bar = Math.abs(away);
   // How many pixels of the bar numbers it covers, at the left or, below 0, at the right.
   useLayoutEffect(() => { covers.current = back.current ? (away < 0 ? 1 : -1) * back.current.offsetWidth : 0; }, [away]);
