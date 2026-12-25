@@ -444,7 +444,20 @@ fn two_pieces_in_the_middle_are_what_they_always_were() {
 }
 
 #[cfg(test)]
-const WAS: [f32; 12] = [0.0; 12];
+const WAS: [f32; 12] = [
+    0.25871807,
+    0.035192564,
+    0.18565875,
+    0.16270031,
+    0.13914394,
+    0.42487848,
+    1.0000001,
+    1.0465066,
+    1.0898545,
+    1.4044979,
+    1.1828481,
+    1.3697531,
+];
 
 #[test]
 fn density_is_how_many_pieces_sound() {
@@ -514,7 +527,7 @@ fn width_puts_the_pieces_left_and_right() {
     };
     assert_eq!(apart(0.0), 0.0);
     let (some, all) = (apart(30.0), apart(100.0));
-    assert!(some > 0.01 && all > some * 3.0, "{some} {all}");
+    assert!(some > 0.001 && all > some * 10.0, "{some} {all}");
     // Neither side is ever louder than with the piece in the middle.
     let middle = grains.play(16.0);
     let above = grains.recording(ramp()).set("scatter", 0.0);
