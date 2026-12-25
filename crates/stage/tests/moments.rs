@@ -2836,7 +2836,8 @@ fn a_removal_that_waits_for_a_cut_lands_with_its_undo() {
     t.stage.play_to(2 * SAMPLES + 1_000);
     let clip = t.stage.sound().get(t.notes[0]).unwrap().owner().unwrap();
     let higher = vec![Step::set(t.notes[0], "pitch", 72i64)];
-    t.stage.edit(higher, agent(When::FourBars)).unwrap();
+    let higher = t.stage.edit(higher, agent(When::FourBars)).unwrap();
+    let higher = higher.unwrap().number;
     let (_, cut) = cut(&mut t, clip, 3 * BAR + 960);
     let tempo = Id::new(Kind::Tempo, 1);
     let faster = |to: f64| Step::set(tempo, "bpm", to);
@@ -2850,6 +2851,7 @@ fn a_removal_that_waits_for_a_cut_lands_with_its_undo() {
     assert_eq!(bpm(&t), Some(130.0.into()));
     assert!(t.waiting(&gone).held);
 
+    t.stage.take_news();
     let back = t.stage.cancel(gone.number, by("person")).unwrap();
     assert_eq!(bpm(&t), Some(120.0.into()));
     // The clip comes back as the song has it, with the higher note. So the cut has nothing left to wait for.
@@ -2857,6 +2859,14 @@ fn a_removal_that_waits_for_a_cut_lands_with_its_undo() {
     assert_eq!(landed, [cut, gone.number, back.undo.unwrap()]);
     let pitch = t.stage.sound().value(t.notes[0], "pitch");
     assert_eq!(pitch, Some(72i64.into()));
+    // Whoever asked for that note is told that it's heard before its moment.
+    let because = back.undo.unwrap();
+    let told = News {
+        to: by("agent").who,
+        number: higher,
+        what: Told::HeardEarly { because },
+    };
+    assert!(t.stage.take_news().contains(&told));
 }
 
 /// As sessions 320037 and 300638 found. A rename matters to nothing else that's held, but the second part of a clip has the new
@@ -3017,4 +3027,58 @@ fn a_clip_that_comes_back_never_lacks_its_second_part() {
         finish(&mut t.stage);
         assert_eq!(t.stage.waiting(), []);
     }
+}
+
+/// #1284. A clip comes back with the note that an agent asked for at a later bar.
+#[test]
+fn an_agent_is_told_that_a_note_it_added_is_heard_early() {
+    let mut t = tried();
+    t.stage.play_to(2 * SAMPLES + 1_000);
+    let clip = t.stage.sound().get(t.notes[0]).unwrap().owner().unwrap();
+    let id = t.stage.make_steps(|song| song.new_id(Kind::Note));
+    let like = t.stage.sound().get(t.notes[0]).unwrap().fields();
+    let mut like: std::collections::BTreeMap<_, _> =
+        like.map(|(f, v)| (f.to_string(), v.clone())).collect();
+    like.insert("pitch".into(), 72i64.into());
+    let added = t
+        .stage
+        .edit(vec![Step::make(id, like)], agent(When::FourBars));
+    let added = added.unwrap().unwrap().number;
+    let gone = t.stage.edit(vec![Step::Remove(clip)], agent(When::Bar));
+    t.stage.play_to(3 * SAMPLES + 1_000);
+    t.stage.take_news();
+    let back = t.stage.undo(gone.unwrap().unwrap().number, person());
+    assert!(t.stage.sound().get(id).is_some(), "it's heard early");
+    let told = ["agent", "person"].map(|who| News {
+        to: by(who).who,
+        number: added,
+        what: Told::HeardEarly {
+            because: back.as_ref().unwrap().number,
+        },
+    });
+    let news = t.stage.take_news();
+    assert!(told.iter().all(|one| news.contains(one)), "{news:?}");
+}
+
+/// The same for a note that an agent removes at a later bar. That's undone, and a person takes the undo back.
+#[test]
+fn an_agent_is_told_that_a_note_it_removes_is_gone_early() {
+    let mut t = tried();
+    t.stage.play_to(100);
+    let note = t.notes[0];
+    let gone = t
+        .stage
+        .edit(vec![Step::Remove(note)], agent(When::AtBar(5)));
+    let gone = gone.unwrap().unwrap().number;
+    let back = t.stage.undo(gone, agent(When::AtBar(7))).unwrap().number;
+    t.stage.take_news();
+    let because = t.stage.undo(back, person()).unwrap().number;
+    assert!(t.stage.sound().get(note).is_none(), "it's gone early");
+    let told = News {
+        to: by("agent").who,
+        number: gone,
+        what: Told::HeardEarly { because },
+    };
+    let news = t.stage.take_news();
+    assert!(news.contains(&told), "{news:?}");
 }
