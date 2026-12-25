@@ -167,7 +167,7 @@ fn a_round_is_as_long_as_the_delay_or_as_what_is_late_on_the_way() {
                 // A block, and what reading between samples needs.
                 let least = samples(takes).round() + 38.0;
                 let round = samples(ms).max(least);
-                let sound = play_on_at(rate, plan(&s), START, &[], 40_000);
+                let sound = play_on_at(rate, plan(&s), START, &[], 60_000);
                 let first = sound.iter().position(|x| x[0].abs() > 0.4).unwrap();
                 for turn in 1..5 {
                     let about = first + (turn as f32 * round).round() as usize;

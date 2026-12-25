@@ -193,7 +193,8 @@ fn a_source_goes_in_where_sound_first_gets_to_a_way_round() {
     let low = desk.adds(Place::In(track), "hum", "Low");
     // The Delay is the newer one, so its id comes after.
     let tone = desk.adds(Place::In(track), "wobbler", "Tone");
-    let echo = desk.adds(Place::After(low), "pause", "Echo");
+    let echo = desk.adds(Place::In(track), "pause", "Echo");
+    desk.does(|draft| draft.move_node(tone, Place::In(track)));
     assert_eq!(desk.ways(low), ["Low > Echo > Tone > Mute > Level > Out"]);
     let back = desk.song.new_id(Kind::Cable);
     let ends = [
