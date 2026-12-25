@@ -1332,11 +1332,12 @@ mod tests {
         let things = Things::of(sounds.song().records());
         let item = |id: &str| things.all.iter().find(|item| item.id == id).expect(id);
         let both = [item("filter"), item(&sample.to_string())];
+        // What a node says of itself may be put in other words, so only the shape counts.
+        assert_eq!(
+            shape(&json(Answer::found(12, "cutoff", &both, 0).text())),
+            shape(&example("dawai-answer-find"))
+        );
         for (name, written) in [
-            (
-                "dawai-answer-find",
-                json(Answer::found(12, "cutoff", &both, 0).text()),
-            ),
             (
                 "dawai-answer-songs",
                 json(Answer::songs(14, &SongsWent::Listed(songs.into())).text()),

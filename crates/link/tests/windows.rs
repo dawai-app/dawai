@@ -2159,7 +2159,7 @@ fn a_window_finds_what_the_search_of_agents_finds() {
     let filter = all.iter().find(|one| one["id"] == "filter").unwrap();
     assert_eq!(
         (&filter["name"], &filter["by"]),
-        (&json!("Filter"), &json!(["cutoff"]))
+        (&json!("Filter"), &json!(["cutoff", "resonance"]))
     );
     let dark = &found_in_full(&mut window, "break")[0];
     assert_eq!((dark.get("about"), dark.get("by")), (None, None), "{dark}");
