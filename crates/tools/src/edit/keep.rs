@@ -8,7 +8,7 @@ use crate::names::Names;
 use crate::places::{Bars, plain};
 use serde_json::Value as Json;
 use song::{Id, Records};
-use stage::{CantKeep, Keep, MOST_WRITTEN, ToKeep, WhichBars};
+use stage::{CantKeep, GoesRound, Keep, MOST_WRITTEN, ToKeep, Top, WhichBars};
 use time::Ticks;
 
 const HOW: &str =
@@ -18,6 +18,8 @@ const HOW: &str =
 pub struct Asked {
     pub keep: Keep,
     fewer_than: Option<usize>,
+    /// It was said where they go.
+    has_place: bool,
 }
 
 /// It's worked out from what was heard, and that isn't in a song that's being put together.
@@ -61,7 +63,11 @@ pub fn read(call: &Call, steps: &[Json]) -> Result<Option<Asked>, Refusal> {
         WhichBars::Last(count) => Some(count).filter(|count| *count > keep.bars),
         WhichBars::OfTheSong { .. } => None,
     };
-    Ok(Some(Asked { keep, fewer_than }))
+    Ok(Some(Asked {
+        keep,
+        fewer_than,
+        has_place: wish.at.is_some(),
+    }))
 }
 
 /// `last 8 bars`, `8 bars` or `last bar`, and `bars 17-24` or `bar 17` of the song.
@@ -183,23 +189,71 @@ fn why_not(cant: CantKeep, text: &str, song: &Records) -> Refusal {
     }
 }
 
-/// What the reply says of it. The names are those from before.
-pub fn says(before: &Reading, Asked { keep, fewer_than }: &Asked) -> Vec<String> {
-    let bars = before.names.bars();
-    let last = bars.place(Ticks(keep.until.0 - 1));
-    let last = last.split('|').next().unwrap_or_default();
-    let first = bars.place(keep.at);
-    let first = first.split('|').next().unwrap_or_default();
-    let place = match first == last {
+/// These bars of the song, as they're asked for.
+fn by_bars(song: &Reading, (from, until): (Ticks, Ticks)) -> String {
+    let bars = song.names.bars();
+    let [first, last] = [from, Ticks(until.0 - 1)].map(|at| {
+        let place = bars.place(at);
+        place.split('|').next().unwrap_or_default().to_string()
+    });
+    match first == last {
         true => format!("bar {first}"),
         false => format!("bars {first}-{last}"),
+    }
+}
+
+/// Which bars are newer than those that were kept, and how to get them, if there are words for that.
+fn whats_left_out(before: &Reading, top: &Top, asked: &Asked) -> String {
+    let round = match top.of {
+        GoesRound::Clip(clip) => format!("{} goes round", before.names.name(clip)),
+        GoesRound::Bars { from, until } => {
+            let bars = by_bars(before, (from, until));
+            let go = if bars.starts_with("bars") {
+                "go"
+            } else {
+                "goes"
+            };
+            format!("{bars} {go} round")
+        }
     };
+    let out = match top.newer {
+        1 => "the newest bar isn't in it".into(),
+        newer => format!("the newest {newer} bars aren't in it"),
+    };
+    let how = top.newest.map(|newest| {
+        let place = if asked.has_place {
+            " with the same `at`"
+        } else {
+            ""
+        };
+        let bars = by_bars(before, newest);
+        let newest = match asked.keep.bars {
+            1 => "bar".into(),
+            many => format!("{many} bars"),
+        };
+        format!(" For the newest {newest} instead, undo this and keep \"{bars}\"{place}.")
+    });
+    format!(
+        "They begin where {round}, so {out}.{}",
+        how.unwrap_or_default()
+    )
+}
+
+/// What the reply says of it. The names are those from before.
+pub fn says(before: &Reading, asked: &Asked) -> Vec<String> {
+    let Asked {
+        keep, fewer_than, ..
+    } = asked;
+    let place = by_bars(before, (keep.at, keep.until));
     let tracks: Vec<String> = keep.tracks().map(|id| before.names.name(id)).collect();
     let mut lines = vec![format!(
         "Kept {} of what was heard, as {place} of {}.",
         so_many(keep.bars),
         few(&tracks)
     )];
+    if let Some(top) = keep.top.filter(|top| top.newer > 0) {
+        lines.push(whats_left_out(before, &top, asked));
+    }
     if let Some(asked) = fewer_than {
         lines.push(format!(
             "You asked for {asked}, but only {} had been heard to the end.",

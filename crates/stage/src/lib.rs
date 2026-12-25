@@ -46,7 +46,8 @@ pub use ::players::{
 pub use clock::{Place, time_map, try_time_map};
 pub use find::{AboutTool, Found, Is, Item, Things, meant};
 pub use keep::{
-    CantKeep, First, Keep, KeepPress, MOST_WRITTEN, NotKept, Replaced, Stays, ToKeep, WhichBars,
+    CantKeep, First, GoesRound, Keep, KeepPress, MOST_WRITTEN, NotKept, Replaced, Stays, ToKeep,
+    Top, WhichBars,
 };
 pub use log::{Did, Entry, LoopPlayed, Moves, Noted, Press, Ran, Then, Together, What};
 pub use looping::{Looping, Loops, bars_in_words};

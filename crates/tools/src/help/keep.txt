@@ -5,11 +5,11 @@ This launches a row. Let it play on, launch other things, and stop some:
 
 cue {"me": "your name", "do": [{"play": true}, {"launch": "Loops"}]}
 
-Then this writes the last eight whole bars into the song, where they were heard. A bar that isn't over yet isn't in it:
+Then this writes the last eight bars into the song, where they were heard. They begin at the top of what's going round, so that they can be looped. So the newest bars can be left out, and the reply says how many. A bar that isn't over yet is never in it:
 
 {"keep": "last 8 bars"}
 
-This takes bars of the song, the last time they were heard, and puts them in another place:
+To choose the bars yourself, name them. This takes bars of the song, the last time they were heard, and puts them in another place:
 
 {"keep": "bars 1-4", "at": "33|1"}
 

@@ -411,3 +411,82 @@ fn behind_the_song_it_lands_at_once_in_a_clip_that_a_change_waits_on() {
     assert_eq!(waiting, alone);
     assert!(says.contains(" is in the song now.\nKept 1 bar"), "{says}");
 }
+
+/// A loop of two bars from bar 3 on, asked for in the middle of its third time round.
+fn a_round() -> Desk {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    desk.does(json!([
+        {"set": {"bass/line.for": "16 bars"}},
+        {"add": "row", "name": "Loops"},
+        {"add": "clip", "to": "bass", "name": "Idea", "row": "Loops", "loop": "2 bars", "notes": "1|1 C3 1\n2|3 G2 1"}
+    ]));
+    desk.cues(json!([{"play": true}]));
+    desk.goes_on(1);
+    let launch = json!({"do": [{"launch": "bass/Idea"}], "when": "bar 3"});
+    desk.call("Juniper", cue, launch).unwrap();
+    desk.goes_on(6);
+    desk.song.go_on(48_000, |_| ()).unwrap();
+    desk
+}
+
+#[test]
+fn the_last_bars_begin_at_the_top_of_a_round_and_the_reply_says_what_that_leaves_out() {
+    let mut desk = a_round();
+    let says = desk.does(json!([{"keep": "last 4 bars"}]));
+    for part in [
+        "Kept 4 bars of what was heard, as bars 3-6 of Bass.",
+        "They begin where Bass/Idea goes round, so the newest bar isn't in it. For the newest 4 bars instead, undo this and keep \
+         \"bars 4-7\".",
+    ] {
+        assert!(says.contains(part), "no \"{part}\" in:\n{says}");
+    }
+    // What it says gives those bars.
+    desk.undoes(None);
+    let says = desk.does(json!([{"keep": "bars 4-7"}]));
+    assert!(says.contains("as bars 4-7 of Bass."), "{says}");
+    assert!(!says.contains("They begin"), "{says}");
+    let says = desk.does(json!([{"keep": "last 4 bars", "at": "33|1"}]));
+    let part = "keep \"bars 4-7\" with the same `at`.";
+    assert!(says.contains(part), "{says}");
+}
+
+/// The newest bar is shorter than the clip's round, which the one before it just fits.
+#[test]
+fn one_newest_bar_is_called_the_newest_bar() {
+    let mut desk = a_round();
+    let shorter = json!({"steps": [{"set": {"bass/Idea.loop": "1 bar"}}], "when": "now"});
+    desk.call("Juniper", edit, shorter).unwrap();
+    let fields = [
+        ("at", Value::Time(time::Ticks(9 * 3_840))),
+        ("top", 3i64.into()),
+        ("bottom", 4i64.into()),
+    ];
+    let id = desk.song.make_steps(|song| song.new_id(Kind::Signature));
+    let three = Step::make(id, fields);
+    let by = Ask::person(By::new(&Who::new("p1"), 0, 1));
+    desk.song.edit(vec![three], by).unwrap();
+    desk.goes_on(2);
+    desk.song.go_on(48_000, |_| ()).unwrap();
+    let says = desk.does(json!([{"keep": "last bar"}]));
+    let part =
+        "so the newest bar isn't in it. For the newest bar instead, undo this and keep \"bar 10\".";
+    assert!(says.contains(part), "{says}");
+}
+
+#[test]
+fn the_reply_names_the_bars_that_go_round() {
+    let mut desk = a_round();
+    let looping = json!({"do": [{"loop": "bars 9-12"}], "when": "now"});
+    desk.call("Juniper", cue, looping).unwrap();
+    // It jumps there at once.
+    desk.goes_on(6);
+    let says = desk.does(json!([{"keep": "last 4 bars"}]));
+    for part in [
+        "Kept 4 bars of what was heard, as bars 9-12 of Bass.",
+        "They begin where bars 9-12 go round, so the newest 2 bars aren't in it.",
+    ] {
+        assert!(says.contains(part), "no \"{part}\" in:\n{says}");
+    }
+    assert!(!says.contains("instead"), "{says}");
+}

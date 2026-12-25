@@ -5,7 +5,7 @@ import type { Ask, Does, Fault, FromDawai, FromWindow, HelloAgain, Looping, Made
 import type { Edit, Fact, Id, Kind, Thing } from "./records.ts";
 import { NOTE_TOOLS, SOUNDS } from "./songs.ts";
 
-const TAKES = ["loop", "edit", "turn", "undo", "cancel", "play", "pause", "silence", "jump", "save", "address", "launch", "stop", "back", "solo", "unsolo"];
+const TAKES = ["loop", "edit", "turn", "undo", "cancel", "play", "pause", "silence", "jump", "save", "address", "launch", "stop", "back", "solo", "unsolo", "give_back"];
 const LETTERS: Partial<Record<Kind, string>> = { note: "x", clip: "c", track: "t", node: "n", cable: "w", tempo: "b", signature: "g", section: "s" };
 
 export class Pretend {
@@ -55,6 +55,7 @@ export class Pretend {
   next: Whole["next"] = {};
   /** What a hand holds. As it knows no curves, only for as long as that's on it. */
   moved: Whole["moved"] = [];
+  taken: Whole["taken"] = [];
   happened: Whole["happened"]; // what it says of the changes before. Only what a test gives it
   noteTools: readonly NoteTool[] = NOTE_TOOLS;
   sounds = SOUNDS;
@@ -115,7 +116,7 @@ export class Pretend {
     this.secret += "+";
     this.#past.length = 0;
     this.song = new Map(song.map((x) => [x.id, x]));
-    this.#waits = []; this.#sent = []; this.#until = 0; this.moved = [];
+    this.#waits = []; this.#sent = []; this.#until = 0; this.moved = []; this.taken = [];
     this.cut();
   }
 
@@ -138,9 +139,9 @@ export class Pretend {
     this.whole(known ? this.#sent.filter((a) => a.ask > back!.answered) : []);
   }
   whole(answers: Whole["answers"] = []) {
-    const { number, playback, people, waiting, plays, loop, solo, bars, saving, next, moved, happened } = this;
+    const { number, playback, people, waiting, plays, loop, solo, bars, saving, next, moved, taken, happened } = this;
     this.#soloTold = JSON.stringify(solo);
-    this.say({ is: "whole", number, song: [...this.song.values()], people, waiting, plays, loop, solo, bars, playback, saving, next, moved, ...(happened && { happened }), answers });
+    this.say({ is: "whole", number, song: [...this.song.values()], people, waiting, plays, loop, solo, bars, playback, saving, next, moved, taken, ...(happened && { happened }), answers });
   }
 
   /** The requests that change the song. A drag is one: where a hand is before it lets go is no change yet. */
@@ -185,6 +186,10 @@ export class Pretend {
       this.say({ is: "playback", playback: this.playback });
     }
     if (m.is === "launch" || m.is === "stop" || m.is === "back") return void this.say(done({ is: "answer", ask: m.ask, number: this.#cue(m) }));
+    if (m.is === "give_back") { // at once, and what a hand is on stays
+      this.taken = this.taken.filter((t) => ("all" in m ? t.back !== "curve" || (t.does === "hand" && t.on) : t.set !== m.set || t.field !== m.field));
+      this.say({ is: "taken", taken: this.taken });
+    }
     if (m.is === "solo" || m.is === "unsolo") { // at once
       const rest = "all" in m ? [] : this.soloed.filter((s) => s.track !== m.track);
       this.soloed = m.is === "solo" ? [...rest, { track: m.track, by: "p1" }] : rest;

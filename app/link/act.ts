@@ -2,6 +2,7 @@
 import { barAt, startOf } from "../views/bars.ts";
 import type { Act, Curved, Said, Song } from "../views/model.ts";
 import { fillActs } from "./fills.ts";
+import { backOnNotice } from "./off.ts";
 import { pointActs } from "./points.ts";
 import { clipActs } from "./clips.ts";
 import type { Dawai, Outcome } from "./dawai.ts";
@@ -22,7 +23,7 @@ import { asNumber, atPlace, signs, written } from "./units.ts";
 export interface Window { say: (m: Said) => void; refuse: (row: string, why?: string, needs?: string[]) => void; gesture: () => number; letGo: () => Promise<"back" | undefined> | undefined; elsewhere: () => boolean; before: () => boolean; panelOpen?: () => boolean; unsay?: (id: string) => void; quit?: string }
 
 /** What dawai can't do yet, whatever it says it takes: the core has no way for it, or this window doesn't. */
-const NOT_YET = ["player", "stopAgents", "sample", "restart", "giveBack", "allBack", "keep", "startSound", "ramp"];
+const NOT_YET = ["player", "stopAgents", "sample", "restart", "keep", "startSound", "ramp"];
 
 /** What Play was last asked for, while that has no answer. It's kept by connection: what `acting` gives is made anew after a
  *  break, and a press held through it still counts. */
@@ -215,8 +216,23 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
   };
   const loops = (what: Asks["loop"]) => void ask("loop", what).then((o) => { if (o.is === "refused") say({ id: "no loop", stays: true, text: `${"from" in what ? "Those bars don’t loop" : "The loop is as it was"}. ${reason(o.why)}` }); });
   const nothing = () => {};
+  /** "Turn back on", "Back to 35 %", or with `all`, "Turn automation back on". What it ends is read from what dawai has said
+   *  just before the press. On one setting your own ramp goes unsaid, since you can see it end. */
+  const giveBack = (what: Asks["give_back"]) => {
+    const { taken, people, you } = dawai.known(), running = dawai.running(), one = "set" in what;
+    const these = taken.filter((t) => ("set" in what ? t.set === what.set && t.field === what.field : t.back === "curve"));
+    const who = (id: string) => people.find((p) => p.id === id)?.name ?? "Someone", name = (t: (typeof taken)[number]) => dawai.named(t.set, t.field.slice("set.".length));
+    const ended = these.flatMap((t) => (t.does === "ramp" && t.ends > running && !(one && t.by === you) ? [{ whose: t.by === you ? "Your" : `${who(t.by)}’s`, name: name(t) }] : []));
+    const left = these.flatMap((t) => (t.does === "hand" && t.on && t.by !== you ? [{ who: who(t.by), name: name(t) }] : []));
+    void ask("give_back", what).then((o) => {
+      // dawai refuses the one setting that somebody else has hold of, and then who that is, is what there is to say.
+      const text = o.is === "done" ? backOnNotice(ended, left) : o.is === "refused" && one && left.length ? backOnNotice([], left) : undefined;
+      if (text) say({ id: "back on", text });
+      else tell(o, { name: "Automation", done: "turned back on", doing: "turning back on" });
+    });
+  };
   const cannot = new Set(NOT_YET);
-  for (const [one, does] of [["loop", ["loop"]], ["undo", ["undo", "back"]], ["cancel", ["cancel"]], ["jump", ["seek"]], ["play", ["play"]], ["pause", ["play"]], ["silence", ["silence"]], ["launch", ["launch", "launchRow"]], ["stop", ["launch", "launchRow"]], ["back", ["backToSong"]], ["solo", ["solo", "clearSolo"]], ["unsolo", ["solo", "clearSolo"]]] as const) if (!takes.has(one)) for (const d of does) cannot.add(d);
+  for (const [one, does] of [["loop", ["loop"]], ["undo", ["undo", "back"]], ["cancel", ["cancel"]], ["jump", ["seek"]], ["play", ["play"]], ["pause", ["play"]], ["silence", ["silence"]], ["launch", ["launch", "launchRow"]], ["stop", ["launch", "launchRow"]], ["back", ["backToSong"]], ["solo", ["solo", "clearSolo"]], ["unsolo", ["solo", "clearSolo"]], ["give_back", ["giveBack", "allBack"]]] as const) if (!takes.has(one)) for (const d of does) cannot.add(d);
   return {
     cannot,
     ...clipActs({ dawai, change, ask, tell, named, rename, window: { say, unsay } }),
@@ -323,10 +339,12 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
       if (name === undefined) return;
       void ask(on ? "unsolo" : "solo", { track: track as Id }).then((o) => tell(o, { name, done: on ? "unsoloed" : "soloed", doing: on ? "unsoloing" : "soloing" }));
     },
+    giveBack: (id) => { const [set, setting] = id.split(" "); giveBack({ set: set as Id, field: `set.${setting}` }); },
+    allBack: () => giveBack({ all: true }),
     clearSolo: () => void ask("unsolo", { all: true }).then((o) => tell(o, { name: "Solo", done: "cleared", doing: "clearing" })),
     // Their buttons are off and say so. Only their keys get here.
     stopAgents: () => say({ id: "no stopping", text: `dawai can’t stop agents yet.${dawai.known().playback.playing && !dawai.known().playback.silent ? " To stop the sound, press Pause." : ""}` }),
-    seen: nothing, player: nothing, findSound: nothing, giveBack: nothing, allBack: nothing, keep: nothing, startSound: nothing,
+    seen: nothing, player: nothing, findSound: nothing, keep: nothing, startSound: nothing,
     ...(takes.has("address") && { connect: () => ask("address", {}).then((o) => (o.is === "done" ? o.address : o.is === "refused" ? { wrong: curly(reason(o.why)) } : undefined)) }),
   };
 }

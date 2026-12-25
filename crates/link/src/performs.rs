@@ -1,10 +1,10 @@
 //! What a person does to what tracks play, as a window asks for it: launch a clip or a row, stop tracks, give them back to the
-//! song, and solo them. It becomes the same acts as an agent's cue.
+//! song, solo them, and give back settings that were taken from the song. It becomes the same acts as an agent's cue.
 use serde_json::Value as Json;
 use song::{Id, Kind, Records};
 use stage::{Act, When};
 
-/// What a request asks for. `when`: only if it says a moment itself, or is a solo, which lands now unless it says another.
+/// What a request asks for. `when`: only if it says a moment itself, or is a solo or gives a setting back, which lands now unless it says another.
 pub struct Performs {
     pub title: String,
     pub acts: Vec<Act>,
@@ -26,7 +26,7 @@ fn row_of(records: &Records, clip: Id) -> Option<Id> {
     records.value(clip, "row")?.id()
 }
 
-/// What `launch`, `stop`, `back`, `solo` or `unsolo` is to do, or why it can't be read.
+/// What `launch`, `stop`, `back`, `solo`, `unsolo` or `give_back` is to do, or why it can't be read.
 pub fn read<'a>(
     what: &str,
     field: impl Fn(&str) -> Option<&'a Json>,
@@ -102,9 +102,25 @@ pub fn read<'a>(
             let title = format!("Unsolo {}", name(track));
             (title, vec![Act::Unsolo { track: Some(track) }])
         }
+        // "Turn automation back on", for everything: what agents have as `automation_on: true`.
+        "give_back" if all => {
+            let title = "Turn automation back on".into();
+            (title, vec![Act::AutomationOn { track: None }])
+        }
+        "give_back" => {
+            let node = one(field("set"), Kind::Node, records)?;
+            let setting = field("field").and_then(Json::as_str);
+            let Some(setting) = setting.and_then(|field| field.strip_prefix("set.")) else {
+                return Err("it doesn't say which setting".into());
+            };
+            let setting = setting.to_string();
+            let title = "Turn a setting back on".into();
+            (title, vec![Act::GiveBack { node, setting }])
+        }
         _ => return Err("it doesn't say what to do".into()),
     };
-    // It's how a person listens, so like their edits it's heard at once.
-    let when = when.or_else(|| matches!(what, "solo" | "unsolo").then_some(When::Now));
+    // It's how a person listens, or has their hand on the song, so like their edits it's heard at once.
+    let now = matches!(what, "solo" | "unsolo" | "give_back");
+    let when = when.or_else(|| now.then_some(When::Now));
     Ok(Performs { title, acts, when })
 }

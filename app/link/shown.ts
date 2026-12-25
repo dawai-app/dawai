@@ -5,12 +5,12 @@ import type { Clip, Control, Curved, DrumRow, Macro, Master, Node, Placed, Setti
 import type { Note } from "../look/index.ts";
 import { Curves } from "./curves.ts";
 import type { Held, Of } from "./held.ts";
-import type { Moved, Mover, NodeInfo, Ref, SettingInfo } from "./messages.ts";
+import type { Moved, Mover, NodeInfo, Ref, SettingInfo, Taken } from "./messages.ts";
 import type { Kind, Settings } from "./records.ts";
 import { asNumber, atPlace, moving as words, noteNames, place, written } from "./units.ts";
 
 /** What's only about the song itself. The rest of `Song` is about who's here and what's waiting: see now.ts. */
-export type Music = Pick<Song, "name" | "bars" | "time" | "tempos" | "signatures" | "key" | "sections" | "tracks" | "master" | "macros" | "shared" | "recordings">;
+export type Music = Pick<Song, "name" | "bars" | "time" | "tempos" | "signatures" | "key" | "sections" | "tracks" | "master" | "macros" | "shared" | "recordings" | "off">;
 
 const ticks = (beat: number) => Math.round(beat * TICKS_PER_QUARTER);
 export const byOrder = (a: { order: number; id: Ref }, b: { order: number; id: Ref }) => a.order - b.order || (a.id < b.id ? -1 : 1);
@@ -34,6 +34,9 @@ export class Shown {
   #song: Music | undefined;
   #names = noteNames("No key");
   #waiting: ReadonlySet<Ref> = NONE; // the clips that haven't landed
+  /** By node and setting, what can be given back. `since`: whose ramp or player took it, if that was someone else's. */
+  #taken = new Map<string, { node: Ref; setting: string; curve: boolean; since?: string }>();
+  readonly #retaken = new Set<Ref>(); // the nodes to make again because of that
 
   /** `moving`: where something has a setting now, if that's elsewhere than the song says. `mover`: what that is, if it's known. */
   constructor(held: Held, nodes: readonly NodeInfo[], moving?: (node: Ref, setting: string) => number | undefined, mover?: (node: Ref, setting: string) => Mover | undefined) {
@@ -50,11 +53,40 @@ export class Shown {
   stutter(track: string) { return this.#curves.stutter(track); }
   hand(moved: Moved) { return this.#curves.hand(moved); }
 
+  /** What dawai says is taken from the song. `you`: a hand of your own that's still on shows nothing until it lets go.
+   *  `name`: what someone is called. */
+  takes(taken: readonly Taken[], you: string, name: (who: string) => string) {
+    const now = new Map(taken.flatMap((t): [string, { node: Ref; setting: string; curve: boolean; since?: string }][] => {
+      if (t.does === "hand" && t.on && t.by === you) return [];
+      const setting = t.field.slice("set.".length);
+      return [[`${t.set} ${setting}`, { node: t.set, setting, curve: t.back === "curve", ...(t.does !== "hand" && t.by !== you && { since: `${name(t.by)}’s ${t.does}` }) }]];
+    }));
+    for (const [all, other] of [[this.#taken, now], [now, this.#taken]] as const) for (const [key, t] of all) if (JSON.stringify(t) !== JSON.stringify(other.get(key))) this.#retaken.add(t.node);
+    this.#taken = now;
+  }
+
+  /** What a setting is called where it isn't beside its control: "Bass cutoff", "Bass level", or a macro's name. */
+  named(node: Ref, setting: string): string {
+    const n = this.#held.is(node, "node");
+    if (!n) return "A setting";
+    if (n.is === "macro") return n.name;
+    let at = n.in as Ref;
+    for (let box = this.#held.is(at, "node"); box; box = this.#held.is(at, "node")) at = box.in as Ref;
+    const track = at === "main" ? "Master" : (this.#held.is(at, "track")?.name ?? "Track");
+    if (n.is === "feed") {
+      const to = this.#held.naming(node, "cable").find((w) => w.from === node);
+      return `${track} ${(to && this.#held.is(to.to, "track")?.name) ?? ""} send`;
+    }
+    return `${track} ${(this.#nodes.get(n.is)?.settings.find((s) => s.id === setting)?.name ?? setting).toLowerCase()}`;
+  }
+
   /** The same object as last time if nothing in it has changed. `waiting`: what's new and hasn't landed yet. */
   music(waiting: ReadonlySet<Ref> = NONE): Music {
     const changes = new Map(this.#held.changes()), stale = new Set<Ref>(), has = new Set<Kind>(), first = !this.#song;
     for (const id of [...waiting, ...this.#waiting]) if (waiting.has(id) !== this.#waiting.has(id) && !changes.has(id)) changes.set(id, this.#held.get(id));
     this.#waiting = waiting;
+    for (const id of this.#retaken) if (!changes.has(id)) changes.set(id, this.#held.get(id));
+    this.#retaken.clear();
     if (!first && !changes.size) return this.#song!;
     /** Everything a record is part of, up to its track. It's looked up as it was, too: it may have moved, or be gone. */
     const touch = (id: Ref, x = this.#held.get(id)) => {
@@ -101,6 +133,7 @@ export class Shown {
     const signatures = timed ? this.#held.all("signature").sort(byTime).map(({ id, at, top, bottom }) => ({ id, at, top, bottom })) : was!.signatures;
     return (this.#song = {
       name: song?.name ?? "", ...(song?.key && { key: song.key }), tempos, signatures,
+      off: same(was?.off, [...this.#taken.values()].filter((t) => t.curve && this.#held.is(t.node, "node")).map((t) => this.named(t.node, t.setting))),
       bars, time, tracks, recordings, master: first || stale.has("main") ? same(was?.master, this.#master()) : was!.master,
       sections: !timed && !has.has("section") && bars === was!.bars ? was!.sections : this.#sections(time, bars),
       macros: first || has.has("node") || has.has("cable") ? this.#macros() : was!.macros,
@@ -137,14 +170,15 @@ export class Shown {
     while (slots.length && !slots.at(-1)) slots.pop();
     const strip = own("level"), [level, pan] = ["level", "pan"].map((id) => this.#settings(strip).find((s) => s.id === id)), mute = own("mute");
     const levelBy = this.#movers(strip, "level"), panBy = this.#movers(strip, "pan");
+    const muteBack = this.#settings(mute).find((s) => s.id === "mute")?.back;
     const curved = ([["level", strip], ["pan", strip], ["mute", mute]] as const).flatMap(([setting, n]): Curved[] => (this.#curved(n, setting) ? [setting] : []));
     const sound = this.#sound(t, nodes, was), drums = this.#rows(sound.nodes, was?.rows), automation = this.#curves.track(t, sound, was?.automation);
     return {
       id: t.id, name: t.name, colour: t.colour, ...(drums && { rows: drums }), ...(sound.plays ? {} : { noNotes: true }), ...(this.#free(t, nodes) && { free: true }),
       clips: kept(was?.clips, slots),
       placed: kept(was?.placed, clips.filter((c) => c.at !== undefined).sort((a, b) => a.at! - b.at!).map((c) => this.#place(c))),
-      level: level?.value ?? 0, levelText: level?.text ?? "", ...(level?.at && { levelAt: level.at, levelSays: level.says, levelMover: level.mover }), ...(levelBy && { levelBy }),
-      pan: pan?.value ?? 0.5, panText: side(pan?.value ?? 0.5), ...(pan?.at && { panAt: pan.at, panSays: side, panMover: pan.mover }), ...(panBy && { panBy }), ...(curved.length && { curved }), muted: mute?.set?.mute === true,
+      level: level?.value ?? 0, levelText: level?.text ?? "", ...(level?.at && { levelAt: level.at, levelSays: level.says, levelMover: level.mover }), ...(levelBy && { levelBy }), ...(level?.back && { levelBack: level.back }),
+      pan: pan?.value ?? 0.5, panText: side(pan?.value ?? 0.5), ...(pan?.at && { panAt: pan.at, panSays: side, panMover: pan.mover }), ...(panBy && { panBy }), ...(pan?.back && { panBack: pan.back }), ...(muteBack && { muteBack }), ...(curved.length && { curved }), muted: mute?.set?.mute === true,
       trigger: sound.trigger, mixes: sound.mixes, ...(!sound.reached && { unreached: true }), ...(sound.listens !== undefined && { listens: sound.listens }), nodes: sound.nodes, controls: sound.controls, automation, fills: this.#curves.fills(t.id),
     };
   }
@@ -153,7 +187,7 @@ export class Shown {
     const strip = this.#held.naming("main", "node").find((n) => n.in === "main" && n.own && n.is === "level"), level = this.#settings(strip).find((s) => s.id === "level");
     if (!level) return undefined;
     const levelBy = this.#movers(strip, "level");
-    return { level: level.value, levelText: level.text, ...(level.at && { levelAt: level.at, levelSays: level.says, levelMover: level.mover }), ...(levelBy && { levelBy }) };
+    return { level: level.value, levelText: level.text, ...(level.at && { levelAt: level.at, levelSays: level.says, levelMover: level.mover }), ...(levelBy && { levelBy }), ...(level.back && { levelBack: level.back }) };
   }
 
   #curved(n: Of<"node"> | undefined, setting: string) {
@@ -314,7 +348,13 @@ export class Shown {
     if (!info) return [];
     const moved = new Map(this.#held.naming(n.id, "cable").flatMap((w) => { const by = w.to === n.id && this.#held.is(w.from, "node"); return by && by.is === "macro" && w.into ? [[w.into, by.name]] : []; }));
     const controlled = new Set(this.#held.naming(n.id, "cable").filter((w) => { const by = w.to === n.id && this.#held.is(w.from, "node"); return by && this.#nodes.get(by.is)?.gives === "control"; }).map((w) => w.into));
-    return info.settings.map((s) => ({ id: s.id, name: s.name, ...this.#reads(s, n.set), ...this.#at(n.id, s), ...(moved.has(s.id) && { movedBy: moved.get(s.id) }), ...(controlled.has(s.id) && { moved: true }) }));
+    return info.settings.map((s) => ({ id: s.id, name: s.name, ...this.#reads(s, n.set), ...this.#at(n.id, s), ...(moved.has(s.id) && { movedBy: moved.get(s.id) }), ...(controlled.has(s.id) && { moved: true }) })).map((s) => this.#back(n.id, s));
+  }
+
+  /** With the way back, if something has taken it. Without a curve there's "Back to" what the song holds. */
+  #back<T extends Setting & { id: string }>(node: Ref, s: T): T {
+    const key = `${node} ${s.id}`, t = this.#taken.get(key);
+    return t ? { ...s, back: { id: key, ...(t.curve ? t.since && { since: t.since } : { held: s.text }) } } : s;
   }
 
   #reads(s: SettingInfo, set: Settings = {}) {
