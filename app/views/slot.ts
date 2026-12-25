@@ -1,5 +1,5 @@
-// What a lane, a tab, a drawing over a track and a note tool are given, and what each gives back. Each is one file in
-// lanes/, tabs/, over/ or tools/ with a `default` made by one of the four functions below. slots.ts finds them by name.
+// What a tab, a drawing over a track and a note tool are given, and what each gives back. Each is one file in tabs/, over/
+// or tools/ with a `default` made by one of the three functions below. slots.ts finds them by name.
 //
 // None of them owns any of the song: they read it and send actions. If one fails, it says so and the rest carry on.
 //
@@ -25,26 +25,27 @@ interface Listed {
   for?: (track: Track) => boolean; // every track, without it
 }
 
-/* ---- A tab: below Clips and Sound, and a row of an open track in Song ---- */
+/* ---- A tab of the editor, below all three views ---- */
 
 export interface Tab extends Listed {
   name: (track: Track) => string; // such as "Steps" on drums and "Notes" on the rest
-  row?: { order?: number; name?: string }; // where that's different in an open track
+  /** It runs along the song: in Song it stays lined up with the timeline above. This stands beside it, under the tracks' names. */
+  along?: string;
   /** It's about the clip, so the editor says which one. */
   ofClip?: boolean;
   Show: (p: TabPart) => ReactNode;
-  /** In an open track, in place of `Show`: any number of `LaneRow`s, from row.tsx, each with what's beside it. */
+  /** Along the song, in place of `Show`: any number of `LaneRow`s, from row.tsx, each with what's beside it. */
   Rows?: (p: TabPart) => ReactNode;
-  /** Its tools: under its name in an open track, and above it below Clips and Sound. */
+  /** Its tools: above it, and along the song under what stands beside it. */
   Tools?: (p: TabPart) => ReactNode;
 }
 /** Another tab takes its place by taking it away, so one that isn't showing draws nothing. What it should find again when it's
- *  back, such as its zoom, it keeps in `kept`: that's kept for each track, and it's the same in both places. */
+ *  back, such as its zoom, it keeps in `kept`: that's kept for each track, and it's the same in every view. */
 export interface TabPart extends Part {
-  /** Along the song: the bars round the playhead, or in an open track the window's `Timeline`. */
+  /** Along the song: the bars round the playhead, or where it runs along the song in Song, the window's `Timeline`. */
   inSong: Along;
-  /** Along the clip being looked at, if there is one: from end to end, or in an open track where it is in the song. Below Clips
-   *  and Sound the tab says how wide `line` is, with `useWide` on what it draws in, so it can keep room beside it. */
+  /** Along the clip being looked at, if there is one: from end to end, or along the song where it is there. From end to end
+   *  the tab says how wide `line` is, with `useWide` on what it draws in, so it can keep room beside it. */
   inClip?: Along & {
     clip: Clip;
     id: string; // tells a track's clips apart, for what's kept for each
@@ -53,8 +54,10 @@ export interface TabPart extends Part {
     into: number; // how far into its loop it starts
     heard: () => boolean; // it's what sounds on the track now. The playhead goes over it either way. Read it while drawing
   };
-  openTrack: boolean; // it's a row of an open track, not below Clips or Sound
-  /** In an open track: the rows show the clip that starts there on the song. */
+  openTrack: boolean; // it's drawn along the song's own timeline, in Song
+  /** Makes a clip to look at, on a track that has none. */
+  addClip: () => void;
+  /** The panel shows the clip that starts there on the song. */
   showClip?: (from: number) => void;
   /** What it was opened at, once: use `useOpened`. */
   opened?: Opened;
@@ -63,12 +66,9 @@ export interface TabPart extends Part {
 export interface Along { line: Stretch; at: () => number }
 export const tab = (tab: Tab) => tab;
 
-/* ---- Lanes: more rows of an open track, for what has no tab ---- */
+/* ---- What a drawing over a track is given ---- */
 
-/** `Show` gives any number of `LaneRow`s, from row.tsx, each with what's beside it. What they show needn't be this track's. */
-export interface Lanes extends Listed { name: string; Show: (p: LanePart) => ReactNode } // `order`: among the tabs' rows. `name`: said if it fails
 export interface LanePart extends Part { line: Timeline }
-export const lanes = (lanes: Lanes) => lanes;
 
 /* ---- A drawing over a track's clips in Song. It can't be pressed ---- */
 
@@ -115,7 +115,6 @@ export const tools = (tools: Tools) => tools;
 /** Each by its file's name, in order. */
 export interface Slots {
   tabs: readonly (Tab & { id: string })[];
-  lanes: readonly (Lanes & { id: string })[];
   over: readonly (Over & { id: string })[];
   tools: readonly (Tools & { id: string })[];
 }

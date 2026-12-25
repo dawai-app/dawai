@@ -76,6 +76,23 @@ export class Picked {
   /** How often something here was changed, for a `Drawing`'s `moves`. */
   changes = 0;
   readonly #watching = new Set<() => void>();
+  /** Clips that were selected by themselves, the latest last: the panel in Song shows the track's latest. */
+  readonly #alone = new Set<string>();
+
+  ask(clip: string) {
+    this.#alone.delete(clip);
+    this.#alone.add(clip);
+    this.tell();
+  }
+  asked(track: Track) {
+    const there = new Set(track.placed.map((p) => p.clip.id));
+    return [...this.#alone].findLast((id) => there.has(id));
+  }
+  /** An empty place on the track's lane was pressed: none of its clips is asked for any more. */
+  letGo(track: Track) {
+    track.placed.forEach((p) => this.#alone.delete(p.clip.id!));
+    this.tell();
+  }
 
   /** While something moves: nothing is rendered for it. */
   put(what: Partial<Pick<Picked, "clips" | "bars" | "place" | "draft">>) {
@@ -83,7 +100,11 @@ export class Picked {
     this.changes++;
   }
   /** These clips and nothing else. */
-  choose(clips: Iterable<string>, place?: Place) { this.#set({ clips: new Set(clips), bars: undefined, place }); }
+  choose(clips: Iterable<string>, place?: Place) {
+    const all = new Set(clips), [one] = all;
+    this.#set({ clips: all, bars: undefined, place });
+    if (all.size === 1) this.ask(one!);
+  }
   chooseBars(bars: Bars | undefined, place?: Place) { this.#set({ clips: new Set(), bars, place }); }
   #set(what: Parameters<Picked["put"]>[0]) {
     this.put(what);

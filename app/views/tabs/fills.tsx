@@ -16,7 +16,7 @@ const STILL = 6; // pixels. Moved less than this to the side, a fill keeps its t
 
 export default tab({
   order: 40,
-  row: { order: 30, name: "Stutter fills" },
+  along: "Stutter fills",
   name: () => "Fills",
   Show: Fills,
 });

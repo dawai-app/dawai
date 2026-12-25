@@ -1,4 +1,4 @@
-// A row of an open track, and what stands in for a part that failed.
+// A row that runs along the song, and what stands in for a part that failed.
 import { Component, createRef, type ReactNode } from "react";
 import { Blank, Button } from "../look/index.ts";
 

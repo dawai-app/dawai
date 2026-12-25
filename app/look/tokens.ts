@@ -68,7 +68,7 @@ export function trackPaint(track: number) {
     lit: { fill: colour, note: colours.dark, text: colours.dark } satisfies Paint,
     rest: { fill: mix(colour, colours.ground, 0.36), note: mix(colour, "#ffffff", 0.8), text: colours.ink } satisfies Paint,
     editor: { fill: colours.well, note: mix(colour, colours.well, 0.58), text: colours.ink } satisfies Paint, // notes in the piano roll; a sounding one gets `colour`
-    tint: mix(colour, colours.ground, 0.16), // behind something waiting, or an open track
+    tint: mix(colour, colours.ground, 0.16), // behind something waiting
   };
 }
 

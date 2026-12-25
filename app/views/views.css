@@ -138,7 +138,7 @@
 .tool-panel .knobs { display: flex; gap: 14px; }
 .tool-panel p { margin: 0; }
 .tool-panel > [aria-live]:empty { display: none; }
-/* The note editor. The strip is left of the first beat: below Clips inside the lane, and in an open track beside it. */
+/* The note editor. The strip is left of the first beat: below Clips inside the lane, and drawn along the song beside it. */
 .with-numbers { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .with-numbers .numbers { flex: none; height: 18px; margin-left: var(--strip); }
 .lane.notes { display: flex; flex-direction: column; }
@@ -224,14 +224,10 @@
 .way-back:not(.left) .button::after { content: ""; margin: 0 2px 0 5px; transform: rotate(-45deg); }
 .song-track { border-top: 1px solid var(--line); }
 .song-track > .pair-row { height: 60px; }
-.song-track.open { background: color-mix(in srgb, var(--track) 9%, var(--ground)); }
-.song-track.open > .pair-row { margin-bottom: 6px; }
 /* Not on the head itself: a check then can't tell whether the small "A" inside it is readable. */
 .song-track.selected .head .launches::after { content: ""; position: absolute; left: -10px; top: 50%; width: 3px; height: 36px; margin-top: -18px; background: var(--ink); }
 .head { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 24px auto; align-content: center; align-items: center; gap: 2px 8px; }
 .head .track-name { min-height: 24px; padding: 0; background: none; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.head .track-name::before { content: ""; display: inline-block; width: 5px; height: 5px; margin: 0 9px 2px 2px; border: solid var(--dim); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); }
-.song-track.open .track-name::before { transform: rotate(45deg); }
 .head .launches { display: flex; gap: 3px; }
 .head .launches .button { min-width: 24px; padding: 0 4px; } /* "…", as small as the clips' buttons */
 .head .launches:has(.launch[data-cannot]) .button { background: none; color: var(--dim); } /* it still opens the list, but it looks like the buttons beside it */
@@ -252,19 +248,15 @@
 .add-track .button { justify-self: start; }
 .two { display: flex; gap: 3px; min-width: 0; }
 .two .button { flex: 1 1 auto; min-width: 0; padding: 0 2px; font-stretch: var(--width-narrow); }
-.inside, .row-of { display: grid; gap: 8px; }
-.inside { padding-bottom: 12px; }
-.inside h3 { font-size: var(--text-body); padding: 4px 0 6px 18px; }
-.inside .tools { padding-left: 18px; gap: 4px; }
+/* What runs along the song, in the panel below Song: its lanes are as wide as the song's, and start where they do. */
+.along-song { flex: 1; display: flex; flex-direction: column; gap: 8px; margin: 0 -8px 0 -12px; padding: 0 8px 0 12px; overflow-x: hidden; }
+.along-song .pair-row { flex: none; grid-template-columns: 196px var(--wide); }
+.along-song h3 { font-size: var(--text-body); padding: 4px 0 6px; }
 .row-head { padding-left: 18px; }
 .row-head h3, .row-head .tools { padding-left: 0; }
 .row-head .with-tools.apart { padding-top: 12px; } /* a different kind of thing from the tools */
-.inside .lane.notes { margin-left: calc(-1 * var(--strip)); }
-.row-of:has(.lane.notes) .row-head { padding-right: 26px; } /* room for the strip */
-.row-of:has(.lane.drums) .row-head { padding-right: 52px; }
-.inside .lane { height: 72px; }
-.inside .lane.fills { height: 80px; }
-.inside .lane.auto { height: 96px; }
+.along-song .lane.auto { height: 96px; }
+.along-song > .pair-row:has(> .fills) { flex: 1; min-height: 80px; } /* all the height there is */
 .point-under { position: fixed; width: 1px; height: 8px; margin-top: -4px; pointer-events: none; }
 .point-value { padding: 8px 10px; }
 .point-value .typed.shown .box { width: 112px; }
@@ -273,7 +265,7 @@
 /* The line is drawn under the words, so they never cover a point. No row moves for it. */
 .lane-of.off { background: var(--well); border-radius: var(--size-radius); }
 .lane-of.off > .lane { margin-top: 28px; }
-.inside .lane-of.off > .lane.auto { height: 68px; }
+.along-song .lane-of.off > .lane.auto { height: 68px; }
 .lane-head { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
 .lane-head h3 { padding: 2px 0; }
 .lane-head .line-up { display: flex; align-items: center; gap: 2px; max-width: 100%; }
@@ -282,7 +274,6 @@
 .lane-head .choices button { min-height: 24px; }
 .pair-row.auto-one { flex: 1; min-height: 0; }
 .auto-one > .row-head { padding-left: 0; }
-.inside .lane.patch, .inside .lane.box-panel { height: auto; max-height: 270px; overflow: auto; }
 
 /* Clips */
 .clips { flex: 1; scroll-padding: 38px 4px 146px 68px; display: grid; grid-template: 34px minmax(calc(var(--rows) * 64px + 32px), 1fr) 30px 112px / 58px minmax(calc(var(--tracks) * 104px), 1fr); gap: 0 6px; }

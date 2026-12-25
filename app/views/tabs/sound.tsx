@@ -15,7 +15,7 @@ export const openSound = (open: Open, track: string, at: AtBox = {}) => open({ t
 export const useBox = (kept: Kept) => useKept<AtBox>(kept, "box", NONE);
 const NONE: AtBox = {};
 
-export default tab({ order: 20, row: { order: 40 }, name: () => "Sound", Show: Sound });
+export default tab({ order: 20, name: () => "Sound", Show: Sound });
 
 function Sound(p: TabPart) {
   const { song, track, act } = p, [{ box, panel }, choose] = useBox(p.kept), moves = useRef(false); // whether the keyboard goes along to what's shown next. Not when it's only back after being away

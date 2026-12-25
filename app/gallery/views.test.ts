@@ -319,12 +319,12 @@ test("Song: zoom where the pointer is, scroll, and it's all still there after a 
   assert.equal(await bar(), further);
 
   await name.click();
-  await page.locator(".song-track.open").waitFor();
+  await page.locator(".editor").waitFor();
   await whole.focus();
   await page.keyboard.press("0");
   await whole.waitFor({ state: "detached" });
-  assert.equal(await grid("1/8").evaluate((e) => e === document.activeElement), true, "the keyboard keeps a place");
-  assert.equal(await page.locator(".song-track.open").count(), 1, "the track stays open");
+  assert.equal(await page.locator(".corner-tools").getByRole("button", { name: "Grid: 1/8", exact: true }).evaluate((e) => e === document.activeElement), true, "the keyboard keeps a place");
+  assert.equal(await page.locator(".editor").count(), 1, "the editor stays open");
   await page.keyboard.press("+");
   await whole.waitFor();
   assert.deepEqual(faults, []);

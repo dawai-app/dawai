@@ -130,7 +130,12 @@ export function useClips(given: Given) {
       line.held = false;
       const { draft } = picked;
       if (!hit) {
-        if (how === "click") return void (shiftKey || picked.choose([], { track, at: snapTo(song, beat, step(), true) }));
+        if (how === "click") {
+          if (shiftKey) return;
+          const pressed = trackOf(track);
+          if (pressed) picked.letGo(pressed);
+          return void picked.choose([], { track, at: snapTo(song, beat, step(), true) });
+        }
         if (how === "dropped") picked.put(before);
         return picked.tell();
       }

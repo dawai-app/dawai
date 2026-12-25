@@ -1,20 +1,24 @@
-// The editor below Clips and Sound: one tab at a time.
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+// The editor below Clips and Sound, and in Song while it's open: one tab at a time.
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { Blank, Button, Choices, Edge, trackVars, useFrame } from "../look/index.ts";
 import { clipBars, clipId, type Keeping } from "./kept.ts";
 import { changeBar } from "./bars.ts";
-import { runs, sounding, type Clip, type Tall, type Track } from "./model.ts";
-import { Guard } from "./row.tsx";
+import { nearest, placedAt, runs, sounding, unheard, type Clip, type Tall, type Track } from "./model.ts";
+import { Guard, LaneRow } from "./row.tsx";
 import { useKeeps } from "./ruler.tsx";
-import { PAUSE, zoomKey } from "./scroll.ts";
+import { PAUSE, useScrolling, zoomKey } from "./scroll.ts";
 import { forTrack, type Opened, type Part, type Slots, type TabPart } from "./slot.ts";
-import { useSeen, useWide } from "./timeline.ts";
+import { CopyToClips } from "./tabs/notes.tsx";
+import { useSeen, useWide, type Timeline } from "./timeline.ts";
 import { LoopLength } from "./typed.tsx";
 
 const USUAL = 344, LEAST = 180, ABOVE = 230; // pixels. ABOVE: what the view above it always keeps, with the space round it
 
-/** In Clips it edits the clip that's open, and in Sound whatever is playing. */
-export function Editor({ part, tabs, keeping, track, clip, tab, onTab, opened, tall }: { part: Omit<Part, "track" | "kept">; tabs: Slots["tabs"]; keeping: Keeping; track?: Track; clip?: Clip; tab: string; onTab: (tab: string) => void; opened?: Opened; tall: Tall }) {
+/** What's different in Song. `line`: the timeline above. `asked`: the clip on this track that was last selected there. */
+export interface InSong { line: Timeline; asked?: string; onClose: () => void; addClip: () => void }
+
+/** In Clips it edits the clip that's open, in Sound whatever is playing, and in Song the clip that was asked for, or else that. */
+export function Editor({ part, tabs, keeping, track, clip, tab, onTab, opened, tall, inSong }: { part: Omit<Part, "track" | "kept">; tabs: Slots["tabs"]; keeping: Keeping; track?: Track; clip?: Clip; tab: string; onTab: (tab: string) => void; opened?: Opened; tall: Tall; inSong?: InSong }) {
   const { song, now } = part, lane = useRef<HTMLElement>(null), [most, setMost] = useState(USUAL + 100);
   useLayoutEffect(() => {
     const around = lane.current!.parentElement!, measure = () => setMost(Math.max(LEAST + 20, around.clientHeight - ABOVE));
@@ -25,7 +29,10 @@ export function Editor({ part, tabs, keeping, track, clip, tab, onTab, opened, t
   }, []);
   // What's playing can change by itself, but not under a hand.
   const busy = useBusy(lane), last = useRef<{ track: string; id: string }>(undefined), was = track && busy() && last.current?.track === track.id ? last.current.id : undefined;
-  const shown = track && (clip ?? (was === undefined ? undefined : allOf(track).find((c) => clipId(track, c) === was)) ?? runs(track, now.beat()) ?? track.clips.find((c) => c));
+  const held = track && was !== undefined ? allOf(track).find((c) => clipId(track, c) === was) : undefined;
+  // In Song a clip from the grid only shows while it's launched.
+  const shown = track && (clip ?? held ?? (inSong && track.placed.find((p) => p.clip.id === inSong.asked)?.clip) ?? runs(track, now.beat())
+    ?? (inSong ? nearest(track, now.beat(), [0, Infinity])?.clip : track.clips.find((c) => c)));
   last.current = track && shown && { track: track.id, id: clipId(track, shown) };
   const whole = keeping.clip(song, track, shown), near = keeping.near(song, now.beat());
   const zoomed = useSeen(whole, () => whole.zoomed), keeps = useKeeps(zoomed, () => lane.current!.querySelector<HTMLElement>(".notes .rows") ?? lane.current!);
@@ -34,34 +41,78 @@ export function Editor({ part, tabs, keeping, track, clip, tab, onTab, opened, t
   useLayoutEffect(step, []); // the playhead may have gone on while this was away
   useFrame(step);
   useWide(lane, near);
+  const end = useSeen(inSong?.line ?? whole, () => inSong?.line.end ?? 0);
   const high = Math.min(most, Math.max(LEAST, tall.tall ?? USUAL)), share = (px: number) => (Math.min(most, px) - LEAST) / (most - LEAST);
   const edge = <Edge name="Height of the editor" value={share(high)} start={share(USUAL)} text={`${Math.round(share(high) * 100)} %`} reach={most - LEAST} onTurn={(v) => tall.onTall(v === share(USUAL) ? undefined : Math.round(LEAST + v * (most - LEAST)))} />;
-  if (!track) return <section ref={lane} className="editor" aria-label="Editor" style={{ height: high }}>{edge}<Blank title="Nothing selected">Select a track to see its notes and its sound.</Blank></section>;
-  const mine = forTrack(tabs, track), names = mine.map((t) => t.name(track)), on = mine.find((t) => t.id === tab) ?? mine[0]!;
-  const p: TabPart = {
-    ...part, track, kept: keeping.of(on.id, track.id), openTrack: false, inSong: { line: near, at: now.beat }, opened: opened?.tab === on.id && opened.track === track.id ? opened : undefined,
-    inClip: shown && { clip: shown, id: clipId(track, shown), line: whole, at: () => now.clipAt(track, shown) * shown.beats, from: 0, until: shown.beats, into: 0, heard: () => sounding(track, now.beat()) === shown },
+  const close = inSong && <Button small onPress={inSong.onClose}>Close</Button>;
+  /** Escape closes it in Song, if nothing in it took it. */
+  const escapes = (e: KeyboardEvent) => {
+    // A menu that's open takes Escape, also in the moment before the keyboard has gone into it.
+    if (!inSong || e.key !== "Escape" || e.defaultPrevented || (e.target as Element).matches("input, textarea, select") || document.querySelector(":popover-open")) return;
+    e.preventDefault();
+    inSong.onClose();
   };
+  if (!track) {
+    return (
+      <section ref={lane} className="editor" aria-label="Editor" style={{ height: high }} onKeyDown={escapes}>
+        {edge}
+        {close && <div className="bar"><span className="gap" />{close}</div>}
+        <Blank title="Nothing selected">Select a track to see its notes and its sound.</Blank>
+      </section>
+    );
+  }
+  const mine = forTrack(tabs, track), names = mine.map((t) => t.name(track)), on = mine.find((t) => t.id === tab) ?? mine[0]!;
+  const placed = inSong && shown ? track.placed.find((p) => p.clip === shown) : undefined;
+  const along = inSong && on.along !== undefined ? { line: inSong.line, at: now.beat } : undefined;
+  const p: TabPart = {
+    ...part, track, kept: keeping.of(on.id, track.id), openTrack: !!along, opened: opened?.tab === on.id && opened.track === track.id ? opened : undefined,
+    addClip: inSong?.addClip ?? (() => void part.act.addClip(track.id)),
+    inSong: along ?? { line: near, at: now.beat },
+    inClip: shown && (along
+      // Where the clip is in the song. One from the grid plays for as long as there's song.
+      ? { ...along, clip: shown, id: clipId(track, shown), from: placed?.from ?? 0, until: placed ? placed.from + placed.beats : end, into: placed?.into ?? 0,
+        heard: () => !unheard(track) && (!placed || (track.launched === undefined && placedAt(track, now.beat()) === placed)) }
+      : { clip: shown, id: clipId(track, shown), line: whole, at: () => now.clipAt(track, shown) * shown.beats, from: 0, until: shown.beats, into: 0, heard: () => sounding(track, now.beat()) === shown }),
+  };
+  const name = on.name(track);
   return (
     <section ref={lane} className="editor" aria-label={`${track.name} editor`} style={{ ...trackVars(track.colour), height: high }}
       onKeyDown={(e) => {
+        escapes(e);
         if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || !on.ofClip || !shown || (e.target as HTMLElement).matches("input, textarea, select")) return;
         if (zoomKey(e.key, whole)) e.preventDefault();
       }}>
       {edge}
       <div className="bar" {...keeps}>
         <b className="track-name">{track.name}</b>
-        <Choices tabs label="What to edit" options={names} value={on.name(track)} onChoose={(name) => onTab(mine[names.indexOf(name)]!.id)} />
+        <Choices tabs label="What to edit" options={names} value={name} onChoose={(name) => onTab(mine[names.indexOf(name)]!.id)} />
         {on.ofClip && shown && <span className="clip-name" title={shown.name}>{shown.name}</span>}
-        {on.ofClip && shown && <LoopLength key={clipId(track, shown)} song={song} clip={shown} act={p.act} />}
+        {on.ofClip && shown && <LoopLength key={clipId(track, shown)} song={song} clip={shown} at={placed?.from} act={p.act} />}
         <span className="gap" />
         {on.ofClip && shown && zoomed && <Button small onPress={() => whole.whole()}>Whole clip</Button>}
         {on.ofClip && clip && <Button onPress={() => void p.act.putInSong(clip.id!, changeBar(song, now.beat(), true).at)}>Put in the song</Button>}
+        {inSong && on.ofClip && shown && <CopyToClips {...p} />}
+        {close}
       </div>
-      {on.Tools && <Guard key={`${on.id} ${track.id} tools`} small name="Tools"><on.Tools {...p} /></Guard>}
-      <Guard key={`${on.id} ${track.id}`} name={on.name(track)}><on.Show {...p} /></Guard>
+      {along ? (
+        <AlongSong key={`${on.id} ${track.id}`} id={on.id} line={along.line}>
+          {on.Rows ? <Guard name={name}><on.Rows {...p} /></Guard>
+            : <LaneRow name={on.along!} head={<><h3>{on.along}</h3>{on.Tools && <Guard small name="Tools"><on.Tools {...p} /></Guard>}</>}><on.Show {...p} /></LaneRow>}
+        </AlongSong>
+      ) : (<>
+        {on.Tools && <Guard key={`${on.id} ${track.id} tools`} small name="Tools"><on.Tools {...p} /></Guard>}
+        <Guard key={`${on.id} ${track.id}`} name={name}><on.Show {...p} /></Guard>
+      </>)}
     </section>
   );
+}
+
+/** What runs along the song, below Song: as wide as the lanes above, and scrolled and zoomed with them. */
+function AlongSong({ id, line, children }: { id: string; line: Timeline; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null), wide = useSeen(line, () => line.wide);
+  // Left of the lanes: the column under the tracks' names, and the gap.
+  useScrolling(ref, line, () => ref.current!.querySelector(".lane")!.getBoundingClientRect().left, true);
+  return <div className="along-song scrolls" ref={ref} data-tab={id} style={{ "--wide": `${wide}px` } as CSSProperties}>{children}</div>;
 }
 
 const allOf = (t: Track) => [...t.clips, ...t.placed.map((p) => p.clip)].filter((c) => c !== undefined);
