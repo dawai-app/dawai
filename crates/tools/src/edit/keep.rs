@@ -239,22 +239,12 @@ fn whats_left_out(before: &Reading, top: &Top, asked: &Asked) -> String {
     )
 }
 
-/// The settings that it wrote automation for, and those of them where that isn't heard yet.
-fn moved(names: &Names, keep: &Keep) -> Vec<String> {
-    let name = |(node, setting): &(Id, String)| names.setting(*node, setting);
-    let all: Vec<String> = keep.moved.keys().map(name).collect();
-    let stay: Vec<String> = keep.stay().map(name).collect();
-    if all.is_empty() {
-        return vec![];
-    }
-    let mut lines = vec![format!("It wrote automation for {}.", few(&all))];
-    if !stay.is_empty() {
-        lines.push(format!(
-            "Still where they were left, so that isn't heard yet: {}. To hear it, send {{\"automation_on\": true}} with `cue`.",
-            few(&stay)
-        ));
-    }
-    lines
+/// The settings that it wrote automation for. Which of them stay where they were left, so that this isn't heard yet, is said of
+/// every edit: see `performed::moved`.
+fn moved(names: &Names, keep: &Keep) -> Option<String> {
+    let all = keep.moved.keys();
+    let all: Vec<String> = all.map(|(node, id)| names.setting(*node, id)).collect();
+    (!all.is_empty()).then(|| format!("It wrote automation for {}.", few(&all)))
 }
 
 /// What the reply says of it. The names are those from before.

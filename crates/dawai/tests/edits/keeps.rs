@@ -490,3 +490,24 @@ fn the_reply_names_the_bars_that_go_round() {
     }
     assert!(!says.contains("instead"), "{says}");
 }
+
+/// One that a ramp left, which had no automation. Pressing Keep mustn't make it jump back.
+#[test]
+fn it_names_the_settings_that_were_moved_and_how_to_hear_them() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    desk.does(json!([{"set": {"bass/line.for": "16 bars"}}]));
+    desk.cues(json!([{"play": true}]));
+    desk.goes_on(1);
+    desk.cues(json!([{"ramp": "bass.level", "to": "-20 dB", "over": "1 bar"}]));
+    desk.goes_on(4);
+    let says = desk.does(json!([{"keep": "last 4 bars"}]));
+    let wrote = "as automation in bars 2-5. The clips there stay as they are.\nIt wrote automation for Bass.level.";
+    assert!(says.contains(wrote), "{says}");
+    assert!(
+        says.contains("cue {\"automation_on\": \"bass.level\"}"),
+        "{says}"
+    );
+    let no = desk.refuses(json!([{"keep": "last 4 bars"}]));
+    assert!(no.starts_with("Those bars played just"), "{no}");
+}
