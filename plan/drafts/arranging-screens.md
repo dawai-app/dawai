@@ -131,9 +131,9 @@ The same one in an open track and below Clips and Sound.
 
 ## Copying between Song and Clips
 
-- **Put in the song:** at the next bar line, or right at the playhead if it's on one, one loop long. Put “Rolling” in the song, bars 22–25. [Undo] [Change]. Change has "From bar" and "Bars".
+- **Put in the song:** at the next bar line, or right at the playhead if it's on one, one loop long. Put “Rolling” in the song, bars 22–25. [Undo] [Change]. Change has "From bar" and "Bars". The form under Change is titled "Where “Rolling” goes", with Change and Cancel. It says "Type a bar number, from 1." or "Type a whole number of bars, from 1."
 - **The clip's player isn't copied,** either way round, and the notice adds "Its player, Hat variations, wasn't copied." or "Its 2 players weren't copied."
-- **Change is refused (#155):** the notice becomes "You changed “Rolling” since, so it can't be changed from here. Drag the clip or its ends instead." [Show it]. Or "Moss changed “Rolling” since, …". If the clip is gone: "Moss removed “Rolling”, so there's nothing to change."
+- **Change is refused (#155):** the notice becomes "You changed “Rolling” since, so it can't be changed from here. Drag the clip or its ends instead." [Show it]. Or "Moss changed “Rolling” since, …". If the clip is gone: "Moss removed “Rolling”, so there's nothing to change." With nobody to name: "“Rolling” was removed, so there’s nothing to change." A change near the clip, not to it: "Moss changed this part of the song since, so “Rolling” can’t be changed from here. Drag the clip or its ends instead."
 - **Copy to Clips:** below the note tools in an open track, and in the clip menu. It goes in the track's first empty slot, or a new row. Copied “Answer” to row 4 in Clips. [Undo] [Show it]. With several selected: "Copied 3 clips to Clips.", and Show it goes to the first. While the clip shown in an open track is one from Clips playing over the song, the button is off: "This clip is in Clips already."
 - Copy and paste do the same. The clip's automation goes with it. Changing one never changes the other.
 - **In the grid,** double-click or Enter on an empty slot makes a one-bar clip and opens it, without launching.
