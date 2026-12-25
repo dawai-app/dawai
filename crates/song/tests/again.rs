@@ -309,7 +309,7 @@ fn a_refused_undo_names_what_brought_the_note_back_there() {
     let to = |id: Id, at: &'static str| vec![set(&id.to_string(), "at", at)];
     let away = song.edit(to(a, "3q"), by("bob")).unwrap().unwrap();
     song.edit_group("panel", vec![remove(b)], by("anna")).unwrap();
-    let group = song.edit_again("panel", to(b, "0q"), by("anna"));
+    let group = song.edit_again("panel", to(b, "0q"), vec![], by("anna"));
     let group = group.unwrap().unwrap();
     let later = song.edit(to(b, "2q"), by("agent")).unwrap().unwrap();
     song.undo(later, by("agent")).unwrap();

@@ -666,8 +666,8 @@ impl Session {
                         // Going there some other way is refused too, and for the same reason.
                         let mut copy = self.song.records().clone();
                         let facts = self.facts_to(&self.without(&undone));
-                        let whole = apply_seen_whole(&copy, facts.clone());
-                        assert!(whole.is_err(), "looking at it all: {refusal}");
+                        let seen_whole = apply_seen_whole(&copy, facts.clone());
+                        assert!(seen_whole.is_err(), "looking at it all: {refusal}");
                         let really = copy.apply(facts).expect_err("it was refused for nothing");
                         assert_eq!(really.why, refusal.why, "{refusal}, but really {really}");
                         assert_ne!(really.wrong, "it isn't as this change expects");
