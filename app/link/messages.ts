@@ -66,6 +66,10 @@ export type Action =
   | { do: "split_clip"; as?: MadeUp; id: Ref; at: number } // `as` is the second part
   | { do: "clear"; tracks: Ref[]; from: number; until: number }
   | { do: "copy_bars"; tracks: Ref[]; from: number; until: number; to: number } // `copied` in the answer says which clips it made
+  // Bars for the whole song, at bar lines: all that comes after moves along, but not the Clips grid. `long` is whole bars of the
+  // signature before the place. `fills`: the switches that are held for a moment. They're never held in the empty bars.
+  | { do: "insert_bars"; at: number; long: number; fills?: Held[] }
+  | { do: "remove_bars"; from: number; until: number; fills?: Held[] }
   | { do: "add_track"; as?: MadeUp; name?: string; colour?: number; after?: Ref }
   // A sound of dawai's list (`sound`), or a recording of the song (`sample`), on the track `to` if that has no sound, else
   // it's refused. Without `to`, on a new track at the end. `as` is the track either way. An effect's id goes last on `to`,
@@ -98,7 +102,8 @@ export type Action =
 /** Which curve. */
 export interface OfCurve { node: Ref; setting: string; in?: Ref }
 /** What's held, and where. `with` has the names of what else is set. */
-export interface Holding { node: Ref; switch: string; with?: string[]; from: number; until: number }
+export interface Holding extends Held { from: number; until: number }
+export interface Held { node: Ref; switch: string; with?: string[] }
 
 /** What can be asked for. All steps of an edit are done, or none. `group`: edits with the same one are undone together. The
  *  window makes it up, and dawai keeps those of different windows apart. `again`: everything the group has done is taken back

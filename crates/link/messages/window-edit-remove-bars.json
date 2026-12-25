@@ -1,0 +1,5 @@
+{
+  "is": "edit",
+  "ask": 1,
+  "steps": [{"do": "remove_bars", "from": 64, "until": 80, "fills": [{"node": "n1", "switch": "hold", "with": ["slice"]}]}]
+}

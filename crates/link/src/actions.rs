@@ -57,7 +57,7 @@ pub enum Made {
 
 type Does = fn(&mut Fields, &mut Doing) -> Result<Made, No>;
 
-const ACTIONS: [(&str, Does); 30] = [
+const ACTIONS: [(&str, Does); 32] = [
     ("put_mark", put_mark),
     ("move_marks", move_marks),
     ("put_clip", put_clip),
@@ -67,6 +67,8 @@ const ACTIONS: [(&str, Does); 30] = [
     ("split_clip", split_clip),
     ("clear", clear),
     ("copy_bars", copy_bars),
+    ("insert_bars", insert_bars),
+    ("remove_bars", remove_bars),
     ("add_track", add_track),
     ("add_sample", add_sample),
     ("add_sound", add_sound),
@@ -383,6 +385,25 @@ fn copy_bars(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
         to: fields.time("to")?,
     };
     doing.draft.copy_bars(copy)?;
+    Ok(Made::Nothing)
+}
+
+/// The switches that are only held for a moment, such as a stutter's. The song knows none, so the window says which.
+fn fills(fields: &mut Fields) -> Result<Vec<Switched>, Wrong> {
+    let all = fields.may("fills", |fields, field| fields.each(field, switch))?;
+    Ok(all.unwrap_or_default())
+}
+
+fn insert_bars(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
+    let (at, long, fills) = (fields.time("at")?, fields.time("long")?, fills(fields)?);
+    doing.draft.insert_bars(at, long, &fills)?;
+    Ok(Made::Nothing)
+}
+
+fn remove_bars(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
+    let (from, until) = (fields.time("from")?, fields.time("until")?);
+    let fills = fills(fields)?;
+    doing.draft.remove_bars(from, until, &fills)?;
     Ok(Made::Nothing)
 }
 
@@ -712,18 +733,22 @@ fn hold_switch(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
 }
 
 /// `with` has the names of what else is set while it's held.
-fn switched(fields: &mut Fields) -> Result<(Switched, Ticks, Ticks), Wrong> {
+fn switch(fields: &mut Fields) -> Result<Switched, Wrong> {
     let with = fields.may("with", |fields, field| {
         fields.read(field, |all| {
             let all = all.as_array()?.iter();
             all.map(|name| name.as_str().map(String::from)).collect()
         })
     })?;
-    let of = Switched {
+    Ok(Switched {
         node: fields.id("node")?,
         switch: fields.text("switch")?,
         with: with.unwrap_or_default(),
-    };
+    })
+}
+
+fn switched(fields: &mut Fields) -> Result<(Switched, Ticks, Ticks), Wrong> {
+    let of = switch(fields)?;
     Ok((of, fields.time("from")?, fields.time("until")?))
 }
 
