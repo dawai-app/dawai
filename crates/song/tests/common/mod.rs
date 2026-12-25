@@ -97,7 +97,11 @@ fn basic() -> Vec<NodeInfo> {
             gives_sound: true,
             late_on_purpose: true,
             inputs: vec!["sound"],
-            settings: vec![setting("time", number(1.0, 500.0), 20.0, steps)],
+            // Sound can move it too, as a Delay's.
+            settings: vec![Setting {
+                fast: true,
+                ..setting("time", number(1.0, 500.0), 20.0, steps)
+            }],
             ..NodeInfo::default()
         },
         NodeInfo {

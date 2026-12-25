@@ -61,7 +61,7 @@ fn a_refusal_says_where_what_and_how_to_fix_it() {
         ),
         (
             set("n6", "is", "nonsense"),
-            "n6.is: there's no node called \"nonsense\". It can be one of: plain, wobbler, knob, sender, crate, tape.",
+            "n6.is: there's no node called \"nonsense\". It can be one of: plain, wobbler, pause, knob, sender, crate, tape.",
         ),
         (
             set("n6", "is", "plain"),
