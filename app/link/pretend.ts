@@ -3,7 +3,7 @@
 import type { Connect, Hears, Line } from "./dawai.ts";
 import type { Ask, Does, Fault, FromDawai, FromWindow, HelloAgain, Looping, MadeUp, NextBar, NodeInfo, NoteTool, PlaceNow, Playback, Refused, Solo, Step, WhatItDid, WindowHello, Whole } from "./messages.ts";
 import type { Edit, Fact, Id, Kind, Thing } from "./records.ts";
-import { NOTE_TOOLS } from "./songs.ts";
+import { NOTE_TOOLS, SOUNDS } from "./songs.ts";
 
 const TAKES = ["loop", "edit", "turn", "undo", "cancel", "play", "pause", "silence", "jump", "save", "address", "launch", "stop", "back", "solo", "unsolo"];
 const LETTERS: Partial<Record<Kind, string>> = { note: "x", clip: "c", track: "t", node: "n", cable: "w", tempo: "b", signature: "g", section: "s" };
@@ -57,6 +57,7 @@ export class Pretend {
   moved: Whole["moved"] = [];
   happened: Whole["happened"]; // what it says of the changes before. Only what a test gives it
   noteTools: readonly NoteTool[] = NOTE_TOOLS;
+  sounds = SOUNDS;
   #nodes: readonly NodeInfo[];
   #all: Hears | undefined;
   #place: Hears | undefined;
@@ -132,7 +133,7 @@ export class Pretend {
   #greet({ back, secret }: WindowHello) {
     if (secret !== this.secret) { this.say({ is: "no", version: this.version, wrong: "That's not the secret", fix: "Look it up again" }); return this.#close(); }
     const known = back?.run === this.run && !this.forgets;
-    this.say({ is: "hello", version: this.version, run: this.run, started: this.started ?? this.run, ...(this.openedBy && { opened_by: this.openedBy }), window: "w1", you: "p1", takes: this.takes, ...(known && { back: { until: this.#until } }) }, { is: "nodes", nodes: [...this.#nodes], note_tools: [...this.noteTools], sounds: [] });
+    this.say({ is: "hello", version: this.version, run: this.run, started: this.started ?? this.run, ...(this.openedBy && { opened_by: this.openedBy }), window: "w1", you: "p1", takes: this.takes, ...(known && { back: { until: this.#until } }) }, { is: "nodes", nodes: [...this.#nodes], note_tools: [...this.noteTools], sounds: [...this.sounds] });
     if (this.breaks) { this.breaks--; return this.#close(); }
     this.whole(known ? this.#sent.filter((a) => a.ask > back!.answered) : []);
   }
@@ -162,6 +163,8 @@ export class Pretend {
     if (m.is === "let_go") this.moved = this.moved.filter((x) => x.set !== m.set || x.field !== m.field);
     if (m.is === "let_go" && "back" in m) this.say({ is: "moved", moved: this.moved });
     const back = m.is === "edit" && m.again ? this.#takenBack(m.group) : [];
+    const sound = m.is === "edit" && m.steps.find((s) => "do" in s && s.do === "add_sound");
+    if (sound) this.#sound(sound as unknown as { sound?: string; sample?: string; to?: string });
     if (m.is === "edit" && m.steps.some((s) => "do" in s)) return this.#act(m.ask, m.group, back);
     if (m.is === "edit" || (m.is === "let_go" && "now" in m)) {
       const ids: Record<MadeUp, Id> = {}, change = this.#edit("p1", m.is === "edit" ? m.steps : [{ set: m.set, field: m.field, now: m.now }], ids, m.group, back);
@@ -236,6 +239,16 @@ export class Pretend {
 
   /** Someone else does something. */
   by(who: string, ...steps: Step[]) { this.say({ is: "change", change: this.#edit(who, steps, {}) }); }
+
+  /** The one action it knows: a track with a box, or a box on the track. */
+  #sound({ sound, sample, to }: { sound?: string; sample?: string; to?: string }) {
+    const all = [...this.song.values()], name = this.sounds.find((s) => s.id === sound)?.name ?? all.flatMap((t) => (t.id === sample && t.kind === "sample" ? [t.name] : []))[0] ?? "Sound";
+    const track = (to ?? `t${this.#ids++}`) as Id, box = `n${this.#ids++}` as Id, mute = all.find((t) => t.kind === "node" && t.in === track && t.is === "mute");
+    const tracks = all.filter((t) => t.kind === "track"), taken = tracks.filter((t) => t.name === name || t.name.startsWith(`${name} `)).length;
+    const new_: Thing[] = to ? [] : [{ id: track, kind: "track", name: taken ? `${name} ${taken + 1}` : name, colour: 1 + (tracks.length % 12), order: tracks.length + 1 }];
+    const made: Thing[] = [...new_, { id: box, kind: "node", in: track, is: "notes", name, on: true, x: 0, y: 0 }, ...(mute ? [{ id: `w${this.#ids++}` as Id, kind: "cable" as const, from: box, to: mute.id, into: "sound" }] : [])];
+    this.acts = { did: made.map((thing) => ({ made: thing })), ids: { "?track": track } };
+  }
 
   /** What a request with an action in it comes to, which the test says: nothing here works that out. */
   acts: { did: Fact[]; ids?: Record<MadeUp, Id>; outcome?: WhatItDid } | undefined;

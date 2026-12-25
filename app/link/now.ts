@@ -120,7 +120,7 @@ export function handsOf(moved: Known["moved"], who: ReadonlyMap<string, Person>,
 export function songOf(known: Known, coming: Change[], refused: ReadonlyMap<string, string>, who: ReadonlyMap<string, Person>, loop?: Looping, needed: ReadonlyMap<string, string[]> = new Map()): Song {
   const music = known.music ?? NO_MUSIC, back = backOf(known, coming);
   return {
-    ...music, tracks: playingOf(music.tracks, known, coming, who), people: known.people.filter((p) => p.id === known.you || p.is).map((p) => who.get(p.id)!), players: [], noteTools: known.noteTools, happened: happenedOf(known.happened, who, refused, known.looped, known.music), ...(loop && { loop }), ...(back && { back }),
+    ...music, tracks: playingOf(music.tracks, known, coming, who), people: known.people.filter((p) => p.id === known.you || p.is).map((p) => who.get(p.id)!), players: [], noteTools: known.noteTools, sounds: known.sounds, happened: happenedOf(known.happened, who, refused, known.looped, known.music), ...(loop && { loop }), ...(back && { back }),
     coming: coming.map((c) => (refused.has(`cancel ${c.id}`) ? { ...c, refused: refused.get(`cancel ${c.id}`), needs: needed.get(`cancel ${c.id}`) } : c)),
   };
 }

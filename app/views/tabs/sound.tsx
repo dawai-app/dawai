@@ -87,6 +87,7 @@ function Patch({ song, track, act, box: chosen, back, shows, take, onBox }: { so
     s.words ? <Holds key={s.name} size="small" name={s.name} text={s.text} /> : <Knob key={s.name} size="small" name={s.name} value={s.value} at={s.at} says={s.says} live={s.live} text={s.text} back={wayBack(act, s.back)} onTurn={(v) => act.setting(track.id, n, i, v, control)} />])); };
   return (
     <div className="lane patch">
+      {track.free && <p className="no-sound">This track has no sound yet. <Button small onPress={act.findSound}>Find a sound</Button></p>}
       <div className="inner" ref={box}>
         <svg className="cables" aria-hidden>{cables.map((k, i) => <Cable key={i} {...k} />)}</svg>
         <div className="chain">
