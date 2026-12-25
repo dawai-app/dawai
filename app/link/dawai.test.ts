@@ -71,8 +71,10 @@ test("which player gives a track its notes is known until the song is gone, and 
   const player = { does: "player", player: "y71", by: "a2" } as const;
   pretend.place(9, 9, undefined, {}, { [n]: { cutoff: 812.3 } }, { [n]: { cutoff: player } });
   assert.deepEqual(dawai.mover(n, "cutoff"), player);
-  const cutoff = dawai.known().music!.tracks.flatMap((t) => t.controls ?? []).find((c) => c.mover && c.at?.() !== undefined);
-  assert.equal(cutoff?.mover?.(), undefined, "so nobody says that a curve or a ramp does it");
+  const cutoff = dawai.known().music!.tracks.flatMap((t) => t.nodes).flatMap((b) => b.settings).find((x) => x.at?.() !== undefined)!;
+  assert.equal(cutoff.mover!(), undefined, "so nobody says that a curve or a ramp does it");
+  pretend.place(9, 9, undefined, {}, { [n]: { cutoff: 812.3 } }, { [n]: { cutoff: { does: "curve" } } });
+  assert.deepEqual(cutoff.mover!(), { does: "curve", on: true });
 });
 
 test("the note tools are dawai's own list, whatever is in it", async () => {
