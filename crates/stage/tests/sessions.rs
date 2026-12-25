@@ -57,6 +57,7 @@ fn stat(what: &str, n: u64) {
 
 thread_local! {
     static WENT_WRONG: RefCell<String> = const { RefCell::new(String::new()) };
+    static WAITED: RefCell<BTreeSet<u64>> = const { RefCell::new(BTreeSet::new()) };
 }
 
 /// Goes on past what fails, and counts what was tried also in the sessions that fail.
@@ -116,6 +117,7 @@ fn goes_on(seeds: impl Iterator<Item = u64> + Send) {
                     let from = Instant::now();
                     running.lock().unwrap().insert(thread, (seed, from));
                     WENT_WRONG.with(|w| w.borrow_mut().clear());
+                    WAITED.with(|w| w.borrow_mut().clear());
                     let mut counts = Counts::new();
                     let run = AssertUnwindSafe(|| Session::new(seed).run(&mut counts));
                     if catch_unwind(run).is_err() {
@@ -831,6 +833,7 @@ impl Session {
         let who = if ask.person { "a person's" } else { "agents'" };
         stat(&format!("{who} edits asked"), 1);
         if asked.waiting.is_some() {
+            WAITED.with(|w| w.borrow_mut().insert(asked.number));
             stat(&format!("{who} edits that waited"), 1);
         }
     }
@@ -850,10 +853,34 @@ impl Session {
         let before = edits
             .iter()
             .filter(|n| agents(n) && left.iter().any(|l| l < *n));
-        stat(
-            "agents' edits that landed before an earlier one of an agent's",
-            before.count() as u64,
-        );
+        let lines = self.stage.waiting();
+        for n in before {
+            stat(
+                "agents' edits that landed before an earlier one of an agent's",
+                1,
+            );
+            let own = match WAITED.with(|w| w.borrow().contains(n)) {
+                true => "waited itself",
+                false => "landed as it was asked for",
+            };
+            let earlier: Vec<_> = lines
+                .iter()
+                .filter(|w| left.contains(&w.number) && w.number < *n)
+                .collect();
+            let has = |f: &dyn Fn(&stage::Waiting) -> bool| earlier.iter().any(|w| f(w));
+            let why = if earlier.is_empty() {
+                "the earlier landed later in the same step"
+            } else if has(&|w| w.lands.is_some() && !w.held) {
+                "an earlier one has a moment"
+            } else if has(&|w| w.held && !w.loading.is_empty()) {
+                "all the earlier have none: held for a recording"
+            } else if has(&|w| w.held) {
+                "all the earlier have none: held for others"
+            } else {
+                "all the earlier have none: the song doesn't get there"
+            };
+            stat(&format!("out of order: {own}, {why}"), 1);
+        }
     }
 
     fn asks(&mut self, steps: Vec<Step>, mut ask: Ask, counts: &mut Counts) -> Option<u64> {
