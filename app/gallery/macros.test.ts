@@ -76,6 +76,13 @@ test("picking: in the Sound view, the Sound tab and a full panel, refused, and w
   assert.deepEqual(await problems(page), []);
   // It stays through a change of view. In the Sound tab the knobs are outlined.
   await page.locator(".sound-row .source").nth(1).click();
+  // A field still takes Backspace.
+  const loop = page.getByRole("textbox", { name: "Loop" });
+  await loop.focus();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Backspace");
+  assert.equal(await loop.inputValue(), "");
+  await page.keyboard.press("4");
   await page.getByRole("tab", { name: "Sound", exact: true }).last().click();
   await page.locator(".patch .knob[data-pick=can]").first().waitFor();
   assert.deepEqual(await problems(page), []);
@@ -85,6 +92,14 @@ test("picking: in the Sound view, the Sound tab and a full panel, refused, and w
   await bar(page).getByText("This would feed back into itself: Energy > Dirt > Energy.").waitFor();
   await answered(page);
   assert.deepEqual(await problems(page), []);
+  // Space plays or pauses and picks nothing.
+  const unpicked = (await steps(page)).length;
+  await page.locator(".patch .knob[data-pick=can] .face").nth(2).focus();
+  await page.keyboard.press("Space");
+  await answered(page);
+  assert.equal((await steps(page)).length, unpicked);
+  assert.equal(await page.evaluate(() => (window as unknown as Its).pretend.heard.filter((m) => m.is === "play").length), 1);
+  assert.equal(await bar(page).count(), 1);
   // With Shift it goes on.
   const asked = (await steps(page)).length;
   await page.locator(".patch .knob[data-pick=can] .face").nth(2).click({ modifiers: ["Shift"] });

@@ -89,9 +89,11 @@ export function useConnecting({ song, act, over, onList, onNamed }: { song: Song
         if (menu && key.key === "Escape") { take(); return menu.hidePopover(); }
         if (on.closest("[role=menu]")) return;
         if (key.key === "Escape") { take(); return latest.current.stop(); }
+        if (on.matches("input, textarea")) return; // what's typed is the field's
         const command = key.metaKey || key.ctrlKey, turns = on.matches("[role=slider]") && /^(Arrow|Home|End|Page)/.test(key.key);
         const does = turns || key.key === "Backspace" || key.key === "Delete" || (command && ["Enter", "d", "r", "t"].includes(key.key)) || (key.key === "0" && !!on.closest(".node"));
-        const presses = (key.key === "Enter" || (key.key === " " && !key.shiftKey)) && on.matches("button, [role=slider], select, input, [tabindex]");
+        // Space is left to play and pause.
+        const presses = key.key === "Enter" && on.matches("button, [role=slider], select, input, [tabindex]");
         if (!does && !presses) return;
         if (on.closest(GOES) && !does) return;
         take();
