@@ -69,6 +69,8 @@
 /* As wide whatever it says, and two lines are kept for what would happen. */
 .keep-box { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; width: 260px; }
 .keep-box .says { margin: 0; min-height: 2lh; }
+.put-at { position: fixed; left: 50%; bottom: 16px; }
+.put-at + .popover { position-area: block-start; }
 
 .road { grid-area: road; position: relative; z-index: 1; margin: 10px 14px 0; background: var(--well); overflow: hidden; border-radius: var(--size-radius); }
 .road.grows .blank { padding: 10px 16px; }

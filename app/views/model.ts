@@ -4,7 +4,7 @@ import type { Message, Meter, Note, Person } from "../look/index.ts";
 import type { SettingInfo } from "../link/messages.ts";
 import type { TimeMap } from "../time/map.ts";
 import type { NoteActs } from "./notes.ts";
-import type { ClipActs } from "./picked.ts";
+import type { ClipActs, Put } from "./picked.ts";
 
 export interface Clip { id?: string; name: string; beats: number; notes: Note[]; problem?: string; loading?: boolean; note?: string; bar?: { length: number; beat: number } } // `bar`: the song's first signature without it
 /** A clip on the timeline, in beats. `into`: how far into its loop it starts, less than one loop. `waiting`: it isn't there
@@ -179,8 +179,9 @@ export interface Song {
 export interface NoteTool { id: string; name: string; about: string; pitch: boolean; grid?: string; settings: readonly SettingInfo[] }
 
 /** A notice at the bottom of the window. `kept`: it's about a Keep that can be changed, and this is its line in What's
- *  happened. `clip`: it's about a clip that was put in the grid, and can be shown there. */
-export interface Said extends Message { kept?: string; clip?: string; change?: number }
+ *  happened. `clip`: it's about a clip that was put in the grid, and can be shown there. `put`: it's about a copy put in the
+ *  song, which can be changed. `show`: a clip in the song that it can show. */
+export interface Said extends Message { kept?: string; clip?: string; put?: Put; show?: string; change?: number }
 
 /** What moves on every frame. Read from here while drawing, never through React. */
 export interface Now {
