@@ -50,7 +50,7 @@ pub use pitch::{NoteNames, read_note_name};
 #[cfg(debug_assertions)]
 pub use records::reads;
 pub use records::{Fact, Record, Records, Step, numbered};
-pub use refusal::{Cause, Refusal, Round, Why};
+pub use refusal::{Cause, IN_THE_SAME_EDIT, Refusal, Round, Why};
 pub use sentence::{
     FromTo, Words, from_to_lines, name_of_setting, what_an_undo_changed_but_cables, what_changed,
 };

@@ -26,6 +26,9 @@ pub struct Refusal {
     pub(crate) hangs_on: Vec<(Id, Vec<Field>)>,
 }
 
+/// What a fix ends with that an agent can do in one edit. A person does one thing at a time.
+pub const IN_THE_SAME_EDIT: &str = ", in the same edit if you like";
+
 /// The kind of reason. The rules on what's valid add their own here.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Why {

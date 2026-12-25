@@ -11,7 +11,7 @@ use super::shape::Shape;
 use super::slices::Cut;
 use super::values::{self, Fields};
 use crate::Refusal;
-use crate::about::{counted, few, info, time_in};
+use crate::about::{capital, counted, few, info, time_in};
 use crate::look::values::Reading;
 use crate::names::{Names, Of, Thing, grid_clip};
 use crate::performed::is_or_will_be;
@@ -505,12 +505,10 @@ fn set_line(reading: &Reading, change: &Change) -> String {
 
 /// Why the song refused an edit, in the terms an agent knows.
 pub fn why(reading: &Reading, no: &song::Refusal) -> Refusal {
-    if no.why == Why::Loop
+    if let Some(kind) = &no.round
         && let Some(way) = round(reading, no)
     {
-        let wrong = format!("That goes round in a circle: {}", way.join(" > "));
-        let fix = "Leave this step out, or disconnect one of the others";
-        return Refusal::new(wrong, fix);
+        return Refusal::new(capital(&kind.wrong(&way.join(" > "))), kind.fix());
     }
     let causes: Vec<Id> = no.causes.iter().filter_map(|cause| cause.id).collect();
     let is_clip = |id: &Id| id.kind() == Kind::Clip && reading.song.get(*id).is_some();
@@ -545,13 +543,30 @@ fn round(reading: &Reading, no: &song::Refusal) -> Option<Vec<String>> {
             true => crate::about::track_of(song, id).unwrap_or(id),
             false => id,
         };
-        let name = reading.names.name(shown);
+        let mut name = reading.names.name(shown);
+        // Only its sound input lets sound go round, so say so where it's a setting that's moved.
+        if let Some(setting) = moved_delay(reading, &cables, id).filter(|_| !way.is_empty()) {
+            name = format!("{name}.{setting}");
+        }
         if way.last() != Some(&name) {
             way.push(name);
         }
     }
-    if way.len() > 1 && way.first() != way.last() {
+    let goes_back = |last: &String| *last == way[0] || last.starts_with(&format!("{}.", way[0]));
+    if way.len() > 1 && !way.last().is_some_and(goes_back) {
         way.push(way[0].clone());
     }
     Some(way)
+}
+
+/// Which setting of this Delay one of the cables moves, if it is one.
+fn moved_delay(reading: &Reading, cables: &[Id], id: Id) -> Option<String> {
+    let info = info(reading.song, id).filter(|info| info.late_on_purpose)?;
+    let into = cables.iter().find_map(|cable| {
+        let cable = reading.song.get(*cable)?;
+        let goes_there = cable.get("to")?.id()? == id && cable.get("amount").is_some();
+        goes_there.then(|| cable.get("into")?.text())?
+    });
+    into.filter(|into| info.setting(into).is_some())
+        .map(String::from)
 }

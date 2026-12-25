@@ -850,9 +850,19 @@ fn called(id: Id, new: &MadeUp) -> String {
     made_up.map_or(id.to_string(), |(name, _)| name.clone())
 }
 
+/// What to do about it, without what only means something to an agent.
+fn for_a_person(refusal: &Refusal) -> &str {
+    if refusal.why == Why::Loop {
+        // The window shows where it goes round.
+        return "Nothing was changed";
+    }
+    let fix = &refusal.fix;
+    fix.strip_suffix(song::IN_THE_SAME_EDIT).unwrap_or(fix)
+}
+
 fn whole_refusal(ask: u64, refusal: &Refusal, new: &MadeUp, you: &Who) -> Json {
     let called = |id| called(id, new);
-    let mut refused = plain(ask, &refusal.wrong, Some(&refusal.fix));
+    let mut refused = plain(ask, &refusal.wrong, Some(for_a_person(refusal)));
     refused["why"] = why(refusal.why).into();
     let mut put = |name: &str, value: Option<String>| {
         if let Some(value) = value {
