@@ -1,4 +1,4 @@
-use super::{SongDraft, Switched};
+use super::{MovedBars, SongDraft, Switched};
 use crate::{Id, Refusal, Step};
 use time::Ticks;
 
@@ -61,6 +61,8 @@ pub enum Deed {
         is: (Ticks, Ticks),
     },
     SplitHeld(Switched, Ticks),
+    /// Bars that were put in or taken out.
+    MovedBars(MovedBars),
 }
 
 impl SongDraft<'_> {

@@ -1,6 +1,6 @@
 //! What people and agents ask the stage, and what it says back.
 use crate::{Ended, Loops, Place, When};
-use song::{By, Deed, Fact, Id, Who};
+use song::{By, Deed, Fact, Id, MovedBars, Who};
 use std::sync::Arc;
 use time::Ticks;
 
@@ -23,6 +23,8 @@ pub struct Ask {
     pub again: bool,
     /// The one larger action that an edit is, if it's nothing else, for its title.
     pub deed: Option<Deed>,
+    /// The bars that an edit puts into the song or takes out: [`song::Outcome::moved_bars`]. They're only handed to the song.
+    pub moved_bars: Vec<MovedBars>,
 }
 
 impl Ask {
@@ -36,6 +38,7 @@ impl Ask {
             holds: vec![],
             again: false,
             deed: None,
+            moved_bars: vec![],
         }
     }
 

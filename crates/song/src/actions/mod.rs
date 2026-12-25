@@ -3,6 +3,7 @@
 //! know nothing of actions.
 //!
 //! An action only knows ids. Its names come from whoever calls it, and [`Records::free_name`] finds ones.
+mod bars;
 mod clips;
 mod copy;
 mod curves;
@@ -15,6 +16,8 @@ mod outcome;
 mod rounds;
 mod swap;
 
+pub use bars::MovedBars;
+pub(crate) use bars::{all_back, one_after_another};
 pub use clips::{ClipAt, CopyBars, NewClip, NewCurve, Put, RowAt, SecondStays};
 pub use copy::{CopyNode, CopyTrack};
 pub use curves::{
@@ -50,6 +53,8 @@ pub struct SongDraft<'a> {
     /// Each clip that was cut in two, and the new clip that's its second part.
     cut: Vec<(Id, Id)>,
     left_out: Vec<Id>,
+    /// Each time bars were put in or taken out, in order.
+    moved_bars: Vec<MovedBars>,
     /// The first larger action, if it came before anything else, and how many steps there were after it.
     deed: Option<(Deed, usize)>,
 }
@@ -127,6 +132,7 @@ impl Song {
             copied: vec![],
             cut: vec![],
             left_out: vec![],
+            moved_bars: vec![],
             deed: None,
         }
     }
@@ -185,7 +191,7 @@ impl SongDraft<'_> {
         let (steps, facts) = (self.steps.len(), self.facts.len());
         let (boxes, cleared) = (self.boxes.len(), self.cleared.len());
         let (copied, left_out) = (self.copied.len(), self.left_out.len());
-        let cut = self.cut.len();
+        let (cut, moved_bars) = (self.cut.len(), self.moved_bars.len());
         act(self).inspect_err(|_| {
             let undone = self.facts.split_off(facts);
             self.song.records_mut().put_back(undone);
@@ -194,6 +200,7 @@ impl SongDraft<'_> {
             self.cleared.truncate(cleared);
             self.copied.truncate(copied);
             self.cut.truncate(cut);
+            self.moved_bars.truncate(moved_bars);
             self.left_out.truncate(left_out);
         })
     }
@@ -228,6 +235,7 @@ impl SongDraft<'_> {
         outcome.lost(&outcome::Has::new(self.records(), &touched), &after);
         (outcome.cleared, outcome.copied, outcome.left_out) = (cleared, copied, left_out);
         outcome.cut = cut;
+        outcome.moved_bars = std::mem::take(&mut self.moved_bars);
         outcome.deed = self.only_deed();
         (std::mem::take(&mut self.steps), outcome)
     }

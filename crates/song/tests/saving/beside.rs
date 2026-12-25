@@ -304,7 +304,7 @@ fn an_undo_says_which_larger_action_it_undid_after_opening_again() {
     draft.split_clip(clip, Ticks::from_quarters(8.0)).unwrap();
     let (split, outcome) = draft.done();
     let deed = outcome.deed.as_ref();
-    let number = song.edit_as(deed, None, split, by("person"));
+    let number = song.edit_as(deed, vec![], None, split, by("person"));
     let number = number.unwrap().unwrap();
     steps.add(&song).unwrap();
     let (mut song, ..) = open(steps.close(&song).unwrap()).unwrap();

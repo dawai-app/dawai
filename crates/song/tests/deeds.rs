@@ -72,7 +72,7 @@ fn told(act: Act) -> (String, Vec<String>) {
     let mut draft = song.draft();
     act(&mut draft, &desk).unwrap();
     let (steps, outcome) = draft.done();
-    let number = song.edit_as(outcome.deed.as_ref(), None, steps, by("anna"));
+    let number = song.edit_as(outcome.deed.as_ref(), vec![], None, steps, by("anna"));
     let change = song.change(number.unwrap().unwrap()).unwrap();
     let plain = |text: &String| text.replace('\u{a0}', " ");
     (
@@ -220,7 +220,7 @@ fn a_mark_that_takes_anothers_place_is_told_as_moved() {
         let mut draft = song.draft();
         draft.move_marks(&[(mark, bar(5.0))]).unwrap();
         let (steps, outcome) = draft.done();
-        let number = song.edit_as(outcome.deed.as_ref(), None, steps, by("anna"));
+        let number = song.edit_as(outcome.deed.as_ref(), vec![], None, steps, by("anna"));
         let change = song.change(number.unwrap().unwrap()).unwrap();
         let plain = |text: &String| text.replace('\u{a0}', " ");
         let lines: Vec<String> = change.lines.iter().map(plain).collect();
@@ -271,7 +271,7 @@ fn a_title_never_says_what_didnt_happen() {
     ];
     for deed in wrong {
         let mut song = desk.song.clone();
-        let number = song.edit_as(Some(&deed), None, rename.clone(), by("anna"));
+        let number = song.edit_as(Some(&deed), vec![], None, rename.clone(), by("anna"));
         let change = song.change(number.unwrap().unwrap()).unwrap();
         assert_eq!(change.title, as_ever, "{deed:?}");
     }
@@ -318,7 +318,7 @@ fn title(song: &Song, act: impl FnOnce(&mut SongDraft) -> Result<(), Refusal>) -
     let mut draft = song.draft();
     act(&mut draft).unwrap();
     let (steps, outcome) = draft.done();
-    let number = song.edit_as(outcome.deed.as_ref(), None, steps, by("anna"));
+    let number = song.edit_as(outcome.deed.as_ref(), vec![], None, steps, by("anna"));
     let change = song.change(number.unwrap().unwrap()).unwrap();
     change.title.replace('\u{a0}', " ")
 }
