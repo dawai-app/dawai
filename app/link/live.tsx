@@ -7,6 +7,7 @@ import { placedAt, type Act, type Change, type Now, type Said, type Trouble } fr
 import { CouldNotStart, Reaching } from "../views/opening.tsx";
 import { Window } from "../views/window.tsx";
 import { acting, curly, linedUp, noticing, sentence, telling } from "./act.ts";
+import { Imports } from "./imports.ts";
 import type { Dawai, Known } from "./dawai.ts";
 import { aheadOf, begun, comingOf, leftOf, loopOf, peopleOf, Shapes, handsOf, songOf } from "./now.ts";
 import { useRinging } from "./ringing.ts";
@@ -47,6 +48,8 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
       setNeeded((all) => { const next = new Map(all); if (needs) next.set(row, needs); else next.delete(row); return next; });
     },
   }), [dawai, known.songs, takes, say, unsay, quit, gesture]);
+
+  const importing = useImports(dawai, known, say, unsay);
 
   const [shapes] = useState(() => new Shapes()), who = useMemo(() => peopleOf(known, shapes), [known.people, known.you]);
   const coming = useComing(dawai, known, who);
@@ -120,10 +123,38 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
   useEffect(() => { document.title = (!stuck && name) || "dawai"; }, [name, stuck]);
 
   const fault = useMemo(() => known.fault && { title: curly(known.fault.wrong), text: sentence(known.fault.fix).trim(), quiet: known.fault.quiet }, [known.fault]);
-  if (stuck) return <CouldNotStart why={sentence(stuck.wrong).trim()} first={stuck.first ? onFirst : undefined} again={ABOUT_A_SONG.test(stuck.wrong) ? undefined : again} />;
-  if (known.state === "opening") return <NotYet there={known.there} quit={quit} />;
+  if (stuck) return <><NoDrops /><CouldNotStart why={sentence(stuck.wrong).trim()} first={stuck.first ? onFirst : undefined} again={ABOUT_A_SONG.test(stuck.wrong) ? undefined : again} /></>;
+  if (known.state === "opening") return <><NoDrops /><NotYet there={known.there} quit={quit} /></>;
   // By `key`: it keeps what's selected and open by ids, so it begins afresh with another song.
-  return <Movers value={names}><Window key={known.songs} none={!music} fault={fault} quit={quit} song={song} now={now} act={act} trouble={troubleOf(known)} saved={savedAs(known.saving)} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} unheard={playback.unheard} said={said} onSaid={unsay} first={known.songs ? undefined : first} /></Movers>;
+  return <Movers value={names}><Window key={known.songs} none={!music} fault={fault} quit={quit} song={song} now={now} act={act} trouble={troubleOf(known)} saved={savedAs(known.saving)} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} unheard={playback.unheard} said={said} onSaid={unsay} importing={importing} first={known.songs ? undefined : first} /></Movers>;
+}
+
+/** Where there's no window to take it, what's dropped does nothing. Without this the browser would leave dawai and open the
+ *  file. */
+function NoDrops() {
+  useEffect(() => {
+    const keep = (e: DragEvent) => {
+      e.preventDefault();
+      if (e.type === "dragover") e.dataTransfer!.dropEffect = "none";
+    };
+    addEventListener("dragover", keep);
+    addEventListener("drop", keep);
+    return () => { removeEventListener("dragover", keep); removeEventListener("drop", keep); };
+  }, []);
+  return null;
+}
+
+/** The sound files on their way in, if dawai takes them. */
+function useImports(dawai: Dawai, known: Known, say: (m: Said) => void, unsay: (id: string) => void) {
+  const [imports] = useState(() => {
+    let n = 0;
+    return new Imports(dawai, (text, number) => noticing(dawai, (is, more) => dawai.ask(is, more), telling(say), { say, unsay })(`imported ${++n}`, text, number, { name: "The import" }));
+  });
+  const rows = useSyncExternalStore(imports.watch, imports.rows), takes = known.takes.has("file");
+  // After the notices about the last song are taken away, which is before this.
+  useEffect(() => { if (known.songs) imports.moved(); }, [known.songs]);
+  useEffect(() => { if (known.state === "fault") imports.fault(); }, [known.state]);
+  return useMemo(() => (takes || rows.length ? { rows, add: imports.add.bind(imports), cancel: imports.cancel.bind(imports), close: imports.close.bind(imports) } : undefined), [imports, rows, takes]);
 }
 
 /** Before the first song: nothing for a blink, then that it's opening, and after ten seconds that something is wrong.

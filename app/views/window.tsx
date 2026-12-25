@@ -1,6 +1,6 @@
 // The whole window: the frame, one of the three views in it, and the keys that work everywhere.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { gone, Notices, useFrame } from "../look/index.ts";
+import { DropHere, gone, Notices, useFrame } from "../look/index.ts";
 import { position } from "./bars.ts";
 import { Connects, useConnecting, type ShowLink } from "./connecting.tsx";
 import { AgentsPanel, Frame, Macros, Road, SoundTrouble, TopBar, changeRow, type Panel } from "./frame.tsx";
@@ -12,7 +12,7 @@ import { openSound } from "./tabs/sound.tsx";
 import type { Grid } from "./grid.tsx";
 import { pressLoop } from "./loop.ts";
 import { Keeping } from "./kept.ts";
-import { type NewMacro, canSilence, type Act, type Fault, type Now, type Said, type Saved, type Song, type Trouble, type View } from "./model.ts";
+import { type NewMacro, canSilence, type Act, type Fault, type Importing, type Now, type Said, type Saved, type Song, type Trouble, type View } from "./model.ts";
 import { Picked, type Put } from "./picked.ts";
 import { PutBox } from "./put.tsx";
 import { zoomKey } from "./scroll.ts";
@@ -25,7 +25,17 @@ import "./views.css";
 
 const NOTHING = () => {};
 
-export function Window({ trouble, none = false, fault, quit, saved = "yes", saveAsked = 0, onWhyNotSaved, unheard = false, said = [], onSaid = NOTHING, onDrop, slots = ours, first = {}, ...live }: {
+/** What's said while a file is held over the window. `box`: the track it would go on. Without it, into the song. */
+interface Held { text: string; box?: { left: number; top: number; width: number; height: number } }
+const hasFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes("Files");
+/** Read at once: after the drop the browser has let go of them. */
+const filesOf = (data: DataTransfer) => [...data.items].flatMap((item) => {
+  if (item.kind !== "file") return [];
+  const folder = item.webkitGetAsEntry?.()?.isDirectory, file = item.getAsFile();
+  return file ? [{ file, ...(folder && { folder }) }] : [];
+});
+
+export function Window({ trouble, none = false, fault, quit, saved = "yes", saveAsked = 0, onWhyNotSaved, unheard = false, said = [], onSaid = NOTHING, onDrop, importing, slots = ours, first = {}, ...live }: {
   song: Song;
   now: Now;
   act: Act;
@@ -39,7 +49,8 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   unheard?: boolean; // something was changed that's only heard from the next Play
   said?: Said[]; // the notices at the bottom, oldest first
   onSaid?: (id: string) => void; // it's over: take that one away
-  onDrop?: (e: DragEvent) => void; // something was dropped, and what's under it didn't take it
+  onDrop?: (e: DragEvent) => void; // something was dropped, and what's under it didn't take it, nor is it a file to import
+  importing?: Importing; // only from a dawai that takes sound files from a window
   slots?: Slots; // the lanes, tabs, drawings and note tools. A test adds its own
   first?: { view?: View; selected?: string; tab?: string; open?: string; line?: Timeline }; // where it starts. `line`: to zoom and scroll Song from outside
 }) {
@@ -252,27 +263,50 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
     };
   }, [act, selected, trouble, fault, view, line, song, now, picked]);
 
-  // What's dropped where nothing takes it. Without this the browser would leave dawai and open the file.
+  // What's dropped where nothing takes it. Without this the browser would leave dawai and open the file. A sound file is
+  // imported, and while it's held over the window that's said where it would go.
+  const [held, hold] = useState<Held>();
+  const dropped = useRef({ song, importing, onDrop });
+  dropped.current = { song, importing, onDrop };
   useEffect(() => {
     // Words dragged into a field are the field's. A file isn't: the browser would open that too.
-    const takes = (e: DragEvent) => !e.defaultPrevented && (e.dataTransfer!.types.includes("Files") || !(e.target as HTMLElement).matches?.("input, textarea"));
+    const takes = (e: DragEvent) => !e.defaultPrevented && (hasFiles(e) || !(e.target as HTMLElement).matches?.("input, textarea"));
+    /** The track under the pointer, if it has no sound. */
+    const free = (e: DragEvent) => {
+      const at = (e.target as Partial<Element>).closest?.("[data-drop-track]"), id = at?.getAttribute("data-drop-track");
+      return dropped.current.song.tracks.some((t) => t.id === id && t.free) ? { track: id!, box: at!.getBoundingClientRect() } : undefined;
+    };
+    const imports = (e: DragEvent) => !trouble && !!dropped.current.importing && hasFiles(e);
     const over = (e: DragEvent) => {
-      if (!takes(e)) return;
+      if (!takes(e)) return void hold(undefined);
       e.preventDefault();
-      e.dataTransfer!.dropEffect = onDrop && !trouble ? "copy" : "none";
+      e.dataTransfer!.dropEffect = imports(e) || (!trouble && dropped.current.onDrop) ? "copy" : "none";
+      if (!imports(e)) return void hold(undefined);
+      const on = free(e), { left, top, width, height } = on?.box ?? {};
+      const next: Held = on ? { text: "Add a Sampler with it", box: { left: left!, top: top!, width: width!, height: height! } } : { text: "Import" };
+      hold((was) => (JSON.stringify(was) === JSON.stringify(next) ? was : next)); // it's said again and again
     };
     const drop = (e: DragEvent) => {
+      hold(undefined);
       if (!takes(e)) return;
       e.preventDefault();
-      if (!trouble) onDrop?.(e);
+      if (trouble) return;
+      const files = imports(e) ? filesOf(e.dataTransfer!) : [];
+      if (!files.length) return dropped.current.onDrop?.(e);
+      setPanel("Sounds");
+      dropped.current.importing!.add(files, free(e)?.track);
     };
+    const leave = (e: DragEvent) => { if (!e.relatedTarget) hold(undefined); }; // it has left the window
     addEventListener("dragover", over);
     addEventListener("drop", drop);
+    addEventListener("dragleave", leave);
     return () => {
+      hold(undefined);
       removeEventListener("dragover", over);
       removeEventListener("drop", drop);
+      removeEventListener("dragleave", leave);
     };
-  }, [onDrop, trouble]);
+  }, [trouble]);
 
   // A notice about a Keep has Change for as long as that Keep's line does. One about a clip that's in the grid has Show it for
   // as long as that's there.
@@ -314,7 +348,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       macros={!none && <Macros song={song} act={act} knobs={(id, e) => macros.current.set(id, e)} added={addedMacro} shows={showLink} />}
       road={trouble ? <SoundTrouble trouble={trouble} none={none} act={act} saved={saved} fault={fault} quit={quit} /> : <Road song={song} now={now} unused={!waited} onOpen={(change) => { setPanel("Agents"); want({ change }); }} />}
       side={!none && <AgentsPanel song={song} playing={live.now.playing} act={act} agents={agents} onConnect={() => connect(true)} onChangeKeep={trouble ? undefined : (of, bars) => openKeep({ of, bars })} />}
-      sounds={!none && <SoundsPanel song={song} selected={selected} act={act} search={searched} onBack={back} onAdded={select} onEffect={effectAdded} />}
+      sounds={!none && <SoundsPanel song={song} selected={selected} act={act} search={searched} onBack={back} onAdded={select} onEffect={effectAdded} importing={importing} />}
       notices={<>
         <Notices onGone={onSaid} messages={said.map((m) => ({ ...m, actions: [...(m.actions ?? []), ...changes(m), ...shows(m), ...inSong(m)] }))} />
         <span ref={putAt} className="put-at" />
@@ -331,6 +365,8 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       {!none && view === "Song" && <SongView {...shared} {...editor} open={open} onOpen={setOpen} slots={slots} line={line} picked={picked} naming={naming} onNaming={setNaming} />}
       {!none && view === "Clips" && <ClipsView {...shared} {...editor} openSlot={slot} onSlot={setSlot} />}
       {!none && view === "Sound" && <SoundView {...shared} {...editor} macroAt={macroAt} />}
-    </Frame></Connects></Tools></Selected>
+    </Frame>
+      {held && <div className={"drop-over" + (held.box ? " on-track" : "")} style={held.box}><DropHere text={held.text} /></div>}
+    </Connects></Tools></Selected>
   );
 }

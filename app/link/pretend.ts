@@ -86,7 +86,12 @@ export class Pretend {
     file: (to) => {
       const it: Pretend["files"][number] = { open: true, pieces: [] }, end = () => { if (!it.open) return; it.open = false; queueMicrotask(() => to.closed()); };
       const size = () => it.pieces.reduce((n, p) => n + p.byteLength, 0), says = (...all: AboutFile[]) => { for (const m of all) if (it.open) to.heard(JSON.stringify(m)); };
-      const reads = () => { if (size() !== it.hello!.file.bytes) return; says(this.aboutFile ?? { is: "read", file: "pretend.wav", name: it.hello!.file.name.replace(/\.\w+$/, "") }); };
+      const reads = () => {
+        if (size() !== it.hello!.file.bytes || this.keepsFiles) return;
+        const file = `pretend${this.#ids++}.wav`, name = it.hello!.file.name.replace(/\.\w+$/, "");
+        this.#brought.set(file, name);
+        says(this.aboutFile ?? { is: "read", file, name });
+      };
       this.files.push(it);
       queueMicrotask(() => { if (this.down) end(); else if (it.open) to.opened(this.secret); });
       return { close: end, send: (what) => {
@@ -103,6 +108,10 @@ export class Pretend {
   readonly files: { hello?: HelloFile; open: boolean; pieces: ArrayBuffer[] }[] = [];
   /** What it says once it has a file, if that isn't that it can be used. */
   aboutFile: AboutFile | undefined;
+  /** It says nothing once it has all of a file, so that one stays on its way. */
+  keepsFiles = false;
+  /** What each file it has said `read` of would be called. */
+  readonly #brought = new Map<string, string>();
   #line(to: Hears, hear: (m: unknown) => void, set: (to: Hears | undefined) => void): Line {
     queueMicrotask(() => { if (this.down) return to.closed(); set(to); to.opened(this.told ?? this.secret); });
     return { send: (text) => { if (!this.down && !this.deaf) hear(JSON.parse(text as string)); }, close: () => { set(undefined); queueMicrotask(() => to.closed()); } }; // as in a browser, closing it says so too
@@ -221,7 +230,9 @@ export class Pretend {
     if (m.is === "let_go" && "back" in m) this.say({ is: "moved", moved: this.moved });
     const back = m.is === "edit" && m.again ? this.#takenBack(m.group) : [];
     const sound = m.is === "edit" && m.steps.find((s) => "do" in s && s.do === "add_sound");
-    if (sound) this.#sound(sound as unknown as { sound?: string; sample?: string; to?: string });
+    const brought = m.is === "edit" && m.steps.find((s) => "do" in s && s.do === "add_sample");
+    if (brought) this.#sample((brought as { file: string }).file, sound as unknown as { sample?: string; to?: string } | undefined);
+    else if (sound) this.#sound(sound as unknown as { sound?: string; sample?: string; to?: string });
     if (m.is === "edit" && m.steps.some((s) => "do" in s)) return this.#act(m.ask, m.group, back);
     if (m.is === "edit" || (m.is === "let_go" && "now" in m)) {
       const ids: Record<MadeUp, Id> = {}, change = this.#edit("p1", m.is === "edit" ? m.steps : [{ set: m.set, field: m.field, now: m.now }], ids, m.group, back);
@@ -326,6 +337,16 @@ export class Pretend {
     const new_: Thing[] = to ? [] : [{ id: track, kind: "track", name: taken ? `${name} ${taken + 1}` : name, colour: 1 + (tracks.length % 12), order: tracks.length + 1 }];
     const made: Thing[] = [...new_, { id: box, kind: "node", in: track, is: "notes", name, on: true, x: 0, y: 0 }, ...(mute ? [wire(box, mute.id)] : [])];
     this.acts = { did: made.map((thing) => ({ made: thing })), ids: { "?new": track } };
+  }
+
+  /** A recording of a file that was brought, and with `sound` the track it's put on. */
+  #sample(file: string, sound?: { sample?: string; to?: string }) {
+    const id = `s${this.#ids++}` as Id;
+    const made = { id, kind: "sample", name: this.#brought.get(file) ?? "Sound", file, rate: 48000, frames: 48000, channels: 2 } as Thing;
+    this.#apply({ made });
+    if (sound) this.#sound({ ...sound, sample: id });
+    else this.acts = { did: [], ids: {} };
+    this.acts = { did: [{ made }, ...this.acts!.did], ids: { ...this.acts!.ids, "?sample": id } };
   }
 
   /** What a request with an action in it comes to, which the test says: nothing here works that out. */
