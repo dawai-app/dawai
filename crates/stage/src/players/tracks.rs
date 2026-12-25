@@ -1,5 +1,5 @@
 //! Which player gives a track its notes. "Performing" in plan/core.md has the rules.
-use super::{Is, Loop, LoopHeard, Notes, Now, On, Sounding, Turned};
+use super::{Is, Loop, LoopHeard, Notes, Now, On, Runs, Sounding, Turned};
 use crate::{OnTrack, Stage};
 use song::{Id, Kind};
 use std::collections::{BTreeMap, BTreeSet};
@@ -91,6 +91,27 @@ impl Stage {
             }
             OnTrack::Nothing { .. } => return None,
         }
+        self.on_song_for(track)
+    }
+
+    /// The player on the song that a clip would get its notes from if its track played it now, instead of what's written in it.
+    /// Nothing if it has a running player of its own, because that comes first, unless its loop now gives only settings.
+    pub fn in_place_of(&self, clip: Id) -> Option<Id> {
+        let only_sets = |runs: &Runs| {
+            let is = runs.now.as_ref().map(|now| &now.is);
+            matches!(is, Some(Is::Given { notes, .. }) if notes.is_none())
+        };
+        let mut runs = self.players.runs.iter();
+        if runs.any(|(player, runs)| self.clip_of(*player) == Some(clip) && !only_sets(runs)) {
+            return None;
+        }
+        let records = self.song().records();
+        let track = records.get(clip).and_then(|clip| clip.owner())?;
+        self.on_song_for(track).map(|gives| gives.player)
+    }
+
+    /// Of those on the song that give this track notes, or gave it some and are late, the one that was started last.
+    fn on_song_for(&self, track: Id) -> Option<Gives> {
         let all = self.players.runs.iter().filter_map(|(player, runs)| {
             (self.on(*player)? == On::Song).then_some(())?;
             let now = runs.now.as_ref()?;

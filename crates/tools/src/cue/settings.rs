@@ -27,8 +27,12 @@ pub fn setting_called(name: &str, names: &Names) -> Result<Option<Which>, Refusa
 
 /// The settings that a player names, each as an agent names it, or what's wrong with that name. The stage asks for these.
 pub fn settings_called(records: &Records, all: &[&str]) -> Vec<Result<Which, String>> {
-    let names = Names::new(records);
-    let find = |name: &&str| match setting_called(name, &names) {
+    settings_in(&Names::new(records), all)
+}
+
+/// The same for whoever has the names already. Working them out takes longest.
+pub(crate) fn settings_in(names: &Names, all: &[&str]) -> Vec<Result<Which, String>> {
+    let find = |name: &&str| match setting_called(name, names) {
         Ok(Some(which)) => Ok(which),
         Ok(None) => Err(format!(
             "\"{name}\" in set isn't a setting. Say which, such as \"Bass/Filter.cutoff\"."
