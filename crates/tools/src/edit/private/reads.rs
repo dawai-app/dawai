@@ -7,6 +7,9 @@ use crate::look::{MOST, full, values::Reading};
 use serde_json::{Value as Json, json};
 use song::Song;
 
+/// Said once after the edits that don't fit, or "your try is in it" sounds as if they were in it all the same.
+pub(crate) const NOT_IN_THIS: &str = "What doesn't fit isn't in this.";
+
 /// The song with this try in it, and with the steps of the call on top if it has any.
 pub(in crate::edit) fn as_if(call: &mut Call, name: &str) -> Result<Tried, Refusal> {
     let steps = match call.fields.contains_key("steps") {
@@ -78,7 +81,10 @@ pub(crate) fn look(call: &mut Call, name: &str) -> Result<String, Refusal> {
             return Ok(short(first_line(one), &lines));
         }
         let mut head = vec![format!("As it is in your try {}:", json!(one.name))];
-        head.extend(missing);
+        if !missing.is_empty() {
+            head.extend(missing);
+            head.push(NOT_IN_THIS.to_string());
+        }
         let head = head.join("\n") + "\n\n";
         let room = LONGEST.saturating_sub(head.chars().count());
         Ok(head + &fit_in(&blocks?, room).0)

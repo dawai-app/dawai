@@ -682,6 +682,24 @@ fn a_private_try_measures_just_as_it_does_once_it_is_applied() {
     desk.with_call(json!({"apply": "a"}), edit).unwrap();
     let numbers = |said: &str| said.split_once('\n').unwrap().1.to_string();
     assert_eq!(numbers(&desk.hears(what.clone())), numbers(&tried));
+
+    // What no longer fits is named, and isn't measured.
+    for steps in [
+        json!([{"set": {"bass/tone.cutoff": "2 kHz"}}]),
+        json!([{"set": {"lead.level": "-6 dB"}}]),
+    ] {
+        desk.with_call(json!({"try": "b", "steps": steps}), edit)
+            .unwrap();
+    }
+    desk.with_call(json!({"steps": [{"remove": "bass/tone"}]}), edit)
+        .unwrap();
+    let tried = desk.hears(with(json!({"try": "b"})));
+    let first = tried.lines().next().unwrap();
+    assert!(first.contains("Edit 1 of \"b\""), "{tried}");
+    assert!(
+        first.ends_with(". What doesn't fit isn't in this."),
+        "{tried}"
+    );
 }
 
 /// The song only looks at all of an edit once its steps are done, so an agent could otherwise measure what it can't make.

@@ -380,6 +380,9 @@ fn a_look_at_a_try_shows_what_is_in_it_and_counts_as_having_seen_nothing() {
     for fields in [json!({"try": "a"}), json!({"try": "a", "at": ["bite"]})] {
         let says = looks(&mut desk, fields);
         assert!(says.contains("Edit 2 of \"a\""), "{says}");
+        let at = says.starts_with("As it is");
+        let ends = says.matches("What doesn't fit isn't in this.").count();
+        assert_eq!(ends, usize::from(at), "{says}");
     }
     assert!(
         desk.refuses(look, json!({"try": "b"}))

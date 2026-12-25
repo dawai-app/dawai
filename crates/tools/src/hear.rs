@@ -177,8 +177,13 @@ impl Played {
             (None, false) => format!(" {which} changes nothing, so this is the song as it is."),
             (None, true) => " Your steps change nothing, so this is the song as it is.".into(),
         };
-        for line in tried.left_out {
-            says += &format!(" {line}.");
+        if !tried.left_out.is_empty() {
+            let lines: Vec<String> = tried
+                .left_out
+                .iter()
+                .map(|one| format!("{one}. "))
+                .collect();
+            says += &format!(" {}{}", lines.concat(), edit::private::reads::NOT_IN_THIS);
         }
         let then = tried.song;
         Played {
