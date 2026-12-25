@@ -116,11 +116,12 @@ fn a_keep_is_asked_about_done_changed_and_taken_back() {
     // Instead of it, 4 bars somewhere else: the first goes, and the answer is with the second.
     let ask = window.asks(json!({"is": "keep", "bars": 4, "at": 192, "of": number}));
     let (changed, first) = answered(&mut window, ask);
-    assert_eq!(
-        first.iter().filter(|one| one["is"] == "change").count(),
-        1,
-        "{first:?}"
-    );
+    let undid: Vec<&Value> = first.iter().filter(|one| one["is"] == "change").collect();
+    assert_eq!(undid.len(), 1, "{first:?}");
+    // The first keep's way out isn't a keep itself.
+    assert_eq!(undid[0]["change"].get("called"), None, "{first:?}");
+    let title = undid[0]["change"]["title"].as_str().unwrap();
+    assert!(title.starts_with("undid"), "{title}");
     assert_eq!(changed["answer"]["keep"]["from"], 192.0, "{changed}");
     let second = changed["change"]["edit"].as_u64().unwrap();
     assert_eq!(keeps(&mut window), json!([{"number": second, "bars": 4}]));

@@ -110,7 +110,10 @@ impl Dawai for Program {
         let (steps, cuts) = self.stage.steps_to_keep(&keep, ask.person)?;
         let ask = ask.at(When::Now);
         if let Some(First::Goes(first)) = keep.first {
-            self.stage.undo(first, ask.clone())?;
+            // Without the keep's own title: that's not what this change is.
+            let mut undoes = ask.clone();
+            undoes.by.title = None;
+            self.stage.undo(first, undoes)?;
         }
         let asked = self.stage.edit(steps, ask.cutting(&cuts))?.unwrap();
         self.stage.has_kept(asked.number, &keep);
