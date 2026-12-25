@@ -324,6 +324,8 @@ impl Stage {
 
     /// Goes to another place in the song, before anything more is played. If that's outside the loop, the loop goes off.
     pub fn jump(&mut self, to: Ticks) {
+        // Whoever pauses before this is heard stands here, and this is by the song as it is now.
+        self.clock.moved_loops.forgets_the_places();
         self.goes_to(to);
         self.was_moved();
     }
@@ -344,10 +346,12 @@ impl Stage {
     /// between, or the song was just about to go back.
     pub fn was_heard_to(&mut self, next: Next) {
         let now = self.now();
+        let went_along = self.clock.went_along_since(next);
+        self.clock.moved_loops.forgets_the_places();
         if (now.song, now.running) == (next.tick, next.running) {
             return;
         }
-        let at = self.clock.inside(self.clock.went_along_since(next));
+        let at = self.clock.inside(went_along);
         (self.clock).begin(at, self.clock.band(), next.running);
         // The moments are the same as before, so nobody has to be told of those.
         let before = self.clock.clone();

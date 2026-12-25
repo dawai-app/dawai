@@ -263,6 +263,20 @@ fn moved_and_not(set_up: impl Fn(&mut OpenSong)) -> Heard {
     }
 }
 
+#[test]
+fn a_jump_after_bars_went_in_and_then_a_pause_stands_where_it_went() {
+    let mut open = open();
+    open.cue("loop", bars(&open, 1, 2), person()).unwrap();
+    open.play().unwrap();
+    played(&mut open, 20_000);
+    puts_bars_in(&mut open, person());
+    let to = bar(&open, 6);
+    open.jump(to).unwrap();
+    // Nothing more was heard.
+    open.pause().unwrap();
+    assert_eq!(open.stage().now().song, to);
+}
+
 /// The largest step from one sample to the next, and the loudest sample.
 fn step_and_peak(sound: &[[f32; 2]]) -> (f32, f32) {
     let steps = sound.windows(2).map(|w| (w[1][0] - w[0][0]).abs());

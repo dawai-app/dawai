@@ -1,11 +1,12 @@
 //! The loop when bars are put into the whole song or taken out of it. The loop isn't in the song, so the edit doesn't move it: the
 //! stage does, in the moment the edit lands. It reads [`Change::moved_bars`](song::Change::moved_bars), and that's the same for an
 //! undo. "Looping some bars" in plan/core.md has the rules.
-use crate::Stage;
 use crate::clock::Clock;
 use crate::looping::{Kept, Went, has};
 use crate::stage::Item;
+use crate::{Place, Stage};
 use song::MovedBars;
+use std::cmp::Ordering;
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
 use time::{Next, Ticks, TimeMap};
@@ -17,8 +18,18 @@ const HEARD_SOON: usize = 16;
 #[derive(Clone, Debug, Default)]
 pub(crate) struct MovedLoops {
     known: Arc<Known>,
-    /// The running tick on which the song's place went along with the loop, and by how much. The newest is last.
-    along: VecDeque<(Ticks, i64)>,
+    /// The newest is last.
+    along: VecDeque<WentAlong>,
+}
+
+/// The song's place went along with the loop. Whoever plays the song can still be a little before that.
+#[derive(Clone, Debug)]
+struct WentAlong {
+    running: Ticks,
+    /// Where the song was right there, before and after.
+    was: Ticks,
+    now: Ticks,
+    bars: Arc<[MovedBars]>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -51,7 +62,7 @@ pub(crate) struct BarsMoved {
 }
 
 /// How the song's place goes along with a loop that has changed.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct Along {
     /// How many ticks further on in the song what plays is now.
     pub by: i64,
@@ -59,6 +70,8 @@ pub(crate) struct Along {
     goes_back: bool,
     /// How far it was before the loop's first tick: a little, within a bar, after another signature.
     before: i64,
+    /// What moved while the loop was on.
+    bars: Arc<[MovedBars]>,
 }
 
 impl MovedLoops {
@@ -69,6 +82,11 @@ impl MovedLoops {
             known.moves.retain(|one| one.became.is_some());
         }
     }
+
+    /// From here on every place that's asked about has its number of now.
+    pub fn forgets_the_places(&mut self) {
+        self.along.clear();
+    }
 }
 
 /// Where the music at this place is now. If it's gone, that's the place where the bars were taken out.
@@ -78,6 +96,12 @@ fn moved(at: Ticks, bars: &MovedBars) -> Ticks {
         at if at >= until => Ticks(at + bars.by.0),
         at => Ticks(at.min(bars.at.0)),
     }
+}
+
+/// Where the song goes on from this place. If its music is gone, that's where it is.
+fn goes_on(at: Ticks, bars: &MovedBars) -> Ticks {
+    let is_gone = (bars.at.0 + 1..bars.at.0 - bars.by.0).contains(&at.0);
+    if is_gone { at } else { moved(at, bars) }
 }
 
 /// The loop's bars once these have moved, or nothing if all of them are gone. What goes in right at its end isn't in it.
@@ -101,7 +125,7 @@ impl Stage {
     /// **An undo can land before what it undoes,** and then that does nothing any more when it lands. So the newest that has landed
     /// decides whether an edit's bars are moved, and they only move when that's different.
     pub(crate) fn bars_that_moved(&mut self, landed: &[u64]) -> Vec<BarsMoved> {
-        let mut all = vec![];
+        let mut all: Vec<BarsMoved> = vec![];
         for number in landed {
             if self.change(*number).moved_bars.is_empty() {
                 continue;
@@ -130,7 +154,14 @@ impl Stage {
                     true => bars.collect(),
                     false => bars.rev().map(MovedBars::back).collect(),
                 };
-                all.extend(bars.into_iter().map(|bars| BarsMoved { edit, group, bars }));
+                for bars in bars {
+                    let takes_back =
+                        |last: &mut BarsMoved| last.edit == edit && last.bars.back() == bars;
+                    // Together they do nothing. One by one, the place in bars that go wouldn't come back with them.
+                    if all.pop_if(takes_back).is_none() {
+                        all.push(BarsMoved { edit, group, bars });
+                    }
+                }
             }
         }
         all
@@ -163,7 +194,7 @@ impl Clock {
     pub fn moves_the_loop(&mut self, all: &[BarsMoved]) -> Option<Along> {
         let band = self.band();
         let (at, goes_back) = (self.to_come(), band.is_some() && self.is_going_back());
-        let (mut place, mut changed) = (at, false);
+        let (mut place, mut changed, mut while_on) = (at, false, vec![]);
         for BarsMoved { edit, group, bars } in all {
             let is_on = self.kept.as_ref().is_some_and(|kept| kept.is_on);
             let takes_back = |one: &LoopMoved| {
@@ -185,10 +216,9 @@ impl Clock {
                     ..kept.clone()
                 }),
             };
-            // Whatever it plays in bars that are gone stays where it is.
-            let is_gone = (bars.at.0 + 1..bars.at.0 - bars.by.0).contains(&place.0);
-            if is_on && !is_gone {
-                place = moved(place, bars);
+            if is_on {
+                place = goes_on(place, bars);
+                while_on.push(*bars);
             }
             if are_the_same(&now, &self.kept) {
                 continue;
@@ -211,22 +241,34 @@ impl Clock {
             by: place.0 - at.0,
             goes_back,
             before: band.map_or(0, |(from, _)| (from.0 - at.0).max(0)),
+            bars: while_on.into(),
         })
     }
 
     /// The song's place goes along with what it plays, and goes round the loop's bars where they are now. It's never a person who
     /// chooses a loop.
-    pub fn goes_with_the_loop(&mut self, along: Along, map: TimeMap, from: crate::Place) -> Went {
+    pub fn goes_with_the_loop(&mut self, along: Along, map: TimeMap, from: Place) -> Went {
+        let went = self.goes_round_it(&along, map, from);
+        if !along.bars.is_empty() {
+            let went_along = WentAlong {
+                running: from.running,
+                was: from.song,
+                now: self.now().song,
+                bars: along.bars,
+            };
+            let all = &mut self.moved_loops.along;
+            all.push_back(went_along);
+            if all.len() > HEARD_SOON {
+                all.pop_front();
+            }
+        }
+        went
+    }
+
+    fn goes_round_it(&mut self, along: &Along, map: TimeMap, from: Place) -> Went {
         match along.by {
             0 => self.use_map(map, from),
-            by => {
-                self.goes_along(by, map, from);
-                let moves = &mut self.moved_loops.along;
-                moves.push_back((from.running, by));
-                if moves.len() > HEARD_SOON {
-                    moves.pop_front();
-                }
-            }
+            by => self.goes_along(by, map, from),
         }
         let Some(band) = self.band() else {
             return match self.round() {
@@ -257,10 +299,15 @@ impl Clock {
         }
     }
 
-    /// The place where nobody has heard the song yet, as the song is now: its place can have gone along with the loop since.
+    /// The place where nobody has heard the song yet, as the song is now: it can have gone along with the loop since. Right on
+    /// the tick where it did, whoever plays the song may know that already, and then the place has its new number.
     pub fn went_along_since(&self, next: Next) -> Ticks {
-        let moves = self.moved_loops.along.iter();
-        let since = moves.filter(|(running, _)| *running >= next.running);
-        Ticks(next.tick.0 + since.map(|(_, by)| by).sum::<i64>())
+        let all = self.moved_loops.along.iter();
+        all.fold(next.tick, |at, one| match one.running.cmp(&next.running) {
+            Ordering::Less => at,
+            Ordering::Equal if at == one.was => one.now,
+            Ordering::Equal => at,
+            Ordering::Greater => one.bars.iter().fold(at, goes_on),
+        })
     }
 }

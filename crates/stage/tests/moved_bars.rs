@@ -4,7 +4,7 @@ use common::{all_nodes, by};
 use song::random::Dice;
 use song::{AddTrack, ClipAt, Kind, NewClip, Song};
 use stage::{Act, Ask, Asked, Loops, Stage, When};
-use time::Ticks;
+use time::{Next, Ticks};
 
 mod common;
 
@@ -360,6 +360,83 @@ fn a_pause_before_it_is_heard_stands_where_the_music_is_now() {
     stage.was_heard_to(heard);
     assert_eq!(plays(&stage).unwrap().0, was);
     assert_eq!(is_in(&stage), 11);
+}
+
+/// An agent takes back its edit before the bar line both are for. So nothing happens there.
+#[test]
+fn an_edit_and_its_undo_that_land_together_move_nothing() {
+    for (bar, count) in [(1, 4), (6, -2), (7, -1), (5, -4), (5, -3), (6, 2)] {
+        for into in [100, 2_000] {
+            let mut stage = looping(5, 8, 6, into);
+            let mut same = stage.clone();
+            let asked = moves(&mut stage, bar, count, agent(When::Bar));
+            stage.undo(asked.number, agent(When::Bar)).unwrap();
+            for _ in 0..6 {
+                stage.play_to(stage.played() + SAMPLES);
+                same.play_to(same.played() + SAMPLES);
+                assert_eq!(is_looping(&stage), is_looping(&same), "{count} at {bar}");
+                assert_eq!(stage.now(), same.now(), "{count} at {bar}");
+            }
+        }
+    }
+}
+
+/// Whoever plays the song stopped right where the bars moved. They may have been told of that, or not yet.
+#[test]
+fn a_pause_right_where_the_bars_move_stands_in_the_same_music() {
+    for knows in [false, true] {
+        let mut stage = looping(5, 8, 7, 0);
+        stage.play_to(10_000);
+        let before = stage.course().next(10_000, stage.time_map());
+        let was = plays(&stage);
+        moves(&mut stage, 1, 4, person());
+        let after = stage.course().next(10_000, stage.time_map());
+        assert_eq!(before.running, after.running);
+        // The stage is ahead of what's heard.
+        stage.play_to(12_000);
+        stage.pause();
+        stage.was_heard_to(if knows { after } else { before });
+        assert_eq!((plays(&stage), is_in(&stage)), (was, 11), "{knows}");
+    }
+}
+
+/// Bars go in at the loop's third bar when it has just begun again, and what's heard is still in its last bar.
+#[test]
+fn a_pause_goes_by_the_music_that_was_heard_and_not_by_where_the_stage_is() {
+    let mut stage = looping(5, 8, 8, 0);
+    stage.play_to(SAMPLES - 500);
+    let heard = stage.course().next(SAMPLES - 500, stage.time_map());
+    let was = plays(&stage);
+    stage.play_to(SAMPLES + 500);
+    assert_eq!(is_in(&stage), 5);
+    moves(&mut stage, 7, 2, person());
+    assert_eq!(is_in(&stage), 5);
+    stage.pause();
+    stage.was_heard_to(heard);
+    assert_eq!((plays(&stage), is_in(&stage)), (was, 10));
+}
+
+/// As dawai says it: the place is the one that was chosen, and the running tick what was heard.
+#[test]
+fn a_pause_before_a_jump_is_heard_stands_where_it_was_to_go() {
+    for jumps_first in [false, true] {
+        let mut stage = looping(5, 8, 7, 0);
+        stage.play_to(10_000);
+        let heard = stage.course().next(9_000, stage.time_map());
+        let to = start(if jumps_first { 6 } else { 10 });
+        if jumps_first {
+            stage.jump(to);
+        }
+        moves(&mut stage, 1, 4, person());
+        if !jumps_first {
+            stage.jump(to);
+        }
+        stage.play_to(11_000);
+        stage.pause();
+        stage.was_heard_to(Next { tick: to, ..heard });
+        assert_eq!(stage.now().song, start(10), "{jumps_first}");
+        assert_eq!(plays(&stage).unwrap().0, "6");
+    }
 }
 
 /// Bars in and out, undone and redone, by a person and an agent. The loop has the same clips in the same order, but for what went
