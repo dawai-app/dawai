@@ -1827,4 +1827,17 @@ fn a_window_is_told_what_was_taken_from_the_song_and_can_give_it_back() {
     let all = window.until(ask);
     assert_eq!(are(&all), ["taken", "answer"]);
     assert_eq!(all[0]["taken"], json!([]));
+
+    let hand = json!({"is": "edit", "steps": [{"set": node, "field": "set.depth", "now": 40}]});
+    let ask = window.asks(hand);
+    window.until(ask);
+    window.hears("moved");
+    window.hears("taken");
+    let ask = window.asks(json!({"is": "give_back", "set": node, "field": "set.depth"}));
+    let all = window.until(ask);
+    assert_eq!(are(&all), ["moved", "taken", "answer"]);
+    assert_eq!(
+        (&all[0]["moved"], &all[1]["taken"]),
+        (&json!([]), &json!([]))
+    );
 }

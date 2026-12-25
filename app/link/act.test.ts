@@ -423,4 +423,8 @@ test("what dawai says is taken gets a way back and a name, and the press says wh
   act.giveBack!(`${ids.lfo} depth`);
   await settled();
   assert.deepEqual([asked().at(-1), said.length, track().controls[0]!.settings[0]!.back], [{ is: "give_back", set: ids.lfo, field: "set.depth" }, before, undefined]);
+  pretend.refusal = { wrong: "That setting isn't there, or a hand is on it" };
+  act.giveBack!(`${ids.macro} value`);
+  await settled();
+  assert.equal(said.at(-1)?.text, "Moss has hold of Energy, so its automation is still off.");
 });

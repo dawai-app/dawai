@@ -224,7 +224,8 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     const ended = these.flatMap((t) => (t.does === "ramp" && t.ends > running && !(one && t.by === you) ? [{ whose: t.by === you ? "Your" : `${who(t.by)}’s`, name: name(t) }] : []));
     const left = these.flatMap((t) => (t.does === "hand" && t.on && t.by !== you ? [{ who: who(t.by), name: name(t) }] : []));
     void ask("give_back", what).then((o) => {
-      const text = o.is === "done" ? backOnNotice(ended, left) : undefined;
+      // dawai refuses the one setting that somebody else has hold of, and then who that is, is what there is to say.
+      const text = o.is === "done" ? backOnNotice(ended, left) : o.is === "refused" && one && left.length ? backOnNotice([], left) : undefined;
       if (text) say({ id: "back on", text });
       else tell(o, { name: "Automation", done: "turned back on", doing: "turning back on" });
     });
