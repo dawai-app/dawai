@@ -1954,6 +1954,22 @@ fn a_setting_waits_for_the_swap_it_was_made_after() {
     assert_eq!(sounding(&t.stage), Some(20.0.into()));
 }
 
+/// As session 3043360 found (#1146). Taking a setting away looks like any other number, and those let nothing else land.
+#[test]
+fn a_swap_lands_with_what_takes_away_the_setting_in_its_way() {
+    let (mut t, node, depth) = swapped();
+    t.stage.edit(depth(10.0), person()).unwrap();
+    let clear = vec![Step::clear(node, "set.depth")];
+    let clear = t.stage.edit(clear, agent(When::Bar)).unwrap().unwrap();
+    // `knob` has no depth.
+    let swap = vec![Step::set(node, "is", "knob")];
+    let swap = t.stage.edit(swap, agent(When::Now)).unwrap().unwrap();
+    assert_eq!(t.waiting(&swap).needs, [clear.number]);
+    t.stage.play_to(SAMPLES + 32);
+    assert_eq!(t.stage.sound().value(node, "is"), Some("knob".into()));
+    assert_eq!(t.stage.waiting(), []);
+}
+
 #[test]
 fn an_undo_of_a_swap_does_not_wait_for_it() {
     let (mut t, node, depth) = swapped();
@@ -2812,6 +2828,37 @@ fn a_clip_that_was_cut_is_removed_when_its_second_part_can_be_heard() {
     }
 }
 
+/// As sessions 3000145 and 3013320 found (#1168). An agent's edit removes a clip that was cut, and waits for the cut. It also sets the
+/// tempo, which was heard early. A person who cancels it hears the old tempo at once.
+#[test]
+fn a_removal_that_waits_for_a_cut_lands_with_its_undo() {
+    let mut t = tried();
+    t.stage.play_to(2 * SAMPLES + 1_000);
+    let clip = t.stage.sound().get(t.notes[0]).unwrap().owner().unwrap();
+    let higher = vec![Step::set(t.notes[0], "pitch", 72i64)];
+    t.stage.edit(higher, agent(When::FourBars)).unwrap();
+    let (_, cut) = cut(&mut t, clip, 3 * BAR + 960);
+    let tempo = Id::new(Kind::Tempo, 1);
+    let faster = |to: f64| Step::set(tempo, "bpm", to);
+    let gone = vec![Step::Remove(clip), faster(130.0)];
+    let gone = t.stage.edit(gone, agent(When::Bar)).unwrap().unwrap();
+    // Undoing this gives back what the song has, so 130 is heard before its moment.
+    let persons = t.stage.edit(vec![faster(125.0)], person()).unwrap();
+    t.stage.undo(persons.unwrap().number, person()).unwrap();
+    let bpm = |t: &Tried| t.stage.sound().value(tempo, "bpm");
+    t.stage.play_to(3 * SAMPLES + 1_000);
+    assert_eq!(bpm(&t), Some(130.0.into()));
+    assert!(t.waiting(&gone).held);
+
+    let back = t.stage.cancel(gone.number, by("person")).unwrap();
+    assert_eq!(bpm(&t), Some(120.0.into()));
+    // The clip comes back as the song has it, with the higher note. So the cut has nothing left to wait for.
+    let landed = back.landed.unwrap().edits;
+    assert_eq!(landed, [cut, gone.number, back.undo.unwrap()]);
+    let pitch = t.stage.sound().value(t.notes[0], "pitch");
+    assert_eq!(pitch, Some(72i64.into()));
+}
+
 /// As sessions 320037 and 300638 found. A rename matters to nothing else that's held, but the second part of a clip has the new
 /// name already, so the cut waits for it.
 #[test]
@@ -2928,4 +2975,46 @@ fn a_cut_needs_only_what_waits_on_the_clip_it_cuts() {
     let again = t.stage.undo(undone, person()).unwrap();
     assert_eq!(again.landed.unwrap().edits, [waits, again.number]);
     assert_eq!(t.lands(&knob).unwrap().1, 4 * SAMPLES);
+}
+
+/// It comes back already cut. What the cut waits for also changes something outside the clip, so bringing the clip back doesn't settle
+/// that, and the second part goes on waiting. A cancel lands when the cut does, and a person's undo brings all of it forward.
+#[test]
+fn a_clip_that_comes_back_never_lacks_its_second_part() {
+    for at_once in [false, true] {
+        let mut t = tried();
+        t.stage.play_to(2 * SAMPLES + 1_000);
+        let clip = t.stage.sound().get(t.notes[0]).unwrap().owner().unwrap();
+        let whole = t.stage.sound().value(clip, "for");
+        let both = vec![
+            Step::set(t.notes[0], "pitch", 72i64),
+            Step::set(t.level, "set.level", -3.0),
+        ];
+        t.stage.edit(both, agent(When::AtBar(6))).unwrap();
+        let (part, _) = cut(&mut t, clip, 3 * BAR + 960);
+        let tempo = Id::new(Kind::Tempo, 1);
+        let faster = |to: f64| Step::set(tempo, "bpm", to);
+        let gone = vec![Step::Remove(clip), faster(130.0)];
+        let gone = t.stage.edit(gone, agent(When::Bar)).unwrap().unwrap();
+        // So that the removal and its undo aren't as if they had never been.
+        let persons = t.stage.edit(vec![faster(125.0)], person()).unwrap();
+        t.stage.undo(persons.unwrap().number, person()).unwrap();
+        t.stage.play_to(3 * SAMPLES + 1_000);
+        if at_once {
+            t.stage.undo(gone.number, person()).unwrap();
+        } else {
+            let cancelled = t.stage.cancel(gone.number, by("person")).unwrap();
+            finish(&mut t.stage);
+            // Its line stays in a person's list until it's heard.
+            assert!(hears(&t).contains(&(cancelled.undo.unwrap(), false, false)));
+            assert_eq!(t.stage.sound().value(clip, "for"), whole);
+            assert!(t.stage.sound().get(part).is_none());
+            t.stage.play_to(6 * SAMPLES);
+        }
+        assert_ne!(t.stage.sound().value(clip, "for"), whole);
+        assert!(t.stage.sound().get(part).is_some(), "it would be silent");
+        assert_eq!(t.stage.sound().value(tempo, "bpm"), Some(120.0.into()));
+        finish(&mut t.stage);
+        assert_eq!(t.stage.waiting(), []);
+    }
 }
