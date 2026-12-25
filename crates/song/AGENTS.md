@@ -4,4 +4,4 @@
 - **A new song's first records** have no change that made them, so "whose change" can be nobody.
 - **Testing undo:** also break the code so it refuses too much, and look at who a refusal names.
 - **If a planted fault gets past the random sessions,** make `src/random` do that thing more often.
-- **No check runs `examples/`, here or in other crates:** after a new rule, grep them for songs that break it.
+- **The checks compile `examples/` but hardly run any:** after a new rule, grep them for songs that break it.
