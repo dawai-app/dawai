@@ -47,6 +47,8 @@ const QUEUED: usize = 2;
 
 /// After a pause, plans that were on their way still come back to be freed.
 const COME_BACK: Duration = Duration::from_secs(2);
+/// How long quitting waits at most for the song that was open before.
+const CLOSES: Duration = Duration::from_secs(5);
 
 /// What makes the song's clock go on.
 pub enum Moves {
@@ -1279,6 +1281,11 @@ impl OpenSong {
         };
         saver.save_people(&self.known);
         let went = saver.close(self.stage.song());
+        // Or dawai could stop before it's written down that this is the song that was open last. That's on another thread.
+        let until = Instant::now() + CLOSES;
+        while self.closing.strong_count() > 0 && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(2));
+        }
         let said = went.clone().err().map_or(Saving::Yes, Saving::Failing);
         self.closed = Some(said);
         went
