@@ -218,6 +218,7 @@ impl Stage {
     pub fn plays_on(&mut self, track: Id, plays: OnTrack) {
         self.step_begins();
         self.on_tracks.set(track, plays, self.now().song);
+        self.players_were_moved();
         self.notes(None, None, What::Itself);
     }
 }
