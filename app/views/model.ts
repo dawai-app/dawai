@@ -469,10 +469,13 @@ export function nearest(t: Track, beat: number, [left, right]: readonly [number,
 /** The clip that's heard. */
 export const sounding = (t: Track, beat: number) => (t.silent || t.paused ? undefined : runs(t, beat));
 
+/** The clip in a slot of the grid: the song's, or one that's removed and still heard there. */
+export const clipIn = (t: Track, slot: number) => t.clips[slot] ?? t.lingering?.find((l) => l.slot === slot)?.clip;
+
 /** The clip that would be heard if the sound was on. */
 export const runs = (t: Track, beat: number) => {
   if (t.muted || t.hushed || t.launched === "stopped") return undefined;
-  return typeof t.launched === "number" ? t.clips[t.launched] : placedAt(t, beat)?.clip;
+  return typeof t.launched === "number" ? clipIn(t, t.launched) : placedAt(t, beat)?.clip;
 };
 
 /** A clip's notes, to be drawn within `pitches`. On drums `pitch` is then the row it's on, from the bottom, or -1 when it's on

@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { Dawai } from "./dawai.ts";
 import { comingOf, peopleOf, Shapes, songOf } from "./now.ts";
 import { Pretend } from "./pretend.ts";
+import { runs } from "../views/model.ts";
 import { NODES, small } from "./songs.ts";
 import type { Id } from "./records.ts";
 
@@ -175,4 +176,13 @@ test("a clip and then its track, both waiting: the track that's kept still shows
   pretend.later("a2", lands, bass);
   const [going] = seen().going!;
   assert.deepEqual([going!.lingering!.map((l) => l.clip.id), going!.clips.some((c) => c?.id === clip)], [[clip], false]);
+});
+
+test("a launched clip that goes plays on in its slot, by name", async () => {
+  const { pretend, seen } = await start();
+  const clip = [...pretend.song.values()].find((x) => x.kind === "clip" && x.in === bass && x.row) as { id: Id; name: string };
+  const track = () => seen().tracks.find((t) => t.id === bass)!, slot = track().clips.findIndex((c) => c?.id === clip.id);
+  pretend.say({ is: "plays", plays: (pretend.plays = [{ track: bass, by: "p1", at: 0, clip: clip.id, since: 0 }]) });
+  pretend.later("a2", lands, clip.id);
+  assert.deepEqual([track().launched, runs(track(), 0)?.name], [slot, clip.name]);
 });

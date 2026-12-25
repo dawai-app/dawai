@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { Movers, useFrame, type Mover, type Person } from "../look/index.ts";
 import { barAt } from "../views/bars.ts";
 import { inWords } from "../views/loop.ts";
-import { placedAt, type Act, type Change, type Now, type Said, type Trouble } from "../views/model.ts";
+import { clipIn, placedAt, type Act, type Change, type Now, type Said, type Trouble } from "../views/model.ts";
 import { CouldNotStart, Reaching } from "../views/opening.tsx";
 import { Window } from "../views/window.tsx";
 import { acting, curly, linedUp, noticing, sentence, telling } from "./act.ts";
@@ -67,7 +67,7 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
   const now = useMemo<Now>(() => ({
     playing: playback.playing, silent, agentsHeard: !!playback.would_be_heard, beat: dawai.beat,
     clipAt: (t, c) => {
-      if (typeof t.launched === "number" && t.clips[t.launched] === c) return launchedAt(newest.current.plays, t.id, c, dawai);
+      if (typeof t.launched === "number" && clipIn(t, t.launched) === c) return launchedAt(newest.current.plays, t.id, c, dawai);
       const p = placedAt(t, dawai.beat());
       return p?.clip === c ? ((dawai.beat() - p.from + (p.into ?? 0)) % c.beats) / c.beats : 0;
     },
