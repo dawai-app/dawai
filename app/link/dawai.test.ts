@@ -774,18 +774,15 @@ test("how loud each track is: until the last thing has rung out, and nothing old
 });
 
 test("where a ramp or a curve has a setting: a hand's value counts before it, and nothing old after a break", async () => {
-  const { pretend, time, dawai } = await start(), n = SONG.find((x) => x.kind === "node" && x.is === "filter")!.id as Id, at = () => dawai.moving(n, "cutoff"), ramp = { does: "ramp", by: "a2", on: false } as const, says = () => pretend.place(9, 9, undefined, {}, { [n]: { cutoff: 812.3 } }, { [n]: { cutoff: ramp } }), who = () => dawai.mover(n, "cutoff");
+  const { pretend, time, dawai } = await start(), n = SONG.find((x) => x.kind === "node" && x.is === "filter")!.id as Id, at = () => dawai.moving(n, "cutoff"), says = () => pretend.place(9, 9, undefined, {}, { [n]: { cutoff: 812.3 } });
   assert.equal(at(), undefined);
-  pretend.place(9, 9, undefined, {}, { [n]: { cutoff: 812.3 } });
-  assert.deepEqual([at(), who()], [812.3, undefined], "dawai doesn’t say what, so nobody does");
   says();
-  assert.deepEqual(who(), ramp);
   assert.equal(at(), 812.3, "also while it's paused");
   // The two connections can be out of step: what's told on the second is from before the hand came.
   const by = { set: n, field: "set.cutoff", by: "p1", does: "hand", on: true, back: "curve" } as const;
   pretend.say({ is: "moved", moved: [{ ...by, now: 500 }] });
   says();
-  assert.deepEqual([at(), who()], [undefined, undefined], "a hand has it");
+  assert.equal(at(), undefined);
   pretend.say({ is: "moved", moved: [] });
   assert.equal(at(), 812.3);
   pretend.holding = true;

@@ -48,7 +48,7 @@ test("there's an example of every message", () => {
 });
 
 test("the check itself notices a field that's wrong, missing or unknown", () => {
-  const place = { is: "place", turn: 4, place: { at: 1, running: 1 }, levels: { t1: [0.5, 0.25] }, moving: { n5: { cutoff: 812.3 } }, movers: { n5: { cutoff: { does: "curve" } } } }, says = (value: object) => wrong([{ type: "Droppable", json: JSON.stringify(value) }]);
+  const place = { is: "place", turn: 4, place: { at: 1, running: 1 }, levels: { t1: [0.5, 0.25] }, moving: { n5: { cutoff: 812.3 } } }, says = (value: object) => wrong([{ type: "Droppable", json: JSON.stringify(value) }]);
   assert.equal(says(place), "");
-  for (const value of [{ ...place, turn: "4" }, { is: "place", turn: 4, place: place.place, levels: {} }, { ...place, levels: { t1: 0.5 } }, { ...place, more: 1 }, { ...place, movers: { n5: { cutoff: { does: "ramp", on: true } } } }]) assert.match(says(value), /error TS/);
+  for (const value of [{ ...place, turn: "4" }, { is: "place", turn: 4, place: place.place, levels: {} }, { ...place, levels: { t1: 0.5 } }, { ...place, more: 1 }]) assert.match(says(value), /error TS/);
 });

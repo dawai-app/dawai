@@ -121,15 +121,10 @@ export interface Asks {
   stop: ({ track: Id } | { all: true }) & { when?: Moment };
   /** "Back to the song": a track follows its timeline again, or `all` that don't. Its moment is as for `stop`. */
   back: ({ track: Id } | { all: true }) & { when?: Moment };
-  /** Only soloed tracks are heard, with what they send to and what's sent to them. It's now, also while the song plays,
-   *  unless `when` says another moment. */
-  solo: { track: Id; when?: Moment };
-  /** A track isn't soloed any more, whoever soloed it, or `all` of them. Its moment is as for `solo`. */
-  unsolo: ({ track: Id } | { all: true }) & { when?: Moment };
   save: object; // dawai saves by itself. This is answered once everything is really on the disk
   address: object; // where agents connect. It has the key in it, so it's only ever in the answer to this
 }
-/** When a launch, a stop, a way back or a solo happens, counted from when it's asked. `loop`: when the longest thing that goes round
+/** When a launch, a stop or a way back happens, counted from when it's asked. `loop`: when the longest thing that goes round
  *  begins again. */
 export type Moment = "now" | "beat" | "bar" | "4 bars" | "loop";
 export interface Turned { set: Id; field: string; group: string }
@@ -328,13 +323,7 @@ export interface HelloAgain { is: "hello"; version: number; secret: string; wind
  *  the last `playback`. The levels always count: how far from 0 each track's sound has been since the one before, left and
  *  right, where 1 is the most a sound device can play. A track that isn't there is silent. `moving`:
  *  each number that a ramp, a player or a curve has at another value than the song has stored, and where it is, in its own
- *  unit. One that's just at the stored value isn't there, such as a ramp's in its first moment. Those a hand has are in
- *  `moved` instead. `movers`: what has each of those numbers there. One in `moving` that isn't in `movers` isn't known, and
- *  then nothing may say what moves it. After a pause it only comes while something is heard, once each time that falls
- *  silent, and when something in `moving` or `movers` is different from what the window knows. */
-export interface PlaceNow { is: "place"; turn: number; place: Playing; levels: Record<string, [number, number]>; moving: Record<string, Record<string, number>>; movers: Record<string, Record<string, Mover>> }
-/** `curve`: automation, in the clip that plays or in the arrangement. `ramp`: `by` is whose it is, and is only there if that
- *  one is in `people`. While it's `on` its way, `to` is where it goes, in the setting's own unit, and `ends` when it's there,
- *  by the running clock, as in `lands.running`. Once it has arrived or was stopped it stays where it is, without those two. */
-export type Mover = { does: "curve" } | { does: "ramp"; by?: string; on: true; to: number; ends: number } | { does: "ramp"; by?: string; on: false };
+ *  unit. Those a hand has are in `moved` instead. After a pause it only comes while something is heard, once each time that
+ *  falls silent, and when something in `moving` is elsewhere than the window knows. */
+export interface PlaceNow { is: "place"; turn: number; place: Playing; levels: Record<string, [number, number]>; moving: Record<string, Record<string, number>> }
 export type Droppable = PlaceNow;

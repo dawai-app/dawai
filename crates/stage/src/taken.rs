@@ -52,28 +52,6 @@ pub struct Line {
     until_landed: bool,
 }
 
-impl Line {
-    /// A hand is on it, or a ramp hasn't arrived yet, when the running clock says `now`.
-    fn is_moving(&self, now: Ticks) -> bool {
-        match &self.by {
-            Taker::Hand { on, .. } => on.is_some(),
-            Taker::Ramp { to, .. } => now < to.0,
-            Taker::Left { .. } => false,
-        }
-    }
-
-    /// Nothing for a hand, and for what a player left: players can't move settings yet (#142).
-    fn mover(&self, now: Ticks) -> Option<Mover> {
-        let Taker::Ramp { to, .. } = &self.by else {
-            return None;
-        };
-        Some(Mover::Ramp {
-            who: self.who.clone(),
-            on_its_way: self.is_moving(now).then_some((to.1, to.0)),
-        })
-    }
-}
-
 /// One line of the list of what isn't set by the song now.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SettingTaken {
@@ -90,29 +68,6 @@ pub struct SettingTaken {
     /// It has a curve in the arrangement or in any clip, so its automation is off. Without one, it would go back to what's
     /// stored.
     pub has_curve: bool,
-}
-
-/// A number that's somewhere else than the song has stored, and what has it there.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Moving {
-    pub node: Id,
-    pub setting: String,
-    /// In its own unit.
-    pub is: f32,
-    /// Nothing if that isn't known. Then nobody may be told that it's a curve, or somebody's.
-    pub by: Option<Mover>,
-}
-
-/// What has a setting, besides hands: [`Stage::settings`] has those.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Mover {
-    /// Automation, in the clip that plays or in the arrangement.
-    Curve,
-    Ramp {
-        who: Who,
-        /// The number it goes to, and when it's there by the running clock. Nothing once it has arrived or was stopped.
-        on_its_way: Option<(f64, Ticks)>,
-    },
 }
 
 /// By node, and which of its settings.
@@ -160,7 +115,11 @@ impl Stage {
                 node: *node,
                 setting: setting.clone(),
                 is: self.is_set((*node, setting), line)?,
-                is_moving: line.is_moving(now),
+                is_moving: match &line.by {
+                    Taker::Hand { on, .. } => on.is_some(),
+                    Taker::Ramp { to, .. } => now < to.0,
+                    Taker::Left { .. } => false,
+                },
                 is_in_the_songs_unit: self.is_in_the_songs_unit(*node, setting),
                 has_curve: has_curve(self.sound(), *node, setting),
                 line: line.clone(),
@@ -278,17 +237,17 @@ impl Stage {
     }
 
     /// Every number that a ramp, a player or a curve has at another value than the song has stored, and where it is on this
-    /// tick, by the same sum as [`Stage::is_at`]. So a hand can begin there. With each is what has it. Those a hand has aren't
-    /// here: [`Stage::settings`] says where they are.
+    /// tick, by the same sum as [`Stage::is_at`]. So a hand can begin there. Those a hand has aren't here:
+    /// [`Stage::settings`] says where they are.
     ///
     /// `translator` is the one for what sounds, and has been told of everything that has landed.
-    pub fn moving(&self, translator: &mut Translator) -> Vec<Moving> {
+    pub fn moving(&self, translator: &mut Translator) -> Vec<(Id, String, f32)> {
         let sound = self.sound();
-        let mut all = BTreeMap::<(Id, &str), Option<&Line>>::new();
+        let mut all = BTreeMap::<(Id, &str), bool>::new();
         for (_, curve) in sound.of(Kind::Curve) {
             let node = curve.get("node").and_then(Value::id);
             let setting = curve.get("setting").and_then(Value::text);
-            all.extend(node.zip(setting).map(|one| (one, None)));
+            all.extend(node.zip(setting).map(|one| (one, false)));
         }
         for ((node, setting), line) in &self.taken.0 {
             let (one, line) = ((*node, setting.as_str()), self.in_force(line));
@@ -298,7 +257,7 @@ impl Stage {
             if matches!(line.by, Taker::Hand { .. }) {
                 all.remove(&one);
             } else {
-                all.insert(one, Some(line));
+                all.insert(one, true);
             }
         }
         // Paused right on a step, what counts is what's heard when it goes on. So it's asked for before the next tick.
@@ -307,20 +266,15 @@ impl Stage {
         let performed = self.performed(Ticks(0));
         let settings = all.keys().copied();
         let values = translator.values_before(sound, &performed, settings, next);
-        let away = all.iter().zip(values).filter_map(|((one, line), is)| {
+        let away = all.iter().zip(values).filter_map(|((one, taken), is)| {
             let ((node, id), is) = (*one, is?);
             // The song keeps the ends of a range in six digits.
             let differs = |stored: f32| (is - stored).abs() > stored.abs() * 1e-6;
             let (new, unit) = stored(self.song.records(), node, id)?;
             let (heard, heard_in) = stored(sound, node, id)?;
             // Where no curve is, what's stored is heard, and a newer value of that may still be waiting.
-            let is_away = unit == heard_in && differs(new) && (line.is_some() || differs(heard));
-            is_away.then(|| Moving {
-                node,
-                setting: id.to_string(),
-                is,
-                by: line.map_or(Some(Mover::Curve), |line| line.mover(now.running)),
-            })
+            let is_away = unit == heard_in && differs(new) && (*taken || differs(heard));
+            is_away.then(|| (node, id.to_string(), is))
         });
         away.collect()
     }

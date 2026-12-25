@@ -544,7 +544,7 @@ fn a_window_is_told_the_same_as_the_stage_says_also_after_the_curve_changed() {
     let (mut open, filter) = with_a_filter(1_000.0, true);
     let agrees = |open: &mut OpenSong| {
         let all = link::Dawai::moving(open);
-        let is = all.iter().find(|one| one.node == filter).unwrap().is;
+        let is = all.iter().find(|(node, _, _)| *node == filter).unwrap().2;
         let before = open.stage.is_at(filter, "cutoff").unwrap();
         assert!((is / before - 1.0).abs() < 0.03, "{is}, not {before}");
         is

@@ -133,7 +133,7 @@ pub fn person(dawai: &Dawai, place: &Place) -> (Window, Value) {
 }
 
 /// The person's window, just opened, and everything it was sent about the song.
-pub fn opens(dawai: &Dawai, place: &Place) -> (Window, Value) {
+fn opens(dawai: &Dawai, place: &Place) -> (Window, Value) {
     let mut window = Window::at(dawai.window, None).expect("it's let in");
     let (_, whole) = window.greet(&window_secret(&place.at("data")), None);
     assert!(whole["song"].is_array(), "it was sent no song");

@@ -26,7 +26,7 @@ test("keys: 1, 2, 3 change the view, Space plays, M and S act on the selected tr
   assert.equal(await mute.getAttribute("aria-pressed"), "true");
   await page.keyboard.press("s");
   assert.equal(await solo.getAttribute("aria-pressed"), "true");
-  await page.locator(".solo-note .words", { hasText: "Only Bass" }).waitFor();
+  await page.getByText("Only Bass is heard").waitFor();
   await page.getByRole("button", { name: "Clear solo" }).click();
   assert.equal(await solo.getAttribute("aria-pressed"), "false");
   assert.deepEqual(faults, []);

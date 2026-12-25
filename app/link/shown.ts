@@ -7,7 +7,7 @@ import { Curves } from "./curves.ts";
 import type { Held, Of } from "./held.ts";
 import type { Moved, NodeInfo, Ref, SettingInfo } from "./messages.ts";
 import type { Kind, Settings } from "./records.ts";
-import { asNumber, atPlace, moving as words, noteNames, place, written } from "./units.ts";
+import { asNumber, noteNames, place, written } from "./units.ts";
 
 /** What's only about the song itself. The rest of `Song` is about who's here and what's waiting: see now.ts. */
 export type Music = Pick<Song, "name" | "bars" | "time" | "tempos" | "signatures" | "key" | "sections" | "tracks" | "master" | "macros" | "shared">;
@@ -129,8 +129,8 @@ export class Shown {
       id: t.id, name: t.name, colour: t.colour, ...(drums && { rows: drums }), ...(sound.plays ? {} : { noNotes: true }),
       clips: kept(was?.clips, slots),
       placed: kept(was?.placed, clips.filter((c) => c.at !== undefined).sort((a, b) => a.at! - b.at!).map((c) => this.#place(c))),
-      level: level?.value ?? 0, levelText: level?.text ?? "", ...(level?.at && { levelAt: level.at, levelSays: level.says }), ...(levelBy && { levelBy }),
-      pan: pan?.value ?? 0.5, panText: side(pan?.value ?? 0.5), ...(pan?.at && { panAt: pan.at, panSays: side }), ...(panBy && { panBy }), ...(curved.length && { curved }), muted: mute?.set?.mute === true,
+      level: level?.value ?? 0, levelText: level?.text ?? "", ...(level?.at && { levelAt: level.at }), ...(levelBy && { levelBy }),
+      pan: pan?.value ?? 0.5, panText: side(pan?.value ?? 0.5), ...(pan?.at && { panAt: pan.at }), ...(panBy && { panBy }), ...(curved.length && { curved }), muted: mute?.set?.mute === true,
       trigger: sound.trigger, mixes: sound.mixes, ...(!sound.reached && { unreached: true }), ...(sound.listens !== undefined && { listens: sound.listens }), nodes: sound.nodes, controls: sound.controls, automation, fills: this.#curves.fills(t.id),
     };
   }
@@ -139,7 +139,7 @@ export class Shown {
     const strip = this.#held.naming("main", "node").find((n) => n.in === "main" && n.own && n.is === "level"), level = this.#settings(strip).find((s) => s.id === "level");
     if (!level) return undefined;
     const levelBy = this.#movers(strip, "level");
-    return { level: level.value, levelText: level.text, ...(level.at && { levelAt: level.at, levelSays: level.says }), ...(levelBy && { levelBy }) };
+    return { level: level.value, levelText: level.text, ...(level.at && { levelAt: level.at }), ...(levelBy && { levelBy }) };
   }
 
   #curved(n: Of<"node"> | undefined, setting: string) {
@@ -295,10 +295,7 @@ export class Shown {
   /** Asked for on every frame, to draw it, and when a hand takes it. */
   #at(node: Ref, s: SettingInfo) {
     const moving = this.#moving;
-    return moving && {
-      at: () => { const x = moving(node, s.id); return x === undefined ? undefined : place(s, x); },
-      says: (at: number) => words(s, asNumber(s, atPlace(s, at)) ?? 0, this.#names),
-    };
+    return moving && { at: () => { const x = moving(node, s.id); return x === undefined ? undefined : place(s, x); } };
   }
 
   /** What a setting that holds one says. */

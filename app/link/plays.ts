@@ -46,21 +46,19 @@ export function backOf({ waiting, playback }: Pick<Known, "waiting" | "playback"
 const made = new WeakMap<Track, { says: string; track: Track }>();
 
 /** The tracks with what dawai says each one plays, what's waiting and who asked. */
-export function playingOf(tracks: Track[], { plays, waiting, you, playback, solo }: Pick<Known, "plays" | "waiting" | "you" | "playback" | "solo">, coming: readonly Change[], who: ReadonlyMap<string, Person>): Track[] {
+export function playingOf(tracks: Track[], { plays, waiting, you, playback }: Pick<Known, "plays" | "waiting" | "you" | "playback">, coming: readonly Change[], who: ReadonlyMap<string, Person>): Track[] {
   const now = new Map(plays.map((p) => [p.track as string, p]));
-  const soloed = new Map(solo?.tracks.map((s) => [s.track as string, s.by])), shut = new Set<string>(solo?.unheard);
   return tracks.map((t) => {
     const is = launched(t, now.get(t.id)), next = nextOf(t, waiting, you);
-    const by = soloed.get(t.id), hushed = shut.has(t.id), soloedBy = by === undefined ? undefined : who.get(by) ?? { name: "Someone", shape: 1, is: "here" as const };
-    if (is === undefined && !next && !soloedBy && !hushed) return t;
+    if (is === undefined && !next) return t;
     let asked: Track["waiting"];
     if (next) {
       const change = coming.find((c) => c.id === String(next.by.number));
       asked = { slot: next.slot, who: who.get(next.by.who) ?? { name: "Someone", shape: 1, is: "here" }, text: when(next.by, change, playback.playing, next.slot === "stop" ? "Stops" : undefined) };
     }
-    const says = JSON.stringify([is, asked, soloedBy, hushed]), was = made.get(t);
+    const says = JSON.stringify([is, asked]), was = made.get(t);
     if (was?.says === says) return was.track;
-    const track = { ...t, ...(is !== undefined && { launched: is }), ...(asked && { waiting: asked }), ...(soloedBy && { soloed: true, soloedBy }), ...(hushed && { hushed }) };
+    const track = { ...t, ...(is !== undefined && { launched: is }), ...(asked && { waiting: asked }) };
     made.set(t, { says, track });
     return track;
   });

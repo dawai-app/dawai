@@ -181,7 +181,7 @@ impl Session {
         let stored = stored.unwrap().number().unwrap();
         let near = |a: f64, b: f64| (a / b - 1.0).abs() < 0.02;
         let all = self.stage.moving(&mut Translator::default());
-        let is = all.first().map(|one| f64::from(one.is));
+        let is = all.first().map(|(_, _, is)| f64::from(*is));
         let is_right = match (is, should) {
             (Some(is), Some(should)) => near(is, should),
             // Then it's where the window has it already. A curve can also be on what's heard while a newer value waits.
@@ -191,16 +191,6 @@ impl Session {
             (is, None) => is.is_none(),
         };
         assert!(is_right, "after {after}: {all:?}, not {should:?}");
-        // And what has it there.
-        if let Some(one) = all.first() {
-            let on_its_way = self.way.map(|way| now.running < way.to.0);
-            let says = match &one.by {
-                Some(Mover::Curve) => None,
-                Some(Mover::Ramp { on_its_way, .. }) => Some(on_its_way.is_some()),
-                None => panic!("after {after}: {all:?}"),
-            };
-            assert_eq!(says, on_its_way, "after {after}");
-        }
     }
 
     /// The stage's own line, and where it says the setting is.

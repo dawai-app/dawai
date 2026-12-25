@@ -33,21 +33,16 @@
 .steps li > :last-child, .steps > p { margin: 0; }
 .steps > p + ol { margin-top: 12px; }
 .loops .which { white-space: pre; }
-.solo-note { display: flex; align-items: center; gap: 10px; }
-.solo-note b { position: relative; display: grid; grid-template-columns: minmax(0, max-content); overflow: hidden; }
-.solo-note .room { width: max-content; height: 0; visibility: hidden; font-style: normal; }
-.solo-note .words { overflow: hidden; text-overflow: ellipsis; justify-self: end; max-width: 100%; }
-.solo-note .by { display: flex; flex: none; align-items: center; gap: 4px; }
-.solo-note .button { flex: none; }
-@media (max-width: 1320px) { .facts span:not(:first-child), .loops .which, .solo-note .who b, .solo-note .who .dim { display: none; } }
+.solo-note { display: flex; align-items: center; gap: 10px; min-width: 160px; }
+.solo-note b { overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 1320px) { .facts span:not(:first-child), .loops .which { display: none; } }
 @media (max-width: 1200px) { /* the smallest window is 1080 */
   .topbar { gap: 8px; padding: 0 12px; }
-  .solo-note { gap: 6px; }
-  .topbar:has(.loops):has(.solo-note) { gap: 6px; padding: 0 10px; }
   .topbar .choices button { padding: 0 8px; }
   .topbar .choices kbd { display: none; }
   .button:has(> .facts) { margin: 0 -8px; }
   .topbar:has(.loops) .button:has(> .facts) { display: none; } /* the tempo gives way for as long as there's a band */
+  .topbar:has(.loops) .solo-note { min-width: 142px; }
 }
 
 .macros { grid-area: macros; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 14px 8px 16px; border-right: 1px solid var(--line); overflow: hidden; }

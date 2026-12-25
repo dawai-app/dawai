@@ -1,10 +1,10 @@
-//! What a person does to what tracks play, as a window asks for it: launch a clip or a row, stop tracks, give them back to the
-//! song, and solo them. It becomes the same acts as an agent's cue.
+//! What a person does to what tracks play, as a window asks for it: launch a clip or a row, stop tracks, and give them back to
+//! the song. It becomes the same acts as an agent's cue.
 use serde_json::Value as Json;
 use song::{Id, Kind, Records};
 use stage::{Act, When};
 
-/// What a request asks for. `when`: only if it says a moment itself, or is a solo, which lands now unless it says another.
+/// What a request asks for. `when`: only if it says a moment itself.
 pub struct Performs {
     pub title: String,
     pub acts: Vec<Act>,
@@ -26,7 +26,7 @@ fn row_of(records: &Records, clip: Id) -> Option<Id> {
     records.value(clip, "row")?.id()
 }
 
-/// What `launch`, `stop`, `back`, `solo` or `unsolo` is to do, or why it can't be read.
+/// What `launch`, `stop` or `back` is to do, or why it can't be read.
 pub fn read<'a>(
     what: &str,
     field: impl Fn(&str) -> Option<&'a Json>,
@@ -89,22 +89,7 @@ pub fn read<'a>(
             let title = format!("{} back to the song", name(track));
             (title, vec![Act::Back { track: Some(track) }])
         }
-        "solo" => {
-            let track = one(field("track"), Kind::Track, records)?;
-            (format!("Solo {}", name(track)), vec![Act::Solo { track }])
-        }
-        "unsolo" if all => {
-            let title = "Clear solo".into();
-            (title, vec![Act::Unsolo { track: None }])
-        }
-        "unsolo" => {
-            let track = one(field("track"), Kind::Track, records)?;
-            let title = format!("Unsolo {}", name(track));
-            (title, vec![Act::Unsolo { track: Some(track) }])
-        }
         _ => return Err("it doesn't say what to do".into()),
     };
-    // It's how a person listens, so like their edits it's heard at once.
-    let when = when.or_else(|| matches!(what, "solo" | "unsolo").then_some(When::Now));
     Ok(Performs { title, acts, when })
 }
