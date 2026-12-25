@@ -45,9 +45,10 @@ export function useOpened<At>({ opened }: TabPart, show: (at: At) => void) {
 /** Tells a track's clips apart. */
 export const clipId = (track: Track, clip: Clip) => { if (clip.id) return clip.id; const slot = track.clips.indexOf(clip); return slot < 0 ? clip.name : String(slot); };
 
-/** One without bars of its own has the song's first. */
-export function clipBars(song: Pick<Song, "time">, clip?: Clip): ClipBars {
-  const { length, beat } = clip?.bar ?? song.time.bars(0, 1)[0]!;
+/** One without bars of its own has the song's, where it starts on the timeline, or else the song's first. */
+export function clipBars(song: Pick<Song, "time"> & { tracks?: Song["tracks"] }, clip?: Clip): ClipBars {
+  const from = clip && !clip.bar ? song.tracks?.flatMap((t) => t.placed).find((p) => p.clip === clip)?.from ?? 0 : 0;
+  const { length, beat } = clip?.bar ?? barsIn(song, [from, from + 1])[0]!;
   return { long: clip?.beats ?? 4, bar: length, beat };
 }
 
@@ -68,7 +69,7 @@ export class Keeping {
 
   /** A clip, below Clips and Sound: always the same one, so its zoom and place are kept, also when it gets longer or shorter.
    *  Whoever shows it says when it changes, and how wide it is. */
-  clip(song: Pick<Song, "time">, track?: Track, clip?: Clip) {
+  clip(song: Pick<Song, "time"> & { tracks?: Song["tracks"] }, track?: Track, clip?: Clip) {
     const key = JSON.stringify([track?.id, track && clip && clipId(track, clip)]);
     let line = this.#clips.get(key);
     if (!line) this.#clips.set(key, (line = new ClipLine(clipBars(song, clip), this.#last?.wide)));

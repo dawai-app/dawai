@@ -111,7 +111,7 @@ export function Timeline({ time, beat, playing, seek, waitingJump, onSeek, onMar
   const cut = (list = chosen) => { const at = place.current?.at ?? snap(beat()); change(clips.flatMap((c) => (list.includes(c) ? split(c, at) : [c]))); };
   const remove = (list = chosen) => { if (list.length) { change(clips.filter((c) => !list.includes(c)), `Deleted ${list.length > 1 ? `${list.length} clips` : `“${list[0]!.name}”`}.`); pick([]); } };
   const later = (what: string) => say({ text: `${what} is in another mock-up.` });
-  const openAt = (id: string, c?: Clip) => { setOpen(id); if (c) pick([c.id]); line.open(c?.at); };
+  const openAt = (id: string, c?: Clip) => { setOpen(id); if (c) pick([c.id]); if (c) line.reveal(c.at); };
   const clipMenu = (c: Clip): MenuItem[] => { const l = picked.includes(c.id) ? chosen : [c]; return [
     { name: "Open", keys: "Enter", onPress: () => openAt(c.track, c) }, { name: "Rename", keys: "Cmd R", onPress: () => rename(c.id) }, { name: "Duplicate", keys: "Cmd D", onPress: () => duplicate(l) }, { name: "Split", keys: "Cmd E", onPress: () => cut(l) },
     { name: "Copy", keys: "Cmd C", onPress: () => {} }, { name: "Copy to Clips", onPress: () => say({ text: `Copied “${c.name}” to row 4 in Clips.`, undo: true }) }, { name: "Add player…", onPress: () => later("Adding a player") }, { name: "Delete", keys: "Delete", onPress: () => remove(l) },

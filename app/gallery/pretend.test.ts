@@ -5,6 +5,7 @@ import type { Locator, Page } from "playwright";
 import { settled, theGallery } from "./open.ts";
 import { problems } from "../look/check-screen.ts";
 import { frames, knob, pretend, says, turn, type Its } from "./pretending.ts";
+import type { Id } from "../link/records.ts";
 
 const gallery = theGallery();
 const open = (scene = "", more = "") => gallery.open(`view=Song&pretend=${scene}${more}`);
@@ -431,7 +432,7 @@ test("a level and Mute in Song's header change that track, open or closed, and C
   assert.equal(await mute.innerText(), "Muted");
   assert.deepEqual(await problems(page), []);
   await page.locator("[data-track-name]", { hasText: /^Drums$/ }).click();
-  await page.locator(".song-track.open").waitFor();
+  await page.locator(".editor").waitFor();
   await settled(page);
   assert.equal(await mute.innerText(), "Muted");
   assert.deepEqual(await levels(), after);
@@ -713,4 +714,13 @@ test("Keep: the press says what it did, Change asks again with the same words, a
   await page.waitForFunction(([knob, was]) => (knob as Element).getAttribute("aria-valuetext") === was, [await knob(page).elementHandle(), was] as const);
   assert.deepEqual((await asked(page)).map((a) => a.is).filter((is) => is !== "edit" && is !== "would_keep"), ["keep", "keep", "undo"]);
   assert.deepEqual(faults, []);
+});
+
+test("an agent that isn't known to be working is hollow among the top bar's names, and filled in a list", async () => {
+  const { page } = await open(), filled = (where: Locator) => where.locator(".mark").evaluate((e) => getComputedStyle(e).fill !== "none");
+  await pretend(page, (p) => p.by("a2", { set: [...p.song.values()].find((t) => t.kind === "track")!.id as Id, field: "name", now: "Low end" }));
+  const line = page.getByRole("list", { name: "What’s happened" }).getByRole("listitem").filter({ hasText: "Moss" });
+  await line.waitFor();
+  assert.equal(await filled(page.locator(".people").getByRole("button", { name: "Moss" })), false);
+  assert.equal(await filled(line), true);
 });

@@ -1,4 +1,4 @@
-// How settings change along the song and in a clip: a row for each lane in an open track, and one lane below Clips and Sound.
+// How settings change along the song and in a clip: a row for each lane in Song, and one lane below Clips and Sound.
 // Pressing and dragging the points is in ../points.tsx.
 import { useRef } from "react";
 import { Actions, Button, Choices, Drawing, colours, drawGrid, drawLine, drawPlayhead, drawPoint, letters, mix, reads, trackPaint, type MenuItem } from "../../look/index.ts";
@@ -21,7 +21,7 @@ const hasLine = (a: Automates) => !!(a.song || a.clips?.size);
 
 export default tab({
   order: 30,
-  row: { order: 20 },
+  along: "Automation",
   name: () => "Automation",
   Show: One,
   Rows: Several,
@@ -63,7 +63,6 @@ function Several(p: TabPart) {
     <>
       {lanes.map((a, i) => (
         <LaneRow key={i} name={a.name} head={<>
-          {!i && <h3>Automation</h3>}
           <Head p={p} a={a} items={menu(all, a.id, (id) => choose(swapped(open, i, id)))} onClose={() => choose(open.filter((x) => x !== a.id))} />
         </>}>
           <Lane key={a.id} p={p} a={a} onEdit={pin} />
@@ -72,7 +71,6 @@ function Several(p: TabPart) {
       {(!lanes.length || left.length > 0) && (
         <div className="pair-row">
           <div className="row-head lane-head">
-            {!lanes.length && <h3>Automation</h3>}
             {left.length > 0 && <Actions small button="Add lane" label="Add a lane" items={menu(left, undefined, (id) => choose([...open, id]))} />}
           </div>
           {lanes.length ? <span /> : <div className="lane auto"><p className="none inside">{without(all)}</p></div>}

@@ -78,7 +78,7 @@ fn session(seed: u64) -> usize {
                 false
             }
             12 | 13 => {
-                open.gives_the_tempo_back();
+                open.gives_the_tempo_back(&hand());
                 false
             }
             14 => {
@@ -89,7 +89,7 @@ fn session(seed: u64) -> usize {
                 open.pause().unwrap();
                 match dice.whole(1, 3) {
                     1 => open.turns_the_tempo(tempo, &hand()),
-                    2 => drop(open.gives_the_tempo_back()),
+                    2 => drop(open.gives_the_tempo_back(&hand())),
                     _ => {}
                 }
                 plays(&mut open, dice.whole(0, 3_000) as usize);
@@ -242,6 +242,31 @@ fn a_move_right_before_a_stop_is_heard_up_to_it() {
     }
 }
 
+/// The player is behind the stage by what's given ahead, and a window is told what's heard.
+#[test]
+fn a_window_is_told_the_tempo_thats_heard() {
+    let tells = |open: &OpenSong| link::Dawai::playback(open).tempo;
+    let mut open = open(1);
+    open.play().unwrap();
+    plays(&mut open, 10_000);
+    assert_eq!(tells(&open), None);
+    open.turns_the_tempo(60.0, &hand());
+    plays(&mut open, 1_000);
+    let on_the_way = tells(&open).unwrap();
+    assert!(on_the_way > 60.0, "{on_the_way}");
+    plays(&mut open, 20_000);
+    assert_eq!(tells(&open), Some(60.0));
+    open.pause().unwrap();
+    plays(&mut open, 5_000);
+    assert_eq!(tells(&open), Some(60.0));
+    open.play().unwrap();
+    plays(&mut open, 5_000);
+    assert_eq!(tells(&open), Some(60.0));
+    open.gives_the_tempo_back(&hand());
+    plays(&mut open, 20_000);
+    assert_eq!(tells(&open), None);
+}
+
 /// Renders and what's measured are of the song as it's written.
 #[test]
 fn a_render_has_the_songs_own_tempo() {
@@ -273,7 +298,7 @@ fn a_refused_plan_loses_no_move() {
     let (is, should) = clocks(&open).unwrap();
     assert_eq!(is, should);
     open.refuses = None;
-    open.gives_the_tempo_back();
+    open.gives_the_tempo_back(&hand());
     plays(&mut open, 20_000);
     let (is, should) = clocks(&open).unwrap();
     assert_eq!(is, should);

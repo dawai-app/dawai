@@ -2527,6 +2527,7 @@ impl link::Dawai for OpenSong {
             at: now.at,
             running,
             back: self.stage.goes_back(running).filter(|_| now.is_playing),
+            tempo: self.heard_tempo(),
             unheard: self.cant_be_heard(),
             is_heard: now.is_heard,
             silent: now.is_playing && !self.is_wanted(),

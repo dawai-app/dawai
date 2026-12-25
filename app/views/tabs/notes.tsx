@@ -18,7 +18,7 @@ export default tab({
   Tools: (p) => (<>
     {p.openTrack && <div className="loop">{p.inClip && <Loop {...p} />}</div>}
     <NoteTools {...p} />
-    {p.openTrack && <CopyToClips {...p} />}
+    {p.openTrack && <div className="with-tools apart"><CopyToClips {...p} /></div>}
   </>),
 });
 
@@ -36,14 +36,10 @@ function Loop({ song, track, inClip, act }: TabPart) {
   return <LoopLength key={id} song={song} clip={clip} at={track.placed.some((p) => p.clip === clip) ? from : undefined} act={act} />;
 }
 
-/** Under the tools of an open track. The clip there can be one from the grid, playing over the song. */
-function CopyToClips({ track, inClip, act }: TabPart) {
+/** In Song. The clip shown there can be one from the grid, playing over the song. */
+export function CopyToClips({ track, inClip, act }: TabPart) {
   const id = inClip?.clip.id, inSong = id !== undefined && track.placed.some((p) => p.clip.id === id);
-  return (
-    <div className="with-tools apart">
-      <Button small disabled={id === undefined} cannot={id !== undefined && !inSong ? "This clip is in Clips already." : undefined} onPress={() => void act.copyToClips([id!])}>Copy to Clips</Button>
-    </div>
-  );
+  return <Button small disabled={id === undefined} cannot={id !== undefined && !inSong ? "This clip is in Clips already." : undefined} onPress={() => void act.copyToClips([id!])}>Copy to Clips</Button>;
 }
 
 /** As high as the track's largest clip needs, and it stays so until the track is closed: whatever clip is in sight, and
@@ -55,7 +51,7 @@ function InOpenTrack(p: TabPart) {
 }
 
 const says = (t: Pick<TabPart["track"], "nodes">) => (t.nodes.length ? "This track has nothing that plays notes." : "No sound yet.");
-/** Below Clips and Sound, in place of the notes: nothing plays them, or there's no clip. */
-function None({ track, act }: Pick<TabPart, "track" | "act">) {
-  return <div className="lane"><Blank title={track.noNotes ? says(track) : "No clip yet"} action={track.noNotes ? undefined : { name: "Add a clip", onPress: () => void act.addClip(track.id) }} /></div>;
+/** In place of the notes: nothing plays them, or there's no clip. */
+function None({ track, addClip }: Pick<TabPart, "track" | "addClip">) {
+  return <div className="lane"><Blank title={track.noNotes ? says(track) : "No clip yet"} action={track.noNotes ? undefined : { name: "Add a clip", onPress: addClip }} /></div>;
 }

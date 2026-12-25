@@ -199,13 +199,6 @@ export class Timeline extends Zooming {
     }
   }
 
-  /** Four bars, from the one that beat is in. */
-  open(at = this.playhead) {
-    const bar = Math.max(1, barAt(this.#song, at)), from = startOf(this.#song, bar);
-    this.place(from, startOf(this.#song, bar + 4) - from);
-    if (!this.shows(this.playhead)) this.following = false;
-  }
-
   protected override barFrom(beat: number) { return startOf(this.#song, barAt(this.#song, beat)); }
 
   #measure(playhead: number) {

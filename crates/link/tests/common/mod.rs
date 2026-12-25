@@ -37,7 +37,7 @@ pub fn example(name: &str) -> serde_json::Value {
 
 pub struct Program {
     pub stage: Stage,
-    playback: Playback,
+    pub playback: Playback,
     pub people: Vec<Someone>,
     pub saving: Saving,
     /// The last change that's on its disk.

@@ -36,19 +36,20 @@ export function drawWho(c: CanvasRenderingContext2D, who: Person | number, x: nu
   c.restore();
 }
 
-/** The shape alone. Only use it where the name is right beside it, or in the label. */
-export function Mark({ who }: { who: Person }) {
+/** The shape alone. Only use it where the name is right beside it, or in the label. It's filled, unless `presence` asks it to say
+ *  whether they're working now, which only the top bar's names do: there someone who isn't is hollow. */
+export function Mark({ who, presence }: { who: Person; presence?: boolean }) {
   return (
-    <svg className={"mark " + (who.is ?? "working")} viewBox="-1 -1 14 14" aria-hidden>
+    <svg className={"mark" + (presence ? " " + (who.is ?? "working") : "")} viewBox="-1 -1 14 14" aria-hidden>
       <path d={shapeOf(who)} />
     </svg>
   );
 }
 
-export function Who({ who, children }: { who: Person; children?: ReactNode }) {
+export function Who({ who, presence, children }: { who: Person; presence?: boolean; children?: ReactNode }) {
   return (
     <span className="who">
-      <Mark who={who} />
+      <Mark who={who} presence={presence} />
       <b>{who.name}</b>
       {who.is === "quiet" && <span className="dim">quiet</span>}
       {children}

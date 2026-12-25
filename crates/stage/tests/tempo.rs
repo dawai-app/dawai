@@ -83,13 +83,13 @@ fn a_hand_glides_there_and_it_stays_until_its_given_back() {
     // The song has another one since, which is only heard once it's given back.
     sets_tempo(&mut stage, Ticks(0), 200.0);
     assert_eq!(stage.tempo(), 60.0);
-    assert!(stage.gives_the_tempo_back());
+    assert!(stage.gives_the_tempo_back(&hand()));
     assert_eq!((stage.tempo(), stage.tempo_taken()), (60.0, None));
     stage.play_to(stage.played() + MOVED);
     assert_eq!(stage.tempo(), 200.0);
     assert!(!stage.course().is_moved());
     assert!(
-        !stage.gives_the_tempo_back(),
+        !stage.gives_the_tempo_back(&hand()),
         "there's nothing to give back"
     );
     // Only the edit has an entry in the log.
@@ -225,7 +225,7 @@ fn it_goes_back_to_the_tempo_that_the_song_has_there() {
         stage.play_to(5_000);
         // So close before the bar that the glide gets over it.
         stage.jump(Ticks(BAR - 20));
-        stage.gives_the_tempo_back();
+        stage.gives_the_tempo_back(&hand());
         stage.play_to(stage.played() + 400);
         if jumps {
             stage.jump(Ticks(2 * BAR + 50));
@@ -255,7 +255,7 @@ fn the_way_back_takes_as_long_as_a_hands_move() {
     stage.play_to(5_000);
     stage.jump(Ticks(BAR - 20));
     let from = stage.played();
-    stage.gives_the_tempo_back();
+    stage.gives_the_tempo_back(&hand());
     while stage.course().is_moved() {
         stage.play_to(stage.played() + 10);
     }
@@ -279,17 +279,34 @@ fn it_can_be_moved_and_given_back_while_the_song_stands_still() {
     assert_eq!(stage.tempo(), 60.0);
     assert!((goes(&mut stage, 8) - 2.0).abs() < 0.001);
     stage.pause();
-    stage.gives_the_tempo_back();
+    stage.gives_the_tempo_back(&hand());
     assert_eq!((stage.tempo(), stage.course().is_moved()), (120.0, false));
     // On its way back when it's paused, it's back.
     stage.play();
     stage.turns_the_tempo(60.0, &hand());
     stage.play_to(stage.played() + MOVED);
-    stage.gives_the_tempo_back();
+    stage.gives_the_tempo_back(&hand());
     stage.play_to(stage.played() + 500);
     stage.pause();
     stage.jump(Ticks(0));
     assert_eq!((stage.tempo(), stage.course().is_moved()), (120.0, false));
+}
+
+/// Sums put it a little before the tick then, now and again, and that's still no way to go.
+#[test]
+fn moved_while_it_stands_still_on_a_tick_its_there_at_once() {
+    let mut stage = playing();
+    sets_tempo(&mut stage, Ticks(0), 400.0);
+    for n in 0..300 {
+        stage.jump(Ticks(n * 97));
+        // At 400 beats a minute two ticks are 15 samples.
+        stage.play_to(stage.played() + 15 * (n + 1));
+        stage.pause();
+        stage.turns_the_tempo(355.0, &hand());
+        assert_eq!(stage.tempo(), 355.0, "{n}");
+        stage.gives_the_tempo_back(&hand());
+        stage.play();
+    }
 }
 
 #[test]
@@ -304,7 +321,7 @@ fn the_record_says_who_had_it_and_at_what() {
         stage.play_to(stage.played() + 4_800);
     }
     let last = stage.now().running;
-    stage.gives_the_tempo_back();
+    stage.gives_the_tempo_back(&hand());
     stage.play_to(100_000);
     let all: Vec<_> = stage.tempo_was_set().cloned().collect();
     let [ramp, hands] = &all[..] else {
@@ -328,6 +345,23 @@ fn the_record_says_who_had_it_and_at_what() {
     assert_eq!(hands.is_at(last), IsSet::Still(115.0.into()));
 }
 
+#[test]
+fn nobody_gives_it_back_under_another_hand() {
+    let mut stage = playing();
+    let other = Who::new("a1");
+    stage.turns_the_tempo(60.0, &hand());
+    assert!(!stage.gives_the_tempo_back(&other));
+    stage.play_to(MOVED);
+    assert_eq!((stage.tempo(), stage.course().is_moved()), (60.0, true));
+    // It's nobody's once the hand is off, and a ramp never is.
+    stage.lets_go_of_the_tempo(&hand());
+    assert!(stage.gives_the_tempo_back(&other));
+    stage.play_to(stage.played() + MOVED);
+    assert_eq!((stage.tempo(), stage.course().is_moved()), (120.0, false));
+    assert!(stage.ramps_the_tempo(90.0, Long::Bars(1), &other));
+    assert!(stage.gives_the_tempo_back(&hand()));
+}
+
 /// One thing that's done to both stages of a session.
 fn does(stage: &mut Stage, dice: &mut Dice) {
     let tempo = dice.whole(15, 420) as f64 + dice.whole(0, 9) as f64 / 10.0;
@@ -345,7 +379,7 @@ fn does(stage: &mut Stage, dice: &mut Dice) {
                 .unwrap();
             stage.ramps_the_tempo(tempo, over, &who);
         }
-        13 | 14 => drop(stage.gives_the_tempo_back()),
+        13 | 14 => drop(stage.gives_the_tempo_back(&who)),
         15 => stage.lets_go_of_the_tempo(&who),
         16 => {
             stage.pause();
@@ -430,11 +464,16 @@ fn session(seed: u64) {
         let moves = [one.take_moves(None), pieces.take_moves(None)];
         assert_eq!(moves[0], moves[1], "seed {seed}, {step}");
     }
-    one.gives_the_tempo_back();
+    let has = one.tempo_taken().map_or(hand(), |taken| taken.who.clone());
+    one.gives_the_tempo_back(&has);
     // Whatever takes the song elsewhere on the way has it begin again from there.
     while !one.play_to(one.played() + BACK).is_empty() {}
     let own = one.time_map().bpm(one.now().song);
-    let near = [Ticks(one.now().song.0 - 1), one.now().song].map(|at| one.time_map().bpm(at));
+    // Between two ticks it's still the one before's. At the start of a loop that's the loop's last one.
+    let end = (one.looping())
+        .filter(|bars| bars.is_on && bars.from == one.now().song)
+        .map_or(one.now().song, |bars| bars.to);
+    let near = [Ticks(end.0 - 1), one.now().song].map(|at| one.time_map().bpm(at));
     assert!(!one.course().is_moved(), "seed {seed}");
     assert!(
         near.contains(&one.tempo()),
@@ -542,7 +581,7 @@ fn lands_the_same(seed: u64) -> usize {
         while moved.now().running.0 < until {
             let to = moves.whole(20, 400) as f64;
             match moves.whole(1, 6) {
-                1 => drop(moved.gives_the_tempo_back()),
+                1 => drop(moved.gives_the_tempo_back(&hand())),
                 2 => drop(moved.ramps_the_tempo(to, Long::Bars(1), &hand())),
                 _ => moved.turns_the_tempo(to, &hand()),
             }
