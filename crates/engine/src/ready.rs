@@ -20,8 +20,8 @@ use crate::wiring::{Comes, Nodes, Wire, Wiring};
 use kit::describe::{Gives, Input, Runs, Setting, Unit};
 use kit::engine::{Runner, mix};
 use kit::{BLOCK, SampleRate, Stereo};
-use std::collections::hash_map::Entry;
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::hash_map::Entry::Vacant;
+use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 use time::{Ticks, TimeMap};
 
@@ -803,91 +803,119 @@ fn check_list(node: &Node) -> Result<(), String> {
     Ok(())
 }
 
-/// A Delay that's off holds nothing up, so nothing may go round through it. Each way round is opened where the sound is
-/// nearest to the speakers: it goes on from there, and no longer back. So whatever was heard still is.
+/// A Delay that's off holds nothing up, so nothing may go round through it. The way back is opened where everything else is
+/// still heard: every source that led to the speakers still does, and whatever got sound still gets some.
 fn without_off(tracks: &[crate::plan::Track], mut cables: Vec<Cable>, heard: NodeId) -> Vec<Cable> {
     let all = tracks.iter().flat_map(|track| &track.nodes);
     let all = all.flat_map(|node| [node].into_iter().chain(&node.holds));
-    let off = all.filter(|n| !n.on && n.is.late_on_purpose);
+    let off = all.clone().filter(|n| !n.on && n.is.late_on_purpose);
     let mut off: Vec<_> = off.map(|n| n.id).collect();
     if off.is_empty() {
         return cables;
     }
     // By their numbers, so it doesn't hang on the order in which the plan has them.
     off.sort();
-    let mut order: Vec<usize> = (0..cables.len()).collect();
-    order.sort_by_key(|&i| cables[i].id);
-    let mut leaving: HashMap<NodeId, Vec<usize>> = HashMap::new();
-    for i in order {
-        leaving.entry(cables[i].from).or_default().push(i);
-    }
-    let mut far = None;
-    let mut cut = HashSet::new();
+    let sources = all.filter(|n| n.is.gives == Gives::Sound && !n.is.takes(Input::Sound));
+    let sources: Vec<_> = sources.map(|n| n.id).collect();
+    let mut ways = Ways::new(&cables);
     for off in off {
-        while let Some(round) = way_round(off, &cables, &leaving) {
-            let far = far.get_or_insert_with(|| how_far(heard, &cables));
-            let from = |i: &usize| far.get(&cables[*i].from).copied().unwrap_or(usize::MAX);
-            let Some(nearest) = round.into_iter().min_by_key(from) else {
-                break;
+        while let Some(mut round) = ways.round(off) {
+            let (far, fed) = (ways.reached(&[heard], false), ways.reached(&sources, true));
+            let led = |far: &HashMap<NodeId, usize>| {
+                let led = sources.iter().filter(|source| far.contains_key(source));
+                led.count()
             };
-            cut.insert(cables[nearest].id);
-            leaving
-                .values_mut()
-                .for_each(|all| all.retain(|&i| i != nearest));
+            // The nearest to the speakers first.
+            let from = |i: usize| far.get(&cables[i].from).copied().unwrap_or(usize::MAX);
+            round.sort_by_key(|&i| (from(i), cables[i].id));
+            let does = round.iter().copied().find(|&i| {
+                ways.gone[i] = true;
+                let does = led(&ways.reached(&[heard], false)) == led(&far)
+                    && ways.reached(&sources, true).len() == fed.len();
+                ways.gone[i] = false;
+                does
+            });
+            // The nearest is on nobody's shortest way there, so without it every source is heard at least.
+            ways.gone[does.unwrap_or(round[0])] = true;
         }
     }
-    cables.retain(|cable| !cut.contains(&cable.id));
+    let mut gone = ways.gone.into_iter();
+    cables.retain(|_| !gone.next().unwrap_or(false));
     cables
 }
 
-/// The shortest way from this node back to itself, by its cables.
-fn way_round(
-    node: NodeId,
-    cables: &[Cable],
-    leaving: &HashMap<NodeId, Vec<usize>>,
-) -> Option<Vec<usize>> {
-    let mut came: HashMap<NodeId, usize> = HashMap::new();
-    let mut left = VecDeque::from([node]);
-    while let Some(at) = left.pop_front() {
-        for &i in leaving.get(&at).into_iter().flatten() {
-            let to = cables[i].to;
-            if came.contains_key(&to) {
-                continue;
-            }
-            came.insert(to, i);
-            if to != node {
-                left.push_back(to);
-                continue;
-            }
-            let mut way = vec![i];
-            let mut at = cables[i].from;
-            while at != node {
-                way.push(came[&at]);
-                at = cables[came[&at]].from;
-            }
-            way.reverse();
-            return Some(way);
-        }
-    }
-    None
+/// Where the sound can go by a plan's cables.
+struct Ways<'a> {
+    cables: &'a [Cable],
+    leaving: HashMap<NodeId, Vec<usize>>,
+    into: HashMap<NodeId, Vec<usize>>,
+    /// These are taken out.
+    gone: Vec<bool>,
 }
 
-/// How many sound cables there are from each node to the speakers, by the shortest way.
-fn how_far(heard: NodeId, cables: &[Cable]) -> HashMap<NodeId, usize> {
-    let mut into: HashMap<NodeId, Vec<NodeId>> = HashMap::new();
-    for cable in cables.iter().filter(|cable| cable.into == Goes::Sound) {
-        into.entry(cable.to).or_default().push(cable.from);
-    }
-    let mut far = HashMap::from([(heard, 0)]);
-    let mut left = VecDeque::from([heard]);
-    while let Some(at) = left.pop_front() {
-        let next = far[&at] + 1;
-        for &from in into.get(&at).into_iter().flatten() {
-            if let Entry::Vacant(new) = far.entry(from) {
-                new.insert(next);
-                left.push_back(from);
-            }
+impl<'a> Ways<'a> {
+    fn new(cables: &'a [Cable]) -> Self {
+        let mut order: Vec<usize> = (0..cables.len()).collect();
+        order.sort_by_key(|&i| cables[i].id);
+        let (mut leaving, mut into) = (HashMap::new(), HashMap::new());
+        for i in order {
+            let Cable { from, to, .. } = cables[i];
+            leaving.entry(from).or_insert_with(Vec::new).push(i);
+            into.entry(to).or_insert_with(Vec::new).push(i);
+        }
+        Ways {
+            cables,
+            leaving,
+            into,
+            gone: vec![false; cables.len()],
         }
     }
-    far
+
+    /// The shortest way from this node back to itself, through settings and triggers too.
+    fn round(&self, node: NodeId) -> Option<Vec<usize>> {
+        let mut came: HashMap<NodeId, usize> = HashMap::new();
+        let mut left = VecDeque::from([node]);
+        while let Some(at) = left.pop_front() {
+            let next = self.leaving.get(&at).into_iter().flatten();
+            for &i in next.filter(|&&i| !self.gone[i]) {
+                let to = self.cables[i].to;
+                if let Vacant(new) = came.entry(to) {
+                    new.insert(i);
+                    left.push_back(to);
+                }
+            }
+            if let Some(&last) = came.get(&node) {
+                let mut way = vec![last];
+                let mut at = self.cables[last].from;
+                while at != node {
+                    way.push(came[&at]);
+                    at = self.cables[came[&at]].from;
+                }
+                return Some(way);
+            }
+        }
+        None
+    }
+
+    /// What sound gets to from these, or with `on` false where it comes from to get there, and by how many cables.
+    fn reached(&self, from: &[NodeId], on: bool) -> HashMap<NodeId, usize> {
+        let mut far: HashMap<_, _> = from.iter().map(|id| (*id, 0)).collect();
+        let mut left: VecDeque<_> = from.iter().copied().collect();
+        while let Some(at) = left.pop_front() {
+            let next = far[&at] + 1;
+            let ways = if on { &self.leaving } else { &self.into };
+            for &i in ways.get(&at).into_iter().flatten() {
+                let cable = &self.cables[i];
+                let to = if on { cable.to } else { cable.from };
+                if self.gone[i] || cable.into != Goes::Sound {
+                    continue;
+                }
+                if let Vacant(new) = far.entry(to) {
+                    new.insert(next);
+                    left.push_back(to);
+                }
+            }
+        }
+        far
+    }
 }

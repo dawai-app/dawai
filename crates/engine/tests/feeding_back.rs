@@ -436,48 +436,69 @@ fn switching_the_delay_off_opens_the_way_round_and_on_closes_it() {
     assert!(most < 2.5, "{most}");
 }
 
-/// The Delay is on the only way out, and what comes after it goes back: into it, or through a Level. Off, it all sounds as if
-/// nothing went back, and another source that goes back with it is heard too.
+/// Off, it all sounds as if nothing went back. The sound gets out right after the Delay, at the end of what comes after it, or
+/// at both. It goes back from the middle of that, with or without a Level of its own on the way, where another source may come in.
 #[test]
-fn a_delay_that_is_off_silences_nothing_before_it() {
-    let played = |boxed: bool, back: bool, other: bool| {
+fn a_delay_that_is_off_silences_nothing_else() {
+    #[derive(Clone, Copy, Debug)]
+    struct Shape {
+        boxed: bool,
+        near: bool,
+        end: bool,
+        level: bool,
+        other: bool,
+    }
+    let played = |s: Shape, back: bool| {
         let mut w = Write::default();
         let holds = w.notes_box(&[("release", still(5.0))]);
-        let mut node = |is: &str, set: &[(&'static str, Set)]| {
-            if boxed {
-                w.inside(holds, is, set)
-            } else {
-                w.node(is, set)
-            }
+        let mut node = |is: &str, set: &[(&'static str, Set)]| match s.boxed {
+            true => w.inside(holds, is, set),
+            false => w.node(is, set),
         };
         let tone = node("test_tone", &[("pitch", still(50.0))]);
         let delay = node("delay", &[("feedback", still(0.0))]);
-        let after = node("filter", &[]);
+        let after = [(); 4].map(|()| node("filter", &[]));
         let level = node("level", &[]);
-        let click = node("test_tone", &[("pitch", still(80.0))]);
+        let other = node("test_tone", &[("pitch", still(80.0))]);
         w.find(delay).on = false;
         let out = w.node("out", &[]);
-        w.chain(&[tone, delay, after, if boxed { holds } else { out }]);
-        if back {
-            w.chain(&[after, level, delay]);
-            w.chain(&[after, delay]);
-        } else if other {
+        let to = if s.boxed { holds } else { out };
+        w.chain(&[tone, delay, after[0], after[1], after[2], after[3]]);
+        if s.near {
+            w.chain(&[delay, to]);
+        }
+        if s.end {
+            w.chain(&[after[3], to]);
+        }
+        if s.other {
+            w.chain(&[other, level]);
+        }
+        if s.level {
             w.chain(&[level, delay]);
         }
-        if other {
-            w.chain(&[click, level]);
+        if back {
+            w.chain(&[after[1], if s.level { level } else { delay }]);
         }
-        if boxed {
+        if s.boxed {
             w.chain(&[holds, out]);
             w.plays(once([note(0, 1_800, 60, 100)]));
         }
-        w.hear(tempo(120.0), out, START, 20_000)
+        w.hear(tempo(120.0), out, START, 6_000)
     };
-    for boxed in [false, true] {
-        for other in [false, true] {
-            let (round, open) = (played(boxed, true, other), played(boxed, false, other));
-            assert!(loudest(&open) > 0.3, "it's heard");
-            assert!(round == open, "in a box {boxed}, another {other}");
+    for (near, end) in [(true, false), (false, true), (true, true)] {
+        for (level, other) in [(false, false), (true, false), (true, true)] {
+            for boxed in [false, true] {
+                let shape = Shape {
+                    boxed,
+                    near,
+                    end,
+                    level,
+                    other,
+                };
+                let open = played(shape, false);
+                assert!(loudest(&open) > 0.3, "{shape:?} is heard");
+                assert!(played(shape, true) == open, "{shape:?}");
+            }
         }
     }
 }
