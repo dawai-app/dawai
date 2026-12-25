@@ -118,7 +118,7 @@ impl Keep {
             }
             let (clip, lost) = makes_one(track, (&inside, own), &heard, (x, y), by, song);
             for (node, setting) in lost {
-                let left = (track, node, setting);
+                let left = (Some(track), node, setting);
                 if !self.left_out.contains(&left) {
                     self.left_out.push(left);
                 }

@@ -91,8 +91,9 @@ pub struct Keep {
     /// The clips that go, or lose a part.
     pub replaces: Vec<Replaced>,
     /// Automation of clips that isn't kept, because it or its loop changed while it played, or the node is gone: the track, the
-    /// node and its setting. Also a setting that was moved, if it's another kind of setting by now or that isn't known any more.
-    pub left_out: Vec<(Id, Id, String)>,
+    /// node and its setting. Also a setting that was moved, if it's another kind of setting by now or that isn't known any more. A
+    /// macro is on no track.
+    pub left_out: Vec<(Option<Id>, Id, String)>,
     /// The settings that were moved and that it writes automation for, in the arrangement or in the clips. With each whether it
     /// stays where it is now, so that this isn't heard until someone gives it back.
     pub moved: BTreeMap<(Id, String), bool>,
@@ -153,7 +154,7 @@ pub enum CantKeep {
     /// Nothing differed from the song, but for automation of clips that can't be kept: see [`Keep::left_out`].
     NothingNew {
         most: usize,
-        left_out: Vec<(Id, Id, String)>,
+        left_out: Vec<(Option<Id>, Id, String)>,
     },
     /// It would write more than [`MOST_WRITTEN`]. So many of those bars can be kept: the last ones if it was the last bars, and
     /// otherwise the first. With 0 it's not known that fewer can.
@@ -321,7 +322,7 @@ impl Stage {
         };
         let mut in_clips = BTreeMap::new();
         for (track, spans) in heard.tracks {
-            let moved = moved.on.get(&track).map_or(&[][..], Vec::as_slice);
+            let moved = moved.on.get(&Some(track)).map_or(&[][..], Vec::as_slice);
             keep.writes(track, (&spans, moved), is_elsewhere, song, &mut in_clips);
         }
         keep.writes_moves(song, &moved, &in_clips);
@@ -330,8 +331,7 @@ impl Stage {
         }
         for (node, setting) in lost {
             let track = song.track_of(node);
-            keep.left_out
-                .extend(track.map(|track| (track, node, setting)));
+            keep.left_out.push((track, node, setting));
         }
         if keep.over.is_empty() && keep.moves.is_empty() {
             let left_out = keep.left_out;

@@ -24,8 +24,9 @@ const RESTS: i64 = 120;
 
 /// What some settings were at in the kept bars, on ticks that count from where those begin.
 pub(super) struct Moved {
-    /// By track. A setting that somebody had, or that goes to another place than where it was heard.
-    pub on: BTreeMap<Id, Vec<MovedOne>>,
+    /// By track, and those of macros, which are on none. A setting that somebody had, or that goes to another place than where it
+    /// was heard.
+    pub on: BTreeMap<Option<Id>, Vec<MovedOne>>,
 }
 
 pub(super) struct MovedOne {
@@ -215,10 +216,12 @@ impl Stage {
         for which in all {
             let (node, id) = which;
             let of = setting(song, *node, id).filter(|of| of.can_be_automated());
-            let (Some(of), Some(track)) = (of, song.track_of(*node)) else {
+            let Some(of) = of else {
                 // With the node, everything that was to be heard of it is gone.
                 continue;
             };
+            // A macro is on none.
+            let track = song.track_of(*node);
             let sets = self.was_set(*node, id);
             let sets: Vec<&WasSet> = sets.filter(|one| is_in(one, (from, to))).collect();
             let is_for = |one: &&WasSet| one.means.is_like(Means::of(of));
@@ -331,8 +334,9 @@ pub(super) fn clips_own<'a>(span: &'a Span, which: &Which) -> Option<(&'a NewCur
 }
 
 /// What the song itself gave: the clip that played, or the arrangement, or what's stored.
-fn songs_own(joins: &mut Joins, track: Id, heard: &Heard, (from, to): (i64, i64)) {
-    let spans = heard.tracks.get(&track).map_or(&[][..], Vec::as_slice);
+fn songs_own(joins: &mut Joins, track: Option<Id>, heard: &Heard, (from, to): (i64, i64)) {
+    let spans = track.and_then(|track| heard.tracks.get(&track));
+    let spans = spans.map_or(&[][..], Vec::as_slice);
     let mut at = from;
     let first = spans.partition_point(|span| span.to <= from);
     for span in &spans[first..] {

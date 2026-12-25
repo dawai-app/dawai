@@ -342,7 +342,7 @@ fn compares(jam: &Jam, keep: &Keep, tracks: [Id; 2], all: bool, what: &str) -> u
     let mut count = 0;
     for (side, track) in tracks.into_iter().enumerate() {
         let written = keep.writes_on(track);
-        if keep.left_out.iter().any(|(on, ..)| *on == track) {
+        if keep.left_out.iter().any(|(on, ..)| *on == Some(track)) {
             continue; // it says itself that it can't sound the same
         }
         // What was let go right before these bars still fades in the first ticks, and what's played from a start fades in over

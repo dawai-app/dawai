@@ -511,3 +511,33 @@ fn it_names_the_settings_that_were_moved_and_how_to_hear_them() {
     let no = desk.refuses(json!([{"keep": "last 4 bars"}]));
     assert!(no.starts_with("Those bars played just"), "{no}");
 }
+
+/// Its own notes are the song's, so the macro's turn is all there is to keep.
+#[test]
+fn a_macro_that_was_turned_is_kept() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    desk.does(json!([{"set": {"bass/line.for": "16 bars"}}, {"add": "macro", "name": "Energy"}]));
+    let energy = desk.id(Kind::Node, "Energy");
+    let setting = "value";
+    let was = desk.song.stage().is_at(energy, setting).unwrap();
+    desk.cues(json!([{"play": true}]));
+    desk.goes_on(2);
+    let me = || Ask::person(By::new(&Who::new("p1"), 0, 1));
+    let to = Step::set(energy, "set.value", 90.0);
+    link::Dawai::turns(&mut desk.song, to.clone(), me()).unwrap();
+    desk.song.go_on(4_800, |_| ()).unwrap();
+    link::Dawai::lets_go(&mut desk.song, to, me()).unwrap();
+    desk.goes_on(2);
+    let says = desk.does(json!([{"keep": "last 4 bars"}]));
+    assert!(says.contains("It wrote automation for Energy."), "{says}");
+    assert!(!says.contains("What moved"), "{says}");
+    assert_eq!(desk.song.stage().is_at(energy, setting), Some(90.0));
+    desk.cues(json!([{"automation_on": true}, {"play": "1|1"}]));
+    let mut there = vec![];
+    for _ in 0..4 {
+        desk.goes_on(1);
+        there.push(desk.song.stage().is_at(energy, setting).unwrap());
+    }
+    assert_eq!((there[0], there[3]), (was, 90.0), "{there:?}");
+}
