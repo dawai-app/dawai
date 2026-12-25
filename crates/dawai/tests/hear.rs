@@ -657,7 +657,7 @@ fn what_an_edit_would_be_refused_for_is_refused_in_the_same_words() {
         ),
         (
             json!([{"connect": "bass", "to": "tune", "by": "-12 dB"}, {"connect": "tune", "to": "bass", "by": "-12 dB"}]),
-            "That goes round in a circle",
+            "This would feed back into itself: ",
         ),
         (json!([]), "`steps` is empty"),
     ] {

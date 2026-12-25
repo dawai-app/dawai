@@ -40,7 +40,7 @@ fn what_is_late_on_the_way_can_make_it_longer_than_the_delay() {
         let mut desk = with_a_way();
         let says = desk.does(json!([
             {"add": "node", "is": "limiter", "name": "Lid", "to": "bass"},
-            {"set": "bass/echo.time", "to": time},
+            {"set": {"bass/echo.time": time}},
             {"connect": "bass/lid", "to": "bass/echo"},
         ]));
         let line = format!("The sound now feeds back: Echo > Tone > Lid > Echo, {line}");
@@ -52,16 +52,16 @@ fn what_is_late_on_the_way_can_make_it_longer_than_the_delay() {
 fn a_way_round_through_a_delay_that_is_off_waits_for_it() {
     let mut desk = with_a_way();
     let says = desk.does(json!([
-        {"set": "bass/echo.on", "to": "off"},
+        {"set": {"bass/echo.on": "off"}},
         {"connect": "bass/tone", "to": "bass/echo"},
     ]));
     let line = "Echo is off, so it doesn't feed back yet: Echo > Tone > Echo";
     assert_eq!(last_line(&says), line, "{says}");
-    let says = desk.does(json!([{"set": "bass/echo.on", "to": "on"}]));
+    let says = desk.does(json!([{"set": {"bass/echo.on": "on"}}]));
     let line = "The sound now feeds back: Echo > Tone > Echo, once every 4 ms";
     assert_eq!(last_line(&says), line, "{says}");
     // It's only news when it begins.
-    let says = desk.does(json!([{"set": "bass/echo.time", "to": "20 ms"}]));
+    let says = desk.does(json!([{"set": {"bass/echo.time": "20 ms"}}]));
     assert!(!says.contains("feeds back"), "{says}");
 }
 
@@ -75,7 +75,7 @@ fn a_way_round_without_a_delay_is_refused_with_the_way_out() {
     ]);
     assert_eq!(
         desk.refuses(steps),
-        "This would feed back into itself: Bass/Two > Bass/One > Bass/Two. Put a Delay on the way round, or leave out one of \
+        "Step 3: This would feed back into itself: Bass/Two > Bass/One > Bass/Two. Put a Delay on the way round, or leave out one of \
          these connections. Nothing was changed."
     );
 }

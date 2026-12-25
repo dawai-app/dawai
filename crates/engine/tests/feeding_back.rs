@@ -414,10 +414,19 @@ fn switching_the_delay_off_opens_the_way_round_and_on_closes_it() {
         on: false,
         ..on.clone()
     };
-    let sound = play(&on, &[(30_007, off.clone()), (50_007, on.clone())], 70_000);
-    assert!(sound.iter().all(|x| x[0].is_finite()));
-    let clicks = clicks(&sound, 30_007);
-    assert!(clicks < -40.0, "{clicks} dB");
+    let open = |s: &Song| Song {
+        round: None,
+        ..s.clone()
+    };
+    let switched = |on: &Song, off: &Song| {
+        let sound = play(on, &[(30_007, off.clone()), (50_007, on.clone())], 70_000);
+        assert!(sound.iter().all(|x| x[0].is_finite()));
+        clicks(&sound, 30_007)
+    };
+    // A Delay that's switched on begins with an empty line, so the tone comes out of it all at once. With nothing going round
+    // that's just as loud.
+    let (round, plain) = (switched(&on, &off), switched(&open(&on), &open(&off)));
+    assert!(round < plain + 1.5, "{round} dB, and {plain} dB without");
     // Off from the start, nothing builds up however loud it would go round.
     let loud = Song {
         round: Some(6.0),
@@ -463,7 +472,11 @@ fn in_a_notes_box_each_note_goes_round_by_itself() {
         let begins = peak(24_000 + round);
         for turn in 1..4 {
             let off = peak(begins + turn * round) as i64 - (begins + turn * round) as i64;
-            assert!(off.abs() <= turn as i64 + 1, "round {turn} is {off} out");
+            // To ring in tune it's up to 3 samples longer, for what the low cut takes.
+            assert!(
+                (-1..=3 * turn as i64).contains(&off),
+                "round {turn} is {off} out"
+            );
         }
     }
 }

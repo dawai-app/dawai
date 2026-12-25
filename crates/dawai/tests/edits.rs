@@ -1025,7 +1025,7 @@ fn a_circle_is_named() {
         {"set": {"bass.level": "-3 dB"}},
         {"connect": "echo", "to": "bass", "by": "-6 dB"}
     ]));
-    let says = "Step 2: That goes round in a circle: ";
+    let says = "Step 2: This would feed back into itself: ";
     assert!(no.starts_with(says), "{no}");
     assert!(
         no.contains("Bass > Echo") || no.contains("Echo > Bass"),

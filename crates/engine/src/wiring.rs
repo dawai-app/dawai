@@ -2,7 +2,7 @@
 //! others, and has an order of its own inside.
 use crate::gate::Gate;
 use crate::joined::{Described, Fades, Joined, Line, Shifts, Turned};
-use crate::order::{Knot, lateness, order};
+use crate::order::{Knot, lateness_round, order};
 use crate::plan::{Cable, CableId, Goes, Node, NodeId};
 use crate::ready::name;
 use kit::describe::Gives;
@@ -177,7 +177,11 @@ impl Wiring {
             .filter(|(_, round)| !round.back)
             .map(|(ends, _)| *ends)
             .collect();
-        wiring.order_boxes(nodes, &on_time, 0..count)?;
+        let comes_back: Vec<_> = (ends.iter().zip(&back))
+            .filter(|(_, round)| round.back)
+            .map(|(ends, _)| *ends)
+            .collect();
+        wiring.order_boxes(nodes, &on_time, &comes_back, 0..count)?;
         let outside = cables.iter().zip(ends);
         let outside = outside.zip(&back);
         let outside =
@@ -185,7 +189,9 @@ impl Wiring {
         let knots = wiring.knots(nodes, outside.map(|((_, ends), _)| *ends));
         let mut order = nodes.in_order(&knots, 0)?;
         order.retain(|&i| nodes.boxes[i].is_none());
-        let late = lateness(&knots, &order);
+        let comes_back = comes_back.iter().filter(|ends| !nodes.within(**ends));
+        let comes_back = comes_back.map(|&(from, to)| (nodes.outermost(from), nodes.outermost(to)));
+        let late = lateness_round(&knots, &order, &comes_back.collect::<Vec<_>>());
         for (i, own) in wiring.late.iter_mut().enumerate() {
             *own += late[nodes.outermost(i)];
         }
@@ -208,7 +214,8 @@ impl Wiring {
             .filter(|line| !line.back)
             .filter_map(|line| Some((line.from, line.to?)))
             .collect();
-        wiring.order_boxes(nodes, &ends, joined.leaving..count)?;
+        // How late these run is what it was, so it doesn't matter here what comes back in them.
+        wiring.order_boxes(nodes, &ends, &[], joined.leaving..count)?;
         for i in joined.leaving..count {
             wiring.late[i] = joined.was[i].map_or(0, |was| before.late[was]);
         }
@@ -223,6 +230,7 @@ impl Wiring {
         &mut self,
         nodes: &Nodes,
         ends: &[(usize, usize)],
+        back: &[(usize, usize)],
         among: std::ops::Range<usize>,
     ) -> Result<(), String> {
         let mut inside: Vec<Vec<(usize, usize)>> = vec![vec![]; nodes.all.len()];
@@ -233,7 +241,12 @@ impl Wiring {
             let after = nodes.boxes[is_in + 1..].iter();
             let holds = after.take_while(|b| **b == Some(is_in)).count();
             if holds > 0 {
-                self.order_box(nodes, &mut inside[is_in], is_in, holds)?;
+                let back = back.iter().filter(|ends| nodes.within(**ends));
+                let back: Vec<_> = back
+                    .filter(|ends| nodes.outermost(ends.0) == is_in)
+                    .copied()
+                    .collect();
+                self.order_box(nodes, &mut inside[is_in], &back, is_in, holds)?;
             }
         }
         Ok(())
@@ -383,6 +396,7 @@ impl Wiring {
         &mut self,
         nodes: &Nodes,
         ends: &mut [(usize, usize)],
+        back: &[(usize, usize)],
         is_in: usize,
         holds: usize,
     ) -> Result<(), String> {
@@ -400,7 +414,8 @@ impl Wiring {
             knots[to - first].from.push(from - first);
         }
         let order = nodes.in_order(&knots, first)?;
-        let late = lateness(&knots, &order);
+        let back = back.iter().map(|(from, to)| (from - first, to - first));
+        let late = lateness_round(&knots, &order, &back.collect::<Vec<_>>());
         let done = late
             .iter()
             .zip(&knots)
