@@ -371,6 +371,8 @@ struct Session {
     asked: BTreeSet<u64>,
     /// The second part of each clip that was cut in two, and what was waiting on that clip then.
     parts: BTreeMap<Id, BTreeSet<u64>>,
+    /// And the clip that was cut.
+    cut_from: BTreeMap<Id, Id>,
     /// The edits that were asked for right now: they get no new moment.
     now: BTreeSet<u64>,
     /// How many samples had been played when each change landed or was cancelled.
@@ -412,6 +414,7 @@ impl Session {
             performs: !FOUND.contains(&seed),
             asked: BTreeSet::new(),
             parts: BTreeMap::new(),
+            cut_from: BTreeMap::new(),
             now: BTreeSet::new(),
             when: vec![],
         }
@@ -578,9 +581,11 @@ impl Session {
         let needs = on_it.iter().any(|n| self.is_to_come(&self.landed, *n));
         // Before it's asked for, because that's looked at right after it.
         self.parts.insert(part, on_it);
+        self.cut_from.insert(part, clip);
         let ask = self.ask().cutting(&outcome.cut);
         if self.asks(steps, ask, counts).is_none() {
             self.parts.remove(&part);
+            self.cut_from.remove(&part);
         } else if needs {
             let what = if self.stage.sound().get(part).is_some() {
                 "a cut brought forward what waits"
@@ -1140,7 +1145,12 @@ impl Session {
                 on_it.any(|n| !all.contains(n) && self.is_to_come(landed, *n))
                     && !self.is_settled(&all, *number, fact)
             });
-            if twice || too_soon {
+            // Removing a clip waits for as long as what was cut from it does.
+            let silent = facts.iter().any(|fact| {
+                self.goes_before_its_part(landed, &all, *number, fact)
+                    && !self.is_settled(&all, *number, fact)
+            });
+            if twice || too_soon || silent {
                 return None;
             }
         }
@@ -1148,6 +1158,40 @@ impl Session {
         let changes = changes.filter(|c| all.contains(&c.number));
         let song = replay(&self.start, changes, made_on).ok()?;
         check(&song, &self.start).is_ok().then_some(song)
+    }
+
+    /// Whether this removes a clip, and not a second part that was cut from it before, which is still to be made and has something
+    /// that waits. `all`: `landed`, and what lands with this.
+    fn goes_before_its_part(
+        &self,
+        landed: &BTreeSet<u64>,
+        all: &BTreeSet<u64>,
+        number: u64,
+        fact: &Fact,
+    ) -> bool {
+        let Fact::Gone(clip, _) = fact else {
+            return false;
+        };
+        let mut parts = self.cut_from.iter().filter(|(_, of)| *of == clip);
+        parts.any(|(part, _)| {
+            let is = |f: &&Fact| f.id() == *part;
+            let mut own = self.change(number).facts.iter().filter(is);
+            let goes_too = own.any(|f| matches!(f, Fact::Gone(..)));
+            let mut waits = self.parts[part].iter();
+            let waits = waits.any(|n| self.is_to_come(landed, *n));
+            let mut changes = self.stage.song().since(0);
+            !goes_too
+                && waits
+                && changes.any(|c| {
+                    let mut makes = c.facts.iter().filter(is);
+                    c.number < number
+                        && !all.contains(&c.number)
+                        && !self.gone.contains(&c.number)
+                        && makes.any(|f| {
+                            matches!(f, Fact::Made(..)) && !self.is_settled(all, c.number, f)
+                        })
+                })
+        })
     }
 
     fn fits(&self, landed: &BTreeSet<u64>, more: &BTreeSet<u64>) -> bool {
@@ -1787,7 +1831,11 @@ impl Session {
             };
             let is_cut = |n: &u64| {
                 let mut facts = self.change(*n).facts.iter();
-                facts.any(|f| matches!(f, Fact::Made(id, _) if self.parts.contains_key(id)))
+                facts.any(|f| match f {
+                    Fact::Made(id, _) => self.parts.contains_key(id),
+                    Fact::Gone(id, _) => self.cut_from.values().any(|of| of == id),
+                    Fact::Set { .. } => false,
+                })
             };
             let edits: Vec<u64> = { cancelled.landed.iter() }
                 .flat_map(|l| l.edits.clone())

@@ -1086,8 +1086,14 @@ fn an_export_is_read_whole_or_refused_and_can_be_cancelled() {
         let ask = window.asks(ask);
         assert_eq!(window.until(ask).pop().unwrap()["is"], "refused", "{wrong}");
     }
+    // Once something that was asked later is answered, dawai has it.
+    let arrived = |window: &mut Window| {
+        let later = window.asks(json!({"is": "pause"}));
+        window.until(later);
+        desk.songs().remove(0)
+    };
     let ask = window.asks(common::example("window-export"));
-    let asked = desk.songs().remove(0);
+    let asked = arrived(&mut window);
     let wants = |stems, bars, name: Option<&str>, depth: &str, rate| {
         OfSongs::Export(WantsExport {
             depth: depth.into(),
@@ -1115,7 +1121,7 @@ fn an_export_is_read_whole_or_refused_and_can_be_cancelled() {
     assert_eq!(said[0]["exports"][0]["by_name"], "Moss");
 
     window.asks(common::example("window-export-stems"));
-    let stems = desk.songs().remove(0).wants;
+    let stems = arrived(&mut window).wants;
     assert_eq!(stems, wants(true, None, None, "32-bit float", 44_100));
 
     let ask = window.asks(json!({"is": "cancel_export", "export": 3}));

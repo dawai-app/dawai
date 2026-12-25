@@ -640,7 +640,10 @@ impl Session {
                         assert!(!refusal.causes.is_empty());
                         for cause in &refusal.causes {
                             let change = cause.change.unwrap();
-                            assert!(in_the_way.contains_key(&change), "{refusal}\n{undone:?}");
+                            assert!(
+                                in_the_way.contains_key(&change),
+                                "undoing {undone:?} names {cause:?}, but only {in_the_way:?} are in the way\n{refusal}"
+                            );
                             let by = &self.song.change(change).unwrap().by;
                             assert_eq!(cause.who.as_ref(), Some(&by.who));
                             // It did it since. An undo of something done since then only put back what
