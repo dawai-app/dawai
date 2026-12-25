@@ -3,7 +3,7 @@
 //! any of them.
 use crate::bring_in::Importer;
 use crate::fresh::Fresh;
-use crate::from_window::{Came, FromWindow};
+use crate::from_window::{Came, FromWindow, no_more_files};
 use crate::keeping::{Is, Keeping, Player as Started, WhatsKept};
 use crate::recordings::{self, Arrived, Reader};
 use crate::shelf::Shelf;
@@ -21,7 +21,6 @@ use stage::{
 };
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::Ordering;
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 use time::{BarBeat, Next, Ticks, TimeMap};
@@ -693,27 +692,6 @@ impl OpenSong {
         Some(Importer { fresh, home })
     }
 
-    /// Nothing of a file that didn't come in stays in the song's folder. That's done on other threads, so this waits, but not
-    /// for long. Their connections have to be closed.
-    fn no_more_files(&mut self) {
-        let came = std::mem::take(&mut self.came);
-        if came.is_empty() {
-            return;
-        }
-        let until = Instant::now() + CLOSES;
-        let left: Vec<Weak<Came>> = came.values().map(Arc::downgrade).collect();
-        for one in came.values() {
-            one.is_over.store(true, Ordering::Relaxed);
-        }
-        drop(came);
-        while left.iter().any(|one| one.strong_count() > 0) && Instant::now() < until {
-            std::thread::sleep(Duration::from_millis(2));
-        }
-        if let Some(works) = &self.works {
-            works.when_free(|| Instant::now() < until);
-        }
-    }
-
     pub fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
         let is_person = ask.person;
         let tempo = self.stage.tempo();
@@ -1339,8 +1317,9 @@ impl OpenSong {
             return Ok(());
         };
         saver.save_people(&self.known);
+        // Before that: once it's closed nothing can be taken out of its folder.
+        no_more_files(std::mem::take(&mut self.came), self.works.as_ref());
         let went = saver.close(self.stage.song());
-        self.no_more_files();
         // Or dawai could stop before it's written down that this is the song that was open last. That's on another thread.
         let until = Instant::now() + CLOSES;
         while self.closing.strong_count() > 0 && Instant::now() < until {

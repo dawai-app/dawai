@@ -213,6 +213,8 @@ fn whatever_doesnt_come_in_leaves_nothing() {
     while file.hear().is_some() {}
     desk.is_as_it_was();
 
+    assert_eq!(names(desk.place.at("")), around);
+
     // An edit that's refused uses nothing, and the next one still can.
     let (mut file, read) = desk.brings("break 120bpm.wav", &wav);
     let add = json!({"do": "add_sample", "as": "?sample", "file": read["file"]});
@@ -223,10 +225,17 @@ fn whatever_doesnt_come_in_leaves_nothing() {
     file.close();
     desk.is_as_it_was();
 
-    // dawai stops while one is held.
+    // Another song is opened while one is held, and then dawai stops while one is. A song that's closed can't be tidied any more.
+    let (mut file, read) = desk.brings("break 120bpm.wav", &wav);
+    assert_eq!((&read["is"], desk.kept().len()), (&json!("read"), 1));
+    desk.window
+        .asks(json!({"is": "new_song", "name": "Another"}));
+    while file.hear().is_some() {}
+    until("nothing of it is left", || desk.kept().is_empty());
+    while desk.window.hear().is_some() {}
+    let mut desk = Desk::new();
     let (_file, read) = desk.brings("break 120bpm.wav", &wav);
     assert_eq!((&read["is"], desk.kept().len()), (&json!("read"), 1));
-    assert_eq!(names(desk.place.at("")), around);
     desk.dawai.stops("TERM");
     assert_eq!(desk.kept(), Vec::<String>::new());
 }

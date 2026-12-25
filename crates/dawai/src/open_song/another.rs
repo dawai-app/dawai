@@ -1,6 +1,7 @@
 //! Another song in place of the one that's open, while dawai runs.
 use super::{OpenSong, OpenedBy};
 use crate::exports::FromSong;
+use crate::from_window::no_more_files;
 use crate::shelf::{Ready, Shelf};
 use crate::{Exports, Moves, What};
 use link::{ExportIs, Saving};
@@ -193,13 +194,14 @@ impl OpenSong {
             old.translator,
             old.reader.take(),
             old.arrived,
-            std::mem::take(&mut old.came),
         );
+        let (came, works) = (std::mem::take(&mut old.came), self.works.clone());
         let is_closing = Arc::new(());
         self.closing = Arc::downgrade(&is_closing);
         Box::new(move || {
             let _is_closing = is_closing;
             drop(sounds);
+            no_more_files(came, works.as_ref());
             let went = saver.map_or(Ok(()), |saver| saver.close(stage.song()));
             // Everything was on the disk before this one went, so nothing of it is lost.
             let closed = went.map_err(|why| {

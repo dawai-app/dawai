@@ -6,7 +6,9 @@
 //! look like part of the song. From there it comes in as an agent's file does, with [`bring_in`].
 use crate::bring_in::{bring_in, fills_the_disk, no_memory, reason};
 use crate::fresh::Fresh;
+use crate::render::Renders;
 use link::{Cant, NotTaken, TakesFile};
+use std::collections::BTreeMap;
 use std::collections::hash_map::RandomState;
 use std::fs::{self, File, OpenOptions};
 use std::hash::{BuildHasher, Hasher};
@@ -14,8 +16,13 @@ use std::io::{self, ErrorKind, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, OnceLock, Weak};
+use std::thread;
+use std::time::{Duration, Instant};
 use tools::{Imported, NotImported, not_imported};
+
+/// How long closing a song waits for these at most. A disk that hangs mustn't keep the last changes from being saved.
+const GOES: Duration = Duration::from_secs(2);
 
 /// What the song's thread knows of one: what came in, once it has.
 #[derive(Default)]
@@ -89,6 +96,26 @@ impl TakesFile for FromWindow {
         // There's only ever one, so nothing is there yet.
         let _ = self.came.one.set(one);
         Ok(())
+    }
+}
+
+/// Before a song is closed: nothing of a file that didn't come in stays in its folder. That's done on other threads, so this
+/// waits, but not for long. Their connections are closed too, before this or meanwhile. `works`: where they're let go of.
+pub(crate) fn no_more_files(came: BTreeMap<u64, Arc<Came>>, works: Option<&Renders>) {
+    if came.is_empty() {
+        return;
+    }
+    let until = Instant::now() + GOES;
+    let left: Vec<Weak<Came>> = came.values().map(Arc::downgrade).collect();
+    for one in came.values() {
+        one.is_over.store(true, Ordering::Relaxed);
+    }
+    drop(came);
+    while left.iter().any(|one| one.strong_count() > 0) && Instant::now() < until {
+        thread::sleep(Duration::from_millis(2));
+    }
+    if let Some(works) = works {
+        works.when_free(|| Instant::now() < until);
     }
 }
 
