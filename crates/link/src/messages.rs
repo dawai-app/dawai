@@ -11,7 +11,7 @@ use serde_json::{Map, Value as Json, json};
 use song::saving::text::{put_change, put_record};
 use song::{Change, Hold, Id, Nodes, Refusal, Song, Value, Who, Why, name_of_setting};
 use stage::{
-    Act, IsSet, Item, Looping, Loops, Mover, Moving, NextBar, NoteTool, OnTrack, Refused,
+    Act, IsSet, Item, Keep, Looping, Loops, Mover, Moving, NextBar, NoteTool, OnTrack, Refused,
     SettingTaken, Taker, TempoBy, TempoTaken, ToolSetting, TrackGiven, TrackPlays, TurnedOn,
     Waiting, note_tools,
 };
@@ -354,13 +354,13 @@ impl Now {
 }
 
 /// Each change that was a keep and can still be changed, how many bars it kept, and whether they were asked for as the newest.
-pub fn keeps(all: impl Iterator<Item = (u64, usize, bool)>) -> Json {
-    let each = all.map(|(number, bars, is_newest)| {
-        let mut keep = json!({"number": number, "bars": bars});
-        if is_newest {
-            keep["newest"] = true.into();
+pub fn keeps<'a>(all: impl Iterator<Item = (u64, &'a Keep)>) -> Json {
+    let each = all.map(|(number, keep)| {
+        let mut said = json!({"number": number, "bars": keep.bars});
+        if keep.is_newest {
+            said["newest"] = true.into();
         }
-        keep
+        said
     });
     each.collect()
 }
@@ -1268,7 +1268,7 @@ mod tests {
         Automated, By, Cleared, CurveOf, Kind, NodeInfo, Outcome, Scale, Setting, Step,
         Unautomated, Who, Written,
     };
-    use stage::{Ask, EndedByIt, Place, Stage, Things, When};
+    use stage::{Ask, EndedByIt, Place, Stage, Things, ToKeep, When, WhichBars};
     use std::collections::BTreeSet;
     use std::sync::Arc;
 
@@ -1397,6 +1397,42 @@ mod tests {
         assert_eq!(for_a_person(Why::InTheWay, &agents), "Move it");
         let plain = "Use a whole number";
         assert_eq!(for_a_person(Why::NotAllowed, plain), plain);
+    }
+
+    /// What it would do to keep these, after 8 bars of a clip with a note in each.
+    fn kept(bars: WhichBars) -> Keep {
+        let mut stage = Stage::new(Song::new(nodes()), 48_000.0);
+        let (track, mut steps) = stage.make_steps(|song| song.new_track("Bass", 1, 1.0));
+        let [clip, note] =
+            [Kind::Clip, Kind::Note].map(|kind| stage.make_steps(|song| song.new_id(kind)));
+        let quarters = |n| Value::from(Ticks::from_quarters(n));
+        let fields: [(&str, Value); 6] = [
+            ("in", track.into()),
+            ("name", "Reply".into()),
+            ("at", quarters(0.0)),
+            ("for", quarters(32.0)),
+            ("loop", quarters(4.0)),
+            ("from", quarters(0.0)),
+        ];
+        steps.push(Step::make(clip, fields));
+        let fields: [(&str, Value); 5] = [
+            ("in", clip.into()),
+            ("at", quarters(0.0)),
+            ("pitch", 40i64.into()),
+            ("len", quarters(1.0)),
+            ("vel", 100i64.into()),
+        ];
+        steps.push(Step::make(note, fields));
+        let person = Ask::person(By::new(&Who::new("p1"), 0, 1));
+        stage.edit(steps, person).unwrap();
+        stage.play();
+        stage.play_to(96_000 * 8);
+        let wish = ToKeep {
+            bars,
+            moment: stage.now().running,
+            at: Some(Ticks::from_quarters(128.0)),
+        };
+        stage.would_keep(&wish).unwrap()
     }
 
     #[test]
@@ -1559,6 +1595,7 @@ mod tests {
             shape(&json(Answer::found(12, "cutoff", &both, 0).text())),
             shape(&example("dawai-answer-find"))
         );
+        let [newest, usual] = [WhichBars::Newest(8), WhichBars::Last(4)].map(kept);
         for (name, written) in [
             (
                 "dawai-answer-songs",
@@ -1666,7 +1703,7 @@ mod tests {
                 "dawai-keeps",
                 json(
                     Now {
-                        keeps: keeps([(418, 8, true), (424, 4, false)].into_iter()),
+                        keeps: keeps([(418, &newest), (424, &usual)].into_iter()),
                         ..Now::default()
                     }
                     .keeps_since(&Now::default())

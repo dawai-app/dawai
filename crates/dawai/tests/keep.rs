@@ -1330,8 +1330,9 @@ fn the_last_and_then_the_newest(
     let mut keeps = |press: KeepPress, what: &str| {
         let keep = jam.open.would_press(&press).unwrap();
         let number = jam.presses(&press, &keep);
-        let changeable: Vec<_> = jam.open.stage().changeable().collect();
-        assert_eq!(changeable, [(number, 8, what == "the newest 8")]);
+        let changeable = jam.open.stage().changeable();
+        let changeable: Vec<_> = changeable.map(|(n, keep)| (n, keep.is_newest)).collect();
+        assert_eq!(changeable, [(number, what == "the newest 8")]);
         assert!(compares(jam, &keep, tracks, true, what) > 10_000);
         jam.goes(2 * BAR);
         (number, [keep.heard.0.0 / BAR, keep.heard.1.0 / BAR])
@@ -2631,14 +2632,16 @@ fn a_keep_isnt_swapped_for_one_where_a_clip_is_still_to_come() {
     assert!(matches!(did, Err(NotKept::Refused(_))), "{did:?}");
     assert!(before.0.records() == jam.song().records());
     assert!(before.1 == *jam.open.stage().sound());
-    let changeable =
-        |jam: &Jam| -> Vec<(u64, usize, bool)> { jam.open.stage().changeable().collect() };
+    let changeable = |jam: &Jam| -> Vec<(u64, Keep)> {
+        let all = jam.open.stage().changeable();
+        all.map(|(number, keep)| (number, keep.clone())).collect()
+    };
     let one = changeable(&jam);
     assert!(one.len() == 1 && one[0].0 == first, "{one:?}");
 
     let (did, made) = jam.open.keep(&instead(first, 40 * BAR), person()).unwrap();
     // The first is undone by that.
-    assert_eq!(changeable(&jam), [(made.number, did.bars, false)]);
+    assert_eq!(changeable(&jam), [(made.number, did)]);
     assert_eq!(made.landed.unwrap().edits, [made.number]);
     let waiting = jam.open.stage().waiting();
     let waiting: Vec<u64> = waiting.iter().map(|one| one.number).collect();
