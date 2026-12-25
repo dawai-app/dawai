@@ -124,8 +124,8 @@ impl Stage {
     /// A keep with this number writes automation for a setting that stays where it is. If a hand turned it when it had none, the
     /// hand holds it from now on, for as long as such a keep stands. One that's still on it does so once it lets go.
     pub(crate) fn stays_for(&mut self, which: &(Id, String), keep: u64) {
-        let curves = [self.sound(), self.song.records()];
-        let is_free = !{ curves.iter() }.any(|song| has_curve(song, which.0, &which.1));
+        // The song has the keep's own curve already, and what sounds doesn't yet.
+        let is_free = !has_curve(self.sound(), which.0, &which.1);
         let is_on = |line: &Line| {
             let by = &line.by;
             matches!(

@@ -66,6 +66,10 @@ fn person() -> Ask {
     Ask::person(by())
 }
 
+fn an_agent() -> Ask {
+    Ask::agent(By::new(&Who::new("a2"), 0, 2)).at(When::Now)
+}
+
 fn edit(song: &mut Song, steps: Vec<Step>) {
     song.edit(steps, by()).unwrap();
 }
@@ -2660,7 +2664,7 @@ fn a_knob_without_automation_is_held_by_a_keep_as_long_as_that_stands() {
     assert_eq!(back(&mut jam, 0), 40.0);
     assert!(jam.open.stage().settings().is_empty(), "the hold is over");
     let agents = Step::set(node, "set.more", 70);
-    jam.open.edit(vec![agents], person().at(When::Now)).unwrap();
+    jam.open.edit(vec![agents], an_agent()).unwrap();
     jam.goes(480);
     assert_eq!(is_at(&jam, node), 70.0);
 
@@ -2730,7 +2734,6 @@ fn a_clips_other_automation_stays_when_one_of_its_settings_was_moved() {
         drop(draft);
         edit(&mut song, steps);
     }
-    let stored = song.records().value(holder, "set.glide").unwrap();
     let mut jam = Jam::new(song);
     jam.plays();
     jam.goes(BAR / 2);
@@ -2746,9 +2749,13 @@ fn a_clips_other_automation_stays_when_one_of_its_settings_was_moved() {
     let there = [BAR / 2, BAR + 960, 3 * BAR].map(|at| {
         link::Dawai::jump(&mut fresh.open, Ticks(at), by()).unwrap();
         fresh.goes(480);
-        fresh.open.stage().is_stored_at(holder, "glide").unwrap()
+        fresh.open.stage().is_at(holder, "glide").unwrap()
     });
-    assert_eq!(there, [5.0.into(), 90.0.into(), stored]);
+    assert_eq!(
+        there,
+        [5.0, 90.0, 0.1],
+        "where the next clip has none, it's as stored"
+    );
 }
 
 /// The hand's turn is still in the song then, but nobody holds the knob any more.
@@ -2790,7 +2797,7 @@ fn a_keep_under_a_hand_leaves_no_hold_once_its_undone() {
     jam.open.undo(number, person()).unwrap();
     assert_eq!(is_at(&jam, node), 30.0);
     let agents = Step::set(node, "set.more", 70);
-    jam.open.edit(vec![agents], person().at(When::Now)).unwrap();
+    jam.open.edit(vec![agents], an_agent()).unwrap();
     jam.goes(480);
     assert_eq!(is_at(&jam, node), 70.0);
 }
