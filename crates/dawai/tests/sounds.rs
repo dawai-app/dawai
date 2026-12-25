@@ -305,7 +305,14 @@ fn no_sound_is_loud_at_the_first_press_and_they_are_about_as_loud() {
         println!("{id}: {:?} LUFS, peak {:?} dB", heard.loudness, heard.peak);
     }
     for ((id, _, most, was), heard) in all.into_iter().zip(heard) {
-        let (loudness, peak) = (heard.loudness.unwrap(), heard.peak.unwrap());
+        let (loudness, mut peak) = (heard.loudness.unwrap(), heard.peak.unwrap());
+        // Every hit of noise is another one, by the luck of its note, and another key is other luck. Neither node looks at
+        // the pitch, so these are 64 hits of the same drum.
+        if id == "noise" || id == "metal_noise" {
+            let hits = (0..64).map(|key| hears(id, key).peak.unwrap());
+            peak = hits.fold(peak, f64::max);
+            println!("{id}: {peak} dB at the loudest of 64 hits");
+        }
         assert!(peak <= most, "{id} peaks at {peak}");
         assert!((loudness - was).abs() <= 3.0, "{id} is {loudness} LUFS");
     }
