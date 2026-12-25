@@ -61,6 +61,7 @@
 .solo-note .words { overflow: hidden; text-overflow: ellipsis; justify-self: end; max-width: 100%; }
 .solo-note .by { display: flex; flex: none; align-items: center; gap: 4px; }
 .solo-note .button { flex: none; }
+.topbar[data-short] .keeps .more, .topbar[data-short="2"] .solo-note .more { display: none; }
 @media (max-width: 1320px) { .facts > span:not(:first-child), .loops .which, .solo-note .who b, .solo-note .who .dim { display: none; } .song-name > .button { max-width: 110px; } }
 @media (max-width: 1200px) { /* the smallest window is 1080 */
   .topbar { gap: 8px; padding: 0 12px; }

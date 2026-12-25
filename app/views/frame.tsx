@@ -27,9 +27,10 @@ export function TopBar({ song, now, view, act, trouble, none, saved, quit, saveA
   // When the song jumped, the press keeps nothing and asks where.
   const press = () => void Promise.resolve(act.keep()).then((no) => { if (no && "place" in no) onKeeping({ bars: no.place, place: true, ...(no.moment !== undefined && { moment: no.moment }) }); });
   const solo = song.tracks.filter((t) => t.soloed), away = song.tracks.filter((t) => t.launched !== undefined).map((t) => t.name);
-  const off = !!trouble;
+  const off = !!trouble, bar = useRef<HTMLElement>(null);
+  useShortWords(bar);
   return (<>
-    <header className="topbar">
+    <header className="topbar" ref={bar}>
       <Button kind="main" disabled={off} cannot={notYet(act, "play")} onPress={act.play} {...(now.silent !== undefined && { label: `Hear it. ${now.silent} is playing with the sound off.`, title: `${now.silent} is playing with the sound off.` })} {...(now.agentsHeard && { title: "Agents can start it too, and you’ll hear it." })} {...(now.playing && now.silent === undefined && !notYet(act, "silence") && { title: "Pause (Space). Shift Space also silences what rings." })}>{now.silent !== undefined ? "Hear it" : now.playing ? "Pause" : "Play"}</Button>
       {!none && <Position song={song} now={now} />}
       {!none && trouble !== "fault" && act.songs && <Songs song={song} now={now} act={act} off={off} />}
@@ -42,12 +43,38 @@ export function TopBar({ song, now, view, act, trouble, none, saved, quit, saveA
       {unheard && !off && <NotHeard playing={now.playing} />}
       <Names people={song.people} about={(who) => <About who={who} />} add={act.connect && <Connect act={act} agents={agents} trouble={trouble} open={connecting} onOpen={onConnecting} />} />
       {!off && <Button cannot={notYet(act, "stopAgents")} onPress={act.stopAgents}>Stop agents</Button>}
-      {!off && <span ref={keepAt}><Button cannot={notYet(act, "keep")} onPress={press}>Keep what I’m hearing</Button></span>}
+      {!off && <span ref={keepAt} className="keeps"><Button label="Keep what I’m hearing" cannot={notYet(act, "keep")} onPress={press}><span>Keep<span className="more"> what I’m hearing</span></span></Button></span>}
       {!off && keeping && keepAt?.current && <KeepBox key={keeping.n} asked={keeping} under={keepAt.current.querySelector("button")!} song={song} act={act} onClose={() => onKeeping()} />}
     </header>
     {/* Beside the bar, not in it: it takes no place there. */}
     <SoloSaid soloed={off ? [] : solo} />
   </>);
+}
+
+/** Under 1200 px, "Not saved", a moved tempo and a loop or a solo can be more than there's room for. Then "Keep what I’m
+ *  hearing" says "Keep", and if that isn't enough "Clear solo" says "Clear". Pointing at a short one shows all its words. */
+function useShortWords(bar: RefObject<HTMLElement | null>) {
+  const fit = () => {
+    const top = bar.current;
+    if (!top) return;
+    delete top.dataset.short;
+    const crowded = innerWidth < 1200 && top.querySelector(".not-saved") && top.querySelector(".tempo.moved") && top.querySelector(".loops, .solo-note");
+    let short = 0;
+    while (crowded && short < 2 && top.scrollWidth > top.clientWidth) top.dataset.short = String(++short);
+    [".keeps .button", ".solo-note .button"].forEach((at, i) => {
+      const button = top.querySelector<HTMLElement>(at);
+      if (!button || button.dataset.cannot !== undefined) return; // its title says why it does nothing
+      if (short > i) button.title = button.getAttribute("aria-label")!;
+      else button.removeAttribute("title");
+    });
+  };
+  // After every draw, and after the parts in the bar have measured themselves.
+  useLayoutEffect(fit);
+  useEffect(() => {
+    addEventListener("resize", fit);
+    void document.fonts.ready.then(fit);
+    return () => removeEventListener("resize", fit);
+  }, []);
 }
 
 /** What the top bar says of a solo, and which agents did it: you're left out, since it's only worth saying when it wasn't you. */
@@ -88,7 +115,7 @@ function SoloNote({ soloed, onClear }: { soloed: Track[]; onClear: () => void })
       {/* The two `.room`s aren't seen: they're how wide the whole sentence is, and the short one. */}
       <b ref={at} title={heard}><i className="room" aria-hidden>{heard}</i><i className="room least" aria-hidden>{short}</i>{tight ? <><span className="unseen">{heard}</span><span className="words" aria-hidden>{short}</span></> : <span className="words">{heard}</span>}</b>
       {only && <span className="by" title={did}>{agents.length > 1 ? agents.map((a) => <Mark key={a.name} who={a} />) : <Who who={only} />}<span className="unseen">{did}</span></span>}
-      <Button onPress={onClear}>Clear solo</Button>
+      <Button label="Clear solo" onPress={onClear}><span>Clear<span className="more"> solo</span></span></Button>
     </span>
   );
 }
