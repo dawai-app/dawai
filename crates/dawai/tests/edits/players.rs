@@ -299,7 +299,7 @@ fn two_tracks_with_one_name_are_left_out_and_its_said() {
     let last = ids.iter().max().unwrap();
     // Only a person can give a name that another track has.
     let steps = vec![Step::set(*last, "name", "lead")];
-    desk.song.edit(steps, Ask::new(Who::new("Person"))).unwrap();
+    desk.song.edit(steps, Ask::person(By::new(&Who::new("p1"), 0, 1))).unwrap();
     let said = desk.does(on("breaks", "song", "function loop() { return {} }"));
     let ends = "Left out: two tracks are called Lead. Rename one to use them";
     assert!(said.ends_with(ends), "{said}");
