@@ -180,6 +180,8 @@
 .patch { overflow: auto; scrollbar-width: thin; scrollbar-color: var(--lifted) transparent; }
 .patch .inner { position: relative; width: max-content; min-width: 100%; min-height: 100%; padding: 16px 20px; }
 .patch .chain { display: flex; gap: 34px; align-items: start; }
+/* On a cable that goes back, above the box it goes into. Its ground hides the cable under the words. */
+.patch .back-label { position: absolute; z-index: 1; translate: 0 -50%; display: flex; gap: 8px; align-items: center; height: 24px; padding: 0 4px; white-space: nowrap; background: var(--well); }
 .patch .stack { display: grid; gap: 30px; justify-items: start; }
 .patch .stack.beside { margin-left: 34px; } /* another Notes box: it plays beside the one before, not after it */
 /* “Listens to”, under a box with a trigger and in its panel. */
