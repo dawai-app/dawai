@@ -502,8 +502,10 @@ impl Landing {
             };
             let on_it = self.pending.keys().copied();
             let on_it = on_it.filter(|number| self.still_to_do(*number).any(touches));
-            // If it's a second part itself, the cut that made it is one of these, and that waits for the rest.
-            let on_it: BTreeSet<u64> = on_it.collect();
+            let mut on_it: BTreeSet<u64> = on_it.collect();
+            // If it's a second part itself, the new one also has whatever that waits for. The cut that made it can stop waiting
+            // for those: once its part has been removed.
+            on_it.extend(self.parts.get(clip).into_iter().flatten());
             if !on_it.is_empty() {
                 self.parts.insert(*part, on_it);
             }

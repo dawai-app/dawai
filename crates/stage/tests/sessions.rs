@@ -139,6 +139,106 @@ fn a_level(dice: &mut Dice) -> Moves {
     }
 }
 
+/// The next bars, once it has been seen that this is what the stage plays.
+fn follows(stage: &Stage) -> Vec<NextBar> {
+    let bars = stage.next_bars(8);
+    let mut ahead = stage.clone();
+    for bar in &bars {
+        // Whatever takes the song elsewhere on the way changes which sample that's on. Not `sample_of`: a course that began in the
+        // middle of a tick gives its own beginning for the next one, and what lands on that is still to come then.
+        let at = |ahead: &Stage| {
+            let there = ahead.course().place_of(bar.running, ahead.time_map());
+            there.0 + 1
+        };
+        while ahead.play_to_next(at(&ahead)).is_some() {}
+        assert!(ahead.is_playing(), "{bars:?}");
+        let map = ahead.time_map();
+        let song = ahead.course().place_of(bar.running, map).1;
+        let place = map.bar_beat(song);
+        assert_eq!(place.bar, bar.bar, "{bar:?} of {bars:?}");
+        assert!(place.beat == 1.0 || bar.goes, "{bar:?} of {bars:?}");
+    }
+    bars
+}
+
+/// As session 1101 once had it: a loop is chosen in the middle of the last tick before a bar, and a jump waits for that bar.
+#[test]
+fn a_jump_on_the_tick_after_a_new_course_is_followed() {
+    let mut stage = Stage::new(Song::new(common::all_nodes()), RATE);
+    stage.play();
+    let bar = |bar: i64| Ticks((bar - 1) * 3_840);
+    let by = || By::new(&Who::new("person"), 0, 1);
+    let jump = Act::Play { from: Some(bar(8)) };
+    let on_bar_2 = Ask::person(by()).at(When::AtBar(2));
+    stage.cue("a jump", vec![jump], on_bar_2).unwrap();
+    // A tick is 25 samples.
+    stage.play_to(96_000 - 10);
+    let these = Loops::These {
+        from: bar(1),
+        to: bar(5),
+    };
+    let ask = Ask::person(by());
+    stage.cue("a loop", vec![Act::Loop(these)], ask).unwrap();
+    assert_eq!(follows(&stage)[0].bar, 8);
+}
+
+/// As session 23117 once had it: a cut waits past its own bar for a change that's then cancelled. So it's for the next bar, and
+/// stays that when the song goes elsewhere.
+#[test]
+fn a_cut_that_missed_its_bar_is_for_the_next_one_after_a_jump_too() {
+    let (mut session, mut counts) = (Session::new(1), Counts::new());
+    let [person, agent, _] = [0, 1, 2].map(|n| By::new(&session.people[n], 0, 1));
+    let bar = |bar: i64| Ticks((bar - 1) * 3_840);
+    let (clip, note, steps) = session.stage.make_steps(|song| {
+        let (track, mut steps) = song.new_track("Bass", 1, 1.0);
+        let (clip, note) = (song.new_id(Kind::Clip), song.new_id(Kind::Note));
+        let time = |ticks| Value::Time(ticks);
+        let of_clip = [
+            ("in", track.into()),
+            ("name", "Line".into()),
+            ("loop", time(bar(3))),
+            ("from", time(Ticks(0))),
+            ("at", time(Ticks(0))),
+            ("for", time(bar(9))),
+        ];
+        let of_note = [
+            ("in", clip.into()),
+            ("at", time(Ticks(0))),
+            ("pitch", 60i64.into()),
+            ("len", time(Ticks(240))),
+            ("vel", 100i64.into()),
+        ];
+        steps.extend([Step::make(clip, of_clip), Step::make(note, of_note)]);
+        (clip, note, steps)
+    });
+    session.asks(steps, Ask::person(person.clone()), &mut counts);
+    session.stage.play();
+    session.plays_to(1_000, &mut counts);
+    let louder = vec![Step::set(note, "vel", 120i64)];
+    let ask = Ask::agent(agent.clone()).at(When::AtBar(8));
+    let louder = session.asks(louder, ask, &mut counts).unwrap();
+    let (part, (steps, outcome)) = session.stage.make_steps(|song| {
+        let mut draft = song.draft();
+        let part = draft.split_clip(clip, bar(5)).unwrap();
+        (part, draft.done())
+    });
+    session.parts.insert(part, [louder].into());
+    let ask = Ask::agent(agent).at(When::AtBar(3)).cutting(&outcome.cut);
+    let cut = session.asks(steps, ask, &mut counts).unwrap();
+    // Bar 3 begins at 192,000.
+    session.plays_to(200_000, &mut counts);
+    let line = |session: &Session, number| {
+        let mut all = session.stage.waiting().into_iter();
+        all.find(|w| w.number == number).unwrap()
+    };
+    assert_eq!(line(&session, cut).needs, [louder]);
+    session.cancels(line(&session, louder), person, &mut counts);
+    let lands = |session: &Session| line(session, cut).lands.unwrap().song;
+    assert_eq!(lands(&session), bar(4));
+    session.goes(Ticks(bar(6).0 + 100));
+    assert_eq!(lands(&session), bar(7));
+}
+
 fn run(seeds: impl Iterator<Item = u64> + Send) -> Counts {
     let (seeds, total) = (Mutex::new(seeds), Mutex::new(Counts::new()));
     let (failed, sessions) = (AtomicBool::new(false), AtomicU64::new(0));
@@ -743,22 +843,10 @@ impl Session {
         if !self.stage.is_playing() || waiting.iter().any(moves_bars) {
             return;
         }
-        let bars = self.stage.next_bars(8);
-        let mut ahead = Stage::clone(&self.stage);
-        for bar in &bars {
-            // Whatever takes the song elsewhere on the way changes which sample that's on.
-            let at = |ahead: &Stage| ahead.course().sample_of(bar.running, ahead.time_map()) + 1;
-            while ahead.play_to_next(at(&ahead)).is_some() {}
-            assert!(ahead.is_playing(), "{bars:?}");
-            let map = ahead.time_map();
-            let song = ahead.course().place_of(bar.running, map).1;
-            let place = map.bar_beat(song);
-            assert_eq!(place.bar, bar.bar, "{bar:?} of {bars:?}");
-            assert!(place.beat == 1.0 || bar.goes, "{bar:?} of {bars:?}");
-            let mut count = |what: &str| *counts.entry(what.into()).or_default() += 1;
-            if bar.waits {
-                count("the next bars come by something that waits");
-            }
+        for bar in follows(&self.stage).iter().filter(|bar| bar.waits) {
+            let what = "the next bars come by something that waits";
+            *counts.entry(what.into()).or_default() += 1;
+            assert!(bar.goes, "{bar:?}");
         }
     }
 
@@ -1634,14 +1722,18 @@ impl Session {
     }
 
     fn cancel(&mut self, counts: &mut Counts) {
-        let waiting = self.stage.waiting();
-        let held: Vec<_> = waiting.iter().filter(|w| w.held).cloned().collect();
-        let Some(waiting) = self.dice.pick(waiting) else {
+        let Some(waiting) = self.dice.pick(self.stage.waiting()) else {
             return;
         };
         let by = By::new(&self.dice.pick(self.people.clone()).unwrap(), 0, 1);
+        self.cancels(waiting, by, counts);
+    }
+
+    fn cancels(&mut self, waiting: Waiting, by: By, counts: &mut Counts) {
+        let mut held = self.stage.waiting();
+        held.retain(|w| w.held);
         let mut count = |what: &str| *counts.entry(what.into()).or_default() += 1;
-        let before = self.stage.sound().clone();
+        let (before, course) = (self.stage.sound().clone(), self.course());
         let result = self.stage.cancel(waiting.number, by.clone());
         let still = |stage: &Stage| stage.waiting().iter().any(|w| w.number == waiting.number);
         let cancelled = match result {
@@ -1664,6 +1756,9 @@ impl Session {
         };
         assert_eq!(self.change(undo).undoes, [waiting.number]);
         assert_eq!(self.change(undo).by, by);
+        // A cut that waited for it can have a new moment.
+        let news = self.stage.clone().take_news();
+        self.note_new_moments(&held, &news, &course, &before);
         let landed = cancelled.landed.iter().flat_map(|l| &l.edits);
         let both = landed
             .filter(|n| [waiting.number, undo].contains(n))
@@ -1980,6 +2075,30 @@ impl Session {
         }
     }
 
+    /// What was held, and has been given a moment as if it had been asked for just now: whether its bar has gone by, and whether that
+    /// comes round again. All as it was right before that.
+    fn note_new_moments(
+        &mut self,
+        waiting: &[Waiting],
+        news: &[News],
+        course: &Course,
+        sound: &Records,
+    ) {
+        let new = |n: &&News| matches!(n.what, Told::Moved { from: None, .. });
+        for late in news.iter().filter(new) {
+            let mut held = waiting.iter().filter(|w| w.held);
+            let line = held.find(|w| w.number == late.number);
+            if let Some(line) = line.filter(|line| self.asked.contains(&line.number)) {
+                match course.moment(line.asked, None, sound, &self.launched) {
+                    Ok(_) => self.missed.remove(&line.number),
+                    Err(()) => self.missed.insert(line.number),
+                };
+                self.again.remove(&line.number);
+                self.is_for_the_next_time(line.number, Some(line.asked), course);
+            }
+        }
+    }
+
     fn load(&mut self, counts: &mut Counts) {
         if self.dice.one_in(3)
             && let Some(file) = self.dice.pick(self.loaded.clone())
@@ -2038,21 +2157,7 @@ impl Session {
             let moment = next(line.asked).or(next(When::Bar)).unwrap();
             assert_eq!(moment.map(|at| at.0), Some(course.running), "{line:?}");
         }
-        for late in news
-            .iter()
-            .filter(|n| matches!(n.what, Told::Moved { from: None, .. }))
-        {
-            let line = waiting.iter().find(|w| w.number == late.number);
-            if let Some(line) = line.filter(|line| self.asked.contains(&line.number)) {
-                let own = course.moment(line.asked, None, &sound, &self.launched);
-                match own {
-                    Ok(_) => self.missed.remove(&line.number),
-                    Err(()) => self.missed.insert(line.number),
-                };
-                self.again.remove(&line.number);
-                self.is_for_the_next_time(line.number, Some(line.asked), &course);
-            }
-        }
+        self.note_new_moments(&waiting, &news, &course, &sound);
         self.landed_now(landed.as_ref(), counts);
         for news in self.take_news() {
             if let Told::Moved { from: None, to } = news.what {
