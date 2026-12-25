@@ -339,7 +339,8 @@ fn kind(records: &Records, facts: &[Fact], path: &[Joins]) -> Round {
     }
 }
 
-/// The name of a Delay that these facts take off this way round, or put something else in the place of.
+/// The name of a Delay that these facts take off this way round. Or whose place there it was, if what's there now has its
+/// name.
 fn was_there(records: &Records, facts: &[Fact], path: &HashSet<Id>) -> Option<String> {
     let was_delay = |is: Option<&Value>| {
         let is = is.and_then(Value::text);
@@ -374,8 +375,12 @@ fn was_there(records: &Records, facts: &[Fact], path: &HashSet<Id>) -> Option<St
                 } if of == id && field.is("name") => was.as_ref(),
                 _ => None,
             });
+            if renamed.is_some() {
+                return Some(called(*id, renamed));
+            }
+            // What's there now is on the way still, by the same name.
             let now = records.get(*id).and_then(|record| record.get("name"));
-            Some(called(*id, renamed.or(now)))
+            Some(format!("a Delay in {}'s place", called(*id, now)))
         }
         _ => None,
     })

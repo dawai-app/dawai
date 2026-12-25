@@ -61,7 +61,7 @@ pub enum Round {
     Controls,
     /// It goes into a Delay, but only into one of its settings.
     OnlyMovesADelay,
-    /// It went through a Delay with this name, which this takes away.
+    /// It went through a Delay that this takes away, and this is what to call it.
     Without(String),
     /// It goes into this Notes box and out of it.
     Across(String),

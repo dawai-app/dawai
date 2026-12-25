@@ -345,6 +345,11 @@ fn sound_may_go_round_through_the_sound_input_of_a_delay() {
     // Something else in its place, or nothing.
     refuses(
         &mut song,
+        &["-w64", "n60 is=wobbler"],
+        "w62: without a Delay in Delay's place, this would feed back into itself: Delay > Drive > Delay. Keep it, or take away one of these connections in the same edit.",
+    );
+    refuses(
+        &mut song,
         &["-w64", "n60 is=wobbler", "n60 name=Fuzz"],
         "w62: without Delay, this would feed back into itself: Fuzz > Drive > Fuzz. Keep it, or take away one of these connections in the same edit.",
     );
