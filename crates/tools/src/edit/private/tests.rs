@@ -205,20 +205,22 @@ fn a_try_changes_nothing_until_it_is_applied_as_one_change() {
 #[test]
 fn applying_never_brings_back_what_a_person_deleted() {
     let mut desk = desk();
-    let level = json!({"try": "a", "steps": set("bass/answer.loop", "2 bars")});
-    desk.does(level);
+    // A new thing of the try isn't in the song either, but nobody deleted that.
+    desk.does(json!({"try": "a", "steps": [{"add": "macro", "name": "Bite"}]}));
+    let both = json!({"energy": "10 %", "bite": "20 %", "bass/answer.loop": "2 bars"});
+    desk.does(json!({"try": "a", "steps": [{"set": both}]}));
     desk.does(json!({"try": "a", "steps": set("pads.level", "-3 dB")}));
     let answer = desk.song.answer;
     let number = desk.robin(Step::Remove(answer));
     let no = desk.refuses(edit, json!({"apply": "a"}));
     assert!(
-        no.contains("Edit 1 of \"a\"") && !no.contains("Edit 2"),
+        no.contains("Edit 2 of \"a\"") && !no.contains("Edit 3"),
         "{no}"
     );
     assert!(no.contains(&format!("#{number} Robin")), "{no}");
     // It goes on without that one, and says so.
     let said = desk.does(json!({"try": "a", "steps": set("pads.pan", "20 %")}));
-    assert!(said.contains("Edit 1 of \"a\""), "{said}");
+    assert!(said.contains("Edit 2 of \"a\""), "{said}");
     assert!(desk.records().get(answer).is_none());
     // Once it's back, all of it fits.
     desk.song

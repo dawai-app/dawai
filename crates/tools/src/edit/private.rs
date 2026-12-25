@@ -16,6 +16,7 @@ use crate::{Call, Refusal, heard, undo};
 use serde_json::{Value as Json, json};
 use song::{Fact, Fit, Id, Kind, LeftOut, Song, Step};
 use stage::Refused;
+use std::collections::HashSet;
 
 #[cfg(test)]
 mod tests;
@@ -392,10 +393,14 @@ fn who_removed(call: &Call, steps: &[Step]) -> Option<String> {
     };
     // Taking away what's gone already fits.
     let steps = steps.iter().filter(|step| !matches!(step, Step::Remove(_)));
-    let mut named = steps.flat_map(Step::names);
+    let named = steps.flat_map(Step::names);
     let is_gone = |id: &Id| id.kind() != Kind::Song && song.records().get(*id).is_none();
-    let gone = named.find(|id| is_gone(id) && !is_made(*id))?;
-    let took = |fact: &Fact| matches!(fact, Fact::Gone(id, _) if *id == gone);
+    // What an earlier edit of the try makes isn't in the song either, but nobody removed that.
+    let gone: HashSet<Id> = named.filter(|id| is_gone(id) && !is_made(*id)).collect();
+    if gone.is_empty() {
+        return None;
+    }
+    let took = |fact: &Fact| matches!(fact, Fact::Gone(id, _) if gone.contains(id));
     let mut changes = song.since(0).rev();
     let change = changes.find(|change| change.facts.iter().any(took))?;
     let name = call.name_of(&change.by.who);
