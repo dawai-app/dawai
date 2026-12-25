@@ -1,11 +1,11 @@
 // Stands in for dawai, in tests and the gallery only. It says what it's told to, in the order it's told, and knows no music: an
 // edit is done as it was asked, without looking whether it may be.
 import type { Connect, Hears, Line } from "./dawai.ts";
-import type { Ask, Does, Fault, Found, FoundKind, FromDawai, FromWindow, HelloAgain, Looping, MadeUp, NextBar, NodeInfo, NoteTool, PlaceNow, Playback, Refused, Solo, Step, WhatItDid, WindowHello, Whole } from "./messages.ts";
+import type { Ask, Does, Exporting, Fault, Found, FoundKind, FromDawai, FromWindow, HelloAgain, Looping, MadeUp, NextBar, NodeInfo, NoteTool, PlaceNow, Playback, Refused, Solo, Step, WhatItDid, WindowHello, Whole } from "./messages.ts";
 import type { Edit, Fact, Id, Kind, Thing } from "./records.ts";
 import { NOTE_TOOLS, SOUNDS } from "./songs.ts";
 
-const TAKES = ["loop", "edit", "turn", "undo", "cancel", "play", "pause", "silence", "jump", "save", "address", "launch", "stop", "back", "solo", "unsolo", "give_back", "songs", "open_song", "new_song", "find", "would_keep", "keep"];
+const TAKES = ["loop", "edit", "turn", "undo", "cancel", "play", "pause", "silence", "jump", "save", "address", "launch", "stop", "back", "solo", "unsolo", "give_back", "songs", "open_song", "new_song", "export", "cancel_export", "find", "would_keep", "keep"];
 const LETTERS: Partial<Record<Kind, string>> = { note: "x", clip: "c", track: "t", node: "n", cable: "w", tempo: "b", signature: "g", section: "s" };
 
 export class Pretend {
@@ -57,6 +57,7 @@ export class Pretend {
   /** Also the soloed tracks that have been removed, which don't count until they're back. */
   soloed: Solo["tracks"] = [];
   #soloTold = JSON.stringify({ tracks: [], unheard: [] } satisfies Solo);
+  exports: Exporting[] = [];
   saving: Whole["saving"] = { saving: "never" };
   next: Whole["next"] = {};
   /** What a hand holds. As it knows no curves, only for as long as that's on it. */
@@ -109,6 +110,9 @@ export class Pretend {
   /** On the second connection. */
   place(at: number, running = at, turn = this.playback.turn, levels: PlaceNow["levels"] = {}, moving: PlaceNow["moving"] = {}, movers: PlaceNow["movers"] = {}) { this.#place?.heard(JSON.stringify({ is: "place", turn, place: { at, running }, levels, clipped: this.clipped, moving, movers } satisfies PlaceNow)); }
 
+  /** How the exports are now. */
+  exporting(exports: Exporting[]) { this.say({ is: "exports", exports: (this.exports = exports) }); }
+
   /** The connection breaks. What it heard before still counts. */
   cut(down = false) {
     this.down = down;
@@ -158,9 +162,9 @@ export class Pretend {
     this.whole(known ? this.#sent.filter((a) => a.ask > back!.answered) : []);
   }
   whole(answers: Whole["answers"] = []) {
-    const { number, playback, people, waiting, plays, loop, solo, bars, saving, next, moved, taken, happened } = this;
+    const { number, playback, people, waiting, plays, loop, solo, bars, saving, next, moved, taken, happened, exports } = this;
     this.#soloTold = JSON.stringify(solo);
-    this.say({ is: "whole", number, song: [...this.song.values()], people, waiting, plays, loop, solo, bars, playback, saving, next, moved, taken, ...(happened && { happened }), answers });
+    this.say({ is: "whole", number, song: [...this.song.values()], people, waiting, plays, loop, solo, bars, playback, saving, next, moved, taken, exports, ...(happened && { happened }), answers });
   }
 
   /** The requests that change the song. A drag is one: where a hand is before it lets go is no change yet. */
@@ -176,6 +180,16 @@ export class Pretend {
     if (refused) return this.say(done({ is: "refused", ask: m.ask, ...refused }));
     if (m.is === "save" && this.saving.saving === "failing") return this.say(done({ is: "refused", ask: m.ask, wrong: this.saving.why }));
     if (m.is === "songs") return this.say(done({ is: "answer", ask: m.ask, songs: [...this.others, this.called].sort().map((name) => ({ name, ...(name === this.called && { open: true as const }) })) }));
+    if (m.is === "export") { // it's taken on, and waits until the test says how it goes
+      const id = 1 + Math.max(0, ...this.exports.map((e) => e.export)), name = m.name ?? this.called;
+      this.exporting([...this.exports, { export: id, name: m.stems ? `${name} stems` : `${name}.wav`, by: "p1", ...(m.bars && { bars: m.bars }), how: "waiting" }]);
+      return this.say(done({ is: "answer", ask: m.ask, export: id }));
+    }
+    if (m.is === "cancel_export") {
+      if (!this.exports.some((e) => e.export === m.export)) return this.say(done({ is: "refused", ask: m.ask, wrong: "That export isn't there any more", why: "not_there" }));
+      this.exporting(this.exports.map((e) => (e.export === m.export && (e.how === "waiting" || e.how === "going") ? { export: e.export, name: e.name, by: e.by, how: "cancelled" } : e)));
+      return this.say(done({ is: "answer", ask: m.ask }));
+    }
     if (m.is === "find") return this.say(done({ is: "answer", ask: m.ask, found: this.#find(m.for, m.kind), more: 0 }));
     if (m.is === "new_song" && [...this.others, this.called].some((o) => o.toLowerCase() === m.name.toLowerCase())) return this.say(done({ is: "refused", ask: m.ask, wrong: `There's already a song called “${m.name}”.`, field: "name" }));
     if (m.is === "new_song" || m.is === "open_song") return this.opens(m.name);
