@@ -2204,8 +2204,15 @@ fn a_window_is_told_what_was_taken_from_the_song_and_can_give_it_back() {
     let ask = window.asks(json!({"is": "give_back", "all": true}));
     let all = window.until(ask);
     // What the hand had isn't moved any more either.
-    assert_eq!(are(&all), ["moved", "taken", "answer"]);
+    assert_eq!(are(&all), ["moved", "taken", "turned_on", "answer"]);
     assert_eq!(all[1]["taken"], json!([ramp]));
+    // Its line for What's happened, which a window that comes later gets too. The ramp goes on, so nothing ended.
+    let line = &all[2]["turned_on"];
+    let newest = desk.does(|dawai| dawai.stage.song().since(0).next_back().unwrap().number);
+    let expected = json!([{"id": 1, "by": "p1", "after": newest, "ended": [], "left": []}]);
+    assert_eq!(*line, expected);
+    let (_, whole) = desk.window().greet(SECRET, None);
+    assert_eq!(whole["turned_on"], expected);
     // And one setting's way back is for it, curve or not.
     let ask = window.asks(json!({"is": "give_back", "set": node, "field": "set.speed"}));
     let all = window.until(ask);

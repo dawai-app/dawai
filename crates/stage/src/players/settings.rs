@@ -627,18 +627,25 @@ impl Stage {
     }
 
     /// Some settings are given back, whether or not anything had them: the players that run leave them alone. A setting's own has
-    /// nothing else to do, so it stops. Gives the settings where one did.
-    pub(crate) fn players_leave(&mut self, settings: &[Which], by: &Who) -> BTreeSet<Which> {
-        let mut stopped = BTreeSet::new();
+    /// nothing else to do, so it stops. Gives the settings where one did, and whose each was.
+    pub(crate) fn players_leave(
+        &mut self,
+        settings: &[Which],
+        by: &Who,
+    ) -> BTreeMap<Which, Vec<Who>> {
+        let mut stopped = BTreeMap::<Which, Vec<Who>>::new();
         for which in settings {
             self.players.leave(which, by);
             let all = self.players.runs.keys().chain(self.players.starting.keys());
             let is_its_own = |id: &Id| self.on(*id) == Some(On::Setting(which.clone()));
             let own = all.copied().filter(is_its_own);
             for player in own.collect::<BTreeSet<_>>() {
+                let Players { runs, starting, .. } = &self.players;
+                let starts = starting.get(&player).map(|starts| starts.by.clone());
+                let whose = starts.or_else(|| runs.get(&player).map(|runs| runs.by.clone()));
                 // It gives no notes, so no track sounds otherwise by it.
                 self.stops_player(player, by, &mut Turned::default());
-                stopped.insert(which.clone());
+                stopped.entry(which.clone()).or_default().extend(whose);
             }
         }
         stopped

@@ -4,7 +4,8 @@
 //! Each has one line here, of whoever took it last. While it's here its curves are off, and giving it back is taking the line
 //! out: there's nothing else to keep. What follows from other things is worked out each time it's asked, because it can change
 //! by itself: whether a ramp has arrived, whether a turn was undone, and what the setting would go back to.
-use crate::{Act, Stage, Told};
+use crate::turned_on::Returned;
+use crate::{Act, EndedByIt, Stage, Told};
 use song::{Fact, Hold, Id, Kind, Records, Setting, Value, Who};
 use std::collections::{BTreeMap, BTreeSet};
 use time::Ticks;
@@ -643,17 +644,31 @@ impl Stage {
         settings: Vec<(Id, String)>,
         spares: &BTreeSet<(Id, String)>,
         by: &Who,
-    ) -> Vec<(Id, String)> {
+    ) -> Returned {
         let mut settings = settings;
         settings.retain(|one| !spares.contains(one));
         let stopped = self.players_leave(&settings, by);
+        let now = self.now().running;
+        let mut ended = vec![];
         settings.retain(|one| {
+            let of = |who: &Who, is_player| EndedByIt {
+                node: one.0,
+                setting: one.1.clone(),
+                who: who.clone(),
+                is_player,
+            };
+            let own = stopped.get(one).into_iter().flatten();
+            ended.extend(own.map(|who| of(who, true)));
+            let line = { self.taken.0.get(one) }.map(|line| self.in_force(line));
+            let is_ramp = |line: &&Line| matches!(line.by, Taker::Ramp { .. });
+            let ramp = line.filter(is_ramp).filter(|line| line.is_moving(now));
+            ended.extend(ramp.map(|line| of(&line.who, false)));
             // One that only says who turned it last goes too, but nobody has to be told.
             let was_over = self.is_over(one);
             let was_there = self.taken.0.remove(one).is_some();
-            was_there && !was_over || stopped.contains(one)
+            was_there && !was_over || stopped.contains_key(one)
         });
-        settings
+        Returned { settings, ended }
     }
 
     /// All automation is turned on, on this track or everywhere. So a setting that a hand had turned and that has none counts as

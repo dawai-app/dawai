@@ -3,7 +3,9 @@ use common::{by, finds, movers::*};
 use nodes as _;
 use players::{Ask as Asked, Gave, Moves, Point, Setting, Then, To};
 use song::{Id, Kind, Step, Who};
-use stage::{Act, Ask, Ended, Loops, PlayerIs, PlayersSetting, Stage, Taker, Told, When};
+use stage::{
+    Act, Ask, Ended, EndedByIt, Loops, PlayerIs, PlayersSetting, Stage, Taker, Told, When,
+};
 use time::Ticks;
 
 mod common;
@@ -232,6 +234,27 @@ fn giving_its_setting_back_stops_it_and_so_does_a_launch_with_automation_for_it(
     plays(&mut t, 3.1, |_| None);
     t.cue(vec![t.gives_back()]);
     assert_eq!(stopped_by(&t), a1);
+}
+
+#[test]
+fn turning_all_automation_on_says_that_it_stopped_a_settings_own_player_and_no_other() {
+    let mut t = tried(true);
+    let own = on_the_cutoff(&mut t, "own");
+    t.cue(vec![start(own), t.starts(0)]);
+    plays(&mut t, 0.5, |ask| match ask.to {
+        To::Setting => gives(to(900.0)),
+        _ => cutoff(300.0),
+    });
+    t.cue(vec![Act::AutomationOn { track: None }]);
+    let ended = EndedByIt {
+        node: t.filter,
+        setting: "cutoff".into(),
+        who: Who::new("a1"),
+        is_player: true,
+    };
+    assert_eq!(t.stage.turned_on().next().unwrap().ended, [ended]);
+    // The clip's goes on, so it isn't said again.
+    assert!(t.runs(0) && !t.stage.settings().iter().any(|one| one.has_curve));
 }
 
 #[test]
