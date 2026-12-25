@@ -1955,6 +1955,57 @@ fn a_window_launches_a_clip_stops_its_track_and_gives_it_back() {
 }
 
 #[test]
+fn a_track_that_is_to_be_removed_can_still_be_stopped_and_soloed() {
+    let (desk, mut window, [track, clip, _]) = with_a_clip_in_the_grid();
+    let ask = window.asks(json!({"is": "launch", "clip": clip, "when": "now"}));
+    window.until(ask);
+    let id: Id = track.parse().unwrap();
+    let waits = desk.does(move |dawai| {
+        drop(dawai.stage.play_to(24_000));
+        let ask = Ask::agent(agent()).at(When::AtBar(90));
+        let removal = dawai.stage.edit(vec![Step::Remove(id)], ask);
+        removal.unwrap().unwrap().waiting.is_some()
+    });
+    assert!(waits);
+    let is_stopped = |desk: &Desk| {
+        desk.does(|dawai| {
+            let all = dawai.stage.tracks().into_iter();
+            let mut plays = all.map(|one| one.plays);
+            plays.any(|plays| matches!(plays, stage::OnTrack::Nothing { .. }))
+        })
+    };
+    let is_soloed = |desk: &Desk| desk.does(|dawai| !dawai.stage.soloed().is_empty());
+    for (ask, stopped, soloed) in [
+        (json!({"is": "solo", "track": track}), false, true),
+        (json!({"is": "unsolo", "track": track}), false, false),
+        (
+            json!({"is": "stop", "track": track, "when": "now"}),
+            true,
+            false,
+        ),
+        (
+            json!({"is": "back", "track": track, "when": "now"}),
+            false,
+            false,
+        ),
+        (
+            json!({"is": "stop", "all": true, "when": "now"}),
+            true,
+            false,
+        ),
+    ] {
+        let number = window.asks(ask.clone());
+        let all = window.until(number);
+        assert!(!are(&all).contains(&"refused"), "{ask} {all:?}");
+        assert_eq!(
+            (is_stopped(&desk), is_soloed(&desk)),
+            (stopped, soloed),
+            "{ask}"
+        );
+    }
+}
+
+#[test]
 fn a_launch_that_cant_be_read_says_why() {
     let (desk, mut window, [track, clip, _]) = with_a_clip_in_the_grid();
     for (ask, why) in [

@@ -114,9 +114,20 @@ impl Stage {
         Ok(asked)
     }
 
-    /// Whether it's about something that's in the song.
+    /// The song as it will be, if this is in it. If not, what sounds: it's still heard until its removal lands.
+    fn song_or_sound(&self, id: Id) -> &Records {
+        match self.song.records().get(id) {
+            Some(_) => self.song.records(),
+            None => self.sound(),
+        }
+    }
+
+    /// Whether it's about something that's in the song. What only stops, quiets or gives back something can also be about what's
+    /// still heard, or nobody could stop that until its removal lands.
     fn can_be(&self, act: &Act, who: &Who) -> Result<(), Refused> {
         let is_there = |id: &Id, kind| id.kind() == kind && self.song.records().get(*id).is_some();
+        let is_heard =
+            |id: &Id, kind| id.kind() == kind && self.song_or_sound(*id).get(*id).is_some();
         let (can, wrong, fix) = match act {
             Act::Play { from } => (
                 from.is_none_or(|at| (Ticks(0)..=Ticks(LONGEST)).contains(&at)),
@@ -128,8 +139,13 @@ impl Stage {
                 "That clip isn't in the song",
                 "Name one that is",
             ),
-            Act::StartPlayer { player } | Act::EndPlayer { player } => (
+            Act::StartPlayer { player } => (
                 is_there(player, Kind::Player),
+                "That player isn't in the song",
+                "Name one that is",
+            ),
+            Act::EndPlayer { player } => (
+                is_heard(player, Kind::Player),
                 "That player isn't in the song",
                 "Name one that is",
             ),
@@ -144,8 +160,12 @@ impl Stage {
             | Act::EndRamp { node, setting }
             | Act::Ramp { node, setting, .. } => {
                 let hand = self.hand_on(*node, setting);
+                let is_there = match act {
+                    Act::Ramp { .. } => is_there(node, Kind::Node),
+                    _ => is_heard(node, Kind::Node),
+                };
                 (
-                    is_there(node, Kind::Node) && hand.is_none_or(|hand| hand == who),
+                    is_there && hand.is_none_or(|hand| hand == who),
                     "That setting isn't there, or a hand is on it",
                     "Name one that nobody is moving",
                 )
@@ -161,7 +181,7 @@ impl Stage {
                 "Wait until it's off",
             ),
             Act::Restart { node } => (
-                is_there(node, Kind::Node) || is_there(node, Kind::Track),
+                is_heard(node, Kind::Node) || is_heard(node, Kind::Track),
                 "That isn't in the song",
                 "Name a node or a track that is",
             ),
@@ -175,7 +195,7 @@ impl Stage {
             | Act::Solo { track }
             | Act::Unsolo { track: Some(track) }
             | Act::AutomationOn { track: Some(track) } => (
-                is_there(track, Kind::Track),
+                is_heard(track, Kind::Track),
                 "That track isn't in the song",
                 "Name one that is",
             ),
@@ -201,11 +221,11 @@ impl Stage {
                 | Act::EndTempoRamp
                 | Act::GiveTempoBack => {}
                 Act::GiveBack { node, .. } | Act::Ramp { node, .. } | Act::EndRamp { node, .. } => {
-                    tracks.extend(self.song.records().track_of(*node))
+                    tracks.extend(self.song_or_sound(*node).track_of(*node))
                 }
                 Act::Restart { node } => tracks.extend(match node.kind() {
                     Kind::Track => Some(*node),
-                    _ => self.song.records().track_of(*node),
+                    _ => self.song_or_sound(*node).track_of(*node),
                 }),
                 Act::AutomationOn { track } => {
                     let settings = self.with_automation_off(*track).into_iter();
@@ -213,9 +233,9 @@ impl Stage {
                 }
                 Act::Launch { clip } => tracks.extend(clip_owner(self.song.records(), *clip)),
                 Act::StartPlayer { player } | Act::EndPlayer { player } => {
-                    let on = self.song.records().value(*player, "on");
+                    let on = self.song_or_sound(*player).value(*player, "on");
                     let clip = on.and_then(|on| on.id());
-                    tracks.extend(clip.and_then(|clip| clip_owner(self.song.records(), clip)));
+                    tracks.extend(clip.and_then(|clip| clip_owner(self.song_or_sound(clip), clip)));
                 }
                 Act::Silence { track }
                 | Act::Back { track: Some(track) }
