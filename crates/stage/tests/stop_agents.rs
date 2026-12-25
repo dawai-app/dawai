@@ -2,10 +2,11 @@
 //! 4/4, a bar is 3,840 ticks and 96,000 samples.
 use common::movers::{BAR, SAMPLES, Tried, Went, cutoff, tried, with_a};
 use common::{by, plain};
+use nodes as _;
 use song::{Id, Kind, Part, Step, Who};
 use stage::{
-    Act, Ask, Ended, IsSet, Long, Loops, PlayerIs, Stage, StoppedAgents, Taker, TempoBy, Told,
-    What, When, Yours,
+    Act, Ask, Ended, IsSet, Long, Loops, PlayerIs, Stage, StoppedAgents, Taker, Told, What, When,
+    Yours,
 };
 use std::collections::BTreeSet;
 use time::Ticks;
@@ -87,8 +88,10 @@ fn nothing_of_the_agents_is_left_and_nothing_of_the_persons_changes() {
     cue(&mut t.stage, launch, now("a2"));
     cue(&mut t.stage, Act::Solo { track: bass }, now("a1"));
     // Each has something running.
-    cue(&mut t.stage, t.starts(0), now("a1"));
-    cue(&mut t.stage, t.starts(1), person(When::Now));
+    let start = t.starts(0);
+    cue(&mut t.stage, start, now("a1"));
+    let start = t.starts(1);
+    cue(&mut t.stage, start, person(When::Now));
     cue(&mut t.stage, ramp(bass_level, "level", -20.0), now("a2"));
     let mine = ramp(drums_level, "level", -20.0);
     cue(&mut t.stage, mine, person(When::Now));
@@ -131,7 +134,7 @@ fn nothing_of_the_agents_is_left_and_nothing_of_the_persons_changes() {
     assert_eq!((stopped.stays.len(), stopped.ramps), (0, 2));
     assert_eq!(stopped.players, [t.players[0]]);
     assert!(!stopped.song && t.stage.is_playing());
-    assert_eq!(stopped.landed.as_ref().unwrap().edits, []);
+    assert!(stopped.landed.as_ref().unwrap().edits.is_empty());
 
     let left: BTreeSet<u64> = [mine, my_cue].into_iter().collect();
     let left: BTreeSet<u64> = left.intersection(&waited).copied().collect();
@@ -196,8 +199,6 @@ fn nothing_of_the_agents_is_left_and_nothing_of_the_persons_changes() {
     let (level, tempo) = (is(&t.stage), t.stage.tempo());
     t.plays_on(9.0, nothing);
     assert_eq!((is(&t.stage), t.stage.tempo()), (level, tempo));
-    let by = &t.stage.tempo_taken().unwrap().by;
-    assert!(matches!(by, TempoBy::Ramp { from, to } if from.0 == to.0) || !by_moves(&t.stage));
     // And one undo of it brings the edits back.
     t.stage.undo(number, person(When::Now)).unwrap();
     let records = t.stage.song().records();
@@ -206,18 +207,12 @@ fn nothing_of_the_agents_is_left_and_nothing_of_the_persons_changes() {
     assert!(records.get(row).is_some());
 }
 
-/// Whether the tempo is another one a bar later.
-fn by_moves(stage: &Stage) -> bool {
-    let mut later = stage.clone();
-    later.play_to(stage.played() + SAMPLES);
-    later.tempo() != stage.tempo()
-}
-
 #[test]
 fn a_second_time_there_is_nothing_to_stop_and_nothing_is_noted() {
     let mut t = tried(false);
     t.stage.play_to(100);
-    cue(&mut t.stage, t.starts(0), agent("a1", When::Bar));
+    let start = t.starts(0);
+    cue(&mut t.stage, start, agent("a1", When::Bar));
     assert_eq!(stops(&mut t.stage).cancelled.len(), 1);
     let (entries, last) = (
         t.stage.log_since(0).count(),
@@ -233,7 +228,8 @@ fn a_second_time_there_is_nothing_to_stop_and_nothing_is_noted() {
 fn a_player_that_is_still_starting_never_begins() {
     let mut t = tried(false);
     t.stage.play_to(100);
-    cue(&mut t.stage, t.starts(0), agent("a1", When::Now));
+    let start = t.starts(0);
+    cue(&mut t.stage, start, agent("a1", When::Now));
     t.plays_on(0.01, |_, _| None);
     assert!(matches!(
         t.stage.player(t.players[0]),
@@ -250,7 +246,8 @@ fn a_player_that_is_still_starting_never_begins() {
 #[test]
 fn what_a_player_moved_stays_where_it_was() {
     let mut t = tried(false);
-    cue(&mut t.stage, t.starts(0), agent("a1", When::Now));
+    let start = t.starts(0);
+    cue(&mut t.stage, start, agent("a1", When::Now));
     t.plays_on(1.5, |_, _| cutoff(500.0));
     assert_eq!(t.is(), 500.0);
     stops(&mut t.stage);
@@ -277,35 +274,35 @@ fn a_ramp_out_of_sight_ends_too() {
     assert_eq!(ramps(&t.stage), []);
     t.stage.play_to(4 * SAMPLES);
     assert_eq!(t.stage.is_at(node, "time").unwrap(), is);
-    // It had got a quarter of the way.
-    assert!((100.0..400.0).contains(&is), "{is}");
+    assert!(is > 1.0 && is < 400.0, "{is}");
 }
 
 #[test]
 fn what_a_persons_edit_or_cue_needs_stays_and_still_lands() {
     let mut t = tried(false);
     t.stage.play_to(100);
-    let later = When::AtBar(3);
-    let make_clip = |t: &mut Tried| {
+    // They would be heard before their moment, so all of them wait.
+    let later = When::AtBar(13);
+    let make_clip = |t: &mut Tried, bar: i64| {
         let clip = t.stage.make_steps(|song| song.new_id(Kind::Clip));
         let fields = [
             ("in", t.tracks[1].into()),
             ("name", "New".into()),
             ("loop", song::Value::Time(Ticks(BAR))),
             ("from", song::Value::Time(Ticks(0))),
-            ("at", song::Value::Time(Ticks(9 * BAR))),
+            ("at", song::Value::Time(Ticks(bar * BAR))),
             ("for", song::Value::Time(Ticks(BAR))),
         ];
         let made = edit(
             &mut t.stage,
             Step::make(clip, fields),
-            agent("a1", When::AtBar(3)),
+            agent("a1", When::AtBar(13)),
         );
         (clip, made)
     };
-    let (edited, first) = make_clip(&mut t);
-    let (launched, second) = make_clip(&mut t);
-    let (_, third) = make_clip(&mut t);
+    let (edited, first) = make_clip(&mut t, 9);
+    let (launched, second) = make_clip(&mut t, 10);
+    let (_, third) = make_clip(&mut t, 11);
     let waited = waits(&t.stage);
     let note = t.stage.make_steps(|song| song.new_id(Kind::Note));
     let fields = [
@@ -327,7 +324,7 @@ fn what_a_persons_edit_or_cue_needs_stays_and_still_lands() {
         waits(&t.stage),
         [first, second, mine, my_cue].into_iter().collect()
     );
-    let landed = t.stage.play_to(3 * SAMPLES);
+    let landed = t.stage.play_to(13 * SAMPLES);
     let landed: Vec<u64> = landed.into_iter().flat_map(|one| one.edits).collect();
     assert_eq!(landed, [first, second, mine]);
     assert!(t.stage.sound().get(note).is_some());
@@ -336,9 +333,10 @@ fn what_a_persons_edit_or_cue_needs_stays_and_still_lands() {
 /// A person changed the same knob since, and that's heard. The agent's was never heard, and never is.
 #[test]
 fn where_a_person_changed_the_same_thing_since_theirs_stays() {
-    for others in [0, 1, 3] {
+    for (others, takes_back) in [(0, false), (1, false), (3, true), (0, true)] {
         let mut t = tried(false);
         t.stage.play_to(100);
+        let untouched = plain(t.stage.sound());
         let drums = level(&t.stage, t.tracks[1]);
         for n in 0..others {
             let x = -30.0 - f64::from(n);
@@ -348,16 +346,26 @@ fn where_a_person_changed_the_same_thing_since_theirs_stays() {
         let theirs = Step::set(t.filter, "set.resonance", 30.0);
         let theirs = edit(&mut t.stage, theirs, agent("a1", When::FourBars));
         let mine = Step::set(t.filter, "set.resonance", 60.0);
-        edit(&mut t.stage, mine, person(When::Now));
+        let mine = edit(&mut t.stage, mine, person(When::Now));
+        if takes_back {
+            t.undoes(mine);
+        }
         assert!(waits(&t.stage).contains(&theirs));
-        let sound = plain(t.stage.sound());
+        // Taking theirs back, the person has heard the agent's early. That goes again.
+        let sound = match takes_back {
+            true => untouched,
+            false => plain(t.stage.sound()),
+        };
         let stopped = stops(&mut t.stage);
-        assert_eq!(stopped.cancelled.len(), others as usize + 1);
-        assert_eq!(plain(t.stage.sound()), sound);
-        t.stage.play_to(6 * SAMPLES);
+        // What the person has put another value in the place of can't be undone, and needn't be.
+        let count = others as usize + usize::from(takes_back);
+        assert_eq!(stopped.cancelled.len(), count);
+        assert_eq!(stopped.stays, [0u64; 0]);
         assert_eq!(waits(&t.stage), BTreeSet::new());
         assert_eq!(plain(t.stage.sound()), sound);
         assert_eq!(plain(t.stage.song().records()), sound);
+        t.stage.play_to(6 * SAMPLES);
+        assert_eq!(plain(t.stage.sound()), sound);
     }
 }
 

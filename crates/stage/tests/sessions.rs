@@ -2627,10 +2627,14 @@ impl Session {
             let undone = stage.song().undone_by(one.number);
             let is_undo = !self.change_of(&stage, one.number).undoes.is_empty();
             let stays = stopped.stays.contains(&one.number);
-            assert!(
-                stays || undone.is_some() || is_undo,
-                "{one:?} of {stopped:?}"
-            );
+            if !(stays || undone.is_some() || is_undo) {
+                let no = self
+                    .stage
+                    .song()
+                    .clone()
+                    .cancel(one.number, By::new(person, 0, 1));
+                panic!("{one:?} of {stopped:?}: {no:?}");
+            }
         }
         if landed.is_empty() {
             assert_eq!(plain(stage.sound()), plain(self.stage.sound()));

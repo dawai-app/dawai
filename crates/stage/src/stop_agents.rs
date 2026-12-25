@@ -18,7 +18,8 @@ pub struct StoppedAgents {
     pub undo: Option<u64>,
     /// The edits and cues that were waiting. One that was undone before it landed isn't here, nor is its undo.
     pub cancelled: Vec<u64>,
-    /// The edits that still wait, because something of somebody else's needs them.
+    /// The edits that still wait, because a later edit that isn't cancelled needs them or has changed a part of the same, or a
+    /// person's cue is about what they make.
     pub stays: Vec<u64>,
     /// How many ramps, with one on the tempo.
     pub ramps: usize,
@@ -93,6 +94,7 @@ impl Stage {
         if let Some(undo) = undo {
             self.take_out(&cancelled, undo, &who);
         }
+        self.lands_what_does_nothing(whose.keys().copied());
         let settled = self.settle_what_is_due(true);
         self.settings_moved_by_hand(&were);
 
@@ -121,12 +123,10 @@ impl Stage {
         }
 
         let cancelled: BTreeSet<u64> = cancelled.into_iter().collect();
-        // What has nothing left to do is only here until its moment, and nobody has to hear of it.
         let is_named = |number: &u64| {
             self.queue.contains_key(number)
                 && !cancelled.contains(number)
                 && self.song.undone_by(*number).is_none()
-                && !self.landing.is_settled(*number)
         };
         let stays: Vec<u64> = whose.keys().copied().filter(is_named).collect();
         let mut all = self.those_that_counted(&cancelled);
@@ -234,6 +234,19 @@ impl Stage {
             self.waits_with(&went.stay, undo, who, went.can_land);
         }
         self.get_new_moments(late);
+    }
+
+    /// What somebody has set or removed since can't be undone any more. If that has landed, nothing is left to do for the older one,
+    /// so it goes now, or it would only stand in the list.
+    fn lands_what_does_nothing(&mut self, those: impl Iterator<Item = u64>) {
+        let now = self.now().running;
+        for number in those {
+            if self.landing.is_settled(number)
+                && let Some(item) = self.queue.get_mut(&number)
+            {
+                (item.moment, item.due) = (Some(now), true);
+            }
+        }
     }
 
     /// The undo of these is in the queue with them. If they can't land yet, it does when the last of them would have.

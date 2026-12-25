@@ -1508,3 +1508,35 @@ fn whoever_joins_is_on_the_list_once() {
     let all: Vec<_> = all.iter().map(|one| (&*one.name, one.is_person)).collect();
     assert_eq!(all, [("You", true), ("Pico", false), ("Moss 2", false)]);
 }
+
+/// Who listens keeps the music. Where nobody asked to hear it, only an agent can have started it.
+#[test]
+fn stopping_the_agents_ends_a_silent_song_and_not_one_thats_heard() {
+    for is_heard in [false, true] {
+        let mut open = open(1);
+        let play = vec![Act::Play { from: None }];
+        open.cue("play", play, agent()).unwrap();
+        played(&mut open, 1_000);
+        if is_heard {
+            open.play_aloud().unwrap();
+        }
+        let level = own(&open, "Bass", Part::Level);
+        let quieter = vec![Step::set(level, "set.level", -30.0)];
+        open.edit(quieter, agent()).unwrap();
+        played(&mut open, 1_000);
+        let stopped = open.stop_agents(by()).unwrap();
+        assert_eq!((stopped.cancelled.len(), stopped.song), (1, !is_heard));
+        assert_eq!(open.stage().is_playing(), is_heard);
+        assert!(open.has_everything_landed());
+        // It sounds as if the edit had never been, or not at all.
+        let mut same = a_new_one_with(&test_song(1).unwrap());
+        same.play().unwrap();
+        played(&mut same, 2_000);
+        let [sound, as_it_was] = [&mut open, &mut same].map(|open| played(open, 200_000));
+        if is_heard {
+            assert!(loudest(&sound) > 0.01 && sound == as_it_was);
+        } else {
+            assert!(loudest(&sound[100_000..]) < 0.01, "{}", loudest(&sound));
+        }
+    }
+}

@@ -85,7 +85,7 @@ fn says(stage: &Stage, stopped: &StoppedAgents) -> String {
             _ => ("stay", "them"),
         };
         said.push(format!(
-            "{} {stay}, because a person's waiting edit or cue needs {them}: {}.",
+            "{} {stay}, because a later edit or cue builds on {them}: {}.",
             some(stays.len(), "change"),
             // All of them, however many: only here does it say which are still to come.
             each_number(stays).join(", ")
@@ -130,7 +130,7 @@ pub fn told(call: &Call, what: &Told) -> Option<String> {
     }
     if !stays.is_empty() {
         all.push(format!(
-            "{} still lands, because something else needs it",
+            "{} still lands, because a later edit or cue builds on it",
             numbers(stays)
         ));
     }

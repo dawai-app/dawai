@@ -109,13 +109,9 @@ fn together_is_the_same_as_one_after_the_other() {
             theirs.extend(made.filter(|_| who == "agent"));
         }
         let before = song.clone();
-        let stood: Vec<u64> = { theirs.iter().copied() }
-            .filter(|number| before.undone_by(*number).is_none())
-            .collect();
-
         let mut one_by_one = song.clone();
-        for number in stood.iter().rev() {
-            // One that an earlier step of this has brought to an end is done.
+        for number in theirs.iter().rev() {
+            // One that was undone counts again if what undid it was among them, and is cancelled by now.
             if one_by_one.undone_by(*number).is_none() {
                 let _ = one_by_one.cancel(*number, by("person"));
             }

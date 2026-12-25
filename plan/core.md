@@ -189,7 +189,7 @@ Each says who did it. If a player did, it also says who started that player, so 
 
 - **It's one step.** All edits that agents have waiting are undone in one change, the newest first, so none is refused for a later one of the agents' own. Undoing it brings them all back. Nothing else lands halfway. With no edits waiting, no change is made. It has one entry in the log, by whoever asked, and each other agent is told what of its own ended and by whom.
 - **One that a person's edit needs stays,** with what that needs in turn, and the reply names it. So does one that makes what a person's waiting cue is about, such as a clip to launch.
-- **Where someone else has changed the same thing since,** the agent's edit and what undoes it land together, right then, so neither is heard. If they can't yet, they land at the edit's own moment.
+- **Where someone else has touched the same thing since,** the agent's edit and what undoes it land together, right then, so neither is heard. If they can't yet, they land at the edit's own moment. If the newer one still counts, the song can't undo the older one, as with any undo. Then the older one lands right then with nothing left to do, or stays and is named if it also does something else.
 - **Ramps end where they are,** the tempo's too, also one that's out of sight because its node is another one for now. So it doesn't move again when the old node is back. What a player had moved stays where it is, with its automation off.
 - **A player is an agent's if an agent started it,** also one that's still starting. Who wrote it doesn't count.
 - **The song stops too if it plays and nobody has asked to hear it:** only an agent can have started it. One that's heard plays on.
