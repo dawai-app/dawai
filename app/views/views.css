@@ -121,7 +121,7 @@
 .side > .choices { margin-right: 14px; }
 /* Marked, the tabs share the width by what's in them, so "Master clipped" isn't cut. */
 .side > .choices:has(.clipped-word) button { flex: auto; padding: 0 6px; }
-.side .clipped-word { color: var(--alarm); }
+.side .clipped-word { padding: 1px 3px; border-radius: var(--size-radius); background: var(--alarm); color: var(--dark); } /* as "Clipped" on its level is: red letters are too faint on the chosen tab */
 .side > .scrolls { display: grid; align-content: start; gap: 14px; padding: 2px 14px 20px 2px; }
 .line > .buttons:has(> .waits) { margin-top: 0; } /* the second line of what's waiting */
 .waits { color: var(--dim); }

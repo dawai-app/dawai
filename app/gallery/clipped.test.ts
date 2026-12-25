@@ -54,11 +54,13 @@ test("in Song and Sound the Master tab says it has clipped, and Clear there or C
   assert.equal(await page.getByRole("tab", { name: "Agents" }).getAttribute("aria-selected"), "true", "it never opens by itself");
   // By keyboard: along the tabs, into the panel, and Clear.
   await page.getByRole("tab", { name: "Agents" }).focus();
-  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Enter");
   await page.getByText("Master has been over 0 dB, so the loudest moments may crackle.").waitFor();
   await settled(page);
   assert.deepEqual(await problems(page), []);
+  await marked.focus(); // the screen check takes the keyboard away
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
   await page.getByText("Mastering isn’t built yet.").waitFor();
