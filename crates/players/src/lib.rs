@@ -22,7 +22,7 @@ mod runner;
 
 pub use gave::{Change, Gave, Moves, Note, Point, Setting, Then, in_words};
 pub use given::{Ask, To};
-pub use helper::help;
+pub use helper::{help, help_patiently};
 pub use runner::{Answer, Helper, Runner, Stopped};
 
 /// The processor time a loop may use before the JavaScript engine is told to stop. It begins with the player's own code:
