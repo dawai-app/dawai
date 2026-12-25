@@ -1448,6 +1448,14 @@ fn a_change_says_which_bars_it_put_in_or_took_out() {
     assert_eq!(moved(undo()), bars(3));
     let named = json!({"set": bass, "field": "name", "now": "Low"});
     assert_eq!(moved(edit(json!([named]))), None);
+    // Started again with one bar more: what it had put in comes out, and then both go in.
+    let again = |long: i64| {
+        let step = json!({"do": "insert_bars", "at": 4, "long": long});
+        json!({"is": "edit", "group": "more bars", "again": true, "steps": [step]})
+    };
+    assert_eq!(moved(again(4)), bars(1));
+    let both = [bars(-1), bars(2)].map(|one| one.unwrap()[0].clone());
+    assert_eq!(moved(again(8)), Some(json!(both)));
 }
 
 /// Bars are put in and taken out whole, and nothing that isn't known is passed over.

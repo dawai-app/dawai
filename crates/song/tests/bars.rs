@@ -635,3 +635,18 @@ fn only_whole_bars_at_bar_lines() {
         desk.refuses(|draft| draft.remove_bars(Ticks(from), Ticks(until), &[]));
     }
 }
+
+/// By the time the switch is looked at, the bars were noted.
+#[test]
+fn bars_that_were_refused_arent_told() {
+    let (mut desk, track, node, _) = one_track();
+    let no_switch = Switched {
+        node,
+        switch: "depth".into(),
+        with: vec![],
+    };
+    let mut draft = desk.song.draft();
+    assert!(draft.insert_bars(bar(2), bar(2), &[no_switch]).is_err());
+    draft.step(Step::set(track, "name", "Low")).unwrap();
+    assert_eq!(draft.done().1.moved_bars, []);
+}
