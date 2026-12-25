@@ -4,6 +4,14 @@ What's new in dawai, newest first.
 
 ## 2026-12-25
 
+- A section's menu has Select its bars (⌘A), which selects its bars on every track, so Copy, Duplicate, Delete and the other keys work at once. ([#1155](https://github.com/dawai-app/dawai/pull/1155))
+- The Sounds tab has a search field, with a menu for All, Instruments, Effects and Recordings. ([#1153](https://github.com/dawai-app/dawai/pull/1153))
+- Keep also writes the settings that a hand, a ramp or a player moved in the kept bars. ([#1147](https://github.com/dawai-app/dawai/pull/1147))
+- The Master tab has Export WAV and Export stems: choose the bars, quality and name, then see progress, cancel, or try again if it fails. ([#1143](https://github.com/dawai-app/dawai/pull/1143))
+- For building dawai: the log knows what each setting was set to, by whom and when, for the last ten minutes of playing. ([#1141](https://github.com/dawai-app/dawai/pull/1141))
+- Removing a clip now waits as long as a cut of it does, so a cut clip with one part removed is no longer heard wrong. ([#1150](https://github.com/dawai-app/dawai/pull/1150))
+- For building dawai: a window can ask dawai for an export, is told how it goes, and can stop it. ([#1142](https://github.com/dawai-app/dawai/pull/1142))
+- A refused undo names the change that really is in the way, not an unrelated one. ([#1145](https://github.com/dawai-app/dawai/pull/1145))
 - A cut in a clip that was waiting for a rename is now heard when the rename lands, not later. ([#1137](https://github.com/dawai-app/dawai/pull/1137))
 - Sound can now feed back through a Delay, as long as the loop stays inside one Notes box or outside all of them. Anything else is still refused, with the reason. ([#1127](https://github.com/dawai-app/dawai/pull/1127))
 - In the Clips grid you can rename, duplicate, cut, copy, paste, delete and move a clip by hand, and add and name a row. ([#1134](https://github.com/dawai-app/dawai/pull/1134))
