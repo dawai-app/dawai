@@ -8,11 +8,12 @@ use time::Ticks;
 
 impl Keep {
     /// Works out what's written on one track. The stretches go on for a tick after the kept bars. `is_elsewhere`: it doesn't go
-    /// where it was heard, so all of it is written. `in_clips` gets the parts of each setting that a clip has there now, or will have.
+    /// where it was heard, so all of it is written. `written` is what it'd have played without players. `in_clips`
+    /// gets the parts of each setting that a clip has there now, or will have.
     pub(super) fn writes(
         &mut self,
         track: Id,
-        (spans, moved): (&[Span], &[MovedOne]),
+        (spans, written, moved): (&[Span], &[Span], &[MovedOne]),
         is_elsewhere: bool,
         song: &Records,
         in_clips: &mut BTreeMap<Which, Vec<(i64, i64)>>,
@@ -20,6 +21,10 @@ impl Keep {
         let (from, to) = (self.heard.0.0, self.heard.1.0);
         let by = self.at.0 - from;
         let (all, breaks) = sounded(spans);
+        // What a player let go stays silent, though the clip there still holds it. So its bars can differ from what's written also
+        // after the player's last note.
+        let has_other = spans.iter().any(|span| !span.is_song);
+        let as_written = has_other.then(|| sounded(written).0);
         // Where all notes were cut and began anew, a new clip begins too, because in one clip they'd ring on.
         let mut edges = vec![from];
         edges.extend(breaks.into_iter().filter(|at| from < *at && *at < to));
@@ -65,11 +70,16 @@ impl Keep {
                     points: one.part(song, part),
                 })
                 .collect();
-            if !is_elsewhere && own.is_empty() && inside.iter().all(|span| span.is_song) {
-                continue; // it only played what's written
-            }
             let near = all.partition_point(|one| one.start < y);
             let mut heard = super::heard::part(&all[..near], x, y);
+            let is_same = |notes: &Vec<Sounded>| super::heard::part(notes, x, y) == heard;
+            if !is_elsewhere
+                && own.is_empty()
+                && inside.iter().all(|span| span.is_song)
+                && as_written.iter().all(is_same)
+            {
+                continue; // it only played what's written
+            }
             // Whose notes these are.
             let gave = inside.iter().filter_map(|span| {
                 let source = span.source.as_ref()?;
