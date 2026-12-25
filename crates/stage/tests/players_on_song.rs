@@ -479,12 +479,8 @@ fn behind_a_newer_one_on_the_song_it_keeps_only_its_own_notes() {
     t.cue(vec![Act::Play { from }]);
     let asked = t.stage.loops_to_run();
     assert_eq!(asked.len(), 2);
-    for code in ["Bass 41", "Bass 40"] {
-        plays(
-            &mut t,
-            t.stage.played() as f64 / SAMPLES as f64 + 0.3,
-            |_| None,
-        );
+    for (code, bars) in [("Bass 41", 5.0), ("Bass 40", 5.3)] {
+        plays(&mut t, bars, |_| None);
         let (id, ask) = asked.iter().find(|(_, ask)| ask.code == code).unwrap();
         t.stage
             .loop_came(*id, as_its_code_says(ask).unwrap(), &finds);
