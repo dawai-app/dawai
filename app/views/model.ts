@@ -115,6 +115,8 @@ export interface Track {
   name: string;
   colour: number;
   leaving?: Leaving; // it's removed, and still heard until that lands. It can't be changed
+  levelStill?: true; // of one that's leaving: its level can't be turned, because what shows may not be what's heard
+  panStill?: true;
   rows?: DrumRow[]; // a drum track's, top first. Without them it's a piano roll
   noNotes?: boolean; // nothing in its sound plays notes. One that failed or is still loading counts as playing them
   free?: boolean; // it has no sound, so it can be given one: nothing on it makes any, and nothing is sent to it

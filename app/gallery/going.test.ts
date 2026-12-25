@@ -48,6 +48,24 @@ test("in Clips: Stop asks for the stop, the name's menu has Cancel, and when it 
   await page.getByRole("button", { name: "Stop Bass" }).click();
   await answered(page);
   assert.deepEqual(await asked(page), [{ is: "stop", track }]);
+  // Its level and pan are turned all the same, by a drag, a key and a double-click, and stay where they were left.
+  const level = strip.getByRole("slider", { name: "Bass level" }), pan = strip.getByRole("slider", { name: "Bass pan" });
+  const at = async () => [await level.getAttribute("aria-valuenow"), await pan.getAttribute("aria-valuenow")].map(Number);
+  const [was] = await at(), box = (await level.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 30, { steps: 3 });
+  await page.mouse.up();
+  await pan.press("ArrowRight");
+  await answered(page);
+  const [lower, right] = await at();
+  assert.ok(lower! < was! && right! > 50, `${was} to ${lower}, pan ${right}`);
+  await pan.dblclick();
+  await answered(page);
+  assert.deepEqual(await at(), [lower, 50]);
+  const sent = await pretend(page, (p) => p.heard.flatMap((m) => (m.is === "turn" || m.is === "let_go" || m.is === "edit" ? [m.is] : [])));
+  assert.ok(!sent.includes("edit") && sent.filter((is) => is === "let_go").length === 3, sent.join());
+  assert.equal(await page.locator(".notice").count(), 0);
   await page.locator(".clips .names .leaving").click({ button: "right" });
   await page.getByRole("menuitem", { name: "Cancel, so it stays" }).waitFor();
   await page.keyboard.press("Escape");
