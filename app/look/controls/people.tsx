@@ -11,9 +11,14 @@ export function Names({ people, about, add }: { people: Person[]; about: (who: P
   const arrows = useArrows<HTMLDivElement>("row"), row = arrows.ref, inMore = useArrows<HTMLDivElement>("list"), [fit, setFit] = useState(MOST);
   // While a panel is open the order it had then holds, because moving a name would close its panel. Newcomers go last.
   const held = useRef<{ names: string[]; fit: number }>(undefined), [, look] = useState(0), was = (p: Person) => { const i = held.current?.names.indexOf(p.name) ?? 0; return i < 0 ? Infinity : i; };
-  // You first, then whoever's working.
-  const all = [...people].sort((a, b) => (held.current && (was(a) !== was(b)) ? was(a) - was(b) : Number(b.shape === 0) - Number(a.shape === 0) || Number(b.is === "working") - Number(a.is === "working")));
+  // You first, then the others in the order they came, or names would jump about with every call. With more than there's room
+  // for, whoever's working is among the first, in the place of someone who isn't. Those shown before stay if they can.
+  const shown = useRef<ReadonlySet<string>>(new Set()), you = (a: Person, b: Person) => Number(b.shape === 0) - Number(a.shape === 0), came = [...people].sort(you);
+  const works = (p: Person) => Number(p.is === "working"), there = (p: Person) => Number(shown.current.has(p.name));
+  const top = new Set([...came].sort((a, b) => you(a, b) || works(b) - works(a) || there(b) - there(a)).slice(0, MOST));
+  const all = held.current ? came.sort((a, b) => (was(a) !== was(b) ? was(a) - was(b) : 0)) : [...came.filter((p) => top.has(p)), ...came.filter((p) => !top.has(p))];
   const first = all.slice(0, MOST), hidden = all.length - Math.min(fit, all.length), rest = all.slice(Math.min(fit, held.current?.fit ?? fit));
+  useLayoutEffect(() => { shown.current = new Set(first.map((p) => p.name)); });
   const toggled = () => {
     const open = !!row.current!.querySelector(":popover-open");
     if (open === !!held.current) return;

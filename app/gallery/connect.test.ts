@@ -20,7 +20,7 @@ const KEY = "k3y-nobody-sees", ADDRESS = `http://127.0.0.1:7373/mcp/${KEY}`, DOT
 test("both buttons open the steps. What's shown has dots, and what's copied is the real thing", async () => {
   const { page, faults } = await open();
   await page.evaluate(() => { navigator.clipboard.writeText = async (text) => { (window as unknown as { copied: string }).copied = text; }; });
-  await page.locator(".side").getByText("No agent has used dawai since you opened it.").waitFor();
+  await page.locator(".side").getByText("No agent has used dawai lately.").waitFor();
   assert.equal((await pretend(page, (p) => p.heard.map((m) => m.is as string))).includes("address"), false, "the key isn't here until it's wanted");
   for (const from of [page.locator(".side").getByRole("button", { name: "Connect an agent" }), button(page)]) {
     await from.click();
@@ -123,8 +123,24 @@ test("an agent comes while the steps are open: they stay, and all the rest is as
   assert.equal(await page.locator(".side").getByText("No agent has used dawai").count() + await page.locator(".side").getByRole("button", { name: "Connect an agent" }).count(), 0);
   await page.keyboard.press("Escape");
   await page.locator(".people").getByRole("button", { name: "Moss" }).click();
-  await page.getByText("Moss has used dawai since you opened it. dawai can’t say yet what it’s doing.").waitFor();
+  await page.getByText("Here. It used dawai in the last ten minutes, or has something waiting or running.").waitFor();
   assert.equal(await page.locator(".people button .mark.working").count(), 1, "only you");
+});
+
+test("names fill while an agent works and stay in their places. With five, one that works gets a place", async () => {
+  const { page } = await open("&agents=5"), names = page.locator(".people > .name:not(.no-room)");
+  const now = () => names.evaluateAll((all) => all.map((e) => [e.querySelector("b")!.textContent, e.querySelector(".mark")!.classList[1]].join(" ")));
+  const says = (is: Record<string, "working" | "quiet">) => page.evaluate((is) => { const p = (window as unknown as { pretend: Pretend }).pretend; p.people = p.people.map((one) => (one.person ? one : { ...one, is: is[one.name] ?? "here" })); p.say({ is: "people", people: p.people }); }, is);
+  const until = async (...wanted: string[]) => { for (let i = 0; i < 100 && String(await now()) !== String(wanted); i++) await page.waitForTimeout(50); assert.deepEqual(await now(), wanted); };
+  await until("You working", "Moss here", "Pico here", "Fern here");
+  await says({ Pico: "working" });
+  await until("You working", "Moss here", "Pico working", "Fern here");
+  await says({ Moss: "quiet", Juniper: "working" });
+  await until("You working", "Moss quiet", "Pico here", "Juniper working");
+  assert.deepEqual(await problems(page), []);
+  // It keeps that place once it's done.
+  await says({ Moss: "quiet" });
+  await until("You working", "Moss quiet", "Pico here", "Juniper here");
 });
 
 test("an agent from an earlier time isn't shown as here until it calls", async () => {
@@ -134,7 +150,7 @@ test("an agent from an earlier time isn't shown as here until it calls", async (
   await settled(page);
   assert.equal(await page.locator(".people").getByRole("button", { name: "Juno" }).count() + await page.locator(".notice", { hasText: "Juno is here." }).count(), 0);
   await pretend(page, (p) => { p.people = p.people.map((one) => ({ ...one, is: undefined })); p.say({ is: "people", people: p.people }); });
-  await page.locator(".side").getByText("No agent has used dawai since you opened it.").waitFor();
+  await page.locator(".side").getByText("No agent has used dawai lately.").waitFor();
   assert.equal(await button(page).innerText(), "Connect an agent");
   await pretend(page, (p) => { p.people = p.people.map((one) => (one.id === "a9" ? { ...one, is: "here" as const } : one)); p.say({ is: "people", people: p.people }); });
   await page.locator(".notice", { hasText: "Juno is here." }).waitFor();

@@ -11,7 +11,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 /// An agent that called within this time is here.
-const HERE: Duration = Duration::from_secs(10 * 60);
+pub const HERE: Duration = Duration::from_secs(10 * 60);
 
 /// How long a `hear` still says that the agent's newest edit was refused.
 const UNHEARD: Duration = Duration::from_secs(2 * 60);
