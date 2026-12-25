@@ -19,7 +19,8 @@ mod people;
 mod songs;
 #[path = "../../link/tests/common/window.rs"]
 mod window;
-use agent::{Agent, number, person, song};
+use agent::{Agent, number, opens, person, song};
+use window::Window;
 
 fn level(db: &str) -> Value {
     json!({"steps": [{"set": {"bass.level": db}}]})
@@ -222,4 +223,43 @@ fn an_agent_records_the_tune_chops_it_and_plays_it_with_a_kick_in_full() {
         before, after,
         "it doesn't sound the same after opening it again"
     );
+}
+
+/// It only plays, and never edits, so nothing in the song is by it. The window still has to know who that is.
+#[test]
+fn a_window_is_told_whose_ramp_moves_a_setting() {
+    let place = Place::new();
+    let mut dawai = Dawai::stepped(&place, "data", 1);
+    let juniper = Agent::joins(&place, &dawai);
+    let secret = common::window_secret(&place.at("data"));
+    let mut window = Window::at(dawai.window, None).expect("it's let in");
+    let (hello, _) = window.greet(&secret, None);
+    let mut places = Window::at(dawai.window, None).expect("it's let in");
+    let name = &hello["window"];
+    places.say(&json!({"is": "hello", "version": 1, "secret": secret, "window": name}));
+    let ask = window.asks(json!({"is": "play"}));
+    window.plays(ask);
+    let ramp = json!({"ramp": "bass.level", "to": "-20 dB", "over": "2 bars"});
+    juniper.does("cue", json!({"do": [ramp]}));
+
+    let mut hears = |on: bool| {
+        let samples = 24_000;
+        (0..100).find_map(|_| {
+            dawai.does(&json!({"do": "go on", "samples": samples}).to_string());
+            let told = places.hears("place");
+            let nodes = told["movers"].as_object().expect("a list");
+            let mut all = nodes.values().filter_map(|node| node.get("level"));
+            all.find(|by| by["does"] == "ramp" && by["on"] == on)
+                .cloned()
+        })
+    };
+    let on = hears(true).expect("it's on its way");
+    assert_eq!(on["to"], -20.0);
+    assert!(on["ends"].as_f64() > Some(0.0), "{on}");
+    let left = hears(false).expect("it arrives");
+    let (_, whole) = opens(&dawai, &place);
+    let people = whole["people"].as_array().expect("a list");
+    let who = people.iter().find(|one| one["name"] == *juniper.name);
+    let who = &who.expect("it's there")["id"];
+    assert_eq!((&on["by"], &left["by"]), (who, who));
 }

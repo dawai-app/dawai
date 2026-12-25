@@ -33,6 +33,7 @@ pub struct Program {
     pub address: Result<Address, String>,
     pub agents_can_edit: bool,
     pub levels: Vec<(Id, [f32; 2])>,
+    pub moving: Vec<stage::Moving>,
     pub run: u64,
 }
 
@@ -134,8 +135,8 @@ impl Dawai for Program {
     fn levels(&mut self) -> Vec<(Id, [f32; 2])> {
         std::mem::take(&mut self.levels)
     }
-    fn moving(&mut self) -> Vec<(Id, String, f32)> {
-        vec![] // crates/dawai tries that, with nodes that sound
+    fn moving(&mut self) -> Vec<stage::Moving> {
+        self.moving.clone() // crates/dawai tries that, with nodes that sound
     }
     fn saving(&self) -> Saving {
         self.saving.clone()
@@ -189,6 +190,7 @@ impl Desk {
                 address: Err("no agents can connect here".into()),
                 agents_can_edit: true,
                 levels: vec![],
+                moving: vec![],
                 run: 0,
             };
             let mut is_right = true;

@@ -2,7 +2,7 @@
 // connection breaks. messages.ts says what goes over it. It knows no React and no browser, so tests can be dawai.
 import { TICKS_PER_QUARTER } from "../time/map.ts";
 import { Held, made, needs, renamed } from "./held.ts";
-import { VERSION, type Answer, type Ask, type AskName, type Asks, type Droppable, type Fault, type FromDawai, type Hello, type HelloAgain, type Looping, type MadeUp, type Moved, type NextBar, type NodeInfo, type NoteTool, type Next, type PlaceNow, type Plays, type Playing, type Playback, type Ref, type Refused, type Saving, type Someone, type Step, type Waiting, type WhatItDid, type Whole } from "./messages.ts";
+import { VERSION, type Answer, type Ask, type AskName, type Asks, type Droppable, type Fault, type FromDawai, type Hello, type HelloAgain, type Looping, type MadeUp, type Moved, type Mover, type NextBar, type NodeInfo, type NoteTool, type Next, type PlaceNow, type Plays, type Playing, type Playback, type Ref, type Refused, type Saving, type Someone, type Step, type Waiting, type WhatItDid, type Whole } from "./messages.ts";
 import type { Edit, Id, Past } from "./records.ts";
 import { Shown, type Music } from "./shown.ts";
 
@@ -82,6 +82,7 @@ export class Dawai {
   #places: Line | undefined;
   #levels: PlaceNow["levels"] = {};
   #moving: PlaceNow["moving"] = {};
+  #movers: PlaceNow["movers"] = {};
   #hello: Hello | undefined;
   #greeted = false; // dawai has said hello on this connection
   #moved = false; // the whole song that comes next is another one
@@ -228,6 +229,9 @@ export class Dawai {
    *  value and the person's own requests count before what's told here, which can be from just before them. */
   moving = (node: Ref, setting: string) => { const x = this.#moving[node]?.[setting]; return x === undefined || this.#held.isSet(node, `set.${setting}`) ? undefined : x; }; // asked on every frame, and for most there's nothing
 
+  /** What has it there. Nothing while `moving` gives nothing, or when dawai doesn't know: then nobody may guess. */
+  mover = (node: Ref, setting: string): Mover | undefined => (this.moving(node, setting) === undefined ? undefined : this.#movers[node]?.[setting]);
+
   // Sending.
 
   #add(to: Pending[], what: Partial<Pending>) {
@@ -339,7 +343,7 @@ export class Dawai {
     this.#ready = false;
     this.#places?.close();
     this.#places = undefined;
-    this.#levels = this.#moving = {};
+    this.#levels = this.#moving = this.#movers = {};
     if (this.#known.there !== this.#greeted) this.#tell({ there: this.#greeted });
     if (this.#stopping) {
       this.#stopping = false;
@@ -425,7 +429,7 @@ export class Dawai {
     this.#retry = RETRY;
     this.#places?.close();
     this.#places = undefined;
-    this.#levels = this.#moving = {};
+    this.#levels = this.#moving = this.#movers = {};
     this.#nothing("fault", { wrong, fix, ...(quiet && { quiet }) });
   }
   /** There's no song to show, and nothing can be asked but quiet in a fault. */
@@ -497,12 +501,13 @@ export class Dawai {
         if (this.#places !== line || m.is !== "place") return;
         this.#levels = m.levels; // whatever its turn: the last one after a pause can come before `playback` does
         this.#moving = m.moving;
+        this.#movers = m.movers;
         if (playing && m.turn === turn) this.#at(m.place, true);
       },
       closed: () => {
         if (this.#places !== line) return;
         this.#places = undefined;
-        this.#levels = this.#moving = {};
+        this.#levels = this.#moving = this.#movers = {};
         this.#later(SLOWEST, () => { if (this.#ready && !this.#places) this.#watchPlace(); }); // meanwhile the place goes on by itself
       },
     });

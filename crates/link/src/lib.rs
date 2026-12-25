@@ -22,7 +22,7 @@ pub use messages::{Fault, Someone, node_list};
 pub use windows::{Playback, Saving, Windows};
 
 use song::{Id, Song, Step};
-use stage::{Act, Ask, Asked, Cancelled, Refused, Stage, When};
+use stage::{Act, Ask, Asked, Cancelled, Moving, Refused, Stage, When};
 use time::Ticks;
 
 /// Of the messages, as in messages.ts.
@@ -92,7 +92,7 @@ pub trait Dawai {
     /// between, so only one may ask.
     fn levels(&mut self) -> Vec<(Id, [f32; 2])>;
     /// See [`Stage::moving`].
-    fn moving(&mut self) -> Vec<(Id, String, f32)>;
+    fn moving(&mut self) -> Vec<Moving>;
     /// Whether the song is being saved. Windows are told when that changes.
     fn saving(&self) -> Saving;
     /// The last change that's really on the disk.
