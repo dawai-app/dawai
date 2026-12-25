@@ -16,19 +16,21 @@ pub(super) struct Told {
     courses: VecDeque<Course>,
     /// It had no room for the last one.
     owes: bool,
+    /// Nor for the last that what rings should go by, while the song stands still.
+    pub(super) owes_what_rings: bool,
 }
 
 impl Told {
     pub(super) fn from(course: Course) -> Told {
         Told {
             courses: [course].into(),
-            owes: false,
+            ..Told::default()
         }
     }
 
-    /// A plan brings this one, or a move.
+    /// A plan brings this one, or a move. So the song plays.
     pub(super) fn is_told(&mut self, course: Course) {
-        self.owes = false;
+        (self.owes, self.owes_what_rings) = (false, false);
         if self.courses.len() == KEPT {
             self.courses.pop_front();
         }
@@ -72,10 +74,14 @@ impl Heard {
 }
 
 impl OpenSong {
-    /// A hand has the tempo here now, in quarter notes a minute. See [`stage::Stage::turns_the_tempo`].
+    /// A hand has the tempo here now, in quarter notes a minute. See [`stage::Stage::turns_the_tempo`]. While the song stands
+    /// still, what rings hears a person's.
     pub fn turns_the_tempo(&mut self, to: f64, who: &Who) {
         self.stage.turns_the_tempo(to, who);
         self.hand_over();
+        if who.is_person() {
+            self.what_rings_goes_by_it();
+        }
     }
 
     /// The hand is off, and the tempo stays.
@@ -90,11 +96,42 @@ impl OpenSong {
         does
     }
 
-    /// See [`stage::Stage::gives_the_tempo_back`].
+    /// See [`stage::Stage::gives_the_tempo_back`]. While the song stands still, what rings hears a person do it.
     pub fn gives_the_tempo_back(&mut self, who: &Who) -> bool {
         let had = self.stage.gives_the_tempo_back(who);
         self.hand_over();
+        if had && who.is_person() {
+            self.what_rings_goes_by_it();
+        }
         had
+    }
+
+    /// While the song stands still, a person has changed the tempo it has there. What still rings glides to it, and the next Play
+    /// begins with it.
+    fn what_rings_goes_by_it(&mut self) {
+        if self.stage.is_playing() {
+            return;
+        }
+        let tempo = self.stage.tempo();
+        if let Some(heard) = &mut self.heard {
+            // It's always a tempo. So if it isn't taken, there's no room.
+            heard.told.owes_what_rings = heard.remote.rings_at(tempo).is_err();
+            self.rings_for_longer();
+        }
+    }
+
+    /// The same if something that a person did has changed it from what it `was`. A song that stands elsewhere since hasn't.
+    pub(super) fn what_rings_goes_by(&mut self, was: f64) {
+        if self.stage.tempo() != was {
+            self.what_rings_goes_by_it();
+        }
+    }
+
+    /// Again, if there was no room.
+    pub(super) fn tells_what_rings_the_tempo_again(&mut self) {
+        if (self.heard.as_ref()).is_some_and(|heard| heard.told.owes_what_rings) {
+            self.what_rings_goes_by_it();
+        }
     }
 
     /// The tempo that's heard now, if it's a moved one. The stage is ahead of that while the song plays.

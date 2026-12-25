@@ -90,6 +90,7 @@ impl Player {
         let mut at = swap.at.map_or(self.played, |at| at.max(self.played));
         if swap.timing.begins {
             at = at.max(self.way.may_begin());
+            self.rests.begins_again();
         }
         at = self.way.may_turn(at);
         // If it comes late, this is where notes that have gone by since then are still played from.

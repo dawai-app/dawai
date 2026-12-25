@@ -199,20 +199,25 @@ impl OpenSong {
                 self.hands.owed.insert((*node, setting.clone()));
             }
         }
+        self.rings_for_longer();
+    }
+
+    /// Someone still plays with what rings, so the device stays open for another minute.
+    pub(super) fn rings_for_longer(&self) {
         if let Moves::Speakers(speakers) = &self.moves {
-            speakers.rest(); // it stays open for another minute
+            speakers.rest();
         }
     }
 
     /// Whether some of that has to be told again, and can be. Play brings a plan with everything in it. On a device that's closed or
     /// has another rate nothing rings, and nothing is taken in.
     pub(super) fn owes_what_rings(&self) -> bool {
-        if self.hands.owed.is_empty() || self.stage.is_playing() {
-            return false;
-        }
-        let Some(heard) = &self.heard else {
+        let Some(heard) = (self.heard.as_ref()).filter(|_| !self.stage.is_playing()) else {
             return false;
         };
+        if self.hands.owed.is_empty() && !heard.told.owes_what_rings {
+            return false;
+        }
         match &self.moves {
             Moves::Speakers(speakers) => {
                 matches!(speakers.state(), Some(State::Playing(device)) if device.rate == heard.rate)
@@ -226,6 +231,7 @@ impl OpenSong {
         if self.owes_what_rings() {
             let owed = std::mem::take(&mut self.hands.owed);
             self.what_rings_hears(&owed.into_iter().collect::<Vec<_>>());
+            self.tells_what_rings_the_tempo_again();
         }
     }
 
