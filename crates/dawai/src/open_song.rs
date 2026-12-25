@@ -588,6 +588,7 @@ impl OpenSong {
         } else {
             vec![]
         };
+        let tempo = self.stage.tempo();
         let asked = self.stage.edit(steps, ask)?;
         self.hands.lose(&under);
         let landed = asked.as_ref().and_then(|asked| asked.landed.as_ref());
@@ -602,6 +603,7 @@ impl OpenSong {
         self.hand_over();
         if is_person {
             self.what_rings_follows(set, landed);
+            self.what_rings_goes_by(tempo);
         }
         Ok(asked)
     }
@@ -688,11 +690,13 @@ impl OpenSong {
 
     pub fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
         let is_person = ask.person;
+        let tempo = self.stage.tempo();
         let asked = self.stage.undo(number, ask)?;
         self.has_landed(asked.landed.as_ref());
         self.hand_over();
         if is_person {
             self.what_rings_follows(vec![], asked.landed.as_ref());
+            self.what_rings_goes_by(tempo);
         }
         Ok(asked)
     }

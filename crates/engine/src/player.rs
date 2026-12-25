@@ -19,6 +19,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 
 mod changes;
 mod render;
+mod rests;
 
 pub use render::{Render, render};
 
@@ -32,6 +33,8 @@ pub struct Player {
     /// Those that are still to come, in order.
     waiting: VecDeque<Box<Swap>>,
     way: Way,
+    /// How fast what rings goes on while the song stands still.
+    rests: rests::Rests,
     /// How many samples have been played.
     played: i64,
     /// For each lateness, where it is in the next block and in those after it, as far ahead as settings look.
@@ -71,6 +74,7 @@ impl Player {
             before: None,
             waiting: VecDeque::with_capacity(WAITING),
             way: Way::new(course, ready.time.clone()),
+            rests: rests::Rests::default(),
             played: 0,
             places,
             sound: [Stereo::SILENCE; BLOCK],
@@ -135,6 +139,7 @@ impl Player {
                     waiting.for_each(|swap| swap.timing.never_begins());
                 }
                 Ask::Turn(knob) => self.turn(&knob),
+                Ask::Rests(beats) => self.rests.go(beats),
                 // The other end never has more on their way than there's room for.
                 Ask::Change(swap) => self.waiting.push_back(swap),
             }
@@ -160,6 +165,7 @@ impl Player {
         if let Some(at) = before.into_iter().chain(after).min() {
             self.has_other_tempo(at);
         }
+        self.rests.next(&mut self.places, self.ready.rate as f64);
         self.set_by_plan();
         let Ready {
             rate,

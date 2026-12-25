@@ -39,6 +39,8 @@ pub(crate) enum Ask {
     /// On this sample, or as soon as it can.
     Stop(Option<i64>),
     Turn(Knob),
+    /// How many beats a sample lasts for what rings while the song stands still.
+    Rests(f64),
     Change(Box<Swap>),
 }
 
@@ -510,6 +512,19 @@ impl Remote {
             }
         }
         Ok(())
+    }
+
+    /// While the song stands still, what rings goes by this tempo from now on, in quarter notes a minute: an echo that counts in
+    /// beats, say. It glides there in 40 ms, and the newest one counts. Nothing else changes: the song has a tempo of its own to
+    /// begin again with.
+    ///
+    /// After a [`stop`](Self::stop) that hasn't come yet it waits for that. When the song begins again it's over, begun or not, so a
+    /// song that plays never hears of it. Ask for it only once the song has been told to stop.
+    pub fn rings_at(&mut self, tempo: f64) -> Result<(), String> {
+        if !tempo.is_finite() || tempo <= 0.0 {
+            return Err(format!("{tempo} is no tempo"));
+        }
+        self.ask(Ask::Rests(tempo / 60.0 / f64::from(self.rate)))
     }
 
     /// Which kind of node this is in the last plan, by its id. Nothing if it isn't there.
