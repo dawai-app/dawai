@@ -1009,6 +1009,9 @@ impl Windows {
                 if starts_again {
                     asks = asks.again();
                 }
+                if let Some(told) = &edit.told {
+                    asks.moved_bars = told.outcome.moved_bars.clone();
+                }
                 asks.deed = edit.told.as_mut().and_then(|told| told.outcome.deed.take());
                 let went = match file.filter(|_| edit.uses_file) {
                     Some(file) => dawai.edit_with(edit.steps.clone(), asks, file),

@@ -158,8 +158,9 @@ export function movedTempoOf(taken: TempoTaken, who: ReadonlyMap<string, Person>
 /** All of it. */
 /** The tracks that are still heard, with the words for when each goes: its bar, or what the list says where nobody can say one. */
 export function goingOf(known: Pick<Known, "going" | "waiting">, coming: readonly Change[], who: ReadonlyMap<string, Person>, music: Pick<Music, "time">, changed?: ReadonlyMap<string, Changed>): Track[] {
-  return known.going.map(({ number, track, before, more }) => {
-    const w = known.waiting.find((x) => x.number === number), c = coming.find((x) => x.id === String(number));
+  return known.going.map(({ number, track, before, more, asked }) => {
+    // Just off the list, it still says what it said: see `#going` in dawai.ts.
+    const w = known.waiting.find((x) => x.number === number) ?? asked, c = coming.find((x) => x.id === String(number));
     const at = w?.lands && !w.held && !w.not_while_looping ? `at bar ${barAt(music, w.lands.at)}` : undefined;
     const words = c?.loading ? "when loaded" : at ?? (c?.when?.startsWith("bar ") ? `at ${c.when}` : c?.when) ?? "soon";
     return { ...track, leaving: { words: `Goes ${words}`, who: (w && who.get(w.who)) ?? SOMEONE, change: String(number), more, ...(before && { before }) } };

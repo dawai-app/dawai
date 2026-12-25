@@ -1371,6 +1371,7 @@ mod tests {
             ("dawai-change-drag", Some(2), MadeUp::new()),
             ("dawai-change-drag-on", Some(3), MadeUp::new()),
             ("dawai-change-undo", None, MadeUp::new()),
+            ("dawai-change-bars", None, MadeUp::new()),
         ] {
             let example = example(name);
             let line = example["change"].to_string();
@@ -2030,6 +2031,7 @@ mod tests {
             copied: vec![(id("t10"), id("t70"))],
             cut: vec![],
             left_out: vec![id("w15")],
+            moved_bars: vec![],
             automated: vec![
                 Automated {
                     curve: id("v75"),

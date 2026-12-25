@@ -92,6 +92,7 @@ A change is a list of small facts: this field was X and is now Y, this record wa
 - a number that's never reused, and who made it, by a permanent id. If a player made it, which player, and "who" is whoever started that player
 - the date, the bar, its words, which are a title and a line for each thing changed, and the agent's own title if it gave one
 - the group it belongs to and its place in it, if any, and the change it undoes, if it's an undo
+- the bars it put into the song or took out, if any
 
 **Larger actions are built from these in `song`,** so the window and agents share them: put a node between two others, take one out and join the ends, swap one and keep what still fits, put a clip here and trim what's in the way, replace a stretch of notes or of a curve, copy things with everything in them, move a drum row to another note with its hits in every clip, swap a track's instrument and keep its effects.
 
@@ -140,6 +141,18 @@ A change is a list of small facts: this field was X and is now Y, this record wa
 **Moving a drum to another note** moves its hits in every clip on its track, also in the Clips grid. Whoever asks says which settings hold the drum's note, such as its row's and the range of its Notes box, because `song` doesn't know. It's refused if another drum on the track is on that note, or on the same one now: a hit doesn't say which drum it's for, so each would take the other's along. Whoever asks can name both, and they move together. Another drum is another row of such a list, or another node of the same type, so it can also be in a box of its own. One that plays both notes anyway, such as a layer over the whole kit, doesn't count.
 
 **A tempo, signature or section** that's put or moved where another of its kind is takes its place. The tempo and signature at the start are never replaced or moved: that's refused, and whoever asked is told to set that one instead.
+
+**Bars can be put into the whole song, or taken out of it.** Everything after them moves along, in one change and one undo: clips on every track, the song's automation and fills, sections, tempos and signatures. The Clips grid stays. Only whole bars, at bar lines. The loop and the playhead aren't in the song, so `song` doesn't move them.
+
+- **What stands exactly at the place goes along.** So empty bars belong to what came before: its section, its tempo and its signature, and `long` is whole bars of that one. At bar 1 the first tempo and signature stay, and count for the empty bars too. A bar that a new signature had cut short stays short: its own signature is put at the place again.
+- **Empty bars hold the value from just before the place.** A line that goes across stops there, holds, and goes on after them. One that arrives exactly there gets a point there too. That's so for the tempo as well. A line between whole numbers is cut into its steps, so that each one still comes at its own moment.
+- **A fill is never held in empty bars,** also not one that ends exactly at the place. One that goes across ends there, and the rest of it goes. `song` doesn't know which switch is a fill, so whoever asks says it. Any other switch, such as a mute, holds as every line does.
+- **A clip across the place** is split, with its players on the first part, and that's told.
+- **When bars are taken out, what was in force where they end is in force at the join:** tempo, signature and section. So a section that begins in them and goes on keeps its name, and one that ends with them goes. A section also ends where the last clip does. If the first bars go, the first tempo and signature get those values.
+- **Automation at the join is a jump,** and so is the tempo: a `hold` one tick before. No point goes in where the value is the same.
+- **A fill that goes across all of the bars** goes on, shorter. One that began in them goes as a whole: it would catch another moment than it was made for. If one ends at the join and another begins there, it's pressed again.
+- **A clip whose beginning goes** is trimmed, and stays the same clip with its players. One that's cut in its middle becomes two.
+- **The change says which bars moved,** in `moved_bars`: a list, in the order it was done, empty for nearly every change. Each has the place and how far, in ticks (`at`, `by`) and in bars as they were counted right then (`bar`, `bars`). If bars went out, `by` and `bars` are below zero. An undo has the list of what it undoes the other way round, last first. An edit that starts its group again has what the group had moved the other way round, then what it moves itself. Of these, two next to each other that are exact opposites at one place are left out.
 
 **Replacing a stretch of a curve changes nothing outside it.** A curve keeps its first and last values for ever, so a point goes in one tick before the stretch and one at its end, with the value that was there. A line that's cut follows the unit's scale. That's so even if there was no curve before.
 
@@ -222,6 +235,7 @@ A song is a folder, `Name.dawai`:
 - **What a crash left isn't trusted to be on disk.** It can be read, and even be called synced, and still be gone after a power cut. So if the history has edits that `song.jsonl` hasn't got yet, opening writes the history anew and swaps it in, before anything counts as saved.
 - **Each edit in the history gives the one before it,** so a missing piece is noticed. Opening also goes back through the history from the song as it was saved. What doesn't fit isn't this song's history. Tidying writes these anew.
 - If the history can't be read, the song still opens, and says so. The newest part that fits is kept, and what's older is too old to undo. Edits that `song.jsonl` hasn't got yet are done first. The file as it was found stays beside the new one, as `history-unread-1.jsonl`, and is never written over.
+- **Which bars a change moved is in its line, as `moved_bars`,** and only if it moved any. When a group becomes one entry, the lists of its edits are joined in order. An older dawai doesn't know it. It can't undo such a change or anything before it, and may refuse the song after a crash.
 - **An undo's line says which group it ended,** because cancelling a group's only edit doesn't end it.
 - A song from a newer dawai is refused with a message, never half-opened. So is one with a node, a kind or a setting that this dawai doesn't know, also if that's only in edits that `song.jsonl` hasn't got yet.
 - **A missing recording that turns up again** goes back by itself if its contents are the same, with no edit. A different one in its place is an edit, after asking.

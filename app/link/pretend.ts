@@ -239,7 +239,8 @@ export class Pretend {
     if (m.is === "find") return this.say(done({ is: "answer", ask: m.ask, found: this.#find(m.for, m.kind), more: 0 }));
     if (m.is === "new_song" && [...this.others, this.called].some((o) => o.toLowerCase() === m.name.toLowerCase())) return this.say(done({ is: "refused", ask: m.ask, wrong: `There's already a song called “${m.name}”.`, field: "name" }));
     if (m.is === "new_song" || m.is === "open_song") return this.opens(m.name);
-    if (m.is === "turn") {
+    // As dawai does, it says nothing of where a hand has what's gone from the song.
+    if (m.is === "turn" && this.song.has(m.set)) {
       const { set, field, now } = m;
       this.moved = [...this.moved.filter((x) => x.set !== set || x.field !== field), { set, field, now, by: "p1", does: "hand", on: true, back: "song" }];
       this.say({ is: "moved", moved: this.moved });
@@ -364,6 +365,17 @@ export class Pretend {
     const name = (this.song.get(track) as { name: string }).name;
     this.say({ is: "waiting", waiting: (this.waiting = [...this.waiting, { number: this.number + 1, who, title: `removed ${name}`, tracks: [track], cue: false, asked: "bar", lands, held: false, needs: [], loading: [], ...more }]) });
     this.by(who, ...[...its].map((id): Step => ({ remove: id as Id })));
+  }
+  /** A waiting change's moment comes: it's off the list, and what it removed is no longer heard, or soloed. */
+  lands() {
+    this.say({ is: "waiting", waiting: (this.waiting = []) });
+    this.#tellSolo();
+  }
+  /** Someone else takes a waiting change back: dawai sends the list first, and then the change. */
+  takesBack() {
+    const { number } = this.waiting[0]!;
+    this.say({ is: "waiting", waiting: (this.waiting = []) });
+    this.say({ is: "change", change: this.#undo(number) as Edit });
   }
   /** Everything that's heard of a track: what's in the song, and what a change that waits has taken out of it. */
   #heard(id: Id) { return this.song.has(id) || this.waiting.some((w) => w.tracks.includes(id)); }

@@ -1,0 +1,5 @@
+{
+  "is": "edit",
+  "ask": 1,
+  "steps": [{"do": "insert_bars", "at": 16, "long": 16, "fills": [{"node": "n1", "switch": "hold", "with": ["count"]}]}]
+}

@@ -93,7 +93,7 @@ pub(super) struct Point {
 }
 
 impl CurveOf {
-    fn by(curve: &Record) -> Option<CurveOf> {
+    pub(super) fn by(curve: &Record) -> Option<CurveOf> {
         Some(CurveOf {
             node: curve.get("node")?.id()?,
             setting: curve.get("setting")?.text()?.into(),
@@ -242,6 +242,24 @@ pub(super) fn automation(records: &Records, facts: &[Fact]) -> (Vec<Automated>, 
         of,
     });
     (new, lost.collect())
+}
+
+/// What a curve does in a stretch: its points there, and first of all one where the stretch begins, with the value it has then.
+/// `points` has at least one.
+pub(super) fn part_of(setting: &Setting, points: &[Point], from: i64, until: i64) -> Vec<Timed> {
+    let (value, line) = value_at(setting, points, from);
+    let first = Timed {
+        at: Ticks(from),
+        value,
+        line,
+    };
+    let more = points.iter().filter(|p| from < p.at && p.at < until);
+    let more = more.map(|point| Timed {
+        at: Ticks(point.at),
+        value: point.value.clone(),
+        line: point.line,
+    });
+    [first].into_iter().chain(more).collect()
 }
 
 impl SongDraft<'_> {
@@ -531,7 +549,7 @@ impl SongDraft<'_> {
         self.new_point(curve, Timed { line, ..to })
     }
 
-    fn new_point(&mut self, curve: Id, point: Timed) -> Result<(), Refusal> {
+    pub(super) fn new_point(&mut self, curve: Id, point: Timed) -> Result<(), Refusal> {
         let fields = [
             ("in", curve.into()),
             ("at", Value::Time(point.at)),
@@ -542,7 +560,7 @@ impl SongDraft<'_> {
         self.step(Step::make(id, fields))
     }
 
-    fn set_point(&mut self, point: &Point) -> Result<(), Refusal> {
+    pub(super) fn set_point(&mut self, point: &Point) -> Result<(), Refusal> {
         let fields = [
             ("at", Value::Time(Ticks(point.at))),
             ("value", point.value.clone()),
