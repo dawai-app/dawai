@@ -1155,3 +1155,33 @@ fn a_turn_in_no_time_is_known_afterwards() {
     let later = (at, Ticks(i64::MAX));
     assert!(!stage.was_left_by_hand(filter, "cutoff", later));
 }
+
+/// Another node takes its place afterwards, and there the setting is in dB. Nothing in % is written for that one, however long the
+/// hand had it.
+#[test]
+fn a_turn_isnt_kept_for_a_setting_in_another_unit() {
+    for samples in [0, SAMPLES] {
+        let (mut stage, node) = tried("multiply");
+        does(&mut stage, Step::set(node, "set.amount", 10.0));
+        stage.play_to(SAMPLES + 100);
+        stage.turns(node, "amount", 30.0.into(), &hand());
+        stage.play_to(SAMPLES + 100 + samples);
+        let sets = vec![Step::set(node, "set.amount", 30.0)];
+        let edit = stage.edit(sets, Ask::person(by("p1"))).unwrap();
+        stage.lets_go(node, "amount", edit.map(|one| one.number));
+        stage.play_to(3 * SAMPLES);
+        does(&mut stage, Step::set(node, "is", "drive"));
+        stage.play_to(4 * SAMPLES);
+        let wish = stage::ToKeep {
+            bars: stage::WhichBars::Last(3),
+            moment: stage.now().running,
+            at: None,
+        };
+        let left_out = match stage.would_keep(&wish) {
+            Err(stage::CantKeep::NothingNew { left_out, .. }) => left_out,
+            other => panic!("{samples}: {other:?}"),
+        };
+        let left_out: Vec<_> = left_out.iter().map(|(_, on, id)| (*on, &id[..])).collect();
+        assert_eq!(left_out, [(node, "amount")], "{samples}");
+    }
+}

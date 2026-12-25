@@ -226,7 +226,10 @@ impl Stage {
             let sets = self.was_set(*node, id);
             let sets: Vec<&WasSet> = sets.filter(|one| is_in(one, (from, to))).collect();
             let is_for = |one: &&WasSet| one.means.is_like(Means::of(of));
+            let within = (Ticks(from), Ticks(to));
+            let mut left = self.left_by_hand(*node, id, within);
             if !sets.iter().all(is_for)
+                || !left.all(|means| means.is_like(Means::of(of)))
                 || !sets.is_empty() && self.set_goes_back_to(*node, id).0 > from
             {
                 lost.push(which.clone());
