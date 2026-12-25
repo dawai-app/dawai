@@ -4,6 +4,10 @@ What's new in dawai, newest first.
 
 ## 2026-12-25
 
+- Typing a longer loop now makes the clip in the song longer too, when the clip played that loop once, so the whole loop is heard. ([#1249](https://github.com/dawai-app/dawai/pull/1249))
+- Keep's box has a "Use the newest 8 bars" button, and says "No clips are replaced." where it said nothing was there. ([#1259](https://github.com/dawai-app/dawai/pull/1259))
+- When an agent's change to a track is heard, its shape shows right after the track's name in Song, Clips and Sound, for 4 played bars. ([#1255](https://github.com/dawai-app/dawai/pull/1255))
+- Keep no longer writes a note that nobody heard, or a note longer than the one that was heard. ([#1254](https://github.com/dawai-app/dawai/pull/1254))
 - The Sound tab shows a sound that goes back through a Delay, from where to where, and takes that cable away in one press. A loop no longer makes the Delay and the boxes after it vanish from the Sound tab. ([#1250](https://github.com/dawai-app/dawai/pull/1250))
 - "What's happened" lists turning automation back on, and what that ended, for you and for agents. ([#1247](https://github.com/dawai-app/dawai/pull/1247))
 - After Keep, the box and the notice say which settings stay where they are, such as "Bass: Cutoff stays where it is". ([#1243](https://github.com/dawai-app/dawai/pull/1243))
