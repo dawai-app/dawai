@@ -3018,3 +3018,58 @@ fn a_clip_that_comes_back_never_lacks_its_second_part() {
         assert!(t.stage.sound().get(part).is_some(), "{who}");
     }
 }
+
+/// #1284. A clip comes back with the note that an agent asked for at a later bar.
+#[test]
+fn an_agent_is_told_that_a_note_it_added_is_heard_early() {
+    let mut t = tried();
+    t.stage.play_to(2 * SAMPLES + 1_000);
+    let clip = t.stage.sound().get(t.notes[0]).unwrap().owner().unwrap();
+    let id = t.stage.make_steps(|song| song.new_id(Kind::Note));
+    let like = t.stage.sound().get(t.notes[0]).unwrap().fields();
+    let like: Vec<_> = like.map(|(f, v)| (f.to_string(), v.clone())).collect();
+    let added = t
+        .stage
+        .edit(vec![Step::make(id, like)], agent(When::FourBars));
+    let added = added.unwrap().unwrap().number;
+    let gone = t.stage.edit(vec![Step::Remove(clip)], agent(When::Bar));
+    t.stage.play_to(3 * SAMPLES + 1_000);
+    t.stage.take_news();
+    let back = t.stage.undo(gone.unwrap().unwrap().number, person());
+    assert!(t.stage.sound().get(id).is_some(), "it's heard early");
+    let told = ["agent", "person"].map(|who| News {
+        to: by(who).who,
+        number: added,
+        what: Told::HeardEarly {
+            because: back.as_ref().unwrap().number,
+        },
+    });
+    let news = t.stage.take_news();
+    assert!(told.iter().all(|one| news.contains(one)), "{news:?}");
+}
+
+/// The same for a note that an agent removes at a later bar. That's undone, and a person takes the undo back.
+#[test]
+fn an_agent_is_told_that_a_note_it_removes_is_gone_early() {
+    let mut t = tried();
+    t.stage.play_to(100);
+    let note = t.notes[0];
+    let gone = t
+        .stage
+        .edit(vec![Step::Remove(note)], agent(When::AtBar(5)));
+    let gone = gone.unwrap().unwrap().number;
+    let back = t.stage.undo(gone, agent(When::AtBar(7))).unwrap().number;
+    // It touches the same note, so the two aren't as if they had never been.
+    let louder = vec![Step::set(note, "vel", 120i64)];
+    t.stage.edit(louder, agent(When::AtBar(9))).unwrap();
+    t.stage.take_news();
+    let because = t.stage.undo(back, person()).unwrap().number;
+    assert!(t.stage.sound().get(note).is_none(), "it's gone early");
+    let told = News {
+        to: by("agent").who,
+        number: gone,
+        what: Told::HeardEarly { because },
+    };
+    let news = t.stage.take_news();
+    assert!(news.contains(&told), "{news:?}");
+}

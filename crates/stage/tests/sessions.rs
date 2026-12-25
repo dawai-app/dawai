@@ -1088,28 +1088,25 @@ impl Session {
         }
     }
 
-    /// If an undo brought back the value that something waiting sets, both are told.
+    /// If an undo brought back what something waiting sets, makes or removes, both are told.
     fn told_what_was_heard_early(&self, now: &Landed, news: &[News], counts: &mut Counts) {
         let undoes = |n: &&u64| !self.change(**n).undoes.is_empty();
         for undo in now.edits.iter().filter(undoes) {
             for fact in &self.change(*undo).facts {
-                let Fact::Set {
-                    id,
-                    field,
-                    now: Some(value),
-                    ..
-                } = fact
-                else {
-                    continue;
-                };
-                let same = |f: &Fact| match f {
-                    Fact::Set {
-                        id: of,
-                        field: at,
-                        now,
-                        ..
-                    } => (of, at) == (id, field) && now.as_ref() == Some(value),
-                    _ => false,
+                let same = |other: &Fact| {
+                    let is_the_same = match (fact, other) {
+                        (
+                            Fact::Set { field, now, .. },
+                            Fact::Set {
+                                field: at,
+                                now: then,
+                                ..
+                            },
+                        ) => field == at && now.is_some() && now == then,
+                        (Fact::Made(..), Fact::Made(..)) | (Fact::Gone(..), Fact::Gone(..)) => true,
+                        _ => false,
+                    };
+                    is_the_same && fact.id() == other.id()
                 };
                 if !now.facts.iter().any(same) || now.edits.len() > 1 {
                     continue;
