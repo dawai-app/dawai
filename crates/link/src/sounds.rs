@@ -109,13 +109,13 @@ pub const SOUNDS: [Sound; 19] = [
     effect("echo", "Echo", "Repeats in time"),
     effect("room", "Room", "Reverb, small to huge"),
     effect("drive", "Drive", "Warm to broken"),
-    effect("compressor", "Compressor", "Evens out loudness"),
+    effect("compressor", "Compressor", "Evens loudness"),
     effect("chorus", "Chorus", "Thicker and wider"),
     effect("phaser", "Phaser", "Sweeping swirl"),
     effect("eq", "EQ", "Bass and treble"),
     effect("width", "Width", "Narrower or wider"),
-    effect("gate", "Gate", "Cuts what's quiet"),
-    effect("stutter", "Stutter", "Repeats while switched on"),
+    effect("gate", "Gate", "Cuts what’s quiet"),
+    effect("stutter", "Stutter", "Repeats while on"),
     effect("limiter", "Limiter", "Holds a ceiling"),
 ];
 

@@ -1,7 +1,7 @@
 // What the three views need to be drawn, in plain words. They own none of it: whoever connects them to the core turns
 // the song into this, and turns `Act` into the same actions agents send.
 import type { Message, Meter, Mover, Note, Person } from "../look/index.ts";
-import type { SettingInfo, SongName } from "../link/messages.ts";
+import type { Found, SettingInfo, SongName } from "../link/messages.ts";
 import type { AmountScale } from "../link/units.ts";
 export type { SongName };
 import type { TimeMap } from "../time/map.ts";
@@ -241,6 +241,9 @@ export interface NewTrack { id: string; group: string }
 export interface TrackActs {
   /** On the track `to`, which has no sound, or without it on a new track at the end, whose id comes back. `wrong`: why
    *  nothing was added. */
+  /** dawai's search, the best first: what it found and how many others there are, or why it won't search. Nothing if it
+   *  doesn't answer. Without it there's no search field. */
+  find?: (text: string) => Promise<{ found: readonly Found[]; more: number } | { wrong: string } | undefined>;
   addSound: (what: Given, to?: string) => Promise<{ id?: string; wrong?: string } | void> | void;
   addTrack: (after?: string) => Promise<NewTrack | void> | void; // without `after`, at the end
   renameTrack: (id: string, name: string, group?: string) => Wrong | Promise<Wrong>;

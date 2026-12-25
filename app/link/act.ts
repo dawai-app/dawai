@@ -356,6 +356,9 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
       openSong: (name) => another("open_song", name), newSong: (name) => another("new_song", name),
       notOpened: (name, { wrong }) => say({ id: "not opened", stays: true, text: `“${name}” wasn’t opened. ${wrong}` }),
     }),
+    ...(takes.has("find") && {
+      find: (text) => ask("find", { for: text }).then((o) => (o.is === "done" ? { found: o.found ?? [], more: o.more ?? 0 } : o.is === "refused" ? { wrong: curly(reason(o.why)) } : undefined)),
+    }),
     ...(takes.has("address") && { connect: () => ask("address", {}).then((o) => (o.is === "done" ? o.address : o.is === "refused" ? { wrong: curly(reason(o.why)) } : undefined)) }),
   };
 }

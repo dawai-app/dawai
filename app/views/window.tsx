@@ -6,7 +6,7 @@ import { Connects, useConnecting, type ShowLink } from "./connecting.tsx";
 import { AgentsPanel, Frame, Macros, Road, SoundTrouble, TopBar, changeRow, type Panel } from "./frame.tsx";
 import { Selected, Tools } from "./buttons.tsx";
 import type { KeepAsked } from "./keep.tsx";
-import { SoundsPanel } from "./sounds.tsx";
+import { SoundsPanel, type Search } from "./sounds.tsx";
 import { openSound } from "./tabs/sound.tsx";
 import type { Grid } from "./grid.tsx";
 import { pressLoop } from "./loop.ts";
@@ -66,7 +66,9 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   }, [view, open, line]);
   useEffect(() => { if (opened) setOpened(undefined); }, [opened]); // the tab has shown it by now, and doesn't again when it's back
   const [panel, setPanel] = useState<Panel>("Agents"), [wanted, want] = useState<{ change: string }>();
-  // "/" and Find a sound: the Sounds tab, with the keyboard on its first row. Escape there takes it back.
+  // "/" and Find a sound: the Sounds tab, with the keyboard in its search field, or on its first row where there's none.
+  // Escape there takes it back. What's searched for stays while another tab is open.
+  const searched = useState<Search>({ text: "", only: "All" });
   const [finding, find] = useState(0), cameFrom = useRef<HTMLElement>(null);
   const findSound = useCallback(() => {
     const at = document.activeElement as HTMLElement | null;
@@ -74,7 +76,12 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
     setPanel("Sounds");
     find((n) => n + 1);
   }, []);
-  useEffect(() => { if (finding) document.querySelector<HTMLElement>(".sounds [data-item]")?.focus({ focusVisible: true } as FocusOptions); }, [finding]);
+  useEffect(() => {
+    if (!finding) return;
+    const at = document.querySelector<HTMLElement>(".sounds input") ?? document.querySelector<HTMLElement>(".sounds [data-item]");
+    at?.focus({ focusVisible: true } as FocusOptions);
+    if (at instanceof HTMLInputElement) at.select();
+  }, [finding]);
   // An effect's new box is the chosen one, in Sound and in the Sound tab. If the tab shows it, it's also brought into sight.
   const effectAdded = (track: string, box: string) => {
     if (tab === "sound" && (view !== "Song" || open?.track === track)) openSound(openTab, track, { box });
@@ -312,7 +319,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       macros={!none && <Macros song={song} act={act} knobs={(id, e) => macros.current.set(id, e)} added={addedMacro} shows={showLink} />}
       road={trouble ? <SoundTrouble trouble={trouble} none={none} act={act} saved={saved} fault={fault} quit={quit} /> : <Road song={song} now={now} unused={!waited} onOpen={(change) => { setPanel("Agents"); want({ change }); }} />}
       side={!none && <AgentsPanel song={song} playing={live.now.playing} act={act} agents={agents} onConnect={() => connect(true)} onChangeKeep={trouble ? undefined : (of, bars) => openKeep({ of, bars })} />}
-      sounds={!none && <SoundsPanel song={song} selected={selected} act={act} onBack={back} onAdded={select} onEffect={effectAdded} />}
+      sounds={!none && <SoundsPanel song={song} selected={selected} act={act} search={searched} onBack={back} onAdded={select} onEffect={effectAdded} />}
       notices={<>
         <Notices onGone={onSaid} messages={said.map((m) => ({ ...m, actions: [...(m.actions ?? []), ...changes(m), ...shows(m), ...inSong(m)] }))} />
         <span ref={putAt} className="put-at" />
