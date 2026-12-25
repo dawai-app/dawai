@@ -325,10 +325,13 @@ fn a_recording_that_is_not_loaded_is_said_in_full() {
     assert_eq!(files(&place), Vec::<String>::new());
 }
 
-/// The exports as the window hears of them, once they're `so`.
-fn once(window: &mut Window, so: impl Fn(&Value) -> bool) -> Value {
+/// The exports as the window hears of them, once they're `so`. `heard`: what it has heard already. A short one can be done
+/// before its answer comes.
+fn once(window: &mut Window, heard: Vec<Value>, so: impl Fn(&Value) -> bool) -> Value {
+    let mut heard = heard.into_iter();
     loop {
-        let next = window.hear().expect("it's still connected");
+        let next = heard.next().or_else(|| window.hear());
+        let next = next.expect("it's still connected");
         if next["is"] == "exports" && so(&next["exports"]) {
             return next["exports"].clone();
         }
@@ -373,9 +376,10 @@ fn a_person_gets_the_file_the_window_says_and_none_is_written_over() {
     fs::create_dir(&folder).unwrap();
     fs::write(folder.join("hook.wav"), "someone's").unwrap();
     let ask = window.asks(export("Hook.wav", 1, 3));
-    let answer = window.until(ask).pop().unwrap();
+    let heard = window.until(ask);
+    let answer = heard.last().unwrap();
     assert_eq!(answer["export"], 1, "{answer}");
-    let all = once(&mut window, |all| all[0]["how"] == "done");
+    let all = once(&mut window, heard, |all| all[0]["how"] == "done");
     let done = &all[0];
     assert_eq!(done["name"], "Hook 2.wav");
     assert_eq!(done["bars"], json!({"first": 1, "last": 3}));
@@ -393,8 +397,9 @@ fn a_person_gets_the_file_the_window_says_and_none_is_written_over() {
 
     let ask =
         window.asks(json!({"is": "export", "depth": "24-bit", "rate": 48_000, "stems": true}));
-    assert_eq!(window.until(ask).pop().unwrap()["export"], 2);
-    let all = once(&mut window, |all| all[1]["how"] == "done");
+    let heard = window.until(ask);
+    assert_eq!(heard.last().unwrap()["export"], 2);
+    let all = once(&mut window, heard, |all| all[1]["how"] == "done");
     assert_eq!(
         (&all[1]["name"], &all[1]["files"]),
         (&json!("Night stems"), &json!(1))
@@ -412,8 +417,8 @@ fn a_person_sees_an_agents_export_go_on_and_can_cancel_it() {
     let call = meanwhile(&place, &dawai, &fern, exports("Long"));
     // Nobody does anything to the song meanwhile, and still it's told.
     let far = |all: &Value| all[0]["done"].as_f64().unwrap_or(0.0);
-    let first = far(&once(&mut window, |all| far(all) > 0.0));
-    let all = once(&mut window, |all| far(all) > first);
+    let first = far(&once(&mut window, vec![], |all| far(all) > 0.0));
+    let all = once(&mut window, vec![], |all| far(all) > first);
     assert_eq!(all[0]["by_name"], fern.name.as_str());
     let ask = window.asks(json!({"is": "cancel_export", "export": all[0]["export"]}));
     window.until(ask);
