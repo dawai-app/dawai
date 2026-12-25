@@ -32,7 +32,7 @@ The keys are in [keys.ts](../../app/look/keys.ts), the same for clips, notes, po
 
 ## The timeline
 
-- **Loop selected bars:** L loops exactly those bars, and turns the loop off if it's already on them. Right-click inside them, also on a clip there, or Cmd+Enter: a menu with one line, "Loop these bars", ticked while they loop. The selection stays.
+- **Loop selected bars:** L loops exactly those bars, and turns the loop off if it's already on them. Right-click inside them, also on a clip there, or Cmd+Enter: a menu: "Loop these bars", ticked while they loop, then Duplicate, Copy and Delete. The selection stays.
 - **Zoom:** pinch, Cmd-scroll, or + and −. 0 or "Whole song" shows everything: the last clip and its 8 empty bars, and any more the playhead has reached. "Whole song" shows whenever you're zoomed in, not only with a track open.
 - **Scroll:** sideways and down. The ruler and track names stay put. There are always 8 empty bars after the last clip, for the next one. Playing carries on in silence past them, and 8 more come each time the playhead reaches the last one, so the whole song isn't drawn smaller at every bar. They go when the playhead comes back.
 - **Following:** while playing, the page turns with the playhead, but never during a drag. It starts with the bar that's playing. Scrolling away, zooming in on something else or editing stops it, until F or Play.
