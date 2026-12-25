@@ -2653,6 +2653,40 @@ fn both_parts_of_a_cut_clip_sound_the_same_while_a_change_to_it_waits() {
     }
 }
 
+/// As sessions 22882, 91467, 92327, 97383 and 9532 found. The last piece only waited for the cut that made the middle one. With that
+/// one gone, the cut had nothing left to wait for, so the last piece was heard with a change that was for a bar later.
+#[test]
+fn a_clip_cut_twice_waits_for_a_change_to_it_though_the_middle_piece_is_gone() {
+    let mut t = tried();
+    t.stage.play_to(2 * SAMPLES + 1_000);
+    let clip = t.stage.sound().get(t.notes[0]).unwrap().owner().unwrap();
+    let higher = vec![Step::set(t.notes[0], "pitch", 72i64)];
+    let waits = t.stage.edit(higher, agent(When::FourBars));
+    let waits = waits.unwrap().unwrap().number;
+    let cut = |t: &mut Tried, clip: Id, at: i64| {
+        let (part, (steps, outcome)) = t.stage.make_steps(|song| {
+            let mut draft = song.draft();
+            let part = draft.split_clip(clip, Ticks(at)).unwrap();
+            (part, draft.done())
+        });
+        let ask = agent(When::Bar).cutting(&outcome.cut);
+        (part, t.stage.edit(steps, ask).unwrap().unwrap().number)
+    };
+    let (middle, _) = cut(&mut t, clip, 4 * BAR);
+    let (last, second) = cut(&mut t, middle, 5 * BAR);
+    let gone = vec![Step::Remove(middle)];
+    t.stage.edit(gone, agent(When::Bar)).unwrap();
+    t.stage.play_to(3 * SAMPLES + 1);
+    assert!(t.stage.sound().get(last).is_none(), "it's heard too early");
+    finish(&mut t.stage);
+    let all = t.stage.waiting();
+    let line = all.iter().find(|w| w.number == second).unwrap();
+    assert!(line.held && line.needs.contains(&waits), "{line:?}");
+    t.stage.play_to(4 * SAMPLES + 1);
+    assert!(t.stage.sound().get(last).is_some() && t.stage.waiting().is_empty());
+    assert!(t.stage.sound() == t.stage.song().records());
+}
+
 /// Its own bar has gone by, so it gets the next one, like an edit whose recording came late. A cut can be heard: this one
 /// clears a bar.
 #[test]

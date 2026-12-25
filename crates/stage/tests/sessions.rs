@@ -139,6 +139,49 @@ fn a_level(dice: &mut Dice) -> Moves {
     }
 }
 
+/// The next bars, once it has been seen that this is what the stage plays.
+fn follows(stage: &Stage) -> Vec<NextBar> {
+    let bars = stage.next_bars(8);
+    let mut ahead = stage.clone();
+    for bar in &bars {
+        // Whatever takes the song elsewhere on the way changes which sample that's on. Not `sample_of`: a course that began in the
+        // middle of a tick gives its own beginning for the next one, and what lands on that is still to come then.
+        let at = |ahead: &Stage| {
+            let there = ahead.course().place_of(bar.running, ahead.time_map());
+            there.0 + 1
+        };
+        while ahead.play_to_next(at(&ahead)).is_some() {}
+        assert!(ahead.is_playing(), "{bars:?}");
+        let map = ahead.time_map();
+        let song = ahead.course().place_of(bar.running, map).1;
+        let place = map.bar_beat(song);
+        assert_eq!(place.bar, bar.bar, "{bar:?} of {bars:?}");
+        assert!(place.beat == 1.0 || bar.goes, "{bar:?} of {bars:?}");
+    }
+    bars
+}
+
+/// As session 1101 once had it: a loop is chosen in the middle of the last tick before a bar, and a jump waits for that bar.
+#[test]
+fn a_jump_on_the_tick_after_a_new_course_is_followed() {
+    let mut stage = Stage::new(Song::new(common::all_nodes()), RATE);
+    stage.play();
+    let bar = |bar: i64| Ticks((bar - 1) * 3_840);
+    let by = || By::new(&Who::new("person"), 0, 1);
+    let jump = Act::Play { from: Some(bar(8)) };
+    let on_bar_2 = Ask::person(by()).at(When::AtBar(2));
+    stage.cue("a jump", vec![jump], on_bar_2).unwrap();
+    // A tick is 25 samples.
+    stage.play_to(96_000 - 10);
+    let these = Loops::These {
+        from: bar(1),
+        to: bar(5),
+    };
+    let ask = Ask::person(by());
+    stage.cue("a loop", vec![Act::Loop(these)], ask).unwrap();
+    assert_eq!(follows(&stage)[0].bar, 8);
+}
+
 fn run(seeds: impl Iterator<Item = u64> + Send) -> Counts {
     let (seeds, total) = (Mutex::new(seeds), Mutex::new(Counts::new()));
     let (failed, sessions) = (AtomicBool::new(false), AtomicU64::new(0));
@@ -743,22 +786,10 @@ impl Session {
         if !self.stage.is_playing() || waiting.iter().any(moves_bars) {
             return;
         }
-        let bars = self.stage.next_bars(8);
-        let mut ahead = Stage::clone(&self.stage);
-        for bar in &bars {
-            // Whatever takes the song elsewhere on the way changes which sample that's on.
-            let at = |ahead: &Stage| ahead.course().sample_of(bar.running, ahead.time_map()) + 1;
-            while ahead.play_to_next(at(&ahead)).is_some() {}
-            assert!(ahead.is_playing(), "{bars:?}");
-            let map = ahead.time_map();
-            let song = ahead.course().place_of(bar.running, map).1;
-            let place = map.bar_beat(song);
-            assert_eq!(place.bar, bar.bar, "{bar:?} of {bars:?}");
-            assert!(place.beat == 1.0 || bar.goes, "{bar:?} of {bars:?}");
-            let mut count = |what: &str| *counts.entry(what.into()).or_default() += 1;
-            if bar.waits {
-                count("the next bars come by something that waits");
-            }
+        for bar in follows(&self.stage).iter().filter(|bar| bar.waits) {
+            let what = "the next bars come by something that waits";
+            *counts.entry(what.into()).or_default() += 1;
+            assert!(bar.goes, "{bar:?}");
         }
     }
 
