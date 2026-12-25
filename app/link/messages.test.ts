@@ -9,7 +9,8 @@ import { test } from "node:test";
 const here = fileURLToPath(new URL(".", import.meta.url)), folder = join(here, "../../crates/link/messages");
 const files = readdirSync(folder).filter((f) => !f.startsWith(".")), read = (f: string) => readFileSync(join(folder, f), "utf8");
 /** Which type a file has to be, by its name. */
-const typeOf = (f: string) => (f === "window-hello-place.json" ? "HelloAgain" : f === "dawai-place.json" ? "Droppable" : f.startsWith("window-") ? "FromWindow" : "FromDawai");
+const OTHERS: Record<string, string> = { "window-hello-place.json": "HelloAgain", "dawai-place.json": "Droppable", "window-hello-file.json": "HelloFile", "dawai-no-file.json": "NoFile", "dawai-ready.json": "Ready", "dawai-took.json": "Took", "dawai-read.json": "Read", "dawai-read-same.json": "Read" };
+const typeOf = (f: string) => OTHERS[f] ?? (f.startsWith("window-") ? "FromWindow" : "FromDawai");
 
 /** What the compiler has to say about some values, each with the type it should be. */
 function wrong(values: { type: string; json: string }[]) {

@@ -43,6 +43,7 @@ impl Place {
         command
             .args(words)
             .env("HOME", &self.0)
+            .env("TMPDIR", &self.0)
             .current_dir(&self.0);
         command
     }

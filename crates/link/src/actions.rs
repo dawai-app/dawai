@@ -4,9 +4,9 @@ use crate::sounds::{self, NotAdded, Of};
 use crate::steps::{MadeUp, Wrong, find, value, wrong};
 use serde_json::{Map, Value as Json};
 use song::{
-    AddTrack, ClipAt, CopyBars, CopyNode, CopyTrack, CurveOf, Ends, Hold, HoldSwitch, Id, Kind,
-    LONGEST, MoveNote, MovePoint, MoveRow, NewClip, NewCurve, NewNote, Order, Place, PutPoints,
-    Refusal, ReplaceStretch, RowAt, SongDraft, Switched, Timed, Value, Why,
+    AddSample, AddTrack, ClipAt, CopyBars, CopyNode, CopyTrack, CurveOf, Ends, Hold, HoldSwitch,
+    Id, Kind, LONGEST, MoveNote, MovePoint, MoveRow, NewClip, NewCurve, NewNote, Order, Place,
+    PutPoints, Records, Refusal, ReplaceStretch, RowAt, SongDraft, Switched, Timed, Value, Why,
 };
 use stage::{MOST_SHAPED, NotShaped, NoteTool, ToolRefusal, Which};
 use time::Ticks;
@@ -42,6 +42,9 @@ pub struct Doing<'a> {
     pub group: Option<u64>,
     /// How many notes the note tools have been given so far.
     pub shaped: usize,
+    /// What a sample of the file would be that the window has just brought.
+    pub brought: Option<AddSample>,
+    pub uses_file: bool,
 }
 
 /// What an action made that a window may want to name.
@@ -54,7 +57,7 @@ pub enum Made {
 
 type Does = fn(&mut Fields, &mut Doing) -> Result<Made, No>;
 
-const ACTIONS: [(&str, Does); 29] = [
+const ACTIONS: [(&str, Does); 30] = [
     ("put_mark", put_mark),
     ("move_marks", move_marks),
     ("put_clip", put_clip),
@@ -65,6 +68,7 @@ const ACTIONS: [(&str, Does); 29] = [
     ("clear", clear),
     ("copy_bars", copy_bars),
     ("add_track", add_track),
+    ("add_sample", add_sample),
     ("add_sound", add_sound),
     ("copy_track", copy_track),
     ("take_out", take_out),
@@ -391,6 +395,38 @@ fn add_track(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
         after: fields.may("after", |fields, field| fields.id(field))?,
     };
     Ok(Made::One(doing.draft.add_track(add)?))
+}
+
+/// The file that this window brought, as a recording of the song's. One that the song has already isn't made again.
+fn add_sample(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
+    let file = fields.text("file")?;
+    let brought = doing.brought.as_ref().filter(|one| one.of.file == file);
+    let Some(brought) = brought.cloned() else {
+        return Err(No::Here(sounds::Not {
+            why: Why::NotThere,
+            id: None,
+            name: None,
+            wrong: "that file isn't here any more".into(),
+            fix: "Import it again",
+        }));
+    };
+    doing.uses_file = true;
+    Ok(Made::One(
+        match with_file(doing.draft.records(), &brought.of.file) {
+            Some(same) => same,
+            None => doing.draft.add_sample(brought)?,
+        },
+    ))
+}
+
+/// The sample that has this file.
+pub fn with_file(song: &Records, file: &str) -> Option<Id> {
+    let mut samples = song.of(Kind::Sample);
+    let its = samples.find(|(_, sample)| {
+        let its = sample.get("file").and_then(|file| file.text());
+        its == Some(file)
+    });
+    its.map(|(id, _)| id)
 }
 
 /// A sound of the list, or a recording, on a track that has none. Without `to` the track is new.

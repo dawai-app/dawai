@@ -21,7 +21,7 @@ export async function stuckAt(answer: Response): Promise<Stuck | undefined> {
   return typeof wrong === "string" && wrong ? { wrong, first: first_song === true } : undefined;
 }
 
-/** `where` is asked again for each connection. Both go to the same place: dawai tells them apart by their `hello`. */
+/** `where` is asked again for each connection. All go to the same place: dawai tells them apart by their `hello`. */
 export function connectTo(where: () => Promise<Where>, Socket: Pick<typeof WebSocket, "prototype"> & (new (url: string) => WebSocket) = WebSocket): Connect {
   const line = (to: Hears): Line => {
     let socket: WebSocket | undefined, over = false;
@@ -34,7 +34,7 @@ export function connectTo(where: () => Promise<Where>, Socket: Pick<typeof WebSo
       s.onmessage = (e) => { if (!over) to.heard(e.data as string); };
       s.onclose = end;
     }).catch(end);
-    return { send: (text) => { if (!over) socket?.send(text); }, close: () => { socket?.close(); queueMicrotask(end); } };
+    return { send: (what) => { if (!over) socket?.send(what); }, close: () => { socket?.close(); queueMicrotask(end); } };
   };
-  return { all: line, place: line };
+  return { all: line, place: line, file: line };
 }
