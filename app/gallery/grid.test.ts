@@ -100,3 +100,19 @@ test("a clip goes to another slot by ⌥ and an arrow or by a drag, which says w
   assert.notEqual(down.moves[0]!.to.row, "new");
   assert.deepEqual(faults, []);
 });
+
+test("the first click after a clip was dragged counts, on an empty slot too", async () => {
+  const { page, faults, i } = await open();
+  const from = (await slot(page, i, 0).boundingBox())!, to = (await slot(page, i, 1).boundingBox())!;
+  await page.evaluate(() => { (window as unknown as Its).pretend.acts = { did: [] }; }); // what dawai makes of the drag doesn't matter
+  await page.mouse.move(from.x + 10, from.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(to.x + 10, to.y + 10, { steps: 6 });
+  await page.mouse.up();
+  await edits(page, 1);
+  const empty = page.locator(".clips .tile.empty").last();
+  await empty.evaluate((e) => e.addEventListener("click", () => e.setAttribute("data-clicked", "")));
+  await empty.click();
+  assert.equal(await empty.getAttribute("data-clicked"), "");
+  assert.deepEqual(faults, []);
+});

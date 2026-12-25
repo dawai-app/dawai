@@ -67,7 +67,6 @@ export function ClipGrid({ song, now, act, selected, openSlot, onSelect, onSlot 
   useEffect(() => () => stop.current?.(), []);
 
   const press = (e: React.PointerEvent, id: string, name: string, from: string) => {
-    dragged.current = false;
     if (e.button !== 0 || !(e.target as Element).closest("[data-item]")) return;
     let at: Drag = { id, from, copy: e.altKey };
     stop.current = follow(e.nativeEvent, {
@@ -122,6 +121,8 @@ export function ClipGrid({ song, now, act, selected, openSlot, onSelect, onSlot 
           <Cell key={t.id + r} track={t.id} at={at} empty={c ? undefined : { label: `Empty slot on ${t.name}`, items: paste && !why ? [{ name: "Paste", keys: "⌘V", onPress: paste }] : undefined }}
             drag={drag} replaces={drag?.to === at && drag.from !== at ? c?.name : undefined}
             onPointerDown={id === undefined || why ? undefined : (e) => press(e, id, c!.name, at)} onKeyDown={move}
+            // Every press starts anew: after a drag no click comes, as it ends on another slot than it began on.
+            onPointerDownCapture={() => { dragged.current = false; }}
             onClickCapture={(e) => { if (dragged.current && e.detail) { e.preventDefault(); e.stopPropagation(); } dragged.current = false; }}>
             <ClipTile why={why} name={c?.name} track={t.colour} trackName={t.name} notes={c && onRows(t, c.notes)} length={c?.beats} pitches={c && pitches(t, c.notes)} loading={c?.loading} problem={c?.problem} note={c?.note} hint={notYet(act, "launch") && "dawai can’t launch clips yet. This opens it below."}
               playing={t.launched === r} unheard={unheard(t)} at={() => (c ? now.clipAt(t, c) : 0)} open={selected === t.id && openSlot === r}
@@ -141,7 +142,7 @@ export function ClipGrid({ song, now, act, selected, openSlot, onSelect, onSlot 
 }
 
 /** One slot. An empty one has a menu of its own. */
-function Cell({ track, at, empty, drag, replaces, children, ...on }: { track: string; at: string; empty?: { label: string; items?: MenuItem[] }; drag?: Drag; replaces?: string; children: ReactNode } & Pick<React.HTMLAttributes<HTMLDivElement>, "onPointerDown" | "onKeyDown" | "onClickCapture">) {
+function Cell({ track, at, empty, drag, replaces, children, ...on }: { track: string; at: string; empty?: { label: string; items?: MenuItem[] }; drag?: Drag; replaces?: string; children: ReactNode } & Pick<React.HTMLAttributes<HTMLDivElement>, "onPointerDown" | "onPointerDownCapture" | "onKeyDown" | "onClickCapture">) {
   const { props, menu } = useMenu(empty?.label ?? "", empty?.items);
   const lifted = drag && !drag.copy && drag.from === at && drag.to !== at;
   return (
