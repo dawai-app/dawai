@@ -13,7 +13,8 @@ const HEARD = "Where I heard them", FROM = "From a bar";
 export function KeepBox({ asked, under, song, act, onClose }: { asked: KeepAsked; under: HTMLElement; song: Song; act: Act; onClose: () => void }) {
   const [v, set] = useState({ bars: String(asked.bars), where: HEARD as typeof HEARD | typeof FROM, from: String(song.bars + 1) });
   // The last answer stays until the next one is here, so the box doesn't jump about while a number is typed.
-  const [would, answer] = useState<WouldKeep>({ jumped: asked.place });
+  // `gone`: the newest bars were chosen and have no place of their own, so there's no button to go back with.
+  const [would, answer] = useState<WouldKeep & { gone?: boolean }>({ jumped: asked.place });
   // Chosen instead of the usual start, which the box always opens on.
   const [chosen, choose] = useState<Newest>();
   const [no, refuse] = useState<Extract<NotKept, { refused: string }>>();
@@ -29,9 +30,11 @@ export function KeepBox({ asked, under, song, act, onClose }: { asked: KeepAsked
   useEffect(() => {
     const mine = ++questions.current;
     void Promise.resolve(act.wouldKeep?.(what)).then((w) => {
-      if (w?.says !== undefined && mine === questions.current) answer((old) => ({ jumped: old.jumped, newest: old.newest, ...w }));
+      if (w?.says !== undefined && mine === questions.current) answer((old) => ({ jumped: old.jumped, newest: old.newest, ...w, gone: !!chosen && !!w.jumped }));
     });
   }, [bars, from, song, chosen]);
+  // The button has gone from under the keyboard.
+  useEffect(() => { if (would.gone) [...box.current!.querySelectorAll("input")].at(-1)!.select(); }, [would.gone]);
   const change = (by: Partial<typeof v>) => { edits.current++; refuse(undefined); set({ ...v, ...by }); };
   // Another length has other newest bars, so it starts on the usual ones again.
   const length = (bars: string) => { choose(undefined); change({ bars }); };
@@ -59,7 +62,7 @@ export function KeepBox({ asked, under, song, act, onClose }: { asked: KeepAsked
         {!would.jumped && <Choices label="Where they go" options={[HEARD, FROM] as const} value={v.where} onChoose={(where) => change({ where })} />}
         {(would.jumped || v.where === FROM) && <div aria-live="polite"><Field label="From bar" value={v.from} problem={under_("from")} onChange={(from) => change({ from })} onEnter={keep} /></div>}
         <p className="says" aria-live="polite">{would.says}{would.jumped && " The song jumped while you played, so they have no place of their own."}</p>
-        {(chosen || would.newest) && <span className="newest"><Button kind="quiet" onPress={other}><span>{chosen ? `Start ${chosen.starts}` : many.current === 1 ? "Use the newest bar" : `Use the newest ${many.current} bars`}</span></Button></span>}
+        {(chosen || would.newest) && !would.gone && <span className="newest"><Button kind="quiet" onPress={other}><span>{chosen ? `Start ${chosen.starts}` : many.current === 1 ? "Use the newest bar" : `Use the newest ${many.current} bars`}</span></Button></span>}
         {no && !no.field && <p className="problem" role="alert">{no.refused}</p>}
         <span className="buttons"><Button kind="main" onPress={keep}>Keep</Button><Button kind="quiet" onPress={onClose}>Cancel</Button></span>
       </div>

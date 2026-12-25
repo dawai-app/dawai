@@ -70,6 +70,14 @@ test("Keep: the newest bars can be chosen instead, and the keyboard stays on the
   await box.getByRole("button", { name: "Use the newest 4 bars" }).waitFor();
   await box.getByText("so the newest 3 bars are left out.").waitFor();
   assert.deepEqual(faults, []);
+
+  // Newest bars that the song jumped in: the button goes, and the keyboard is on where to put them.
+  const { page: jumps } = await open("view=Clips&state=keep-newer-jumps"), its = jumps.getByRole("dialog", { name: "Change what was kept" });
+  await jumps.getByRole("button", { name: /^Change: / }).press("Enter");
+  await its.getByRole("button", { name: "Use the newest 8 bars" }).press("Enter");
+  await its.getByText("The song jumped while you played").waitFor();
+  assert.deepEqual(await inField(jumps), ["From bar", "65"]);
+  assert.equal(await its.getByRole("button", { name: /newest|Start where/ }).count(), 0);
 });
 
 test("Keep: after a jump it asks where first, and a refusal leaves the box open", async () => {

@@ -386,6 +386,8 @@ function wouldKeep({ bars, from, newest }: Keep) {
   if (state.startsWith("keep-new")) {
     // A long clip name, cut as the window cuts it.
     const clip = state === "keep-newest" ? "“Reply to the reply that came back from…”" : "“Reply”";
+    // The song jumped inside the newest bars, so they have no place of their own, also once a bar is given.
+    if (newest && state === "keep-newer-jumps") return { says: from === undefined ? "" : `Bars ${from}–${from + bars - 1}. ${there}`, jumped: true };
     if (newest) return { says: `Bars ${at}–${at + bars - 1}. ${newest.middle} ${there}`, jumped };
     return { says: `Bars ${at - 3}–${at + bars - 4}. ${there} Starts where ${clip} does, so the newest 3 bars are left out.`, jumped, newest: { starts: `where ${clip} does`, middle: `${clip} starts in the middle of its loop.` } };
   }
