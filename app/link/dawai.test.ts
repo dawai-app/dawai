@@ -186,6 +186,28 @@ test("play and the rest don't wait for edits, and of many jumps only the newest 
   assert.equal(dawai.beat(), 12);
 });
 
+test("of searches typed fast only the first and the newest go, and the newest answers the rest", async () => {
+  const { pretend, dawai, asks } = await start({ holding: true });
+  const all = ["f", "fi", "fil"].map((text) => dawai.find(text)), jump = dawai.ask("jump", { at: 4 });
+  const sent = () => asks().flatMap((a) => (a.is === "find" ? [a.for] : []));
+  assert.deepEqual(sent(), ["f"]);
+  pretend.answer(1);
+  assert.deepEqual([sent(), await outcome(all[0]!), await outcome(all[1]!)], [["f", "fil"], "done", "waiting"]);
+  pretend.answer();
+  const [first, older, newest] = await Promise.all(all);
+  assert.equal(older, newest);
+  assert.deepEqual([first, newest].map((o) => o!.is === "done" && o!.found!.length > 0), [true, true]);
+  assert.equal(await outcome(jump), "done");
+});
+
+test("a search is for one kind, if asked, and what this window doesn't know isn't shown", async () => {
+  const { pretend, dawai, asks } = await start({ holding: true }), found = async (p: Promise<Outcome>) => { const o = await p; return o.is === "done" ? [o.found, o.more] : o.is; };
+  const tools = dawai.find("", "note tool");
+  assert.deepEqual(asks(), [{ is: "find", ask: 1, for: "", kind: "note tool" }]);
+  pretend.say({ is: "answer", ask: 1, found: [{ is: "sound" as never, id: "x", name: "X" }, { is: "sample", id: "a1", name: "Kick" }], more: 3 });
+  assert.deepEqual(await found(tools), [[{ is: "sample", id: "a1", name: "Kick" }], 3]);
+});
+
 const CLIP: Step = { make: { id: "?1", kind: "clip", in: "t10", name: "New", loop: 8, from: 0, at: 0, for: 8 } };
 const note = (id: `?${string}`, inside: Id | `?${string}`): Step => ({ make: { id, kind: "note", in: inside, at: 0, pitch: 60, len: 1, vel: 100 } });
 

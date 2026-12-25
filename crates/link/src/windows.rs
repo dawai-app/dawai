@@ -15,8 +15,8 @@ use crate::songs::{self, OfSongs, SongsAnswer, SongsAsked, SongsWent};
 use crate::steps::{self, MadeUp};
 use crate::{Dawai, Heard, Line};
 use serde_json::{Map, Value as Json, json};
-use song::{By, Id, Step, Who};
-use stage::{Act, Ask, Loops, Refused};
+use song::{By, Id, Records, Step, Who};
+use stage::{Act, Ask, Item, Loops, Refused, Things};
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -34,7 +34,7 @@ const SLOW: &str =
     "the disk is slow, so the last changes aren't on it yet. dawai is still saving them";
 
 /// What can always be asked for.
-const TAKES: [&str; 19] = [
+const TAKES: [&str; 20] = [
     "edit",
     "turn",
     "undo",
@@ -54,9 +54,15 @@ const TAKES: [&str; 19] = [
     "songs",
     "open_song",
     "new_song",
+    "find",
 ];
 /// How many of the next bars a window is told.
 const BARS: usize = 8;
+/// How long what's searched for can be, and what kinds of thing can be asked for alone. `tools` has the same for agents.
+const LONGEST: usize = 80;
+const KINDS: [&str; 3] = ["node", "note tool", "sample"];
+/// How many of what's found a window is told.
+const MOST_FOUND: usize = 50;
 /// And this too, once an agent has something to come for.
 const ADDRESS: &str = "address";
 
@@ -910,6 +916,7 @@ impl Windows {
                     Err(refused) => Answer::refused(number, &refused, &nothing_new, &self.you),
                 }
             }
+            ("find", _) => find(number, &ask, dawai.stage().song().records(), &self.you),
             (ADDRESS, _) => match dawai.address() {
                 Ok(address) => Answer::address(number, address),
                 Err(why) => Answer::cannot(number, why),
@@ -1041,4 +1048,46 @@ impl Windows {
         }
         self.places.drain(..).for_each(|(_, to)| to.cut());
     }
+}
+
+/// The search agents have, for a window. It gets everything that fits: after what has exactly the name that was asked for
+/// comes what has the words, so a sample "Kick 1" is still there once "kick" is typed out.
+fn find(number: u64, ask: &Map<String, Json>, song: &Records, you: &Who) -> Answer {
+    let refused = |wrong: String, fix: &str| {
+        let fix = fix.into();
+        Answer::refused(number, &Refused::Stage { wrong, fix }, &MadeUp::new(), you)
+    };
+    let Some(asked) = ask.get("for").and_then(Json::as_str) else {
+        return Answer::cannot(number, "it doesn't say what to search for");
+    };
+    let asked = asked.trim();
+    if asked.chars().count() > LONGEST {
+        let wrong = format!("A search can't be longer than {LONGEST} characters");
+        return refused(wrong, "Use a few words");
+    }
+    let kind = ask.get("kind").map(|kind| {
+        let known = kind.as_str().filter(|kind| KINDS.contains(kind));
+        known.ok_or_else(|| format!("dawai doesn't know the kind {kind}"))
+    });
+    let kind = match kind.transpose() {
+        Ok(kind) => kind,
+        Err(wrong) => return refused(wrong, "Ask for node, note tool or sample"),
+    };
+    let mut things = Things::of(song);
+    let is_wanted = |item: &Item| kind.is_none_or(|kind| item.is.kind() == kind);
+    things.all.retain(|item| !item.is_hidden && is_wanted(item));
+    let mut first: Vec<Item> = vec![];
+    loop {
+        let found = things.search(asked);
+        if !found.is_exact {
+            break;
+        }
+        let named: Vec<Item> = found.items.into_iter().cloned().collect();
+        things.all.retain(|item| !named.contains(item));
+        first.extend(named);
+    }
+    let rest = things.search(asked).items;
+    let in_all = first.len() + rest.len();
+    let shown: Vec<&Item> = first.iter().chain(rest).take(MOST_FOUND).collect();
+    Answer::found(number, asked, &shown, in_all - shown.len())
 }

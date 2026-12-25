@@ -1,12 +1,13 @@
 //! Real connections to a small dawai: what's said, to whom, and in what order.
 use common::{Desk, SECRET, Window, agent};
 use link::{OfSongs, SongsWent};
+use nodes as _;
 use serde_json::{Value, json};
 use song::{
     AddNode, AddTrack, By, ClipAt, CurveOf, HoldSwitch, Id, Kind, NewClip, NewNote, Place,
     PutPoints, Records, RowAt, Song, Step, Timed, Who,
 };
-use stage::{Ask, Stage, When};
+use stage::{Ask, Stage, Things, When};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use time::{TICKS_PER_QUARTER, Ticks};
@@ -2081,4 +2082,151 @@ fn a_window_is_told_what_was_taken_from_the_song_and_can_give_it_back() {
         (&all[0]["moved"], &all[1]["taken"]),
         (&json!([]), &json!([]))
     );
+}
+
+/// A window at a song with these samples.
+fn with_samples(names: &[&str]) -> (Desk, Window) {
+    let desk = Desk::new();
+    let names: Vec<String> = names.iter().map(|name| name.to_string()).collect();
+    desk.does(move |dawai| {
+        let steps = names.into_iter().map(|name| {
+            let id = dawai.stage.make_steps(|song| song.new_id(Kind::Sample));
+            let fields = [
+                ("name", name.into()),
+                ("file", format!("{id}.wav").into()),
+                ("rate", 48_000i64.into()),
+                ("frames", 100i64.into()),
+                ("channels", 1i64.into()),
+            ];
+            Step::make(id, fields)
+        });
+        let steps = steps.collect();
+        let person = Ask::person(By::new(&Who::new("p1"), 0, 1));
+        dawai.stage.edit(steps, person).unwrap();
+    });
+    let mut window = desk.window();
+    window.greet(SECRET, None);
+    (desk, window)
+}
+
+fn answer(window: &mut Window, what: Value) -> Value {
+    let ask = window.asks(what);
+    window.until(ask).pop().unwrap()
+}
+
+/// What's found, each by what it is and its id.
+fn found(window: &mut Window, what: Value) -> Vec<(String, String)> {
+    let answer = answer(window, what);
+    let found = answer["found"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{answer}"));
+    let word = |one: &Value, name: &str| one[name].as_str().unwrap().to_string();
+    found
+        .iter()
+        .map(|one| (word(one, "is"), word(one, "id")))
+        .collect()
+}
+
+/// What `stage`'s search gives for these words, without what nobody can add.
+fn searched(desk: &Desk, asked: &'static str) -> Vec<(String, String)> {
+    desk.does(move |dawai| {
+        let things = Things::of(dawai.stage.song().records());
+        let found = things.search(asked);
+        assert!(!found.is_exact, "{asked}");
+        let shown = found.items.iter().filter(|item| !item.is_hidden);
+        shown
+            .map(|item| (item.is.kind().to_string(), item.id.clone()))
+            .collect()
+    })
+}
+
+#[test]
+fn a_window_finds_what_the_search_of_agents_finds() {
+    let (desk, mut window) = with_samples(&["Dark break", "Kick 1", "Kick 2"]);
+    let mut kinds = std::collections::BTreeSet::new();
+    for words in ["dark", "wobble", "slow echo", "octave"] {
+        let theirs = searched(&desk, words);
+        assert!(!theirs.is_empty() && theirs.len() <= 50, "{words}");
+        let mine = found(&mut window, json!({"is": "find", "for": words}));
+        assert_eq!(mine, theirs, "{words}");
+        kinds.extend(mine.into_iter().map(|one| one.0));
+    }
+    assert_eq!(Vec::from_iter(kinds), ["node", "note tool", "sample"]);
+
+    // What a node is found by, and nothing that's empty.
+    let answer = answer(&mut window, json!({"is": "find", "for": "cutoff"}));
+    let all = answer["found"].as_array().unwrap();
+    let filter = all.iter().find(|one| one["id"] == "filter").unwrap();
+    assert_eq!(
+        (&filter["name"], &filter["by"]),
+        (&json!("Filter"), &json!(["cutoff", "resonance"]))
+    );
+    let dark = &found_in_full(&mut window, "break")[0];
+    assert_eq!((dark.get("about"), dark.get("by")), (None, None), "{dark}");
+}
+
+fn found_in_full(window: &mut Window, words: &str) -> Vec<Value> {
+    let answer = answer(window, json!({"is": "find", "for": words}));
+    answer["found"].as_array().unwrap().clone()
+}
+
+#[test]
+fn an_exact_name_comes_first_and_hides_nothing() {
+    let (desk, mut window) = with_samples(&["Kick 1", "Kick 2"]);
+    let all = found(&mut window, json!({"is": "find", "for": " Kick "}));
+    assert_eq!(all[0], ("node".into(), "kick".into()), "{all:?}");
+    let samples = |all: &[(String, String)]| all.iter().filter(|one| one.0 == "sample").count();
+    assert_eq!(samples(&all), 2, "{all:?}");
+    let only = found(
+        &mut window,
+        json!({"is": "find", "for": "kick", "kind": "sample"}),
+    );
+    assert_eq!((only.len(), samples(&only)), (2, 2), "{only:?}");
+    let nodes = found(
+        &mut window,
+        json!({"is": "find", "for": "kick", "kind": "node"}),
+    );
+    assert!(nodes.iter().all(|one| one.0 == "node"), "{nodes:?}");
+
+    // What nobody can add isn't there, also by its exact name.
+    let (name, id) = desk.does(|dawai| {
+        let things = Things::of(dawai.stage.song().records());
+        let hidden = things.all.iter().find(|item| item.is_hidden).unwrap();
+        (hidden.name.clone(), hidden.id.clone())
+    });
+    let all = found(&mut window, json!({"is": "find", "for": name}));
+    assert!(!all.contains(&("node".into(), id)), "{name}: {all:?}");
+}
+
+#[test]
+fn a_window_is_told_only_the_best_and_how_many_others_there_are() {
+    let names: Vec<String> = (1..=60).map(|n| format!("Tom {n}")).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let (desk, mut window) = with_samples(&names);
+    let theirs = searched(&desk, "tom");
+    let answer = answer(&mut window, json!({"is": "find", "for": "tom"}));
+    assert_eq!(answer["more"], theirs.len() - 50);
+    let mine = found(&mut window, json!({"is": "find", "for": "tom"}));
+    assert_eq!(mine, theirs[..50]);
+}
+
+#[test]
+fn a_search_that_is_too_long_or_for_an_unknown_kind_is_refused() {
+    let (_desk, mut window) = with_samples(&[]);
+    let long = "é".repeat(81);
+    let refused = answer(&mut window, json!({"is": "find", "for": long}));
+    assert_eq!(
+        refused["wrong"],
+        "A search can't be longer than 80 characters"
+    );
+    assert_eq!(refused["fix"], "Use a few words");
+    let fits = answer(&mut window, json!({"is": "find", "for": "é".repeat(80)}));
+    assert_eq!((&fits["found"], &fits["more"]), (&json!([]), &json!(0)));
+    for kind in [json!("help"), json!("sound"), json!(1), json!(null)] {
+        let refused = answer(
+            &mut window,
+            json!({"is": "find", "for": "kick", "kind": kind}),
+        );
+        assert_eq!(refused["is"], "refused", "{kind}");
+    }
 }

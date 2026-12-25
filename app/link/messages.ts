@@ -146,7 +146,12 @@ export interface Asks {
   open_song: { name: string };
   new_song: { name: string };
   address: object; // where agents connect. It has the key in it, so it's only ever in the answer to this
+  /** The search agents have. `for` is what was typed, 80 characters at most. Without `kind` it's for everything. */
+  find: { for: string; kind?: FoundKind };
 }
+export type FoundKind = "node" | "note tool" | "sample";
+/** Something a search found. `about` is what it does, which a sample doesn't say. `by`: the settings it was found by. */
+export interface Found { is: FoundKind; id: string; name: string; about?: string; by?: string[] }
 /** When a launch, a stop, a way back or a solo happens, counted from when it's asked. `loop`: when the longest thing that goes round
  *  begins again. */
 export type Moment = "now" | "beat" | "bar" | "4 bars" | "loop";
@@ -336,8 +341,9 @@ export interface NextNow { is: "next"; next: Next }
  *  the change it made, and `ids` and `outcome` are as in `change`. If an edit changed nothing, `ids` can still have a name for
  *  something that was there already. `address` is where agents connect, whole, and `key` is the
  *  part of it that nobody should see: it's only there to be copied, and never in a log or a message about what's wrong.
- *  `new_key`: the old one was damaged, so agents that knew it have to be told this address. `songs`: by name, and one is `open`. */
-export interface Answer { is: "answer"; ask: number; number?: number; ids?: Record<MadeUp, Id>; outcome?: WhatItDid; address?: string; key?: string; new_key?: true; songs?: SongName[] }
+ *  `new_key`: the old one was damaged, so agents that knew it have to be told this address. `songs`: by name, and one is `open`.
+ *  `found`: what a search gave, the best first, and `more` how many others there are. */
+export interface Answer { is: "answer"; ask: number; number?: number; ids?: Record<MadeUp, Id>; outcome?: WhatItDid; address?: string; key?: string; new_key?: true; songs?: SongName[]; found?: Found[]; more?: number }
 export interface SongName { name: string; open?: true }
 export type Why = "not_allowed" | "not_there" | "in_the_way" | "loop" | "in_use" | "changed_since" | "gone_since" | "added_to_since" | "already_undone";
 /** A request that changed nothing. `wrong` and `fix` are one sentence each, for a person. A new thing goes by its made-up name.
