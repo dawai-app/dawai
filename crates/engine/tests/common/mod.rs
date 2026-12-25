@@ -207,6 +207,10 @@ mod late {
                             self.1 = (self.1 + 1) % self.0.len();
                         }
                     }
+                    fn clear(&mut self, which: Which<V>) {
+                        let silent = |_, side| which.pick(0.0, side);
+                        self.0.iter_mut().for_each(|x| *x = x.each(silent));
+                    }
                 }
             }
         };
