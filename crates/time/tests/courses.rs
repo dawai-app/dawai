@@ -128,6 +128,31 @@ fn the_part_of_a_tick_is_kept() {
     assert_eq!(course.place_of(Ticks(600), &quick), (89_955, Ticks(0)));
 }
 
+/// The music is elsewhere in the song now, with its tempos, and the song goes along: every running tick stays on its sample.
+#[test]
+fn a_song_that_goes_along_with_its_music_is_on_the_same_sample() {
+    let mut r = Random(9);
+    for n in 0..400 {
+        let (slow, quick) = (60.0 + r.below(100) as f64, 200.0 + r.below(90) as f64);
+        let was = map(&[(0, slow, false), (1_000, quick, false)]);
+        let now = map(&[(0, slow, false), (1_600, quick, false)]);
+        let mut course = begin(1_000 + r.below(300), None, &was);
+        if n % 3 == 0 {
+            course = course.moves(133.0, Ticks(400), 5_000, &was);
+        }
+        let played = 5_000 + r.below(9_000);
+        let along = course.goes_along(600, played, &was, &now);
+        for more in [0, 1, 37, 20_000] {
+            let [is, should] = [(&along, &now), (&course, &was)]
+                .map(|(course, map)| course.next(played + more, map));
+            assert_eq!(is.running, should.running);
+            assert_eq!(is.tick.0, should.tick.0 + 600);
+        }
+        let back = along.goes_along(-600, played + 9_000, &now, &was);
+        assert!(back.agrees(&course, played + 9_000, &was));
+    }
+}
+
 #[test]
 fn what_goes_round_goes_on_doing_so_once_it_is_long_enough_again() {
     // 60 ticks at 400 a minute last 9.4 ms, 20 ticks 3.1 ms.

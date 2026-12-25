@@ -347,7 +347,7 @@ impl Stage {
         if (now.song, now.running) == (next.tick, next.running) {
             return;
         }
-        let at = self.clock.inside(next.tick);
+        let at = self.clock.inside(self.clock.went_along_since(next));
         (self.clock).begin(at, self.clock.band(), next.running);
         // The moments are the same as before, so nobody has to be told of those.
         let before = self.clock.clone();
