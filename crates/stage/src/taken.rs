@@ -379,6 +379,11 @@ impl Stage {
         in_song.is_some() && in_song == self.unit(node, id)
     }
 
+    /// Whether this node is gone from the song. It can still sound, while its removal waits.
+    fn is_gone(&self, node: Id) -> bool {
+        self.song.records().get(node).is_none()
+    }
+
     /// Where a setting is just before whatever comes next, by the same sum as the sound: before cables move it, in its own unit,
     /// a switch as 0 or 1 and a choice as which one. So what takes it over from there begins without a jump.
     pub fn is_at(&self, node: Id, setting: &str) -> Option<f32> {

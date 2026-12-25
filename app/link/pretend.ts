@@ -200,6 +200,7 @@ export class Pretend {
     }
     if (m.is === "let_go") this.moved = this.moved.filter((x) => x.set !== m.set || x.field !== m.field);
     if (m.is === "let_go" && "back" in m) this.say({ is: "moved", moved: this.moved });
+    if (m.is === "let_go" && "now" in m && !this.song.has(m.set)) return this.say(done({ is: "answer", ask: m.ask })); // gone from the song: the hand keeps it, and that's no edit
     const back = m.is === "edit" && m.again ? this.#takenBack(m.group) : [];
     const sound = m.is === "edit" && m.steps.find((s) => "do" in s && s.do === "add_sound");
     if (sound) this.#sound(sound as unknown as { sound?: string; sample?: string; to?: string });

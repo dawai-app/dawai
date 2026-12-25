@@ -18,10 +18,11 @@ impl Stage {
     /// another hand. Says whether there is such a setting in what sounds.
     ///
     /// The number is for the node that's in the song, which is the one that windows show. While a swap waits, another one sounds.
-    /// If that has the setting in another unit, nothing is heard of it yet.
+    /// If that has the setting in another unit, nothing is heard of it yet. One that's gone from the song, but still heard because
+    /// its removal waits, hears the hand too.
     pub fn turns(&mut self, node: Id, id: &str, to: Value, who: &Who) -> bool {
         let key = (node, id.to_string());
-        if !self.is_in_the_songs_unit(node, id) {
+        if !self.is_gone(node) && !self.is_in_the_songs_unit(node, id) {
             return false;
         }
         let unit = setting(self.sound(), node, id).map(|setting| setting.unit);
@@ -64,6 +65,9 @@ impl Stage {
 
     /// The hand is off, and this is the edit it made, if anything in the song is different by it. It keeps the setting if
     /// something else would move it. If not, what's stored is what's heard, once that has landed.
+    ///
+    /// If the node is gone from the song there's no edit, and the hand keeps the setting where it is. So nothing jumps while the
+    /// removal waits, nor when it's cancelled or undone.
     pub fn lets_go(&mut self, node: Id, id: &str, edit: Option<u64>) {
         self.takes_the_hand_off(node, id, edit);
         self.notes_the_setting(&(node, id.to_string()));
@@ -71,7 +75,8 @@ impl Stage {
 
     fn takes_the_hand_off(&mut self, node: Id, id: &str, edit: Option<u64>) {
         let key = (node, id.to_string());
-        if !self.is_in_the_songs_unit(node, id) {
+        let is_gone = self.is_gone(node);
+        if !is_gone && !self.is_in_the_songs_unit(node, id) {
             // The edit is for a node that isn't heard yet. What this hand did to the one before it was no edit.
             return self.gives_up(node, id);
         }
@@ -90,7 +95,7 @@ impl Stage {
             return;
         };
         let held = !edits.is_empty() && !line.until_landed;
-        let holds = holds.contains(&true) || before.is_some() || has_player || held;
+        let holds = holds.contains(&true) || before.is_some() || has_player || held || is_gone;
         // As the song keeps it, so that the same value is the same.
         let last = stored.unwrap_or(last);
         let newest = edits.iter().rev().find(|(edit, _)| self.counts(*edit));

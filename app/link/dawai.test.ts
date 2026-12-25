@@ -146,6 +146,16 @@ test("a hand that gives up leaves the knob as it was, and no edit", async () => 
   assert.deepEqual([await outcome(done), pretend.number, shownAt(dawai)], ["done", ...was]);
 });
 
+test("what a hand is on is removed under it: dawai is still told that the hand lets go", async () => {
+  const { pretend, dawai, asks } = await start(), { until, off } = hand();
+  const done = dawai.turn(cutoff(700), "turn 1", until);
+  pretend.by("a2", { remove: FILTER });
+  assert.equal(dawai.song.is(FILTER, "node"), undefined);
+  off();
+  assert.equal(await outcome(done), "done");
+  assert.deepEqual(asks().at(-1), { is: "let_go", ask: 2, set: FILTER, field: "set.cutoff", group: "turn 1", now: 700 });
+});
+
 test("the connection breaks under a hand: what it did isn't lost, and it goes on", async () => {
   const { pretend, time, dawai } = await start(), { until, off } = hand(), was = pretend.number;
   void dawai.turn(cutoff(700), "turn 1", until);
