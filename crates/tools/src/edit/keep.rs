@@ -63,7 +63,9 @@ pub fn read(call: &Call, steps: &[Json]) -> Result<Option<Asked>, Refusal> {
     let keep = stage.would_keep(&wish);
     let keep = keep.map_err(|cant| why_not(cant, text, stage.song().records()))?;
     let fewer_than = match wish.bars {
-        WhichBars::Last(count) => Some(count).filter(|count| *count > keep.bars),
+        WhichBars::Last(count) | WhichBars::Newest(count) => {
+            Some(count).filter(|count| *count > keep.bars)
+        }
         WhichBars::OfTheSong { .. } => None,
     };
     Ok(Some(Asked {

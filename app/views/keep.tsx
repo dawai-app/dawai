@@ -2,7 +2,7 @@
 // would do, and why it didn't.
 import { useEffect, useRef, useState } from "react";
 import { Button, Choices, Field, Heading, PanelUnder } from "../look/index.ts";
-import { typed, type Act, type NotKept, type Song, type WouldKeep } from "./model.ts";
+import { typed, type Act, type Newest, type NotKept, type Song, type WouldKeep } from "./model.ts";
 
 /** Why it was opened. `of`: to change that Keep, by its line in What's happened. `place`: the song jumped, so a press needs
  *  to be told where. `n`: a new one each time, so it starts over. */
@@ -14,9 +14,11 @@ export function KeepBox({ asked, under, song, act, onClose }: { asked: KeepAsked
   const [v, set] = useState({ bars: String(asked.bars), where: HEARD as typeof HEARD | typeof FROM, from: String(song.bars + 1) });
   // The last answer stays until the next one is here, so the box doesn't jump about while a number is typed.
   const [would, answer] = useState<WouldKeep>({ jumped: asked.place });
+  // Chosen instead of the usual start, which the box always opens on.
+  const [chosen, choose] = useState<Newest>();
   const [no, refuse] = useState<Extract<NotKept, { refused: string }>>();
   const box = useRef<HTMLDivElement>(null), questions = useRef(0), edits = useRef(0), pressed = useRef(false), there = useRef(true), many = useRef(asked.bars);
-  const bars = typed(v.bars), from = would.jumped || v.where === FROM ? typed(v.from) : undefined, what = { bars, from, of: asked.of, moment: asked.moment };
+  const bars = typed(v.bars), from = would.jumped || v.where === FROM ? typed(v.from) : undefined, what = { bars, from, of: asked.of, moment: asked.moment, newest: chosen };
   if (Number.isInteger(bars) && bars >= 1) many.current = bars;
   useEffect(() => {
     there.current = true;
@@ -27,10 +29,13 @@ export function KeepBox({ asked, under, song, act, onClose }: { asked: KeepAsked
   useEffect(() => {
     const mine = ++questions.current;
     void Promise.resolve(act.wouldKeep?.(what)).then((w) => {
-      if (w?.says !== undefined && mine === questions.current) answer((old) => ({ jumped: old.jumped, ...w }));
+      if (w?.says !== undefined && mine === questions.current) answer((old) => ({ jumped: old.jumped, newest: old.newest, ...w }));
     });
-  }, [bars, from, song]);
+  }, [bars, from, song, chosen]);
   const change = (by: Partial<typeof v>) => { edits.current++; refuse(undefined); set({ ...v, ...by }); };
+  // Another length has other newest bars, so it starts on the usual ones again.
+  const length = (bars: string) => { choose(undefined); change({ bars }); };
+  const other = () => { edits.current++; refuse(undefined); choose(chosen ? undefined : would.newest); };
   const keep = () => {
     if (pressed.current) return; // held down, or pressed twice before the answer
     pressed.current = true;
@@ -50,10 +55,11 @@ export function KeepBox({ asked, under, song, act, onClose }: { asked: KeepAsked
       {/* Enter in a field is Keep, and nothing more: the keyboard is back on the button by then, which it would press again. */}
       <div className="keep-box" ref={box} onKeyDown={(e) => { if (e.key === "Enter" && (e.target as Element).matches("input")) e.preventDefault(); }}>
         <Heading>{title}</Heading>
-        <div aria-live="polite"><Field label="How many" unit="bars" value={v.bars} problem={under_("bars")} onChange={(bars) => change({ bars })} onEnter={keep} /></div>
+        <div aria-live="polite"><Field label="How many" unit="bars" value={v.bars} problem={under_("bars")} onChange={length} onEnter={keep} /></div>
         {!would.jumped && <Choices label="Where they go" options={[HEARD, FROM] as const} value={v.where} onChoose={(where) => change({ where })} />}
         {(would.jumped || v.where === FROM) && <div aria-live="polite"><Field label="From bar" value={v.from} problem={under_("from")} onChange={(from) => change({ from })} onEnter={keep} /></div>}
         <p className="says" aria-live="polite">{would.says}{would.jumped && " The song jumped while you played, so they have no place of their own."}</p>
+        {(chosen || would.newest) && <span className="newest"><Button kind="quiet" onPress={other}><span>{chosen ? `Start ${chosen.starts}` : many.current === 1 ? "Use the newest bar" : `Use the newest ${many.current} bars`}</span></Button></span>}
         {no && !no.field && <p className="problem" role="alert">{no.refused}</p>}
         <span className="buttons"><Button kind="main" onPress={keep}>Keep</Button><Button kind="quiet" onPress={onClose}>Cancel</Button></span>
       </div>

@@ -177,8 +177,9 @@ export interface Asks {
 /** Which bars of what was heard: the last so many. `at`: the bar line of the song where they go, in quarter notes. Without it
  *  it's where they were heard. Then either `of`, to keep these instead of what the keep with that change number did, from its
  *  press, or `moment`: the running time of the press, as an answer gave it. Without both, the press is now. A moment counts
- *  only in the same `run`, since the running clock begins again with dawai. */
-export type Keeping = { bars: number; at?: number } & ({ of?: number; moment?: never } | { of?: never; moment?: number });
+ *  only in the same `run`, since the running clock begins again with dawai. `newest`: `bars` counts back from the last bar
+ *  line, also if something goes round. */
+export type Keeping = { bars: number; at?: number; newest?: true } & ({ of?: number; moment?: never } | { of?: never; moment?: number });
 export type FoundKind = "node" | "note tool" | "sample";
 /** Something a search found. `about` is what it does, which a sample doesn't say. `by`: the settings it was found by. */
 export interface Found { is: FoundKind; id: string; name: string; about?: string; by?: string[] }

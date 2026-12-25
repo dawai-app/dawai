@@ -53,7 +53,7 @@ test("while one question has no answer only the newest typed waits, and its answ
   const says = (await Promise.all(all)).map((w) => w.says);
   // 16 was never sent: 4 took its place. The box takes only what the last call gives.
   assert.deepEqual(pretend.heard.flatMap((m) => (m.is === "would_keep" ? [m.bars] : [])), [1, 4]);
-  assert.equal(says.at(-1), "Bars 15–18. Nothing is there now.");
+  assert.equal(says.at(-1), "Bars 15–18. No clips are replaced.");
 });
 
 test("the box and the notice name the settings that stay where they are", async () => {
@@ -70,7 +70,7 @@ test("the box and the notice name the settings that stay where they are", async 
     return [box, said.at(-1)!.text];
   };
   assert.deepEqual(await says([cut]), [
-    "Bars 15–22. Nothing is there now. Bass: Cutoff stays where it is, with its new automation off.",
+    "Bars 15–22. No clips are replaced. Bass: Cutoff stays where it is, with its new automation off.",
     "Kept the last 8 bars as bars 15–22. Bass: Cutoff stays where it is, with its new automation off.",
   ]);
   const [, notice] = await says([cut, { node: energy, setting: "value" }, level]);
@@ -78,4 +78,22 @@ test("the box and the notice name the settings that stay where they are", async 
   // Two that would read the same say which box.
   const [, two] = await says([cut, { node: second, setting: "cutoff" }]);
   assert.match(two!, /: Bass: Filter cutoff and Bass: Dark cutoff\.$/);
+});
+
+test("the newest bars are offered by name, say what they cost, and are asked for by their place", async () => {
+  const long = "Reply to the reply that came back from the other side";
+  let ids!: { clip: Id; bass: Id };
+  const { pretend, act, kept } = await start((w, bass) => (ids = { bass, clip: w.clip(bass, long, { at: 0 }).clip }));
+  pretend.keeping = () => ({ keep: kept(8, { newer: 3, round: ids.clip }) });
+  const first = await act.wouldKeep!({ bars: 8 });
+  const name = "“Reply to the reply that came back from…”";
+  assert.deepEqual(first.newest, { starts: `where ${name} does`, middle: `${name} starts in the middle of its loop.` });
+  assert.match(first.says!, /Starts where “Reply to .*…” does, so the newest 3 bars are left out\.$/);
+
+  pretend.keeping = () => ({ keep: kept(8, { from: 68, to: 100, replaces: [{ track: ids.bass, clips: 3 }] }) });
+  const chosen = await act.wouldKeep!({ bars: 8, newest: first.newest });
+  assert.deepEqual(pretend.heard.at(-1), { is: "would_keep", ask: 2, bars: 8, newest: true });
+  assert.deepEqual(chosen, { says: `Bars 18–25. ${name} starts in the middle of its loop. Replaces 3 clips on Bass.`, jumped: false });
+  await act.keep({ bars: 8, newest: first.newest });
+  assert.deepEqual(pretend.heard.at(-1), { is: "keep", ask: 3, bars: 8, newest: true });
 });

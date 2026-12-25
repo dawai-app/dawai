@@ -166,10 +166,14 @@ export const landsAt = (c: Change) => (c.loading ? 1 : c.bar);
 export interface Event { id: string; who: Person; text: string; when: string; edit: boolean; date?: number; undone?: string; refused?: string; keep?: number }
 /** So many of the bars just played, into the song. `from`: the bar they go to. Without it, where they were heard. `of`: the
  *  Keep that's being changed, by its line in What's happened. */
-export interface Keep { bars: number; from?: number; of?: string; moment?: number }
+export interface Keep { bars: number; from?: number; of?: string; moment?: number; newest?: Newest }
+/** The newest bars, which the usual ones leave out so that they start where something going round does. `starts`: where the
+ *  usual ones start, "where “Reply” does". `middle`: said of the newest, that the clip starts in the middle of its loop. */
+export interface Newest { starts: string; middle?: string }
 /** What a Keep would do. `says`: where the bars would go and what's replaced. Without it, what was said last stays. `jumped`:
- *  the song jumped while they were played, so they have no place of their own. */
-export interface WouldKeep { says?: string; jumped?: boolean; moment?: number }
+ *  the song jumped while they were played, so they have no place of their own. `newest`: some newer bars were left out, so they
+ *  can be had instead. An answer about those leaves it out. */
+export interface WouldKeep { says?: string; jumped?: boolean; moment?: number; newest?: Newest }
 /** Why nothing was kept. `place`: the song jumped, so it has to be told where that many bars go. `field`: the one the
  *  refusal goes under. Without it, it's about neither. */
 export type NotKept = void | { place: number; moment?: number } | { refused: string; field?: "bars" | "from" };

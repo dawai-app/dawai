@@ -34,7 +34,7 @@ test("Keep: one press keeps, and the box changes it, by keyboard alone", async (
   assert.equal(await wide(), was);
   await page.keyboard.type("4");
   await box.getByRole("radio", { name: "From a bar" }).press("Enter");
-  await box.getByText("Bars 65–68. Nothing is there now.").waitFor(); // the first bar after the song's end
+  await box.getByText("Bars 65–68. No clips are replaced.").waitFor(); // the first bar after the song's end
   await box.getByLabel("From bar").press("Enter");
   await page.getByText(/^Kept the last 4 bars/).waitFor();
   assert.equal(await box.count(), 0);
@@ -52,6 +52,23 @@ test("Keep: one press keeps, and the box changes it, by keyboard alone", async (
   }
   await page.getByRole("button", { name: "Undo: kept the last 4 bars" }).press("Enter");
   assert.equal(await change.count(), 0, "undone, it can't be changed");
+  assert.deepEqual(faults, []);
+});
+
+test("Keep: the newest bars can be chosen instead, and the keyboard stays on the button", async () => {
+  const { page, faults } = await open("view=Clips&state=keep-newer"), box = page.getByRole("dialog", { name: "Change what was kept" });
+  await page.getByRole("button", { name: /^Change: / }).press("Enter");
+  await box.getByText("so the newest 3 bars are left out.").waitFor();
+  await box.getByRole("button", { name: "Use the newest 8 bars" }).press("Enter");
+  await box.getByText("Bars 15–22. “Reply” starts in the middle of its loop. Replaces 3 clips").waitFor();
+  assert.equal(await place(page), "Start where “Reply” does");
+  await page.keyboard.press("Enter");
+  await box.getByRole("button", { name: "Use the newest 8 bars" }).waitFor();
+  await box.getByText("so the newest 3 bars are left out.").waitFor();
+  await page.keyboard.press("Enter");
+  await box.getByLabel("How many").fill("4"); // another length starts on the usual bars
+  await box.getByRole("button", { name: "Use the newest 4 bars" }).waitFor();
+  await box.getByText("so the newest 3 bars are left out.").waitFor();
   assert.deepEqual(faults, []);
 });
 
