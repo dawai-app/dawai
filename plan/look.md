@@ -13,7 +13,7 @@ They hold on every screen, so a person learns them once.
 | **Shape** | who | You are a circle. Each agent gets the next shape: triangle, square, diamond. The name is always beside it |
 | **Dashes** | it hasn't happened yet | Waiting changes, queued clips, the rest of a ramp, a cable being drawn |
 
-**What will go** and is still heard stays in its place, filled, with a dashed edge and "Goes at bar 20". For now that's a track, in all three views. Stop, Solo, Clear solo and "Back to the song" work as ever, its level and pan turn where they show (not one that automation or a ramp had), and "Cancel, so it stays" keeps it. Nothing else changes it. A window opened meanwhile doesn't have it.
+**What will go** and is still heard stays in its place, filled, with a dashed edge and "Goes at bar 20". For now that's a track, in all three views, and a clip, in Song and in the grid. Stop, Solo, Clear solo and "Back to the song" work as ever, its level and pan turn where they show (not one that automation or a ramp had), and "Cancel, so it stays" keeps it. Nothing else changes it. A clip has its words in it or, where they don’t fit, on pointing. In the grid it’s “Goes at 80”. Its menu has only "Cancel, so it stays". It isn’t shown where something else has taken its place. A window opened meanwhile doesn't have it.
 
 One colour stands outside them: **red**, for recording, clipping and failure. A word always says which, or "!" where there's no room for it.
 

@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { Dawai } from "./dawai.ts";
 import { comingOf, peopleOf, Shapes, songOf } from "./now.ts";
 import { Pretend } from "./pretend.ts";
+import { runs } from "../views/model.ts";
 import { NODES, small } from "./songs.ts";
 import type { Id } from "./records.ts";
 
@@ -148,4 +149,40 @@ test("a level that something else has had stays still: what shows may not be wha
   ramped.pretend.place(0, 0, undefined, {}, { [strip]: { pan: -30 } });
   ramped.pretend.later("a2", lands, bass);
   assert.deepEqual(flags(ramped.seen().going![0]), [undefined, true]);
+});
+
+test("a clip that's removed for later is kept beside its track until it goes, and never where something has taken its place", async () => {
+  const { pretend, dawai, seen, again, landed } = await start();
+  const clip = [...pretend.song.values()].find((x) => x.kind === "clip" && x.in === bass && x.row)!.id as Id;
+  const track = () => seen().tracks.find((t) => t.id === bass)!, ids = () => [...track().clips, ...track().placed.map((p) => p.clip)].map((c) => c?.id);
+  const slot = track().clips.findIndex((c) => c?.id === clip);
+  pretend.later("a2", lands, clip);
+  const [kept] = track().lingering!;
+  assert.deepEqual([ids().includes(clip), kept!.clip.id, kept!.slot, kept!.leaving.words, kept!.leaving.who.name], [false, clip, slot, "Goes at bar 20", "Moss"], "what's done to the song doesn't get it");
+  assert.equal(dawai.song.is(clip, "clip"), undefined);
+  // Taken back, the list comes first: it stays, and then it's the song's again, once.
+  pretend.takesBack();
+  again();
+  assert.deepEqual([track().lingering, ids().filter((id) => id === clip).length], [undefined, 1]);
+  pretend.later("a2", lands, clip);
+  landed();
+  assert.deepEqual([track().lingering, dawai.known().goingClips], [undefined, []]);
+});
+
+test("a clip and then its track, both waiting: the track that's kept still shows the clip", async () => {
+  const { pretend, seen } = await start();
+  const clip = [...pretend.song.values()].find((x) => x.kind === "clip" && x.in === bass && x.row)!.id as Id;
+  pretend.later("a2", lands, clip);
+  pretend.later("a2", lands, bass);
+  const [going] = seen().going!;
+  assert.deepEqual([going!.lingering!.map((l) => l.clip.id), going!.clips.some((c) => c?.id === clip)], [[clip], false]);
+});
+
+test("a launched clip that goes plays on in its slot, by name", async () => {
+  const { pretend, seen } = await start();
+  const clip = [...pretend.song.values()].find((x) => x.kind === "clip" && x.in === bass && x.row) as { id: Id; name: string };
+  const track = () => seen().tracks.find((t) => t.id === bass)!, slot = track().clips.findIndex((c) => c?.id === clip.id);
+  pretend.say({ is: "plays", plays: (pretend.plays = [{ track: bass, by: "p1", at: 0, clip: clip.id, since: 0 }]) });
+  pretend.later("a2", lands, clip.id);
+  assert.deepEqual([track().launched, runs(track(), 0)?.name], [slot, clip.name]);
 });

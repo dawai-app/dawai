@@ -5,7 +5,7 @@ import { Live } from "../link/live.tsx";
 import type { Fault, Saving, Step } from "../link/messages.ts";
 import { Pretend } from "../link/pretend.ts";
 import { STUCK } from "./stuck.ts";
-import type { Thing } from "../link/records.ts";
+import type { Id, Thing } from "../link/records.ts";
 import { NODES, boxed, large, recordings, sending, small, unjoined } from "../link/songs.ts";
 import type { View } from "../views/model.ts";
 
@@ -38,6 +38,10 @@ const LOST: Clock = { now: () => performance.now(), later: (run, after) => { con
 /** What's different in each, once the window is connected. */
 const SCENES: Record<string, (p: Pretend) => void> = {
   going: (p) => { p.later("a2", { at: 76, running: p.playback.place.running + 35.5 }, bass); }, // Moss removed Bass, for bar 20
+  goingclip: (p) => { // Moss removed the bass's first clip in the grid and its first on the timeline, for bar 20
+    const all = [...p.song.values()], mine = all.filter((t) => t.kind === "clip" && t.in === bass) as { id: Id; row?: Id; at?: number }[];
+    for (const c of [mine.find((c) => c.row), mine.find((c) => c.at !== undefined)]) if (c) p.later("a2", { at: 76, running: p.playback.place.running + 35.5 }, c.id);
+  },
   later: (p) => { p.playback = { ...p.playback, playing: true }; p.whole(); setTimeout(() => { p.playback.unheard = true; p.say({ is: "playback", playback: p.playback }); p.by("a2", cutoff(900)); }, 100); }, // an agent's change while it plays
   silent: (p) => { p.playback = { ...p.playback, playing: true, turn: 2, silent: true, by: "a2" }; p.say({ is: "playback", playback: p.playback }); }, // an agent pressed Play
   quiet: (p) => { p.playback = { ...p.playback, playing: false, turn: 3, would_be_heard: true, stopped_by: "a2" }; p.say({ is: "playback", playback: p.playback }); }, // an agent stopped what you heard
