@@ -64,9 +64,9 @@ Without `when`, a change lands on the next bar. The moments are in [core.md](cor
 | `at` | A list of things to read in full: any name above, or `macros`, `samples`, `players`, `waiting`, `log` |
 | `bars` | Only these bars, of clips and curves |
 | `try` | One of your private tries, instead of the song |
-| `wait` | Up to 50 seconds, until someone else changes something, a ramp ends or a player fails. The reply says which, or that nobody changed anything |
+| `wait` | Up to 50 seconds, until someone else changes something, a change of the agent's own lands, a ramp ends or a player fails. The reply says which, or that nobody changed anything. One that landed since the agent's last call is told at once, and only once |
 
-The first version has `at`, with `waiting` in it, `players`, `bars` and `wait`, which ends when someone else changes something, or when a ramp or player of the agent's own ends. `log` and `try` come with what they're about, and are refused until then.
+The first version has `at`, with `waiting` in it, `players`, `bars` and `wait`, which ends when someone else changes something, when an edit, undo or cue of the agent's own lands (not a cue with a ramp: then when the ramp ends), or when a ramp or player of the agent's own ends. One that landed before the `look` came is told at once. `log` and `try` come with what they're about, and are refused until then.
 
 **Without `at` it gives an outline,** in this order:
 

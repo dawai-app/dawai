@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 
 mod copies;
+mod landings;
 mod saving;
 mod slices;
 mod slow;
@@ -71,6 +72,14 @@ impl Dawai for Stand {
 
     fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
         self.stage.undo(number, ask)
+    }
+
+    fn cue(&mut self, title: &str, acts: Vec<Act>, ask: Ask) -> Result<Asked, Refused> {
+        self.stage.cue(title, acts, ask)
+    }
+
+    fn cancel(&mut self, number: u64, by: By) -> Result<stage::Cancelled, Refused> {
+        self.stage.cancel(number, by)
     }
 
     fn is_loaded(&self, _: song::Id) -> bool {
