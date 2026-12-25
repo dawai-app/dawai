@@ -246,3 +246,53 @@ fn keep_leaves_out_what_is_gone_from_the_song() {
     assert_eq!(kept, [other]);
     fader.is_quiet();
 }
+
+/// The tune goes through a drive, which waits to be swapped for a multiply, and then its track waits to be removed. A window shows
+/// the multiply until it hears of that. 90 % of it would be 36 dB of the drive that's still heard.
+#[test]
+fn a_number_for_a_swap_that_waits_never_goes_to_what_sounds() {
+    let swap = |open: &mut OpenSong, node: Id, is: &str, when: When| {
+        let was = open.stage().song().records().get(node).unwrap();
+        let stored = was.fields().map(|(field, _)| field.to_string());
+        let stored = stored.filter(|field| field.starts_with("set."));
+        let mut steps: Vec<Step> = stored.map(|field| Step::clear(node, field)).collect();
+        steps.push(Step::set(node, "is", is));
+        open.edit(steps, agent(when)).unwrap();
+    };
+    // The hand is there before the removal, or its first move comes just after, or it only lets go.
+    for (before, moves) in [(true, true), (false, true), (false, false)] {
+        let mut drive = None;
+        let mut fader = fader(|open| {
+            let records = open.stage().song().records();
+            let mut all = records.of(Kind::Node);
+            let of_tune = |id| {
+                let track = records.track_of(id);
+                track.and_then(|track| records.name(track)) == Some("Tune")
+            };
+            let filter =
+                all.find(|(id, node)| node.get("is") == Some(&"filter".into()) && of_tune(*id));
+            let filter = filter.unwrap().0;
+            drop(all);
+            swap(open, filter, "drive", When::Now);
+            drive = Some(filter);
+        });
+        let drive = drive.unwrap();
+        let full = fader.plays(4 * BAR);
+        swap(&mut fader.open, drive, "multiply", When::AtBar(30));
+        let hand = Step::set(drive, "set.amount", 90.0);
+        let ask = || person().in_group("drag");
+        if before {
+            fader.open.turns(hand.clone(), ask()).unwrap();
+        }
+        fader.is_removed_later(31);
+        if moves {
+            assert!(fader.open.turns(hand.clone(), ask()).is_err());
+            let loudest = fader.plays(4 * BAR);
+            assert!(loudest < 1.1 * full, "{loudest}, of {full}");
+        }
+        let _ = fader.open.lets_go(hand, ask());
+        let loudest = fader.plays(4 * BAR);
+        assert!(loudest < 1.1 * full, "{loudest}, of {full}");
+        assert_eq!(fader.open.stage().settings(), []);
+    }
+}

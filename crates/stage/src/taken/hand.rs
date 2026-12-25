@@ -19,10 +19,14 @@ impl Stage {
     ///
     /// The number is for the node that's in the song, which is the one that windows show. While a swap waits, another one sounds.
     /// If that has the setting in another unit, nothing is heard of it yet. One that's gone from the song, but still heard because
-    /// its removal waits, hears the hand too.
+    /// its removal waits, hears the hand too, if it has the setting in the unit that the song had last.
     pub fn turns(&mut self, node: Id, id: &str, to: Value, who: &Who) -> bool {
         let key = (node, id.to_string());
-        if !self.is_gone(node) && !self.is_in_the_songs_unit(node, id) {
+        let is_heard = match self.is_gone(node) {
+            true => self.is_in_the_unit_it_went_with(node, id),
+            false => self.is_in_the_songs_unit(node, id),
+        };
+        if !is_heard {
             return false;
         }
         let unit = setting(self.sound(), node, id).map(|setting| setting.unit);

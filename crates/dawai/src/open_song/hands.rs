@@ -94,6 +94,10 @@ impl OpenSong {
         let (node, setting, value) = (*node, setting.to_string(), value.clone());
         // One that isn't heard yet, because an agent's change that makes it still waits, comes forward when the hand lets go.
         let sounds = (self.stage).turns(node, &setting, value.clone(), &ask.by.who);
+        if !sounds && self.stage.song().records().get(node).is_none() {
+            // A swap of it waited too, so the number is for a node that nobody will hear.
+            return Err(is("it's gone from the song"));
+        }
         self.keep_the_news();
         let group = ask.group.clone();
         let unit = unit(self.with_the_node(node), node, &setting);
