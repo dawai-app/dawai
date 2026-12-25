@@ -1,6 +1,6 @@
 // What the three views need to be drawn, in plain words. They own none of it: whoever connects them to the core turns
 // the song into this, and turns `Act` into the same actions agents send.
-import type { Message, Meter, Note, Person } from "../look/index.ts";
+import type { Message, Meter, Mover, Note, Person } from "../look/index.ts";
 import type { SettingInfo } from "../link/messages.ts";
 import type { TimeMap } from "../time/map.ts";
 import type { NoteActs } from "./notes.ts";
@@ -12,7 +12,7 @@ export interface Clip { id?: string; name: string; beats: number; notes: Note[];
 export interface Placed { clip: Clip; from: number; beats: number; into?: number; waiting?: boolean }
 /** `movedBy`: a macro. `moved`: anything moves it, such as an LFO. `words`: it holds a recording or some text, so there's nothing
  *  to turn: only `text` says what's in it. */
-export interface Setting { name: string; value: number; live?: number; at?: () => number | undefined; says?: (at: number) => string; text: string; movedBy?: string; moved?: boolean; words?: boolean; back?: WayBack }
+export interface Setting { name: string; value: number; live?: number; at?: () => number | undefined; says?: (at: number) => string; mover?: () => Mover | undefined; text: string; movedBy?: string; moved?: boolean; words?: boolean; back?: WayBack }
 /** A setting something has moved, as dawai says it, with the way back. Without `held` its automation is off. With it, it has
  *  none, and `held` is what it was, such as "35 %". `since`: "Moss’s ramp", when someone else turned it off. */
 export interface WayBack { id: string; held?: string; since?: string }
@@ -73,7 +73,7 @@ export interface FillActs {
 /** A setting that isn't as the song has it, because a hand moved it. `on`: the hand is on it still. */
 export interface Hand { who: Person; on: boolean; value: number; text: string }
 /** Master's own level, which isn't a track. */
-export type Master = Pick<Track, "level" | "levelText" | "levelAt" | "levelSays" | "levelBy" | "levelBack">;
+export type Master = Pick<Track, "level" | "levelText" | "levelAt" | "levelSays" | "levelMover" | "levelBy" | "levelBack">;
 
 export interface Track {
   id: string;
@@ -89,6 +89,7 @@ export interface Track {
   levelText: string;
   levelAt?: Setting["at"];
   levelSays?: Setting["says"];
+  levelMover?: Setting["mover"];
   levelBy?: string; // what else moves the level: "Energy", "3 things" or "automation"
   levelBack?: WayBack;
   panBack?: WayBack;
@@ -97,6 +98,7 @@ export interface Track {
   panText?: string;
   panAt?: Setting["at"];
   panSays?: Setting["says"];
+  panMover?: Setting["mover"];
   panBy?: string;
   curved?: Curved[]; // which of these a line in the song or in a clip decides
   muted?: boolean;

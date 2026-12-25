@@ -1,6 +1,7 @@
 // What every knob, level and amount does with the mouse and the keyboard. Values go from 0 to 1: whoever owns the
 // setting turns them into Hz, dB or semitones, and gives back the words to show.
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import type { Person } from "./who.tsx";
 
 export interface Setting {
   name: string;
@@ -9,6 +10,7 @@ export interface Setting {
   live?: number; // where other things have moved it to
   at?: () => number | undefined; // where a ramp or a curve has it at this moment, if that isn't `value`. A hand begins there, and it's drawn as `live` is, on every frame
   says?: (at: number) => string; // the words for a place on it, such as "820 Hz", so the number can follow `at`. With as many digits from one place to the next
+  mover?: () => Mover | undefined; // what has it where `at` says. Nothing when that isn't known: then nobody guesses
   start?: number; // where Delete and double-click put it back
   movedBy?: string; // "Energy", or "3 things"
   disabled?: boolean;
@@ -17,6 +19,12 @@ export interface Setting {
   onDone?: (value: number) => void; // once, at the end of a drag or when the key comes up: one step to undo
   onType?: (text: string) => string | undefined | void; // typed after Enter. Return what's wrong, if anything
 }
+
+/** What has a setting: automation, or a ramp. One that's not `on` any more has left it there. `to`: such as "2 kHz". `by`: whose
+ *  it is, and `ends`: when, both as whoever gives it knows them. `curved`: it has automation, which is off since. */
+export interface Mover { does: "curve" | "ramp"; on: boolean; to?: string; by?: string; ends?: number; curved?: boolean }
+/** The same with what can be read: who that is, and how long it still takes, such as "3 bars left". */
+export interface Named extends Mover { who?: Person; left?: string }
 
 /** The way back for a setting something has moved. Without `held` its automation is off. With it, it has none, and `held` is
  *  what it was, such as "35 %". `since`: "Moss’s ramp", when someone else turned it off. */
@@ -28,10 +36,22 @@ export const isOff = (s: { back?: Back }) => !!s.back && s.back.held === undefin
 /** What a person reads and hears of it: "1.6 kHz, automation off since Moss’s ramp". */
 export const reads = (s: Setting) => s.text + (s.movedBy ? `, moved by ${s.movedBy}` : "") + (isOff(s) ? `, automation off${s.back!.since ? ` since ${s.back!.since}` : ""}` : "");
 
-/** What's left unsaid of who moves a setting that something else has. The one place for its name, once dawai says it. */
-const moves = () => "Something else is moving it.";
-/** What a person reads and hears of it while something else moves it. It says nothing that changes from one step to the next. */
-export const heardReads = (s: Setting) => `Left at ${reads(s)}. ${moves()}`;
+/** Where it was left. That it has automation is left out: what has it now is said beside this. */
+export const leftReads = (s: Setting) => reads(s.movedBy === "automation" ? { ...s, movedBy: undefined } : s);
+/** In the middle of a sentence. */
+const whose = ({ who }: Named) => (!who ? "a ramp" : who.shape === 0 ? "your ramp" : `${who.name}’s ramp`);
+const first = (words: string) => words[0]!.toUpperCase() + words.slice(1);
+/** What has it, in a line of its own: "Moss: to 2 kHz, 3 bars left". */
+export const moverLine = (m: Named) => (m.does === "curve" ? "Automation" : !m.on ? (m.curved ? "Automation off" : "Held") : `${m.who?.name ?? "Ramp"}: to ${m.to}${m.left ? `, ${m.left}` : ""}`);
+/** What has it, after where it was left. `left`: with how long it still takes, which is never read aloud, because it changes. */
+const moves = (m: Named | undefined, left: boolean) => (!m ? "Something else is moving it."
+  : m.does === "curve" ? "Automation is moving it."
+  : m.on ? `${first(whose(m))} is moving it to ${m.to}${left && m.left ? `, ${m.left}` : ""}.`
+  : m.curved ? `Automation off since ${whose(m)}.` : `Held where ${whose(m)} left it.`);
+/** What a person reads and hears of it while something else has it. Without `left` it says nothing that changes from one step to the next. */
+export const heardReads = (s: Setting, m?: Named, left = false) => `Left at ${leftReads(s)}. ${moves(m, left)}`;
+/** The same beside the number that's heard, in a bubble: ", left at -8 dB, Moss: to -20 dB, 3 bars left". */
+export const heardBeside = (s: Setting, m?: Named) => `, left at ${leftReads(s)}${!m ? "" : `, ${m.does === "ramp" && m.on ? moverLine(m) : moverLine(m).toLowerCase()}`}`;
 
 const clamp = (v: number) => Math.max(0, Math.min(1, v));
 

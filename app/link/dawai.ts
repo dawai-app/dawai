@@ -386,7 +386,7 @@ export class Dawai {
         return this.#line!.close();
       case "nodes":
         if (this.#shown && JSON.stringify([m.nodes, m.note_tools]) === JSON.stringify([this.#known.nodes, this.#known.noteTools])) return; // so nothing is drawn again
-        this.#shown = new Shown(this.#held, m.nodes, this.moving);
+        this.#shown = new Shown(this.#held, m.nodes, this.moving, this.mover);
         return this.#tell({ nodes: m.nodes, noteTools: m.note_tools });
       case "whole": return this.#whole(m);
       case "change": {
