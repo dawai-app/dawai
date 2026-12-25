@@ -805,6 +805,7 @@ fn check_list(node: &Node) -> Result<(), String> {
 /// Without the cables that leave a Delay that's off and lead back to it.
 fn without_off(tracks: &[crate::plan::Track], mut cables: Vec<Cable>) -> Vec<Cable> {
     let all = tracks.iter().flat_map(|track| &track.nodes);
+    let all = all.flat_map(|node| [node].into_iter().chain(&node.holds));
     let off: Vec<_> = all
         .filter(|n| !n.on && n.is.late_on_purpose)
         .map(|n| n.id)

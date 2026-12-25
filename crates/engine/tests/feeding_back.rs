@@ -436,6 +436,31 @@ fn switching_the_delay_off_opens_the_way_round_and_on_closes_it() {
     assert!(most < 2.5, "{most}");
 }
 
+/// Inside a Notes box too, or a loud way round would grow with nothing to hold it.
+#[test]
+fn a_delay_in_a_notes_box_that_is_off_lets_nothing_round() {
+    let played = |on: bool, round: bool| {
+        let mut w = Write::default();
+        let holds = w.notes_box(&[("release", still(5.0))]);
+        let tone = w.inside(holds, "test_tone", &[("pitch", still(50.0))]);
+        let delay = w.inside(holds, "delay", &[("feedback", still(0.0))]);
+        w.find(delay).on = on;
+        let back = w.inside(holds, "level", &[("level", still(6.0))]);
+        w.chain(&[tone, delay, back]);
+        if round {
+            w.chain(&[back, delay]);
+        }
+        w.chain(&[delay, holds]);
+        let out = w.node("out", &[]);
+        w.chain(&[holds, out]);
+        w.plays(once([note(0, 1_800, 60, 100)]));
+        w.hear(tempo(120.0), out, START, 40_000)
+    };
+    assert!(played(false, true) == played(false, false));
+    let howl = loudest(&played(true, true));
+    assert!(howl > 2.0 && howl <= 8.0, "{howl}");
+}
+
 /// A string: one click into a Delay that follows the note, round through a cable.
 fn string(notes: &[Note], long: usize) -> Sound {
     let mut w = Write::default();
