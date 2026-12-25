@@ -8,6 +8,7 @@ export interface Setting {
   value: number; // where it was left, 0 to 1
   text: string; // how it reads now, such as "420 Hz"
   peaks?: string; // how far over 0 dB a track has been: "peaks at +2.1 dB". It's said after `text`, and isn't part of what's typed
+  peaksUnsaid?: boolean; // while the song plays: a screen reader would be told a new number each time it got louder
   live?: number; // where other things have moved it to
   at?: () => number | undefined; // where a ramp or a curve has it at this moment, if that isn't `value`. A hand begins there, and it's drawn as `live` is, on every frame
   says?: (at: number) => string; // the words for a place on it, such as "820 Hz", so the number can follow `at`. With as many digits from one place to the next
@@ -36,6 +37,9 @@ export const backLine = (b: Back) => (b.held === undefined ? "Turn automation ba
 export const isOff = (s: { back?: Back }) => !!s.back && s.back.held === undefined;
 /** What a person reads and hears of it: "1.6 kHz, automation off since Moss’s ramp". */
 export const reads = (s: Pick<Setting, "text" | "peaks" | "movedBy" | "back">) => s.text + (s.peaks ? `, ${s.peaks}` : "") + (s.movedBy ? `, moved by ${s.movedBy}` : "") + (isOff(s) ? `, automation off${s.back!.since ? ` since ${s.back!.since}` : ""}` : "");
+
+/** What a screen reader is told of it. */
+export const aloud = <T extends Setting>(s: T): T => (s.peaksUnsaid ? { ...s, peaks: undefined } : s);
 
 /** Where it was left. What has it now is said beside this, so two things are left out: that it has automation, and that a ramp
  *  has turned that off. */
@@ -98,7 +102,7 @@ export function useDial(s: Setting, { along, reach }: { along: "up" | "right"; r
     "aria-valuemin": 0,
     "aria-valuemax": 100,
     "aria-valuenow": Math.round(s.value * 100),
-    "aria-valuetext": reads(s),
+    "aria-valuetext": reads(aloud(s)),
     "aria-disabled": s.disabled || undefined,
     "aria-orientation": along === "right" ? ("horizontal" as const) : ("vertical" as const),
     onPointerDown(e: PointerEvent<HTMLElement>) {

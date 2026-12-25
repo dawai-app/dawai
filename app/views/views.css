@@ -254,9 +254,10 @@
 .clips .stops, .clips .corner.stop { bottom: 112px; padding-top: 6px; }
 .clips .strips, .clips .corner.foot { bottom: 0; padding: 6px 0 4px; } /* the 4 are for the ring round a level the keyboard is on */
 .clips .corner.foot { display: grid; justify-items: start; align-content: start; font-size: var(--text-small); line-height: 14px; }
-.clips .corner.foot .level .slot { height: 88px; }
-/* Master's "Clipped" stands where its name is: above the level it would cover "Stop all", and under it the handle. */
-.clips .corner.foot .level .clipped { top: -16px; left: 0; }
+.clips .corner.foot .level { margin-top: 8px; }
+.clips .corner.foot .level .slot { height: 80px; }
+/* Master's "Clipped" stands where its name is: higher it would cover "Stop all", and lower the handle. */
+.clips .corner.foot .level .clipped { top: -24px; left: 0; }
 .clips .corner.foot:has(.clipped) > span { visibility: hidden; }
 .clips .corner { left: 0; z-index: 3; }
 .clips .rows { position: sticky; left: 0; z-index: 1; background: var(--ground); display: grid; grid-auto-rows: minmax(0, 1fr); gap: 6px; }

@@ -24,6 +24,14 @@ test("Master over 0 dB says Clipped until it's pressed, and a track over 0 dB on
   assert.equal(await page.getByRole("button", { name: /clipped/ }).count(), 1, "a track has no mark");
   await settled(page);
   assert.deepEqual(await problems(page), []);
+  // While the song plays, the number is shown and not read out.
+  const playing = (on: boolean) => page.evaluate((on) => { const p = (window as unknown as Its).pretend; p.playback = { ...p.playback, playing: on }; p.say({ is: "playback", playback: p.playback }); }, on);
+  await playing(true);
+  await clips(1);
+  await page.waitForFunction(() => document.querySelector(".level .bubble") && [...document.querySelectorAll(".level .bubble")].some((e) => e.textContent!.includes("peaks at")));
+  assert.doesNotMatch((await bass.getAttribute("aria-valuetext"))!, /peaks/);
+  await playing(false);
+  await page.waitForFunction(() => [...document.querySelectorAll("[role=slider]")].some((e) => e.getAttribute("aria-valuetext")!.includes("peaks at +2.1 dB")));
   await mark.click();
   await mark.waitFor({ state: "detached" });
   await clips(1);
