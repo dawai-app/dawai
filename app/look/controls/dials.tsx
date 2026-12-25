@@ -69,7 +69,7 @@ function useMover(s: Setting, turning: boolean) {
 function Has({ m }: { m?: Named }) {
   if (m?.does !== "ramp" || (!m.who && m.on)) return <Wave />;
   if (!m.on && m.curved) return <span className="off-mark now" aria-hidden>A</span>;
-  return m.who ? <span className="by"><Mark who={{ ...m.who, is: "working" }} /></span> : <Wave />;
+  return m.who ? <span className="by"><Mark who={m.who} /></span> : <Wave />;
 }
 /** Without end zeros: "1.20 kHz" is "1.2 kHz", and "1.00 beats" is "1 beat". */
 const settled = (words: string) => words.replace(/(\.\d*?)0+(?!\d)/, "$1").replace(/\.(?!\d)/, "").replace(/^1 beats$/, "1 beat");

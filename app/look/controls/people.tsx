@@ -41,7 +41,7 @@ export function Names({ people, about, add }: { people: Person[]; about: (who: P
     return () => watch.disconnect();
   }, [all.length, first.map((p) => p.name).join("\n")]);
 
-  const panel = (who: Person, item: boolean) => <Popover item={item} kind="quiet" button={<Who who={who} />} label={who.name}><div className="about">{about(who)}</div></Popover>;
+  const panel = (who: Person, item: boolean) => <Popover item={item} kind="quiet" button={<Who who={who} presence />} label={who.name}><div className="about">{about(who)}</div></Popover>;
   return (
     <>
       <div className="people" role="group" aria-label="Who’s here" {...arrows} onToggle={toggled}>
