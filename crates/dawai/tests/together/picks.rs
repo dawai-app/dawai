@@ -6,8 +6,6 @@ use super::{has, until};
 use serde_json::{Value, json};
 use std::fs::{self, OpenOptions};
 use std::io::Write;
-use std::thread::sleep;
-use std::time::{Duration, Instant};
 
 const SONGS: [&str; 2] = ["--songs", "songs"];
 
@@ -26,34 +24,19 @@ fn new(name: &str) -> Value {
     json!({"is": "new_song", "name": name})
 }
 
-/// What it's told, or nothing if another song is open. While the song before is still being closed, dawai says to try again in a
-/// moment, and so this does.
-fn tries(window: &mut Window, what: Value) -> Option<Value> {
-    let until = Instant::now() + Duration::from_secs(20);
-    loop {
-        let ask = window.asks(what.clone());
-        let said = loop {
-            let said = window.hear()?;
-            if said["ask"] == ask {
-                break said;
-            }
-        };
-        let is_closing = "Another song is being opened already. Try again in a moment.";
-        if said["wrong"] != is_closing || Instant::now() > until {
-            return Some(said);
-        }
-        sleep(Duration::from_millis(20));
-    }
-}
-
-/// Asks for another song, and comes back to it.
+/// Asks for another song, and comes back to it. It's asked once, also right after the one before: the song that's still being
+/// closed is waited for.
 fn goes(mut window: Window, what: Value, dawai: &Dawai, place: &Place) -> (Window, Value, Value) {
-    assert_eq!(tries(&mut window, what), None);
+    let ask = window.asks(what);
+    while let Some(said) = window.hear() {
+        assert_ne!(said["ask"], ask, "{said}");
+    }
     comes(dawai, place)
 }
 
 fn refused(window: &mut Window, what: Value) -> Value {
-    let said = tries(window, what).unwrap();
+    let ask = window.asks(what);
+    let said = window.until(ask).pop().unwrap();
     assert_eq!(said["is"], "refused", "{said}");
     said
 }
@@ -198,9 +181,13 @@ fn whats_wrong_with_the_other_song_reaches_every_window() {
     let (window, _, _) = comes(&dawai, &place);
     let (window, _, _) = goes(window, new("Rain"), &dawai, &place);
     let (window, _, _) = goes(window, open("First song"), &dawai, &place);
-    let history = place.at("songs/Rain.dawai/history.jsonl");
-    let mut history = OpenOptions::new().append(true).open(history).unwrap();
-    history.write_all(b"nonsense\n").unwrap();
+    // Each time in the file that's there by then: dawai puts a damaged one aside.
+    let damages = || {
+        let history = place.at("songs/Rain.dawai/history.jsonl");
+        let mut history = OpenOptions::new().append(true).open(history).unwrap();
+        history.write_all(b"nonsense\n").unwrap();
+    };
+    damages();
     let (_, hello, _) = goes(window, open("Rain"), &dawai, &place);
     let says = |hello: &Value| {
         let notes = hello["notes"].as_array().expect("notes").clone();
@@ -216,7 +203,7 @@ fn whats_wrong_with_the_other_song_reaches_every_window() {
 
     // The same when dawai starts with such a song.
     dawai.stops("TERM");
-    history.write_all(b"nonsense\n").unwrap();
+    damages();
     let dawai = Dawai::keeps(&place, "data", &SONGS);
     says(&comes(&dawai, &place).1);
 }

@@ -5,6 +5,7 @@ use crate::shelf::{Ready, Shelf};
 use crate::{Exports, Moves, What};
 use link::Saving;
 use song::Who;
+use std::sync::Arc;
 use time::Ticks;
 use tools::{Closing, Exporter, Exporting, OtherSong, Saved, Songs};
 
@@ -76,7 +77,7 @@ impl OpenSong {
         )))
     }
 
-    /// Whether everything is on the disk. It doesn't wait.
+    /// Whether everything is on the disk, and the song before is closed: until then that one can't be opened again. It doesn't wait.
     pub(crate) fn saved(&mut self) -> Saved {
         // What a hand is doing just now is part of it too.
         self.all_let_go();
@@ -84,7 +85,7 @@ impl OpenSong {
         match self.saving() {
             Saving::Never => Saved::Cant("it isn't kept in a folder".into()),
             Saving::Failing(why) => Saved::Cant(why),
-            Saving::Yes if self.is_saved() => Saved::All,
+            Saving::Yes if self.is_saved() && self.closing.strong_count() == 0 => Saved::All,
             Saving::Yes => Saved::NotYet,
         }
     }
@@ -159,7 +160,10 @@ impl OpenSong {
             old.reader.take(),
             old.arrived,
         );
+        let is_closing = Arc::new(());
+        self.closing = Arc::downgrade(&is_closing);
         Box::new(move || {
+            let _is_closing = is_closing;
             drop(sounds);
             let went = saver.map_or(Ok(()), |saver| saver.close(stage.song()));
             // Everything was on the disk before this one went, so nothing of it is lost.
