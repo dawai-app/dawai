@@ -457,7 +457,7 @@ test("a track's strip: pan turns, a moved level says by what, Master has a level
   assert.notEqual(await says(master), "0.0 dB, moved by Energy");
   assert.match(await says(pan), /% left/);
   await page.getByRole("button", { name: "Bass: Listens to Kick. Show where" }).click();
-  await page.locator('[data-part="trigger"] button:focus').waitFor();
+  await page.locator('[data-listens] select:focus').waitFor();
   assert.equal(await page.getByRole("tab", { name: "Sound", selected: true }).count(), 1);
   assert.deepEqual(faults, []);
 });
