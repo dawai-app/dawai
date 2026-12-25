@@ -5,6 +5,7 @@ use crate::performing::OnTracks;
 use crate::played::Sounds;
 use crate::players::{Expected, Players, Turned, Were};
 use crate::taken::Taken;
+use crate::turned_on::AllTurnedOn;
 use crate::{Act, Keep, Landed, News, Place, Told, Waiting, When};
 use song::{Change, Id, Records, Song, Who};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -51,6 +52,7 @@ pub struct Stage {
     pub(crate) soloed: BTreeMap<Id, Who>,
     pub(crate) taken: Taken,
     pub(crate) players: Players,
+    pub(crate) turned_on: AllTurnedOn,
     pub(crate) log: Log,
     /// When the sound went on and off, for as long as the log goes back.
     pub(crate) sounds: Sounds,
@@ -195,6 +197,7 @@ impl Stage {
             soloed: BTreeMap::new(),
             taken: Taken::default(),
             players: Players::default(),
+            turned_on: AllTurnedOn::default(),
             log: Log::new(),
             sounds: Sounds::default(),
             opened_with: newest.unwrap_or(0),

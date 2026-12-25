@@ -426,6 +426,43 @@ test("what dawai says is taken gets a way back and a name, and the press says wh
   act.giveBack!(`${ids.macro} value`);
   await settled();
   assert.equal(said.at(-1)?.text, "Moss has hold of Energy, so its automation is still off.");
+  // One without automation says what it is that wasn't put back.
+  taken(false);
+  pretend.taken = [{ set: ids.lfo, field: "set.depth", by: "a2", back: "song", does: "ramp", ends: -1 }];
+  pretend.say({ is: "taken", taken: pretend.taken });
+  pretend.refusal = { wrong: "That setting isn't there, or a hand is on it" };
+  act.giveBack!(`${ids.lfo} depth`);
+  await settled();
+  assert.match(said.at(-1)!.text, /^“.+ depth” wasn’t put back\. That setting isn’t there, or a hand is on it\.$/);
+});
+
+test("turning automation back on is a line in What's happened, whoever did it, with what ended by the names it had", async () => {
+  const { pretend, act, said, ids, dawai } = await start(), lines = () => songOf(dawai.known(), [], new Map(), peopleOf(dawai.known(), new Shapes())).happened.map((e) => [e.who.name, e.text, e.edit]);
+  pretend.say({ is: "people", people: (pretend.people = [{ id: "p1", name: "You", person: true }, { id: "a2", name: "Moss", person: false }]) });
+  pretend.by("a2", { set: ids.track as never, field: "colour", now: 7 });
+  const first = lines();
+  pretend.turnsOn({ by: "a2", track: ids.track as never, ended: [{ set: ids.filter, field: "set.cutoff", by: "p1", was: "ramp" }], left: [{ set: ids.level, field: "set.level", by: "p1" }] });
+  const theirs = ["Moss", "turned automation on Bass back on. Your ramp on Bass cutoff ended. You had hold of Bass level, so its automation stayed off.", false];
+  assert.deepEqual(lines(), [theirs, ...first]);
+  assert.equal(said.length, 0, "only the one who pressed gets a notice");
+  // Another change is above it, and a new name for the track changes nothing in the line.
+  pretend.by("a2", { set: ids.track as never, field: "name", now: "Low" });
+  assert.deepEqual(lines().slice(1), [theirs, ...first]);
+  pretend.say({ is: "taken", taken: (pretend.taken = [{ set: ids.filter, field: "set.cutoff", by: "a2", back: "curve", does: "ramp", ends: 64 }]) });
+  act.allBack!();
+  await settled();
+  assert.deepEqual(lines()[0], ["You", "turned automation back on. Moss’s ramp on Low cutoff ended.", false]);
+  // They're there again when the window comes back, by the same names.
+  const all = lines().filter(([, , edit]) => !edit);
+  pretend.cut();
+  while (dawai.known().state !== "on") await settled();
+  assert.deepEqual(lines().filter(([, , edit]) => !edit), all);
+  // A window that comes later doesn't know what a setting was called that's gone since, nor a track.
+  pretend.by("a2", { remove: ids.filter }, { remove: ids.level }, { remove: ids.track as never });
+  const later = new Dawai(pretend.connect);
+  while (later.known().state !== "on") await settled();
+  const texts = songOf(later.known(), [], new Map(), peopleOf(later.known(), new Shapes())).happened.map((e) => e.text);
+  assert.deepEqual(texts, ["turned automation back on. Moss’s ramp on a setting ended.", "turned automation on a track back on. Your ramp on a setting ended. You had hold of a setting, so its automation stayed off."]);
 });
 
 test("two compressors on one track listen to different things, and changing one leaves the other", async () => {

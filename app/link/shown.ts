@@ -84,7 +84,8 @@ export class Shown {
     const track = at === "main" ? "Master" : (this.#held.is(at, "track")?.name ?? "Track");
     if (n.is === "feed") {
       const to = this.#held.naming(node, "cable").find((w) => w.from === node);
-      return `${track} ${(to && this.#held.is(to.to, "track")?.name) ?? ""} send`;
+      const name = to && this.#held.is(to.to, "track")?.name; // its cable can be gone
+      return `${track} ${name ? `${name} ` : ""}send`;
     }
     return `${track} ${(this.#nodes.get(n.is)?.settings.find((s) => s.id === setting)?.name ?? setting).toLowerCase()}`;
   }

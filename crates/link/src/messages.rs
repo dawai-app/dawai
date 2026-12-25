@@ -12,8 +12,8 @@ use song::saving::text::{put_change, put_record};
 use song::{Change, Hold, Id, Nodes, Refusal, Song, Value, Who, Why, name_of_setting};
 use stage::{
     Act, IsSet, Item, Looping, Loops, Mover, Moving, NextBar, NoteTool, OnTrack, Refused,
-    SettingTaken, Taker, TempoBy, TempoTaken, ToolSetting, TrackGiven, TrackPlays, Waiting,
-    note_tools,
+    SettingTaken, Taker, TempoBy, TempoTaken, ToolSetting, TrackGiven, TrackPlays, TurnedOn,
+    Waiting, note_tools,
 };
 use std::collections::HashSet;
 use time::Ticks;
@@ -219,6 +219,7 @@ pub fn whole(number: u64, song: &Song, now: &Now, you: &Who) -> Vec<u8> {
         ("moved", &now.moved),
         ("taken", &now.taken),
         ("tempo_taken", &now.tempo_taken),
+        ("turned_on", &now.turned_on),
         ("given", &now.given),
         ("keeps", &now.keeps),
         ("exports", &now.exports),
@@ -275,6 +276,7 @@ pub struct Now {
     pub moved: Json,
     pub taken: Json,
     pub tempo_taken: Json,
+    pub turned_on: Json,
     pub given: Json,
     pub keeps: Json,
     pub exports: Json,
@@ -298,6 +300,16 @@ impl Now {
     pub fn tempo_taken_since(&self, before: &Now) -> Option<Vec<u8>> {
         let new = self.tempo_taken != before.tempo_taken;
         new.then(|| text(&json!({"is": "tempo_taken", "tempo_taken": self.tempo_taken})))
+    }
+
+    /// The times that automation was turned back on since, and no older ones. Each says after which change that was, so it comes
+    /// after those.
+    pub fn turned_on_since(&self, before: &Now) -> Option<Vec<u8>> {
+        let all = |now: &Now| now.turned_on.as_array().cloned().unwrap_or_default();
+        let id = |one: &Json| one["id"].as_u64();
+        let last = all(before).last().and_then(id);
+        let new: Vec<Json> = all(self).into_iter().filter(|one| id(one) > last).collect();
+        (!new.is_empty()).then(|| text(&json!({"is": "turned_on", "turned_on": new})))
     }
 
     /// Which players give tracks their notes, if that's news. It comes after the changes, so a window knows a player before it's
@@ -562,6 +574,43 @@ pub fn taken(all: &[SettingTaken]) -> Json {
             Taker::Left { .. } => said["does"] = "player".into(),
         }
         Some(said)
+    });
+    each.collect()
+}
+
+/// So many things that one time of turning automation back on ended are named, and as many that it left alone.
+const NAMED: usize = 20;
+
+/// Each time automation was turned back on, and what that ended or left alone.
+pub fn turned_on<'a>(all: impl Iterator<Item = &'a TurnedOn>) -> Json {
+    let of = |node: Id, setting: &str, by: &Who| json!({"set": node.to_string(), "field": format!("set.{setting}"), "by": by.id()});
+    let each = all.map(|one| {
+        let ended = one.ended.iter().take(NAMED).map(|ended| {
+            let mut said = of(ended.node, &ended.setting, &ended.who);
+            said["was"] = if ended.is_player { "player" } else { "ramp" }.into();
+            said
+        });
+        let left = one.left.iter().take(NAMED);
+        let left = left.map(|((node, setting), by)| of(*node, setting, by));
+        let mut said = json!({
+            "id": one.id,
+            "by": one.who.id(),
+            "after": one.after,
+            "ended": ended.collect::<Json>(),
+            "left": left.collect::<Json>(),
+        });
+        if let Some(track) = one.track {
+            said["track"] = track.to_string().into();
+        }
+        let more = one.ended.iter().skip(NAMED);
+        let players = more.clone().filter(|ended| ended.is_player).count();
+        if more.len() > 0 {
+            said["more_ended"] = json!({"ramps": more.len() - players, "players": players});
+        }
+        if one.left.len() > NAMED {
+            said["more_left"] = (one.left.len() - NAMED).into();
+        }
+        said
     });
     each.collect()
 }
@@ -1210,7 +1259,7 @@ mod tests {
         Automated, By, Cleared, CurveOf, Kind, NodeInfo, Outcome, Scale, Setting, Step,
         Unautomated, Who, Written,
     };
-    use stage::{Ask, Place, Stage, Things, When};
+    use stage::{Ask, EndedByIt, Place, Stage, Things, When};
     use std::collections::BTreeSet;
     use std::sync::Arc;
 
@@ -2066,6 +2115,7 @@ mod tests {
             moved: example["moved"].clone(),
             taken: example["taken"].clone(),
             tempo_taken: example["tempo_taken"].clone(),
+            turned_on: example["turned_on"].clone(),
             given: example["given"].clone(),
             keeps: example["keeps"].clone(),
             exports: example["exports"].clone(),
@@ -2174,6 +2224,51 @@ mod tests {
         };
         let written = json(now.tempo_taken_since(&Now::default()).unwrap());
         assert_eq!(numbers(&written), numbers(&example("dawai-tempo_taken")));
+    }
+
+    #[test]
+    fn what_turning_automation_back_on_ended_is_written_as_in_the_example() {
+        let id = |id: &str| id.parse::<Id>().unwrap();
+        let ended = |setting: &str, who, is_player| EndedByIt {
+            node: id("n21"),
+            setting: setting.into(),
+            who: Who::new(who),
+            is_player,
+        };
+        let one = |id, who, track, ended, left| TurnedOn {
+            id,
+            who: Who::new(who),
+            after: 411 + id,
+            track,
+            ended,
+            left,
+        };
+        let held = ((id("n13"), "level".into()), Who::new("p1"));
+        let mut many = vec![ended("cutoff", "a2", false), ended("reso", "a3", true)];
+        let first = one(1, "a2", Some(id("t10")), vec![], vec![held.clone()]);
+        let mut all = vec![first, one(2, "p1", None, many.clone(), vec![])];
+        let now = |all: &[TurnedOn]| Now {
+            turned_on: turned_on(all.iter()),
+            ..Now::default()
+        };
+        let before = now(&all);
+        let written = json(before.turned_on_since(&Now::default()).unwrap());
+        assert_eq!(written, example("dawai-turned_on"));
+        assert_eq!(before.turned_on_since(&before), None);
+
+        // Only what's new comes, and of very many some are only counted.
+        many.resize(23, ended("cutoff", "a2", false));
+        many.push(ended("reso", "a3", true));
+        all.push(one(3, "p1", None, many, vec![held; 21]));
+        all.remove(0);
+        let written = json(now(&all).turned_on_since(&before).unwrap());
+        let new = written["turned_on"].as_array().unwrap();
+        let [new] = new.as_slice() else {
+            panic!("it's one: {written}");
+        };
+        assert_eq!(new["ended"].as_array().unwrap().len(), 20);
+        assert_eq!(new["more_ended"], json!({"ramps": 3, "players": 1}));
+        assert_eq!(new["more_left"], 1);
     }
 
     #[test]

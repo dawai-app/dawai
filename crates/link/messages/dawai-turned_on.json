@@ -1,0 +1,16 @@
+{
+  "is": "turned_on",
+  "turned_on": [
+    {"id": 1, "by": "a2", "after": 412, "track": "t10", "ended": [], "left": [{"set": "n13", "field": "set.level", "by": "p1"}]},
+    {
+      "id": 2,
+      "by": "p1",
+      "after": 413,
+      "ended": [
+        {"set": "n21", "field": "set.cutoff", "by": "a2", "was": "ramp"},
+        {"set": "n21", "field": "set.reso", "by": "a3", "was": "player"}
+      ],
+      "left": []
+    }
+  ]
+}

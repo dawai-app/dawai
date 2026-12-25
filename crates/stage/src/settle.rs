@@ -401,7 +401,8 @@ impl Stage {
                 did.afresh.extend(&tracks);
                 if let Act::Launch { clip } = act {
                     let own = self.moved_by(*clip);
-                    did.settings.extend(self.gives_back(own, spares, who));
+                    did.settings
+                        .extend(self.gives_back(own, spares, who).settings);
                     self.starts_with_its_clip(*clip);
                 }
                 return !tracks.is_empty();
@@ -413,14 +414,19 @@ impl Stage {
             }
             Act::GiveBack { node, setting } => {
                 let one = vec![(*node, setting.clone())];
-                let given_back = self.gives_back(one, spares, who);
+                let given_back = self.gives_back(one, spares, who).settings;
                 did.settings.extend(given_back.iter().cloned());
                 return !given_back.is_empty();
             }
             Act::AutomationOn { track } => {
                 let off = self.with_automation_off(*track);
-                let given_back = self.gives_back(off, spares, who);
+                let returned = self.gives_back(off.clone(), spares, who);
+                let left = self.left_to_hands(&off, spares);
                 self.forgets_turns(*track, spares);
+                let given_back = returned.settings;
+                if !given_back.is_empty() || !left.is_empty() {
+                    self.notes_turned_on(who, *track, returned.ended, left);
+                }
                 did.settings.extend(given_back.iter().cloned());
                 return !given_back.is_empty();
             }

@@ -206,19 +206,28 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
   };
   const loops = (what: Asks["loop"]) => void ask("loop", what).then((o) => { if (o.is === "refused") say({ id: "no loop", stays: true, text: `${"from" in what ? "Those bars don’t loop" : "The loop is as it was"}. ${reason(o.why)}` }); });
   const nothing = () => {};
-  /** "Turn back on", "Back to 35 %", or with `all`, "Turn automation back on". What it ends is read from what dawai has said
-   *  just before the press. On one setting your own ramp goes unsaid, since you can see it end. */
-  const giveBack = (what: Asks["give_back"]) => {
-    const { taken, people, you } = dawai.known(), running = dawai.running(), one = "set" in what;
-    const these = taken.filter((t) => ("set" in what ? t.set === what.set && t.field === what.field : t.back === "curve"));
-    const who = (id: string) => people.find((p) => p.id === id)?.name ?? "Someone", name = (t: (typeof taken)[number]) => dawai.named(t.set, t.field.slice("set.".length));
-    const ended = these.flatMap((t) => (t.does === "ramp" && t.ends > running && !(one && t.by === you) ? [{ whose: t.by === you ? "Your" : `${who(t.by)}’s`, name: name(t) }] : []));
-    const left = these.flatMap((t) => (t.does === "hand" && t.on && t.by !== you ? [{ who: who(t.by), name: name(t) }] : []));
-    void ask("give_back", what).then((o) => {
-      // dawai refuses the one setting that somebody else has hold of, and then who that is, is what there is to say.
-      const text = o.is === "done" ? backOnNotice(ended, left) : o.is === "refused" && one && left.length ? backOnNotice([], left) : undefined;
+  const whose = (id: string) => { const { people, you } = dawai.known(); return id === you ? "Your" : `${people.find((p) => p.id === id)?.name ?? "Someone"}’s`; };
+  const holds = (id: string) => dawai.known().people.find((p) => p.id === id)?.name ?? "Someone";
+  /** "Turn automation back on". What it ended is in the line dawai keeps of it, which comes before the answer. */
+  const allOn = () => {
+    const newest = dawai.known().turnedOn[0]?.id ?? 0;
+    void ask("give_back", { all: true }).then((o) => {
+      const { turnedOn, you } = dawai.known(), line = o.is === "done" ? turnedOn.find((t) => t.id > newest && t.who === you) : undefined;
+      const text = line && backOnNotice(line.ended.map((e) => ({ ...e, whose: whose(e.by) })), line.left.map((l) => ({ ...l, who: holds(l.by) })), line.more);
       if (text) say({ id: "back on", text });
       else tell(o, { name: "Automation", done: "turned back on", doing: "turning back on" });
+    });
+  };
+  /** "Turn back on" or "Back to 35 %", for one setting. What it ends is read from what dawai has said just before the press.
+   *  Your own ramp goes unsaid, since you can see it end. */
+  const giveBack = (what: { set: Id; field: string }) => {
+    const { taken, you } = dawai.known(), t = taken.find((t) => t.set === what.set && t.field === what.field), name = dawai.named(what.set, what.field.slice("set.".length));
+    const ended = t?.does === "ramp" && t.ends > dawai.running() && t.by !== you ? [{ whose: whose(t.by), name }] : [], left = t?.does === "hand" && t.on && t.by !== you ? [{ who: holds(t.by), name }] : [];
+    void ask("give_back", what).then((o) => {
+      // dawai refuses a setting that somebody else has hold of, and then who that is, is what there is to say.
+      const text = o.is === "done" ? backOnNotice(ended) : o.is === "refused" && left.length ? backOnNotice([], left) : undefined;
+      if (text) say({ id: "back on", text });
+      else tell(o, t?.back === "song" ? { name, done: "put back", doing: "putting back" } : { name: "Automation", done: "turned back on", doing: "turning back on" });
     });
   };
   /** When it works, the answer is the other song: what was asked in this one is gone with it. */
@@ -349,7 +358,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
       void ask(on ? "unsolo" : "solo", { track: track as Id }).then((o) => tell(o, { name, done: on ? "unsoloed" : "soloed", doing: on ? "unsoloing" : "soloing" }));
     },
     giveBack: (id) => { const [set, setting] = id.split(" "); giveBack({ set: set as Id, field: `set.${setting}` }); },
-    allBack: () => giveBack({ all: true }),
+    allBack: allOn,
     // A hand on the tempo goes past edits and their order: it's performing, and nothing is made by it.
     turnTempo: (bpm) => { if (here()) void ask("turn_tempo", { now: bpm }); },
     letGoTempo: () => { if (here()) void ask("let_go_tempo", {}); },
