@@ -31,11 +31,20 @@ impl Stage {
         // A turn before this one can still be waiting to land. That's no hold.
         let until_landed = line.is_some_and(|line| line.until_landed);
         let (before, edits) = match line {
-            // What had it before any hand is kept once, whoever's hand comes next.
-            Some(Line {
-                by: Taker::Hand { before, edits, .. },
-                ..
-            }) => (before.clone(), edits.clone()),
+            // What had it before any hand is kept once, whoever's hand comes next. If all turns are undone, that has it now.
+            Some(
+                line @ Line {
+                    by: Taker::Hand { before, edits, .. },
+                    ..
+                },
+            ) => {
+                let has = self.in_force(line);
+                let before = before.as_deref().map(|before| match has == before {
+                    true => self.stopped(&key, before),
+                    false => before.clone(),
+                });
+                (before.map(Box::new), edits.clone())
+            }
             Some(line) => (Some(Box::new(self.stopped(&key, line))), vec![]),
             None => (None, vec![]),
         };

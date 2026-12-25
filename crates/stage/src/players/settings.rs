@@ -6,7 +6,7 @@ use super::{Players, Turned};
 use crate::Stage;
 use crate::taken::{Line, Taker, setting};
 use players::{Gave, Moves, Setting as Given, Stopped};
-use song::{Hold, Id, Records, Said, Value, Who};
+use song::{Hold, Id, Records, Said, Setting, Value, Who};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use time::Ticks;
@@ -34,9 +34,36 @@ pub struct PutRight {
 #[derive(Clone, Debug)]
 pub(super) struct Came {
     pub gave: Arc<Gave>,
-    /// Counted from where the loop begins.
-    pub sets: BTreeMap<Which, Points>,
+    pub sets: BTreeMap<Which, Read>,
     pub put_right: Vec<PutRight>,
+}
+
+/// What a loop gave for one setting.
+#[derive(Clone, Debug)]
+pub(super) struct Read {
+    /// Counted from where the loop begins.
+    points: Points,
+    /// What its numbers are in. Another node can take this one's place, and 90 % never becomes 90 dB.
+    unit: &'static str,
+}
+
+impl Read {
+    /// Whether it means something for this setting. All of its values were read for one, so they're of one kind.
+    fn is_for(&self, of: &Setting) -> bool {
+        let mut values = self.points.iter().map(|(_, value, _)| value);
+        self.unit == of.unit
+            && match of.holds {
+                Hold::Choice(all) => {
+                    values.all(|value| value.text().is_some_and(|one| all.contains(&one)))
+                }
+                Hold::Switch => values
+                    .next()
+                    .is_none_or(|value| matches!(value, Value::Switch(_))),
+                _ => values
+                    .next()
+                    .is_none_or(|value| matches!(value, Value::Number(_) | Value::Whole(_))),
+            }
+    }
 }
 
 /// What a player does with settings: what its last loop gave that was ready. While a later one is late, or is still to come after a
@@ -52,15 +79,15 @@ pub(super) struct Moved {
 
 #[derive(Clone, Debug)]
 struct Set {
-    points: Points,
+    read: Read,
     /// Where the setting was when the player got it, or this loop began. Nothing while it isn't heard.
     before: Option<Value>,
 }
 
 impl Moved {
     pub fn new(came: &Came, from: Ticks, long: Ticks) -> Moved {
-        let set = |points: &Points| Set {
-            points: points.clone(),
+        let set = |read: &Read| Set {
+            read: read.clone(),
             before: None,
         };
         let sets = came.sets.iter();
@@ -68,7 +95,7 @@ impl Moved {
             from,
             long,
             sets: sets
-                .map(|(which, points)| (which.clone(), set(points)))
+                .map(|(which, read)| (which.clone(), set(read)))
                 .collect(),
         }
     }
@@ -113,7 +140,8 @@ pub enum PlayersSetting {
     },
     /// This player is heard there.
     Other(Id),
-    /// The node that sounds has no such setting.
+    /// The node that sounds has no such setting, or has it in another unit than when the loop was made. The next loop is made for
+    /// the node that's there then.
     IsGone,
 }
 
@@ -173,7 +201,7 @@ impl Players {
             from: moved.from,
             long: moved.long,
             before: set.before.clone()?,
-            points: set.points.clone(),
+            points: set.read.points.clone(),
         })
     }
 
@@ -274,7 +302,10 @@ impl Stage {
                     .collect(),
             };
             match points {
-                Ok(points) => drop(came.sets.insert(which.clone(), points)),
+                Ok(points) => {
+                    let unit = of.unit;
+                    came.sets.insert(which.clone(), Read { points, unit });
+                }
                 Err(why) => return failed(why),
             }
         }
@@ -331,13 +362,13 @@ impl Stage {
     }
 
     /// The running player that's heard on a setting, if no hand and no ramp has it. **Nothing else decides that.** Of those that give
-    /// it a value and may have it, it's the one that was started last.
+    /// it a value that means something there and may have it, it's the one that was started last.
     pub(crate) fn player_for(&self, which: &Which) -> Option<Id> {
-        setting(self.sound(), which.0, &which.1).filter(|of| of.can_be_automated())?;
+        let of = setting(self.sound(), which.0, &which.1).filter(|of| of.can_be_automated())?;
         let runs = self.players.runs.iter().filter(|(_, runs)| {
             let moved = runs.now.as_ref().and_then(|now| now.moved.as_ref());
-            moved.is_some_and(|moved| moved.sets.contains_key(which))
-                && self.players.may_have(runs.start, which)
+            let set = moved.and_then(|moved| moved.sets.get(which));
+            set.is_some_and(|set| set.read.is_for(of)) && self.players.may_have(runs.start, which)
         });
         let newest = runs.max_by_key(|(_, runs)| runs.start);
         newest.map(|(player, _)| *player)
@@ -404,7 +435,7 @@ impl Stage {
 
     fn setting_goes_on(&mut self, which: &Which, were: &Were) {
         let is_held = self.is_held(which).is_some();
-        let has = self.taken.player_that_has(which);
+        let has = self.taken.line_of_a_player(which);
         let next = self.player_for(which).filter(|_| !is_held);
         let has_line = has.is_some();
         match next {
@@ -412,7 +443,14 @@ impl Stage {
                 let Some(unit) = self.unit(which.0, &which.1) else {
                     return;
                 };
-                let is_new = has != Some(player);
+                // Somebody else can have started it again, or its node was swapped where this loop began.
+                let is_same = |who: &Who| {
+                    has.is_some_and(|line| {
+                        line.by == Taker::Player { player } && line.who == *who && line.is_in(unit)
+                    })
+                };
+                let started_by = self.players.runs.get(&player).map(|runs| runs.by.clone());
+                let is_new = !started_by.is_some_and(|who| is_same(&who));
                 let was = self.was_at(were, which, unit);
                 let runs = self.players.runs.get_mut(&player);
                 let Some((runs, was)) = runs.zip(was) else {
@@ -473,7 +511,10 @@ impl Stage {
         let all = moved.into_iter().flat_map(|moved| moved.sets.keys());
         let each = all.map(|which| {
             let heard = self.player_for(which);
-            let is = if self.unit(which.0, &which.1).is_none() {
+            let of = setting(self.sound(), which.0, &which.1);
+            let set = moved.and_then(|moved| moved.sets.get(which));
+            let means_something = of.zip(set).is_some_and(|(of, set)| set.read.is_for(of));
+            let is = if !means_something {
                 PlayersSetting::IsGone
             } else if let Some(line) = self.is_held(which) {
                 let by = line.who.clone();

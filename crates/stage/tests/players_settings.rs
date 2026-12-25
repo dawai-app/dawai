@@ -618,3 +618,136 @@ fn an_undone_turn_leaves_it_where_a_player_that_has_stopped_had_it() {
     t.plays_on(2.6, gives);
     assert_eq!((t.is(), t.has()), (500.0, None));
 }
+
+/// One more node on the first track, called Both. A Multiply's amount is in %, and a Drive's is in dB.
+fn with_a(is: &'static str) -> (Tried, Id) {
+    let mut t = tried(false);
+    let node = t.stage.make_steps(|song| song.new_id(Kind::Node));
+    let fields = [
+        ("in", t.tracks[0].into()),
+        ("is", is.into()),
+        ("name", "Both".into()),
+        ("on", true.into()),
+    ];
+    t.edits(make(node, &fields));
+    (t, node)
+}
+
+fn amount(value: f64) -> Went {
+    Some(Ok(sets("Both.amount", to(value))))
+}
+
+/// 90 % would become 36 dB, the end of the range.
+#[test]
+fn a_number_for_a_node_that_was_swapped_since_is_never_heard_in_another_unit() {
+    let (mut t, node) = with_a("multiply");
+    let stored = t.stage.is_stored_at(node, "amount");
+    let gives = |_, n| match n {
+        1 => Some(Ok(Gave {
+            notes: Some(vec![]),
+            ..Gave::default()
+        })),
+        2 => amount(90.0),
+        _ => amount(20.0),
+    };
+    t.cue(vec![t.starts(0)]);
+    t.plays_on(0.95, gives);
+    assert_eq!(t.stage.is_stored_at(node, "amount"), stored);
+    t.edits(Step::set(node, "is", "drive"));
+    let stored = t.stage.is_stored_at(node, "amount");
+    t.plays_on(1.05, gives);
+    assert_eq!(t.stage.is_stored_at(node, "amount"), stored);
+    assert_eq!((t.has(), t.how(0)), (None, vec![PlayersSetting::IsGone]));
+    // The next loop is made for what's there now.
+    t.plays_on(2.05, gives);
+    let is = t.stage.is_stored_at(node, "amount");
+    assert_eq!((is, t.has()), (Some(20.0.into()), Some(0)));
+}
+
+#[test]
+fn a_player_that_has_a_setting_when_its_node_is_swapped_is_heard_again_from_the_next_loop_on() {
+    let (mut t, node) = with_a("multiply");
+    let gives = |_, _| amount(20.0);
+    t.cue(vec![t.starts(0)]);
+    t.plays_on(1.5, gives);
+    assert_eq!(t.has(), Some(0));
+    t.edits(Step::set(node, "is", "drive"));
+    let stored = t.stage.sound().value(node, "set.amount");
+    t.plays_on(1.7, gives);
+    assert_eq!(t.stage.is_stored_at(node, "amount"), stored);
+    assert_eq!(t.how(0), [PlayersSetting::IsGone]);
+    t.plays_on(3.5, gives);
+    let is = t.stage.is_stored_at(node, "amount");
+    assert_eq!((is, t.has()), (Some(20.0.into()), Some(0)));
+    assert_eq!(t.how(0), [PlayersSetting::Heard]);
+}
+
+/// The first turn was undone, so the player had it when the hand came again.
+#[test]
+fn a_second_turn_that_is_undone_leaves_it_where_the_player_had_it_then() {
+    let mut t = tried(false);
+    let gives = |_, _| cutoff(500.0);
+    t.cue(vec![t.starts(0)]);
+    t.plays_on(1.5, gives);
+    let first = t.turns(900.0);
+    t.plays_on(1.6, gives);
+    t.undoes(first);
+    t.plays_on(1.8, gives);
+    let second = t.turns(3_000.0);
+    t.cue(vec![t.ends(0)]);
+    t.plays_on(2.5, gives);
+    assert_eq!(t.is(), 3_000.0);
+    t.undoes(second);
+    t.plays_on(2.7, gives);
+    assert_eq!((t.is(), t.has()), (500.0, None));
+}
+
+#[test]
+fn a_player_that_someone_else_starts_again_moves_its_settings_for_them() {
+    let mut t = tried(false);
+    let gives = |_, _| cutoff(500.0);
+    t.cue(vec![t.starts(0)]);
+    t.plays_on(1.5, gives);
+    let ask = Ask::agent(by("a2")).at(When::Now);
+    t.stage.cue("it", vec![t.starts(0)], ask).unwrap();
+    t.plays_on(3.5, gives);
+    let (player, who) = (t.players[0], Who::new("a2"));
+    assert_eq!(t.mover(), Some(Mover::Player { player, who }));
+}
+
+/// What a player gave for this node is heard, and then the node is swapped. Gives what's heard before and after, and how it is.
+fn swapped(
+    [was, is]: [&'static str; 2],
+    setting: &str,
+    gave: Setting,
+) -> ([Option<Value>; 2], PlayersSetting) {
+    let (mut t, node) = with_a(was);
+    let name = format!("Both.{setting}");
+    t.cue(vec![t.starts(0)]);
+    t.plays_on(1.5, |_, _| Some(Ok(sets(&name, Moves::To(gave.clone())))));
+    let before = t.stage.is_stored_at(node, setting);
+    t.edits(Step::set(node, "is", is));
+    t.plays_on(1.7, |_, _| None);
+    let after = t.stage.is_stored_at(node, setting);
+    let how = t.how(0);
+    ([before, after], how[0].clone())
+}
+
+#[test]
+fn whole_numbers_and_choices_are_heard_and_a_swapped_node_never_gets_what_it_cant_have() {
+    let four = Setting::Number(4.0);
+    let ([before, _], _) = swapped(["phaser", "filter"], "dips", four);
+    assert_eq!(before, Some(Value::Whole(4)));
+
+    // The other node has other choices, and it plays its own.
+    let high = Setting::Text("High".into());
+    let ([before, after], how) = swapped(["filter", "noise"], "kind", high);
+    assert_eq!(before, Some("High".into()));
+    assert_eq!((after, how), (Some("White".into()), PlayersSetting::IsGone));
+
+    // In the same unit it goes on, but never past the other's range.
+    let most = Setting::Number(120.0);
+    let ([before, after], how) = swapped(["echo", "phaser"], "feedback", most);
+    assert_eq!(before, Some(120.0.into()));
+    assert_eq!((after, how), (Some(90.0.into()), PlayersSetting::Heard));
+}

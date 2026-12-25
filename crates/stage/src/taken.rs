@@ -65,6 +65,10 @@ impl Line {
         }
     }
 
+    pub(crate) fn is_in(&self, unit: &str) -> bool {
+        self.unit == unit
+    }
+
     /// Nothing for a hand, and for what a player left.
     fn mover(&self, now: Ticks) -> Option<Mover> {
         let who = self.who.clone();
@@ -164,15 +168,13 @@ impl Taken {
         all.filter_map(|(which, line)| Some((which, line.of_a_player()?)))
     }
 
-    pub fn player_that_has(&self, which: &(Id, String)) -> Option<Id> {
-        match self.0.get(which)?.of_a_player()?.by {
-            Taker::Player { player } => Some(player),
-            _ => None,
-        }
+    /// The line that says a player has it, also under a hand's.
+    pub fn line_of_a_player(&self, which: &(Id, String)) -> Option<&Line> {
+        self.0.get(which)?.of_a_player()
     }
 
     pub fn unit_of_player(&self, which: &(Id, String)) -> Option<&'static str> {
-        Some(self.0.get(which)?.of_a_player()?.unit)
+        Some(self.line_of_a_player(which)?.unit)
     }
 
     /// No player has it any more, and this is where it was.
