@@ -1,10 +1,10 @@
 //! What a song becomes: clips, curves, cables and tracks.
 use common::*;
-use engine::{EntryValue, Goes, Plan, Then};
+use engine::{Clock, EntryValue, Goes, Note, Plan, Ready, Then};
 use song::{Id, Kind, Part, Step, Value};
 use std::sync::Arc;
 use time::Ticks;
-use translator::{Plays, cable_id, node_id, song_id};
+use translator::{ByPlayer, Given, Plays, cable_id, node_id, song_id};
 
 mod common;
 
@@ -450,4 +450,83 @@ fn a_try_shares_what_is_long_and_leaves_the_song_alone() {
         &plays(&before)[1].notes,
         &plays(&tried)[1].notes
     ));
+}
+
+/// Each stretch of a track: where it's from and to in beats, how far into its round it begins, and the keys in that.
+fn stretches(plan: &Plan) -> Vec<(f64, Option<f64>, f64, Vec<u8>)> {
+    let all = plays(plan).iter();
+    let all = all.map(|one| {
+        let keys = one.notes.iter().map(|note| note.key).collect();
+        let to = one.to.map(Ticks::quarters);
+        (one.from.quarters(), to, one.into.quarters(), keys)
+    });
+    all.collect()
+}
+
+/// The next plan, once the engine has taken it.
+#[track_caller]
+fn taken(desk: &mut Desk) -> Plan {
+    let plan = desk.plan();
+    Ready::new(desk.plan(), RATE).unwrap_or_else(|no| panic!("{no}"));
+    plan
+}
+
+/// The clips go on around it, each from where it would be by then.
+#[test]
+fn what_a_player_gives_a_whole_track_is_heard_in_place_of_all_its_clips_also_where_none_is() {
+    let mut desk = Desk::default();
+    let track = desk.track("Bass");
+    let first = desk.clip(track, 1.0, 5.0, 3.0, 0.0);
+    desk.notes(first, &[(0.0, 1.0, 36, 100)]);
+    let inside = desk.clip(track, 7.0, 1.0, 1.0, 0.0);
+    desk.notes(inside, &[(0.0, 1.0, 37, 100)]);
+    let last = desk.clip(track, 18.0, 6.0, 4.0, 0.0);
+    desk.notes(last, &[(0.0, 1.0, 38, 100)]);
+    let note = |key| Note {
+        at: beats(1.0),
+        long: beats(1.0),
+        key,
+        velocity: 90,
+    };
+    let gives = |desk: &mut Desk, clip| {
+        let given = Given {
+            clip,
+            from: beats(4.0),
+            long: beats(16.0),
+            notes: [note(60)].into(),
+        };
+        let by = ByPlayer {
+            over: beats(4.0),
+            given: Some(given),
+        };
+        desk.performed.players.insert(track, by);
+    };
+    gives(&mut desk, None);
+    let says = [
+        (1.0, Some(4.0), 0.0, vec![36]),
+        (4.0, Some(20.0), 0.0, vec![60]),
+        (20.0, Some(24.0), 2.0, vec![38]),
+    ];
+    let all = taken(&mut desk);
+    assert_eq!(stretches(&all), says);
+    assert!(plays(&all).iter().all(|one| one.counts == Clock::Song));
+
+    // In the place of a launched clip it goes by the running clock, as that does.
+    let launched = Plays::Clip {
+        clip: first,
+        since: beats(2.0),
+    };
+    desk.performed.tracks.insert(track, launched);
+    let says = [
+        (2.0, Some(4.0), 0.0, vec![36]),
+        (4.0, Some(20.0), 0.0, vec![60]),
+        (20.0, None, 0.0, vec![36]),
+    ];
+    let all = taken(&mut desk);
+    assert_eq!(stretches(&all), says);
+    assert!(plays(&all).iter().all(|one| one.counts == Clock::Running));
+
+    // A track that somebody stopped is silent.
+    desk.performed.tracks.insert(track, Plays::Nothing);
+    assert_eq!(stretches(&taken(&mut desk)), []);
 }

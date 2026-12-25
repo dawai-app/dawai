@@ -15,6 +15,31 @@ mod ramp;
 pub(crate) use hand::set_by;
 pub(crate) use ramp::{Ramps, can_ramp, units};
 
+/// What a setting is, as far as a value for it goes. Another node can take this one's place, and 90 % never becomes 90 dB.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Means {
+    pub unit: &'static str,
+    pub holds: Hold,
+}
+
+impl Means {
+    pub fn of(setting: &Setting) -> Means {
+        let (unit, holds) = (setting.unit, setting.holds);
+        Means { unit, holds }
+    }
+
+    /// Whether what was meant for one is also right for the other. Their ranges can differ.
+    pub fn is_like(self, other: Means) -> bool {
+        self.unit == other.unit
+            && match (self.holds, other.holds) {
+                (Hold::Choice(one), Hold::Choice(other)) => one == other,
+                (Hold::Switch, Hold::Switch) => true,
+                (Hold::Choice(_) | Hold::Switch, _) | (_, Hold::Choice(_) | Hold::Switch) => false,
+                _ => true,
+            }
+    }
+}
+
 /// Who has a setting, and what they set it to.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Taker {
@@ -47,8 +72,8 @@ pub struct Line {
     pub who: Who,
     /// Where the song was when it was taken.
     pub told_at: Ticks,
-    /// What its numbers were in. Another node can take this one's place, and 50 Hz never becomes 50 semitones.
-    unit: &'static str,
+    /// What it was then.
+    means: Means,
     /// A hand that let go, of a setting that nothing else moves. It's only here until its edit has landed, and then what's stored
     /// is the same.
     until_landed: bool,
@@ -65,8 +90,8 @@ impl Line {
         }
     }
 
-    pub(crate) fn is_in(&self, unit: &str) -> bool {
-        self.unit == unit
+    pub(crate) fn is_for(&self, setting: Means) -> bool {
+        self.means.is_like(setting)
     }
 
     /// Nothing for a hand, and for what a player left.
@@ -173,8 +198,8 @@ impl Taken {
         self.0.get(which)?.of_a_player()
     }
 
-    pub fn unit_of_player(&self, which: &(Id, String)) -> Option<&'static str> {
-        Some(self.line_of_a_player(which)?.unit)
+    pub fn meant_by_player(&self, which: &(Id, String)) -> Option<Means> {
+        Some(self.line_of_a_player(which)?.means)
     }
 
     /// No player has it any more, and this is where it was.
@@ -279,7 +304,12 @@ impl Stage {
     /// choice, or if all of a hand's turns are undone. A number past the end of a range is the translator's to keep in it.
     pub(crate) fn is_set(&self, (node, id): (Id, &str), line: &Line) -> Option<IsSet> {
         let setting = setting(self.sound(), node, id)?;
-        if setting.unit != line.unit || self.has_ended(line) {
+        if setting.unit != line.means.unit || self.has_ended(line) {
+            return None;
+        }
+        // What a player gave was for this kind of setting, also after it left.
+        let is_by_player = matches!(line.by, Taker::Player { .. } | Taker::Left { .. });
+        if is_by_player && !line.is_for(Means::of(setting)) {
             return None;
         }
         let value = match &line.by {
@@ -417,7 +447,7 @@ impl Stage {
     /// such a setting, and one that can be moved.
     pub fn takes(&mut self, node: Id, id: &str, by: Taker, who: &Who) -> bool {
         let setting = setting(self.sound(), node, id).filter(|s| s.can_be_automated());
-        let Some(unit) = setting.map(|setting| setting.unit) else {
+        let Some(means) = setting.map(Means::of) else {
             return false;
         };
         if matches!(by, Taker::Hand { .. }) {
@@ -427,7 +457,7 @@ impl Stage {
             by,
             who: who.clone(),
             told_at: self.now().song,
-            unit,
+            means,
             until_landed: false,
         };
         self.taken.0.insert((node, id.to_string()), line);
@@ -441,22 +471,22 @@ impl Stage {
         which: &(Id, String),
         by: Taker,
         who: &Who,
-        unit: &'static str,
+        means: Means,
     ) {
         let new = Line {
             by,
             who: who.clone(),
             told_at: self.now().song,
-            unit,
+            means,
             until_landed: false,
         };
         match self.taken.0.get_mut(which) {
             Some(Line {
                 by: Taker::Hand { before, .. },
-                unit: of_hand,
+                means: of_hand,
                 until_landed: false,
                 ..
-            }) if *of_hand == unit => *before = Some(Box::new(new)),
+            }) if of_hand.unit == means.unit => *before = Some(Box::new(new)),
             _ => drop(self.taken.0.insert(which.clone(), new)),
         }
     }
@@ -489,7 +519,7 @@ impl Stage {
         if let Some(Line {
             by: Taker::Ramp { cue, to, .. },
             who: ramps,
-            unit,
+            means,
             ..
         }) = line
             && self.now().running < to.0
@@ -498,7 +528,7 @@ impl Stage {
         {
             let (setting, by) = (id.to_string(), who.clone());
             // While its node is swapped for one that has this in another unit, the ramp moves nothing. It won't be back.
-            let ended = match self.unit(node, id) == Some(*unit) {
+            let ended = match self.unit(node, id) == Some(means.unit) {
                 true => Told::RampTaken {
                     node,
                     setting,

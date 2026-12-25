@@ -118,8 +118,8 @@ pub enum Act {
     },
     /// The ramp on this setting ends where it is now.
     EndRamp { node: Id, setting: String },
-    /// This player's notes are heard in place of what's written in its clip, from its next loop on, once its first run has worked.
-    /// If it runs already it starts again, and another on the same clip stops.
+    /// What this player gives is heard in place of what's written, once its first run has worked. If it runs already it starts
+    /// again, and another on the same clip or setting stops.
     StartPlayer { player: Id },
     /// What's written in its clip is heard again, from here on.
     EndPlayer { player: Id },

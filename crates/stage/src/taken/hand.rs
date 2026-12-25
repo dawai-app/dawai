@@ -27,7 +27,7 @@ impl Stage {
         let unit = setting(self.sound(), node, id).map(|setting| setting.unit);
         let over = self.is_over(&key);
         let line = self.taken.0.get(&key);
-        let line = line.filter(|line| Some(line.unit) == unit && !over);
+        let line = line.filter(|line| Some(line.means.unit) == unit && !over);
         // A turn before this one can still be waiting to land. That's no hold.
         let until_landed = line.is_some_and(|line| line.until_landed);
         let (before, edits) = match line {

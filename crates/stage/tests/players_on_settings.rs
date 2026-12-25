@@ -284,7 +284,7 @@ fn its_tried_for_the_next_two_fours_of_bars() {
 
 /// 90 % must never become 90 dB, whichever of the two comes first: the swap or the loop.
 #[test]
-fn when_its_node_is_swapped_it_goes_on_in_the_new_unit_from_the_next_four_bars_on() {
+fn when_its_node_is_swapped_for_one_in_another_unit_it_waits_for_new_code() {
     let (mut t, node) = with_a("multiply");
     let own = on_a(&mut t, node, "amount", "own");
     let answer = |ask: &Asked| gives(to([90.0, 80.0, 20.0][ask.n as usize - 1]));
@@ -296,13 +296,14 @@ fn when_its_node_is_swapped_it_goes_on_in_the_new_unit_from_the_next_four_bars_o
     plays(&mut t, 3.9, answer);
     t.edits(Step::set(node, "is", "drive"));
     let stored = t.stage.sound().value(node, "set.amount").unwrap();
-    for bars in [3.95, 4.5, 7.5] {
+    for bars in [3.95, 4.5, 7.5, 8.5] {
         plays(&mut t, bars, answer);
         assert_eq!(is(&t), stored, "after {bars} bars");
         let how = t.stage.settings_of(own).pop().unwrap().2;
         assert_eq!(how, PlayersSetting::IsGone);
     }
-    plays(&mut t, 8.5, answer);
+    t.edits(Step::set(own, "code", "own, in dB"));
+    plays(&mut t, 12.5, |_| gives(to(20.0)));
     assert_eq!((is(&t), has(&t.stage)), (20.0.into(), Some(own)));
 }
 

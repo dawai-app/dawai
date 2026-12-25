@@ -32,12 +32,14 @@ pub struct ByPlayer {
     pub given: Option<Given>,
 }
 
-/// The notes a player gave for one time round of a clip. Everywhere else the clip plays what's written.
+/// The notes a player gave for one of its loops. Everywhere else what's written plays.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Given {
-    pub clip: Id,
-    /// Where that time round begins, also if the clip begins after that: in the song, or for a launched clip on the running
-    /// clock of whoever plays it.
+    /// They're for one time round of this clip. Without one they're for the whole track, and all that's written there is silent
+    /// for as long, also where no clip is.
+    pub clip: Option<Id>,
+    /// Where the loop begins, also if the clip begins after that: in the song, or for a track that plays a launched clip on the
+    /// running clock of whoever plays it.
     pub from: Ticks,
     pub long: Ticks,
     /// Counted from there, and in order.

@@ -165,9 +165,9 @@ impl Stage {
         match self.taken.0.get_mut(&(node, id.to_string())) {
             Some(Line {
                 by: Taker::Ramp { from, to, .. },
-                unit,
+                means,
                 ..
-            }) if *unit == now_in && now < to.0 => {
+            }) if means.unit == now_in && now < to.0 => {
                 (*from, *to) = ((now, is.into()), (now, is.into()));
                 true
             }
