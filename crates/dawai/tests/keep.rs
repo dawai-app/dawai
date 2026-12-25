@@ -469,6 +469,39 @@ fn with_players(song: &mut Song, dice: &mut Dice) -> Vec<Id> {
     players
 }
 
+/// Players on the song. Each gives notes for one track or for both.
+const ON_THE_SONG: [&str; 4] = [
+    // Some are held over bar lines and over the edges of clips.
+    "function loop({random}) {
+        const at = () => Math.floor(random() * 128) / 8
+        return {One: [0, 1, 2, 3, 4, 5].map(i => note(at(), 42 + 6 * i, 0.25 + 5 * random()))}
+    }",
+    // The same in every loop, and nothing on the other track.
+    "function loop() { return {One: [], Two: [0, 5, 9].map(at => note(at + 0.5, 48 + at, 3))} }",
+    // What's written, a little higher.
+    "function loop({tracks}) {
+        return {Two: tracks.Two.map(one => note(one.at, one.pitch + 12, one.length))}
+    }",
+    // Every third loop is late.
+    "function loop({n}) {
+        while (n % 3 == 0);
+        return {One: [note(1, 60 + n % 5, 9)], Two: [note(3.5, 70 + n % 5, 99)]}
+    }",
+];
+
+fn on_the_song(song: &mut Song, code: &str) -> Id {
+    let player = song.new_id(Kind::Player);
+    let fields: [(&str, Value); 5] = [
+        ("name", "Song".into()),
+        ("on", Id::SONG.into()),
+        ("code", format!("{code}{NOTE}").into()),
+        ("seed", 7i64.into()),
+        ("by", "Fern".into()),
+    ];
+    edit(song, vec![Step::make(player, fields)]);
+    player
+}
+
 /// Gives each clip a curve that moves what its track says, with lines, jumps, and points beyond its loop.
 fn with_curves(song: &mut Song, dice: &mut Dice) {
     let clips: Vec<Id> = song.records().of(Kind::Clip).map(|(id, _)| id).collect();
@@ -520,6 +553,9 @@ fn starts_or_stops(jam: &mut Jam, dice: &mut Dice, players: &[Id]) {
     let is_heard = |player: &&Id| {
         let clip = song.value(**player, "on").and_then(|on| on.id());
         let Some(clip) = clip else { return false };
+        if clip == Id::SONG {
+            return true;
+        }
         let time = |field| song.value(clip, field)?.time();
         plays.clone().any(|one| match one.plays {
             stage::OnTrack::Clip { clip: on, .. } => on == clip,
@@ -605,10 +641,13 @@ fn a_jam(seed: u64, (many, apart): Length) -> (Jam, [Id; 2], Dice) {
     let mut dice = Dice::new(seed.wrapping_mul(0x9e3779b97f4a7c15));
     let (mut song, tracks, grid) = random_song(&mut dice);
     let mut more = Dice::new(seed);
-    let players = match has_players(seed) {
+    let mut players = match has_players(seed) {
         true => with_players(&mut song, &mut more),
         false => vec![],
     };
+    if has_players_on_the_song(seed) {
+        players.extend(ON_THE_SONG.map(|code| on_the_song(&mut song, code)));
+    }
     if has_curves(seed) {
         with_curves(&mut song, &mut more);
     }
@@ -633,6 +672,11 @@ fn a_jam(seed: u64, (many, apart): Length) -> (Jam, [Id; 2], Dice) {
 /// In one jam of three, half of them with edits.
 fn has_players(seed: u64) -> bool {
     seed.is_multiple_of(3)
+}
+
+/// In two of three of those.
+fn has_players_on_the_song(seed: u64) -> bool {
+    has_players(seed) && !seed.is_multiple_of(9)
 }
 
 /// In those with players and without edits, so that only the notes differ from one loop to the next.
@@ -971,6 +1015,66 @@ fn a_clip_that_repeated_stays_one_that_goes_round() {
 }
 
 /// A launched clip goes by the clock of what was played, and not by where the song is.
+/// The second track has no clip at all. Its notes differ in each of the player's loops.
+#[test]
+fn what_a_player_on_the_song_gave_where_no_clip_is_becomes_one_clip_with_the_tracks_name() {
+    let (mut song, tracks) = two_tracks();
+    let code = "function loop({n}) { return {Two: [note(n, 50 + n, 2), note(13, 60 + n, 9)]} }";
+    let player = on_the_song(&mut song, code);
+    let mut jam = Jam::new(song);
+    jam.plays();
+    jam.cue(Act::StartPlayer { player }, When::Now);
+    jam.goes(8 * BAR + 200);
+    let keep = jam.would(8, None).unwrap();
+    jam.keeps(&keep);
+    let long = 8 * BAR;
+    assert_eq!(
+        clips_of(&jam.song(), tracks[1]),
+        [("Two".to_string(), [0, long, long, 0])]
+    );
+    assert!(compares(&jam, &keep, tracks, true, "eight bars") > 10_000);
+}
+
+/// Both tracks have a clip that goes round every bar, the second with automation. The player silences the first and gives the
+/// second notes.
+#[test]
+fn silence_is_kept_and_a_clips_automation_goes_on_under_a_player_on_the_song() {
+    let (mut song, tracks) = two_tracks();
+    for track in tracks {
+        let to = ClipAt::Song {
+            track,
+            at: Ticks(0),
+            long: Some(Ticks(8 * BAR)),
+        };
+        let clip = put(&mut song, to, (BAR, 0), notes(&[(0, 500, 50)]));
+        if track == tracks[1] {
+            curve_in(
+                &mut song,
+                clip,
+                vec![(0, 0.0, false), (1_920, 100.0, false)],
+            );
+        }
+    }
+    let code = "function loop({n}) { return {One: [], Two: [note(n, 50 + n, 9)]} }";
+    let player = on_the_song(&mut song, code);
+    let mut jam = Jam::new(song);
+    jam.plays();
+    jam.cue(Act::StartPlayer { player }, When::Now);
+    jam.goes(8 * BAR + 200);
+    let keep = jam.would(8, None).unwrap();
+    assert_eq!(keep.left_out, []);
+    jam.keeps(&keep);
+    let song = jam.song();
+    assert_eq!(clips_of(&song, tracks[0]), []);
+    let long = 8 * BAR;
+    assert_eq!(
+        clips_of(&song, tracks[1]),
+        [("Two".to_string(), [0, long, long, 0])]
+    );
+    assert_eq!(song.records().of(Kind::Curve).count(), 1);
+    assert!(compares(&jam, &keep, tracks, true, "with automation") > 10_000);
+}
+
 #[test]
 fn a_launch_goes_by_its_own_clock_after_the_song_began_elsewhere() {
     let elsewhere = |jam: &mut Jam| link::Dawai::jump(&mut jam.open, Ticks(5 * BAR), by()).unwrap();

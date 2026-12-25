@@ -145,6 +145,7 @@ fn makes_one(
             begins: Begins::Fresh,
             lets_go: false,
             source: Some(first.clone()),
+            under: None,
             is_song: true,
         };
         // One clip that repeated exactly stays one that goes round.
@@ -224,13 +225,15 @@ fn curves_of(clip: Option<&NewClip>, (at, until): (i64, i64)) -> Vec<Moving> {
     moving.into_iter().collect()
 }
 
-/// Whether a stretch goes on with the same clip, round after round, as it was then.
+/// Whether a stretch goes on with the same clip, round after round, as it was then. The same loop of a player on the song does too,
+/// unless a clip's automation went on under it: that goes round by itself.
 fn goes_on_with(span: &Span, first: &Source) -> bool {
-    span.source.as_ref().is_some_and(|one| {
-        one.clip == first.clip
-            && one.repeats == first.repeats
-            && (one.zero - first.zero).rem_euclid(first.repeats) == 0
-            && one.inside.notes == first.inside.notes
-            && one.inside.curves == first.inside.curves
-    })
+    span.under.is_none()
+        && span.source.as_ref().is_some_and(|one| {
+            one.clip == first.clip
+                && one.repeats == first.repeats
+                && (one.zero - first.zero).rem_euclid(first.repeats) == 0
+                && one.inside.notes == first.inside.notes
+                && one.inside.curves == first.inside.curves
+        })
 }
