@@ -2611,7 +2611,9 @@ impl Session {
             if !self.stage.is_playing() {
                 self.stage.play(); // a cue stopped it
             }
+            println!("FIRST before the stops {:?}", self.stage.waiting().iter().map(|w| (w.number, w.lands, w.acts.clone())).collect::<Vec<_>>());
             self.stops_players();
+            println!("FIRST after the stops {:?}", self.stage.waiting().iter().map(|w| (w.number, w.lands, w.acts.clone())).collect::<Vec<_>>());
             // One that still starts is stopped too, or it runs until the last of these lands, which can be months away.
             let waiting = self.stage.waiting();
             let starts = waiting.iter().filter(|w| {

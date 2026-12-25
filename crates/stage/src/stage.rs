@@ -422,6 +422,11 @@ impl Stage {
         let mut rounds = 0u64;
         loop {
             rounds += 1;
+            if sample - self.clock.played() > 4_000_000_000 && rounds <= 14 && !self.log.is_looking {
+                println!("FIRST {rounds} now {:?} next {:?} queue {:?}", self.now(), self.next_moment(), self.queue.iter().map(|(n, i)| (*n, i.moment, i.due, i.held, i.acts().cloned().collect::<Vec<_>>())).collect::<Vec<_>>());
+                for id in self.players.runs_now() { println!("FIRST runs {id:?} {:?}", self.player(id)); }
+                println!("FIRST last {:?}", landed.last());
+            }
             if rounds == 3_000 {
                 println!("TURNS sample {sample} moments {moments} looking {} clock {:?} course {:?}", self.log.is_looking, self.clock, self.course());
                 for id in self.players.runs_now() {
