@@ -1284,7 +1284,7 @@ impl Session {
     }
 
     /// Of the players that give a value for a setting at most one is heard, and that's the one that has it. If its loop came with
-    /// one value for all of it, that's what is heard.
+    /// one value for all of it, that's what the translator is told.
     fn players_settings_are_right(&self, counts: &mut Counts) {
         let mut count = |what: &str| *counts.entry(what.into()).or_default() += 1;
         let lines = self.stage.settings();
@@ -1310,8 +1310,10 @@ impl Session {
                             && one.began.running < self.stage.now().running
                             && let [(_, Moves::To(Setting::Number(x)))] = gave.set[..]
                         {
-                            let is = self.stage.is_at(node, &setting).unwrap();
-                            assert!((f64::from(is) - x).abs() < 0.01, "{is}, not {x}");
+                            let IsSet::Loop { points, .. } = &line.is else {
+                                panic!("{line:?}");
+                            };
+                            assert_eq!(points[0].1, x.into());
                         }
                         assert_eq!(heard.insert((node, setting), player), None);
                     }

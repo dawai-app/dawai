@@ -317,14 +317,17 @@ impl Stage {
         as_stored(of.holds, self.is_at(node, id)?)
     }
 
-    /// The same for one, in this unit. What has only just come into the song was nowhere before.
+    /// The same for one, in this unit. What has only just come into the song was nowhere before. If nobody can say where it is, as
+    /// with a node that can't sound, it's what the song has, so that whoever is said to have a setting always does.
     fn was_at(&self, were: &Were, which: &Which, unit: &str) -> Option<Value> {
         let was = were.0.get(which).filter(|(was_in, _)| *was_in == unit);
-        was.map(|(_, was)| was.clone()).or_else(|| {
-            let now_in = self.unit(which.0, &which.1)?;
-            self.is_stored_at(which.0, &which.1)
-                .filter(|_| now_in == unit)
-        })
+        if let Some((_, was)) = was {
+            return Some(was.clone());
+        }
+        let (node, id) = which;
+        self.unit(*node, id).filter(|now_in| *now_in == unit)?;
+        let stored = || self.sound().value(*node, &format!("set.{id}"));
+        self.is_stored_at(*node, id).or_else(stored)
     }
 
     /// The running player that's heard on a setting, if no hand and no ramp has it. **Nothing else decides that.** Of those that give
