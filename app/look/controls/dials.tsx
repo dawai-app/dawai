@@ -50,8 +50,8 @@ function useLive(s: Setting, turning: boolean, draw: (live: number | undefined, 
   useFrame(step);
   useLayoutEffect(step); // what a render has just put there may be another
 }
-/** Without end zeros: "1.20 kHz" is "1.2 kHz". */
-const settled = (words: string) => words.replace(/(\.\d*?)0+(?!\d)/, "$1").replace(/\.(?!\d)/, "");
+/** Without end zeros: "1.20 kHz" is "1.2 kHz", and "1.00 beats" is "1 beat". */
+const settled = (words: string) => words.replace(/(\.\d*?)0+(?!\d)/, "$1").replace(/\.(?!\d)/, "").replace(/^1 beats$/, "1 beat");
 /** The words for where it is, as they're shown: at most 10 new ones a second, so they can be read, and once they've stood
  *  still for half a second without end zeros. Nothing while it's where it was left. */
 function useRunning(s: Setting) {
