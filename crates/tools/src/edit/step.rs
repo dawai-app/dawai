@@ -3,8 +3,8 @@ use super::act::{Act, Change, NewClip};
 use super::add;
 use super::notes::{self, How};
 use super::{
-    Making, Wanted, connect, copy, curve, files, from_draft, keep, lists, players, record, remove,
-    shape, slices, swap, values,
+    Making, Wanted, connect, copy, curve, files, from_draft, keep, lists, marks, players, record,
+    remove, shape, slices, swap, values,
 };
 use crate::Refusal;
 use crate::about::{few, in_order, info, inside, shown_name, time_in, timeline, track_of};
@@ -17,8 +17,8 @@ use time::Ticks;
 
 /// What there is, for refusing what there isn't.
 pub const THERE_IS: &str = "An edit can set, write notes, use a note tool, draw a curve, connect, \
-disconnect, swap, add or remove a track, a node, a macro, a clip, a row or a section, add a sample or a player, copy a clip, bars or a \
-track, clear bars, and keep what was heard";
+disconnect, swap, add or remove a track, a node, a macro, a clip, a row, a section, a tempo or a signature, add a sample or a player, \
+copy a clip, bars or a track, clear bars, and keep what was heard";
 /// The first of these in a step says what it is. An `add`, a `shape` or a `swap` can have a `set`, so that comes after them.
 pub(crate) const WORDS: [&str; 13] = [
     "add",
@@ -71,6 +71,18 @@ pub fn wants(draft: &Making, step: &Json) -> Result<Option<Wanted>, Refusal> {
 /// Does it to the song that's being put together, and gives what the reply says of it.
 /// `by` is what the agent is called.
 pub fn step(draft: &mut Making, step: &Json, by: &str) -> Result<Vec<Act>, Refusal> {
+    let signatures = marks::signatures(draft.draft.records());
+    let mut acts = does(draft, step, by)?;
+    let off = marks::off_the_lines(draft.draft.records(), &signatures);
+    acts.extend(
+        Some(off)
+            .filter(|off| !off.is_empty())
+            .map(Act::OffTheLines),
+    );
+    Ok(acts)
+}
+
+fn does(draft: &mut Making, step: &Json, by: &str) -> Result<Vec<Act>, Refusal> {
     let none = Map::new();
     let fields = step.as_object().unwrap_or(&none);
     let word = WORDS.into_iter().find(|word| fields.contains_key(*word));
@@ -90,6 +102,10 @@ pub fn step(draft: &mut Making, step: &Json, by: &str) -> Result<Vec<Act>, Refus
             "row" => add::row(draft, fields).map(said),
             "player" => players::add(draft, fields, by).map(said),
             "section" => add::section(draft, fields).map(said),
+            "tempo" => marks::add(draft, Kind::Tempo, fields).map(|done| vec![Act::Mark(done)]),
+            "signature" => {
+                marks::add(draft, Kind::Signature, fields).map(|done| vec![Act::Mark(done)])
+            }
             "sample" if files::asks_for_one(step).is_some() => {
                 files::add(draft, fields).map(|act| vec![act])
             }
@@ -222,25 +238,52 @@ fn set(draft: &mut Making, fields: &Fields) -> Result<Vec<Act>, Refusal> {
     Ok(acts)
 }
 
-/// Two sections never start together: one that's moved to where another starts takes its place, and the reply names it.
+/// Two sections never start together, and neither do two tempos or two signatures: one that's moved to where another starts
+/// takes its place, and the reply names it. The tempo and the signature at the start stay where they are.
 fn moved_onto(reading: &Reading, changes: &mut [Change]) -> Result<(), Refusal> {
     let moves: Vec<(usize, Ticks)> = changes
         .iter()
         .enumerate()
-        .filter_map(|(n, change)| Some((n, change.moves_a_section()?)))
+        .filter_map(|(n, change)| Some((n, change.moves_a_mark()?)))
         .collect();
     let moving: Vec<Id> = moves.iter().map(|(n, _)| changes[*n].thing.id).collect();
     for (n, (change, to)) in moves.iter().enumerate() {
-        if moves[..n].iter().any(|(_, other)| other == to) {
+        let id = changes[*change].thing.id;
+        let (kind, word) = (id.kind(), id.kind().info().name);
+        if kind != Kind::Section && time_in(reading.song, id, "at") == Some(Ticks(0)) {
+            let wrong = format!("The {word} at the start can't be moved");
+            return Err(Refusal::new(
+                wrong,
+                "Add another one where you want the change",
+            ));
+        }
+        let is_twice = moves[..n]
+            .iter()
+            .any(|(other, at)| changes[*other].thing.id.kind() == kind && at == to);
+        if is_twice {
             let place = reading.names.bars().place(*to);
-            let wrong = format!("Two sections would start at {place}");
+            let wrong = format!("Two {word}s would start at {place}");
             return Err(Refusal::new(wrong, "Move one of them somewhere else"));
         }
-        let there = reading.song.of(Kind::Section).map(|(id, _)| id);
+        let there = reading.song.of(kind).map(|(id, _)| id);
         let there = there.filter(|id| time_in(reading.song, *id, "at") == Some(*to));
-        let gone = there.filter(|id| !moving.contains(id)).map(|id| {
-            let name = shown_name(reading.song, id);
-            format!("the section {name} ({id})")
+        let gone: Vec<Id> = there.filter(|id| !moving.contains(id)).collect();
+        if kind != Kind::Section && *to == Ticks(0) && !gone.is_empty() {
+            let part = match kind {
+                Kind::Tempo => Of::Field("bpm"),
+                _ => Of::Signature,
+            };
+            let part = Some(part);
+            let is = values::written(reading, Thing { id, part });
+            // A tempo is a plain number in `set`, and a signature is text.
+            let is = is.trim_end_matches(" bpm").parse::<Json>();
+            let is = is.ok().filter(|_| kind == Kind::Tempo);
+            let is = is.unwrap_or_else(|| values::written(reading, Thing { id, part }).into());
+            return Err(marks::at_the_start(kind, &is));
+        }
+        let gone = gone.into_iter().map(|id| match kind {
+            Kind::Section => format!("the section {} ({id})", shown_name(reading.song, id)),
+            _ => marks::called(reading.song, id),
         });
         let gone: Vec<String> = gone.collect();
         if !gone.is_empty() {

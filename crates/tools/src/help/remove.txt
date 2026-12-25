@@ -1,4 +1,4 @@
-Take away a track, a node, a macro, a clip, a row or a section
+Take away a track, a node, a macro, a clip, a row, a section, a tempo or a signature
 also: delete clear erase rid
 
 What's in it goes too, and so does what moved it. The reply says how much that was. The sound on either side of a node is joined up.

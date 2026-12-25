@@ -138,6 +138,36 @@ fn a_persons_play_is_heard_at_once_and_is_the_song() {
 }
 
 #[test]
+fn a_tempo_an_agent_adds_ahead_is_played_from_its_bar() {
+    let (device, mut open) = open(LOUD);
+    open.play_aloud().unwrap();
+    ask(&device, 4_800);
+    let add = json!({"steps": [{"add": "tempo", "at": "2|1", "bpm": 182}]});
+    for (tool, fields) in [
+        (tools::look as fn(&mut tools::Call) -> _, json!({})),
+        (tools::edit, add),
+    ] {
+        let mut call = tools::Call {
+            by: &Who::new("agent"),
+            name: "Juniper",
+            is_new: true,
+            fields: fields.as_object().unwrap(),
+            here: &[],
+            dawai: &mut open,
+        };
+        tool(&mut call).unwrap_or_else(|no| panic!("{no}"));
+    }
+    open.wake();
+    // At 91 beats a minute bar 2 begins 2.6 seconds in, and from there a second is twice as much of the song.
+    ask(&device, 3 * RATE as usize);
+    let from = open.stage().now().song;
+    assert!(from.0 > 4 * 960, "{from:?}");
+    assert!(!silent(&ask(&device, RATE as usize)));
+    let ran = open.stage().now().song.0 - from.0;
+    assert!(ran.abs_diff(2 * TICKS_A_SECOND) < 5 * TICK as u64, "{ran}");
+}
+
+#[test]
 fn an_agents_play_is_never_heard_by_itself() {
     let song = rendered();
     let (device, mut open) = open(LOUD);
