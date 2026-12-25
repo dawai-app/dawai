@@ -392,6 +392,13 @@ impl Stage {
         given_back.retain(|_, one| oldest.is_some_and(|oldest| oldest <= one.starts));
     }
 
+    /// A hand took one, or what it did is undone. That counts at once if the edit had still been waiting, and then nothing lands.
+    pub(crate) fn settings_moved_by_hand(&mut self, were: &Were) {
+        let mut turned = std::mem::take(&mut self.players.by_hand);
+        self.settings_go_on(were, &mut turned);
+        self.players.by_hand = turned;
+    }
+
     fn setting_goes_on(&mut self, which: &Which, were: &Were) {
         let is_held = self.is_held(which).is_some();
         let has = self.taken.player_that_has(which);

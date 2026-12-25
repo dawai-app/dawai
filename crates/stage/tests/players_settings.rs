@@ -519,3 +519,23 @@ fn notes_and_settings_are_given_apart() {
         assert_eq!(is, (notes, has, 500.0), "after {bars} bars");
     }
 }
+
+/// Nothing lands then, so nothing else would ask who has it now.
+#[test]
+fn a_turn_that_still_waits_can_be_undone_and_the_player_has_it_again_at_once() {
+    let mut t = tried(false);
+    let gives = |_, _| cutoff(500.0);
+    t.cue(vec![t.starts(0)]);
+    t.plays_on(1.5, gives);
+    let who = Who::new("p1");
+    t.stage.turns(t.filter, "cutoff", 900.0.into(), &who);
+    let step = Step::set(t.filter, "set.cutoff", 900.0);
+    let ask = Ask::person(by("p1")).at(When::Bar);
+    let edit = t.stage.edit(vec![step], ask).unwrap().unwrap();
+    assert!(edit.waiting.is_some());
+    t.plays_on(1.6, gives);
+    assert_eq!(t.is(), 900.0);
+    t.undoes(edit.number);
+    assert_eq!((t.has(), t.how(0)), (Some(0), vec![PlayersSetting::Heard]));
+    assert!(t.stage.loops_moved().is_some(), "and there's a plan for it");
+}

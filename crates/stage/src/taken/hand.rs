@@ -2,7 +2,6 @@
 //! of that by itself, so a typed value or a click on a switch is a turn too.
 use super::{Line, Taker, has_curve, setting};
 use crate::Stage;
-use crate::players::Turned;
 use song::{Id, Step, Value, Who};
 
 /// The settings of nodes that these steps set.
@@ -111,7 +110,7 @@ impl Stage {
             self.taken.0.insert(key, line);
         }
         // A player that had it moves it again.
-        self.settings_go_on(&were, &mut Turned::default());
+        self.settings_moved_by_hand(&were);
     }
 
     /// A person's edit has set these. Each is a turn that's over already. It only takes a setting that something else moves or
