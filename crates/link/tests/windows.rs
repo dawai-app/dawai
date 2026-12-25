@@ -1873,8 +1873,16 @@ fn a_box_is_taken_out_copied_and_moved_and_one_undo_brings_it_back() {
         // Later, and earlier: the two change places.
         does(
             json!({"do": "move_node", "id": middle, "after": last}),
-            &[&format!("{a}>{b}"), &format!("{b}>{c}"), &format!("{c}>{end}")],
-            &[&format!("{a}>{c}"), &format!("{b}>{end}"), &format!("{c}>{b}")],
+            &[
+                &format!("{a}>{b}"),
+                &format!("{b}>{c}"),
+                &format!("{c}>{end}"),
+            ],
+            &[
+                &format!("{a}>{c}"),
+                &format!("{b}>{end}"),
+                &format!("{c}>{b}"),
+            ],
         );
         // On the track, all that plays or comes in goes into the first effect, and then into the one that's first.
         let into_a = format!(">{a}");
@@ -1903,7 +1911,8 @@ fn a_box_is_taken_out_copied_and_moved_and_one_undo_brings_it_back() {
         (own, "Every track keeps its level"),
         (track, "`id` is a node"),
     ] {
-        let ask = window.asks(json!({"is": "edit", "steps": [{"do": "take_out", "id": id.to_string()}]}));
+        let ask =
+            window.asks(json!({"is": "edit", "steps": [{"do": "take_out", "id": id.to_string()}]}));
         let answer = window.until(ask).pop().unwrap();
         assert_eq!(answer["wrong"], said, "{answer}");
         assert!(before == records(&desk));

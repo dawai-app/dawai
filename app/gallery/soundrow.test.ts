@@ -138,7 +138,7 @@ test("a box’s menu moves, duplicates and removes it from the keyboard, and the
   const [filter, compressor, stutter] = await page.evaluate(() => {
     const p = (window as unknown as Its).pretend, all = [...p.song.values()];
     const filter = all.find((t) => t.kind === "node" && t.name === "Filter")!, out = all.find((t) => t.kind === "cable" && t.from === filter.id)!;
-    const of = (filter as { in: never }).in, to = (out as { to: never }).to;
+    const of = (filter as unknown as { in: never }).in, to = (out as unknown as { to: never }).to;
     p.by("a1", { make: { id: "?c", kind: "node", in: of, is: "compressor", name: "Compressor", on: true, x: 0, y: 0 } }, { make: { id: "?s", kind: "node", in: of, is: "stutter", name: "Stutter", on: true, x: 0, y: 0 } });
     const [c, s] = ["Compressor", "Stutter"].map((name) => [...p.song.values()].find((t) => t.kind === "node" && t.name === name)!.id as never);
     p.by("a1", { set: out.id as never, field: "to", now: c! }, { make: { id: "?w1", kind: "cable", from: c!, to: s!, into: "sound" } }, { make: { id: "?w2", kind: "cable", from: s!, to, into: "sound" } });
