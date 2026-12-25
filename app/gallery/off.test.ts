@@ -77,9 +77,10 @@ test("a low window: only the big knobs scroll, and the button stays in sight", a
 test("in a strip in Clips the way back starts where the words above it do", async () => {
   const { page } = await gallery.open("view=Clips&state=off"), left = (e: Element) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect().left - e.closest(".strip")!.getBoundingClientRect().left; };
   const lefts = async (name: RegExp) => new Set(await Promise.all((await page.locator(".strip").getByRole("button", { name }).all()).map((b) => b.evaluate(left))));
-  const listens = await lefts(/Listens to/), back = await lefts(/^Held, go back/);
-  assert.equal(listens.size, 1);
-  assert.deepEqual(back, listens);
+  const above = await lefts(/: To /), back = await lefts(/^Held, go back/);
+  assert.equal(above.size, 1);
+  assert.deepEqual(back, above);
+  assert.equal(await page.locator(".strip", { has: page.getByRole("button", { name: /^Held, go back/ }) }).getByRole("button", { name: /Listens to/ }).count(), 0, "it has that line until it's pressed");
   await gallery.done(page);
 });
 

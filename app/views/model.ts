@@ -82,6 +82,19 @@ export interface Hand { who: Person; on: boolean; value: number; text: string; o
 /** Master's own level, which isn't a track. */
 export type Master = Pick<Track, "level" | "levelText" | "levelAt" | "levelSays" | "levelMover" | "levelBy" | "levelBack"> & { clipped?: boolean }; // it has been over 0 dB, and stays said until it's cleared
 
+/** One place a track's sound goes. `id`: the cable there, which is what's removed. `to`: a track, or "main" for Master.
+ *  Without `send` it's a plain connection, so the track's own level is its amount. */
+export interface Goes {
+  id: string;
+  to: string;
+  send?: {
+    node: string; // the `feed`
+    level: Setting; // how much is sent. `movedBy`: whatever else moves it
+    tap?: Tap; // where it leaves the track, and the cables that say so. Without it, it isn't from the track's own end
+    cables: readonly string[];
+  };
+}
+
 export interface Track {
   id: string;
   name: string;
@@ -102,6 +115,7 @@ export interface Track {
   levelBack?: WayBack;
   panBack?: WayBack;
   muteBack?: WayBack;
+  goes?: Goes[]; // where its sound goes. Without it nobody has said, so there's no button for it
   pan?: number; // 0 is all the way left. Without it, in the centre
   panText?: string;
   panAt?: Setting["at"];
@@ -282,6 +296,11 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   solo: (track: string) => void;
   clearSolo: () => void;
   clearClipped: () => void; // Master's
+  sendLevel: (feed: string, value: number, called: string) => void; // `called`: "Bass to Room"
+  sendTap: (cables: readonly string[], tap: Tap, called: string) => void;
+  stopSending: (cable: string, called: string) => void;
+  /** Who else removed a track, and the way to have it back. Nothing if it was you, or nobody knows. */
+  whoRemoved: (track: string, name: string) => { who: string; undo?: () => void } | undefined;
   macro: (id: string, value: number) => void;
   setting: (track: string, node: number, setting: number, value: number, control?: boolean) => void;
   cancel: (change: string) => void;

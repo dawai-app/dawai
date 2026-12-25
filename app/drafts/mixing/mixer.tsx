@@ -1,17 +1,16 @@
 // The strips under Clips and the panel that says where a track goes.
-import { useRef, useState } from "react";
-import { Actions, Amount, Button, Choices, Heading, Level, Mute, Popover, Refusal, Solo, Who, trackVars, type MenuItem } from "../../look/index.ts";
+import { useState } from "react";
+import { Actions, Amount, Button, Heading, Level, Mute, Popover, Refusal, Solo, Who, trackVars, type MenuItem } from "../../look/index.ts";
 import { is, nothing, signed } from "./state.ts";
 
-interface Send { to: string; level: number; before?: boolean }
+interface Send { to: string; level: number }
 interface Track { name: string; level: number; pan: number; sounds: number; master: boolean; sends: Send[]; muted?: boolean; soloed?: boolean; listens?: string; peak?: string; by?: string; now?: number }
 
 const more = "Hats, the second take/Clap/Toms/Shaker/Sub/Pad/Stabs/Bells/Arp/Rain/Vinyl/Voice/Choir/Breath/Riser/Impact/Drone/Guitar/Piano/Strings/Noise/Echo".split("/");
-const names = is("empty") ? [] : ["Kick", "Hats", "Perc", "Bass", "Chords", "Lead", "Dust", "Room", ...(is("full") ? more : [])].filter((n) => !(is("deleted") && n === "Room"));
+const names = is("empty") ? [] : ["Kick", "Hats", "Perc", "Bass", "Chords", "Lead", "Dust", "Room", ...(is("full") ? more : [])];
 const usual = (name: string): Send[] => {
   if (is("loop") && name === "Kick") return [{ to: "Bass", level: 0.5 }];
-  if (is("deleted")) return [];
-  if (name === "Bass") return [{ to: "Room", level: 0.35, before: true }];
+  if (name === "Bass") return [{ to: "Room", level: 0.35 }];
   return ["Perc", "Chords", "Lead"].includes(name) ? [{ to: "Room", level: 0.5 }] : [];
 };
 // What moves a level, and where that has taken it. In `early` the window can't know where, so only the first is shown.
@@ -19,7 +18,7 @@ const moved: Record<string, { by: string; now: number }> = { Hats: { by: "Energy
 const first: Track[] = names.map((name, i) => ({
   name, sends: usual(name), listens: ["Bass", "Chords"].includes(name) ? "Kick" : undefined,
   level: [0.82, 0.6, 0.65, 0.72, 0.62, 0.5, 0.48, 0.7][i % 8]!, pan: [0.5, 0.4, 0.62, 0.5, 0.5, 0.57, 0.3, 0.5][i % 8]!, sounds: [0.6, 0.35, 0.3, 0.5, 0.3, 0.2, 0.25, 0.15][i % 8]!,
-  master: !(name === "Dust" && is("nowhere")) && !(name === "Perc" && is("stems")), peak: name === "Kick" ? "+2.1 dB" : undefined, muted: name === "Hats" && is("mixer", "early", "moved", "stems"), soloed: name === "Bass" && is("soloed"),
+  master: !(name === "Perc" && is("stems")), peak: name === "Kick" ? "+2.1 dB" : undefined, muted: name === "Hats" && is("mixer", "early", "moved", "stems"), soloed: name === "Bass" && is("soloed"),
   ...(is("early", "moved") && moved[name]),
 }));
 
@@ -37,14 +36,10 @@ function way(all: Track[], from: string, to: string, listening = false, been: st
   return undefined;
 }
 
+/** Only "Send it to…" is left to build here: the rest of the panel is app/views/goes.tsx. */
 function Goes({ t, all, change }: { t: Track; all: Track[]; change: (t: Partial<Track>) => void }) {
-  const by = is("early", "moved") && t.name === "Perc" ? ", moved by Energy" : "";
-  const [refused, refuse] = useState(is("loop")), [told, tell] = useState(is("deleted"));
-  const places = [...(t.master ? ["Master"] : []), ...t.sends.map((s) => s.to)], coming = all.filter((o) => o.sends.some((s) => s.to === t.name));
-  const panel = useRef<HTMLDivElement>(null);
-  // The button that was pressed goes away, so the keyboard moves to the one that adds.
-  const remove = (by: Partial<Track>) => { change(by); requestAnimationFrame(() => panel.current?.querySelector<HTMLElement>("[popovertarget]")?.focus()); };
-  const send = (to: string, by: Partial<Send>) => change({ sends: t.sends.map((s) => (s.to === to ? { ...s, ...by } : s)) });
+  const [refused, refuse] = useState(is("loop"));
+  const places = [...(t.master ? ["Master"] : []), ...t.sends.map((s) => s.to)];
   const add = (to: string) => change({ sends: [...t.sends, { to, level: 0.55 }] });
   const items: MenuItem[] = [
     ...(t.master ? [] : [{ name: "Master", onPress: () => change({ master: true }) }]),
@@ -57,22 +52,10 @@ function Goes({ t, all, change }: { t: Track; all: Track[]; change: (t: Partial<
   ];
   return (
     <Popover kind="quiet" small label={`Where ${t.name} goes`} button={places.length ? `To ${places[0]}${places.length > 1 ? ` +${places.length - 1}` : ""}` : <b className="nowhere">To nowhere</b>}>
-      <div className="goes" ref={panel}>
+      <div className="goes">
         <Heading>Where {t.name} goes</Heading>
-        {told && t.name === "Bass" && <Refusal text="Pico deleted Room, so Bass doesn’t go there any more." actions={[{ name: "Undo", onPress: nothing }]} onClose={() => tell(false)} />}
-        {!places.length && <p>Nowhere, so nobody hears it. Other tracks can still listen to it.</p>}
-        {t.master && <div className="place"><div className="top"><b>Master</b><Button small kind="quiet" label={`Stop sending ${t.name} to Master`} onPress={() => remove({ master: false })}>Remove</Button></div></div>}
-        {t.sends.map((s) => (
-          <div key={s.to} className={"place no-meter" + (by && " left-at")}>
-            <div className="top"><b>{s.to}</b><span className="dim">{dB(s.level)}</span><Button small kind="quiet" label={`Stop sending ${t.name} to ${s.to}`} onPress={() => remove({ sends: t.sends.filter((o) => o !== s) })}>Remove</Button></div>
-            <Level along="right" name={`${t.name} to ${s.to}`} value={s.level} text={dB(s.level) + by} start={0.85} onTurn={(level) => send(s.to, { level })} />
-            {by && <span className="dim by" aria-hidden>Moved by Energy</span>}
-            <Choices label={`${t.name} to ${s.to}, taken`} options={["After its level", "Before"] as const} value={s.before ? "Before" : "After its level"} onChoose={(v) => send(s.to, { before: v === "Before" })} />
-          </div>
-        ))}
         {refused && t.name === "Bass" && <Refusal text="Bass can’t go to Kick. Pico just sent Kick to Bass, and sound can’t go in a circle." onClose={() => refuse(false)} />}
         <Actions small button="Send it to…" label={`Send ${t.name} to`} items={items} />
-        {coming.length > 0 && <p className="dim">Coming in: {coming.map((c) => c.name).join(", ")}</p>}
       </div>
     </Popover>
   );

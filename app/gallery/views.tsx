@@ -95,6 +95,14 @@ const usual: Track[] = [
     [[2, 15, 2], [0, 25, 8], [2, 39, 2], [0, 49, 8]], [n("Sampler", s("Start", 0.12, "0.9 s")), n("Stutter", s("Slice", 0.3, "1/8")), n("Echo", s("Mix", 0.25, "25 %"))], { level: 0.6 }),
 ];
 
+/** Where a made-up track goes: to Master, and by a send to each of these, at so much. */
+const goesTo = (id: string, sends: Record<string, number> = {}, master = true) => [
+  ...(master ? [{ id: `${id} main`, to: "main" }] : []),
+  ...Object.entries(sends).map(([to, value]) => ({ id: `${id} ${to}`, to, send: { node: `${id} to ${to}`, level: { name: "Level", value, text: (value * 40 - 34).toFixed(1) + " dB" }, tap: "after" as const, cables: [`${id} into ${to}`] } })),
+];
+const SENDS: Record<string, Record<string, number>> = { perc: { dust: 0.55 }, chords: { dust: 0.35 }, lead: { dust: 0.6, voice: 0.3 } };
+usual.forEach((t, i) => (usual[i] = { ...t, goes: goesTo(t.id, SENDS[t.id]) }));
+
 // Bass has a line in the song and one in a clip, and the others have none.
 usual.forEach((t, i) => (usual[i] = lines(t, t.id === "bass" ? {
   "Filter: Cutoff": { song: wobble(3), clips: new Map([["bass 0", [point(0, 0.2), point(4, 0.75), point(8, 0.3, "hold"), point(12, 0.8), point(20, 0.2)]]]) },
@@ -260,7 +268,7 @@ function stated(): Song {
   }
   if (state === "full") {
     const names = ["Kick", "Kick top", "Hats", "Hats, the second take", "Clap", "Toms", "Shaker", "Sub", "Bass", "Bass answer", "Chords", "Stabs", "Pad", "Lead", "Lead octave", "Bells", "Arp", "Dust", "Rain", "Vinyl", "Voice", "Voice chop", "Choir", "Breath", "Riser", "Impact", "Drone", "Guitar", "Piano", "Strings"];
-    const tracks = names.map((name, i): Track => { const t = usual[i % 8]!; return { ...t, id: "t" + i, name, colour: i, nodes: i === 8 || i === 10 ? [...t.nodes, listensTo("t0", "full", n("Compressor", s("Ratio", 0.5, "5.5:1")))] : t.nodes.map((x) => (x.hears ? { ...x, hears: { ...x.hears, from: ["t0"] } } : x)), ...(i === 29 && { level: 0.5, levelText: "−12.0 dB", levelBy: "automation" }), launched: i === 5 ? 1 : undefined, clips: [...t.clips, ...t.clips, i % 3 ? undefined : t.clips[0], undefined] }; });
+    const tracks = names.map((name, i): Track => { const t = usual[i % 8]!; return { ...t, id: "t" + i, name, colour: i, goes: goesTo("t" + i, i === 2 || i === 9 ? { t17: 0.5, t20: 0.4 } : {}, i !== 4), nodes: i === 8 || i === 10 ? [...t.nodes, listensTo("t0", "full", n("Compressor", s("Ratio", 0.5, "5.5:1")))] : t.nodes.map((x) => (x.hears ? { ...x, hears: { ...x.hears, from: ["t0"] } } : x)), ...(i === 29 && { level: 0.5, levelText: "−12.0 dB", levelBy: "automation" }), launched: i === 5 ? 1 : undefined, clips: [...t.clips, ...t.clips, i % 3 ? undefined : t.clips[0], undefined] }; });
     return { ...base, tracks, macros: base.macros.map((m, i) => ({ ...m, moves: [{ track: "t" + (i * 2 + 2), node: 1 }, { track: "t" + (i + 9), node: 1 }] })),
       coming: Array.from({ length: 9 }, (_, i) => ({ id: "c" + i, who: i % 2 ? pico : moss, text: `${names[i * 3]}: a change with quite a long description`, track: "t" + i * 3, bar: 1 + Math.floor(i / 2) })),
       happened: Array.from({ length: 40 }, (_, i) => ({ id: "e" + i, who: [you, moss, pico][i % 3]!, text: `changed ${names[i % 30]}, and moved its second half later`, when: `bar ${60 - i}`, edit: i % 5 !== 0 })),
@@ -482,6 +490,10 @@ export function Views() {
       level: (id, level) => { const made = { level, levelText: (level * 36 - 30).toFixed(1) + " dB" }; if (id === "main") set((o) => ({ ...o, master: { ...o.master, ...made } })); else track(id, () => made); },
       pan: (id, pan) => track(id, () => ({ pan, panText: side(pan) })),
       mute: (id) => track(id, (t) => ({ muted: !t.muted })), solo: (id) => set((o) => { const tracks = o.tracks.map((t) => (t.id === id ? { ...t, soloed: !t.soloed } : t)), any = tracks.some((t) => t.soloed); return { ...o, tracks: tracks.map((t) => ({ ...t, hushed: any && !t.soloed })) }; }), clearSolo: () => all(() => ({ soloed: false, hushed: false })), clearClipped: () => set((o) => ({ ...o, master: { ...o.master!, clipped: false } })),
+      sendLevel: (node, value) => set((o) => ({ ...o, tracks: o.tracks.map((t) => ({ ...t, goes: t.goes?.map((g) => (g.send?.node === node ? { ...g, send: { ...g.send, level: { ...g.send.level, value, text: (value * 40 - 34).toFixed(1) + " dB" } } } : g)) })) })),
+      sendTap: (cables, tap) => set((o) => ({ ...o, tracks: o.tracks.map((t) => ({ ...t, goes: t.goes?.map((g) => (g.send?.cables[0] === cables[0] ? { ...g, send: { ...g.send!, tap } } : g)) })) })),
+      stopSending: (cable) => set((o) => ({ ...o, tracks: o.tracks.map((t) => ({ ...t, goes: t.goes?.filter((g) => g.id !== cable) })) })),
+      whoRemoved: () => undefined,
       macro: (id, value) => (reached.current++, set)((o) => moved({ ...o, macros: o.macros.map((m) => (m.id === id ? { ...m, value } : m)) })),
       setting: (id, i, k, value, control) => trackMoved(id, (t) => { const key = control ? "controls" : "nodes"; return { [key]: t[key].map((x, a) => (a === i ? { ...x, settings: x.settings.map((v, b) => (b === k ? { ...v, value, live: undefined, text: reads(v.name, value) } : v)) } : x)) }; }),
       cancel: (id) => set((o) => ({ ...o, ...(o.loop?.waiting?.id === id && { loop: { now: o.loop.now } }), coming: o.coming.filter((c) => c.id !== id) })),

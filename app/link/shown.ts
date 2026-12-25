@@ -1,7 +1,7 @@
 // Turns the song's records into what the views draw: app/views/model.ts. After a change it makes again only what the change
 // touched. Everything else is the very same object as before, so its picture is kept.
 import { TICKS_PER_QUARTER, TimeMap } from "../time/map.ts";
-import type { Clip, Control, DrumRow, Macro, MacroLink, Master, Node, Placed, Setting, Song, Track } from "../views/model.ts";
+import type { Goes, Clip, Control, DrumRow, Macro, MacroLink, Master, Node, Placed, Setting, Song, Track } from "../views/model.ts";
 import type { Note } from "../look/index.ts";
 import { Curves } from "./curves.ts";
 import type { Held, Of } from "./held.ts";
@@ -180,15 +180,30 @@ export class Shown {
     const strip = own("level"), [level, pan] = ["level", "pan"].map((id) => this.#settings(strip).find((s) => s.id === id)), mute = own("mute");
     const levelBy = this.#movers(strip, "level", level), panBy = this.#movers(strip, "pan", pan);
     const muteBack = this.#settings(mute).find((s) => s.id === "mute")?.back;
-    const sound = this.#sound(t, nodes, was), drums = this.#rows(sound.nodes, was?.rows), automation = this.#curves.track(t, sound, was?.automation);
+    const goes = this.#goes(t, nodes), sound = this.#sound(t, nodes, was), drums = this.#rows(sound.nodes, was?.rows), automation = this.#curves.track(t, sound, was?.automation);
     return {
       id: t.id, name: t.name, colour: t.colour, ...(drums && { rows: drums }), ...(sound.plays ? {} : { noNotes: true }), ...(this.#free(t, nodes) && { free: true }),
       clips: kept(was?.clips, slots),
       placed: kept(was?.placed, clips.filter((c) => c.at !== undefined).sort((a, b) => a.at! - b.at!).map((c) => this.#place(c))),
       level: level?.value ?? 0, levelText: level?.text ?? "", ...(level?.at && { levelAt: level.at, levelSays: level.says, levelMover: level.mover }), ...(levelBy && { levelBy }), ...(level?.back && { levelBack: level.back }),
       pan: pan?.value ?? 0.5, panText: side(pan?.value ?? 0.5), ...(pan?.at && { panAt: pan.at, panSays: side, panMover: pan.mover }), ...(panBy && { panBy }), ...(pan?.back && { panBack: pan.back }), ...(muteBack && { muteBack }), muted: mute?.set?.mute === true,
+      goes: kept(was?.goes, goes),
       mixes: sound.mixes, ...(!sound.reached && { unreached: true }), nodes: sound.nodes, controls: sound.controls, automation, fills: this.#curves.fills(t.id),
     };
+  }
+
+  /** Each cable from the track, or from something on it, to a track or to Master. Through a `feed` it's a send. */
+  #goes(t: Of<"track">, nodes: Of<"node">[]): Goes[] {
+    const held = this.#held;
+    return [t.id as Ref, ...nodes.map((n) => n.id as Ref)].flatMap((from) => held.naming(from, "cable").flatMap((w): Goes[] => {
+      if (w.from !== from || w.to === t.id || !held.is(w.to, "track")) return [];
+      const feed = held.is(w.from, "node");
+      const level = feed?.is === "feed" ? this.#settings(feed).find((s) => s.id === "level") : undefined;
+      if (!feed || !level) return [{ id: w.id, to: w.to as string }];
+      const arrives = held.naming(feed.id, "cable").filter((c) => c.to === feed.id && c.from === t.id);
+      const movedBy = this.#movers(feed, "level", level), { id: _, ...setting } = level;
+      return [{ id: w.id, to: w.to as string, send: { node: feed.id, level: { ...setting, ...(movedBy && { movedBy }) }, ...(arrives[0] && { tap: arrives[0].tap ?? "after" }), cables: arrives.map((c) => c.id) } }];
+    }));
   }
 
   #master(): Master | undefined {
