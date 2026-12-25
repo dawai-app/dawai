@@ -21,3 +21,4 @@ signal-hook = { version = "0.4", default-features = false, features = ["iterator
 
 [dev-dependencies]
 tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
+measure = { path = "../measure" }

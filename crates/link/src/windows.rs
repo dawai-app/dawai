@@ -661,6 +661,9 @@ impl Windows {
                         let refused = Refused::Song(refusal);
                         return Answer::refused(number, &refused, &new, &self.you).at_step(step);
                     }
+                    Err(Not::Here { not, step, new }) => {
+                        return Answer::not_here(number, &not, &new).at_step(Some(step));
+                    }
                 };
                 let mut asks = Ask::person(by);
                 if let Some(group) = &group {

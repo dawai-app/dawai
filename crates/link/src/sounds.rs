@@ -1,0 +1,305 @@
+//! The sounds a track can be given, and what each one is made of. A window only gets the list, and asks for one by its id:
+//! what it comes to is worked out here. When the sounds become files (#484), those take this list's place.
+use song::{AddNode, AddTrack, Id, Kind, Place, Refusal, SongDraft, Step, Value, Why};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Sort {
+    Instrument,
+    /// Its Notes box plays each hit to the end, on a note that has its name.
+    Drum,
+}
+
+/// One of the list.
+pub struct Sound {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub about: &'static str,
+    pub sort: Sort,
+    /// The node that makes it.
+    source: &'static str,
+    /// Of that node, in dB, so that the first press isn't loud and all are about as loud.
+    level: f64,
+    /// The Notes box's settings that aren't as they come.
+    of_the_box: &'static [(&'static str, Setting)],
+    /// The note a drum is played on.
+    note: Option<i64>,
+}
+
+#[derive(Clone, Copy)]
+enum Setting {
+    Number(f64),
+    Word(&'static str),
+}
+
+impl From<Setting> for Value {
+    fn from(setting: Setting) -> Value {
+        match setting {
+            Setting::Number(number) => number.into(),
+            Setting::Word(word) => word.into(),
+        }
+    }
+}
+
+const TO_THE_END: (&str, Setting) = ("until", Setting::Word("The end"));
+const AT_ONCE: (&str, Setting) = ("attack", Setting::Number(0.1));
+/// Noise never ends by itself, so its box makes it fall.
+const A_HISS_HIT: &[(&str, Setting)] = &[
+    AT_ONCE,
+    ("decay", Setting::Number(150.0)),
+    ("sustain", Setting::Number(0.0)),
+    ("release", Setting::Number(150.0)),
+];
+
+const fn instrument(
+    id: &'static str,
+    name: &'static str,
+    about: &'static str,
+    level: f64,
+) -> Sound {
+    Sound {
+        id,
+        name,
+        about,
+        sort: Sort::Instrument,
+        source: id,
+        level,
+        of_the_box: &[],
+        note: None,
+    }
+}
+
+const fn drum(
+    id: &'static str,
+    name: &'static str,
+    about: &'static str,
+    level: f64,
+    note: i64,
+) -> Sound {
+    Sound {
+        sort: Sort::Drum,
+        of_the_box: &[TO_THE_END],
+        note: Some(note),
+        ..instrument(id, name, about, level)
+    }
+}
+
+/// In the order a window lists them.
+pub const SOUNDS: [Sound; 7] = [
+    instrument("saw", "Saw", "Bright and buzzing", -14.5),
+    instrument("tone", "Tone", "Plain and smooth", -16.0),
+    instrument("fm", "FM pair", "Bells to metal", -17.0),
+    instrument("pluck", "Pluck", "A plucked string", -3.5),
+    drum("kick", "Kick", "Drum", -6.0, 36),
+    drum("metal_noise", "Metal noise", "Hi-hat", 1.8, 42),
+    Sound {
+        of_the_box: A_HISS_HIT,
+        ..drum("noise", "Noise", "Hiss hit", -9.0, 38)
+    },
+];
+
+/// Of a recording's `sampler`.
+const RECORDING_LEVEL: f64 = -9.0;
+/// A recording shorter than this many seconds is a hit, which plays to its end.
+const A_HIT: f64 = 2.0;
+
+/// What a track is given.
+#[derive(Clone, Copy)]
+pub enum Of<'a> {
+    /// The id of one of [`SOUNDS`].
+    Sound(&'a str),
+    /// A recording that's in the song.
+    Recording(Id),
+}
+
+/// Why nothing was added, where the song has no words of its own for it.
+pub struct Not {
+    pub why: Why,
+    pub id: Option<Id>,
+    /// What a person calls that.
+    pub name: Option<String>,
+    pub wrong: String,
+    pub fix: &'static str,
+}
+
+pub enum NotAdded {
+    Song(Refusal),
+    Here(Not),
+}
+
+impl From<Refusal> for NotAdded {
+    fn from(refusal: Refusal) -> NotAdded {
+        NotAdded::Song(refusal)
+    }
+}
+
+/// Gives a track that has none a sound: the track `to`, or without it a new one at the end. Gives that track. It's only put
+/// together in the draft, so whoever refuses, nothing is added.
+pub fn add_sound(draft: &mut SongDraft, of: Of, to: Option<Id>) -> Result<Id, NotAdded> {
+    let what = What::of(draft, of)?;
+    let track = match to {
+        // No clip can be on it, so no note would ever play what it was given.
+        Some(Id::MAIN) => {
+            return Err(NotAdded::Here(Not {
+                why: Why::NotAllowed,
+                id: Some(Id::MAIN),
+                name: draft.records().name(Id::MAIN).map(String::from),
+                wrong: "the final mix plays what the tracks send to it".into(),
+                fix: "Add a new track instead",
+            }));
+        }
+        Some(track) => {
+            has_none(draft, track)?;
+            track
+        }
+        None => draft.add_track(AddTrack {
+            name: draft.records().free_name(Id::SONG, &what.name),
+            ..AddTrack::default()
+        })?,
+    };
+    let add = |draft: &mut SongDraft, holder, is: &str, name: &str, set| {
+        // Everything on a track shares its names, so the box and the node in it can't have the same one.
+        let name = draft.records().free_name(track, name);
+        let add = AddNode {
+            place: Place::In(holder),
+            is: is.into(),
+            name,
+            box_name: String::new(),
+            set,
+        };
+        draft.add_node(add).map(|added| added.node)
+    };
+    let set = what.of_the_box.iter();
+    let set = set
+        .map(|(name, to)| ((*name).into(), (*to).into()))
+        .collect();
+    let around = add(draft, track, "notes", &what.name, set)?;
+    if let Some(note) = what.note {
+        let row = [("name", what.name.as_str().into()), ("note", note.into())];
+        line(draft, around, "rows", row)?;
+    }
+    // Where the box has the node's own name, such as Saw, the node is the "Saw source".
+    let kind = kit::describe::find(what.source).map_or(what.source, |def| def.name);
+    let kind = match kind.eq_ignore_ascii_case(&what.name) {
+        true => format!("{kind} source"),
+        false => kind.into(),
+    };
+    let set = vec![("level".into(), what.level.into())];
+    let source = add(draft, around, what.source, &kind, set)?;
+    if let Some(sample) = what.sample {
+        line(draft, source, "samples", [("sample", sample.into())])?;
+    }
+    Ok(track)
+}
+
+/// The first line of a node's list.
+fn line<const N: usize>(
+    draft: &mut SongDraft,
+    node: Id,
+    list: &str,
+    values: [(&str, Value); N],
+) -> Result<(), Refusal> {
+    let id = draft.new_id(Kind::Entry);
+    let place: [(String, Value); 3] = [
+        ("in".into(), node.into()),
+        ("list".into(), list.into()),
+        ("order".into(), 1.0.into()),
+    ];
+    let values = values.into_iter();
+    let values = values.map(|(name, to)| (format!("set.{name}"), to));
+    draft.step(Step::make(id, place.into_iter().chain(values)))
+}
+
+/// A sound or a recording, as what's to be made of it.
+struct What {
+    name: String,
+    source: &'static str,
+    level: f64,
+    of_the_box: &'static [(&'static str, Setting)],
+    note: Option<i64>,
+    sample: Option<Id>,
+}
+
+impl What {
+    fn of(draft: &SongDraft, of: Of) -> Result<What, NotAdded> {
+        let not_there = |id, wrong| {
+            NotAdded::Here(Not {
+                why: Why::NotThere,
+                id,
+                name: None,
+                wrong,
+                fix: "Choose one from the list",
+            })
+        };
+        match of {
+            Of::Sound(wanted) => {
+                let Some(sound) = SOUNDS.iter().find(|sound| sound.id == wanted) else {
+                    let wrong = format!("there's no sound called \"{wanted}\"");
+                    return Err(not_there(None, wrong));
+                };
+                Ok(What {
+                    name: sound.name.into(),
+                    source: sound.source,
+                    level: sound.level,
+                    of_the_box: sound.of_the_box,
+                    note: sound.note,
+                    sample: None,
+                })
+            }
+            Of::Recording(id) => {
+                let records = draft.records();
+                let name = records.name(id).filter(|_| id.kind() == Kind::Sample);
+                let Some(name) = name else {
+                    let wrong = "that recording isn't in the song".into();
+                    return Err(not_there(Some(id), wrong));
+                };
+                let whole = |field| records.value(id, field).and_then(|value| value.whole());
+                let long = whole("frames").zip(whole("rate"));
+                let is_hit =
+                    long.is_some_and(|(frames, rate)| (frames as f64) < A_HIT * rate as f64);
+                Ok(What {
+                    name: name.into(),
+                    source: "sampler",
+                    level: RECORDING_LEVEL,
+                    // Without it a recording that begins on its hit loses its edge.
+                    of_the_box: match is_hit {
+                        true => &[AT_ONCE, TO_THE_END],
+                        false => &[AT_ONCE],
+                    },
+                    note: None,
+                    sample: Some(id),
+                })
+            }
+        }
+    }
+}
+
+/// Refuses a track that has a sound: something on it that makes one, a Notes box even if it's empty, or another track
+/// that's sent to it.
+fn has_none(draft: &SongDraft, track: Id) -> Result<(), NotAdded> {
+    let records = draft.records();
+    let makes_one = |id: Id| {
+        let node = records.get(id);
+        let on_it = node.filter(|node| node.owner() == Some(track) && node.get("own").is_none());
+        let is = on_it.and_then(|node| node.get("is")?.text());
+        let info = is.and_then(|is| records.nodes().get(is));
+        info.is_some_and(|info| info.holds_nodes || info.gives_sound && !info.takes_sound())
+    };
+    let is_sent_to = records.naming_of(track, Kind::Cable).any(|cable| {
+        let cable = records.get(cable);
+        let to = cable.and_then(|cable| cable.get("to")?.id());
+        let from = cable.and_then(|cable| cable.get("from")?.id());
+        to == Some(track) && from.and_then(|from| records.track_of(from)) != Some(track)
+    });
+    if !is_sent_to && !records.naming_of(track, Kind::Node).any(makes_one) {
+        return Ok(());
+    }
+    let name = records.name(track).map(String::from);
+    let called = name.clone().unwrap_or_else(|| track.to_string());
+    Err(NotAdded::Here(Not {
+        why: Why::InTheWay,
+        id: Some(track),
+        name,
+        wrong: format!("{called} has a sound already"),
+        fix: "Add a new track instead",
+    }))
+}

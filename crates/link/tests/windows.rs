@@ -1025,7 +1025,8 @@ fn every_example_of_an_action_is_done() {
     for file in std::fs::read_dir(folder).unwrap() {
         let path = file.unwrap().path();
         let text = std::fs::read_to_string(&path).unwrap();
-        if !text.contains("\"do\"") {
+        // A sound is made of real nodes, which this crate's tests don't have: crates/dawai/tests/sounds.rs does that one.
+        if !text.contains("\"do\"") || text.contains("add_sound") {
             continue;
         }
         let mut song = Song::new(common::song_tests::all_nodes());
