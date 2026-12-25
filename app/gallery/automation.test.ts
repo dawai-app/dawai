@@ -201,8 +201,9 @@ test("a box with Shift selects points, Escape gives back the ones from before, a
   const { page, faults, x, y, hz, asked, answered, drag, ready } = await drawing();
   const selected = (words: string) => page.getByRole("status").filter({ hasText: words }).waitFor({ state: "attached" });
   const box = async (from: number, to: number) => {
+    const lane = (await page.getByRole("application", { name: "Filter: Cutoff line" }).boundingBox())!; // `problems` scrolls
     await page.keyboard.down("Shift");
-    await drag([x(from), y(1)], [x(to), y(0)]);
+    await drag([x(from), lane.y + 8], [x(to), lane.y + lane.height - 8]);
     await page.keyboard.up("Shift");
   };
   /** A key that asks, and what it asked. */
@@ -226,7 +227,7 @@ test("a box with Shift selects points, Escape gives back the ones from before, a
   assert.deepEqual(await problems(page), []); // with the box
   await page.mouse.up();
   assert.deepEqual(await asked(), []);
-  await page.getByRole("application", { name: "Filter: Cutoff line" }).focus();
+  await page.getByRole("application", { name: "Filter: Cutoff line" }).evaluate((lane: HTMLElement) => lane.focus({ preventScroll: true })); // `problems` took it
   // The playhead is at beat 40.5, and the grid is a bar.
   await page.keyboard.press("Meta+c");
   const [[pasted], ...more] = await press("Meta+v");
