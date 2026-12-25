@@ -12,6 +12,7 @@
 //! - `shape` uses a note tool in an edit.
 //! - `unheard` says which waiting lines nothing will be heard of.
 //! - `performing` is what's performed beside the song, and `taken` the part of it that's about settings.
+//! - `tempo` is a tempo that a hand or a ramp has moved, and how it goes back to the song's.
 //! - `players` is which players run, what they're to be run for, and what comes of it.
 //! - `find` is the one search, for agents and the window.
 //! - `log` is what happened, by number, with how it was before, so that any of the last ten minutes can be found again.
@@ -37,6 +38,7 @@ mod settle;
 mod shape;
 mod stage;
 mod taken;
+mod tempo;
 mod unheard;
 mod when;
 
@@ -68,6 +70,7 @@ pub use said::{Act, Ask, Asked, Cancelled, Landed, Long, News, Restart, Told, Tu
 pub use shape::{MOST_SHAPED, NotShaped, Shaped, shape};
 pub use stage::Stage;
 pub use taken::{Line, Mover, Moving, SettingTaken, Taker};
+pub use tempo::{TEMPOS, TempoBy, TempoTaken};
 pub use translator::{About, AboutSetting, Added, IsSet, MACRO, Sort, Then as PointThen};
 pub use unheard::Unheard;
 pub use when::{Refused, When};

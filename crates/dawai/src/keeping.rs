@@ -29,8 +29,8 @@ pub struct Player {
     pub number: u64,
     /// How many samples the song's clock had gone on.
     pub since: i64,
-    /// Where the song is on that clock.
-    pub course: Course,
+    /// Where the song is on that clock, each from where it began on. There's always one.
+    pub courses: Vec<Course>,
     pub time: TimeMap,
 }
 
@@ -128,7 +128,12 @@ impl Keeping {
             let player = players.find(|player| player.number == began.player)?;
             let later = began.sample as f64 / f64::from(self.rate);
             let sample = player.since + (later * f64::from(RATE)).round() as i64;
-            let at = player.course.next(sample, &player.time).tick;
+            let mut courses = player.courses.iter().rev();
+            let course = courses.find(|course| course.began() <= sample);
+            let at = course
+                .or(player.courses.first())?
+                .next(sample, &player.time)
+                .tick;
             Some(First {
                 asked: began.asked,
                 sample,

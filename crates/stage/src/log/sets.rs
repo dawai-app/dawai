@@ -168,6 +168,8 @@ impl Row {
 #[derive(Clone, Debug, Default)]
 pub(super) struct Sets {
     rows: BTreeMap<(Id, String), Row>,
+    /// The song's tempo, which is no node's.
+    tempo: Row,
 }
 
 impl Sets {
@@ -181,7 +183,7 @@ impl Sets {
 
     /// `reach` is how far back the log goes. A setting that nothing is known of since then has no row.
     fn lets_go(&mut self, reach: Ticks, most: usize) {
-        for row in self.rows.values_mut() {
+        for row in self.rows.values_mut().chain([&mut self.tempo]) {
             let is_old = |one: &WasSet| one.until.is_some_and(|until| until <= reach);
             while row.all.front().is_some_and(is_old) {
                 row.lets_go_of_the_first();
@@ -265,6 +267,20 @@ impl Stage {
         self.log.sets.goes_on(which, at, now);
     }
 
+    /// The same for the tempo: what a hand or a ramp had it at. In between it was the song's, or on its way back to that.
+    pub fn tempo_was_set(&self) -> impl Iterator<Item = &WasSet> {
+        self.log.sets.tempo.all.iter()
+    }
+
+    /// Someone has moved the tempo or given it back, or a step is over.
+    pub(crate) fn notes_the_tempo(&mut self) {
+        if self.log.is_looking {
+            return;
+        }
+        let (at, now) = (self.now().running, self.tempo_is_set());
+        self.log.sets.tempo.goes_on(at, now);
+    }
+
     /// A step is over, so any of them can be set otherwise.
     pub(super) fn notes_settings(&mut self) {
         let known = self.log.sets.rows.iter();
@@ -280,6 +296,7 @@ impl Stage {
         for (which, now) in all {
             self.log.sets.goes_on(&which, at, now);
         }
+        self.notes_the_tempo();
         let reach = self.log_goes_back_to();
         self.log.sets.lets_go(reach, MOST);
     }
