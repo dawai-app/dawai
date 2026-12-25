@@ -2,6 +2,8 @@
 # Crashes while songs 1 to 40 are saved: more than the full check has, and the large ones too. Every byte would take more
 # than a day, so a run takes one part in 200 of them, from the dice. 19 songs also get every byte near where a line or a
 # file begins or ends, which is where a fault is likeliest. A failure prints what to give this to run it again.
+# After a change to how songs are saved (crates/song/src/saving), run it with four different parts before the next
+# owner's copy.
 # For those 19 alone:
 #   for r in 4:2 7:3 12:2 16:1 20:6 32:2 36:2 40:1; do SAVING_SEED=${r%:*} SAVING_SESSIONS=${r#*:} SAVING_EVERY=97 \
 #       SAVING_ENDS=1 cargo test --release -p song --test saving -- --ignored in_full; done
