@@ -30,6 +30,10 @@ export interface CopiedClip {
 /** `song`: which one it's from. In another, the same ids are other nodes, so the clips go there without their curves. */
 export interface Copied { song: number; long: number; clips: readonly CopiedClip[] }
 
+/** A copy that "Put in the song" made, so that "Change" can put it elsewhere. `of`: the clip in the grid. `id`: the copy, on the
+ *  same `track`. `group`: what dawai undoes it by, which stays the same however often it's changed. `number`: its newest change. */
+export interface Put { of: string; id: string; track: string; name: string; from: number; bars: number; group: string; number?: number; left: string }
+
 /** What a person does to clips. Each answers once dawai has, with nothing if it didn't happen. */
 export interface ClipActs {
   moveClips: (to: readonly Landing[]) => Promise<void> | void;
@@ -46,6 +50,9 @@ export interface ClipActs {
   renameClip: (id: string, name: string) => Promise<string | void> | string | void; // what's wrong, as `renameMacro` answers
   loopClip: (id: string, beats: number) => Promise<string | void> | void; // how long its loop is. What's wrong, as `setTempo` answers
   putInSong: (id: string, at: number) => Promise<void> | void; // a copy of a clip in the grid, on its track's timeline
+  /** "Change" on that: the copy goes from bar `from`, for `bars`. What comes back is the copy's new id, since it has another one
+   *  each time, or why it can't be and in which field, and the form stays. Nothing if it's over, and a notice says so. */
+  changePut: (put: Put, from: number, bars: number) => Promise<{ id: string } | { refused: string; field?: "from" | "bars" } | undefined> | void;
   copyToClips: (ids: readonly string[]) => Promise<void> | void; // copies of clips on the timeline, in the grid
   // An empty one-bar clip in the grid. Without `slot`: in the first free one. It answers with where it went
   addClip: (track: string, slot?: number) => Promise<{ id: string; slot: number } | void> | void;
