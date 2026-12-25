@@ -41,8 +41,8 @@ export const leftReads = (s: Setting) => reads(s.movedBy === "automation" ? { ..
 /** In the middle of a sentence. */
 const whose = ({ who }: Named) => (!who ? "a ramp" : who.shape === 0 ? "your ramp" : `${who.name}’s ramp`);
 const first = (words: string) => words[0]!.toUpperCase() + words.slice(1);
-/** What has it, in a line of its own: "Moss: to 2 kHz, 3 bars left". */
-export const moverLine = (m: Named) => (m.does === "curve" ? "Automation" : !m.on ? (m.curved ? "Automation off" : "Held") : `${m.who?.name ?? "Ramp"}: to ${m.to}${m.left ? `, ${m.left}` : ""}`);
+/** What has it, in a line of its own: "Moss: to 2 kHz, 3 bars left". The line never breaks between a number and its unit. */
+export const moverLine = (m: Named) => (m.does === "curve" ? "Automation" : !m.on ? (m.curved ? "Automation off" : "Held") : `${m.who?.name ?? "Ramp"}: to ${m.to?.replaceAll(" ", "\u00a0")}${m.left ? `, ${m.left}` : ""}`);
 /** What has it, after where it was left. `left`: with how long it still takes, which is never read aloud, because it changes. */
 const moves = (m: Named | undefined, left: boolean) => (!m ? "Something else is moving it."
   : m.does === "curve" ? "Automation is moving it."
