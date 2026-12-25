@@ -31,6 +31,11 @@ fn has_it(desk: &Desk) -> Value {
     whole["tempo_taken"].clone()
 }
 
+/// Reads on until a place says this tempo, or none. An older one can still be on its way.
+fn hears_the_tempo(places: &mut Window, tempo: Option<f64>) {
+    while places.hears("place")["place"]["tempo"].as_f64() != tempo {}
+}
+
 fn hand(on: bool) -> Value {
     json!({"by": "p1", "does": "hand", "on": on})
 }
@@ -51,11 +56,11 @@ fn a_hand_moves_the_tempo_without_an_edit_and_gives_it_back() {
     assert_eq!(turns(&mut window, 96.0), Some(hand(true)));
     // It stands still, and the place says the tempo all the same.
     desk.sounds(&[]);
-    assert_eq!(places.hears("place")["place"]["tempo"], 96.0);
+    hears_the_tempo(&mut places, Some(96.0));
     // Another step only changes what's heard, so nothing more is said of who has it.
     assert_eq!(turns(&mut window, 90.0), None);
     desk.sounds(&[]);
-    assert_eq!(places.hears("place")["place"]["tempo"], 90.0);
+    hears_the_tempo(&mut places, Some(90.0));
     let whole = desk.window().greet(SECRET, None).1;
     assert_eq!(whole["playback"]["place"]["tempo"], 90.0);
     assert_eq!(whole["tempo_taken"], hand(true));
@@ -69,7 +74,7 @@ fn a_hand_moves_the_tempo_without_an_edit_and_gives_it_back() {
     let (said, answer) = asks(&mut window, json!({"is": "give_tempo_back"}));
     assert_eq!((said, &answer["is"]), (Some(Value::Null), &json!("answer")));
     desk.sounds(&[]);
-    assert_eq!(places.hears("place")["place"].get("tempo"), None);
+    hears_the_tempo(&mut places, None);
     assert_eq!(desk.does(|dawai| dawai.stage.tempo()), 120.0);
 }
 
@@ -106,11 +111,10 @@ fn only_the_window_that_took_the_tempo_last_lets_go_of_it() {
     drop(first);
     std::thread::sleep(std::time::Duration::from_millis(100));
     assert_eq!(has_it(&desk), hand(true));
-    drop(second);
+    // In before the hand comes off, so it's told.
     let (mut third, _) = greeted(&desk);
-    while has_it(&desk) != hand(false) {
-        third.ping();
-    }
+    drop(second);
+    assert_eq!(third.hears("tempo_taken")["tempo_taken"], hand(false));
 }
 
 #[test]
