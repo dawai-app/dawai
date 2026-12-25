@@ -26,7 +26,7 @@ interface Where { beat: number; rate: Fill["rate"]; per: number }
 /** Where the keys are. */
 interface Place { at: number; rate: Fill["rate"] }
 
-function Fills({ track, song, grid, kept, act, inSong, openTrack }: TabPart) {
+function Fills({ track, song, grid, kept, act, inSong, alongSong }: TabPart) {
   const { line, at } = inSong, box = useRef<HTMLDivElement>(null), stop = useRef<() => void>(undefined), pointer = useRef<number>(undefined), presses = useRef<[number?, number?]>([]);
   const latest = useRef({ track, song, act, line });
   latest.current = { track, song, act, line };
@@ -47,8 +47,8 @@ function Fills({ track, song, grid, kept, act, inSong, openTrack }: TabPart) {
 
   const where = (m: { clientX: number; clientY: number }): Where => {
     const r = box.current!.getBoundingClientRect(), { line } = latest.current, [from, to] = line.view;
-    const x = m.clientX - r.left, per = openTrack ? line.beat : r.width / (to - from);
-    return { beat: openTrack ? line.beatAt(x) : from + x / per, rate: Math.max(0, Math.min(3, Math.floor(((m.clientY - r.top) / r.height) * 4))) as Fill["rate"], per };
+    const x = m.clientX - r.left, per = alongSong ? line.beat : r.width / (to - from);
+    return { beat: alongSong ? line.beatAt(x) : from + x / per, rate: Math.max(0, Math.min(3, Math.floor(((m.clientY - r.top) / r.height) * 4))) as Fill["rate"], per };
   };
   const snapped = (beat: number, per: number, free: boolean, down = false) => snapTo(latest.current.song, beat, free ? 0 : stepOf(grid, per), down);
   /** Asks for something. It's an edit, so the view stops following the playhead. The draft stays until the answer. */
@@ -205,7 +205,7 @@ function Fills({ track, song, grid, kept, act, inSong, openTrack }: TabPart) {
       <Drawing label={`Stutter fills: ${track.fills.length || "none"}`} when={() => [track.fills, track.colour, track.silent, track.paused, kept.changes, sounds(), line.bars(), ...line.view]}
         moves={() => [at(), ...line.moves()]} draw={(c, w, h) => {
           const view = line.view, wide = view[1] - view[0], row = h / 4, sounding = sounds();
-          const x = (b: number) => (openTrack ? line.x(b) : ((b - view[0]) * w) / wide), long = openTrack ? line.beat : w / wide;
+          const x = (b: number) => (alongSong ? line.x(b) : ((b - view[0]) * w) / wide), long = alongSong ? line.beat : w / wide;
           c.fillStyle = colours.ink;
           for (let r = 0; r < 4; r += 2) {
             c.globalAlpha = 0.05;
@@ -253,7 +253,7 @@ function Fills({ track, song, grid, kept, act, inSong, openTrack }: TabPart) {
         }}
         over={(c, w, h) => {
           const view = line.view, now = at();
-          if (now >= view[0] && now <= view[1]) drawPlayhead(c, openTrack ? line.x(now) : ((now - view[0]) * w) / (view[1] - view[0]), 0, h, track.silent);
+          if (now >= view[0] && now <= view[1]) drawPlayhead(c, alongSong ? line.x(now) : ((now - view[0]) * w) / (view[1] - view[0]), 0, h, track.silent);
         }} />
       <span className="spoken" role="status">{said()}</span>
     </div>

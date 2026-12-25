@@ -54,11 +54,9 @@ export interface TabPart extends Part {
     into: number; // how far into its loop it starts
     heard: () => boolean; // it's what sounds on the track now. The playhead goes over it either way. Read it while drawing
   };
-  openTrack: boolean; // it's drawn along the song's own timeline, in Song
+  alongSong: boolean; // it's drawn along the song's own timeline, in Song
   /** Makes a clip to look at, on a track that has none. */
   addClip: () => void;
-  /** The panel shows the clip that starts there on the song. */
-  showClip?: (from: number) => void;
   /** What it was opened at, once: use `useOpened`. */
   opened?: Opened;
 }

@@ -65,7 +65,7 @@ export function Editor({ part, tabs, keeping, track, clip, tab, onTab, opened, t
   const placed = inSong && shown ? track.placed.find((p) => p.clip === shown) : undefined;
   const along = inSong && on.along !== undefined ? { line: inSong.line, at: now.beat } : undefined;
   const p: TabPart = {
-    ...part, track, kept: keeping.of(on.id, track.id), openTrack: !!along, opened: opened?.tab === on.id && opened.track === track.id ? opened : undefined,
+    ...part, track, kept: keeping.of(on.id, track.id), alongSong: !!along, opened: opened?.tab === on.id && opened.track === track.id ? opened : undefined,
     addClip: inSong?.addClip ?? (() => void part.act.addClip(track.id)),
     inSong: along ?? { line: near, at: now.beat },
     inClip: shown && (along
