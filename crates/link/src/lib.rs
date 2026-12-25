@@ -13,12 +13,14 @@ mod edits;
 mod line;
 mod messages;
 mod performs;
+mod sounds;
 mod steps;
 mod windows;
 
 pub use door::{Door, Heard, open};
 pub use line::Line;
 pub use messages::{Fault, Someone, node_list};
+pub use sounds::{Not, NotAdded, Of, SOUNDS, Sort, Sound, add_sound};
 pub use windows::{Playback, Saving, Windows};
 
 use song::{Id, Song, Step};
