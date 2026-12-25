@@ -13,10 +13,14 @@ mod agent;
 mod exports;
 #[path = "together/files.rs"]
 mod files;
+#[path = "together/jam.rs"]
+mod jam;
 #[path = "together/people.rs"]
 mod people;
 #[path = "together/picks.rs"]
 mod picks;
+#[path = "together/ramp.rs"]
+mod ramp;
 #[path = "together/songs.rs"]
 mod songs;
 #[path = "../../link/tests/common/window.rs"]
