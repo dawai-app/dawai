@@ -270,7 +270,7 @@ fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
         }
     };
     unseen::check(call, &whole.steps, &whole.numbers)?;
-    if let Some(player) = players::to_try(call, &whole, &found) {
+    if let Some(player) = players::to_try(call, &whole, &found, steps.len())? {
         let waits = players::try_it(call, found, player, steps.len());
         return Ok(Turn::Waits(waits?));
     }
