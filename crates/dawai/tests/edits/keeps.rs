@@ -451,6 +451,29 @@ fn the_last_bars_begin_at_the_top_of_a_round_and_the_reply_says_what_that_leaves
     assert!(says.contains(part), "{says}");
 }
 
+/// The newest bar is shorter than the clip's round, which the one before it just fits.
+#[test]
+fn one_newest_bar_is_called_the_newest_bar() {
+    let mut desk = a_round();
+    let shorter = json!({"steps": [{"set": {"bass/Idea.loop": "1 bar"}}], "when": "now"});
+    desk.call("Juniper", edit, shorter).unwrap();
+    let fields = [
+        ("at", Value::Time(time::Ticks(9 * 3_840))),
+        ("top", 3i64.into()),
+        ("bottom", 4i64.into()),
+    ];
+    let id = desk.song.make_steps(|song| song.new_id(Kind::Signature));
+    let three = Step::make(id, fields);
+    let by = Ask::person(By::new(&Who::new("p1"), 0, 1));
+    desk.song.edit(vec![three], by).unwrap();
+    desk.goes_on(2);
+    desk.song.go_on(48_000, |_| ()).unwrap();
+    let says = desk.does(json!([{"keep": "last bar"}]));
+    let part =
+        "so the newest bar isn't in it. For the newest bar instead, undo this and keep \"bar 10\".";
+    assert!(says.contains(part), "{says}");
+}
+
 #[test]
 fn the_reply_names_the_bars_that_go_round() {
     let mut desk = a_round();
