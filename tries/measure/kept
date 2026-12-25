@@ -21,6 +21,28 @@ text = replay["as_copy"](replay["read"](log))
 if not text or re.search(replay["NEVER"], text):
     sys.exit("Stopped: it isn't a log, or there's something like an address or a key in it.")
 heard, plain = {}, dawai.goes_on
+# What each player gave in each of its loops, as it played: the clips only have the written notes. It's looked at under a name of
+# its own, past `call`, so that looking doesn't move the song.
+players, loops, troubles, own, last = [], {}, set(), None, None
+
+
+def ask_look(**fields):
+    version = dawai.connect()["protocolVersion"]
+    return dawai.send("tools/call", {"name": "look", "arguments": fields}, version)["result"]["content"][0]["text"]
+
+
+def note_players():
+    global own
+    if not players:
+        return
+    if own is None:
+        own = re.search(r"You are (\S+?)[.,\s]", ask_look())[1]
+    said = ask_look(me=own, at=players)
+    for block in re.split(r"(?m)^(?=\S+ \(y\d+\), a player on )", said):
+        found = re.match(r"(\S+) \(y\d+\), a player on [^\n]*?: running, in loop (\d+), at bar (\d+)", block)
+        if found and (notes := re.search(r"Its notes in this loop:\n(.*?)\nIts code:", block, re.S)):
+            loops.setdefault((found[1], int(found[3])), (int(found[2]), notes[1]))
+        troubles.update(line for line in block.split("\n") if re.search(r"late|in time|stopped|error|written notes play", line, re.I) and not line.startswith("function"))
 
 
 def goes_on(samples, *first):
@@ -30,6 +52,10 @@ def goes_on(samples, *first):
         plain(min(24_000, samples))
         samples -= 24_000
         now = json.loads(dawai.ask({"do": "what's sounding"}))
+        global last
+        if now["playing"] and now["bar"] != last:
+            last = now["bar"]
+            note_players()
         if now["playing"]:
             heard[now["bar"]] = ", ".join(f"{c['name']} ({c['id']})" for c in now["clips"])
 
@@ -49,8 +75,11 @@ try:
         elif was["tool"] in tools and type(was["fields"]) is dict:
             said, code = dawai.call(was["tool"], json.dumps(was["fields"]))
             me = {"me": was["fields"]["me"]} if "me" in was["fields"] else me
+            if was["tool"] == "edit" and not code:
+                players.extend(s["name"] for s in was["fields"].get("steps", []) if s.get("add") == "player" and s.get("name") not in players)
             if was["tool"] == "edit":
                 print(f"{'REFUSED ' if code else ''}{json.dumps(was['fields'], ensure_ascii=False)[:200]}\n{said[:600]}\n")
+    (folder / "players.txt").write_text("".join(f"== {name}, loop {n}, from bar {bar}\n{notes}\n" for (name, bar), (n, notes) in sorted(loops.items())) + "".join(f"!! {line}\n" for line in sorted(troubles)))
     (folder / "bars.txt").write_text("".join(f"bar {n}: {heard[n]}\n" for n in sorted(heard)))
     outline = dawai.call("look", json.dumps(me))[0]
     (folder / "outline.txt").write_text(outline + "\n")

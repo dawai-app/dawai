@@ -3,7 +3,7 @@
 dawai-tools call <tool> <JSON>  makes one call and prints the reply. With - for the JSON, it reads standard input
 dawai-tools copy                packs the calls made since the last copy, and says how to print them
 dawai-tools part <copy> <part>  prints one part of a copy, as often as you like"""
-import base64, gzip, hashlib, http.client, json, os, shutil, socket, struct, subprocess, sys, time
+import base64, gzip, hashlib, http.client, json, os, re, shutil, socket, struct, subprocess, sys, time
 from pathlib import Path
 
 PROGRAM = Path(__file__).resolve().with_name("dawai")
@@ -13,6 +13,7 @@ PART = 8000  # characters
 PLAYS = HERE / "plays"  # there if the song plays. Then each call moves it on by the same amount, so that a replay gets the same bars
 MADE = PROGRAM.with_name("made")  # what an earlier agent did, for a song that ends in "-made"
 BEGINS, STEP = 960_000, 96_000  # samples: 20 seconds, and 2
+SMALL = 12_000  # the most the song is moved on in one go
 WAITS = HERE / "waits"  # there if the person presses Play between two of their messages, for a jam. It says "pressed" once they have
 FROM = HERE / "from"  # there if the person has the song standing somewhere else than the start when they press Play: the beat
 GAP = 120  # seconds without a call: the person has read the answer and written again
@@ -81,9 +82,12 @@ def ask(what):
 
 
 def goes_on(samples, *first):
-    for what in (*first, {"do": "go on", "samples": samples}):
+    """In small steps with a breath between them, so that players, who are asked for a loop 0.7 s before it, can answer."""
+    steps = [{"do": "go on", "samples": min(SMALL, samples - at)} for at in range(0, samples, SMALL)]
+    for what in (*first, *steps):
         if not json.loads(ask(what)).get("ok"):
             raise NoAnswer("dawai's song didn't play on.")
+        time.sleep(0.05)
 
 
 def person_presses_play():
@@ -183,6 +187,8 @@ def call(tool, text):
         answer = send("tools/call", {"name": tool, "arguments": fields}, connect()["protocolVersion"])
         result = answer.get("result") or {"content": [{"text": answer["error"]["message"]}], "isError": True}
         said, code = "\n".join(part["text"] for part in result["content"]), int(result.get("isError", False))
+        # A stepped dawai has no sound device, so it says that no bar was heard, though the person here did press Play. That line is left out.
+        said = re.sub(r"(?m)^[^\n]*(bar|bars)[^\n]* (was|were|been) played with the sound on[^\n]*\n?", "", said)
     except NoAnswer as e:
         said, code = str(e), 2
     if tool == "cue" and code == 0 and any(word in step for step in fields.get("do", []) if type(step) is dict for word in ("play", "launch")):

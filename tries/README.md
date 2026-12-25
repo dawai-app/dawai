@@ -793,6 +793,17 @@ On 24 December 2026, by helper-35 (fable, medium: earlier helpers were on opus),
 
 **What this doesn't show:** how it sounds, whether another agent or model would copy, or what it'd do with a longer song. It's one try. Its instructions already say "Write a part once, copy its bars to where it comes back", so the words didn't make this one do it.
 
+## The try with players, and how it's judged
+
+Written on 25 December 2026, before it. epic-lead-6 asked for it: players (#140) are in main. **The words, the rows and what else to write down are architect-5's: comment 8050597839 on #6.** None of it goes in a message. One fresh agent (opus), an empty song (`fresh3`), on 3d73d2e, with `tries/brief players`. The second jam's setup, seven messages, each at least 3 minutes after the answer before.
+
+**What we changed in our setup for it,** before the try:
+- **The song moves on in steps of a quarter of a second,** with a breath between, also over the long gaps. A player is asked for its next loop 0.7 s ahead, and in one jump it would be late, which would be our fault.
+- **One line of dawai's replies is taken out before the agent sees it:** "... no whole bar has been played with the sound on." Our dawai has no sound device, so it would say that to an agent whose person has just said that they hear it. It's taken out of every reply, in the try and in the playback. Nothing else is changed.
+- **The playback notes what each player gave in each loop** (`measure/kept`, in `players.txt`), by looking under a name of its own without moving the song. Kept bars from before a player started are held against the written notes.
+
+**Rehearsed** with two made-up players at once, over gaps of 16 bars, a keep of 16 bars and a stop. No loop was late. The playback gave the same replies, chance and all. The kept hi-hats and bass had the notes that had played: 103 and 32.
+
 ## Does the try count?
 
 Whoever started the worker can read its transcript. The Player can't, so please send the Player the list of its tool calls and what it told the person.
