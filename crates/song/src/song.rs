@@ -281,7 +281,7 @@ impl Song {
     }
 
     /// An id for something about to be made. It's never given out again, even if it isn't used.
-    /// A private try takes its ids here too.
+    /// A private try takes its ids here too: see [`Song::on_top`].
     pub fn new_id(&mut self, kind: Kind) -> Id {
         let id = Id::new(kind, self.next_id);
         self.next_id += 1;
@@ -332,7 +332,7 @@ impl Song {
     }
 
     /// Does every step or none to the records, with who's behind it if it's refused.
-    fn done(&mut self, steps: Vec<Step>) -> Result<Vec<Fact>, Refusal> {
+    pub(crate) fn done(&mut self, steps: Vec<Step>) -> Result<Vec<Fact>, Refusal> {
         self.done_after(steps, &[])
     }
 

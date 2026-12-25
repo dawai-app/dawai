@@ -16,6 +16,9 @@ pub fn undo(call: &mut Call) -> Result<String, Refusal> {
 }
 
 fn takes_back(call: &mut Call) -> Result<String, Refusal> {
+    if let Some(name) = call.fields.get("try").and_then(Value::as_str) {
+        return edit::private::takes_back(call, name).map(|says| plain_spaces(&says));
+    }
     let song = call.dawai.stage().song();
     let number = match call.fields.get("change").and_then(Value::as_i64) {
         Some(number) => own(call, number)?,
@@ -43,19 +46,26 @@ fn takes_back(call: &mut Call) -> Result<String, Refusal> {
         Err(no @ Refused::PersonsLoop { .. }) => return Err(edit::only_a_loop(&no)),
     };
     let first = heard::first_line(call.dawai, &asked);
+    // If the undo lands later than the edit, it's heard in between.
+    let undone = asked.waiting.as_ref().map(|waiting| waiting.lands);
+    let in_time = would_land.is_some_and(|edit| match undone {
+        None => true,
+        Some(undo) => undo.is_some_and(|undo| undo.sample <= edit.sample),
+    });
+    let never = (heard::WHILE_PLAYING && in_time)
+        .then(|| format!("#{number} was still waiting, so it's never heard."));
+    let lines = what_it_did(call, asked.number, Vec::from_iter(never));
+    Ok(edit::short(first, &lines))
+}
+
+/// What a reply says of a change that was made from what's stored, and not from what the agent just wrote: an undo, or a try
+/// that's applied. `then` goes right after its title.
+pub(crate) fn what_it_did(call: &Call, number: u64, then: Vec<String>) -> Vec<String> {
     let mut lines = vec![];
     let song = call.dawai.stage().song();
-    if let Some(change) = song.change(asked.number) {
+    if let Some(change) = song.change(number) {
         lines.push(plain_spaces(&title_of(song, change)));
-        // If the undo lands later than the edit, it's heard in between.
-        let undone = asked.waiting.as_ref().map(|waiting| waiting.lands);
-        let in_time = would_land.is_some_and(|edit| match undone {
-            None => true,
-            Some(undo) => undo.is_some_and(|undo| undo.sample <= edit.sample),
-        });
-        if heard::WHILE_PLAYING && in_time {
-            lines.push(format!("#{number} was still waiting, so it's never heard."));
-        }
+        lines.extend(then);
         let ends = edit::after_undoing(call, &change.facts);
         let did = match ends {
             // Where everything goes is shown whole, so what became of each cable says nothing more.
@@ -66,9 +76,9 @@ fn takes_back(call: &mut Call) -> Result<String, Refusal> {
         let ends = ends.into_iter().flatten();
         lines.extend(did.into_iter().chain(ends).map(|line| plain_spaces(&line)));
     }
-    let silent = heard::silent(call, asked.number).into_iter();
+    let silent = heard::silent(call, number).into_iter();
     lines.extend(silent.map(|line| plain_spaces(&line)));
-    Ok(edit::short(first, &lines))
+    lines
 }
 
 /// A change this agent asks for by its number, if it's an edit of its own.

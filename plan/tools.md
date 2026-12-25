@@ -112,7 +112,7 @@ Takes one of `steps`, `apply` or `drop`. The rest is optional.
 | `apply`, `drop` | Put a try into the song as one change, or throw it away |
 | `group` | The agent's edits with the same group undo as one |
 
-The first version has `steps`, `say` and `when`, and these steps: `set`, `notes`, `shape`, `connect`, `disconnect`, `add` for a track without `sound`, a node, a macro, a sample with `render`, a row, a clip, a section, a tempo or a signature, `clear`, `copy` for a clip, some bars or a track, and `remove` for a track, a node, a macro, a clip, a row, a section, a tempo or a signature. The rest is refused until it comes, and the reply says so.
+The first version has `steps`, `say`, `when`, `try`, `apply` and `drop`, and these steps: `set`, `notes`, `shape`, `connect`, `disconnect`, `add` for a track without `sound`, a node, a macro, a sample with `render`, a row, a clip, a section, a tempo or a signature, `clear`, `copy` for a clip, some bars or a track, and `remove` for a track, a node, a macro, a clip, a row, a section, a tempo or a signature. The rest is refused until it comes, and the reply says so.
 
 **The steps.** What a step is comes from its first word below. `add` and `notes` win over the others, so an `add` can have a `set`, and no step can be read two ways.
 
@@ -215,9 +215,12 @@ A node that takes sound is an effect. One that doesn't, such as a saw, a sampler
 ### Private tries
 
 - **A try is seen only by the agent that made it.** Two agents can use the same name for theirs. The outline lists the agent's own. It lasts until it's applied, dropped, or dawai closes.
-- Nothing in it lands. The reply gives the calls that hear it and apply it.
-- `undo` with `try` takes back its last edit.
-- **`apply` is refused like any edit:** if a step no longer fits the song, or someone changed the same thing. The reply says which step, and the try is kept. If someone changed the same thing, sending it again goes ahead.
+- Nothing in it lands, so `when` with `try` is refused. The reply gives the call that applies it, and later also the one that hears it.
+- `undo` with `try` takes back its last edit. After the first one the try is gone.
+- **An edit that no longer fits is left out,** and the reply to the next one says which and why, such as who deleted what it was about.
+- **What takes work of its own first can't be in one yet:** `render`, sound files, cutting at hits, a player's code and `keep`. Nor can `launch`, because nothing in a try plays. The refusal says what to do instead.
+- **The first version** has `edit` and `undo`. `hear` and `look` with `try` come next. The window doesn't show that an agent has a try ([#711](https://github.com/dawai-app/dawai/issues/711)).
+- **`apply` is refused like any edit:** if a step no longer fits the song, or someone changed the same thing. The reply says which edit, and the try is kept. If someone changed the same thing, sending it again goes ahead.
 
 ### Keep
 

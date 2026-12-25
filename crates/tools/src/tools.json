@@ -37,8 +37,7 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "me",
-          "steps"
+          "me"
         ],
         "properties": {
           "me": {
@@ -50,6 +49,18 @@
             "items": {
               "type": "object"
             }
+          },
+          "try": {
+            "type": "string",
+            "description": "Does the steps in a private try with this name, on top of the song. Only you see it"
+          },
+          "apply": {
+            "type": "string",
+            "description": "Puts that try into the song, as one change. Instead of `steps`"
+          },
+          "drop": {
+            "type": "string",
+            "description": "Throws that try away. Instead of `steps`"
           },
           "say": {
             "type": "string",
@@ -108,6 +119,10 @@
           "change": {
             "type": "integer",
             "description": "The number of one of your edits, such as 416"
+          },
+          "try": {
+            "type": "string",
+            "description": "Takes back the last edit in this private try"
           },
           "when": {
             "type": "string",

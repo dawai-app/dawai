@@ -49,6 +49,7 @@ pub use bell::Bell;
 pub use cue::{cue, news, settings_called};
 pub use door::{Door, Within, open};
 pub use edit::edit;
+pub use edit::private::Tries;
 pub use find::find;
 pub use hear::{Find, Listens, Push, Reach, Sound, ToHear, hear, loudness};
 pub use help::{Example, Page, pages};
@@ -198,6 +199,12 @@ pub trait Dawai {
     fn take_seen(&mut self, who: &Who) -> Option<Seen>;
     /// And back, once a tool is done with it.
     fn keep_seen(&mut self, who: &Who, seen: Seen);
+    /// Hands over this agent's private tries on this song. They're gone when it's closed.
+    fn take_tries(&mut self, _who: &Who) -> Tries {
+        Tries::default()
+    }
+    /// And back, once a tool is done with them.
+    fn keep_tries(&mut self, _who: &Who, _tries: Tries) {}
     /// Another number for each song that's opened in place of the one before. What a call began in one song never goes on in
     /// the next.
     fn run(&self) -> u64 {

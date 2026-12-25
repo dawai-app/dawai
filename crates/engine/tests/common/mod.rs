@@ -304,6 +304,21 @@ mod beats {
     }
 }
 
+mod pace {
+    use kit::*;
+    node! { id: "test_pace", name: "Pace", about: "The tempo that an echo in beats goes by, whatever comes in.", takes: [sound], gives: Sound, settings: {} }
+    pub struct State<const V: usize>(f64);
+    impl<const V: usize> Node<V> for State<V> {
+        type Settings<'a> = Settings<'a, V>;
+        fn new(rate: SampleRate) -> Self {
+            State(f64::from(rate.0) * 60.0)
+        }
+        fn run(&mut self, _: &Settings<V>, io: &mut Io<V>) {
+            io.sound = [Stereo::both(Wide::all((io.pace * self.0) as f32)); BLOCK];
+        }
+    }
+}
+
 mod random {
     use kit::*;
     node! {

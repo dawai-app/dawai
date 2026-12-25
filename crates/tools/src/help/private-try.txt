@@ -1,0 +1,21 @@
+Build something that nobody else sees or hears, then put it in or drop it
+also: private try tries secret draft sketch experiment apply drop alone quietly unheard
+
+`edit` with `try` puts its steps on top of the song, in a try with that name. Only you see it, and what's playing goes on as it was. The next edit in it starts from what the try has already:
+
+edit {"me": "your name", "try": "darker", "steps": [{"set": {"bass/filter.cutoff": "250 Hz"}}]}
+edit {"me": "your name", "try": "darker", "steps": [{"set": {"bass/voice.release": "60 ms"}}]}
+
+`undo` with `try` takes back its last edit:
+
+undo {"me": "your name", "try": "darker"}
+
+`apply` puts all of it into the song as one change. One `undo` takes that back. `when` says when it lands, as for any edit:
+
+edit {"me": "your name", "apply": "darker", "say": "a darker bass"}
+
+`"drop": "darker"` throws one away. They're gone too when dawai closes or another song is opened. `look` lists yours. `hear` can't take a try yet. To measure one, give `hear` the same `steps`.
+
+Others go on changing the song meanwhile, and your try is worked out on the song as it is each time. If someone removed what an edit of yours is about, that edit is left out and the reply says so. `apply` is then refused, until that edit fits again or you've taken it back. `undo` goes back one edit at a time, so the edits after it go too.
+
+A try can't have in it what takes work of its own first: `render`, sound files, cutting at hits, the code of a player, and `keep`. Make those with a plain `edit`.

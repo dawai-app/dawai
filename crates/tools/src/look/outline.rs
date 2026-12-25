@@ -158,6 +158,9 @@ pub fn outline(
     if !players.is_empty() {
         start.push(players.join("\n"));
     }
+    if let Some(tries) = &room.tries {
+        start.push(format!("Your private tries, not in the song: {tries}"));
+    }
     let length: usize = start.iter().map(|part| part.chars().count() + 2).sum();
     let room = FOR_THE_START.saturating_sub(length).max(FOR_AROUND);
     let around = around_the_tracks(reading, room);

@@ -14,6 +14,7 @@
 //! - `shape` uses a note tool on the notes of a clip.
 //! - `act` is what's read of a step, and what the reply says about it.
 //! - `now` is what the reply says of the whole edit: the tracks as they are now, and what's worth knowing.
+//! - `private` is an agent's private tries: `try`, `apply` and `drop`.
 //! - `unseen` refuses what would undo someone's work without the agent knowing.
 use crate::about::plain_spaces;
 use crate::look::Room;
@@ -46,6 +47,7 @@ mod marks;
 mod notes;
 mod now;
 pub(crate) mod players;
+pub(crate) mod private;
 mod record;
 mod remove;
 mod send;
@@ -211,7 +213,10 @@ pub(crate) fn as_if(call: &mut Call) -> Result<Tried, Refusal> {
 
 fn steps_of(call: &Call) -> Result<Vec<Json>, Refusal> {
     let steps = call.fields.get("steps").and_then(Json::as_array).cloned();
-    let steps = steps.unwrap_or_default();
+    let steps = steps.ok_or_else(|| {
+        let fix = "Pass a list of them, or `apply` or `drop` with the name of a try";
+        Refusal::new("`edit` needs `steps`", fix)
+    })?;
     if steps.is_empty() {
         let fix = "Pass at least one, such as {\"set\": {\"bass.level\": \"-6 dB\"}}";
         return Err(Refusal::new("`steps` is empty", fix));
@@ -226,17 +231,20 @@ fn steps_of(call: &Call) -> Result<Vec<Json>, Refusal> {
 
 /// Why the song refused all of it together, in the names of the song as it would have been, with the step that's behind it.
 fn why_not(call: &mut Call, whole: &Whole, all: usize, no: &song::Refusal) -> Refusal {
+    in_song(call, |song| why_in(song, whole, all, no))
+}
+
+/// The same for an edit of this song.
+fn why_in(song: &mut Song, whole: &Whole, all: usize, no: &song::Refusal) -> Refusal {
     let mut each = whole.steps.iter().zip(&whole.of);
     let step = each.find(|(step, _)| Some(about(step)) == no.id);
-    let said = in_song(call, |song| {
-        let mut draft = song.draft();
-        for step in &whole.steps {
-            if draft.step(step.clone()).is_err() {
-                break;
-            }
+    let mut draft = song.draft();
+    for step in &whole.steps {
+        if draft.step(step.clone()).is_err() {
+            break;
         }
-        act::why(&Reading::of(draft.records()), no)
-    });
+    }
+    let said = act::why(&Reading::of(draft.records()), no);
     match step {
         Some((_, n)) => in_step(*n, all, said),
         None => in_short(said),
@@ -244,6 +252,9 @@ fn why_not(call: &mut Call, whole: &Whole, all: usize, no: &song::Refusal) -> Re
 }
 
 fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
+    if let Some(done) = private::edit(call) {
+        return Ok(Turn::Done(plain_spaces(&done?)));
+    }
     let steps = steps_of(call)?;
     let mut ask = heard::ask(call, call.fields.get("say").and_then(Json::as_str))?;
     let by = call.name.to_string();
@@ -635,6 +646,7 @@ fn with_reading<T>(call: &Call, work: impl FnOnce(&Reading) -> T) -> T {
     let playback = call.dawai.playback();
     let room = Room {
         cant_save: None,
+        tries: None,
         stage: call.dawai.stage(),
         is_playing: playback.is_playing,
         is_silent: playback.is_playing && !call.dawai.is_wanted(),

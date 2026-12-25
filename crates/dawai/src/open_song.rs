@@ -159,6 +159,8 @@ pub struct OpenSong {
     closing: Weak<()>,
     /// What each agent has seen of the song.
     pub(crate) seen: HashMap<Who, tools::Seen>,
+    /// Each agent's private tries. Nothing here looks into them: they aren't in the song, and never heard.
+    pub(crate) private: HashMap<Who, tools::Tries>,
     /// The person at this Mac.
     pub(crate) you: You,
     /// Everyone who has worked on it, as it's saved with the song.
@@ -413,6 +415,7 @@ impl OpenSong {
             keeping: None,
             closing: Weak::new(),
             seen: HashMap::new(),
+            private: HashMap::new(),
             you: You::nobody(),
             known: People::default(),
             named: vec![],
@@ -585,6 +588,7 @@ impl OpenSong {
         } else {
             vec![]
         };
+        let tempo = self.stage.tempo();
         let asked = self.stage.edit(steps, ask)?;
         self.hands.lose(&under);
         let landed = asked.as_ref().and_then(|asked| asked.landed.as_ref());
@@ -599,6 +603,7 @@ impl OpenSong {
         self.hand_over();
         if is_person {
             self.what_rings_follows(set, landed);
+            self.what_rings_goes_by(tempo);
         }
         Ok(asked)
     }
@@ -685,11 +690,13 @@ impl OpenSong {
 
     pub fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
         let is_person = ask.person;
+        let tempo = self.stage.tempo();
         let asked = self.stage.undo(number, ask)?;
         self.has_landed(asked.landed.as_ref());
         self.hand_over();
         if is_person {
             self.what_rings_follows(vec![], asked.landed.as_ref());
+            self.what_rings_goes_by(tempo);
         }
         Ok(asked)
     }
