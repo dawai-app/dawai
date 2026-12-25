@@ -58,11 +58,27 @@ export function clipActs({ dawai, change, ask, tell, named, rename, window: { sa
     const c = song.is(id as Ref, "clip");
     if (!c || c.at === undefined) return [];
     const first = Math.max(0, from - c.at), long = Math.min(c.for, until - c.at) - first;
-    return [{
-      track: c.in, down, after: c.at + first - start, name: c.name, loop: c.loop, from: first ? (c.from + first) % c.loop : c.from, long,
-      notes: song.naming(c.id, "note").map(({ at, pitch, len, vel }) => ({ at, pitch, len, vel })),
-      curves: song.naming(c.id, "curve").filter((v) => v.in === c.id).map((v) => ({ node: v.node, setting: v.setting, points: song.naming(v.id, "point").map(({ at, value, then }) => ({ at, value, then })).sort((a, b) => a.at - b.at) })),
-    }];
+    return [{ track: c.in, down, after: c.at + first - start, name: c.name, loop: c.loop, from: first ? (c.from + first) % c.loop : c.from, long, ...inside(c.id) }];
+  };
+  const inside = (clip: Ref) => ({
+    notes: song.naming(clip, "note").map(({ at, pitch, len, vel }) => ({ at, pitch, len, vel })),
+    curves: song.naming(clip, "curve").filter((v) => v.in === clip).map((v) => ({ node: v.node, setting: v.setting, points: song.naming(v.id, "point").map(({ at, value, then }) => ({ at, value, then })).sort((a, b) => a.at - b.at) })),
+  });
+  /** The grid's rows, top first, and what's in the slot where one crosses a track. */
+  const rows = () => song.all("row").sort(byOrder);
+  const inSlot = (track: string, row: string | undefined) => (row === undefined ? undefined : song.naming(track as Ref, "clip").find((c) => c.in === track && c.row === row));
+  /** A clip as it's put down again. In another song the same ids are other nodes, and a node that's gone since would have it all refused. */
+  const curvesIn = (c: CopiedClip, from: number) => (from === dawai.songs && c.curves.length ? { curves: c.curves.filter((v) => song.is(v.node as Ref, "node")).map((v) => ({ node: v.node as Ref, setting: v.setting, points: v.points as PutPoint[] })) } : {});
+  const replaced = (name: string, over: string, o: Done, more = "") => notice("grid", curly(`“${name}” replaced “${over}”.${more}`), o.number);
+  /** Moves or copies one clip to a row of a track, or to a new row. */
+  const toSlot = async (id: string, track: string, row: Ref | "new", copy?: boolean) => {
+    const name = nameOf(id), over = row === "new" ? undefined : inSlot(track, row), curves = curvesOf([id]), to = { in: track as Ref, row };
+    const o = await does([copy ? { do: "copy_clips", as: ["?copy0"], copies: [{ id: id as Ref, to }] } : { do: "move_clips", moves: [{ id: id as Ref, to }] }], [name], copy ? "copied" : "moved", copy ? "copying" : "moving");
+    if (!o) return undefined;
+    const lost = (o.outcome?.left_out ?? []).flatMap((x) => curves.get(x) ?? []);
+    if (over && over.id !== id) replaced(name, over.name, o, lost.length ? ` ${leftOut(lost, 1)}` : "");
+    else sayLeftOut(copy ? "Copied" : "Moved", o, [track], 1, lost);
+    return o;
   };
   /** The clips with some of them in these bars. */
   const within = ({ tracks, from, to }: Bars) => tracks.map((t) => song.naming(t as Ref, "clip").filter((c) => c.in === t && c.at !== undefined && c.at < to && c.at + c.for > from));
@@ -204,6 +220,11 @@ export function clipActs({ dawai, change, ask, tell, named, rename, window: { sa
     takeClips: (what) => {
       const all = dawai.known().music?.tracks.map((t) => t.id) ?? [];
       let clips: CopiedClip[], start: number, end: number;
+      const one = "from" in what || what.length !== 1 ? undefined : song.is(what[0] as Ref, "clip");
+      if (one && one.row !== undefined) {
+        const { top, bottom } = one;
+        return { song: dawai.songs, long: one.loop, clips: [{ track: one.in, down: 0, after: 0, name: one.name, loop: one.loop, from: one.from, long: one.loop, ...(top !== undefined && { top, bottom }), ...inside(one.id) }] } satisfies Copied;
+      }
       if ("from" in what) {
         ({ from: start, to: end } = what);
         clips = within(what).flatMap((found, down) => found.flatMap((c) => taken(c.id, start, down, start, end)));
@@ -216,11 +237,10 @@ export function clipActs({ dawai, change, ask, tell, named, rename, window: { sa
       return clips.length ? { song: dawai.songs, long: end - start, clips } satisfies Copied : undefined;
     },
     pasteClips: async (all, from, left) => {
-      const same = from === dawai.songs, as = all.map((_, i): MadeUp => `?clip${i}`);
+      const as = all.map((_, i): MadeUp => `?clip${i}`);
       const o = await does(all.map(({ clip: c, track, at }, i): Step => ({
         do: "put_clip", as: as[i], name: c.name, loop: c.loop, from: c.from, notes: c.notes, to: { in: track as Ref, at, for: c.long },
-        // The same ids are other nodes in another song. One whose node is gone since would have the whole paste refused.
-        ...(same && c.curves.length && { curves: c.curves.filter((v) => song.is(v.node as Ref, "node")).map((v) => ({ node: v.node as Ref, setting: v.setting, points: v.points as PutPoint[] })) }),
+        ...curvesIn(c, from),
       })), all.map((x) => x.clip.name), "pasted", "pasting");
       if (!o) return undefined;
       const lost = (o.outcome?.no_place ?? []).map((x) => settingOf(x.node, x.setting));
@@ -247,6 +267,41 @@ export function clipActs({ dawai, change, ask, tell, named, rename, window: { sa
       return as.flatMap((name) => o.ids?.[name] ?? []);
     },
     renameClip: rename,
+    renameRow: rename,
+    slotClip: async (id, track, slot, copy) => {
+      const c = song.is(id as Ref, "clip"), row = rows()[slot]?.id;
+      if (c && !(c.in === track && c.row === row)) await toSlot(id, track, row ?? "new", copy);
+    },
+    duplicateSlot: async (id) => {
+      const c = song.is(id as Ref, "clip");
+      if (!c) return undefined;
+      const all = rows(), free = all.slice(all.findIndex((r) => r.id === c.row) + 1).find((r) => !inSlot(c.in, r.id));
+      const made = (await toSlot(id, c.in, free?.id ?? "new", true))?.ids?.["?copy0"];
+      return made === undefined ? undefined : { slot: slotOf(made) };
+    },
+    removeSlot: async (id, cut) => {
+      const name = nameOf(id), o = await does([{ remove: id as Id }], [name], "removed", "removing");
+      if (o) notice("grid", curly(`${cut ? "Cut" : "Deleted"} “${name}”.`), o.number);
+    },
+    pasteSlot: async ({ clips, song: from }, track, slot) => {
+      const [c] = clips, row = rows()[slot]?.id, over = inSlot(track, row);
+      if (!c) return;
+      const { name, loop, notes, top, bottom } = c;
+      const o = await does([{ do: "put_clip", as: "?clip", name, loop, from: c.from, notes, ...curvesIn(c, from), ...(top !== undefined && { top, bottom }), to: { in: track as Ref, row: row ?? "new" } }], [name], "pasted", "pasting");
+      if (!o) return;
+      const lost = (o.outcome?.no_place ?? []).map((x) => settingOf(x.node, x.setting));
+      const more = `${clips.length > 1 ? ` A slot takes one of the ${clips.length} clips.` : ""}${lost.length ? ` ${leftOut(lost, 1)}` : ""}`;
+      if (over) replaced(name, over.name, o, more);
+      else if (more) notice("left out", curly(`Pasted “${name}”.${more}`), o.number);
+    },
+    addRow: async () => {
+      const all = rows(), names = new Set(all.map((r) => r.name));
+      let n = all.length + 1;
+      while (names.has(`Row ${n}`)) n++;
+      const o = await change([{ make: { id: "?row", kind: "row", name: `Row ${n}`, order: (all.at(-1)?.order ?? 0) + 1 } }]);
+      tell(o, { name: `Row ${n}`, done: "added", doing: "adding" });
+      return o.is === "done" ? o.ids?.["?row"] : undefined;
+    },
     loopClip: async (id, beats) => {
       const name = nameOf(id), o = await change([{ set: id as Ref, field: "loop", now: beats }]);
       if (o.is === "refused") return reason(o.why);

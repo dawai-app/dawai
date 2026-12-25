@@ -1,13 +1,13 @@
 // Clips and Sound: two more ways to draw the song. None of them keeps anything about it. Song is in song.tsx.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
-  Amount, BackButton, Blank, Button, Cable, ClipTile, Level, Mute, Solo, Stop, trackVars, useArrows, type Point,
+  Amount, BackButton, Blank, Button, Cable, Level, Mute, Solo, Stop, trackVars, type Point,
 } from "../look/index.ts";
-import { clipMenu } from "./clipmenu.ts";
+import { ClipGrid, gridRows, RowHeads } from "./clipgrid.tsx";
 import { useConnects } from "./connecting.tsx";
 import { Editor } from "./editor.tsx";
 import type { Keeping } from "./kept.ts";
-import { heardAt, lineOf, listeners, notYet, onRows, pitches, sounding, unheard, wayBack, type Act, type Now, type Song, type Tall, type Track } from "./model.ts";
+import { heardAt, lineOf, listeners, notYet, sounding, wayBack, type Act, type Now, type Song, type Tall, type Track } from "./model.ts";
 import type { Opened, Part, Slots } from "./slot.ts";
 import { heardSays } from "./listens.tsx";
 import { openSound } from "./tabs/sound.tsx";
@@ -26,7 +26,7 @@ export const NoTracks = ({ act }: { act: Act }) => (
 export function ClipsView(p: ViewProps & WithEditor & { openSlot: number; onSlot: (slot: number) => void }) {
   const { part: { song, now, act }, selected, onSelect, openSlot } = p;
   const connects = useConnects();
-  const rows = Math.max(1, ...song.tracks.map((t) => t.clips.length)), arrows = useArrows<HTMLDivElement>({ columns: song.tracks.length });
+  const rows = gridRows(song);
   if (!song.tracks.length) return <NoTracks act={act} />;
   const track = song.tracks.find((t) => t.id === selected);
   /** Its sound, with the keyboard on what it listens to. That's there a frame or two later. */
@@ -40,19 +40,8 @@ export function ClipsView(p: ViewProps & WithEditor & { openSlot: number; onSlot
       <div className="clips scrolls" style={{ "--rows": rows, "--tracks": song.tracks.length } as Record<string, number>}>
         <div className="corner top" />
         <NamesRow {...{ song, selected, onSelect }} />
-        <div className="rows">
-          {Array.from({ length: rows }, (_, r) => <Button key={r} label={`Launch row ${r + 1}`} cannot={notYet(act, "launchRow")} onPress={() => act.launchRow(r)}>{r + 1}</Button>)}
-        </div>
-        <div className="grid" role="group" aria-label="Clips" {...arrows}>
-          {Array.from({ length: rows }, (_, r) => song.tracks.map((t) => {
-            const c = t.clips[r], waits = t.waiting?.slot === r, show = () => { onSelect(t.id); p.onSlot(r); };
-            return <ClipTile key={t.id + r} name={c?.name} track={t.colour} trackName={t.name} notes={c && onRows(t, c.notes)} length={c?.beats} pitches={c && pitches(t, c.notes)} loading={c?.loading} problem={c?.problem} note={c?.note} hint={notYet(act, "launch") && "dawai can’t launch clips yet. This opens it below."}
-              playing={t.launched === r} unheard={unheard(t)} at={() => (c ? now.clipAt(t, c) : 0)} open={selected === t.id && openSlot === r}
-              waiting={waits ? t.waiting : t.waiting?.slot === "stop" && t.launched === r ? t.waiting : undefined}
-              onPress={() => { onSelect(t.id); p.onSlot(r); if (c) act.launch(t.id, r); }} onOpen={c && show} onAdd={() => void act.addClip(t.id, r)}
-              menu={c && clipMenu({ view: "Clips", act, open: show, launch: () => { show(); act.launch(t.id, r); } })} />;
-          }))}
-        </div>
+        <RowHeads song={song} act={act} />
+        <ClipGrid song={song} now={now} act={act} selected={selected} openSlot={openSlot} onSelect={onSelect} onSlot={p.onSlot} />
         <div className="corner stop"><Button small cannot={notYet(act, "launchRow")} onPress={() => act.launchRow("stop")}>Stop all</Button></div>
         <div className="stops">{song.tracks.map((t) => <Stop key={t.id} track={t.name} waiting={t.waiting?.slot === "stop" ? t.waiting : undefined} stopped={t.launched === "stopped"} cannot={notYet(act, "launch")} onPress={() => act.launch(t.id, "stop")} />)}</div>
         <div className="corner foot">{song.master && <><span>Master</span><Level name="Master level" value={song.master.level} at={song.master.levelAt} says={song.master.levelSays} mover={song.master.levelMover} text={song.master.levelText} movedBy={song.master.levelBy} back={wayBack(act, song.master.levelBack)} meter={now.meter?.("main")} clipped={song.master.clipped} onSeen={act.clearClipped} onTurn={(v) => act.level("main", v)} menu={connects.menu({ track: "main", setting: "level" })} /></>}</div>

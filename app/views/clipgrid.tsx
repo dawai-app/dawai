@@ -1,0 +1,153 @@
+// The Clips grid and the buttons of its rows: what can be done there by hand with a clip or a row. It can be dragged to another
+// slot, and as in Song nothing is asked until it's let go.
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Button, ClipTile, keyName, Rename, useArrows, useMenu, type MenuItem } from "../look/index.ts";
+import { clipMenu } from "./clipmenu.ts";
+import { follow } from "./drag.ts";
+import { closes, notYet, onRows, pitches, unheard, type Act, type Now, type Song } from "./model.ts";
+import { board } from "./picked.ts";
+
+export const gridRows = (song: Song) => Math.max(1, song.rows?.length ?? 0, ...song.tracks.map((t) => t.clips.length));
+
+/** The name a person gave a row. "Row 3" is what one is called until then. */
+const given = (name: string | undefined) => (name === undefined || /^Row \d+$/.test(name) ? undefined : name);
+
+export function RowHeads({ song, act }: { song: Song; act: Act }) {
+  const [naming, setNaming] = useState<string>(), adding = useRef(false);
+  const add = async () => {
+    if (adding.current) return;
+    adding.current = true;
+    const id = await act.addRow();
+    adding.current = false;
+    if (id) setNaming(id);
+  };
+  return (
+    <div className="rows">
+      {Array.from({ length: gridRows(song) }, (_, r) => {
+        const row = song.rows?.[r];
+        return <RowHead key={row?.id ?? r} r={r} row={row} act={act} naming={!!row && naming === row.id} onNaming={(on) => setNaming(on ? row?.id : undefined)} />;
+      })}
+      <div className="add-row"><Button small label="Add a row" title="Add a row" onPress={() => void add()}>+</Button></div>
+    </div>
+  );
+}
+
+function RowHead({ r, row, act, naming, onNaming }: { r: number; row?: { id: string; name: string }; act: Act; naming: boolean; onNaming: (on: boolean) => void }) {
+  const name = given(row?.name), cannot = notYet(act, "launchRow"), launch = () => act.launchRow(r);
+  const { props, menu } = useMenu(name ?? `Row ${r + 1}`, [
+    { name: "Launch", keys: "↩", cannot, onPress: launch },
+    ...(row ? [{ name: "Rename", keys: "⌘R", onPress: () => onNaming(true) }] : []),
+  ]);
+  return (
+    <div className="row-head">
+      {/* The menu's keys are the button's alone: Enter in the name field doesn't launch. */}
+      <div {...props}><Button label={`Launch row ${r + 1}${name ? `, ${name}` : ""}`} title={name} cannot={cannot} onPress={launch}><span>{name ?? r + 1}</span></Button></div>
+      {menu}
+      {naming && row && (
+        <div className="renaming">
+          <Rename label="Row name" name={name ?? ""} onDone={(to) => closes(to && to !== row.name ? act.renameRow(row.id, to) : undefined, () => onNaming(false))} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+type At = readonly [track: number, row: number];
+const slotName = ([t, r]: At) => `${t}:${r}`;
+/** The keyboard goes to what's in that slot, once it's drawn. */
+const toSlot = (at: At) => requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector<HTMLElement>(`.clips [data-slot="${slotName(at)}"] [data-item]`)?.focus()));
+
+interface Drag { id: string; from: string; to?: string; copy: boolean }
+
+export function ClipGrid({ song, now, act, selected, openSlot, onSelect, onSlot }: { song: Song; now: Now; act: Act; selected?: string; openSlot: number; onSelect: (track: string) => void; onSlot: (slot: number) => void }) {
+  const rows = gridRows(song), arrows = useArrows<HTMLDivElement>({ columns: song.tracks.length });
+  const [renaming, setRenaming] = useState<string>(), [drag, setDrag] = useState<Drag>(), [, copied] = useState(0);
+  const latest = useRef({ song, act }), stop = useRef<() => void>(undefined), dragged = useRef(false);
+  latest.current = { song, act };
+  useEffect(() => () => stop.current?.(), []);
+
+  const press = (e: React.PointerEvent, id: string, name: string, from: string) => {
+    dragged.current = false;
+    if (e.button !== 0 || !(e.target as Element).closest("[data-item]")) return;
+    let at: Drag = { id, from, copy: e.altKey };
+    stop.current = follow(e.nativeEvent, {
+      move: (m) => {
+        dragged.current = true;
+        at = { id, from, to: document.elementFromPoint(m.clientX, m.clientY)?.closest<HTMLElement>(".clips [data-slot]")?.dataset.slot, copy: m.altKey };
+        setDrag(at);
+      },
+      over: (how) => {
+        const { song, act } = latest.current, [t, r] = (at.to ?? "").split(":").map(Number), track = song.tracks[t!];
+        if (how !== "done" || !at.to || at.to === from || !track) return setDrag(undefined);
+        if (!song.tracks.some((o) => o.clips.some((c) => c?.id === id))) act.lostClip(id, name, at.copy ? "copied" : "moved");
+        // The draft stays until the answer, so the clip doesn't jump back for a moment.
+        void Promise.resolve(act.slotClip(id, track.id, r!, at.copy)).then(() => setDrag(undefined));
+      },
+    });
+  };
+
+  return (
+    <div className="grid" role="group" aria-label="Clips" {...arrows}>
+      {Array.from({ length: rows }, (_, r) => song.tracks.map((t, i) => {
+        const c = t.clips[r], id = c?.id, at = slotName([i, r]), waits = t.waiting?.slot === r, show = () => { onSelect(t.id); onSlot(r); };
+        const paste = board.copied && (() => void Promise.resolve(act.pasteSlot(board.copied!, t.id, r)).then(() => toSlot([i, r])));
+        const copy = () => {
+          const taken = id !== undefined && act.takeClips([id]);
+          if (taken) board.copied = taken;
+          copied((n) => n + 1);
+          return !!taken;
+        };
+        const remove = (cut?: boolean) => void Promise.resolve(act.removeSlot(id!, cut)).then(() => toSlot([i, r]));
+        const menu = c && clipMenu({
+          view: "Clips", act, open: show, launch: () => { show(); act.launch(t.id, r); }, rename: () => setRenaming(id), copy, paste, remove: () => remove(),
+          cut: () => { if (copy()) remove(true); },
+          duplicate: () => void Promise.resolve(act.duplicateSlot(id!)).then((made) => made && toSlot([i, made.slot])),
+        });
+        /** ⌥ and an arrow: to the next empty slot that way, so that no step takes a clip's place. */
+        const move = (e: KeyboardEvent) => {
+          const way = /^⌥([←→↑↓])$/.exec(keyName(e))?.[1];
+          if (!way || id === undefined || !(e.target as Element).matches("[data-item]")) return;
+          e.preventDefault();
+          e.stopPropagation();
+          if (e.repeat) return;
+          const [across, down] = way === "←" ? [-1, 0] : way === "→" ? [1, 0] : way === "↑" ? [0, -1] : [0, 1];
+          for (let to = i + across, row = r + down; to >= 0 && to < song.tracks.length && row >= 0 && row < rows; to += across, row += down) {
+            if (song.tracks[to]!.clips[row]) continue;
+            void Promise.resolve(act.slotClip(id, song.tracks[to]!.id, row)).then(() => toSlot([to, row]));
+            return;
+          }
+        };
+        return (
+          <Cell key={t.id + r} at={at} empty={c ? undefined : { label: `Empty slot on ${t.name}`, items: paste && [{ name: "Paste", keys: "⌘V", onPress: paste }] }}
+            drag={drag} replaces={drag?.to === at && drag.from !== at ? c?.name : undefined}
+            onPointerDown={id === undefined ? undefined : (e) => press(e, id, c!.name, at)} onKeyDown={move}
+            onClickCapture={(e) => { if (dragged.current && e.detail) { e.preventDefault(); e.stopPropagation(); } dragged.current = false; }}>
+            <ClipTile name={c?.name} track={t.colour} trackName={t.name} notes={c && onRows(t, c.notes)} length={c?.beats} pitches={c && pitches(t, c.notes)} loading={c?.loading} problem={c?.problem} note={c?.note} hint={notYet(act, "launch") && "dawai can’t launch clips yet. This opens it below."}
+              playing={t.launched === r} unheard={unheard(t)} at={() => (c ? now.clipAt(t, c) : 0)} open={selected === t.id && openSlot === r}
+              waiting={waits ? t.waiting : t.waiting?.slot === "stop" && t.launched === r ? t.waiting : undefined}
+              onPress={() => { onSelect(t.id); onSlot(r); if (c) act.launch(t.id, r); }} onOpen={c && show} onAdd={() => void act.addClip(t.id, r)}
+              menu={menu} />
+            {c && id !== undefined && renaming === id && (
+              <div className="renaming">
+                <Rename label="Clip name" name={c.name} onDone={(name) => closes(name && name !== c.name ? act.renameClip(id, name) : undefined, () => setRenaming(undefined))} />
+              </div>
+            )}
+          </Cell>
+        );
+      }))}
+    </div>
+  );
+}
+
+/** One slot. An empty one has a menu of its own. */
+function Cell({ at, empty, drag, replaces, children, ...on }: { at: string; empty?: { label: string; items?: MenuItem[] }; drag?: Drag; replaces?: string; children: ReactNode } & Pick<React.HTMLAttributes<HTMLDivElement>, "onPointerDown" | "onKeyDown" | "onClickCapture">) {
+  const { props, menu } = useMenu(empty?.label ?? "", empty?.items);
+  const lifted = drag && !drag.copy && drag.from === at && drag.to !== at;
+  return (
+    <div className={"cell" + (lifted ? " lifted" : "") + (drag?.to === at && drag.from !== at ? " drop" : "")} data-slot={at} {...props} {...on}>
+      {children}
+      {replaces !== undefined && <span className="replaces">Replaces {replaces}</span>}
+      {menu}
+    </div>
+  );
+}
