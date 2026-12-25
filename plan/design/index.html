@@ -70,7 +70,7 @@ const SongView=()=>[$('div',{class:'v song'},$('div',{class:'r ruler'},$('div',{
 
 /* clips move between the two as copies */
 const rowsN=()=>Math.max(...T.map(t=>t.clips.length));
-function toGrid(t){t.clips.push(copyClip(clipOf(t)));t.slot=t.clips.length-1;say('You','copied '+clipOf(t).name+' to Clips');toast('Copied to row '+t.clips.length+' in Clips. The song keeps its own.')}
+function toGrid(t){const c=editing(t);t.clips.push(copyClip(c));t.slot=t.clips.length-1;say('You','copied '+c.name+' to Clips');toast('Copied to row '+t.clips.length+' in Clips. The song keeps its own.')}
 function toSong(t){const c=editing(t),a=barNow()%64+1,n=Math.min(4,64-a),b=a+n;t.arr=t.arr.flatMap(g=>g.s>=b||g.s+g.n<=a?[g]:[g.s<a&&{...g,n:a-g.s},g.s+g.n>b&&{...g,s:b,n:g.s+g.n-b,clip:copyClip(g.clip)}].filter(Boolean)).concat({s:a,n,clip:copyClip(c)}).sort((x,y)=>x.s-y.s);say('You','put '+c.name+' in the song');toast(`Copied into the song at bar ${a+1}. The grid keeps its own.`)}
 
 /* Clips */
@@ -86,7 +86,7 @@ function SoundView(){const bx=[],lv=[],rows=$('div',{class:'rows'},T.map((t,i)=>
 
 /* the one editor, below all three views. In Song it can be closed, and what runs along the song lines up with the song above */
 const dock=$('div',{class:'dock'});function Dock(){drawDock();return dock}
-function drawDock(){const t=T[S.sel],inSong=view==='Song',along=(name,e)=>$('div',{class:'r'},$('div',{class:'lab'},$('b',{},name)),e),n=t.kind==='steps'?'Steps':'Notes',h=226,b={Notes:()=>Roll(t,{h}),Sound:()=>Patch(t,{h}),Automation:()=>inSong?along(AUTO[t.i].n,AutoLane(t.i,{h,range:R})):AutoLane(t.i,{h}),Fills:()=>inSong?along('Stutter fills',Fills(t.i,{h,range:R})):Fills(t.i,{h})}[tab]();dock.replaceChildren($('div',{class:'tabs'},$('b',{style:'color:'+t.c+';margin-right:8px;font-size:14px'},t.name),[n,'Sound','Automation','Fills'].map(k=>btn(k,()=>{tab=k===n?'Notes':k;drawDock()},{class:(k===n?'Notes':k)===tab?'on':''})),view!=='Sound'&&tab==='Notes'&&$('span',{class:'cd'},editing(t).name),$('span',{class:'sp'}),tab==='Notes'&&!inSong&&Tools(),view==='Clips'&&btn('Put in the song',()=>toSong(t)),inSong&&tab==='Notes'&&btn('Copy to Clips',()=>toGrid(t)),inSong&&btn('Close',()=>shut()),inSong&&tab==='Notes'&&$('div',{class:'own'},Tools())),$('div',{class:'dbody'},b))}
+function drawDock(){const t=T[S.sel],inSong=view==='Song',along=(name,e)=>$('div',{class:'r'},$('div',{class:'lab'},$('b',{},name)),e),n=t.kind==='steps'?'Steps':'Notes',h=226,b={Notes:()=>Roll(t,{h}),Sound:()=>Patch(t,{h}),Automation:()=>inSong?along(AUTO[t.i].n,AutoLane(t.i,{h,range:R})):AutoLane(t.i,{h}),Fills:()=>inSong?along('Stutter fills',Fills(t.i,{h,range:R})):Fills(t.i,{h})}[tab]();dock.replaceChildren($('div',{class:'tabs'},$('b',{style:'color:'+t.c+';margin-right:8px;font-size:14px'},t.name),[n,'Sound','Automation','Fills'].map(k=>btn(k,()=>{tab=k===n?'Notes':k;drawDock()},{class:(k===n?'Notes':k)===tab?'on':''})),(view==='Clips'||inSong&&tab==='Notes')&&$('span',{class:'cd'},editing(t).name),$('span',{class:'sp'}),tab==='Notes'&&!inSong&&Tools(),view==='Clips'&&btn('Put in the song',()=>toSong(t)),inSong&&tab==='Notes'&&btn('Copy to Clips',()=>toGrid(t)),inSong&&btn('Close',()=>shut()),inSong&&tab==='Notes'&&$('div',{class:'own'},Tools())),$('div',{class:'dbody'},b))}
 const mark=()=>main.querySelectorAll('.col,.rw,.trk').forEach(q=>q.classList.toggle('sel',q.dataset.t===String(S.sel)));
 const pick=i=>{S.sel=i;drawDock();mark()};
 const shut=()=>{dockOpen=false;draw()};
