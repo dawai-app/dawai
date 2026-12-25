@@ -69,6 +69,9 @@ pub(crate) struct Landing {
     /// How often it was tried whether some changes can land.
     #[cfg(test)]
     tries: usize,
+    /// And how many facts all of those had together.
+    #[cfg(test)]
+    facts: usize,
 }
 
 /// Working out what a held change needs. That can take some milliseconds for each, so it's asked for at once and done
@@ -87,11 +90,17 @@ struct Look {
 
 /// How many ways a search for what can land together looks at before it gives up.
 const TRIES: usize = 100;
+/// How many facts the changes in all of those ways may have together. An edit can have thousands, and 100 tries of many such
+/// edits take over a second. In random sessions of ordinary edits, 100 tries have 10,000 at most. It's a count and not a time, so
+/// the same edits always land the same way.
+const MOST_FACTS: usize = 20_000;
 
 #[derive(Default)]
 struct Search {
     seen: HashSet<BTreeSet<u64>>,
     tries: usize,
+    /// How many the sets it has tried have together.
+    facts: usize,
     went_back: bool,
 }
 
@@ -420,6 +429,8 @@ impl Landing {
             loaded: HashSet::new(),
             #[cfg(test)]
             tries: 0,
+            #[cfg(test)]
+            facts: 0,
         }
     }
 
@@ -709,6 +720,7 @@ impl Landing {
         #[cfg(test)]
         {
             self.tries += 1;
+            self.facts += self.size(set);
         }
         let together = self.together(set)?;
         let facts = together.facts();
@@ -765,6 +777,12 @@ impl Landing {
             };
         }
         self.pending.extend(done.changes);
+    }
+
+    /// How many facts these changes have together.
+    fn size(&self, set: &BTreeSet<u64>) -> usize {
+        let each = set.iter().map(|number| self.pending[number].facts.len());
+        each.sum()
     }
 
     fn would(&mut self, set: &BTreeSet<u64>, unloaded_too: bool) -> Result<(), Stop> {
@@ -859,7 +877,8 @@ impl Landing {
     /// Everything there is, less what can't come. It's how a recording that a later change takes away again stops
     /// mattering, whatever else is waiting for its own reasons. If leaving one thing out leads nowhere, it goes back
     /// and leaves out another, up to `TRIES` in all: looking at every way could take for ever. Until it
-    /// first goes back, only real choices count: many can be waiting that have nothing to do with it.
+    /// first goes back, only real choices count: many can be waiting that have nothing to do with it. It also gives up before
+    /// it has gone through more than `MOST_FACTS`, but it always tries everything there is once. What isn't found stays held.
     fn without_what_cannot(
         &mut self,
         number: Option<u64>,
@@ -868,6 +887,11 @@ impl Landing {
         search: &mut Search,
     ) -> Option<BTreeSet<u64>> {
         while !set.is_empty() && search.tries < TRIES && search.seen.insert(set.clone()) {
+            let before = search.facts;
+            search.facts += self.size(&set);
+            if before > 0 && search.facts > MOST_FACTS {
+                return None;
+            }
             let Err(stop) = self.would(&set, unloaded_too) else {
                 return Some(set);
             };

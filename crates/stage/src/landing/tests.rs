@@ -1,8 +1,10 @@
 //! How much work it is to land something while many recordings are still to come. It's counted, because time says little
 //! on a busy computer.
-use crate::{Ask, Asked, Stage};
-use song::{By, Hold, Id, Kind, NodeInfo, Nodes, Scale, Setting, Song, Step, Who, Written};
+use super::MOST_FACTS;
+use crate::{Ask, Asked, Stage, When};
+use song::{By, Fact, Hold, Id, Kind, NodeInfo, Nodes, Scale, Setting, Song, Step, Who, Written};
 use std::sync::Arc;
+use time::Ticks;
 
 fn stage() -> Stage {
     Stage::new(Song::new(Arc::new(Nodes::new(vec![]))), 48_000.0)
@@ -159,4 +161,74 @@ fn what_is_pointed_at_another_sample_still_lands() {
     assert_eq!(asked.landed.unwrap().edits.len(), 2);
     assert_eq!(stage.waiting().len(), 1);
     assert!(stage.sound().get(tape).is_some());
+}
+
+/// Adds a clip with so many notes, always at the same place on the track, so there's only room for one.
+fn add_clip(stage: &mut Stage, track: Id, notes: usize) -> u64 {
+    let steps = stage.make_steps(|song| {
+        let beats = Ticks::from_quarters;
+        let clip = song.new_id(Kind::Clip);
+        let fields = [
+            ("in", track.into()),
+            ("name", "Long".into()),
+            ("at", beats(0.0).into()),
+            ("for", beats(64.0).into()),
+            ("loop", beats(64.0).into()),
+            ("from", beats(0.0).into()),
+        ];
+        let mut steps = vec![Step::make(clip, fields)];
+        for n in 0..notes {
+            let fields = [
+                ("in", clip.into()),
+                ("at", beats(n as f64 / 8.0).into()),
+                ("len", beats(0.125).into()),
+                ("pitch", 60i64.into()),
+                ("vel", 90i64.into()),
+            ];
+            steps.push(Step::make(song.new_id(Kind::Note), fields));
+        }
+        steps
+    });
+    let asked = stage.edit(steps, agent().at(When::Now)).unwrap();
+    asked.expect("it changes something").number
+}
+
+fn agent() -> Ask {
+    Ask::agent(By::new(&Who::new("a1"), 0, 1))
+}
+
+/// Each puts a clip where the one before still is, because the undo of that waits for the next bar. So all of them wait. An edit can
+/// have thousands of facts, so it's those that are counted here, not only the tries.
+#[test]
+fn large_edits_that_pile_up_dont_take_ever_longer_and_all_land() {
+    let mut stage = stage();
+    let (track, steps) = stage.make_steps(|song| song.new_track("Bass", 1, 1.0));
+    stage.edit(steps, agent()).unwrap();
+    stage.play();
+    stage.play_to(100);
+    let mut each = vec![];
+    for _ in 0..12 {
+        let before = stage.landing.facts;
+        let edit = add_clip(&mut stage, track, 200);
+        stage.undo(edit, agent()).unwrap();
+        each.push(stage.landing.facts - before);
+    }
+    let last = add_clip(&mut stage, track, 200);
+    assert_eq!(stage.waiting().len(), 24, "all but the first wait");
+    // Two searches, and besides them each edit is tried a few times.
+    let most = 2 * MOST_FACTS + 20 * 12 * 201;
+    assert!(each.iter().all(|facts| *facts < most), "{each:?}");
+
+    // What has nothing to do with them doesn't wait.
+    let tempo = Step::set(Id::new(Kind::Tempo, 1), "bpm", 90.0);
+    let landed = stage.edit(vec![tempo], agent().at(When::Now)).unwrap();
+    assert!(landed.unwrap().landed.is_some());
+
+    // From the next bar on it's as if none had waited.
+    stage.play_to(5 * 48_000);
+    assert_eq!(stage.waiting(), vec![]);
+    assert!(stage.sound() == stage.song().records());
+    let made = |fact: &Fact| matches!(fact, Fact::Made(id, _) if id.kind() == Kind::Clip);
+    let clip = { stage.song().change(last).unwrap().facts.iter() }.find(|fact| made(fact));
+    assert!(stage.sound().get(clip.unwrap().id()).is_some());
 }
