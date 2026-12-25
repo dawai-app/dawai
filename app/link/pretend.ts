@@ -1,11 +1,11 @@
 // Stands in for dawai, in tests and the gallery only. It says what it's told to, in the order it's told, and knows no music: an
 // edit is done as it was asked, without looking whether it may be.
 import type { Connect, Hears, Line } from "./dawai.ts";
-import type { Ask, Does, Fault, FromDawai, FromWindow, HelloAgain, Looping, MadeUp, NextBar, NodeInfo, NoteTool, PlaceNow, Playback, Refused, Step, WhatItDid, WindowHello, Whole } from "./messages.ts";
+import type { Ask, Does, Fault, FromDawai, FromWindow, HelloAgain, Looping, MadeUp, NextBar, NodeInfo, NoteTool, PlaceNow, Playback, Refused, Solo, Step, WhatItDid, WindowHello, Whole } from "./messages.ts";
 import type { Edit, Fact, Id, Kind, Thing } from "./records.ts";
 import { NOTE_TOOLS } from "./songs.ts";
 
-const TAKES = ["loop", "edit", "turn", "undo", "cancel", "play", "pause", "silence", "jump", "save", "address", "launch", "stop", "back"];
+const TAKES = ["loop", "edit", "turn", "undo", "cancel", "play", "pause", "silence", "jump", "save", "address", "launch", "stop", "back", "solo", "unsolo"];
 const LETTERS: Partial<Record<Kind, string>> = { note: "x", clip: "c", track: "t", node: "n", cable: "w", tempo: "b", signature: "g", section: "s" };
 
 export class Pretend {
@@ -48,6 +48,9 @@ export class Pretend {
   plays: Whole["plays"] = [];
   loop: Looping = {};
   bars: NextBar[] = [];
+  /** Also the soloed tracks that have been removed, which don't count until they're back. */
+  soloed: Solo["tracks"] = [];
+  #soloTold = JSON.stringify({ tracks: [], unheard: [] } satisfies Solo);
   saving: Whole["saving"] = { saving: "never" };
   next: Whole["next"] = {};
   /** What a hand holds. As it knows no curves, only for as long as that's on it. */
@@ -77,7 +80,22 @@ export class Pretend {
     return { send: (text) => { if (!this.down && !this.deaf) hear(JSON.parse(text)); }, close: () => { set(undefined); queueMicrotask(() => to.closed()); } }; // as in a browser, closing it says so too
   }
 
-  say(...all: FromDawai[]) { for (const m of all) this.#all?.heard(JSON.stringify(m)); }
+  say(...all: FromDawai[]) {
+    for (const m of all) {
+      this.#all?.heard(JSON.stringify(m));
+      if (m.is === "change") this.#tellSolo(); // after the change, as dawai does
+    }
+  }
+  /** Who's soloed, and as it knows no cables, every other track can't be heard. */
+  get solo(): Solo {
+    const tracks = this.soloed.filter((s) => this.song.has(s.track));
+    const unheard = tracks.length ? [...this.song.values()].flatMap((x) => (x.kind === "track" && x.id !== "main" && !tracks.some((s) => s.track === x.id) ? [x.id as Id] : [])) : [];
+    return { tracks, unheard };
+  }
+  #tellSolo() {
+    const solo = this.solo, says = JSON.stringify(solo);
+    if (says !== this.#soloTold) { this.#soloTold = says; this.say({ is: "solo", solo }); }
+  }
   /** On the second connection. */
   place(at: number, running = at, turn = this.playback.turn, levels: PlaceNow["levels"] = {}, moving: PlaceNow["moving"] = {}, movers: PlaceNow["movers"] = {}) { this.#place?.heard(JSON.stringify({ is: "place", turn, place: { at, running }, levels, moving, movers } satisfies PlaceNow)); }
 
@@ -119,8 +137,9 @@ export class Pretend {
     this.whole(known ? this.#sent.filter((a) => a.ask > back!.answered) : []);
   }
   whole(answers: Whole["answers"] = []) {
-    const { number, playback, people, waiting, plays, loop, bars, saving, next, moved, happened } = this;
-    this.say({ is: "whole", number, song: [...this.song.values()], people, waiting, plays, loop, bars, playback, saving, next, moved, ...(happened && { happened }), answers });
+    const { number, playback, people, waiting, plays, loop, solo, bars, saving, next, moved, happened } = this;
+    this.#soloTold = JSON.stringify(solo);
+    this.say({ is: "whole", number, song: [...this.song.values()], people, waiting, plays, loop, solo, bars, playback, saving, next, moved, ...(happened && { happened }), answers });
   }
 
   /** The requests that change the song. A drag is one: where a hand is before it lets go is no change yet. */
@@ -163,6 +182,11 @@ export class Pretend {
       this.say({ is: "playback", playback: this.playback });
     }
     if (m.is === "launch" || m.is === "stop" || m.is === "back") return void this.say(done({ is: "answer", ask: m.ask, number: this.#cue(m) }));
+    if (m.is === "solo" || m.is === "unsolo") { // at once
+      const rest = "all" in m ? [] : this.soloed.filter((s) => s.track !== m.track);
+      this.soloed = m.is === "solo" ? [...rest, { track: m.track, by: "p1" }] : rest;
+      this.#tellSolo();
+    }
     if (m.is === "loop") { // at once, wherever the song is
       const { now } = this.loop, on = "set" in m ? m.set === "on" : true;
       this.looping("from" in m ? { now: { from: m.from, to: m.to, on, by: "p1", switched_by: "p1" } } : m.set === "remove" || !now ? {} : { now: { ...now, on, switched_by: "p1" } });

@@ -101,6 +101,7 @@ export interface Track {
   curved?: Curved[]; // which of these a line in the song or in a clip decides
   muted?: boolean;
   soloed?: boolean;
+  soloedBy?: Person; // without it, you did
   hushed?: boolean; // silent because another track is soloed
   silent?: boolean; // the song plays with the sound off
   paused?: boolean; // the song doesn't play

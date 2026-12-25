@@ -33,9 +33,9 @@ const SLOW: &str =
     "the disk is slow, so the last changes aren't on it yet. dawai is still saving them";
 
 /// What can always be asked for.
-const TAKES: [&str; 13] = [
+const TAKES: [&str; 15] = [
     "edit", "turn", "undo", "cancel", "play", "pause", "silence", "jump", "loop", "launch", "stop",
-    "back", "save",
+    "back", "solo", "unsolo", "save",
 ];
 /// How many of the next bars a window is told.
 const BARS: usize = 8;
@@ -426,10 +426,12 @@ impl Windows {
         }
         self.playback = playback;
 
-        // Everything else that a request caused comes before its answer, which can be inside a change.
+        // Everything else that a request caused comes before its answer, which can be inside a change. But for what has to
+        // come after the changes: see below.
         let mut all = vec![];
         let moved = now.moved_since(&self.now);
         let new = now.since(&self.now);
+        let soloed = now.solo_since(&self.now);
         all.extend(new.into_iter().map(|text| (None, Text::new(text.into()))));
         self.now = now;
         if !self.is_anyone_there() {
@@ -444,6 +446,8 @@ impl Windows {
         }
         // After the changes, so no window shows a value in between that nobody heard.
         all.extend(moved.map(|text| (None, Text::new(text.into()))));
+        // And so a window still has a track as soloed when it's told that it was removed, and can say so.
+        all.extend(soloed.map(|text| (None, Text::new(text.into()))));
         let mut behind = vec![];
         for (n, window) in self.windows.iter().enumerate() {
             let Some(to) = &window.to else { continue };
@@ -736,7 +740,7 @@ impl Windows {
                     Err(refused) => Answer::refused(number, &refused, &nothing_new, &self.you),
                 }
             }
-            ("launch" | "stop" | "back", _) => {
+            ("launch" | "stop" | "back" | "solo" | "unsolo", _) => {
                 let records = dawai.stage().song().records();
                 let asked = match performs::read(what, |name| ask.get(name), records) {
                     Ok(asked) => asked,

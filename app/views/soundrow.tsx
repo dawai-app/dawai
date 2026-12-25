@@ -40,7 +40,7 @@ export function SoundRow({ song, now, act, track: t, selected, kept, onSelect }:
       </div>
       <div ref={out} className={"out" + (t.muted ? " muted" : "")}>
         {t.muted && <Mute track={t.name} on back={wayBack(act, t.muteBack)} onPress={() => { out.current!.querySelector<HTMLElement>("[role=slider]")?.focus(); act.mute(t.id); }} />}
-        <Level along="right" name={`${t.name} level`} value={t.level} at={t.levelAt} says={t.levelSays} text={t.levelText} movedBy={t.levelBy} back={wayBack(act, t.levelBack)} meter={now.meter?.(t.id)} muted={t.muted} clipped={t.clipped} onSeen={() => act.seen(t.id)} onTurn={(v) => act.level(t.id, v)} />
+        <Level along="right" name={`${t.name} level`} value={t.level} at={t.levelAt} says={t.levelSays} text={t.levelText} movedBy={t.levelBy} back={wayBack(act, t.levelBack)} meter={now.meter?.(t.id)} muted={t.muted || t.hushed} clipped={t.clipped} onSeen={() => act.seen(t.id)} onTurn={(v) => act.level(t.id, v)} />
       </div>
     </div>
   );

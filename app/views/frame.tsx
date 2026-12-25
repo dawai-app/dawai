@@ -1,14 +1,14 @@
 // What stays in place while the views change: the top bar, the macros, the next 8 bars and the panel on the right.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import {
-  Blank, Button, Choices, Day, Drawing, Field, Heading, Knob, LiveList, Menu, Names, PastLine, Popover, Row, WaitingLabel, Who, off as switchedOff, colours, letters, useArrows, useFrame, type Person,
+  Blank, Button, Choices, Day, Drawing, Field, Heading, Knob, LiveList, Mark, Menu, Names, PastLine, Popover, Row, WaitingLabel, Who, off as switchedOff, colours, letters, useArrows, useFrame, type Person,
 } from "../look/index.ts";
 import { barAt, position } from "./bars.ts";
 import { Connect, ConnectAgent } from "./connect.tsx";
 import { byDay } from "./days.ts";
 import { KeepBox, type KeepAsked } from "./keep.tsx";
 import { aloud, inNumbers, inWords, nextBars, pressLoop } from "./loop.ts";
-import { LAST_LOST, LOST, MAYBE, canSilence, closes, kept, landsAt, notYet, typed, wayBack, type Act, type Change, type Fault, type NotRamped, type Now, type Saved, type Song, type Trouble, type View } from "./model.ts";
+import { LAST_LOST, LOST, MAYBE, canSilence, closes, kept, landsAt, notYet, typed, wayBack, type Act, type Change, type Fault, type NotRamped, type Now, type Saved, type Song, type Track, type Trouble, type View } from "./model.ts";
 import { Times } from "./times.tsx";
 
 function Position({ song, now }: { song: Song; now: Now }) {
@@ -25,8 +25,7 @@ export function TopBar({ song, now, view, act, trouble, none, saved, quit, saveA
   const press = () => void Promise.resolve(act.keep()).then((no) => { if (no && "place" in no) onKeeping({ bars: no.place, place: true }); });
   const solo = song.tracks.filter((t) => t.soloed), away = song.tracks.filter((t) => t.launched !== undefined).map((t) => t.name);
   const off = !!trouble;
-  const heard = `Only ${solo.length > 2 ? `${solo.length} tracks` : solo.map((t) => t.name).join(" and ")} ${solo.length > 1 ? "are" : "is"} heard`;
-  return (
+  return (<>
     <header className="topbar">
       <Button kind="main" disabled={off} cannot={notYet(act, "play")} onPress={act.play} {...(now.silent !== undefined && { label: `Hear it. ${now.silent} is playing with the sound off.`, title: `${now.silent} is playing with the sound off.` })} {...(now.agentsHeard && { title: "Agents can start it too, and you’ll hear it." })} {...(now.playing && now.silent === undefined && !notYet(act, "silence") && { title: "Pause (Space). Shift Space also silences what rings." })}>{now.silent !== undefined ? "Hear it" : now.playing ? "Pause" : "Play"}</Button>
       {!none && <Position song={song} now={now} />}
@@ -35,15 +34,62 @@ export function TopBar({ song, now, view, act, trouble, none, saved, quit, saveA
       <Choices tabs label="View" options={["Song", "Clips", "Sound"] as const} keys={["1", "2", "3"]} value={view} onChoose={onView} />
       {away.length > 0 && !off && <Button waiting={!!song.back} title={upToThree(away)} onPress={act.backToSong}>{song.back ?? "Back to the song"}</Button>}
       {!off && <LoopButton song={song} now={now} act={act} />}
-      {solo.length > 0 && !off && <span className="solo-note"><b title={heard}>{heard}</b><Button onPress={act.clearSolo}>Clear solo</Button></span>}
+      <SoloNote soloed={off ? [] : solo} onClear={act.clearSolo} />
       {unheard && !off && <NotHeard playing={now.playing} />}
       <Names people={song.people} about={(who) => <About who={who} />} add={act.connect && <Connect act={act} agents={agents} trouble={trouble} open={connecting} onOpen={onConnecting} />} />
       {!off && <Button cannot={notYet(act, "stopAgents")} onPress={act.stopAgents}>Stop agents</Button>}
       {!off && <span ref={keepAt}><Button cannot={notYet(act, "keep")} onPress={press}>Keep what I’m hearing</Button></span>}
       {!off && keeping && keepAt?.current && <KeepBox key={keeping.n} asked={keeping} under={keepAt.current.querySelector("button")!} song={song} act={act} onClose={() => onKeeping()} />}
     </header>
+    {/* Beside the bar, not in it: it takes no place there. */}
+    <SoloSaid soloed={off ? [] : solo} />
+  </>);
+}
+
+/** What the top bar says of a solo, and which agents did it: you're left out, since it's only worth saying when it wasn't you. */
+function soloWords(soloed: Track[]) {
+  const n = soloed.length, heard = `Only ${n > 2 ? `${n} tracks` : soloed.map((t) => t.name).join(" and ")} ${n > 1 ? "are" : "is"} heard`, short = `Only ${n > 1 ? `${n} tracks` : soloed[0]?.name}`;
+  const agents = [...new Map(soloed.flatMap((t) => (t.soloedBy && t.soloedBy.shape !== 0 ? [[t.soloedBy.name, t.soloedBy] as const] : []))).values()], [only] = agents;
+  const did = agents.map((a) => `${a.name} soloed ${soloed.filter((t) => t.soloedBy?.name === a.name).map((t) => t.name).join(" and ")}`).join(", ");
+  return { n, heard, short, agents, only, did };
+}
+
+/** Read aloud once when a solo appears, with who did it, and not again as it changes. */
+function SoloSaid({ soloed }: { soloed: Track[] }) {
+  const { n, heard, agents, only, did } = soloWords(soloed), [said, say] = useState("");
+  useEffect(() => say(!n ? "" : `${heard}.${!only ? "" : agents.length > 1 ? ` ${did}.` : ` ${only.name} soloed ${n > 1 && soloed.every((t) => t.soloedBy?.name === only.name) ? "them" : "it"}.`}`), [n > 0]);
+  return <span className="unseen solo-said" role="status">{said}</span>;
+}
+
+/** With no room for the whole sentence it says "Only Kick", and only a track's own long name ends in "…". */
+function SoloNote({ soloed, onClear }: { soloed: Track[]; onClear: () => void }) {
+  const { n, heard, short, agents, only, did } = soloWords(soloed);
+  const at = useRef<HTMLElement>(null), [tight, setTight] = useState(false);
+  useLayoutEffect(() => {
+    const b = at.current;
+    if (!b) return;
+    const measure = () => {
+      const [full, least] = [...b.querySelectorAll<HTMLElement>(".room")].map((e) => e.getBoundingClientRect().width);
+      b.style.minWidth = `${Math.ceil(Math.min(least!, LONG_NAME))}px`;
+      setTight(full! > b.getBoundingClientRect().width + 0.5);
+    };
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(b);
+    void document.fonts.ready.then(measure);
+    return () => watch.disconnect();
+  }, [heard, short, n > 0]);
+  return n > 0 && (
+    <span className="solo-note">
+      {/* The two `.room`s aren't seen: they're how wide the whole sentence is, and the short one. */}
+      <b ref={at} title={heard}><i className="room" aria-hidden>{heard}</i><i className="room least" aria-hidden>{short}</i>{tight ? <><span className="unseen">{heard}</span><span className="words" aria-hidden>{short}</span></> : <span className="words">{heard}</span>}</b>
+      {only && <span className="by" title={did}>{agents.length > 1 ? agents.map((a) => <Mark key={a.name} who={a} />) : <Who who={only} />}<span className="unseen">{did}</span></span>}
+      <Button onPress={onClear}>Clear solo</Button>
+    </span>
   );
 }
+/** How much of "Only …" with a long name stays when there's no room: about as much as "Only 2 tracks". */
+const LONG_NAME = 92;
 
 /** "Bass", "Bass and Hats", "Bass, Hats, Perc and 4 more". */
 const upToThree = (names: string[]) => (names.length > 3 ? `${names.slice(0, 3).join(", ")} and ${names.length - 3} more` : names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0]!);

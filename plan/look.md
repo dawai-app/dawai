@@ -34,7 +34,7 @@ One colour stands outside them: **red**, for recording, clipping and failure. A 
 - **Something that rings on after a pause** gets a notice if it's still loud after 2 seconds: "Chords is still ringing.", with "Silence it". Shift Space does the same at any time, and pauses first if the song plays.
 - **"Not heard yet"** stands before the names when something was changed while the song played and the player couldn't take it, so it's only heard after the next Play. That should hardly ever happen: every other change is heard at once. The first such change after each Play also gets a notice, which says whose it is when it's an agent's.
 - **What's off** is a plain dim word with no outline, and keeps its place and size. An outline made people take it for a button that works. So a word that can be pressed is bright, or has a ground behind it, and a dim word on its own can't be pressed. A row of choices has a ground, so its words may be dim.
-- **A key for something dawai can't do yet** says so in a notice, by its name: "dawai can't solo tracks yet." For Cmd . it's "dawai can't stop agents yet.", and while the song is heard also "To stop the sound, press Pause."
+- **A key for something dawai can't do yet** says so in a notice, by its name. For Cmd . it's "dawai can't stop agents yet.", and while the song is heard also "To stop the sound, press Pause."
 - **What dawai can't do yet** is off, and stays as it is when pointed at. Pointing at it says "dawai can't do this yet.", and VoiceOver reads that out when the keyboard reaches it. The Ramp box and "Record moves" aren't shown at all until they work, since most of the box would look alive. With no macros in the song, the left column says "No macros yet." A clip in Clips isn't off, since pressing it opens it, but pointing at it says "dawai can't launch clips yet. This opens it below."
 - **Names in the top bar** open a panel about that person. When there's little room they give way before any button does, into "2 more".
 - **Notices** are at the bottom, in the middle, and say what happened with one or two buttons. A new one takes the place of the old. They go after ten seconds, but not while pointed at or reached by keyboard, and never take the keyboard's place. Pressing one that goes by itself, or Escape when nothing else uses it, takes it away at once, so it's never in the way for long. When something failed, the notice stays until it's closed, and the next one goes under it.
@@ -91,7 +91,10 @@ Made with those controls in [app/views](../app/views/window.tsx), with made-up s
   - **A box an agent will add** is all dashed. One that will go keeps its fill, with a dashed edge and "Goes at bar 25".
   - **It opens at the selected box,** not shrunk to fit. An agent's change never moves your zoom, scroll, selection or boxes.
 - **Drums** are edited as steps, everything else as notes.
-- **Soloing** makes the other tracks look silent. The top bar says "Only Kick is heard", with "Clear solo".
+- **Soloing** makes the other tracks look silent, their levels as when muted. The top bar says "Only Kick is heard", with "Clear solo", which clears everyone's and can be pressed by anyone, like S.
+  - **An agent soloed:** then its shape and name. **You soloed:** no shape and no name. **Two of them soloed different tracks:** only their shapes, and pointing at them says who did what.
+  - **With no room for the sentence** it says "Only Kick", or "Only 2 tracks", and only a track's own long name ends in "…". Under 1320 px an agent is only its shape. "Clear solo" never gives way. It's announced once, when it appears, with who did it.
+  - **Someone else removes a soloed track:** the notice at the bottom says so, "Moss removed “Bass”. It was soloed, so the other tracks are heard again." or "… Kick is still soloed.", with "Undo theirs".
 - **A launched clip that can't be heard** isn't lit. Its line still moves, and it says "Muted" or "Not soloed".
 - **When it's very full:** long names end in "…", waiting changes that don't fit are counted, such as "5 more", and lists scroll.
 

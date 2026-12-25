@@ -240,7 +240,6 @@ impl Now {
             ("waiting", &self.waiting, &before.waiting),
             ("plays", &self.plays, &before.plays),
             ("loop", &self.loops, &before.loops),
-            ("solo", &self.solo, &before.solo),
             ("bars", &self.bars, &before.bars),
             ("playback", &self.playback, &before.playback),
             ("saving", &self.saving, &before.saving),
@@ -249,6 +248,12 @@ impl Now {
         let new = all.into_iter().filter(|(_, now, before)| now != before);
         new.map(|(name, now, _)| text(&json!({"is": name, name: now})))
             .collect()
+    }
+
+    /// Who's soloed, if that's news. Like `moved_since`, it comes after the changes that go with it.
+    pub fn solo_since(&self, before: &Now) -> Option<Vec<u8>> {
+        let new = self.solo != before.solo;
+        new.then(|| text(&json!({"is": "solo", "solo": self.solo})))
     }
 }
 
@@ -1220,10 +1225,14 @@ mod tests {
             ),
             (
                 "dawai-solo",
-                now(Now {
-                    solo: solo(&[(id("t10"), Who::new("p1"))], &[id("t11"), id("t12")]),
-                    ..Now::default()
-                }),
+                json(
+                    Now {
+                        solo: solo(&[(id("t10"), Who::new("p1"))], &[id("t11"), id("t12")]),
+                        ..Now::default()
+                    }
+                    .solo_since(&Now::default())
+                    .unwrap(),
+                ),
             ),
             (
                 "dawai-bars",

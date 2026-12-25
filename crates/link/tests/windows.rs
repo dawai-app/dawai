@@ -1674,6 +1674,37 @@ fn a_window_is_told_what_is_soloed_by_whom_and_what_cant_be_heard_for_it() {
     );
 }
 
+#[test]
+fn a_window_solos_at_once_and_hears_that_a_soloed_track_went_only_after_its_removal() {
+    let (desk, mut window, [bass, ..]) = with_a_clip_in_the_grid();
+    desk.does(|dawai| drop(dawai.stage.play_to(24_000)));
+    // Without a moment it's now, though the song plays.
+    let ask = window.asks(json!({"is": "solo", "track": bass}));
+    let all = window.until(ask);
+    let told = &last(&all, "solo")["solo"]["tracks"];
+    assert_eq!(told, &json!([{"track": bass, "by": "p1"}]), "{all:?}");
+    let ask = window.asks(json!({"is": "unsolo", "track": bass}));
+    let all = window.until(ask);
+    assert_eq!(last(&all, "solo")["solo"]["tracks"], json!([]));
+    let ask = window.asks(json!({"is": "solo", "track": bass}));
+    window.until(ask);
+    let ask = window.asks(json!({"is": "unsolo", "all": true}));
+    let all = window.until(ask);
+    assert_eq!(last(&all, "solo")["solo"]["tracks"], json!([]));
+    let ask = window.asks(json!({"is": "solo", "track": bass}));
+    window.until(ask);
+    let ask = window.asks(json!({"is": "edit", "steps": [{"remove": bass}]}));
+    let mut all = window.until(ask);
+    // It's after the change, which the answer is inside, so it's there by the next answer.
+    let next = window.asks(json!({"is": "play"}));
+    all.extend(window.until(next));
+    let at = |is: &str| all.iter().position(|one| one["is"] == is);
+    assert!(
+        at("change").is_some() && at("change") < at("solo"),
+        "{all:?}"
+    );
+}
+
 /// The newest message of one kind.
 fn last<'a>(all: &'a [Value], is: &str) -> &'a Value {
     let found = all.iter().rev().find(|one| one["is"] == is);

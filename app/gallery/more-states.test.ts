@@ -26,6 +26,33 @@ test("the top bar: names give way, and nothing runs over, from the smallest wind
     await fits(page, state, { full: 6, empty: 1 }[state] ?? 3);
     await gallery.done(page);
   }));
+  // Soloed by an agent, by two, and a long name.
+  await Promise.all(["solo-agent", "solo-two", "solo-long"].flatMap((s) => [s, `${s}&loop=on`]).map(async (state) => {
+    const { page } = await open(`view=Clips&state=${state}`);
+    await page.locator(".solo-note").waitFor();
+    await fits(page, state, 3);
+    await gallery.done(page);
+  }));
+});
+
+test("the top bar with a solo: who did it, the short words when there's no room, and one announcement", async () => {
+  const { page } = await open("view=Song&state=solo-agent");
+  const note = page.locator(".solo-note"), words = note.locator(".words"), said = page.locator(".solo-said");
+  const shows = async (width: number) => {
+    await page.setViewportSize({ width, height: 900 });
+    await settled(page);
+    return { words: await words.innerText(), cut: await words.evaluate((e) => e.scrollWidth > e.clientWidth), name: await note.locator(".who b").isVisible() };
+  };
+  assert.deepEqual(await shows(1600), { words: "Only Bass is heard", cut: false, name: true });
+  assert.deepEqual(await shows(1080), { words: "Only Bass", cut: false, name: false });
+  assert.equal(await note.locator(":scope > b").getAttribute("title"), "Only Bass is heard");
+  assert.equal(await said.textContent(), "Only Bass is heard. Moss soloed it.");
+  assert.deepEqual(await shows(1600), { words: "Only Bass is heard", cut: false, name: true });
+  await gallery.done(page);
+  const two = (await open("view=Song&state=solo-two")).page;
+  assert.equal(await two.locator(".solo-note .mark").count(), 2);
+  assert.equal(await two.locator(".solo-note .by").getAttribute("title"), "Pico soloed Kick, Moss soloed Bass");
+  assert.equal(await two.locator(".solo-note .who").count(), 0);
 });
 
 /** At every width all the names are there or counted, and nothing in the top bar is over anything else. */
