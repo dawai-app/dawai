@@ -5,6 +5,7 @@ use song::{Fact, Id, Kind, NewCurve, Record, Records, Timed, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 use time::Ticks;
+use translator::Note;
 
 /// A note as it's written in a clip.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -78,10 +79,11 @@ pub(super) enum Begins {
     Fresh,
 }
 
-/// A clip that played.
+/// A clip that played, or a loop of a player on the song.
 #[derive(Clone, Debug)]
 pub(super) struct Source {
-    pub clip: Id,
+    /// Nothing for a player on the song.
+    pub clip: Option<Id>,
     /// A running tick on which its loop would have begun.
     pub zero: i64,
     pub repeats: i64,
@@ -97,7 +99,10 @@ pub(super) struct Span {
     /// What sounded before it is let go, because a player gave that or gives this. Only a clip that begins here plays the rest of
     /// what's held.
     pub lets_go: bool,
+    /// Whose notes it played.
     pub source: Option<Source>,
+    /// While a player on the song had the notes: the clip there, if its automation went on.
+    pub under: Option<Source>,
     /// It followed the timeline.
     pub is_song: bool,
 }
@@ -136,7 +141,7 @@ pub(super) struct Placed {
 impl Placed {
     pub fn source(&self, apart: i64, inside: Arc<Inside>) -> Source {
         Source {
-            clip: self.id,
+            clip: Some(self.id),
             zero: self.at + apart - self.into,
             repeats: self.repeats,
             inside,
@@ -230,14 +235,15 @@ fn as_players_gave(
         let loops = loops.remove(track).unwrap_or_default();
         let afresh = afresh.remove(track).unwrap_or_default();
         if !loops.is_empty() || !afresh.is_empty() {
-            *spans = with_loops(std::mem::take(spans), &loops, &afresh);
+            let name = stage.song.records().name(*track).unwrap_or("Kept");
+            *spans = with_loops(std::mem::take(spans), &loops, &afresh, name);
         }
     }
     tracks
 }
 
-/// One track's stretches, cut wherever a loop begins or is left and wherever it began afresh.
-fn with_loops(spans: Vec<Span>, loops: &[&LoopPlayed], afresh: &[i64]) -> Vec<Span> {
+/// One track's stretches, cut wherever a loop begins or is left and wherever it began afresh. `name` is the track's.
+fn with_loops(spans: Vec<Span>, loops: &[&LoopPlayed], afresh: &[i64], name: &str) -> Vec<Span> {
     let ends = loops.iter().filter_map(|one| one.until);
     let mut cuts: Vec<i64> = loops
         .iter()
@@ -261,14 +267,37 @@ fn with_loops(spans: Vec<Span>, loops: &[&LoopPlayed], afresh: &[i64]) -> Vec<Sp
             let near = loops.partition_point(|one| one.until.is_some_and(|until| until.0 <= from));
             let gave = loops.get(near).filter(|one| one.from.0 <= from);
             let lets_go = lets_go(loops, near, from);
-            let gave = gave.and_then(|one| gave_in(one, span.source.as_ref()?));
-            all.push(Span {
-                from,
-                to,
-                begins,
-                lets_go,
-                is_song: span.is_song && gave.is_none(),
-                source: gave.or_else(|| span.source.clone()),
+            let written = span.source.as_ref();
+            let whole = gave.filter(|one| one.clip.is_none());
+            let whole = whole.and_then(|one| one.notes.as_ref().map(|notes| (one, notes)));
+            all.push(if let Some((one, notes)) = whole {
+                let under = written.filter(|clip| !clip.inside.curves.is_empty());
+                // No notes is silence, as if no clip were there.
+                let has_any = !notes.is_empty() || under.is_some();
+                Span {
+                    from,
+                    to,
+                    // Its notes don't care which clip is there. The rest of one that was let go before isn't played.
+                    begins: match begins {
+                        Begins::Clip => Begins::GoesOn,
+                        begins => begins,
+                    },
+                    lets_go,
+                    source: has_any.then(|| gave_by(one, notes, None, name, vec![])),
+                    under: under.cloned(),
+                    is_song: false,
+                }
+            } else {
+                let gave = gave.and_then(|one| gave_in(one, written?));
+                Span {
+                    from,
+                    to,
+                    begins,
+                    lets_go,
+                    is_song: span.is_song && gave.is_none(),
+                    source: gave.or_else(|| written.cloned()),
+                    under: None,
+                }
             });
             (from, begins) = (to, Begins::GoesOn);
         }
@@ -289,26 +318,34 @@ fn lets_go(loops: &[&LoopPlayed], near: usize, at: i64) -> bool {
 
 /// What a clip played in one loop of its player. Nothing if that was what's written.
 fn gave_in(one: &LoopPlayed, written: &Source) -> Option<Source> {
-    let notes = one
-        .notes
-        .as_ref()
-        .filter(|_| one.clip == Some(written.clip))?;
+    let notes = one.notes.as_ref().filter(|_| one.clip == written.clip)?;
+    let Inside { name, curves, .. } = &*written.inside;
+    Some(gave_by(one, notes, written.clip, name, curves.clone()))
+}
+
+fn gave_by(
+    one: &LoopPlayed,
+    notes: &[Note],
+    clip: Option<Id>,
+    name: &str,
+    curves: Vec<NewCurve>,
+) -> Source {
     let notes = notes.iter().map(|note| Written {
         at: note.at.0,
         len: note.long.0,
         pitch: note.key.into(),
         vel: note.velocity.into(),
     });
-    Some(Source {
-        clip: written.clip,
+    Source {
+        clip,
         zero: one.begins.0,
         repeats: one.long.0,
         inside: Arc::new(Inside {
-            name: written.inside.name.clone(),
+            name: name.to_string(),
             notes: notes.collect(),
-            curves: written.inside.curves.clone(),
+            curves,
         }),
-    })
+    }
 }
 
 impl<'a> Walk<'a> {
@@ -370,6 +407,7 @@ impl<'a> Walk<'a> {
             begins,
             lets_go: false,
             source,
+            under: None,
             is_song,
         };
         match self.then.tracks.get(&track).cloned() {
@@ -380,7 +418,7 @@ impl<'a> Walk<'a> {
                 let record = record.filter(|record| record.owner() == Some(track));
                 let loops = record.and_then(|r| Some((ticks(r, "loop")?, ticks(r, "from")?)));
                 let source = loops.map(|(repeats, into)| Source {
-                    clip,
+                    clip: Some(clip),
                     zero: since.0 - into,
                     repeats,
                     inside: self.inside(clip),
@@ -710,6 +748,7 @@ impl<'a> There<'a> {
             begins: Begins::Clip,
             lets_go: false,
             source,
+            under: None,
             is_song: true,
         };
         let (mut spans, mut at) = (vec![], from);
@@ -759,7 +798,8 @@ pub(super) fn moving<'a>(
     let mut all: Vec<Moving> = vec![];
     for span in spans {
         let (x, y) = (span.from.max(from) + by, span.to.min(to) + by);
-        let Some(source) = span.source.as_ref().filter(|_| x < y) else {
+        let moves = span.under.as_ref().or(span.source.as_ref());
+        let Some(source) = moves.filter(|_| x < y) else {
             continue;
         };
         if source.inside.curves.is_empty() {
