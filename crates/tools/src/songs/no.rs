@@ -1,0 +1,167 @@
+//! Why no other song is open, in words for an agent and for a person.
+use crate::Refusal;
+
+/// Something the disk didn't do.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Cant {
+    /// Exactly why. It's what agents are told.
+    pub why: String,
+    /// What a person is told, if there are better words for them.
+    pub said: Option<String>,
+}
+
+impl From<String> for Cant {
+    fn from(why: String) -> Cant {
+        Cant { why, said: None }
+    }
+}
+
+/// Why no other song is open.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum No {
+    /// It can't be called that.
+    Name(Refusal),
+    NoName,
+    Taken(String),
+    NoSong(String),
+    /// Those that differ only by their capitals.
+    Several(Vec<String>),
+    IsOpen(String),
+    /// The song that's open isn't on the disk, and why.
+    NotSaved(String),
+    Cant(Cant),
+    /// The original was changed while it was copied.
+    Changed,
+    /// This one is made, but then it couldn't be put in place of the open one.
+    OnlyMade {
+        made: String,
+        open: String,
+        no: Box<No>,
+    },
+    /// Whoever asked may not, or it's too late. It's in their own words.
+    Theirs(Refusal),
+}
+
+impl From<Refusal> for No {
+    fn from(refusal: Refusal) -> No {
+        No::Theirs(refusal)
+    }
+}
+
+impl No {
+    /// With what to do instead.
+    pub fn for_agents(self) -> Refusal {
+        match self {
+            No::Name(refusal) | No::Theirs(refusal) => refusal,
+            No::NoName => bad_name("`name` is empty"),
+            No::Taken(name) => Refusal::new(
+                format!("There's already a song called {name:?}"),
+                "Give another name",
+            ),
+            No::NoSong(name) => Refusal::new(
+                format!("There's no song called {name:?}"),
+                "{\"do\": \"list\"} has the names of all songs",
+            ),
+            No::Several(names) => {
+                let names: Vec<String> = names.iter().map(|name| format!("{name:?}")).collect();
+                let wrong = format!("More than one song is called that: {}", listed(&names));
+                Refusal::new(wrong, "Write its capitals as they are")
+            }
+            No::IsOpen(name) => Refusal::new(
+                format!("{name:?} is open already"),
+                "Nothing has to be done",
+            ),
+            No::NotSaved(why) => Refusal::new(
+                format!(
+                    "This song can't be saved now, so it stays open: {}",
+                    why.trim_end_matches('.')
+                ),
+                "Tell the person. Nothing is lost while it's open",
+            ),
+            No::Cant(Cant { why, .. }) => Refusal::new(
+                a_sentence(&why).trim_end_matches('.'),
+                "The song that was open still is, and nothing in it has changed",
+            ),
+            No::Changed => Refusal::new(
+                "The original was changed meanwhile, and the copy doesn't have that",
+                "The original stays open. For a copy that has that too, make another one under a new name",
+            ),
+            No::OnlyMade { made: name, no, .. } => {
+                let no = no.for_agents();
+                Refusal::new(
+                    format!("{name:?} is made, but it isn't open. {}", no.wrong),
+                    format!(
+                        "{}. To open {name:?} all the same, use {{\"do\": \"open\", \"name\": {name:?}}}",
+                        no.fix
+                    ),
+                )
+            }
+        }
+    }
+
+    /// In whole sentences, and only what's wrong: the window shows what they can do. The words are chief-designer-1's (#1003).
+    pub fn for_a_person(&self) -> String {
+        let wrong = match self {
+            No::Name(refusal) | No::Theirs(refusal) => refusal.wrong.clone(),
+            No::NoName => "Give it a name".into(),
+            No::Taken(name) => format!("There's already a song called “{name}”"),
+            No::NoSong(name) => format!("There's no song called “{name}” any more"),
+            No::Several(names) => {
+                let names: Vec<String> = names.iter().map(|name| format!("“{name}”")).collect();
+                format!("More than one song is called that: {}", listed(&names))
+            }
+            No::IsOpen(name) => format!("“{name}” is open already"),
+            No::NotSaved(why) => not_saved("This song", why),
+            No::Cant(Cant { why, said }) => a_sentence(said.as_ref().unwrap_or(why)),
+            No::Changed => {
+                "The original was changed meanwhile, and the copy doesn't have that".into()
+            }
+            No::OnlyMade { made, open, no } => {
+                let why = match &**no {
+                    // "This song" would be the new one.
+                    No::NotSaved(why) => not_saved(&format!("“{open}”"), why),
+                    no => no.for_a_person(),
+                };
+                format!("“{made}” is made, but it isn't open. {why}")
+            }
+        };
+        format!("{}.", wrong.trim_end_matches('.'))
+    }
+
+    /// Whether another name would help.
+    pub fn is_about_the_name(&self) -> bool {
+        matches!(self, No::Name(_) | No::NoName | No::Taken(_))
+    }
+}
+
+fn not_saved(song: &str, why: &str) -> String {
+    let why = a_sentence(why);
+    format!("{song} can't be saved now, so it stays open. {why}")
+}
+
+pub(super) fn bad_name(wrong: &str) -> Refusal {
+    Refusal::new(wrong, "Give a plain name, such as \"Rain 2\"")
+}
+
+/// dawai is never "Dawai".
+fn a_sentence(text: &str) -> String {
+    match text.starts_with("dawai") {
+        true => text.into(),
+        false => capital(text),
+    }
+}
+
+pub(crate) fn capital(text: &str) -> String {
+    let mut letters = text.chars();
+    let first = letters.next().into_iter().flat_map(char::to_uppercase);
+    first.chain(letters).collect()
+}
+
+/// `Fern`, `Fern and Moss`, or `Fern, Moss and Juno`.
+pub(crate) fn listed(all: &[String]) -> String {
+    match all {
+        [] => String::new(),
+        [one] => one.clone(),
+        [most @ .., last] => format!("{} and {last}", most.join(", ")),
+    }
+}

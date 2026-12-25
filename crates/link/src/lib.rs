@@ -13,13 +13,15 @@ mod edits;
 mod line;
 mod messages;
 mod performs;
+mod songs;
 mod sounds;
 mod steps;
 mod windows;
 
 pub use door::{Door, Heard, open};
 pub use line::Line;
-pub use messages::{Fault, Someone, node_list};
+pub use messages::{Fault, Opened, Someone, node_list};
+pub use songs::{OfSongs, SongsAnswer, SongsAsked, SongsWent};
 pub use sounds::{Not, NotAdded, Of, SOUNDS, Sort, Sound, add_sound};
 pub use windows::{Playback, Saving, Windows};
 
@@ -54,9 +56,9 @@ pub trait Dawai {
     fn run(&self) -> u64 {
         0
     }
-    /// The name of whoever opened this one in place of the one before.
-    fn opened_by(&self) -> Option<&str> {
-        None
+    /// How it came that this one is open.
+    fn opened(&self) -> Opened<'_> {
+        Opened::default()
     }
     /// For putting an edit together, with [`Song::draft`]. The song is as it was afterwards, and the ids that were given out are
     /// used up.

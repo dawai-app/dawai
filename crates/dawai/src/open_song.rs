@@ -20,7 +20,7 @@ use stage::{
 };
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 use time::{BarBeat, Course, Next, Ticks, TimeMap};
 use tools::BroughtIn;
@@ -47,6 +47,8 @@ const QUEUED: usize = 2;
 
 /// After a pause, plans that were on their way still come back to be freed.
 const COME_BACK: Duration = Duration::from_secs(2);
+/// How long quitting waits at most for the song that was open before.
+const CLOSES: Duration = Duration::from_secs(5);
 
 /// What makes the song's clock go on.
 pub enum Moves {
@@ -152,6 +154,8 @@ pub struct OpenSong {
     tries: tries::Tries,
     /// See [`keep_what_plays`](Self::keep_what_plays).
     keeping: Option<Keeping>,
+    /// Is there while the song that was open before is still being closed, which waits for the disk.
+    closing: Weak<()>,
     /// What each agent has seen of the song.
     pub(crate) seen: HashMap<Who, tools::Seen>,
     /// The person at this Mac.
@@ -194,8 +198,8 @@ pub struct OpenSong {
     run: u64,
     /// For opening another one. None for a song that nobody saves.
     shelf: Option<Shelf>,
-    /// The name of whoever opened this one in place of another.
-    opened_by: Option<String>,
+    /// Who opened this one in place of another.
+    opened_by: Option<OpenedBy>,
     /// Which song each agent thinks is open, for those that were here when another was opened. Kept from song to song.
     knows: HashMap<Who, String>,
     /// Whether there's a window.
@@ -203,6 +207,13 @@ pub struct OpenSong {
     /// Why the player refuses every plan, for a test: no song that's valid is known to make it do that.
     #[cfg(test)]
     refuses: Option<&'static str>,
+}
+
+struct OpenedBy {
+    name: String,
+    is_person: bool,
+    /// The song before, as the list has it.
+    before: String,
 }
 
 /// What's playing, or still ringing after a pause, and what of the song it was made from.
@@ -397,6 +408,7 @@ impl OpenSong {
             hands: hands::Hands::default(),
             tries: tries::Tries::default(),
             keeping: None,
+            closing: Weak::new(),
             seen: HashMap::new(),
             you: You::nobody(),
             known: People::default(),
@@ -1272,6 +1284,11 @@ impl OpenSong {
         };
         saver.save_people(&self.known);
         let went = saver.close(self.stage.song());
+        // Or dawai could stop before it's written down that this is the song that was open last. That's on another thread.
+        let until = Instant::now() + CLOSES;
+        while self.closing.strong_count() > 0 && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(2));
+        }
         let said = went.clone().err().map_or(Saving::Yes, Saving::Failing);
         self.closed = Some(said);
         went
@@ -2443,8 +2460,16 @@ impl link::Dawai for OpenSong {
         self.run
     }
 
-    fn opened_by(&self) -> Option<&str> {
-        self.opened_by.as_deref()
+    fn opened(&self) -> link::Opened<'_> {
+        let one = self.opened_by.as_ref();
+        link::Opened {
+            by: one.map(|one| match one.is_person {
+                true => "You",
+                false => &one.name,
+            }),
+            before: one.map(|one| one.before.as_str()),
+            notes: &self.notes,
+        }
     }
 
     fn playback(&self) -> link::Playback {
