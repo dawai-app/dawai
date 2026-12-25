@@ -640,6 +640,68 @@ fn a_track_that_is_only_tried_is_heard_by_its_name() {
     assert!(before == all_of(&desk));
 }
 
+#[test]
+fn a_private_try_measures_just_as_it_does_once_it_is_applied() {
+    let mut desk = Desk::new();
+    let filter = json!({"add": "node", "is": "filter", "name": "Tone", "to": "bass", "set": {"cutoff": "200 Hz"}});
+    let lead = json!([
+        {"add": "track", "name": "Lead"},
+        {"add": "node", "is": "notes", "name": "Voice", "to": "lead", "inside": [{"is": "saw"}]},
+        {"add": "clip", "to": "lead", "name": "Line", "at": "1|1", "loop": "1 bar", "for": "2 bars", "notes": "1|1 C4 2"}
+    ]);
+    let what = json!({"bars": "1-2"});
+    let as_it_is = desk.hears(what.clone());
+    let before = all_of(&desk);
+    for steps in [json!([filter]), lead] {
+        desk.with_call(json!({"try": "a", "steps": steps}), edit)
+            .unwrap();
+    }
+    let with = |more: Json| {
+        let mut fields = what.clone();
+        let all = more.as_object().unwrap().clone();
+        fields.as_object_mut().unwrap().extend(all);
+        fields
+    };
+    let tried = desk.hears(with(json!({"try": "a"})));
+    let first = tried.lines().next().unwrap();
+    assert!(
+        first.ends_with(" Your try \"a\" is in it too, but not in the song."),
+        "{tried}"
+    );
+    assert!(number(line(&tried, "Lead"), "loudness ") > -40.0, "{tried}");
+    // Steps go on top of it.
+    let open = json!([{"set": {"bass/tone.cutoff": "2 kHz"}}]);
+    let opened = desk.hears(with(json!({"try": "a", "steps": open})));
+    let says = " Your try \"a\" and your step are in it too, but not in the song.";
+    assert!(opened.lines().next().unwrap().ends_with(says), "{opened}");
+    let [closed, open] = [&tried, &opened].map(|said| number(line(said, "Bass"), "brightness "));
+    assert!(open > closed * 1.2, "{tried}\n\n{opened}");
+    assert!(before == all_of(&desk));
+    assert_eq!(desk.hears(what.clone()), as_it_is);
+
+    desk.with_call(json!({"apply": "a"}), edit).unwrap();
+    let numbers = |said: &str| said.split_once('\n').unwrap().1.to_string();
+    assert_eq!(numbers(&desk.hears(what.clone())), numbers(&tried));
+
+    // What no longer fits is named, and isn't measured.
+    for steps in [
+        json!([{"set": {"bass/tone.cutoff": "2 kHz"}}]),
+        json!([{"set": {"lead.level": "-6 dB"}}]),
+    ] {
+        desk.with_call(json!({"try": "b", "steps": steps}), edit)
+            .unwrap();
+    }
+    desk.with_call(json!({"steps": [{"remove": "bass/tone"}]}), edit)
+        .unwrap();
+    let tried = desk.hears(with(json!({"try": "b"})));
+    let first = tried.lines().next().unwrap();
+    assert!(first.contains("Edit 1 of \"b\""), "{tried}");
+    assert!(
+        first.ends_with(". What doesn't fit isn't in this."),
+        "{tried}"
+    );
+}
+
 /// The song only looks at all of an edit once its steps are done, so an agent could otherwise measure what it can't make.
 #[test]
 fn what_an_edit_would_be_refused_for_is_refused_in_the_same_words() {

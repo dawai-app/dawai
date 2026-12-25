@@ -6,6 +6,11 @@ also: private try tries secret draft sketch experiment apply drop alone quietly 
 edit {"me": "your name", "try": "darker", "steps": [{"set": {"bass/filter.cutoff": "250 Hz"}}]}
 edit {"me": "your name", "try": "darker", "steps": [{"set": {"bass/voice.release": "60 ms"}}]}
 
+`hear` measures the song with it, and nobody hears a thing. `look` with `at` reads things as they are in it, and without `at` lists its edits:
+
+hear {"me": "your name", "try": "darker", "what": ["bass"], "bars": "1-2"}
+look {"me": "your name", "try": "darker", "at": ["bass/filter.cutoff"]}
+
 `undo` with `try` takes back its last edit:
 
 undo {"me": "your name", "try": "darker"}
@@ -14,7 +19,7 @@ undo {"me": "your name", "try": "darker"}
 
 edit {"me": "your name", "apply": "darker", "say": "a darker bass"}
 
-`"drop": "darker"` throws one away. They're gone too when dawai closes or another song is opened. `look` lists yours. `hear` can't take a try yet. To measure one, give `hear` the same `steps`.
+`"drop": "darker"` throws one away. They're gone too when dawai closes or another song is opened. `look` lists yours.
 
 Others go on changing the song meanwhile, and your try is worked out on the song as it is each time. If someone removed what an edit of yours is about, that edit is left out and the reply says so. `apply` is then refused, until that edit fits again or you've taken it back. `undo` goes back one edit at a time, so the edits after it go too.
 

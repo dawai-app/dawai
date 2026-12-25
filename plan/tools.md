@@ -66,7 +66,7 @@ Without `when`, a change lands on the next bar. The moments are in [core.md](cor
 | `try` | One of your private tries, instead of the song |
 | `wait` | Up to 50 seconds, until someone else changes something, a change of the agent's own lands, a ramp ends or a player fails. The reply says which, or that nobody changed anything. One that landed since the agent's last call is told at once, and only once |
 
-The first version has `at`, with `waiting` in it, `players`, `bars` and `wait`, which ends when someone else changes something, when an edit, undo or cue of the agent's own lands (not a cue with a ramp: then when the ramp ends), or when a ramp or player of the agent's own ends. One that landed before the `look` came is told at once. `log` and `try` come with what they're about, and are refused until then.
+The first version has `at`, with `waiting` in it, `players`, `bars` and `wait`, which ends when someone else changes something, when an edit, undo or cue of the agent's own lands (not a cue with a ramp: then when the ramp ends), or when a ramp or player of the agent's own ends. One that landed before the `look` came is told at once. `log` comes later, and is refused until then. **`try` with `at` reads those things as they are in the try. Without `at` it lists the try's edits,** and which don't fit now. None of that counts as having seen the song, and it can't `wait`.
 
 **Without `at` it gives an outline,** in this order:
 
@@ -215,11 +215,12 @@ A node that takes sound is an effect. One that doesn't, such as a saw, a sampler
 ### Private tries
 
 - **A try is seen only by the agent that made it.** Two agents can use the same name for theirs. The outline lists the agent's own. It lasts until it's applied, dropped, or dawai closes.
-- Nothing in it lands, so `when` with `try` is refused. The reply gives the call that applies it, and later also the one that hears it.
+- Nothing in it lands, so `when` with `try` is refused. The reply says how to hear it, and gives the call that applies it.
 - `undo` with `try` takes back its last edit. After the first one the try is gone.
 - **An edit that no longer fits is left out,** and the reply to the next one says which and why, such as who deleted what it was about.
 - **What takes work of its own first can't be in one yet:** `render`, sound files, cutting at hits, a player's code and `keep`. Nor can `launch`, because nothing in a try plays. The refusal says what to do instead.
-- **The first version** has `edit` and `undo`. `hear` and `look` with `try` come next. The window doesn't show that an agent has a try ([#711](https://github.com/dawai-app/dawai/issues/711)).
+- **`hear` with `try` measures the song with the try in it,** and with `steps` too, those on top. It measures just as it does once it's applied. An edit that no longer fits is named in the first line.
+- **The window doesn't show** that an agent has a try ([#711](https://github.com/dawai-app/dawai/issues/711)).
 - **`apply` is refused like any edit:** if a step no longer fits the song, or someone changed the same thing. The reply says which edit, and the try is kept. If someone changed the same thing, sending it again goes ahead.
 
 ### Keep
@@ -285,11 +286,11 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
 | `note` | One note through one track: `C2 2 v100` |
 | `aim` | A loudness, such as `-9 LUFS`, or `song` for `song.aim`. One more line gives the Push on Master's limiter that reaches it. The song isn't changed. For the whole mix only, with `bars` |
 | `try` | A private try, instead of the song |
-| `steps` | As in `edit`. It measures the song as if they had been made, and changes nothing |
+| `steps` | As in `edit`. It measures the song as if they had been made, and changes nothing. With `try`, on top of that |
 
 **It returns numbers with names, one a line, and never a judgement.** The first line says what was heard: these bars, a clip once round, or what's playing now. **To compare before and after,** ask twice, once with `steps`: the lines and their order are the same.
 
-**So far it takes `bars`, `note`, or `what` with a row or clips of the grid or a sample.** One of the three has to be given. With `bars` or `note`, `what` takes whole tracks. What's playing now, clips on the timeline, nodes and `try` come later.
+**So far it takes `bars`, `note`, or `what` with a row or clips of the grid or a sample.** One of the three has to be given, and `steps` or `try` can go with it. With `bars` or `note`, `what` takes whole tracks. What's playing now, clips on the timeline and nodes come later.
 
 - **A row or clips of the grid are played once round,** from silence, as if they had been launched at the song's start, for as long as the longest loop. No other track plays. Without `bars` a name means a row or a clip first, because tracks need bars.
 - **A sample by itself is measured slice by slice,** straight from its recording: where each starts, its peak and its brightness. Nothing is played. Without `bars` a name means a row or a clip first, then a sample, because tracks need bars.

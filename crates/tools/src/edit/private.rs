@@ -6,7 +6,7 @@
 //! of one before it's applied, so it can't change what plays.
 //!
 //! **Nothing that's said about a try counts as seen,** because it shows things as they are in the try. What others changed is
-//! looked at when it's applied, as for any edit.
+//! looked at when it's applied, as for any edit. `reads` is `hear` and `look` with one.
 use super::{Act, Put, Whole, act, from_song, in_song, in_step, now, players};
 use super::{put_together, short, steps_of, unseen, why_in};
 use crate::about::{counted, dawais_title, listed, shortened};
@@ -14,10 +14,11 @@ use crate::look::values::Reading;
 use crate::names::Numbered;
 use crate::{Call, Refusal, heard, undo};
 use serde_json::{Value as Json, json};
-use song::{Fact, Fit, Id, Kind, LeftOut, Song, Step};
+use song::{Fact, Fit, Id, Kind, LeftOut, Records, Song, Step};
 use stage::Refused;
 use std::collections::HashSet;
 
+pub(crate) mod reads;
 #[cfg(test)]
 mod tests;
 
@@ -186,31 +187,19 @@ fn add_to(
         return Err(Refusal::new(wrong, fix));
     }
 
-    // All of it as one change, because that's how it's applied. What the reply says is from there too.
-    let all = [&fit.steps[..], &whole.steps].concat();
-    let (together, lines) = in_song(call, |song| {
-        song.on_top(&[&all], |song| {
-            let reading = Reading::of(song.records());
-            let mut told = act::Told::default();
-            let acts = whole.acts.iter();
-            let mut lines: Vec<String> = acts
-                .flat_map(|act| act.lines(&reading, &whole.outcome, &mut told))
-                .collect();
-            lines.extend(told.more());
-            let now = now::lines(&reading, &before, &whole.steps, &whole.outcome);
-            lines.extend(now);
-            lines
-        })
-    });
-    let refused = together.left_out.into_iter().map(|out| out.why);
-    if let Some(why) = refused.chain(together.not_together).next() {
-        let no = in_song(call, |song| {
-            let said = |song: &mut Song| why_in(song, &whole, steps.len(), &why);
-            song.on_top(&one.steps(), said).1
-        });
-        return Err(no.unwrap_or_else(|| from_song(&why)));
-    }
-    let lines = lines.unwrap_or_default();
+    // What the reply says is from the song as it's applied, and not as this edit alone would leave it.
+    let (lines, _) = as_one(call, &one, &fit, &whole, steps.len(), |song| {
+        let reading = Reading::of(song);
+        let mut told = act::Told::default();
+        let acts = whole.acts.iter();
+        let mut lines: Vec<String> = acts
+            .flat_map(|act| act.lines(&reading, &whole.outcome, &mut told))
+            .collect();
+        lines.extend(told.more());
+        let now = now::lines(&reading, &before, &whole.steps, &whole.outcome);
+        lines.extend(now);
+        lines
+    })?;
     let is_nothing = in_song(call, |song| {
         let alone = |song: &mut Song| song.on_top(&[&whole.steps], |_| ()).0.is_nothing;
         song.on_top(&one.steps(), alone).1.unwrap_or(false)
@@ -227,7 +216,7 @@ fn add_to(
             cut: whole.outcome.cut,
         });
         let says = format!(
-            "Your try {} has {} now. Nobody else sees or hears it, and the song is as it was. edit {} puts it in.",
+            "Your try {} has {} now. Nobody else sees or hears it, and the song is as it was. `hear` and `look` take `try` too. edit {} puts it in.",
             json!(one.name),
             one.how_many(),
             json!({"apply": one.name}),
@@ -239,6 +228,38 @@ fn add_to(
         says
     };
     Ok(short(first, &[missing, lines].concat()))
+}
+
+/// What's still in the try and this edit, all of it as one change, because that's how it's applied. Refused in the words of the
+/// edit's own steps.
+fn as_one<T>(
+    call: &mut Call,
+    one: &Try,
+    fit: &Fit,
+    whole: &Whole,
+    steps: usize,
+    work: impl FnOnce(&Records) -> T,
+) -> Result<(T, Fit), Refusal> {
+    let all = [&fit.steps[..], &whole.steps].concat();
+    let (mut both, done) = in_song(call, |song| {
+        song.on_top(&[&all], |song| work(song.records()))
+    });
+    let left_out = std::mem::take(&mut both.left_out).into_iter();
+    let refused = left_out
+        .map(|out| out.why)
+        .chain(both.not_together.take())
+        .next();
+    match (refused, done) {
+        (None, Some(done)) => Ok((done, both)),
+        (why, _) => {
+            let why = why.expect("something was refused");
+            let no = in_song(call, |song| {
+                let said = |song: &mut Song| why_in(song, whole, steps, &why);
+                song.on_top(&one.steps(), said).1
+            });
+            Err(no.unwrap_or_else(|| from_song(&why)))
+        }
+    }
 }
 
 /// The agent's steps put together on a try. What can't be in one is refused.
