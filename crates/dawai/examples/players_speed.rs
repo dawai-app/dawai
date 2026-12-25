@@ -1,7 +1,7 @@
 //! What players cost the song's thread in a large song: 200 tracks full of notes, ten players on loops of one beat, on the shortest
 //! loop there is, or on long ones, and ten that also move a setting in two points each loop. First each call to the stage by itself,
 //! and then the whole program beside a pretend sound device that plays by the real clock, with the players run in a helper.
-//! `cargo run --release -p dawai --example players_speed`
+//! `cargo run --release -p dawai --example players_speed`, and `-- "the shortest loop"` for only the cases with that in their name.
 use common::Pretend;
 use dawai::{Moves, OpenSong};
 use mac::{Out, Speakers};
@@ -271,7 +271,12 @@ fn main() -> Result<(), String> {
         ("ten on the shortest loop", vec![SHORTEST; 10], false),
         ("ten on loops of 256 beats", vec![256 * BEAT; 10], false),
     ];
+    // Only those whose names have this in them.
+    let only = std::env::args().nth(1).unwrap_or_default();
     for (what, loops, sets) in all {
+        if !what.contains(&only) {
+            continue;
+        }
         println!("{what}, the stage by itself:");
         by_itself(&loops, sets)?;
         println!("{what}, in the whole program:");
