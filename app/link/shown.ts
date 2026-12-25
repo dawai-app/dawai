@@ -202,7 +202,8 @@ export class Shown {
       if (!feed || !level) return [{ id: w.id, to: w.to as string }];
       const arrives = held.naming(feed.id, "cable").filter((c) => c.to === feed.id && c.from === t.id);
       const movedBy = this.#movers(feed, "level", level), { id: _, ...setting } = level;
-      return [{ id: w.id, to: w.to as string, send: { node: feed.id, level: { ...setting, ...(movedBy && { movedBy }) }, ...(arrives[0] && { tap: arrives[0].tap ?? "after" }), cables: arrives.map((c) => c.id) } }];
+      const plain = arrives.length > 0 && held.naming(feed.id, "cable").every((c) => (c.from === feed.id ? c.to !== t.id && !!held.is(c.to, "track") : (c.into ?? "sound") !== "sound" || c.from === t.id));
+      return [{ id: w.id, to: w.to as string, send: { node: feed.id, level: { ...setting, ...(movedBy && { movedBy }) }, ...(arrives[0] && { tap: arrives[0].tap ?? "after" }), cables: arrives.map((c) => c.id), ...(plain && { plain: true as const }) } }];
     }));
   }
 

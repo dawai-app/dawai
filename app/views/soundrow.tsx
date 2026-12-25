@@ -12,7 +12,9 @@ import { useBox } from "./tabs/sound.tsx";
 export function SoundRow({ song, now, act, track: t, selected, kept, onSelect }: { song: Song; now: Now; act: Act; track: Track; selected: boolean; kept: Kept; onSelect: (box?: string, panel?: boolean, keys?: boolean) => void }) {
   const [renaming, rename] = useState<string>(), [{ box }, choose] = useBox(kept), connects = useConnects();
   const clip: Clip | undefined = sounding(t, now.beat()), arrows = useArrows<HTMLDivElement>("row"), paint = trackPaint(t.colour)[clip ? "lit" : "rest"];
-  const boxes = onLine(t).map(({ node, at, inside }) => ({ node, at, state: node.state ?? failedIn(inside), moved: song.macros.some((m) => m.moves.some((v) => v.track === t.id && lineOf(t, v.node) === at)) }));
+  // A plain send's `feed` is in "To …", so it has no box here, unless there's something to see on it.
+  const sends = new Set(t.goes?.flatMap((g) => (g.send?.plain ? [g.send.node] : [])));
+  const boxes = onLine(t).map(({ node, at, inside }) => ({ node, at, state: node.state ?? failedIn(inside), moved: song.macros.some((m) => m.moves.some((v) => v.track === t.id && lineOf(t, v.node) === at)) })).filter(({ node, state, moved }) => !sends.has(node.id) || !!state || moved);
   const { shown, gap, width } = useFit(arrows.ref, boxes), away = boxes.slice(shown), out = useRef<HTMLDivElement>(null), run = useBoxActs(act, t.id, arrows.ref);
   return (
     <div className={"sound-row" + (selected ? " selected" : "") + (clip ? "" : " silent")} style={trackVars(t.colour)} data-track={t.id} data-drop-track={t.id}>

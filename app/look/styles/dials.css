@@ -41,6 +41,8 @@
 :is(.knob, .amount) .button { height: auto; padding-block: 4px; white-space: normal; line-height: 1.2; }
 .reads { font-size: var(--text-small); color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .turning .reads, .reads[data-moving] { color: var(--ink); }
+.heard-number { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.heard-number[data-moving] { color: var(--ink); }
 .typing { display: grid; justify-items: center; }
 .typing input { width: 68px; height: 24px; margin: -2px 0; text-align: center; font-size: var(--text-small); background: var(--well); outline: 1.5px solid var(--ink); user-select: text; }
 

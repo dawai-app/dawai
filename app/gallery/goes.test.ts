@@ -93,6 +93,44 @@ test("an agent deletes a track it goes to: the panel says who, with Undo", async
   assert.deepEqual(faults, []);
 });
 
+test("while something moves a send, its number beside the place runs, and the line under it says where it was left", async () => {
+  const { page, faults } = await gallery.open("view=Clips&pretend=sends");
+  await button(page, "Perc: To Room +1").click();
+  await slider(page, "Perc to Echo").waitFor();
+  const places = panel(page, "Perc").locator(".place"), room = places.first(), echo = places.last();
+  const shows = (number: string, line: string) => page.waitForFunction(([number, line]) => {
+    const e = [...document.querySelectorAll(".goes .place")].at(-1)!, under = e.querySelector<HTMLElement>(":scope > span.dim:not([hidden])");
+    return e.querySelector(".heard-number")!.textContent === number && (under?.textContent ?? "") === line;
+  }, [number, line] as const);
+  const move = (to?: { room: number; echo: number }) => page.evaluate(({ to, first, second }) => (window as unknown as Its).pretend.place(0, 0, undefined, {}, to && { [first]: { level: to.room }, [second]: { level: to.echo } }), { to, first: ids.first.feed, second: ids.second.feed });
+  const stored = (await echo.locator(".heard-number").textContent())!;
+  await move({ room: -3, echo: -20 });
+  await shows("-20 dB", `Moved by automation, left at ${stored}`);
+  assert.equal(await room.locator(".heard-number").textContent(), "-3 dB");
+  await room.getByText("Moved by Energy, left at -12 dB", { exact: true }).waitFor();
+  await move({ room: -3, echo: -30 });
+  await shows("-30 dB", `Moved by automation, left at ${stored}`);
+  assert.deepEqual(await problems(page), []);
+  await move();
+  await shows(stored, "Moved by automation");
+  await room.getByText("Moved by Energy", { exact: true }).waitFor();
+  assert.deepEqual(faults, []);
+});
+
+test("in Sound's rows a plain send has no box, unless it's off or a macro moves it", async () => {
+  const { page, faults } = await gallery.open("view=Sound&pretend=sends");
+  const feeds = (track: string) => page.getByRole("group", { name: `${track}: sound` }).locator("[data-box]", { hasText: "Feed" });
+  await button(page, "Perc: To Room +1").waitFor();
+  await feeds("Perc").first().waitFor();
+  assert.equal(await feeds("Perc").count(), 1, "Energy moves the one to Room");
+  assert.equal(await feeds("Bass").count(), 0);
+  await pretend(page, (p) => p.by("a2", ...[...p.song.values()].flatMap((x) => (x.kind === "node" && x.is === "feed" ? [{ set: x.id, field: "on", now: false }] : []))));
+  await feeds("Bass").waitFor();
+  await page.waitForFunction(() => document.querySelectorAll('[aria-label="Perc: sound"] [data-box]').length === 2);
+  assert.deepEqual(await problems(page), []);
+  assert.deepEqual(faults, []);
+});
+
 test("nowhere says so, and thirty tracks fit", async () => {
   const { page, faults } = await gallery.open("view=Clips&pretend=sends");
   await button(page, "Hats: To nowhere").click();
