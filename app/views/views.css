@@ -319,9 +319,25 @@
 .clips .stops .button { width: 100%; }
 .strip { display: flex; gap: 4px; min-width: 0; }
 .strip > .level .slot { height: 102px; }
-.strip > div:last-child { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; align-content: start; justify-items: start; min-width: 0; font-size: var(--text-small); line-height: 1.25; }
+.strip > div:last-child { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; align-content: start; justify-items: start; min-width: 0; font-size: var(--text-small); line-height: 1.25; }
 .strip .two { display: flex; gap: 4px; }
 .strip .amount { width: 100%; }
+.strip .where { min-width: 0; max-width: 100%; }
+.strip .where > .button.quiet { justify-content: start; padding: 0; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-stretch: var(--width-narrow); }
+.strip .where > .popover { font-size: var(--text-body); line-height: normal; }
+/* It hangs under the level, which stays in line with its track's cable. */
+.out > .where { position: absolute; left: 8px; right: 8px; top: calc(100% - 2px); line-height: 18px; }
+.out > .where > .button.quiet { justify-content: start; padding: 0; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-stretch: var(--width-narrow); }
+/* Where a track goes, and what comes in. */
+.goes { display: grid; gap: 10px; width: 244px; }
+.goes > * { justify-self: start; min-width: 0; }
+.goes > .place, .goes > .refusal { justify-self: stretch; margin: 0; }
+.goes .place { display: grid; gap: 4px; justify-items: start; }
+.goes .place > .top { justify-self: stretch; display: flex; align-items: center; gap: 8px; }
+.goes .place > .top b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.goes .place > .level { justify-self: stretch; }
+.goes .place > .level .slot { height: 24px; }
+.goes .place > .off { display: flex; align-items: center; gap: 8px; }
 .strip > div > .button.quiet, .strip .turn-back > .button, .strip .by { justify-content: start; padding: 0; min-width: 0; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-stretch: var(--width-narrow); }
 .strip .by { white-space: normal; } /* “Moved: 3 things” takes two lines, and there's room for them */
 

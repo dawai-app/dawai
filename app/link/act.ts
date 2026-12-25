@@ -4,6 +4,7 @@ import { barAt, startOf } from "../views/bars.ts";
 import type { Act, Said, Song } from "../views/model.ts";
 import { fillActs } from "./fills.ts";
 import { backOnNotice } from "./off.ts";
+import { removedBy } from "./who.ts";
 import { pointActs } from "./points.ts";
 import { clipActs } from "./clips.ts";
 import type { Dawai, Outcome } from "./dawai.ts";
@@ -352,6 +353,16 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     clearSolo: () => void ask("unsolo", { all: true }).then((o) => tell(o, { name: "Solo", done: "cleared", doing: "clearing" })),
     // Their buttons are off and say so. Only their keys get here.
     stopAgents: () => say({ id: "no stopping", text: `dawai can’t stop agents yet.${dawai.known().playback.playing && !dawai.known().playback.silent ? " To stop the sound, press Pause." : ""}` }),
+    sendLevel: (feed, value, called) => void turn(feed, "level", value, called),
+    sendTap: (cables, tap, called) => void edit(changed(called), cables.map((id): Step => ({ set: id as Ref, field: "tap", now: tap }))),
+    // A `feed` with no cable left goes with its last one, and its curves too. So one undo brings back all of it.
+    stopSending: (cable, called) => void edit({ name: called, done: "removed", doing: "removing" }, [{ remove: cable as Ref }]),
+    whoRemoved: (track, name) => {
+      const { happened, people, you } = dawai.known(), by = removedBy(happened, track);
+      if (!by || by.who === you) return undefined;
+      const undo = takes.has("undo") ? () => void ask("undo", { number: by.number }).then((o) => tell(o, { name, done: "undone", doing: "undoing" })) : undefined;
+      return { who: people.find((p) => p.id === by.who)?.name ?? "Someone", ...(undo && { undo }) };
+    },
     clearClipped: () => dawai.clearClipped(), player: nothing, findSound: nothing, startSound: nothing,
     ...(takes.has("songs") && {
       songs: () => ask("songs", {}).then((o) => (o.is === "done" ? o.songs : o.is === "refused" ? { wrong: curly(reason(o.why)) } : undefined)),

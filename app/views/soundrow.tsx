@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { Box, Drawing, LEAST, Level, Mute, colours, drawNotes, failed, fit, trackPaint, trackVars, useArrows, type Fit, type Width } from "../look/index.ts";
 import { boxMenu, useBoxActs } from "./boxmenu.ts";
 import { useConnects } from "./connecting.tsx";
+import { WhereItGoes } from "./goes.tsx";
 import type { Kept } from "./kept.ts";
 import { closes, lineOf, onLine, onRows, pitches, sounding, wayBack, type Act, type Clip, type Node, type Now, type Song, type Track } from "./model.ts";
 import { useBox } from "./tabs/sound.tsx";
@@ -43,6 +44,7 @@ export function SoundRow({ song, now, act, track: t, selected, kept, onSelect }:
       <div ref={out} className={"out" + (t.muted ? " muted" : "")}>
         {t.muted && <Mute track={t.name} on back={wayBack(act, t.muteBack)} onPress={() => { out.current!.querySelector<HTMLElement>("[role=slider]")?.focus(); act.mute(t.id); }} />}
         <Level along="right" name={`${t.name} level`} value={t.level} at={t.levelAt} says={t.levelSays} mover={t.levelMover} text={t.levelText} movedBy={t.levelBy} back={wayBack(act, t.levelBack)} meter={now.meter?.(t.id)} muted={t.muted || t.hushed} peaks={now.peaks?.(t.id)} peaksUnsaid={now.playing} onTurn={(v) => act.level(t.id, v)} menu={connects.menu({ track: t.id, setting: "level" })} />
+        <WhereItGoes song={song} act={act} track={t} />
       </div>
     </div>
   );
