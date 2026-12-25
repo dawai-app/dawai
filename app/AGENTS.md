@@ -18,7 +18,13 @@ TypeScript, React and Vite. It only draws the song and sends actions: nothing he
 - **Each screen has a test** that calls `problems(page)` from `look/check-screen.ts` in every state: empty, loading, very full, failed, and an agent changing it. Use `settled(page)` between doing something and looking, never a fixed wait. Open its pages with `theGallery()` from `gallery/open.ts`, which uses a browser window again when a test is done with it. A test that changes the window for good, such as its clock, asks for its `own`. One with tests inside it calls `done` in each.
 - **After any change in `look/`,** run `gallery/states.test.ts` too.
 - **A stand-in song that's simpler than a real one hides faults.**
-- **Trying a screen by hand:** [gallery/AGENTS.md](gallery/AGENTS.md).
+- **Trying a screen by hand, or testing one:** [gallery/AGENTS.md](gallery/AGENTS.md).
 - **Look at a screenshot** of what you made, and put it in the pull request.
 - **Mock-ups** go in `drafts/<epic>/`, made with the real controls. Delete each one when its screen is built.
 - **Changed how a shared control looks?** Run `npm run pictures` and include the new pictures.
+- **A button newly switched on, or new words on a screen:** grep `gallery/*.test.ts` for it and run those files.
+- **Grep the CSS before naming a class:** it may be taken.
+- **After joining main into your branch,** `./check quick` may compile Rust for an app-only change: commit the join first, or run `./checks/quick/app`.
+- **Compare what a screen reader gets with what's drawn,** above all in 7/8.
+- **What's read through `useSyncExternalStore` can flicker** when the object it watches is replaced.
+- **Don't key what can be held by its place in a list:** when an agent removes one, a held knob turns another.
