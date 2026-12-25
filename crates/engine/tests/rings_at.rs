@@ -121,3 +121,30 @@ fn a_song_that_never_began_again_takes_nothing_away() {
     remote.stop().unwrap();
     all_are(&plays(&mut player, 300)[100..], 60.0);
 }
+
+/// A note in a Notes box is let go when the song stops, and still sounds for a while.
+#[test]
+fn notes_that_still_ring_go_by_it_too() {
+    let hears = |told: bool| {
+        let mut w = Write::default();
+        let notes = w.notes_box(&[("release", Set::Still(2_000.0))]);
+        let pace = w.inside(notes, "test_pace", &[]);
+        w.chain(&[pace, notes]);
+        w.plays(once([note(0, 100_000, 60, 100)]));
+        let ready = Ready::new(w.plan(tempo(SONG), notes), RATE).unwrap();
+        let (mut player, mut remote) = Player::new(ready, Start::at(Ticks(0))).unwrap();
+        plays(&mut player, 100);
+        remote.stop().unwrap();
+        plays(&mut player, 20);
+        if told {
+            remote.rings_at(60.0).unwrap();
+        }
+        plays(&mut player, 200)
+    };
+    let (is, was) = (hears(true), hears(false));
+    assert!(was[199] > 1.0, "it's silent already");
+    for (i, (is, was)) in is.iter().zip(&was).enumerate() {
+        let gone = (i + 1).min(GLIDE) as f32;
+        near(is / was, 1.0 - gone / 120.0, 0.001);
+    }
+}
