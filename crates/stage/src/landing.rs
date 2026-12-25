@@ -90,9 +90,10 @@ struct Look {
 
 /// How many ways a search for what can land together looks at before it gives up.
 const TRIES: usize = 100;
-/// How many facts the changes in all of those ways may have together. An edit can have thousands, and 100 tries of many such
-/// edits take over a second. In random sessions of ordinary edits, 100 tries have 10,000 at most. It's a count and not a time, so
-/// the same edits always land the same way.
+/// How many facts the changes in all of those ways may have together. An edit can have thousands, and 100 tries of many such edits
+/// took over a second. In the random sessions of ordinary edits 100 tries have 10,000 at most, so twice that leaves those alone.
+/// It has to stay well over the largest edit an agent can send, which has about 3,000. It's a count and not a time, so the same
+/// edits always land the same way.
 const MOST_FACTS: usize = 20_000;
 
 #[derive(Default)]
@@ -102,12 +103,14 @@ struct Search {
     /// How many the sets it has tried have together.
     facts: usize,
     went_back: bool,
+    /// Why the first set can't land, if that was tried just before. It isn't tried twice: with large edits that takes long.
+    failed: Option<Stop>,
 }
 
 pub(crate) struct Looks(HashMap<u64, Look>);
 
 /// Why some changes can't land together now.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 enum Stop {
     /// `by` can only land after `on`, because of what `on` did to this record.
     Needs { by: u64, on: u64, id: Id },
@@ -892,8 +895,16 @@ impl Landing {
             if before > 0 && search.facts > MOST_FACTS {
                 return None;
             }
-            let Err(stop) = self.would(&set, unloaded_too) else {
-                return Some(set);
+            let stop = match search.failed.take() {
+                Some(stop) => {
+                    #[cfg(debug_assertions)]
+                    self.still_fails(&set, unloaded_too, &stop);
+                    stop
+                }
+                None => match self.would(&set, unloaded_too) {
+                    Ok(()) => return Some(set),
+                    Err(stop) => stop,
+                },
             };
             let choices = self.to_leave_out(&stop, &set, number);
             if let [only] = &choices[..] {
@@ -919,6 +930,19 @@ impl Landing {
             return None;
         }
         None
+    }
+
+    /// Makes a try after all that was left out, to see that it says the same.
+    #[cfg(debug_assertions)]
+    fn still_fails(&mut self, set: &BTreeSet<u64>, unloaded_too: bool, stop: &Stop) {
+        #[cfg(test)]
+        let counted = (self.tries, self.facts);
+        let now = self.would(set, unloaded_too).err();
+        assert_eq!(now.as_ref(), Some(stop), "it was tried just before");
+        #[cfg(test)]
+        {
+            (self.tries, self.facts) = counted;
+        }
     }
 
     /// What could be left out for the others to land, the likeliest first. Never `number`.
@@ -1091,10 +1115,13 @@ impl Landing {
         let mut out: Option<BTreeSet<u64>> = None;
         while !left.is_empty() {
             // All at once first: what one of them takes away, another may need or bring back.
-            if let Ok(landed) = self.try_land(&left, false) {
-                done.push(landed);
-                break;
-            }
+            let stop = match self.try_land(&left, false) {
+                Ok(landed) => {
+                    done.push(landed);
+                    break;
+                }
+                Err(stop) => stop,
+            };
             // Many can be waiting for a recording each, and looking for what would help them all takes very long.
             if out.is_none() {
                 let only_loading = out.insert(self.only_loading_helps());
@@ -1110,7 +1137,12 @@ impl Landing {
             // What can't land by itself looks for others while they're still there to land with. A person's can also
             // have what isn't due, once nothing that's due is left to help.
             // One long search for any of what's due that fits. Mostly it finds at once that there's nothing.
-            let any = self.without_what_cannot(None, left.clone(), false, &mut Search::default());
+            // It begins with all of them, and those have just failed: nothing has landed since, and `left` is the same.
+            let search = &mut Search {
+                failed: Some(stop),
+                ..Search::default()
+            };
+            let any = self.without_what_cannot(None, left.clone(), false, search);
             let some = stuck.iter().filter(|_| any.is_some());
             let mut found = { some }.find_map(|number| {
                 let mut set = self.close_by(*number, &left, false)?;

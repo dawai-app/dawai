@@ -207,16 +207,16 @@ fn large_edits_that_pile_up_dont_take_ever_longer_and_all_land() {
     stage.play();
     stage.play_to(100);
     let mut each = vec![];
-    for _ in 0..12 {
+    for _ in 0..9 {
         let before = stage.landing.facts;
-        let edit = add_clip(&mut stage, track, 200);
+        let edit = add_clip(&mut stage, track, 100);
         stage.undo(edit, agent()).unwrap();
         each.push(stage.landing.facts - before);
     }
-    let last = add_clip(&mut stage, track, 200);
-    assert_eq!(stage.waiting().len(), 24, "all but the first wait");
-    // Two searches, and besides them each edit is tried a few times.
-    let most = 2 * MOST_FACTS + 20 * 12 * 201;
+    let last = add_clip(&mut stage, track, 100);
+    assert_eq!(stage.waiting().len(), 18, "all but the first wait");
+    // Two searches, and besides them each edit of 101 facts is tried a few times.
+    let most = 2 * MOST_FACTS + 5 * 9 * 101;
     assert!(each.iter().all(|facts| *facts < most), "{each:?}");
 
     // What has nothing to do with them doesn't wait.
