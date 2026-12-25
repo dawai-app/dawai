@@ -18,7 +18,7 @@ import { PutBox } from "./put.tsx";
 import { zoomKey } from "./scroll.ts";
 import type { Open, Opened, Slots } from "./slot.ts";
 import { slots as ours } from "./slots.ts";
-import { SongView, type OpenTrack } from "./song.tsx";
+import { SongView } from "./song.tsx";
 import { Timeline } from "./timeline.ts";
 import { ClipsView, SoundView } from "./views.tsx";
 import "./views.css";
@@ -44,27 +44,21 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   first?: { view?: View; selected?: string; tab?: string; open?: string; line?: Timeline }; // where it starts. `line`: to zoom and scroll Song from outside
 }) {
   const [view, setView] = useState<View>(first.view ?? "Song"), [tab, setTab] = useState(first.tab ?? "notes");
-  const [selected, select] = useState(first.selected), [open, setOpen] = useState<OpenTrack | undefined>(first.open === undefined ? undefined : { track: first.open }), [slot, setSlot] = useState(0);
+  // `open`: the panel at the bottom of Song. Which track it shows is the selected one, as in Clips.
+  const [selected, select] = useState(first.open ?? first.selected), [open, setOpen] = useState(first.open !== undefined), [slot, setSlot] = useState(0);
   const [opened, setOpened] = useState<Opened>(), [tall, setTall] = useState<number>();
   const [naming, setNaming] = useState<{ id: string; group?: string }>(); // the track whose name is being typed, in Song
   // Kept here, so Song is as it was after a visit to Clips, and so is every tab.
   const [keeping] = useState(() => new Keeping());
   const [picked] = useState(() => new Picked());
-  const [line] = useState(() => {
-    const made = first.line ?? new Timeline(live.song, live.now.beat());
-    if (first.open && !first.line) made.open();
-    return made;
-  });
+  const [line] = useState(() => first.line ?? new Timeline(live.song, live.now.beat()));
   const [grid, setGrid] = useState<Grid>({ by: "zoom", triplets: false });
   const openTab = useCallback<Open>((what) => {
     select(what.track);
     setTab(what.tab);
-    if (view === "Song" && open?.track !== what.track) {
-      line.open();
-      setOpen({ track: what.track });
-    }
+    if (view === "Song") setOpen(true);
     setOpened({ ...what });
-  }, [view, open, line]);
+  }, [view]);
   useEffect(() => { if (opened) setOpened(undefined); }, [opened]); // the tab has shown it by now, and doesn't again when it's back
   const [panel, setPanel] = useState<Panel>("Agents"), [wanted, want] = useState<{ change: string }>();
   // "/" and Find a sound: the Sounds tab, with the keyboard in its search field, or on its first row where there's none.
@@ -85,7 +79,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   }, [finding]);
   // An effect's new box is the chosen one, in Sound and in the Sound tab. If the tab shows it, it's also brought into sight.
   const effectAdded = (track: string, box: string) => {
-    if (tab === "sound" && (view !== "Song" || open?.track === track)) openSound(openTab, track, { box });
+    if (tab === "sound" && (view !== "Song" || (open && selected === track))) openSound(openTab, track, { box });
     else keeping.of("sound", track).set("box", { box });
   };
   const back = () => {
@@ -159,14 +153,13 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
 
   const { connecting: connects, bar, menus } = useConnecting({ song, act, over: !!trouble, onNamed: setAddedMacro, onList: (macro, link) => setShowLink((was) => ({ macro, link, n: (was?.n ?? 0) + 1 })) });
 
-  // The track that's open goes, or in Clips and Sound the selected one, whose notes are below.
-  const watched = view === "Song" ? open?.track : selected, there = song.tracks.find((t) => t.id === watched), had = useRef<{ id: string; name: string }>(undefined);
+  // The selected track goes while the panel below shows it.
+  const watched = view !== "Song" || open ? selected : undefined, there = song.tracks.find((t) => t.id === watched), had = useRef<{ id: string; name: string }>(undefined);
   useEffect(() => {
     if (there) return void (had.current = { id: there.id, name: there.name });
     const was = had.current;
     had.current = undefined;
     if (!was || was.id !== watched) return;
-    if (open?.track === watched) setOpen(undefined);
     act.lostTrack(was.id, was.name);
   }, [there, watched]);
 
@@ -335,7 +328,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       onSeen={act.clearClipped}
       off={!!trouble}
     >
-      {!none && view === "Song" && <SongView {...shared} slots={slots} open={open} onOpen={setOpen} line={line} picked={picked} naming={naming} onNaming={setNaming} />}
+      {!none && view === "Song" && <SongView {...shared} {...editor} open={open} onOpen={setOpen} slots={slots} line={line} picked={picked} naming={naming} onNaming={setNaming} />}
       {!none && view === "Clips" && <ClipsView {...shared} {...editor} openSlot={slot} onSlot={setSlot} />}
       {!none && view === "Sound" && <SoundView {...shared} {...editor} macroAt={macroAt} />}
     </Frame></Connects></Tools></Selected>

@@ -432,7 +432,7 @@ test("a level and Mute in Song's header change that track, open or closed, and C
   assert.equal(await mute.innerText(), "Muted");
   assert.deepEqual(await problems(page), []);
   await page.locator("[data-track-name]", { hasText: /^Drums$/ }).click();
-  await page.locator(".song-track.open").waitFor();
+  await page.locator(".editor").waitFor();
   await settled(page);
   assert.equal(await mute.innerText(), "Muted");
   assert.deepEqual(await levels(), after);

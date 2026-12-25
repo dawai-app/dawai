@@ -10,6 +10,7 @@ export const LIMITS = {
   "view=Song&state=big&move=zoom": 8,
   "view=Song&state=big&move=scroll": 8,
   "view=Song&state=big&open=t5": 4, // with the note editor
+  "view=Song&state=big&open=t5&tab=automation": 4,
   "view=Clips&state=long": 8,
   "view=Song&state=full&moved": 4, // 30 levels that something moves, each with its mark
   "view=Clips&state=full&moved": 8,

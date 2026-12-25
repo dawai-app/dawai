@@ -1,4 +1,4 @@
-// The stutter fills of an open track: painting, moving, resizing, cutting and removing them.
+// The stutter fills along the song: painting, moving, resizing, cutting and removing them.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { problems } from "../look/check-screen.ts";
@@ -8,9 +8,8 @@ import { frames, type Its } from "./pretending.ts";
 const gallery = theGallery();
 
 test("a painted fill asks once when it's let go, and so do a move, a resize, a cut and Delete", async () => {
-  const { page, faults } = await gallery.open("view=Song&pretend=filled&open=bass");
+  const { page, faults } = await gallery.open("view=Song&pretend=filled&open=bass&tab=fills");
   const lane = page.getByRole("application", { name: "Stutter fills" });
-  await page.getByRole("button", { name: "Whole song" }).click();
   await lane.scrollIntoViewIfNeeded();
   await settled(page);
   assert.equal(await lane.getByRole("img").getAttribute("aria-label"), "Stutter fills: 2");
@@ -59,9 +58,8 @@ test("a painted fill asks once when it's let go, and so do a move, a resize, a c
 });
 
 test("by keyboard alone a fill is added, moved, made longer and removed, one request each", async () => {
-  const { page, faults } = await gallery.open("view=Song&pretend=filled&open=bass");
+  const { page, faults } = await gallery.open("view=Song&pretend=filled&open=bass&tab=fills");
   const lane = page.getByRole("application", { name: "Stutter fills" });
-  await page.getByRole("button", { name: "Whole song" }).click(); // the grid is a bar
   await lane.scrollIntoViewIfNeeded();
   await settled(page);
   const asked = () => page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "edit" ? [m.steps as unknown as Record<string, unknown>[]] : [])));

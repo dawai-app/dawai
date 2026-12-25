@@ -123,16 +123,6 @@ test("the whole song, and back to it", () => {
   assert.deepEqual([line.zoomed, ...view(line)], [false, 0, 112]);
 });
 
-test("opening a track: four bars, from the one that's playing or the clip it's opened at", () => {
-  const line = new Timeline(sevens, 30);
-  line.step(30, true);
-  line.open();
-  assert.deepEqual([bars(line), line.following], [[8, 9, 10, 11], true]);
-  line.open(60);
-  line.step(30.1, true);
-  assert.deepEqual([view(line), line.following], [[60, 76], false], "it stays at the clip");
-});
-
 test("an agent changes the song: the lines move, and the view stays", () => {
   const line = new Timeline(song(40), 0);
   line.show(20, 52);
