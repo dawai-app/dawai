@@ -2,7 +2,7 @@
 //! a minute in 4/4, a bar is 3,840 ticks and 96,000 samples. Every bar has a clip of its own, so what plays can be named.
 use common::{all_nodes, by};
 use song::random::Dice;
-use song::{AddTrack, ClipAt, Kind, NewClip, Song};
+use song::{AddTrack, ClipAt, Kind, NewClip, Part, Song, Step};
 use stage::{Act, Ask, Asked, Loops, Stage, When};
 use time::{Next, Ticks};
 
@@ -502,4 +502,66 @@ fn the_music_stays() {
     }
     let counts = (moved, gone, longer);
     assert!(moved > 100 && gone > 5 && longer > 20, "{counts:?}");
+}
+
+/// Bars that agents were to put in, and that never went in, aren't taken out again by what undoes them. That lands because of a
+/// level, which a person has changed since and changed back.
+#[test]
+fn bars_that_agents_never_put_in_dont_move_the_loop_when_theyre_stopped() {
+    // The bars' edit by itself, or undone again by the agent while it waited.
+    for undone in [false, true] {
+        let mut stage = looping(5, 8, 6, 100);
+        let track = stage.song().records().of(Kind::Clip).next().unwrap();
+        let track = track.1.owner().unwrap();
+        let level = stage.sound().own_node(track, Part::Level).unwrap();
+        let sets = |stage: &mut Stage, to: f64, ask: Ask| {
+            let step = Step::set(level, "set.level", to);
+            stage.edit(vec![step], ask).unwrap().unwrap().number
+        };
+        let later = || agent(When::AtBar(8));
+        let bars = moves(&mut stage, 3, 2, later()).number;
+        if undone {
+            stage.undo(bars, later()).unwrap();
+        }
+        let theirs = sets(&mut stage, -30.0, later());
+        let mine = sets(&mut stage, -10.0, person());
+        stage.undo(mine, person()).unwrap();
+        let before = (is_looping(&stage), is_in(&stage), plays(&stage));
+        assert_eq!(before.0, Some((5, 8, true)));
+
+        let stopped = stage.stop_agents(by("person"), false).unwrap();
+        let undo = stopped.undo.unwrap();
+        let landed = stopped.landed.unwrap().edits;
+        assert!(landed.contains(&theirs) && landed.contains(&undo));
+        assert!(!landed.contains(&bars));
+        let now = (is_looping(&stage), is_in(&stage), plays(&stage));
+        assert_eq!(now, before, "nothing went in, so nothing goes out");
+
+        // Undoing it all puts them in, once.
+        let again = stage.undo(undo, person()).unwrap().number;
+        let (loops, song) = match undone {
+            true => ((5, 8, true), 6),
+            false => ((7, 10, true), 8),
+        };
+        assert_eq!((is_looping(&stage), is_in(&stage)), (Some(loops), song));
+        assert_eq!(plays(&stage), before.2);
+        stage.undo(again, person()).unwrap();
+        let now = (is_looping(&stage), is_in(&stage), plays(&stage));
+        assert_eq!(now, before);
+    }
+}
+
+/// An agent was to take bars out again that had landed. That's cancelled, so they stay in, and so does the loop.
+#[test]
+fn bars_that_agents_didnt_get_to_take_out_stay_in_when_theyre_stopped() {
+    let mut stage = looping(5, 8, 6, 100);
+    let bars = moves(&mut stage, 3, 2, person()).number;
+    let before = (is_looping(&stage), is_in(&stage), plays(&stage));
+    assert_eq!(before.0, Some((7, 10, true)));
+    stage.undo(bars, agent(When::AtBar(10))).unwrap();
+    let undo = stage.stop_agents(by("person"), false).unwrap().undo;
+    let now = (is_looping(&stage), is_in(&stage), plays(&stage));
+    assert_eq!(now, before);
+    stage.undo(undo.unwrap(), person()).unwrap();
+    assert_eq!(is_looping(&stage), Some((5, 8, true)));
 }

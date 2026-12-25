@@ -224,6 +224,7 @@ impl Stage {
         let facts_of = |number| self.song.change(number).map_or(0, |c| c.facts.len());
         let since = self.song.since(oldest);
         let went = self.landing.forget_all(&all, change, facts_of, since);
+        self.bars_stay_without(&went.gone);
         for number in &went.gone {
             self.queue.remove(number);
         }
