@@ -39,7 +39,8 @@ export interface KnobProps extends Setting {
 /** "A": its automation is off, where there's no room for the words. */
 const OffMark = ({ setting }: { setting: Setting }) => <span className="off-mark" aria-hidden title={reads(setting)}>A</span>;
 /** Something else has this setting. It stands where the "A" does, and in its place while it's so. */
-const Wave = () => <span className="wave" aria-hidden><svg viewBox="0 0 16 16"><path d="M2.5 8C4 4 6.5 4 8 8s4 4 5.5 0" /></svg></span>;
+/** What a macro moves. */
+export const Wave = () => <span className="wave" aria-hidden><svg viewBox="0 0 16 16"><path d="M2.5 8C4 4 6.5 4 8 8s4 4 5.5 0" /></svg></span>;
 /** Draws where other things have it now, on every frame and never through React. `draw` gets nothing while it's where it was
  *  left, and as `at` where a ramp, a player or a curve has it, which `live` alone doesn't say. */
 function useLive(s: Setting, turning: boolean, draw: (live: number | undefined, at: number | undefined) => void) {

@@ -643,7 +643,6 @@ test("a break between hello and the song: what became of each request is still k
   const { pretend, time, dawai, shown } = await start({ holding: true }), sent = dawai.edit(set(50));
   pretend.cut(true);
   pretend.answer();
-  pretend.breaks = 1;
   pretend.down = false;
   await time.pass(2000);
   assert.deepEqual([await outcome(sent), shown()], ["done", [50]]);
@@ -925,4 +924,26 @@ test("a track over 0 dB has the highest it has been since the song last started"
   assert.deepEqual(peaks(), { t1: "peaks at +2.1 dB" });
   play(true);
   assert.deepEqual(peaks(), {});
+});
+
+test("a hand on the tempo: what has it and what's heard, also while the song stands still, and no step is kept for later", async () => {
+  const { pretend, time, dawai, asks, state } = await start();
+  void dawai.ask("turn_tempo", { now: 90 });
+  await settled();
+  assert.deepEqual([dawai.known().tempoTaken, dawai.tempo(), dawai.known().playback.playing], [{ by: "p1", does: "hand", on: true }, 90, false]);
+  const at = dawai.beat();
+  pretend.place(at + 4);
+  assert.equal(dawai.beat(), at, "a place moves nothing while the song stands still");
+  void dawai.ask("give_tempo_back", {});
+  await settled();
+  assert.deepEqual([dawai.known().tempoTaken, dawai.tempo()], [undefined, undefined]);
+  // A step that got there after the hand had let go would leave it on the tempo for good.
+  pretend.cut(true);
+  await settled();
+  assert.equal(state(), "on", "not long enough to say so");
+  const before = asks().length;
+  assert.equal(await outcome(dawai.ask("turn_tempo", { now: 80 })), "not made");
+  pretend.down = false;
+  await time.pass(2000);
+  assert.equal(asks().length, before);
 });

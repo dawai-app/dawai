@@ -2502,6 +2502,18 @@ impl link::Dawai for OpenSong {
         self.hand_gives_up(node, field, &ask);
     }
 
+    fn turns_the_tempo(&mut self, to: f64, who: &Who) {
+        self.turns_the_tempo(to, who);
+    }
+
+    fn lets_go_of_the_tempo(&mut self, who: &Who) {
+        self.lets_go_of_the_tempo(who);
+    }
+
+    fn gives_the_tempo_back(&mut self, who: &Who) -> bool {
+        self.gives_the_tempo_back(who)
+    }
+
     fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
         self.undo(number, ask)
     }

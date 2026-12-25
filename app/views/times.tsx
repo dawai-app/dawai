@@ -1,8 +1,9 @@
 // Tempo, signature and key: the top bar's button, which says what's true at the playhead, and the panel it opens, which says and
-// changes what's true where it was opened.
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+// changes what's true where it was opened. A hand also moves the tempo that's heard, which changes nothing in the song: by
+// dragging the button, or in the panel under "Now". Then the number says what's heard, and the way back is beside it.
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import { flushSync } from "react-dom";
-import { Button, Choices, Heading, Menu, Popover, useFrame } from "../look/index.ts";
+import { Button, Choices, Heading, Mark, Menu, Popover, Wave, useFrame } from "../look/index.ts";
 import { MODES, keyName, keyNotes, noteMenu, pitchClass, readKey } from "../link/units.ts";
 import { barAt, changeBar, holds, tempoAt } from "./bars.ts";
 import type { Act, Now, Song } from "./model.ts";
@@ -10,25 +11,42 @@ import { Typed, numberRead, type Leaving, type Read } from "./typed.tsx";
 
 const BOTTOMS = ["1", "2", "4", "8", "16", "32"];
 const exact = (x: number) => Math.round(x * 1000) / 1000;
+/** A moved tempo is told to two places. */
+const cents = (x: number) => Math.round(x * 100) / 100;
+const within = (bpm: number) => Math.max(20, Math.min(400, bpm));
 
-/** What the button says at a beat. While the tempo glides it's in whole numbers, so it counts rather than flickers. */
-function facts(song: Song, beat: number) {
-  const bpm = tempoAt(song.tempos, beat), { top, bottom } = holds(song.signatures, beat);
-  return [`${holds(song.tempos, beat).bpm === bpm ? bpm : Math.round(bpm)} bpm`, `${top}/${bottom}`, keyName(song.key)];
+/** The tempo that's heard at the playhead. */
+const heardAt = (song: Song, now: Now) => cents(now.tempo?.() ?? tempoAt(song.tempos, now.beat()));
+
+/** What the button says at a beat. While the tempo glides or ramps it's in whole numbers, so it counts rather than flickers. */
+function facts(song: Song, now: Now) {
+  const beat = now.beat(), own = tempoAt(song.tempos, beat), { top, bottom } = holds(song.signatures, beat), moved = song.tempoMoved;
+  const ramp = moved?.ramp && !moved.ramp.over() ? moved.ramp : undefined, bpm = moved ? heardAt(song, now) : own;
+  const number = ramp || (!moved && holds(song.tempos, beat).bpm !== own) ? Math.round(bpm) : bpm;
+  const who = moved?.macro ?? (moved?.who && (moved.who.shape === 0 ? "you" : moved.who.name));
+  return {
+    bpm: `${number} bpm`, to: ramp ? `, to ${Math.round(ramp.to)}` : "", signature: `${top}/${bottom}`, key: keyName(song.key),
+    moved: moved && `, moved${who ? ` by ${who}` : ""}. The song’s tempo is ${Math.round(own * 10) / 10}.`,
+  };
 }
 
 /** Where the panel was opened. `n`: which time, so it starts afresh. */
 export interface Opened { at: number; paused: boolean; n: number }
 
-export function Times({ song, now, act }: { song: Song; now: Now; act: Act }) {
+export function Times({ song, now, act, off }: { song: Song; now: Now; act: Act; off?: boolean }) {
   const words = useRef<HTMLSpanElement>(null), leaving = useRef(new Set<() => void>()), latest = useRef(now);
   const [opened, open] = useState<Opened>();
+  const moved = song.tempoMoved, who = moved?.who;
   latest.current = now;
 
   // It writes only what changed, and never draws the rest of the top bar again.
   const write = () => {
-    const all = facts(song, now.beat()), button = words.current!.closest("button")!, hint = `Tempo, signature and key: ${all.join(" ")}`;
-    all.forEach((text, i) => { const e = words.current!.children[i]!; if (e.textContent !== text) e.textContent = text; });
+    const all = facts(song, now), here = words.current!, button = here.closest("button")!;
+    const hint = `Tempo, signature and key: ${all.bpm}${all.to}${all.moved ?? ""} ${all.signature} ${all.key}`;
+    for (const part of ["bpm", "to", "signature", "key"] as const) {
+      const e = here.querySelector(`.${part}`)!;
+      if (e.textContent !== all[part]) e.textContent = all[part];
+    }
     if (button.title !== hint) { button.title = hint; button.setAttribute("aria-label", hint); }
   };
   useLayoutEffect(write);
@@ -45,11 +63,71 @@ export function Times({ song, now, act }: { song: Song; now: Now; act: Act }) {
     return () => panel.removeEventListener("beforetoggle", look);
   }, []);
 
+  const drag = useTempoDrag(song, now, act, !off && !act.cannot?.has("turnTempo"));
+  const back = () => {
+    words.current!.closest("button")!.focus(); // the way back goes, and the keyboard stays with the tempo
+    act.giveTempoBack();
+  };
   return (
-    <Popover kind="quiet" button={<span className="facts" ref={words}><span /><span /><span /></span>} hint="Tempo, signature and key" label="Tempo, signature and key">
-      <div className="times-panel">{opened && <Panel key={opened.n} song={song} act={act} place={opened} onPlace={(at) => open({ ...opened, at })} leaving={leaving} />}</div>
-    </Popover>
+    <span className={"tempo" + (moved ? " moved" : "") + (drag.can ? " can-drag" : "")} {...drag.props}>
+      <Popover kind="quiet" button={<span className="facts" ref={words}>
+        <span className="bpm-part">{moved?.macro ? <Wave /> : who && who.shape !== 0 ? <Mark who={who} /> : null}<span className="bpm" /><span className="to" /></span><span className="signature" /><span className="key" />
+      </span>} hint="Tempo, signature and key" label="Tempo, signature and key">
+        <div className="times-panel">{opened && <Panel key={opened.n} song={song} now={now} act={act} place={opened} onPlace={(at) => open({ ...opened, at })} leaving={leaving} />}</div>
+      </Popover>
+      {moved && !off && <span className="tempo-back"><Button cannot={act.cannot?.has("giveTempoBack") ? "dawai can’t do this yet." : undefined} {...(song.tempos.length > 1 && { title: "The song’s tempo changes come back on." })} onPress={back}>
+        {song.tempos.length > 1 ? "Song’s tempo" : `Back to ${song.tempos[0]!.bpm}`}
+      </Button></span>}
+    </span>
   );
+}
+
+/** So far is a press still a click, which opens the panel. And so many pixels are one beat a minute. */
+const CLICK = 4, PER_BPM = 2;
+
+/** Up or down anywhere on the button moves the tempo: 1 bpm at a time, with Shift 0.1. */
+function useTempoDrag(song: Song, now: Now, act: Act, can: boolean) {
+  const drag = useRef<{ from: number; y: number; to: number; sent?: number; moves: boolean }>(undefined), dragged = useRef(false);
+  const latest = useRef(act);
+  latest.current = act;
+  const letGo = () => {
+    const moved = drag.current?.moves;
+    drag.current = undefined;
+    if (!moved) return;
+    latest.current.letGoTempo();
+    // The click that comes with letting go opens nothing.
+    dragged.current = true;
+    setTimeout(() => { dragged.current = false; });
+  };
+  useEffect(() => letGo, []);
+  const props = {
+    onPointerDown: (e: PointerEvent) => {
+      const button = (e.target as Element).closest("button");
+      if (!can || e.button !== 0 || e.ctrlKey || !button?.querySelector(".facts")) return;
+      button.setPointerCapture(e.pointerId);
+      drag.current = { from: e.clientY, y: e.clientY, to: heardAt(song, now), moves: false };
+    },
+    onPointerMove: (e: PointerEvent) => {
+      const d = drag.current;
+      if (!d || (!d.moves && Math.abs(e.clientY - d.from) < CLICK)) return;
+      d.moves = true;
+      const step = e.shiftKey ? 0.1 : 1;
+      d.to = within(d.to + ((d.y - e.clientY) / PER_BPM) * step);
+      d.y = e.clientY;
+      const bpm = cents(Math.round(d.to / step) * step);
+      // Also when it's the number that's there already: taking it ends a ramp.
+      if (bpm !== d.sent) latest.current.turnTempo((d.sent = bpm));
+    },
+    onPointerUp: letGo,
+    onPointerCancel: letGo,
+    onLostPointerCapture: letGo,
+    onClickCapture: (e: MouseEvent) => {
+      if (!dragged.current || !(e.target as Element).closest("button")?.querySelector(".facts")) return;
+      e.preventDefault();
+      e.stopPropagation();
+    },
+  };
+  return { can, props };
 }
 
 const bpms = numberRead(20, 400), tops = numberRead(1, 32);
@@ -62,7 +140,33 @@ function useSaid() {
   return [said, (wrong: ReturnType<Act["setKey"]>) => { set(undefined); void Promise.resolve(wrong).then((w) => set(w || undefined)); }] as const;
 }
 
-export function Panel({ song, act, place, onPlace, leaving }: { song: Song; act: Act; place: Opened; onPlace: (at: number) => void; leaving: Leaving }) {
+/** The tempo that's heard, as a number to type or to step with ↑ and ↓. Nothing of the song changes. */
+function NowTempo({ song, now, act, leaving }: { song: Song; now: Now; act: Act; leaving: Leaving }) {
+  const [heard, hear] = useState(() => heardAt(song, now)), stepped = useRef<number>(undefined), told = useRef(heard);
+  // Only when what's told changes: a step shows at once, and what's told is behind it for a moment.
+  useFrame(() => { const is = heardAt(song, now); if (is !== told.current) hear((told.current = is)); });
+  const letGo = () => {
+    if (stepped.current === undefined) return;
+    stepped.current = undefined;
+    act.letGoTempo();
+  };
+  useEffect(() => letGo, []);
+  const step = (e: KeyboardEvent) => {
+    if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+    e.preventDefault();
+    const by = (e.key === "ArrowUp" ? 1 : -1) * (e.shiftKey ? 0.1 : 1);
+    stepped.current = within(cents((stepped.current ?? heard) + by));
+    hear(stepped.current);
+    act.turnTempo(stepped.current);
+  };
+  return (
+    <div onKeyDown={step} onKeyUp={(e) => e.key.startsWith("Arrow") && letGo()} onBlur={letGo}>
+      <Typed label="Now" shown unit="bpm" value={heard} read={bpmRead} leaving={leaving} onSend={(bpm) => { act.turnTempo(bpm); act.letGoTempo(); }} />
+    </div>
+  );
+}
+
+export function Panel({ song, now, act, place, onPlace, leaving }: { song: Song; now?: Now; act: Act; place: Opened; onPlace: (at: number) => void; leaving: Leaving }) {
   const tempo = holds(song.tempos, place.at), after = song.tempos[song.tempos.indexOf(tempo) + 1], sign = holds(song.signatures, place.at);
   const next = changeBar(song, place.at, place.paused), there = (all: { at: number }[]) => all.some((c) => Math.abs(c.at - next.at) < 0.001);
   const [tempoSaid, tempoSays] = useSaid(), [signSaid, signSays] = useSaid(), [keySaid, keySays] = useSaid();
@@ -74,11 +178,15 @@ export function Panel({ song, act, place, onPlace, leaving }: { song: Song; act:
       {mark.at > 0 && <Button small label={`Remove this ${what} change`} onPress={() => says(act.removeMark(mark.id))}>Remove this change</Button>}
     </span>
   );
+  // What's heard is written into the song, and the move is over, so nothing sounds different. It's one change with Undo.
+  const keep = () => tempoSays(Promise.resolve(act.setTempo(song.tempos[0]!.id, { bpm: heardAt(song, now!) })).then((wrong) => { if (!wrong) act.giveTempoBack(); return wrong; }));
   return (
     <>
       <section aria-label="Tempo">
         {part("Tempo", tempo.at, song.tempos.length > 1)}
-        <Typed key={tempo.at} label="Tempo" unit="bpm" value={tempo.bpm} read={bpmRead} leaving={leaving} onSend={(bpm) => act.setTempo(tempo.id, { bpm })} />
+        {now && !act.cannot?.has("turnTempo") && <NowTempo song={song} now={now} act={act} leaving={leaving} />}
+        {now && song.tempoMoved && song.tempos.length === 1 && <span className="buttons"><Button small onPress={keep}>Make this the song’s tempo</Button></span>}
+        <Typed key={tempo.at} label="In the song" shown unit="bpm" value={tempo.bpm} read={bpmRead} leaving={leaving} onSend={(bpm) => act.setTempo(tempo.id, { bpm })} />
         {after && <div className="until">
           <span className="dim">At bar {barAt(song, after.at)}: {after.bpm} bpm</span>
           <Choices label={`How it gets to ${after.bpm} bpm`} options={["Jump to it", "Glide to it"] as const} value={tempo.glides ? "Glide to it" : "Jump to it"} onChoose={(v) => tempoSays(act.setTempo(tempo.id, { glides: v === "Glide to it" }))} />

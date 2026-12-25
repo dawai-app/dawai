@@ -10,6 +10,12 @@
 .position { min-width: 66px; font-size: var(--text-big); font-weight: var(--weight-strong); font-stretch: var(--width-wide); font-variant-numeric: tabular-nums; }
 .position.silent { color: var(--dim); }
 .facts { display: flex; gap: 12px; }
+.facts .bpm-part { display: flex; align-items: center; }
+.tempo.moved .bpm { min-width: 7ch; font-variant-numeric: tabular-nums; } /* so nothing beside it shifts as it changes */
+.facts .bpm-part > :is(.mark, .wave) { flex: none; margin-right: 4px; }
+.facts .bpm-part > .mark { width: 12px; height: 12px; }
+.tempo { display: flex; flex: none; align-items: center; gap: 8px; }
+.tempo.can-drag > .button:has(> .facts) { cursor: ns-resize; touch-action: none; user-select: none; }
 .button:has(> .facts) { padding: 0 8px; margin: 0 0 0 -8px; } /* its words stay in line with the rest */
 .times-panel { width: 268px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
 .times-panel section { display: grid; gap: 8px; justify-items: start; }
@@ -55,7 +61,7 @@
 .solo-note .words { overflow: hidden; text-overflow: ellipsis; justify-self: end; max-width: 100%; }
 .solo-note .by { display: flex; flex: none; align-items: center; gap: 4px; }
 .solo-note .button { flex: none; }
-@media (max-width: 1320px) { .facts span:not(:first-child), .loops .which, .solo-note .who b, .solo-note .who .dim { display: none; } .song-name > .button { max-width: 110px; } }
+@media (max-width: 1320px) { .facts > span:not(:first-child), .loops .which, .solo-note .who b, .solo-note .who .dim { display: none; } .song-name > .button { max-width: 110px; } }
 @media (max-width: 1200px) { /* the smallest window is 1080 */
   .topbar { gap: 8px; padding: 0 12px; }
   .solo-note { gap: 6px; }
@@ -63,7 +69,10 @@
   .topbar .choices button { padding: 0 8px; }
   .topbar .choices kbd { display: none; }
   .button:has(> .facts) { margin: 0 -8px; }
-  .topbar:has(.loops) .button:has(> .facts) { display: none; } /* the tempo gives way for as long as there's a band */
+  .topbar:has(.loops) .tempo:not(.moved) { display: none; } /* the tempo gives way for as long as there's a band, unless it's moved */
+  .topbar:is(:has(.loops), :has(.solo-note)) .facts .to { display: none; }
+  .tempo { gap: 4px; }
+  .topbar:has(.loops):has(.solo-note) .tempo-back > .button { padding: 0 6px; }
   .topbar:is(:has(.loops), :has(.solo-note)) .song-name > .button { visibility: hidden; width: 0; padding: 0; margin: 0 -8px 0 0; } /* its panel still opens there */
 }
 

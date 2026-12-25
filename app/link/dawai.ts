@@ -3,7 +3,7 @@
 import { TICKS_PER_QUARTER } from "../time/map.ts";
 import { bring, cut, type Bringing, type Brought, type FileHere } from "./bring.ts";
 import { Held, made, needs, renamed } from "./held.ts";
-import { VERSION, type Answer, type Ask, type AskName, type Asks, type Droppable, type Exporting, type Fault, type Found, type FoundKind, type FromDawai, type ChangeableKeep, type Given, type Kept, type Hello, type HelloAgain, type Looping, type Solo, type SongName, type MadeUp, type Moved, type Mover, type NextBar, type NodeInfo, type NoteTool, type SoundInfo, type Next, type PlaceNow, type Plays, type Playing, type Playback, type Ref, type Refused, type Saving, type Someone, type Step, type Taken, type Waiting, type WhatItDid, type Whole } from "./messages.ts";
+import { VERSION, type Answer, type Ask, type AskName, type Asks, type Droppable, type Exporting, type Fault, type Found, type FoundKind, type FromDawai, type ChangeableKeep, type Given, type Kept, type Hello, type HelloAgain, type Looping, type Solo, type SongName, type MadeUp, type Moved, type Mover, type NextBar, type NodeInfo, type NoteTool, type SoundInfo, type Next, type PlaceNow, type Plays, type Playing, type Playback, type Ref, type Refused, type Saving, type Someone, type Step, type Taken, type TempoTaken, type Waiting, type WhatItDid, type Whole } from "./messages.ts";
 import type { Edit, Id, Past } from "./records.ts";
 import { Shown, type Music } from "./shown.ts";
 
@@ -46,6 +46,7 @@ export interface Known {
   plays: readonly Plays[]; // the tracks that don't follow the timeline
   moved: readonly Moved[]; // the settings that aren't as the song has them
   taken: readonly Taken[]; // those that can be given back
+  tempoTaken?: TempoTaken; // nothing while the tempo is the song's own
   given: readonly Given[]; // the tracks whose notes a player gives
   keeps: readonly ChangeableKeep[]; // the keeps that can still be changed
   exports: readonly Exporting[]; // the files being made of songs, and the newest that have ended
@@ -223,6 +224,8 @@ export class Dawai {
       return p.until;
     }
     if (!this.#ready && this.#known.state !== "on") return Promise.resolve({ is: "not made" });
+    // A step of a hand is never kept for later: it could get there after the hand has let go, and then nothing would let go.
+    if (is === "turn_tempo" && !this.#ready) return Promise.resolve({ is: "not made" });
     const before = isLatest(is) && this.#plain.find((p) => p.plain!.is === is);
     if (before && before.ask === undefined) { // not sent yet, so the newer one takes its place
       before.plain = { is, ask: 0, ...more } as Ask;
@@ -291,6 +294,9 @@ export class Dawai {
 
   /** What has it there. Nothing while `moving` gives nothing, or when dawai doesn't know: then nobody may guess. */
   mover = (node: Ref, setting: string): Mover | undefined => (this.moving(node, setting) === undefined ? undefined : this.#movers[node]?.[setting]);
+
+  /** The tempo that's heard, in quarter notes a minute, while it's moved away from the song's own. Asked on every frame. */
+  tempo = () => this.#from.place.tempo;
 
   // Sending.
 
@@ -464,6 +470,7 @@ export class Dawai {
       }
       case "people": this.#takes(undefined, m.people); return this.#tell({ people: m.people });
       case "taken": this.#takes(m.taken); return this.#tell({ taken: m.taken });
+      case "tempo_taken": return this.#tell({ tempoTaken: m.tempo_taken ?? undefined });
       case "given": return this.#tell({ given: m.given });
       case "keeps": return this.#tell({ keeps: m.keeps });
       case "exports": return this.#tell({ exports: m.exports });
@@ -510,7 +517,7 @@ export class Dawai {
     this.#next.clear();
     this.#under.clear();
     this.#held.drop(...all.map((p) => p.key));
-    this.#tell({ state, fault, music: undefined, people: [], waiting: [], plays: [], moved: [], taken: [], given: [], keeps: [], exports: [], loop: undefined, solo: undefined, lostSolo: undefined, looped: [], bars: [], happened: [], last: undefined });
+    this.#tell({ state, fault, music: undefined, people: [], waiting: [], plays: [], moved: [], taken: [], tempoTaken: undefined, given: [], keeps: [], exports: [], loop: undefined, solo: undefined, lostSolo: undefined, looped: [], bars: [], happened: [], last: undefined });
     all.forEach((p) => this.#finish(p, { is: "gone" }));
     this.#noHands();
   }
@@ -554,7 +561,7 @@ export class Dawai {
     const { songs } = this;
     this.#moved = false;
     this.#takes(m.taken, m.people);
-    this.#tell({ state: "on", fault: undefined, taken: m.taken, given: m.given ?? [], keeps: m.keeps ?? [], exports: m.exports ?? [], people: m.people, waiting: m.waiting, plays: m.plays, moved: m.moved, loop: m.loop, solo: m.solo, bars: m.bars ?? [], playback: m.playback, saving: m.saving, next: m.next, songs, openedBy: this.#hello?.opened_by, songBefore: this.#hello?.before, notes: this.#hello?.notes, run: this.#hello?.run, ...(m.happened && { happened: this.#before(m.happened) }) });
+    this.#tell({ state: "on", fault: undefined, taken: m.taken, tempoTaken: m.tempo_taken ?? undefined, given: m.given ?? [], keeps: m.keeps ?? [], exports: m.exports ?? [], people: m.people, waiting: m.waiting, plays: m.plays, moved: m.moved, loop: m.loop, solo: m.solo, bars: m.bars ?? [], playback: m.playback, saving: m.saving, next: m.next, songs, openedBy: this.#hello?.opened_by, songBefore: this.#hello?.before, notes: this.#hello?.notes, run: this.#hello?.run, ...(m.happened && { happened: this.#before(m.happened) }) });
     if (!this.#places) this.#watchPlace();
     for (const p of this.#plain) if (p.ask === undefined) this.#put(p, { ...p.plain!, ask: ++this.#asks });
     this.#send();
@@ -575,7 +582,11 @@ export class Dawai {
         this.#levels = m.levels; // whatever its turn: the last one after a pause can come before `playback` does
         this.#moving = m.moving;
         this.#movers = m.movers;
-        if (playing && m.turn === turn) this.#at(m.place, true);
+        if (m.turn === turn) {
+          if (playing) this.#at(m.place, true);
+          // While the song stands still only `playback` says where it is, but a hand can move the tempo.
+          else this.#from = { ...this.#from, place: { ...this.#from.place, tempo: m.place.tempo } };
+        }
         this.#over(m);
       },
       closed: () => {

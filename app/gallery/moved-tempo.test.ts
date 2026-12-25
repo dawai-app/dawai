@@ -1,0 +1,97 @@
+// The tempo that a hand moves, or something else has: the top bar's number, the way back beside it, and the panel's "Now".
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Page } from "playwright";
+import { problems } from "../look/check-screen.ts";
+import { settled, theGallery } from "./open.ts";
+import { frames, pretend } from "./pretending.ts";
+
+const gallery = theGallery();
+const button = (page: Page) => page.getByRole("button", { name: /^Tempo, signature and key: / });
+const panel = (page: Page) => page.getByRole("dialog", { name: "Tempo, signature and key" });
+const back = (page: Page) => page.getByRole("button", { name: "Back to 120" });
+/** What has been asked about the tempo, such as "turn_tempo 90". */
+const asked = (page: Page) => pretend(page, (p) => p.heard.flatMap((m) => (m.is === "turn_tempo" ? [`${m.is} ${m.now}`] : m.is === "let_go_tempo" || m.is === "give_tempo_back" || m.is === "edit" ? [m.is] : [])));
+const says = (page: Page, what: RegExp) => button(page).and(page.locator(`[title*="${what.source}"]`)).waitFor();
+/** So far up from the middle of the button. The button stays down. */
+async function drag(page: Page, up: number) {
+  const box = (await button(page).boundingBox())!, x = box.x + 20, y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y - up, { steps: 4 });
+  await frames(page);
+}
+const open = async () => {
+  const opened = await gallery.open("view=Song&pretend");
+  await says(opened.page, /: 120 bpm 4/);
+  return opened;
+};
+
+test("a drag on the button moves the tempo without an edit, lets go, and opens nothing", async () => {
+  const { page, faults } = await open();
+  await drag(page, -40);
+  await says(page, /: 100 bpm, moved by you. The song’s tempo is 120./);
+  assert.equal((await asked(page)).includes("let_go_tempo"), false, "the hand is still on it");
+  await page.mouse.up();
+  await frames(page);
+  const all = await asked(page);
+  assert.deepEqual([all.at(-2), all.at(-1), all.includes("edit")], ["turn_tempo 100", "let_go_tempo", false]);
+  assert.equal(await panel(page).isVisible(), false);
+  assert.deepEqual(await problems(page), []);
+
+  await back(page).click();
+  await says(page, /: 120 bpm 4/);
+  await back(page).waitFor({ state: "detached" });
+  assert.equal((await asked(page)).at(-1), "give_tempo_back");
+  assert.deepEqual(faults, []);
+});
+
+test("a press that hardly moves is a click, and ↑ ↓ under Now move the tempo and let go", async () => {
+  const { page, faults } = await open();
+  await drag(page, 3);
+  await page.mouse.up();
+  const now = panel(page).getByRole("textbox", { name: "Now" });
+  await now.waitFor();
+  await settled(page);
+  assert.deepEqual(await asked(page), []);
+  assert.equal(await now.evaluate((e) => e === document.activeElement), true);
+  await now.press("ArrowUp");
+  await now.press("Shift+ArrowUp");
+  await now.press("ArrowDown");
+  await says(page, /: 120.1 bpm, moved by you/);
+  assert.deepEqual(await asked(page), ["turn_tempo 121", "let_go_tempo", "turn_tempo 121.1", "let_go_tempo", "turn_tempo 120.1", "let_go_tempo"]);
+  assert.deepEqual(await problems(page), []);
+
+  await now.fill("90");
+  await now.press("Enter");
+  await says(page, /: 90 bpm, moved by you/);
+  assert.equal(await panel(page).getByRole("textbox", { name: "In the song" }).inputValue(), "120");
+  await panel(page).getByRole("button", { name: "Make this the song’s tempo" }).click();
+  await back(page).waitFor({ state: "detached" });
+  await settled(page);
+  assert.equal(await panel(page).getByRole("textbox", { name: "In the song" }).inputValue(), "90");
+  assert.deepEqual((await asked(page)).slice(-2), ["edit", "give_tempo_back"]);
+  assert.deepEqual(faults, []);
+});
+
+test("moved by someone else, by a macro, ramping, or in a song with tempo changes, also with no room", async () => {
+  for (const [state, hint, way] of [
+    ["tempo-you", "96 bpm, moved by you", "Back to 122"],
+    ["tempo-agent", "96 bpm, moved by Moss", "Back to 122"],
+    ["tempo-macro", "96 bpm, moved by Energy", "Back to 122"],
+    ["tempo-ramp", "104 bpm, to 96, moved by Moss", "Back to 122"],
+    ["tempo-changes", "96 bpm, moved by Moss", "Song’s tempo"],
+  ] as const) {
+    const { page, faults } = await gallery.open(`view=Song&state=${state}&loop=on&soloed=bass`);
+    await page.setViewportSize({ width: 1080, height: 700 });
+    await settled(page);
+    await button(page).and(page.locator(`[title*="${hint}. The song’s tempo is 122."]`)).waitFor();
+    // The number and the way back never give way, and nothing is pushed off the bar.
+    assert.equal(await page.locator(".topbar .facts .bpm").isVisible(), true, state);
+    assert.equal(await page.getByRole("button", { name: way, exact: true }).isVisible(), true, state);
+    assert.equal(await page.locator(".topbar").evaluate((e) => e.scrollWidth <= e.clientWidth), true, state);
+    assert.deepEqual(await problems(page), [], state);
+    assert.deepEqual(faults, [], state);
+    await page.setViewportSize({ width: 1440, height: 900 });
+  }
+});

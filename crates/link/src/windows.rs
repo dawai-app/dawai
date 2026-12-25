@@ -38,7 +38,7 @@ const SLOW: &str =
     "the disk is slow, so the last changes aren't on it yet. dawai is still saving them";
 
 /// What can always be asked for. `file` is to bring a sound file, over a connection of its own.
-const TAKES: [&str; 25] = [
+const TAKES: [&str; 28] = [
     "edit",
     "turn",
     "undo",
@@ -54,6 +54,9 @@ const TAKES: [&str; 25] = [
     "solo",
     "unsolo",
     "give_back",
+    "turn_tempo",
+    "let_go_tempo",
+    "give_tempo_back",
     "save",
     "songs",
     "open_song",
@@ -127,6 +130,8 @@ pub struct Windows {
     /// The last whole song that was made, and the change it was made after.
     whole: Option<(u64, Now, Arc<Vec<u8>>)>,
     windows: Vec<Window>,
+    /// The window whose hand is on the tempo, or was the last to be.
+    tempo_hand: Option<String>,
     /// Those for what can be dropped, each with the number of its line.
     places: Vec<(u64, Line)>,
     /// Those that bring a file, each with the number of its line and the window it's from.
@@ -238,6 +243,7 @@ impl Windows {
             now: Now::default(),
             whole: None,
             windows: vec![],
+            tempo_hand: None,
             places: vec![],
             files: vec![],
             listening: false,
@@ -381,11 +387,21 @@ impl Windows {
 
     /// For a window that can't do it any more. What its hands did is kept, as if they had let go there.
     fn lets_go(&mut self, window: usize, dawai: &mut impl Dawai) {
+        // Nobody else could ever give the tempo back while a hand is on it.
+        if self.takes_its_hand_off_the_tempo(window) {
+            dawai.lets_go_of_the_tempo(&self.you);
+        }
         for (group, last) in std::mem::take(&mut self.windows[window].hands) {
             let ask = Ask::person(self.by(dawai)).in_group(&group);
             // If it can't be done, such as when the node is gone, nobody is there to be told.
             let _ = dawai.lets_go(last, ask);
         }
+    }
+
+    /// Whether it was this window's hand, which is then off.
+    fn takes_its_hand_off_the_tempo(&mut self, window: usize) -> bool {
+        let name = &self.windows[window].name;
+        self.tempo_hand.take_if(|hand| hand == name).is_some()
     }
 
     /// The window that says it was here before, if it's one we know.
@@ -549,6 +565,7 @@ impl Windows {
             bars: messages::bars(&stage.next_bars(BARS)),
             moved: messages::moved(&settings),
             taken: messages::taken(&settings),
+            tempo_taken: messages::tempo_taken(stage.tempo_taken()),
             given: messages::given(&stage.given()),
             keeps: messages::keeps(stage.changeable()),
             exports: exports::told(&dawai.exports(), &self.you),
@@ -578,6 +595,7 @@ impl Windows {
         let new = now.since(&self.now);
         let soloed = now.solo_since(&self.now);
         let taken = now.taken_since(&self.now);
+        let tempo_taken = now.tempo_taken_since(&self.now);
         let given = now.given_since(&self.now);
         let keeps = now.keeps_since(&self.now);
         all.extend(new.into_iter().map(|text| (None, Text::new(text.into()))));
@@ -595,6 +613,7 @@ impl Windows {
         // After the changes, so no window shows a value in between that nobody heard.
         all.extend(moved.map(|text| (None, Text::new(text.into()))));
         all.extend(taken.map(|text| (None, Text::new(text.into()))));
+        all.extend(tempo_taken.map(|text| (None, Text::new(text.into()))));
         all.extend(given.map(|text| (None, Text::new(text.into()))));
         all.extend(keeps.map(|text| (None, Text::new(text.into()))));
         // And so a window still has a track as soloed when it's told that it was removed, and can say so.
@@ -705,6 +724,11 @@ impl Windows {
         let has_clipped = clipped != self.clipped;
         let sounds = !levels.is_empty();
         let now = dawai.playback();
+        // While the song stands still only a moved tempo changes there, and nothing else says so.
+        let has_new_tempo = self
+            .told
+            .as_ref()
+            .is_some_and(|told| told.tempo != now.tempo);
         // Nothing has been played since, which isn't silence yet: a device can take a lot at a time. But it can have stopped.
         let is_between = self.heard.is_some_and(|at| at.elapsed() < Self::BETWEEN);
         if now.is_playing
@@ -725,7 +749,8 @@ impl Windows {
         let has_news = !moving.moving.is_empty() || clipped > 0;
         let is_new = std::mem::take(&mut self.is_new) && has_news;
         let has_moved = moving != self.moving;
-        if !(now.is_playing || sounds || before || is_new || has_moved || has_clipped) {
+        let is_news = sounds || before || is_new || has_moved || has_clipped || has_new_tempo;
+        if !(now.is_playing || is_news) {
             return;
         }
         let text = Text::new(messages::place_now(&now, &levels, clipped, &moving).into());
@@ -1003,6 +1028,35 @@ impl Windows {
                 }
             }
             ("turn" | "let_go", _) => self.turned(window, number, what, &ask, by, dawai),
+            ("turn_tempo", _) => match ask.get("now").and_then(Json::as_f64) {
+                Some(now) => {
+                    self.tempo_hand = Some(self.windows[window].name.clone());
+                    dawai.turns_the_tempo(now, &by.who);
+                    Answer::done(number, None, &nothing_new)
+                }
+                None => Answer::cannot(number, "a hand can only move the tempo to a number"),
+            },
+            // Another window of the same person may have taken it since. Then it stays in that hand.
+            ("let_go_tempo", _) => {
+                if self.takes_its_hand_off_the_tempo(window) {
+                    dawai.lets_go_of_the_tempo(&by.who);
+                }
+                Answer::done(number, None, &nothing_new)
+            }
+            ("give_tempo_back", _) => {
+                let had = dawai.gives_the_tempo_back(&by.who);
+                match dawai.stage().tempo_taken() {
+                    Some(taken) if !had => {
+                        let who = dawai.people().iter().find(|one| one.id == taken.who.id());
+                        let who = who.map_or("Someone else", |one| &one.name);
+                        Answer::cannot(number, &format!("{who} has a hand on the tempo"))
+                    }
+                    _ => {
+                        self.tempo_hand = None;
+                        Answer::done(number, None, &nothing_new)
+                    }
+                }
+            }
             ("undo", Some(which)) => match dawai.undo(which, Ask::person(by)) {
                 Ok(asked) => Answer::done(number, Some(asked.number), &nothing_new),
                 Err(refused) => Answer::refused(number, &refused, &nothing_new, &self.you),

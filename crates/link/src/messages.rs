@@ -12,7 +12,8 @@ use song::saving::text::{put_change, put_record};
 use song::{Change, Hold, Id, Nodes, Refusal, Song, Value, Who, Why, name_of_setting};
 use stage::{
     Act, IsSet, Item, Looping, Loops, Mover, Moving, NextBar, NoteTool, OnTrack, Refused,
-    SettingTaken, Taker, ToolSetting, TrackGiven, TrackPlays, Waiting, note_tools,
+    SettingTaken, Taker, TempoBy, TempoTaken, ToolSetting, TrackGiven, TrackPlays, Waiting,
+    note_tools,
 };
 use std::collections::HashSet;
 use time::Ticks;
@@ -217,6 +218,7 @@ pub fn whole(number: u64, song: &Song, now: &Now, you: &Who) -> Vec<u8> {
         ("next", &now.next),
         ("moved", &now.moved),
         ("taken", &now.taken),
+        ("tempo_taken", &now.tempo_taken),
         ("given", &now.given),
         ("keeps", &now.keeps),
         ("exports", &now.exports),
@@ -272,6 +274,7 @@ pub struct Now {
     pub next: Json,
     pub moved: Json,
     pub taken: Json,
+    pub tempo_taken: Json,
     pub given: Json,
     pub keeps: Json,
     pub exports: Json,
@@ -289,6 +292,12 @@ impl Now {
     pub fn taken_since(&self, before: &Now) -> Option<Vec<u8>> {
         let new = self.taken != before.taken;
         new.then(|| text(&json!({"is": "taken", "taken": self.taken})))
+    }
+
+    /// What has the tempo, if that's news. After the changes too.
+    pub fn tempo_taken_since(&self, before: &Now) -> Option<Vec<u8>> {
+        let new = self.tempo_taken != before.tempo_taken;
+        new.then(|| text(&json!({"is": "tempo_taken", "tempo_taken": self.tempo_taken})))
     }
 
     /// Which players give tracks their notes, if that's news. It comes after the changes, so a window knows a player before it's
@@ -555,6 +564,22 @@ pub fn taken(all: &[SettingTaken]) -> Json {
         Some(said)
     });
     each.collect()
+}
+
+/// What has moved the tempo away from the song's own, and `null` while nothing has. What's heard is with the place.
+pub fn tempo_taken(taken: Option<&TempoTaken>) -> Json {
+    let Some(taken) = taken else {
+        return Json::Null;
+    };
+    let short = |bpm: f64| (bpm * 100.0).round() / 100.0;
+    let by = taken.who.id();
+    match taken.by {
+        // Where a hand has it is what's heard, which the place says. So a drag doesn't send this at every step.
+        TempoBy::Hand { on, .. } => json!({"by": by, "does": "hand", "on": on}),
+        TempoBy::Ramp { to: (ends, to), .. } => {
+            json!({"by": by, "does": "ramp", "to": short(to), "ends": ends.quarters()})
+        }
+    }
 }
 
 pub fn playback(now: &Playback) -> Json {
@@ -2040,6 +2065,7 @@ mod tests {
             next: example["next"].clone(),
             moved: example["moved"].clone(),
             taken: example["taken"].clone(),
+            tempo_taken: example["tempo_taken"].clone(),
             given: example["given"].clone(),
             keeps: example["keeps"].clone(),
             exports: example["exports"].clone(),
@@ -2129,6 +2155,25 @@ mod tests {
             how,
         });
         all.collect()
+    }
+
+    #[test]
+    fn a_ramp_of_the_tempo_is_written_as_in_the_example() {
+        let taken = TempoTaken {
+            by: TempoBy::Ramp {
+                cue: None,
+                from: (Ticks(0), 120.0),
+                to: (Ticks::from_quarters(136.5), 96.0),
+            },
+            who: Who::new("a2"),
+            told_at: Ticks(0),
+        };
+        let now = Now {
+            tempo_taken: tempo_taken(Some(&taken)),
+            ..Now::default()
+        };
+        let written = json(now.tempo_taken_since(&Now::default()).unwrap());
+        assert_eq!(numbers(&written), numbers(&example("dawai-tempo_taken")));
     }
 
     #[test]
