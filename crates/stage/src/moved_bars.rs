@@ -7,7 +7,7 @@ use crate::stage::Item;
 use crate::{Place, Stage};
 use song::MovedBars;
 use std::cmp::Ordering;
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
 use time::{Next, Ticks, TimeMap};
 
@@ -165,6 +165,33 @@ impl Stage {
             }
         }
         all
+    }
+
+    /// These changes waited and are as if they had never been, but what undid them can still land, or be undone. So it's noted how
+    /// the bars were without them, or those would be taken for ones that landed long ago.
+    pub(crate) fn bars_stay_without(&mut self, gone: &BTreeSet<u64>) {
+        let mut were = BTreeMap::new();
+        // The oldest last, because the bars are as they were before that one.
+        for number in gone.iter().rev() {
+            if self.change(*number).moved_bars.is_empty() {
+                continue;
+            }
+            let edits = self.edits_in(*number);
+            for (edit, does) in edits.unwrap_or_else(|| vec![(*number, true)]) {
+                // One that's gone itself has never moved any.
+                were.insert(edit, !does && !gone.contains(&edit));
+            }
+        }
+        // One that still waits says so itself.
+        were.retain(|edit, _| !self.queue.contains_key(edit) || gone.contains(edit));
+        if were.is_empty() {
+            return;
+        }
+        let known = Arc::make_mut(&mut self.clock.moved_loops.known);
+        for (edit, moved) in were {
+            // Nothing newer has landed, so whatever does next decides.
+            known.landed.entry(edit).or_insert((edit, moved));
+        }
     }
 
     /// The edits with moved bars that this change is about, in the order it does them, and whether it does or undoes each. An

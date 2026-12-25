@@ -23,11 +23,12 @@ mod settings;
 pub use settings::settings_called;
 pub(crate) use settings::{setting_called, settings_in};
 pub(crate) mod solo;
+mod stopping_agents;
 mod tempo;
 #[cfg(test)]
 mod tests;
 
-const TAKES: &str = "So far `cue` takes {\"play\": true}, {\"play\": \"17|1\"}, {\"loop\": \"bars 17-20\"}, {\"launch\": \"bass/Answer\"}, {\"stop\": true}, {\"stop\": \"bass\"}, {\"start\": \"gaps\"}, {\"back\": \"bass\"}, {\"solo\": \"bass\"}, {\"unsolo\": \"bass\"}, {\"ramp\": \"energy\", \"to\": \"90 %\", \"over\": \"16 bars\"}, {\"automation_on\": \"bass/filter.cutoff\"}, {\"cancel\": 415} and {\"restart\": \"bass/phaser\"}";
+const TAKES: &str = "So far `cue` takes {\"play\": true}, {\"play\": \"17|1\"}, {\"loop\": \"bars 17-20\"}, {\"launch\": \"bass/Answer\"}, {\"stop\": true}, {\"stop\": \"bass\"}, {\"start\": \"gaps\"}, {\"back\": \"bass\"}, {\"solo\": \"bass\"}, {\"unsolo\": \"bass\"}, {\"ramp\": \"energy\", \"to\": \"90 %\", \"over\": \"16 bars\"}, {\"automation_on\": \"bass/filter.cutoff\"}, {\"cancel\": 415}, {\"stop_agents\": true} and {\"restart\": \"bass/phaser\"}";
 
 /// What an agent can't do about it itself, so it has to be told not to keep trying.
 const SILENT: &str = "It plays with the sound off, and only the person can turn that on: by pressing \"Hear it\" in dawai's window. Ask them to, and don't try again before they have.";
@@ -43,12 +44,10 @@ const HEARD: &str = "The person hears it: they pressed Play and haven't paused s
 const WAITS_FOR_PLAY: &str = "Nothing is playing, so it waits for that. If the person should hear it, ask them to press Play. To start the song silently, send {\"play\": true}.";
 const WAITS_AND_IS_HEARD: &str = "Nothing is playing, so it waits for that. {\"play\": true} starts the song, and the person hears it at once.";
 
-/// What plan/tools.md has for later.
-const NOT_YET: [&str; 1] = ["stop_agents"];
-
 enum Action {
     Does(Does),
     Cancels(i64),
+    StopsAgents,
 }
 
 /// One action, which can be several things for the stage: a row is a launch for each clip in it.
@@ -96,14 +95,23 @@ fn says(call: &mut Call, waits: &mut Option<restarting::Waits>) -> Result<String
         let action = read(one, stage, &names, &bars, &failed);
         match action.or_else(|no| still_heard(one, stage, &bars, &failed).ok_or(no))? {
             Action::Does(one) => does.push(one),
-            Action::Cancels(number) if all.len() == 1 && !call.fields.contains_key("when") => {
-                return cancel(call, number);
-            }
-            Action::Cancels(_) => {
-                return Err(Refusal::new(
-                    "`cancel` happens at once, so it can't be together with `when` or anything else",
-                    "Call `cue` with only that, and then again for the rest",
-                ));
+            action @ (Action::Cancels(_) | Action::StopsAgents) => {
+                let word = match action {
+                    Action::Cancels(_) => "cancel",
+                    _ => "stop_agents",
+                };
+                if all.len() > 1 || call.fields.contains_key("when") {
+                    return Err(Refusal::new(
+                        format!(
+                            "`{word}` happens at once, so it can't be together with `when` or anything else"
+                        ),
+                        "Call `cue` with only that, and then again for the rest",
+                    ));
+                }
+                return match action {
+                    Action::Cancels(number) => cancel(call, number),
+                    _ => stopping_agents::stop_agents(call),
+                };
             }
         }
     }
@@ -373,9 +381,6 @@ fn read(
     let records = names.records;
     let none = serde_json::Map::new();
     let one = one.as_object().unwrap_or(&none);
-    if let Some(name) = NOT_YET.iter().find(|name| one.contains_key(**name)) {
-        return Err(Refusal::new(format!("`{name}` isn't there yet"), TAKES));
-    }
     if one.contains_key("when") {
         return Err(Refusal::new(
             "`when` goes beside `do`, not in it: all of one call happens at one moment",
@@ -467,6 +472,11 @@ fn read(
         ("cancel", number) if number.is_i64() => {
             Ok(Action::Cancels(number.as_i64().unwrap_or_default()))
         }
+        ("stop_agents", Value::Bool(true)) => Ok(Action::StopsAgents),
+        ("stop_agents", _) => Err(Refusal::new(
+            "`stop_agents` takes true",
+            "Use {\"do\": [{\"stop_agents\": true}]}",
+        )),
         ("play", _) => Err(Refusal::new(
             "`play` takes true or a place",
             "Use {\"play\": true} or {\"play\": \"17|1\"}",
@@ -557,6 +567,7 @@ pub fn news(call: &mut Call) -> String {
         let told = looping::told(call, *number, what);
         let told = told.or_else(|| settings::told(call, *number, what));
         let told = told.or_else(|| tempo::told(call, *number, what));
+        let told = told.or_else(|| stopping_agents::told(call, what));
         told.or_else(|| crate::players::told(call.dawai.stage(), what, &|who| call.name_of(who)))
     }));
     let says = says.into_iter().map(|one| one + "\n\n");

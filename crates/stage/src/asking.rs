@@ -289,18 +289,14 @@ impl Stage {
             self.queue.remove(&number);
             landed = self.stays_outside();
         } else {
-            let late = self.late_without(number);
+            let late = self.late_without(&BTreeSet::from([number]));
             let made = self.song.cancel(number, by)?;
             undo = Some(made);
             let change = self.song.change(made).expect("it was just made");
             self.landing.add(change);
             if self.landing.forget(number, made, self.song.since(number)) {
                 self.queue.remove(&number);
-                self.note_landed([number, made]);
-                self.never_landed.extend([number, made]);
-                let oldest = self.queue.keys().next().copied();
-                let is_newer = |n: &u64| oldest.is_some_and(|oldest| *n > oldest);
-                self.never_landed.retain(is_newer);
+                self.never_lands([number, made]);
                 self.get_new_moments(late);
             } else {
                 // The same thing was changed again in between, so they land together when it would have.
@@ -336,12 +332,22 @@ impl Stage {
         Ok(Cancelled { undo, landed })
     }
 
-    /// The agents' edits that are held, and would land right now if this one was taken back. Only a cut can be waiting for
+    /// These were cancelled or cancelled others, and aren't in the queue.
+    pub(crate) fn never_lands(&mut self, all: impl IntoIterator<Item = u64> + Clone) {
+        self.note_landed(all.clone());
+        self.never_landed.extend(all);
+        let oldest = self.queue.keys().next().copied();
+        let is_newer = |n: &u64| oldest.is_some_and(|oldest| *n > oldest);
+        self.never_landed.retain(is_newer);
+    }
+
+    /// The agents' edits that are held, and would land right now if these were taken back. Only a cut can be waiting for
     /// something that may be taken back, and others wait for it through that cut. Mostly there's none, and that's quick to see.
-    fn late_without(&mut self, number: u64) -> Vec<u64> {
+    pub(crate) fn late_without(&mut self, gone: &BTreeSet<u64>) -> Vec<u64> {
         let edits = { self.queue.iter() }.filter(|(_, item)| item.due && item.cue.is_none());
-        let edits: Vec<u64> = edits.map(|(number, _)| *number).collect();
-        if !{ edits.iter() }.any(|n| self.landing.is_cut_that_waits(*n, number)) {
+        let edits = edits.map(|(number, _)| *number);
+        let edits: Vec<u64> = edits.filter(|number| !gone.contains(number)).collect();
+        if !{ edits.iter() }.any(|n| self.landing.is_cut_that_waits(*n, gone)) {
             return vec![];
         }
         let is_playing = self.clock.playing;
@@ -349,7 +355,8 @@ impl Stage {
         late.retain(|n| {
             self.queue[n].can_be_late(is_playing) && {
                 self.landing.forget_old(*n);
-                self.landing.lacks(*n).changes.contains(&number)
+                let lacks = self.landing.lacks(*n).changes;
+                lacks.iter().any(|number| gone.contains(number))
             }
         });
         late

@@ -10,7 +10,7 @@ use crate::{
     Cause, Deed, Fact, Id, Kind, MovedBars, Nodes, Records, Refusal, Step, Value, Why, lookup,
     rules,
 };
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::sync::Arc;
 
@@ -121,6 +121,16 @@ impl Change {
     pub fn shown_title(&self) -> &str {
         self.by.title.as_deref().unwrap_or(&self.title)
     }
+}
+
+/// What became of changes that were cancelled together. Each list has the oldest first.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CancelledAll {
+    /// The change that undid them. Nothing if none could be, or if all had been undone before.
+    pub undo: Option<u64>,
+    pub cancelled: Vec<u64>,
+    /// Something else needs these.
+    pub stay: Vec<u64>,
 }
 
 /// What a change is to whoever made it: something new, going back over what they did, or doing that again.
@@ -584,13 +594,54 @@ impl Song {
         self.undo_all(&[number], None, by)
     }
 
+    /// Cancels many changes in one, which nobody has heard yet. They come oldest first. If something else needs some of them, those
+    /// stay, with what they need in turn, and all others are cancelled. One undo of it brings them all back.
+    pub fn cancel_all(&mut self, numbers: &[u64], by: By) -> Result<CancelledAll, Refusal> {
+        self.check_by(&by)?;
+        let all = self.history.standing(numbers);
+        if all.is_empty() {
+            return Ok(CancelledAll::default());
+        }
+        if let Ok(undo) = self.undo_all(&all, None, by.clone()) {
+            return Ok(CancelledAll {
+                undo: Some(undo),
+                cancelled: all,
+                stay: vec![],
+            });
+        }
+        let mut cancelled = self.history.those_that_can(&mut self.records, &all);
+        let undo = match cancelled.is_empty() {
+            true => None,
+            // Each of them fitted on top of the others, so all of them do.
+            false => self.undo_all(&cancelled, None, by).ok(),
+        };
+        if undo.is_none() {
+            cancelled.clear();
+        }
+        let is_gone: HashSet<u64> = cancelled.iter().copied().collect();
+        // What only a change that stays has undone is still undone, so nothing is left of it.
+        let stay = all.into_iter().filter(|number| !is_gone.contains(number));
+        let stay = stay.filter(|number| self.undone_by(*number).is_none());
+        Ok(CancelledAll {
+            undo,
+            stay: stay.collect(),
+            cancelled,
+        })
+    }
+
     fn undo_all(&mut self, targets: &[u64], ends: Option<u64>, by: By) -> Result<u64, Refusal> {
         self.check_by(&by)?;
         let mut undoes = vec![];
         // The words for a drag are made from the song as the drag left it: that's now, if this undoes it, and after this if
         // it brings it back.
         let still = targets.iter().filter(|n| self.undone_by(**n).is_none());
-        let as_it_is = self.as_one(&self.really(&still.copied().collect::<Vec<_>>()).1);
+        let still: Vec<u64> = still.copied().collect();
+        // Among several there can be undos, and then no two values say what all of it was.
+        let is_undo = |n: &u64| self.change(*n).is_some_and(|c| !c.undoes.is_empty());
+        let as_it_is = match targets.len() > 1 && targets.iter().any(is_undo) {
+            true => None,
+            false => self.as_one(&self.really(&still).1),
+        };
         let history = &self.history;
         let facts = self.records.change(|draft| {
             undoes = history.undo(draft, targets)?;
