@@ -121,8 +121,15 @@ impl Joins<'_> {
         };
         match &was.is {
             IsSet::Still(first) => {
-                let mut all = vec![hold(was.from.0, first)];
-                for (at, value) in &was.places {
+                // A hand can have turned it for minutes, so only its places from around here.
+                let first_in = was.places.partition_point(|(at, _)| at.0 <= from);
+                let after = was.places.partition_point(|(at, _)| at.0 < to);
+                let until = was.places.len().min(after + 1);
+                let (mut all, begins) = match first_in.checked_sub(1).map(|n| &was.places[n]) {
+                    Some((at, value)) => (vec![hold(at.0, value)], first_in),
+                    None => (vec![hold(was.from.0, first)], 0),
+                };
+                for (at, value) in &was.places[begins..until.max(begins)] {
                     if let Some(last) = all.last_mut() {
                         last.line = goes && at.0 - last.at.0 <= RESTS;
                     }

@@ -112,8 +112,8 @@ pub(super) struct Heard {
     pub tracks: BTreeMap<Id, Vec<Span>>,
     /// Each course the song had, and since when.
     courses: Vec<(i64, Moves)>,
-    /// What the song said of the settings that were asked for, and since when.
-    says: Vec<(i64, BTreeMap<Which, Says>)>,
+    /// What the song said of each setting that was asked for, and since when.
+    says: BTreeMap<Which, Vec<(i64, Says)>>,
     to: i64,
 }
 
@@ -129,8 +129,8 @@ impl Heard {
 
     /// What the song said of this setting: from and until when.
     pub fn said(&self, which: &Which) -> impl Iterator<Item = (i64, i64, &Says)> {
-        let all = until_the_next(&self.says, self.to);
-        all.filter_map(|(since, until, all)| Some((since, until, all.get(which)?)))
+        let all = self.says.get(which).map_or(&[][..], Vec::as_slice);
+        until_the_next(all, self.to)
     }
 }
 
@@ -274,7 +274,7 @@ struct Walk<'a> {
     inside: HashMap<Id, Arc<Inside>>,
     timelines: HashMap<Id, Arc<Vec<Placed>>>,
     settings: &'a BTreeSet<Which>,
-    says: Vec<(i64, BTreeMap<Which, Says>)>,
+    says: BTreeMap<Which, Vec<(i64, Says)>>,
 }
 
 /// What each of these tracks played from one running tick to another, and what the song said of these settings. `None` if that isn't
@@ -468,22 +468,37 @@ impl<'a> Walk<'a> {
             inside: HashMap::new(),
             timelines: HashMap::new(),
             settings,
-            says: vec![],
+            says: BTreeMap::new(),
         };
-        walk.reads(from);
+        walk.reads(from, |_| true);
         walk
     }
 
-    /// Looks at what the song says of the settings from here on.
-    fn reads(&mut self, at: i64) {
-        let sound = &self.then.sound;
-        let all = self.settings.iter();
-        let now = all.map(|which| (which.clone(), Says::of(sound, which)));
-        let now: BTreeMap<Which, Says> = now.collect();
-        self.says.pop_if(|(since, _)| *since >= at);
-        if self.says.last().is_none_or(|(_, last)| *last != now) {
-            self.says.push((at, now));
+    /// Looks at what the song says from here on of the settings of these nodes.
+    fn reads(&mut self, at: i64, is_it: impl Fn(Id) -> bool) {
+        for which in self.settings.iter().filter(|(node, _)| is_it(*node)) {
+            let now = Says::of(&self.then.sound, which);
+            let all = self.says.entry(which.clone()).or_default();
+            all.pop_if(|(since, _)| *since >= at);
+            if all.last().is_none_or(|(_, last)| *last != now) {
+                all.push((at, now));
+            }
         }
+    }
+
+    /// The nodes that these facts say something about: of themselves, or of the automation of their settings.
+    fn nodes_of(&self, facts: &[Fact]) -> BTreeSet<Id> {
+        let sound = &self.then.sound;
+        let node = |fact: &Fact| {
+            let curve = match fact.id().kind() {
+                Kind::Node => return Some(fact.id()),
+                Kind::Curve => fact.id(),
+                Kind::Point => sound.get(fact.id())?.owner()?,
+                _ => return None,
+            };
+            sound.get(curve)?.get("node")?.id()
+        };
+        facts.iter().filter_map(node).collect()
     }
 
     fn follows(&self, track: Id) -> bool {
@@ -601,10 +616,13 @@ impl<'a> Walk<'a> {
         while self.courses.len() > 1 && self.courses.last().is_some_and(|(since, _)| *since > at) {
             self.courses.pop();
         }
-        if self.says.last().is_some_and(|(since, _)| *since > at) {
-            while self.says.pop_if(|(since, _)| *since > at).is_some() {}
-            self.reads(at);
+        let mut again = BTreeSet::new();
+        for ((node, _), all) in &mut self.says {
+            while all.pop_if(|(since, _)| *since > at).is_some() {
+                again.insert(*node);
+            }
         }
+        self.reads(at, |node| again.contains(&node));
     }
 
     fn goes_on(&mut self, noted: &Noted) -> Option<()> {
@@ -626,12 +644,16 @@ impl<'a> Walk<'a> {
                 .clips
                 .iter()
                 .for_each(|clip| drop(self.inside.remove(clip)));
-            let is_about =
-                |fact: &Fact| matches!(fact.id().kind(), Kind::Node | Kind::Curve | Kind::Point);
-            let is_about = !self.settings.is_empty() && facts.iter().any(is_about);
-            self.then.sound.apply(facts).ok()?;
-            if is_about {
-                self.reads(at);
+            // Only those can have changed: with much automation, reading all of it at every landing takes long. What's taken out is
+            // found before, and what's new after.
+            let mut nodes = BTreeSet::new();
+            if !self.settings.is_empty() {
+                nodes = self.nodes_of(&facts);
+            }
+            self.then.sound.apply(facts.clone()).ok()?;
+            if !self.settings.is_empty() {
+                nodes.extend(self.nodes_of(&facts));
+                self.reads(at, |node| nodes.contains(&node));
             }
         }
         for did in &noted.did {

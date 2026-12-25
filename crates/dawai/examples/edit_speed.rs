@@ -1,8 +1,8 @@
 //! How long one change holds up the song's thread while the song plays: a knob, a tempo, and what agents send. And how long
 //! `hear` takes.
 //! `cargo run --release -p dawai --example edit_speed`, with `-- moving` only where the settings are that something moves, with
-//! `-- turns` only a group that's started again, with `-- keep` only Keep, and with `-- keep-curves` only Keep of clips whose
-//! automation is written out.
+//! `-- turns` only a group that's started again, with `-- keep` only Keep, with `-- keep-curves` only Keep of clips whose
+//! automation is written out, and with `-- keep-moved` only Keep of settings that were moved.
 use dawai::{FIRST, Moves, OpenSong, first_song};
 use serde_json::{Value as Json, json};
 use song::{
@@ -391,6 +391,122 @@ fn says_keeps(
     let (said, _) = asks_to_keep(&mut open, longest);
     println!("{what}, after those, to ask for {said}");
     Ok(())
+}
+
+/// The cutoff of each track's filter.
+fn filters(song: &Song) -> Vec<Id> {
+    let all = song.records().of(Kind::Node);
+    let all = all.filter(|(_, node)| node.get("is") == Some(&"filter".into()));
+    all.map(|(id, _)| id).collect()
+}
+
+/// To ask for a keep, and to do it. Each time it's undone, so that the next is like it but for a longer log.
+fn times_a_keep(
+    what: &str,
+    open: &mut OpenSong,
+    at: Option<Ticks>,
+    bars: usize,
+) -> Result<(), String> {
+    let new = KeepPress::New(ToKeep {
+        bars: WhichBars::Last(bars),
+        moment: open.stage().now().running,
+        at,
+    });
+    let (mut asks, mut does) = (vec![], vec![]);
+    let mut wrote = 0;
+    for _ in 0..7 {
+        let (would, ask) = took(|| open.would_press(&new));
+        wrote = would.map_err(|no| words(&no))?.moved.len();
+        let (did, does_it) = took(|| open.keep(&new, Ask::person(by())));
+        let number = did.map_err(|no| words(&no))?.1.number;
+        open.undo(number, Ask::person(by()))
+            .map_err(|no| no.to_string())?;
+        asks.push(ask);
+        does.push(does_it);
+    }
+    println!(
+        "{what}, {bars} bars, {wrote} settings: to ask {} ms, to do {} ms",
+        of_some(asks),
+        of_some(does)
+    );
+    Ok(())
+}
+
+/// Every filter has automation in the arrangement, 20 points over 64 bars. While the bars that are kept play, a hundred edits land,
+/// of what's stored and of points in turn.
+fn says_keeps_elsewhere(song: &Song) -> Result<(), String> {
+    let mut song = song.clone();
+    let filters = filters(&song);
+    let mut draft = song.draft();
+    for (n, node) in filters.iter().enumerate() {
+        let points = (0..20).map(|i| song::Timed {
+            at: Ticks(3_840 * 64 / 20 * i + n as i64),
+            value: (300.0 + (i * 137 % 900) as f64).into(),
+            line: true,
+        });
+        let of = CurveOf {
+            node: *node,
+            setting: "cutoff".into(),
+            clip: None,
+        };
+        let points = points.collect();
+        let put = PutPoints {
+            of,
+            points,
+            jump: false,
+        };
+        draft.put_points(put).map_err(|no| no.to_string())?;
+    }
+    let steps = draft.steps().to_vec();
+    drop(draft);
+    edit(&mut song, steps)?;
+    let points: Vec<Id> = song.records().of(Kind::Point).map(|(id, _)| id).collect();
+    let mut open = OpenSong::new(song, Moves::Steps);
+    open.play()?;
+    // A bar is 96,000 samples at 120 beats a minute, so these are a little more than 7 bars.
+    for n in 0..100 {
+        open.go_on(6_800, |_| {})?;
+        let step = match n % 2 {
+            0 => Step::set(filters[n], "set.cutoff", 500.0 + n as f64),
+            _ => Step::set(points[n * 31], "value", 400.0 + n as f64),
+        };
+        let ask = Ask::person(by()).at(When::Now);
+        open.edit(vec![step], ask).map_err(|no| no.to_string())?;
+    }
+    open.go_on(6_800, |_| {})?;
+    for bars in [6, 7] {
+        let went = times_a_keep(
+            "200 tracks, somewhere else",
+            &mut open,
+            Some(Ticks(3_840 * 400)),
+            bars,
+        );
+        if let Err(no) = went {
+            println!("{bars} bars: {no}");
+        }
+    }
+    Ok(())
+}
+
+/// Ten hands turn all the time. There are as many places as in ten minutes at 60 a second, but closer together, so that they're soon
+/// played: how many there are is what counts.
+fn says_keeps_of_knobs(song: &Song) -> Result<(), String> {
+    let mut song = song.clone();
+    let tempo = song.records().of(Kind::Tempo).next();
+    let tempo = tempo.ok_or("it has a tempo")?.0;
+    edit(&mut song, vec![Step::set(tempo, "bpm", 400.0)])?;
+    let filters = filters(&song);
+    let mut open = OpenSong::new(song, Moves::Steps);
+    open.play()?;
+    for n in 0..36_000 {
+        for (i, node) in filters.iter().take(10).enumerate() {
+            let to = 1_000.0 + 700.0 * (f64::from(n) / (40.0 + i as f64)).sin();
+            let to = Step::set(*node, "set.cutoff", to);
+            link::Dawai::turns(&mut open, to, Ask::person(by())).map_err(|no| no.to_string())?;
+        }
+        open.go_on(240, |_| {})?;
+    }
+    times_a_keep("200 tracks, ten knobs", &mut open, None, 16)
 }
 
 /// Changes a first keep for one that cuts every track's clip, after so many edits. With `waits` an agent's change waits on one of
@@ -865,6 +981,10 @@ fn main() -> Result<(), String> {
     if std::env::args().any(|word| word == "keep-curves") {
         let what = "20 tracks with sweeps";
         return says_keeps(what, &large(20)?, (32, 0), &[8, 16, 32], true);
+    }
+    if std::env::args().any(|word| word == "keep-moved") {
+        says_keeps_elsewhere(&large(200)?)?;
+        return says_keeps_of_knobs(&large(200)?);
     }
     if std::env::args().any(|word| word == "keep-cuts") {
         return says_a_change_that_cuts("200 tracks", &large(200)?, 3_000);
