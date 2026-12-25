@@ -4,6 +4,9 @@ What's new in dawai, newest first.
 
 ## 2026-12-25
 
+- A track that's removed for later stays on the screen for as long as it's heard, marked "Goes at bar 20", with Stop, Solo and Back to the song. ([#1261](https://github.com/dawai-app/dawai/pull/1261))
+- Keep keeps every knob without automation that a hand turned in the kept bars, however quickly the hand moved. ([#1251](https://github.com/dawai-app/dawai/pull/1251))
+- "Where Bass goes" has "Send it to…", for Master, a new track or another track, starting at −12 dB. ([#1257](https://github.com/dawai-app/dawai/pull/1257))
 - Typing a longer loop now makes the clip in the song longer too, when the clip played that loop once, so the whole loop is heard. ([#1249](https://github.com/dawai-app/dawai/pull/1249))
 - Keep's box has a "Use the newest 8 bars" button, and says "No clips are replaced." where it said nothing was there. ([#1259](https://github.com/dawai-app/dawai/pull/1259))
 - When an agent's change to a track is heard, its shape shows right after the track's name in Song, Clips and Sound, for 4 played bars. ([#1255](https://github.com/dawai-app/dawai/pull/1255))

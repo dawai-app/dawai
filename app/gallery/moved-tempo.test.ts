@@ -96,3 +96,26 @@ test("moved by someone else, by a macro, ramping, or in a song with tempo change
     await page.setViewportSize({ width: 1440, height: 900 });
   }
 });
+
+test("with “Not saved”, a loop and a solo too, “Keep” and then “Clear” are all that’s said, and nothing runs over", async () => {
+  for (const state of ["tempo-changes&unsaved", "tempo-agent&unsaved=failing"]) {
+    const { page, faults } = await gallery.open(`view=Song&state=${state}&loop=on&soloed=bass`);
+    const keep = page.getByRole("button", { name: "Keep what I’m hearing" }), clear = page.getByRole("button", { name: "Clear solo" });
+    const said = async () => [await keep.innerText(), await clear.innerText(), await keep.getAttribute("title")];
+    const fits = async () => assert.equal(await page.locator(".topbar").evaluate((e) => e.scrollWidth <= e.clientWidth), true, state);
+    assert.deepEqual(await said(), ["Keep what I’m hearing", "Clear solo", null], state);
+    await page.setViewportSize({ width: 1080, height: 700 });
+    await settled(page);
+    assert.deepEqual(await said(), ["Keep", "Clear solo", "Keep what I’m hearing"], state);
+    await fits();
+    assert.deepEqual(await problems(page), [], state);
+    // Something more in the bar, as a long list of bars would be: now the second one gives way too.
+    await page.locator(".topbar .people").evaluate((e) => e.insertAdjacentHTML("afterend", '<i style="flex: none; width: 30px"></i>'));
+    await page.evaluate(() => dispatchEvent(new Event("resize")));
+    assert.deepEqual(await said(), ["Keep", "Clear", "Keep what I’m hearing"], state);
+    await fits();
+    assert.equal(await clear.getAttribute("title"), "Clear solo");
+    assert.deepEqual(faults, [], state);
+    await page.setViewportSize({ width: 1440, height: 900 });
+  }
+});
