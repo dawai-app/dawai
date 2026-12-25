@@ -15,6 +15,8 @@ pub struct Refusal {
     pub field: Option<String>,
     pub wrong: String,
     pub fix: String,
+    /// For [`Why::Loop`]: what kind it is.
+    pub round: Option<Round>,
     /// What's behind it, if it's something in the song. At most [`Refusal::MOST_CAUSES`] of them.
     pub causes: Vec<Cause>,
     /// How many there are, listed or not.
@@ -45,6 +47,51 @@ pub enum Why {
     /// Someone has put something in it, or used it, since it was made.
     AddedToSince,
     AlreadyUndone,
+}
+
+/// Why something can't go round.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Round {
+    /// There's sound on the way, so a Delay there would do.
+    NeedsADelay,
+    /// Only controls move each other.
+    Controls,
+    /// It goes into a Delay, but only into one of its settings.
+    OnlyMovesADelay,
+    /// It went through a Delay with this name, which this takes away.
+    Without(String),
+    /// It goes into this Notes box and out of it.
+    Across(String),
+}
+
+impl Round {
+    /// `way` is `Energy > Dirt > Energy`.
+    pub fn wrong(&self, way: &str) -> String {
+        match self {
+            Round::Without(delay) => {
+                format!("without {delay}, this would feed back into itself: {way}")
+            }
+            Round::Across(notes) => {
+                format!("this would feed back across the edge of {notes}: {way}")
+            }
+            _ => format!("this would feed back into itself: {way}"),
+        }
+    }
+
+    /// For an agent. A person can see it, and only hears that nothing was changed.
+    pub fn fix(&self) -> &'static str {
+        match self {
+            Round::NeedsADelay => {
+                "Put a Delay on the way round, or leave out one of these connections"
+            }
+            Round::Controls => "Leave out one of these connections",
+            Round::OnlyMovesADelay => {
+                "The sound itself has to go into a Delay on the way round, or leave out one of these connections"
+            }
+            Round::Without(_) => "Keep it, or take away one of these connections in the same edit",
+            Round::Across(_) => "Keep the whole way round inside that Notes box, or outside it",
+        }
+    }
 }
 
 /// One thing behind a refusal.
@@ -87,6 +134,7 @@ impl Refusal {
             field: None,
             wrong: wrong.into(),
             fix: fix.into(),
+            round: None,
             causes: vec![],
             causes_in_all: 0,
             hangs_on: vec![],

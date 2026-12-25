@@ -44,6 +44,7 @@ fn info(def: &'static Def) -> NodeInfo {
         id: def.id,
         holds_nodes: def.holds_nodes,
         only_sends_on: def.only_sends,
+        late_on_purpose: def.late_on_purpose,
         runs_once: def.runs == Runs::Once,
         plays_notes: def.takes(Input::Notes),
         gives_sound: def.gives == Gives::Sound,

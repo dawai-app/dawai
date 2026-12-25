@@ -167,18 +167,24 @@ impl Group {
     }
 
     /// Takes in what a node said of when it finishes. One that's off, or has failed, has nothing left to play.
-    fn hear_the_end(&mut self, at: usize, node: &Inside, eight: &Eight, io: &Io<V>) {
+    fn hear_the_end(
+        &mut self,
+        at: usize,
+        node: &Inside,
+        eight: &Eight,
+        [finished, will]: [Which<V>; 2],
+    ) {
         if !node.source {
             return;
         }
         let running = &mut self.nodes[at];
         for v in 0..V {
-            let done = (running.done.0[v] && !eight.new.0[v]) || io.finished.0[v] || !running.on;
+            let done = (running.done.0[v] && !eight.new.0[v]) || finished.0[v] || !running.on;
             // Before its first block it hasn't said anything yet.
             let begun = eight.voices[v].blocks >= node.late as i64;
             running.done.0[v] = done && begun;
             self.done[v] += running.done.0[v] as usize;
-            self.stays.0[v] |= begun && !done && !io.will_finish.0[v];
+            self.stays.0[v] |= begun && !done && !will.0[v];
         }
     }
 
@@ -234,7 +240,8 @@ impl Group {
             }
             running.round.go(&mut io);
             out.take(&io, new);
-            self.hear_the_end(at, node, eight, &io);
+            let said = [io.finished, io.will_finish];
+            self.hear_the_end(at, node, eight, said);
             return None;
         }
         io.came = came;
@@ -274,7 +281,8 @@ impl Group {
             running.round.go(&mut io);
         }
         out.take(&io, new);
-        self.hear_the_end(at, node, eight, &io);
+        let said = [io.finished, io.will_finish];
+        self.hear_the_end(at, node, eight, said);
         why
     }
 

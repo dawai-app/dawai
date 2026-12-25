@@ -146,6 +146,17 @@ pub(crate) struct Around<'a> {
     pub chokes: &'a [Chokes],
 }
 
+/// This Delay has failed and lets everything through, so nothing may lead from it back to it.
+fn shut_round(inside: &mut [Inside], delay: usize) {
+    for node in inside {
+        let sounds = node.sounds[1].iter_mut().chain(&mut node.triggers[1]);
+        let sounds = sounds.chain(&mut node.back);
+        sounds.for_each(|comes| comes.shut |= comes.leads_back && comes.from == delay);
+        let movers = node.settings.iter_mut().flat_map(|s| &mut s.movers);
+        movers.for_each(|mover| mover.shut |= mover.leads_back && mover.from == delay);
+    }
+}
+
 impl NotesBox {
     pub fn new(parts: Parts, rate: SampleRate) -> Result<Self, String> {
         let mut voices = Voices::new(parts.most, rate.samples(FADE_MS));
@@ -211,7 +222,7 @@ impl NotesBox {
                     node.on = false;
                     failed(Failed { node: node.id, why });
                     if node.is.late_on_purpose {
-                        self.shut_round(at);
+                        shut_round(&mut self.inside, at);
                     }
                 }
             }
@@ -237,17 +248,6 @@ impl NotesBox {
             setting.jumps = false;
         }
         self.finish(self.own.rules(settings, around.rate).to_the_end);
-    }
-
-    /// This Delay has failed and lets everything through, so nothing may lead from it back to it.
-    fn shut_round(&mut self, delay: usize) {
-        for node in &mut self.inside {
-            let sounds = node.sounds[1].iter_mut().chain(&mut node.triggers[1]);
-            let sounds = sounds.chain(&mut node.back);
-            sounds.for_each(|comes| comes.shut |= comes.leads_back && comes.from == delay);
-            let movers = node.settings.iter_mut().flat_map(|s| &mut s.movers);
-            movers.for_each(|mover| mover.shut |= mover.leads_back && mover.from == delay);
-        }
     }
 
     /// Another plan takes over, in which it has the same patch and all else is as in `parts`. Those get what isn't needed any

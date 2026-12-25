@@ -230,7 +230,9 @@ impl Fits<'_> {
             let from = own_node(self.id(cable, "from").unwrap(), leaves);
             let to = own_node(self.id(cable, "to").unwrap(), Part::In);
             let moves = self.get(cable, "amount").is_some();
-            cables.push((line(from), line(to), moves));
+            // Sound may go round where it goes into one of these.
+            let through = !moves && self.node(to).is_some_and(|n| n.late_on_purpose);
+            cables.push((line(from), line(to), moves, through));
         }
         let mut levels = vec![None];
         levels.extend(nodes.into_iter().map(Some));
@@ -245,14 +247,23 @@ impl Fits<'_> {
                 }
             };
             let mut leads: BTreeMap<Id, BTreeSet<Id>> = BTreeMap::new();
-            for (from, to, moves) in &cables {
+            let mut all = leads.clone();
+            let mut edges = vec![];
+            for (from, to, moves, through) in &cables {
                 let (Some(from_at), Some(to_at)) = (at(from), at(to)) else {
                     continue;
                 };
                 let both_deeper = from_at == to_at && from[0] != from_at && to[0] != to_at;
                 let added_up = from_at == to_at && to[0] == to_at && from[0] != to[0] && !moves;
                 if !both_deeper && !added_up {
-                    leads.entry(from_at).or_default().insert(to_at);
+                    all.entry(from_at).or_default().insert(to_at);
+                    let is_edge = from_at != from[0] || to_at != to[0];
+                    if is_edge {
+                        edges.push((from_at, to_at));
+                    }
+                    if is_edge || !through {
+                        leads.entry(from_at).or_default().insert(to_at);
+                    }
                 }
             }
             // Take away whatever leads nowhere, until that's nothing or a loop.
@@ -268,6 +279,16 @@ impl Fits<'_> {
                 }
             }
             found |= !leads.is_empty();
+            // Through one of those too, nothing goes round across the edge of a box.
+            found |= edges.iter().any(|(from, to)| {
+                let (mut after, mut left) = (BTreeSet::new(), vec![*to]);
+                while let Some(at) = left.pop() {
+                    if after.insert(at) {
+                        left.extend(all.get(&at).into_iter().flatten());
+                    }
+                }
+                after.contains(from)
+            });
         }
         self.refuse(found, "a loop", Why::Loop);
     }

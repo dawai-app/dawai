@@ -262,7 +262,7 @@ fn nothing_feeds_itself_and_the_path_says_how() {
     let refusal = refuses(
         &mut song,
         &["w63 from=n60 to=n54 into=value amount=1.0"],
-        "w63: this would feed back into itself: Sway > Energy > Sway. Take away one of the connections on that path, in the same edit if you like.",
+        "w63: this would feed back into itself: Sway > Energy > Sway. Leave out one of these connections.",
     );
     assert_eq!(refusal.why, Why::Loop);
     // Only what's on the path: not Dirt.
@@ -276,7 +276,7 @@ fn nothing_feeds_itself_and_the_path_says_how() {
     refuses(
         &mut song,
         &["w64 from=n60 to=n60 into=depth amount=1.0"],
-        "w64: this would feed back into itself: Sway > Sway. Take away one of the connections on that path, in the same edit if you like.",
+        "w64: this would feed back into itself: Sway > Sway. Leave out one of these connections.",
     );
 }
 
@@ -287,7 +287,7 @@ fn a_loop_through_tracks_names_the_tracks() {
     refuses(
         &mut song,
         &["w61 from=t40 tap=raw to=t30"],
-        "w61: this would feed back into itself: Pads > Bass > Pads. Take away one of the connections on that path, in the same edit if you like.",
+        "w61: this would feed back into itself: Pads > Bass > Pads. Put a Delay on the way round, or leave out one of these connections.",
     );
     // Pads triggers something on Bass that Bass's sound goes through, so that's a loop too.
     let bass = |song: &Song, part| {
@@ -312,6 +312,82 @@ fn a_loop_through_tracks_names_the_tracks() {
         if let Err(refusal) = done {
             assert!(refusal.wrong.ends_with(": Bass > Bass"), "{refusal}");
         }
+    }
+}
+
+#[test]
+fn sound_may_go_round_through_the_sound_input_of_a_delay() {
+    let mut song = song();
+    does(
+        &mut song,
+        &[
+            "n60 in=t30 is=pause name=Delay on=yes",
+            "n61 in=t30 is=wobbler name=Drive on=yes",
+            "w62 from=n60 to=n61 into=sound",
+        ],
+    );
+    // Through the sound of a Delay it may, and through its `time` it may not.
+    let refusal = refuses(
+        &mut song,
+        &["w63 from=n61 to=n60 into=time amount=1.0"],
+        "w63: this would feed back into itself: Drive > Delay.time > Drive. The sound itself has to go into a Delay on the way round, or leave out one of these connections.",
+    );
+    assert_eq!(refusal.round, Some(Round::OnlyMovesADelay));
+    does(&mut song, &["w63 from=n61 to=n60 into=sound"]);
+    // One way round is there now, and another without a Delay is still refused.
+    refuses(
+        &mut song,
+        &["w64 from=n61 to=n61 into=trigger"],
+        "w64: this would feed back into itself: Drive > Drive. Put a Delay on the way round, or leave out one of these connections.",
+    );
+    // It works on switched off, or whoever presses the switch would lose a cable.
+    does(&mut song, &["n60 on=no", "w64 from=n60 to=n60 into=sound"]);
+    // Something else in its place, or nothing.
+    refuses(
+        &mut song,
+        &["-w64", "n60 is=wobbler", "n60 name=Fuzz"],
+        "w63: without Delay, this would feed back into itself: Drive > Fuzz > Drive. Keep it, or take away one of these connections in the same edit.",
+    );
+}
+
+#[test]
+fn what_goes_round_stays_in_one_box_or_outside_all_of_them() {
+    let mut song = song();
+    does(
+        &mut song,
+        &[
+            "n60 in=n53 is=pause name=Delay on=yes",
+            "n61 in=n53 is=wobbler name=Voice on=yes",
+            "n62 in=t30 is=pause name=Far on=yes",
+            "w63 from=n61 to=n53 into=out",
+            "w64 from=n60 to=n61 into=sound",
+            "w65 from=n61 to=n60 into=sound",
+            "w66 from=n53 to=n62 into=sound",
+            "w67 from=n62 to=n62 into=sound",
+        ],
+    );
+    let refusal = refuses(
+        &mut song,
+        &["w68 from=n62 to=n61 into=sound"],
+        "w68: this would feed back across the edge of Kick: Far > Kick > Far. Keep the whole way round inside that Notes box, or outside it.",
+    );
+    assert_eq!(refusal.round, Some(Round::Across("Kick".into())));
+    // Also when the last cable is the one that goes into the Delay, or a new one far from the edge.
+    does(&mut song, &["-w66", "w68 from=n62 to=n61 into=sound"]);
+    for last in [
+        &["w69 from=n53 to=n62 into=sound"][..],
+        &[
+            "n70 in=t30 is=wobbler name=Dirt on=yes",
+            "w71 from=n70 to=n62 into=sound",
+            "w72 from=n53 to=n70 into=sound",
+        ],
+    ] {
+        let refusal = steps_refused(&mut song, last);
+        assert_eq!(
+            refusal.round,
+            Some(Round::Across("Kick".into())),
+            "{refusal}"
+        );
     }
 }
 
@@ -374,12 +450,12 @@ fn sound_only_leaves_a_box_through_the_box() {
     refuses(
         &mut song,
         &["w66 from=n61 to=n53 into=level amount=1.0"],
-        "w66: this would feed back into itself: Sway > Kick > Sway. Take away one of the connections on that path, in the same edit if you like.",
+        "w66: this would feed back into itself: Sway > Kick > Sway. Leave out one of these connections.",
     );
     refuses(
         &mut song,
         &["w66 from=n54 to=n60 into=speed amount=1.0"],
-        "w66: this would feed back into itself: Energy > Kick > Energy. Take away one of the connections on that path, in the same edit if you like.",
+        "w66: this would feed back into itself: Energy > Kick > Energy. Leave out one of these connections.",
     );
     does(&mut song, &["w66 from=n61 to=n60 into=speed amount=1.0"]);
 }
@@ -915,7 +991,7 @@ fn a_node_that_moves_still_fits_with_what_comes_with_it() {
     let refusal = refuses(
         &mut song,
         &["n64 in=n53"],
-        "w66: this would feed back into itself: Kick > Energy > Kick. Take away one of the connections on that path, in the same edit if you like.",
+        "w66: this would feed back into itself: Kick > Energy > Kick. Leave out one of these connections.",
     );
     // The cables were there before, and so was what's in the box.
     let causes: Vec<_> = refusal.causes.iter().filter_map(|c| c.id).collect();

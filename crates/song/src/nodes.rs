@@ -38,6 +38,8 @@ pub struct NodeInfo {
     /// Whether all it does is send sound on, so without a cable out it's no use. Removing its last
     /// cable out removes it too.
     pub only_sends_on: bool,
+    /// Whether it's there to make sound late, as a Delay is. Sound may go round through one, if it goes into its sound input.
+    pub late_on_purpose: bool,
     /// Whether it runs once and not for each note, so it can't go in a node that holds nodes.
     pub runs_once: bool,
     /// Whether it plays or follows notes, so it belongs in a node that holds nodes.
