@@ -11,7 +11,7 @@ Without `over` it's there at once. The tempo goes from 20 to 400. While nothing 
 
 cue {"me": "your name", "do": [{"back": "song.tempo"}]}
 
-A moved tempo stays until somebody gives it back, also when the song jumps, loops or is stopped. It's for everyone, so give yours back when you're done, unless the person wants to stay there. `{"back": true}` is for tracks and leaves it as it is.
+A moved tempo stays until somebody gives it back, also when the song jumps, loops or is stopped. It's for everyone, so give yours back when you're done, unless the person wants to stay there. If someone else moved it, ask them before you give it back. `{"back": true}` is for tracks and leaves it as it is.
 
 It isn't saved in the song. `hear`, an export and a `keep` don't have it. To change the tempo in the song itself, see `add tempo`, and for its first tempo `{"set": {"song.tempo": 96}}`. While the tempo is moved, that change isn't heard.
 
