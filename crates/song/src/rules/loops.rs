@@ -9,7 +9,7 @@ use super::boxes::{holders, is_in};
 use crate::lookup::{is_own, node};
 use crate::refusal::Round;
 use crate::value::Field;
-use crate::{Fact, Id, Kind, Part, Record, Records, Refusal, Value, Why};
+use crate::{Fact, FeedsBack, Id, Kind, Part, Record, Records, Refusal, Value, Why};
 use std::collections::{HashMap, HashSet, VecDeque};
 
 /// A cable, and what it really joins.
@@ -24,11 +24,27 @@ struct Joins {
     edge: Option<Id>,
 }
 
-/// Which cables to follow: all of them, or all but those that take sound into a Delay.
+/// Which cables to follow: all of them, or all but those that take sound into a Delay, or only those with sound.
 #[derive(Clone, Copy, PartialEq)]
 enum Follow {
     All,
     ButThrough,
+    Sound,
+}
+
+impl Follow {
+    fn follows(self, records: &Records, joins: &Joins) -> bool {
+        match self {
+            Follow::All => true,
+            Follow::ButThrough => !joins.through,
+            Follow::Sound => {
+                let cable = records.get(joins.cable);
+                let text = |field| cable.and_then(|cable| cable.get(field)?.text());
+                text("into") != Some("trigger")
+                    && cable.is_some_and(|cable| cable.get("amount").is_none())
+            }
+        }
+    }
 }
 
 fn named(cable: &Record, field: &str) -> Option<Id> {
@@ -224,8 +240,10 @@ fn shortest(records: &Records, closed: Joins, follow: Follow) -> Vec<Joins> {
     let mut next = VecDeque::from([closed.to]);
     while let Some(at) = next.pop_front().filter(|at| *at != closed.from) {
         for joins in leaving(records, at) {
-            let follows = follow == Follow::All || !joins.through;
-            if follows && joins.to != closed.to && !came_by.contains_key(&joins.to) {
+            if follow.follows(records, &joins)
+                && joins.to != closed.to
+                && !came_by.contains_key(&joins.to)
+            {
                 came_by.insert(joins.to, joins);
                 next.push_back(joins.to);
             }
@@ -239,6 +257,22 @@ fn shortest(records: &Records, closed: Joins, follow: Follow) -> Vec<Joins> {
     path.push(closed);
     path.reverse();
     path
+}
+
+/// The shortest way round for sound with this cable in it, from a Delay on it.
+pub(crate) fn feeds_back(records: &Records, cable: Id) -> Option<FeedsBack> {
+    let closed = joins(records, cable).filter(|joins| Follow::Sound.follows(records, joins))?;
+    let mut path = shortest(records, closed, Follow::Sound);
+    if path.last()?.to != closed.from {
+        return None;
+    }
+    let is_delay = |joins: &Joins| node(records, joins.from).is_some_and(|n| n.late_on_purpose);
+    let first = path.iter().position(is_delay)?;
+    path.rotate_left(first);
+    Some(FeedsBack {
+        nodes: path.iter().map(|joins| joins.from).collect(),
+        way: words(records, &path),
+    })
 }
 
 fn refusal(records: &Records, facts: &[Fact], path: Vec<Joins>) -> Refusal {

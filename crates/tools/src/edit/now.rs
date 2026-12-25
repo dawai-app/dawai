@@ -4,6 +4,7 @@ use super::add::{Role, role};
 use super::ends::is_control;
 use super::send::{is_loud, sent_to};
 use crate::about::{entries, info, inside, track_of};
+use crate::feeds_back;
 use crate::look::outline::{connections, knob, unused};
 use crate::look::values::Reading;
 use crate::places::plain;
@@ -238,6 +239,12 @@ fn worth_knowing(
             Some((end("from")?, end("to")?, song.value(*id, "amount")))
         })
         .collect();
+    let new: Vec<Id> = outcome.made.iter().copied().collect();
+    let new: Vec<Id> = new
+        .into_iter()
+        .filter(|id| id.kind() == Kind::Cable)
+        .collect();
+    lines.extend(feeds_back::now(reading, &new));
     let mut said: Vec<Id> = vec![];
     for (from, _, _) in new_cables.iter().filter(|(.., amount)| amount.is_some()) {
         if said.contains(from) {

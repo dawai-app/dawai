@@ -44,7 +44,7 @@ pub use few::{Timed, few_points};
 pub use id::Id;
 pub use kinds::{FieldInfo, Hold, If, KINDS, Kind, KindInfo, LONGEST, MODES, Needed, SAMPLE_LISTS};
 pub use nodes::{List, NodeInfo, Nodes, Part, Said, Scale, Setting, TrackNodes, Written};
-pub use odd::{Odd, What};
+pub use odd::{FeedsBack, Odd, What};
 pub use people::{People, Person};
 pub use pitch::{NoteNames, read_note_name};
 #[cfg(debug_assertions)]

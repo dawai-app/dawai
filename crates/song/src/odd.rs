@@ -46,7 +46,21 @@ impl fmt::Display for Odd {
     }
 }
 
+/// A way round that sound takes, which always goes through a Delay.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FeedsBack {
+    /// What's on it, from a Delay on.
+    pub nodes: Vec<Id>,
+    /// `Delay > Filter > Delay`.
+    pub way: String,
+}
+
 impl Records {
+    /// The shortest way round for sound that this cable is on, if there's one.
+    pub fn feeds_back(&self, cable: Id) -> Option<FeedsBack> {
+        crate::rules::feeds_back(self, cable)
+    }
+
     /// Everything odd in the song.
     pub fn odd(&self) -> Vec<Odd> {
         let ids = [Kind::Track, Kind::Clip, Kind::Curve].into_iter();

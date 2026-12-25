@@ -2,6 +2,7 @@
 //! notes with one start and pitch, two points or slices or tempos at one time, two curves for one setting, two cables
 //! from one place into another.
 use crate::places::{place, placed_by};
+use crate::refusal::IN_THE_SAME_EDIT;
 use crate::{Fact, Id, Kind, Record, Records, Refusal, Value, Why};
 use time::Ticks;
 
@@ -108,7 +109,7 @@ fn overlaps_nothing(records: &Records, id: Id, record: &Record) -> Result<(), Re
     let [starts, ends] = [starts, ends].map(|t| Value::Time(*t).to_string());
     let first = name(records, *first);
     let wrong = format!("it overlaps {first}, which goes from {starts} to {ends}{more}");
-    let fix = "Move or shorten one of them, in the same edit if you like";
+    let fix = format!("Move or shorten one of them{IN_THE_SAME_EDIT}");
     let refusal = Refusal::new(wrong, fix).at(id, "at").why(Why::InTheWay);
     let causes = over
         .iter()

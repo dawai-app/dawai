@@ -7,6 +7,7 @@
 //! - [`loops`]: nothing feeds itself.
 //! - [`own`]: the nodes every track has.
 use crate::lookup::*;
+use crate::refusal::IN_THE_SAME_EDIT;
 use crate::value::Field;
 use crate::words::{may_be, one_of};
 use crate::{
@@ -17,6 +18,8 @@ use std::collections::HashSet;
 use time::Ticks;
 
 pub(crate) use crate::places::placed_by;
+
+pub(crate) use loops::feeds_back;
 
 mod apart;
 mod boxes;
@@ -142,7 +145,7 @@ fn check_gone(records: &Records, facts: &[Fact], id: Id) -> Result<(), Refusal> 
     let more = if users.len() > 3 { " and others" } else { "" };
     let first: Vec<_> = users.iter().take(3).map(|u| u.0.to_string()).collect();
     let wrong = format!("it can't go while it's used by {}{more}", first.join(", "));
-    let fix = "Remove or change those too, in the same edit if you like";
+    let fix = format!("Remove or change those too{IN_THE_SAME_EDIT}");
     let refusal = Refusal::new(wrong, fix).on(id).why(Why::InUse);
     Err(refusal.about(records, users))
 }

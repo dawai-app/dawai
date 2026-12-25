@@ -851,18 +851,21 @@ fn called(id: Id, new: &MadeUp) -> String {
 }
 
 /// What to do about it, without what only means something to an agent.
-fn for_a_person(refusal: &Refusal) -> &str {
-    if refusal.why == Why::Loop {
+fn for_a_person(why: Why, fix: &str) -> &str {
+    if why == Why::Loop {
         // The window shows where it goes round.
         return "Nothing was changed";
     }
-    let fix = &refusal.fix;
     fix.strip_suffix(song::IN_THE_SAME_EDIT).unwrap_or(fix)
 }
 
 fn whole_refusal(ask: u64, refusal: &Refusal, new: &MadeUp, you: &Who) -> Json {
     let called = |id| called(id, new);
-    let mut refused = plain(ask, &refusal.wrong, Some(for_a_person(refusal)));
+    let mut refused = plain(
+        ask,
+        &refusal.wrong,
+        Some(for_a_person(refusal.why, &refusal.fix)),
+    );
     refused["why"] = why(refusal.why).into();
     let mut put = |name: &str, value: Option<String>| {
         if let Some(value) = value {
@@ -1202,6 +1205,17 @@ mod tests {
             Json::Object(all) => all.iter().map(|(n, x)| (n.clone(), numbers(x))).collect(),
             json => json.clone(),
         }
+    }
+
+    /// #1083: what a refusal says to do is for an agent, and a person sees where it goes round.
+    #[test]
+    fn a_person_isnt_told_what_only_an_agent_can_do() {
+        let round = "Leave out one of these connections";
+        assert_eq!(for_a_person(Why::Loop, round), "Nothing was changed");
+        let agents = format!("Move it{}", song::IN_THE_SAME_EDIT);
+        assert_eq!(for_a_person(Why::InTheWay, &agents), "Move it");
+        let plain = "Use a whole number";
+        assert_eq!(for_a_person(Why::NotAllowed, plain), plain);
     }
 
     #[test]
