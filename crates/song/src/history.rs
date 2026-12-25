@@ -27,8 +27,8 @@ struct Logged {
     links: Vec<Link>,
 }
 
-/// One fact in the history. Change 0 is before the history: the song as it was then.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// One fact in the history, in the order they were done. Change 0 is before the history: the song as it was then.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 struct Place {
     change: u64,
     fact: usize,
@@ -442,6 +442,28 @@ impl Undoing<'_> {
         place
     }
 
+    /// The change since then that gave this field the value it has, and the field. No field if that change made the record,
+    /// or brought it back. An undo of something done since only put back what was there just before that. So it goes on from
+    /// there, and what came in between has no say, even if it brought the record back.
+    fn gave_value(&self, id: Id, field: Field, since: Place) -> (u64, Option<Field>) {
+        let link = |place| self.history.link(place);
+        let before = |place| link(place).map_or(Place::default(), |l| l.before);
+        let (mut set, mut there) = (self.newest(id, Some(field)), self.newest(id, None));
+        loop {
+            let newest = set.max(there);
+            let undid = link(newest).and_then(|l| l.undid);
+            let Some(undid) = undid.filter(|u| u.change > since.change) else {
+                return (newest.change, (set.change > there.change).then_some(field));
+            };
+            while set >= undid {
+                set = before(set);
+            }
+            while there >= undid {
+                there = before(there);
+            }
+        }
+    }
+
     /// Where someone has touched what this fact did since.
     fn clash(&self, records: &Records, place: Place, fact: &Fact) -> Vec<Clash> {
         let id = fact.id();
@@ -544,12 +566,8 @@ impl Undoing<'_> {
                 let record = records.get(user);
                 let fields = record.into_iter().flat_map(|r| r.fields());
                 let names = fields.filter(|(_, value)| **value == Value::Id(id));
-                // An undo made since counts if what it undid is from before, so this is never older.
-                let since = |field| self.counts(user, field, *place).change;
-                let named = names.map(|(field, _)| (since(Some(field)), Some(field)));
-                // If nobody has set it since, it's been so since this was made or brought back.
-                let there = (since(None), None);
-                let (change, uses) = named.fold(there, |a, b| if b.0 > a.0 { b } else { a });
+                let named = names.map(|(field, _)| self.gave_value(user, field, *place));
+                let (change, uses) = named.fold((0, None), |a, b| if b.0 > a.0 { b } else { a });
                 all.push(Clash {
                     why: Why::AddedToSince,
                     id,
