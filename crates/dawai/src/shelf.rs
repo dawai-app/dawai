@@ -9,14 +9,14 @@
 use crate::folder::Folder;
 use crate::memory::Memory;
 use crate::recordings::{Reader, find_in};
-use crate::songs::{ENDS, LAST, remember};
+use crate::songs::{ENDS, LAST, Then, remember, why};
 use song::saving::{self, Opened, Samples};
 use song::{By, Id, Song, Step, Who, folders};
 use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
-use tools::{Listed, Other, Songs};
+use tools::{Cant, Listed, Other, Songs};
 
 /// What every song needs that's opened here.
 pub struct Shelf {
@@ -165,10 +165,16 @@ impl Songs for There {
         Ok(all)
     }
 
-    fn opens(&self, at: &Path) -> Result<Other, String> {
+    fn opens(&self, at: &Path) -> Result<Other, Cant> {
         let at = folders::ours(at)?;
-        let opened = saving::open(&at, translator::nodes())?;
-        self.ready(opened, at, None)
+        let opened = saving::open(&at, translator::nodes()).map_err(|cant| {
+            let exactly = cant.details.clone();
+            Cant {
+                why: exactly,
+                said: Some(why(&at, cant, Then::Open).said),
+            }
+        })?;
+        Ok(self.ready(opened, at, None)?)
     }
 
     fn makes(&self, name: &str) -> Result<Other, String> {

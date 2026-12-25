@@ -1,4 +1,4 @@
-//! The sounds a window can give a track, with the real nodes. What they are is in crates/link/src/sounds.rs.
+//! The sounds and effects a window can give a track, with the real nodes. What they are is in crates/link/src/sounds.rs.
 mod common;
 
 use common::{Dawai, Place, window_secret};
@@ -103,6 +103,15 @@ fn name(open: &OpenSong, id: Id) -> String {
     open.stage().song().records().name(id).unwrap().into()
 }
 
+fn all_of(sort: Sort) -> impl Iterator<Item = &'static link::Sound> {
+    SOUNDS.iter().filter(move |sound| sound.sort == sort)
+}
+
+/// The instruments and drums.
+fn makes_sound() -> impl Iterator<Item = &'static link::Sound> {
+    SOUNDS.iter().filter(|sound| sound.sort != Sort::Effect)
+}
+
 /// Why it isn't added. Nothing is.
 fn refused(open: &mut OpenSong, to: Id) -> (Why, String) {
     let before = open.stage().song().records().clone();
@@ -118,7 +127,7 @@ fn refused(open: &mut OpenSong, to: Id) -> (Why, String) {
 
 #[test]
 fn each_sound_goes_on_a_new_track_and_on_an_empty_one() {
-    for sound in &SOUNDS {
+    for sound in makes_sound() {
         let mut open = empty();
         let (new, _) = gives(&mut open, Of::Sound(sound.id), None);
         assert_eq!(name(&open, new), sound.name);
@@ -220,6 +229,73 @@ fn a_recording_gets_a_sampler_and_a_short_one_plays_to_its_end() {
     }
 }
 
+/// Whether a cable goes from one to the other.
+fn joined(open: &OpenSong, from: Id, to: Id) -> bool {
+    let records = open.stage().song().records();
+    let end = |cable: &song::Record, end| cable.get(end).and_then(|value| value.id());
+    records
+        .of(Kind::Cable)
+        .any(|(_, c)| end(c, "from") == Some(from) && end(c, "to") == Some(to))
+}
+
+/// The track's own mute, which comes right before its level.
+fn mute(open: &OpenSong, track: Id) -> Id {
+    let records = open.stage().song().records();
+    let mut found = records.of(Kind::Node).filter(|(id, node)| {
+        records.track_of(*id) == Some(track)
+            && node.get("own").is_some()
+            && node.get("is").and_then(|is| is.text()) == Some("mute")
+    });
+    found.next().expect("every track has one").0
+}
+
+#[test]
+fn an_effect_goes_last_on_any_track_and_one_undo_takes_it_out() {
+    let mut open = empty();
+    let (saw, _) = gives(&mut open, Of::Sound("saw"), None);
+    let bare = new_track(&mut open, "Bare");
+    for sound in all_of(Sort::Effect) {
+        for track in [saw, bare, Id::MAIN] {
+            let records = open.stage().song().records();
+            let last = |records: &song::Records| {
+                let to = mute(&open, track);
+                let into = records.of(Kind::Cable).filter_map(|(_, c)| {
+                    let id = |end| c.get(end).and_then(|value| value.id());
+                    (id("to") == Some(to)).then(|| id("from")).flatten()
+                });
+                into.collect::<Vec<_>>()
+            };
+            let (before, came) = (records.clone(), last(records));
+            let of_its_kind = |all: Vec<(String, String)>| {
+                let all = all.into_iter();
+                all.filter(|(is, _)| is == sound.id).count()
+            };
+            let had = of_its_kind(on(&open, track));
+            let (node, number) = gives(&mut open, Of::Sound(sound.id), Some(track));
+            // Master has a Limiter from the start, so the next one there is "Limiter 2".
+            assert!(name(&open, node).starts_with(sound.name), "{}", sound.id);
+            assert_eq!(of_its_kind(on(&open, track)), had + 1);
+            assert!(joined(&open, node, mute(&open, track)), "{}", sound.id);
+            for from in came {
+                assert!(joined(&open, from, node), "{}", sound.id);
+                assert!(!joined(&open, from, mute(&open, track)), "{}", sound.id);
+            }
+            open.undo(number, ask()).unwrap();
+            assert!(*open.stage().song().records() == before, "{}", sound.id);
+        }
+        let ((why, wrong), _) = does(&mut open, |draft| {
+            match add_sound(draft, Of::Sound(sound.id), None) {
+                Err(NotAdded::Here(not)) => (not.why, not.wrong),
+                _ => panic!("it isn't refused"),
+            }
+        });
+        assert_eq!(
+            (why, wrong.as_str()),
+            (Why::NotAllowed, "An effect needs a track")
+        );
+    }
+}
+
 /// The add as a window says it, to a real copy of the program, and its undo.
 #[test]
 fn a_window_adds_a_sound_and_takes_it_back() {
@@ -268,11 +344,15 @@ fn a_window_adds_a_sound_and_takes_it_back() {
 fn hears(id: &str, pitch: i64) -> Numbers {
     let mut open = empty();
     let (track, _) = gives(&mut open, Of::Sound(id), None);
+    measured(&mut open, track, pitch, Ticks(960))
+}
+
+fn measured(open: &mut OpenSong, track: Id, pitch: i64, long: Ticks) -> Numbers {
     let render = open.to_hear(What::Note {
         track,
         pitch,
         velocity: 127,
-        long: Ticks(960),
+        long,
     });
     let mut rendering = render.begin().unwrap();
     let mut sound = vec![];
@@ -299,7 +379,7 @@ fn no_sound_is_loud_at_the_first_press_and_they_are_about_as_loud() {
         ("metal_noise", 42, -6.0, -29.7),
         ("noise", 38, -6.0, -21.4),
     ];
-    assert_eq!(all.len(), SOUNDS.len());
+    assert_eq!(all.len(), makes_sound().count());
     let heard = all.map(|(id, pitch, ..)| hears(id, pitch));
     for ((id, ..), heard) in all.iter().zip(&heard) {
         println!("{id}: {:?} LUFS, peak {:?} dB", heard.loudness, heard.peak);
@@ -315,5 +395,30 @@ fn no_sound_is_loud_at_the_first_press_and_they_are_about_as_loud() {
         }
         assert!(peak <= most, "{id} peaks at {peak}");
         assert!((loudness - was).abs() <= 3.0, "{id} is {loudness} LUFS");
+    }
+}
+
+/// A short note, and eight beats, so that what goes round again in an effect has time to pile up.
+#[test]
+fn no_effect_makes_a_saw_much_louder() {
+    for long in [Ticks(960), Ticks(960 * 8)] {
+        for pitch in [36, 60, 84] {
+            let mut open = empty();
+            let (track, _) = gives(&mut open, Of::Sound("saw"), None);
+            let dry = measured(&mut open, track, pitch, long);
+            for sound in all_of(Sort::Effect) {
+                let (_, number) = gives(&mut open, Of::Sound(sound.id), Some(track));
+                let wet = measured(&mut open, track, pitch, long);
+                open.undo(number, ask()).unwrap();
+                let peak = wet.peak.unwrap() - dry.peak.unwrap();
+                let loudness = wet.loudness.unwrap() - dry.loudness.unwrap();
+                println!(
+                    "{} at {pitch} for {}: peak {peak:+.1} dB, {loudness:+.1} LU",
+                    sound.id, long.0
+                );
+                assert!(peak <= 6.0, "{} peaks {peak} dB higher", sound.id);
+                assert!(loudness <= 6.0, "{} is {loudness} LU louder", sound.id);
+            }
+        }
     }
 }
