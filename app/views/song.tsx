@@ -39,8 +39,11 @@ export function SongView({ slots, tabs, tab, onTab, tall, part, keeping, selecte
     was.current = open;
     clicked.current = undefined;
     if (!open || !selected || (lane && !opening)) return;
-    const frame = requestAnimationFrame(() => nameOf(selected)?.closest("section")!.scrollIntoView({ block: "nearest" }));
-    return () => cancelAnimationFrame(frame);
+    // Also once the fonts are in: a font that arrives moves text by a pixel, and the browser, to keep that text where it was,
+    // then scrolls a pixel on. So the list would come to rest at one of two places.
+    let gone = false;
+    const frame = requestAnimationFrame(() => void document.fonts.ready.then(() => { if (!gone) nameOf(selected)?.closest("section")!.scrollIntoView({ block: "nearest" }); }));
+    return () => { gone = true; cancelAnimationFrame(frame); };
   }, [open, selected]);
   const adding = useRef(false);
   /** On the timeline, in the first free place from the playhead's bar. */

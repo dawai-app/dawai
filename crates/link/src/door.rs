@@ -1,5 +1,6 @@
 //! Lets windows in. It only listens on this Mac, and only lets in who says the secret. A web page also has to be one that
 //! dawai was started with.
+use crate::files::{self, Announced, TakesFile};
 use crate::line::Text;
 use crate::{Line, VERSION, messages};
 use serde_json::{Map, Value};
@@ -7,6 +8,7 @@ use std::io::{self, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::Sender;
 use std::thread;
 use std::time::Duration;
 use tungstenite::handshake::server::{ErrorResponse, Request, Response};
@@ -42,6 +44,19 @@ pub enum Heard {
         line: u64,
         to: Line,
         window: String,
+    },
+    /// The same, for a connection that brings a sound file. If it may come, what takes it in goes to `takes`. Otherwise `to` is
+    /// told why not, and `takes` is dropped.
+    CameWithFile {
+        line: u64,
+        to: Line,
+        window: String,
+        name: String,
+        takes: Sender<Box<dyn TakesFile>>,
+    },
+    /// That file is in, and an edit can use it.
+    HasRead {
+        line: u64,
     },
     Asked {
         line: u64,
@@ -172,6 +187,15 @@ fn talk(
     // A window can be busy for a while. If it falls too far behind, the line sees to that.
     socket.get_mut().from.set_read_timeout(None)?;
     socket.get_mut().from.set_write_timeout(None)?;
+    if let Some(file) = Announced::read(&hello) {
+        match file {
+            Ok(file) => return files::talk(socket, &to, line, file, tell),
+            Err(why) => {
+                to.cut();
+                return Err(why.into());
+            }
+        }
+    }
     socket.set_config(|config| {
         config.max_message_size = Some(MOST);
         config.max_frame_size = Some(MOST);
@@ -209,8 +233,8 @@ fn next(socket: &mut WebSocket<Reads>) -> Result<Map<String, Value>, Box<dyn std
 
 /// The reading side. What a WebSocket answers by itself, such as to a ping, goes through the line like everything else,
 /// so that it's never in the middle of another message.
-struct Reads {
-    from: TcpStream,
+pub(crate) struct Reads {
+    pub from: TcpStream,
     line: Option<Line>,
 }
 

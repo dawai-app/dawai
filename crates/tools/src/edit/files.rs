@@ -9,11 +9,12 @@ use super::step::{Fields, maybe, only};
 use super::{Found, Making, Wanted, from_draft, gone_by, in_step, too_late};
 use crate::about::{from_outside, nothing_plays, seconds};
 use crate::look::values::Reading;
+use crate::names::Names;
 use crate::places::plain;
 use crate::slow::{self, Waits};
-use crate::{Call, Imported, Recording, Refusal};
+use crate::{Call, Imported, NotImported, Recording, Refusal};
 use serde_json::Value as Json;
-use song::{AddSample, Id, Kind};
+use song::{AddSample, Id, Kind, Records};
 use stage::Ask;
 
 /// The most in one edit: a drum kit.
@@ -118,11 +119,7 @@ pub fn add(making: &mut Making, fields: &Fields) -> Result<Act, Refusal> {
         return Err(Refusal::new("The file isn't here", "Try again"));
     };
     let Imported {
-        new,
-        source,
-        channels,
-        note,
-        loops,
+        new, source, note, ..
     } = imported;
     let (_, name) = read(fields)?;
     let (name, same) = {
@@ -141,22 +138,8 @@ pub fn add(making: &mut Making, fields: &Fields) -> Result<Act, Refusal> {
         });
         (name, same.map(|(id, _)| id))
     };
-    let Recording { rate, sound } = &new.recording;
-    let seconds = sound.len() as f64 / f64::from(*rate);
-    let tempo = tempo_in(source).and_then(|bpm| Some((bpm, beats_at(bpm, seconds)?)));
-    let add = AddSample {
-        name,
-        of: song::Recording {
-            file: new.file.clone(),
-            source: Some(from_outside(source)),
-            rate: i64::from(*rate),
-            frames: sound.len() as i64,
-            channels: *channels,
-        },
-        root: *note,
-        beats: tempo.map(|(_, beats)| beats),
-        loops: *loops,
-    };
+    let (seconds, tempo) = (seconds_of(imported), tempo_of(imported));
+    let add = called(imported, name);
     let sample = from_draft(making, |draft| draft.add_sample(add))?;
     Ok(Act::Imported(Done {
         sample,
@@ -165,6 +148,45 @@ pub fn add(making: &mut Making, fields: &Fields) -> Result<Act, Refusal> {
         note: *note,
         same,
     }))
+}
+
+fn seconds_of(one: &Imported) -> f64 {
+    let Recording { rate, sound } = &one.new.recording;
+    sound.len() as f64 / f64::from(*rate)
+}
+
+/// From its file's name: the tempo, and the beats that makes.
+fn tempo_of(one: &Imported) -> Option<(f64, f64)> {
+    let bpm = tempo_in(&one.source)?;
+    Some((bpm, beats_at(bpm, seconds_of(one))?))
+}
+
+fn called(one: &Imported, name: String) -> AddSample {
+    let Recording { rate, sound } = &one.new.recording;
+    AddSample {
+        name,
+        of: song::Recording {
+            file: one.new.file.clone(),
+            source: Some(from_outside(&one.source)),
+            rate: i64::from(*rate),
+            frames: sound.len() as i64,
+            channels: one.channels,
+        },
+        root: one.note,
+        beats: tempo_of(one).map(|(_, beats)| beats),
+        loops: one.loops,
+    }
+}
+
+/// The sample an agent would get of this file if it gave no name.
+pub fn sample_of(one: &Imported, song: &Records) -> AddSample {
+    let name = Names::new(song).free_alone(&name_from(&one.source));
+    called(one, name)
+}
+
+/// Why the file with this name didn't come in, as an agent is told.
+pub fn not_imported(source: &str, why: NotImported) -> Refusal {
+    refused(source, None, why)
 }
 
 impl<'a> Making<'a> {

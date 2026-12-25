@@ -4,7 +4,7 @@ use crate::actions::{self, Doing, No};
 use crate::sounds;
 use crate::steps::{self, MadeUp, Wrong};
 use serde_json::Value as Json;
-use song::{Id, Outcome, Refusal, Song, SongDraft, Step, Who};
+use song::{AddSample, Id, Outcome, Refusal, Song, SongDraft, Step, Who};
 
 pub struct Edit {
     pub steps: Vec<Step>,
@@ -13,6 +13,8 @@ pub struct Edit {
     pub new: MadeUp,
     /// Nothing if the song won't take it. Then whoever hands it the steps is told why.
     pub told: Option<Told>,
+    /// It uses the file that the window brought.
+    pub uses_file: bool,
 }
 
 /// What an edit does, beside its facts.
@@ -76,11 +78,17 @@ fn begin<'a>(song: &'a mut Song, group: InGroup) -> Result<SongDraft<'a>, Refusa
     }
 }
 
-pub fn put_together(song: &mut Song, steps: Vec<Json>, group: InGroup) -> Result<Edit, Not> {
+/// `brought`: what a sample of the file would be that this window has just brought.
+pub fn put_together(
+    song: &mut Song,
+    steps: Vec<Json>,
+    group: InGroup,
+    brought: Option<AddSample>,
+) -> Result<Edit, Not> {
     let new = steps::new_names(&steps)?.into_iter();
     let new: MadeUp = new.map(|(name, kind)| (name, song.new_id(kind))).collect();
     if steps.iter().any(|step| step.get("do").is_some()) {
-        return with_actions(song, steps, new, group);
+        return with_actions(song, steps, new, group, brought);
     }
     let steps = steps.into_iter().map(|step| steps::read_step(step, &new));
     let steps = steps.collect::<Result<Vec<_>, _>>()?;
@@ -102,6 +110,7 @@ pub fn put_together(song: &mut Song, steps: Vec<Json>, group: InGroup) -> Result
         steps,
         new,
         told,
+        uses_file: false,
     })
 }
 
@@ -110,10 +119,11 @@ fn with_actions(
     steps: Vec<Json>,
     mut new: MadeUp,
     group: InGroup,
+    brought: Option<AddSample>,
 ) -> Result<Edit, Not> {
     let (mut of, mut refused, mut not_here) = (vec![], None, None);
     // The song is lent to `doing` for as long as that's there.
-    let (draft, no_place, came_back) = {
+    let (draft, no_place, came_back, uses_file) = {
         let draft = match begin(song, group) {
             Ok(draft) => draft,
             Err(refusal) => {
@@ -127,6 +137,8 @@ fn with_actions(
             came_back: vec![],
             group: group.first,
             shaped: 0,
+            brought,
+            uses_file: false,
         };
         for (n, step) in steps.into_iter().enumerate() {
             match one(step, &mut new, &mut doing) {
@@ -142,7 +154,12 @@ fn with_actions(
                 }
             }
         }
-        (doing.draft, doing.no_place, doing.came_back)
+        (
+            doing.draft,
+            doing.no_place,
+            doing.came_back,
+            doing.uses_file,
+        )
     };
     if let Some((step, not)) = not_here {
         drop(draft);
@@ -168,6 +185,7 @@ fn with_actions(
         of,
         new,
         told,
+        uses_file,
     })
 }
 

@@ -311,6 +311,7 @@ fn stop(song: &mut OpenSong, windows: &mut Windows, told: &Sender<Result<(), Str
     song.all_let_go();
     song.save_soon();
     song.close_speakers();
+    windows.no_more_files();
     let went = song.close();
     song.stop_exports();
     windows.look(song);

@@ -1,16 +1,17 @@
 // This window's connection to dawai: takes in what it says, sends what the person asks for, and finds its way back when the
 // connection breaks. messages.ts says what goes over it. It knows no React and no browser, so tests can be dawai.
 import { TICKS_PER_QUARTER } from "../time/map.ts";
+import { bring, cut, type Bringing, type Brought, type FileHere } from "./bring.ts";
 import { Held, made, needs, renamed } from "./held.ts";
 import { VERSION, type Answer, type Ask, type AskName, type Asks, type Droppable, type Exporting, type Fault, type Found, type FoundKind, type FromDawai, type ChangeableKeep, type Given, type Kept, type Hello, type HelloAgain, type Looping, type Solo, type SongName, type MadeUp, type Moved, type Mover, type NextBar, type NodeInfo, type NoteTool, type SoundInfo, type Next, type PlaceNow, type Plays, type Playing, type Playback, type Ref, type Refused, type Saving, type Someone, type Step, type Taken, type Waiting, type WhatItDid, type Whole } from "./messages.ts";
 import type { Edit, Id, Past } from "./records.ts";
 import { Shown, type Music } from "./shown.ts";
 
-/** One of the two connections, and what it calls. Where dawai listens and its secret are new each time it starts, so both are
+/** One of the connections, and what it calls. Where dawai listens and its secret are new each time it starts, so both are
  *  looked up for each try. */
-export interface Line { send: (text: string) => void; close: () => void }
+export interface Line { send: (what: string | ArrayBuffer) => void; close: () => void }
 export interface Hears { opened: (secret: string) => void; heard: (text: string) => void; closed: () => void }
-export interface Connect { all: (to: Hears) => Line; place: (to: Hears) => Line }
+export interface Connect { all: (to: Hears) => Line; place: (to: Hears) => Line; file: (to: Hears) => Line }
 /** So a test can say what time it is. `later` gives back what calls it off. Both are in milliseconds. */
 export interface Clock { now: () => number; later: (run: () => void, after: number) => () => void }
 const REAL: Clock = { now: () => performance.now(), later: (run, after) => { const t = setTimeout(run, after); return () => clearTimeout(t); } };
@@ -244,6 +245,13 @@ export class Dawai {
 
   /** The search agents have. Of those typed while one has no answer, only the newest is sent, and it answers them all. */
   find(text: string, kind?: FoundKind) { return this.ask("find", { for: text, ...(kind && { kind }) }); }
+
+  /** Brings a sound file, such as one that was dropped, so that one edit can use it. One at a time: the next waits for a few
+   *  seconds until the last is `done`, and is then told that dawai is busy. */
+  bring(file: FileHere, how?: Bringing): Promise<Brought> {
+    if (!this.#ready || !this.#known.takes.has("file")) return Promise.resolve(cut(file.name));
+    return bring(this.#connect.file, this.#clock, { version: VERSION, window: this.#hello!.window }, file, how);
+  }
 
   /** The window is closing. The music goes on. */
   close() {
