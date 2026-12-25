@@ -11,7 +11,8 @@ use song::{
     RowAt, Song, SongDraft, Step, Value, Who,
 };
 use stage::{
-    Act, Ask, Asked, CantKeep, KeepPress, NoteTool, Refused, Stage, ToKeep, When, Which, WhichBars,
+    Act, Ask, Asked, CantKeep, KeepPress, Loops, NoteTool, Refused, Stage, ToKeep, When, Which,
+    WhichBars,
 };
 use std::time::Instant;
 use time::Ticks;
@@ -967,13 +968,31 @@ fn says_bars(what: &str, song: &Song) -> Result<(), String> {
     edit(&mut song, steps)?;
     let note = song.records().of(Kind::Note).next();
     let note = note.ok_or("it has a note")?.0;
-    let [at, until, long] = [120.0, 136.0, 16.0].map(quarters);
-    for (waiting, puts_in) in [(0, true), (0, false), (50, true), (50, false)] {
+    let long = quarters(16.0);
+    // At the start all of it moves, and with bars that loop the song's place does too.
+    for (from, waiting, puts_in, loops) in [
+        (120.0, 0, true, false),
+        (120.0, 0, false, false),
+        (120.0, 50, true, false),
+        (120.0, 50, false, false),
+        (0.0, 0, true, false),
+        (0.0, 0, true, true),
+        (0.0, 0, false, true),
+        (0.0, 50, true, true),
+    ] {
+        let [at, until] = [from, from + 16.0].map(quarters);
         let mut all = vec![];
         for _ in 0..10 {
             let mut open = OpenSong::new(song.clone(), Moves::Steps);
+            if loops {
+                let (from, to) = (quarters(32.0), quarters(48.0));
+                let these = vec![Act::Loop(Loops::These { from, to })];
+                let asked = open.cue("loop", these, Ask::person(by()));
+                asked.map_err(|no| words(&no))?;
+            }
             open.play()?;
             open.go_on(4_800, |_| {})?;
+            let before = open.stage().now().song;
             for n in 0..waiting {
                 let ask = Ask::agent(By::new(&Who::new("a1"), 0, 1)).at(When::FourBars);
                 let asked = open.edit(vec![Step::set(note, "pitch", 40 + n)], ask);
@@ -992,15 +1011,33 @@ fn says_bars(what: &str, song: &Song) -> Result<(), String> {
             let (count, draft) = (steps.len(), began.elapsed());
             let mut ask = Ask::person(by());
             ask.moved_bars = outcome.moved_bars;
+            let before_it = began.elapsed();
+            // The same in the stage alone. What's left of the whole is the plan and handing it over.
+            let mut stage = open.stage().clone();
+            let (its, the_same) = (steps.clone(), ask.clone());
+            let began = Instant::now();
+            stage.edit(its, the_same).map_err(|no| words(&no))?;
+            let alone = began.elapsed();
+            let began = Instant::now();
             open.edit(steps, ask).map_err(|no| words(&no))?;
-            all.push((began.elapsed(), draft, count));
+            let edited = before_it + began.elapsed();
+            if loops && open.stage().now().song == before {
+                return Err("the song's place didn't move with the loop".into());
+            }
+            // The plan, if the edit didn't make it already, and 10 ms of sound.
+            let began = Instant::now();
+            open.go_on(480, |_| {})?;
+            all.push((edited, draft, count, alone, began.elapsed()));
         }
         all.sort();
-        let ((middle, draft, count), worst) = (all[5], all[9].0);
-        let [middle, draft, worst] = [middle, draft, worst].map(|t| t.as_secs_f64() * 1_000.0);
+        let ((middle, draft, count, alone, next), worst) = (all[5], all[9].0);
+        let [middle, draft, alone, worst, next] =
+            [middle, draft, alone, worst, next].map(|t| t.as_secs_f64() * 1_000.0);
+        let plan = middle - draft - alone;
         let does = if puts_in { "put in" } else { "taken out" };
+        let loops = if loops { ", with a loop" } else { "" };
         println!(
-            "{what}, 4 bars {does}, {count} steps, {waiting} changes waiting: {middle:.1} ms in the middle, {worst:.1} at worst, of which the draft {draft:.1}"
+            "{what}, 4 bars {does} at beat {from}{loops}, {count} steps, {waiting} changes waiting: {middle:.1} ms in the middle, {worst:.1} at worst, of which the draft {draft:.1}, the song and the stage {alone:.1} and the plan {plan:.1}, and the next 10 ms of sound {next:.1}"
         );
     }
     Ok(())
