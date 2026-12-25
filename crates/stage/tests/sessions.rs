@@ -2271,9 +2271,9 @@ impl Session {
         assert_eq!(self.stage.take_news(), []);
         let mut ahead = self.stage.clone();
         let landed = self.stage.play_to(to);
-        // On the last tick that was played it was as it is now.
+        // On the last tick that was played it was as it is now. Not if something happened right on this one.
         let now = self.stage.now().running;
-        if now > began {
+        if now > began && landed.iter().all(|one| one.at.running < now) {
             let sets = common::set_now(&self.stage);
             self.sets.push((Ticks(now.0 - 1), sets));
         }
