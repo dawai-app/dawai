@@ -42,6 +42,11 @@ const SCENES: Record<string, (p: Pretend) => void> = {
     const all = [...p.song.values()], mine = all.filter((t) => t.kind === "clip" && t.in === bass) as { id: Id; row?: Id; at?: number }[];
     for (const c of [mine.find((c) => c.row), mine.find((c) => c.at !== undefined)]) if (c) p.later("a2", { at: 76, running: p.playback.place.running + 35.5 }, c.id);
   },
+  goingbox: (p) => { // Moss removed the bass's filter, for bar 20: what fed it now goes where it went
+    const cables = [...p.song.values()].filter((c) => c.kind === "cable") as { id: Id; from: Id; to: Id }[], out = cables.find((c) => c.from === filter)!, into = cables.find((c) => c.to === filter)!;
+    p.say({ is: "waiting", waiting: (p.waiting = [{ number: p.number + 1, who: "a2", title: "removed Filter", tracks: [bass], cue: false, asked: "bar", lands: { at: 76, running: p.playback.place.running + 35.5 }, held: false, needs: [], loading: [] }]) });
+    p.by("a2", { remove: filter }, ...cables.filter((c) => c.from === filter || c.to === filter).map((c) => ({ remove: c.id })), { make: { id: "?c", kind: "cable", from: into.from, to: out.to } });
+  },
   later: (p) => { p.playback = { ...p.playback, playing: true }; p.whole(); setTimeout(() => { p.playback.unheard = true; p.say({ is: "playback", playback: p.playback }); p.by("a2", cutoff(900)); }, 100); }, // an agent's change while it plays
   silent: (p) => { p.playback = { ...p.playback, playing: true, turn: 2, silent: true, by: "a2" }; p.say({ is: "playback", playback: p.playback }); }, // an agent pressed Play
   quiet: (p) => { p.playback = { ...p.playback, playing: false, turn: 3, would_be_heard: true, stopped_by: "a2" }; p.say({ is: "playback", playback: p.playback }); }, // an agent stopped what you heard

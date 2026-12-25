@@ -171,20 +171,23 @@ export function goingOf(known: Pick<Known, "going" | "waiting">, coming: readonl
   return known.going.map(({ before, track, ...g }) => ({ ...track, leaving: { ...leavingOf(g, known.waiting, coming, who, music), ...(before && { before }) } }));
 }
 
-/** Each track with the clips on it that are still heard. One whose place something in the song has taken isn't shown. A launched
+/** Each track with the clips and boxes on it that are still heard. One whose place something in the song has taken isn't shown. A launched
  *  one plays on in its slot. */
-export function lingeringOn(tracks: Track[], known: Pick<Known, "goingClips" | "waiting" | "plays">, coming: readonly Change[], who: ReadonlyMap<string, Person>, music: Pick<Music, "time" | "rows">): Track[] {
-  if (!known.goingClips.length) return tracks;
+export function lingeringOn(tracks: Track[], known: Pick<Known, "goingClips" | "goingBoxes" | "waiting" | "plays">, coming: readonly Change[], who: ReadonlyMap<string, Person>, music: Pick<Music, "time" | "rows">): Track[] {
+  if (!known.goingClips.length && !known.goingBoxes.length) return tracks;
   return tracks.map((t) => {
+    // The newest first, as each is put back among those that are there.
+    const boxes = known.goingBoxes.filter((g) => g.track === t.id).sort((a, b) => b.number - a.number)
+      .map((g) => ({ node: g.node, before: g.before, after: g.after, leaving: leavingOf(g, known.waiting, coming, who, music) }));
     const lingering = known.goingClips.flatMap((g): Lingering[] => {
       if (g.track !== t.id) return [];
       const slot = g.row === undefined ? -1 : music.rows?.findIndex((r) => r.id === g.row) ?? -1;
       if (g.at ? t.placed.some((p) => p.from < g.at!.from + g.at!.beats && g.at!.from < p.from + p.beats) : slot < 0 || t.clips[slot]) return [];
       return [{ clip: g.clip, leaving: leavingOf(g, known.waiting, coming, who, music), ...(g.at ?? { slot }) }];
     });
-    if (!lingering.length) return t;
+    if (!lingering.length) return boxes.length ? { ...t, lingeringBoxes: boxes } : t;
     const on = known.plays.find((p) => p.track === t.id), playing = on && "clip" in on && !on.gone && lingering.find((l) => l.slot !== undefined && l.clip.id === on.clip);
-    return { ...t, lingering, ...(playing && { launched: playing.slot! }) };
+    return { ...t, lingering, ...(boxes.length && { lingeringBoxes: boxes }), ...(playing && { launched: playing.slot! }) };
   });
 }
 

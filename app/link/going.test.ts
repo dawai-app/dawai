@@ -4,15 +4,15 @@ import { test } from "node:test";
 import { Dawai } from "./dawai.ts";
 import { comingOf, peopleOf, Shapes, songOf } from "./now.ts";
 import { Pretend } from "./pretend.ts";
-import { runs } from "../views/model.ts";
-import { NODES, small } from "./songs.ts";
+import { runs, withGone } from "../views/model.ts";
+import { NODES, sending, small } from "./songs.ts";
 import type { Id } from "./records.ts";
 
 const settled = () => new Promise<void>((r) => setImmediate(r));
 const { song: SONG, bass } = small();
 
-async function start() {
-  const pretend = new Pretend(SONG, NODES), waits: (() => void)[] = [];
+async function start(song = SONG) {
+  const pretend = new Pretend(song, NODES), waits: (() => void)[] = [];
   pretend.people = [...pretend.people, { id: "a2", name: "Moss", person: false, is: "here" }];
   // Only what's to happen later, which the test says when.
   const dawai = new Dawai(pretend.connect, { now: () => 0, later: (run) => { waits.push(run); return () => {}; } });
@@ -185,4 +185,64 @@ test("a launched clip that goes plays on in its slot, by name", async () => {
   pretend.say({ is: "plays", plays: (pretend.plays = [{ track: bass, by: "p1", at: 0, clip: clip.id, since: 0 }]) });
   pretend.later("a2", lands, clip.id);
   assert.deepEqual([track().launched, runs(track(), 0)?.name], [slot, clip.name]);
+});
+
+const boxesOf = () => [...SONG.values()].filter((x) => x.kind === "node" && x.in === bass && !x.own) as { id: Id; name: string }[];
+const chain = () => {
+  const cables = [...SONG.values()].filter((x) => x.kind === "cable") as { id: Id; from: Id; to: Id }[], mine = new Set(boxesOf().map((b) => b.id));
+  const out = cables.find((c) => mine.has(c.from) && mine.has(c.to))!, into = out.from;
+  return { into, next: out.to, out: out.id };
+};
+
+test("a box that's removed for later is kept in its place, and a box added meanwhile shows too", async () => {
+  const { pretend, seen, landed, again } = await start(), { into } = chain(), track = () => seen().tracks.find((t) => t.id === bass)!;
+  const all = track().nodes.map((n) => n.id);
+  pretend.later("a2", lands, into);
+  const [kept] = track().lingeringBoxes!;
+  assert.deepEqual([track().nodes.some((n) => n.id === into), kept!.node.name, kept!.leaving.words, kept!.node.settings], [false, boxesOf().find((b) => b.id === into)!.name, "Goes at bar 20", []]);
+  assert.deepEqual(withGone(track().nodes.map((n) => ({ id: n.id, is: n.id })), [kept!], (b) => b.node.id), all, "where it stood");
+  pretend.by("p1", { make: { id: "?n", kind: "node", in: bass, is: "delay", name: "Echo", on: true, x: 0, y: 0 } });
+  assert.ok(track().nodes.some((n) => n.name === "Echo") && track().lingeringBoxes, "the song of now, with it put back");
+  pretend.takesBack();
+  again();
+  assert.deepEqual([track().lingeringBoxes, track().nodes.filter((n) => n.id === into).length], [undefined, 1]);
+  pretend.later("a2", lands, into);
+  landed();
+  assert.equal(track().lingeringBoxes, undefined);
+});
+
+test("what its removal joined up: kept while the song still has that, and not once someone has rewired it", async () => {
+  const { pretend, seen } = await start(), { next } = chain(), track = () => seen().tracks.find((t) => t.id === bass)!;
+  const { into: before, out } = chain();
+  pretend.by("p1", { remove: out }, { make: { id: "?n", kind: "node", in: bass, is: "delay", name: "Middle", on: true, x: 0, y: 0 } });
+  const source = track().nodes.find((n) => n.name === "Middle")!.id as Id;
+  pretend.by("p1", { make: { id: "?a", kind: "cable", from: before, to: source } }, { make: { id: "?b", kind: "cable", from: source, to: next } });
+  pretend.say({ is: "waiting", waiting: (pretend.waiting = [{ number: pretend.number + 1, who: "a2", title: "removed it", tracks: [bass], cue: false, asked: "bar", lands, held: false, needs: [], loading: [] }]) });
+  pretend.by("a2", { remove: source }, { make: { id: "?c", kind: "cable", from: before, to: next } });
+  assert.equal(track().lingeringBoxes?.length, 1);
+  assert.equal(track().lingeringBoxes![0]!.leaving.more, false, "joining its ends up is part of removing it");
+  const joined = [...pretend.song.values()].find((x) => x.kind === "cable" && x.from === before && x.to === next)!.id as Id;
+  pretend.by("p1", { remove: joined });
+  assert.equal(track().lingeringBoxes, undefined, "the song wins");
+});
+
+test("two boxes next to each other, both waiting, are both put back in order", async () => {
+  const { pretend, seen } = await start(), { into, next } = chain(), track = () => seen().tracks.find((t) => t.id === bass)!;
+  const all = track().nodes.map((n) => n.id);
+  pretend.later("a2", lands, into);
+  pretend.later("a2", lands, next);
+  assert.deepEqual(withGone(track().nodes.map((n) => ({ id: n.id, is: n.id })), track().lingeringBoxes!, (b) => b.node.id), all);
+});
+
+test("a box is kept when the same change sets something else too", async () => {
+  const { pretend, seen } = await start(), { into, next } = chain(), track = () => seen().tracks.find((t) => t.id === bass)!;
+  pretend.say({ is: "waiting", waiting: (pretend.waiting = [{ number: pretend.number + 1, who: "a2", title: "changed Bass", tracks: [bass], cue: false, asked: "bar", lands, held: false, needs: [], loading: [] }]) });
+  pretend.by("a2", { remove: into }, { set: next, field: "set.cutoff", now: 900 });
+  assert.equal(track().lingeringBoxes?.length, 1);
+});
+
+test("a send that's removed for later leaves no box behind", async () => {
+  const sent = sending(), { pretend, seen } = await start(sent.song);
+  pretend.later("a2", lands, sent.first.feed as Id);
+  assert.ok(seen().tracks.every((t) => !t.lingeringBoxes));
 });

@@ -4,7 +4,8 @@ import { Box, Button, Cable, Heading, Holds, Knob, PickIn, failed, type Point } 
 import { pickable, useConnects } from "../connecting.tsx";
 import { useKept, useOpened, type Kept } from "../kept.ts";
 import { boxMenu, useBoxActs } from "../boxmenu.ts";
-import { closes, heardAt, listeners, wayBack, whyLoose, type Act, type Node, type Song, type Track } from "../model.ts";
+import { closes, heardAt, listeners, wayBack, whyLoose, withGone, type Act, type Node, type Song, type Track } from "../model.ts";
+import { GoesBox } from "../leaving.tsx";
 import { Listens, Taken } from "../listens.tsx";
 import { tab, type Open, type TabPart } from "../slot.ts";
 
@@ -147,7 +148,7 @@ function Patch({ song, track, act, box: chosen, back, shows, take, onBox }: { so
       <div className="inner" ref={box} onPointerDownCapture={hold} style={rounds.length ? { paddingTop: 16 + LINE * rounds.length } : undefined}>
         <svg className="cables" aria-hidden>{cables.map(({ back: id, ...k }, i) => { const g = rounds.find((x) => x.id === id); return <Cable key={i} {...k} state={g && (g.stopped ? (pointed === id ? "silent high" : "silent") : pointed === id ? "high" : undefined)} />; })}</svg>
         <div className="chain">
-          {track.nodes.map((n, i) => { const here = knobs(i, false); return (
+          {withGone(track.nodes.map((n, i) => { const here = knobs(i, false); return { id: n.id, is: (
             <div key={n.id} className={"stack" + ((n.holds && i) || (n.loose && (n.apart || !i)) ? " beside" : "")}>
               {rounds.filter((g) => g.to === i).map((g) => { const from = track.nodes[g.from]!; return (
                 <span key={g.id} className="back-label" style={spots[g.id]} title={g.stopped} onPointerEnter={() => point(g.id)} onPointerLeave={() => point(undefined)} onFocus={() => point(g.id)} onBlur={() => point(undefined)}>
@@ -159,7 +160,7 @@ function Patch({ song, track, act, box: chosen, back, shows, take, onBox }: { so
               {track.controls.map((k, c) => k.moves.node === i && <Fragment key={k.id}><div data-part="control" data-box-id={k.id}><Box {...does(k, { control: true })} name={k.name}>{marked(k, true, knobs(c, true))}</Box></div>{k.hears && <Listens song={song} track={track} node={k} act={act} />}</Fragment>)}
               {n.hears && <Listens song={song} track={track} node={n} act={act} />}
             </div>
-          ); }).toSpliced(mixer, 0, <div key="mixer" data-part="chain"><Box name="Mixer" /></div>)}
+          ) }; }).toSpliced(mixer, 0, { id: "mixer", is: <div key="mixer" data-part="chain"><Box name="Mixer" /></div> }), track.lingeringBoxes ?? [], (b) => <div key={b.node.id} className="stack"><GoesBox box={b} track={track.colour} act={act} /></div>)}
         </div>
       </div>
     </div>
