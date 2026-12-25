@@ -25,7 +25,7 @@ TELLS = "    if: always() && github.event_name == 'merge_group' && needs.check.r
 NAME = "    name: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 'queue' || 'check' }}"
 # What the jobs of the merge queue say, without comments. The rules below don't read commands: without `set -o pipefail`, say,
 # every change would pass unchecked. So whatever changes there changes this line too, and then somebody reads it.
-JOBS = "a4a760c7cd96336bf5dbcb9c4e6156ad941be1e24af437a789b0d055723c4a43"
+JOBS = "2d3f039c78350196d8fa232e178276c7bb40d9d8c35a87eadb59f3f538550676"
 wrong = []
 
 
@@ -80,8 +80,11 @@ def look(file):
     if tell:
         if len(re.findall(r"\bpermissions\b", "\n".join(tell))) != 1 or block(tell, "permissions", 4) != ["      pull-requests: write"]:
             no("the job `tell` has only `pull-requests: write`")
-        if re.search(r"\buses\b|\bsecrets\b|\benvironment:|\bgit\b|\beval\b|toJSON", "\n".join(tell)):
-            no("the job `tell` takes in nothing of the change: no `uses`, `git`, `eval`, secrets or environment")
+        # It may ask which branches there are, and for main's commits without their files. That's nothing of the change.
+        known = [r'git ls-remote "\$REPO" "\$BRANCH"', r"git init -q main", r'git -C main fetch -q --depth 200 --filter=tree:0 "\$REPO" refs/heads/main', r"git -C main rev-list FETCH_HEAD"]
+        words = re.sub("|".join(known), "", "\n".join(tell))
+        if re.search(r"\buses\b|\bsecrets\b|\benvironment:|\bgit\b|\beval\b|toJSON", words):
+            no("the job `tell` takes in nothing of the change: no `uses`, `eval`, secrets or environment, and `git` only as it's written in checks/quick/github-workflows")
         if [line for line in tell if re.match(r"    (if|needs):", line)] != ["    needs: check", TELLS]:
             no("the job `tell` runs after `check`, and only when the queue's check didn't pass")
     if "  cancel-in-progress: true" not in (block(lines, "concurrency") or []):
