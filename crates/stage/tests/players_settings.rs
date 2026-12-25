@@ -2,7 +2,7 @@
 use common::{by, finds, movers::*};
 use nodes as _;
 use players::{Gave, Moves, Note, Point, Setting, Then};
-use song::{Id, Kind, Step, Value, Who};
+use song::{Step, Value, Who};
 use stage::{
     Act, Ask, IsSet, Landed, LoopPlays, Mover, PlayerIs, PlayersSetting, Taker, Told, When,
 };
@@ -405,20 +405,6 @@ fn an_undone_turn_leaves_it_where_a_player_that_has_stopped_had_it() {
     t.undoes(edit);
     t.plays_on(2.6, gives);
     assert_eq!((t.is(), t.has()), (500.0, None));
-}
-
-/// One more node on the first track, called Both. A Multiply's amount is in %, and a Drive's is in dB.
-fn with_a(is: &'static str) -> (Tried, Id) {
-    let mut t = tried(false);
-    let node = t.stage.make_steps(|song| song.new_id(Kind::Node));
-    let fields = [
-        ("in", t.tracks[0].into()),
-        ("is", is.into()),
-        ("name", "Both".into()),
-        ("on", true.into()),
-    ];
-    t.edits(make(node, &fields));
-    (t, node)
 }
 
 fn amount(value: f64) -> Went {

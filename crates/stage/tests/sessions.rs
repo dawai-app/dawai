@@ -1336,6 +1336,7 @@ impl Session {
                         if let Some(one) = &in_loop
                             && let LoopPlays::Given(gave) = &one.plays
                             && one.began.running < self.stage.now().running
+                            && one.put_right.is_empty()
                             && let Some(Moves::To(Setting::Number(x))) = gave
                                 .value
                                 .as_ref()

@@ -400,15 +400,19 @@ impl Stage {
             set.is_some_and(|set| set.read.is_for(of)) && self.players.may_have(runs.start, which)
         });
         let ranks = runs.filter_map(|(player, runs)| {
-            let is_its_own = match self.on(*player)? {
-                On::Clip(_) => false,
-                // An edit can have put it on another since. What it gave was for this one.
-                On::Setting(own) if own != *which => return None,
-                On::Setting(_) => true,
-            };
+            let is_its_own = self.may_move(*player, which)?;
             Some(((is_its_own, runs.start), *player))
         });
         ranks.max().map(|(_, player)| player)
+    }
+
+    /// Whether it's the setting's own player. Nothing for one that's on another setting: an edit can have put it there since, and
+    /// what it gave for this one is over.
+    fn may_move(&self, player: Id, which: &Which) -> Option<bool> {
+        match self.on(player)? {
+            On::Clip(_) => Some(false),
+            On::Setting(own) => (own == *which).then_some(true),
+        }
     }
 
     /// Whether a hand or a ramp has it, also one that's done. A hand doesn't any more once all of its turns are undone.
@@ -557,6 +561,7 @@ impl Stage {
         };
         let moved = runs.now.as_ref().and_then(|now| now.moved.as_ref());
         let all = moved.into_iter().flat_map(|moved| moved.sets.keys());
+        let all = all.filter(|which| self.may_move(player, which).is_some());
         let each = all.map(|which| {
             let heard = self.player_for(which);
             let of = setting(self.sound(), which.0, &which.1);

@@ -8,12 +8,15 @@ use time::Ticks;
 
 mod common;
 
-/// A player on the filter's cutoff.
 fn on_the_cutoff(t: &mut Tried, code: &str) -> Id {
+    on_a(t, t.filter, "cutoff", code)
+}
+
+fn on_a(t: &mut Tried, node: Id, setting: &'static str, code: &str) -> Id {
     let player = t.stage.make_steps(|song| song.new_id(Kind::Player));
     let fields = [
-        ("on", t.filter.into()),
-        ("setting", "cutoff".into()),
+        ("on", node.into()),
+        ("setting", setting.into()),
         ("name", code.into()),
         ("code", code.into()),
         ("seed", 7i64.into()),
@@ -60,10 +63,11 @@ fn plays(t: &mut Tried, bars: f64, answer: impl Fn(&Asked) -> Went) -> Vec<Asked
 
 /// The player that has the cutoff.
 fn has(stage: &Stage) -> Option<Id> {
-    match stage.settings().pop()?.line.by {
+    let all = stage.settings();
+    all.into_iter().find_map(|one| match one.line.by {
         Taker::Player { player } => Some(player),
         _ => None,
-    }
+    })
 }
 
 fn in_short(all: &[Asked]) -> Vec<(u64, i64, f64)> {
@@ -276,4 +280,51 @@ fn its_tried_for_the_next_two_fours_of_bars() {
     let all = t.stage.loops_to_try(t.stage.song().records(), own);
     assert_eq!(in_short(&all), [(2, 5, 16.0), (3, 9, 16.0)]);
     assert!(all.iter().all(|ask| matches!(ask.to, To::Setting)));
+}
+
+/// 90 % must never become 90 dB, whichever of the two comes first: the swap or the loop.
+#[test]
+fn when_its_node_is_swapped_it_goes_on_in_the_new_unit_from_the_next_four_bars_on() {
+    let (mut t, node) = with_a("multiply");
+    let own = on_a(&mut t, node, "amount", "own");
+    let answer = |ask: &Asked| gives(to([90.0, 80.0, 20.0][ask.n as usize - 1]));
+    let is = |t: &Tried| t.stage.is_stored_at(node, "amount").unwrap();
+    t.cue(vec![start(own)]);
+    plays(&mut t, 1.0, answer);
+    assert_eq!((is(&t), has(&t.stage)), (90.0.into(), Some(own)));
+    // The second loop is asked for and answered already.
+    plays(&mut t, 3.9, answer);
+    t.edits(Step::set(node, "is", "drive"));
+    let stored = t.stage.sound().value(node, "set.amount").unwrap();
+    for bars in [3.95, 4.5, 7.5] {
+        plays(&mut t, bars, answer);
+        assert_eq!(is(&t), stored, "after {bars} bars");
+        let how = t.stage.settings_of(own).pop().unwrap().2;
+        assert_eq!(how, PlayersSetting::IsGone);
+    }
+    plays(&mut t, 8.5, answer);
+    assert_eq!((is(&t), has(&t.stage)), (20.0.into(), Some(own)));
+}
+
+#[test]
+fn put_on_another_setting_it_leaves_the_first_at_once() {
+    let (mut t, node) = with_a("multiply");
+    let own = on_a(&mut t, node, "amount", "own");
+    let answer = |ask: &Asked| gives(to([90.0, 80.0, 1_000.0][ask.n as usize - 1]));
+    t.cue(vec![start(own)]);
+    plays(&mut t, 3.9, answer);
+    assert_eq!(has(&t.stage), Some(own));
+    let steps = vec![
+        Step::set(own, "on", t.filter),
+        Step::set(own, "setting", "cutoff"),
+    ];
+    let ask = Ask::person(by("p1"));
+    t.stage.edit(steps, ask).unwrap();
+    assert_eq!(has(&t.stage), None);
+    assert_eq!(t.stage.settings_of(own), []);
+    // What it had given already was for the other.
+    plays(&mut t, 7.5, answer);
+    assert_eq!((has(&t.stage), t.is()), (None, 200.0));
+    plays(&mut t, 8.5, answer);
+    assert_eq!((has(&t.stage), t.is()), (Some(own), 1_000.0));
 }

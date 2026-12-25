@@ -215,3 +215,17 @@ impl Tried {
         matches!(is, PlayerIs::Running { .. })
     }
 }
+
+/// One more node on the first track, called Both. A Multiply's amount is in %, and a Drive's is in dB.
+pub fn with_a(is: &'static str) -> (Tried, Id) {
+    let mut t = tried(false);
+    let node = t.stage.make_steps(|song| song.new_id(Kind::Node));
+    let fields = [
+        ("in", t.tracks[0].into()),
+        ("is", is.into()),
+        ("name", "Both".into()),
+        ("on", true.into()),
+    ];
+    t.edits(make(node, &fields));
+    (t, node)
+}
