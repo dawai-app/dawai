@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { Dawai, type Clock, type Outcome } from "./dawai.ts";
 import { example } from "./examples.ts";
 import { NODES, NOTE_TOOLS, large } from "./songs.ts";
-import type { Ask, Asks, Changed, Fault, FromDawai, Step, Whole, WindowHello } from "./messages.ts";
+import type { Ask, Asks, Changed, Fault, FromDawai, Playing, Step, Whole, WindowHello } from "./messages.ts";
 import type { Edit, Id } from "./records.ts";
 import { Pretend } from "./pretend.ts";
 import { removedBy } from "./who.ts";
@@ -841,6 +841,20 @@ test("the tempo changes while it plays: it goes on from where it is", async () =
   assert.ok(Math.abs(dawai.beat() - was) < 1e-9);
   await time.pass(1000);
   assert.ok(Math.abs(dawai.beat() - was - 61 / 60) < 1e-6);
+});
+
+test("a moved tempo: the place goes on by it, also round the loop, until it's given back", async () => {
+  const { pretend, time, dawai } = await start();
+  const says = (place: Playing) => { pretend.playback = { ...pretend.playback, playing: true, turn: 2, place }; pretend.say({ is: "playback", playback: pretend.playback }); };
+  const near = (at: number, running: number, why: string) => assert.ok(Math.abs(dawai.beat() - at) < 1e-6 && Math.abs(dawai.running() - running) < 1e-6, `${why}: ${dawai.beat()}, ${dawai.running()}`);
+  pretend.looping({ now: { from: 8, to: 12, on: true, by: "p1", switched_by: "p1" } });
+  says({ at: 10, running: 30, back: { at: 8, running: 32 }, tempo: 30 });
+  await time.pass(2000); near(11, 31, "half a beat a second");
+  pretend.by("a2", { set: "b1", field: "bpm", now: 61 });
+  await time.pass(4000); near(9, 33, "back on time, and the song's own tempo counts for nothing");
+  await time.pass(8000); near(9, 37, "and once more");
+  says({ at: 9, running: 37, back: { at: 8, running: 40 } });
+  await time.pass(1000); near(9 + 61 / 60, 37 + 61 / 60, "the song's own again");
 });
 
 test("a change with its answer names the new things, as in the example", async () => {

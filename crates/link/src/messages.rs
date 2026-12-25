@@ -651,11 +651,14 @@ pub fn levels(all: &[(Id, [f32; 2])]) -> Map<String, Json> {
         .collect()
 }
 
-/// The place, and when the song goes back from there, and to where.
+/// The place, when the song goes back from there and to where, and a moved tempo.
 fn where_it_is(now: &Playback) -> Json {
     let mut said = place(now.at, now.running);
     if let Some((running, to)) = now.back {
         said["back"] = place(to, running);
+    }
+    if let Some(tempo) = now.tempo {
+        said["tempo"] = ((tempo * 100.0).round() / 100.0).into();
     }
     said
 }
@@ -1303,6 +1306,7 @@ mod tests {
             at: Ticks::from_quarters(82.3125),
             running: Ticks::from_quarters(122.8125),
             back: None,
+            tempo: None,
             unheard: true,
             is_heard: false,
             silent: true,
@@ -1323,6 +1327,7 @@ mod tests {
             at: Ticks::from_quarters(83.104),
             running: Ticks::from_quarters(123.604),
             back: Some((Ticks::from_quarters(136.5), Ticks::from_quarters(64.0))),
+            tempo: Some(96.504),
             ..place.clone()
         };
         let ramp = |who, on_its_way| {

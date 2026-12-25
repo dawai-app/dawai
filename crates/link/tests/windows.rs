@@ -652,6 +652,31 @@ fn after_a_pause_a_window_hears_how_loud_an_echo_is_each_time() {
     assert_eq!(hears(), json!({}));
 }
 
+/// It changes with every message while someone moves it, and that alone is no news for the other connection.
+#[test]
+fn a_moved_tempo_comes_with_the_place() {
+    let desk = Desk::new();
+    let mut window = desk.window();
+    let (hello, _) = window.greet(SECRET, None);
+    let mut places = desk.window();
+    let name = &hello["window"];
+    places.say(&json!({"is": "hello", "version": 1, "secret": SECRET, "window": name}));
+    let track = Id::new(Kind::Track, 10);
+    let ask = window.asks(json!({"is": "play"}));
+    window.until(ask);
+    let mut tells = |tempo| {
+        desk.does(move |dawai| dawai.playback.tempo = tempo);
+        while !desk.sounds(&[(track, [0.5, 0.5])]) {}
+        let ask = window.asks(json!({"is": "save"}));
+        let all = window.until(ask);
+        assert!(!are(&all).contains(&"playback"), "{all:?}");
+        places.hears("place")["place"]["tempo"].clone()
+    };
+    assert_eq!(tells(Some(96.504)), 96.5);
+    assert_eq!(tells(Some(90.0)), 90.0);
+    assert_eq!(tells(None), Value::Null);
+}
+
 /// Also one that comes when nothing plays, and when what clipped is over already.
 #[test]
 fn a_window_always_hears_that_master_has_clipped() {

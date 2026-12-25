@@ -273,8 +273,9 @@ export type Plays = { track: Id; by: string; at: number } & ({ clip: Id; since: 
 
 /** In quarter notes. `at` is where in the song. `running` is how much has been played in all, which never goes back. */
 export interface Place { at: number; running: number }
-/** `back`: while some bars go round, the song goes back to there once this much has been played in all. */
-export interface Playing extends Place { back?: Place }
+/** `back`: while some bars go round, the song goes back to there once this much has been played in all.
+ *  `tempo`: what's heard, in quarter notes a minute, while someone has moved it. The song's own tempos count for nothing then. */
+export interface Playing extends Place { back?: Place; tempo?: number }
 
 /** The bars that go round, or did, in quarter notes: the start of the first one, and the end of the last. There's one loop for
  *  everyone, and it isn't in the song. `by` chose them. `switched_by` last turned it on or off, or nobody: it went off because the

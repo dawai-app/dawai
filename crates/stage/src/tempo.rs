@@ -202,10 +202,7 @@ impl Stage {
     /// The tempo goes from where it is to another one, evenly by the running clock, and stays there. It takes at least
     /// as long as a hand's move. While the song stands still it waits. Says no if someone else has a hand on it.
     pub fn ramps_the_tempo(&mut self, to: f64, over: Long, who: &Who) -> bool {
-        let has = |taken: &TempoTaken| {
-            matches!(taken.by, TempoBy::Hand { on: true, .. }) && taken.who != *who
-        };
-        if to.is_nan() || self.clock.tempo.has.as_ref().is_some_and(has) {
+        if to.is_nan() || self.is_under_anothers_hand(who) {
             return false;
         }
         let to = to.clamp(TEMPOS.0, TEMPOS.1);
@@ -230,8 +227,19 @@ impl Stage {
         self.notes_the_tempo();
     }
 
-    /// The song's own tempos count again, after a short glide. Says whether anything else had it.
-    pub fn gives_the_tempo_back(&mut self) -> bool {
+    /// Only whoever's hand is on it can do anything but take it with their own.
+    fn is_under_anothers_hand(&self, who: &Who) -> bool {
+        self.clock.tempo.has.as_ref().is_some_and(|taken| {
+            matches!(taken.by, TempoBy::Hand { on: true, .. }) && taken.who != *who
+        })
+    }
+
+    /// The song's own tempos count again, after a short glide. Says no if nothing else had it, or if someone else has a hand on
+    /// it: [`tempo_taken`](Self::tempo_taken) says which.
+    pub fn gives_the_tempo_back(&mut self, who: &Who) -> bool {
+        if self.is_under_anothers_hand(who) {
+            return false;
+        }
         let had = self.clock.tempo.has.take().is_some();
         if had {
             self.clock.sends_the_tempo(Goes::Back);

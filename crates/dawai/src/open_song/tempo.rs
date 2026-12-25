@@ -41,6 +41,13 @@ impl Told {
         self.owes = course.is_moved();
     }
 
+    /// The one it goes by on this sample of the stage's, or the oldest that's known.
+    fn at(&self, sample: i64) -> Option<&Course> {
+        let mut all = self.courses.iter().rev();
+        all.find(|course| course.began() <= sample)
+            .or(self.courses.front())
+    }
+
     pub(super) fn courses(&self) -> Vec<Course> {
         self.courses.iter().copied().collect()
     }
@@ -83,11 +90,26 @@ impl OpenSong {
         does
     }
 
-    /// The song's own tempos count again. Says whether anything else had it.
-    pub fn gives_the_tempo_back(&mut self) -> bool {
-        let had = self.stage.gives_the_tempo_back();
+    /// See [`stage::Stage::gives_the_tempo_back`].
+    pub fn gives_the_tempo_back(&mut self, who: &Who) -> bool {
+        let had = self.stage.gives_the_tempo_back(who);
         self.hand_over();
         had
+    }
+
+    /// The tempo that's heard now, if it's a moved one. The stage is ahead of that while the song plays.
+    pub(super) fn heard_tempo(&self) -> Option<f64> {
+        let (stage, map) = (&self.stage, self.stage.time_map());
+        let heard = self.heard.as_ref().filter(|_| stage.is_playing());
+        let (course, at) = match heard {
+            Some(heard) => {
+                let now = heard.given() + heard.early as i64 - heard.remote.late() as i64;
+                let now = heard.in_stage(now);
+                (heard.told.at(now)?, now)
+            }
+            None => (stage.course(), stage.played()),
+        };
+        course.is_moved().then(|| course.bpm(at, map))
     }
 
     /// Hands the player every move of the tempo that began before this sample of the stage's, or all of them. Those that
