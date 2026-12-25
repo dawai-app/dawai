@@ -33,7 +33,7 @@ The song can do all three already. Only the window has no way to ask. One pull r
 - **Duplicate is off for controls,** such as an Envelope or an LFO: "A copy would move nothing yet."
 - **Notices, each with Undo:** "Removed Filter." For a Notes box: "Removed Notes and the 4 boxes in it." "Duplicated Echo as Echo 2." For an instrument: "Copied Saw. Both play, so it's louder." If another track lost its trigger or a control now moves nothing, it says that too: `lost_trigger` and `move_nothing` are in the answer. Moving gives no notice, because it shows.
 - **The keyboard** goes to the box before the one that was removed, to the copy after Duplicate, and stays on the box that was moved.
-- **Keys:** ⌫ and ⌘D work on a box as soon as its menu has them (`useMenu` sees to that). Held down, ⌫ may only remove one box, not one after another.
+- **Keys:** ⌫ and ⌘D work on a box as soon as its menu has them, and once for each press: `useMenu` sees to both.
 - An agent can remove the box while its menu is open. dawai then refuses, and the window says so as for other changes.
 
 **Its own tests, few**

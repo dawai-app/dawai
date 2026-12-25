@@ -33,7 +33,7 @@ Instruments lead: the Sounds tab also lists dawai's effects, and one press puts 
 
 Not listed: Multiply, which only makes sense once something is connected to it, Delay, which plays only the later sound and seems to do nothing by itself, and Level.
 
-**EQ, Width and Stutter change nothing until they're turned or switched on.** That's fine, but Stutter's box has to show its `hold` as a switch that works. Look whether it does today. If a box can't switch it yet, say so here before building more: Stutter is then left out until it can.
+**EQ, Width and Stutter change nothing until they're turned or switched on.** That's fine: a switch is a knob with two places today, so Stutter's `hold` can be switched on in its box. The Fills tab adds a Stutter by itself too.
 
 ## The window's half
 
