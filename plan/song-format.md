@@ -144,7 +144,7 @@ A change is a list of small facts: this field was X and is now Y, this record wa
 
 **Bars can be put into the whole song, or taken out of it.** Everything after them moves along, in one change and one undo: clips on every track, the song's automation and fills, sections, tempos and signatures. The Clips grid stays. Only whole bars, at bar lines. The loop and the playhead aren't in the song, so `song` doesn't move them.
 
-- **What stands exactly at the place goes along.** So empty bars belong to what came before: its section, its tempo and its signature, and `long` is whole bars of that one. At bar 1 the first tempo and signature stay, and count for the empty bars too.
+- **What stands exactly at the place goes along.** So empty bars belong to what came before: its section, its tempo and its signature, and `long` is whole bars of that one. At bar 1 the first tempo and signature stay, and count for the empty bars too. A bar that a new signature had cut short stays short: its own signature is put at the place again.
 - **Empty bars hold the value from just before the place.** A line that goes across stops there, holds, and goes on after them. One that arrives exactly there gets a point there too. That's so for the tempo as well. A line between whole numbers is cut into its steps, so that each one still comes at its own moment.
 - **A fill is never held in empty bars,** also not one that ends exactly at the place. One that goes across ends there, and the rest of it goes. `song` doesn't know which switch is a fill, so whoever asks says it. Any other switch, such as a mute, holds as every line does.
 - **A clip across the place** is split, with its players on the first part, and that's told.

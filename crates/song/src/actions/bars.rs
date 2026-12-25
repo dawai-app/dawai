@@ -287,7 +287,11 @@ impl SongDraft<'_> {
             draft.moved_bars.push(moved);
             let (at, long) = (at.0, long.0);
             let mut ended = BTreeSet::new();
+            let mut from_the_start = vec![];
             for of in fills {
+                if at == 0 {
+                    from_the_start.extend(draft.held_from_the_start(of)?);
+                }
                 draft.end_fill_at(of, at)?;
                 let all = catches(&draft.held_points(of)?);
                 if all.iter().any(|held| held.until == Some(at)) {
@@ -299,6 +303,10 @@ impl SongDraft<'_> {
             for (curve, line) in draft.lines()? {
                 let ends = ended.contains(&curve);
                 draft.write_line(curve, line, |line| line.with_gap(at, long, ends))?;
+            }
+            for curve in from_the_start {
+                let (at, value, line) = (Ticks(0), false.into(), false);
+                draft.new_point(curve, Timed { at, value, line })?;
             }
             draft.write_tempos(|line| {
                 let mut all = line.with_gap(at, long, false);
@@ -322,6 +330,16 @@ impl SongDraft<'_> {
                 if mark >= at && !is_the_first {
                     draft.goes_to(id, mark + long)?;
                 }
+            }
+            if let Some(cut) = before.filter(|one| (at - one.at) % one_bar != 0) {
+                // The bar before was cut short by the signature that has just moved. It stays short, and isn't filled up.
+                let fields = [
+                    ("at", Value::Time(Ticks(at))),
+                    ("top", cut.top.into()),
+                    ("bottom", cut.bottom.into()),
+                ];
+                let id = draft.new_id(Kind::Signature);
+                draft.step(Step::make(id, fields))?;
             }
             for (clip, span) in draft.on_all_timelines() {
                 if span.at >= at {
@@ -441,6 +459,20 @@ impl SongDraft<'_> {
         self.is_a_switch(of)?;
         let curve = curve_of(of, &of.switch).find(self.records());
         Ok(curve.map_or(vec![], |curve| points_of(self.records(), curve)))
+    }
+
+    /// The curve of a fill that's held when the song starts, with a point there that says so. A curve has its first value before
+    /// that too, so with empty bars in front it needs one more.
+    fn held_from_the_start(&mut self, of: &Switched) -> Result<Option<Id>, Refusal> {
+        let points = self.held_points(of)?;
+        let is_held = catches(&points).iter().any(|held| held.from <= 0);
+        let curve = curve_of(of, &of.switch).find(self.records());
+        let curve = curve.filter(|_| is_held);
+        if let Some(curve) = curve.filter(|_| points[0].at > 0) {
+            let (at, value, line) = (Ticks(0), true.into(), false);
+            self.new_point(curve, Timed { at, value, line })?;
+        }
+        Ok(curve)
     }
 
     /// A fill that goes across this place ends there. The rest would catch another moment than it was made for.
