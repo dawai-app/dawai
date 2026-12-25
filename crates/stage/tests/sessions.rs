@@ -1179,7 +1179,6 @@ impl Session {
             };
             let seed = dice.whole(1, 99);
             let loud = self.some_loud(dice).filter(|_| dice.one_in(3));
-            self.gave.extend(loud.map(|node| (node, "level".into())));
             let steps = self.stage.make_steps(|song| {
                 let mut fields: Vec<(&str, Value)> = vec![
                     ("name", "Gaps".into()),
@@ -1228,6 +1227,13 @@ impl Session {
 
     /// Some loops come at once, some later or never in time, and some go wrong.
     fn gives_loops(&mut self, dice: &mut Dice, counts: &mut Counts) {
+        // Random edits make players on settings too.
+        let sound = self.stage.sound();
+        let own = sound.of(Kind::Player).filter_map(|(_, player)| {
+            let setting = player.get("setting")?.text()?.to_string();
+            Some((player.get("on")?.id()?, setting))
+        });
+        self.gave.extend(own);
         loop {
             let asked = self.stage.loops_to_run();
             if asked.is_empty() {
