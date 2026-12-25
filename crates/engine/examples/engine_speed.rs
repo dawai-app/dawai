@@ -377,6 +377,83 @@ fn changes(times: usize) -> Result<(), String> {
     Ok(())
 }
 
+/// 120 tracks with a curve each, and a note that's held in a Notes box beside every one.
+fn with_notes() -> Plan {
+    let mut plan = plan(120);
+    let mut cable = 1_000_000;
+    for (i, track) in plan.tracks.iter_mut().enumerate().skip(1) {
+        let (own, song) = (100_000 + i as u64 * 10, voices(1, false));
+        let up = |id: NodeId| NodeId(own + id.0);
+        let [voice] = <[Track; 1]>::try_from(song.tracks).unwrap_or_default();
+        for mut notes in voice.nodes {
+            notes.id = up(notes.id);
+            notes
+                .holds
+                .iter_mut()
+                .for_each(|node| node.id = up(node.id));
+            track.nodes.push(notes);
+        }
+        track.plays = voice.plays;
+        let sum = Cable {
+            id: CableId(0),
+            from: NodeId(1),
+            to: NodeId(0),
+            into: Goes::Sound,
+        };
+        for mut new in song.cables.into_iter().chain([sum]) {
+            cable += 1;
+            (new.id, new.from) = (CableId(cable), up(new.from));
+            new.to = match new.to {
+                NodeId(0) => NodeId(i as u64 * 10 + 1),
+                to => up(to),
+            };
+            plan.cables.push(new);
+        }
+    }
+    plan
+}
+
+/// Two players with the same song play turn about, a second each, and in one of them the tempo is moved 60 times a second, as
+/// by hand. Says for each how much of a core it takes in the middle second, and how long its slowest block is in the middle
+/// second, in milliseconds.
+fn moves(seconds: usize) -> Result<[(f64, f64); 2], String> {
+    let middle = |all: &mut Vec<f64>| {
+        all.sort_by(f64::total_cmp);
+        all[all.len() / 2]
+    };
+    let song = with_notes();
+    let map = song.time.clone();
+    let begin = || Player::new(Ready::new(song.clone(), 48_000)?, Start::at(Ticks(0)));
+    let mut players = [begin()?, begin()?];
+    let mut clock = Course::begin(Ticks(0), None, (0, Ticks(0)), &map, 48_000.0);
+    let mut took = [(); 2].map(|_| (vec![], vec![]));
+    let (mut sound, mut played) = ([[0.0; 2]; 32], 0);
+    for _ in 0..seconds {
+        for (i, (player, remote)) in players.iter_mut().enumerate() {
+            let (mut all, mut slowest) = (0.0, 0.0f64);
+            for block in 0..1_500 {
+                let at = played + block * 32 + 480;
+                if i == 1 && block % 25 == 0 {
+                    let to = 90.0 + ((at / 800) % 60) as f64;
+                    let until = Ticks(clock.running_tick(at, &map).0 + 80);
+                    clock = clock.moves(to, until, at, &map);
+                    if !remote.goes_by(clock) {
+                        return Err("There was no room for a move.".into());
+                    }
+                }
+                let began = Instant::now();
+                player.fill(&mut sound);
+                let took = began.elapsed().as_secs_f64();
+                (all, slowest) = (all + took, slowest.max(took));
+            }
+            took[i].0.push(all);
+            took[i].1.push(slowest * 1_000.0);
+        }
+        played += 48_000;
+    }
+    Ok(took.map(|(mut all, mut slowest)| (middle(&mut all), middle(&mut slowest))))
+}
+
 /// How much of a core this takes, in the best of so many seconds: the one that other programs disturbed least.
 fn cost(plan: Plan, seconds: usize) -> Result<f64, String> {
     let ready = Ready::new(plan, 48_000)?;
@@ -407,6 +484,15 @@ fn main() -> Result<(), String> {
              {worst:.3} at worst."
         );
     }
+    let [still, moved] = moves(30)?;
+    println!(
+        "120 tracks with curves and held notes: {:.2} % of a core, and {:.2} % while the tempo is moved 60 times a second. The \
+         slowest block in a second: {:.3} ms, and {:.3} ms.",
+        still.0 * 100.0,
+        moved.0 * 100.0,
+        still.1,
+        moved.1,
+    );
     changes(50)?;
     let songs: [(&str, fn() -> Plan, _); 2] = [
         ("48 hits held", drums, ROUND),
