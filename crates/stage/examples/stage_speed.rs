@@ -339,6 +339,78 @@ fn undone(edits: usize, in_a_group: bool) {
     assert_eq!(list, []);
 }
 
+/// A bar cleared on 200 tracks waits for a paste of 50,000 notes in the clips it cuts. What a knob costs meanwhile.
+fn cleared() {
+    const BAR: i64 = 3_840;
+    let mut song = Song::new(nodes());
+    let (mut steps, mut tracks, mut clips, mut samplers) = (vec![], vec![], vec![], vec![]);
+    for t in 0..200 {
+        let (track, new) = song.new_track("Track", 1, f64::from(t));
+        steps.extend(new);
+        let [sampler, clip] = [Kind::Node, Kind::Clip].map(|kind| song.new_id(kind));
+        let fields = [
+            ("in", track.into()),
+            ("is", "sampler".into()),
+            ("name", "Sampler".into()),
+            ("on", true.into()),
+        ];
+        steps.push(Step::make(sampler, fields));
+        let fields = [
+            ("in", track.into()),
+            ("name", "Clip".into()),
+            ("loop", time(16 * BAR)),
+            ("from", time(0)),
+            ("at", time(0)),
+            ("for", time(16 * BAR)),
+        ];
+        steps.push(Step::make(clip, fields));
+        tracks.push(track);
+        clips.push(clip);
+        samplers.push(sampler);
+    }
+    song.edit(steps, by("person")).unwrap();
+    let mut stage = Stage::new(song, 48_000.0);
+    stage.play();
+    stage.play_to(100);
+    knob(&mut stage, &samplers, "200 tracks, nothing waiting");
+    let paste = stage.make_steps(|song| {
+        let mut steps = vec![];
+        for clip in &clips {
+            for n in 0..250 {
+                let fields = [
+                    ("in", (*clip).into()),
+                    ("at", time(n * 240)),
+                    ("pitch", 60i64.into()),
+                    ("len", time(120)),
+                    ("vel", 100i64.into()),
+                ];
+                steps.push(Step::make(song.new_id(Kind::Note), fields));
+            }
+        }
+        steps
+    });
+    let later = Ask::agent(by("agent")).at(When::AtBar(1_000));
+    stage.edit(paste, later).unwrap();
+    knob(&mut stage, &samplers, "and a paste of 50,000 notes waiting");
+    let (steps, outcome) = stage.make_steps(|song| {
+        let mut draft = song.draft();
+        let (from, until) = (Ticks(8 * BAR), Ticks(9 * BAR));
+        draft.clear(&tracks, from, until).unwrap();
+        draft.done()
+    });
+    let ask = Ask::agent(by("agent")).at(When::Bar);
+    stage.edit(steps, ask.cutting(&outcome.cut)).unwrap();
+    knob(
+        &mut stage,
+        &samplers,
+        "and a bar cleared on all 200, waiting too",
+    );
+    stage.play_to(200_000);
+    list(&mut stage);
+    knob(&mut stage, &samplers, "and that held for the paste");
+    assert_eq!(stage.waiting().len(), 2);
+}
+
 fn took(what: &str, work: impl FnOnce()) {
     let started = Instant::now();
     work();
@@ -346,6 +418,9 @@ fn took(what: &str, work: impl FnOnce()) {
 }
 
 fn main() {
+    println!("Cleared on many tracks:");
+    cleared();
+    println!();
     println!("Each by itself:");
     try_with(false);
     println!("\nAll hanging together:");

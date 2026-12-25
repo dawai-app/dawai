@@ -2653,6 +2653,17 @@ fn both_parts_of_a_cut_clip_sound_the_same_while_a_change_to_it_waits() {
     }
 }
 
+/// Cuts it in two at the next bar. Returns the second part and the number of the cut.
+fn cut(t: &mut Tried, clip: Id, at: i64) -> (Id, u64) {
+    let (part, (steps, outcome)) = t.stage.make_steps(|song| {
+        let mut draft = song.draft();
+        let part = draft.split_clip(clip, Ticks(at)).unwrap();
+        (part, draft.done())
+    });
+    let ask = agent(When::Bar).cutting(&outcome.cut);
+    (part, t.stage.edit(steps, ask).unwrap().unwrap().number)
+}
+
 /// As sessions 22882, 91467, 92327, 97383 and 9532 found. The last piece only waited for the cut that made the middle one. With that
 /// one gone, the cut had nothing left to wait for, so the last piece was heard with a change that was for a bar later.
 #[test]
@@ -2663,15 +2674,6 @@ fn a_clip_cut_twice_waits_for_a_change_to_it_though_the_middle_piece_is_gone() {
     let higher = vec![Step::set(t.notes[0], "pitch", 72i64)];
     let waits = t.stage.edit(higher, agent(When::FourBars));
     let waits = waits.unwrap().unwrap().number;
-    let cut = |t: &mut Tried, clip: Id, at: i64| {
-        let (part, (steps, outcome)) = t.stage.make_steps(|song| {
-            let mut draft = song.draft();
-            let part = draft.split_clip(clip, Ticks(at)).unwrap();
-            (part, draft.done())
-        });
-        let ask = agent(When::Bar).cutting(&outcome.cut);
-        (part, t.stage.edit(steps, ask).unwrap().unwrap().number)
-    };
     let (middle, _) = cut(&mut t, clip, 4 * BAR);
     let (last, second) = cut(&mut t, middle, 5 * BAR);
     let gone = vec![Step::Remove(middle)];
@@ -2685,6 +2687,54 @@ fn a_clip_cut_twice_waits_for_a_change_to_it_though_the_middle_piece_is_gone() {
     t.stage.play_to(4 * SAMPLES + 1);
     assert!(t.stage.sound().get(last).is_some() && t.stage.waiting().is_empty());
     assert!(t.stage.sound() == t.stage.song().records());
+}
+
+/// Once the middle piece is gone, the first cut only has the old clip to shorten. It waits for the change all the same, or
+/// the bars up to it would be silent.
+#[test]
+fn a_clip_cut_twice_sounds_as_it_was_until_the_change_its_last_piece_waits_for() {
+    let mut t = tried();
+    t.stage.play_to(2 * SAMPLES + 1_000);
+    let clip = t.stage.sound().get(t.notes[0]).unwrap().owner().unwrap();
+    let whole = t.stage.sound().value(clip, "for");
+    let higher = vec![Step::set(t.notes[0], "pitch", 72i64)];
+    let waits = t.stage.edit(higher, agent(When::FourBars));
+    let waits = waits.unwrap().unwrap().number;
+    let (middle, first) = cut(&mut t, clip, 3 * BAR + 960);
+    let (last, _) = cut(&mut t, middle, 5 * BAR);
+    let gone = vec![Step::Remove(middle)];
+    t.stage.edit(gone, agent(When::Bar)).unwrap();
+    t.stage.play_to(3 * SAMPLES + 1);
+    assert_eq!(t.stage.sound().value(clip, "for"), whole);
+    finish(&mut t.stage);
+    let all = t.stage.waiting();
+    let line = all.iter().find(|w| w.number == first).unwrap();
+    assert!(line.held && line.needs.contains(&waits), "{line:?}");
+    t.stage.play_to(4 * SAMPLES + 1);
+    assert!(t.stage.sound().get(last).is_some() && t.stage.waiting().is_empty());
+    assert!(t.stage.sound() == t.stage.song().records());
+}
+
+#[test]
+fn try_a_clip_cut_once_whose_first_part_is_gone() {
+    let mut t = tried();
+    t.stage.play_to(2 * SAMPLES + 1_000);
+    let clip = t.stage.sound().get(t.notes[0]).unwrap().owner().unwrap();
+    let higher = vec![Step::set(t.notes[0], "pitch", 72i64)];
+    t.stage.edit(higher, agent(When::FourBars)).unwrap();
+    let (last, _) = cut(&mut t, clip, 3 * BAR + 960);
+    t.stage
+        .edit(vec![Step::Remove(clip)], agent(When::Bar))
+        .unwrap();
+    t.stage.play_to(3 * SAMPLES + 1);
+    let has = |id| t.stage.sound().get(id).is_some();
+    println!(
+        "=== at bar 4: old clip {}, second part {}",
+        has(clip),
+        has(last)
+    );
+    finish(&mut t.stage);
+    println!("=== waiting {:?}", t.stage.waiting());
 }
 
 /// As sessions 320037 and 300638 found. A rename matters to nothing else that's held, but the second part of a clip has the new

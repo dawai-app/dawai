@@ -1202,8 +1202,9 @@ impl Landing {
                     _ => None,
                 })
         };
-        let mut waited_for = self.parts.values().flatten();
-        waited_for.any(|on| {
+        // Many parts can wait for the same one, as when a bar is cleared on every track.
+        let waited_for: BTreeSet<u64> = self.parts.values().flatten().copied().collect();
+        waited_for.iter().any(|on| {
             *on == number || *on < number && sets(*on).any(|spot| sets(number).any(|s| s == spot))
         })
     }
