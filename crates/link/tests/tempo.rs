@@ -133,5 +133,8 @@ fn a_person_takes_an_agents_ramp_back_and_is_told_whose_hand_is_in_the_way() {
     let (_, answer) = asks(&mut window, json!({"is": "give_tempo_back"}));
     assert_eq!(answer["is"], "refused", "{answer}");
     let why = answer.to_string();
-    assert!(why.contains("Someone else has a hand on the tempo"), "{why}");
+    assert!(
+        why.contains("Someone else has a hand on the tempo"),
+        "{why}"
+    );
 }
