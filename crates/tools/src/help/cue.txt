@@ -47,11 +47,11 @@ Soloed tracks are heard with what they send to and what's sent to them. The othe
 
 `{"cancel": 415}` takes back an edit or a cue of yours that's still waiting. The first line of its reply has the number.
 
-If the person asks you to stop, or to stop the agents, this ends everything that agents have waiting or running, whoever's it is, all at once:
+If the person wants the agents to stop, this ends everything that agents have waiting or running, whoever's it is, all at once:
 
 cue {"me": "your name", "do": [{"stop_agents": true}]}
 
-Waiting changes are cancelled, ramps end where they are, and players stop. What's launched, stopped, soloed or looping goes on, and so does everything of the person's. A song that nobody hears stops too. It's not for clearing the way for your own work: use `cancel`, or `stop` with a name, for what's yours. It isn't a lock either, so don't ask for more until they want you to go on.
+Waiting changes are cancelled, ramps end where they are, and players stop. What's launched, stopped, soloed or looping goes on, and so does everything of the person's. So music that's heard plays on: if that's what they want stopped, it's `{"stop": true}`. A song that nobody hears stops too. It's not for clearing the way for your own work: use `cancel`, or `stop` with a name, for what's yours. It isn't a lock either, so don't ask for more until they want you to go on.
 
 A node that fails while the song plays is switched off, and `look` says so. `{"restart": "bass/phaser"}` gives it one more try, from nothing: an echo that was in it is gone. With the name of a track, it's for everything on it that failed. If it fails again, change its settings or swap it.
 

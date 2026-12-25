@@ -39,10 +39,11 @@ impl Pretend {
 #[test]
 fn it_counts_what_ended_and_says_what_goes_on() {
     let mut song = playing();
-    assert_eq!(stops(&mut song), "Agents had nothing running.");
+    let says = "Agents had nothing running. The song plays on.";
+    assert_eq!(stops(&mut song), says);
 
     song.ramps("Fern");
-    assert_eq!(stops(&mut song), "Stopped 1 ramp.");
+    assert_eq!(stops(&mut song), "Stopped 1 ramp. The song plays on.");
 
     let launch = Act::Launch {
         clip: song.song.idea,
@@ -55,7 +56,7 @@ fn it_counts_what_ended_and_says_what_goes_on() {
     let said = stops(&mut song);
     let newest = song.stage().song().since(0).next_back().unwrap().number;
     let says = format!(
-        "Stopped 1 ramp and cancelled 3 changes. In the song that's one change, #{newest}. Clips keep playing."
+        "Stopped 1 ramp and cancelled 3 changes. In the song that's one change, #{newest}. The song plays on. Clips keep playing."
     );
     assert_eq!(said, says);
     assert_eq!(song.waits(), 0);
@@ -65,7 +66,7 @@ fn it_counts_what_ended_and_says_what_goes_on() {
         to: Ticks(2 * BAR),
     };
     song.has_asked(Act::Loop(bars), "Fern", When::Now);
-    let says = "Agents had nothing running. Clips keep playing, and bars 1-2 keep looping.";
+    let says = "Agents had nothing running. The song plays on. Clips keep playing, and bars 1-2 keep looping.";
     assert_eq!(stops(&mut song), says);
 }
 
