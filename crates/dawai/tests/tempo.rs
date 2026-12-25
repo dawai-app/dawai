@@ -87,23 +87,49 @@ const MOVES: [(&str, Does); 2] = [
     }),
 ];
 
+/// No track plays anything from now on, and the notes have rung out.
+fn silence(open: &mut OpenSong) {
+    let tracks = open.stage().song().records().of(Kind::Track);
+    let acts = tracks.map(|(track, _)| Act::Silence { track }).collect();
+    open.cue("silence", acts, person().at(When::Now)).unwrap();
+    plays(open, 1, |_, _| {});
+}
+
+fn loud(sound: &[f32]) -> f32 {
+    sound.iter().fold(0.0, |most: f32, x| most.max(x.abs()))
+}
+
+/// What rings hears of it with the next Play, and then it's no louder than it was.
+#[test]
+fn a_tempo_moved_while_it_stands_still_makes_nothing_louder() {
+    for to in [40.0, 90.0, 200.0, 400.0] {
+        let mut open = rings();
+        plays(&mut open, 4, |_, _| {});
+        silence(&mut open);
+        let before = loud(&plays(&mut open, 4, |_, _| {}));
+        open.pause().unwrap();
+        plays(&mut open, 1, |_, _| {});
+        open.turns_the_tempo(to, &hand());
+        let stopped = loud(&plays(&mut open, 1, |_, _| {}));
+        open.play().unwrap();
+        assert_eq!(open.stage().tempo(), to);
+        let after = loud(&plays(&mut open, 4, |_, _| {}));
+        println!("{to}: {before} before, {stopped} while stopped, {after} after");
+        assert!(stopped > 0.01, "nothing rings");
+        assert!(after <= 1.05 * before, "{to}: {after}, not {before}");
+    }
+}
+
 #[test]
 fn what_rings_rings_on_without_a_click() {
-    let silent = |open: &mut OpenSong| {
-        let tracks = open.stage().song().records().of(Kind::Track);
-        let acts = tracks.map(|(track, _)| Act::Silence { track }).collect();
-        open.cue("silence", acts, person().at(When::Now)).unwrap();
-        plays(open, 1, |_, _| {}); // the notes ring out
-    };
     let run = |does: Does| {
         let mut open = rings();
         plays(&mut open, 4, |_, _| {});
-        silent(&mut open);
+        silence(&mut open);
         plays(&mut open, 12, does)
     };
     let still = run(|_, _| {});
     let [step, bend] = steps(&still);
-    let loud = |sound: &[f32]| sound.iter().fold(0.0, |most: f32, x| most.max(x.abs()));
     assert!(loud(&still) > 0.05, "nothing rings");
     println!(
         "no move: steps {step}, bends {bend}, loudest {}",

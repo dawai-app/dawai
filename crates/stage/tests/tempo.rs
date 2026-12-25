@@ -27,10 +27,13 @@ fn playing() -> Stage {
 
 /// Another tempo of the song's own, from this tick on or from its start.
 fn sets_tempo(stage: &mut Stage, at: Ticks, bpm: f64) {
-    let there = stage.song().records().of(Kind::Tempo);
-    let mut there = there.filter(|(_, tempo)| tempo.get("at").and_then(|at| at.time()) == Some(at));
-    let step = match there.next() {
-        Some((id, _)) => Step::set(id, "bpm", bpm),
+    let is_there =
+        |(_, tempo): &(Id, &song::Record)| tempo.get("at").and_then(|time| time.time()) == Some(at);
+    let mut all = stage.song().records().of(Kind::Tempo);
+    let there = all.find(is_there).map(|(id, _)| id);
+    drop(all);
+    let step = match there {
+        Some(id) => Step::set(id, "bpm", bpm),
         None => {
             let id = stage.make_steps(|song| song.new_id(Kind::Tempo));
             let then = "hold";
