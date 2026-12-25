@@ -1,9 +1,10 @@
 // The track's sound: its patch, or everything one box has.
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Box, Button, Cable, Heading, Holds, Knob, failed, type Point } from "../../look/index.ts";
 import { useKept, useOpened, type Kept } from "../kept.ts";
 import { boxMenu, useBoxActs } from "../boxmenu.ts";
-import { closes, wayBack, whyLoose, type Act, type Node, type Song, type Track } from "../model.ts";
+import { closes, heardAt, listeners, wayBack, whyLoose, type Act, type Node, type Song, type Track } from "../model.ts";
+import { Listens, Taken } from "../listens.tsx";
 import { tab, type Open, type TabPart } from "../slot.ts";
 
 /** A box that's gone by then is ignored. `panel`: everything it has. `keys`: the keyboard goes to the box. */
@@ -20,20 +21,22 @@ function Sound(p: TabPart) {
   const takes = useRef(false), shows = useRef(0); // how often a box was chosen from outside, such as in Sound
   useOpened<AtBox>(p, ({ keys, ...at }) => { shows.current++; moves.current = !!at.panel; takes.current = !!keys; choose(at); });
   const node = panel ? track.nodes.find((n) => n.id === box) : undefined;
-  if (node) return <BoxPanel track={track} node={node} act={act} take={moves.current} onClose={() => { moves.current = true; choose({ box }); }} />;
+  if (node) return <BoxPanel song={song} track={track} node={node} act={act} take={moves.current} onClose={() => { moves.current = true; choose({ box }); }} />;
   return <Patch song={song} track={track} act={act} box={box} back={moves.current} shows={shows.current} take={takes} onBox={(box, panel) => { moves.current = !!panel; choose({ box, panel }); }} />;
 }
 
 /** Everything one box has, in place of the patch. Escape goes back. `take`: the keyboard. */
-function BoxPanel({ track, node, act, take, onClose }: { track: Track; node: Node; act: Act; take: boolean; onClose: () => void }) {
+function BoxPanel({ song, track, node, act, take, onClose }: { song: Song; track: Track; node: Node; act: Act; take: boolean; onClose: () => void }) {
   const at = useRef<HTMLDivElement>(null), n = track.nodes.indexOf(node);
   useEffect(() => { if (take) at.current!.querySelector("button")!.focus({ preventScroll: true }); }, [node.id, take]);
+  const listens = node.hears && <div className="hears"><Listens song={song} track={track} node={node} act={act} /><Taken song={song} node={node} act={act} /></div>;
   return (
     <div ref={at} className="lane box-panel" role="group" aria-label={node.name} onKeyDown={(e) => { if (e.key === "Escape" && !e.defaultPrevented) { e.preventDefault(); onClose(); } }}>
       <div className="back"><Button small kind="quiet" keys="Esc" onPress={onClose}>{`‹ ${track.name}’s sound`}</Button></div>
       <Heading>{node.name}</Heading>
       {node.state && <p className={failed(node.state) ? "bad" : "dim"}>{node.state}</p>}
-      {node.settings.length ? <div className="all">{node.settings.map((s, i) => s.words ? <Holds key={s.name} name={s.name} text={s.text} /> : <Knob key={s.name} name={s.name} value={s.value} at={s.at} says={s.says} mover={s.mover} live={s.live} text={s.text} movedBy={s.movedBy} back={wayBack(act, s.back)} onTurn={(v) => act.setting(track.id, n, i, v)} />)}</div> : <p className="dim">Nothing to set here.</p>}
+      {node.settings.length ? <div className="all">{node.settings.map((s, i) => s.words ? <Holds key={s.name} name={s.name} text={s.text} /> : <Knob key={s.name} name={s.name} value={s.value} at={s.at} says={s.says} mover={s.mover} live={s.live} text={s.text} movedBy={s.movedBy} back={wayBack(act, s.back)} onTurn={(v) => act.setting(track.id, n, i, v)} />)}</div> : !listens && <p className="dim">Nothing to set here.</p>}
+      {listens}
     </div>
   );
 }
@@ -43,7 +46,6 @@ function BoxPanel({ track, node, act, take, onClose }: { track: Track; node: Nod
  *  `shows`: another number each time the box was chosen from outside, so it may be out of sight. */
 function Patch({ song, track, act, box: chosen, back, shows, take, onBox }: { song: Song; track: Track; act: Act; box?: string; back: boolean; shows: number; take: { current: boolean }; onBox: (box: string, panel?: boolean) => void }) {
   const box = useRef<HTMLDivElement>(null), run = useBoxActs(act, track.id, box), [renaming, rename] = useState<string>(), [cables, setCables] = useState<{ kind: "sound" | "control" | "trigger"; from: Point; by?: Point[]; to: Point; track?: number }[]>([]);
-  const trigger = song.tracks.find((t) => t.id === track.trigger), listener = track.listens ?? track.nodes.length - 1;
   // What isn't joined up stands after the mixer. `place`: where one of the nodes is in the row, with the mixer among them.
   const first = track.nodes.findIndex((n) => n.loose && !n.inside), mixer = first < 0 ? track.nodes.length : first, place = (i: number) => (i < mixer ? i : i + 1), mixes = track.mixes ?? mixer - 1;
   useEffect(() => { if (back) box.current!.querySelector<HTMLElement>("[aria-pressed=true]")?.focus(); }, []);
@@ -62,15 +64,20 @@ function Patch({ song, track, act, box: chosen, back, shows, take, onBox }: { so
       track.nodes.forEach((n, i) => { if (i && !n.apart) join(place(n.after ?? i - 1), place(i)); });
       if (mixes >= 0) join(place(mixes), mixer);
       track.controls.forEach((k, i) => under[i] && out.push({ kind: "control", from: at(under[i], 0.5, 0), to: at(chain[place(k.moves.node)]!, 0.4, 1) }));
-      const listens = of("trigger")[0];
-      if (listens && trigger) out.push({ kind: "trigger", from: at(listens, 0.5, 0), to: at(chain[place(listener)]!, 0.7, 1), track: trigger.colour });
+      // Up to the box it's of: beside the controls' cables under a box that sound goes through, and in the middle under a control.
+      for (const { node, at: n } of listeners(track)) {
+        const heard = node.hears!.from[0], from = e.querySelector(`[data-listens="${CSS.escape(node.id)}"]`)?.getBoundingClientRect();
+        if (heard === undefined || !from) continue;
+        const control = e.querySelector(`[data-part="control"][data-box-id="${CSS.escape(node.id)}"]`)?.getBoundingClientRect();
+        out.push({ kind: "trigger", from: at(from, control ? 0.5 : 0.7, 0), to: control ? at(control, 0.5, 1) : at(chain[place(n)]!, 0.7, 1), track: heardAt(song, heard).track?.colour });
+      }
       setCables(out);
     };
     measure();
     const watch = new ResizeObserver(measure);
     watch.observe(box.current!);
     return () => watch.disconnect();
-  }, [track, trigger, listener]);
+  }, [track, song.tracks]);
   useLayoutEffect(() => {
     const at = shows ? track.nodes.findIndex((n) => n.id === chosen) : -1;
     if (at < 0) return;
@@ -100,8 +107,8 @@ function Patch({ song, track, act, box: chosen, back, shows, take, onBox }: { so
           {track.nodes.map((n, i) => { const here = knobs(i, false); return (
             <div key={n.id} className={"stack" + ((n.holds && i) || (n.loose && (n.apart || !i)) ? " beside" : "")}>
               <div data-part="chain" data-box-id={n.id}><Box {...does(n, { open: () => onBox(n.id, true) })} name={n.name} hint={whyLoose(n)} selected={chosen === n.id} onPress={() => onBox(n.id)} track={track.colour} state={n.state} progress={n.progress} more={n.settings.length - here.length} onOpen={() => onBox(n.id, true)}>{here.length > 0 && here}</Box></div>
-              {track.controls.map((k, c) => k.moves.node === i && <div key={k.id} data-part="control" data-box-id={k.id}><Box {...does(k, { control: true })} name={k.name}>{knobs(c, true)}</Box></div>)}
-              {trigger && i === listener && <div data-part="trigger"><Box name={`Listens to ${trigger.name}`} /></div>}
+              {track.controls.map((k, c) => k.moves.node === i && <Fragment key={k.id}><div data-part="control" data-box-id={k.id}><Box {...does(k, { control: true })} name={k.name}>{knobs(c, true)}</Box></div>{k.hears && <Listens song={song} track={track} node={k} act={act} />}</Fragment>)}
+              {n.hears && <Listens song={song} track={track} node={n} act={act} />}
             </div>
           ); }).toSpliced(mixer, 0, <div key="mixer" data-part="chain"><Box name="Mixer" /></div>)}
         </div>
