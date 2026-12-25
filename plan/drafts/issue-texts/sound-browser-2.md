@@ -3,7 +3,7 @@ Instruments lead: the Sounds tab also lists dawai's effects, and one press puts 
 **Read first:** #1009 and what it brought: `crates/link/src/sounds.rs` and `app/views/sounds.tsx`. Then part 7 of [designer-2's spec](https://github.com/dawai-app/dawai/issues/2#issuecomment-7971757394). This ticket wins where they differ.
 
 **Done when**
-- The Sounds tab has a heading "Effects", between "Comes with dawai" and "In this song", with the twelve below.
+- The Sounds tab has three headings: "Instruments" (the seven, until now "Comes with dawai"), "Effects" with the twelve below, and "In this song".
 - One press puts the effect last on the selected track, before its level. Everything on the track goes through it.
 - One undo takes it out again, and the sound is joined up as before.
 - No effect makes a track suddenly loud when it's added.
@@ -19,31 +19,30 @@ Instruments lead: the Sounds tab also lists dawai's effects, and one press puts 
 | id | Name | `about` |
 |---|---|---|
 | `filter` | Filter | Darker or thinner |
-| `eq` | EQ | Bass, middle and treble |
-| `drive` | Drive | Warm to broken |
-| `compressor` | Compressor | Evens out loud and soft |
-| `gate` | Gate | Cuts off the quiet parts |
-| `limiter` | Limiter | Keeps it under a ceiling |
 | `echo` | Echo | Repeats in time |
-| `room` | Room | From a small room to a hall |
-| `chorus` | Chorus | Thick and swaying |
-| `phaser` | Phaser | Hollow, and sweeps when moved |
-| `width` | Width | Wider or narrower |
-| `stutter` | Stutter | Repeats a slice while held |
+| `room` | Room | Reverb, small to huge |
+| `drive` | Drive | Warm to broken |
+| `compressor` | Compressor | Evens out loudness |
+| `chorus` | Chorus | Thicker and wider |
+| `phaser` | Phaser | Sweeping swirl |
+| `eq` | EQ | Bass and treble |
+| `width` | Width | Narrower or wider |
+| `gate` | Gate | Cuts what's quiet |
+| `stutter` | Stutter | Repeats while switched on |
+| `limiter` | Limiter | Holds a ceiling |
 
 Not listed: Multiply, which only makes sense once something is connected to it, Delay, which plays only the later sound and seems to do nothing by itself, and Level.
 
-**EQ, Width and Stutter change nothing until they're turned or held.** That's fine: the box is there to turn.
+**EQ, Width and Stutter change nothing until they're turned or switched on.** That's fine, but Stutter's box has to show its `hold` as a switch that works. Look whether it does today. If a box can't switch it yet, say so here before building more: Stutter is then left out until it can.
 
 ## The window's half
 
-- The heading and its rows, made as those of #1009 are.
-- The line at the top is about sounds. Each effect's Add says where it goes, on hover and read aloud: "Add Echo to Bass".
-- With no track selected, Add is off: "Select a track first."
-- The notice: "Added Echo to Bass. **Undo**". On a track without a sound: "Added Echo to Bass. Nothing makes a sound there yet."
+- The headings and rows, made as those of #1009 are.
+- **A dim line under "Effects"** says where one goes, and follows the selection: "At the end of Bass". With no track selected it says "Select a track first.", and each Add is off.
+- The notice: "Added Echo to Bass. **Undo**". On a track without a sound its box says "Not connected", as such a box does today, until there's a sound.
 - The new box is chosen in the Sound view and the Sound tab, if one of them is open. The keyboard stays on the row.
 
-**It always goes last, never after the chosen box,** though the spec says so. The panel doesn't know which box is chosen, and Echo, Room, Limiter and Stutter can't go inside a Notes box at all. Move earlier and Move later put it anywhere else.
+**In this ticket it always goes last.** The spec also has "After Filter on Bass", for a chosen box. That comes with adding in the patch (33 in the list on #2): today each view keeps its own chosen box, and the panel knows of none. Until then Move earlier and Move later put it where it should be.
 
 **Its own tests, few**
 - In `link`: each of the twelve goes on a track with a sound and on one without, in the right place, and one undo brings the song back as it was. Without `to` it's refused.

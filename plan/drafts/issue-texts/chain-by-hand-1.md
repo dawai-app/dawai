@@ -29,11 +29,11 @@ The song can do all three already. Only the window has no way to ask. One pull r
 - **`act.box`** gets `"remove"`, `"duplicate"`, `"earlier"` and `"later"`. The first two come out of `NOT_YET`. "Turn into a sample…" stays off.
 - **The menu,** in this order: Open, Rename, Switch off, Duplicate, Move earlier, Move later, Turn into a sample…, Remove. The same function makes it for the Sound view and the Sound tab. Export it; don't write it twice.
 - **Move later** asks `move_node` with this box and `after` the next effect. **Move earlier** asks it with the effect before this one, and `after` this one. So the two always change places.
-- **Both are off** where there's nothing to change places with: before the first effect and after the last, for a box that isn't an effect, for one that isn't joined up, and where the neighbour is in another Notes box or on the other side of the track's level.
+- **Only effects show the two,** without keys. The first has Move earlier off, "It's first already.", and the last has Move later off, "It's last already." In a Notes box an effect moves among the effects in there, and never across its edge. The track's level counts as an edge too. One that isn't joined up shows neither.
 - **Duplicate is off for controls,** such as an Envelope or an LFO: "A copy would move nothing yet."
-- **Notices, each with Undo:** "Removed Filter." For a Notes box: "Removed Notes and the 4 boxes in it." "Duplicated Echo as Echo 2." If another track lost its trigger or a control now moves nothing, it says that too: `lost_trigger` and `move_nothing` are in the answer. Moving gives no notice, because it shows.
+- **Notices, each with Undo:** "Removed Filter." For a Notes box: "Removed Notes and the 4 boxes in it." "Duplicated Echo as Echo 2." For an instrument: "Copied Saw. Both play, so it's louder." If another track lost its trigger or a control now moves nothing, it says that too: `lost_trigger` and `move_nothing` are in the answer. Moving gives no notice, because it shows.
 - **The keyboard** goes to the box before the one that was removed, to the copy after Duplicate, and stays on the box that was moved.
-- **Keys:** ⌫ and ⌘D on a chosen box do what the menu says they do. Check first whether the menu's keys work by themselves. Held down, ⌫ removes one box, not one after another.
+- **Keys:** ⌫ and ⌘D work on a box as soon as its menu has them (`useMenu` sees to that). Held down, ⌫ may only remove one box, not one after another.
 - An agent can remove the box while its menu is open. dawai then refuses, and the window says so as for other changes.
 
 **Its own tests, few**
