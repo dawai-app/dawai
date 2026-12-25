@@ -148,7 +148,16 @@ export interface Asks {
   address: object; // where agents connect. It has the key in it, so it's only ever in the answer to this
   /** The search agents have. `for` is what was typed, 80 characters at most. Without `kind` it's for everything. */
   find: { for: string; kind?: FoundKind };
+  /** What a Keep would do. Nothing changes, and no number is used. */
+  would_keep: Keeping;
+  /** Makes clips of the bars that were heard. It's one edit, answered like one. */
+  keep: Keeping;
 }
+/** Which bars of what was heard: the last so many. `at`: the bar line of the song where they go, in quarter notes. Without it
+ *  it's where they were heard. Then either `of`, to keep these instead of what the keep with that change number did, from its
+ *  press, or `moment`: the running time of the press, as an answer gave it. Without both, the press is now. A moment counts
+ *  only in the same `run`, since the running clock begins again with dawai. */
+export type Keeping = { bars: number; at?: number } & ({ of?: number; moment?: never } | { of?: never; moment?: number });
 export type FoundKind = "node" | "note tool" | "sample";
 /** Something a search found. `about` is what it does, which a sample doesn't say. `by`: the settings it was found by. */
 export interface Found { is: FoundKind; id: string; name: string; about?: string; by?: string[] }
@@ -279,11 +288,32 @@ export type Saving = { saving: "never" } | { saving: "yes" } | { saving: "failin
 /** Everything, as it was after change `number`. `answers`: those this window hasn't had yet, refusals too. `happened`: the newest
  *  changes until then, oldest first, also from before dawai was started: as many as make 200 lines, and at most 1 MB of them. Of a
  *  group there's only the last, also in `undoes`. A dawai from before it could say so leaves it out. */
-export interface Whole { is: "whole"; number: number; song: Thing[]; people: Someone[]; waiting: Waiting[]; plays: Plays[]; loop?: Looping; solo?: Solo; bars?: NextBar[]; playback: Playback; saving: Saving; next: Next; moved: Moved[]; taken: Taken[]; given?: Given[]; happened?: { change: Past; together?: string }[]; answers: (Answer | Refused)[] }
+export interface Whole { is: "whole"; number: number; song: Thing[]; people: Someone[]; waiting: Waiting[]; plays: Plays[]; loop?: Looping; solo?: Solo; bars?: NextBar[]; playback: Playback; saving: Saving; next: Next; moved: Moved[]; taken: Taken[]; given?: Given[]; keeps?: ChangeableKeep[]; happened?: { change: Past; together?: string }[]; answers: (Answer | Refused)[] }
 /** `answer`: only for the window that asked for it. `ids`: what its new things are called. `outcome`: what the edit did that
  *  isn't plain from the change. `together`: the words for the whole
  *  group so far, if it was one move, such as a drag: from where it began to where it is now. Its own `title` is only its step. */
-export interface Changed { is: "change"; change: Edit; together?: string; answer?: { ask: number; ids?: Record<MadeUp, Id>; outcome?: WhatItDid } }
+export interface Changed { is: "change"; change: Edit; together?: string; answer?: { ask: number; ids?: Record<MadeUp, Id>; outcome?: WhatItDid; keep?: Kept } }
+/** What a Keep did, or would do. `moment`: its press, see `Keeping`. `bars`: fewer than asked for if only that many were
+ *  played. `from` and `to`: where they go in the song, in quarter notes. `replaces`: for each track, how many of its clips go or
+ *  lose a part. `players`: those that are taken out with a clip that goes, by their names in the song as it was. `notes_stay`:
+ *  notes it gave are in what's kept. `left_out`: automation of clips that couldn't be kept. `newer`: so many newer bars were
+ *  left out, so that the bars begin where what goes round does: the clip `round`, or without it the bars that loop. `stays`:
+ *  with `of`, the first keep can't be taken away, because `who` has changed it, so both are there. */
+export interface Kept {
+  moment: number;
+  bars: number;
+  from: number;
+  to: number;
+  replaces: { track: Id; clips: number }[];
+  players?: { id: Id; track: Id; notes_stay?: true }[];
+  left_out?: { track: Id; node: Id; setting: string }[];
+  newer?: number;
+  round?: Id;
+  stays?: { who?: string; from: number; to: number };
+  jumped?: true; // only for a `would_keep` that says a place: without one it would have needed it
+}
+/** A keep that can still be changed: the change that did it, and how many bars it kept. */
+export interface ChangeableKeep { number: number; bars: number }
 /** What an edit did, beside its facts: the song before all of it against the song after. Only what there is. What's named here
  *  can be gone, and then its name is in the song as it was. */
 export interface WhatItDid {
@@ -323,6 +353,8 @@ export interface TakenNow { is: "taken"; taken: Taken[] }
 export interface Given { track: Id; player: Id; late?: true }
 /** It comes after the changes that go with it, so the player is known by then. Empty when no player gives notes. */
 export interface GivenNow { is: "given"; given: Given[] }
+/** Sent when it differs from what was sent last, after the changes that go with it. */
+export interface KeepsNow { is: "keeps"; keeps: ChangeableKeep[] }
 export interface PeopleNow { is: "people"; people: Someone[] }
 export interface WaitingNow { is: "waiting"; waiting: Waiting[] }
 /** It comes with the `playback` and the `waiting` of the same moment, before the answer to whoever asked. */
@@ -342,13 +374,16 @@ export interface NextNow { is: "next"; next: Next }
  *  something that was there already. `address` is where agents connect, whole, and `key` is the
  *  part of it that nobody should see: it's only there to be copied, and never in a log or a message about what's wrong.
  *  `new_key`: the old one was damaged, so agents that knew it have to be told this address. `songs`: by name, and one is `open`.
- *  `found`: what a search gave, the best first, and `more` how many others there are. */
-export interface Answer { is: "answer"; ask: number; number?: number; ids?: Record<MadeUp, Id>; outcome?: WhatItDid; address?: string; key?: string; new_key?: true; songs?: SongName[]; found?: Found[]; more?: number }
+ *  `found`: what a search gave, the best first, and `more` how many others there are. `keep`: what `would_keep` or `keep` found
+ *  or did. */
+export interface Answer { is: "answer"; ask: number; number?: number; ids?: Record<MadeUp, Id>; outcome?: WhatItDid; address?: string; key?: string; new_key?: true; songs?: SongName[]; found?: Found[]; more?: number; keep?: Kept }
 export interface SongName { name: string; open?: true }
 export type Why = "not_allowed" | "not_there" | "in_the_way" | "loop" | "in_use" | "changed_since" | "gone_since" | "added_to_since" | "already_undone";
 /** A request that changed nothing. `wrong` and `fix` are one sentence each, for a person. A new thing goes by its made-up name.
- *  `step`: which of an edit's steps it's about, counted from 0, if that's known. */
-export interface Refused { is: "refused"; ask: number; wrong: string; fix?: string; step?: number; why?: Why; id?: Ref; name?: string; field?: string; causes?: Cause[]; causes_in_all?: number }
+ *  `step`: which of an edit's steps it's about, counted from 0, if that's known. For
+ *  `would_keep` and `keep`: `field` is "bars" or "at" if it's about one of them, `needs_place`: it has to be said where the bars
+ *  go, and `moment`: the press, in every refusal of one that came without `of`. */
+export interface Refused { is: "refused"; ask: number; wrong: string; fix?: string; step?: number; why?: Why; id?: Ref; name?: string; field?: string; causes?: Cause[]; causes_in_all?: number; needs_place?: true; moment?: number }
 export interface Cause { id?: Ref; name?: string; field?: string; number?: number; who?: string }
 
 /** The song has stopped for good because of a fault in dawai. The sound may go on. It answers all that was still open: nobody
@@ -359,7 +394,7 @@ export interface Fault { is: "fault"; wrong: string; fix: string; quiet?: true }
 /** dawai is about to stop, on purpose. */
 export interface Stopping { is: "stopping" }
 
-export type FromDawai = Hello | No | NodeList | Whole | Changed | PeopleNow | WaitingNow | PlaysNow | LoopNow | SoloNow | BarsNow | PlaybackNow | SavingNow | NextNow | MovedNow | TakenNow | GivenNow | Answer | Refused | Fault | Stopping;
+export type FromDawai = Hello | No | NodeList | Whole | Changed | PeopleNow | WaitingNow | PlaysNow | LoopNow | SoloNow | BarsNow | PlaybackNow | SavingNow | NextNow | MovedNow | TakenNow | GivenNow | KeepsNow | Answer | Refused | Fault | Stopping;
 export type FromWindow = WindowHello | Ask;
 
 // The second connection. The window says `hello` there too, with the `window` it was given, and dawai says nothing back.

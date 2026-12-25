@@ -192,6 +192,7 @@ pub fn whole(number: u64, song: &Song, now: &Now, you: &Who) -> Vec<u8> {
         ("moved", &now.moved),
         ("taken", &now.taken),
         ("given", &now.given),
+        ("keeps", &now.keeps),
     ] {
         out.extend(format!(",\"{name}\":").as_bytes());
         put(&mut out, what);
@@ -222,7 +223,7 @@ pub fn change_ends(answer: Option<&Answer>) -> Vec<u8> {
         return b"}".to_vec();
     };
     let mut own = json!({ "ask": answer.ask });
-    for field in ["ids", "outcome"] {
+    for field in ["ids", "outcome", "keep"] {
         if let Some(holds) = answer.by_itself.get(field) {
             own[field] = holds.clone();
         }
@@ -245,6 +246,7 @@ pub struct Now {
     pub moved: Json,
     pub taken: Json,
     pub given: Json,
+    pub keeps: Json,
 }
 
 impl Now {
@@ -266,6 +268,12 @@ impl Now {
     pub fn given_since(&self, before: &Now) -> Option<Vec<u8>> {
         let new = self.given != before.given;
         new.then(|| text(&json!({"is": "given", "given": self.given})))
+    }
+
+    /// Which keeps can still be changed, if that's news. It comes after the changes, so a window knows the line.
+    pub fn keeps_since(&self, before: &Now) -> Option<Vec<u8>> {
+        let new = self.keeps != before.keeps;
+        new.then(|| text(&json!({"is": "keeps", "keeps": self.keeps})))
     }
 
     /// A message for each thing that's different from before, but for what comes after the changes.
@@ -290,6 +298,12 @@ impl Now {
         let new = self.solo != before.solo;
         new.then(|| text(&json!({"is": "solo", "solo": self.solo})))
     }
+}
+
+/// Each change that was a keep and can still be changed, and how many bars it kept.
+pub fn keeps(all: impl Iterator<Item = (u64, usize)>) -> Json {
+    let each = all.map(|(number, bars)| json!({"number": number, "bars": bars}));
+    each.collect()
 }
 
 pub fn people(all: &[Someone]) -> Json {
@@ -694,6 +708,22 @@ impl Answer {
             self.by_itself["step"] = step.into();
         }
         self
+    }
+
+    /// What a keep does, or would do. `number`: the change it made, if it was done.
+    pub fn kept(ask: u64, number: Option<u64>, kept: Json) -> Answer {
+        let mut answer = Answer::done(ask, number, &MadeUp::new());
+        answer.by_itself["keep"] = kept;
+        answer
+    }
+
+    /// Why nothing was kept, or wouldn't be. `field`: the one of the box that it's about.
+    pub fn not_kept(ask: u64, wrong: &str, field: Option<&str>) -> Answer {
+        let mut refused = plain(ask, wrong, None);
+        if let Some(field) = field {
+            refused["field"] = field.into();
+        }
+        Answer::no(ask, refused)
     }
 
     fn no(ask: u64, by_itself: Json) -> Answer {
@@ -1450,6 +1480,32 @@ mod tests {
                     .unwrap(),
                 ),
             ),
+            // What's in `keep` is stage's, and tests/keeps.rs holds it to these.
+            (
+                "dawai-answer-keep",
+                json(
+                    Answer::kept(31, Some(424), example("dawai-answer-keep")["keep"].clone())
+                        .text(),
+                ),
+            ),
+            ("dawai-refused-keep", {
+                let wrong = "The song jumped while you played, so they have no place of their own.";
+                let mut refused = Answer::not_kept(30, wrong, Some("at"));
+                refused.by_itself["needs_place"] = true.into();
+                refused.by_itself["moment"] = 214.5.into();
+                json(refused.text())
+            }),
+            (
+                "dawai-keeps",
+                json(
+                    Now {
+                        keeps: keeps([(418, 8), (424, 4)].into_iter()),
+                        ..Now::default()
+                    }
+                    .keeps_since(&Now::default())
+                    .unwrap(),
+                ),
+            ),
             (
                 "dawai-given",
                 json(
@@ -1905,6 +1961,7 @@ mod tests {
             moved: example["moved"].clone(),
             taken: example["taken"].clone(),
             given: example["given"].clone(),
+            keeps: example["keeps"].clone(),
         };
         let answers = [
             Answer::done(5, None, &MadeUp::new()),

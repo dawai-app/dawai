@@ -6,7 +6,7 @@ import { typed, type Act, type NotKept, type Song, type WouldKeep } from "./mode
 
 /** Why it was opened. `of`: to change that Keep, by its line in What's happened. `place`: the song jumped, so a press needs
  *  to be told where. `n`: a new one each time, so it starts over. */
-export interface KeepAsked { n: number; bars: number; of?: string; place?: boolean }
+export interface KeepAsked { n: number; bars: number; of?: string; place?: boolean; moment?: number }
 
 const HEARD = "Where I heard them", FROM = "From a bar";
 
@@ -16,7 +16,7 @@ export function KeepBox({ asked, under, song, act, onClose }: { asked: KeepAsked
   const [would, answer] = useState<WouldKeep>({ jumped: asked.place });
   const [no, refuse] = useState<Extract<NotKept, { refused: string }>>();
   const box = useRef<HTMLDivElement>(null), questions = useRef(0), edits = useRef(0), pressed = useRef(false), there = useRef(true), many = useRef(asked.bars);
-  const bars = typed(v.bars), from = would.jumped || v.where === FROM ? typed(v.from) : undefined, what = { bars, from, of: asked.of };
+  const bars = typed(v.bars), from = would.jumped || v.where === FROM ? typed(v.from) : undefined, what = { bars, from, of: asked.of, moment: asked.moment };
   if (Number.isInteger(bars) && bars >= 1) many.current = bars;
   useEffect(() => {
     there.current = true;
@@ -27,7 +27,7 @@ export function KeepBox({ asked, under, song, act, onClose }: { asked: KeepAsked
   useEffect(() => {
     const mine = ++questions.current;
     void Promise.resolve(act.wouldKeep?.(what)).then((w) => {
-      if (w?.says !== undefined && mine === questions.current) answer(w);
+      if (w?.says !== undefined && mine === questions.current) answer((old) => ({ jumped: old.jumped, ...w }));
     });
   }, [bars, from, song]);
   const change = (by: Partial<typeof v>) => { edits.current++; refuse(undefined); set({ ...v, ...by }); };

@@ -232,7 +232,7 @@ test("what dawai can't do yet is off, says so, and does nothing", async () => {
     const { page } = await gallery.open(`view=${view}&pretend`);
     // A dawai that can't launch: one that takes none of those requests.
     await knob(page).waitFor();
-    await pretend(page, (p) => { p.takes = p.takes.filter((t) => !["launch", "stop", "back", "solo", "unsolo"].includes(t)); p.cut(); });
+    await pretend(page, (p) => { p.takes = p.takes.filter((t) => !["launch", "stop", "back", "solo", "unsolo", "keep"].includes(t)); p.cut(); });
     await page.waitForFunction(() => !(window as unknown as Its).dawai.known().takes.has("launch") && (window as unknown as Its).dawai.known().state === "on");
     await settled(page);
     for (const name of ["Solo Bass", "Keep what I’m hearing", "Stop agents", ...(view === "Clips" ? ["Stop Bass", "Stop all", "Launch row 1"] : ["Launch Reply"])]) {
@@ -680,5 +680,37 @@ test("what was done before the window opened is listed by day, under the names o
   assert.deepEqual([await page.locator(".notice").count(), await page.getByRole("button", { name: /new in What/ }).count()], [0, 0], "it isn't news");
   assert.equal(await page.locator(".topbar").getByText("Juniper").count(), 0, "who isn't here isn't at the top");
   assert.deepEqual(await problems(page), []);
+  assert.deepEqual(faults, []);
+});
+
+test("Keep: the press says what it did, Change asks again with the same words, and Undo takes it back", async () => {
+  const { page, faults } = await open(), text = () => knob(page).getAttribute("aria-valuetext"), was = await text();
+  // A turn stands in for what a Keep writes, so there's a line that Undo can take back.
+  await turn(page, 20);
+  await page.mouse.up();
+  await answered(page);
+  await pretend(page, (p) => {
+    const number = p.number;
+    p.keeping = (m) => {
+      if (m.is !== "keep" && m.is !== "would_keep") return {};
+      const keep = { moment: 40, bars: m.bars, from: 56, to: 56 + m.bars * 4, replaces: [{ track: "t10", clips: 3 }] };
+      if (m.is === "would_keep") return { keep };
+      p.say({ is: "keeps", keeps: [{ number, bars: m.bars }] });
+      return { number, keep };
+    };
+  });
+  await page.getByRole("button", { name: "Keep what I’m hearing" }).press("Enter");
+  await says(page, "Kept the last 8 bars as bars 15–22. They replaced 3 clips.");
+  await page.getByRole("button", { name: "Change what was kept" }).first().click();
+  const box = page.getByRole("dialog", { name: "Change what was kept" });
+  await box.getByText(/^Bars 15–22\. Replaces 3 clips on /).waitFor();
+  await box.getByLabel("How many").fill("4");
+  await box.getByText(/^Bars 15–18\. Replaces 3 clips on /).waitFor();
+  await box.getByLabel("How many").press("Enter");
+  await says(page, "Kept the last 4 bars as bars 15–18. They replaced 3 clips.");
+  await box.waitFor({ state: "detached" });
+  await page.locator(".notice", { hasText: "Kept the last" }).getByRole("button", { name: "Undo" }).click();
+  await page.waitForFunction(([knob, was]) => (knob as Element).getAttribute("aria-valuetext") === was, [await knob(page).elementHandle(), was] as const);
+  assert.deepEqual((await asked(page)).map((a) => a.is).filter((is) => is !== "edit" && is !== "would_keep"), ["keep", "keep", "undo"]);
   assert.deepEqual(faults, []);
 });
