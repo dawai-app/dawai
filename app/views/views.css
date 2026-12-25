@@ -319,7 +319,7 @@
 .clips .grid { grid-template-columns: repeat(var(--tracks), minmax(0, 1fr)); }
 .clips .stops .button { width: 100%; }
 .strip { display: flex; gap: 4px; min-width: 0; }
-.strip > .level .slot, .strip > .stands > .level .slot { height: 102px; }
+.strip > .level .slot { height: 102px; }
 .strip > div:last-child { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; align-content: start; justify-items: start; min-width: 0; font-size: var(--text-small); line-height: 1.25; }
 .strip .two { display: flex; gap: 4px; }
 .strip .amount { width: 100%; }
@@ -426,4 +426,3 @@
 .goes-words { display: flex; align-items: center; gap: 5px; min-width: 0; min-height: 24px; padding: 0; background: none; text-align: left; font-size: var(--text-small); line-height: 14px; }
 .goes-words .mark { flex: none; width: 10px; height: 10px; }
 .goes-words span { overflow: hidden; text-overflow: ellipsis; }
-.stands { display: contents; }

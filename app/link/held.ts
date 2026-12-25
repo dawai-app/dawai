@@ -19,6 +19,13 @@ export class Held {
   /** Never change what this gives: anything that's changed gets a new one. */
   get = (id: Ref) => this.#shown.get(id);
   is<K extends Kind>(id: Ref, kind: K) { const x = this.#shown.get(id); return x?.kind === kind ? (x as Of<K>) : undefined; }
+  /** As dawai last said it, without what lies over it. */
+  said<K extends Kind>(id: Ref, kind: K) { const x = this.#said.get(id); return x?.kind === kind ? (x as Of<K>) : undefined; }
+  /** A record that isn't in the song any more, with what lies over it all the same: where a hand has its settings. */
+  over<K extends Kind>(x: Of<K>): Of<K> {
+    for (const step of [...this.#moved, ...this.#asked.flatMap((a) => plain(a.steps))]) if ("set" in step && step.set === x.id) x = withField(x, step.field, step.now) as Of<K>;
+    return x;
+  }
   /** Everything of a kind that names this, such as the notes of a clip. In no order. */
   naming<K extends Kind>(id: Ref, kind: K) {
     const all: Of<K>[] = [];

@@ -18,20 +18,20 @@ async function start() {
   await settled();
   const kept = () => dawai.known().going.map((g) => g.track.name), inSong = () => dawai.known().music!.tracks.map((t) => t.name);
   const seen = () => { const known = dawai.known(), who = peopleOf(known, new Shapes()); return songOf(known, comingOf(known.waiting, who, known.music!, 0, 0), new Map(), who); };
-  return { pretend, dawai, kept, inSong, seen, again: () => waits.splice(0).forEach((run) => run()) };
+  const again = () => waits.splice(0).forEach((run) => run());
+  return { pretend, dawai, kept, inSong, seen, again, landed: () => { pretend.lands(); again(); } };
 }
 const lands = { at: 76, running: 76 };
-const landed = (p: Pretend) => p.say({ is: "waiting", waiting: (p.waiting = []) });
 
 test("it's kept while it waits, beside the song, and goes when that lands", async () => {
-  const { pretend, dawai, kept, inSong, seen } = await start(), all = inSong();
+  const { pretend, dawai, kept, inSong, seen, landed } = await start(), all = inSong();
   pretend.later("a2", lands, bass);
   assert.deepEqual([kept(), inSong().includes("Bass"), dawai.song.is(bass, "track")], [["Bass"], false, undefined]);
   const [going] = seen().going!, others = seen().tracks.map((t) => t.name);
   assert.deepEqual(others, all.filter((n) => n !== "Bass"), "what's done to the song, such as Cmd A, doesn't get it");
   assert.deepEqual([going!.leaving!.words, going!.leaving!.who.name, going!.leaving!.more, going!.clips.length > 0, going!.levelAt], ["Goes at bar 20", "Moss", false, true, undefined]);
   assert.equal(going!.leaving!.before, seen().tracks[all.indexOf("Bass")]?.id, "in its own place");
-  landed(pretend);
+  landed();
   assert.deepEqual([kept(), seen().going], [[], undefined]);
 });
 
@@ -63,7 +63,7 @@ test("cancelled, it's back once and never twice, whichever message comes first",
   two.pretend.later("a2", lands, bass);
   await two.dawai.ask("undo", { number: two.pretend.waiting[0]!.number });
   assert.deepEqual([two.pretend.waiting.length, two.inSong().filter((n) => n === "Bass").length, two.seen().going], [1, 1, undefined], "the song wins");
-  landed(two.pretend);
+  two.landed();
   assert.deepEqual(two.kept(), []);
 });
 
@@ -88,11 +88,46 @@ test("a window that finds its way back keeps what still waits, and none of anoth
 });
 
 test("what was soloed is only said to be removed once it goes", async () => {
-  const { pretend, dawai } = await start();
+  const { pretend, dawai, landed } = await start();
   await dawai.ask("solo", { track: bass });
   pretend.later("a2", lands, bass);
   assert.equal(dawai.known().lostSolo, undefined);
   assert.deepEqual(dawai.known().solo?.tracks.map((s) => s.track), [bass]);
-  landed(pretend);
+  landed();
   assert.deepEqual(dawai.known().lostSolo?.tracks, [{ id: bass, name: "Bass" }]);
+});
+
+test("someone else takes it back: it never goes, and nothing is said, though the list comes first", async () => {
+  const { pretend, dawai, kept, inSong, seen, again } = await start(), names: string[] = [];
+  await dawai.ask("solo", { track: bass });
+  pretend.later("a2", lands, bass);
+  dawai.watch(() => names.push([...inSong(), ...(seen().going ?? [])].map((t) => (typeof t === "string" ? t : `${t.name}, ${t.leaving!.words.toLowerCase()}`)).filter((n) => n.startsWith("Bass")).join()));
+  pretend.takesBack();
+  again();
+  assert.deepEqual([kept(), inSong().filter((n) => n === "Bass"), [...new Set(names)], dawai.known().lostSolo], [[], ["Bass"], ["Bass, goes at bar 20", "Bass"], undefined], "with the words it had, until it's the song's again");
+});
+
+test("landed while the connection was breaking, no row is left, and what was soloed is still said", async () => {
+  const { pretend, dawai, kept, again } = await start();
+  await dawai.ask("solo", { track: bass });
+  pretend.later("a2", lands, bass);
+  pretend.say({ is: "waiting", waiting: (pretend.waiting = []) });
+  pretend.cut();
+  again();
+  await settled();
+  assert.deepEqual(kept(), []);
+  assert.deepEqual(dawai.known().lostSolo?.tracks, [{ id: bass, name: "Bass" }]);
+});
+
+test("a hand can still turn its level: what's kept shows where it has it, and stays there", async () => {
+  const { pretend, dawai, seen } = await start(), strip = [...pretend.song.values()].find((x) => x.kind === "node" && x.in === bass && x.own && x.is === "level")!.id as Id;
+  pretend.later("a2", lands, bass);
+  const level = () => seen().going![0]!.level, was = level();
+  let up!: () => void;
+  const made = dawai.turn({ set: strip, field: "set.level", now: -20 }, "g", new Promise<undefined>((r) => { up = () => r(undefined); }));
+  assert.ok(level() < was, "at once");
+  const held = level();
+  up();
+  await made;
+  assert.deepEqual([level(), pretend.changes.length], [held, 1], "held where it was left, and no edit");
 });
