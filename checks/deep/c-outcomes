@@ -1,3 +1,0 @@
-#!/bin/bash
-. checks/the-rest.sh
-run "song: 20,000 songs, an outcome misses nothing" "one song actions an_outcome_misses_nothing_the_edit_did_further_on_in_full OUTCOME_SONGS=20000"

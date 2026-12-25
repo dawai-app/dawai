@@ -1,0 +1,2 @@
+#!/bin/bash
+for p in 400 200 100 50; do bash checks/saving-parts.sh 2 $p 37; bash checks/saving-parts.sh 10 $p 37; bash checks/saving-parts.sh 9 $p 37; done

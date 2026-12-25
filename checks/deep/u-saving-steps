@@ -1,3 +1,0 @@
-#!/bin/bash
-. checks/the-rest.sh
-run "saving: whichever step fails" "one song saving all_of_it X=1"

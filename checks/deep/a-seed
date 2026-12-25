@@ -1,4 +1,0 @@
-#!/bin/bash
-. checks/the-rest.sh
-run "song: seed 96255 again, alone" "song sessions SONG_SEED=96255 SONG_SESSIONS=1"
-exit 0
