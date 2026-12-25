@@ -303,7 +303,14 @@ export function clipActs({ dawai, change, ask, tell, named, rename, window: { sa
       return o.is === "done" ? o.ids?.["?row"] : undefined;
     },
     loopClip: async (id, beats) => {
-      const name = nameOf(id), o = await change([{ set: id as Ref, field: "loop", now: beats }]);
+      const c = song.is(id as Ref, "clip"), name = nameOf(id), steps: Step[] = [{ set: id as Ref, field: "loop", now: beats }];
+      // A clip that plays its loop once gets longer with it, or the new part would never be heard. It stops at the track's next clip.
+      if (c?.at !== undefined && c.from === 0 && c.for === c.loop && beats > c.loop) {
+        const at = c.at, later = song.naming(c.in, "clip").flatMap((x) => (x.in === c.in && x.at !== undefined && x.at > at ? [x.at] : []));
+        const until = Math.min(at + beats, ...later);
+        if (until > at + c.for) steps.push({ do: "trim_clip", id: c.id, at, until });
+      }
+      const o = await change(steps);
       if (o.is === "refused") return reason(o.why);
       tell(o, { name, done: "changed", doing: "changing" });
       return undefined;

@@ -265,6 +265,24 @@ test("a typed loop is one plain edit, and a refusal gives its words to the field
   assert.deepEqual(said, []);
 });
 
+test("a longer loop makes a clip that plays it once longer too, up to the next clip", async () => {
+  const { act, asked, lead, dawai, pretend } = await start();
+  const put = async (name: string, at: number, long: number, from = 0) => {
+    pretend.by("a2", { make: { id: "?clip", kind: "clip", in: lead as never, name, loop: 4, from, at, for: long } });
+    await settled();
+    return dawai.song.all("clip").find((c) => c.name === name)!.id as string;
+  };
+  const lone = await put("Lone", 100, 4), near = await put("Near", 200, 4), full = await put("Full", 208, 4), twice = await put("Twice", 300, 8);
+  const short = await put("Short", 400, 2), partway = await put("Partway", 500, 4, 1);
+  const sent = async (id: string, beats: number) => { pretend.acts = { did: [] }; await act.loopClip(id, beats); return (asked().at(-1) as { steps: unknown[] }).steps.slice(1); };
+  assert.deepEqual(await sent(lone, 16), [{ do: "trim_clip", id: lone, at: 100, until: 116 }]);
+  assert.deepEqual(await sent(near, 16), [{ do: "trim_clip", id: near, at: 200, until: 208 }]); // the next clip is two bars on
+  // These send the loop alone.
+  const tight = await put("Tight", 600, 4);
+  await put("Right after", 604, 4);
+  for (const [id, beats] of [[tight, 16], [twice, 16], [short, 16], [partway, 16], [full, 2]] as const) assert.deepEqual(await sent(id, beats), [], id);
+});
+
 test("a paste with fewer tracks says what was left out, a lost trim says who, and a refused copy of bars says it didn't happen", async () => {
   const { act, said, pretend, bass, lead, clip, other } = await start(), copied = act.takeClips([clip, other])!;
   const all = pasting(copied, [bass], undefined, 40);
