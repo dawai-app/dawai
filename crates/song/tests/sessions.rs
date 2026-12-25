@@ -708,13 +708,13 @@ impl Session {
                     true => copy.undo(number, by),
                     false => copy.cancel(number, by),
                 };
-                match again {
+                let what = match again {
                     Ok(_) => "HELPS",
                     Err(next) if next.wrong == refusal.wrong => "SAMEWORDS",
                     Err(next) if next.why == refusal.why => "SAMEWHY",
                     Err(_) => "OTHER",
-                }
-                .to_string()
+                };
+                what.to_string()
             }
             Err(no) => {
                 let its = refusal.causes.iter().find(|c| c.change == Some(first)).unwrap();
