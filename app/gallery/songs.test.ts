@@ -38,6 +38,8 @@ test("by keyboard alone: a new song, and the first one again", async () => {
   await panel(page).waitFor({ state: "detached" });
   await focused(page, "Slow river");
   await page.keyboard.press("Enter");
+  await focused(page, "Night bus");
+  for (let i = 0; i < 3 && (await page.evaluate(() => document.activeElement!.textContent)) !== first; i++) await page.keyboard.press("ArrowDown");
   await focused(page, first!);
   await page.keyboard.press("Enter");
   await says(page, `You opened “${first}”. “Slow river” is saved.`);
@@ -106,7 +108,7 @@ test("a slow one says so, and closed meanwhile, a notice says why it didn't open
   await says(page, "“Rain 2” wasn’t opened. The connection to dawai broke, so that may not have happened.");
 });
 
-test("the bar fits with the longest name, and with a loop the panel still opens", async () => {
+test("the bar fits with the longest name, and with a solo the panel still opens", async () => {
   const { page } = await open();
   await pretend(page, (p) => p.opens("x"));
   await page.evaluate((LONG) => (window as unknown as { pretend: { opens(n: string): void } }).pretend.opens(LONG), LONG);

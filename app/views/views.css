@@ -21,7 +21,7 @@
 .times-panel .side-by-side { display: flex; align-items: center; gap: 8px; }
 .times-panel .side-by-side .field .box { width: 64px; }
 .song-name { flex: none; }
-.song-name > .button { max-width: 160px; padding: 0 8px; margin: 0 -8px; }
+.song-name > .button { max-width: 160px; padding: 0 8px; margin: 0 0 0 -8px; }
 .song-name > .button > .name, .songs-panel .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .songs-panel { width: 268px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; white-space: normal; }
 .songs-panel .top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

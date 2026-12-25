@@ -1,7 +1,7 @@
 // The song's name in the top bar, and the panel it opens: the songs there are, and a new one. Another song opens in place of this
 // one, and then the whole window begins afresh. So when it works there's nothing left here to say so.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Button, Field, Heading, PanelUnder, useArrows } from "../look/index.ts";
+import { Button, Field, Heading, off as rests, PanelUnder, useArrows } from "../look/index.ts";
 import { notYet, type Act, type NotOpened, type Now, type Song, type SongName } from "./model.ts";
 
 /** The person has chosen another song here, so the keyboard goes to the name of the one that comes. */
@@ -33,8 +33,8 @@ export function Songs({ song, now, act, off }: { song: Song; now: Now; act: Act;
   }, []);
   useEffect(() => { if (off) open(undefined); }, [off]);
   return (
-    <span ref={at} className="song-name">
-      <Button kind="quiet" disabled={off} label={`${song.name}. Open another, or start a new one.`} title={`${song.name}. Open another, or start a new one. ⌘O`} onPress={press}><span className="name">{song.name}</span></Button>
+    <span ref={at} className="song-name" {...rests(off)}>
+      <Button kind="quiet" label={`${song.name}. Open another, or start a new one.`} title={`${song.name}. Open another, or start a new one. ⌘O`} onPress={press}><span className="name">{song.name}</span></Button>
       {under && !off && <PanelUnder under={under} label="Your songs" onClose={() => open(undefined)}><Panel song={song} now={now} act={act} /></PanelUnder>}
     </span>
   );
