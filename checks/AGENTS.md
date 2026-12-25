@@ -15,12 +15,24 @@
 - Two copies of dawai that share one `CARGO_TARGET_DIR` can build with the wrong crate.
 - To find a test that fails on a busy computer, run it three times as `taskset -c 0 ./checks/full/<name>`.
 - To try a change to `check` itself, run the old and the new side by side in scratch repositories, and measure both clock and processor time.
+- A test that hangs: build with `--no-run`, then run the program with a time limit of its own.
+- Many records in a test go in with one edit: one by one, 75 samples took 9 s.
+- Before running more side by side in a check, measure the lowest `MemAvailable` in `/proc/meminfo` by the second, not only the time.
+- Compare the full check's times only when nobody else is building.
+- `taskset -c 0` busy loops hardly raise processor time, so divide a time limit by 2 to 5 to see a starved test fail.
+- To prove a timing fault, put a 150 ms sleep in the gap and run many good cases.
+- A test that makes something fail counts that it did.
+- A random test that asks "was everything tried" can pass by a lucky seed: run it from 20 others.
+- To test "the same rule as X", compare with X itself on thousands of random cases.
+- A change under `jobs:` in `.github/workflows/checks.yml` changes a sum in `checks/quick/github-workflows`, and the chief architect's yes is for the new commands, not the sum. To try a step's script without GitHub, cut out its `run` text and run it with `bash -e`, with a stand-in `./check` that fails.
 
 ## Planting faults
 
 - First see every test pass. Then print which test failed for each fault, not only that one did.
 - One fault at a time, each replacing a text that's in the code exactly once. Check that again after a merge. A filter on test names can leave out the test that would notice.
 - Don't run the script under `timeout`: the last fault stays in the file. Give it a limit of its own, look at `git diff` afterwards, and build again before you try dawai by hand.
+- A fault counts only if the test fails for its reason.
+- See a new test for a mend fail without the mend.
 - If a fault isn't noticed, ask first whether the code is needed.
 - With threads or two connections, run a fault 12 times. With random tests, from 10 starting seeds.
 - A test that compares two answers can miss what moves both. Give it something fixed to compare with.
@@ -31,3 +43,4 @@
 - A new rule or random edit changes what every seed gives. See that kept seeds still do what they're for, and give what a session found a small test of its own.
 - If you make a test run fewer sessions, plant its faults again.
 - When a model and the code disagree, print the facts first, then read.
+- To tell whether a failing seed is yours or main's, compare the sound, not pass or fail: in two worktrees, print a digest of every sample for each seed, and diff.
