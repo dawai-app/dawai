@@ -55,6 +55,68 @@ pub enum IsSet {
         from: (Ticks, f64),
         to: (Ticks, f64),
     },
+    /// What a player gives for one of its loops. After the loop it stays at the value it has at its end.
+    Loop {
+        /// Where the loop begins, on the running clock of whoever plays it. That can be before the setting is the player's.
+        from: Ticks,
+        long: Ticks,
+        /// Where the setting is until the first point.
+        before: Value,
+        /// Counted from where the loop begins. One outside the loop is never heard itself, but the part inside the loop of a line to
+        /// it or from it is. Of two on one tick the later one counts.
+        points: Arc<[(Ticks, Value, Then)]>,
+    },
+}
+
+/// What a player's points become: one time round of a curve, and then the last value for good.
+fn of_a_loop(
+    of: &Setting,
+    (from, long): (Ticks, Ticks),
+    before: f32,
+    points: &[(Ticks, Value, Then)],
+) -> Option<Set> {
+    // Points can be anywhere. So far away nothing of them is heard, and there's still room to add to it.
+    let far = NEVER_AGAIN.0 / 4;
+    if long.0 <= 0 || long.0 >= far {
+        return Some(Set::Still(before));
+    }
+    let point = |at, value, then| Point { at, value, then };
+    let mut all: Vec<Point> = points
+        .iter()
+        .map(|(at, value, then)| {
+            let at = Ticks(at.0.clamp(-far, far));
+            Some(point(at, number(of, value)?, *then))
+        })
+        .collect::<Option<_>>()?;
+    all.sort_by_key(|point| point.at);
+    all.reverse();
+    all.dedup_by_key(|point| point.at);
+    all.reverse();
+    if all.first().is_none_or(|first| first.at.0 > 0) {
+        all.insert(0, point(Ticks(0), before, Then::Hold));
+    }
+    // A round begins at its first point, so if that's before the loop, the loop begins so far into the round.
+    let into = Ticks(-all[0].at.0);
+    for point in &mut all {
+        point.at.0 += into.0;
+    }
+    let once = |from, to, into, points| CurvePattern {
+        counts: Clock::Running,
+        from,
+        to,
+        round: NEVER_AGAIN,
+        into,
+        points,
+    };
+    let end = Ticks(from.0 + long.0);
+    let mut curve = Curve {
+        points: Arc::from([point(Ticks(0), before, Then::Hold)]),
+        patterns: vec![once(from, Some(end), into, all.into())],
+    };
+    let last = engine::value_before(of, &Set::Curve(curve.clone()), end, end)?;
+    let stays = Arc::from([point(Ticks(0), last, Then::Hold)]);
+    curve.patterns.push(once(end, None, Ticks(0), stays));
+    Some(Set::Curve(curve))
 }
 
 impl Performed {
@@ -63,6 +125,12 @@ impl Performed {
     pub(crate) fn set(&self, node: Id, of: &Setting) -> Option<Set> {
         match self.settings.get(&node)?.get(of.id)? {
             IsSet::Still(value) => number(of, value).map(Set::Still),
+            IsSet::Loop {
+                from,
+                long,
+                before,
+                points,
+            } => of_a_loop(of, (*from, *long), number(of, before)?, points),
             IsSet::Line { from, to } => {
                 let [first, last] = [from.1, to.1].map(|x| number(of, &Value::Number(x)));
                 let (first, last) = (first?, last?);

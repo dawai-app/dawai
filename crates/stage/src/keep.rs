@@ -242,7 +242,8 @@ impl Stage {
             return Err(CantKeep::NotOnABar);
         }
         let tracks: Vec<Id> = song.of(Kind::Track).map(|(id, _)| id).collect();
-        let heard = listen(self, &tracks, from, to).ok_or(CantKeep::TooLongAgo { most })?;
+        // A tick more, which says what went on after them.
+        let heard = listen(self, &tracks, from, to + 1).ok_or(CantKeep::TooLongAgo { most })?;
         let mut keep = Keep {
             moment: wish.moment,
             first: None,

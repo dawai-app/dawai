@@ -191,6 +191,11 @@ pub fn value_now(stage: &Stage, line: &SettingTaken) -> Option<Value> {
             let is = stage.is_at(line.node, &line.setting)?;
             Some(on_the_way(is.into()).into())
         }
+        // A player can move switches and choices too.
+        IsSet::Loop { .. } => match stage.is_stored_at(line.node, &line.setting)? {
+            Value::Number(x) => Some(on_the_way(x).into()),
+            other => Some(other),
+        },
     }
 }
 
@@ -211,6 +216,7 @@ pub fn moved_by(
             format!("a ramp by {who} is taking it to {to}, since bar {bar}")
         }
         Taker::Ramp { .. } => format!("a ramp by {who} from bar {bar} left it there"),
+        Taker::Player { .. } => format!("a player of {who} moves it"),
         Taker::Left { .. } => format!("a player of {who} left it there at bar {bar}"),
     }
 }

@@ -204,3 +204,43 @@ export const pitchClass = (note: string) => ("C D EF G A B".indexOf(note[0]!) + 
 export const keyNotes = (mode: Mode = "major") => { const [a, b, c, d, e] = BLACK[mode].split(" ") as [string, string, string, string, string]; return ["C", a, "D", b, "E", "F", c, "G", d, "A", e, "B"]; };
 /** The same, with the song's own spelling in place of the same note. */
 export const noteMenu = (key?: string) => { const now = readKey(key), names = keyNotes(now?.mode); if (now) names[pitchClass(now.note)] = now.note; return names; };
+
+// A cable's amount: how far it moves a setting. As `amount_written` and `read_amount` in crates/kit, in a person's words.
+
+/** A setting's unit, how it's moved, and how far a cable may move it. */
+export interface AmountScale { unit: SettingInfo["unit"]; moves: SettingInfo["moves"]; low: number; high: number }
+
+/** Where an amount is from 0 to 1. None is in the middle, and what's moved by times is even on both sides of ×1. */
+export function amountPlace({ moves, low, high }: AmountScale, x: number) {
+  const at = moves === "times" ? 0.5 + (0.5 * Math.log(x)) / Math.log(high) : (x - low) / (high - low);
+  return Math.max(0, Math.min(1, at));
+}
+
+/** The amount there, with no more digits than a person can set. */
+export function amountAt({ unit, moves, low, high }: AmountScale, at: number): number {
+  const step = 10 ** Math.floor(Math.log10((high - low) / 1000));
+  const x = moves === "times" ? digits(high ** (2 * at - 1), 3) : unit === "count" ? Math.round(low + (high - low) * at) : digits(Math.round((low + (high - low) * at) / step) * step);
+  return Math.max(low, Math.min(high, x));
+}
+
+/** Such as "+12 semitones", "-6 dB", "+20 %", "×2" or "+3". */
+export function amountWords({ unit, moves }: AmountScale, x: number): string {
+  if (moves === "times") return `×${digits(x)}`;
+  const n = signed(x);
+  if (moves === "semitones" || unit === "semitones") return `${n} ${Math.abs(digits(x)) === 1 ? "semitone" : "semitones"}`;
+  return unit === "db" || unit === "level" ? `${n} dB` : unit === "percent" ? `${n} %` : n;
+}
+
+/** What a typed amount stands for, also as it's shown, after "up to". What can't be read, or is too far, says why. */
+export function readAmount(s: AmountScale, text: string): { value: number } | { wrong: string } {
+  const tidied = text.replaceAll("\u00a0", " ").replaceAll("\u2212", "-").trim().toLowerCase().replace(/^up to\s*/, "");
+  const value = s.moves === "times" ? (tidied.includes("+") ? undefined : readNumber(tidied.replace(/^[x×]/, "")))
+    // A plain number may mean Hz, which is what the setting itself is in.
+    : s.moves === "semitones" ? (/\p{L}/u.test(tidied) ? readUnit("semitones", tidied) : undefined)
+    : readUnit(s.unit, tidied);
+  if (value === undefined) return { wrong: `Type a value such as ${amountWords(s, s.moves === "times" ? 2 : s.moves === "semitones" || s.unit === "semitones" ? 12 : s.unit === "count" ? 3 : 6)}` };
+  const x = Math.fround(value), inside = x >= Math.fround(s.low) && x <= Math.fround(s.high);
+  if (inside && (s.unit !== "count" || Number.isInteger(x))) return { value: digits(value) };
+  const range = `${amountWords(s, s.low)} to ${amountWords(s, s.high)}`;
+  return { wrong: inside ? `A whole number from ${range}` : `From ${range}` };
+}

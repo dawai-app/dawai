@@ -1,13 +1,13 @@
 // Turns the song's records into what the views draw: app/views/model.ts. After a change it makes again only what the change
 // touched. Everything else is the very same object as before, so its picture is kept.
 import { TICKS_PER_QUARTER, TimeMap } from "../time/map.ts";
-import type { Clip, Control, DrumRow, Macro, Master, Node, Placed, Setting, Song, Track } from "../views/model.ts";
+import type { Clip, Control, DrumRow, Macro, MacroLink, Master, Node, Placed, Setting, Song, Track } from "../views/model.ts";
 import type { Note } from "../look/index.ts";
 import { Curves } from "./curves.ts";
 import type { Held, Of } from "./held.ts";
 import type { Moved, Mover, NodeInfo, Ref, SettingInfo, Taken } from "./messages.ts";
 import type { Kind, Settings } from "./records.ts";
-import { asNumber, atPlace, moving as words, noteNames, place, written } from "./units.ts";
+import { amountPlace, amountWords, asNumber, atPlace, moving as words, noteNames, place, written } from "./units.ts";
 
 /** What's only about the song itself. The rest of `Song` is about who's here and what's waiting: see now.ts. */
 export type Music = Pick<Song, "name" | "bars" | "time" | "tempos" | "signatures" | "key" | "sections" | "tracks" | "master" | "macros" | "shared" | "recordings" | "off">;
@@ -145,7 +145,7 @@ export class Shown {
       off: same(was?.off, [...this.#taken.values()].filter((t) => t.curve && this.#held.is(t.node, "node")).map((t) => this.named(t.node, t.setting))),
       bars, time, tracks, recordings, master: first || stale.has("main") ? same(was?.master, this.#master()) : was!.master,
       sections: !timed && !has.has("section") && bars === was!.bars ? was!.sections : this.#sections(time, bars),
-      macros: first || has.has("node") || has.has("cable") ? this.#macros() : was!.macros,
+      macros: first || has.has("node") || has.has("cable") || has.has("track") ? this.#macros() : was!.macros,
       shared: first || renamed || has.has("curve") || has.has("point") || has.has("node") || has.has("cable") ? this.#curves.shared(was?.shared) : was!.shared,
     });
   }
@@ -408,6 +408,23 @@ export class Shown {
     return name === undefined ? "Nothing" : slice ? `Slice of ${name}` : name;
   }
 
+  /** What a macro's cable moves, in words, and how far. */
+  #link(w: Of<"cable">): MacroLink | undefined {
+    const n = this.#held.is(w.to, "node"), s = n && this.#nodes.get(n.is)?.settings.find((x) => x.id === w.into);
+    if (!n || !s) return undefined;
+    const scale = s.amount && { unit: s.unit, moves: s.moves, ...s.amount }, x = w.amount ?? (s.moves === "times" ? 1 : 0);
+    const link = { id: w.id, value: scale ? amountPlace(scale, x) : 0.5, text: scale ? `up to ${amountWords(scale, x)}` : "", ...(scale && { scale }) };
+    if (n.is === "macro") return { ...link, says: n.name, macro: n.id };
+    const at = this.#trackOf(n), track = at === "main" ? "Master" : (this.#held.is(at, "track")?.name ?? "Track");
+    if (n.own) return { ...link, says: `${track}: ${s.name.toLowerCase()}` };
+    if (n.is === "feed") return { ...link, says: this.named(n.id, s.id).replace(`${track} `, `${track}: `) };
+    // A box goes by the name it has in Sound. Where two there have the same, the Notes box they're in says which.
+    const there = this.#tracks.get(at), boxes = there ? [...there.nodes, ...there.controls] : [];
+    const called = (id: string) => boxes.find((x) => x.id === id)?.name, name = called(n.id) ?? nameOf(n, this.#nodes.get(n.is));
+    const within = boxes.filter((x) => x.name === name).length > 1 ? called(n.in) : undefined;
+    return { ...link, says: `${track}: ${within ? `${within}, ` : ""}${name} ${s.name.toLowerCase()}` };
+  }
+
   /** The track a node is on, also when it's in a Notes box there. */
   #trackOf({ in: at }: Of<"node">): Ref {
     const box = this.#held.is(at, "node");
@@ -419,9 +436,10 @@ export class Shown {
     return all.flatMap((n) => {
       const value = this.#settings(n)[0];
       if (!value) return [];
-      const to = this.#held.naming(n.id, "cable").filter((w) => w.from === n.id).flatMap((w) => this.#held.is(w.to, "node") ?? []);
+      const from = this.#held.naming(n.id, "cable").filter((w) => w.from === n.id), number = (w: { id: string }) => Number(/\d+$/.exec(w.id)?.[0] ?? 0);
+      const to = from.flatMap((w) => this.#held.is(w.to, "node") ?? []);
       const { id: _, name: __, ...reads } = value;
-      return [{ id: n.id, name: n.name, ...reads, movesMacros: to.filter((x) => x.is === "macro").map((x) => x.id),
+      return [{ id: n.id, name: n.name, ...reads, movesMacros: to.filter((x) => x.is === "macro").map((x) => x.id), links: [...from].sort((a, b) => number(a) - number(b)).flatMap((w) => this.#link(w) ?? []),
         moves: to.flatMap((x) => { const id = this.#trackOf(x), node = this.#tracks.get(id)?.nodes.findIndex((b) => b.id === x.id) ?? -1; return node < 0 ? [] : [{ track: id, node }]; }) }];
     });
   }

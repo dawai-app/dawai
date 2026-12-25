@@ -5,9 +5,24 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub mod both;
 pub mod moments;
+pub mod movers;
 #[path = "../../../song/tests/common/mod.rs"]
 pub mod song_tests;
 pub use song_tests::*;
+
+/// A setting by its node's name or number and its own, such as `Filter.cutoff`. The tools have their own way, with far more names.
+pub fn finds(records: &Records, names: &[&str]) -> Vec<Result<(Id, String), String>> {
+    let find = |name: &&str| {
+        let (node, setting) = name.split_once('.')?;
+        let mut nodes = records.of(Kind::Node);
+        let is_it = |id: Id| records.name(id) == Some(node) || id.to_string() == node;
+        let (node, _) = nodes.find(|(id, _)| is_it(*id))?;
+        Some((node, setting.to_string()))
+    };
+    let each = names.iter();
+    each.map(|name| find(name).ok_or(format!("There's no {name}")))
+        .collect()
+}
 
 pub type Plain = BTreeMap<Id, BTreeMap<String, Value>>;
 

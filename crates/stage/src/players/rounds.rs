@@ -1,9 +1,14 @@
 //! Where the loops of a clip begin, by what its track plays and where the song goes.
+use super::On;
 use crate::{OnTrack, Stage};
 use song::{Id, Records, Value};
-use time::Ticks;
+use std::num::NonZeroU32;
+use time::{Line, Ticks};
 
-/// One time round of a clip while it plays. When the song goes back or elsewhere it's another, also in the same place.
+/// A player on a setting has a loop for each of the song's fours of bars. They're counted from the last change of signature.
+const FOURS: Line = Line::Bars(NonZeroU32::new(4).unwrap());
+
+/// One time round of a clip while it plays, or four bars of the song. When the song goes back or elsewhere it's another, also in the same place.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Round {
     /// A launched clip goes by the running clock.
@@ -110,11 +115,52 @@ impl Stage {
         })
     }
 
+    /// The loop of this player that a running tick is in.
+    pub(super) fn round_of(&self, player: Id, running: Ticks) -> Option<Round> {
+        match self.on(player)? {
+            On::Clip(clip) => self.round_at(clip, running),
+            On::Setting(_) => Some(self.fours_at(running)),
+        }
+    }
+
+    /// The four bars that a running tick is in. While some bars go round they're still the song's own, and each time round is
+    /// another loop. What's outside the bars that go round is never reached, so nothing is heard of that part.
+    pub(super) fn fours_at(&self, running: Ticks) -> Round {
+        let apart = self.course().pass_of(running).running;
+        let (from, to) = self.fours_in_the_song(Ticks(running.0 - apart));
+        Round {
+            is_launched: false,
+            from,
+            long: Ticks(to.0 - from.0),
+            apart,
+        }
+    }
+
+    pub(super) fn fours_in_the_song(&self, at: Ticks) -> (Ticks, Ticks) {
+        self.time_map().between(FOURS, at)
+    }
+
+    /// Where the next four bars begin after this running tick, or the song goes back.
+    pub(super) fn next_fours(&self, after: Ticks) -> Ticks {
+        let first = self.course().pass_of(after);
+        let next = self
+            .time_map()
+            .next(FOURS, Ticks(after.0 + 1 - first.running));
+        match self.course().after(&first) {
+            Some(back) if next >= first.ticks.1 => Ticks(back.ticks.0.0 + back.running),
+            _ => Ticks(next.0 + first.running),
+        }
+    }
+
     /// The next running tick on which a loop of a running player begins, or its clip ends.
     pub(crate) fn next_loop(&self) -> Option<Ticks> {
         let after = self.players.seen;
-        let clips = self.players.runs.keys().filter_map(|id| self.clip_of(*id));
-        clips.filter_map(|clip| self.next_of(clip, after)).min()
+        let next = |on| match on {
+            On::Clip(clip) => self.next_of(clip, after),
+            On::Setting(_) => Some(self.next_fours(after)),
+        };
+        let all = self.players.runs.keys().filter_map(|id| self.on(*id));
+        all.filter_map(next).min()
     }
 
     fn next_of(&self, clip: Id, after: Ticks) -> Option<Ticks> {

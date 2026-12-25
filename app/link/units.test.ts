@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { asNumber, asValue, atPlace, noteNames, place, read, signs, written, MODES, keyName, keyNotes, noteMenu, pitchClass } from "./units.ts";
+import { amountAt, amountPlace, amountWords, readAmount, type AmountScale,  asNumber, asValue, atPlace, noteNames, place, read, signs, written, MODES, keyName, keyNotes, noteMenu, pitchClass } from "./units.ts";
 import type { SettingInfo } from "./messages.ts";
 
 type Scale = Pick<SettingInfo, "unit" | "moves" | "low" | "high" | "choices">;
@@ -90,4 +90,26 @@ test("what can't be taken says why", () => {
   assert.deepEqual([says(HZ, ""), says(HZ, "3 dB"), says(HZ, "1 Hz"), says(LEVEL, "7"), says(KIND, "Saw"), says({ unit: "count", moves: "evenly", low: 1, high: 8 }, "2.5"), says({ unit: "beats", moves: "times", low: 0, high: 4 }, "1/4")], [
     "Type a value such as 800 Hz or A2", "Type a value such as 800 Hz or A2", "From 20 Hz to 20 kHz", "From off to 6 dB", "One of Low, Band, High", "A whole number from 1 to 8", "A fraction needs its unit, such as 1/4 beat",
   ]);
+});
+
+test("an amount reads in its setting's unit and back again, and typing past the end says how far it goes", () => {
+  const all: [AmountScale, number, string][] = [
+    [{ unit: "hz", moves: "semitones", low: -119.6, high: 119.6 }, 12, "+12 semitones"],
+    [{ unit: "semitones", moves: "evenly", low: -96, high: 96 }, -1, "-1 semitone"],
+    [{ unit: "db", moves: "evenly", low: -66, high: 66 }, 6, "+6 dB"],
+    [{ unit: "percent", moves: "evenly", low: -100, high: 100 }, 20, "+20 %"],
+    [{ unit: "ms", moves: "times", low: 0.0001, high: 10000 }, 2, "×2"],
+    [{ unit: "count", moves: "evenly", low: -63, high: 63 }, 3, "+3"],
+  ];
+  for (const [scale, x, words] of all) {
+    assert.equal(amountWords(scale, x), words);
+    assert.deepEqual([readAmount(scale, words), readAmount(scale, `up to ${words}`)], [{ value: x }, { value: x }], words);
+    assert.ok(Math.abs(amountAt(scale, amountPlace(scale, x)) - x) <= Math.abs(x) / 50, words);
+    assert.equal(amountAt(scale, 0.5), scale.moves === "times" ? 1 : 0, words);
+  }
+  const [hz, , db, , times, count] = all.map(([s]) => s);
+  assert.deepEqual(readAmount(hz!, "300"), { wrong: "Type a value such as +12 semitones" }); // it may mean Hz
+  assert.deepEqual(readAmount(times!, "+2"), { wrong: "Type a value such as ×2" }); // +0.5 would be half as long
+  assert.deepEqual(readAmount(count!, "1.5"), { wrong: "A whole number from -63 to +63" });
+  assert.deepEqual(readAmount(db!, "+90 dB"), { wrong: "From -66 dB to +66 dB" });
 });

@@ -7,7 +7,7 @@
 use common::both::Both;
 use common::moments::{Course, Launched, is_silent, time_map};
 use common::{On, Plain, check, files_for, made_on, plain, replay};
-use players::{Gave, Note, Stopped};
+use players::{Gave, Moves, Note, Point, Setting, Stopped, Then};
 use song::random::{Dice, allowed, proposed};
 use song::*;
 use stage::*;
@@ -50,7 +50,7 @@ fn once_everything_has_landed_the_sound_is_the_song() {
 #[test]
 #[ignore = "checks/full/stage-random-sessions runs it"]
 fn many_sessions_go_right_and_try_everything() {
-    // Two edits that each need the other are rare. 573, in `FOUND`, has them. A player that fails is rare too: 62 and 67 have one.
+    // Two edits that each need the other are rare. 573, in `FOUND`, has them.
     let total = run(FOUND.into_iter().chain(seeds(70)));
     for what in [
         "a person's brought forward 1",
@@ -89,11 +89,29 @@ fn many_sessions_go_right_and_try_everything() {
         "a player failed",
         "a player was late three times",
         "a player didn't start",
+        "a player moves a setting",
+        "a player leaves a setting alone",
+        "a hand has what a player gives",
+        "a newer player has a setting",
+        "a setting's own player has a loop",
     ] {
         assert!(
             total.get(what).is_some_and(|n| *n > 0),
             "no session had: {what}"
         );
+    }
+}
+
+/// What some loop gives for a level.
+fn a_level(dice: &mut Dice) -> Moves {
+    let level = Setting::Number(dice.whole(-50, 0) as f64);
+    match dice.whole(0, 5) {
+        0..=2 => Moves::To(level),
+        halves => Moves::Along(vec![Point {
+            at: halves as f64 / 2.0,
+            value: level,
+            then: Then::Hold,
+        }]),
     }
 }
 
@@ -208,7 +226,9 @@ struct Session {
     /// The same for players that run, which the test runs in place of their code.
     players: Option<Dice>,
     /// The loops that players were asked for and that haven't come: the number, what its player is like, and which loop.
-    to_come: Vec<(u64, u8, u64)>,
+    to_come: Vec<(u64, u8, u64, bool)>,
+    /// The settings that some loop gave.
+    gave: BTreeSet<(Id, String)>,
     /// How each player was when that was last looked at.
     were: Vec<(Id, PlayerIs)>,
     /// The files that are loaded.
@@ -258,6 +278,7 @@ impl Session {
             rivals: (seed % 4 == 0 && !FOUND.contains(&seed)).then(|| Dice::new(seed + 1)),
             players: (seed % 5 == 2 && !FOUND.contains(&seed)).then(|| Dice::new(seed + 2)),
             to_come: vec![],
+            gave: BTreeSet::new(),
             were: vec![],
             loaded: BTreeSet::new(),
             chosen: None,
@@ -1157,20 +1178,36 @@ impl Session {
                 return;
             };
             let seed = dice.whole(1, 99);
+            let loud = self.some_loud(dice).filter(|_| dice.one_in(3));
             let steps = self.stage.make_steps(|song| {
-                let fields: [(&str, Value); 5] = [
+                let mut fields: Vec<(&str, Value)> = vec![
                     ("name", "Gaps".into()),
-                    ("on", clip.into()),
+                    ("on", loud.unwrap_or(clip).into()),
                     ("code", format!("// {seed}").into()),
                     ("seed", seed.into()),
                     ("by", "Agent".into()),
                 ];
+                fields.extend(loud.map(|_| ("setting", "level".into())));
                 vec![Step::make(song.new_id(Kind::Player), fields)]
             });
             self.asks(steps, ask.at(When::Now), counts);
             return;
         }
         let player = dice.pick(all).unwrap();
+        if dice.one_in(3)
+            && let Some(node) = self.some_loud(dice)
+        {
+            let setting = "level".to_string();
+            if dice.one_in(2) {
+                let back = vec![Act::GiveBack { node, setting }];
+                self.cues_it(back, ask.at(when), None);
+            } else {
+                let to = dice.whole(-50, 0) as f64;
+                let ask = Ask::person(By::new(&self.people[0], 0, 1));
+                self.asks(vec![Step::set(node, "set.level", to)], ask, counts);
+            }
+            return;
+        }
         let act = match dice.whole(1, 4) {
             1 => Act::EndPlayer { player },
             _ => Act::StartPlayer { player },
@@ -1190,6 +1227,13 @@ impl Session {
 
     /// Some loops come at once, some later or never in time, and some go wrong.
     fn gives_loops(&mut self, dice: &mut Dice, counts: &mut Counts) {
+        // Random edits make players on settings too.
+        let sound = self.stage.sound();
+        let own = sound.of(Kind::Player).filter_map(|(_, player)| {
+            let setting = player.get("setting")?.text()?.to_string();
+            Some((player.get("on")?.id()?, setting))
+        });
+        self.gave.extend(own);
         loop {
             let asked = self.stage.loops_to_run();
             if asked.is_empty() {
@@ -1199,8 +1243,8 @@ impl Session {
             let nature = |code: &str| code.bytes().last().unwrap_or(0) % 5;
             let asked = asked.into_iter();
             self.to_come
-                .extend(asked.map(|(id, code, n)| (id, nature(&code), n)));
-            for (id, nature, n) in std::mem::take(&mut self.to_come) {
+                .extend(asked.map(|(id, code, n, is_for_one)| (id, nature(&code), n, is_for_one)));
+            for (id, nature, n, is_for_one) in std::mem::take(&mut self.to_come) {
                 let note = |at: i64| Note {
                     at: at as f64 / 4.0,
                     pitch: 40.0 + n as f64 % 40.0,
@@ -1213,24 +1257,113 @@ impl Session {
                 };
                 let went = match dice.whole(1, 40) {
                     1..=5 => {
-                        self.to_come.push((id, nature, n));
+                        self.to_come.push((id, nature, n, is_for_one));
                         continue;
                     }
                     6..=38 if n > 1 && nature == 1 => Err(Stopped::OutOfTime {
                         message: "it used 50 ms".into(),
                         line: None,
                     }),
+                    6..=25 if nature == 2 && n > 1 => Err(failed("x is not defined")),
                     6..=12 if nature == 2 => Err(failed("x is not defined")),
-                    _ => Ok(Gave {
-                        notes: Some((0..dice.whole(0, 3)).map(note).collect()),
+                    _ if is_for_one => Ok(Gave {
+                        value: Some(a_level(dice)),
                         ..Gave::default()
                     }),
+                    _ => {
+                        let set = self.some_level(dice);
+                        let only_sets = !set.is_empty() && dice.one_in(3);
+                        let notes = (0..dice.whole(0, 3)).map(note).collect();
+                        Ok(Gave {
+                            notes: (!only_sets).then_some(notes),
+                            set,
+                            ..Gave::default()
+                        })
+                    }
                 };
                 let landed = self.stage.loop_came(id, went);
                 self.landed_now(landed.as_ref(), counts);
             }
         }
         self.players_are_right(counts);
+        self.players_settings_are_right(counts);
+    }
+
+    /// What a loop gives for the level of one node that sounds, or nothing.
+    fn some_level(&mut self, dice: &mut Dice) -> Vec<(String, Moves)> {
+        let loud = self.some_loud(dice).filter(|_| dice.one_in(2));
+        self.gave.extend(loud.map(|node| (node, "level".into())));
+        let set = loud.map(|node| (format!("{node}.level"), a_level(dice)));
+        set.into_iter().collect()
+    }
+
+    /// One of the first few, so that several want the same.
+    fn some_loud(&self, dice: &mut Dice) -> Option<Id> {
+        let nodes = self.stage.sound().of(Kind::Node);
+        let loud = nodes.filter(|(_, node)| node.get("is") == Some(&"loud".into()));
+        dice.pick(loud.map(|(id, _)| id).take(3).collect::<Vec<_>>())
+    }
+
+    /// Of the players that give a value for a setting at most one is heard, and that's the one that has it. If its loop came with
+    /// one value for all of it, that's what the translator is told.
+    fn players_settings_are_right(&self, counts: &mut Counts) {
+        let mut count = |what: &str| *counts.entry(what.into()).or_default() += 1;
+        let lines = self.stage.settings();
+        let mut heard = BTreeMap::new();
+        for (player, is) in self.stage.players() {
+            let all = self.stage.settings_of(player);
+            let in_loop = match is {
+                PlayerIs::Running { in_loop, .. } => in_loop,
+                // It can be one that runs and was started again. Until that has begun, it goes on.
+                PlayerIs::Starting { .. } => None,
+                _ => {
+                    assert!(all.is_empty(), "{all:?}");
+                    continue;
+                }
+            };
+            for (node, setting, how) in all {
+                let mut its = lines
+                    .iter()
+                    .filter(|l| (l.node, &l.setting) == (node, &setting));
+                let line = its.next();
+                match how {
+                    PlayersSetting::Heard => {
+                        let runs = matches!(self.stage.player(player), PlayerIs::Running { .. });
+                        assert!(in_loop.is_some() || !runs, "a loop plays");
+                        let line = line.expect("it has a line");
+                        assert_eq!(line.line.by, Taker::Player { player });
+                        count("a player moves a setting");
+                        if let Some(one) = &in_loop
+                            && let LoopPlays::Given(gave) = &one.plays
+                            && one.began.running < self.stage.now().running
+                            && one.put_right.is_empty()
+                            && let Some(Moves::To(Setting::Number(x))) = gave
+                                .value
+                                .as_ref()
+                                .or(gave.set.first().map(|(_, moves)| moves))
+                        {
+                            let IsSet::Loop { points, .. } = &line.is else {
+                                panic!("{line:?}");
+                            };
+                            assert_eq!(points[0].1, (*x).into());
+                        }
+                        assert_eq!(heard.insert((node, setting), player), None);
+                    }
+                    PlayersSetting::GivenBack { .. } => count("a player leaves a setting alone"),
+                    PlayersSetting::Held { by } => {
+                        assert_eq!(line.map(|l| &l.line.who), Some(&by));
+                        count("a hand has what a player gives");
+                    }
+                    PlayersSetting::Other(_) => count("a newer player has a setting"),
+                    PlayersSetting::IsGone => {}
+                }
+            }
+        }
+        for line in lines {
+            if let Taker::Player { player } = line.line.by {
+                assert_eq!(heard.get(&(line.node, line.setting)), Some(&player));
+            }
+        }
     }
 
     /// Whoever runs is there, and has its clip for itself. What the translator is told is what plays.
@@ -1247,15 +1380,29 @@ impl Session {
         let mut taken = BTreeSet::new();
         for (player, is) in players {
             let on = sound.value(player, "on").and_then(|on| on.id()).unwrap();
+            let is_on_a_setting = on.kind() == Kind::Node;
             let changed = !were.contains(&(player, is.clone()));
             match is {
                 PlayerIs::Running { in_loop, .. } => {
-                    assert!(taken.insert(on), "two run on {on}");
+                    let setting = sound.value(player, "setting").filter(|_| is_on_a_setting);
+                    let setting = setting.map(|setting| setting.to_string());
+                    assert!(taken.insert((on, setting)), "two run on {on}");
                     let Some(one) = in_loop else { continue };
                     assert!(one.n > 0 && one.began.running <= now.running);
+                    if is_on_a_setting {
+                        if let LoopPlays::Given(gave) = one.plays {
+                            assert!(gave.value.is_some() && gave.notes.is_none());
+                            count("a setting's own player has a loop");
+                        }
+                        continue;
+                    }
                     let track = sound.get(on).and_then(|clip| clip.owner()).unwrap();
-                    let given = performed.players[&track].given.as_ref();
+                    let given = performed.players.get(&track);
+                    let given = given.and_then(|by| by.given.as_ref());
                     match one.plays {
+                        LoopPlays::Given(gave) if gave.notes.is_none() => {
+                            assert!(given.is_none(), "what's written plays");
+                        }
                         LoopPlays::Given(gave) => {
                             let given = given.unwrap();
                             assert_eq!(given.clip, on);
@@ -1839,8 +1986,14 @@ impl Session {
         let landed = self.stage.play_to(to);
         let whole = landed.clone();
         // What a player will give isn't known before.
-        let landed = self.but_for_players(landed);
-        assert_eq!(landed, self.but_for_players(coming));
+        let mut landed = self.but_for_players(landed);
+        let coming = self.but_for_players(coming);
+        for (now, said) in landed.iter_mut().zip(&coming) {
+            let is_said = |one: &(Id, String)| said.settings.contains(one);
+            now.settings
+                .retain(|one| is_said(one) || !self.gave.contains(one));
+        }
+        assert_eq!(landed, coming);
         let mut last = Ticks(-1);
         for now in &landed {
             assert!((from..to).contains(&now.at.sample), "in this block");

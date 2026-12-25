@@ -2,7 +2,7 @@
 use common::*;
 use engine::{EntryValue, Set};
 use kit::Audio;
-use song::{Hold, Kind, NodeInfo, Setting, Value};
+use song::{Hold, Kind, NodeInfo, Said, Setting, Value};
 use std::sync::Arc;
 
 mod common;
@@ -401,6 +401,36 @@ fn every_value_reads_back_from_its_words() {
                 }
             }
             _ => assert!(setting.read("C4").is_err()),
+        }
+    }
+}
+
+/// For players: they work values out while the song plays, and a good one never stops over a number that's a little too high.
+#[test]
+fn a_number_past_the_end_of_any_range_becomes_that_end_and_words_are_read_as_ever() {
+    for (node, setting) in all_settings() {
+        let (low, high) = match setting.holds {
+            Hold::Number { low, high } => (low, high),
+            Hold::Whole { low, high } => (low as f64, high as f64),
+            _ => continue,
+        };
+        let near = |x: f64| {
+            let (is, is_other) = setting.read_near(Said::Number(x)).unwrap();
+            let is = match is {
+                Value::Whole(n) => n as f64,
+                other => other.number().unwrap(),
+            };
+            (is, is_other)
+        };
+        assert_eq!(near(high + 1.0), (high, true), "{node}.{}", setting.id);
+        assert_eq!(near(low - 1.0), (low, true), "{node}.{}", setting.id);
+        let start = near((low + high) / 2.0).0;
+        assert_eq!(near(start), (start, false), "{node}.{}", setting.id);
+        let text = setting.written.write(start);
+        let (is, _) = setting.read_near(Said::Text(&text)).unwrap();
+        assert_eq!(Ok(is), setting.read(&text), "{node}.{}", setting.id);
+        for no in [Said::Text("400 Bananas"), Said::Number(f64::NAN)] {
+            assert!(setting.read_near(no).is_err(), "{node}.{}", setting.id);
         }
     }
 }

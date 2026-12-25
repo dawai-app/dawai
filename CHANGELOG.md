@@ -4,6 +4,23 @@ What's new in dawai, newest first.
 
 ## 2026-12-25
 
+- For building dawai: the merge queue tests three changes side by side, and AGENTS.md says so. ([#1091](https://github.com/dawai-app/dawai/pull/1091))
+- A macro shows what it moves, with a Moves button to change how far, take a connection away, or delete the macro. ([#1088](https://github.com/dawai-app/dawai/pull/1088))
+- A clip's player can move settings as well as play notes, such as a filter that opens over a loop. It is the first of four parts. ([#1081](https://github.com/dawai-app/dawai/pull/1081))
+- A window can list the songs, open another one, and start a new one. The screen for it comes next. ([#1077](https://github.com/dawai-app/dawai/pull/1077))
+- Change keeps a copy's length when only its start moves, and "Automation off" no longer covers points in its lane. ([#1087](https://github.com/dawai-app/dawai/pull/1087))
+- For building dawai: the merge queue's notes say it doesn't wait for its own comment. ([#1072](https://github.com/dawai-app/dawai/pull/1072))
+- For building dawai: a change that breaks the merge queue is named even when the network hangs or main moves late. ([#1069](https://github.com/dawai-app/dawai/pull/1069))
+- A Compressor, Gate, Follow or Random box can be given what it listens to, from a menu in the Sound tab. ([#1082](https://github.com/dawai-app/dawai/pull/1082))
+- An agent's look with wait ends when one of its own changes lands, so it can make the next change. ([#1073](https://github.com/dawai-app/dawai/pull/1073))
+- dawai no longer stalls when agents make many large edits that have to wait. ([#1079](https://github.com/dawai-app/dawai/pull/1079))
+- Windows are told how often Master has clipped, and don't miss it when a message is lost. ([#1068](https://github.com/dawai-app/dawai/pull/1068))
+- The Sounds tab lists dawai's twelve effects, and one press puts one on the selected track. ([#1059](https://github.com/dawai-app/dawai/pull/1059))
+- A menu that was asked for again right after it closed now opens. ([#1076](https://github.com/dawai-app/dawai/pull/1076))
+- For building dawai: each example has its own name, so one build can't remove another's file. ([#1066](https://github.com/dawai-app/dawai/pull/1066))
+- For building dawai: the merge queue names the reasons a change leaves it. ([#1060](https://github.com/dawai-app/dawai/pull/1060))
+- For building dawai: the merge queue page says how long things take. ([#1056](https://github.com/dawai-app/dawai/pull/1056))
+- For building dawai: when a change breaks the merge queue, only that change is named as broken. ([#1062](https://github.com/dawai-app/dawai/pull/1062))
 - An agent can add a clip and launch it in one call. ([#1053](https://github.com/dawai-app/dawai/pull/1053))
 - For building dawai: a page in plan/evidence shows how long the merge queue takes, and what a failure and a clash look like. AGENTS.md says switching the rule off empties the queue. ([#1041](https://github.com/dawai-app/dawai/pull/1041))
 - An automation lane says when its automation is off, and has "Turn back on" beside it. ([#1051](https://github.com/dawai-app/dawai/pull/1051))

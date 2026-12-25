@@ -8,25 +8,31 @@
 //! - `rounds` works out where a clip's loops begin.
 //! - `ahead` looks for those that come soon, and makes what their players are given.
 //! - `going` is what happens: a loop begins, its notes come, a player starts, stops or fails.
+//! - `settings` is what loops give for settings, and who's heard on each.
 use crate::log::Ran;
+use crate::taken::setting;
 use crate::{Place, Stage};
 use players::{Ask, Gave, Stopped};
-use song::{Id, Kind, Who};
+use song::{Id, Kind, Records, Who};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::sync::Arc;
 use time::Ticks;
-use translator::{ByPlayer, Given, Note};
+use translator::{ByPlayer, Given, IsSet, Note};
 
 mod ahead;
 mod going;
 mod line;
 mod rounds;
+mod settings;
 
 pub(crate) use ahead::Expected;
 use line::Line;
 use rounds::Round;
 pub use rounds::is_too_short;
+pub(crate) use settings::Were;
+use settings::{Came, GivenBack, Moved, Names, Which};
+pub use settings::{Finds, PlayersSetting, PutRight};
 
 /// A loop only counts as late if it was asked for this long before it began, in seconds.
 const EARLY: f64 = 0.5;
@@ -90,6 +96,8 @@ pub struct InLoop {
     /// Where it was first heard.
     pub began: Place,
     pub plays: LoopPlays,
+    /// The values it gave that a setting can't have.
+    pub put_right: Vec<PutRight>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -109,6 +117,8 @@ struct Runs {
     by: Who,
     /// The cue that started it, for whoever has to be told.
     number: u64,
+    /// The highest is the one that was started last.
+    start: u64,
     /// How many loops have begun.
     n: u64,
     now: Option<Now>,
@@ -130,6 +140,8 @@ struct Now {
     /// What began on its track before this running tick is over.
     over: Ticks,
     is: Is,
+    /// Nothing until one of its loops has given a setting.
+    moved: Option<Moved>,
 }
 
 #[derive(Clone, Debug)]
@@ -141,8 +153,9 @@ enum Is {
         behind: bool,
     },
     Given {
-        gave: Arc<Gave>,
-        notes: Arc<[Note]>,
+        came: Arc<Came>,
+        /// Nothing if it only gave settings. Then what's written plays.
+        notes: Option<Arc<[Note]>>,
     },
     /// What's written plays for all of it.
     Written,
@@ -153,6 +166,7 @@ enum Is {
 struct Starts {
     by: Who,
     number: u64,
+    start: u64,
     since: Ticks,
     /// Its first run, once that's asked for.
     waits: Option<u64>,
@@ -169,7 +183,7 @@ struct Asked {
     code: String,
     /// Long enough ahead to count.
     early: bool,
-    went: Option<Result<Arc<Gave>, Stopped>>,
+    went: Option<Result<Arc<Came>, Stopped>>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -199,6 +213,13 @@ pub(crate) struct Players {
     shared: Option<Vec<(Stretch, Tracks)>>,
     /// What turned when the song was moved by hand, until somebody asks.
     by_hand: Turned,
+    /// How many times a player was started, or launched with its clip.
+    starts: u64,
+    /// For the code that plays, and for newer code that a loop was asked for with.
+    names: BTreeMap<Id, Vec<Names>>,
+    given_back: BTreeMap<Which, GivenBack>,
+    /// What players set each setting to that they have, as whoever makes the plans was last told.
+    moving: BTreeMap<Which, IsSet>,
 }
 
 /// A loop as the log needs it.
@@ -219,6 +240,29 @@ pub(crate) struct LoopHeard {
 type Stretch = (i64, Ticks, i64);
 /// What each track plays there.
 type Tracks = Arc<Vec<(String, Vec<players::Note>)>>;
+
+/// What a player is on. One runs on each.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum On {
+    Clip(Id),
+    Setting(Which),
+}
+
+impl On {
+    /// Nothing if that's gone in this copy of the song, or if it's something no player can run on yet.
+    fn of(song: &Records, player: Id) -> Option<On> {
+        let on = song.value(player, "on")?.id()?;
+        match on.kind() {
+            Kind::Clip => song.get(on).map(|_| On::Clip(on)),
+            Kind::Node => {
+                let id = song.value(player, "setting")?.text()?.to_string();
+                setting(song, on, &id)?;
+                Some(On::Setting((on, id)))
+            }
+            _ => None,
+        }
+    }
+}
 
 /// By track.
 type Sounding = BTreeMap<Id, Loop>;
@@ -244,11 +288,13 @@ pub(crate) struct Turned {
     pub loops: BTreeSet<Id>,
     /// The tracks that begin afresh.
     pub afresh: BTreeSet<Id>,
+    /// The settings that a player moves in another way, or doesn't any more.
+    pub settings: BTreeSet<Which>,
 }
 
 impl Turned {
     pub fn is_nothing(&self) -> bool {
-        self.loops.is_empty() && self.afresh.is_empty()
+        self.loops.is_empty() && self.afresh.is_empty() && self.settings.is_empty()
     }
 }
 
@@ -297,10 +343,14 @@ impl Stage {
                 n: now.n,
                 began: now.began,
                 plays: match &now.is {
-                    Is::Given { gave, .. } => LoopPlays::Given(gave.clone()),
+                    Is::Given { came, .. } => LoopPlays::Given(came.gave.clone()),
                     Is::Waits { behind: false, .. } => LoopPlays::WrittenYet,
                     Is::Waits { behind: true, .. } => LoopPlays::WrittenBehind,
                     Is::Written => LoopPlays::Written,
+                },
+                put_right: match &now.is {
+                    Is::Given { came, .. } => came.put_right.clone(),
+                    Is::Waits { .. } | Is::Written => vec![],
                 },
             });
             let by = runs.by.clone();
@@ -321,10 +371,16 @@ impl Stage {
         })
     }
 
-    /// The clip a player is on, as it sounds.
+    /// What a player is on, as it sounds.
+    fn on(&self, player: Id) -> Option<On> {
+        On::of(self.sound(), player)
+    }
+
     fn clip_of(&self, player: Id) -> Option<Id> {
-        let on = self.sound().value(player, "on")?.id()?;
-        (on.kind() == Kind::Clip && self.sound().get(on).is_some()).then_some(on)
+        match self.on(player)? {
+            On::Clip(clip) => Some(clip),
+            On::Setting(_) => None,
+        }
     }
 
     fn track_of_player(&self, player: Id) -> Option<Id> {
@@ -343,7 +399,9 @@ impl Stage {
         for (player, runs) in &self.players.runs {
             let Some(Now {
                 round,
-                is: Is::Given { notes, .. },
+                is: Is::Given {
+                    notes: Some(notes), ..
+                },
                 ..
             }) = &runs.now
             else {
@@ -394,7 +452,7 @@ impl Stage {
                 long: now.round.long,
                 over: *self.players.over.get(&track)?,
                 notes: match &now.is {
-                    Is::Given { notes, .. } => Some(notes.clone()),
+                    Is::Given { notes, .. } => notes.clone(),
                     Is::Waits { .. } | Is::Written => None,
                 },
             })
@@ -406,7 +464,9 @@ impl Stage {
         let each = runs.filter_map(|(player, runs)| match runs.now.as_ref()? {
             Now {
                 round,
-                is: Is::Given { notes, .. },
+                is: Is::Given {
+                    notes: Some(notes), ..
+                },
                 ..
             } => {
                 let (round, notes) = (*round, notes.clone());

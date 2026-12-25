@@ -3,7 +3,7 @@ use crate::landing::{Done, Lacks, Landing};
 use crate::log::{Log, What};
 use crate::performing::OnTracks;
 use crate::played::Sounds;
-use crate::players::{Expected, Players, Turned};
+use crate::players::{Expected, Players, Turned, Were};
 use crate::taken::Taken;
 use crate::{Act, Keep, Landed, News, Place, Told, Waiting, When};
 use song::{Change, Id, Records, Song, Who};
@@ -389,7 +389,7 @@ impl Stage {
             self.all_until_here_is_due();
             done = self.settle(self.now(), false).1;
         } else if from_here {
-            self.players_go_on(&mut Turned::default());
+            self.players_go_on(&Were::default(), &mut Turned::default());
         }
         let (landed, more) = self.run(sample, usize::MAX);
         done.extend(more);

@@ -11,6 +11,7 @@ import type { Id } from "./records.ts";
 import { byName, peopleOf, Shapes } from "./now.ts";
 import { byOrder, nameOf } from "./shown.ts";
 import { boxActs } from "./boxes.ts";
+import { macroActs } from "./macros.ts";
 import { noteActs } from "./notes.ts";
 import { trackActs } from "./tracks.ts";
 import { atPlace, signs } from "./units.ts";
@@ -327,6 +328,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     moveMarks, removeMarks,
     setKey: (key) => mark(changed("Key"), [{ set: "song", field: "key", ...(key && { now: key }) }]),
     ...boxActs({ dawai, change, tell, named, notice }),
+    ...macroActs({ dawai, change, tell, notice }),
     cancel: (id) => void cancel(id),
     undo: (id) => {
       const h = dawai.known().happened.find((x) => String(x.change.edit) === id);

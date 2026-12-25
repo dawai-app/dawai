@@ -142,6 +142,23 @@ test("Change asks for the copy again in the same group, and the notice says the 
   assert.deepEqual(await act.changePut(now, 9000, 4), { refused: "That’s past the longest a song can be." });
 });
 
+test("Change keeps a copy that ends inside a bar as long as it is, until Bars is changed", async () => {
+  const { act, said, asked, clip, pretend, copy } = await put();
+  const lands = (id: string, at: number, long: number) => { pretend.acts = { did: [copy(id, at, long)], ids: { "?copy0": id } } as never; };
+  const sent = () => (asked().at(-1) as { steps: { copies: { id: string; to: { at: number; for: number } }[] }[] }).steps[0]!.copies[0]!.to;
+  lands("c9001", 84, 6); // a bar and a half
+  await act.putInSong(clip, 84);
+  lands("c9002", 96, 6);
+  await act.changePut(said.at(-1)!.put!, 25, 2);
+  assert.deepEqual([sent().at, sent().for], [96, 6]);
+  lands("c9003", 96, 12);
+  await act.changePut(said.at(-1)!.put!, 25, 3);
+  assert.equal(sent().for, 12);
+  lands("c9004", 100, 12);
+  await act.changePut(said.at(-1)!.put!, 26, 3);
+  assert.deepEqual([sent().at, sent().for], [100, 12]);
+});
+
 test("Change refused: the notice says who, and whether it was the clip or something else, and can show the clip", async () => {
   const { act, said, other, pretend, put: first } = await put(), id = first.id as never;
   pretend.say({ is: "people", people: [...pretend.people, { id: "a2", name: "Moss", shape: 1 } as never] });

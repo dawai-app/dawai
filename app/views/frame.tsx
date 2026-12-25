@@ -8,6 +8,7 @@ import { Connect, ConnectAgent } from "./connect.tsx";
 import { byDay } from "./days.ts";
 import { KeepBox, type KeepAsked } from "./keep.tsx";
 import { aloud, inNumbers, inWords, nextBars, pressLoop } from "./loop.ts";
+import { Moves } from "./moves.tsx";
 import { LAST_LOST, LOST, MAYBE, canSilence, closes, kept, landsAt, notYet, typed, wayBack, type Act, type Change, type Fault, type NotRamped, type Now, type Saved, type Song, type Track, type Trouble, type View } from "./model.ts";
 import { Songs } from "./songs.tsx";
 import { Times } from "./times.tsx";
@@ -151,6 +152,22 @@ export function Macros({ song, act, knobs }: { song: Song; act: Act; knobs: (id:
   // A refusal stays until something is typed or another macro is chosen.
   const [no, refuse] = useState<Exclude<NotRamped, void>>(), edits = useRef(0), chosen = song.macros.find((m) => m.id === ramp.macro) ?? song.macros[0];
   const change = (by: Partial<typeof ramp>) => { edits.current++; refuse(undefined); set({ ...ramp, ...by }); };
+  // A macro whose list is open and that someone else removes is told of. After Delete the keyboard goes to the next one.
+  const opened = useRef<{ id: string; name: string }>(undefined), next = useRef<{ gone: string; to?: string }>(undefined);
+  useLayoutEffect(() => {
+    const open = opened.current, there = open && song.macros.find((m) => m.id === open.id);
+    if (there) open.name = there.name;
+    else if (open) { opened.current = undefined; act.lostMacro(open.id, open.name); }
+    const was = next.current;
+    if (!was || song.macros.some((m) => m.id === was.gone)) return;
+    next.current = undefined;
+    if (was.to) column.current!.querySelector<HTMLElement>(`[data-macro="${CSS.escape(was.to)}"] [role=slider]`)?.focus();
+  }, [song.macros]);
+  const remove = (id: string) => {
+    const at = song.macros.findIndex((m) => m.id === id), m = song.macros[at]!;
+    next.current = { gone: id, to: (song.macros[at + 1] ?? song.macros[at - 1])?.id };
+    void act.removeMacro(id, m.name, m.links.length);
+  };
   // In a low window the column scrolls, so it's brought into sight whole.
   useEffect(() => { if (no) box.current!.scrollIntoView({ block: "nearest" }); }, [no]);
   const start = () => {
@@ -161,7 +178,7 @@ export function Macros({ song, act, knobs }: { song: Song; act: Act; knobs: (id:
   const column = useRef<HTMLDivElement>(null), [tight, setTight] = useState(false);
   const measure = () => {
     const bigs = column.current!, all = bigs.parentElement!, high = (e: Element | null) => (e ? e.getBoundingClientRect().height + 16 : 0);
-    const knob = bigs.querySelector(".knob")?.getBoundingClientRect().height ?? 0;
+    const knob = bigs.querySelector("[data-macro]")?.getBoundingClientRect().height ?? 0;
     setTight(all.clientHeight - 30 - high(all.querySelector(".autoback")) - high(all.querySelector(".ramp-box")) - high(all.querySelector(".record")) < knob);
   };
   useLayoutEffect(measure);
@@ -184,14 +201,21 @@ export function Macros({ song, act, knobs }: { song: Song; act: Act; knobs: (id:
   return (
     <>
       <div className="bigs" ref={column}>
-      {song.macros.map((m) => (
-        <div key={m.id} ref={(e) => knobs(m.id, e)}>
+      {song.macros.map((m) => {
+        const things = m.links.length, moves = things ? `Moves ${things === 1 ? "1 thing" : `${things} things`}` : "Moves nothing yet";
+        return (
+        <div key={m.id} className="macro" data-macro={m.id} ref={(e) => knobs(m.id, e)}>
           <Knob name={m.name} size="large" value={m.value} at={m.at} says={m.says} mover={m.mover} live={m.live} text={m.text} movedBy={m.movedBy} ramp={m.ramp} start={0} onTurn={(v) => act.macro(m.id, v)}
             back={wayBack(act, m.back)}
             onRename={renaming === m.id ? (name) => closes(name && name !== m.name ? act.renameMacro(m.id, name) : undefined, () => rename(undefined)) : undefined}
-            menu={[{ name: "Rename", keys: "⌘R", onPress: () => rename(m.id) }, { name: "Ramp…", cannot: off, onPress: () => { change({ macro: m.id }); ask((n) => n + 1); } }]} />
+            menu={[{ name: "Rename", keys: "⌘R", onPress: () => rename(m.id) }, { name: "Ramp…", cannot: off, onPress: () => { change({ macro: m.id }); ask((n) => n + 1); } },
+              { name: "What it moves", onPress: () => column.current!.querySelector<HTMLElement>(`[data-macro="${CSS.escape(m.id)}"] [popovertarget]`)!.click() }, { name: "Delete", onPress: () => remove(m.id) }]} />
+          <Popover kind="quiet" small button={moves} hint={`${m.name}: ${moves.toLowerCase()}`} label={`What ${m.name} moves`}>
+            <Moves macro={m} macros={song.macros} act={act} onDelete={() => remove(m.id)} onOpen={(open) => { opened.current = open ? { id: m.id, name: m.name } : undefined; }} />
+          </Popover>
         </div>
-      ))}
+        );
+      })}
       {!song.macros.length && <p className="none">No macros yet.</p>}
       {tight && rest}
       </div>
