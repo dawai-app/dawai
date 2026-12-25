@@ -22,15 +22,27 @@ fn one(named: Option<&Json>, kind: Kind, records: &Records) -> Result<Id, String
         .ok_or_else(|| format!("that {name} isn't in the song"))
 }
 
+/// The same for what only stops, solos or gives back something: that can also be about what's still heard while its removal waits.
+fn one_heard<'a>(
+    named: Option<&Json>,
+    kind: Kind,
+    [song, sound]: [&'a Records; 2],
+) -> Result<(Id, &'a Records), String> {
+    let in_song = one(named, kind, song).map(|id| (id, song));
+    in_song.or_else(|_| one(named, kind, sound).map(|id| (id, sound)))
+}
+
 fn row_of(records: &Records, clip: Id) -> Option<Id> {
     records.value(clip, "row")?.id()
 }
 
-/// What `launch`, `stop`, `back`, `solo`, `unsolo` or `give_back` is to do, or why it can't be read.
+/// What `launch`, `stop`, `back`, `solo`, `unsolo` or `give_back` is to do, or why it can't be read. `sound` is the song as it's heard
+/// now.
 pub fn read<'a>(
     what: &str,
     field: impl Fn(&str) -> Option<&'a Json>,
     records: &Records,
+    sound: &Records,
 ) -> Result<Performs, String> {
     let when = match field("when") {
         None => None,
@@ -38,6 +50,10 @@ pub fn read<'a>(
         Some(_) => return Err("it doesn't say a moment that there is".into()),
     };
     let name = |id: Id| records.name(id).unwrap_or_default().to_string();
+    let a_track = || {
+        let (track, of) = one_heard(field("track"), Kind::Track, [records, sound])?;
+        Ok::<_, String>((track, of.name(track).unwrap_or_default().to_string()))
+    };
     let all = field("all") == Some(&Json::Bool(true));
     let (title, acts) = match what {
         "launch" if field("clip").is_some() => {
@@ -68,38 +84,38 @@ pub fn read<'a>(
             (title, acts)
         }
         "stop" if all => {
+            let still_heard = sound.of(Kind::Track).map(|(track, _)| track);
+            let still_heard = still_heard.filter(|track| records.get(*track).is_none());
             let tracks = records.of(Kind::Track).map(|(track, _)| track);
+            let tracks = tracks.chain(still_heard);
             let tracks = tracks.filter(|track| *track != Id::MAIN);
             let acts = tracks.map(|track| Act::Silence { track }).collect();
             ("Stop all".into(), acts)
         }
         "stop" => {
-            let track = one(field("track"), Kind::Track, records)?;
-            (
-                format!("Stop {}", name(track)),
-                vec![Act::Silence { track }],
-            )
+            let (track, name) = a_track()?;
+            (format!("Stop {name}"), vec![Act::Silence { track }])
         }
         "back" if all => {
             let title = "Back to the song".into();
             (title, vec![Act::Back { track: None }])
         }
         "back" => {
-            let track = one(field("track"), Kind::Track, records)?;
-            let title = format!("{} back to the song", name(track));
+            let (track, name) = a_track()?;
+            let title = format!("{name} back to the song");
             (title, vec![Act::Back { track: Some(track) }])
         }
         "solo" => {
-            let track = one(field("track"), Kind::Track, records)?;
-            (format!("Solo {}", name(track)), vec![Act::Solo { track }])
+            let (track, name) = a_track()?;
+            (format!("Solo {name}"), vec![Act::Solo { track }])
         }
         "unsolo" if all => {
             let title = "Clear solo".into();
             (title, vec![Act::Unsolo { track: None }])
         }
         "unsolo" => {
-            let track = one(field("track"), Kind::Track, records)?;
-            let title = format!("Unsolo {}", name(track));
+            let (track, name) = a_track()?;
+            let title = format!("Unsolo {name}");
             (title, vec![Act::Unsolo { track: Some(track) }])
         }
         // "Turn automation back on", for everything: what agents have as `automation_on: true`.
@@ -108,7 +124,7 @@ pub fn read<'a>(
             (title, vec![Act::AutomationOn { track: None }])
         }
         "give_back" => {
-            let node = one(field("set"), Kind::Node, records)?;
+            let (node, _) = one_heard(field("set"), Kind::Node, [records, sound])?;
             let setting = field("field").and_then(Json::as_str);
             let Some(setting) = setting.and_then(|field| field.strip_prefix("set.")) else {
                 return Err("it doesn't say which setting".into());

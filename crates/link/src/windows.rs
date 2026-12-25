@@ -974,8 +974,8 @@ impl Windows {
                 }
             }
             ("launch" | "stop" | "back" | "solo" | "unsolo" | "give_back", _) => {
-                let records = dawai.stage().song().records();
-                let asked = match performs::read(what, |name| ask.get(name), records) {
+                let (records, sound) = (dawai.stage().song().records(), dawai.stage().sound());
+                let asked = match performs::read(what, |name| ask.get(name), records, sound) {
                     Ok(asked) => asked,
                     Err(why) => return Answer::cannot(number, &why),
                 };
