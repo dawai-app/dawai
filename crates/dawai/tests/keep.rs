@@ -1905,27 +1905,27 @@ fn a_note_at_the_edge_of_the_kept_bars_is_hit_again_only_if_it_was() {
     }
 }
 
-/// A player on the song keeps the track silent for a bar while its clip holds a long note, and is stopped on the line. None of that
-/// note is started partway, so the next bar is silent too.
+/// A player on the song keeps the track silent for four bars, and then its next loop is late. The clip has the track again, but none
+/// of the long note it holds there is started partway. So that bar is silent too.
 #[test]
-fn a_note_that_wasnt_heard_after_a_player_stopped_isnt_kept() {
+fn a_held_note_that_wasnt_heard_while_a_player_was_late_isnt_kept() {
     let (mut song, tracks) = two_tracks();
     let to = ClipAt::Song {
         track: tracks[0],
         at: Ticks(0),
-        long: Some(Ticks(4 * BAR)),
+        long: Some(Ticks(8 * BAR)),
     };
-    put(&mut song, to, (4 * BAR, 0), notes(&[(0, 3 * BAR, 50)]));
-    let player = on_the_song(&mut song, "function loop() { return {One: []} }");
+    let held = notes(&[(0, 7 * BAR, 50)]);
+    put(&mut song, to, (8 * BAR, 0), held);
+    let code = "function loop({n}) { while (n > 1); return {One: []} }";
+    let player = on_the_song(&mut song, code);
     let mut jam = Jam::new(song);
     jam.cue(Act::StartPlayer { player }, When::Now);
     jam.plays();
-    jam.goes(BAR - 200);
-    jam.cue(Act::EndPlayer { player }, When::Bar);
-    jam.goes(BAR + 400);
-    assert!(is_silent(&jam, BAR, 2 * BAR));
+    jam.goes(5 * BAR + 400);
+    assert!(is_silent(&jam, 4 * BAR, 5 * BAR));
     let wish = ToKeep {
-        bars: bar_of_the_song(1),
+        bars: bar_of_the_song(4),
         moment: Ticks(running(&jam.open)),
         at: None,
     };
@@ -1934,47 +1934,29 @@ fn a_note_that_wasnt_heard_after_a_player_stopped_isnt_kept() {
     assert!(compares(&jam, &keep, tracks, true, "after the player") > 3_000);
 }
 
-/// A note of two bars and more is hit again on a line. The bars on both sides are kept first, and then the one after that line.
+/// A clip's loop gets longer right where it comes round, and a note ends with it there. That note is over, though it's longer from
+/// then on.
 #[test]
-fn a_long_note_thats_hit_again_goes_on_into_the_bar_kept_before() {
+fn a_note_that_was_over_as_its_loop_got_longer_isnt_kept_longer() {
     let (mut song, tracks) = two_tracks();
-    let [track, _] = tracks;
-    let row = RowAt::New("Row".into());
-    let long = notes(&[(0, 2 * BAR + 1_500, 50)]);
-    let clip = put(&mut song, ClipAt::Grid { track, row }, (3 * BAR, 960), long);
+    let to = ClipAt::Song {
+        track: tracks[0],
+        at: Ticks(0),
+        long: Some(Ticks(4 * BAR)),
+    };
+    let clip = put(&mut song, to, (960, 0), notes(&[(840, 600, 50)]));
     let mut jam = Jam::new(song);
     jam.plays();
-    for bars in [1, 3] {
-        jam.goes(bars * BAR - 200);
-        jam.cue(Act::Launch { clip }, When::Bar);
-        jam.goes(200);
-    }
-    jam.goes(2 * BAR + 400);
-    for bar in [3, 5, 4] {
-        let wish = ToKeep {
-            bars: bar_of_the_song(bar),
-            moment: Ticks(running(&jam.open)),
-            at: None,
-        };
-        let keep = jam.open.stage().would_keep(&wish).unwrap();
-        jam.presses(&KeepPress::New(wish), &keep);
-        assert!(compares(&jam, &keep, tracks, true, "each bar") > 3_000);
-    }
-    let kept = plays_from(jam.song(), Ticks(3 * BAR), 3 * BAR);
-    println!(
-        "written {:?} {:?}",
-        written_on(&jam.song(), track),
-        clips_of(&jam.song(), track)
-    );
-    for line in [BAR, 2 * BAR] {
-        for at in line - 6..line + 16 {
-            println!(
-                "{at}: heard {:?} kept {:?}",
-                jam.heard.get(&(at + 3 * BAR)),
-                kept.get(&at)
-            );
-        }
-    }
+    jam.goes(2_880 - 200);
+    let longer = Step::set(clip, "loop", Value::Time(Ticks(1_920)));
+    let made = jam.open.edit(vec![longer], person().at(When::Beat));
+    made.unwrap();
+    jam.goes(2 * BAR);
+    assert!(is_silent(&jam, 2_880, 2_880 + 1_800));
+    let keep = jam.would(2, Some(20 * BAR)).unwrap();
+    assert_eq!(keep.heard, (Ticks(0), Ticks(2 * BAR)));
+    jam.keeps(&keep);
+    assert!(compares(&jam, &keep, tracks, true, "over") > 3_000);
 }
 
 /// A loop of two beats whose curve goes up, jumps, and goes on towards a point beyond its end. A player gives other notes in each,

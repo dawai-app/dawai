@@ -8,8 +8,8 @@ use time::Ticks;
 
 impl Keep {
     /// Works out what's written on one track. The stretches go on for a tick after the kept bars. `is_elsewhere`: it doesn't go
-    /// where it was heard, so all of it is written. `written` is what it'd have played
-    /// without players. `in_clips` gets the parts of each setting that a clip has there now, or will have.
+    /// where it was heard, so all of it is written. `written` is what it'd have played without players. `in_clips`
+    /// gets the parts of each setting that a clip has there now, or will have.
     pub(super) fn writes(
         &mut self,
         track: Id,

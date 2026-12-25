@@ -812,9 +812,11 @@ pub(super) fn sounded(spans: &[Span]) -> (Vec<Sounded>, Vec<i64>) {
             breaks.push(from);
         }
         for (key, n) in std::mem::take(&mut on) {
+            // One that was over by the moment something landed stays so, also if it's longer from then on.
+            let is_over = span.begins == Begins::GoesOn && all[n].end <= from;
             let same = held
                 .iter()
-                .find(|h| h.key == key && !is_fresh && !span.lets_go);
+                .find(|h| h.key == key && !is_fresh && !span.lets_go && !is_over);
             if let Some(same) = same {
                 all[n].end = same.end;
                 on.push((key, n));
@@ -860,7 +862,7 @@ pub(super) fn sounded(spans: &[Span]) -> (Vec<Sounded>, Vec<i64>) {
                 zero += repeats;
             }
         }
-        // One that ends right here goes on if it turns out to be longer from here on.
+        // One that ends right here goes on if the next clip has it too.
         on.retain(|(_, n)| all[*n].end >= span.to);
     }
     let last = spans.last().map_or(0, |span| span.to);
