@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-25
 
+- For building dawai: when a change breaks the merge queue, only that change is named as broken. ([#1062](https://github.com/dawai-app/dawai/pull/1062))
 - An agent can add a clip and launch it in one call. ([#1053](https://github.com/dawai-app/dawai/pull/1053))
 - For building dawai: a page in plan/evidence shows how long the merge queue takes, and what a failure and a clash look like. AGENTS.md says switching the rule off empties the queue. ([#1041](https://github.com/dawai-app/dawai/pull/1041))
 - An automation lane says when its automation is off, and has "Turn back on" beside it. ([#1051](https://github.com/dawai-app/dawai/pull/1051))
