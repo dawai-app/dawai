@@ -354,16 +354,16 @@ export class Pretend {
     for (const { set, field, now } of all) this.#edit("p1", [{ set, field, now }], {});
   }
 
-  /** Someone else removes a track for later, with what's in it and its cables: it's out of the song at once, and waits to
+  /** Someone else removes a track or a clip for later, with what's in it and its cables: it's out of the song at once, and waits to
    *  be heard. `cue`, `needs` and the like of the waiting change can be set in `more`. */
-  later(who: string, lands: Place, track: Id, more: Partial<Whole["waiting"][number]> = {}) {
-    const its = new Set<unknown>([track]), all = [...this.song.values()] as unknown as { id: Id; in?: Id; from?: Id; to?: Id; node?: Id }[];
+  later(who: string, lands: Place, gone: Id, more: Partial<Whole["waiting"][number]> = {}) {
+    const its = new Set<unknown>([gone]), all = [...this.song.values()] as unknown as { id: Id; in?: Id; from?: Id; to?: Id; node?: Id }[];
     for (let size = 0; size < its.size; ) {
       size = its.size;
       for (const x of all) if ([x.in, x.node, x.from, x.to].some((id) => typeof id === "string" && its.has(id))) its.add(x.id);
     }
-    const name = (this.song.get(track) as { name: string }).name;
-    this.say({ is: "waiting", waiting: (this.waiting = [...this.waiting, { number: this.number + 1, who, title: `removed ${name}`, tracks: [track], cue: false, asked: "bar", lands, held: false, needs: [], loading: [], ...more }]) });
+    const { name, kind, in: on } = this.song.get(gone) as { name: string; kind: string; in?: Id };
+    this.say({ is: "waiting", waiting: (this.waiting = [...this.waiting, { number: this.number + 1, who, title: `removed ${name}`, tracks: [kind === "clip" ? on! : gone], cue: false, asked: "bar", lands, held: false, needs: [], loading: [], ...more }]) });
     this.by(who, ...[...its].map((id): Step => ({ remove: id as Id })));
   }
   /** A waiting change's moment comes: it's off the list, and what it removed is no longer heard, or soloed. */

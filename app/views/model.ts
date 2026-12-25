@@ -110,6 +110,10 @@ export interface Goes {
  *  `delays`: the Delays that the sound goes round through. With one of them off or failed, nothing goes round. */
 export interface GoesBack { id: string; from: string; to: string; delays: readonly string[] }
 
+/** A clip that's removed and still heard. It isn't among the track's `clips` or `placed`, so nothing done to the song gets it.
+ *  `slot`: its place in the grid. Without one it's on the timeline, at `from`. */
+export interface Lingering { clip: Clip; leaving: Leaving; slot?: number; from?: number; beats?: number; into?: number }
+
 export interface Track {
   id: string;
   name: string;
@@ -122,6 +126,7 @@ export interface Track {
   free?: boolean; // it has no sound, so it can be given one: nothing on it makes any, and nothing is sent to it
   clips: (Clip | undefined)[]; // the grid, top first
   placed: Placed[]; // the timeline
+  lingering?: Lingering[];
   launched?: number | "stopped"; // instead of the timeline, until "Back to the song"
   waiting?: { slot: number | "stop"; who: Person; text: string };
   level: number;
@@ -465,10 +470,13 @@ export function nearest(t: Track, beat: number, [left, right]: readonly [number,
 /** The clip that's heard. */
 export const sounding = (t: Track, beat: number) => (t.silent || t.paused ? undefined : runs(t, beat));
 
+/** The clip in a slot of the grid: the song's, or one that's removed and still heard there. */
+export const clipIn = (t: Track, slot: number) => t.clips[slot] ?? t.lingering?.find((l) => l.slot === slot)?.clip;
+
 /** The clip that would be heard if the sound was on. */
 export const runs = (t: Track, beat: number) => {
   if (t.muted || t.hushed || t.launched === "stopped") return undefined;
-  return typeof t.launched === "number" ? t.clips[t.launched] : placedAt(t, beat)?.clip;
+  return typeof t.launched === "number" ? clipIn(t, t.launched) : placedAt(t, beat)?.clip;
 };
 
 /** A clip's notes, to be drawn within `pitches`. On drums `pitch` is then the row it's on, from the bottom, or -1 when it's on

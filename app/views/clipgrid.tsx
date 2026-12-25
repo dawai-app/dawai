@@ -1,5 +1,6 @@
 // The Clips grid and the buttons of its rows: what can be done there by hand with a clip or a row. It can be dragged to another
 // slot, and as in Song nothing is asked until it's let go.
+import { cancelItem } from "./leaving.tsx";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Button, ClipTile, keyName, Rename, useArrows, useMenu, type MenuItem } from "../look/index.ts";
 import { clipMenu } from "./clipmenu.ts";
@@ -7,7 +8,7 @@ import { follow } from "./drag.ts";
 import { closes, drawn, notYet, onRows, pitches, unheard, whyLeaving, type Act, type Now, type Song } from "./model.ts";
 import { board } from "./picked.ts";
 
-export const gridRows = (song: Song) => Math.max(1, song.rows?.length ?? 0, ...drawn(song).map((t) => t.clips.length));
+export const gridRows = (song: Song) => Math.max(1, song.rows?.length ?? 0, ...drawn(song).map((t) => t.clips.length), ...drawn(song).flatMap((t) => t.lingering?.map((l) => (l.slot ?? -1) + 1) ?? []));
 
 /** The name a person gave a row. "Row 3" is what one is called until then. */
 const given = (name: string | undefined) => (name === undefined || /^Row \d+$/.test(name) ? undefined : name);
@@ -88,8 +89,9 @@ export function ClipGrid({ song, now, act, selected, openSlot, onSelect, onSlot 
   return (
     <div className="grid" role="group" aria-label="Clips" {...arrows}>
       {Array.from({ length: rows }, (_, r) => tracks.map((t, i) => {
-        const why = whyLeaving(t);
-        const c = t.clips[r], id = c?.id, at = slotName([i, r]), waits = t.waiting?.slot === r, show = () => { onSelect(t.id); onSlot(r); };
+        // One that's only still heard is looked at, and can be cancelled.
+        const goes = t.lingering?.find((l) => l.slot === r), why = whyLeaving(t) ?? (goes && whyLeaving({ name: goes.clip.name, leaving: goes.leaving }));
+        const c = goes?.clip ?? t.clips[r], id = c?.id, at = slotName([i, r]), waits = t.waiting?.slot === r, show = () => { onSelect(t.id); onSlot(r); };
         const paste = board.copied && (() => void Promise.resolve(act.pasteSlot(board.copied!, t.id, r)).then(() => toSlot([i, r])));
         const copy = () => {
           const taken = id !== undefined && act.takeClips([id]);
@@ -98,7 +100,7 @@ export function ClipGrid({ song, now, act, selected, openSlot, onSelect, onSlot 
           return !!taken;
         };
         const remove = (cut?: boolean) => void Promise.resolve(act.removeSlot(id!, cut)).then(() => toSlot([i, r]));
-        const menu = c && !why ? clipMenu({
+        const menu = goes ? [cancelItem(act, goes.leaving)] : c && !why ? clipMenu({
           view: "Clips", act, open: show, launch: () => { show(); act.launch(t.id, r); }, rename: () => setRenaming(id), copy, paste, remove: () => remove(),
           cut: () => { if (copy()) remove(true); },
           duplicate: () => void Promise.resolve(act.duplicateSlot(id!)).then((made) => made && toSlot([i, made.slot])),
@@ -125,9 +127,9 @@ export function ClipGrid({ song, now, act, selected, openSlot, onSelect, onSlot 
             onPointerDownCapture={() => { dragged.current = false; }}
             onClickCapture={(e) => { if (dragged.current && e.detail) { e.preventDefault(); e.stopPropagation(); } dragged.current = false; }}>
             <ClipTile why={why} name={c?.name} track={t.colour} trackName={t.name} notes={c && onRows(t, c.notes)} length={c?.beats} pitches={c && pitches(t, c.notes)} loading={c?.loading} problem={c?.problem} note={c?.note} hint={notYet(act, "launch") && "dawai can’t launch clips yet. This opens it below."}
-              playing={t.launched === r} unheard={unheard(t)} at={() => (c ? now.clipAt(t, c) : 0)} open={selected === t.id && openSlot === r}
-              waiting={waits ? t.waiting : t.waiting?.slot === "stop" && t.launched === r ? t.waiting : undefined}
-              onPress={() => { onSelect(t.id); onSlot(r); if (c && !why) act.launch(t.id, r); }} onOpen={c && show} onAdd={why ? undefined : () => void act.addClip(t.id, r)}
+              playing={t.launched === r} unheard={unheard(t)} at={() => (c ? now.clipAt(t, c) : 0)} open={!goes && selected === t.id && openSlot === r}
+              waiting={goes ? { who: goes.leaving.who, text: goes.leaving.words.replace("Goes at bar ", "Goes at "), said: goes.leaving.words } : waits ? t.waiting : t.waiting?.slot === "stop" && t.launched === r ? t.waiting : undefined}
+              onPress={() => { onSelect(t.id); onSlot(r); if (c && !why) act.launch(t.id, r); }} onOpen={c && !goes ? show : undefined} onAdd={why ? undefined : () => void act.addClip(t.id, r)}
               menu={menu} />
             {c && id !== undefined && renaming === id && (
               <div className="renaming">

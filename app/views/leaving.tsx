@@ -1,4 +1,4 @@
-// What a track that's removed but still heard shows and can do, the same in all three views.
+// What a track or a clip that's removed but still heard shows and can do, the same in all three views.
 import { Mark, useMenu } from "../look/index.ts";
 import { cancelWords, notYet, type Act, type Leaving, type Track } from "./model.ts";
 

@@ -119,3 +119,22 @@ test("with “Not saved”, a loop and a solo too, “Keep” and then “Clear�
     await page.setViewportSize({ width: 1440, height: 900 });
   }
 });
+
+test("at no width does the top bar run over, and it gives way no more than it did", async () => {
+  for (const state of ["tempo-changes&soloed=bass&unsaved", "tempo-ramp&soloed=bass&unsaved=failing", "solo-two", "full"]) {
+    const { page, faults } = await gallery.open(`view=Song&state=${state}&loop=on`), steps: number[] = [];
+    // Either side of the two widths that always take a step, and the widths the longer words didn't fit at.
+    for (const width of [1500, 1440, 1380, 1321, 1320, 1260, 1201, 1200, 1140, 1080]) {
+      await page.setViewportSize({ width, height: 700 });
+      await settled(page);
+      const { over, step } = await page.locator(".topbar").evaluate((e) => ({ over: e.scrollWidth - e.clientWidth, step: Number(e.dataset.step?.split(" ").at(-1) ?? 0) }));
+      assert.ok(over <= 0, `${state} at ${width}: ${over} px over`);
+      assert.ok(step >= (width <= 1200 ? 2 : width <= 1320 ? 1 : 0), `${state} at ${width}: step ${step}`);
+      steps.push(step);
+    }
+    assert.equal(steps[0], 0, `${state}: all of it, with room`);
+    assert.deepEqual(steps, steps.toSorted(), `${state}: narrower never gives way less`);
+    assert.deepEqual(faults, [], state);
+    await page.setViewportSize({ width: 1440, height: 900 });
+  }
+});

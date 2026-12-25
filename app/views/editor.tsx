@@ -33,7 +33,7 @@ export function Editor({ part, tabs, keeping, track, clip, tab, onTab, opened, t
   const busy = useBusy(lane), last = useRef<{ track: string; id: string }>(undefined), was = track && busy() && last.current?.track === track.id ? last.current.id : undefined;
   const held = track && was !== undefined ? allOf(track).find((c) => clipId(track, c) === was) : undefined;
   // In Song a clip from the grid only shows while it's launched.
-  const shown = track && (clip ?? held ?? (inSong && track.placed.find((p) => p.clip.id === inSong.asked)?.clip) ?? runs(track, now.beat())
+  const shown = track && (clip ?? held ?? (inSong && track.placed.find((p) => p.clip.id === inSong.asked)?.clip) ?? ofSong(track, runs(track, now.beat()))
     ?? (inSong ? nearest(track, now.beat(), [0, Infinity])?.clip : track.clips.find((c) => c)));
   last.current = track && shown && { track: track.id, id: clipId(track, shown) };
   const whole = keeping.clip(song, track, shown), near = keeping.near(song, now.beat());
@@ -119,6 +119,8 @@ function AlongSong({ id, line, children }: { id: string; line: Timeline; childre
   return <div className="along-song scrolls" ref={ref} data-tab={id} style={{ "--wide": `${wide}px` } as CSSProperties}>{children}</div>;
 }
 
+/** The clip, unless it's one that's only still heard: that one can't be edited. */
+const ofSong = (t: Track, clip?: Clip) => (clip && allOf(t).includes(clip) ? clip : undefined);
 const allOf = (t: Track) => [...t.clips, ...t.placed.map((p) => p.clip)].filter((c) => c !== undefined);
 
 /** Whether a drag, or with `scrolls` a scroll or a pinch, is under way in it. What asks is drawn again once that has ended. A pinch that nothing
