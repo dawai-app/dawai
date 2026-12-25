@@ -2621,9 +2621,10 @@ fn settings_that_were_moved_are_kept_as_automation() {
     assert!(is_nothing, "{again:?}");
     // Somewhere else the song's own automation goes along, and so does the clip's.
     let away = jam.would(2, Some(16 * BAR)).unwrap();
-    jam.keeps(&away);
+    let second = jam.keeps(&away);
     sounds_the_same(&jam, &away);
 
+    jam.open.undo(second, person()).unwrap();
     jam.open.undo(number, person()).unwrap();
     assert_eq!(says.map(|node| is_at(&jam, node)), before);
 }
@@ -2642,7 +2643,7 @@ fn a_knob_without_automation_is_held_by_a_keep_as_long_as_that_stands() {
     assert_eq!(keep.stay().count(), 1);
     let number = jam.keeps(&keep);
     // Back in the kept bars, where it was at 0.
-    let mut back = |jam: &mut Jam, at: i64| {
+    let back = |jam: &mut Jam, at: i64| {
         link::Dawai::jump(&mut jam.open, Ticks(at), by()).unwrap();
         jam.goes(480);
         is_at(jam, node)
