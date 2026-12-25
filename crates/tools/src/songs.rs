@@ -86,6 +86,9 @@ pub trait Asks {
     fn may(call: &Call) -> Result<Vec<String>, Refusal>;
 }
 
+/// As a pointer, `may` can go to the song's thread without the asker.
+type May = fn(&Call) -> Result<Vec<String>, Refusal>;
+
 /// Which song is to be open.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Which {
@@ -169,7 +172,7 @@ pub fn open_another<A: Asks>(asks: &A, which: Which, name: &str) -> Result<Went,
     }
 
     // First whether it may be done at all, so that nothing is made for nothing.
-    let may = A::may;
+    let may: May = A::may;
     let songs = asks.turn(move |call| {
         may(call)?;
         call.dawai.songs(which == Which::Copy).map_err(cant)
@@ -248,7 +251,7 @@ enum Turn {
 
 /// Everything is looked at and done in one turn, so nobody can change anything between.
 fn swap<A: Asks>(asks: &A, mut other: Other) -> Result<(Vec<String>, Closing), No> {
-    let may = A::may;
+    let may: May = A::may;
     loop {
         let went = asks.turn(move |call| {
             let others = match may(call) {

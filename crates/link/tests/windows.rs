@@ -968,7 +968,7 @@ fn another_song_sends_every_window_away_and_the_next_has_all_of_it() {
     assert_eq!(tempos.filter(|one| one.get("bpm").is_some()).count(), 1);
 }
 
-fn listed() -> SongsWent {
+fn a_list() -> SongsWent {
     SongsWent::Listed(vec![("First song".into(), true), ("Rain".into(), false)])
 }
 
@@ -996,13 +996,13 @@ fn what_a_window_asks_about_other_songs_holds_nothing_up() {
     let another = json!({"is": "open_song", "name": "Rain"});
     assert!(refused(&mut two, another.clone()));
     assert!(refused(&mut two, json!({"is": "open_song"})));
-    desk.answers(desk.songs().remove(0), listed());
+    desk.answers(desk.songs().remove(0), a_list());
     let answer = two.until(ask).pop().unwrap();
     let songs = json!([{"name": "First song", "open": true}, {"name": "Rain"}]);
     assert_eq!(answer["songs"], songs);
 
     let mut asked = asked.into_iter();
-    desk.answers(asked.next().unwrap(), listed());
+    desk.answers(asked.next().unwrap(), a_list());
     assert_eq!(one.until(list).pop().unwrap()["songs"], songs);
     let wrong = "There's already a song called “Rain”.".to_string();
     let taken = SongsWent::Refused {
@@ -1034,7 +1034,7 @@ fn once_a_window_was_told_that_it_took_too_long_nothing_can_come_of_it() {
     let wrong = window.until(ask).pop().unwrap()["wrong"].to_string();
     assert!(wrong.contains("already"), "{wrong}");
     // What it says now is for nobody.
-    desk.answers(asked, listed());
+    desk.answers(asked, a_list());
     let ask = window.asks(json!({"is": "pause"}));
     let all = window.until(ask);
     assert!(all.iter().all(|one| one.get("songs").is_none()), "{all:?}");
