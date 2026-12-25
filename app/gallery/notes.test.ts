@@ -683,3 +683,36 @@ test("a tool's panel: each let-go asks once in one group, a key is a whole step,
   assert.deepEqual(faults, []);
 });
 
+
+test("under Song, what of its loop a shorter clip never plays is dimmed, and says so when pointed at", async () => {
+  const { page, faults } = await gallery.open("view=Song&open=bass&still"), area = page.locator(".notes .area");
+  // A four-bar loop with no notes, so a column is only the ground.
+  const put = async (beats: number, into: number) => {
+    await change(page, "bass", { placed: [{ clip: { name: "Four", beats: 16, notes: [] }, from: 0, beats, into }] });
+    await page.getByRole("group", { name: "Four, notes" }).waitFor();
+  };
+  const told = async (at: number) => {
+    const box = (await area.boundingBox())!;
+    await page.mouse.move(box.x + (at / 16) * box.width, box.y + 40);
+    return area.getAttribute("title");
+  };
+  const words = "Not played: the clip is shorter than its loop.";
+  // Each column is the second beat of a bar.
+  const bars = async () => [await column(page, 1.5), await column(page, 5.5), await column(page, 9.5), await column(page, 13.5)];
+  await put(64, 0);
+  const whole = await bars();
+  assert.equal(await told(1.5), "");
+  await put(8, 8); // the second half
+  assert.deepEqual((await bars()).map((c, i) => c !== whole[i]), [true, true, false, false]);
+  assert.deepEqual([await told(1.5), await told(9.5)], [words, ""]);
+  assert.deepEqual(await problems(page), []);
+  await put(12, 8); // round the loop's end: all but the second bar
+  assert.deepEqual((await bars()).map((c, i) => c !== whole[i]), [false, true, false, false]);
+  assert.deepEqual([await told(5.5), await told(1.5), await told(13.5)], [words, "", ""]);
+  // Below Clips it's the whole loop.
+  await page.keyboard.press("2");
+  await page.getByRole("button", { name: /^Rolling, Bass/ }).click({ modifiers: ["Alt"] });
+  await page.getByRole("group", { name: "Rolling, notes" }).waitFor();
+  assert.equal(await told(1.5), "");
+  assert.deepEqual(faults, []);
+});
