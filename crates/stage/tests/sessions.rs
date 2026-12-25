@@ -100,6 +100,7 @@ fn many_sessions_go_right_and_try_everything() {
         "a setting's own player has a loop",
         "a player on the song is heard on a track",
         "a late player on the song keeps a track",
+        "bars moved with a loop on",
     ] {
         assert!(
             total.get(what).is_some_and(|n| *n > 0),
@@ -353,6 +354,10 @@ struct Session {
     rivals: Option<Dice>,
     /// The same for players that run, which the test runs in place of their code.
     players: Option<Dice>,
+    /// And for bars that go into the whole song or out of it.
+    bars: Option<Dice>,
+    /// Some have, so the loop can be another than the one that was chosen.
+    bars_moved: bool,
     /// The loops that players were asked for and that haven't come.
     to_come: Vec<ToCome>,
     /// The settings that some loop gave.
@@ -409,6 +414,8 @@ impl Session {
             at_once: vec![],
             rivals: (seed % 4 == 0 && !FOUND.contains(&seed)).then(|| Dice::new(seed + 1)),
             players: (seed % 5 == 2 && !FOUND.contains(&seed)).then(|| Dice::new(seed + 2)),
+            bars: (seed % 5 == 3 && !FOUND.contains(&seed)).then(|| Dice::new(seed + 3)),
+            bars_moved: false,
             to_come: vec![],
             gave: BTreeSet::new(),
             were: vec![],
@@ -468,6 +475,7 @@ impl Session {
                 _ => self.play(counts),
             }
             self.has_players(counts);
+            self.moves_bars(counts);
             for news in self.take_news() {
                 if let Told::Moved { from: Some(_), .. } = news.what {
                     *counts.entry("moved".into()).or_default() += 1;
@@ -850,6 +858,7 @@ impl Session {
             let time = |id: Id| [Kind::Tempo, Kind::Signature].contains(&id.kind());
             line.asked == When::Loop
                 || !line.is_cue && facts(line.number).any(time)
+                || !line.is_cue && !self.change(line.number).moved_bars.is_empty()
                 || line
                     .acts
                     .iter()
@@ -913,6 +922,7 @@ impl Session {
             assert!(self.landed.insert(*number), "it lands once");
             assert!(!self.gone.contains(number));
             self.when.push((self.played, *number));
+            self.bars_moved |= !self.change(*number).moved_bars.is_empty();
         }
         self.sounds_right();
         let before = self.sounding(&earlier).unwrap();
@@ -1322,6 +1332,63 @@ impl Session {
     }
 
     /// Someone makes, starts or stops a player now and then, and the song plays on a little at a time, as dawai has it.
+    /// Puts bars into the whole song or takes some out, sometimes.
+    fn moves_bars(&mut self, counts: &mut Counts) {
+        let Some(mut dice) = self.bars.take() else {
+            return;
+        };
+        if dice.one_in(4) {
+            let n = dice.whole(0, 2) as usize;
+            let by = By::new(&self.people[n], 0, 1);
+            let ask = match n {
+                0 => Ask::person(by),
+                _ => Ask::agent(by),
+            };
+            let start = |song: &Song, bar| {
+                let bar = BarBeat { bar, beat: 1.0 };
+                time_map(song.records()).ticks_at_bar_beat(bar).unwrap()
+            };
+            let (bar, long, goes_in) = (dice.whole(1, 9), dice.whole(1, 3), dice.one_in(2));
+            let made = self.stage.make_steps(|song| {
+                let (at, until) = (start(song, bar), start(song, bar + long));
+                let mut draft = song.draft();
+                let done = match goes_in {
+                    true => draft.insert_bars(at, Ticks(until.0 - at.0), &[]),
+                    false => draft.remove_bars(at, until, &[]),
+                };
+                let (steps, outcome) = draft.done();
+                done.is_ok().then_some((steps, outcome.moved_bars))
+            });
+            if let Some((steps, moved_bars)) = made {
+                self.asks(steps, Ask { moved_bars, ..ask }, counts);
+            }
+        }
+        self.bars = Some(dice);
+        self.follows_the_bars(counts);
+    }
+
+    /// The song is in the loop wherever its bars are now, or goes there. After that there's none, so that what's chosen next is
+    /// known here. `moved_bars.rs` has which bars they are.
+    fn follows_the_bars(&mut self, counts: &mut Counts) {
+        if !std::mem::take(&mut self.bars_moved) {
+            return;
+        }
+        if let Some(now) = self.stage.looping().filter(|now| now.is_on) {
+            let there = |act: &Act| matches!(act, Act::Loop(loops) if loops.starts());
+            let goes_there = |line: &Waiting| line.acts.iter().any(there);
+            let song = self.stage.now().song;
+            let is_there = self.stage.course().goes_round() == Some((now.from, now.to))
+                && song < now.to
+                && song.0 >= now.from.0 - self.longest;
+            assert!(is_there || self.stage.waiting().iter().any(goes_there));
+            *counts
+                .entry("bars moved with a loop on".into())
+                .or_default() += 1;
+        }
+        self.loops(Loops::Remove);
+        self.chosen = None;
+    }
+
     fn has_players(&mut self, counts: &mut Counts) {
         let Some(mut dice) = self.players.take() else {
             return;
@@ -2471,6 +2538,8 @@ impl Session {
             self.when.extend(now.edits.iter().map(|n| (at, *n)));
             let edits = now.edits.iter();
             edits.for_each(|n| assert!(self.landed.insert(*n), "it lands once"));
+            let mut edits = now.edits.iter();
+            self.bars_moved |= edits.any(|n| !self.change(*n).moved_bars.is_empty());
             let cues = now.cues.iter();
             cues.for_each(|n| {
                 self.lands_once(*n);

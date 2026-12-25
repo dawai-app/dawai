@@ -85,10 +85,21 @@ impl Stage {
         let mut cues: Vec<u64> = cues.map(|(number, _)| *number).collect();
         let mut did = Did::default();
         let facts: Vec<Fact> = done.iter().flat_map(|done| done.facts.clone()).collect();
-        if facts.iter().any(|fact| moves_moments(fact.id())) {
+        let bars = self.bars_that_moved(&landed);
+        if !bars.is_empty() || facts.iter().any(|fact| moves_moments(fact.id())) {
             let before = self.clock.clone();
-            self.clock.use_map(time_map(self.landing.sound()), at);
-            match self.clock.keeps_the_band() {
+            let map = time_map(self.landing.sound());
+            let went = match self.clock.moves_the_loop(&bars) {
+                Some(along) => {
+                    did.turned |= along.by != 0;
+                    self.clock.goes_with_the_loop(along, map, at)
+                }
+                None => {
+                    self.clock.use_map(map, at);
+                    self.clock.keeps_the_band()
+                }
+            };
+            match went {
                 Went::No => {}
                 Went::Round => did.goes_round = true,
                 Went::Elsewhere => did.turned = true,

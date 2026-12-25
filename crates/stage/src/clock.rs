@@ -1,5 +1,6 @@
 //! The running clock: how much has been played, and where in the song that is.
 use crate::looping::Kept;
+use crate::moved_bars::MovedLoops;
 use crate::tempo::Tempo;
 use song::{Id, Kind, Records, Value};
 #[cfg(test)]
@@ -31,6 +32,8 @@ pub(crate) struct Clock {
     pub playing: bool,
     /// The bars that go round, or did. See `looping`.
     pub kept: Option<Kept>,
+    /// What edits did to it by moving its bars. See `moved_bars`.
+    pub moved_loops: MovedLoops,
     /// Whether someone has moved the tempo, and what's still to come of that. See `tempo`.
     pub tempo: Tempo,
 }
@@ -44,6 +47,7 @@ impl Clock {
             played: 0,
             playing: false,
             kept: None,
+            moved_loops: MovedLoops::default(),
             tempo: Tempo::default(),
         }
     }
@@ -108,6 +112,14 @@ impl Clock {
         if !map.has_the_tempo_of(&self.map) {
             self.course = self.course.go_on(from.sample, &self.map, &map);
         }
+        self.map = map;
+        self.goes_back_from_here();
+    }
+
+    /// The same, but the music that plays is this many ticks further on in the song now, and the song goes along. What went round
+    /// doesn't any more, until it's asked to.
+    pub fn goes_along(&mut self, by: i64, map: TimeMap, from: Place) {
+        self.course = (self.course).goes_along(by, from.sample, &self.map, &map);
         self.map = map;
         self.goes_back_from_here();
     }
