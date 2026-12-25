@@ -1165,6 +1165,63 @@ fn bars_that_loop_are_kept_from_their_top_where_they_were_heard() {
     assert_eq!(clips_of(&jam.song(), track).len(), 3);
 }
 
+/// The song played bars 5-8, went on, and was then taken back to go round them. The first time wasn't a round.
+#[test]
+fn a_top_doesnt_count_if_the_song_has_left_the_bars_since() {
+    let (mut song, [track, _]) = two_tracks();
+    let row = RowAt::New("Row".into());
+    let clip = put(
+        &mut song,
+        ClipAt::Grid { track, row },
+        (32 * BAR, 0),
+        notes(&[(0, 400, 60)]),
+    );
+    let mut jam = Jam::new(song);
+    jam.cue(Act::Launch { clip }, When::Now);
+    jam.plays();
+    jam.goes(10 * BAR - 400);
+    let (from, to) = (Ticks(4 * BAR), Ticks(8 * BAR));
+    jam.cue(Act::Loop(Loops::These { from, to }), When::Bar);
+    jam.goes(4 * BAR);
+    // From bar 5 on it would be bars 5-12 of what was heard.
+    assert_eq!(last(&jam, 8), (5, 13, 0, None));
+    let round = Some(GoesRound::Bars { from, until: to });
+    jam.goes(8 * BAR);
+    assert_eq!(last(&jam, 8), (10, 18, 3, round));
+}
+
+/// Eight bars go round. From their top all eight are in one place, but too much. The last five to two went back on the way and have
+/// no place, so what's said is the one that has.
+#[test]
+fn it_looks_for_fewer_last_bars_that_really_go() {
+    let (mut song, [track, _]) = two_tracks();
+    let many: Vec<_> = (0..400).map(|n| (n * 9, 9, 60)).collect();
+    let row = RowAt::New("Row".into());
+    let to = ClipAt::Grid { track, row };
+    let clip = put(&mut song, to, (BAR, 0), notes(&many));
+    let mut jam = Jam::new(song);
+    jam.plays();
+    jam.goes(400);
+    let (from, to) = (Ticks(4 * BAR), Ticks(12 * BAR));
+    // Launched again on every bar line, it's another clip in each.
+    for bar in 1..=13 {
+        jam.goes(bar * BAR - 400 - running(&jam.open));
+        jam.cue(Act::Launch { clip }, When::Bar);
+        if bar == 4 {
+            jam.goes(800);
+            jam.cue(Act::Loop(Loops::These { from, to }), When::Now);
+        }
+    }
+    jam.goes(1_000);
+    let too_much = jam.would(8, None);
+    assert_eq!(too_much, Err(CantKeep::TooMuch { bars: 1 }));
+    for bars in 2..=5 {
+        let no = jam.would(bars, None);
+        assert!(matches!(no, Err(CantKeep::NeedsAPlace { .. })), "{no:?}");
+    }
+    assert!(jam.would(1, None).is_ok());
+}
+
 /// With fewer bars, another round can count, and so other bars.
 #[test]
 fn if_it_says_that_so_many_last_bars_fit_they_do() {
