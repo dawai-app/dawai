@@ -327,6 +327,18 @@ function changeBox(song: Song, id: string, box: string, does: Parameters<Act["bo
     tracks: song.tracks.map((t) => (t.id !== id ? t : { ...t, nodes: nodes(t.nodes), controls: t.controls.filter((c) => here(c.moves)).map((c) => ({ ...c, moves: still(c.moves) })) })) };
 }
 
+/** &state=tempo-you, tempo-agent, tempo-macro, tempo-ramp or tempo-changes: the tempo is moved away from the song's own.
+ *  With &soloed=bass, a track is soloed too. */
+const MOVED: Record<string, Song["tempoMoved"]> = {
+  "tempo-you": { who: you }, "tempo-agent": { who: moss }, "tempo-macro": { macro: "Energy" }, "tempo-ramp": { who: moss, ramp: { to: 96, over: () => false } }, "tempo-changes": { who: moss },
+};
+function tempoMoved(song: Song): Song {
+  const by = ask.get("soloed"), tracks = by ? song.tracks.map((t) => (t.id === by ? { ...t, soloed: true, soloedBy: moss } : { ...t, hushed: true })) : song.tracks;
+  if (!MOVED[state]) return { ...song, tracks };
+  const tempos = state === "tempo-changes" ? [...song.tempos, { id: "b2", at: 128, bpm: 140, glides: false }] : song.tempos;
+  return { ...song, tracks, tempos, time: timed({ tempos, signatures: song.signatures }), tempoMoved: MOVED[state] };
+}
+
 /** &loop=on, off, one (a single bar), waiting (while bars 17 to 20 go round) or far (in the empty bars). An agent set the last two. */
 function looping(song: Song): Song {
   const which = ask.get("loop"), band = (a: number, b: number) => bandOf(song, a, b), four = band(17, 20);
@@ -381,7 +393,7 @@ function notKept({ bars, from }: Keep) {
 }
 
 export function Views() {
-  const [song, set] = useState(() => heard(looping(moved(told(make()))))), [playing, play] = useState(!ask.has("paused")), [said, setSaid] = useState<Said[]>(() => [SAID[ask.get("said") ?? ""] ?? []].flat());
+  const [song, set] = useState(() => heard(tempoMoved(looping(moved(told(make())))))), [playing, play] = useState(!ask.has("paused")), [said, setSaid] = useState<Said[]>(() => [SAID[ask.get("said") ?? ""] ?? []].flat());
   const unsay = useCallback((id: string) => setSaid((all) => all.filter((m) => m.id !== id)), []), say = useCallback((m: Said) => setSaid((all) => [...all.filter((o) => o.id !== m.id), m]), []);
   // With &move, Song is zoomed and scrolled from here.
   const [line] = useState(() => {
@@ -404,10 +416,12 @@ export function Views() {
     const at = p.moving ? time.current.ticksAtSeconds(time.current.seconds(p.beat * TICKS_PER_QUARTER) + (performance.now() - p.since) / 1000) / TICKS_PER_QUARTER : p.beat, round = loop.current?.now;
     return round?.on && p.beat < round.to && at >= round.to ? round.from + ((at - round.from) % (round.to - round.from)) : at;
   }, []);
+  // What's heard of a moved tempo. It's only said: the made-up song goes by its own.
+  const tempo = useRef(MOVED[state] ? (state === "tempo-ramp" ? 104 : 96) : undefined);
   const now = useMemo<Now>(() => {
     const clipAt: Now["clipAt"] = (t, c) => { const p = t.launched === undefined ? placedAt(t, beat()) : undefined; return ((beat() - (p?.from ?? 0) + (p?.into ?? 0)) % c.beats) / c.beats; };
     return {
-      playing, beat, clipAt, peaks: (id) => (state === "trouble" && id === "kick" ? "peaks at +2.1 dB" : undefined), ...(song.loop?.now?.on && { ahead: () => roundAhead(song, beat()) }),
+      playing, beat, clipAt, tempo: () => tempo.current, peaks: (id) => (state === "trouble" && id === "kick" ? "peaks at +2.1 dB" : undefined), ...(song.loop?.now?.on && { ahead: () => roundAhead(song, beat()) }),
       meter: (id) => () => {
         const t = song.tracks.find((x) => x.id === id), c = t && sounding(t, beat());
         if (!t || !c || c.problem || c.loading) return 0;
@@ -479,6 +493,9 @@ export function Views() {
       },
       removeMarks: (ids) => retimed((o) => ({ tempos: o.tempos.filter((x) => !ids.includes(x.id)), signatures: o.signatures.filter((x) => !ids.includes(x.id)) })),
       setKey: (key) => set((o) => ({ ...o, key })),
+      turnTempo: (bpm) => { tempo.current = bpm; set((o) => ({ ...o, tempoMoved: { who: you } })); },
+      letGoTempo() {},
+      giveTempoBack: () => { tempo.current = undefined; set((o) => ({ ...o, tempoMoved: undefined })); },
       giveBack: (id) => back(giveBack(songNow.current, id)),
       allBack: () => {
         back(allBack(songNow.current, state === "off-held" ? { id: "energy", who: "Ana", name: "Energy" } : undefined));

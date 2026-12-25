@@ -66,7 +66,7 @@ test("the notice's Undo takes back that change, and the notice goes", async () =
 });
 
 test("a typed tempo is one edit, on Enter or a click elsewhere, and Escape puts the old one back", async () => {
-  const { page, faults } = await open(), tempo = panel(page).getByRole("textbox", { name: "Tempo" });
+  const { page, faults } = await open(), tempo = panel(page).getByRole("textbox", { name: "In the song" });
   const openIt = async () => { await button(page).click(); await tempo.waitFor(); };
   await openIt();
   await tempo.fill("200");
@@ -180,7 +180,7 @@ test("a click on a mark opens the panel for its place, and a typed tempo is one 
   assert.deepEqual(await problems(page), [], "marks close together");
   const at = await place(page, 9);
   await page.mouse.click(at.x + 3, at.y);
-  const tempo = panel(page).getByRole("textbox", { name: "Tempo" });
+  const tempo = panel(page).getByRole("textbox", { name: "In the song" });
   await panel(page).getByRole("region", { name: "Signature" }).getByText("From bar 9").waitFor();
   assert.equal(await tempo.evaluate((e) => e === document.activeElement), true);
   assert.deepEqual(await problems(page), [], "the panel");

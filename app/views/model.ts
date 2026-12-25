@@ -186,6 +186,9 @@ export interface Looping { now?: Band & { on: boolean; by?: Person }; waiting?: 
 /** A bar as it'll be heard. `goes`: it doesn't follow the one before, because the song goes back there. `waits`: and that only
  *  happens if what's waiting lands. */
 export interface Ahead { bar: number; goes?: boolean; waits?: boolean }
+/** The tempo while it's moved away from the song's own. It isn't in the song, and `Now.tempo` says what's heard. `who`: whose
+ *  it is, or `macro`: what that's called. `ramp`: where it goes, and whether it has got there. */
+export interface MovedTempo { who?: Person; macro?: string; ramp?: { to: number; over: () => boolean } }
 export interface Player { id: string; who: Person; text: string; when: string; running: boolean }
 
 export interface Song {
@@ -205,6 +208,7 @@ export interface Song {
   back?: string; // on "Back to the song" while that waits, such as "Back next bar"
   off?: readonly string[]; // every setting whose automation is off, by name, such as "Lead cutoff". dawai doesn't say yet
   coming: Change[];
+  tempoMoved?: MovedTempo;
   happened: Event[];
   players: Player[];
   people: Person[];
@@ -237,6 +241,7 @@ export interface Now {
   ahead?: () => { into: number; bars: readonly Ahead[] } | undefined; // the next bars as they'll be heard, and how far through the one before them it is. Without them they simply follow
   clipAt: (track: Track, clip: Clip) => number; // how far through a playing clip, 0 to 1
   meter?: (track: string) => Meter; // none while dawai can't say how loud it is
+  tempo?: () => number | undefined; // the tempo that's heard, while it's moved away from the song's own
   peaks?: (track: string) => string | undefined; // "peaks at +2.1 dB", for one that has been over 0 dB since the song last started
 }
 
@@ -341,6 +346,10 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   removeSection: (id: string) => void;
   findSound: () => void;
   giveBack: (id: string) => void; // one setting, by its `WayBack.id`
+  /** A hand has the tempo here now. It's heard, and nothing of the song changes. Then `letGoTempo`. */
+  turnTempo: (bpm: number) => void;
+  letGoTempo: () => void;
+  giveTempoBack: () => void; // "Back to 126": the song's own again
   allBack: () => void; // "Turn automation back on": everything that's off
   keep: (what?: Keep) => NotKept | Promise<NotKept>; // without `what`, the last bars, as many as the core says
   wouldKeep?: (what: Keep) => WouldKeep | Promise<WouldKeep>; // asked before pressing Keep
