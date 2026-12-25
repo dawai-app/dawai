@@ -46,7 +46,8 @@ pub use ::players::{
 pub use clock::{Place, time_map, try_time_map};
 pub use find::{AboutTool, Found, Is, Item, Things, meant};
 pub use keep::{
-    CantKeep, First, Keep, KeepPress, MOST_WRITTEN, NotKept, Replaced, Stays, ToKeep, WhichBars,
+    CantKeep, First, GoesRound, Keep, KeepPress, MOST_WRITTEN, NotKept, Replaced, Stays, ToKeep,
+    Top, WhichBars,
 };
 pub use log::{Did, Entry, LoopPlayed, Moves, Noted, Press, Ran, Then, Together, What};
 pub use looping::{Looping, Loops, bars_in_words};
@@ -60,7 +61,7 @@ pub use players::{Ended, InLoop, LoopPlays, PlayerIs, is_too_short};
 pub use said::{Act, Ask, Asked, Cancelled, Landed, Long, News, Restart, Told, Turn, Waiting};
 pub use shape::{MOST_SHAPED, NotShaped, Shaped, shape};
 pub use stage::Stage;
-pub use taken::{Line, SettingTaken, Taker};
+pub use taken::{Line, Mover, Moving, SettingTaken, Taker};
 pub use translator::{About, AboutSetting, Added, IsSet, MACRO, Sort};
 pub use unheard::Unheard;
 pub use when::{Refused, When};

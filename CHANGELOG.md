@@ -2,6 +2,25 @@
 
 What's new in dawai, newest first.
 
+## 2026-12-25
+
+- An agent can add a clip and launch it in one call. ([#1053](https://github.com/dawai-app/dawai/pull/1053))
+- For building dawai: a page in plan/evidence shows how long the merge queue takes, and what a failure and a clash look like. AGENTS.md says switching the rule off empties the queue. ([#1041](https://github.com/dawai-app/dawai/pull/1041))
+- An automation lane says when its automation is off, and has "Turn back on" beside it. ([#1051](https://github.com/dawai-app/dawai/pull/1051))
+- For building dawai: AGENTS.md says a push to a branch that is in the merge queue is refused, and the queue is on. ([#1040](https://github.com/dawai-app/dawai/pull/1040))
+- The window can turn automation back on. When a hand or a ramp takes a setting from its automation, the knob shows "Turn back on". ([#1045](https://github.com/dawai-app/dawai/pull/1045))
+- Keep's "last 8 bars" now begins where a round begins, so what is kept sounds right when it is looped. ([#1027](https://github.com/dawai-app/dawai/pull/1027))
+- In a track's sound you can remove, duplicate and move an effect box, and each is one undo. ([#1048](https://github.com/dawai-app/dawai/pull/1048))
+- "Put in the song" has Change, so a copied clip can move to another bar or length. ([#1043](https://github.com/dawai-app/dawai/pull/1043))
+- A track can be given a sound, from an agent or from the Sounds tab in the window, and the window says what is moving a setting. ([#1036](https://github.com/dawai-app/dawai/pull/1036))
+- An agent can change a curve in some bars and leave the rest of it as it was. ([#971](https://github.com/dawai-app/dawai/pull/971))
+- For building dawai: a new page in plan/evidence shows what the merge queue's tries show. ([#1030](https://github.com/dawai-app/dawai/pull/1030))
+- The window shows which number is heard while something moves a setting, and what moves it, such as a ramp or automation. Solo is in the window too. ([#1035](https://github.com/dawai-app/dawai/pull/1035))
+- In Song, L loops exactly the bars that are selected, and a new menu on selected bars has a Loop these bars line. Enter closes an empty value field. ([#1013](https://github.com/dawai-app/dawai/pull/1013))
+- For building dawai: GitHub can test an approved change in its merge queue before it goes in, with the whole full check. ([#1014](https://github.com/dawai-app/dawai/pull/1014))
+- For building dawai: tests of players' code that aren't about time pass however slow the computer is. ([#1025](https://github.com/dawai-app/dawai/pull/1025))
+- dawai is now licensed under GPL-3.0-only. ([#999](https://github.com/dawai-app/dawai/pull/999))
+
 ## 2026-12-24
 
 - Agents can solo a track, and look and hear say who is soloed. Only the soloed tracks are heard, and a clip or Master can't be soloed. ([#993](https://github.com/dawai-app/dawai/pull/993))

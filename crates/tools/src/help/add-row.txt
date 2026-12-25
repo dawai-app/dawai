@@ -15,4 +15,10 @@ With `"row": true`, a clip goes in the first row where its track has none, or in
 
 {"add": "clip", "to": "bass", "name": "Round 2", "row": true, "loop": "1 bar", "notes": "1|2 C2 1 v100"}
 
+With `"launch": true`, the clip is launched in the same call, at the edit's `when`. This brings a new part in at the top of the round:
+
+{"add": "clip", "to": "bass", "name": "Round 3", "row": true, "loop": "1 bar", "notes": "1|2.5 C2 1 v100", "launch": true}
+
+Send it with `"when": "loop"`. The reply has two numbers: one for the clip, which `undo` takes back, and one for the launch, which `cancel` in `cue` takes back while it waits.
+
 A clip in the grid has no `at` and no `for`. It plays only when it's launched, and then goes round until something else takes its place.

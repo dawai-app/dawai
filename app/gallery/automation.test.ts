@@ -206,6 +206,9 @@ test("a selected point's value is typed, from Enter or its menu: one move_points
   await page.getByRole("status").filter({ hasText: "2 kHz, 9.1, selected" }).waitFor({ state: "attached" });
   await page.keyboard.press("Enter");
   assert.equal(await field.inputValue(), "2 kHz");
+  await field.press("Enter"); // nothing typed: it closes, and sends nothing
+  await panel.waitFor({ state: "hidden" });
+  await page.keyboard.press("Enter"); // the point is still selected
   await field.fill("loud");
   await field.press("Enter");
   await panel.getByText("Type a value such as 800 Hz or A2").waitFor();
@@ -242,12 +245,12 @@ test("a selected point's value is typed, from Enter or its menu: one move_points
 
 const lane = (page: Page) => page.getByRole("application", { name: "Filter: Cutoff line" });
 /** A hand on the bass's cutoff, or none. `who`: nothing for you, or an agent's name. */
-const hand = (page: Page, who?: string, on = true) => page.evaluate(([who, on]) => {
+const hand = (page: Page, who?: string, on = true, back: "curve" | "song" = "curve") => page.evaluate(([who, on, back]) => {
   const { pretend } = window as unknown as Its, node = [...pretend.song.values()].find((t) => t.kind === "node" && t.is === "filter")!.id as Id;
   const by = () => (who ? pretend.people.find((p) => p.name === who)!.id : "p1");
-  pretend.moved = who === undefined ? [] : [{ set: node, field: "set.cutoff", now: 1600, by: by(), does: "hand", on: on as boolean, back: "curve" }];
+  pretend.moved = who === undefined ? [] : [{ set: node, field: "set.cutoff", now: 1600, by: by(), does: "hand", on: on as boolean, back: back as "curve" | "song" }];
   pretend.say({ is: "moved", moved: pretend.moved });
-}, [who, on] as const);
+}, [who, on, back] as const);
 
 test("the song's lane says so where a clip's own line plays", async () => {
   const { page, faults } = await gallery.open("view=Song&pretend=covered&open=bass");
@@ -280,3 +283,37 @@ for (const [name, who, says] of [["you", "", "Held by you: 1.6 kHz"], ["an agent
     assert.deepEqual(faults, []);
   });
 }
+
+for (const [name, who, says] of [["you", "", "1.6 kHz, automation off"], ["an agent", "Moss", "1.6 kHz, automation off since Moss turned it"]] as const) {
+  test(`a lane says the automation is off after ${name} let go, and turns it back on`, async () => {
+    const { page, faults } = await gallery.open("view=Song&pretend=drawn&open=bass");
+    await lane(page).scrollIntoViewIfNeeded();
+    await settled(page);
+    await hand(page, who, false);
+    const words = page.getByText("Automation off: 1.6 kHz"), button = page.getByRole("button", { name: "Turn back on: Filter: Cutoff" });
+    await words.waitFor();
+    assert.equal(await words.getAttribute("title"), says);
+    assert.equal(await lane(page).getByText("Held by").count(), 0);
+    assert.match((await lane(page).getByRole("img").getAttribute("aria-label"))!, /Automation off\./);
+    assert.deepEqual(await problems(page), []);
+    await words.click();
+    await button.press("Enter");
+    await words.waitFor({ state: "hidden" });
+    assert.equal(await button.count(), 0);
+    assert.equal(await lane(page).evaluate((e) => e === document.activeElement), true, "the keyboard goes to the lane");
+    const heard = await page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "give_back" ? ["set" in m ? m.field : "all"] : m.is === "edit" ? ["edit"] : [])));
+    assert.deepEqual(heard, ["set.cutoff"], "and pressing the words adds no point");
+    assert.deepEqual(faults, []);
+  });
+}
+
+test("a lane says nothing once the hand is off a setting without a curve", async () => {
+  const { page, faults } = await gallery.open("view=Song&pretend=drawn&open=bass");
+  await lane(page).scrollIntoViewIfNeeded();
+  await settled(page);
+  await hand(page, "", false, "song");
+  await settled(page);
+  assert.equal(await page.getByText("Automation off").count(), 0);
+  assert.equal(await page.getByRole("button", { name: /^Turn back on/ }).count(), 0);
+  assert.deepEqual(faults, []);
+});

@@ -2,7 +2,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Box, Button, Cable, Heading, Holds, Knob, failed, type Point } from "../../look/index.ts";
 import { useKept, useOpened, type Kept } from "../kept.ts";
-import { wayBack, whyLoose, type Act, type Node, type Song, type Track } from "../model.ts";
+import { boxMenu, useBoxActs } from "../boxmenu.ts";
+import { closes, wayBack, whyLoose, type Act, type Node, type Song, type Track } from "../model.ts";
 import { tab, type Open, type TabPart } from "../slot.ts";
 
 /** A box that's gone by then is ignored. `panel`: everything it has. `keys`: the keyboard goes to the box. */
@@ -32,7 +33,7 @@ function BoxPanel({ track, node, act, take, onClose }: { track: Track; node: Nod
       <div className="back"><Button small kind="quiet" keys="Esc" onPress={onClose}>{`‹ ${track.name}’s sound`}</Button></div>
       <Heading>{node.name}</Heading>
       {node.state && <p className={failed(node.state) ? "bad" : "dim"}>{node.state}</p>}
-      {node.settings.length ? <div className="all">{node.settings.map((s, i) => s.words ? <Holds key={s.name} name={s.name} text={s.text} /> : <Knob key={s.name} name={s.name} value={s.value} at={s.at} live={s.live} text={s.text} movedBy={s.movedBy} back={wayBack(act, s.back)} onTurn={(v) => act.setting(track.id, n, i, v)} />)}</div> : <p className="dim">Nothing to set here.</p>}
+      {node.settings.length ? <div className="all">{node.settings.map((s, i) => s.words ? <Holds key={s.name} name={s.name} text={s.text} /> : <Knob key={s.name} name={s.name} value={s.value} at={s.at} says={s.says} mover={s.mover} live={s.live} text={s.text} movedBy={s.movedBy} back={wayBack(act, s.back)} onTurn={(v) => act.setting(track.id, n, i, v)} />)}</div> : <p className="dim">Nothing to set here.</p>}
     </div>
   );
 }
@@ -41,7 +42,7 @@ function BoxPanel({ track, node, act, take, onClose }: { track: Track; node: Nod
  *  it has so many. The rest are in its panel. `back`: from a box's panel, so the keyboard goes back to the box.
  *  `shows`: another number each time the box was chosen from outside, so it may be out of sight. */
 function Patch({ song, track, act, box: chosen, back, shows, take, onBox }: { song: Song; track: Track; act: Act; box?: string; back: boolean; shows: number; take: { current: boolean }; onBox: (box: string, panel?: boolean) => void }) {
-  const box = useRef<HTMLDivElement>(null), [cables, setCables] = useState<{ kind: "sound" | "control" | "trigger"; from: Point; by?: Point[]; to: Point; track?: number }[]>([]);
+  const box = useRef<HTMLDivElement>(null), run = useBoxActs(act, track.id, box), [renaming, rename] = useState<string>(), [cables, setCables] = useState<{ kind: "sound" | "control" | "trigger"; from: Point; by?: Point[]; to: Point; track?: number }[]>([]);
   const trigger = song.tracks.find((t) => t.id === track.trigger), listener = track.listens ?? track.nodes.length - 1;
   // What isn't joined up stands after the mixer. `place`: where one of the nodes is in the row, with the mixer among them.
   const first = track.nodes.findIndex((n) => n.loose && !n.inside), mixer = first < 0 ? track.nodes.length : first, place = (i: number) => (i < mixer ? i : i + 1), mixes = track.mixes ?? mixer - 1;
@@ -84,16 +85,22 @@ function Patch({ song, track, act, box: chosen, back, shows, take, onBox }: { so
   }, [shows]);
   // `i` is its place among all of the box's settings, also when some aren't here.
   const knobs = (n: number, control: boolean) => { const { settings, holds } = (control ? track.controls : track.nodes)[n]!; return settings.flatMap((s, i) => (holds && !s.moved ? [] : [
-    s.words ? <Holds key={s.name} size="small" name={s.name} text={s.text} /> : <Knob key={s.name} size="small" name={s.name} value={s.value} at={s.at} live={s.live} text={s.text} back={wayBack(act, s.back)} onTurn={(v) => act.setting(track.id, n, i, v, control)} />])); };
+    s.words ? <Holds key={s.name} size="small" name={s.name} text={s.text} /> : <Knob key={s.name} size="small" name={s.name} value={s.value} at={s.at} says={s.says} mover={s.mover} live={s.live} text={s.text} back={wayBack(act, s.back)} onTurn={(v) => act.setting(track.id, n, i, v, control)} />])); };
+  /** A node's menu, and its name's field while that's being typed. */
+  const does = (n: Node, more: { control?: boolean; open?: () => void }) => ({
+    menu: boxMenu(act, n, { ...more, rename: () => rename(n.id), run: (what) => run(n.id, what) }),
+    onRename: renaming === n.id ? (name: string | undefined) => closes(name && name !== n.name ? act.renameBox(track.id, n.id, name) : undefined, () => rename(undefined)) : undefined,
+  });
   return (
     <div className="lane patch">
+      {track.free && <p className="no-sound">This track has no sound yet. <Button small onPress={act.findSound}>Find a sound</Button></p>}
       <div className="inner" ref={box}>
         <svg className="cables" aria-hidden>{cables.map((k, i) => <Cable key={i} {...k} />)}</svg>
         <div className="chain">
           {track.nodes.map((n, i) => { const here = knobs(i, false); return (
             <div key={n.id} className={"stack" + ((n.holds && i) || (n.loose && (n.apart || !i)) ? " beside" : "")}>
-              <div data-part="chain"><Box name={n.name} hint={whyLoose(n)} selected={chosen === n.id} onPress={() => onBox(n.id)} track={track.colour} state={n.state} progress={n.progress} more={n.settings.length - here.length} onOpen={() => onBox(n.id, true)}>{here.length > 0 && here}</Box></div>
-              {track.controls.map((k, c) => k.moves.node === i && <div key={k.id} data-part="control"><Box name={k.name}>{knobs(c, true)}</Box></div>)}
+              <div data-part="chain" data-box-id={n.id}><Box {...does(n, { open: () => onBox(n.id, true) })} name={n.name} hint={whyLoose(n)} selected={chosen === n.id} onPress={() => onBox(n.id)} track={track.colour} state={n.state} progress={n.progress} more={n.settings.length - here.length} onOpen={() => onBox(n.id, true)}>{here.length > 0 && here}</Box></div>
+              {track.controls.map((k, c) => k.moves.node === i && <div key={k.id} data-part="control" data-box-id={k.id}><Box {...does(k, { control: true })} name={k.name}>{knobs(c, true)}</Box></div>)}
               {trigger && i === listener && <div data-part="trigger"><Box name={`Listens to ${trigger.name}`} /></div>}
             </div>
           ); }).toSpliced(mixer, 0, <div key="mixer" data-part="chain"><Box name="Mixer" /></div>)}

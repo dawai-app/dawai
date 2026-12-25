@@ -33,16 +33,21 @@
 .steps li > :last-child, .steps > p { margin: 0; }
 .steps > p + ol { margin-top: 12px; }
 .loops .which { white-space: pre; }
-.solo-note { display: flex; align-items: center; gap: 10px; min-width: 160px; }
-.solo-note b { overflow: hidden; text-overflow: ellipsis; }
-@media (max-width: 1320px) { .facts span:not(:first-child), .loops .which { display: none; } }
+.solo-note { display: flex; align-items: center; gap: 10px; }
+.solo-note b { position: relative; display: grid; grid-template-columns: minmax(0, max-content); overflow: hidden; }
+.solo-note .room { width: max-content; height: 0; visibility: hidden; font-style: normal; }
+.solo-note .words { overflow: hidden; text-overflow: ellipsis; justify-self: end; max-width: 100%; }
+.solo-note .by { display: flex; flex: none; align-items: center; gap: 4px; }
+.solo-note .button { flex: none; }
+@media (max-width: 1320px) { .facts span:not(:first-child), .loops .which, .solo-note .who b, .solo-note .who .dim { display: none; } }
 @media (max-width: 1200px) { /* the smallest window is 1080 */
   .topbar { gap: 8px; padding: 0 12px; }
+  .solo-note { gap: 6px; }
+  .topbar:has(.loops):has(.solo-note) { gap: 6px; padding: 0 10px; }
   .topbar .choices button { padding: 0 8px; }
   .topbar .choices kbd { display: none; }
   .button:has(> .facts) { margin: 0 -8px; }
   .topbar:has(.loops) .button:has(> .facts) { display: none; } /* the tempo gives way for as long as there's a band */
-  .topbar:has(.loops) .solo-note { min-width: 142px; }
 }
 
 .macros { grid-area: macros; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 14px 8px 16px; border-right: 1px solid var(--line); overflow: hidden; }
@@ -64,6 +69,8 @@
 /* As wide whatever it says, and two lines are kept for what would happen. */
 .keep-box { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; width: 260px; }
 .keep-box .says { margin: 0; min-height: 2lh; }
+.put-at { position: fixed; left: 50%; bottom: 16px; }
+.put-at + .popover { position-area: block-start; }
 
 .road { grid-area: road; position: relative; z-index: 1; margin: 10px 14px 0; background: var(--well); overflow: hidden; border-radius: var(--size-radius); }
 .road.grows .blank { padding: 10px 16px; }
@@ -231,6 +238,7 @@
 .point-value { padding: 8px 10px; }
 .point-value .typed.shown .box { width: 112px; }
 .lane-held { position: absolute; top: 2px; right: 2px; padding: 0 6px; background: var(--well); border-radius: var(--size-radius); font-size: 12px; pointer-events: none; }
+.lane-off { position: absolute; top: 2px; right: 2px; display: flex; align-items: center; gap: 6px; padding-left: 6px; background: var(--well); border-radius: var(--size-radius); font-size: 12px; white-space: nowrap; }
 .lane-head { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
 .lane-head h3 { padding: 2px 0; }
 .lane-head .line-up { display: flex; align-items: center; gap: 2px; max-width: 100%; }
@@ -296,3 +304,11 @@
 .sound .cables { position: fixed; }
 .sound .cable.control { opacity: 0.4; }
 .sound .cable.control.high { opacity: 1; stroke-width: 1.75; }
+
+/* The Sounds tab. Where a sound will go stays at the top while the list scrolls under it. */
+.sounds { min-width: 0; }
+.sounds .goes { position: sticky; top: -2px; z-index: 1; margin: 0; padding: 6px 0; background: var(--ground); color: var(--dim); }
+.sounds .line.flat .top .what { display: flex; gap: 10px; align-items: baseline; }
+.sounds .what .name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--weight-strong, 600); }
+.sounds .what .dim { flex: none; }
+.patch .no-sound { position: sticky; left: 0; margin: 0; padding: 12px 20px 0; color: var(--dim); }

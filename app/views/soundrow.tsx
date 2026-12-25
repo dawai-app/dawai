@@ -1,8 +1,9 @@
 // A track in Sound: its name, its boxes, and its level at the end.
 import { useLayoutEffect, useRef, useState } from "react";
-import { Box, Drawing, LEAST, Level, Mute, colours, drawNotes, failed, fit, trackPaint, trackVars, useArrows, type Fit, type MenuItem, type Width } from "../look/index.ts";
+import { Box, Drawing, LEAST, Level, Mute, colours, drawNotes, failed, fit, trackPaint, trackVars, useArrows, type Fit, type Width } from "../look/index.ts";
+import { boxMenu, useBoxActs } from "./boxmenu.ts";
 import type { Kept } from "./kept.ts";
-import { closes, lineOf, notYet, onLine, onRows, pitches, sounding, wayBack, type Act, type Clip, type Node, type Now, type Song, type Track } from "./model.ts";
+import { closes, lineOf, onLine, onRows, pitches, sounding, wayBack, type Act, type Clip, type Node, type Now, type Song, type Track } from "./model.ts";
 import { useBox } from "./tabs/sound.tsx";
 
 /** `onSelect` without a box: the track itself. `panel`: its whole panel, below. `keys`: the keyboard goes along to the box. */
@@ -10,7 +11,7 @@ export function SoundRow({ song, now, act, track: t, selected, kept, onSelect }:
   const [renaming, rename] = useState<string>(), [{ box }, choose] = useBox(kept);
   const clip: Clip | undefined = sounding(t, now.beat()), arrows = useArrows<HTMLDivElement>("row"), paint = trackPaint(t.colour)[clip ? "lit" : "rest"];
   const boxes = onLine(t).map(({ node, at, inside }) => ({ node, at, state: node.state ?? failedIn(inside), moved: song.macros.some((m) => m.moves.some((v) => v.track === t.id && lineOf(t, v.node) === at)) }));
-  const { shown, gap, width } = useFit(arrows.ref, boxes), away = boxes.slice(shown), out = useRef<HTMLDivElement>(null);
+  const { shown, gap, width } = useFit(arrows.ref, boxes), away = boxes.slice(shown), out = useRef<HTMLDivElement>(null), run = useBoxActs(act, t.id, arrows.ref);
   return (
     <div className={"sound-row" + (selected ? " selected" : "") + (clip ? "" : " silent")} style={trackVars(t.colour)} data-track={t.id}>
       {!t.unreached && <i className="wire" />}
@@ -25,8 +26,8 @@ export function SoundRow({ song, now, act, track: t, selected, kept, onSelect }:
       </button>
       <div className="row-nodes" role="group" aria-label={`${t.name}: sound`} {...arrows} style={{ gap }}>
         {boxes.map(({ node: n, at: i, state, moved }, k) => { const hidden = k >= shown, max = width(k); return (
-          <div key={n.id} data-box data-node={hidden ? undefined : i} className={hidden ? "away" : undefined} inert={hidden} style={{ maxWidth: hidden ? undefined : max }}>
-            <Box selected={selected && box === n.id} onOpen={() => onSelect(n.id, true)} menu={boxMenu(act, t.id, n, () => onSelect(n.id, true), () => rename(n.id))}
+          <div key={n.id} data-box data-box-id={n.id} data-node={hidden ? undefined : i} className={hidden ? "away" : undefined} inert={hidden} style={{ maxWidth: hidden ? undefined : max }}>
+            <Box selected={selected && box === n.id} onOpen={() => onSelect(n.id, true)} menu={boxMenu(act, n, { open: () => onSelect(n.id, true), rename: () => rename(n.id), run: (does) => run(n.id, does) })}
               onRename={renaming === n.id ? (name) => closes(name && name !== n.name ? act.renameBox(t.id, n.id, name) : undefined, () => rename(undefined)) : undefined}
               name={n.name} hint={max === undefined ? undefined : n.name} track={t.colour} state={state} progress={n.progress} moved={moved} onPress={() => onSelect(n.id)} />
           </div>); })}
@@ -40,7 +41,7 @@ export function SoundRow({ song, now, act, track: t, selected, kept, onSelect }:
       </div>
       <div ref={out} className={"out" + (t.muted ? " muted" : "")}>
         {t.muted && <Mute track={t.name} on back={wayBack(act, t.muteBack)} onPress={() => { out.current!.querySelector<HTMLElement>("[role=slider]")?.focus(); act.mute(t.id); }} />}
-        <Level along="right" name={`${t.name} level`} value={t.level} at={t.levelAt} text={t.levelText} movedBy={t.levelBy} back={wayBack(act, t.levelBack)} meter={now.meter?.(t.id)} muted={t.muted} clipped={t.clipped} onSeen={() => act.seen(t.id)} onTurn={(v) => act.level(t.id, v)} />
+        <Level along="right" name={`${t.name} level`} value={t.level} at={t.levelAt} says={t.levelSays} mover={t.levelMover} text={t.levelText} movedBy={t.levelBy} back={wayBack(act, t.levelBack)} meter={now.meter?.(t.id)} muted={t.muted || t.hushed} clipped={t.clipped} onSeen={() => act.seen(t.id)} onTurn={(v) => act.level(t.id, v)} />
       </div>
     </div>
   );
@@ -93,12 +94,3 @@ function useFit(row: { current: HTMLDivElement | null }, boxes: { state?: string
 
 /** What's wrong in a Notes box, when what's in it isn't there to say so. */
 const failedIn = (inside: Node[]) => { const many = inside.filter((n) => failed(n.state)).length; return many ? `${many} failed` : undefined; };
-
-/** What can be done with a box from its row. Connecting it and moving it are for the patch, where there's room to see it. */
-const boxMenu = (act: Act, track: string, n: Node, open: () => void, rename: () => void): MenuItem[] => [
-  ...(failed(n.state) ? [{ name: "Start it again", cannot: notYet(act, "restart"), onPress: () => act.box(track, n.id, "restart") }] : []),
-  { name: "Open", keys: "↩", onPress: open }, { name: "Rename", keys: "⌘R", onPress: rename },
-  { name: n.off ? "Switch on" : "Switch off", keys: "0", disabled: failed(n.state), onPress: () => act.box(track, n.id, "switch") },
-  { name: "Duplicate", keys: "⌘D", cannot: notYet(act, "duplicate"), onPress: () => act.box(track, n.id, "duplicate") }, { name: "Turn into a sample…", cannot: notYet(act, "sample"), onPress: () => act.box(track, n.id, "sample") },
-  { name: "Remove", keys: "⌫", cannot: notYet(act, "remove"), onPress: () => act.box(track, n.id, "remove") },
-];

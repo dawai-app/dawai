@@ -216,6 +216,11 @@ function stated(): Song {
   if (state.startsWith("off")) return turnedOff(base);
   if (state === "empty") return { ...base, name: "New song", tracks: [], sections: [], coming: [], players: [], happened: [], people: [{ ...you, is: "working" }], macros: base.macros.map((m) => ({ ...m, moves: [], live: undefined, movedBy: undefined })) };
   if (state === "clips") return { ...base, tracks: change(usual, launched) };
+  // Soloed by an agent, by two, and one with a long name, with a launch so there’s "Back to the song" too.
+  if (state.startsWith("solo-")) {
+    const by: Record<string, typeof moss> = state === "solo-two" ? { kick: pico, bass: moss } : { bass: moss };
+    return { ...base, tracks: change(usual, { chords: { launched: 0 } }).map((t) => ({ ...t, ...(by[t.id] ? { soloed: true, soloedBy: by[t.id], ...(state === "solo-long" && { name: "Bass, the second take with the long tail" }) } : { hushed: true }) })) };
+  }
   if (state === "trouble") {
     const tracks = change(usual, {
       kick: { clipped: true, soloed: true, launched: 0 }, hats: { muted: true, launched: 1 }, chords: { hushed: true, launched: 0 }, lead: { hushed: true }, bass: { hushed: true },
@@ -293,7 +298,7 @@ function stated(): Song {
 }
 
 /** What moves a box by its place in the row still finds it when boxes come and go. */
-function changeBox(song: Song, id: string, box: string, does: "switch" | "restart" | "duplicate" | "sample" | "remove"): Song {
+function changeBox(song: Song, id: string, box: string, does: Parameters<Act["box"]>[2]): Song {
   const at = song.tracks.find((t) => t.id === id)!.nodes.findIndex((x) => x.id === box), gone = does === "remove", by = gone ? -1 : does === "duplicate" ? 1 : 0;
   const still = <T extends { node: number }>(m: T) => ({ ...m, node: m.node > at ? m.node + by : m.node }), here = (m: { node: number }) => !(gone && m.node === at);
   const nodes = (list: Node[]) => list.flatMap((x, i) => (i !== at ? [x] : gone ? [] : does === "duplicate" ? [x, { ...x, id: `${x.id} ${list.length}` }] : does === "switch" ? [{ ...x, state: x.off ? undefined : "Off", off: !x.off }] : does === "restart" ? [{ ...x, state: undefined, off: false }] : [x]));
@@ -419,7 +424,7 @@ export function Views() {
         const bars = what?.bars ?? 8;
         set((o) => ({ ...o, happened: [keptLine(bars), ...o.happened.filter((e) => e.id !== "k1")] }));
         say(kept(bars));
-      }, wouldKeep, addTrack() {}, putPoints: async () => {}, movePoints: async () => {}, removePoints: async () => {}, putFill: () => Promise.resolve(), changeFill: () => Promise.resolve(), cutFill: () => Promise.resolve(), removeFill: () => Promise.resolve(), setThen: async () => {}, pointValue: () => undefined, readValue: () => ({ wrong: "" }), typeValue: async () => {}, drawLine: async () => {}, heightAt: (_, value) => ({ value, text: percent(value) }), renameTrack() {}, duplicateTrack() {}, moveTrack() {}, removeTrack() {}, lostTrack() {}, findSound() {},
+      }, wouldKeep, addTrack() {}, putPoints: async () => {}, movePoints: async () => {}, removePoints: async () => {}, putFill: () => Promise.resolve(), changeFill: () => Promise.resolve(), cutFill: () => Promise.resolve(), removeFill: () => Promise.resolve(), setThen: async () => {}, pointValue: () => undefined, readValue: () => ({ wrong: "" }), typeValue: async () => {}, drawLine: async () => {}, heightAt: (_, value) => ({ value, text: percent(value) }), renameTrack() {}, duplicateTrack() {}, moveTrack() {}, removeTrack() {}, lostTrack() {}, findSound() {}, addSound() {},
       renameBox: (id, box, name) => track(id, (t) => ({ nodes: t.nodes.map((x) => (x.id === box ? { ...x, name } : x)) })),
       box: (id, box, does) => {
         let before: Song | undefined;
@@ -469,7 +474,7 @@ export function Views() {
       closeRefusal: (id) => set((o) => ({ ...o, coming: o.coming.map((c) => (c.id === id ? { ...c, refused: undefined, needs: undefined } : c)) })),
       undo: (id) => set((o) => ({ ...o, happened: o.happened.map((e) => (e.id === id ? { ...e, undone: e.undone ? undefined : "you" } : e)) })),
       player: (id) => set((o) => ({ ...o, players: o.players.map((p) => (p.id === id ? { ...p, running: !p.running } : p)) })),
-      moveClips() {}, copyClips() {}, removeClips() {}, newClip() {}, copyBars() {}, clearBars() {}, takeClips() {}, pasteClips() {}, trimClips() {}, splitClips() {}, renameClip() {}, lostClip() {}, loopClip() {}, putInSong() {}, copyToClips() {}, addClip() {}, putNotes() {}, changeNotes() {}, removeNotes() {}, shape() {}, shaping: () => ({ letGo: async () => ({ is: "done" as const }), back() {}, close() {} }), loudNotes() {},
+      moveClips() {}, copyClips() {}, removeClips() {}, newClip() {}, copyBars() {}, clearBars() {}, takeClips() {}, pasteClips() {}, trimClips() {}, splitClips() {}, renameClip() {}, lostClip() {}, loopClip() {}, putInSong() {}, changePut() {}, copyToClips() {}, addClip() {}, putNotes() {}, changeNotes() {}, removeNotes() {}, shape() {}, shaping: () => ({ letGo: async () => ({ is: "done" as const }), back() {}, close() {} }), loudNotes() {},
       stopAgents: () => set((o) => ({ ...o, coming: [], players: o.players.map((p) => ({ ...p, running: false })) })),
     };
   }, []);

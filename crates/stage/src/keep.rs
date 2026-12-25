@@ -12,10 +12,12 @@ use time::{Line, Ticks, TimeMap};
 mod bars;
 mod change;
 mod heard;
+mod round;
 mod write;
 use bars::Bars;
 pub use change::{First, Stays};
 use heard::{Placed, listen, timeline};
+pub use round::{GoesRound, Top};
 
 /// So many notes, clips and points one keep writes at most, so that doing it doesn't hold up the song for long. Timed right at it,
 /// in milliseconds (24 December 2026, `cargo run --release -p dawai --example edit_speed -- keep`, in Docker):
@@ -26,14 +28,18 @@ use heard::{Placed, listen, timeline};
 /// | 50 tracks, 39 bars | 2 | 17 | 33 |
 /// | 10 tracks, 199 bars | 1 | 13 | 28 |
 ///
-/// After nine of those, each changed and undone, asking takes 7 at most. What a cut copies doesn't count: with 2,000 notes in each
+/// After nine of those, each changed and undone, asking takes 10 at most. What a cut copies doesn't count: with 2,000 notes in each
 /// clip that's cut, on 20 tracks, doing it takes 262 (#931).
 pub const MOST_WRITTEN: usize = 2_500;
+
+/// So many smaller numbers of last bars are tried at most, if the one that should fit can't be kept for another reason. Each try
+/// takes as long as asking does.
+const TRIES: usize = 8;
 
 /// Which bars of what was heard.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WhichBars {
-    /// So many, up to the last bar line.
+    /// So many: the latest that begin at the top of what goes round, see [`Top`]. Without that, up to the last bar line.
     Last(usize),
     /// These of the song, the last time they were heard.
     OfTheSong { from: Ticks, until: Ticks },
@@ -70,6 +76,8 @@ pub struct Keep {
     /// The running ticks it was heard on.
     pub heard: (Ticks, Ticks),
     pub bars: usize,
+    /// For the last bars: what they begin at the top of, if it's anything.
+    pub top: Option<Top>,
     /// The most that could be kept from this moment.
     pub most: usize,
     /// Where it goes in the song.
@@ -155,6 +163,13 @@ fn is_line(map: &TimeMap, at: Ticks) -> bool {
     at >= Ticks(0) && map.next(Line::Bar, at) == at
 }
 
+/// Where these running ticks were in the song: from and until. Only if it went straight on, and by bars that are still there.
+fn place(bars: &Bars, map: &TimeMap, from: i64, to: i64) -> Option<(Ticks, Ticks)> {
+    let apart = bars.apart(from, to)?;
+    let (from, until) = (Ticks(from - apart), Ticks(to - apart));
+    (is_line(map, from) && is_line(map, until)).then_some((from, until))
+}
+
 impl Stage {
     /// What this press would do, as things are now: see [`Stage::would_keep`] and [`Stage::would_change`].
     pub fn would_press(&mut self, press: &KeepPress) -> Result<Keep, CantKeep> {
@@ -172,15 +187,41 @@ impl Stage {
     /// The same if the song were this one. What was heard stays what it was.
     fn would_keep_in(&self, song: &Records, wish: &ToKeep) -> Result<Keep, CantKeep> {
         let all = Bars::heard(self, wish.moment);
+        let map = time_map(song);
+        let WhichBars::Last(count) = wish.bars else {
+            let made = self.works_out(song, wish, &all, &map, None);
+            return made.map_err(|cant| self.fits_really(song, wish, cant));
+        };
+        let most = all.whole.len();
+        if most < count && all.are_more {
+            return Err(CantKeep::TooLongAgo { most });
+        }
+        let top = round::top(self, &all, wish.moment, count.min(most), &map);
+        let made = self.works_out(song, wish, &all, &map, top);
+        made.or_else(|cant| {
+            // Bars from a top can be too much, or in the song already, where the newest aren't.
+            let newest = top.filter(|top| top.newer > 0);
+            let newest = newest.and_then(|_| self.works_out(song, wish, &all, &map, None).ok());
+            newest.ok_or_else(|| self.fits_really(song, wish, cant))
+        })
+    }
+
+    /// For the last bars it begins at this top, or without one it's the newest. If it's too much, how many bars fit is only counted.
+    fn works_out(
+        &self,
+        song: &Records,
+        wish: &ToKeep,
+        all: &Bars,
+        map: &TimeMap,
+        top: Option<Top>,
+    ) -> Result<Keep, CantKeep> {
         let most = all.whole.len();
         // With the bar lines inside. For the last bars that's where each begins: a signature that changed in the middle of a bar has
         // left older lines in it, and they aren't bars of what was asked for.
         let (from, to, lines) = match wish.bars {
             WhichBars::Last(count) => {
-                if most < count && all.are_more {
-                    return Err(CantKeep::TooLongAgo { most });
-                }
-                let bars = &all.whole[..count.min(most)];
+                let newer = top.map_or(0, |top| top.newer);
+                let bars = &all.whole[newer..newer + count.min(most)];
                 let (Some((_, to)), Some((from, _))) = (bars.first(), bars.last()) else {
                     return Err(CantKeep::NothingYet);
                 };
@@ -193,16 +234,11 @@ impl Stage {
             }
         };
         let bars = lines.len() + 1;
-        let map = time_map(song);
         // Where they were in the song, if it went straight on.
-        let place = all.apart(from, to).map(|apart| Ticks(from - apart));
+        let place = place(all, map, from, to).map(|(at, _)| at);
         let end = |at: Ticks| Ticks(at.0 + to - from);
-        let at = match (wish.at, place) {
-            (Some(at), _) => at,
-            (None, Some(at)) if is_line(&map, at) && is_line(&map, end(at)) => at,
-            (None, _) => return Err(CantKeep::NeedsAPlace { most }),
-        };
-        if !is_line(&map, at) || !is_line(&map, end(at)) {
+        let at = wish.at.or(place).ok_or(CantKeep::NeedsAPlace { most })?;
+        if !is_line(map, at) || !is_line(map, end(at)) {
             return Err(CantKeep::NotOnABar);
         }
         let tracks: Vec<Id> = song.of(Kind::Track).map(|(id, _)| id).collect();
@@ -212,6 +248,7 @@ impl Stage {
             first: None,
             heard: (Ticks(from), Ticks(to)),
             bars,
+            top,
             most,
             at,
             until: end(at),
@@ -241,35 +278,46 @@ impl Stage {
             let from_the_end = matches!(wish.bars, WhichBars::Last(_));
             let in_song = lines.iter().map(|line| line + at.0 - from);
             let bars = keep.fits(&in_song.collect::<Vec<_>>(), from_the_end);
-            let fewer = match wish.bars {
-                WhichBars::Last(_) => WhichBars::Last(bars),
-                WhichBars::OfTheSong { from: first, .. } => WhichBars::OfTheSong {
-                    from: first,
-                    until: Ticks(
-                        first.0 + bars.checked_sub(1).map_or(0, |last| lines[last] - from),
-                    ),
-                },
-            };
-            let bars = match bars {
-                0 => 0,
-                // Fewer bars can write more, such as a whole clip of which only some was heard, or they're in the song already. So
-                // what's said was tried first. Each try is of fewer bars.
-                bars => match self.would_keep_in(
-                    song,
-                    &ToKeep {
-                        bars: fewer,
-                        ..*wish
-                    },
-                ) {
-                    Ok(_) => bars,
-                    Err(CantKeep::TooMuch { bars }) => bars,
-                    Err(_) => 0,
-                },
-            };
             return Err(CantKeep::TooMuch { bars });
         }
         keep.says_what_it_replaces(song);
         Ok(keep)
+    }
+
+    /// If it's too much: a number of bars that can really be kept. Fewer bars can write more, such as a whole clip of which only some
+    /// was heard, or they're in the song already, or they begin at the top of something else. So what's said was tried first. Each
+    /// try is of fewer bars.
+    fn fits_really(&self, song: &Records, wish: &ToKeep, cant: CantKeep) -> CantKeep {
+        let CantKeep::TooMuch { bars } = cant else {
+            return cant;
+        };
+        let tried = |bars, wants| {
+            let wish = ToKeep {
+                bars: wants,
+                ..*wish
+            };
+            match self.would_keep_in(song, &wish) {
+                Ok(_) => Some(bars),
+                Err(CantKeep::TooMuch { bars }) => Some(bars),
+                Err(_) => None,
+            }
+        };
+        let last = |bars| tried(bars, WhichBars::Last(bars));
+        let fits = match wish.bars {
+            _ if bars == 0 => None,
+            WhichBars::Last(_) => last(bars).or_else(|| (1..bars).rev().take(TRIES).find_map(last)),
+            WhichBars::OfTheSong { from, until } => {
+                let all = Bars::heard(self, wish.moment);
+                let end = all.of_the_song(from, until).and_then(|(a, b)| {
+                    let line = *all.lines(a, b).get(bars - 1)?;
+                    Some(Ticks(from.0 + line - a))
+                });
+                end.and_then(|until| tried(bars, WhichBars::OfTheSong { from, until }))
+            }
+        };
+        CantKeep::TooMuch {
+            bars: fits.unwrap_or(0),
+        }
     }
 }
 

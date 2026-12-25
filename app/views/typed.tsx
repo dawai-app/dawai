@@ -20,7 +20,7 @@ export function Typed({ label, shown, unit, value, as, read, leaving, done, onSe
   const [text, setText] = useState<string>(), [problem, setProblem] = useState<string>(), typed = useRef<string>(undefined);
   const type = (to?: string) => { typed.current = to; setText(to); setProblem(undefined); };
   const send = (byEnter?: boolean) => {
-    if (typed.current === undefined) return;
+    if (typed.current === undefined) return byEnter ? done?.() : undefined; // nothing to send, and Enter still closes a panel
     const is = read(typed.current);
     if ("wrong" in is) {
       if (!byEnter) type(undefined); // on leaving it, the old value comes back

@@ -1,5 +1,5 @@
 // Songs made of records, for the tests and the gallery. They're here to be read and drawn, not to be heard.
-import type { NodeInfo, NoteTool, SettingInfo } from "./messages.ts";
+import type { NodeInfo, NoteTool, SettingInfo, SoundInfo } from "./messages.ts";
 import type { Id, Thing } from "./records.ts";
 
 const setting = (id: string, unit: SettingInfo["unit"], moves: SettingInfo["moves"], more: Partial<SettingInfo> = {}): SettingInfo => ({ id, name: id[0]!.toUpperCase() + id.slice(1), help: "", unit, moves, fast: false, automates: true, ...more });
@@ -36,6 +36,10 @@ export const NOTE_TOOLS: NoteTool[] = [
   tool("octave_down", [], { name: "Octave down", pitch: true }),
   tool("reverse", []),
 ];
+
+/** As dawai lists them, for tests and the gallery. */
+export const SOUNDS: SoundInfo[] = ([["saw", "Saw", "Bright and buzzing"], ["tone", "Tone", "Plain and smooth"], ["fm", "FM pair", "Bells to metal"], ["pluck", "Pluck", "A plucked string"], ["kick", "Kick", "Drum"], ["metal_noise", "Metal noise", "Hi-hat"], ["noise", "Noise", "Hiss hit"]] as const)
+  .map(([id, name, about], i) => ({ id, name, about, sort: i < 4 ? "instrument" : "drum" }));
 
 /** Makes records, with ids that go up. */
 export class Writing {

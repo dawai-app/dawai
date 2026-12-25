@@ -9,6 +9,7 @@ Why the plan says what it says. **Nothing here is an instruction.** Where it dif
 | [engine-sources.md](engine-sources.md) | How other music tools handle controls, timing and threads. Rust libraries |
 | [agent-tools-sources.md](agent-tools-sources.md) | What's known about agent tools, notes as text, and models that hear |
 | [app-measurements.md](app-measurements.md) | Electron, Tauri and Swift compared |
+| [merge-queue.md](merge-queue.md) | What GitHub's merge queue does, tried out, with times |
 | [players.md](players.md) | Whether one kind of player fits all four of its jobs |
 | [experiments/](experiments/) | The test code. Throwaway |
 

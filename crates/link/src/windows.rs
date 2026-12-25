@@ -9,7 +9,7 @@
 use crate::door::wants_quiet;
 use crate::edits::{self, Not};
 use crate::line::Text;
-use crate::messages::{self, Answer, Fault, Now};
+use crate::messages::{self, Answer, Fault, Now, SettingsNow};
 use crate::performs;
 use crate::steps::{self, MadeUp};
 use crate::{Dawai, Heard, Line};
@@ -33,9 +33,23 @@ const SLOW: &str =
     "the disk is slow, so the last changes aren't on it yet. dawai is still saving them";
 
 /// What can always be asked for.
-const TAKES: [&str; 13] = [
-    "edit", "turn", "undo", "cancel", "play", "pause", "silence", "jump", "loop", "launch", "stop",
-    "back", "save",
+const TAKES: [&str; 16] = [
+    "edit",
+    "turn",
+    "undo",
+    "cancel",
+    "play",
+    "pause",
+    "silence",
+    "jump",
+    "loop",
+    "launch",
+    "stop",
+    "back",
+    "solo",
+    "unsolo",
+    "give_back",
+    "save",
 ];
 /// How many of the next bars a window is told.
 const BARS: usize = 8;
@@ -103,7 +117,7 @@ pub struct Windows {
     /// What they were last told of where it is.
     told: Option<Playback>,
     /// What they were last told of the settings that move.
-    moving: Map<String, Json>,
+    moving: SettingsNow,
     /// Something was done since, so those may be elsewhere, also while it's paused.
     owes: bool,
     /// Another one listens, which hasn't been told where they are.
@@ -180,7 +194,7 @@ impl Windows {
             places: vec![],
             listening: false,
             sounds: false,
-            moving: Map::new(),
+            moving: SettingsNow::default(),
             owes: false,
             is_new: false,
             heard: None,
@@ -398,6 +412,7 @@ impl Windows {
         let mut waiting = stage.waiting();
         let unheard = stage.unheard();
         waiting.retain(|one| !unheard.comes_to_nothing(one.number));
+        let settings = stage.settings();
         let mut now = Now {
             people: messages::people(dawai.people()),
             waiting: messages::waiting(&waiting, stage.looping().is_some_and(|now| now.is_on)),
@@ -407,7 +422,8 @@ impl Windows {
             plays: messages::plays(&stage.tracks()),
             solo: messages::solo(&stage.soloed(), &stage.unheard_by_solo()),
             bars: messages::bars(&stage.next_bars(BARS)),
-            moved: messages::moved(&stage.settings()),
+            moved: messages::moved(&settings),
+            taken: messages::taken(&settings),
             ..self.now.clone()
         };
         now.saving = messages::saving(&dawai.saving());
@@ -426,10 +442,13 @@ impl Windows {
         }
         self.playback = playback;
 
-        // Everything else that a request caused comes before its answer, which can be inside a change.
+        // Everything else that a request caused comes before its answer, which can be inside a change. But for what has to
+        // come after the changes: see below.
         let mut all = vec![];
         let moved = now.moved_since(&self.now);
         let new = now.since(&self.now);
+        let soloed = now.solo_since(&self.now);
+        let taken = now.taken_since(&self.now);
         all.extend(new.into_iter().map(|text| (None, Text::new(text.into()))));
         self.now = now;
         if !self.is_anyone_there() {
@@ -444,6 +463,9 @@ impl Windows {
         }
         // After the changes, so no window shows a value in between that nobody heard.
         all.extend(moved.map(|text| (None, Text::new(text.into()))));
+        all.extend(taken.map(|text| (None, Text::new(text.into()))));
+        // And so a window still has a track as soloed when it's told that it was removed, and can say so.
+        all.extend(soloed.map(|text| (None, Text::new(text.into()))));
         let mut behind = vec![];
         for (n, window) in self.windows.iter().enumerate() {
             let Some(to) = &window.to else { continue };
@@ -501,7 +523,7 @@ impl Windows {
 
     /// Where it's heard now, how loud each track is, and where the settings are that something moves. When it begins or stops,
     /// [`Windows::look`] says exactly where. After a pause it only says anything if something is heard, once each time it falls
-    /// silent, and if such a setting is elsewhere than they know, such as after a jump.
+    /// silent, and if such a setting is elsewhere than they know, such as after a jump, or something else has it.
     pub fn tell_place(&mut self, dawai: &mut impl Dawai) {
         self.is_about(dawai);
         let mut levels = messages::levels(&dawai.levels());
@@ -522,8 +544,8 @@ impl Windows {
         let before = std::mem::replace(&mut self.sounds, sounds);
         self.owes = false;
         // With 200 tracks this takes some 0.4 ms, so it can go along each time.
-        let moving = messages::moving(&dawai.moving());
-        let is_new = std::mem::take(&mut self.is_new) && !moving.is_empty();
+        let moving = SettingsNow::new(&dawai.moving(), dawai.people());
+        let is_new = std::mem::take(&mut self.is_new) && !moving.moving.is_empty();
         let has_moved = is_new || moving != self.moving;
         if !(now.is_playing || sounds || before || has_moved) {
             return;
@@ -661,6 +683,9 @@ impl Windows {
                         let refused = Refused::Song(refusal);
                         return Answer::refused(number, &refused, &new, &self.you).at_step(step);
                     }
+                    Err(Not::Here { not, step, new }) => {
+                        return Answer::not_here(number, &not, &new).at_step(Some(step));
+                    }
                 };
                 let mut asks = Ask::person(by);
                 if let Some(group) = &group {
@@ -736,7 +761,7 @@ impl Windows {
                     Err(refused) => Answer::refused(number, &refused, &nothing_new, &self.you),
                 }
             }
-            ("launch" | "stop" | "back", _) => {
+            ("launch" | "stop" | "back" | "solo" | "unsolo" | "give_back", _) => {
                 let records = dawai.stage().song().records();
                 let asked = match performs::read(what, |name| ask.get(name), records) {
                     Ok(asked) => asked,

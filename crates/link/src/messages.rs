@@ -1,6 +1,7 @@
 //! What dawai says, one function for each message. Records and changes are written by the song, which has the one writer
 //! for them.
 use crate::edits::Told;
+use crate::sounds::{self, SOUNDS, Sort, Sound};
 use crate::steps::{MadeUp, Wrong};
 use crate::{Address, Playback, Saving, VERSION};
 use kit::describe::{self, Def, Gives, Input, Moves, Unit};
@@ -8,8 +9,8 @@ use serde_json::{Map, Value as Json, json};
 use song::saving::text::{put_change, put_record};
 use song::{Change, Hold, Id, Nodes, Refusal, Song, Value, Who, Why, name_of_setting};
 use stage::{
-    Act, IsSet, Looping, Loops, NextBar, NoteTool, OnTrack, Refused, SettingTaken, Taker,
-    ToolSetting, TrackPlays, Waiting, note_tools,
+    Act, IsSet, Looping, Loops, Mover, Moving, NextBar, NoteTool, OnTrack, Refused, SettingTaken,
+    Taker, ToolSetting, TrackPlays, Waiting, note_tools,
 };
 use std::collections::HashSet;
 use time::Ticks;
@@ -172,6 +173,7 @@ pub fn whole(number: u64, song: &Song, now: &Now, you: &Who) -> Vec<u8> {
         ("saving", &now.saving),
         ("next", &now.next),
         ("moved", &now.moved),
+        ("taken", &now.taken),
     ] {
         out.extend(format!(",\"{name}\":").as_bytes());
         put(&mut out, what);
@@ -223,6 +225,7 @@ pub struct Now {
     pub saving: Json,
     pub next: Json,
     pub moved: Json,
+    pub taken: Json,
 }
 
 impl Now {
@@ -233,14 +236,19 @@ impl Now {
         is_new.then(|| text(&json!({"is": "moved", "moved": self.moved})))
     }
 
-    /// A message for each thing that's different from before, but for the settings that are moved.
+    /// What can be given back, if that's news. It comes after the changes too.
+    pub fn taken_since(&self, before: &Now) -> Option<Vec<u8>> {
+        let new = self.taken != before.taken;
+        new.then(|| text(&json!({"is": "taken", "taken": self.taken})))
+    }
+
+    /// A message for each thing that's different from before, but for the settings that are moved or taken.
     pub fn since(&self, before: &Now) -> Vec<Vec<u8>> {
         let all = [
             ("people", &self.people, &before.people),
             ("waiting", &self.waiting, &before.waiting),
             ("plays", &self.plays, &before.plays),
             ("loop", &self.loops, &before.loops),
-            ("solo", &self.solo, &before.solo),
             ("bars", &self.bars, &before.bars),
             ("playback", &self.playback, &before.playback),
             ("saving", &self.saving, &before.saving),
@@ -249,6 +257,12 @@ impl Now {
         let new = all.into_iter().filter(|(_, now, before)| now != before);
         new.map(|(name, now, _)| text(&json!({"is": name, name: now})))
             .collect()
+    }
+
+    /// Who's soloed, if that's news. Like `moved_since`, it comes after the changes that go with it.
+    pub fn solo_since(&self, before: &Now) -> Option<Vec<u8>> {
+        let new = self.solo != before.solo;
+        new.then(|| text(&json!({"is": "solo", "solo": self.solo})))
     }
 }
 
@@ -425,6 +439,37 @@ pub fn moved(all: &[SettingTaken]) -> Json {
     each.collect()
 }
 
+/// The settings that a hand, a ramp or a player has taken from the song and that have a way back: to their automation, or
+/// without any to what the song holds. A hand's turn of one without automation is in the song, so it has none.
+pub fn taken(all: &[SettingTaken]) -> Json {
+    let shown = all.iter().filter(|one| one.is_in_the_songs_unit);
+    let each = shown.filter_map(|one| {
+        let mut said = json!({
+            "set": one.node.to_string(),
+            "field": format!("set.{}", one.setting),
+            "by": one.line.who.id(),
+            "back": if one.has_curve { "curve" } else { "song" },
+        });
+        match &one.line.by {
+            Taker::Hand { on, .. } => {
+                if !one.has_curve {
+                    return None;
+                }
+                said["does"] = "hand".into();
+                said["on"] = on.is_some().into();
+            }
+            // By when it's there, a window can tell for itself whether it still runs.
+            Taker::Ramp { to, .. } => {
+                said["does"] = "ramp".into();
+                said["ends"] = to.0.quarters().into();
+            }
+            Taker::Left { .. } => said["does"] = "player".into(),
+        }
+        Some(said)
+    });
+    each.collect()
+}
+
 pub fn playback(now: &Playback) -> Json {
     let mut said = json!({
         "playing": now.is_playing,
@@ -467,27 +512,59 @@ pub fn next((undo, redo): (Option<u64>, Option<u64>)) -> Json {
 }
 
 /// On the connection for what can be dropped.
-pub fn place_now(
-    now: &Playback,
-    levels: &Map<String, Json>,
-    moving: &Map<String, Json>,
-) -> Vec<u8> {
+pub fn place_now(now: &Playback, levels: &Map<String, Json>, settings: &SettingsNow) -> Vec<u8> {
     let place = where_it_is(now);
-    text(
-        &json!({"is": "place", "turn": now.turn, "place": place, "levels": levels, "moving": moving}),
-    )
+    text(&json!({
+        "is": "place",
+        "turn": now.turn,
+        "place": place,
+        "levels": levels,
+        "moving": settings.moving,
+        "movers": settings.movers,
+    }))
 }
 
-/// `{"n5": {"cutoff": 812.3}}`, each in its own unit.
-pub fn moving(all: &[(Id, String, f32)]) -> Map<String, Json> {
-    let mut nodes = Map::new();
-    for (node, setting, is) in all {
-        // As short as it's written, and not with the digits it gets by being made longer.
-        let is: f64 = is.to_string().parse().unwrap_or(f64::from(*is));
-        let node = nodes.entry(node.to_string()).or_insert_with(|| json!({}));
-        node[setting] = is.into();
+/// The settings that something else than a hand has, each at another value than the song's.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SettingsNow {
+    /// `{"n5": {"cutoff": 812.3}}`, each in its own unit.
+    pub moving: Map<String, Json>,
+    /// What has each of those: `{"n5": {"cutoff": {"does": "curve"}}}`. One that isn't here isn't known.
+    pub movers: Map<String, Json>,
+}
+
+impl SettingsNow {
+    /// Whoever isn't one of the `people` isn't named: a window couldn't say who that is.
+    pub fn new(all: &[Moving], people: &[Someone]) -> SettingsNow {
+        let mut now = SettingsNow::default();
+        for one in all {
+            let node = one.node.to_string();
+            // As short as it's written, and not with the digits it gets by being made longer.
+            let is: f64 = one.is.to_string().parse().unwrap_or(f64::from(one.is));
+            if let Some(by) = &one.by {
+                let of = now.movers.entry(node.clone()).or_insert_with(|| json!({}));
+                of[&one.setting] = mover(by, people);
+            }
+            let of = now.moving.entry(node).or_insert_with(|| json!({}));
+            of[&one.setting] = is.into();
+        }
+        now
     }
-    nodes
+}
+
+fn mover(by: &Mover, people: &[Someone]) -> Json {
+    let Mover::Ramp { who, on_its_way } = by else {
+        return json!({"does": "curve"});
+    };
+    let mut said = json!({"does": "ramp", "on": on_its_way.is_some()});
+    if people.iter().any(|one| one.id == who.id()) {
+        said["by"] = who.id().into();
+    }
+    if let Some((to, ends)) = on_its_way {
+        said["to"] = json!(to);
+        said["ends"] = json!(ends.quarters());
+    }
+    said
 }
 
 /// `{"t10": [0.41, 0.38]}`, without those under -80 dB, which nobody hears.
@@ -590,6 +667,19 @@ impl Answer {
         Answer::no(ask, refusal)
     }
 
+    /// Like a refusal of the song's, for what it would take.
+    pub fn not_here(ask: u64, not: &sounds::Not, new: &MadeUp) -> Answer {
+        let mut refused = plain(ask, &not.wrong, Some(not.fix));
+        refused["why"] = why(not.why).into();
+        if let Some(id) = not.id {
+            refused["id"] = called(id, new).into();
+        }
+        if let Some(name) = &not.name {
+            refused["name"] = name.as_str().into();
+        }
+        Answer::no(ask, refused)
+    }
+
     pub fn wrong(ask: u64, Wrong { wrong, fix }: &Wrong) -> Answer {
         Answer::no(ask, plain(ask, wrong, Some(fix)))
     }
@@ -677,12 +767,14 @@ fn sentence(words: &str) -> String {
     first.into_iter().flatten().chain(letters).collect()
 }
 
+/// Something new was never there, so the window only knows its own name for it.
+fn called(id: Id, new: &MadeUp) -> String {
+    let made_up = new.iter().find(|(_, new)| **new == id);
+    made_up.map_or(id.to_string(), |(name, _)| name.clone())
+}
+
 fn whole_refusal(ask: u64, refusal: &Refusal, new: &MadeUp, you: &Who) -> Json {
-    // Something new was never there, so the window only knows its own name for it.
-    let called = |id: Id| {
-        let made_up = new.iter().find(|(_, new)| **new == id);
-        made_up.map_or(id.to_string(), |(name, _)| name.clone())
-    };
+    let called = |id| called(id, new);
     let mut refused = plain(ask, &refusal.wrong, Some(&refusal.fix));
     refused["why"] = why(refusal.why).into();
     let mut put = |name: &str, value: Option<String>| {
@@ -744,9 +836,21 @@ pub fn node_list(nodes: &Nodes) -> Vec<u8> {
         Some(about_node(node, def))
     });
     let tools = note_tools().iter().map(about_tool);
-    text(
-        &json!({"is": "nodes", "nodes": all.collect::<Json>(), "note_tools": tools.collect::<Json>()}),
-    )
+    let sounds = SOUNDS.iter().map(about_sound);
+    text(&json!({
+        "is": "nodes",
+        "nodes": all.collect::<Json>(),
+        "note_tools": tools.collect::<Json>(),
+        "sounds": sounds.collect::<Json>(),
+    }))
+}
+
+fn about_sound(sound: &Sound) -> Json {
+    let sort = match sound.sort {
+        Sort::Instrument => "instrument",
+        Sort::Drum => "drum",
+    };
+    json!({"id": sound.id, "name": sound.name, "about": sound.about, "sort": sort})
 }
 
 fn about_tool(tool: &NoteTool) -> Json {
@@ -1050,12 +1154,29 @@ mod tests {
             back: Some((Ticks::from_quarters(136.5), Ticks::from_quarters(64.0))),
             ..place.clone()
         };
+        let ramp = |who, on_its_way| {
+            let who = Who::new(who);
+            Some(Mover::Ramp { who, on_its_way })
+        };
+        let on = Some((2_000.0, Ticks::from_quarters(136.5)));
+        let settings = [
+            (5, "cutoff", 812.3, ramp("a2", on)),
+            (5, "resonance", 40.0, Some(Mover::Curve)),
+            (6, "level", -9.5, ramp("a3", None)),
+        ];
+        let settings = settings.map(|(node, setting, is, by)| stage::Moving {
+            node: Id::new(Kind::Node, node),
+            setting: setting.into(),
+            is,
+            by,
+        });
+        let settings = SettingsNow::new(&settings, &someone);
         // The example's places aren't on a whole tick.
         assert_eq!(
             shape(&json(place_now(
                 &later,
                 &levels(&[(Id::new(Kind::Track, 10), [0.41, 0.38])]),
-                &moving(&[(Id::new(Kind::Node, 5), "cutoff".into(), 812.3)])
+                &settings
             ))),
             shape(&example("dawai-place"))
         );
@@ -1171,10 +1292,14 @@ mod tests {
             ),
             (
                 "dawai-solo",
-                now(Now {
-                    solo: solo(&[(id("t10"), Who::new("p1"))], &[id("t11"), id("t12")]),
-                    ..Now::default()
-                }),
+                json(
+                    Now {
+                        solo: solo(&[(id("t10"), Who::new("p1"))], &[id("t11"), id("t12")]),
+                        ..Now::default()
+                    }
+                    .solo_since(&Now::default())
+                    .unwrap(),
+                ),
             ),
             (
                 "dawai-bars",
@@ -1231,6 +1356,26 @@ mod tests {
     }
 
     #[test]
+    fn what_isnt_known_of_a_setting_that_moves_isnt_said() {
+        let at = |node, by| stage::Moving {
+            node: Id::new(Kind::Node, node),
+            setting: "cutoff".into(),
+            is: 0.1,
+            by,
+        };
+        let gone = Mover::Ramp {
+            who: Who::new("a9"),
+            on_its_way: None,
+        };
+        let now = SettingsNow::new(&[at(5, None), at(6, Some(gone))], &[]);
+        let is = json!({"n5": {"cutoff": 0.1}, "n6": {"cutoff": 0.1}});
+        assert_eq!(json!(now.moving), is);
+        // Nobody knows who a9 is.
+        let by = json!({"n6": {"cutoff": {"does": "ramp", "on": false}}});
+        assert_eq!(json!(now.movers), by);
+    }
+
+    #[test]
     fn a_moved_setting_is_the_example() {
         let mut stage = Stage::new(Song::new(nodes()), 48_000.0);
         let person = || Ask::person(By::new(&Who::new("p1"), 0, 1));
@@ -1267,6 +1412,13 @@ mod tests {
         assert_eq!(written["moved"][0]["set"], node.to_string());
         written["moved"][0]["set"] = "n21".into();
         assert_eq!(numbers(&written), numbers(&example("dawai-moved")));
+        let now = Now {
+            taken: taken(&stage.settings()),
+            ..Now::default()
+        };
+        let mut written = json(now.taken_since(&Now::default()).unwrap());
+        written["taken"][0]["set"] = "n21".into();
+        assert_eq!(numbers(&written), numbers(&example("dawai-taken")));
     }
 
     #[test]
@@ -1585,6 +1737,7 @@ mod tests {
             saving: example["saving"].clone(),
             next: example["next"].clone(),
             moved: example["moved"].clone(),
+            taken: example["taken"].clone(),
         };
         let answers = [
             Answer::done(5, None, &MadeUp::new()),
@@ -1632,6 +1785,7 @@ mod tests {
             let ours = ours.unwrap_or_else(|| panic!("no {}", theirs["id"]));
             assert_eq!(without_words(ours.clone()), without_words(theirs.clone()));
         }
+        assert_eq!(list["sounds"], example["sounds"]);
         // A new tool can have a unit that the window can't write yet.
         for setting in note_tools().iter().flat_map(|tool| &tool.settings) {
             assert!(

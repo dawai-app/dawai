@@ -1,6 +1,7 @@
 //! An edit that a window asks for, put together in a draft of the song: plain steps and larger actions in turn, each on the
 //! song as the ones before left it. What comes out are plain steps for one change.
 use crate::actions::{self, Doing, No};
+use crate::sounds;
 use crate::steps::{self, MadeUp, Wrong};
 use serde_json::Value as Json;
 use song::{Id, Outcome, Refusal, Song, SongDraft, Step, Who};
@@ -30,6 +31,12 @@ pub enum Not {
     Refused {
         refusal: Refusal,
         step: Option<usize>,
+        new: MadeUp,
+    },
+    /// This one of the window's steps isn't to be done, though the song would take it.
+    Here {
+        not: sounds::Not,
+        step: usize,
         new: MadeUp,
     },
 }
@@ -104,7 +111,7 @@ fn with_actions(
     mut new: MadeUp,
     group: InGroup,
 ) -> Result<Edit, Not> {
-    let (mut of, mut refused) = (vec![], None);
+    let (mut of, mut refused, mut not_here) = (vec![], None, None);
     // The song is lent to `doing` for as long as that's there.
     let (draft, no_place, came_back) = {
         let draft = match begin(song, group) {
@@ -129,10 +136,18 @@ fn with_actions(
                     refused = Some((n, refusal));
                     break;
                 }
+                Err(No::Here(not)) => {
+                    not_here = Some((n, not));
+                    break;
+                }
             }
         }
         (doing.draft, doing.no_place, doing.came_back)
     };
+    if let Some((step, not)) = not_here {
+        drop(draft);
+        return Err(Not::Here { not, step, new });
+    }
     if let Some((step, mut refusal)) = refused {
         drop(draft);
         // In a draft nothing has a name yet. What's new only has the one that the window made up.

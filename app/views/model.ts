@@ -1,10 +1,10 @@
 // What the three views need to be drawn, in plain words. They own none of it: whoever connects them to the core turns
 // the song into this, and turns `Act` into the same actions agents send.
-import type { Message, Meter, Note, Person } from "../look/index.ts";
+import type { Message, Meter, Mover, Note, Person } from "../look/index.ts";
 import type { SettingInfo } from "../link/messages.ts";
 import type { TimeMap } from "../time/map.ts";
 import type { NoteActs } from "./notes.ts";
-import type { ClipActs } from "./picked.ts";
+import type { ClipActs, Put } from "./picked.ts";
 
 export interface Clip { id?: string; name: string; beats: number; notes: Note[]; problem?: string; loading?: boolean; note?: string; bar?: { length: number; beat: number } } // `bar`: the song's first signature without it
 /** A clip on the timeline, in beats. `into`: how far into its loop it starts, less than one loop. `waiting`: it isn't there
@@ -12,16 +12,17 @@ export interface Clip { id?: string; name: string; beats: number; notes: Note[];
 export interface Placed { clip: Clip; from: number; beats: number; into?: number; waiting?: boolean }
 /** `movedBy`: a macro. `moved`: anything moves it, such as an LFO. `words`: it holds a recording or some text, so there's nothing
  *  to turn: only `text` says what's in it. */
-export interface Setting { name: string; value: number; live?: number; at?: () => number | undefined; text: string; movedBy?: string; moved?: boolean; words?: boolean; back?: WayBack }
+export interface Setting { name: string; value: number; live?: number; at?: () => number | undefined; says?: (at: number) => string; mover?: () => Mover | undefined; text: string; movedBy?: string; moved?: boolean; words?: boolean; back?: WayBack }
 /** A setting something has moved, as dawai says it, with the way back. Without `held` its automation is off. With it, it has
- *  none, and `held` is what it was, such as "35 %". `since`: "Moss’s ramp", when someone else turned it off. */
+ *  none, and `held` is what it was, such as "35 %". `since`: "Moss’s ramp" or "Moss turned it", when someone else turned it off. */
 export interface WayBack { id: string; held?: string; since?: string }
 /** `holds`: it's a Notes box, and what's inside comes right after it. `inside`: the Notes box it's in, by its id.
  *  `apart`: no sound comes to it from the one before, such as a second saw beside the first. `after`: what goes into it isn't
  *  the one right before it but this one of the `nodes`. `off`: switched off by hand. `loose`: it isn't joined up, so it can't be heard:
  *  its sound goes nowhere, or nothing goes into it. Those come after all that are.
- *  `inLoose`: it's in a Notes box that isn't. */
-export interface Node { id: string; name: string; settings: Setting[]; state?: string; progress?: number; holds?: boolean; inside?: string; apart?: boolean; after?: number; off?: boolean; loose?: "out" | "in"; inLoose?: boolean }
+ *  `inLoose`: it's in a Notes box that isn't. `order`: it's an effect that's joined up, so it can change places with the effect
+ *  whose sound it gets (`earlier`) or the one it goes into (`later`), where there is one. `null`: two sounds join there. */
+export interface Node { id: string; name: string; settings: Setting[]; state?: string; progress?: number; holds?: boolean; inside?: string; apart?: boolean; after?: number; off?: boolean; loose?: "out" | "in"; inLoose?: boolean; order?: { earlier?: string | null; later?: string | null } }
 export interface Control extends Node { moves: { node: number; setting: number } } // an LFO or envelope in the patch
 
 /** Which note plays it. A clip's notes keep their own, on drums too. */
@@ -70,10 +71,11 @@ export interface FillActs {
   cutFill: (track: string, at: number) => Promise<unknown>;
   removeFill: (track: string, fill: Fill) => Promise<unknown>;
 }
-/** A setting that isn't as the song has it, because a hand moved it. `on`: the hand is on it still. */
-export interface Hand { who: Person; on: boolean; value: number; text: string }
+/** A setting that isn't as the song has it, because a hand moved it. `on`: the hand is on it still. `off`: it has let go, and
+ *  the automation is off. `since`: "Moss turned it", when that was someone else. */
+export interface Hand { who: Person; on: boolean; value: number; text: string; off?: true; since?: string }
 /** Master's own level, which isn't a track. */
-export type Master = Pick<Track, "level" | "levelText" | "levelAt" | "levelBy" | "levelBack">;
+export type Master = Pick<Track, "level" | "levelText" | "levelAt" | "levelSays" | "levelMover" | "levelBy" | "levelBack">;
 
 export interface Track {
   id: string;
@@ -81,6 +83,7 @@ export interface Track {
   colour: number;
   rows?: DrumRow[]; // a drum track's, top first. Without them it's a piano roll
   noNotes?: boolean; // nothing in its sound plays notes. One that failed or is still loading counts as playing them
+  free?: boolean; // it has no sound, so it can be given one: nothing on it makes any, and nothing is sent to it
   clips: (Clip | undefined)[]; // the grid, top first
   placed: Placed[]; // the timeline
   launched?: number | "stopped"; // instead of the timeline, until "Back to the song"
@@ -88,6 +91,8 @@ export interface Track {
   level: number;
   levelText: string;
   levelAt?: Setting["at"];
+  levelSays?: Setting["says"];
+  levelMover?: Setting["mover"];
   levelBy?: string; // what else moves the level: "Energy", "3 things" or "automation"
   levelBack?: WayBack;
   panBack?: WayBack;
@@ -95,10 +100,13 @@ export interface Track {
   pan?: number; // 0 is all the way left. Without it, in the centre
   panText?: string;
   panAt?: Setting["at"];
+  panSays?: Setting["says"];
+  panMover?: Setting["mover"];
   panBy?: string;
   curved?: Curved[]; // which of these a line in the song or in a clip decides
   muted?: boolean;
   soloed?: boolean;
+  soloedBy?: Person; // without it, you did
   hushed?: boolean; // silent because another track is soloed
   silent?: boolean; // the song plays with the sound off
   paused?: boolean; // the song doesn't play
@@ -170,14 +178,22 @@ export interface Song {
   people: Person[];
   hands?: ReadonlyMap<string, Hand>; // by `Automates.id`
   noteTools?: readonly NoteTool[]; // as dawai lists them
+  sounds?: readonly Sound[]; // the same, that a track can be given
+  recordings?: readonly { id: string; name: string }[]; // in the order they came in
 }
+
+/** A sound that comes with dawai. */
+export interface Sound { id: string; name: string; about: string }
+/** What a track is given: a sound that comes with dawai, or a recording of the song. */
+export type Given = { sound: string } | { sample: string };
 
 /** A note tool, as dawai describes it. `grid`: the setting that's filled in from the Grid menu. `pitch`: it can move notes to another pitch. */
 export interface NoteTool { id: string; name: string; about: string; pitch: boolean; grid?: string; settings: readonly SettingInfo[] }
 
 /** A notice at the bottom of the window. `kept`: it's about a Keep that can be changed, and this is its line in What's
- *  happened. `clip`: it's about a clip that was put in the grid, and can be shown there. */
-export interface Said extends Message { kept?: string; clip?: string; change?: number }
+ *  happened. `clip`: it's about a clip that was put in the grid, and can be shown there. `put`: it's about a copy put in the
+ *  song, which can be changed. `show`: a clip in the song that it can show. */
+export interface Said extends Message { kept?: string; clip?: string; put?: Put; show?: string; change?: number }
 
 /** What moves on every frame. Read from here while drawing, never through React. */
 export interface Now {
@@ -207,6 +223,9 @@ export const closes = (wrong: Wrong | Promise<Wrong>, close: () => void): Wrong 
 /** A track that was just added. `group`: what its first name goes with, so one undo takes back both. */
 export interface NewTrack { id: string; group: string }
 export interface TrackActs {
+  /** On the track `to`, which has no sound, or without it on a new track at the end, whose id comes back. `wrong`: why
+   *  nothing was added. */
+  addSound: (what: Given, to?: string) => Promise<{ id?: string; wrong?: string } | void> | void;
   addTrack: (after?: string) => Promise<NewTrack | void> | void; // without `after`, at the end
   renameTrack: (id: string, name: string, group?: string) => Wrong | Promise<Wrong>;
   duplicateTrack: (id: string) => Promise<void> | void;
@@ -250,7 +269,7 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs 
   moveMarks: (ids: string[], at: number) => void | Promise<unknown>; // those of one mark in the ruler, to the bar line at `at`
   removeMarks: (ids: string[]) => void | Promise<unknown>;
   setKey: (key?: string) => Wrong | Promise<Wrong>; // none for no key
-  box: (track: string, box: string, does: "switch" | "restart" | "duplicate" | "sample" | "remove") => void; // a box in a track's sound
+  box: (track: string, box: string, does: "switch" | "restart" | "duplicate" | "sample" | "remove" | "earlier" | "later") => void | Promise<string | void>; // a box in a track's sound. It answers once it's done, with a copy's id
   renameBox: (track: string, box: string, name: string) => Wrong | Promise<Wrong>;
   addSection: (at: number, name: string) => Wrong | Promise<Wrong>; // these two answer as `renameMacro` does
   renameSection: (id: string, name: string) => Wrong | Promise<Wrong>;

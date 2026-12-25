@@ -291,8 +291,14 @@ fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
         Some(asked) => heard::first_line(call.dawai, asked),
         None => "It was all like that already, so nothing was changed.".into(),
     };
+    // Not one that a later step of the edit took away again.
+    let records = call.dawai.stage().song().records();
+    let mut launched: Vec<Id> = whole.acts.iter().filter_map(Act::to_launch).collect();
+    launched.retain(|clip| records.get(*clip).is_some());
     let lines = with_reading(call, |reading| {
         let mut told = act::Told::default();
+        // So no line says of one of these that it isn't heard until it's launched.
+        told.unheard.extend(&launched);
         let mut lines: Vec<String> = whole
             .acts
             .iter()
@@ -314,7 +320,19 @@ fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
         }
         lines
     });
-    Ok(Turn::Done(plain_spaces(&short(first, &lines))))
+    // Performing, not editing: it has a number of its own, and `undo` leaves it be.
+    let launch = asked
+        .as_ref()
+        .filter(|_| !launched.is_empty())
+        .map(|asked| crate::cue::launch_added(call, &launched, asked.number));
+    let says = match launch {
+        Some(launch) => {
+            let room = LONGEST.saturating_sub(launch.chars().count() + 1);
+            format!("{}\n{launch}", short_of(first, &lines, room))
+        }
+        None => short(first, &lines),
+    };
+    Ok(Turn::Done(plain_spaces(&says)))
 }
 
 /// Only a cue about looping gets this, so an edit or an undo never does.
@@ -639,11 +657,15 @@ fn from_song(no: &song::Refusal) -> Refusal {
 }
 
 /// As many lines as fit.
-pub(crate) fn short(mut text: String, lines: &[String]) -> String {
+pub(crate) fn short(text: String, lines: &[String]) -> String {
+    short_of(text, lines, LONGEST)
+}
+
+fn short_of(mut text: String, lines: &[String], most: usize) -> String {
     let mut length = text.chars().count();
     for (n, line) in lines.iter().enumerate() {
         length += line.chars().count() + 1;
-        if length > LONGEST {
+        if length > most {
             let left = lines.len() - n;
             text.push_str(&format!("\nand {left} more, which `look` shows"));
             break;

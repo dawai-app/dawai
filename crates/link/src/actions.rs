@@ -1,11 +1,12 @@
 //! The larger actions a step of an edit can ask for, such as `{"do": "move_clips", …}`. What each comes to is worked out by the
 //! song: here is only which fields it has. They have the names of the functions of [`SongDraft`], and messages.ts lists them.
+use crate::sounds::{self, NotAdded, Of};
 use crate::steps::{MadeUp, Wrong, find, value, wrong};
 use serde_json::{Map, Value as Json};
 use song::{
-    AddTrack, ClipAt, CopyBars, CopyTrack, CurveOf, Ends, Hold, HoldSwitch, Id, Kind, LONGEST,
-    MoveNote, MovePoint, MoveRow, NewClip, NewCurve, NewNote, Order, PutPoints, Refusal,
-    ReplaceStretch, RowAt, SongDraft, Switched, Timed, Value,
+    AddTrack, ClipAt, CopyBars, CopyNode, CopyTrack, CurveOf, Ends, Hold, HoldSwitch, Id, Kind,
+    LONGEST, MoveNote, MovePoint, MoveRow, NewClip, NewCurve, NewNote, Order, Place, PutPoints,
+    Refusal, ReplaceStretch, RowAt, SongDraft, Switched, Timed, Value, Why,
 };
 use stage::{MOST_SHAPED, NotShaped, NoteTool, ToolRefusal, Which};
 use time::Ticks;
@@ -14,6 +15,8 @@ use time::Ticks;
 pub enum No {
     Wrong(Wrong),
     Song(Refusal),
+    /// The song would take it, but it isn't to be done.
+    Here(sounds::Not),
 }
 
 impl From<Wrong> for No {
@@ -51,7 +54,7 @@ pub enum Made {
 
 type Does = fn(&mut Fields, &mut Doing) -> Result<Made, No>;
 
-const ACTIONS: [(&str, Does); 25] = [
+const ACTIONS: [(&str, Does); 29] = [
     ("put_mark", put_mark),
     ("move_marks", move_marks),
     ("put_clip", put_clip),
@@ -62,7 +65,11 @@ const ACTIONS: [(&str, Does); 25] = [
     ("clear", clear),
     ("copy_bars", copy_bars),
     ("add_track", add_track),
+    ("add_sound", add_sound),
     ("copy_track", copy_track),
+    ("take_out", take_out),
+    ("copy_node", copy_node),
+    ("move_node", move_node),
     ("reorder", reorder),
     ("put_notes", put_notes),
     ("move_notes", move_notes),
@@ -386,6 +393,26 @@ fn add_track(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
     Ok(Made::One(doing.draft.add_track(add)?))
 }
 
+/// A sound of the list, or a recording, on a track that has none. Without `to` the track is new.
+fn add_sound(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
+    let sound = fields.may("sound", |fields, field| fields.text(field))?;
+    let sample = fields.may("sample", |fields, field| fields.id(field))?;
+    let to = fields.may("to", |fields, field| fields.id(field))?;
+    let of = match (&sound, sample) {
+        (Some(sound), None) => Of::Sound(sound),
+        (None, Some(sample)) => Of::Recording(sample),
+        _ => return Err(wrong_field("it takes `sound` or `sample`, one of them").into()),
+    };
+    if to.is_some_and(|to| to.kind() != Kind::Track) {
+        return Err(wrong_field("`to` is a track").into());
+    }
+    let track = sounds::add_sound(&mut doing.draft, of, to).map_err(|no| match no {
+        NotAdded::Song(refusal) => No::Song(refusal),
+        NotAdded::Here(not) => No::Here(not),
+    })?;
+    Ok(Made::One(track))
+}
+
 fn copy_track(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
     let track = fields.id("id")?;
     let name = fields.may("name", |fields, field| fields.text(field))?;
@@ -398,6 +425,57 @@ fn copy_track(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
         colour: fields.may("colour", |fields, field| fields.whole(field))?,
     };
     Ok(Made::One(doing.draft.copy_track(copy)?))
+}
+
+/// A node, with the sound on either side of it joined up. Removing its record alone would leave what's before it unheard.
+fn take_out(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
+    let node = fields.id("id")?;
+    if node.kind() != Kind::Node {
+        return Err(wrong_field("`id` is a node").into());
+    }
+    // The song itself would let one of a track's own go, and agents are told the same as here.
+    if doing.draft.records().value(node, "own").is_some() {
+        return Err(No::Here(sounds::Not {
+            why: Why::NotAllowed,
+            id: Some(node),
+            name: doing.draft.records().name(node).map(String::from),
+            wrong: "Every track keeps its level".into(),
+            fix: "Set its level or mute it, or remove the whole track",
+        }));
+    }
+    doing.draft.take_out(node)?;
+    Ok(Made::Nothing)
+}
+
+/// A node again: an effect right after the first one, and anything else beside it.
+fn copy_node(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
+    let node = fields.id("id")?;
+    let records = doing.draft.records();
+    let record = records.get(node);
+    let holder = record.and_then(|record| record.owner()).unwrap_or(node);
+    let is = record.and_then(|record| record.get("is")?.text());
+    let is_effect = is
+        .and_then(|is| records.nodes().get(is))
+        .is_some_and(|info| info.gives_sound && info.takes_sound());
+    // Of one that isn't there the copying is refused.
+    let name = records.name(node).unwrap_or_default();
+    let copy = CopyNode {
+        node,
+        place: match is_effect {
+            true => Place::After(node),
+            false => Place::In(holder),
+        },
+        name: records.free_name(holder, name),
+        // Only for one that plays notes and isn't in a box, which a track doesn't have.
+        box_name: records.free_name(holder, "Notes"),
+    };
+    Ok(Made::One(doing.draft.copy_node(copy)?.node))
+}
+
+fn move_node(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
+    let (node, after) = (fields.id("id")?, fields.id("after")?);
+    doing.draft.move_node(node, Place::After(after))?;
+    Ok(Made::Nothing)
 }
 
 fn reorder(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
