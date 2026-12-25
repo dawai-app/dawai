@@ -7,7 +7,7 @@ import { NOTE_TOOLS } from "../link/songs.ts";
 import { TICKS_PER_QUARTER, TimeMap } from "../time/map.ts";
 import { barAt, startOf, through } from "../views/bars.ts";
 import { bandOf } from "../views/loop.ts";
-import type { Act, Ahead, Automates, Change, Clip, Event, Keep, Looping, Node, Now, Point, Said, Song, Track, View } from "../views/model.ts";
+import type { MacroLink, Act, Ahead, Automates, Change, Clip, Event, Keep, Looping, Node, Now, Point, Said, Song, Track, View } from "../views/model.ts";
 import { placedAt, SHARED, sounding } from "../views/model.ts";
 import { CouldNotOpen, Opening } from "../views/opening.tsx";
 import { Timeline } from "../views/timeline.ts";
@@ -35,6 +35,9 @@ const words: Record<string, (v: number) => string> = {
   Amount: (v) => `+${Math.round(v * 13)} dB`,
 };
 const reads = (name: string, v: number) => (words[name] ?? ((x) => Math.round(x * 100) + " %"))(v);
+
+/** A connection of a made-up macro, `percent` of the way up. */
+const made = (id: string, says: string, percent: number, macro?: string): MacroLink => ({ id, says, ...(macro && { macro }), value: 0.5 + percent / 200, text: `up to +${percent} %`, scale: { unit: "percent", moves: "evenly", low: -100, high: 100 } });
 
 /** Moves everything macros move, as the core will: macros first, then the boxes' first settings. */
 function moved(song: Song): Song {
@@ -102,9 +105,9 @@ const base: Song = {
   noteTools: NOTE_TOOLS, shared, master: { level: 0.85, levelText: "0.0 dB" }, name: "Rain song", bars: 64, time: timed({ tempos, signatures }), tempos, signatures, key: "F minor", tracks: usual,
   sections: [["Intro", 0, 8], ["Build", 8, 8], ["Drop", 16, 16], ["Break", 32, 8], ["Drop 2", 40, 16], ["Outro", 56, 8]].map(([name, bar, bars], i) => ({ id: `s${i}`, name: name as string, at: (bar as number) * 4, bar: bar as number, bars: bars as number })),
   macros: [
-    { id: "energy", name: "Energy", value: 0.35, text: "35 %", moves: [{ track: "hats", node: 1 }, { track: "chords", node: 1 }], movesMacros: ["dirt"] },
-    { id: "dirt", name: "Dirt", value: 0.2, live: 0.36, text: "36 %", movedBy: "Energy", moves: [{ track: "bass", node: 1 }, { track: "bass", node: 2 }], movesMacros: [] },
-    { id: "space", name: "Space", value: 0.3, text: "30 %", moves: [{ track: "perc", node: 1 }, { track: "lead", node: 1 }, { track: "dust", node: 2 }], movesMacros: [] },
+    { id: "energy", name: "Energy", value: 0.35, text: "35 %", moves: [{ track: "hats", node: 1 }, { track: "chords", node: 1 }], movesMacros: ["dirt"], links: [made("l1", "Dirt", 12, "dirt"), made("l2", "Hats: Filter cutoff", 45)] },
+    { id: "dirt", name: "Dirt", value: 0.2, live: 0.36, text: "36 %", movedBy: "Energy", moves: [{ track: "bass", node: 1 }, { track: "bass", node: 2 }], movesMacros: [], links: [made("l3", "Bass: Drive amount", 30)] },
+    { id: "space", name: "Space", value: 0.3, text: "30 %", moves: [{ track: "perc", node: 1 }, { track: "lead", node: 1 }, { track: "dust", node: 2 }], movesMacros: [], links: [] },
   ],
   coming: [{ id: "c1", who: moss, text: "Bass: swap to “Rolling”", track: "bass", bar: 2 }, { id: "c2", who: pico, text: "Hats: open the filter a little", track: "hats", bar: 4 }, { id: "c3", who: moss, text: "Chords: thin out the low notes", track: "chords", bar: 7 }],
   players: [{ id: "p1", who: pico, text: "Hat variations on Hats", when: "every 4 bars", running: true }, { id: "p2", who: moss, text: "Drifting grains on Dust", when: "every loop", running: true }],
@@ -214,7 +217,7 @@ function make(): Song {
 function stated(): Song {
   // Automation off in every kind of place. With `off-held`, somebody has hold of one of them.
   if (state.startsWith("off")) return turnedOff(base);
-  if (state === "empty") return { ...base, name: "New song", tracks: [], sections: [], coming: [], players: [], happened: [], people: [{ ...you, is: "working" }], macros: base.macros.map((m) => ({ ...m, moves: [], live: undefined, movedBy: undefined })) };
+  if (state === "empty") return { ...base, name: "New song", tracks: [], sections: [], coming: [], players: [], happened: [], people: [{ ...you, is: "working" }], macros: base.macros.map((m) => ({ ...m, moves: [], links: [], live: undefined, movedBy: undefined })) };
   if (state === "clips") return { ...base, tracks: change(usual, launched) };
   // Soloed by an agent, by two, and one with a long name, with a launch so there’s "Back to the song" too.
   if (state.startsWith("solo-")) {
@@ -424,7 +427,7 @@ export function Views() {
         const bars = what?.bars ?? 8;
         set((o) => ({ ...o, happened: [keptLine(bars), ...o.happened.filter((e) => e.id !== "k1")] }));
         say(kept(bars));
-      }, wouldKeep, addTrack() {}, putPoints: async () => {}, movePoints: async () => {}, removePoints: async () => {}, putFill: () => Promise.resolve(), changeFill: () => Promise.resolve(), cutFill: () => Promise.resolve(), removeFill: () => Promise.resolve(), setThen: async () => {}, pointValue: () => undefined, readValue: () => ({ wrong: "" }), typeValue: async () => {}, drawLine: async () => {}, heightAt: (_, value) => ({ value, text: percent(value) }), renameTrack() {}, duplicateTrack() {}, moveTrack() {}, removeTrack() {}, lostTrack() {}, findSound() {}, addSound() {},
+      }, wouldKeep, addTrack() {}, putPoints: async () => {}, movePoints: async () => {}, removePoints: async () => {}, putFill: () => Promise.resolve(), changeFill: () => Promise.resolve(), cutFill: () => Promise.resolve(), removeFill: () => Promise.resolve(), setThen: async () => {}, pointValue: () => undefined, readValue: () => ({ wrong: "" }), typeValue: async () => {}, drawLine: async () => {}, heightAt: (_, value) => ({ value, text: percent(value) }), renameTrack() {}, duplicateTrack() {}, moveTrack() {}, removeTrack() {}, lostTrack() {}, lostMacro() {}, setAmount() {}, unlink() {}, removeMacro() {}, findSound() {}, addSound() {},
       renameBox: (id, box, name) => track(id, (t) => ({ nodes: t.nodes.map((x) => (x.id === box ? { ...x, name } : x)) })),
       box: (id, box, does) => {
         let before: Song | undefined;

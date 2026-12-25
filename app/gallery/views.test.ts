@@ -111,9 +111,12 @@ test("a macro shows what it moves, also through another macro, when it's pointed
   await page.mouse.move(700, 850);
   assert.equal(await after(), usual);
   await page.locator(".macros [aria-label=Dirt]").focus();
-  await page.keyboard.press("Shift+Tab");
-  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), "Energy");
-  assert.equal(await after(), energy);
+  // Back over Energy's button for what it moves, which brings out the same, to its knob.
+  for (const at of ["Energy: moves 2 things", "Energy"]) {
+    await page.keyboard.press("Shift+Tab");
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), at);
+    assert.equal(await after(), energy);
+  }
   // The mouse passes over something else, or over another macro and out of the window: the keyboard is still on Energy.
   await page.mouse.move(720, 840);
   assert.equal(await after(), energy);

@@ -54,6 +54,16 @@
 /* The padding is inside, so what sticks out above a knob or round a ring isn't cut off. */
 .bigs { display: flex; flex-direction: column; align-items: center; align-self: stretch; gap: 16px; flex: 0 1 auto; min-height: 0; margin: -10px -8px 0; padding: 10px 8px 0; overflow: hidden auto; scrollbar-width: none; }
 .bigs > * { flex: none; }
+.macro { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+/* What a macro moves opens beside the column, up or down, whichever has more room. */
+.popover:has(> .moves) { position-area: inline-end span-block-end; position-try-order: most-height; position-try-fallbacks: flip-block; width: 300px; max-height: calc(100% - 12px); margin: 6px; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.moves { display: grid; gap: 8px; }
+.moves h3 { margin: 4px 0 0; font-size: var(--text-small); font-weight: var(--weight-strong); color: var(--dim); }
+.moves p { margin: 0; }
+.move { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 8px; }
+.move > .amount, .move > .problem { grid-column: 1 / -1; }
+.move .amount { width: 100%; }
+.move .what { overflow-wrap: anywhere; }
 .macros > .autoback, .macros > .record, .macros > .ramp-box { flex: none; }
 .ramp-box, .autoback { width: 100%; }
 .autoback .button { width: 100%; height: auto; padding: 5px 0; line-height: 1.25; }

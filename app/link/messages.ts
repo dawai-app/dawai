@@ -171,6 +171,7 @@ export interface SettingInfo {
   low?: number; // neither for a choice, a switch, a recording or words
   high?: number;
   start?: Value; // none for a recording that isn't chosen yet
+  amount?: { low: number; high: number }; // how far a cable may move it, as a cable's `amount` is written. None if nothing can
   choices?: string[];
   fast: boolean; // a sound can move it
   automates: boolean;

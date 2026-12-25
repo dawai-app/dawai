@@ -308,3 +308,17 @@ test("every setting a line can move: a box, a send, a macro and Master, with the
   did({ set: reverb.track, field: "name", was: "Reverb", now: "Hall" });
   assert.deepEqual(of().slice(-2).map((a) => a.name), ["Hall: Level", "Hall: Pan"]);
 });
+
+test("a macro's list says what it moves and how far, a track's own level too", () => {
+  const w = new Writing(), drums = w.track("Drums", 1), energy = w.node("song", "macro", { name: "Energy" }), dirt = w.node("song", "macro", { name: "Dirt" });
+  const [hat, open] = ["Hat", "Open hat"].map((name) => { const box = w.node(drums.track, "notes", { name }), filter = plain(w, box, "filter"); w.cable(filter, box, "out"); w.cable(box, drums.mute); return { box, filter }; });
+  w.cable(energy, dirt, "value", { amount: 45 }); w.cable(energy, hat!.filter, "cutoff", { amount: 12 }); w.cable(energy, open!.filter, "cutoff", { amount: -3 });
+  w.cable(energy, hat!.box, "decay", { amount: 2 }); w.cable(energy, drums.level, "level", { amount: 6 });
+  const { now, did } = shown(w.song), links = () => now().macros[0]!.links;
+  assert.deepEqual(links().map((l) => [l.says, l.text, l.macro]), [
+    ["Dirt", "up to +45 %", dirt], ["Drums: Hat, Filter cutoff", "up to +12 semitones", undefined], ["Drums: Open hat, Filter cutoff", "up to -3 semitones", undefined],
+    ["Drums: Hat decay", "up to ×2", undefined], ["Drums: level", "up to +6 dB", undefined]]);
+  assert.equal(links()[1]!.value, 0.5 + 12 / 2 / links()[1]!.scale!.high);
+  did({ set: drums.track, field: "name", was: "Drums", now: "Kit" });
+  assert.equal(links()[4]!.says, "Kit: level");
+});
