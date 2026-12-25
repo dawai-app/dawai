@@ -85,18 +85,22 @@ fn says(stage: &Stage, stopped: &StoppedAgents) -> String {
             _ => ("stay", "them"),
         };
         said.push(format!(
-            "{} {stay}, because something that isn't an agent's to stop needs {them}: {}.",
+            "{} {stay}, because a person's waiting edit or cue needs {them}: {}.",
             some(stays.len(), "change"),
-            numbers(stays)
+            // All of them, however many: only here does it say which are still to come.
+            each_number(stays).join(", ")
         ));
     }
     said.push(NO_LOCK.into());
     said.join(" ")
 }
 
+fn each_number(all: &[u64]) -> Vec<String> {
+    all.iter().map(|number| format!("#{number}")).collect()
+}
+
 fn numbers(all: &[u64]) -> String {
-    let all: Vec<String> = all.iter().map(|number| format!("#{number}")).collect();
-    together(&all)
+    together(&each_number(all))
 }
 
 /// What another agent is told of it, before anything else.

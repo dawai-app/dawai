@@ -152,18 +152,29 @@ impl Stage {
         self.notes(Some(number), Some(by), What::StoppedAgents);
 
         let mut yours = BTreeMap::<Who, Yours>::new();
-        let mut of = |who: &Who| yours.entry(who.clone()).or_default();
         for number in &stopped.cancelled {
-            of(&whose[number]).cancelled.push(*number);
+            yours
+                .entry(whose[number].clone())
+                .or_default()
+                .cancelled
+                .push(*number);
         }
         for number in &stopped.stays {
-            of(&whose[number]).stays.push(*number);
+            yours
+                .entry(whose[number].clone())
+                .or_default()
+                .stays
+                .push(*number);
         }
         for (_, whose) in &ramps {
-            of(whose).ramps += 1;
+            yours.entry(whose.clone()).or_default().ramps += 1;
         }
         for (player, whose) in &players {
-            of(whose).players.push(*player);
+            yours
+                .entry(whose.clone())
+                .or_default()
+                .players
+                .push(*player);
         }
         for (to, yours) in yours.into_iter().filter(|(to, _)| *to != who) {
             let by = who.clone();
