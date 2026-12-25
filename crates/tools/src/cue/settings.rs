@@ -15,13 +15,31 @@ type Which = (Id, String);
 
 /// The setting a name stands for, with a macro's one knob for the macro. Nothing for anything else in the song.
 pub fn setting_called(name: &str, names: &Names) -> Result<Option<Which>, Refusal> {
-    let thing = names.find(name)?;
+    // A track has no setting of its own, but the cues that ask this take one too.
+    let thing = names.find_one_of(name, &[Kind::Node, Kind::Track])?;
     let is_node = thing.id.kind() == Kind::Node;
     Ok(match thing.part {
         Some(Of::Setting(id)) if is_node => Some((thing.id, id.to_string())),
         None if is_node => names.knob(thing.id).map(|id| (thing.id, id.to_string())),
         _ => None,
     })
+}
+
+/// The settings that a player names, each as an agent names it, or what's wrong with that name. The stage asks for these.
+pub fn settings_called(records: &Records, all: &[&str]) -> Vec<Result<Which, String>> {
+    settings_in(&Names::new(records), all)
+}
+
+/// The same for whoever has the names already. Working them out takes longest.
+pub(crate) fn settings_in(names: &Names, all: &[&str]) -> Vec<Result<Which, String>> {
+    let find = |name: &&str| match setting_called(name, names) {
+        Ok(Some(which)) => Ok(which),
+        Ok(None) => Err(format!(
+            "\"{name}\" in set isn't a setting. Say which, such as \"Bass/Filter.cutoff\"."
+        )),
+        Err(no) => Err(no.to_string()),
+    };
+    all.iter().map(find).collect()
 }
 
 /// Whether anything in the song moves it. One without points is no curve.
@@ -72,7 +90,7 @@ pub fn automation_on(name: &str, records: &Records, names: &Names) -> Result<Act
         let title = format!("turn the automation of {name} back on");
         return Ok(does(Act::GiveBack { node, setting }, title));
     }
-    let thing = names.find(name)?;
+    let thing = names.find_one_of(name, &[Kind::Track])?;
     if thing.id.kind() == Kind::Track && thing.part.is_none() {
         let title = format!("turn the automation on {} back on", names.name(thing.id));
         let track = Some(thing.id);
@@ -449,6 +467,33 @@ pub fn told(call: &Call, number: u64, what: &Told) -> Option<String> {
         None => shown_name(records, node),
     };
     match what {
+        Told::PersonsTrack {
+            track,
+            by,
+            does,
+            waited,
+            rest,
+        } => {
+            let (on, by) = (shown_name(records, *track), call.name_of(by));
+            let did = match does {
+                Act::Launch { clip } => {
+                    format!("launched {on}/{}", shown_name(records, *clip))
+                }
+                Act::Silence { .. } => "stopped that track".to_string(),
+                _ => "gave that track back to the song".to_string(),
+            };
+            let rest = match rest {
+                true => format!(" The rest of #{number} happened."),
+                false => String::new(),
+            };
+            let when = match waited {
+                true => format!("while #{number} was still waiting"),
+                false => "for the same moment".to_string(),
+            };
+            Some(format!(
+                "#{number} did nothing on {on}: {by} {did} {when}, and a person goes first.{rest}"
+            ))
+        }
         Told::KnobTaken { node, setting, by } => {
             let (name, by) = (name(*node, setting), call.name_of(by));
             Some(format!(

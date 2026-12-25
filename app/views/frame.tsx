@@ -1,13 +1,17 @@
 // What stays in place while the views change: the top bar, the macros, the next 8 bars and the panel on the right.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import {
-  Blank, Button, Choices, Drawing, Field, Heading, Knob, LiveList, Menu, Names, PastLine, Popover, Row, WaitingLabel, Who, off as switchedOff, colours, letters, useArrows, useFrame, type Person,
+  Blank, Button, Choices, Day, Drawing, Field, Heading, Knob, LiveList, Mark, Menu, Names, PastLine, Popover, Row, WaitingLabel, Who, off as switchedOff, colours, letters, useArrows, useFrame, type Person,
 } from "../look/index.ts";
 import { barAt, position } from "./bars.ts";
 import { Connect, ConnectAgent } from "./connect.tsx";
+import { byDay } from "./days.ts";
 import { KeepBox, type KeepAsked } from "./keep.tsx";
 import { aloud, inNumbers, inWords, nextBars, pressLoop } from "./loop.ts";
-import { LAST_LOST, LOST, MAYBE, canSilence, closes, kept, landsAt, notYet, typed, type Act, type Change, type Fault, type NotRamped, type Now, type Saved, type Song, type Trouble, type View } from "./model.ts";
+import { useConnects, type ShowLink } from "./connecting.tsx";
+import { Moves } from "./moves.tsx";
+import { LAST_LOST, LOST, MAYBE, canSilence, closes, kept, landsAt, notYet, typed, wayBack, type Act, type Change, type Fault, type NewMacro, type NotRamped, type Now, type Saved, type Song, type Track, type Trouble, type View } from "./model.ts";
+import { Songs } from "./songs.tsx";
 import { Times } from "./times.tsx";
 
 function Position({ song, now }: { song: Song; now: Now }) {
@@ -21,28 +25,75 @@ function Position({ song, now }: { song: Song; now: Now }) {
 
 export function TopBar({ song, now, view, act, trouble, none, saved, quit, saveAsked, onWhyNotSaved, unheard, agents, keepAt, keeping, connecting, onView, onKeeping = () => {}, onConnecting }: { song: Song; now: Now; view: View; act: Act; trouble?: Trouble; none: boolean; saved: Saved; quit?: string; saveAsked: number; onWhyNotSaved?: () => void; unheard: boolean; agents: boolean; keepAt?: RefObject<HTMLSpanElement | null>; keeping?: KeepAsked; connecting: boolean; onView: (view: View) => void; onKeeping?: (asked?: Omit<KeepAsked, "n">) => void; onConnecting: (on: boolean) => void }) {
   // When the song jumped, the press keeps nothing and asks where.
-  const press = () => void Promise.resolve(act.keep()).then((no) => { if (no && "place" in no) onKeeping({ bars: no.place, place: true }); });
+  const press = () => void Promise.resolve(act.keep()).then((no) => { if (no && "place" in no) onKeeping({ bars: no.place, place: true, ...(no.moment !== undefined && { moment: no.moment }) }); });
   const solo = song.tracks.filter((t) => t.soloed), away = song.tracks.filter((t) => t.launched !== undefined).map((t) => t.name);
   const off = !!trouble;
-  const heard = `Only ${solo.length > 2 ? `${solo.length} tracks` : solo.map((t) => t.name).join(" and ")} ${solo.length > 1 ? "are" : "is"} heard`;
-  return (
+  return (<>
     <header className="topbar">
       <Button kind="main" disabled={off} cannot={notYet(act, "play")} onPress={act.play} {...(now.silent !== undefined && { label: `Hear it. ${now.silent} is playing with the sound off.`, title: `${now.silent} is playing with the sound off.` })} {...(now.agentsHeard && { title: "Agents can start it too, and you’ll hear it." })} {...(now.playing && now.silent === undefined && !notYet(act, "silence") && { title: "Pause (Space). Shift Space also silences what rings." })}>{now.silent !== undefined ? "Hear it" : now.playing ? "Pause" : "Play"}</Button>
       {!none && <Position song={song} now={now} />}
+      {!none && trouble !== "fault" && act.songs && <Songs song={song} now={now} act={act} off={off} />}
       {!none && <Times song={song} now={now} act={act} />}
       {saved !== "yes" && saved !== "unsaid" && <NotSaved saved={saved} quit={quit} asked={saveAsked} onOpen={onWhyNotSaved} />}
       <Choices tabs label="View" options={["Song", "Clips", "Sound"] as const} keys={["1", "2", "3"]} value={view} onChoose={onView} />
-      {away.length > 0 && !off && <Button title={upToThree(away)} onPress={act.backToSong}>Back to the song</Button>}
+      {away.length > 0 && !off && <Button waiting={!!song.back} title={upToThree(away)} onPress={act.backToSong}>{song.back ?? "Back to the song"}</Button>}
       {!off && <LoopButton song={song} now={now} act={act} />}
-      {solo.length > 0 && !off && <span className="solo-note"><b title={heard}>{heard}</b><Button onPress={act.clearSolo}>Clear solo</Button></span>}
+      <SoloNote soloed={off ? [] : solo} onClear={act.clearSolo} />
       {unheard && !off && <NotHeard playing={now.playing} />}
       <Names people={song.people} about={(who) => <About who={who} />} add={act.connect && <Connect act={act} agents={agents} trouble={trouble} open={connecting} onOpen={onConnecting} />} />
       {!off && <Button cannot={notYet(act, "stopAgents")} onPress={act.stopAgents}>Stop agents</Button>}
       {!off && <span ref={keepAt}><Button cannot={notYet(act, "keep")} onPress={press}>Keep what I’m hearing</Button></span>}
       {!off && keeping && keepAt?.current && <KeepBox key={keeping.n} asked={keeping} under={keepAt.current.querySelector("button")!} song={song} act={act} onClose={() => onKeeping()} />}
     </header>
+    {/* Beside the bar, not in it: it takes no place there. */}
+    <SoloSaid soloed={off ? [] : solo} />
+  </>);
+}
+
+/** What the top bar says of a solo, and which agents did it: you're left out, since it's only worth saying when it wasn't you. */
+function soloWords(soloed: Track[]) {
+  const n = soloed.length, heard = `Only ${n > 2 ? `${n} tracks` : soloed.map((t) => t.name).join(" and ")} ${n > 1 ? "are" : "is"} heard`, short = `Only ${n > 1 ? `${n} tracks` : soloed[0]?.name}`;
+  const agents = [...new Map(soloed.flatMap((t) => (t.soloedBy && t.soloedBy.shape !== 0 ? [[t.soloedBy.name, t.soloedBy] as const] : []))).values()], [only] = agents;
+  const did = agents.map((a) => `${a.name} soloed ${soloed.filter((t) => t.soloedBy?.name === a.name).map((t) => t.name).join(" and ")}`).join(", ");
+  return { n, heard, short, agents, only, did };
+}
+
+/** Read aloud once when a solo appears, with who did it, and not again as it changes. */
+function SoloSaid({ soloed }: { soloed: Track[] }) {
+  const { n, heard, agents, only, did } = soloWords(soloed), [said, say] = useState("");
+  useEffect(() => say(!n ? "" : `${heard}.${!only ? "" : agents.length > 1 ? ` ${did}.` : ` ${only.name} soloed ${n > 1 && soloed.every((t) => t.soloedBy?.name === only.name) ? "them" : "it"}.`}`), [n > 0]);
+  return <span className="unseen solo-said" role="status">{said}</span>;
+}
+
+/** With no room for the whole sentence it says "Only Kick", and only a track's own long name ends in "…". */
+function SoloNote({ soloed, onClear }: { soloed: Track[]; onClear: () => void }) {
+  const { n, heard, short, agents, only, did } = soloWords(soloed);
+  const at = useRef<HTMLElement>(null), [tight, setTight] = useState(false);
+  useLayoutEffect(() => {
+    const b = at.current;
+    if (!b) return;
+    const measure = () => {
+      const [full, least] = [...b.querySelectorAll<HTMLElement>(".room")].map((e) => e.getBoundingClientRect().width);
+      b.style.minWidth = `${Math.ceil(Math.min(least!, LONG_NAME))}px`;
+      setTight(full! > b.getBoundingClientRect().width + 0.5);
+    };
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(b);
+    void document.fonts.ready.then(measure);
+    return () => watch.disconnect();
+  }, [heard, short, n > 0]);
+  return n > 0 && (
+    <span className="solo-note">
+      {/* The two `.room`s aren't seen: they're how wide the whole sentence is, and the short one. */}
+      <b ref={at} title={heard}><i className="room" aria-hidden>{heard}</i><i className="room least" aria-hidden>{short}</i>{tight ? <><span className="unseen">{heard}</span><span className="words" aria-hidden>{short}</span></> : <span className="words">{heard}</span>}</b>
+      {only && <span className="by" title={did}>{agents.length > 1 ? agents.map((a) => <Mark key={a.name} who={a} />) : <Who who={only} />}<span className="unseen">{did}</span></span>}
+      <Button onPress={onClear}>Clear solo</Button>
+    </span>
   );
 }
+/** How much of "Only …" with a long name stays when there's no room: about as much as "Only 2 tracks". */
+const LONG_NAME = 92;
 
 /** "Bass", "Bass and Hats", "Bass, Hats, Perc and 4 more". */
 const upToThree = (names: string[]) => (names.length > 3 ? `${names.slice(0, 3).join(", ")} and ${names.length - 3} more` : names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0]!);
@@ -93,8 +144,11 @@ function About({ who }: { who: Person }) {
   return <><Who who={who} /><span>{now}</span></>;
 }
 
-export function Macros({ song, act, knobs }: { song: Song; act: Act; knobs: (id: string, element: HTMLElement | null) => void }) {
-  const [ramp, set] = useState({ macro: song.macros[0]?.id ?? "", to: "90", over: "4" }), [recording, record] = useState(false), [renaming, rename] = useState<string>();
+/** `added`: a macro was just made elsewhere, so its name is ready to type. `shows`: the list to open. */
+export function Macros({ song, act, knobs, added, shows }: { song: Song; act: Act; knobs: (id: string, element: HTMLElement | null) => void; added?: NewMacro; shows?: ShowLink }) {
+  const [ramp, set] = useState({ macro: song.macros[0]?.id ?? "", to: "90", over: "4" }), [recording, record] = useState(false), [renaming, rename] = useState<{ id: string; group?: string }>();
+  const connects = useConnects();
+  useEffect(() => { if (added) rename(added); }, [added]);
   const box = useRef<HTMLDivElement>(null), [asked, ask] = useState(0), off = notYet(act, "ramp");
   useEffect(() => {
     if (asked) box.current!.querySelector<HTMLInputElement>("input")!.select(); // "to", after "Ramp…" in a knob's menu
@@ -102,33 +156,101 @@ export function Macros({ song, act, knobs }: { song: Song; act: Act; knobs: (id:
   // A refusal stays until something is typed or another macro is chosen.
   const [no, refuse] = useState<Exclude<NotRamped, void>>(), edits = useRef(0), chosen = song.macros.find((m) => m.id === ramp.macro) ?? song.macros[0];
   const change = (by: Partial<typeof ramp>) => { edits.current++; refuse(undefined); set({ ...ramp, ...by }); };
+  // A macro whose list is open and that someone else removes is told of. After Delete the keyboard goes to the next one.
+  const opened = useRef<{ id: string; name: string }>(undefined), next = useRef<{ gone: string; to?: string }>(undefined);
+  useLayoutEffect(() => {
+    const open = opened.current, there = open && song.macros.find((m) => m.id === open.id);
+    if (there) open.name = there.name;
+    else if (open) { opened.current = undefined; act.lostMacro(open.id, open.name); }
+    const was = next.current;
+    if (!was || song.macros.some((m) => m.id === was.gone)) return;
+    next.current = undefined;
+    if (was.to) column.current!.querySelector<HTMLElement>(`[data-macro="${CSS.escape(was.to)}"] [role=slider]`)?.focus();
+  }, [song.macros]);
+  const remove = (id: string) => {
+    const at = song.macros.findIndex((m) => m.id === id), m = song.macros[at]!;
+    next.current = { gone: id, to: (song.macros[at + 1] ?? song.macros[at - 1])?.id };
+    void act.removeMacro(id, m.name, m.links.length);
+  };
+  // The list opens once the new row is in the song.
+  const shown = useRef(0);
+  useEffect(() => {
+    if (!shows || shown.current === shows.n || !song.macros.find((m) => m.id === shows.macro)?.links.some((l) => l.id === shows.link)) return;
+    shown.current = shows.n;
+    const button = column.current!.querySelector<HTMLElement>(`[data-macro="${CSS.escape(shows.macro)}"] [popovertarget]`);
+    if (button && !document.getElementById(button.getAttribute("popovertarget")!)?.matches(":popover-open")) button.click();
+  }, [shows, song.macros]);
   // In a low window the column scrolls, so it's brought into sight whole.
   useEffect(() => { if (no) box.current!.scrollIntoView({ block: "nearest" }); }, [no]);
   const start = () => {
     const at = edits.current;
     void Promise.resolve(act.ramp?.(chosen!.id, typed(ramp.to), typed(ramp.over))).then((no) => { if (at === edits.current) refuse(no || undefined); });
   };
+  // Only the big knobs scroll. But where not even one of them would fit, the ramp and "Record moves" scroll with them.
+  const column = useRef<HTMLDivElement>(null), [tight, setTight] = useState(false);
+  const measure = () => {
+    const bigs = column.current!, all = bigs.parentElement!, high = (e: Element | null) => (e ? e.getBoundingClientRect().height + 16 : 0);
+    const knob = bigs.querySelector("[data-macro]")?.getBoundingClientRect().height ?? 0;
+    setTight(all.clientHeight - 30 - high(all.querySelector(".autoback")) - high(all.querySelector(".ramp-box")) - high(all.querySelector(".record")) < knob);
+  };
+  useLayoutEffect(measure);
+  useLayoutEffect(() => {
+    const watch = new ResizeObserver(measure);
+    watch.observe(column.current!.parentElement!);
+    return () => watch.disconnect();
+  }, []);
+  // Neither is there until it works: most of what's in the box would look as if it did.
+  const rest = !off && (<>
+    {chosen && <div className="ramp-box" ref={box}>
+      <Heading>Ramp</Heading>
+      <Menu label="What to ramp" options={song.macros.map((m) => m.name)} value={chosen.name} onChoose={(name) => change({ macro: song.macros.find((m) => m.name === name)!.id })} />
+      <div aria-live="polite"><Field label="to" unit="%" value={ramp.to} problem={no?.field === "to" ? no.refused : undefined} onChange={(to) => change({ to })} onEnter={start} /></div>
+      <div aria-live="polite"><Field label="over" unit="bars" value={ramp.over} problem={no?.field === "over" ? no.refused : undefined} onChange={(over) => change({ over })} onEnter={start} /></div>
+      <Button onPress={start}>Start</Button>
+    </div>}
+    <span className="record"><Button kind="alarm" on={recording} onPress={() => record(!recording)}>{recording ? "Recording" : "Record moves"}</Button></span>
+  </>);
   return (
     <>
-      {song.macros.map((m) => (
-        <div key={m.id} ref={(e) => knobs(m.id, e)}>
-          <Knob name={m.name} size="large" value={m.value} at={m.at} live={m.live} text={m.text} movedBy={m.movedBy} ramp={m.ramp} start={0} onTurn={(v) => act.macro(m.id, v)}
-            held={m.held ? { text: "Held", back: `Back to ${m.held}`, onBack: () => act.giveBack(m.id) } : undefined}
-            onRename={renaming === m.id ? (name) => closes(name && name !== m.name ? act.renameMacro(m.id, name) : undefined, () => rename(undefined)) : undefined}
-            menu={[{ name: "Rename", keys: "⌘R", onPress: () => rename(m.id) }, { name: "Ramp…", cannot: off, onPress: () => { change({ macro: m.id }); ask((n) => n + 1); } }]} />
+      <div className="bigs" ref={column}>
+      {song.macros.map((m) => {
+        const things = m.links.length, moves = things ? `Moves ${things === 1 ? "1 thing" : `${things} things`}` : "Moves nothing yet";
+        return (
+        <div key={m.id} className="macro" data-macro={m.id} ref={(e) => knobs(m.id, e)}>
+          <Knob name={m.name} size="large" value={m.value} at={m.at} says={m.says} mover={m.mover} live={m.live} text={m.text} movedBy={m.movedBy} ramp={m.ramp} start={0} onTurn={(v) => act.macro(m.id, v)}
+            back={wayBack(act, m.back)} pick={connects.picking !== undefined && connects.picking !== m.id ? "can" : undefined}
+            onRename={renaming?.id === m.id ? (name) => closes(name && name !== m.name ? act.renameMacro(m.id, name, renaming.group) : undefined, () => rename(undefined)) : undefined}
+            menu={[{ name: "Rename", keys: "⌘R", onPress: () => rename({ id: m.id }) }, ...connects.menu({ box: m.id, setting: "value" }), { name: "Ramp…", cannot: off, onPress: () => { change({ macro: m.id }); ask((n) => n + 1); } },
+              { name: "What it moves", onPress: () => column.current!.querySelector<HTMLElement>(`[data-macro="${CSS.escape(m.id)}"] [popovertarget]`)!.click() }, { name: "Delete", onPress: () => remove(m.id) }]} />
+          <Popover kind="quiet" small button={moves} hint={`${m.name}: ${moves.toLowerCase()}`} label={`What ${m.name} moves`}>
+            <Moves macro={m} macros={song.macros} act={act} first={shows?.macro === m.id ? shows.link : undefined} onPick={() => connects.start(m.id)} onDelete={() => remove(m.id)} onOpen={(open) => { opened.current = open ? { id: m.id, name: m.name } : undefined; }} />
+          </Popover>
         </div>
-      ))}
+        );
+      })}
       {!song.macros.length && <p className="none">No macros yet.</p>}
-      {/* Neither is there until it works: most of what's in the box would look as if it did. */}
-      {!off && chosen && <div className="ramp-box" ref={box}>
-        <Heading>Ramp</Heading>
-        <Menu label="What to ramp" options={song.macros.map((m) => m.name)} value={chosen.name} onChoose={(name) => change({ macro: song.macros.find((m) => m.name === name)!.id })} />
-        <div aria-live="polite"><Field label="to" unit="%" value={ramp.to} problem={no?.field === "to" ? no.refused : undefined} onChange={(to) => change({ to })} onEnter={start} /></div>
-        <div aria-live="polite"><Field label="over" unit="bars" value={ramp.over} problem={no?.field === "over" ? no.refused : undefined} onChange={(over) => change({ over })} onEnter={start} /></div>
-        <Button onPress={start}>Start</Button>
-      </div>}
-      {!off && <Button kind="alarm" on={recording} onPress={() => record(!recording)}>{recording ? "Recording" : "Record moves"}</Button>}
+      <Button small onPress={() => void Promise.resolve(act.addMacro()).then((made) => { if (made) rename(made); })}>+ Macro</Button>
+      {tight && rest}
+      </div>
+      {!!song.off?.length && <AllBack off={song.off} onPress={act.allBack} />}
+      {!tight && rest}
     </>
+  );
+}
+
+/** "Turn automation back on", there only while something is off. When it goes and the keyboard was on it, the keyboard
+ *  goes to the first big knob. */
+function AllBack({ off, onPress }: { off: readonly string[]; onPress: () => void }) {
+  const at = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const here = at.current!, column = here.parentElement!;
+    return () => { if (here.contains(document.activeElement)) column.querySelector<HTMLElement>("[role=slider]")?.focus(); };
+  }, []);
+  const what = off.length < 3 ? off.join(" and ") : `${off[0]}, ${off[1]} and ${off.length - 2} more`;
+  return (
+    <div ref={at} className="autoback">
+      <Button title={what} label={`Turn automation back on: ${what}`} onPress={onPress}>Turn automation<br />back on</Button>
+    </div>
   );
 }
 
@@ -251,10 +373,10 @@ export function AgentsPanel({ song, playing = true, act, agents, onConnect, onCh
       </section>
       <section>
         <LiveList heading="What’s happened" empty="Changes to the song show up here, and any of them can be undone." gone="No longer listed">
-          {song.happened.map((e) => e.edit
+          {byDay(song.happened).flatMap(({ day, line: e }) => [day && <Day key={day.key}>{day.name}</Day>, e.edit
             ? <Row key={e.id} who={e.who} what={e.text} when={e.undone ? `undone by ${e.undone}` : e.when} past={!!e.undone} refusal={refusal(e.id, e.refused)} actions={[{ name: e.undone ? "Redo" : "Undo", cannot: notYet(act, "undo"), label: `${e.undone ? "Redo" : "Undo"}: ${e.text}`, onPress: () => act.undo(e.id) },
               ...(onChangeKeep && e.keep !== undefined && !e.undone && !notYet(act, "keep") ? [{ name: "Change", label: `Change: ${e.text}`, onPress: () => onChangeKeep(e.id, e.keep!) }] : [])]} />
-            : <PastLine key={e.id} who={e.who}>{e.text}</PastLine>)}
+            : <PastLine key={e.id} who={e.who}>{e.text}</PastLine>])}
         </LiveList>
       </section>
     </>
@@ -290,20 +412,31 @@ export function SoundTrouble({ trouble, none, act, saved, fault, quit }: { troub
   );
 }
 
+/** What the Master tab says while Master is marked. The same mark as "Clipped" on its level in Clips. */
+function Clipped({ onSeen }: { onSeen?: () => void }) {
+  return (<>
+    <p>Master has been over 0 dB, so the loudest moments may crackle. Turn down Master, or the loudest tracks, in Clips.</p>
+    <span><Button onPress={() => {
+      document.querySelector<HTMLElement>('.side [role="tab"][aria-selected="true"]')?.focus(); // the button goes, so the keyboard goes to its tab
+      onSeen?.();
+    }}>Clear</Button></span>
+  </>);
+}
+
 const PANELS = ["Agents", "Sounds", "Master"] as const;
 export type Panel = (typeof PANELS)[number];
 
 /** Puts the parts in their places. */
-export function Frame({ top, macros, road, side, notices, panel, onPanel, off, children }: { top: ReactNode; macros: ReactNode; road: ReactNode; side: ReactNode; notices?: ReactNode; panel: Panel; onPanel: (panel: Panel) => void; off?: boolean; children: ReactNode }) {
+export function Frame({ top, macros, road, side, sounds, master, notices, bar, panel, onPanel, clipped, onSeen, off, children }: { top: ReactNode; macros: ReactNode; road: ReactNode; side: ReactNode; sounds?: ReactNode; master?: ReactNode; notices?: ReactNode; bar?: ReactNode; panel: Panel; onPanel: (panel: Panel) => void; clipped?: boolean; onSeen?: () => void; off?: boolean; children: ReactNode }) {
   return (
-    <div className="frame">
+    <div className={"frame" + (bar ? " picking" : "")}>
       {top}
       <aside className="macros" aria-label="Macros" {...switchedOff(off)}>{macros}</aside>
       {road}
-      <main className="view" {...switchedOff(off)}>{children}</main>
+      <main className="view" {...switchedOff(off)}>{bar}{children}</main>
       <aside className="side" aria-label={panel}>
-        <Choices tabs label="Panel" options={PANELS} value={panel} onChoose={onPanel} />
-        <div className="scrolls" {...switchedOff(off)}>{panel === "Agents" ? side : <p className="none">{panel === "Sounds" ? "The sound browser isn’t built yet." : "Mastering isn’t built yet."}</p>}</div>
+        <Choices tabs label="Panel" options={PANELS} value={panel} after={clipped ? { Master: <span className="clipped-word">clipped</span> } : undefined} onChoose={onPanel} />
+        <div className="scrolls" {...switchedOff(off)}>{panel === "Agents" ? side : panel === "Sounds" ? sounds : <>{clipped ? <Clipped onSeen={onSeen} /> : null}{master}{!clipped && <p className="none">Mastering isn’t built yet.</p>}</>}</div>
       </aside>
       {notices}
     </div>

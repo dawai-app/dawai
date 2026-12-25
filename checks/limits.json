@@ -4,8 +4,8 @@
   "deep": { "seconds": 3600, "reason": "The plan's limit, in plan/workspace.md." },
   "build": { "seconds": 240, "reason": "The first build in a new copy. One used 209 s of processor time on 23 December, and that's what a busy machine counts. To be lowered when the Rust tests build fewer programs." },
   "on GitHub": {
-    "full": { "seconds": 510, "reason": "One and a half times the slowest of four runs, 328 s, on 23 December." },
+    "full": { "seconds": 540, "reason": "One and a half times the slowest of five runs, 350 s, on 25 December, with 4 processors." },
     "deep": { "seconds": 9000, "reason": "Not measured yet: two and a half times the Mac's." },
-    "build": { "seconds": 330, "reason": "One and a half times the slowest of four runs, 211 s, on 23 December." }
+    "build": { "seconds": 330, "reason": "One and a half times the slowest of five runs, 218 s, on 25 December, with 4 processors." }
   }
 }

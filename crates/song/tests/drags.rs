@@ -27,7 +27,7 @@ fn behind(song: &Song, number: u64) -> (bool, Vec<u64>) {
 
 #[test]
 fn drags_are_told_from_where_to_where() {
-    let (mut joined, mut back, mut there_and_back, mut told) = (0, 0, 0, 0);
+    let (mut joined, mut back, mut there_and_back, mut told, mut later) = (0, 0, 0, 0, 0);
     let asked = |name: &str, usual: u64| {
         let given = std::env::var(name).ok();
         given.map_or(usual, |n| n.parse().expect("a number"))
@@ -48,6 +48,7 @@ fn drags_are_told_from_where_to_where() {
         };
         let mut was_is: HashMap<u64, (f64, f64)> = HashMap::new();
         let mut done: Vec<u64> = vec![];
+        let mut said: Vec<(u64, Option<String>)> = vec![];
         for turn in 0..30 {
             let who = if dice.one_in(6) { "bob" } else { "anna" };
             let was = speed(&song);
@@ -82,6 +83,7 @@ fn drags_are_told_from_where_to_where() {
                 told += usize::from(expected.is_some());
                 let together = song.group_in_words(change).map(|text| plain(&text));
                 assert_eq!(together, expected, "{case}");
+                said.push((number, together));
                 continue;
             }
             let (is_back, all) = behind(&song, number);
@@ -107,8 +109,21 @@ fn drags_are_told_from_where_to_where() {
             let undid = song.undid(change).unwrap();
             assert_eq!((undid.is_back, undid.changes), (is_back, all), "{case}");
         }
+        // Later they can still be told as they were then, whoever has set it since. Not once a step was brought back, which
+        // counts again as if it had never been undone.
+        let undoes = |n: &u64| song.change(*n).unwrap().undoes.clone();
+        let brought_back = done
+            .iter()
+            .any(|n| undoes(n).iter().any(|n| !undoes(n).is_empty()));
+        for (number, words) in said.iter().filter(|_| !brought_back) {
+            let change = song.change(*number).unwrap();
+            let then = song.group_in_words_then(change);
+            let then = then.map(|text| text.replace('\u{a0}', " "));
+            assert_eq!(&then, words, "seed {seed}, change {number}, at the end");
+            later += usize::from(then.is_some() && song.group_in_words(change).is_none());
+        }
     }
     // Or it could pass without having tried them.
-    let all = [joined, back, there_and_back, told];
+    let all = [joined, back, there_and_back, told, later];
     assert!(all.iter().all(|n| *n > 5), "{all:?}");
 }

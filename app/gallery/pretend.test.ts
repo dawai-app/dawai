@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Locator, Page } from "playwright";
 import { settled, theGallery } from "./open.ts";
+import { problems } from "../look/check-screen.ts";
 import { frames, knob, pretend, says, turn, type Its } from "./pretending.ts";
 
 const gallery = theGallery();
@@ -193,11 +194,48 @@ test("a refused cancel says so under its row", async () => {
   assert.ok(await held.evaluate((e) => e === document.activeElement || e.contains(document.activeElement)), "it goes to that line");
 });
 
+test("solo is asked for, shows once dawai says so, and a soloed track that's removed is said", async () => {
+  const { page, faults } = await gallery.open("view=Clips&pretend");
+  const solo = page.getByRole("button", { name: "Solo Bass" });
+  const is = (on: boolean) => page.waitForFunction((on) => document.querySelector('[aria-label="Solo Bass"]')?.getAttribute("aria-pressed") === String(on), on);
+  await solo.click();
+  await is(true);
+  await page.locator(".solo-note").waitFor();
+  await solo.click();
+  await is(false);
+  await solo.click();
+  await is(true);
+  await page.getByRole("button", { name: "Clear solo" }).click();
+  await is(false);
+  assert.deepEqual((await asked(page)).map((a) => a.is), ["solo", "unsolo", "solo", "unsolo"]);
+  // An agent removes one of two soloed tracks, and then the only one. Neither is selected.
+  const remove = (name: string) => page.evaluate((name) => {
+    const { pretend } = window as unknown as Its;
+    pretend.by("a2", { remove: [...pretend.song.values()].find((x) => x.kind === "track" && x.name === name)!.id });
+  }, name);
+  await solo.click();
+  await page.getByRole("button", { name: "Solo Chords" }).click();
+  await answered(page);
+  await remove("Chords");
+  await says(page, "Moss removed “Chords”. Bass is still soloed.");
+  await remove("Bass");
+  await says(page, "Moss removed “Bass”. It was soloed, so the other tracks are heard again.");
+  await page.locator(".solo-note").waitFor({ state: "detached" });
+  // Brought back, it's soloed as it was.
+  await page.getByRole("button", { name: "Undo theirs" }).click();
+  await is(true);
+  assert.deepEqual(faults, []);
+});
+
 test("what dawai can't do yet is off, says so, and does nothing", async () => {
   for (const view of ["Song", "Clips"]) {
     const { page } = await gallery.open(`view=${view}&pretend`);
-    for (const name of ["Solo Bass", "Keep what I’m hearing", "Stop agents", "Swing", ...(view === "Clips" ? ["Stop Bass", "Stop all", "Launch row 1"] : ["Launch Reply"])]) {
-      if (name === "Swing" && view === "Song") continue; // no track is open
+    // A dawai that can't launch: one that takes none of those requests.
+    await knob(page).waitFor();
+    await pretend(page, (p) => { p.takes = p.takes.filter((t) => !["launch", "stop", "back", "solo", "unsolo", "keep"].includes(t)); p.cut(); });
+    await page.waitForFunction(() => !(window as unknown as Its).dawai.known().takes.has("launch") && (window as unknown as Its).dawai.known().state === "on");
+    await settled(page);
+    for (const name of ["Solo Bass", "Keep what I’m hearing", "Stop agents", ...(view === "Clips" ? ["Stop Bass", "Stop all", "Launch row 1"] : ["Launch Reply"])]) {
       const button = page.getByRole("button", { name, exact: true });
       assert.deepEqual([name, await button.getAttribute("aria-disabled"), await button.getAttribute("title")], [name, "true", "dawai can’t do this yet."]);
       await button.focus();
@@ -296,7 +334,7 @@ test("a hand that takes a moving knob or level begins where it is, and Escape go
   await page.keyboard.press("Escape");
   await page.mouse.up();
   await answered(page);
-  assert.equal(await knob(page).getAttribute("aria-valuetext"), "35 %", "the song has what it had");
+  assert.equal(await knob(page).getAttribute("aria-valuetext"), "Left at 35 %. Something else is moving it.", "the song has what it had");
   await moves(70, -50);
   await knob(page).press("ArrowUp");
   await answered(page);
@@ -321,6 +359,40 @@ test("a hand that takes a moving knob or level begins where it is, and Escape go
   near(await last(), -49.3, 0.2);
 });
 
+test("a knob and a level show where they are while something moves them, and a hand that takes one ends that", async () => {
+  const { page } = await open(), level = page.getByRole("slider", { name: "Bass level" }).first(), hand = () => knob(page).locator(".hand").getAttribute("d"), live = () => level.evaluate((e) => (e.dataset.live === undefined ? undefined : e.style.getPropertyValue("--live")));
+  const moves = (now?: number) => page.evaluate((now) => {
+    const p = (window as unknown as Its).pretend, all = [...p.song.values()] as { id: string; is?: string; in?: string; name?: string; kind: string }[], bass = all.find((x) => x.kind === "track" && x.name === "Bass")!.id;
+    p.place(0, 0, undefined, {}, now === undefined ? {} : { [all.find((x) => x.is === "macro" && x.name === "Energy")!.id]: { value: now }, [all.find((x) => x.in === bass && x.is === "level")!.id]: { level: -50 } });
+  }, now);
+  const still = [await hand(), await live()], says = [await knob(page).getAttribute("aria-valuetext"), await level.getAttribute("aria-valuetext")];
+  assert.equal(still[1], undefined);
+  await moves(80);
+  await frames(page);
+  const at = await hand();
+  assert.notEqual(at, still[0]);
+  assert.ok(Math.abs(Number(await live()) - 10 / 66) < 0.001, `${await live()}`);
+  const words = async () => [await knob(page).getAttribute("aria-valuetext"), await level.getAttribute("aria-valuetext")];
+  assert.deepEqual(await words(), says.map((stored) => `Left at ${stored}. Something else is moving it.`));
+  await moves(90);
+  await frames(page);
+  assert.deepEqual(await words(), says.map((stored) => `Left at ${stored}. Something else is moving it.`), "a step isn't read out");
+  assert.notEqual(await hand(), at);
+  // The hand has the level now, and only that.
+  const b = (await level.boundingBox())!;
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.width / 2 + 3, b.y + b.height / 2);
+  await answered(page);
+  assert.equal(await live(), undefined);
+  assert.notEqual(await hand(), still[0]);
+  await page.mouse.up();
+  await moves();
+  await frames(page);
+  assert.deepEqual(await hand(), still[0]);
+  assert.equal(await knob(page).getAttribute("aria-valuetext"), says[0]);
+});
+
 test("a change made while it plays: said once after each Play, whose it is, and a button from then on", async () => {
   const { page } = await open("later"), button = page.getByRole("button", { name: "Not heard yet" });
   await says(page, "You’ll hear Moss’s change after you pause and press Play again.");
@@ -343,6 +415,33 @@ test("a change made while it plays: said once after each Play, whose it is, and 
   await knob(page).focus();
   await page.keyboard.press("ArrowUp");
   await says(page, "You’ll hear this after you pause and press Play again.");
+});
+
+test("a level and Mute in Song's header change that track, open or closed, and Clips and Sound show the same", async () => {
+  const { page, faults } = await open();
+  const levels = () => page.getByRole("slider", { name: /^(?!Master).+ level$/ }).evaluateAll((all) => all.map((e) => [e.getAttribute("aria-label"), e.getAttribute("aria-valuetext"), !!e.closest(".level.muted")].join()));
+  const mute = page.getByRole("button", { name: "Mute Drums", exact: true });
+  await page.getByRole("slider", { name: "Bass level" }).waitFor();
+  const before = await levels();
+  await page.getByRole("slider", { name: "Bass level" }).press("ArrowLeft");
+  await mute.click();
+  await answered(page);
+  const after = await levels();
+  assert.deepEqual(after.filter((l) => !before.includes(l)).map((l) => l.split(",")[0]), ["Drums level", "Bass level"]);
+  assert.equal(await mute.innerText(), "Muted");
+  assert.deepEqual(await problems(page), []);
+  await page.locator("[data-track-name]", { hasText: /^Drums$/ }).click();
+  await page.locator(".song-track.open").waitFor();
+  await settled(page);
+  assert.equal(await mute.innerText(), "Muted");
+  assert.deepEqual(await levels(), after);
+  assert.deepEqual(await problems(page), []);
+  for (const [key, view] of [["2", ".strip"], ["3", ".sound-row"]] as const) {
+    await page.keyboard.press(key);
+    await page.locator(view).first().waitFor();
+    assert.deepEqual(await levels(), after, view);
+  }
+  assert.deepEqual(faults, []);
 });
 
 test("in Sound a level is in line with its track's cable", async () => {
@@ -561,5 +660,57 @@ test("a setting that holds a recording or words says what's in it, and is nothin
   await panel.getByRole("slider", { name: "Size" }).press("ArrowUp");
   await answered(page);
   assert.deepEqual(await page.evaluate(() => [...(window as unknown as Its).pretend.song.values()].filter((x) => x.kind === "node" && x.name === "Cloud").map((x) => { const { set } = x as unknown as { set: Record<string, unknown> }; return [Object.keys(set).sort(), Number(set.size) > 80]; })), [[["remark", "sample", "size"], true]]);
+  assert.deepEqual(faults, []);
+});
+
+test("what was done before the window opened is listed by day, under the names of who did it, and isn't news", async () => {
+  const { page, faults } = await open(), list = page.getByRole("list", { name: "What’s happened" });
+  await pretend(page, (p) => {
+    p.people = [...p.people, { id: "a9", name: "Juniper", person: false }]; // not here any more
+    const day = (n: number) => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate() - n, 12).getTime(); };
+    p.happened = ([[1, "a9", 40, "wrote the drums"], [2, "p1", 1, "turned the bass down"], [3, "a9", 1, "opened the filter"], [4, "p1", 0, "named the song"]] as const).map(([edit, who, ago, title]) => ({ change: { edit, who, date: day(ago), bar: 9, title, undoes: [] } }));
+    p.whole();
+  });
+  await list.getByText("named the song").waitFor();
+  await settled(page);
+  const rows = await list.getByRole("listitem").allInnerTexts();
+  assert.equal(rows.length, 6);
+  for (const [i, says] of [/^You\s[^]*named the song/, /^Yesterday$/, /^Juniper\s[^]*opened the filter/, /^You\s[^]*turned the bass down/, /^\w+day \d+ \w+( \d{4})?$/, /^Juniper\s[^]*wrote the drums/].entries()) assert.match(rows[i]!, says);
+  assert.equal(await list.getByRole("button", { name: /^Undo/ }).count(), 4);
+  assert.deepEqual([await page.locator(".notice").count(), await page.getByRole("button", { name: /new in What/ }).count()], [0, 0], "it isn't news");
+  assert.equal(await page.locator(".topbar").getByText("Juniper").count(), 0, "who isn't here isn't at the top");
+  assert.deepEqual(await problems(page), []);
+  assert.deepEqual(faults, []);
+});
+
+test("Keep: the press says what it did, Change asks again with the same words, and Undo takes it back", async () => {
+  const { page, faults } = await open(), text = () => knob(page).getAttribute("aria-valuetext"), was = await text();
+  // A turn stands in for what a Keep writes, so there's a line that Undo can take back.
+  await turn(page, 20);
+  await page.mouse.up();
+  await answered(page);
+  await pretend(page, (p) => {
+    const number = p.number;
+    p.keeping = (m) => {
+      if (m.is !== "keep" && m.is !== "would_keep") return {};
+      const keep = { moment: 40, bars: m.bars, from: 56, to: 56 + m.bars * 4, replaces: [{ track: "t10", clips: 3 }] };
+      if (m.is === "would_keep") return { keep };
+      p.say({ is: "keeps", keeps: [{ number, bars: m.bars }] });
+      return { number, keep };
+    };
+  });
+  await page.getByRole("button", { name: "Keep what I’m hearing" }).press("Enter");
+  await says(page, "Kept the last 8 bars as bars 15–22. They replaced 3 clips.");
+  await page.getByRole("button", { name: "Change what was kept" }).first().click();
+  const box = page.getByRole("dialog", { name: "Change what was kept" });
+  await box.getByText(/^Bars 15–22\. Replaces 3 clips on /).waitFor();
+  await box.getByLabel("How many").fill("4");
+  await box.getByText(/^Bars 15–18\. Replaces 3 clips on /).waitFor();
+  await box.getByLabel("How many").press("Enter");
+  await says(page, "Kept the last 4 bars as bars 15–18. They replaced 3 clips.");
+  await box.waitFor({ state: "detached" });
+  await page.locator(".notice", { hasText: "Kept the last" }).getByRole("button", { name: "Undo" }).click();
+  await page.waitForFunction(([knob, was]) => (knob as Element).getAttribute("aria-valuetext") === was, [await knob(page).elementHandle(), was] as const);
+  assert.deepEqual((await asked(page)).map((a) => a.is).filter((is) => is !== "edit" && is !== "would_keep"), ["keep", "keep", "undo"]);
   assert.deepEqual(faults, []);
 });

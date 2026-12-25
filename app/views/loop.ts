@@ -22,11 +22,19 @@ export function bandAt(song: Song, beat: number): Band & { section?: string } {
   return s && bar <= s.bar + s.bars ? { ...bandOf(song, s.bar + 1, s.bar + s.bars), section: s.name } : bandOf(song, bar, bar + 3);
 }
 
-/** On or off. One that's still waiting to start is cancelled. */
-export function pressLoop(song: Song, act: Act, beat: number) {
+/** Whether the band is over exactly these bars: the one that's waiting to start, or else the one that's there. */
+export function bandIsOver({ loop }: Pick<Song, "loop">, { from, to }: Band) {
+  const band = loop?.waiting ?? loop?.now;
+  return !!band && Math.abs(band.from - from) < 1e-4 && Math.abs(band.to - to) < 1e-4;
+}
+
+/** On or off. One that's still waiting to start is cancelled. `bars`: the selected ones, which loop instead if the band isn't
+ *  over them already. */
+export function pressLoop(song: Song, act: Act, beat: number, bars?: Band) {
   const { now, waiting } = song.loop ?? {};
   if (notYet(act, "loop")) return;
-  if (waiting) act.cancel(waiting.id);
+  if (bars && !bandIsOver(song, bars)) act.loop(bars.from, bars.to);
+  else if (waiting) act.cancel(waiting.id);
   else if (now) act.switchLoop(!now.on);
   else { const { from, to } = bandAt(song, beat); act.loop(from, to); }
 }

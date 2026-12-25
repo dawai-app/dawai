@@ -81,87 +81,118 @@ fn how_each_is_written() {
     }
 }
 
-#[test]
-fn other_ways_to_write_each() {
-    for (setting, words, x) in [
-        (&CUTOFF, "400", 400.0),
-        (&CUTOFF, "400Hz", 400.0),
-        (&CUTOFF, " 1.23457kHz ", 1234.57),
-        (&CUTOFF, "2k", 2000.0),
-        (&TUNE, "-3", -3.0),
-        (&TUNE, "\u{2212}3 semitones", -3.0),
-        (&LEVEL, "-60 dB", -60.0),
-        (&DEPTH, "35%", 35.0),
-        (&ATTACK, "1.5 seconds", 1500.0),
-        (&ATTACK, "1/4 s", 250.0),
-        (&CYCLE, "1/3 beats", 0.333333),
-        (&CYCLE, "1/16 beats", 0.0625),
-        (&CYCLE, "0.25", 0.25),
-        (&RATIO, "4", 4.0),
-        (&KEY, "60", 60.0),
-        (&KEY, "Db4", 61.0),
-        (&KEY, "D♭4", 61.0),
-        (&KEY, "bb3", 58.0),
-        (&KEY, "b3", 59.0),
-        (&KEY, "Cb4", 59.0),
-        (&KEY, "B#3", 60.0),
-        (&KEY, "F♯-1", 6.0),
-        // A note, and how agents are shown one.
-        (&CUTOFF, "F1", 43.6535),
-        (&CUTOFF, "f#1", 46.2493),
-        (&CUTOFF, " Gb1 ", 46.2493),
-        (&CUTOFF, "A♭2", 103.826),
-        (&CUTOFF, "a4", 440.0),
-        (&CUTOFF, "43.6535 Hz (F1)", 43.6535),
-        (&CUTOFF, "1.76\u{a0}kHz (A6)", 1760.0),
-        // Out of range, which isn't for this to say.
-        (&CUTOFF, "1 Hz", 1.0),
-        (&CUTOFF, "C-1", 8.1758),
-    ] {
-        assert_eq!(setting.read(words), Some(x), "{words}");
-    }
+/// Every unit that has a number to read.
+fn every_unit() -> Vec<Unit> {
+    // A new unit doesn't compile until it has its place here.
+    let next = |unit| match unit {
+        Unit::Hz => Some(Unit::Semitones),
+        Unit::Semitones => Some(Unit::Db),
+        Unit::Db => Some(Unit::Level),
+        Unit::Level => Some(Unit::Percent),
+        Unit::Percent => Some(Unit::Ms),
+        Unit::Ms => Some(Unit::Beats),
+        Unit::Beats => Some(Unit::Ratio),
+        Unit::Ratio => Some(Unit::Count),
+        Unit::Count => Some(Unit::Pitch),
+        Unit::Pitch => Some(Unit::Choice),
+        Unit::Choice => Some(Unit::Switch),
+        Unit::Switch | Unit::Sample | Unit::Text => None,
+    };
+    std::iter::successors(Some(Unit::Hz), |&unit| next(unit)).collect()
+}
+
+/// The texts to read in units.json for a unit, each with what it must give. The window's tests read them too.
+fn listed(unit: Unit) -> Vec<(String, Option<f64>)> {
+    let all: serde_json::Value = serde_json::from_str(include_str!("../units.json")).unwrap();
+    let lines = all.as_array().unwrap().iter();
+    lines
+        .filter(|line| line["unit"] == unit.word())
+        .flat_map(|line| line["read"].as_array().unwrap())
+        .map(|e| (e["text"].as_str().unwrap().into(), e["value"].as_f64()))
+        .collect()
 }
 
 #[test]
-fn what_cannot_be_read_is_not_guessed() {
-    for (setting, words) in [
-        (&CUTOFF, ""),
-        (&CUTOFF, "Hz"),
-        (&CUTOFF, "400 dB"),
-        (&CUTOFF, "400 Hz or so"),
-        (&CUTOFF, "4 400 Hz"),
-        (&CUTOFF, "1/0"),
-        (&CUTOFF, "nan"),
-        (&CUTOFF, "inf"),
-        (&CUTOFF, "off"),
-        (&CUTOFF, "F"),
-        (&CUTOFF, "H1"),
-        (&CUTOFF, "(F1)"),
-        (&CUTOFF, "400 Hz (or so)"),
-        (&CUTOFF, "C100000"),
-        // Only Hz is a note.
-        (&TUNE, "F1"),
-        (&ATTACK, "120 ms (F1)"),
-        (&THRESHOLD, "off"),
-        (&CYCLE, "2 bars"),
-        // To a musician that's a note, and a beat has four of them.
-        (&CYCLE, "1/16"),
-        (&CYCLE, "1/3"),
-        (&RATIO, "4:2"),
-        (&VOICES, "3 voices"),
-        (&KEY, "H2"),
-        (&KEY, "C"),
-        (&KEY, "C##4"),
-        (&KEY, "C999999999999"),
-        (&KEY, "C2000000000"),
-        (&SHAPE, "1"),
-        (&SHAPE, "Sin"),
-        (&HOLD, "yes"),
-    ] {
-        assert_eq!(setting.read(words), None, "{words}");
+fn what_is_typed_reads_as_units_json_says() {
+    let all = [
+        CUTOFF, TUNE, THRESHOLD, LEVEL, DEPTH, ATTACK, CYCLE, RATIO, VOICES, KEY, SHAPE, HOLD,
+    ];
+    for unit in every_unit() {
+        let setting = all.iter().find(|s| s.unit == unit).expect("a setting");
+        let list = listed(unit);
+        assert!(
+            !list.is_empty(),
+            "units.json has nothing to read for {unit:?}"
+        );
+        for (text, value) in list {
+            assert_eq!(setting.read(&text), value, "{unit:?} {text:?}");
+        }
     }
     assert_eq!(setting(Unit::Sample, 0.0, 0.0).read("1"), None);
     assert_eq!(setting(Unit::Text, 0.0, 0.0).read("1"), None);
+}
+
+/// The quoted words in a line of code.
+fn quoted(line: &str) -> impl Iterator<Item = &str> {
+    line.split('"').skip(1).step_by(2)
+}
+
+/// The reader's own tables, from its code, so one can't grow without units.json.
+#[test]
+fn every_spelling_the_reader_takes_is_listed() {
+    let code = include_str!("../src/describe/units.rs");
+    let (_, rest) = code
+        .split_once("let times = match (self, unit) {")
+        .expect("the units");
+    let (table, _) = rest
+        .split_once("_ => return None,")
+        .expect("where they end");
+    let mut seen = 0;
+    for arm in table
+        .lines()
+        .filter(|l| l.trim_start().starts_with("(Unit::"))
+    {
+        let (units, spellings) = arm.split_once(", ").expect("a unit and its spellings");
+        let (spellings, _) = spellings.split_once("=>").expect("how many");
+        for unit in every_unit() {
+            let name = format!("Unit::{unit:?}");
+            if !units.split([' ', '(', '|']).any(|u| u == name) {
+                continue;
+            }
+            for spelling in quoted(spellings).filter(|s| !s.is_empty()) {
+                seen += 1;
+                let listed = listed(unit).iter().any(|(text, value)| {
+                    let text = text.replace('\u{a0}', " ").to_lowercase();
+                    let end = text.find(|c: char| c.is_ascii_alphabetic() || c == '%' || c == ':');
+                    value.is_some() && end.is_some_and(|end| text[end..].trim_end() == spelling)
+                });
+                assert!(
+                    listed,
+                    "units.json reads no {unit:?} written with {spelling:?}"
+                );
+            }
+        }
+    }
+    assert!(seen >= 18, "only {seen} spellings were found in the code");
+    // A note: each letter, and each sign for a half step.
+    let (_, signs) = code.split_once("for (sign, by) in [").expect("the signs");
+    let (signs, _) = signs.split_once(']').expect("where they end");
+    let notes: Vec<String> = listed(Unit::Pitch)
+        .into_iter()
+        .filter(|(_, value)| value.is_some())
+        .map(|(text, _)| text.to_lowercase())
+        .collect();
+    for letter in ["c", "d", "e", "f", "g", "a", "b"] {
+        assert!(notes.iter().any(|n| n.starts_with(letter)), "no {letter}");
+    }
+    for sign in quoted(signs) {
+        assert!(
+            notes
+                .iter()
+                .any(|n| n.get(1..).is_some_and(|n| n.starts_with(sign))),
+            "units.json reads no note with {sign:?}"
+        );
+    }
 }
 
 #[test]

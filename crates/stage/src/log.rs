@@ -3,13 +3,17 @@
 //!
 //! The edits themselves are the song's. What's kept here is everything else, and what was different in what's performed after each
 //! step, **with how it was before.** So any moment is found by walking back from now: `then` does that, and `steps` writes.
-use crate::{Act, Looping, OnTrack, Place, Stage};
-use song::{By, Change, Fact, Id};
+use crate::{Act, Ended, Looping, OnTrack, Place, Stage};
+use song::{By, Change, Fact, Id, Who};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use time::Ticks;
 
+mod loops;
+mod sets;
 mod steps;
 mod then;
+pub use loops::LoopPlayed;
+pub use sets::{SetBy, WasSet};
 pub use then::Then;
 
 /// How the song moves from a moment on. In ticks, so it's the same whatever the tempo.
@@ -37,11 +41,77 @@ impl Moves {
         }
     }
 
+    /// The stretches of the song from one running tick to another: from and to, how much further the running clock is than the
+    /// song, and whether the song has just gone back.
+    pub(crate) fn passes(&self, from: i64, to: i64) -> Vec<Pass> {
+        let (mut all, mut at) = (vec![], from);
+        while at < to {
+            let song = self.at(Ticks(at)).0;
+            let apart = at - song;
+            let end = match self.round {
+                Some((_, end)) if song < end.0 => to.min(end.0 + apart),
+                _ => to,
+            };
+            all.push(Pass {
+                from: at,
+                to: end,
+                apart,
+                went_back: at > from || self.goes_back_at(at),
+            });
+            at = end;
+        }
+        all
+    }
+
+    /// Whether the song goes back right on this running tick.
+    pub(crate) fn goes_back_at(&self, running: i64) -> bool {
+        let on = self.song.0 + (running - self.running.0);
+        match self.round {
+            Some((from, to)) if self.is_playing => {
+                running > self.running.0 && on >= to.0 && (on - to.0) % (to.0 - from.0) == 0
+            }
+            _ => false,
+        }
+    }
+
+    /// Where the song comes to on this running tick, before it goes back there.
+    pub(crate) fn comes_to(&self, running: i64) -> Ticks {
+        match self.round {
+            Some((_, end)) if self.goes_back_at(running) => end,
+            _ => self.at(Ticks(running)),
+        }
+    }
+
     /// Whether both have the song in the same place on this running tick, and from then on.
     fn is_like(&self, other: &Moves, running: Ticks) -> bool {
         (self.is_playing, self.round) == (other.is_playing, other.round)
             && self.at(running) == other.at(running)
     }
+}
+
+/// The song goes straight on from one running tick to another.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Pass {
+    pub from: i64,
+    pub to: i64,
+    pub apart: i64,
+    pub went_back: bool,
+}
+
+/// Whether a player ran.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum Ran {
+    /// Nobody had started it, or its first run hadn't decided that yet.
+    #[default]
+    No,
+    Yes {
+        by: Who,
+        /// The cue that started it.
+        cue: u64,
+        /// The last of its loops that counts wasn't there in time.
+        is_late: bool,
+    },
+    Ended(Ended),
 }
 
 /// One thing that's performed differently since, with how it was before.
@@ -58,6 +128,13 @@ pub enum Did {
     Loop {
         was: Option<Looping>,
         now: Option<Looping>,
+    },
+    /// It started, stopped, failed, or was late. Each of its loops is in [`Stage::loops_played`].
+    Player { player: Id, was: Ran, now: Ran },
+    /// Which tracks are soloed, each with who did it. One that's gone from the song is still in here.
+    Solo {
+        was: BTreeMap<Id, Who>,
+        now: BTreeMap<Id, Who>,
     },
 }
 
@@ -145,6 +222,9 @@ struct Known {
     looping: Option<Looping>,
     /// Those that don't follow the timeline.
     tracks: BTreeMap<Id, OnTrack>,
+    /// Those that run, or did.
+    players: BTreeMap<Id, Ran>,
+    soloed: BTreeMap<Id, Who>,
     /// The cues that wait.
     cues: BTreeSet<u64>,
 }
@@ -165,9 +245,11 @@ struct Pressed {
 #[derive(Clone, Debug)]
 pub(crate) struct Log {
     /// By number.
-    all: VecDeque<Noted>,
+    pub(crate) all: VecDeque<Noted>,
     known: Known,
     pressed: Option<Pressed>,
+    loops: loops::Loops,
+    sets: sets::Sets,
     /// The edits and the cues that have landed in the step that isn't over yet.
     landed: (Vec<Together>, Vec<u64>),
     /// What a press had taken out before, for the entry that's written next.
@@ -181,8 +263,10 @@ pub(crate) struct Log {
     marks: VecDeque<(i64, Ticks)>,
     /// No moment before this one can be found any more, besides those that are too old.
     from: Ticks,
-    /// The newest entry that's gone.
+    /// The newest entry that's gone, besides edits.
     dropped: u64,
+    /// The newest that's gone, of edits too.
+    pub(crate) gone: u64,
     since_tidied: usize,
 }
 
@@ -201,9 +285,13 @@ impl Log {
                 course,
                 looping: None,
                 tracks: BTreeMap::new(),
+                players: BTreeMap::new(),
+                soloed: BTreeMap::new(),
                 cues: BTreeSet::new(),
             },
             pressed: None,
+            loops: loops::Loops::default(),
+            sets: sets::Sets::default(),
             landed: (vec![], vec![]),
             took_out: vec![],
             is_looking: false,
@@ -212,6 +300,7 @@ impl Log {
             marks: VecDeque::new(),
             from: Ticks(0),
             dropped: 0,
+            gone: 0,
             since_tidied: 0,
         }
     }

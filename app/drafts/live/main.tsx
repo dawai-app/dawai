@@ -35,8 +35,6 @@ function Live() {
         <Is says="Waiting for the bar" wide="macros"><Knob {...knob} name="Energy" value={0.35} text="35 %" waiting={{ who: you, text: "to 90 %, next bar" }} /></Is>
         <Is says="Waiting for Play" wide="macros"><Knob {...knob} name="Energy" value={0.35} text="35 %" waiting={{ who: you, text: "to 90 %, on Play" }} /></Is>
         <Is says="Running" wide="macros"><Knob {...knob} name="Energy" value={0.6} text="60 %" ramp={{ to: 0.9, text: "to 90 %, 2 bars left" }} /></Is>
-        <Is says="Finished or stopped" wide="macros"><Knob {...knob} name="Energy" value={0.9} text="90 %" held={{ text: "Held", back: "Back to 35 %", onBack: nothing }} /></Is>
-        <Is says="Held over a curve" wide="macros"><Knob {...knob} name="Energy" value={0.6} text="60 %" held={{ text: "Held", back: "Back to automation", onBack: nothing }} /></Is>
       </Part>
 
       <Part title="Players running">

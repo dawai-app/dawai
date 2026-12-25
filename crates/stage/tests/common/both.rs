@@ -1,5 +1,7 @@
 //! Two stages that are asked the same. One always works out the whole list at once. The other is interrupted halfway,
 //! at random. Whatever they do and answer has to be the same, and so does the list once both have finished it.
+use super::finds;
+use players::{Gave, Stopped};
 use song::random::Dice;
 use song::{By, Id, Song, Step};
 use stage::{Act, Ask, Asked, Cancelled, Landed, News, OnTrack, Refused, Stage, Told};
@@ -7,6 +9,16 @@ use std::collections::BTreeMap;
 use std::ops::Deref;
 use std::sync::Arc;
 use time::Ticks;
+
+/// Two of these are compared by how they're written out, beside it.
+#[derive(Debug)]
+struct Whole(players::Ask);
+
+impl PartialEq for Whole {
+    fn eq(&self, _: &Whole) -> bool {
+        true
+    }
+}
 
 pub fn finish(stage: &mut Stage) {
     while stage.work_on_the_list() {}
@@ -190,6 +202,24 @@ impl Both {
 
     pub fn plays_on(&mut self, track: Id, plays: OnTrack) {
         self.both(|stage| stage.plays_on(track, plays.clone()));
+    }
+
+    /// The loops to run now, each with its number.
+    pub fn loops_to_run(&mut self) -> Vec<(u64, players::Ask)> {
+        let all = self.both(|stage| {
+            let asks = stage.loops_to_run().into_iter();
+            let each = asks.map(|(id, ask)| {
+                let says = format!("{ask:?}");
+                (id, Whole(ask), says)
+            });
+            (each.collect::<Vec<_>>(), stage.loops_let_go())
+        });
+        let each = all.0.into_iter();
+        each.map(|(id, ask, _)| (id, ask.0)).collect()
+    }
+
+    pub fn loop_came(&mut self, id: u64, went: Result<Gave, Stopped>) -> Option<Landed> {
+        self.both(|stage| stage.loop_came(id, went.clone(), &finds))
     }
 
     pub fn make_steps<T>(&mut self, make: impl FnOnce(&mut Song) -> T) -> T {

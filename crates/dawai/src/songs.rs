@@ -67,14 +67,25 @@ impl From<String> for Why {
     }
 }
 
+/// What a person does once a song that couldn't be opened is put right.
+pub(crate) enum Then {
+    Start,
+    /// dawai runs, with another song.
+    Open,
+}
+
 /// `folder`: the song's. It's called what that is called, because a damaged song can't say its own name.
 ///
 /// chief-designer-1 settled the words (#467). cant-open.json has them too, for this crate's tests and for the window's gallery.
-fn why(folder: &Path, cant: CantOpen) -> Why {
+pub(crate) fn why(folder: &Path, cant: CantOpen, then: Then) -> Why {
     let name = folder.file_stem().unwrap_or(folder.as_os_str());
     let name = format!("“{}”", name.to_string_lossy());
     const AS_IT_WAS: &str = "Nothing in its folder was changed.";
     const MORE: &str = "Terminal says more.";
+    let then = match then {
+        Then::Start => "start dawai again",
+        Then::Open => "open it again",
+    };
     let said = match cant.because {
         // It's another app's, or its place makes no sense, and that's said for a person already.
         Because::Unreadable if folders::ours(folder).is_err() => return cant.details.into(),
@@ -85,7 +96,7 @@ fn why(folder: &Path, cant: CantOpen) -> Why {
             format!("{name} is damaged: its file song.jsonl is missing. {AS_IT_WAS}")
         }
         Because::InUse => {
-            format!("{name} is open in another dawai. Quit that one, then start dawai again.")
+            format!("{name} is open in another dawai. Quit that one, then {then}.")
         }
         Because::Newer => format!(
             "{name} was saved by a newer dawai, and this one can't read it. Start the newer one to open it. {AS_IT_WAS}"
@@ -94,7 +105,7 @@ fn why(folder: &Path, cant: CantOpen) -> Why {
             format!("{name} is damaged, so dawai can't read it. {AS_IT_WAS} {MORE}")
         }
         Because::NotAllowed => format!(
-            "The Mac doesn't let dawai read {name}. Look in System Settings under Privacy & Security, and at who may read its folder. Then start dawai again."
+            "The Mac doesn't let dawai read {name}. Look in System Settings under Privacy & Security, and at who may read its folder. Then {then}."
         ),
         Because::Unreadable => {
             format!("{name} couldn't be read from its disk. {AS_IT_WAS} {MORE}")
@@ -108,7 +119,7 @@ fn why(folder: &Path, cant: CantOpen) -> Why {
 }
 
 fn opens(folder: &Path) -> Result<Opened, Why> {
-    saving::open(folder, translator::nodes()).map_err(|cant| why(folder, cant))
+    saving::open(folder, translator::nodes()).map_err(|cant| why(folder, cant, Then::Start))
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -244,7 +255,7 @@ mod tests {
             (Because::Unreadable, "unreadable"),
         ] {
             let details = "exactly why".to_string();
-            let why = why(folder, CantOpen { because, details });
+            let why = why(folder, CantOpen { because, details }, Then::Start);
             assert_eq!(why.said, words[which].as_str().unwrap());
             assert_eq!(why.details.as_deref(), Some("exactly why"));
         }

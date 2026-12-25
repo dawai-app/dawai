@@ -143,6 +143,9 @@ test("the made-up names in an action: those it needs, those it makes, and none i
   const all: Step[] = [put, { do: "reorder", id: "t1", place: { after: "?5" } }, { do: "clear", tracks: ["?6", "?2"], from: 0, until: 4 }];
   assert.deepEqual([...needs(all)].sort(), ["?1", "?3", "?4", "?5", "?6"]);
   assert.deepEqual(made(all), ["?2"]);
+  const fill: Step = { do: "hold_switch", as: "?7", in: "?1", is: "?is", name: "?name", switch: "?switch", with: { slice: "?with" }, from: 0, until: 4 };
+  const more: Step[] = [fill, { do: "shape", in: "?2", tool: "?tool", with: { grid: "?with" }, notes: ["?8"] }, { do: "move_row", settings: [{ id: "?9", field: "?field" }], to: 40 }, { do: "remove_points", ids: ["?10"] }];
+  assert.deepEqual([[...needs(more)].sort(), made(more)], [["?1", "?10", "?2", "?8", "?9"], ["?7"]]);
   const now = JSON.stringify(renamed(put, { "?1": "t7", "?2": "c1", "?3": "n8", "?4": "r9", "?name": "x1", "?word": "x2" }));
   for (const [part, is] of [['"in":"t7"', true], ['"node":"n8"', true], ['"row":"r9"', true], ['"as":"?2"', true], ['"name":"?name"', true], ['"value":"?word"', true]] as const) assert.equal(now.includes(part), is, part);
 });

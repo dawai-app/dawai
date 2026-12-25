@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { asNumber, atPlace, noteNames, place, signs, written, MODES, keyName, keyNotes, noteMenu, pitchClass } from "./units.ts";
+import { amountAt, amountPlace, amountWords, firstAmount, readAmount, type AmountScale,  asNumber, asValue, atPlace, noteNames, place, read, signs, written, MODES, keyName, keyNotes, noteMenu, pitchClass } from "./units.ts";
 import type { SettingInfo } from "./messages.ts";
 
 type Scale = Pick<SettingInfo, "unit" | "moves" | "low" | "high" | "choices">;
@@ -13,6 +13,9 @@ test("each value reads as it does in the core, and its knob points the same way"
   assert.equal(all.length, 12, "every unit but a recording and words, which have no number");
   for (const { values, ...s } of all) for (const v of values) {
     assert.equal(written(s, v.value), v.written, `${s.unit} ${v.value}`);
+    // And back: what's written reads as a value that's written the same.
+    const back = read(s, v.written);
+    assert.ok("value" in back && written(s, back.value) === v.written, `${s.unit} “${v.written}” reads as ${JSON.stringify(back)}`);
     assert.ok(Math.abs(place(s, v.value) - v.place) < 2e-5, `${s.unit} ${v.value} is at ${place(s, v.value)}, not ${v.place}`);
   }
 });
@@ -57,4 +60,69 @@ test("a key is written with ♭ and ♯, and each mode's menu has its own names"
   // However the song spells it, that's what the menu has in that note's place.
   assert.deepEqual([noteMenu("C# major")[1], noteMenu("Cb major")[11], noteMenu("E# minor")[5]], ["C#", "Cb", "E#"]);
   assert.deepEqual(noteMenu(undefined), keyNotes("major"));
+});
+
+// The texts in units.json's `read` lists, which the core's reader is held to as well.
+test("a typed value reads as it does in the core, and what the core refuses is refused", () => {
+  const all = JSON.parse(readFileSync(file, "utf8")) as (Scale & { read: { text: string; value: number | null }[] })[];
+  for (const line of all) {
+    // The range is the check's, not the reader's: wide open, but a level's lowest is what "off" reads as.
+    const s: Scale = line.choices ? line : { ...line, low: line.unit === "level" ? line.low : -1e9, high: 1e9 };
+    assert.ok(line.read.length, `${line.unit} has nothing to read`);
+    for (const { text, value } of line.read) {
+      const got = read(s, text);
+      if (value === null) assert.ok("wrong" in got, `${line.unit} takes “${text}”`);
+      else assert.deepEqual(got, { value }, `${line.unit} “${text}”`);
+    }
+  }
+  // Not in the list: a half of a count, words for a recording.
+  for (const [s, text] of [[{ unit: "count", moves: "evenly", low: 1, high: 64 }, "2.5"], [{ unit: "sample", moves: "never" }, "1"], [{ unit: "text", moves: "never" }, "1"]] as [Scale, string][]) assert.ok("wrong" in read(s, text), `${s.unit} takes “${text}”`);
+});
+
+test("what's read goes into the song as it was typed", () => {
+  const scales: Scale[] = [...ALL, KIND, { unit: "switch", moves: "never" }, { unit: "pitch", moves: "never", low: 0, high: 127 }, { unit: "beats", moves: "times", low: 0, high: 64 }, { unit: "count", moves: "evenly", low: 0, high: 64 }];
+  for (const s of scales) { const x = s.unit === "hz" ? 1600 : 1; assert.equal(asNumber(s, asValue(s, x)), x, s.unit); }
+  assert.deepEqual([asValue(HZ, 1600), asValue(KIND, 2), asValue({ unit: "switch", moves: "never" }, 1)], [1600, "High", true]);
+});
+
+test("what can't be taken says why", () => {
+  const says = (s: Scale, text: string) => (read(s, text) as { wrong?: string }).wrong;
+  assert.deepEqual([says(HZ, ""), says(HZ, "3 dB"), says(HZ, "1 Hz"), says(LEVEL, "7"), says(KIND, "Saw"), says({ unit: "count", moves: "evenly", low: 1, high: 8 }, "2.5"), says({ unit: "beats", moves: "times", low: 0, high: 4 }, "1/4")], [
+    "Type a value such as 800 Hz or A2", "Type a value such as 800 Hz or A2", "From 20 Hz to 20 kHz", "From off to 6 dB", "One of Low, Band, High", "A whole number from 1 to 8", "A fraction needs its unit, such as 1/4 beat",
+  ]);
+});
+
+test("an amount reads in its setting's unit and back again, and typing past the end says how far it goes", () => {
+  const all: [AmountScale, number, string][] = [
+    [{ unit: "hz", moves: "semitones", low: -119.6, high: 119.6 }, 12, "+12 semitones"],
+    [{ unit: "semitones", moves: "evenly", low: -96, high: 96 }, -1, "-1 semitone"],
+    [{ unit: "db", moves: "evenly", low: -66, high: 66 }, 6, "+6 dB"],
+    [{ unit: "percent", moves: "evenly", low: -100, high: 100 }, 20, "+20 %"],
+    [{ unit: "ms", moves: "times", low: 0.0001, high: 10000 }, 2, "×2"],
+    [{ unit: "count", moves: "evenly", low: -63, high: 63 }, 3, "+3"],
+  ];
+  for (const [scale, x, words] of all) {
+    assert.equal(amountWords(scale, x), words);
+    assert.deepEqual([readAmount(scale, words), readAmount(scale, `up to ${words}`)], [{ value: x }, { value: x }], words);
+    assert.ok(Math.abs(amountAt(scale, amountPlace(scale, x)) - x) <= Math.abs(x) / 50, words);
+    assert.equal(amountAt(scale, 0.5), scale.moves === "times" ? 1 : 0, words);
+  }
+  const [hz, , db, , times, count] = all.map(([s]) => s);
+  assert.deepEqual(readAmount(hz!, "300"), { wrong: "Type a value such as +12 semitones" }); // it may mean Hz
+  assert.deepEqual(readAmount(times!, "+2"), { wrong: "Type a value such as ×2" }); // +0.5 would be half as long
+  assert.deepEqual(readAmount(count!, "1.5"), { wrong: "A whole number from -63 to +63" });
+  assert.deepEqual(readAmount(db!, "+90 dB"), { wrong: "From -66 dB to +66 dB" });
+});
+
+test("a new connection goes a quarter of the way, and never more than 6 dB or ×2", () => {
+  const first = (unit: AmountScale["unit"], moves: AmountScale["moves"], high: number) => firstAmount({ unit, moves, low: moves === "times" ? 1 / high : -high, high });
+  assert.equal(first("level", "evenly", 66), 6, "a level");
+  assert.equal(first("db", "evenly", 48), 6, "anything in dB");
+  assert.equal(first("db", "evenly", 12), 3);
+  assert.equal(first("hz", "semitones", 96), 24);
+  assert.equal(first("hz", "semitones", 119.59), 29.9, "as round as dragging leaves it");
+  assert.equal(first("percent", "evenly", 100), 25);
+  assert.equal(first("count", "evenly", 2), 1, "a whole number, and never none");
+  assert.equal(first("beats", "times", 64), 2);
+  assert.equal(first("beats", "times", 4), 1.41);
 });

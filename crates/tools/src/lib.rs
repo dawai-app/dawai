@@ -18,6 +18,7 @@ mod cue;
 mod cuts;
 mod door;
 mod edit;
+mod feeds_back;
 mod find;
 mod hear;
 mod heard;
@@ -28,11 +29,13 @@ mod mcp;
 mod names;
 mod performed;
 mod places;
+mod players;
 mod project;
 mod random;
 mod refusal;
 mod seen;
 mod slow;
+mod songs;
 #[cfg(test)]
 mod test_song;
 #[cfg(test)]
@@ -42,7 +45,7 @@ mod words;
 
 pub use agents::{Agents, Someone};
 pub use bell::Bell;
-pub use cue::cue;
+pub use cue::{cue, news, settings_called};
 pub use door::{Door, Within, open};
 pub use edit::edit;
 pub use find::find;
@@ -50,10 +53,14 @@ pub use hear::{Find, Listens, Push, Reach, Sound, ToHear, hear, loudness};
 pub use help::{Example, Page, pages};
 pub use key::Key;
 pub use look::look;
-pub use project::{Closing, Listed, Other, OtherSong, Saved, Songs, check_name};
+pub use project::{NoExport, OtherSong, WantsExport, begin_export};
 pub use random::random;
 pub use refusal::Refusal;
 pub use seen::{Seen, Shown};
+pub use songs::{
+    Asks, Cant, Closing, Listed, No, Other, Saved, Songs, Went, Which, check_name, list_songs,
+    open_another,
+};
 pub use undo::undo;
 
 use serde_json::{Map, Value};
@@ -115,7 +122,7 @@ pub trait Dawai {
     fn is_wanted(&self) -> bool {
         false
     }
-    /// The same for what an agent starts after one has stopped the song. If they only pressed "Hear it", it's silent then.
+    /// The same for what an agent starts after one has stopped the song. With no window open it's silent then.
     fn is_wanted_after_a_stop(&self) -> bool {
         self.is_wanted()
     }
@@ -147,6 +154,15 @@ pub trait Dawai {
     fn told(&mut self, _who: &Who) -> Vec<(u64, stage::Told)> {
         vec![]
     }
+    /// This agent's edits that landed and can't be heard, because what plays the song couldn't take them. None once it's
+    /// played again, or once a later one gets through and brings them along.
+    fn unheard(&self, _who: &Who) -> Vec<u64> {
+        vec![]
+    }
+    /// The stage's running tick that's heard now, or would be if the sound were on. While it plays, the stage is ahead of it.
+    fn heard_up_to(&self) -> Ticks {
+        self.stage().now().running
+    }
     /// Whether a recording's sound is there, so that it can be heard.
     fn is_loaded(&self, sample: Id) -> bool;
     /// The sound of a recording, by what a sample has in `file`, for working on it elsewhere. It copies nothing.
@@ -154,6 +170,11 @@ pub trait Dawai {
     /// Does something slow where it doesn't hold up the song or the sound, after whatever was asked for before. It returns at
     /// once. An error says why it can't be done.
     fn works(&mut self, job: Box<dyn FnOnce() + Send>) -> Result<(), String>;
+    /// Runs these loops of a player where nobody hears them, beside those that are about to play, and hands over how each went. It
+    /// returns at once. An error says why it can't be done.
+    fn tries_players(&mut self, _: Vec<stage::ToRun>, _: TriedLoops) -> Result<(), String> {
+        Err("This dawai can't run players".into())
+    }
     /// Plays some of this song where nobody hears it, with the recordings dawai has. It can be any copy, such as one with an edit
     /// that's only tried. It plays it and hands the sound over. That's done elsewhere, after whatever was
     /// asked for before, so this returns at once. An error says why it can't be done.
@@ -182,8 +203,13 @@ pub trait Dawai {
         0
     }
     /// What makes a file of this song, with a copy of it as it is now, every edit in it. `bars`: from where to before where,
-    /// or all of it. An error says why this song can't be exported.
-    fn exporter(&mut self, _bars: Option<(Ticks, Ticks)>) -> Result<Box<dyn Exporter>, String> {
+    /// or all of it. `stems`: what each track sends to Master, and not the final mix. An error says why this song can't be
+    /// exported.
+    fn exporter(
+        &mut self,
+        _bars: Option<(Ticks, Ticks)>,
+        _stems: bool,
+    ) -> Result<Box<dyn Exporter>, String> {
         Err("This song isn't kept in a folder, so there's nowhere to export it to".into())
     }
     /// The files being made, of this song or one before, and the last ones that ended.
@@ -225,6 +251,8 @@ fn cant(what: &str) -> stage::Refused {
     }
 }
 
+/// Takes how each loop went, in the order they were asked for.
+pub type TriedLoops = Box<dyn FnOnce(Vec<Result<stage::Gave, stage::Stopped>>) + Send>;
 /// A node that failed while it played, and was switched off.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Failed {
@@ -244,6 +272,8 @@ pub struct Tried {
     pub at: Ticks,
     /// Each node that did, and why it failed again if it has. None, if nothing was off any more.
     pub went: Vec<(Id, Option<WhyFailed>)>,
+    /// Those of them that failed again and that a later restart has started since.
+    pub once_more: Vec<Id>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -358,20 +388,28 @@ pub trait Exporter: Send {
     fn begin(self: Box<Self>, asked: NewExport) -> Result<Box<dyn Exporting>, String>;
 }
 
-/// A file that's asked for.
+/// The most files in one set of stems. A Mac program may have about 256 files open, and the song has to be saved too.
+pub const MOST_STEMS: usize = 64;
+
+/// A file that's asked for, or a folder of stems.
 pub struct NewExport {
-    /// Without `.wav`, and checked. If it's taken, the file gets a number.
+    /// Without `.wav`, and checked. If it's taken, the file or the folder gets a number.
     pub name: String,
+    /// For stems: the tracks that can get a file, and what it's called in the folder, without `.wav`. At most
+    /// [`MOST_STEMS`], and no two alike, whatever their capitals. One that's silent all through gets none after all.
+    pub stems: Option<Vec<(Id, String)>>,
     pub depth: Depth,
     /// Samples a second: 48,000 or 44,100.
     pub rate: u32,
     /// Where each bar ends, in seconds from the start.
     pub bars: Vec<f64>,
+    /// The numbers of the first bar and the last, if it's only some of the song.
+    pub some: Option<(i64, i64)>,
     pub by: Who,
     /// What they're called, which the next song may not know.
     pub by_name: String,
-    /// Puts what came of it into words. The song it's about can be gone by then.
-    pub says: Box<dyn FnOnce(&Exported) -> String + Send>,
+    /// Says what came of it. The song it's about can be gone by then.
+    pub says: Box<dyn FnOnce(&Exported) -> Finished + Send>,
 }
 
 /// How each value is written in an exported file.
@@ -382,30 +420,71 @@ pub enum Depth {
     Float32,
 }
 
+impl Depth {
+    const NAMES: [(&str, Depth); 3] = [
+        ("16-bit", Depth::Int16),
+        ("24-bit", Depth::Int24),
+        ("32-bit float", Depth::Float32),
+    ];
+
+    /// By its name for people and agents, such as `24-bit`.
+    pub fn called(name: &str) -> Option<Depth> {
+        let known = Depth::NAMES.iter().find(|(known, _)| *known == name);
+        known.map(|(_, depth)| *depth)
+    }
+
+    fn name(self) -> &'static str {
+        let known = Depth::NAMES.iter().find(|(_, depth)| *depth == self);
+        known.expect("each has a name").0
+    }
+}
+
 /// An export that's waiting, going or has ended.
 pub trait Exporting: Send {
-    /// Such as `Night Drive.wav`.
+    /// Its own, for as long as dawai runs, whatever it's called.
+    fn number(&self) -> u64;
+    /// Such as `Night Drive.wav`, or `Night Drive stems` for a folder.
     fn name(&self) -> String;
     /// Who asked for it.
     fn by(&self) -> Who;
     fn by_name(&self) -> String;
     fn how(&self) -> HowItIs;
-    /// One that's going is stopped within a moment. One that's done stays as it is.
-    fn cancel(&self);
+    /// The numbers of the first bar and the last, if it's only some of the song.
+    fn bars(&self) -> Option<(i64, i64)>;
+    /// One that's going is stopped within a moment. One that's done stays as it is. `by`: nobody, if it's dawai itself.
+    fn cancel(&self, by: Option<&Who>);
 }
 
-/// A file that's been made.
+/// A file that's been made, or a folder of stems.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Exported {
     pub file: std::path::PathBuf,
+    /// The tracks that got a file in that folder, and `over` for each.
+    pub stems: Vec<(Id, u64)>,
     pub seconds: f64,
-    /// How many samples were over 0 dB and are held there. Always 0 in 32-bit float.
+    /// How many samples were over 0 dB and are held there, in all files together. Always 0 in 32-bit float.
     pub over: u64,
-    /// Which of the bars are silent, from 0.
+    /// Which of the bars are silent, from 0. For stems it isn't said.
     pub silent: Vec<usize>,
     pub still_sounding: bool,
     /// The nodes that broke on the way.
     pub off: Vec<Id>,
+}
+
+/// What came of an export: in words for agents, and what a window makes its own words from.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Finished {
+    pub said: String,
+    pub seconds: f64,
+    /// As in [`Exported`].
+    pub over: u64,
+    /// The bars that are silent, by their numbers in the song: the first and the last of each run of them. Not said for stems.
+    pub silent: Vec<(i64, i64)>,
+    /// How many files a folder of stems got.
+    pub files: Option<usize>,
+    pub still_sounding: bool,
+    /// The names of the nodes that broke on the way.
+    pub broke: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -415,12 +494,14 @@ pub enum HowItIs {
     Going {
         done: f64,
     },
-    /// What came of it, in words.
-    Done(String),
+    Done(Finished),
     /// Why, in words. Nothing is left of it.
     Failed(String),
     /// Nothing is left of it.
-    Cancelled,
+    Cancelled {
+        /// Nobody, if dawai did it by itself, such as when it stops.
+        by: Option<Who>,
+    },
 }
 
 impl HowItIs {
@@ -439,7 +520,7 @@ pub struct Playback {
 /// One call of a tool. It has the song for as long as it takes, so nothing can change between looking and doing. That
 /// also means everyone else waits: what takes long is done elsewhere.
 pub struct Call<'a> {
-    /// The agent that's asking. Its changes are by this.
+    /// The agent that's asking. Its changes are by this. For another song it can be the person too: see [`Asks`].
     pub by: &'a Who,
     pub name: &'a str,
     /// Whether it has only just got its name, so there's nothing it could have seen before.

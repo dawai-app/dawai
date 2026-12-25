@@ -3,11 +3,11 @@ use super::act::{Act, Change, NewClip};
 use super::add;
 use super::notes::{self, How};
 use super::{
-    Making, Wanted, connect, copy, curve, files, from_draft, lists, record, remove, shape, slices,
-    swap, values,
+    Making, Wanted, connect, copy, curve, files, from_draft, keep, lists, marks, players, record,
+    remove, shape, slices, swap, values,
 };
 use crate::Refusal;
-use crate::about::{few, in_order, info, inside, time_in, timeline, track_of};
+use crate::about::{few, in_order, info, inside, shown_name, time_in, timeline, track_of};
 use crate::look::values::Reading;
 use crate::names::{Of, Thing};
 use crate::places::{Bars, Rows, plain};
@@ -17,8 +17,8 @@ use time::Ticks;
 
 /// What there is, for refusing what there isn't.
 pub const THERE_IS: &str = "An edit can set, write notes, use a note tool, draw a curve, connect, \
-disconnect, swap, add or remove a track, a node, a macro, a clip or a row, add a sample, copy a clip, bars or a track, and \
-clear bars";
+disconnect, swap, add or remove a track, a node, a macro, a clip, a row, a section, a tempo or a signature, add a sample or a player, \
+copy a clip, bars or a track, clear bars, and keep what was heard";
 /// The first of these in a step says what it is. An `add`, a `shape` or a `swap` can have a `set`, so that comes after them.
 pub(crate) const WORDS: [&str; 13] = [
     "add",
@@ -69,7 +69,20 @@ pub fn wants(draft: &Making, step: &Json) -> Result<Option<Wanted>, Refusal> {
 }
 
 /// Does it to the song that's being put together, and gives what the reply says of it.
-pub fn step(draft: &mut Making, step: &Json) -> Result<Vec<Act>, Refusal> {
+/// `by` is what the agent is called.
+pub fn step(draft: &mut Making, step: &Json, by: &str) -> Result<Vec<Act>, Refusal> {
+    let signatures = marks::signatures(draft.draft.records());
+    let mut acts = does(draft, step, by)?;
+    let off = marks::off_the_lines(draft.draft.records(), &signatures);
+    acts.extend(
+        Some(off)
+            .filter(|off| !off.is_empty())
+            .map(Act::OffTheLines),
+    );
+    Ok(acts)
+}
+
+fn does(draft: &mut Making, step: &Json, by: &str) -> Result<Vec<Act>, Refusal> {
     let none = Map::new();
     let fields = step.as_object().unwrap_or(&none);
     let word = WORDS.into_iter().find(|word| fields.contains_key(*word));
@@ -87,6 +100,12 @@ pub fn step(draft: &mut Making, step: &Json) -> Result<Vec<Act>, Refusal> {
             "node" => add::node(draft, fields).map(said),
             "macro" => add::a_macro(draft, fields).map(said),
             "row" => add::row(draft, fields).map(said),
+            "player" => players::add(draft, fields, by).map(said),
+            "section" => add::section(draft, fields).map(said),
+            "tempo" => marks::add(draft, Kind::Tempo, fields).map(|done| vec![Act::Mark(done)]),
+            "signature" => {
+                marks::add(draft, Kind::Signature, fields).map(|done| vec![Act::Mark(done)])
+            }
             "sample" if files::asks_for_one(step).is_some() => {
                 files::add(draft, fields).map(|act| vec![act])
             }
@@ -104,6 +123,7 @@ pub fn step(draft: &mut Making, step: &Json) -> Result<Vec<Act>, Refusal> {
         Some("copy") => copy::copy(draft, fields),
         Some("clear") => copy::clear(draft, fields),
         Some("move") => Err(way_round(&draft.reading(), fields)),
+        Some("keep") => Err(keep::by_itself()),
         Some(word) => Err(not_yet(word)),
         None => {
             let has: Vec<String> = fields.keys().map(|name| format!("\"{name}\"")).collect();
@@ -184,7 +204,8 @@ pub fn needed<'a>(fields: &'a Fields, name: &str, example: &str) -> Result<&'a s
 
 /// Settings and fields all at once, and then each list.
 fn set(draft: &mut Making, fields: &Fields) -> Result<Vec<Act>, Refusal> {
-    let (changes, lists) = values_of(&draft.reading(), fields)?;
+    let (mut changes, lists) = values_of(&draft.reading(), fields)?;
+    moved_onto(&draft.reading(), &mut changes)?;
     let mut acts = vec![];
     if !changes.is_empty() {
         let named = changes.iter().filter(|change| {
@@ -196,7 +217,11 @@ fn set(draft: &mut Making, fields: &Fields) -> Result<Vec<Act>, Refusal> {
         acts.push(from_draft(draft, |draft| act.put(draft))?);
         // Each name was free before, but two of them can be the same.
         let reading = draft.reading();
-        for id in named {
+        // One that another section took the place of has no name to check.
+        for id in named
+            .into_iter()
+            .filter(|id| reading.song.get(*id).is_some())
+        {
             let name = reading.song.name(id).unwrap_or_default();
             values::can_be_called(&reading, id, name)?;
         }
@@ -211,6 +236,61 @@ fn set(draft: &mut Making, fields: &Fields) -> Result<Vec<Act>, Refusal> {
         acts.push(Act::Said(lists::line(&name, &done)));
     }
     Ok(acts)
+}
+
+/// Two sections never start together, and neither do two tempos or two signatures: one that's moved to where another starts
+/// takes its place, and the reply names it. The tempo and the signature at the start stay where they are.
+fn moved_onto(reading: &Reading, changes: &mut [Change]) -> Result<(), Refusal> {
+    let moves: Vec<(usize, Ticks)> = changes
+        .iter()
+        .enumerate()
+        .filter_map(|(n, change)| Some((n, change.moves_a_mark()?)))
+        .collect();
+    let moving: Vec<Id> = moves.iter().map(|(n, _)| changes[*n].thing.id).collect();
+    for (n, (change, to)) in moves.iter().enumerate() {
+        let id = changes[*change].thing.id;
+        let (kind, word) = (id.kind(), id.kind().info().name);
+        if kind != Kind::Section && time_in(reading.song, id, "at") == Some(Ticks(0)) {
+            let wrong = format!("The {word} at the start can't be moved");
+            return Err(Refusal::new(
+                wrong,
+                "Add another one where you want the change",
+            ));
+        }
+        let is_twice = moves[..n]
+            .iter()
+            .any(|(other, at)| changes[*other].thing.id.kind() == kind && at == to);
+        if is_twice {
+            let place = reading.names.bars().place(*to);
+            let wrong = format!("Two {word}s would start at {place}");
+            return Err(Refusal::new(wrong, "Move one of them somewhere else"));
+        }
+        let there = reading.song.of(kind).map(|(id, _)| id);
+        let there = there.filter(|id| time_in(reading.song, *id, "at") == Some(*to));
+        let gone: Vec<Id> = there.filter(|id| !moving.contains(id)).collect();
+        if kind != Kind::Section && *to == Ticks(0) && !gone.is_empty() {
+            let part = match kind {
+                Kind::Tempo => Of::Field("bpm"),
+                _ => Of::Signature,
+            };
+            let part = Some(part);
+            let is = values::written(reading, Thing { id, part });
+            // A tempo is a plain number in `set`, and a signature is text.
+            let is = is.trim_end_matches(" bpm").parse::<Json>();
+            let is = is.ok().filter(|_| kind == Kind::Tempo);
+            let is = is.unwrap_or_else(|| values::written(reading, Thing { id, part }).into());
+            return Err(marks::at_the_start(kind, &is));
+        }
+        let gone = gone.into_iter().map(|id| match kind {
+            Kind::Section => format!("the section {} ({id})", shown_name(reading.song, id)),
+            _ => marks::called(reading.song, id),
+        });
+        let gone: Vec<String> = gone.collect();
+        if !gone.is_empty() {
+            changes[*change].took = Some(few(&gone));
+        }
+    }
+    Ok(())
 }
 
 type Lists<'a> = Vec<(Thing, &'static str, &'a Json)>;
@@ -262,6 +342,7 @@ fn values_of<'a>(
             was: values::written(reading, thing),
             fields,
             same,
+            took: None,
         });
     }
     Ok((changes, lists))
@@ -359,6 +440,7 @@ fn add_clip(reading: &Reading, fields: &Fields, over: bool) -> Result<(Act, Id),
             "signature",
             "notes",
             "over",
+            "launch",
         ],
     )?;
     let names = &reading.names;
@@ -380,6 +462,20 @@ fn add_clip(reading: &Reading, fields: &Fields, over: bool) -> Result<(Act, Id),
     };
     if over && is_given("row") {
         return Err(copy::not_in_the_grid());
+    }
+    let launch = match fields.get("launch") {
+        None | Some(Json::Null) => false,
+        Some(Json::Bool(launch)) => *launch,
+        Some(_) => {
+            let wrong = "\"launch\" takes true or false";
+            let fix = "Use \"launch\": true to play the clip too";
+            return Err(Refusal::new(wrong, fix));
+        }
+    };
+    if launch && !is_given("row") {
+        let wrong = "\"launch\" is only for a clip in the grid";
+        let fix = "Add \"row\": true, or leave \"launch\" out: on the timeline a clip plays when the song gets there";
+        return Err(Refusal::new(wrong, fix));
     }
     let place = match (is_given("at"), is_given("row"), is_given("for")) {
         (false, true, false) => in_the_grid(reading, fields, track)?,
@@ -420,6 +516,8 @@ fn add_clip(reading: &Reading, fields: &Fields, over: bool) -> Result<(Act, Id),
         },
         id: None,
         in_a_new_row: false,
+        like: None,
+        launch,
     });
     Ok((add, track))
 }
@@ -505,7 +603,8 @@ fn row_called(reading: &Reading, track: Id, name: &str) -> Result<Id, Refusal> {
     };
     let row = match found {
         Ok(thing) if thing.part.is_none() && thing.id.kind() == Kind::Row => thing.id,
-        Ok(thing) => {
+        // A section's name is free for a row, so that's a row that isn't there.
+        Ok(thing) if thing.id.kind() != Kind::Section => {
             let kind = match thing.id.kind() {
                 Kind::Node if track_of(reading.song, thing.id).is_none() => "macro",
                 kind => kind.info().name,
@@ -520,7 +619,7 @@ fn row_called(reading: &Reading, track: Id, name: &str) -> Result<Id, Refusal> {
         }
         // It could be two things.
         Err(no) if names.is_called(name) => return Err(no),
-        Err(_) => {
+        _ => {
             let name: String = name.trim().chars().take(40).collect();
             let add = json!({"add": "row", "name": name});
             let rows = in_order(reading.song, Kind::Row).into_iter();

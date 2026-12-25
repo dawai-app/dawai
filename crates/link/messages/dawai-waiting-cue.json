@@ -1,0 +1,31 @@
+{
+  "is": "waiting",
+  "waiting": [
+    {
+      "number": 417,
+      "who": "p1",
+      "title": "launch Loops, stop Bass",
+      "tracks": ["t10", "t11"],
+      "cue": true,
+      "asked": "bar",
+      "lands": {"at": 96, "running": 136.5},
+      "held": false,
+      "needs": [],
+      "loading": [],
+      "does": [{"launch": "c31"}, {"stop": "t11"}]
+    },
+    {
+      "number": 418,
+      "who": "a2",
+      "title": "back to the song",
+      "tracks": [],
+      "cue": true,
+      "asked": "4 bars",
+      "lands": {"at": 112, "running": 152.5},
+      "held": false,
+      "needs": [],
+      "loading": [],
+      "does": [{"back": "t10"}, {"back": "all"}]
+    }
+  ]
+}

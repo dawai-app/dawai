@@ -1,0 +1,25 @@
+Change the tempo or the signature at a bar of the song
+also: bpm faster slower speed slow down ritardando accelerando glide time signature meter metre 3/4 7/8 half time
+
+A tempo counts from its bar to the next tempo. This is faster from bar 5 on:
+
+{"add": "tempo", "at": "5|1", "bpm": 132}
+
+To glide, give the first of two tempos `then`. This slows down over four bars, and stays there:
+
+{"add": "tempo", "at": "9|1", "bpm": 132, "then": "line"}
+{"add": "tempo", "at": "13|1", "bpm": 100}
+
+A signature works the same way:
+
+{"add": "signature", "at": "17|1", "is": "7/8"}
+
+After it, bars have another length, so everything later has another bar number. Clips stay where they are in beats and can begin inside a bar then. The reply names them. To have only one bar in 7/8, add 4/4 again a bar later.
+
+Change, move or remove one by its bar:
+
+{"set": {"tempo@5.bpm": 128}}
+{"set": {"tempo@5.at": "7|1"}}
+{"remove": "tempo@7"}
+
+The ones at the start of the song are `song.tempo` and `song.signature`. They can be set, and nothing else.

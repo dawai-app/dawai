@@ -403,6 +403,11 @@ impl Rendering {
         (self.done, self.ends.plays_to())
     }
 
+    /// How many samples it can be at the very most, if it never goes quiet.
+    pub(crate) fn at_most(&self) -> usize {
+        self.ends.at_most()
+    }
+
     /// Whether something was still heard within the last 2 seconds, and it's stopped all the same.
     pub fn still_sounding(&self) -> bool {
         self.ends.is_cut()

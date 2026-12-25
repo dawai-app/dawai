@@ -105,6 +105,20 @@ pub fn in_words(change: Change, notes: usize) -> String {
     )
 }
 
+/// How many notes these are, on all tracks together, and whatever is wrong with them, with the points of what's set.
+pub(crate) fn how_many(gave: &Value) -> usize {
+    match gave {
+        Value::Array(notes) => notes.len(),
+        Value::Object(parts) => {
+            let sets = parts.get("set").and_then(Value::as_object);
+            let sets = sets.into_iter().flat_map(|set| set.values());
+            let lists = parts.values().chain(sets).filter_map(Value::as_array);
+            lists.map(Vec::len).sum()
+        }
+        _ => 0,
+    }
+}
+
 /// Checks what came back from `ask`. An error says what was wrong with it.
 pub(crate) fn read(gave: Value, ask: &Ask) -> Result<Gave, String> {
     let mut all = Gave::default();

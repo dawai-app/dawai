@@ -28,20 +28,29 @@ impl Signature {
     fn bar_length(&self) -> i64 {
         self.top as i64 * self.beat_length()
     }
+
+    /// From one line to the next.
+    fn apart(&self, line: Line) -> i64 {
+        match line {
+            Line::Beat => self.beat_length(),
+            Line::Bar => self.bar_length(),
+            Line::Bars(bars) => bars.get() as i64 * self.bar_length(),
+        }
+    }
 }
 
 /// A tempo, and when it starts.
-#[derive(Clone, Debug, PartialEq)]
-struct Tempo {
-    at: f64,
-    seconds: f64,
-    bpm: f64,
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Tempo {
+    pub at: f64,
+    pub seconds: f64,
+    pub bpm: f64,
     /// How much the tempo rises with each tick. 0 when it holds.
-    slope: f64,
+    pub slope: f64,
 }
 
 /// How many ticks go by in a second at 1 quarter note a minute.
-const TICKS_A_SECOND: f64 = TICKS_PER_QUARTER as f64 / 60.0;
+pub(crate) const TICKS_A_SECOND: f64 = TICKS_PER_QUARTER as f64 / 60.0;
 
 impl Tempo {
     // While the tempo glides, each tick takes 1 / (tempo * TICKS_A_SECOND) seconds. Added up, that's
@@ -49,7 +58,7 @@ impl Tempo {
     // Below it's written as the time at a steady tempo, times how far the glide bends it. That
     // stays exact for even the slightest glide.
 
-    fn seconds_after(&self, ticks: f64) -> f64 {
+    pub fn seconds_after(&self, ticks: f64) -> f64 {
         let steady = ticks / (self.bpm * TICKS_A_SECOND);
         let rise = self.slope * ticks / self.bpm;
         if rise == 0.0 {
@@ -58,7 +67,7 @@ impl Tempo {
         steady * (rise.ln_1p() / rise)
     }
 
-    fn ticks_after(&self, seconds: f64) -> f64 {
+    pub fn ticks_after(&self, seconds: f64) -> f64 {
         let steady = seconds * self.bpm * TICKS_A_SECOND;
         let rise = self.slope * seconds * TICKS_A_SECOND;
         if rise == 0.0 {
@@ -118,15 +127,7 @@ impl TimeMap {
 
     /// The same for a song that's this `part` of a sample further than its samples say, as [`Course`] has it.
     pub fn first_tick_from(&self, sample: i64, samples_a_second: f64, part: f64) -> Ticks {
-        // The ticks that round to a sample start half a sample before it. The nearest tick to there
-        // is either the first of them or the one before. Asking which sample it rounds to settles
-        // that, so this and `sample_of` can't disagree.
-        let edge = Seconds((sample as f64 - 0.5 + part) / samples_a_second);
-        let tick = self.ticks_at_seconds(edge).nearest();
-        if self.sample_of(tick, samples_a_second, part) >= sample {
-            return tick;
-        }
-        Ticks(tick.0.saturating_add(1))
+        Tempos::Song(self).first_tick_from(sample, samples_a_second, part)
     }
 
     /// The sample a tick is heard on, for a song that's this `part` of a sample further than its samples say. Without one it's
@@ -138,6 +139,13 @@ impl TimeMap {
     /// The same for a tick whose time is known already.
     pub fn sample_at(time: Seconds, samples_a_second: f64, part: f64) -> i64 {
         (time.0 * samples_a_second - part).round() as i64
+    }
+
+    /// The tempo at a position, in quarter notes a minute.
+    pub fn bpm(&self, position: impl Into<FineTicks>) -> f64 {
+        let ticks = position.into().0;
+        let (tempo, _) = part(&self.tempos, |t| t.at <= ticks);
+        tempo.bpm + tempo.slope * (ticks - tempo.at).max(0.0)
     }
 
     pub fn bar_beat(&self, position: Ticks) -> BarBeat {
@@ -190,14 +198,19 @@ impl TimeMap {
         Ok(Ticks(start.saturating_add(ticks.round() as i64)))
     }
 
+    /// The two lines that a position is between, or on the first of.
+    pub fn between(&self, line: Line, position: Ticks) -> (Ticks, Ticks) {
+        let (signature, _) = part(&self.signatures, |s| s.at <= position.0);
+        let into = position.0.saturating_sub(signature.at);
+        let past = into.rem_euclid(signature.apart(line));
+        let next = self.next(line, Ticks(position.0.saturating_add(1)));
+        (Ticks(position.0 - past), next)
+    }
+
     /// The next line from a position. A position exactly on a line is its own answer.
     pub fn next(&self, line: Line, position: Ticks) -> Ticks {
         let (signature, next) = part(&self.signatures, |s| s.at <= position.0);
-        let apart = match line {
-            Line::Beat => signature.beat_length(),
-            Line::Bar => signature.bar_length(),
-            Line::Bars(bars) => bars.get() as i64 * signature.bar_length(),
-        };
+        let apart = signature.apart(line);
         let past = position.0.saturating_sub(signature.at).rem_euclid(apart);
         let found = match past {
             0 => position.0,

@@ -96,6 +96,7 @@ fn what_an_edit_is_about_is_what_looking_at_all_of_it_says() {
             let before = Heard {
                 stretches: (!dice.one_in(10)).then(|| vec![stretch]),
                 launched: &|clip| Some(clip) == launched,
+                runs: &|_| false,
             };
             let plain = Plain {
                 facts: &parts,

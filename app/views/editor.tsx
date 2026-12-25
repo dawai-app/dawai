@@ -9,6 +9,7 @@ import { useKeeps } from "./ruler.tsx";
 import { PAUSE, zoomKey } from "./scroll.ts";
 import { forTrack, type Opened, type Part, type Slots, type TabPart } from "./slot.ts";
 import { useSeen, useWide } from "./timeline.ts";
+import { LoopLength } from "./typed.tsx";
 
 const USUAL = 344, LEAST = 180, ABOVE = 230; // pixels. ABOVE: what the view above it always keeps, with the space round it
 
@@ -52,6 +53,7 @@ export function Editor({ part, tabs, keeping, track, clip, tab, onTab, opened, t
         <b className="track-name">{track.name}</b>
         <Choices tabs label="What to edit" options={names} value={on.name(track)} onChoose={(name) => onTab(mine[names.indexOf(name)]!.id)} />
         {on.ofClip && shown && <span className="clip-name" title={shown.name}>{shown.name}</span>}
+        {on.ofClip && shown && <LoopLength key={clipId(track, shown)} song={song} clip={shown} act={p.act} />}
         <span className="gap" />
         {on.ofClip && shown && zoomed && <Button small onPress={() => whole.whole()}>Whole clip</Button>}
         {on.ofClip && clip && <Button onPress={() => void p.act.putInSong(clip.id!, changeBar(song, now.beat(), true).at)}>Put in the song</Button>}
@@ -64,9 +66,9 @@ export function Editor({ part, tabs, keeping, track, clip, tab, onTab, opened, t
 
 const allOf = (t: Track) => [...t.clips, ...t.placed.map((p) => p.clip)].filter((c) => c !== undefined);
 
-/** Whether a drag, a scroll or a pinch is under way in it. What asks is drawn again once that has ended. A pinch that nothing
+/** Whether a drag, or with `scrolls` a scroll or a pinch, is under way in it. What asks is drawn again once that has ended. A pinch that nothing
  *  in it took does nothing: the browser would make the whole page bigger. */
-function useBusy(ref: RefObject<HTMLElement | null>) {
+export function useBusy(ref: RefObject<HTMLElement | null>, scrolls = true) {
   const [hand] = useState({ down: false, scrolls: false }), [, look] = useState(0);
   useEffect(() => {
     const e = ref.current!;
@@ -81,8 +83,10 @@ function useBusy(ref: RefObject<HTMLElement | null>) {
     const last = (w: WheelEvent) => { if (w.ctrlKey || w.metaKey) w.preventDefault(); };
     const ups = ["pointerup", "pointercancel", "blur"];
     e.addEventListener("pointerdown", down, true);
-    e.addEventListener("wheel", wheel, { capture: true, passive: true });
-    e.addEventListener("wheel", last, { passive: false });
+    if (scrolls) {
+      e.addEventListener("wheel", wheel, { capture: true, passive: true });
+      e.addEventListener("wheel", last, { passive: false });
+    }
     ups.forEach((u) => addEventListener(u, up));
     return () => {
       clearTimeout(timer);

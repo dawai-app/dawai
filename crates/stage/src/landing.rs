@@ -22,6 +22,7 @@ struct Pending {
     /// Whether any of it can bring in or start to use a recording. Most changes can't, however large they are.
     /// Worked out once, so `facts` can't get more later.
     uses_recordings: bool,
+    clips_gone: HashSet<Id>,
 }
 
 /// What a fact was made on.
@@ -48,6 +49,16 @@ impl On {
     }
 }
 
+/// The second part of a clip that was cut in two.
+#[derive(Clone, Debug)]
+struct SecondPart {
+    /// The clip that was cut.
+    of: Id,
+    /// The changes that were waiting on that clip. The part has them already, so it can't be there before they are, also if
+    /// the cut is undone and done again.
+    on_it: BTreeSet<u64>,
+}
+
 /// The sounding copy, and every change that hasn't reached it.
 #[derive(Clone, Debug)]
 pub(crate) struct Landing {
@@ -59,6 +70,8 @@ pub(crate) struct Landing {
     /// The newest change in the song to make a node another type, on the copy that's there.
     is: HashMap<Id, (Field, u64)>,
     pending: BTreeMap<u64, Pending>,
+    /// The second part of each clip that was cut in two.
+    parts: HashMap<Id, SecondPart>,
     /// What each held change needs, as far as that has been worked out.
     looks: HashMap<u64, Look>,
     /// The recordings that are ready to be heard, by file.
@@ -66,6 +79,9 @@ pub(crate) struct Landing {
     /// How often it was tried whether some changes can land.
     #[cfg(test)]
     tries: usize,
+    /// And how many facts all of those had together.
+    #[cfg(test)]
+    facts: usize,
 }
 
 /// Working out what a held change needs. That can take some milliseconds for each, so it's asked for at once and done
@@ -84,18 +100,28 @@ struct Look {
 
 /// How many ways a search for what can land together looks at before it gives up.
 const TRIES: usize = 100;
+/// How many facts the changes in all of those ways may have together. An edit can have thousands, and 100 tries of many such edits
+/// took over a second. In the random sessions of ordinary edits 100 tries have 10,000 at most, so twice that leaves those alone.
+/// An edit of 2,500 notes and 500 values has about 3,000. One can be larger than the limit, such as the copy of a long track. Then
+/// only the first try is made. When `land` gives up like that, it doesn't look close by either: an agent's change then lands by
+/// itself or with all that's due, or stays held. It's a count and not a time, so the same edits always land the same way.
+const MOST_FACTS: usize = 20_000;
 
 #[derive(Default)]
 struct Search {
     seen: HashSet<BTreeSet<u64>>,
     tries: usize,
+    /// How many the sets it has tried have together.
+    facts: usize,
     went_back: bool,
+    /// Why the first set can't land, if that was tried just before. It isn't tried twice: with large edits that takes long.
+    failed: Option<Stop>,
 }
 
 pub(crate) struct Looks(HashMap<u64, Look>);
 
 /// Why some changes can't land together now.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 enum Stop {
     /// `by` can only land after `on`, because of what `on` did to this record.
     Needs { by: u64, on: u64, id: Id },
@@ -181,6 +207,12 @@ impl<'a> Together<'a> {
             // Rule 2: what a later change has already settled is left alone.
             if self.mark((id, None)) > number {
                 continue;
+            }
+            // Rule 3 too: a clip that was cut in two waits for what was waiting on it.
+            let newest = |id| self.mark((id, None));
+            let waits = self.landing.cut_waits_for(number, fact, newest);
+            if let Some(on) = waits.into_iter().find(|n| !set.contains(n)) {
+                return Err(Stop::Needs { by: number, on, id });
             }
             match fact {
                 Fact::Set { field, now, .. } => {
@@ -386,6 +418,12 @@ fn changes_no_more_than_a_number(fact: &Fact) -> bool {
     }
 }
 
+/// Whether it's this clip, or in it at any depth.
+fn is_in(records: &Records, id: Id, clip: Id) -> bool {
+    let owner = |id: &Id| records.get(*id).and_then(Record::owner);
+    std::iter::successors(Some(id), owner).any(|id| id == clip)
+}
+
 impl Done {
     pub fn numbers(&self) -> impl Iterator<Item = u64> {
         self.changes.iter().map(|(number, _)| *number)
@@ -401,10 +439,13 @@ impl Landing {
             there: HashMap::new(),
             is: HashMap::new(),
             pending: BTreeMap::new(),
+            parts: HashMap::new(),
             looks: HashMap::new(),
             loaded: HashSet::new(),
             #[cfg(test)]
             tries: 0,
+            #[cfg(test)]
+            facts: 0,
         }
     }
 
@@ -444,12 +485,95 @@ impl Landing {
             }
         }
         let uses_recordings = facts.iter().any(can_use_a_recording);
+        let gone = facts.iter().filter(|fact| matches!(fact, Fact::Gone(..)));
+        let clips_gone = gone.map(Fact::id).filter(|id| id.kind() == Kind::Clip);
         let change_to_land = Pending {
+            clips_gone: clips_gone.collect(),
             facts,
             on,
             uses_recordings,
         };
         self.pending.insert(change.number, change_to_land);
+    }
+
+    /// The next change cuts these clips in two, each with the new clip that's its second part. `song` is with that change.
+    pub fn cuts(&mut self, song: &Records, cuts: &[(Id, Id)]) {
+        if cuts.is_empty() {
+            return;
+        }
+        let pending = &self.pending;
+        self.parts
+            .retain(|_, part| part.on_it.iter().any(|number| pending.contains_key(number)));
+        for (clip, part) in cuts {
+            // What's gone in the song can still be sounding.
+            let is_in = |id| is_in(song, id, *clip) || is_in(&self.sound, id, *clip);
+            let touches = |fact: &Fact| {
+                let owner = match fact {
+                    Fact::Made(_, record) | Fact::Gone(_, record) => record.owner(),
+                    Fact::Set { .. } => None,
+                };
+                is_in(fact.id()) || owner.is_some_and(is_in)
+            };
+            let on_it = self.pending.keys().copied();
+            let on_it = on_it.filter(|number| self.still_to_do(*number).any(touches));
+            let mut on_it: BTreeSet<u64> = on_it.collect();
+            // If it's a second part itself, the new one also has whatever that waits for. The cut that made it can stop waiting
+            // for those: once its part has been removed.
+            on_it.extend(self.parts.get(clip).iter().flat_map(|part| &part.on_it));
+            if !on_it.is_empty() {
+                self.parts.insert(*part, SecondPart { of: *clip, on_it });
+            }
+        }
+    }
+
+    /// If this is the second part of a clip that was cut in two, the changes on that clip that are still to be heard.
+    fn waits_for(&self, part: Id) -> impl Iterator<Item = u64> {
+        let on_it = self.parts.get(&part).into_iter();
+        let on_it = on_it.flat_map(|part| &part.on_it).copied();
+        on_it.filter(|number| self.pending.contains_key(number) && !self.is_settled(*number))
+    }
+
+    /// The changes that have to be heard before this fact of a change, because of a cut: making the second part waits for what
+    /// was waiting on the clip. And removing a clip waits as long as a second part that was cut from it does, or the bars up to
+    /// then would be silent. Not if the same change removes that part too.
+    /// `newest`: what made or removed a record last, of what has landed or is about to.
+    fn cut_waits_for(&self, number: u64, fact: &Fact, newest: impl Fn(Id) -> u64) -> Vec<u64> {
+        match fact {
+            Fact::Made(part, _) => self.waits_for(*part).collect(),
+            Fact::Gone(clip, _) if clip.kind() == Kind::Clip => {
+                let goes_too = &self.pending[&number].clips_gone;
+                let cut = { self.parts.iter() }
+                    .filter(|(id, part)| part.of == *clip && !goes_too.contains(id));
+                let mut waits = vec![];
+                for (id, _) in cut {
+                    let on: Vec<u64> = self.waits_for(*id).collect();
+                    // It was cut after all that it waits for, and before this removal.
+                    let Some(last) = on.last() else { continue };
+                    let from = newest(*id).max(last + 1);
+                    let older = self.pending.range(..number).rev().map(|(n, _)| *n);
+                    let mut older = older.take_while(|n| *n >= from);
+                    if let Some(cut) = older.find(|n| self.makes(*n, *id)) {
+                        waits.extend(on);
+                        // A person's removal brings that forward as well.
+                        waits.push(cut);
+                    }
+                }
+                waits
+            }
+            _ => vec![],
+        }
+    }
+
+    /// The same as things are now.
+    fn cut_waits_now(&self, number: u64, fact: &Fact) -> Vec<u64> {
+        let newest = |id| self.landed.get(&(id, None)).copied().unwrap_or(0);
+        self.cut_waits_for(number, fact, newest)
+    }
+
+    /// Whether this one waits for `on` because of a cut.
+    pub fn is_cut_that_waits(&self, number: u64, on: u64) -> bool {
+        let mut facts = self.still_to_do(number);
+        facts.any(|fact| self.cut_waits_now(number, fact).contains(&on))
     }
 
     /// What a change that's still to land would do, less what later ones that landed first have settled. That's what
@@ -516,6 +640,7 @@ impl Landing {
                 Fact::Gone(..) => false,
             };
             after.extend((needs_it && self.pending.contains_key(&on.copy)).then_some(on.copy));
+            after.extend(self.cut_waits_now(number, fact));
             // Unless it's become yet another type since: that has cleared what it has no place for.
             let not_yet = on.needs_type().filter(|(is, by)| {
                 let landed = self.landed.get(&(fact.id(), Some(*is)));
@@ -651,6 +776,7 @@ impl Landing {
         #[cfg(test)]
         {
             self.tries += 1;
+            self.facts += self.size(set);
         }
         let together = self.together(set)?;
         let facts = together.facts();
@@ -707,6 +833,12 @@ impl Landing {
             };
         }
         self.pending.extend(done.changes);
+    }
+
+    /// How many facts these changes have together.
+    fn size(&self, set: &BTreeSet<u64>) -> usize {
+        let each = set.iter().map(|number| self.pending[number].facts.len());
+        each.sum()
     }
 
     fn would(&mut self, set: &BTreeSet<u64>, unloaded_too: bool) -> Result<(), Stop> {
@@ -801,7 +933,8 @@ impl Landing {
     /// Everything there is, less what can't come. It's how a recording that a later change takes away again stops
     /// mattering, whatever else is waiting for its own reasons. If leaving one thing out leads nowhere, it goes back
     /// and leaves out another, up to `TRIES` in all: looking at every way could take for ever. Until it
-    /// first goes back, only real choices count: many can be waiting that have nothing to do with it.
+    /// first goes back, only real choices count: many can be waiting that have nothing to do with it. It also gives up before
+    /// it has gone through more than `MOST_FACTS`, but it always tries everything there is once. What isn't found stays held.
     fn without_what_cannot(
         &mut self,
         number: Option<u64>,
@@ -810,8 +943,21 @@ impl Landing {
         search: &mut Search,
     ) -> Option<BTreeSet<u64>> {
         while !set.is_empty() && search.tries < TRIES && search.seen.insert(set.clone()) {
-            let Err(stop) = self.would(&set, unloaded_too) else {
-                return Some(set);
+            let before = search.facts;
+            search.facts += self.size(&set);
+            if before > 0 && search.facts > MOST_FACTS {
+                return None;
+            }
+            let stop = match search.failed.take() {
+                Some(stop) => {
+                    #[cfg(debug_assertions)]
+                    self.still_fails(&set, unloaded_too, &stop);
+                    stop
+                }
+                None => match self.would(&set, unloaded_too) {
+                    Ok(()) => return Some(set),
+                    Err(stop) => stop,
+                },
             };
             let choices = self.to_leave_out(&stop, &set, number);
             if let [only] = &choices[..] {
@@ -839,6 +985,19 @@ impl Landing {
         None
     }
 
+    /// Makes a try after all that was left out, to see that it says the same.
+    #[cfg(debug_assertions)]
+    fn still_fails(&mut self, set: &BTreeSet<u64>, unloaded_too: bool, stop: &Stop) {
+        #[cfg(test)]
+        let counted = (self.tries, self.facts);
+        let now = self.would(set, unloaded_too).err();
+        assert_eq!(now.as_ref(), Some(stop), "it was tried just before");
+        #[cfg(test)]
+        {
+            (self.tries, self.facts) = counted;
+        }
+    }
+
     /// What could be left out for the others to land, the likeliest first. Never `number`.
     fn to_leave_out(&self, stop: &Stop, set: &BTreeSet<u64>, number: Option<u64>) -> Vec<Vec<u64>> {
         let others = || set.iter().rev().copied().filter(|n| Some(*n) != number);
@@ -854,7 +1013,12 @@ impl Landing {
                 };
                 let too = |n: &u64| {
                     let change = &self.pending[n];
-                    n == by || change.facts.iter().zip(&change.on).any(same)
+                    n == by
+                        || change.facts.iter().zip(&change.on).any(same)
+                        || change
+                            .facts
+                            .iter()
+                            .any(|fact| self.cut_waits_now(*n, fact).contains(on))
                 };
                 let all: Vec<u64> = others().filter(too).collect();
                 if Some(*by) == number {
@@ -1003,10 +1167,13 @@ impl Landing {
         let mut out: Option<BTreeSet<u64>> = None;
         while !left.is_empty() {
             // All at once first: what one of them takes away, another may need or bring back.
-            if let Ok(landed) = self.try_land(&left, false) {
-                done.push(landed);
-                break;
-            }
+            let stop = match self.try_land(&left, false) {
+                Ok(landed) => {
+                    done.push(landed);
+                    break;
+                }
+                Err(stop) => stop,
+            };
             // Many can be waiting for a recording each, and looking for what would help them all takes very long.
             if out.is_none() {
                 let only_loading = out.insert(self.only_loading_helps());
@@ -1022,7 +1189,12 @@ impl Landing {
             // What can't land by itself looks for others while they're still there to land with. A person's can also
             // have what isn't due, once nothing that's due is left to help.
             // One long search for any of what's due that fits. Mostly it finds at once that there's nothing.
-            let any = self.without_what_cannot(None, left.clone(), false, &mut Search::default());
+            // It begins with all of them, and those have just failed: nothing has landed since, and `left` is the same.
+            let search = &mut Search {
+                failed: Some(stop),
+                ..Search::default()
+            };
+            let any = self.without_what_cannot(None, left.clone(), false, search);
             let some = stuck.iter().filter(|_| any.is_some());
             let mut found = { some }.find_map(|number| {
                 let mut set = self.close_by(*number, &left, false)?;
@@ -1063,7 +1235,32 @@ impl Landing {
     /// name or the like. That's most of what people do, and it should take no time however much is held.
     pub fn is_simple(&mut self, number: u64) -> bool {
         let mut facts = self.pending[&number].facts.iter();
-        facts.all(changes_no_more_than_a_number) && self.would(&[number].into(), false).is_ok()
+        facts.all(changes_no_more_than_a_number)
+            && !self.lets_a_cut_land(number)
+            && self.would(&[number].into(), false).is_ok()
+    }
+
+    /// Whether the second part of a clip that was cut waits for this one, or for an older one that this one settles.
+    fn lets_a_cut_land(&self, number: u64) -> bool {
+        let sets = |number: u64| {
+            let facts = self.pending.get(&number).into_iter();
+            facts
+                .flat_map(|change| &change.facts)
+                .filter_map(|fact| match fact {
+                    Fact::Set { id, field, .. } => Some((*id, *field)),
+                    _ => None,
+                })
+        };
+        // Many parts can wait for the same one, as when a bar is cleared on every track.
+        let waited_for: BTreeSet<u64> = self
+            .parts
+            .values()
+            .flat_map(|part| &part.on_it)
+            .copied()
+            .collect();
+        waited_for.iter().any(|on| {
+            *on == number || *on < number && sets(*on).any(|spot| sets(number).any(|s| s == spot))
+        })
     }
 
     /// Asks what has to happen before this one can land, as things are now. With `keep`, what was found before stands
@@ -1112,9 +1309,16 @@ impl Landing {
         let look = &self.looks[&number];
         let (found, newest) = (look.found.clone(), look.newest);
         let set = found.unwrap_or_else(|| {
-            let then = self.pending.range(..=newest).map(|(n, _)| *n).collect();
+            let then: BTreeSet<u64> = self.pending.range(..=newest).map(|(n, _)| *n).collect();
+            // When a simple one lands, nobody is asked again. So it mustn't decide which of two that help is named.
+            let mut but_simple = then.clone();
+            but_simple.retain(|n| *n == number || !self.is_simple(*n));
+            let mut set = self.needed(number, &but_simple, true);
+            if set.is_none() && but_simple.len() < then.len() {
+                set = self.needed(number, &then, true);
+            }
             // Everything waiting always fits, because that's the song.
-            let set = self.needed(number, &then, true).or_else(|| {
+            let set = set.or_else(|| {
                 let everything = self.pending.keys().copied().collect();
                 self.needed(number, &everything, true)
             });

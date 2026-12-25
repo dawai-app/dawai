@@ -27,7 +27,7 @@ export function LiveList({ heading, count, action, label, empty, gone, children 
 }) {
   const now = Children.toArray(children).filter((e): e is ReactElement<Record<string, unknown>> => isValidElement(e));
   const [held, hold] = useState(false), [, again] = useState(0), kept = useRef(now), timer = useRef(0), part = useRef<HTMLDivElement>(null);
-  const still = held && kept.current.length > 0, here = new Map(now.map((e) => [e.key, e])), fresh = still ? now.filter((e) => !kept.current.some((k) => k.key === e.key)).length : 0;
+  const still = held && kept.current.length > 0, here = new Map(now.map((e) => [e.key, e])), fresh = still ? now.filter((e) => e.type !== Day && !kept.current.some((k) => k.key === e.key)).length : 0;
   const shown = still ? kept.current.map((k) => here.get(k.key) ?? (k.type === Day ? k : cloneElement(k, k.type === PastLine ? { gone } : { past: true, when: gone, actions: [], children: undefined, refusal: undefined }))) : now;
   useLayoutEffect(() => { kept.current = still ? kept.current.map((k) => here.get(k.key) ?? k) : now; });
   // "3 new" goes when it's pressed. The keyboard then goes on to the first of them.
@@ -121,6 +121,7 @@ export const ControlHeads = ({ name, controls }: { name: string; controls: { nam
 export const ControlRows = ({ label, add, children }: { label: string; add?: ReactNode; children: ReactNode }) => <div className="control-rows"><ul aria-label={label}>{children}</ul>{add}</div>;
 
 export interface RefusalProps {
+  failed?: string; // what failed, in red before the rest, such as "Export failed."
   text: string;
   causes?: { text: string; onShow: () => void }[]; // when there are several. Three are shown, then "and 3 more"
   actions?: Action[];
@@ -128,10 +129,10 @@ export interface RefusalProps {
 }
 
 /** Why something didn't happen, right beside it. It stays until it's closed. */
-export function Refusal({ text, causes = [], actions = [], onClose }: RefusalProps) {
+export function Refusal({ failed, text, causes = [], actions = [], onClose }: RefusalProps) {
   return (
     <div className="refusal" role="alert">
-      <p>{text}</p>
+      <p>{failed && <b className="failed">{failed} </b>}{text}</p>
       {causes.length > 0 && <ul>
         {causes.slice(0, 3).map((c) => <li key={c.text}><span>{c.text}</span><Button small label={`Show it: ${c.text}`} onPress={c.onShow}>Show it</Button></li>)}
         {causes.length > 3 && <li className="dim">and {causes.length - 3} more</li>}

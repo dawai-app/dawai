@@ -1,4 +1,5 @@
 import { useLayoutEffect, useEffect, useId, useRef, useState, type ReactNode, type KeyboardEvent, type MouseEvent } from "react";
+import { backLine, isOff, type Back } from "../dial.ts";
 import { useArrows } from "./arrows.ts";
 
 /** Spread it on a part of the window that can be read but not used for now. Say why nearby. */
@@ -36,20 +37,23 @@ export function Button({ kind = "plain", small, on, hollow, waiting, keys, disab
 }
 
 /** Mute goes hollow and says "Muted". Solo fills. So they differ in more than their word. */
-export function Mute({ track, on, onPress }: { track: string; on: boolean; onPress: () => void }) {
-  return <button type="button" className="button small mute hollow" aria-pressed={on} aria-label={`Mute ${track}`} onClick={onPress}>{on ? "Muted" : "Mute"}</button>;
+export function Mute({ track, on, back, onPress }: { track: string; on: boolean; back?: Back; onPress: () => void }) {
+  const said = `Mute ${track}` + (isOff({ back }) ? `, automation off${back!.since ? ` since ${back!.since}` : ""}` : "");
+  const { props, menu } = useBackMenu(`Mute ${track}`, undefined, back);
+  return <><button type="button" className="button small mute hollow" aria-pressed={on} aria-label={said} title={isOff({ back }) ? said : undefined} onClick={onPress} {...props}>{on ? "Muted" : "Mute"}</button>{menu}</>;
 }
 export function Solo({ track, on, cannot, onPress }: { track: string; on: boolean; cannot?: string; onPress: () => void }) {
   return <button type="button" className="button small solo" aria-pressed={on} aria-label={`Solo ${track}`} {...cannotYet(cannot, onPress)}>Solo</button>;
 }
 
 /** One of a few. As `tabs` it switches what's shown, else it sets something. Up to about five: more needs a Menu. */
-export function Choices<T extends string>({ label, options, value, keys, tabs, onChoose }: {
+export function Choices<T extends string>({ label, options, value, keys, tabs, after, onChoose }: {
   label: string;
   options: readonly T[];
   value: T;
   keys?: readonly string[];
   tabs?: boolean;
+  after?: Partial<Record<T, ReactNode>>; // said after an option's name, and part of it: "Master clipped"
   onChoose: (value: T) => void;
 }) {
   const arrows = useArrows<HTMLDivElement>("row");
@@ -58,7 +62,7 @@ export function Choices<T extends string>({ label, options, value, keys, tabs, o
       {options.map((o, i) => (
         <button key={o} type="button" data-item data-chosen={o === value} role={tabs ? "tab" : "radio"}
           {...(tabs ? { "aria-selected": o === value } : { "aria-checked": o === value })} onClick={() => onChoose(o)}>
-          {o}
+          {after?.[o] ? <span>{o} {after[o]}</span> : o}
           {keys?.[i] && <kbd aria-hidden>{keys[i]}</kbd>}
         </button>
       ))}
@@ -205,7 +209,9 @@ export function Actions({ button, label, items, small }: { button: ReactNode; la
   );
 }
 
-/** The same menu at a point, for a right-click or Cmd+Enter. Show it while there's a point, and drop it on `onClose`. */
+/** The same menu at a point, for a right-click or Cmd+Enter. Show it while there’s a point, and drop it on `onClose`. That
+ *  is called from `beforetoggle`, which comes as the menu closes. `toggle` comes later, and until then the menu would still
+ *  count as open: opened again at the same point, nothing would show. */
 export function ActionsAt({ at, label, items, onClose }: { at: { x: number; y: number }; label: string; items: MenuItem[]; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -219,7 +225,7 @@ export function ActionsAt({ at, label, items, onClose }: { at: { x: number; y: n
     };
   }, [at.x, at.y]);
   return (
-    <div ref={ref} className="popover actions at-pointer" popover="auto" role="menu" aria-label={label} onToggle={(e) => e.newState === "closed" && onClose()}>
+    <div ref={ref} className="popover actions at-pointer" popover="auto" role="menu" aria-label={label} onBeforeToggle={(e) => e.newState === "closed" && onClose()}>
       <Items items={items} close={() => ref.current?.hidePopover()} />
     </div>
   );
@@ -250,7 +256,27 @@ export function useMenu(label: string, items: MenuItem[] | undefined) {
       open({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
     },
   };
-  return { props, menu: at && items && <ActionsAt at={at} label={label} items={items} onClose={() => open(undefined)} /> };
+  return { props, open: !!at, menu: at && items && <ActionsAt at={at} label={label} items={items} onClose={() => open(undefined)} /> };
+}
+
+/** A control's menu with the way back in it for as long as there is one. When that goes while the menu is open, its line
+ *  stays, grey, and the menu doesn't close under the hand. */
+export function useBackMenu(label: string, items: MenuItem[] | undefined, back: Back | undefined) {
+  const was = useRef<string>(undefined);
+  const line = back ? { name: backLine(back), onPress: back.onBack } : was.current ? { name: was.current, disabled: true, onPress: () => {} } : undefined;
+  const made = useMenu(label, line ? [...(items ?? []), line] : items);
+  was.current = made.open || back ? line?.name : undefined;
+  return made;
+}
+
+/** The button that's the way back. When it goes and the keyboard was on it, the keyboard goes to `home`, found from it. */
+export function BackButton({ name, words, back, home }: { name: string; words: string; back: Back; home: string }) {
+  const at = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const span = at.current!, control = span.closest(home);
+    return () => { if (span.contains(document.activeElement)) control?.querySelector<HTMLElement>("[role=slider]")?.focus(); };
+  }, []);
+  return <span ref={at} className="turn-back"><Button small kind="quiet" label={name} onPress={back.onBack}>{words}</Button></span>;
 }
 
 /** A name being changed where it stands. Enter or a click elsewhere keeps it, Escape doesn't. When `onDone` answers with

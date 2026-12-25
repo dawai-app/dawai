@@ -75,8 +75,8 @@ The same rules check edits, undo, opened files and the copy that's sounding:
 - A clip has no two notes with the same start and pitch. A curve has no two points at one time. So a note or a point can be named by where it is.
 - **No two cables go from the same place into the same place:** the same `from`, `tap`, `to` and `into`. Two alike would double the sound. An `amount` makes no difference: to move a setting further, change the one that's there.
 - One curve for each setting in each clip, and one in the arrangement. A clip's curves only move settings on its own track.
-- No loops, through sound, triggers and controls together. The message gives the path: `Energy > Dirt > Energy`. A box giving its notes to what's inside doesn't count.
-- **In a loop, a Notes box counts as one thing.** Whatever comes from outside to the box, its settings or anything inside arrives at the box, and whatever leaves from inside leaves from the box. So a control inside can't move its own box's settings, or go out through a macro and back in. Cables between two nodes inside are followed as usual.
+- No loops, through sound, triggers and controls together. The message gives the path: `Energy > Dirt > Energy`. **Sound may go round through a Delay, though,** if one of the cables on the way goes into its sound input. A control into its `time` doesn't open the way. A Delay that's off still counts, so switching one off is never refused: nothing goes round while it is. A box giving its notes to what's inside doesn't count.
+- **In a loop, a Notes box counts as one thing.** Whatever comes from outside to the box, its settings or anything inside arrives at the box, and whatever leaves from inside leaves from the box. So a control inside can't move its own box's settings, or go out through a macro and back in. Cables between two nodes inside are followed as usual. **A way round through a Delay stays inside one Notes box, or outside all of them:** each voice has a line of its own, and what goes out of the box is all of them together.
 - **Sound goes into a sound input, a trigger, a track or a box's `out`, and a control doesn't.** A control moves a setting. A sound or a track can only move a setting marked `fast`. Only what's directly in a box can go into its `out`.
 - A key's mode is major, minor, dorian, phrygian, lydian, mixolydian or locrian. Its note keeps its spelling, so `Bb` stays `Bb`.
 - A sample's loop ends after it starts, and by the end of the sample.
@@ -172,7 +172,7 @@ A change is a list of small facts: this field was X and is now Y, this record wa
 - Each value says whether it holds or goes in a line to the next. So a jump is only ever where the values say so.
 - A switch, a choice and a whole number are always exact, and only get `hold` points.
 
-**Each change has its own words,** made in `song` when the change is: a title, and a line for each thing changed. One maker does it from before and after and the names in the list of nodes, never one for each feature. The window and agents show the same words. That list also says how a value is written and read, such as `400 Hz`, so that's in one place too.
+**Each change has its own words,** made in `song` when the change is: a title, and a line for each thing changed. One maker does it from before and after and the names in the list of nodes, never one for each feature. The window and agents show the same words. That list also says how a value is written and read, such as `400 Hz`, so that's in one place too. If an edit was one larger action, such as moving a clip, the maker is told which, and uses it only for the title and only if what changed agrees. Only the words are kept.
 
 **Writing notes back as text keeps ids.** A note with the same start and pitch is the same note.
 
@@ -184,6 +184,7 @@ A change is a list of small facts: this field was X and is now Y, this record wa
 - **Undoing a group ends it.** The next edit with that name starts a new one. So a group is known by the number of its first edit, not by its name. Each edit also says which one of its group it is: first, second and so on.
 - **Cancelling is the exception:** it takes back one change that's still waiting, and leaves the rest of the group as it is. Undoing the group later skips what's already undone. If that undo has itself been undone, the change isn't undone any more.
 - An undo is never in a group.
+- **An edit can start its group again.** It takes back everything the group did, does its own steps from there, and keeps only the difference from the song as it was just before, as one ordinary change in the group. It's refused when undoing the group would be.
 
 **"The same thing" is one field of one record.** The song can say at once who last changed any field, and when.
 

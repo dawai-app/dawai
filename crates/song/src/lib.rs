@@ -36,19 +36,21 @@ mod words;
 
 pub use actions::{
     AddNode, AddSample, AddSend, AddTrack, Added, Automated, Cleared, ClipAt, CopyBars, CopyNode,
-    CopyTrack, CurveOf, Ends, Held, HoldSwitch, MoveNote, MovePoint, MoveRow, NewClip, NewCurve,
-    NewNote, Order, Outcome, Place, Put, PutPoints, ReplaceNotes, ReplaceStretch, RowAt, SongDraft,
-    Stretched, Swap, SwapInstrument, Swapped, Switched, Unautomated,
+    CopyTrack, CurveOf, Deed, Ends, Held, HoldSwitch, MoveNote, MovePoint, MoveRow, NewClip,
+    NewCurve, NewNote, Order, Outcome, Place, Put, PutPoints, ReplaceNotes, ReplaceStretch, RowAt,
+    SecondStays, SongDraft, Stretched, Swap, SwapInstrument, Swapped, Switched, Unautomated,
 };
 pub use few::{Timed, few_points};
 pub use id::Id;
 pub use kinds::{FieldInfo, Hold, If, KINDS, Kind, KindInfo, LONGEST, MODES, Needed, SAMPLE_LISTS};
-pub use nodes::{List, NodeInfo, Nodes, Part, Scale, Setting, TrackNodes, Written};
-pub use odd::{Odd, What};
+pub use nodes::{List, NodeInfo, Nodes, Part, Said, Scale, Setting, TrackNodes, Written};
+pub use odd::{FeedsBack, Odd, What};
 pub use people::{People, Person};
 pub use pitch::{NoteNames, read_note_name};
+#[cfg(debug_assertions)]
+pub use records::reads;
 pub use records::{Fact, Record, Records, Step, numbered};
-pub use refusal::{Cause, Refusal, Why};
+pub use refusal::{Cause, IN_THE_SAME_EDIT, Refusal, Round, Why};
 pub use sentence::{
     FromTo, Words, from_to_lines, name_of_setting, what_an_undo_changed_but_cables, what_changed,
 };

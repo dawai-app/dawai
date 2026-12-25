@@ -4,19 +4,23 @@
 //! to say what they changed. The answer to a request goes inside the change it made, and anything else that's new comes
 //! before the answer.
 //!
-//! Only one kind of request is answered later than those after it: to have everything saved. The disk can be slow, and nothing
-//! waits for it here. See [`Windows::tell_who_waits`].
+//! Only two kinds of request are answered later than those after them: to have everything saved, and what's about other songs.
+//! The disk can be slow, and nothing waits for it here. See [`Windows::tell_who_waits`] and [`Windows::wants_songs`].
 use crate::door::wants_quiet;
 use crate::edits::{self, Not};
+use crate::exports;
+use crate::keeps;
 use crate::line::Text;
-use crate::messages::{self, Answer, Fault, Now};
+use crate::messages::{self, Answer, Fault, Now, Opened, SettingsNow};
+use crate::performs;
+use crate::songs::{self, OfSongs, SongsAnswer, SongsAsked, SongsWent};
 use crate::steps::{self, MadeUp};
 use crate::{Dawai, Heard, Line};
 use serde_json::{Map, Value as Json, json};
-use song::{By, Step, Who};
-use stage::{Act, Ask, Loops, Refused};
+use song::{By, Id, Records, Step, Who};
+use stage::{Act, Ask, Item, Loops, Refused, Things};
 use std::collections::{BTreeMap, VecDeque};
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use time::Ticks;
 
@@ -32,11 +36,39 @@ const SLOW: &str =
     "the disk is slow, so the last changes aren't on it yet. dawai is still saving them";
 
 /// What can always be asked for.
-const TAKES: [&str; 10] = [
-    "edit", "turn", "undo", "cancel", "play", "pause", "silence", "jump", "loop", "save",
+const TAKES: [&str; 24] = [
+    "edit",
+    "turn",
+    "undo",
+    "cancel",
+    "play",
+    "pause",
+    "silence",
+    "jump",
+    "loop",
+    "launch",
+    "stop",
+    "back",
+    "solo",
+    "unsolo",
+    "give_back",
+    "save",
+    "songs",
+    "open_song",
+    "new_song",
+    "find",
+    "would_keep",
+    "keep",
+    "export",
+    "cancel_export",
 ];
 /// How many of the next bars a window is told.
 const BARS: usize = 8;
+/// How long what's searched for can be, and what kinds of thing can be asked for alone. `tools` has the same for agents.
+const LONGEST: usize = 80;
+const KINDS: [&str; 3] = ["node", "note tool", "sample"];
+/// How many of what's found a window is told.
+const MOST_FOUND: usize = 50;
 /// And this too, once an agent has something to come for.
 const ADDRESS: &str = "address";
 
@@ -98,17 +130,27 @@ pub struct Windows {
     sounds: bool,
     /// When something was last heard.
     heard: Option<Instant>,
+    /// When it was last looked whether the song having played on took a keep out of those that can be changed.
+    keeps_looked: Option<Instant>,
+    /// When it was last looked how far the exports are.
+    exports_looked: Option<Instant>,
     /// What they were last told of where it is.
     told: Option<Playback>,
     /// What they were last told of the settings that move.
-    moving: Map<String, Json>,
-    /// When that was worked out.
-    moved: Option<Instant>,
+    moving: SettingsNow,
+    /// And of how often Master has clipped.
+    clipped: u64,
     /// Something was done since, so those may be elsewhere, also while it's paused.
     owes: bool,
     /// Another one listens, which hasn't been told where they are.
     is_new: bool,
     names: u64,
+    /// What they want of the other songs, for whoever has the song.
+    wants: Vec<SongsAsked>,
+    /// Is there while one is being opened or made for any of them.
+    opening: Weak<()>,
+    /// How long a window waits for either.
+    waits: Duration,
 }
 
 struct Window {
@@ -121,6 +163,10 @@ struct Window {
     answers: VecDeque<Given>,
     /// The drags that are under way in it, and what each has moved its setting to.
     hands: BTreeMap<String, Step>,
+    /// Is there while the songs are being listed for it.
+    listing: Weak<()>,
+    /// Is there while an export is being taken on for it.
+    exporting: Weak<()>,
 }
 
 /// What became of one request.
@@ -136,14 +182,22 @@ enum Said {
         change: u64,
         since: Instant,
     },
-    /// That was answered after later requests. So a window that comes back can't say with one number whether it has had this,
+    /// It's about other songs, and the disk is busy with it. `line`: the connection that asked. Once `_wanted` is gone, nothing
+    /// may come of it any more.
+    Songs {
+        line: u64,
+        wants: OfSongs,
+        since: Instant,
+        _wanted: Arc<()>,
+    },
+    /// Either was answered after later requests. So a window that comes back can't say with one number whether it has had this,
     /// and gets it again. The second time it means nothing to it.
     Late(Answer),
 }
 
 impl Given {
     fn waits(&self) -> bool {
-        matches!(self.answer, Said::Waits { .. })
+        matches!(self.answer, Said::Waits { .. } | Said::Songs { .. })
     }
 
     /// The answer, for a window that comes back and lacks those from this request on.
@@ -151,7 +205,7 @@ impl Given {
         match &self.answer {
             Said::Now(answer) => Some(answer).filter(|_| self.ask >= first),
             Said::Late(answer) => Some(answer),
-            Said::Waits { .. } => None,
+            Said::Waits { .. } | Said::Songs { .. } => None,
         }
     }
 }
@@ -180,14 +234,25 @@ impl Windows {
             places: vec![],
             listening: false,
             sounds: false,
-            moving: Map::new(),
-            moved: None,
+            moving: SettingsNow::default(),
+            clipped: 0,
             owes: false,
             is_new: false,
             heard: None,
+            keeps_looked: None,
+            exports_looked: None,
             told: None,
             names: 0,
+            wants: vec![],
+            opening: Weak::new(),
+            waits: songs::MOST,
         }
+    }
+
+    /// For a test that can't wait as long as a person: how long it takes until a window hears that the disk is too slow for what it
+    /// asked about other songs.
+    pub fn waits_for_songs(self, waits: Duration) -> Windows {
+        Windows { waits, ..self }
     }
 
     /// New for each song that's open. Whoever comes back with an older one is told everything afresh.
@@ -213,6 +278,7 @@ impl Windows {
             song,
             // A name is never given to two windows.
             names: self.names,
+            waits: self.waits,
             nodes: self.nodes.clone(),
             ..Windows::new(self.started.clone(), self.you.clone(), vec![])
         };
@@ -302,7 +368,7 @@ impl Windows {
         to: &Line,
         hello: &Map<String, Json>,
         takes: &[&str],
-        opened_by: Option<&str>,
+        opened: Opened,
     ) -> (usize, u64) {
         let window = self.coming_back(hello);
         let known = window.and_then(|window| {
@@ -326,6 +392,8 @@ impl Windows {
                 until: 0,
                 answers: VecDeque::new(),
                 hands: BTreeMap::new(),
+                listing: Weak::new(),
+                exporting: Weak::new(),
             });
             (self.windows.len() - 1, 0)
         });
@@ -334,7 +402,7 @@ impl Windows {
         (it.line, it.to) = (line, Some(to.clone()));
         let until = known.map(|_| it.until);
         let hello = messages::hello(
-            (&run, &self.started, opened_by),
+            (&run, &self.started, opened),
             &it.name,
             self.you.id(),
             takes,
@@ -349,7 +417,7 @@ impl Windows {
         if dawai.agents_can_edit() {
             takes.push(ADDRESS);
         }
-        let (window, answered) = self.hello(line, &to, hello, &takes, dawai.opened_by());
+        let (window, answered) = self.hello(line, &to, hello, &takes, dawai.opened());
         to.begin(Text::new(self.nodes.clone()));
         self.say_whole(window, answered + 1, dawai);
     }
@@ -365,7 +433,7 @@ impl Windows {
             .filter(|(number, now, _)| *number == self.number && *now == self.now);
         let shared = match made {
             Some((_, _, shared)) => shared,
-            None => Arc::new(messages::whole(self.number, song, &self.now)),
+            None => Arc::new(messages::whole(self.number, song, &self.now, &self.you)),
         };
         self.whole = Some((self.number, self.now.clone(), shared.clone()));
         let window = &self.windows[window];
@@ -399,14 +467,21 @@ impl Windows {
         let mut waiting = stage.waiting();
         let unheard = stage.unheard();
         waiting.retain(|one| !unheard.comes_to_nothing(one.number));
+        let settings = stage.settings();
         let mut now = Now {
             people: messages::people(dawai.people()),
             waiting: messages::waiting(&waiting, stage.looping().is_some_and(|now| now.is_on)),
             loops: messages::loops(stage.looping().as_ref(), &waiting, |loops| {
                 stage.band_of(loops)
             }),
+            plays: messages::plays(&stage.tracks()),
+            solo: messages::solo(&stage.soloed(), &stage.unheard_by_solo()),
             bars: messages::bars(&stage.next_bars(BARS)),
-            moved: messages::moved(&stage.settings()),
+            moved: messages::moved(&settings),
+            taken: messages::taken(&settings),
+            given: messages::given(&stage.given()),
+            keeps: messages::keeps(stage.changeable()),
+            exports: exports::told(&dawai.exports(), &self.you),
             ..self.now.clone()
         };
         now.saving = messages::saving(&dawai.saving());
@@ -425,10 +500,15 @@ impl Windows {
         }
         self.playback = playback;
 
-        // Everything else that a request caused comes before its answer, which can be inside a change.
+        // Everything else that a request caused comes before its answer, which can be inside a change. But for what has to
+        // come after the changes: see below.
         let mut all = vec![];
         let moved = now.moved_since(&self.now);
         let new = now.since(&self.now);
+        let soloed = now.solo_since(&self.now);
+        let taken = now.taken_since(&self.now);
+        let given = now.given_since(&self.now);
+        let keeps = now.keeps_since(&self.now);
         all.extend(new.into_iter().map(|text| (None, Text::new(text.into()))));
         self.now = now;
         if !self.is_anyone_there() {
@@ -443,6 +523,11 @@ impl Windows {
         }
         // After the changes, so no window shows a value in between that nobody heard.
         all.extend(moved.map(|text| (None, Text::new(text.into()))));
+        all.extend(taken.map(|text| (None, Text::new(text.into()))));
+        all.extend(given.map(|text| (None, Text::new(text.into()))));
+        all.extend(keeps.map(|text| (None, Text::new(text.into()))));
+        // And so a window still has a track as soloed when it's told that it was removed, and can say so.
+        all.extend(soloed.map(|text| (None, Text::new(text.into()))));
         let mut behind = vec![];
         for (n, window) in self.windows.iter().enumerate() {
             let Some(to) = &window.to else { continue };
@@ -472,12 +557,43 @@ impl Windows {
         }
     }
 
+    /// A keep can fall out of what can be changed just because the song has played on, and then nothing else is news.
+    fn tell_keeps(&mut self, dawai: &impl Dawai) {
+        const OFTEN: Duration = Duration::from_secs(1);
+        if self.keeps_looked.is_some_and(|at| at.elapsed() < OFTEN) {
+            return;
+        }
+        self.keeps_looked = Some(Instant::now());
+        let keeps = messages::keeps(dawai.stage().changeable());
+        if keeps != self.now.keeps {
+            self.tell(dawai, None);
+        }
+    }
+
+    /// How often it's looked how far exports are.
+    pub const WATCHES: Duration = Duration::from_millis(100);
+
+    /// Whether windows have been told of an export that hasn't ended. Then call [`tell_exports`](Self::tell_exports) again after
+    /// [`WATCHES`](Self::WATCHES).
+    pub fn watch_exports(&self) -> bool {
+        self.is_anyone_there() && exports::go_on(&self.now.exports)
+    }
+
+    /// An export goes on by itself, on a thread of its own, so nothing else says that there's news of one.
+    pub fn tell_exports(&mut self, dawai: &impl Dawai) {
+        self.is_about(dawai);
+        let lately = |at: Instant| at.elapsed() < Self::WATCHES;
+        if !self.is_anyone_there() || self.exports_looked.is_some_and(lately) {
+            return;
+        }
+        self.exports_looked = Some(Instant::now());
+        if exports::told(&dawai.exports(), &self.you) != self.now.exports {
+            self.tell(dawai, None);
+        }
+    }
+
     /// How often windows are told where the song is while it plays. They move it on by themselves in between.
     pub const EVERY: Duration = Duration::from_millis(33);
-
-    /// How often it's worked out where the settings are that something moves, while the song plays. With 200 tracks that takes
-    /// some 2 ms.
-    const MOVES: Duration = Duration::from_millis(100);
 
     /// Whether anyone wants to know where the song is.
     pub fn want_places(&self) -> bool {
@@ -504,18 +620,27 @@ impl Windows {
 
     /// Where it's heard now, how loud each track is, and where the settings are that something moves. When it begins or stops,
     /// [`Windows::look`] says exactly where. After a pause it only says anything if something is heard, once each time it falls
-    /// silent, and if such a setting is elsewhere than they know, such as after a jump.
+    /// silent, and if such a setting is elsewhere than they know, such as after a jump, or something else has it. And if Master has
+    /// clipped since, or a window has come that doesn't know it did.
     pub fn tell_place(&mut self, dawai: &mut impl Dawai) {
         self.is_about(dawai);
+        self.tell_keeps(dawai);
         let mut levels = messages::levels(&dawai.levels());
         if !std::mem::replace(&mut self.listening, true) {
             levels.clear(); // it's how loud it has been since nobody listened any more, which can be long ago
         }
+        // After the levels, which count it. What nobody listened to counts too.
+        let clipped = dawai.clipped();
+        let has_clipped = clipped != self.clipped;
         let sounds = !levels.is_empty();
         let now = dawai.playback();
         // Nothing has been played since, which isn't silence yet: a device can take a lot at a time. But it can have stopped.
         let is_between = self.heard.is_some_and(|at| at.elapsed() < Self::BETWEEN);
-        if now.is_playing && !sounds && is_between && self.told.as_ref() == Some(&now) {
+        if now.is_playing
+            && !(sounds || has_clipped)
+            && is_between
+            && self.told.as_ref() == Some(&now)
+        {
             return;
         }
         self.told = Some(now.clone());
@@ -523,22 +648,17 @@ impl Windows {
             self.heard = Some(Instant::now());
         }
         let before = std::mem::replace(&mut self.sounds, sounds);
-        let is_due = !now.is_playing || self.is_new;
-        let moving = match self.moved {
-            Some(at) if !is_due && at.elapsed() < Self::MOVES => self.moving.clone(),
-            _ => {
-                self.moved = Some(Instant::now());
-                self.owes = false;
-                messages::moving(&dawai.stage().moving())
-            }
-        };
-        let is_new = std::mem::take(&mut self.is_new) && !moving.is_empty();
-        let has_moved = is_new || moving != self.moving;
-        if !(now.is_playing || sounds || before || has_moved) {
+        self.owes = false;
+        // With 200 tracks this takes some 0.4 ms, so it can go along each time.
+        let moving = SettingsNow::new(&dawai.moving(), dawai.people());
+        let has_news = !moving.moving.is_empty() || clipped > 0;
+        let is_new = std::mem::take(&mut self.is_new) && has_news;
+        let has_moved = moving != self.moving;
+        if !(now.is_playing || sounds || before || is_new || has_moved || has_clipped) {
             return;
         }
-        let text = Text::new(messages::place_now(&now, &levels, &moving).into());
-        self.moving = moving;
+        let text = Text::new(messages::place_now(&now, &levels, clipped, &moving).into());
+        (self.moving, self.clipped) = (moving, clipped);
         for (_, to) in &self.places {
             to.newest(text.clone());
         }
@@ -569,7 +689,14 @@ impl Windows {
             self.keep(window, number, Said::Waits { change, since });
             return self.tell(dawai, None);
         }
-        let answer = self.carry_out(window, number, ask, dawai);
+        let answer = match OfSongs::read(&ask) {
+            Some(Ok(wants)) => match self.wants_of_songs(window, number, wants) {
+                Ok(()) => return self.tell(dawai, None),
+                Err(why) => Answer::cannot(number, why),
+            },
+            Some(Err(why)) => Answer::cannot(number, why),
+            None => self.carry_out(window, number, ask, dawai),
+        };
         self.keep(window, number, Said::Now(answer.clone()));
         self.tell(dawai, Some((window, &answer)));
     }
@@ -584,13 +711,96 @@ impl Windows {
         }
     }
 
-    /// Whether anyone waits to hear that everything is on the disk.
+    /// Notes that it waits. An error says why it's not even begun.
+    fn wants_of_songs(
+        &mut self,
+        window: usize,
+        ask: u64,
+        wants: OfSongs,
+    ) -> Result<(), &'static str> {
+        let (is_busy, why) = match wants {
+            OfSongs::List => (
+                &mut self.windows[window].listing,
+                "dawai is still looking for your songs.",
+            ),
+            OfSongs::Export(_) => (
+                &mut self.windows[window].exporting,
+                "dawai is still busy with the last export you asked for. Try again in a moment.",
+            ),
+            _ => (
+                &mut self.opening,
+                "Another song is being opened already. Try again in a moment.",
+            ),
+        };
+        if is_busy.strong_count() > 0 {
+            return Err(why);
+        }
+        let (busy, wanted) = (Arc::new(()), Arc::new(()));
+        *is_busy = Arc::downgrade(&busy);
+        let line = self.windows[window].line;
+        self.wants.push(SongsAsked {
+            line,
+            ask,
+            wants: wants.clone(),
+            wanted: Arc::downgrade(&wanted),
+            _busy: busy,
+        });
+        let since = Instant::now();
+        let waits = Said::Songs {
+            line,
+            wants,
+            since,
+            _wanted: wanted,
+        };
+        self.keep(window, ask, waits);
+        Ok(())
+    }
+
+    /// What windows have asked for about other songs since this was last called. It's about the song that's open now. Each has to
+    /// be done on another thread, because it waits for the disk, and what came of it goes to [`answers`](Self::answers).
+    pub fn wants_songs(&mut self) -> Vec<SongsAsked> {
+        std::mem::take(&mut self.wants)
+    }
+
+    /// What came of one of those. If its window has been told already that it took too long, or another song is open, this is
+    /// nothing any more.
+    pub fn answers(&mut self, came: &SongsAnswer, dawai: &impl Dawai) {
+        self.is_about(dawai);
+        let is_it = |given: &Given| {
+            given.ask == came.ask
+                && matches!(given.answer, Said::Songs { line, .. } if line == came.line)
+        };
+        let window = self
+            .windows
+            .iter()
+            .position(|w| w.answers.iter().any(is_it));
+        if let Some(window) = window {
+            self.answers_late(window, came.ask, Answer::songs(came.ask, &came.went), dawai);
+        }
+    }
+
+    /// The answer to something that waited.
+    fn answers_late(&mut self, window: usize, ask: u64, answer: Answer, dawai: &impl Dawai) {
+        let it = &mut self.windows[window];
+        let is_last = it.until == ask;
+        let given = it.answers.iter_mut().find(|a| a.ask == ask && a.waits());
+        if let Some(given) = given {
+            given.answer = match is_last {
+                true => Said::Now(answer.clone()),
+                false => Said::Late(answer.clone()),
+            };
+            self.tell(dawai, Some((window, &answer)));
+        }
+    }
+
+    /// Whether anyone waits to hear what the disk did.
     pub fn wait_for_the_disk(&self) -> bool {
         let mut answers = self.windows.iter().flat_map(|window| &window.answers);
         answers.any(Given::waits)
     }
 
-    /// Answers those who asked for everything to be saved, once the disk has it, or it's known that it won't have it soon.
+    /// Answers those who asked for everything to be saved, once the disk has it, or it's known that it won't have it soon. And
+    /// those who asked about other songs, once that has taken too long.
     /// Everything new has to be handed to the disk before this. It never waits, so call it again while
     /// [`wait_for_the_disk`](Self::wait_for_the_disk) says so.
     pub fn tell_who_waits(&mut self, dawai: &impl Dawai) {
@@ -600,13 +810,22 @@ impl Windows {
         }
         let (saving, saved) = (dawai.saving(), dawai.saved());
         let mut answers = vec![];
-        for (n, window) in self.windows.iter_mut().enumerate() {
-            let until = window.until;
-            for given in &mut window.answers {
-                let Said::Waits { change, since } = given.answer else {
-                    continue;
-                };
+        for (n, window) in self.windows.iter().enumerate() {
+            for given in &window.answers {
                 let ask = given.ask;
+                let (change, since) = match &given.answer {
+                    Said::Waits { change, since } => (*change, *since),
+                    Said::Songs { wants, since, .. } => {
+                        if since.elapsed() > self.waits {
+                            let open = dawai.stage().song().records().name(Id::SONG);
+                            let wrong = wants.too_slow(open.unwrap_or_default());
+                            let went = SongsWent::Refused { wrong, field: None };
+                            answers.push((n, ask, Answer::songs(ask, &went)));
+                        }
+                        continue;
+                    }
+                    _ => continue,
+                };
                 let answer = match &saving {
                     Saving::Never => Answer::cannot(ask, UNKEPT),
                     Saving::Failing(why) => Answer::cannot(ask, why),
@@ -614,15 +833,11 @@ impl Windows {
                     Saving::Yes if since.elapsed() > DISK => Answer::cannot(ask, SLOW),
                     Saving::Yes => continue,
                 };
-                given.answer = match ask == until {
-                    true => Said::Now(answer.clone()),
-                    false => Said::Late(answer.clone()),
-                };
-                answers.push((n, answer));
+                answers.push((n, ask, answer));
             }
         }
-        for (window, answer) in &answers {
-            self.tell(dawai, Some((*window, answer)));
+        for (window, ask, answer) in answers {
+            self.answers_late(window, ask, answer, dawai);
         }
     }
 
@@ -646,10 +861,21 @@ impl Windows {
                 let Some(Json::Array(steps)) = ask.remove("steps") else {
                     return Answer::cannot(number, "an edit needs its steps");
                 };
+                // Two windows can call theirs the same.
+                let group = ask.get("group").and_then(Json::as_str);
+                let group = group.map(|group| format!("{} {group}", self.windows[window].name));
+                let again = match (ask.get("again"), &group) {
+                    (None | Some(Json::Bool(false)), _) => None,
+                    (Some(Json::Bool(true)), Some(group)) => Some((&by.who, &**group)),
+                    _ => return Answer::cannot(number, "only a group can be started again"),
+                };
+                let starts_again = again.is_some();
                 let (mut steps, mut edit) = (Some(steps), None);
                 dawai.draft(&mut |song| {
                     if let Some(steps) = steps.take() {
-                        edit = Some(edits::put_together(song, steps));
+                        let first = group.as_ref().and_then(|name| song.group(&by.who, name));
+                        let into = edits::InGroup { first, again };
+                        edit = Some(edits::put_together(song, steps, into));
                     }
                 });
                 let mut edit = match edit.expect("a draft is made at once") {
@@ -657,15 +883,23 @@ impl Windows {
                     Err(Not::Wrong(wrong)) => return Answer::wrong(number, &wrong),
                     Err(Not::Refused { refusal, step, new }) => {
                         let refused = Refused::Song(refusal);
-                        return Answer::refused(number, &refused, &new, &self.you)
-                            .at_step(Some(step));
+                        return Answer::refused(number, &refused, &new, &self.you).at_step(step);
+                    }
+                    Err(Not::Here { not, step, new }) => {
+                        return Answer::not_here(number, &not, &new).at_step(Some(step));
                     }
                 };
                 let mut asks = Ask::person(by);
-                if let Some(group) = ask.get("group").and_then(Json::as_str) {
-                    // Two windows can call theirs the same.
-                    asks = asks.in_group(&format!("{} {group}", self.windows[window].name));
+                if let Some(group) = &group {
+                    asks = asks.in_group(group);
                 }
+                if let Some(told) = &edit.told {
+                    asks = asks.cutting(&told.outcome.cut);
+                }
+                if starts_again {
+                    asks = asks.again();
+                }
+                asks.deed = edit.told.as_mut().and_then(|told| told.outcome.deed.take());
                 match dawai.edit(edit.steps.clone(), asks) {
                     Ok(Some(asked)) => {
                         let told = edit.told.unwrap_or_default();
@@ -698,6 +932,13 @@ impl Windows {
             ("undo" | "cancel", None) => {
                 Answer::cannot(number, "it doesn't say the number of a change")
             }
+            ("cancel_export", _) => match ask.get("export").and_then(Json::as_u64) {
+                Some(export) if dawai.cancel_export(export, &by.who) => {
+                    Answer::done(number, None, &nothing_new)
+                }
+                Some(_) => Answer::no_such_export(number),
+                None => Answer::cannot(number, "it doesn't say which export"),
+            },
             ("play", _) => plain(dawai.play(by)),
             ("pause", _) => plain(dawai.pause(by)),
             ("silence", _) => plain(dawai.silence(by)),
@@ -729,6 +970,22 @@ impl Windows {
                     Err(refused) => Answer::refused(number, &refused, &nothing_new, &self.you),
                 }
             }
+            ("launch" | "stop" | "back" | "solo" | "unsolo" | "give_back", _) => {
+                let records = dawai.stage().song().records();
+                let asked = match performs::read(what, |name| ask.get(name), records) {
+                    Ok(asked) => asked,
+                    Err(why) => return Answer::cannot(number, &why),
+                };
+                match dawai.performs(&asked.title, asked.acts, asked.when, by) {
+                    Ok(_) => Answer::done(number, None, &nothing_new),
+                    Err(refused) => Answer::refused(number, &refused, &nothing_new, &self.you),
+                }
+            }
+            ("would_keep" | "keep", _) => {
+                let does = what == "keep";
+                keeps::carry_out(number, does, &ask, by, &self.you, dawai)
+            }
+            ("find", _) => find(number, &ask, dawai.stage().song().records(), &self.you),
             (ADDRESS, _) => match dawai.address() {
                 Ok(address) => Answer::address(number, address),
                 Err(why) => Answer::cannot(number, why),
@@ -818,7 +1075,7 @@ impl Windows {
     pub fn heard_after_fault(&mut self, heard: Heard, now: &Fault) {
         match heard {
             Heard::Came { line, to, hello } => {
-                self.hello(line, &to, &hello, &TAKES, None);
+                self.hello(line, &to, &hello, &TAKES, Opened::default());
                 to.begin(Text::new(messages::fault(now).into()));
             }
             Heard::Asked { line, ask } => {
@@ -860,4 +1117,46 @@ impl Windows {
         }
         self.places.drain(..).for_each(|(_, to)| to.cut());
     }
+}
+
+/// The search agents have, for a window. It gets everything that fits: after what has exactly the name that was asked for
+/// comes what has the words, so a sample "Kick 1" is still there once "kick" is typed out.
+fn find(number: u64, ask: &Map<String, Json>, song: &Records, you: &Who) -> Answer {
+    let refused = |wrong: String, fix: &str| {
+        let fix = fix.into();
+        Answer::refused(number, &Refused::Stage { wrong, fix }, &MadeUp::new(), you)
+    };
+    let Some(asked) = ask.get("for").and_then(Json::as_str) else {
+        return Answer::cannot(number, "it doesn't say what to search for");
+    };
+    let asked = asked.trim();
+    if asked.chars().count() > LONGEST {
+        let wrong = format!("A search can't be longer than {LONGEST} characters");
+        return refused(wrong, "Use a few words");
+    }
+    let kind = ask.get("kind").map(|kind| {
+        let known = kind.as_str().filter(|kind| KINDS.contains(kind));
+        known.ok_or_else(|| format!("dawai doesn't know the kind {kind}"))
+    });
+    let kind = match kind.transpose() {
+        Ok(kind) => kind,
+        Err(wrong) => return refused(wrong, "Ask for node, note tool or sample"),
+    };
+    let mut things = Things::of(song);
+    let is_wanted = |item: &Item| kind.is_none_or(|kind| item.is.kind() == kind);
+    things.all.retain(|item| !item.is_hidden && is_wanted(item));
+    let mut first: Vec<Item> = vec![];
+    loop {
+        let found = things.search(asked);
+        if !found.is_exact {
+            break;
+        }
+        let named: Vec<Item> = found.items.into_iter().cloned().collect();
+        things.all.retain(|item| !named.contains(item));
+        first.extend(named);
+    }
+    let rest = things.search(asked).items;
+    let in_all = first.len() + rest.len();
+    let shown: Vec<&Item> = first.iter().chain(rest).take(MOST_FOUND).collect();
+    Answer::found(number, asked, &shown, in_all - shown.len())
 }

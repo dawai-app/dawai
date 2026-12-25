@@ -15,8 +15,11 @@ use time::Ticks;
 #[cfg(test)]
 mod tests;
 
-/// These go by the bar they start at, such as `section@33`.
+/// A reply calls these by the bar they start at, such as `section@33`. A section can be named by its name too.
 const BY_BAR: [Kind; 3] = [Kind::Section, Kind::Tempo, Kind::Signature];
+
+/// What has things inside it: nodes and clips on a track, slices in a sample.
+const BEFORE_A_SLASH: [Kind; 2] = [Kind::Track, Kind::Sample];
 
 /// These mean something of their own in one tool or another, so an agent can't call anything by them that goes by its name
 /// alone. What's on a track is always written with its track, so there it's only [`ON_EVERY_TRACK`].
@@ -151,7 +154,14 @@ impl<'a> Names<'a> {
     fn all(&self) -> &ByName {
         self.known.all.get_or_init(|| {
             let mut all = ByName::new();
-            let alone = [Kind::Track, Kind::Row, Kind::Sample, Kind::Player];
+            // In the order a refusal lists them.
+            let alone = [
+                Kind::Track,
+                Kind::Section,
+                Kind::Row,
+                Kind::Sample,
+                Kind::Player,
+            ];
             for kind in alone.into_iter().chain([Kind::Node, Kind::Clip]) {
                 for (id, _) in self.records.of(kind) {
                     let on = track_of(self.records, id).filter(|_| !alone.contains(&kind));
@@ -183,7 +193,7 @@ impl<'a> Names<'a> {
                 let (whole, part) = (&text[..dot], text[dot + 1..].trim());
                 let id = match whole.contains(['/', '@']) {
                     true => self.whole(whole)?,
-                    // A section called Main has no level, so `main.level` can't mean that.
+                    // Only a track has a level, so `drums.level` is the track also when a row is called Drums.
                     false => self.alone(whole, |id| self.has_part(id, part))?,
                 };
                 self.part(id, part)
@@ -241,17 +251,17 @@ impl<'a> Names<'a> {
             return self.at_place(of.trim(), place.trim());
         }
         match text.split_once('/') {
-            Some((holder, name)) => self.inside(self.holder(holder)?, name.trim()),
+            Some((holder, name)) => self.inside(self.holder(holder, &BEFORE_A_SLASH)?, name.trim()),
             None => self.alone(text, |_| true),
         }
     }
 
-    /// What comes before a `/` or an `@`. Only a track does anything there, so only another track makes `main` unclear.
-    fn holder(&self, name: &str) -> Result<Id, Refusal> {
-        self.alone(name, |id| id.kind() == Kind::Track)
+    /// What comes before a `/` or an `@`: something of these kinds.
+    fn holder(&self, name: &str, kinds: &[Kind]) -> Result<Id, Refusal> {
+        self.alone(name, |id| kinds.contains(&id.kind()))
     }
 
-    /// An id, or something that goes by its name alone. Only what `counts` can make `main` unclear.
+    /// An id, or something that goes by its name alone. Only what `counts` can make a name unclear.
     fn alone(&self, name: &str, counts: impl Fn(Id) -> bool) -> Result<Id, Refusal> {
         let name = name.trim();
         let id = plain(name).parse::<Id>().ok();
@@ -262,7 +272,10 @@ impl<'a> Names<'a> {
                 _ => Ok(id),
             };
         }
-        match self.called(None, name) {
+        let all = self.called(None, name);
+        let fit: Vec<Id> = all.iter().copied().filter(|id| counts(*id)).collect();
+        // If nothing of that name can stand here, what has it says why.
+        match if fit.is_empty() { all } else { &fit } {
             [one] => Ok(*one),
             [] => {
                 let tracks = self.records.of(Kind::Track);
@@ -339,7 +352,7 @@ impl<'a> Names<'a> {
             None => id.kind().info().name,
         };
         let place = match id.kind() {
-            Kind::Clip => format!(" {}", self.clip_place(id)),
+            Kind::Clip | Kind::Section => format!(" {}", self.clip_place(id)),
             Kind::Node => match self.records.get(id).and_then(Record::owner) {
                 Some(of) if of.kind() == Kind::Node => {
                     format!(" in {}", shown_name(self.records, of))
@@ -351,7 +364,7 @@ impl<'a> Names<'a> {
         format!("the {kind} {} ({id}){place}", shown_name(self.records, id))
     }
 
-    /// `at 17|1`, or `in Row 1`.
+    /// `at 17|1`, or `in Row 1`. A section's is like a timeline clip's.
     pub fn clip_place(&self, clip: Id) -> String {
         if let Some(at) = time_in(self.records, clip, "at") {
             return format!("at {}", self.bars().place(at));
@@ -441,7 +454,7 @@ impl<'a> Names<'a> {
                 (format!("the {kind}s"), all)
             }
             None => {
-                let track = self.holder(of)?;
+                let track = self.holder(of, &[Kind::Track])?;
                 let name = shown_name(self.records, track);
                 if track.kind() != Kind::Track {
                     let wrong = format!("{name} isn't a track, so it has no clips");
@@ -485,6 +498,21 @@ impl<'a> Names<'a> {
     /// Whether an agent can call something this: a name that would be unclear is refused, though a person can give it.
     /// `is` is the thing if it's there already, and `on` the track it's on.
     pub fn can_call(&self, is: Option<Id>, on: Option<Id>, name: &str) -> Result<(), Refusal> {
+        self.is_free_for(is.map(Id::kind), is, on, name)
+    }
+
+    /// The same for a row or a section that isn't there yet. Either can have the other's name, and a section another's.
+    pub fn can_call_a_new(&self, kind: Kind, name: &str) -> Result<(), Refusal> {
+        self.is_free_for(Some(kind), None, None, name)
+    }
+
+    fn is_free_for(
+        &self,
+        kind: Option<Kind>,
+        is: Option<Id>,
+        on: Option<Id>,
+        name: &str,
+    ) -> Result<(), Refusal> {
         let said = plain(name);
         if said.is_empty() {
             return Err(Refusal::new("A name can't be empty", "Use a word or two"));
@@ -509,7 +537,15 @@ impl<'a> Names<'a> {
                 format!("\"{name}\" looks like one of dawai's own ids, a letter and a number");
             return Err(Refusal::new(wrong, fix));
         }
-        let taken = self.called(on, name).iter().find(|id| Some(**id) != is);
+        // A song has two verses, and a row and a section called Chorus belong together.
+        let can_share = |other: Kind| {
+            matches!(
+                (kind, other),
+                (Some(Kind::Section), Kind::Section | Kind::Row) | (Some(Kind::Row), Kind::Section)
+            )
+        };
+        let mut others = self.called(on, name).iter();
+        let taken = others.find(|id| Some(**id) != is && !can_share(id.kind()));
         let Some(taken) = taken.copied() else {
             return Ok(());
         };
@@ -519,8 +555,12 @@ impl<'a> Names<'a> {
             Some(_) => "node",
             None => taken.kind().info().name,
         };
+        let place = match taken.kind() {
+            Kind::Section => format!(" {}", self.clip_place(taken)),
+            _ => String::new(),
+        };
         let known = format!(
-            "a {kind} called {} ({taken})",
+            "a {kind} called {} ({taken}){place}",
             shown_name(self.records, taken)
         );
         let wrong = match on {
@@ -559,9 +599,11 @@ impl<'a> Names<'a> {
         parts.next().map(|(_, thing)| thing)
     }
 
-    /// Whether something that goes by its name alone has this one: a track, a macro, a row, a sample or a player.
+    /// Whether something that goes by its name alone has this one: a track, a macro, a row, a sample or a player. A
+    /// section doesn't count: a row can have its name.
     pub fn is_called(&self, name: &str) -> bool {
-        !self.called(None, name).is_empty()
+        let mut all = self.called(None, name).iter();
+        all.any(|id| id.kind() != Kind::Section)
     }
 
     /// The row with this name, where only a row makes sense. Then it doesn't matter what else has it, such as a section.
@@ -668,12 +710,27 @@ impl Names<'_> {
             Kind::Track | Kind::Row | Kind::Sample | Kind::Player => own.map(str::to_string),
             Kind::Node | Kind::Clip => match (track, own) {
                 (None, own) => own.map(str::to_string),
-                (Some(track), Some(own)) => Some(format!("{}/{own}", self.name(track))),
-                (Some(track), None) => self.name_at(id, &self.name(track), at()?),
+                (Some(track), Some(own)) => Some(self.on_track(track, own)),
+                (Some(track), None) => {
+                    let before = self.before(track, &[Kind::Track]);
+                    self.name_at(id, &before, at()?)
+                }
             },
             kind if BY_BAR.contains(&kind) => self.name_at(id, kind.info().name, at()?),
             _ => None,
         }
+    }
+
+    /// `Bass/Answer`: something on a track that's called `own`.
+    pub fn on_track(&self, track: Id, own: &str) -> String {
+        format!("{}/{own}", self.before(track, &BEFORE_A_SLASH))
+    }
+
+    /// What to write for a track before a `/` or an `@`: its name, also when something that can't stand there has it too.
+    fn before(&self, track: Id, kinds: &[Kind]) -> String {
+        let name = self.records.name(track).filter(|name| can_be_said(name));
+        let name = name.filter(|name| self.holder(name, kinds) == Ok(track));
+        name.map_or_else(|| track.to_string(), str::to_string)
     }
 
     /// `Bass@17`, or `Bass@17|3` if that's what it takes.

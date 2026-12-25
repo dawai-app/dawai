@@ -1,6 +1,6 @@
 //! What happens to the song while a copy of it is being made, which can take a while.
 use super::*;
-use crate::{Listed, Other, Saved, Songs};
+use crate::{Cant, Listed, Other, Saved, Songs};
 use song::By;
 use std::path::Path;
 
@@ -19,8 +19,8 @@ impl Songs for Shelf {
         }])
     }
 
-    fn opens(&self, _: &Path) -> Result<Other, String> {
-        Err("nothing else is there".into())
+    fn opens(&self, _: &Path) -> Result<Other, Cant> {
+        Err(Cant::from("nothing else is there".to_string()))
     }
 
     fn makes(&self, _: &str) -> Result<Other, String> {

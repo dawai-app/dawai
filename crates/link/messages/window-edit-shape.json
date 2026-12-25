@@ -1,0 +1,8 @@
+{
+  "is": "edit",
+  "ask": 1,
+  "steps": [
+    {"do": "shape", "in": "c1", "tool": "transpose", "with": {"semitones": 12}, "notes": ["x1", "x2"]},
+    {"do": "shape", "in": "c1", "tool": "octave_down", "from": 0, "until": 1}
+  ]
+}

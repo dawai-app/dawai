@@ -1,0 +1,7 @@
+{
+  "is": "solo",
+  "solo": {
+    "tracks": [{"track": "t10", "by": "p1"}],
+    "unheard": ["t11", "t12"]
+  }
+}

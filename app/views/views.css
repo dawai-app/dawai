@@ -20,6 +20,22 @@
 .times-panel .until { display: grid; justify-items: start; gap: 4px; }
 .times-panel .side-by-side { display: flex; align-items: center; gap: 8px; }
 .times-panel .side-by-side .field .box { width: 64px; }
+.song-name { flex: none; }
+.song-name > .button { max-width: 160px; padding: 0 8px; margin: 0 0 0 -8px; }
+.song-name > .button > .name, .songs-panel .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.songs-panel { width: 268px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; white-space: normal; }
+.songs-panel .top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.songs-panel .names { max-height: 256px; overflow: hidden auto; margin: 0 -8px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.songs-panel .one { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 32px; padding: 0 8px; border: 0; border-radius: var(--size-radius); background: none; color: inherit; font: inherit; text-align: left; }
+.songs-panel button.one:not([aria-disabled]):hover { background: var(--lifted); }
+.songs-panel .one:focus-visible { outline-offset: -2px; }
+.songs-panel button.one[aria-disabled]:not(:has(.dim)) { color: var(--dim); }
+.songs-panel .one .dim { flex: none; }
+.songs-panel .names .problem { margin: 0 8px 8px; }
+.songs-panel p { margin: 0; }
+.songs-panel .field .box { width: 100%; }
+.songs-panel .buttons { display: flex; gap: 8px; }
+.songs-panel .hints { display: grid; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
 .topbar .not-saved { color: var(--ink); }
 .topbar .not-saved.failed { color: var(--alarm); }
 .topbar .says { margin: 0; max-width: 300px; white-space: normal; }
@@ -33,29 +49,55 @@
 .steps li > :last-child, .steps > p { margin: 0; }
 .steps > p + ol { margin-top: 12px; }
 .loops .which { white-space: pre; }
-.solo-note { display: flex; align-items: center; gap: 10px; min-width: 160px; }
-.solo-note b { overflow: hidden; text-overflow: ellipsis; }
-@media (max-width: 1320px) { .facts span:not(:first-child), .loops .which { display: none; } }
+.solo-note { display: flex; align-items: center; gap: 10px; }
+.solo-note b { position: relative; display: grid; grid-template-columns: minmax(0, max-content); overflow: hidden; }
+.solo-note .room { width: max-content; height: 0; visibility: hidden; font-style: normal; }
+.solo-note .words { overflow: hidden; text-overflow: ellipsis; justify-self: end; max-width: 100%; }
+.solo-note .by { display: flex; flex: none; align-items: center; gap: 4px; }
+.solo-note .button { flex: none; }
+@media (max-width: 1320px) { .facts span:not(:first-child), .loops .which, .solo-note .who b, .solo-note .who .dim { display: none; } .song-name > .button { max-width: 110px; } }
 @media (max-width: 1200px) { /* the smallest window is 1080 */
   .topbar { gap: 8px; padding: 0 12px; }
+  .solo-note { gap: 6px; }
+  .topbar:has(.loops):has(.solo-note) { gap: 6px; padding: 0 10px; }
   .topbar .choices button { padding: 0 8px; }
   .topbar .choices kbd { display: none; }
   .button:has(> .facts) { margin: 0 -8px; }
   .topbar:has(.loops) .button:has(> .facts) { display: none; } /* the tempo gives way for as long as there's a band */
-  .topbar:has(.loops) .solo-note { min-width: 142px; }
+  .topbar:is(:has(.loops), :has(.solo-note)) .song-name > .button { visibility: hidden; width: 0; padding: 0; margin: 0 -8px 0 0; } /* its panel still opens there */
 }
 
-.macros { grid-area: macros; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 14px 8px 16px; border-right: 1px solid var(--line); overflow: hidden auto; scrollbar-width: none; }
+.macros { grid-area: macros; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 14px 8px 16px; border-right: 1px solid var(--line); overflow: hidden; }
+/* The padding is inside, so what sticks out above a knob or round a ring isn't cut off. */
+.bigs { display: flex; flex-direction: column; align-items: center; align-self: stretch; gap: 16px; flex: 0 1 auto; min-height: 0; margin: -10px -8px 0; padding: 10px 8px 0; overflow: hidden auto; scrollbar-width: none; }
+.bigs > * { flex: none; }
+.macro { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+/* What a macro moves opens beside the column, up or down, whichever has more room. */
+.popover:has(> .moves) { position-area: inline-end span-block-end; position-try-order: most-height; position-try-fallbacks: flip-block; width: 300px; max-height: calc(100% - 12px); margin: 6px; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.moves { display: grid; gap: 8px; }
+.moves h3 { margin: 4px 0 0; font-size: var(--text-small); font-weight: var(--weight-strong); color: var(--dim); }
+.moves p { margin: 0; }
+.move { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 8px; }
+.move > .amount, .move > .problem { grid-column: 1 / -1; }
+.move .amount { width: 100%; }
+.move .what { overflow-wrap: anywhere; }
+.macros > .autoback, .macros > .record, .macros > .ramp-box { flex: none; }
+.ramp-box, .autoback { width: 100%; }
+.autoback .button { width: 100%; height: auto; padding: 5px 0; line-height: 1.25; }
 .ramp-box { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; width: 100%; margin-top: auto; padding-top: 6px; border-top: 1px solid var(--line); }
 /* A line each, so "2000 Hz" fits. A refusal has the whole width. */
 .ramp-box .field { min-width: 0; grid-template-columns: 27px minmax(0, 1fr); align-items: center; }
 .ramp-box .field .problem { grid-column: 1 / -1; }
 .ramp-box .field .box { width: 100%; padding-right: 5px; font-size: var(--text-small); }
 .ramp-box .field input { padding: 0 0 0 5px; }
-.macros > .button { width: 100%; padding: 0; }
+.record { display: grid; width: 100%; }
+.record .button { padding: 0; }
+.ramp-box { margin-top: auto; }
 /* As wide whatever it says, and two lines are kept for what would happen. */
 .keep-box { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; width: 260px; }
 .keep-box .says { margin: 0; min-height: 2lh; }
+.put-at { position: fixed; left: 50%; bottom: 16px; }
+.put-at + .popover { position-area: block-start; }
 
 .road { grid-area: road; position: relative; z-index: 1; margin: 10px 14px 0; background: var(--well); overflow: hidden; border-radius: var(--size-radius); }
 .road.grows .blank { padding: 10px 16px; }
@@ -77,6 +119,9 @@
 .view { grid-area: view; min-height: 0; display: flex; flex-direction: column; padding: 10px 14px 0; }
 .side { grid-area: side; display: flex; flex-direction: column; gap: 10px; padding: 12px 0 0 14px; border-left: 1px solid var(--line); min-height: 0; }
 .side > .choices { margin-right: 14px; }
+/* Marked, the tabs share the width by what's in them, so "Master clipped" isn't cut. */
+.side > .choices:has(.clipped-word) button { flex: auto; padding: 0 6px; }
+.side .clipped-word { padding: 1px 3px; border-radius: var(--size-radius); background: var(--alarm); color: var(--dark); } /* as "Clipped" on its level is: red letters are too faint on the chosen tab */
 .side > .scrolls { display: grid; align-content: start; gap: 14px; padding: 2px 14px 20px 2px; }
 .line > .buttons:has(> .waits) { margin-top: 0; } /* the second line of what's waiting */
 .waits { color: var(--dim); }
@@ -86,27 +131,57 @@
 .lane canvas { position: absolute; inset: 0; }
 .lane .inside { padding: 14px; }
 .tools { display: flex; flex-wrap: wrap; gap: 6px; }
+/* A note tool's panel. It covers its popover, so a press on its edge is a press on it. Below Clips and Sound it opens upwards. */
+.popover:has(> .tool-panel) { padding: 0; }
+.editor .popover:has(> .tool-panel) { position-area: block-start span-inline-end; }
+.tool-panel { display: grid; gap: 10px; width: 260px; padding: 14px 16px; justify-items: start; }
+.tool-panel .knobs { display: flex; gap: 14px; }
+.tool-panel p { margin: 0; }
+.tool-panel > [aria-live]:empty { display: none; }
 /* The note editor. The strip is left of the first beat: below Clips inside the lane, and in an open track beside it. */
 .with-numbers { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .with-numbers .numbers { flex: none; height: 18px; margin-left: var(--strip); }
+.lane.notes { display: flex; flex-direction: column; }
+.lane.notes > .rows { flex: 1; min-height: 0; }
+.notes .velocity { position: relative; flex: none; height: 36px; border-top: 1px solid var(--ground); }
+.notes .velocity .bars { position: absolute; inset: 0 0 0 var(--strip); cursor: ns-resize; }
+.notes .velocity .bars:focus-visible { outline-offset: -2px; }
+.notes .velocity span { position: absolute; left: 7px; top: 10px; width: calc(var(--strip) - 11px); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--text-small); line-height: 14px; }
 .notes .rows { height: 100%; overflow: hidden auto; overflow-anchor: none; scrollbar-width: none; } /* or the browser scrolls it when its height changes */
 .notes .rows.empty { overflow: hidden; } /* no clip: the page scrolls */
 .notes .rows:focus-visible { outline-offset: -2px; }
+/* The strip with the keys would hide its left side, so it's drawn once more over that, all the way round. */
+.lane.notes:has(> .rows:focus-visible)::after { content: ""; position: absolute; inset: 0; border: 2px solid var(--ink); border-radius: inherit; pointer-events: none; }
 .notes .stays { position: sticky; top: 0; height: 100%; }
 .notes .strip-rows { position: absolute; inset: 0 auto 0 0; width: calc(var(--strip) - 2px); overflow: hidden; }
 .notes .strip-rows > div > div { display: flex; align-items: center; padding: 0 4px 0 7px; background: var(--raised); border: solid var(--well); border-width: 1px 0; font-size: var(--text-small); line-height: 14px; }
-.notes .strip-rows span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; text-overflow: ellipsis; } /* two lines at most */
+.notes .strip-rows span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow: hidden; text-overflow: ellipsis; } /* two lines at most */
 .notes .area { position: absolute; inset: 0 0 0 var(--strip); }
 .editor { position: relative; flex: none; height: 344px; display: flex; flex-direction: column; gap: 8px; padding: 10px 0 12px; margin-top: 10px; border-top: 1px solid var(--line); }
-.editor .bar { display: flex; align-items: center; gap: 12px; min-height: 28px; }
-.editor .bar .track-name { color: var(--track); min-width: 60px; }
+.editor .bar { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+.editor .bar .track-name { color: var(--track); min-width: 40px; }
 .editor .bar > * { flex-shrink: 0; }
-.editor .bar .clip-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* it gives way before any button */
+.editor .bar :is(.track-name, .clip-name) { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* names give way before anything that's pressed */
+.editor .bar .clip-name { min-width: 0; }
+.editor .bar .typed { flex: none; }
+.typed.shown .field { grid-template-columns: auto auto; align-items: center; column-gap: 6px; } /* its label beside it */
+.typed.shown .problem { grid-column: 1 / -1; }
+.editor .bar .typed .problem { grid-column: 3; } /* what's wrong stands beside the field: under it, the bar would grow */
+.typed.shown .box { width: 72px; }
+.typed.shown input { padding: 0 6px; min-height: var(--size-small); }
+.row-head .loop { min-height: calc(var(--size-small) + 6px); padding-bottom: 6px; } /* kept while no clip is there, so the page doesn't move */
 .patch { overflow: auto; scrollbar-width: thin; scrollbar-color: var(--lifted) transparent; }
 .patch .inner { position: relative; width: max-content; min-width: 100%; min-height: 100%; padding: 16px 20px; }
 .patch .chain { display: flex; gap: 34px; align-items: start; }
 .patch .stack { display: grid; gap: 30px; justify-items: start; }
 .patch .stack.beside { margin-left: 34px; } /* another Notes box: it plays beside the one before, not after it */
+/* “Listens to”, under a box with a trigger and in its panel. */
+.listens { display: grid; justify-items: start; gap: 3px; }
+.listens > .node { grid-auto-flow: column; align-items: center; gap: 6px; padding: 4px 4px 4px 11px; white-space: nowrap; }
+.listens .menu { max-width: 190px; }
+.listens .bad { position: relative; z-index: 1; background: var(--well); margin: 0; max-width: 230px; color: var(--alarm); font-size: var(--text-small); }
+.box-panel .hears { display: flex; flex-wrap: wrap; align-items: start; gap: 10px 18px; padding-top: 12px; }
+.box-panel .hears p.dim { margin: 0; align-self: center; }
 .box-panel { overflow: auto; padding: 6px 14px 14px; }
 .box-panel > .back { margin-left: -8px; }
 .box-panel .all { display: flex; flex-wrap: wrap; gap: 10px 14px; padding-top: 8px; }
@@ -151,7 +226,8 @@
 .song-track > .pair-row { height: 60px; }
 .song-track.open { background: color-mix(in srgb, var(--track) 9%, var(--ground)); }
 .song-track.open > .pair-row { margin-bottom: 6px; }
-.song-track.selected .head::after { content: ""; position: absolute; left: -10px; top: 50%; width: 3px; height: 36px; margin-top: -18px; background: var(--ink); }
+/* Not on the head itself: a check then can't tell whether the small "A" inside it is readable. */
+.song-track.selected .head .launches::after { content: ""; position: absolute; left: -10px; top: 50%; width: 3px; height: 36px; margin-top: -18px; background: var(--ink); }
 .head { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 24px auto; align-content: center; align-items: center; gap: 2px 8px; }
 .head .track-name { min-height: 24px; padding: 0; background: none; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .head .track-name::before { content: ""; display: inline-block; width: 5px; height: 5px; margin: 0 9px 2px 2px; border: solid var(--dim); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); }
@@ -159,12 +235,6 @@
 .head .launches { display: flex; gap: 3px; }
 .head .launches .button { min-width: 24px; padding: 0 4px; } /* "…", as small as the clips' buttons */
 .head .launches:has(.launch[data-cannot]) .button { background: none; color: var(--dim); } /* it still opens the list, but it looks like the buttons beside it */
-/* "Clip" would cover the handle on a level this short, so it goes above it, at the end of the name's place. */
-.head { anchor-scope: --name; }
-.head .track-name { anchor-name: --name; }
-.head:has(.clipped) .track-name { padding-right: 40px; }
-.head .level { position: static; }
-.head .level .clipped { position-anchor: --name; top: anchor(top); right: anchor(right); }
 .mix { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) 86px; gap: 8px; }
 .head .track-name { touch-action: none; user-select: none; }
 .head .rename { width: 100%; }
@@ -194,10 +264,28 @@
 .row-of:has(.lane.drums) .row-head { padding-right: 52px; }
 .inside .lane { height: 72px; }
 .inside .lane.fills { height: 80px; }
+.inside .lane.auto { height: 96px; }
+.point-under { position: fixed; width: 1px; height: 8px; margin-top: -4px; pointer-events: none; }
+.point-value { padding: 8px 10px; }
+.point-value .typed.shown .box { width: 112px; }
+.lane-held { position: absolute; top: 2px; right: 2px; padding: 0 6px; background: var(--well); border-radius: var(--size-radius); font-size: 12px; pointer-events: none; }
+.lane-off { position: absolute; top: 2px; right: 2px; display: flex; align-items: center; gap: 6px; padding-left: 6px; background: var(--well); border-radius: var(--size-radius); font-size: 12px; white-space: nowrap; }
+/* The line is drawn under the words, so they never cover a point. No row moves for it. */
+.lane-of.off { background: var(--well); border-radius: var(--size-radius); }
+.lane-of.off > .lane { margin-top: 28px; }
+.inside .lane-of.off > .lane.auto { height: 68px; }
+.lane-head { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
+.lane-head h3 { padding: 2px 0; }
+.lane-head .line-up { display: flex; align-items: center; gap: 2px; max-width: 100%; }
+.lane-head .line-up .button { padding: 0 8px; }
+.lane-name { display: block; max-width: 104px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lane-head .choices button { min-height: 24px; }
+.pair-row.auto-one { flex: 1; min-height: 0; }
+.auto-one > .row-head { padding-left: 0; }
 .inside .lane.patch, .inside .lane.box-panel { height: auto; max-height: 270px; overflow: auto; }
 
 /* Clips */
-.clips { flex: 1; scroll-padding: 38px 4px 146px 68px; display: grid; grid-template: 34px minmax(calc(var(--rows) * 64px), 1fr) 30px 112px / 58px minmax(calc(var(--tracks) * 104px), 1fr); gap: 0 6px; }
+.clips { flex: 1; scroll-padding: 38px 4px 146px 68px; display: grid; grid-template: 34px minmax(calc(var(--rows) * 64px + 32px), 1fr) 30px 112px / 58px minmax(calc(var(--tracks) * 104px), 1fr); gap: 0 6px; }
 .clips .names, .clips .stops, .clips .strips { display: grid; grid-template-columns: repeat(var(--tracks), minmax(0, 1fr)); gap: 6px; }
 .clips .names button { min-height: 28px; padding: 0 2px; background: none; color: var(--track); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .clips .names button[aria-pressed="true"] { color: var(--ink); box-shadow: inset 0 -2px var(--track); }
@@ -207,38 +295,113 @@
 .clips .stops, .clips .corner.stop { bottom: 112px; padding-top: 6px; }
 .clips .strips, .clips .corner.foot { bottom: 0; padding: 6px 0 4px; } /* the 4 are for the ring round a level the keyboard is on */
 .clips .corner.foot { display: grid; justify-items: start; align-content: start; font-size: var(--text-small); line-height: 14px; }
-.clips .corner.foot .level .slot { height: 88px; }
+.clips .corner.foot .level { margin-top: 8px; }
+.clips .corner.foot .level .slot { height: 80px; }
+/* Master's "Clipped" stands where its name is: higher it would cover "Stop all", and lower the handle. */
+.clips .corner.foot .level .clipped { top: -24px; left: 0; }
+.clips .corner.foot:has(.clipped) > span { visibility: hidden; }
 .clips .corner { left: 0; z-index: 3; }
-.clips .rows { position: sticky; left: 0; z-index: 1; background: var(--ground); display: grid; grid-auto-rows: minmax(0, 1fr); gap: 6px; }
-.clips .rows .button { height: 100%; padding: 0; }
+.clips .rows, .clips .grid { display: grid; grid-template-rows: repeat(var(--rows), minmax(0, 1fr)) 26px; gap: 6px; }
+.clips .rows { position: sticky; left: 0; z-index: 1; background: var(--ground); grid-template-columns: minmax(0, 1fr); }
+.clips .rows .row-launch { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; }
+.clips .rows .row-launch > div:first-child { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; min-height: 0; }
+.clips .rows .button { height: 100%; min-height: 0; padding: 0; }
+.clips .rows .row-launch .button span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow: hidden; overflow-wrap: anywhere; font-size: var(--text-small); line-height: 14px; padding: 0 2px; }
+.clips .rows .add-row .button { width: 100%; height: 26px; }
+.clips .rows .renaming { position: absolute; inset: 0 auto auto 2px; z-index: 3; width: 150px; }
+.clips .cell { position: relative; min-width: 0; min-height: 0; user-select: none; -webkit-user-select: none; }
+.clips .cell .renaming { position: absolute; inset: 0 0 auto 0; z-index: 1; }
+.clips .cell.lifted .tile { background: var(--well); color: var(--ink); }
+.clips .cell.drop { outline: 2px dashed var(--ink); outline-offset: 1px; }
+.clips .cell .replaces { position: absolute; inset: auto 3px 4px 3px; padding: 1px 5px; border-radius: 2px; background: var(--well); color: var(--ink); font-size: var(--text-small); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 .clips .corner .button { width: 100%; padding: 0; }
-.clips .grid { display: grid; grid-template-columns: repeat(var(--tracks), minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 6px; }
+.clips .grid { grid-template-columns: repeat(var(--tracks), minmax(0, 1fr)); }
 .clips .stops .button { width: 100%; }
 .strip { display: flex; gap: 4px; min-width: 0; }
 .strip > .level .slot { height: 102px; }
-.strip > div:last-child { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; align-content: start; justify-items: start; min-width: 0; font-size: var(--text-small); line-height: 1.25; }
+.strip > div:last-child { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; align-content: start; justify-items: start; min-width: 0; font-size: var(--text-small); line-height: 1.25; }
 .strip .two { display: flex; gap: 4px; }
 .strip .amount { width: 100%; }
-.strip > div > .button.quiet, .strip .by { justify-content: start; padding: 0; min-width: 0; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-stretch: var(--width-narrow); }
+.strip .where { min-width: 0; max-width: 100%; }
+.strip .where > .button.quiet { justify-content: start; padding: 0; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-stretch: var(--width-narrow); }
+.strip .where > .popover { font-size: var(--text-body); line-height: normal; }
+/* It hangs under the level, which stays in line with its track's cable. */
+.out > .where { position: absolute; left: 8px; right: 8px; top: calc(100% - 2px); line-height: 18px; }
+.out > .where > .button.quiet { justify-content: start; padding: 0; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-stretch: var(--width-narrow); }
+/* Where a track goes, and what comes in. */
+.goes { display: grid; gap: 10px; width: 244px; }
+.goes > * { justify-self: start; min-width: 0; }
+.goes > .place, .goes > .refusal { justify-self: stretch; margin: 0; }
+.goes .place { display: grid; gap: 4px; justify-items: start; }
+.goes .place > .top { justify-self: stretch; display: flex; align-items: center; gap: 8px; }
+.goes .place > .top b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.goes .place > .level { justify-self: stretch; }
+.goes .place > .level .slot { height: 24px; }
+.goes .place > .off { display: flex; align-items: center; gap: 8px; }
+.strip > div > .button.quiet, .strip .turn-back > .button, .strip .by { justify-content: start; padding: 0; min-width: 0; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-stretch: var(--width-narrow); }
 .strip .by { white-space: normal; } /* “Moved: 3 things” takes two lines, and there's room for them */
-.strip > .level .clipped { top: 0; left: -3px; padding: 0 2px; min-width: 26px; }
 
 /* Sound */
 .sound { flex: 1; }
 .sound-rows { position: relative; min-height: 100%; display: flex; flex-direction: column; justify-content: space-between; padding: 6px 4px 6px 26px; }
-/* As wide as its boxes when they don't fit, so its cable goes on to the level. */
-.sound-row { position: relative; flex: 1; width: max-content; min-width: 100%; min-height: 50px; display: flex; align-items: center; gap: 16px; }
+.sound-row { position: relative; flex: 1; min-height: 50px; display: flex; align-items: center; gap: 16px; }
 .sound-row > .wire { position: absolute; z-index: 0; left: 20px; right: 20px; top: 50%; height: 3px; margin-top: -1.5px; background: var(--track); }
 .sound-row.silent > .wire { background: var(--rest); }
 .source { position: relative; z-index: 1; flex: none; width: 176px; height: 36px; display: grid; grid-template-columns: 62px 1fr; align-items: center; gap: 6px; padding: 4px 8px 4px 10px; background: var(--rest); text-align: left; }
 .source.playing { background: var(--track); color: var(--dark); }
+.sound-rows.narrow .source { width: 136px; grid-template-columns: 76px 1fr; }
 .source b { font-stretch: var(--width-wide); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .source canvas { height: 24px; }
 .sound-row.selected::after { content: ""; position: absolute; left: -10px; top: 50%; width: 3px; height: 36px; margin-top: -18px; background: var(--ink); }
-.row-nodes { display: flex; align-items: center; gap: 14px; }
+.row-nodes { display: flex; align-items: center; }
+/* A box's name is cut when there isn't room. What it says about itself isn't. `.away`: in “3 more”, but still measured. */
+.row-nodes > div { flex: none; min-width: 0; }
+.row-nodes > div:has(.renaming) { position: relative; z-index: 2; } /* over the level, if it comes to that */
+.row-nodes > .away { position: absolute; left: 0; visibility: hidden; }
+.row-nodes .node { max-width: 100%; grid-template-columns: minmax(0, 1fr); }
+.row-nodes .node b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.row-nodes .node .state { white-space: nowrap; }
+.row-nodes > .probe .node > span { display: grid; justify-items: start; padding: 4px 11px; }
 .out { display: grid; position: relative; z-index: 1; flex: none; width: 128px; margin-left: auto; padding: 2px 8px; background: var(--ground); }
-.sound-row > .row-nodes { flex: 1; min-width: max-content; }
+.out.muted { grid-template-columns: auto minmax(0, 1fr); gap: 6px; align-items: center; }
+.sound-row > .row-nodes { position: relative; flex: 1; min-width: 0; }
 /* From the macros, across the window, behind every box. */
 .sound .cables { position: fixed; }
 .sound .cable.control { opacity: 0.4; }
 .sound .cable.control.high { opacity: 1; stroke-width: 1.75; }
+
+/* The Sounds tab. Where a sound will go stays at the top while the list scrolls under it. */
+.sounds { min-width: 0; }
+.sounds .day .where { display: block; }
+.sounds .sounds-top { position: sticky; top: -2px; z-index: 1; padding: 6px 0; background: var(--ground); }
+.sounds .finds { display: flex; gap: 8px; align-items: center; padding-bottom: 6px; }
+.sounds .finds .field { flex: 1; min-width: 0; }
+.sounds .finds .field input { width: 100%; }
+.sounds .goes, .sounds .effects-go { margin: 0; color: var(--dim); }
+.sounds .line.flat .top .what { display: flex; gap: 10px; align-items: baseline; }
+.sounds .what .name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--weight-strong, 600); }
+.sounds .what .dim { flex: none; }
+/* A search's row says more, what it is too, so that goes under the name. */
+.sounds .found .line.flat .top .what { flex-direction: column; gap: 0; align-items: flex-start; }
+.sounds .found .what > * { max-width: 100%; }
+/* dawai's own names are short and stay whole: what's said about one is cut instead. */
+.sounds .what .name.own { flex: none; }
+.sounds .what .name.own + .dim { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.patch .no-sound { position: sticky; left: 0; margin: 0; padding: 12px 20px 0; color: var(--dim); }
+/* While picking: what can't be moved has its dial faded, and its words stay readable. Why a pick was refused stands under
+   what's asked. */
+.frame.picking .knob[data-pick="cannot"] { opacity: 1; }
+.frame.picking .knob[data-pick="cannot"] .face, .frame.picking .knob.holds > * { color: var(--dim); }
+.frame.picking .knob[data-pick="cannot"] .face { opacity: 0.35; }
+.view > .pickbar { flex: none; margin-bottom: 8px; padding-block: 6px; }
+.pickbar .refused { display: block; font-weight: 400; }
+
+/* Export, in the Master tab. */
+.export, .export-form { display: grid; gap: 8px; }
+.export .refusal { margin: 0; }
+.export .pair { display: grid; grid-template-columns: 62px minmax(0, 1fr); align-items: center; gap: 8px; }
+.export .halves { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 6px; }
+.export .halves .menu select { padding-right: 20px; }
+.export .buttons, .open-export { display: flex; gap: 6px; }
+.export .halves .field, .export .halves .box, .export .halves input { min-width: 0; width: 100%; }
+.export .line .what { display: block; -webkit-line-clamp: none; } /* all of it: where the file went is at the end */

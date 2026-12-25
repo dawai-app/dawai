@@ -70,6 +70,14 @@ impl Ends {
         }
     }
 
+    /// How far it can play at the very most.
+    pub fn at_most(&self) -> usize {
+        match *self {
+            Ends::At(at) => at,
+            Ends::Quiet { clips, most, .. } => clips + most,
+        }
+    }
+
     /// Where it ends, as far as is known now. What's heard before [`plays_to`](Ends::plays_to) can only make that later.
     pub fn at(&self) -> usize {
         match *self {

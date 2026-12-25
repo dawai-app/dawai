@@ -1,0 +1,7 @@
+{
+  "is": "edit",
+  "ask": 1,
+  "steps": [
+    {"do": "move_row", "settings": [{"id": "i1", "field": "set.note"}], "to": 40}
+  ]
+}

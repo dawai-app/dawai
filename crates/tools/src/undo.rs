@@ -1,6 +1,7 @@
 //! `undo`: takes back an agent's own edits. The song decides what can be undone. This puts it in words an agent can act
 //! on, because "undo #418 first" is no use to one if #418 is somebody else's.
 use crate::about::{dawais_title, in_names_edit_takes, plain_spaces, title_of};
+use crate::look::landings;
 use crate::names::Names;
 use crate::{Call, Refusal, edit, heard};
 use serde_json::Value;
@@ -11,6 +12,10 @@ use stage::Refused;
 mod tests;
 
 pub fn undo(call: &mut Call) -> Result<String, Refusal> {
+    landings::around(call, takes_back)
+}
+
+fn takes_back(call: &mut Call) -> Result<String, Refusal> {
     let song = call.dawai.stage().song();
     let number = match call.fields.get("change").and_then(Value::as_i64) {
         Some(number) => own(call, number)?,

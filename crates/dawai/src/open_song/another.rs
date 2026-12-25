@@ -1,12 +1,13 @@
 //! Another song in place of the one that's open, while dawai runs.
-use super::OpenSong;
+use super::{OpenSong, OpenedBy};
 use crate::exports::FromSong;
 use crate::shelf::{Ready, Shelf};
 use crate::{Exports, Moves, What};
-use link::Saving;
+use link::{ExportIs, Saving};
 use song::Who;
+use std::sync::Arc;
 use time::Ticks;
-use tools::{Closing, Exporter, Exporting, OtherSong, Saved, Songs};
+use tools::{Closing, Exporter, Exporting, HowItIs, OtherSong, Saved, Songs};
 
 impl OpenSong {
     /// From here on another song can be opened.
@@ -33,18 +34,23 @@ impl OpenSong {
     pub(crate) fn exporter(
         &mut self,
         bars: Option<(Ticks, Ticks)>,
+        stems: bool,
     ) -> Result<Box<dyn Exporter>, String> {
         let songs = self.shelf.as_ref().and_then(Shelf::songs_folder);
         let songs =
             songs.ok_or("This song isn't kept in a folder, so there's nowhere to export it to")?;
         let songs = songs.to_path_buf();
-        let what = bars.map_or(What::Song, |(from, to)| What::Bars {
-            from,
-            to,
-            tracks: vec![],
-            only_these: false,
-            launched: vec![],
-        });
+        let what = match bars {
+            _ if stems => What::Stems { bars },
+            None => What::Song,
+            Some((from, to)) => What::Bars {
+                from,
+                to,
+                tracks: vec![],
+                only_these: false,
+                launched: vec![],
+            },
+        };
         Ok(Box::new(FromSong {
             render: self.to_hear(what),
             songs,
@@ -55,6 +61,40 @@ impl OpenSong {
     pub(crate) fn being_exported(&self) -> Vec<Box<dyn Exporting>> {
         let all = self.exports.iter().flat_map(Exports::list);
         all.map(|one| Box::new(one) as Box<dyn Exporting>).collect()
+    }
+
+    /// The same, as windows are told.
+    pub(crate) fn exports_for_windows(&self) -> Vec<link::Export> {
+        let all = self.exports.iter().flat_map(Exports::list);
+        all.map(|one| link::Export {
+            number: one.number(),
+            name: one.name(),
+            by: one.by().clone(),
+            by_name: one.by_name().into(),
+            bars: one.bars(),
+            how: match one.how() {
+                HowItIs::Waiting => ExportIs::Waiting,
+                HowItIs::Going { done } => ExportIs::Going(done),
+                HowItIs::Done(done) => ExportIs::Done {
+                    seconds: done.seconds,
+                    over: done.over,
+                    silent: done.silent,
+                    files: done.files,
+                    still_sounding: done.still_sounding,
+                    broke: done.broke,
+                },
+                HowItIs::Failed(why) => ExportIs::Failed(why),
+                HowItIs::Cancelled { .. } => ExportIs::Cancelled,
+            },
+        })
+        .collect()
+    }
+
+    /// Whoever asked for it. Says whether there's one with this number.
+    pub(crate) fn cancel_export(&self, number: u64, by: &Who) -> bool {
+        let mut all = self.exports.iter().flat_map(Exports::list);
+        let one = all.find(|one| one.number() == number);
+        one.inspect(|one| one.cancel(Some(by))).is_some()
     }
 
     /// `copies`: if this song is to be copied.
@@ -71,7 +111,7 @@ impl OpenSong {
         )))
     }
 
-    /// Whether everything is on the disk. It doesn't wait.
+    /// Whether everything is on the disk, and the song before is closed: until then that one can't be opened again. It doesn't wait.
     pub(crate) fn saved(&mut self) -> Saved {
         // What a hand is doing just now is part of it too.
         self.all_let_go();
@@ -79,14 +119,14 @@ impl OpenSong {
         match self.saving() {
             Saving::Never => Saved::Cant("it isn't kept in a folder".into()),
             Saving::Failing(why) => Saved::Cant(why),
-            Saving::Yes if self.is_saved() => Saved::All,
+            Saving::Yes if self.is_saved() && self.closing.strong_count() == 0 => Saved::All,
             Saving::Yes => Saved::NotYet,
         }
     }
 
     /// Puts a song that's ready in place of this one, and keeps what belongs to dawai and not to a song. It's paused, and
     /// silent until the person presses Play. Look at [`saved`](Self::saved) in the same turn: this one can't be saved after
-    /// this. What still rings of it goes on.
+    /// this. What still rings of it goes on. `name`: what `by` is called.
     ///
     /// The work that's left can wait for the disk, so it's done elsewhere.
     pub(crate) fn opens(&mut self, ready: Ready, by: &Who, name: &str) -> Closing {
@@ -100,6 +140,7 @@ impl OpenSong {
         self.run = old.run + 1;
         // Goes on, so that nothing late about the last song fits this one.
         self.turn = old.turn + 1;
+        self.runs = old.runs.for_another_song();
         self.renders = old.renders.take();
         self.works = old.works.take();
         self.reads_files = old.reads_files.take();
@@ -124,7 +165,11 @@ impl OpenSong {
             self.knows.entry(who).or_insert_with(|| before.clone());
         }
         self.knows.insert(by.clone(), now);
-        self.opened_by = Some(name.into());
+        self.opened_by = Some(OpenedBy {
+            name: name.into(),
+            is_person: by.is_person(),
+            before,
+        });
 
         // Those here now may have come since dawai looked who it knows.
         let mut named = std::mem::take(&mut old.named);
@@ -149,7 +194,10 @@ impl OpenSong {
             old.reader.take(),
             old.arrived,
         );
+        let is_closing = Arc::new(());
+        self.closing = Arc::downgrade(&is_closing);
         Box::new(move || {
+            let _is_closing = is_closing;
             drop(sounds);
             let went = saver.map_or(Ok(()), |saver| saver.close(stage.song()));
             // Everything was on the disk before this one went, so nothing of it is lost.
@@ -171,7 +219,13 @@ impl OpenSong {
         let now = self.shelf.as_ref()?.name();
         let knows = self.knows.get_mut(who).filter(|knows| **knows != now)?;
         Some(OtherSong {
-            by: self.opened_by.clone()?,
+            by: match &self.opened_by {
+                Some(OpenedBy {
+                    is_person: true, ..
+                }) => "The person".into(),
+                Some(one) => one.name.clone(),
+                None => return None,
+            },
             before: std::mem::replace(knows, now.clone()),
             now,
         })

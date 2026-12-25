@@ -1,5 +1,5 @@
 //! The song as a plan.
-use crate::clips::{Span, notes, spans};
+use crate::clips::{Plays, Span, notes, spans};
 use crate::ids::{beside_mute, cable_id, copy_id, node_id};
 use crate::nodes::{SOUND, TRIGGER, VOICES_LEAVE};
 use crate::performed::Performed;
@@ -7,8 +7,8 @@ use crate::recordings::{Made, Recordings};
 use crate::values::{at, number, points};
 use engine::plan::Node;
 use engine::{
-    Cable, Curve, CurvePattern, Entry, EntryValue, Goes, NodeId, Note, Plan, Point, Set, Then,
-    Track,
+    Cable, Clock, Curve, CurvePattern, Entry, EntryValue, Goes, NodeId, Note, Plan, Point, Set,
+    Then, Track,
 };
 use kit::describe::{Def, Setting, Unit, find};
 use song::{Fact, Id, Kind, Part, Record, Records, Value};
@@ -95,7 +95,8 @@ impl Translator {
             };
             let mut track = Track {
                 nodes: work.nodes(holder)?,
-                plays: work.plays()?,
+                plays: work.plays(holder)?,
+                over: performed.players.get(&holder).map(|player| player.over),
                 loud: match holder.kind() {
                     // How loud it is once it leaves. For the main track that's after its limiter.
                     Kind::Track => Some(node_id(own(records, holder, Part::Out)?)),
@@ -112,6 +113,40 @@ impl Translator {
             plan.cables.extend(cables(records, &raw, id, cable)?);
         }
         Ok(plan)
+    }
+
+    /// The same as [`value_before`] for many at one moment. What several of them need is only worked out once, and curves are
+    /// kept from one time to the next, as for plans.
+    pub fn values_before<'a>(
+        &mut self,
+        records: &Records,
+        performed: &Performed,
+        settings: impl IntoIterator<Item = (Id, &'a str)>,
+        (at, running): (Ticks, Ticks),
+    ) -> Vec<Option<f32>> {
+        let mut clips = HashMap::<Id, Vec<Span>>::new();
+        let recordings = Recordings::default();
+        let value = |(node, setting): (Id, &str)| {
+            let is = definition(records, node).ok()?;
+            let setting = is.setting(setting).filter(|s| s.unit != Unit::Sample)?;
+            let track = records.track_of(node).unwrap_or(Id::SONG);
+            let plays = performed.tracks.get(&track).copied().unwrap_or_default();
+            let playing = clips.entry(track);
+            let mut work = Work {
+                kept: self,
+                records,
+                recordings: &recordings,
+                performed,
+                spans: playing.or_insert_with(|| spans(records, track, plays)),
+            };
+            let curves = work.curves(node, is).ok()?;
+            let set = work.set_one(node, records.get(node)?, setting, &curves);
+            match set.ok()? {
+                Some(set) => engine::value_before(setting, &set, at, running),
+                None => Some(setting.start),
+            }
+        };
+        settings.into_iter().map(value).collect()
     }
 }
 
@@ -130,40 +165,9 @@ pub fn value_before(
     setting: (Id, &str),
     moment: (Ticks, Ticks),
 ) -> Option<f32> {
-    values_before(records, performed, [setting], moment).pop()?
-}
-
-/// The same for many at one moment. What several of them need is only worked out once.
-pub fn values_before<'a>(
-    records: &Records,
-    performed: &Performed,
-    settings: impl IntoIterator<Item = (Id, &'a str)>,
-    (at, running): (Ticks, Ticks),
-) -> Vec<Option<f32>> {
-    let mut kept = Translator::default();
-    let mut clips = HashMap::<Id, Vec<Span>>::new();
-    let recordings = Recordings::default();
-    let value = |(node, setting): (Id, &str)| {
-        let is = definition(records, node).ok()?;
-        let setting = is.setting(setting).filter(|s| s.unit != Unit::Sample)?;
-        let track = records.track_of(node).unwrap_or(Id::SONG);
-        let plays = performed.tracks.get(&track).copied().unwrap_or_default();
-        let playing = clips.entry(track);
-        let mut work = Work {
-            kept: &mut kept,
-            records,
-            recordings: &recordings,
-            performed,
-            spans: playing.or_insert_with(|| spans(records, track, plays)),
-        };
-        let curves = work.curves(node, is).ok()?;
-        let set = work.set_one(node, records.get(node)?, setting, &curves);
-        match set.ok()? {
-            Some(set) => engine::value_before(setting, &set, at, running),
-            None => Some(setting.start),
-        }
-    };
-    settings.into_iter().map(value).collect()
+    let mut new = Translator::default();
+    let all = new.values_before(records, performed, [setting], moment);
+    all.into_iter().next()?
 }
 
 /// One track being translated.
@@ -177,8 +181,25 @@ struct Work<'a> {
 }
 
 impl Work<'_> {
-    fn plays(&mut self) -> Result<Vec<engine::Pattern>, String> {
-        let pattern = |span: &Span| {
+    /// The notes of its clips, with what a player gives in the place of one time round, or of all of them for a while.
+    fn plays(&mut self, track: Id) -> Result<Vec<engine::Pattern>, String> {
+        let given = self.performed.players.get(&track);
+        let given = given.and_then(|player| player.given.as_ref());
+        let counts = match self.performed.tracks.get(&track) {
+            None | Some(Plays::Timeline) => Some(Clock::Song),
+            Some(Plays::Clip { .. }) => Some(Clock::Running),
+            Some(Plays::Nothing) => None,
+        };
+        let whole = given.filter(|given| given.clip.is_none());
+        let whole = whole.zip(counts).map(|(given, counts)| engine::Pattern {
+            counts,
+            from: given.from,
+            to: Some(Ticks(given.from.0 + given.long.0)),
+            round: given.long,
+            into: Ticks(0),
+            notes: given.notes.clone(),
+        });
+        let patterns = |span: &Span| {
             let notes = match self.kept.notes.get(&span.clip) {
                 Some(notes) => notes.clone(),
                 None => {
@@ -187,9 +208,19 @@ impl Work<'_> {
                     made
                 }
             };
-            Ok(span.pattern(notes))
+            Ok(match given.map(|given| (given, given.clip)) {
+                Some((given, None)) => span.without(given, notes),
+                Some((given, Some(clip))) if clip == span.clip => span.with(given, notes),
+                _ => vec![span.pattern(notes)],
+            })
         };
-        self.spans.iter().map(pattern).collect()
+        let all: Result<Vec<_>, String> = self.spans.iter().map(patterns).collect();
+        let mut all: Vec<engine::Pattern> = all?.into_iter().flatten().collect();
+        // The engine takes them in order only.
+        if let Some(whole) = whole {
+            all.insert(all.partition_point(|one| one.from < whole.from), whole);
+        }
+        Ok(all)
     }
 
     /// The nodes in a track, in the song or in a Notes box.

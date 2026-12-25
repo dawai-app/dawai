@@ -1,0 +1,5 @@
+{
+  "is": "edit",
+  "ask": 1,
+  "steps": [{"do": "copy_node", "as": "?node", "id": "n1"}]
+}

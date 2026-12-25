@@ -1,7 +1,8 @@
 // What the window keeps for Song: what's selected there, the keyboard's place, what's being dragged, and what was copied. Outside
 // React, so a drag never renders the page: `changes` goes in a `Drawing`'s list, as it does for `Kept`.
 import { barAt, startOf } from "./bars.ts";
-import type { Placed, Song, Track } from "./model.ts";
+import type { Note } from "../look/index.ts";
+import type { CopiedPoints, Placed, Song, Track } from "./model.ts";
 import { near } from "./snap.ts";
 
 /** One step of the Grid, on one track. */
@@ -25,16 +26,22 @@ export interface CopiedClip {
   name: string; loop: number; from: number; long: number;
   notes: { at: number; pitch: number; len: number; vel: number }[];
   curves: { node: string; setting: string; points: { at: number; value: unknown; then: "hold" | "line" }[] }[];
+  top?: number; bottom?: number; // a grid clip's own signature, for when it goes back into the grid
 }
 /** `song`: which one it's from. In another, the same ids are other nodes, so the clips go there without their curves. */
 export interface Copied { song: number; long: number; clips: readonly CopiedClip[] }
+
+/** A copy that "Put in the song" made, so that "Change" can put it elsewhere. `of`: the clip in the grid. `id`: the copy, on the
+ *  same `track`. `long`: its length in beats,
+ *  which needn't be whole bars. `group`: what dawai undoes it by, which stays the same however often it's changed. `number`: its newest change. */
+export interface Put { of: string; id: string; track: string; name: string; from: number; bars: number; long: number; group: string; number?: number; left: string }
 
 /** What a person does to clips. Each answers once dawai has, with nothing if it didn't happen. */
 export interface ClipActs {
   moveClips: (to: readonly Landing[]) => Promise<void> | void;
   copyClips: (to: readonly Landing[]) => Promise<string[] | void> | void; // the copies, in the same order
   removeClips: (ids: readonly string[]) => Promise<void> | void;
-  newClip: (track: string, room: Room) => Promise<string | void> | void; // an empty one
+  newClip: (track: string, room: Room, notes?: readonly Note[]) => Promise<string | void> | void; // empty without notes
   copyBars: (bars: Bars, to: number) => Promise<boolean> | void;
   clearBars: (bars: Bars, cut?: boolean) => Promise<void> | void;
   takeClips: (what: readonly string[] | Bars) => Copied | void; // to paste. It asks for nothing
@@ -43,11 +50,22 @@ export interface ClipActs {
   trimClips: (to: readonly Edges[]) => Promise<boolean> | void;
   splitClips: (ids: readonly string[], at: number) => Promise<string[] | void> | void; // the second parts
   renameClip: (id: string, name: string) => Promise<string | void> | string | void; // what's wrong, as `renameMacro` answers
+  loopClip: (id: string, beats: number) => Promise<string | void> | void; // how long its loop is. What's wrong, as `setTempo` answers
   putInSong: (id: string, at: number) => Promise<void> | void; // a copy of a clip in the grid, on its track's timeline
+  /** "Change" on that: the copy goes from bar `from`, for `bars`. What comes back is the copy's new id, since it has another one
+   *  each time, or why it can't be and in which field, and the form stays. Nothing if it's over, and a notice says so. */
+  changePut: (put: Put, from: number, bars: number) => Promise<{ id: string } | { refused: string; field?: "from" | "bars" } | undefined> | void;
   copyToClips: (ids: readonly string[]) => Promise<void> | void; // copies of clips on the timeline, in the grid
   // An empty one-bar clip in the grid. Without `slot`: in the first free one. It answers with where it went
   addClip: (track: string, slot?: number) => Promise<{ id: string; slot: number } | void> | void;
-  lostClip: (id: string, name: string, doing: "moved" | "copied" | "trimmed") => void; // someone removed what was being dragged
+  // The grid. A `slot` is a row's place from the top, and one past the last is a new row. A clip that's there makes way.
+  slotClip: (id: string, track: string, slot: number, copy?: boolean) => Promise<void> | void;
+  duplicateSlot: (id: string) => Promise<{ slot: number } | void> | void; // into the next empty slot below
+  removeSlot: (id: string, cut?: boolean) => Promise<void> | void;
+  pasteSlot: (copied: Copied, track: string, slot: number) => Promise<void> | void;
+  addRow: () => Promise<string | void> | void; // its id
+  renameRow: ClipActs["renameClip"];
+  lostClip: (id: string, name: string, doing: "moved" | "copied" | "trimmed" | "changed") => void; // someone removed what was being dragged
 }
 
 export class Picked {
@@ -94,7 +112,7 @@ export class Picked {
 }
 
 /** What was copied last. It's still there when another song is open. */
-export const board: { copied?: Copied } = {};
+export const board: { copied?: Copied; notes?: readonly Note[]; points?: CopiedPoints } = {};
 
 /** Every clip on the timeline that can be named, in the order of the tracks. */
 export const clipsOf = (tracks: readonly Track[]): There[] => tracks.flatMap((t) => t.placed.flatMap((is) => (is.clip.id === undefined ? [] : [{ id: is.clip.id, track: t.id, is }])));

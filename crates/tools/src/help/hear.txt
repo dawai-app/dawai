@@ -1,5 +1,5 @@
 Measure how some bars or one note sound
-also: why listen loud quiet loudness bright brightness wide clash silent silence balance sweep moves wobble lfo pulse tremolo beating try steps alone solo part grid row launch jam slice sample late missing timing delay
+also: why listen loud quiet loudness bright brightness wide clash silent silence balance sweep moves wobble lfo pulse tremolo beating try steps alone solo part grid row launch jam slice sample late missing timing delay shape sections whole song along
 
 `what` picks tracks. Without it you get all of them, and the whole mix. What's playing goes on undisturbed.
 
@@ -11,6 +11,8 @@ It's played as if it were launched at the start of the song, so the timeline's a
 
 hear {"me": "your name", "bars": "1-2"}
 hear {"me": "your name", "what": ["bass"], "bars": "1-2"}
+
+Ask for all the song's bars at once to see its shape: with two sections or more in them, the reply says for each how loud it is and which tracks have clips there. Without sections it's for every 8 bars.
 
 A sample is measured slice by slice, without `bars`. The page `record` shows how.
 

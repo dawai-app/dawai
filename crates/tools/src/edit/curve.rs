@@ -1,5 +1,8 @@
 //! Drawing a setting over time, by writing its points down. Like a note, a point at the same time is the same point, so it
 //! keeps its id, and whoever changed another one isn't in the way.
+//!
+//! With `bars` only those are written, by the song's own action: see "Replacing a stretch of a curve" in
+//! plan/song-format.md.
 use super::act::Act;
 use super::step::{Fields, clip_called, maybe, needed, only};
 use crate::Refusal;
@@ -7,7 +10,10 @@ use crate::about::{counted, few, info, time_in, track_of};
 use crate::look::values::Reading;
 use crate::names::{Of, Thing};
 use crate::places::{Bars, plain};
-use song::{Hold, Id, Kind, Record, Setting, SongDraft, Step, Value};
+use song::{
+    CurveOf, Ends, Hold, Id, Kind, Record, Records, ReplaceStretch, Setting, SongDraft, Step,
+    Timed, Value,
+};
 use std::collections::BTreeMap;
 use time::Ticks;
 
@@ -36,14 +42,26 @@ pub struct Diff {
     new: Vec<(Ticks, Point)>,
 }
 
+/// New points for some bars, and nothing changed outside them.
+pub struct Stretch {
+    node: Id,
+    setting: &'static str,
+    clip: Option<Id>,
+    /// From the start of the first bar to the start of the one after the last.
+    from: Ticks,
+    until: Ticks,
+    written: ByTime,
+    /// What follows is as the step found it. How many points were in those bars.
+    had: usize,
+    had_curve: bool,
+    /// What it came to right where those bars end.
+    was: Option<Value>,
+    is_nothing: bool,
+}
+
 /// The step as it was written, against the song as it is.
 pub fn read(reading: &Reading, fields: &Fields) -> Result<Act, Refusal> {
-    if fields.get("bars").is_some_and(|bars| !bars.is_null()) {
-        let wrong = "dawai can't replace only some bars of a curve yet";
-        let fix = "Leave \"bars\" out, and write all its points. `look` at the setting shows those it has";
-        return Err(Refusal::new(wrong, fix));
-    }
-    only(fields, "curve", &["curve", "in", "are"])?;
+    only(fields, "curve", &["curve", "in", "bars", "are"])?;
     let name = needed(fields, "curve", CURVE)?;
     let (node, setting) = setting_called(reading, name)?;
     let clip = maybe(fields, "in")?;
@@ -59,10 +77,24 @@ pub fn read(reading: &Reading, fields: &Fields) -> Result<Act, Refusal> {
     let of_clip = clip.map(|clip| Bars::of_clip(reading.song, clip));
     let bars = of_clip.as_ref().unwrap_or(reading.names.bars());
     let name = reading.names.setting(node, setting.id);
-    let written = points(text, setting, &name, bars)?;
-    Ok(Act::Curve(compare(
-        reading, node, setting.id, clip, written,
-    )))
+    let stretch = maybe(fields, "bars")?;
+    let stretch = stretch.map(|text| bars.read_stretch(text)).transpose()?;
+    let written = points(text, setting, &name, bars, stretch.map(|in_| (in_, clip)))?;
+    Ok(match stretch {
+        None => Act::Curve(compare(reading, node, setting.id, clip, written)),
+        Some((from, until)) => Act::Stretch(Stretch {
+            node,
+            setting: setting.id,
+            clip,
+            from,
+            until,
+            written,
+            had: 0,
+            had_curve: false,
+            was: None,
+            is_nothing: true,
+        }),
+    })
 }
 
 /// The node and the setting that's drawn. A macro's name alone is its knob.
@@ -112,8 +144,26 @@ fn can_be_a_line(setting: &Setting) -> bool {
     matches!(setting.holds, Hold::Number { .. } | Hold::Whole { .. })
 }
 
-/// `17|1 400 Hz line`: one on each line, no two at one time.
-fn points(text: &str, setting: &Setting, name: &str, bars: &Bars) -> Result<ByTime, Refusal> {
+/// `17-24` of the bars, and the clip if they're its own.
+type Only = ((Ticks, Ticks), Option<Id>);
+
+/// `bar 17` or `bars 17-24`.
+fn called(bars: &Bars, from: Ticks, until: Ticks) -> String {
+    let (first, last) = (bars.bar(from), bars.bar(Ticks(until.0 - 1)));
+    match first == last {
+        true => format!("bar {first}"),
+        false => format!("bars {first}-{last}"),
+    }
+}
+
+/// `17|1 400 Hz line`: one on each line, no two at one time, and none outside `only`. Where that ends is still in it.
+fn points(
+    text: &str,
+    setting: &Setting,
+    name: &str,
+    bars: &Bars,
+    only: Option<Only>,
+) -> Result<ByTime, Refusal> {
     let mut all = ByTime::new();
     let lines = text.lines().map(str::trim).filter(|line| !line.is_empty());
     for line in lines {
@@ -122,6 +172,14 @@ fn points(text: &str, setting: &Setting, name: &str, bars: &Bars) -> Result<ByTi
             return Err(Refusal::new(format!("\"{shown}\" has no value"), HOW));
         };
         let at = bars.read_place(at)?;
+        if let Some(((from, until), clip)) = only
+            && !(from..=until).contains(&at)
+        {
+            let wrong = format!("\"{shown}\" isn't in {}", called(bars, from, until));
+            let counts = clip.map_or("", |_| "Bars count from the clip's start. ");
+            let fix = format!("{counts}Change \"bars\", or leave it out to write the whole curve");
+            return Err(Refusal::new(wrong, fix));
+        }
         let rest = rest.trim();
         let (before, last) = rest.rsplit_once(char::is_whitespace).unwrap_or(("", rest));
         let (value, then) = match plain(last).as_str() {
@@ -254,22 +312,10 @@ impl Diff {
         let name = reading.names.setting(self.node, self.setting);
         let place = |clip: Option<Id>| clip.map_or("the song".into(), |id| reading.names.name(id));
         let here = place(self.clip);
-        let clip_of = |curve: Id| song.get(curve).and_then(Record::owner);
-        let curves: Vec<Id> = reading.curves(self.node, self.setting).collect();
-        let is_in_the_song = curves.iter().any(|curve| clip_of(*curve).is_none());
-        let curve = curves
-            .into_iter()
-            .find(|curve| clip_of(*curve) == self.clip);
+        let curve = curve_in(reading, self.node, self.setting, self.clip);
         let Some(curve) = curve else {
-            let did = match self.curve {
-                None => format!("{name} had no curve in {here} already"),
-                Some(_) => format!("{name} has no curve in {here} any more"),
-            };
-            let now = match self.clip.is_some() && is_in_the_song {
-                true => "While that plays, it follows its curve in the song".into(),
-                false => format!("It's {}", reading.before(self.node, setting)),
-            };
-            return Some(format!("{did}. {now}"));
+            let had = self.curve.is_some();
+            return Some(without(reading, self.node, setting, self.clip, had));
         };
         let mut line = match self.is_nothing() {
             true => format!("{name} had just those points in {here} already"),
@@ -298,17 +344,8 @@ impl Diff {
             });
         }
         if let Some(clip) = self.clip {
-            let end = time_in(song, clip, "loop");
-            let late = points.keys().filter(|at| Some(**at) >= end).count();
-            if late > 0 {
-                let are = if late == 1 { "is" } else { "are" };
-                line.push_str(&format!(". {late} of them {are} after its loop ends"));
-            }
-            if is_in_the_song {
-                line.push_str(&format!(
-                    ". While {here} plays, this is heard instead of the curve in the song"
-                ));
-            }
+            let at = points.keys().copied();
+            in_a_clip(&mut line, reading, (self.node, self.setting), clip, at);
         }
         Some(line)
     }
@@ -329,5 +366,201 @@ impl Diff {
         let parts: Vec<String> = parts.map(|(n, what)| format!("{n} {what}")).collect();
         let had = counted(self.had, "point");
         format!("{had} → {}, with {}", self.points, few(&parts))
+    }
+}
+
+fn curve_in(reading: &Reading, node: Id, setting: &str, clip: Option<Id>) -> Option<Id> {
+    let owner = |curve: &Id| reading.song.get(*curve).and_then(Record::owner);
+    reading
+        .curves(node, setting)
+        .find(|curve| owner(curve) == clip)
+}
+
+/// What's said when there's no curve there after the edit. `had` is whether there was one.
+fn without(reading: &Reading, node: Id, setting: &Setting, clip: Option<Id>, had: bool) -> String {
+    let name = reading.names.setting(node, setting.id);
+    let here = clip.map_or("the song".into(), |id| reading.names.name(id));
+    let did = match had {
+        false => format!("{name} had no curve in {here} already"),
+        true => format!("{name} has no curve in {here} any more"),
+    };
+    let now = match clip.is_some() && curve_in(reading, node, setting.id, None).is_some() {
+        true => "While that plays, it follows its curve in the song".into(),
+        false => format!("It's {}", reading.before(node, setting)),
+    };
+    format!("{did}. {now}")
+}
+
+/// What's worth knowing of a clip's curve. `written` is where the points are that it says something about.
+fn in_a_clip(
+    line: &mut String,
+    reading: &Reading,
+    (node, setting): (Id, &str),
+    clip: Id,
+    written: impl Iterator<Item = Ticks>,
+) {
+    let end = time_in(reading.song, clip, "loop");
+    let late = written.filter(|at| Some(*at) >= end).count();
+    if late > 0 {
+        let are = if late == 1 { "is" } else { "are" };
+        line.push_str(&format!(". {late} of them {are} after its loop ends"));
+    }
+    if curve_in(reading, node, setting, None).is_some() {
+        let here = reading.names.name(clip);
+        line.push_str(&format!(
+            ". While {here} plays, this is heard instead of the curve in the song"
+        ));
+    }
+}
+
+/// A curve's points in order: where, what, and whether it goes in a line to the next.
+fn drawn(records: &Records, curve: Option<Id>) -> Vec<(Ticks, Value, bool)> {
+    let points = curve
+        .into_iter()
+        .flat_map(|curve| records.naming_of(curve, Kind::Point));
+    let points = points.filter_map(|id| {
+        let value = records.value(id, "value")?;
+        let then = records.value(id, "then")?;
+        Some((time_in(records, id, "at")?, value, then.text()? == "line"))
+    });
+    let mut all: Vec<_> = points.collect();
+    all.sort_by_key(|(at, ..)| *at);
+    all
+}
+
+/// What those points come to at a time, or what's set if there are none.
+fn value_at(
+    records: &Records,
+    node: Id,
+    setting: &Setting,
+    points: &[(Ticks, Value, bool)],
+    at: Ticks,
+) -> Option<Value> {
+    let next = points.partition_point(|(point, ..)| *point <= at);
+    let Some((from, value, line)) = next.checked_sub(1).map(|n| &points[n]) else {
+        let first = points.first().map(|(_, value, _)| value.clone());
+        return first.or_else(|| records.value(node, &format!("set.{}", setting.id)));
+    };
+    Some(match points.get(next).filter(|_| *line) {
+        Some((to, other, _)) => {
+            let part = (at.0 - from.0) as f64 / (to.0 - from.0) as f64;
+            setting.between(value, other, part)
+        }
+        None => value.clone(),
+    })
+}
+
+impl Stretch {
+    /// Does it to the song that's being put together, and keeps what the reply needs from before.
+    pub fn put(mut self, draft: &mut SongDraft) -> Result<Stretch, song::Refusal> {
+        let of = CurveOf {
+            node: self.node,
+            setting: self.setting.into(),
+            clip: self.clip,
+        };
+        let curve = |records: &Records| {
+            let mut all = records.naming_of(of.node, Kind::Curve);
+            all.find(|id| {
+                let curve = records.get(*id);
+                curve.and_then(Record::owner) == of.clip
+                    && curve.and_then(|c| c.get("setting")?.text()) == Some(&of.setting)
+            })
+        };
+        let records = draft.records();
+        let had_curve = curve(records);
+        let old = drawn(records, had_curve);
+        let is_in = |at: &Ticks| (self.from..self.until).contains(at);
+        self.had = old.iter().filter(|(at, ..)| is_in(at)).count();
+        self.had_curve = had_curve.is_some();
+        let setting = info(records, self.node).and_then(|info| info.setting(self.setting));
+        self.was =
+            setting.and_then(|setting| value_at(records, self.node, setting, &old, self.until));
+        let points = self.written.iter().map(|(at, (value, then))| Timed {
+            at: *at,
+            value: value.clone(),
+            line: *then == "line",
+        });
+        draft.replace_stretch(ReplaceStretch {
+            of: of.clone(),
+            from: self.from,
+            until: self.until,
+            points: points.collect(),
+            within: None,
+            ends: Ends::AsBefore,
+        })?;
+        let records = draft.records();
+        self.is_nothing = drawn(records, curve(records)) == old;
+        Ok(self)
+    }
+
+    /// `Bass/Filter.cutoff in the song, bars 17-24: 0 points → 2. Just before, it's 900 Hz, and at 25|1 it goes on from
+    /// 900 Hz, as before`. Nothing if the setting or the clip is gone after the whole edit.
+    pub fn line(&self, reading: &Reading) -> Option<String> {
+        let song = reading.song;
+        let setting = info(song, self.node).and_then(|info| info.setting(self.setting))?;
+        if self.clip.is_some_and(|clip| song.get(clip).is_none()) {
+            return None;
+        }
+        let curve = curve_in(reading, self.node, self.setting, self.clip);
+        let Some(curve) = curve else {
+            return Some(without(
+                reading,
+                self.node,
+                setting,
+                self.clip,
+                self.had_curve,
+            ));
+        };
+        let name = reading.names.setting(self.node, self.setting);
+        let bars = self.clip.map(|clip| Bars::of_clip(song, clip));
+        let bars = bars.as_ref().unwrap_or(reading.names.bars());
+        let stretch = called(bars, self.from, self.until);
+        let here = self.clip.map(|clip| reading.names.name(clip));
+        let mut line = if self.is_nothing {
+            let of = here.map_or(String::new(), |clip| format!(" of {clip}"));
+            format!("{name} had just those points in {stretch}{of} already")
+        } else {
+            let here = here.unwrap_or_else(|| "the song".into());
+            let points = drawn(song, Some(curve));
+            let at = |at| value_at(song, self.node, setting, &points, at);
+            let shown = |value: &Option<Value>| reading.value(Some(setting), value.as_ref());
+            let had = counted(self.had, "point");
+            let mut line = format!(
+                "{name} in {here}, {stretch}: {had} → {}. ",
+                self.written.len()
+            );
+            let end = bars.place(self.until);
+            let (then, after) = (at(self.until), shown(&at(self.until)));
+            line.push_str(&match self.from {
+                Ticks(0) => format!("At {end} it goes on from {after}"),
+                from => {
+                    let before = shown(&at(Ticks(from.0 - 1)));
+                    format!("Just before, it's {before}, and at {end} it goes on from {after}")
+                }
+            });
+            // A later step of the edit may have drawn there too.
+            if then == self.was {
+                line.push_str(", as before");
+            }
+            let knob = value_at(song, self.node, setting, &[], self.until);
+            if !self.had_curve && then == knob {
+                line.push_str(&format!(
+                    ". It had no curve before, so wherever you drew nothing the curve now keeps it at {}, whatever you set",
+                    shown(&knob)
+                ));
+            }
+            line
+        };
+        if let Some(clip) = self.clip {
+            // The one where the bars end is put just before that, so it isn't after the loop.
+            let at = self.written.keys().copied().filter(|at| *at < self.until);
+            in_a_clip(&mut line, reading, (self.node, self.setting), clip, at);
+        }
+        Some(line)
+    }
+
+    /// The clip it's in, if anything changed there.
+    pub fn changed_clip(&self) -> Option<Id> {
+        self.clip.filter(|_| !self.is_nothing)
     }
 }

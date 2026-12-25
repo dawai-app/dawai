@@ -37,8 +37,9 @@ const KEEP_FOR: u64 = 60_000;
 const LONGEST_WAIT: f64 = 50.0;
 /// How often one that waits looks whether its agent is still there.
 const LOOKS: Duration = Duration::from_secs(5);
-/// How often one that waits looks at the agent's own ramps, if it has any: the end of one is no change, so nothing rings.
-const LOOKS_AT_RAMPS: Duration = Duration::from_millis(500);
+/// How often one that waits looks at the agent's own ramps and players, if it has any: the end of one is no change, so nothing
+/// rings.
+const LOOKS_AT_ITS_OWN: Duration = Duration::from_millis(500);
 
 /// What the head of a request says about the message in it.
 #[derive(Default)]
@@ -410,7 +411,7 @@ impl Desk {
         }
     }
 
-    /// Waits until someone else has changed something or a ramp of the agent's own has ended, for so many seconds at most, and
+    /// Waits until someone else has changed something or a ramp or player of the agent's own has ended or a change of its own has landed, for so many seconds at most, and
     /// says how that went. What an agent asked for is looked at first, so that a wrong name is refused at once.
     fn waits(
         &self,
@@ -425,30 +426,37 @@ impl Desk {
         let waited = || (began.elapsed().as_secs_f64() * 10.0).round() / 10.0;
         // Before looking at the song: what changes after that rings.
         let mut newest = self.bell.newest();
-        let (mut news, mut ramps) =
+        let (mut news, landed, mut own) =
             self.calls(asker, song, false, fields, look::before_waiting)??;
-        match news {
-            News::First => return Ok(String::new()),
-            News::Some => return Ok("Didn't wait: something had changed already.\n\n".into()),
-            News::None => {}
+        let why = match (news, landed) {
+            (News::First, _) => return Ok(String::new()),
+            (News::Some, None) => Some("something had changed already".into()),
+            (News::Some, Some(landed)) => {
+                let landed = landed.replace(" already", "");
+                Some(format!("something had changed already, and {landed}"))
+            }
+            (News::None, landed) => landed,
+        };
+        if let Some(why) = why {
+            return Ok(format!("Didn't wait: {why}.\n\n"));
         }
         while news == News::None {
-            let pause = match ramps.is_empty() {
+            let pause = match own.is_empty() {
                 true => LOOKS,
-                false => LOOKS_AT_RAMPS,
+                false => LOOKS_AT_ITS_OWN,
             };
             let woken = self.bell.wait(newest, until.min(Instant::now() + pause));
             // Nothing may count as told to an agent that has stopped listening.
             self.goes_on(is_there)?;
-            if woken == Woken::Changed || !ramps.is_empty() {
+            if woken == Woken::Changed || !own.is_empty() {
                 newest = self.bell.newest();
-                let before = std::mem::take(&mut ramps);
+                let before = std::mem::take(&mut own);
                 let looks = move |call: &mut Call| {
-                    let (ended, now) = look::ramps::ended(call, &before);
+                    let (ended, now) = before.ended(call);
                     (look::news(call), ended, now)
                 };
                 let ended;
-                (news, ended, ramps) = self.calls(asker, song, false, fields, looks)?;
+                (news, ended, own) = self.calls(asker, song, false, fields, looks)?;
                 if let Some(ended) = ended {
                     return Ok(format!("Waited {} s, until {ended}.\n\n", waited()));
                 }
@@ -549,7 +557,7 @@ fn begins(asker: &Asker, came: &Came) -> String {
                 many => format!("{many} minutes"),
             };
             format!(
-                "You are {name}, as before. That name was last used {ago} ago. If this is your first look in this conversation, and the person didn't give you the name, call `look` without `me` to get one of your own.\n\n"
+                "You are {name}, as before. You were last here {ago} ago. Only if this conversation hasn't used that name yet, and the person didn't give it to you: call `look` without `me` to get one of your own.\n\n"
             )
         }
         Came::Back(_) => format!("You are {name}, as before.\n\n"),

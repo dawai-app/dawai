@@ -1,8 +1,13 @@
 //! A small dawai with a stage and nothing that plays, on a thread of its own, and windows that connect to it.
 #![allow(dead_code)] // each test file uses some of it
-use link::{Address, Dawai, Door, Fault, Heard, Playback, Saving, Someone, Windows};
+use link::{
+    Address, Dawai, Door, Fault, Heard, Playback, Saving, Someone, SongsAnswer, SongsAsked,
+    SongsWent, Windows,
+};
 use song::{By, Id, Song, Step, Who};
-use stage::{Act, Ask, Asked, Cancelled, Refused, Stage};
+use stage::{
+    Act, Ask, Asked, Cancelled, CantKeep, First, Keep, KeepPress, NotKept, Refused, Stage, When,
+};
 use std::net::{Ipv4Addr, TcpListener};
 use std::sync::mpsc::{Sender, channel};
 use std::thread;
@@ -23,6 +28,13 @@ pub const FAULT: Fault = Fault {
     quiet: false,
 };
 
+/// One of the messages in `messages/`.
+pub fn example(name: &str) -> serde_json::Value {
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/messages");
+    let text = std::fs::read_to_string(format!("{folder}/{name}.json"));
+    serde_json::from_str(&text.expect(name)).expect(name)
+}
+
 pub struct Program {
     pub stage: Stage,
     playback: Playback,
@@ -33,7 +45,12 @@ pub struct Program {
     pub address: Result<Address, String>,
     pub agents_can_edit: bool,
     pub levels: Vec<(Id, [f32; 2])>,
+    pub clipped: u64,
+    pub moving: Vec<stage::Moving>,
     pub run: u64,
+    /// What windows asked about other songs.
+    pub songs: Vec<SongsAsked>,
+    pub exports: Vec<link::Export>,
 }
 
 pub fn someone(id: &str, name: &str, is_person: bool) -> Someone {
@@ -52,8 +69,12 @@ impl Dawai for Program {
     fn run(&self) -> u64 {
         self.run
     }
-    fn opened_by(&self) -> Option<&str> {
-        (self.run > 0).then_some("Moss")
+    fn opened(&self) -> link::Opened<'_> {
+        link::Opened {
+            by: (self.run > 0).then_some("Moss"),
+            before: (self.run > 0).then_some("First song"),
+            notes: &[],
+        }
     }
     fn draft(&mut self, make: &mut dyn FnMut(&mut Song)) {
         self.stage.make_steps(make)
@@ -82,6 +103,23 @@ impl Dawai for Program {
     fn cancel(&mut self, number: u64, by: By) -> Result<Cancelled, Refused> {
         self.stage.cancel(number, by)
     }
+    fn would_press(&mut self, press: &KeepPress) -> Result<Keep, CantKeep> {
+        self.stage.would_press(press)
+    }
+    fn keep(&mut self, press: &KeepPress, ask: Ask) -> Result<(Keep, Asked), NotKept> {
+        let keep = self.stage.would_press(press)?;
+        let (steps, cuts) = self.stage.steps_to_keep(&keep, ask.person)?;
+        let ask = ask.at(When::Now);
+        if let Some(First::Goes(first)) = keep.first {
+            // Without the keep's own title: that's not what this change is.
+            let mut undoes = ask.clone();
+            undoes.by.title = None;
+            self.stage.undo(first, undoes)?;
+        }
+        let asked = self.stage.edit(steps, ask.cutting(&cuts))?.unwrap();
+        self.stage.has_kept(asked.number, &keep);
+        Ok((keep, asked))
+    }
     fn play(&mut self, _: By) -> Result<(), String> {
         if self.stage.is_playing() {
             return Err("it plays already".into());
@@ -105,6 +143,20 @@ impl Dawai for Program {
         self.playback.turn += 1;
         Ok(())
     }
+    fn performs(
+        &mut self,
+        title: &str,
+        acts: Vec<Act>,
+        when: Option<When>,
+        by: By,
+    ) -> Result<Asked, Refused> {
+        let usual = match self.stage.is_playing() {
+            true => When::Bar,
+            false => When::Now,
+        };
+        let ask = Ask::person(by).at(when.unwrap_or(usual));
+        self.stage.cue(title, acts, ask)
+    }
     fn cue(&mut self, title: &str, acts: Vec<Act>, ask: Ask) -> Result<Asked, Refused> {
         self.stage.cue(title, acts, ask)
     }
@@ -120,6 +172,12 @@ impl Dawai for Program {
     fn levels(&mut self) -> Vec<(Id, [f32; 2])> {
         std::mem::take(&mut self.levels)
     }
+    fn clipped(&self) -> u64 {
+        self.clipped
+    }
+    fn moving(&mut self) -> Vec<stage::Moving> {
+        self.moving.clone() // crates/dawai tries that, with nodes that sound
+    }
     fn saving(&self) -> Saving {
         self.saving.clone()
     }
@@ -128,6 +186,13 @@ impl Dawai for Program {
     }
     fn people(&self) -> &[Someone] {
         &self.people
+    }
+    fn exports(&self) -> Vec<link::Export> {
+        self.exports.clone()
+    }
+    fn cancel_export(&mut self, number: u64, _: &Who) -> bool {
+        let one = self.exports.iter_mut().find(|one| one.number == number);
+        one.map(|one| one.how = link::ExportIs::Cancelled).is_some()
     }
     fn agents_can_edit(&self) -> bool {
         self.agents_can_edit
@@ -142,6 +207,7 @@ type Job = Box<dyn FnOnce(&mut Program) + Send>;
 enum Work {
     Heard(Heard),
     Job(Job),
+    Songs(SongsAnswer),
     /// Tells windows where it is and how loud, and then whether it goes on asking.
     Place(Sender<bool>),
     Fault,
@@ -159,10 +225,16 @@ impl Desk {
     }
 
     pub fn with(song: Song) -> Desk {
+        Desk::waiting(song, Duration::from_secs(30))
+    }
+
+    /// `waits`: how long a window waits for what it asked about other songs.
+    pub fn waiting(song: Song, waits: Duration) -> Desk {
         let (work, asked) = channel();
         thread::spawn(move || {
             let nodes = link::node_list(song.records().nodes());
-            let mut windows = Windows::new("run 1".into(), song::Who::new("p1"), nodes);
+            let windows = Windows::new("run 1".into(), song::Who::new("p1"), nodes);
+            let mut windows = windows.waits_for_songs(waits);
             let mut program = Program {
                 stage: Stage::new(song, 48_000.0),
                 playback: Playback::default(),
@@ -172,7 +244,11 @@ impl Desk {
                 address: Err("no agents can connect here".into()),
                 agents_can_edit: true,
                 levels: vec![],
+                clipped: 0,
+                moving: vec![],
                 run: 0,
+                songs: vec![],
+                exports: vec![],
             };
             let mut is_right = true;
             for work in asked {
@@ -180,6 +256,7 @@ impl Desk {
                     Work::Heard(heard) if is_right => windows.heard(heard, &mut program),
                     Work::Heard(heard) => windows.heard_after_fault(heard, &FAULT),
                     Work::Job(job) => job(&mut program),
+                    Work::Songs(answer) => windows.answers(&answer, &program),
                     Work::Place(told) => {
                         windows.tell_place(&mut program);
                         told.send(windows.may_ring()).unwrap();
@@ -193,6 +270,7 @@ impl Desk {
                 if is_right {
                     windows.look(&program);
                     windows.tell_who_waits(&program);
+                    program.songs.extend(windows.wants_songs());
                 }
             }
         });
@@ -217,6 +295,16 @@ impl Desk {
         let job: Job = Box::new(move |program| drop(tell.send(job(program))));
         assert!(self.work.send(Work::Job(job)).is_ok());
         told.recv().unwrap()
+    }
+
+    /// What windows asked about other songs since the last time.
+    pub fn songs(&self) -> Vec<SongsAsked> {
+        self.does(|program| std::mem::take(&mut program.songs))
+    }
+
+    pub fn answers(&self, asked: SongsAsked, went: SongsWent) {
+        let answer = asked.went(went);
+        assert!(self.work.send(Work::Songs(answer)).is_ok());
     }
 
     /// This is how loud it has been, and the windows are told.

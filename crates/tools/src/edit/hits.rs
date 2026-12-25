@@ -133,7 +133,7 @@ impl Making<'_> {
     fn found_now(&self) -> impl Iterator<Item = &Found> {
         let hits = self.found.iter().filter_map(|one| match one {
             AnyFound::Hits(one) => Some(one),
-            AnyFound::Recorded(_) | AnyFound::Files(_) => None,
+            AnyFound::Recorded(_) | AnyFound::Files(_) | AnyFound::Tried(_) => None,
         });
         hits.filter(|one| one.step == self.step)
     }

@@ -1,7 +1,7 @@
 //! What stands along the whole song: tempos, signatures and sections. One that's put or moved where another of its kind is
 //! takes its place.
 use super::{SongDraft, refuse};
-use crate::{Id, Kind, Record, Refusal, Step, Value, Why};
+use crate::{Deed, Id, Kind, Record, Refusal, Step, Value, Why};
 use std::collections::BTreeSet;
 use time::Ticks;
 
@@ -41,7 +41,7 @@ impl SongDraft<'_> {
 
     /// Moves tempos, signatures and sections, all at once, so they never take each other's place.
     pub fn move_marks(&mut self, moves: &[(Id, Ticks)]) -> Result<(), Refusal> {
-        self.whole(|draft| {
+        self.larger(|draft| {
             let moving: BTreeSet<Id> = moves.iter().map(|(id, _)| *id).collect();
             for (id, to) in moves.iter().copied() {
                 let is_mark = MARKS.contains(&id.kind());
@@ -73,7 +73,8 @@ impl SongDraft<'_> {
                 }
                 draft.step(Step::set(id, "at", Value::Time(to)))?;
             }
-            Ok(())
+            let moved = moves.iter().map(|(id, _)| *id).collect();
+            Ok(((), Deed::MovedMarks(moved)))
         })
     }
 

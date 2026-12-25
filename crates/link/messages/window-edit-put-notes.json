@@ -1,0 +1,7 @@
+{
+  "is": "edit",
+  "ask": 1,
+  "steps": [
+    {"do": "put_notes", "in": "c1", "notes": [{"at": 1, "pitch": 48, "len": 0.5, "vel": 100}, {"at": 0, "pitch": 46, "len": 2, "vel": 90}]}
+  ]
+}

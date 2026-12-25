@@ -1,0 +1,30 @@
+Keep the last bars as they were heard, as clips on the timeline
+also: jam capture record performance arrange session grid launched timeline improvise
+
+This launches a row. Let it play on, launch other things, and stop some:
+
+cue {"me": "your name", "do": [{"play": true}, {"launch": "Loops"}]}
+
+Then this writes the last eight bars into the song, where they were heard. They begin at the top of what's going round, so that they can be looped. So the newest bars can be left out, and the reply says how many. A bar that isn't over yet is never in it:
+
+{"keep": "last 8 bars"}
+
+To choose the bars yourself, name them. This takes bars of the song, the last time they were heard, and puts them in another place:
+
+{"keep": "bars 1-4", "at": "33|1"}
+
+What was in that place before goes, and the reply names it. `undo` brings it back. If the song jumped or went round while those bars were heard, there's no one place for them, and it needs `at`.
+
+It has to be the only step in its edit, and `when` can't be used. It lands at once, unless it cuts a clip that a change still waits on, or shortens one that a change has still to make. Then it lands with that change, and the reply says so. If the song is just then playing the part after the cut, on the timeline, it needn't wait, unless bars go round over the part before the cut or a jump waits. It reaches back ten minutes of playing. If fewer bars were heard than you ask for, it keeps those, and says so. It writes 2,500 notes, clips and automation points at most. A keep of more is refused, and says how many bars fit.
+
+It keeps clips with their notes and automation, silence, and settings that a hand, a ramp or a player moved. Those become automation, of the clip if it moves that setting itself, and otherwise of the song. Solo is never in it.
+
+Keeping changes nothing you hear. A setting that was moved last by someone stays where they left it, so its new automation is off. The reply names it, and gives the call that turns it on. If it was someone else who moved it, ask them first. This does it for every setting at once, whoever moved it:
+
+cue {"me": "your name", "do": [{"automation_on": true}]}
+
+A clip that was launched goes on playing from the grid afterwards. To hear what was kept, give the tracks back to the song and go there:
+
+cue {"me": "your name", "do": [{"back": true}, {"play": "33|1"}]}
+
+Without the automation on, you hear the notes as they were, but not the settings.

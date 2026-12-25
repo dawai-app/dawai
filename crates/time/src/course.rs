@@ -1,3 +1,4 @@
+use crate::moved::{Moved, Tempos};
 use crate::*;
 
 /// What goes round lasts at least this long. If it's shorter, also because of a new tempo, the song plays on through its end.
@@ -8,6 +9,8 @@ pub const SHORTEST_ROUND: Seconds = Seconds(0.005);
 /// It's worked out from that place and never added up, so it's as exact after ten hours as at the start. Whoever has
 /// the same course and the same map is on the same tick on every sample. So two that have to agree, such as the clock that
 /// says when something lands and the engine that plays it, hand it to each other instead of each working it out.
+///
+/// It goes by the map's tempos, or by one of its own: see [`moves`](Self::moves).
 ///
 /// It counts the samples that have been played, and running ticks: those that have been played, however often the song
 /// went back.
@@ -30,10 +33,12 @@ pub struct Course {
     /// What it was asked to go round, and how it does if it can.
     round: Option<(Ticks, Ticks)>,
     goes: Option<Round>,
+    /// Someone has moved the tempo, so the map's don't count. The three above are then counted from where it began.
+    moved: Option<Moved>,
 }
 
 /// Going round. Each time starts on the sample nearest to where it should, so the times are up to one sample longer or
-/// shorter than each other, and never drift.
+/// shorter than each other, and never drift. While the tempo is moved each can last differently, so then only the ticks count.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Round {
     from: Ticks,
@@ -105,17 +110,102 @@ impl Course {
             part: 0.0,
             round,
             goes: None,
+            moved: None,
         };
         course.going_round(false, map)
     }
 
     /// The same song from the same exact place, by another map, once this many samples have been played. It's on the same part
-    /// of the same tick. What goes round still does, between the same ticks.
+    /// of the same tick. What goes round still does, between the same ticks. With a moved tempo it's the same course.
     pub fn go_on(&self, played: i64, was: &TimeMap, now: &TimeMap) -> Course {
+        if self.moved.is_some() {
+            return *self;
+        }
         let here = self.here(played, was);
         let place = was.ticks_at_seconds(Seconds(here.exact / self.rate));
         let exact = now.seconds(place).0 * self.rate;
         self.goes_from(&here, played.max(self.began), exact, now)
+    }
+
+    /// The same song from the same exact place, with a tempo of its own once this many samples have been played. It goes from
+    /// the tempo it has there to `to`, in a line over the running ticks until that one, and then it stays there. The map's
+    /// tempos don't count any more, wherever the song goes, until it's [`given_back`](Self::given_back).
+    pub fn moves(&self, to: f64, until: Ticks, played: i64, map: &TimeMap) -> Course {
+        let here = self.here(played, map);
+        let moved = Moved::new(
+            self.running_place(&here, map),
+            (self.bpm(played, map), to),
+            until.0 as f64,
+        );
+        let course = Course {
+            moved: Some(moved),
+            ..*self
+        };
+        course.starts_from(&here, played.max(self.began), 0.0, map)
+    }
+
+    /// The map's tempos count again, from the same part of the same tick on.
+    pub fn given_back(&self, played: i64, map: &TimeMap) -> Course {
+        if self.moved.is_none() {
+            return *self;
+        }
+        let here = self.here(played, map);
+        let place = self.running_place(&here, map) - here.running as f64;
+        let exact = map.seconds(FineTicks(place)).0 * self.rate;
+        let course = Course {
+            moved: None,
+            ..*self
+        };
+        course.starts_from(&here, played.max(self.began), exact, map)
+    }
+
+    /// The same course with the moved tempo that the other one has on the running tick where this one begins, if it has any. So a
+    /// jump keeps it.
+    pub fn as_fast_as(&self, other: &Course, map: &TimeMap) -> Course {
+        let Some(moved) = &other.moved else {
+            return *self;
+        };
+        let here = Here {
+            pass: 0,
+            next: self.next,
+            running: self.running,
+            exact: 0.0,
+        };
+        let course = Course {
+            moved: Some(moved.from((self.next.0 + self.running) as f64)),
+            ..*self
+        };
+        course.starts_from(&here, self.began, 0.0, map)
+    }
+
+    /// Whether it has a tempo of its own.
+    pub fn is_moved(&self) -> bool {
+        self.moved.is_some()
+    }
+
+    /// The tempo once this many samples have been played, in quarter notes a minute.
+    pub fn bpm(&self, played: i64, map: &TimeMap) -> f64 {
+        let here = self.here(played, map);
+        let place = self.running_place(&here, map);
+        match &self.moved {
+            Some(moved) => moved.bpm(place),
+            None => map.bpm(FineTicks(place - here.running as f64)),
+        }
+    }
+
+    /// What turns the song's ticks into time where this is what to add to one to get the running one.
+    pub fn tempos<'a>(&'a self, running: i64, map: &'a TimeMap) -> Tempos<'a> {
+        match &self.moved {
+            Some(moved) => Tempos::Moved(moved, running),
+            None => Tempos::Song(map),
+        }
+    }
+
+    /// The running tick there, usually between two.
+    fn running_place(&self, here: &Here, map: &TimeMap) -> f64 {
+        let seconds = Seconds(here.exact / self.rate);
+        let place = self.tempos(here.running, map).ticks_at_seconds(seconds);
+        place.0 + here.running as f64
     }
 
     /// The same song from the same exact place, going round another stretch from then on, or none. If it's past the end of that
@@ -145,7 +235,9 @@ impl Course {
             pass = self.nth(pass.number - 1);
         }
         let rounds = (pass.number - here.pass) as f64;
-        let exact = here.exact - rounds * self.goes.map_or(0.0, |round| round.long);
+        // A moved tempo counts running ticks, and those only go on.
+        let long = self.goes.filter(|_| self.moved.is_none());
+        let exact = here.exact - rounds * long.map_or(0.0, |round| round.long);
         let there = Here {
             pass: pass.number,
             next: Ticks(heard.0 - pass.running),
@@ -163,11 +255,13 @@ impl Course {
         rate: f64,
         map: &TimeMap,
     ) -> Course {
+        let moved = self.moved.map(|moved| moved.counted_from(running));
         let running = self.running - running.0;
         if rate == self.rate {
             return Course {
                 began: self.began - played,
                 running,
+                moved,
                 ..*self
             };
         }
@@ -180,10 +274,28 @@ impl Course {
             running,
             exact,
         };
-        Course { rate, ..*self }.goes_from(&here, began.round() as i64, exact, map)
+        let course = Course {
+            rate,
+            moved,
+            ..*self
+        };
+        course.goes_from(&here, began.round() as i64, exact, map)
     }
 
     fn goes_from(&self, here: &Here, played: i64, exact: f64, map: &TimeMap) -> Course {
+        let Some(moved) = &self.moved else {
+            return self.starts_from(here, played, exact, map);
+        };
+        let place = moved.place(exact / self.rate);
+        let course = Course {
+            moved: Some(moved.from(place)),
+            ..*self
+        };
+        course.starts_from(here, played, 0.0, map)
+    }
+
+    /// `exact` is as in [`Course`]: with a moved tempo it's 0, because that begins here too.
+    fn starts_from(&self, here: &Here, played: i64, exact: f64, map: &TimeMap) -> Course {
         let course = Course {
             began: played,
             next: here.next,
@@ -200,7 +312,10 @@ impl Course {
     fn going_round(mut self, did: bool, map: &TimeMap) -> Course {
         let exact = |at| map.seconds(at).0 * self.rate;
         // In seconds, so that it's the same whatever the rate is.
-        let lasts = |from: Ticks, to: Ticks| map.seconds(to).0 - map.seconds(from).0;
+        let lasts = |from: Ticks, to: Ticks| match &self.moved {
+            Some(moved) => moved.shortest(to.0 - from.0),
+            None => map.seconds(to).0 - map.seconds(from).0,
+        };
         self.goes = self.round.and_then(|(from, to)| {
             let gets_there = self.next < to || did && self.next == to;
             let long = exact(to) - exact(from);
@@ -241,6 +356,9 @@ impl Course {
         if self.round != other.round || self.goes.is_some() != other.goes.is_some() {
             return false;
         }
+        if self.moved.is_some() != other.moved.is_some() {
+            return false;
+        }
         let (a, b) = (self.here(played, map), other.here(played, map));
         // One of them can have gone back already, by a sample.
         let (rounds, long) = match self.goes {
@@ -254,6 +372,10 @@ impl Course {
             }
             _ => return false,
         };
+        if let (Some(one), Some(two)) = (&self.moved, &other.moved) {
+            let places = [self.running_place(&a, map), other.running_place(&b, map)];
+            return one.agrees(two, places, 0.5 / self.rate);
+        }
         (a.exact - b.exact + rounds as f64 * long).abs() < 0.5
     }
 
@@ -275,7 +397,7 @@ impl Course {
         }
         let since = (played - self.began) as f64;
         let exact = match &self.goes {
-            Some(round) if pass.number > 0 => {
+            Some(round) if pass.number > 0 && self.moved.is_none() => {
                 round.exact + since - round.until - (pass.number - 1) as f64 * round.long
             }
             _ => self.exact + since,
@@ -290,10 +412,18 @@ impl Course {
 
     /// How many samples have been played when it has gone back once more than this often.
     fn ends(&self, round: &Round, times: i64) -> i64 {
-        let after = (round.until + times as f64 * round.long).round() as i64;
+        let after = match &self.moved {
+            Some(moved) => moved.sample_of(self.goes_back_on(round, times), self.rate),
+            None => (round.until + times as f64 * round.long).round() as i64,
+        };
         // A tick that's still to come has a sample, however late a new tempo came.
         let least = i64::from(times == 0 && self.next < round.to);
         self.began + after.max(least)
+    }
+
+    /// The running tick on which it goes back once more than this often.
+    fn goes_back_on(&self, round: &Round, times: i64) -> i64 {
+        self.running + round.to.0 + times * (round.to.0 - round.from.0)
     }
 
     fn nth(&self, number: i64) -> Pass {
@@ -319,7 +449,10 @@ impl Course {
                 running: self.running + number * (round.to.0 - round.from.0),
                 begins: self.ends(round, number - 1),
                 ends: self.ends(round, number),
-                song: round.song,
+                song: match &self.moved {
+                    Some(moved) => moved.sample_of(self.goes_back_on(round, number - 1), self.rate),
+                    None => round.song,
+                },
                 part: 0.0,
             },
         }
@@ -335,7 +468,14 @@ impl Course {
         }
         let since = (played - self.began) as f64;
         // Rounding can put it one out either way.
-        let mut times = ((since - round.until) / round.long).floor() as i64;
+        let gone = match &self.moved {
+            Some(moved) => {
+                let place = moved.place(since / self.rate) - self.goes_back_on(round, 0) as f64;
+                place / (round.to.0 - round.from.0) as f64
+            }
+            None => (since - round.until) / round.long,
+        };
+        let mut times = gone.floor() as i64;
         if self.ends(round, times) > played {
             times -= 1;
         }
@@ -372,7 +512,8 @@ impl Course {
         if played >= pass.ends {
             return end;
         }
-        map.first_tick_from(pass.song_at(played), self.rate, pass.part)
+        self.tempos(pass.running, map)
+            .first_tick_from(pass.song_at(played), self.rate, pass.part)
             .clamp(first, end)
     }
 
@@ -388,7 +529,8 @@ impl Course {
             return self.running_tick(played, map);
         }
         let song = self.song - (self.began - played);
-        let tick = map.first_tick_from(song, self.rate, self.part);
+        let tempos = self.tempos(self.running, map);
+        let tick = tempos.first_tick_from(song, self.rate, self.part);
         Ticks(tick.min(self.next).0 + self.running)
     }
 
@@ -404,7 +546,8 @@ impl Course {
     pub fn place_of(&self, running: Ticks, map: &TimeMap) -> (i64, Ticks) {
         let pass = self.pass_of(running);
         let song = Ticks(running.0 - pass.running);
-        let sample = pass.begins + map.sample_of(song, self.rate, pass.part) - pass.song;
+        let tempos = self.tempos(pass.running, map);
+        let sample = pass.begins + tempos.sample_of(song, self.rate, pass.part) - pass.song;
         // A time round that's a sample short plays its last tick on its last sample.
         (sample.min(pass.ends - 1).max(pass.begins), song)
     }

@@ -50,10 +50,19 @@
   "waiting": [],
   "loop": {"now": {"from": 64, "to": 80, "on": false, "by": "p1", "switched_by": "p1"}},
   "bars": [{"bar": 22, "long": 4, "running": 124.5}, {"bar": 23, "long": 4, "running": 128.5}, {"bar": 24, "long": 4, "running": 132.5}, {"bar": 25, "long": 4, "running": 136.5}, {"bar": 26, "long": 4, "running": 140.5}, {"bar": 27, "long": 4, "running": 144.5}, {"bar": 28, "long": 4, "running": 148.5}, {"bar": 29, "long": 4, "running": 152.5}],
+  "plays": [{"track": "t10", "by": "p1", "at": 64, "clip": "c31", "since": 104.5}],
+  "solo": {"tracks": [{"track": "t10", "by": "p1"}], "unheard": []},
   "playback": {"playing": false, "turn": 5, "place": {"at": 82.3125, "running": 122.8125}, "unheard": false},
   "saving": {"saving": "yes"},
   "next": {},
-  "moved": [],
+  "moved": [], "taken": [], "keeps": [{"number": 410, "bars": 8}],
+  "exports": [{"export": 1, "name": "Rain song.wav", "by": "p1", "how": "going", "done": 0.62}],
+  "given": [],
+  "happened": [
+    {"change": {"edit": 409, "who": "a2", "date": 1797900000000, "bar": 1, "called": "opened the filter", "title": "changed Bass Cutoff from 300 Hz to 400 Hz", "undoes": []}},
+    {"change": {"edit": 414, "who": "p1", "date": 1798000002000, "bar": 21, "title": "changed Bass Cutoff from 900 Hz to 1.2 kHz", "group": {"first": 412}, "undoes": []}, "together": "changed Bass Cutoff from 400 Hz to 1.2 kHz"},
+    {"change": {"edit": 415, "who": "p1", "date": 1798000003000, "bar": 21, "title": "undid: changed Bass Cutoff from 400 Hz to 1.2 kHz", "undoes": [414]}}
+  ],
   "answers": [
     {"is": "answer", "ask": 5},
     {"is": "answer", "ask": 6, "number": 416, "ids": {"?note": "x70"}},

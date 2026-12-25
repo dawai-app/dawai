@@ -139,7 +139,7 @@ impl Stage {
     }
 
     /// So many bars end on the line of a bar if they begin on one, whatever signatures come between.
-    fn long(&self, over: Long, from: Ticks) -> Ticks {
+    pub(crate) fn long(&self, over: Long, from: Ticks) -> Ticks {
         let map = self.time_map();
         let line = |bar| map.ticks_at_bar_beat(BarBeat { bar, beat: 1.0 });
         match over {
@@ -165,9 +165,9 @@ impl Stage {
         match self.taken.0.get_mut(&(node, id.to_string())) {
             Some(Line {
                 by: Taker::Ramp { from, to, .. },
-                unit,
+                means,
                 ..
-            }) if *unit == now_in && now < to.0 => {
+            }) if means.unit == now_in && now < to.0 => {
                 (*from, *to) = ((now, is.into()), (now, is.into()));
                 true
             }

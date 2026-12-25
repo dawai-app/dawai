@@ -7,7 +7,7 @@ use crate::places::Bars;
 use crate::places::plain;
 use serde_json::json;
 use song::{Fact, Id, Kind, Records, Setting, Value, Who};
-use stage::{Act, IsSet, OnTrack, SettingTaken, Stage, Taker, TrackPlays, Waiting};
+use stage::{Act, IsSet, OnTrack, SettingTaken, Stage, Taker, TrackGiven, TrackPlays, Waiting};
 
 /// How many names one sentence has before it says how many more there are.
 pub(crate) const MOST_NAMES: usize = 3;
@@ -45,11 +45,37 @@ pub fn is_or_will_be(stage: &Stage, clip: Id) -> bool {
     is_playing(stage, clip).is_some() || stage.waiting().iter().any(launches)
 }
 
+/// What there is to know once to say of every track what it does.
+pub struct Playing {
+    away: Vec<TrackPlays>,
+    waiting: Vec<Waiting>,
+    /// The tracks whose notes come from a player.
+    given: Vec<TrackGiven>,
+    /// The bars that are heard.
+    bars: Bars,
+}
+
+impl Playing {
+    pub fn of(stage: &Stage) -> Playing {
+        Playing {
+            away: away(stage),
+            waiting: stage.waiting(),
+            given: stage.given(),
+            bars: Bars::of_song(stage.sound()),
+        }
+    }
+}
+
 /// What a track does instead of playing the timeline, for its line in `look`: `plays Answer from the grid since bar 13, by
-/// Juniper`. Nothing if it plays the timeline and waits for nothing.
-pub fn on_track(stage: &Stage, track: Id, name_of: &dyn Fn(&Who) -> String) -> Option<String> {
-    let bars = Bars::of_song(stage.sound());
-    let line = away(stage).into_iter().find(|line| line.track == track);
+/// Juniper`, and the player that gives it its notes. Nothing if it plays the timeline as it's written and waits for nothing.
+pub fn on_track(
+    stage: &Stage,
+    playing: &Playing,
+    track: Id,
+    name_of: &dyn Fn(&Who) -> String,
+) -> Option<String> {
+    let bars = &playing.bars;
+    let line = playing.away.iter().find(|line| line.track == track);
     let plays = line.map(|line| {
         let since = bars.bar(line.told_at.unwrap_or_default());
         match &line.plays {
@@ -63,11 +89,20 @@ pub fn on_track(stage: &Stage, track: Id, name_of: &dyn Fn(&Who) -> String) -> O
             OnTrack::Timeline => String::new(),
         }
     });
-    let waits = stage.waiting().into_iter();
+    let waits = playing.waiting.iter();
     let waits = waits.filter(|one| one.held && one.tracks.contains(&track));
-    let files = waits.flat_map(|one| files_of(stage, &one, track));
+    let files = waits.flat_map(|one| files_of(stage, one, track));
     let waits = files.map(|file| format!("waits for {}", recording(stage.song().records(), &file)));
-    let all: Vec<String> = plays.into_iter().chain(waits.take(1)).collect();
+    let given = playing.given.iter().find(|given| given.track == track);
+    let given = given.map(|given| {
+        let player = shown_name(stage.sound(), given.player);
+        match given.is_late {
+            true => format!("{player} gives its notes, but isn't ready, so what's written plays"),
+            false => format!("{player} gives its notes"),
+        }
+    });
+    let all = plays.into_iter().chain(given).chain(waits.take(1));
+    let all: Vec<String> = all.collect();
     (!all.is_empty()).then(|| all.join(", "))
 }
 
@@ -159,6 +194,14 @@ pub fn on_the_way(value: f64) -> f64 {
     format!("{value:.2e}").parse().unwrap_or(value)
 }
 
+/// The same for whatever a setting holds.
+pub fn rounded(value: Value) -> Value {
+    match value {
+        Value::Number(x) => on_the_way(x).into(),
+        other => other,
+    }
+}
+
 /// Where a setting that was moved is now, as the song would have it.
 pub fn value_now(stage: &Stage, line: &SettingTaken) -> Option<Value> {
     match &line.is {
@@ -168,6 +211,8 @@ pub fn value_now(stage: &Stage, line: &SettingTaken) -> Option<Value> {
             let is = stage.is_at(line.node, &line.setting)?;
             Some(on_the_way(is.into()).into())
         }
+        // A player can move switches and choices too.
+        IsSet::Loop { .. } => stage.is_stored_at(line.node, &line.setting).map(rounded),
     }
 }
 
@@ -188,6 +233,10 @@ pub fn moved_by(
             format!("a ramp by {who} is taking it to {to}, since bar {bar}")
         }
         Taker::Ramp { .. } => format!("a ramp by {who} from bar {bar} left it there"),
+        Taker::Player { player } => {
+            let player = shown_name(names.records, *player);
+            format!("{player}, a player of {who}, moves it")
+        }
         Taker::Left { .. } => format!("a player of {who} left it there at bar {bar}"),
     }
 }

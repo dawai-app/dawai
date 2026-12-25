@@ -1,7 +1,8 @@
 //! Makes a plan ready to play. Everything is reserved, worked out and checked here, so that playing does none of it.
+use crate::behind::{self, Behind};
 use crate::curve;
 use crate::gate::{Fade, Gate};
-use crate::joined::{Described, Joined, Known};
+use crate::joined::{Described, Joined, Known, Turned};
 use crate::levels::{Level, Levels};
 use crate::newest::Newest;
 use crate::notes_box::chokes::{Chokes, groups, range};
@@ -19,7 +20,8 @@ use crate::wiring::{Comes, Nodes, Wire, Wiring};
 use kit::describe::{Gives, Input, Runs, Setting, Unit};
 use kit::engine::{Runner, mix};
 use kit::{BLOCK, SampleRate, Stereo};
-use std::collections::HashMap;
+use std::collections::hash_map::Entry::Vacant;
+use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 use time::{Ticks, TimeMap};
 
@@ -45,8 +47,15 @@ pub struct Ready {
     pub(crate) late: usize,
     /// How loud each track is.
     pub(crate) levels: Levels,
-    /// The cables that can be shut while it plays, in the order of their ids.
+    /// The cables that can be shut while it plays, in the order of their ids. After the first `asked` of them come those of
+    /// cables that are gone, or go elsewhere now, each with its own for as long as it still fades where it was. Nobody can ask
+    /// those anything.
     pub(crate) gates: Vec<(CableId, Gate)>,
+    pub(crate) asked: usize,
+    /// For each of them, which one of the plan before it goes on from. None for a cable that's new where it goes.
+    pub(crate) had: Vec<Option<usize>>,
+    /// Whoever handed it over said which cables are shut. If not, they all go on as they are, and a new one is open.
+    pub(crate) says_shut: bool,
     /// The cables that this plan brings to one that's playing, or takes from it.
     pub(crate) fades: Vec<Fade>,
     /// The cables that wait longer or shorter than they did, and are on their way there.
@@ -83,6 +92,11 @@ pub(crate) struct Playing {
     /// How many samples later than written that is.
     pub late: usize,
     pub sounds: Vec<Comes>,
+    /// What comes round from after it, or did until now. Only a Delay has any.
+    pub back: Vec<Comes>,
+    pub behind: Option<Box<Behind>>,
+    /// Which of its settings says how long a Delay is. Only a Delay has it.
+    pub time: Option<usize>,
     pub triggers: Vec<Comes>,
     pub settings: Vec<Moving>,
     pub list: Vec<Entry>,
@@ -147,11 +161,12 @@ impl Ready {
             cables,
             heard,
         } = plan;
+        let cables = without_off(&tracks, cables, heard);
         let (mut nodes, mut scores, mut loud) = (vec![], vec![], vec![]);
         for track in tracks {
             loud.extend(track.loud);
             nodes.push(track.nodes);
-            scores.push(Score::new(track.plays)?);
+            scores.push(Score::new(track.plays)?.over_before(track.over));
         }
         scores.push(Score::default());
         {
@@ -182,6 +197,7 @@ impl Ready {
         latenesses.dedup();
         let late = wiring.late[heard] + wiring.delays[heard];
         let (gates, order) = (std::mem::take(&mut wiring.gates), wiring.order.clone());
+        let (asked, had) = (wiring.asked, std::mem::take(&mut wiring.had));
         let count = nodes.all.len();
         // Where each node that goes on is among those that play now.
         let was = |at: usize| Some(before.each[joined.was[at]?].at);
@@ -257,6 +273,7 @@ impl Ready {
             nodes,
             each,
             late: std::mem::take(&mut make.wiring.late),
+            reach: std::mem::take(&mut make.wiring.reach),
             lines: std::mem::take(&mut make.wiring.lines),
             serial: before.serial,
         };
@@ -274,6 +291,9 @@ impl Ready {
             outs: make.outs,
             latenesses: make.latenesses,
             gates,
+            asked,
+            had,
+            says_shut: false,
             fades,
             shifts,
             tails,
@@ -288,6 +308,28 @@ impl Ready {
     /// How many samples later than written everything is heard, because of nodes that delay the sound.
     pub fn late(&self) -> usize {
         self.late
+    }
+
+    /// The same with these cables shut, and every other one open: all of them that take no sound from one track to another.
+    /// A player that's made of it begins like that, with no fade. One that isn't such a cable of this plan is left out: no
+    /// sound comes by it anyway.
+    pub fn with_shut(mut self, shut: &[CableId]) -> Ready {
+        self.says(shut);
+        self
+    }
+
+    pub(crate) fn says(&mut self, shut: &[CableId]) {
+        self.says_shut = true;
+        for (id, gate) in &mut self.gates[..self.asked] {
+            gate.says(shut.contains(id));
+        }
+    }
+
+    /// The gate of a cable that can be asked to shut.
+    pub(crate) fn gate(&mut self, cable: CableId) -> Option<&mut Gate> {
+        let asked = &mut self.gates[..self.asked];
+        let at = asked.binary_search_by_key(&cable, |(id, _)| *id).ok()?;
+        Some(&mut asked[at].1)
     }
 
     /// The notes that sound on a track from one tick to before another, in the order they begin. The first track is 0. One
@@ -423,6 +465,8 @@ impl Make {
         compare(&mut settings, &node, &self.sets[at]);
         let settings: Vec<_> = settings.into_iter().map(|(moving, _)| moving).collect();
         let [sounds, triggers] = [Goes::Sound, Goes::Trigger].map(|into| comes(wires, into, false));
+        let (sounds, back) = split(sounds);
+        let behind = behind(&back, self.wiring.reach[at], self.rate);
         let (place, seed) = (self.place(at), seed(node.id));
         let was = self.was[at];
         let mut newest = None;
@@ -475,6 +519,9 @@ impl Make {
             out,
             late: self.wiring.late[at] + self.wiring.delays[at],
             sounds,
+            back,
+            behind,
+            time: (node.is.settings.iter()).position(|s| node.is.late_on_purpose && s.id == "time"),
             triggers,
             settings,
             list: node.list,
@@ -498,6 +545,7 @@ impl Make {
             let mut shared = settings(&node, wires, self.rate)?;
             compare(&mut shared, &node, &self.sets[inside]);
             let shared = shared.into_iter();
+            let (own, back) = split(comes(wires, Goes::Sound, true));
             parts.inside.push(Inside {
                 is: node.is,
                 id: node.id,
@@ -506,7 +554,9 @@ impl Make {
                 place: self.place(inside),
                 late: (self.wiring.late[inside] - self.wiring.late[at]) / BLOCK,
                 source: sources[i],
-                sounds: [false, true].map(|inside| comes(wires, Goes::Sound, inside)),
+                sounds: [comes(wires, Goes::Sound, false), own],
+                back,
+                reach: self.wiring.reach[inside],
                 triggers: [false, true].map(|inside| comes(wires, Goes::Trigger, inside)),
                 settings: shared.map(|(moving, by)| Shared::new(moving, by)).collect(),
                 list: node.list,
@@ -526,6 +576,27 @@ fn seed(id: NodeId) -> u32 {
 fn comes(wires: &[Wire], into: Goes, inside: bool) -> Vec<Comes> {
     let these = (wires.iter()).filter(|w| w.into == into && w.inside == inside);
     these.map(|w| w.comes).collect()
+}
+
+/// Those that are read now, and those that come round and are read a block late.
+fn split(sounds: Vec<Comes>) -> (Vec<Comes>, Vec<Comes>) {
+    let round = |comes: &Comes| comes.back || comes.turned == Turned::Opens;
+    let (back, now) = sounds.into_iter().partition(round);
+    (now, back)
+}
+
+/// What keeps what comes by these in time, if there are any.
+pub(crate) fn behind<const V: usize>(
+    back: &[Comes],
+    reach: usize,
+    rate: SampleRate,
+) -> Option<Box<Behind<V>>> {
+    let ways = back.iter().map(|comes| behind::Way {
+        serial: comes.round,
+        goal: comes.behind,
+        opens: comes.turned == Turned::Opens,
+    });
+    (!back.is_empty()).then(|| Box::new(Behind::new(ways, reach, rate.0)))
 }
 
 /// How a message calls a node.
@@ -630,6 +701,7 @@ fn settings(
                 source: wire.source,
                 wait: wire.comes.wait,
                 amount: setting.amount(amount)?,
+                leads_back: wire.comes.leads_back,
                 fast: setting.fast && wire.every,
             })
         };
@@ -729,4 +801,121 @@ fn check_list(node: &Node) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// A Delay that's off holds nothing up, so nothing may go round through it. The way back is opened where everything else is
+/// still heard: every source that led to the speakers still does, and whatever got sound still gets some.
+fn without_off(tracks: &[crate::plan::Track], mut cables: Vec<Cable>, heard: NodeId) -> Vec<Cable> {
+    let all = tracks.iter().flat_map(|track| &track.nodes);
+    let all = all.flat_map(|node| [node].into_iter().chain(&node.holds));
+    let off = all.clone().filter(|n| !n.on && n.is.late_on_purpose);
+    let mut off: Vec<_> = off.map(|n| n.id).collect();
+    if off.is_empty() {
+        return cables;
+    }
+    // By their numbers, so it doesn't hang on the order in which the plan has them.
+    off.sort();
+    let sources = all.filter(|n| n.is.gives == Gives::Sound && !n.is.takes(Input::Sound));
+    let sources: Vec<_> = sources.map(|n| n.id).collect();
+    let mut ways = Ways::new(&cables);
+    for off in off {
+        while let Some(mut round) = ways.round(off) {
+            let (far, fed) = (ways.reached(&[heard], false), ways.reached(&sources, true));
+            let led = |far: &HashMap<NodeId, usize>| {
+                let led = sources.iter().filter(|source| far.contains_key(source));
+                led.count()
+            };
+            // The nearest to the speakers first.
+            let from = |i: usize| far.get(&cables[i].from).copied().unwrap_or(usize::MAX);
+            round.sort_by_key(|&i| (from(i), cables[i].id));
+            let does = round.iter().copied().find(|&i| {
+                ways.gone[i] = true;
+                let does = led(&ways.reached(&[heard], false)) == led(&far)
+                    && ways.reached(&sources, true).len() == fed.len();
+                ways.gone[i] = false;
+                does
+            });
+            // The nearest is on nobody's shortest way there, so without it every source is heard at least.
+            ways.gone[does.unwrap_or(round[0])] = true;
+        }
+    }
+    let mut gone = ways.gone.into_iter();
+    cables.retain(|_| !gone.next().unwrap_or(false));
+    cables
+}
+
+/// Where the sound can go by a plan's cables.
+struct Ways<'a> {
+    cables: &'a [Cable],
+    leaving: HashMap<NodeId, Vec<usize>>,
+    into: HashMap<NodeId, Vec<usize>>,
+    /// These are taken out.
+    gone: Vec<bool>,
+}
+
+impl<'a> Ways<'a> {
+    fn new(cables: &'a [Cable]) -> Self {
+        let mut order: Vec<usize> = (0..cables.len()).collect();
+        order.sort_by_key(|&i| cables[i].id);
+        let (mut leaving, mut into) = (HashMap::new(), HashMap::new());
+        for i in order {
+            let Cable { from, to, .. } = cables[i];
+            leaving.entry(from).or_insert_with(Vec::new).push(i);
+            into.entry(to).or_insert_with(Vec::new).push(i);
+        }
+        Ways {
+            cables,
+            leaving,
+            into,
+            gone: vec![false; cables.len()],
+        }
+    }
+
+    /// The shortest way from this node back to itself, through settings and triggers too.
+    fn round(&self, node: NodeId) -> Option<Vec<usize>> {
+        let mut came: HashMap<NodeId, usize> = HashMap::new();
+        let mut left = VecDeque::from([node]);
+        while let Some(at) = left.pop_front() {
+            let next = self.leaving.get(&at).into_iter().flatten();
+            for &i in next.filter(|&&i| !self.gone[i]) {
+                let to = self.cables[i].to;
+                if let Vacant(new) = came.entry(to) {
+                    new.insert(i);
+                    left.push_back(to);
+                }
+            }
+            if let Some(&last) = came.get(&node) {
+                let mut way = vec![last];
+                let mut at = self.cables[last].from;
+                while at != node {
+                    way.push(came[&at]);
+                    at = self.cables[came[&at]].from;
+                }
+                return Some(way);
+            }
+        }
+        None
+    }
+
+    /// What sound gets to from these, or with `on` false where it comes from to get there, and by how many cables.
+    fn reached(&self, from: &[NodeId], on: bool) -> HashMap<NodeId, usize> {
+        let mut far: HashMap<_, _> = from.iter().map(|id| (*id, 0)).collect();
+        let mut left: VecDeque<_> = from.iter().copied().collect();
+        while let Some(at) = left.pop_front() {
+            let next = far[&at] + 1;
+            let ways = if on { &self.leaving } else { &self.into };
+            for &i in ways.get(&at).into_iter().flatten() {
+                let cable = &self.cables[i];
+                let to = if on { cable.to } else { cable.from };
+                if self.gone[i] || cable.into != Goes::Sound {
+                    continue;
+                }
+                if let Vacant(new) = far.entry(to) {
+                    new.insert(next);
+                    left.push_back(to);
+                }
+            }
+        }
+        far
+    }
 }

@@ -1,7 +1,8 @@
 //! `project` with `export` and `cancel`, over an agent's real connection to a real dawai. Every folder is made for the
 //! test. What keeps people's files safe is tried more closely in `tests/exports.rs`.
-use super::agent::Agent;
+use super::agent::{Agent, person};
 use super::common::{Dawai, Place, until};
+use super::window::Window;
 use serde_json::{Value, json};
 use sound_files::SoundFile;
 use std::fs;
@@ -179,6 +180,71 @@ fn only_its_own_can_be_cancelled_and_then_nothing_is_left() {
     assert_eq!(call.join().unwrap(), cancelled);
 }
 
+#[test]
+fn an_agent_gets_a_folder_with_a_file_for_each_track() {
+    let place = Place::new();
+    let dawai = Dawai::keeps(&place, "data", &SONGS);
+    let fern = Agent::joins(&place, &dawai);
+    fern.does("project", json!({"do": "new", "name": "Night Drive"}));
+    fern.does("look", json!({}));
+    let why = fern.refused("project", json!({"do": "stems"}));
+    assert!(why.starts_with("There's nothing on the timeline"), "{why}");
+    fern.does("edit", line(2));
+    fern.does(
+        "edit",
+        json!({"steps": [
+            {"add": "track", "name": "Hats"},
+            {"add": "node", "is": "notes", "to": "hats", "inside": [{"is": "saw"}]},
+            {"set": {"hats.mute": true}},
+            {"add": "track", "name": "Room"},
+            {"add": "node", "is": "notes", "to": "room", "inside": [{"is": "saw"}]},
+            {"add": "track", "name": "Group"},
+            {"connect": "lead", "to": "group"},
+            {"connect": "room", "to": "group"},
+            {"disconnect": "room", "from": "main"}
+        ]}),
+    );
+    let said = fern.does("project", json!({"do": "stems", "bars": "1-2"}));
+    let lines: Vec<&str> = said.lines().collect();
+    let first = lines[0];
+    assert!(
+        first.starts_with("Exported Night Drive stems: bars 1-2, 2 files, each 0:0"),
+        "{said}"
+    );
+    assert!(first.ends_with(" long, 24-bit 48 kHz."), "{said}");
+    let folder = place.at("songs/Exports/Night Drive stems");
+    assert_eq!(PathBuf::from(lines[1]), folder.canonicalize().unwrap());
+    assert_eq!(
+        lines[2..],
+        [
+            "Together they're what arrives at Master, so without its level, its limiter or anything else on it.",
+            "No file for Room: it only goes to Group. No file for Hats: it's muted.",
+        ]
+    );
+    let long = ["Lead.wav", "Group.wav"].map(|name| {
+        let found = SoundFile::open(&folder.join(name)).unwrap();
+        found.read(|_| ControlFlow::Continue(())).unwrap().len()
+    });
+    assert_eq!(long[0], long[1]);
+    assert_eq!(files(&place), ["Night Drive stems"]);
+    assert_eq!(fs::read_dir(&folder).unwrap().count(), 2);
+
+    // A file with the same name is another one, and the exact name says which.
+    fern.does("project", exports("Night Drive stems"));
+    for (asked, stays) in [
+        (
+            "night drive stems",
+            "Night Drive stems is done already, so there's nothing to cancel. The files stay.",
+        ),
+        (
+            "night drive stems.wav",
+            "Night Drive stems.wav is done already, so there's nothing to cancel. The file stays.",
+        ),
+    ] {
+        assert_eq!(fern.refused("project", cancels(asked)), stays);
+    }
+}
+
 /// The exports go from song to song, and quitting stops them. If either were lost, only half a file would show it.
 #[test]
 fn quitting_after_another_song_was_opened_leaves_nothing() {
@@ -199,14 +265,17 @@ fn quitting_after_another_song_was_opened_leaves_nothing() {
     assert_eq!(files(&place), Vec::<String>::new());
 }
 
-/// The export has to be long enough that another song is open before it's done, which takes a while.
+/// The export has to be long enough that another song is open before it's done, which takes a moment. It starts from an empty
+/// song, because the one dawai opens with takes several times as long as this line, and on a busy computer over a minute.
 #[test]
-#[ignore = "it exports minutes of sound"]
+#[ignore = "it exports 100 s of sound"]
 fn an_export_goes_on_when_another_song_is_opened_in_full() {
     let place = Place::new();
     let dawai = Dawai::keeps(&place, "data", &SONGS);
     let fern = Agent::joins(&place, &dawai);
-    fern.does("edit", line(100));
+    fern.does("project", json!({"do": "new", "name": "Line"}));
+    fern.does("look", json!({}));
+    fern.does("edit", line(50));
     let call = meanwhile(&place, &dawai, &fern, exports("First"));
     until("it has begun", || !files(&place).is_empty());
     fern.does("project", json!({"do": "new", "name": "Other"}));
@@ -254,4 +323,108 @@ fn a_recording_that_is_not_loaded_is_said_in_full() {
         "{why}"
     );
     assert_eq!(files(&place), Vec::<String>::new());
+}
+
+/// The exports as the window hears of them, once they're `so`. `heard`: what it has heard already. A short one can be done
+/// before its answer comes.
+fn once(window: &mut Window, heard: Vec<Value>, so: impl Fn(&Value) -> bool) -> Value {
+    let mut heard = heard.into_iter();
+    loop {
+        let next = heard.next().or_else(|| window.hear());
+        let next = next.expect("it's still connected");
+        if next["is"] == "exports" && so(&next["exports"]) {
+            return next["exports"].clone();
+        }
+    }
+}
+
+#[test]
+fn a_person_gets_the_file_the_window_says_and_none_is_written_over() {
+    let place = Place::new();
+    let dawai = Dawai::keeps(&place, "data", &SONGS);
+    let fern = Agent::joins(&place, &dawai);
+    fern.does("project", json!({"do": "new", "name": "Night"}));
+    fern.does("look", json!({}));
+    let (mut window, _) = person(&dawai, &place);
+    let export = |name: &str, first: i64, last: i64| {
+        json!({"is": "export", "depth": "16-bit", "rate": 44_100, "name": name,
+            "bars": {"first": first, "last": last}})
+    };
+    let refused = |window: &mut Window, what: Value| {
+        let ask = window.asks(what);
+        let no = window.until(ask).pop().unwrap();
+        assert_eq!(no["is"], "refused", "{no}");
+        (
+            no["field"].clone(),
+            no["wrong"].as_str().unwrap().to_string(),
+        )
+    };
+    let (field, wrong) = refused(&mut window, export("Hook", 1, 3));
+    assert_eq!(field, Value::Null);
+    assert_eq!(
+        wrong,
+        "There's nothing on the timeline, so there's nothing to export."
+    );
+    fern.does("edit", line(2));
+    for name in ["../x", "a/b", ".x", ""] {
+        assert_eq!(refused(&mut window, export(name, 1, 3)).0, "name");
+    }
+    assert_eq!(refused(&mut window, export("Hook", 3, 1)).0, "bars");
+    assert_eq!(files(&place), Vec::<String>::new());
+
+    let folder = place.at("songs/Exports");
+    fs::create_dir(&folder).unwrap();
+    fs::write(folder.join("hook.wav"), "someone's").unwrap();
+    let ask = window.asks(export("Hook.wav", 1, 3));
+    let heard = window.until(ask);
+    let answer = heard.last().unwrap();
+    assert_eq!(answer["export"], 1, "{answer}");
+    let all = once(&mut window, heard, |all| all[0]["how"] == "done");
+    let done = &all[0];
+    assert_eq!(done["name"], "Hook 2.wav");
+    assert_eq!(done["bars"], json!({"first": 1, "last": 3}));
+    assert_eq!(done["silent"], json!([{"first": 3, "last": 3}]));
+    assert_eq!(done.get("by_name"), None);
+    assert_eq!(files(&place), ["Hook 2.wav", "hook.wav"]);
+    assert_eq!(fs::read(folder.join("hook.wav")).unwrap(), b"someone's");
+    let found = SoundFile::open(&folder.join("Hook 2.wav")).unwrap();
+    assert_eq!(found.rate, 44_100);
+    let long = found.read(|_| ControlFlow::Continue(())).unwrap().len();
+    assert_eq!(done["seconds"], long as f64 / 44_100.0);
+    // Agents see it too, and whose it is.
+    let list = fern.does("project", json!({"do": "list"}));
+    assert!(list.contains("\nExported Hook 2.wav: bars 1-3, "), "{list}");
+
+    let ask =
+        window.asks(json!({"is": "export", "depth": "24-bit", "rate": 48_000, "stems": true}));
+    let heard = window.until(ask);
+    assert_eq!(heard.last().unwrap()["export"], 2);
+    let all = once(&mut window, heard, |all| all[1]["how"] == "done");
+    assert_eq!(
+        (&all[1]["name"], &all[1]["files"]),
+        (&json!("Night stems"), &json!(1))
+    );
+    assert!(folder.join("Night stems/Lead.wav").exists());
+}
+
+#[test]
+fn a_person_sees_an_agents_export_go_on_and_can_cancel_it() {
+    let place = Place::new();
+    let dawai = Dawai::keeps(&place, "data", &SONGS);
+    let fern = Agent::joins(&place, &dawai);
+    fern.does("edit", line(2_000));
+    let (mut window, _) = person(&dawai, &place);
+    let call = meanwhile(&place, &dawai, &fern, exports("Long"));
+    // Nobody does anything to the song meanwhile, and still it's told.
+    let far = |all: &Value| all[0]["done"].as_f64().unwrap_or(0.0);
+    let first = far(&once(&mut window, vec![], |all| far(all) > 0.0));
+    let all = once(&mut window, vec![], |all| far(all) > first);
+    assert_eq!(all[0]["by_name"], fern.name.as_str());
+    let ask = window.asks(json!({"is": "cancel_export", "export": all[0]["export"]}));
+    window.until(ask);
+    let said = "The person cancelled Long.wav. Nothing of it is left. Don't export it again unless they ask.";
+    assert_eq!(call.join().unwrap(), said);
+    assert_eq!(files(&place), Vec::<String>::new());
+    let list = fern.does("project", json!({"do": "list"}));
+    assert!(list.ends_with(said), "{list}");
 }

@@ -1,0 +1,3 @@
+{"is": "answer", "ask": 12, "found": [
+  {"is": "node", "id": "filter", "name": "Filter", "about": "Takes away the highs or the lows.", "by": ["cutoff"]},
+  {"is": "sample", "id": "a3", "name": "Dark break"}], "more": 0}

@@ -1,13 +1,59 @@
 //! Made-up nodes from the song's own tests, and a simple way to work out what should be sounding.
 #![allow(dead_code)] // each test file uses some of it
-use song::{Change, Fact, Id, Kind, Records, Song, Step, Value};
+use song::{Change, Fact, Id, Kind, Records, Song, Step, Value, Who};
+use stage::{IsSet, SetBy, Stage, Taker, WasSet};
 use std::collections::{BTreeMap, BTreeSet};
+use time::Ticks;
 
 pub mod both;
 pub mod moments;
+pub mod movers;
 #[path = "../../../song/tests/common/mod.rs"]
 pub mod song_tests;
 pub use song_tests::*;
+
+/// A setting by its node's name or number and its own, such as `Filter.cutoff`. The tools have their own way, with far more names.
+pub fn finds(records: &Records, names: &[&str]) -> Vec<Result<(Id, String), String>> {
+    let find = |name: &&str| {
+        let (node, setting) = name.split_once('.')?;
+        let mut nodes = records.of(Kind::Node);
+        let is_it = |id: Id| records.name(id) == Some(node) || id.to_string() == node;
+        let (node, _) = nodes.find(|(id, _)| is_it(*id))?;
+        Some((node, setting.to_string()))
+    };
+    let each = names.iter();
+    each.map(|name| find(name).ok_or(format!("There's no {name}")))
+        .collect()
+}
+
+/// What had each setting besides the song, whose that was, and at what.
+pub type Sets = BTreeMap<(Id, String), (SetBy, Who, IsSet)>;
+
+pub fn set_now(stage: &Stage) -> Sets {
+    let all = stage.settings().into_iter().map(|one| {
+        let by = match one.line.by {
+            Taker::Hand { .. } => SetBy::Hand,
+            Taker::Ramp { .. } => SetBy::Ramp,
+            Taker::Player { player } => SetBy::Player(player),
+            Taker::Left { .. } => SetBy::Left,
+        };
+        ((one.node, one.setting), (by, one.line.who, one.is))
+    });
+    all.collect()
+}
+
+/// The same as it was on this running tick, from the log.
+pub fn was_set_at(stage: &Stage, at: Ticks) -> Sets {
+    let all = stage.were_set().filter_map(|(node, setting)| {
+        assert!(stage.set_goes_back_to(node, setting) <= at);
+        let ends_later = |one: &&WasSet| one.until.is_none_or(|until| at < until);
+        let mut on_it = stage.was_set(node, setting);
+        let one = on_it.find(ends_later).filter(|one| one.from <= at)?;
+        let is = (one.by, one.who.clone(), one.is_at(at));
+        Some(((node, setting.to_string()), is))
+    });
+    all.collect()
+}
 
 pub type Plain = BTreeMap<Id, BTreeMap<String, Value>>;
 

@@ -1140,6 +1140,10 @@ mod broken {
 
 /// The first is a node of this sort on the bass, where the sound goes through. The second is the cable from it.
 fn with_a_broken_node(open: &mut OpenSong, is: &'static str) -> (Id, Id) {
+    with_a_node_called(open, is, "Broken")
+}
+
+fn with_a_node_called(open: &mut OpenSong, is: &'static str, name: &str) -> (Id, Id) {
     let mute = own(open, "Bass", Part::Mute);
     let (broken, cable) =
         open.make_steps(|song| (song.new_id(Kind::Node), song.new_id(Kind::Cable)));
@@ -1147,7 +1151,7 @@ fn with_a_broken_node(open: &mut OpenSong, is: &'static str) -> (Id, Id) {
     let node: [(&str, Value); 4] = [
         ("in", track.unwrap().into()),
         ("is", is.into()),
-        ("name", "Broken".into()),
+        ("name", name.into()),
         ("on", true.into()),
     ];
     let ends: [(&str, Value); 3] = [
@@ -1357,6 +1361,83 @@ fn after_a_pause_play_gives_a_failed_node_another_try() {
     open.edit(vec![well], person()).unwrap();
     open.play().unwrap();
     played(&mut open, 10_000);
+    assert_eq!(open.how_are_you().off, []);
+}
+
+/// A track's two failed nodes are started again, one fails at once and is started again before the first restart has said how
+/// it went. The first then doesn't say that it runs (#794).
+#[test]
+fn a_restart_does_not_say_that_a_node_runs_which_failed_and_was_started_once_more() {
+    let mut open = open(1);
+    let (broken, _) = with_a_broken_node(&mut open, "test_fragile");
+    let (other, _) = with_a_node_called(&mut open, "test_fragile", "Other");
+    open.play().unwrap();
+    played(&mut open, 10_000);
+    assert_eq!(open.how_are_you().off.len(), 2);
+    let well = Step::set(other, "set.bad", false);
+    open.edit(vec![well], person()).unwrap();
+    starts_again(&mut open, "bass", None).unwrap();
+    // Far less than the quarter of a second after which it's said to run.
+    played(&mut open, 2_000);
+    assert_eq!(is_told(&mut open), []);
+    assert_eq!(open.how_are_you().off.len(), 1);
+    let well = Step::set(broken, "set.bad", false);
+    open.edit(vec![well], person()).unwrap();
+    starts_again(&mut open, "bass/broken", None).unwrap();
+    played(&mut open, 100_000);
+    let all = is_told(&mut open);
+    let once_more: Vec<_> = all.iter().map(|one| one.once_more.clone()).collect();
+    assert_eq!(once_more, [vec![broken], vec![]]);
+    let went: Vec<_> = all.into_iter().map(|one| one.went).collect();
+    let why = Some(tools::WhyFailed::NotSound);
+    let first = vec![(broken, why), (other, None)];
+    assert_eq!(went, [first, vec![(broken, None)]]);
+    assert_eq!(open.how_are_you().off, []);
+}
+
+/// It was asked for the next bar and promised a word. The song stops before that and is moved to where a bar begins, so it
+/// lands with the next Play (#794).
+#[test]
+fn a_restart_that_lands_with_the_next_play_still_says_how_it_went() {
+    let mut open = open(1);
+    let (broken, _) = with_a_broken_node(&mut open, "test_fragile");
+    open.play().unwrap();
+    played(&mut open, 10_000);
+    let well = Step::set(broken, "set.bad", false);
+    open.edit(vec![well], person()).unwrap();
+    let says = starts_again(&mut open, "bass/broken", Some("bar")).unwrap();
+    assert!(says.contains("Your next reply after that says"), "{says}");
+    open.pause().unwrap();
+    open.jump(Ticks(4 * 3_840)).unwrap();
+    assert_eq!(is_told(&mut open), []);
+    open.play().unwrap();
+    assert!(open.stage().waiting().is_empty(), "it landed with Play");
+    played(&mut open, 20_000);
+    let went: Vec<_> = is_told(&mut open).into_iter().map(|one| one.went).collect();
+    assert_eq!(went, [vec![(broken, None)]]);
+    assert_eq!(open.how_are_you().off, []);
+    played(&mut open, 100_000);
+    assert_eq!(is_told(&mut open), [], "it's said once");
+}
+
+/// The same after Shift Space, which leaves no player. The next one begins with every node anew, so nothing is off by then.
+#[test]
+fn a_restart_that_lands_with_play_after_a_silence_says_there_was_nothing_to_do() {
+    let mut open = open(1);
+    let (broken, _) = with_a_broken_node(&mut open, "test_fragile");
+    open.play().unwrap();
+    played(&mut open, 10_000);
+    let well = Step::set(broken, "set.bad", false);
+    open.edit(vec![well], person()).unwrap();
+    starts_again(&mut open, "bass/broken", Some("bar")).unwrap();
+    open.silence();
+    open.jump(Ticks(4 * 3_840)).unwrap();
+    assert_eq!(is_told(&mut open), []);
+    open.play().unwrap();
+    assert!(open.stage().waiting().is_empty(), "it landed with Play");
+    played(&mut open, 20_000);
+    let went: Vec<_> = is_told(&mut open).into_iter().map(|one| one.went).collect();
+    assert_eq!(went, [vec![]]);
     assert_eq!(open.how_are_you().off, []);
 }
 

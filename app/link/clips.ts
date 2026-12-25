@@ -1,16 +1,17 @@
 // What a person does to clips in Song, as requests to dawai, and what the notices say of it. dawai works out what makes way.
 import { barAt, startOf } from "../views/bars.ts";
 import { bandOf, inWords } from "../views/loop.ts";
-import type { Bars, ClipActs, Copied, CopiedClip } from "../views/picked.ts";
+import type { Bars, ClipActs, Copied, CopiedClip, Put } from "../views/picked.ts";
+import { settingName } from "./curves.ts";
 import { curly, noticing, reason, type telling, type Window } from "./act.ts";
 import type { Dawai, Outcome } from "./dawai.ts";
-import type { MadeUp, PutPoint, Ref, Step } from "./messages.ts";
+import type { Cause, MadeUp, PutPoint, Ref, Refused, Step } from "./messages.ts";
 import type { Id } from "./records.ts";
 import { byOrder } from "./shown.ts";
 import { notCopied } from "./tracks.ts";
 import { removedBy } from "./who.ts";
 
-interface With { dawai: Dawai; change: Dawai["edit"]; ask: Dawai["ask"]; tell: ReturnType<typeof telling>; named: (node: string) => string | undefined; rename: (id: string, name: string) => Promise<string | void>; window: Pick<Window, "say" | "unsay"> }
+interface With { dawai: Dawai; change: Dawai["edit"]; ask: Dawai["ask"]; tell: ReturnType<typeof telling>; named: (node: string) => string | undefined; rename: (id: string, name: string) => Promise<string | void>; window: Pick<Window, "say" | "unsay" | "gesture"> }
 type Done = Extract<Outcome, { is: "done" }>;
 
 const and = (names: readonly string[]) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0] ?? "");
@@ -24,7 +25,9 @@ export const leftOut = (settings: readonly string[], clips: number) => {
 export const staying = ({ automation, fills }: { automation: boolean; fills: boolean }) =>
   automation && fills ? "The song’s automation and fills there stay." : automation ? "The song’s automation there stays." : fills ? "The fills there stay." : undefined;
 
-export function clipActs({ dawai, change, ask, tell, named, rename, window: { say, unsay } }: With): ClipActs {
+let puts = 0; // for a name of its own for each copy's group
+
+export function clipActs({ dawai, change, ask, tell, named, rename, window: { say, unsay, gesture } }: With): ClipActs {
   const { song } = dawai, nameOf = (id: string) => song.is(id as Ref, "clip")?.name ?? "Clip", trackOf = (id: string) => song.is(id as Ref, "track")?.name ?? "";
   /** Asks for it, and says so if it didn't happen. */
   const does = async (steps: Step[], names: readonly string[], done: string, doing: string): Promise<Done | undefined> => {
@@ -38,7 +41,7 @@ export function clipActs({ dawai, change, ask, tell, named, rename, window: { sa
 
   const settingOf = (node: string, setting: string) => {
     const n = song.is(node as Ref, "node"), name = dawai.known().nodes.find((x) => x.id === n?.is)?.settings.find((s) => s.id === setting)?.name ?? setting;
-    return n?.own ? name : `${named(node) ?? "A box"}: ${name}`;
+    return settingName(n?.own, named(node) ?? "A box", name);
   };
   /** The names of these clips' curves, by their ids. One that's left out is gone once dawai has answered. */
   const curvesOf = (ids: readonly string[]) => new Map(ids.flatMap((id) => song.naming(id as Ref, "curve").filter((c) => c.in === id).map((c) => [c.id as string, settingOf(c.node, c.setting)] as const)));
@@ -55,11 +58,27 @@ export function clipActs({ dawai, change, ask, tell, named, rename, window: { sa
     const c = song.is(id as Ref, "clip");
     if (!c || c.at === undefined) return [];
     const first = Math.max(0, from - c.at), long = Math.min(c.for, until - c.at) - first;
-    return [{
-      track: c.in, down, after: c.at + first - start, name: c.name, loop: c.loop, from: first ? (c.from + first) % c.loop : c.from, long,
-      notes: song.naming(c.id, "note").map(({ at, pitch, len, vel }) => ({ at, pitch, len, vel })),
-      curves: song.naming(c.id, "curve").filter((v) => v.in === c.id).map((v) => ({ node: v.node, setting: v.setting, points: song.naming(v.id, "point").map(({ at, value, then }) => ({ at, value, then })).sort((a, b) => a.at - b.at) })),
-    }];
+    return [{ track: c.in, down, after: c.at + first - start, name: c.name, loop: c.loop, from: first ? (c.from + first) % c.loop : c.from, long, ...inside(c.id) }];
+  };
+  const inside = (clip: Ref) => ({
+    notes: song.naming(clip, "note").map(({ at, pitch, len, vel }) => ({ at, pitch, len, vel })),
+    curves: song.naming(clip, "curve").filter((v) => v.in === clip).map((v) => ({ node: v.node, setting: v.setting, points: song.naming(v.id, "point").map(({ at, value, then }) => ({ at, value, then })).sort((a, b) => a.at - b.at) })),
+  });
+  /** The grid's rows, top first, and what's in the slot where one crosses a track. */
+  const rows = () => song.all("row").sort(byOrder);
+  const inSlot = (track: string, row: string | undefined) => (row === undefined ? undefined : song.naming(track as Ref, "clip").find((c) => c.in === track && c.row === row));
+  /** A clip as it's put down again. In another song the same ids are other nodes, and a node that's gone since would have it all refused. */
+  const curvesIn = (c: CopiedClip, from: number) => (from === dawai.songs && c.curves.length ? { curves: c.curves.filter((v) => song.is(v.node as Ref, "node")).map((v) => ({ node: v.node as Ref, setting: v.setting, points: v.points as PutPoint[] })) } : {});
+  const replaced = (name: string, over: string, o: Done, more = "") => notice("grid", curly(`“${name}” replaced “${over}”.${more}`), o.number);
+  /** Moves or copies one clip to a row of a track, or to a new row. */
+  const toSlot = async (id: string, track: string, row: Ref | "new", copy?: boolean) => {
+    const name = nameOf(id), over = row === "new" ? undefined : inSlot(track, row), curves = curvesOf([id]), to = { in: track as Ref, row };
+    const o = await does([copy ? { do: "copy_clips", as: ["?copy0"], copies: [{ id: id as Ref, to }] } : { do: "move_clips", moves: [{ id: id as Ref, to }] }], [name], copy ? "copied" : "moved", copy ? "copying" : "moving");
+    if (!o) return undefined;
+    const lost = (o.outcome?.left_out ?? []).flatMap((x) => curves.get(x) ?? []);
+    if (over && over.id !== id) replaced(name, over.name, o, lost.length ? ` ${leftOut(lost, 1)}` : "");
+    else sayLeftOut(copy ? "Copied" : "Moved", o, [track], 1, lost);
+    return o;
   };
   /** The clips with some of them in these bars. */
   const within = ({ tracks, from, to }: Bars) => tracks.map((t) => song.naming(t as Ref, "clip").filter((c) => c.in === t && c.at !== undefined && c.at < to && c.at + c.for > from));
@@ -88,16 +107,75 @@ export function clipActs({ dawai, change, ask, tell, named, rename, window: { sa
   };
   const playersLeft = ({ outcome }: Done, clips = 1) => notCopied((outcome?.left_out ?? []).flatMap((id) => song.is(id, "player")?.name ?? []), clips);
 
+  /** dawai's own copy of a clip in the grid, on its track. Without `long` it's one loop long. `again`: instead of the last one. */
+  const inTheSong = (of: string, track: string, at: number, group: string, long?: number, again?: boolean) =>
+    change([{ do: "copy_clips", as: ["?copy0"], copies: [{ id: of as Ref, to: { in: track as Ref, at, ...(long !== undefined && { for: long }) } }] }], group, undefined, undefined, again);
+  const sayPut = (put: Put) => {
+    const { music } = dawai.known();
+    if (!music) return;
+    const bars = inWords(music, bandOf(music, put.from, put.from + put.bars - 1));
+    notice("put in song", curly(`Put “${put.name}” in the song, ${bars}.${put.left}`), put.number, { put });
+  };
+  /** The notice about the copy that's there now, from dawai's answer. */
+  const wasPut = (o: Done, of: string, track: string, name: string, group: string) => {
+    const made = song.is(o.ids?.["?copy0"] as Ref, "clip"), { music } = dawai.known();
+    if (!made || made.at === undefined || !music) return undefined;
+    const from = barAt(music, made.at), bars = barAt(music, made.at + made.for - 0.001) - from + 1;
+    sayPut({ of, id: made.id, track, name, from, bars, long: made.for, group, number: o.number, left: playersLeft(o) });
+    return { id: made.id as string };
+  };
+
+  const nameFor = (who: string) => (who === dawai.known().you ? "You" : (dawai.known().people.find((p) => p.id === who)?.name ?? "Someone"));
+  /** Whether one of these changes is to the clip or something in it. Of a group only the newest is known. */
+  const touches = (clip: string, causes: readonly Cause[]) => {
+    const curves = song.naming(clip as Ref, "curve").filter((c) => c.in === clip);
+    const inside = new Set<string>([clip, ...[...song.naming(clip as Ref, "note"), ...song.naming(clip as Ref, "player"), ...curves].map((x) => x.id), ...curves.flatMap((c) => song.naming(c.id, "point").map((p) => p.id))]);
+    return causes.find((cause) => {
+      const line = dawai.known().happened.find((h) => h.change.edit === cause.number || h.redone === cause.number || h.undone?.by === cause.number);
+      return inside.has(cause.id ?? "") || line?.change.did?.some((f) => {
+        if ("set" in f) return inside.has(f.set);
+        const thing = ("made" in f ? f.made : f.gone) as { id: string; in?: string; on?: string };
+        return inside.has(thing.id) || thing.in === clip || thing.on === clip;
+      });
+    });
+  };
+  /** Why "Change" is over, in the notice that takes its place. */
+  const notChanged = (put: Put, why?: Refused) => {
+    const there = !!song.is(put.id as Ref, "clip"), about = there && why?.causes ? touches(put.id, why.causes) : undefined;
+    const by = there ? (about ?? why?.causes?.[0])?.who : removedBy(dawai.known().happened, put.id)?.who, who = by === undefined ? undefined : nameFor(by);
+    const instead = "so it can’t be changed from here. Drag the clip or its ends instead.";
+    const text = !there ? `${who ? `${who} removed “${put.name}”` : `“${put.name}” was removed`}, so there’s nothing to change.`
+      : !who ? `“${put.name}” was changed since, ${instead}`
+      : about ? `${who} changed “${put.name}” since, ${instead}`
+      : `${who} changed this part of the song since, so “${put.name}” can’t be changed from here. Drag the clip or its ends instead.`;
+    say({ id: "put in song", text: curly(text), ...(there && { show: put.id }) });
+  };
+
   return {
     putInSong: async (id, at) => {
       const clip = song.is(id as Ref, "clip"), name = nameOf(id);
       if (!clip) return;
-      // No `for`: dawai makes it one loop long.
-      const o = await does([{ do: "copy_clips", as: ["?copy0"], copies: [{ id: clip.id, to: { in: clip.in, at } }] }], [name], "copied", "copying");
-      const made = o && song.is(o.ids?.["?copy0"] as Ref, "clip"), { music } = dawai.known();
-      if (!o || !made || made.at === undefined || !music) return;
-      const bars = inWords(music, bandOf(music, barAt(music, made.at), barAt(music, made.at + made.for - 0.001)));
-      notice("put in song", curly(`Put “${name}” in the song, ${bars}.${playersLeft(o)}`), o.number);
+      const group = `put in song ${gesture()} ${++puts}`, o = await inTheSong(clip.id, clip.in, at, group);
+      if (o.is !== "done") return tell(o, { name, done: "copied", doing: "copying" });
+      wasPut(o, clip.id, clip.in, name, group);
+    },
+    changePut: async (put, from, bars) => {
+      const whole = (n: number) => Number.isInteger(n) && n >= 1, { music } = dawai.known();
+      if (!whole(from)) return { field: "from", refused: "Type a bar number, from 1." };
+      if (!whole(bars)) return { field: "bars", refused: "Type a whole number of bars, from 1." };
+      if (!music) return;
+      // Once it's undone, dawai would take this for a first edit, and put it in the song again.
+      if (!song.is(put.id as Ref, "clip")) return notChanged(put), undefined;
+      if (from === put.from && bars === put.bars) return sayPut(put), { id: put.id };
+      const at = startOf(music, from);
+      // While "Bars" is as it was the copy keeps its length, which may end inside a bar.
+      const long = bars === put.bars ? put.long : startOf(music, from + bars) - at;
+      const o = await inTheSong(put.of, put.track, at, put.group, long, true);
+      if (o.is === "done") return wasPut(o, put.of, put.track, put.name, put.group);
+      if (o.is !== "refused") return tell(o, { name: put.name, done: "changed", doing: "changing" }), undefined;
+      const { why } = o, others = !!why.causes?.length || why.why === "changed_since" || why.why === "gone_since" || why.why === "added_to_since";
+      if (others || !song.is(put.id as Ref, "clip")) return notChanged(put, why), undefined;
+      return { refused: reason(why) };
     },
     copyToClips: async (ids) => {
       const clips = ids.flatMap((id) => song.is(id as Ref, "clip") ?? []), [first] = clips;
@@ -107,7 +185,7 @@ export function clipActs({ dawai, change, ask, tell, named, rename, window: { sa
       const made = o?.ids?.[as[0]!];
       if (!o || made === undefined) return;
       const did = clips.length > 1 ? `Copied ${clips.length} clips to Clips.` : `Copied “${first.name}” to row ${slotOf(made) + 1} in Clips.`;
-      notice("copied to clips", curly(did + playersLeft(o, clips.length)), o.number, "Undo", made);
+      notice("copied to clips", curly(did + playersLeft(o, clips.length)), o.number, { clip: made });
     },
     addClip: async (track, slot) => {
       const row = slot === undefined ? undefined : song.all("row").sort(byOrder)[slot]?.id, { music } = dawai.known();
@@ -128,8 +206,8 @@ export function clipActs({ dawai, change, ask, tell, named, rename, window: { sa
       return as.flatMap((name) => o.ids?.[name] ?? []);
     },
     removeClips: async (ids) => { await does(ids.map((id) => ({ remove: id as Id })), ids.map(nameOf), "removed", "removing"); },
-    newClip: async (track, { at, long, loop }) => {
-      const o = await does([{ do: "put_clip", as: "?clip", name: "Clip", loop, from: 0, notes: [], to: { in: track as Ref, at, for: long } }], ["Clip"], "added", "adding");
+    newClip: async (track, { at, long, loop }, notes = []) => {
+      const o = await does([{ do: "put_clip", as: "?clip", name: "Clip", loop, from: 0, notes: notes.map((n) => ({ at: n.at, pitch: n.pitch, len: n.long, vel: Math.max(1, Math.round(n.loud * 127)) })), to: { in: track as Ref, at, for: long } }], ["Clip"], "added", "adding");
       return o?.ids?.["?clip"];
     },
     copyBars: async (bars, to) => !!(await does([{ do: "copy_bars", tracks: bars.tracks as Ref[], from: bars.from, until: bars.to, to }], [words(bars)], "duplicated", "duplicating")),
@@ -142,6 +220,11 @@ export function clipActs({ dawai, change, ask, tell, named, rename, window: { sa
     takeClips: (what) => {
       const all = dawai.known().music?.tracks.map((t) => t.id) ?? [];
       let clips: CopiedClip[], start: number, end: number;
+      const one = "from" in what || what.length !== 1 ? undefined : song.is(what[0] as Ref, "clip");
+      if (one && one.row !== undefined) {
+        const { top, bottom } = one;
+        return { song: dawai.songs, long: one.loop, clips: [{ track: one.in, down: 0, after: 0, name: one.name, loop: one.loop, from: one.from, long: one.loop, ...(top !== undefined && { top, bottom }), ...inside(one.id) }] } satisfies Copied;
+      }
       if ("from" in what) {
         ({ from: start, to: end } = what);
         clips = within(what).flatMap((found, down) => found.flatMap((c) => taken(c.id, start, down, start, end)));
@@ -154,11 +237,10 @@ export function clipActs({ dawai, change, ask, tell, named, rename, window: { sa
       return clips.length ? { song: dawai.songs, long: end - start, clips } satisfies Copied : undefined;
     },
     pasteClips: async (all, from, left) => {
-      const same = from === dawai.songs, as = all.map((_, i): MadeUp => `?clip${i}`);
+      const as = all.map((_, i): MadeUp => `?clip${i}`);
       const o = await does(all.map(({ clip: c, track, at }, i): Step => ({
         do: "put_clip", as: as[i], name: c.name, loop: c.loop, from: c.from, notes: c.notes, to: { in: track as Ref, at, for: c.long },
-        // The same ids are other nodes in another song. One whose node is gone since would have the whole paste refused.
-        ...(same && c.curves.length && { curves: c.curves.filter((v) => song.is(v.node as Ref, "node")).map((v) => ({ node: v.node as Ref, setting: v.setting, points: v.points as PutPoint[] })) }),
+        ...curvesIn(c, from),
       })), all.map((x) => x.clip.name), "pasted", "pasting");
       if (!o) return undefined;
       const lost = (o.outcome?.no_place ?? []).map((x) => settingOf(x.node, x.setting));
@@ -180,14 +262,56 @@ export function clipActs({ dawai, change, ask, tell, named, rename, window: { sa
       if (players.length) {
         // Its players are named after the clip they're on, which is still the first part.
         const [only] = inside, what = inside.length === 1 ? `“${nameOf(only!)}”` : `${inside.length} clips`, theirs = inside.length === 1 ? "Its" : "Their";
-        notice("left out", curly(`Split ${what}. ${players.length === 1 ? `${theirs} player, ${players[0]!.name}, stays` : `${theirs} ${players.length} players stay`} with the first part.`), o.number);
+        notice("left out", curly(`Split ${what}. ${players.length === 1 ? `${theirs} player, ${players[0]!.name}, stays` : `${theirs} ${players.length} players stay`} with the first ${inside.length === 1 ? "part" : "parts"}.`), o.number);
       }
       return as.flatMap((name) => o.ids?.[name] ?? []);
     },
     renameClip: rename,
+    renameRow: rename,
+    slotClip: async (id, track, slot, copy) => {
+      const c = song.is(id as Ref, "clip"), row = rows()[slot]?.id;
+      if (c && !(c.in === track && c.row === row)) await toSlot(id, track, row ?? "new", copy);
+    },
+    duplicateSlot: async (id) => {
+      const c = song.is(id as Ref, "clip");
+      if (!c) return undefined;
+      const all = rows(), free = all.slice(all.findIndex((r) => r.id === c.row) + 1).find((r) => !inSlot(c.in, r.id));
+      const made = (await toSlot(id, c.in, free?.id ?? "new", true))?.ids?.["?copy0"];
+      return made === undefined ? undefined : { slot: slotOf(made) };
+    },
+    removeSlot: async (id, cut) => {
+      const name = nameOf(id), o = await does([{ remove: id as Id }], [name], "removed", "removing");
+      if (o) notice("grid", curly(`${cut ? "Cut" : "Deleted"} “${name}”.`), o.number);
+    },
+    pasteSlot: async ({ clips, song: from }, track, slot) => {
+      const [c] = clips, row = rows()[slot]?.id, over = inSlot(track, row);
+      if (!c) return;
+      const { name, loop, notes, top, bottom } = c;
+      const o = await does([{ do: "put_clip", as: "?clip", name, loop, from: c.from, notes, ...curvesIn(c, from), ...(top !== undefined && { top, bottom }), to: { in: track as Ref, row: row ?? "new" } }], [name], "pasted", "pasting");
+      if (!o) return;
+      const lost = (o.outcome?.no_place ?? []).map((x) => settingOf(x.node, x.setting));
+      const more = `${clips.length > 1 ? ` A slot takes one of the ${clips.length} clips.` : ""}${lost.length ? ` ${leftOut(lost, 1)}` : ""}`;
+      if (over) replaced(name, over.name, o, more);
+      else if (more) notice("left out", curly(`Pasted “${name}”.${more}`), o.number);
+    },
+    addRow: async () => {
+      const all = rows(), names = new Set(all.map((r) => r.name));
+      let n = all.length + 1;
+      while (names.has(`Row ${n}`)) n++;
+      const o = await change([{ make: { id: "?row", kind: "row", name: `Row ${n}`, order: (all.at(-1)?.order ?? 0) + 1 } }]);
+      tell(o, { name: `Row ${n}`, done: "added", doing: "adding" });
+      return o.is === "done" ? o.ids?.["?row"] : undefined;
+    },
+    loopClip: async (id, beats) => {
+      const name = nameOf(id), o = await change([{ set: id as Ref, field: "loop", now: beats }]);
+      if (o.is === "refused") return reason(o.why);
+      tell(o, { name, done: "changed", doing: "changing" });
+      return undefined;
+    },
     lostClip: (id, name, doing) => {
+      if (song.is(id as Ref, "clip")) return; // it's only out of sight
       const { happened, people, you } = dawai.known(), by = removedBy(happened, id), mine = by?.who === you;
-      notice("lost clip", curly(`${mine ? "You" : (people.find((p) => p.id === by?.who)?.name ?? "Someone")} removed “${name}”, so it wasn’t ${doing}.`), by?.number, mine ? "Undo" : "Undo theirs");
+      notice("lost clip", curly(`${mine ? "You" : (people.find((p) => p.id === by?.who)?.name ?? "Someone")} removed “${name}”, so it wasn’t ${doing}.`), by?.number, { back: mine ? "Undo" : "Undo theirs" });
     },
   };
 

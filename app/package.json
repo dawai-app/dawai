@@ -1,6 +1,7 @@
 {
   "name": "dawai-app",
   "private": true,
+  "license": "GPL-3.0-only",
   "type": "module",
   "scripts": {
     "gallery": "vite --config gallery/vite.config.ts",

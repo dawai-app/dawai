@@ -18,21 +18,16 @@ pub fn shut_all_but(records: &Records, tracks: &[Id]) -> Vec<CableId> {
     if tracks.is_empty() {
         return vec![];
     }
-    let all = records.of(Kind::Cable);
-    let (sound, moves): (Vec<_>, Vec<_>) = all
-        .filter_map(|(id, cable)| between_tracks(records, id, cable))
-        .partition(|way| way.is_sound);
-    let forth = sound.iter().map(|way| (way.from, way.to));
-    let back = sound.iter().map(|way| (way.to, way.from));
-    let moving: Vec<Id> = moves.iter().map(|way| way.from).collect();
-    let after = reached(tracks, forth);
-    let before = reached(tracks, back.clone());
+    let walk = Walk::new(records, tracks);
+    let (after, before) = (&walk.after, &walk.before);
+    let back = walk.sound.iter().map(|way| (way.to, way.from));
+    let moving: Vec<Id> = walk.moves.iter().map(|way| way.from).collect();
     let into_moving = reached(&moving, back);
     let goes_on = |way: &&Way| {
         let unheard = into_moving.contains(&way.to) && !after.contains(&way.to);
         after.contains(&way.from) || before.contains(&way.to) || unheard
     };
-    let shut = sound.iter().filter(|way| !goes_on(way));
+    let shut = walk.sound.iter().filter(|way| !goes_on(way));
     let raw = left_from_raw(records);
     let both = shut.flat_map(|way| {
         let copied = copied_to(records, &raw, way.end);
@@ -42,6 +37,50 @@ pub fn shut_all_but(records: &Records, tracks: &[Id]) -> Vec<CableId> {
         ]
     });
     both.flatten().collect()
+}
+
+/// The tracks that nothing is heard of while only these are: none of their sound gets to one of these, and none of these
+/// goes through them. It's the same walk as [`shut_all_but`], so the two never disagree. With no tracks it's none.
+///
+/// A track that only triggers something is in here, though it plays on. One that these go through isn't, though it may play
+/// notes of its own that are heard too.
+pub fn unheard_but(records: &Records, tracks: &[Id]) -> Vec<Id> {
+    if tracks.is_empty() {
+        return vec![];
+    }
+    let walk = Walk::new(records, tracks);
+    let all = records.of(Kind::Track).map(|(id, _)| id);
+    all.filter(|track| !walk.after.contains(track) && !walk.before.contains(track))
+        .collect()
+}
+
+/// Where sound goes from track to track, seen from some of them.
+struct Walk {
+    sound: Vec<Way>,
+    /// What triggers or moves something on another track.
+    moves: Vec<Way>,
+    /// These tracks, and all that their sound gets to.
+    after: HashSet<Id>,
+    /// These tracks, and all whose sound gets to them.
+    before: HashSet<Id>,
+}
+
+impl Walk {
+    fn new(records: &Records, tracks: &[Id]) -> Walk {
+        let all = records.of(Kind::Cable);
+        let (sound, moves): (Vec<_>, Vec<_>) = all
+            .filter_map(|(id, cable)| between_tracks(records, id, cable))
+            .partition(|way| way.is_sound);
+        let forth = sound.iter().map(|way| (way.from, way.to));
+        let back = sound.iter().map(|way| (way.to, way.from));
+        let (after, before) = (reached(tracks, forth), reached(tracks, back));
+        Walk {
+            sound,
+            moves,
+            after,
+            before,
+        }
+    }
 }
 
 /// A cable from one track to another.

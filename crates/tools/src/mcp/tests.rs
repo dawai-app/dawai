@@ -1,7 +1,7 @@
 use super::*;
 use crate::test_song::small;
 use crate::{Dawai, Job, Playback, Seen, Someone};
-use song::{By, Id, Nodes, Song, Step, Who};
+use song::{By, Id, Kind, Nodes, Song, Step, Who};
 use stage::{Act, Ask, Asked, Long, Refused, Stage, When};
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::AtomicUsize;
@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 
 mod copies;
+mod landings;
 mod saving;
 mod slices;
 mod slow;
@@ -71,6 +72,14 @@ impl Dawai for Stand {
 
     fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
         self.stage.undo(number, ask)
+    }
+
+    fn cue(&mut self, title: &str, acts: Vec<Act>, ask: Ask) -> Result<Asked, Refused> {
+        self.stage.cue(title, acts, ask)
+    }
+
+    fn cancel(&mut self, number: u64, by: By) -> Result<stage::Cancelled, Refused> {
+        self.stage.cancel(number, by)
     }
 
     fn is_loaded(&self, _: song::Id) -> bool {
@@ -463,9 +472,9 @@ fn it_only_says_when_a_name_was_used_after_a_minute() {
     assert_eq!(begins(59), "You are Moss, as before.\n\n");
     assert!(
         begins(60)
-            .starts_with("You are Moss, as before. That name was last used 1 minute ago. If this")
+            .starts_with("You are Moss, as before. You were last here 1 minute ago. Only if this")
     );
-    assert!(begins(599).contains("last used 9 minutes ago"));
+    assert!(begins(599).contains("last here 9 minutes ago"));
 }
 
 #[test]
@@ -594,10 +603,10 @@ fn an_agent_reads_what_an_edit_can_do_when_it_asks_for_more() {
         let text = result["content"][0]["text"].as_str().unwrap().to_string();
         (text, result["isError"] == true)
     };
-    let steps = json!([{"add": "section", "name": "Drop"}]);
+    let steps = json!([{"add": "cable"}]);
     let (text, is_error) = edit(json!({"me": "Juniper", "steps": steps}));
-    let says = "dawai can't add a section yet. An edit can set, write notes, use a note tool, draw a curve, connect, disconnect, swap, add or remove \
-                a track, a node, a macro, a clip or a row, add a sample, copy a clip, bars or a track, and clear bars. Nothing was changed.";
+    let says = "dawai can't add a cable yet. An edit can set, write notes, use a note tool, draw a curve, connect, disconnect, swap, add or remove \
+                a track, a node, a macro, a clip, a row, a section, a tempo or a signature, add a sample or a player, copy a clip, bars or a track, clear bars, and keep what was heard. Nothing was changed.";
     assert!(is_error && text.ends_with(says), "{text}");
     let steps = json!([{"set": {"song.tempo": 124}}]);
     let (text, is_error) = edit(json!({"me": "Juniper", "steps": steps}));
@@ -840,6 +849,43 @@ fn a_wait_ends_when_a_ramp_of_its_own_does() {
     let others = [("Fern", "cutoff", 1), ("Juniper", "value", 16)];
     let text = waits(&others, 1.2, |stage, _| drop(stage.play_to(11 * SECOND)));
     assert!(text.contains(" s. Nobody else changed anything."), "{text}");
+}
+
+#[test]
+fn a_wait_ends_when_a_player_of_its_own_is_stopped() {
+    let (desk, stand) = desk();
+    let mut song = small();
+    let fields = [
+        ("name", "gaps".into()),
+        ("on", song.answer.into()),
+        ("code", "function loop() { return [] }".into()),
+        ("seed", 7i64.into()),
+        ("by", "Juniper".into()),
+    ];
+    let player = song.made.make(Kind::Player, fields);
+    stand.lock().unwrap().stage = song.made.stage;
+    look(&desk, json!({}));
+    let does = |act: Act, who: &Who| {
+        let ask = Ask::agent(By::new(who, 0, 1)).at(When::Now);
+        let mut stand = stand.lock().unwrap();
+        stand.stage.cue("a player", vec![act], ask).unwrap();
+    };
+    let juniper = stand.lock().unwrap().people[0].who.clone();
+    stand.lock().unwrap().stage.play();
+    does(Act::StartPlayer { player }, &juniper);
+    look(&desk, json!({"me": "Juniper"}));
+    let (text, is_error) = thread::scope(|scope| {
+        let waits = scope.spawn(|| look(&desk, json!({"me": "Juniper", "wait": 50})));
+        a_moment();
+        does(Act::EndPlayer { player }, &crate::test_song::who("Robin"));
+        waits.join().unwrap()
+    });
+    assert!(!is_error, "{text}");
+    assert!(
+        text.contains(" s, until your player gaps stopped.\n\n"),
+        "{text}"
+    );
+    assert!(text.contains("Your player gaps was stopped by "), "{text}");
 }
 
 #[test]

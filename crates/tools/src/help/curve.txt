@@ -11,7 +11,13 @@ For a jump, put `hold` on the point before it:
 
 {"curve": "bass.level", "are": "1|1 -12 dB hold\n5|1 -6 dB"}
 
-Each `curve` replaces all the points that were there. While a setting has a curve, that decides what's heard, and not what you `set`. With `in`, it's drawn in a clip, in the clip's own bars:
+Without `bars`, a `curve` replaces all the points that were there. With `bars`, nothing changes outside them:
+
+{"curve": "bass/filter.cutoff", "bars": "5-8", "are": "5|1 300 Hz\n9|1 2 kHz"}
+
+Your last point can be exactly where the last bar ends. From there on the setting is what it was before. So here it rises for four bars and then jumps back. With an empty `are`, the value from right before those bars goes on through them.
+
+While a setting has a curve, that decides what's heard, and not what you `set`. With `in`, it's drawn in a clip, in the clip's own bars:
 
 {"curve": "bass/filter.cutoff", "in": "bass/Answer", "are": "1|1 300 Hz\n2|1 900 Hz"}
 

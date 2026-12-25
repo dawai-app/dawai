@@ -20,6 +20,8 @@ pub struct Seen {
     forgotten: u64,
     /// Whether the agent still has to be told so.
     say_forgotten: bool,
+    /// Its own edits and cues that were waiting, and that it hasn't been told the end of. Not kept when the song is saved.
+    pub(crate) waiting: std::collections::BTreeSet<u64>,
 }
 
 /// What a sample's slices are called where they count as one thing.

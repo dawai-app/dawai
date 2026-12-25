@@ -2,12 +2,14 @@
 //!
 //! - `asked` reads what an agent wants to hear.
 //! - `in_time` measures the sound while it's rendered, and gives up early if it takes too long.
+//! - `along` cuts some bars into their sections, and says how loud each is.
 //! - `silence` knows why a track is silent, with `recordings` for one that only plays those, and `say` puts it all in words.
 //!
 //! The song is only needed for a moment. The rest happens where the program renders, and whoever asked waits for it on a
 //! thread of its own.
 use crate::about::{few, in_order, info, inside, plain_spaces, shown_name, time_in, track_of};
 use crate::edit::{self, Tried};
+use crate::feeds_back;
 use crate::look::values::Reading;
 use crate::names::Names;
 use crate::performed::{MOST_NAMES, away, together};
@@ -21,7 +23,7 @@ pub(crate) use in_time::{Pace, Stopped};
 use push::Aimed;
 pub use push::{Find, Push, Reach};
 use serde_json::json;
-pub(crate) use silence::{Why, held_up};
+pub(crate) use silence::{Why, held_up, is_muted};
 use song::{Hold, Id, Kind, NoteNames, Records, Song, Value};
 use stage::{OnTrack, Stage};
 use std::collections::HashSet;
@@ -30,6 +32,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::time::{Duration, Instant};
 use time::{TICKS_PER_QUARTER, Ticks};
 
+mod along;
 mod asked;
 mod boxes;
 mod in_time;
@@ -38,7 +41,7 @@ mod push;
 mod recordings;
 mod sample;
 mod say;
-mod silence;
+pub(crate) mod silence;
 
 /// What of a song.
 #[derive(Clone, Debug, PartialEq)]
@@ -288,7 +291,18 @@ fn some_bars(
         bars: names.bars().clone(),
         only_two: only_these && tracks.len() == 2,
     };
+    // Only for bars of the timeline: clips of the grid go round, and have no sections.
+    let stretches = match grid {
+        Some(_) => along::Stretches::default(),
+        None => {
+            let listened: Vec<(Id, &str)> =
+                known.iter().map(|one| (one.id, &one.name[..])).collect();
+            let span = (from, to);
+            along::stretches(records, names.bars(), &listened, only_these, span, bars)
+        }
+    };
     let among = Among {
+        ends: stretches.ends(),
         all: tracks.clone(),
         tracks: clashing.tracks.clone(),
         map,
@@ -313,9 +327,15 @@ fn some_bars(
             .map_or_else(Vec::new, |grid| grid.clips.clone()),
     };
     let round = grid.as_ref().map(|grid| too_long_round(grid, &names));
-    let automated = grid
-        .as_ref()
-        .map_or_else(String::new, |_| automated(&names, &known, bars.1));
+    // What the tracks play besides what's in these bars.
+    let besides = match grid {
+        Some(_) => automated(&names, &known, bars.1),
+        None => {
+            let heard: Vec<Id> = known.iter().map(|one| one.id).collect();
+            let starts = stage::time_map(records).seconds(from).0;
+            feeds_back::heard_from_later(records, &heard, starts, bars.0, !only_these)
+        }
+    };
     let aim = aimed.as_ref().map(|aimed| (aimed.limiter, aimed.aim));
     let measured = measured(
         dawai,
@@ -343,10 +363,11 @@ fn some_bars(
             known,
             &heard,
             &clashing,
+            &stretches,
             &kick,
             &not_loaded,
             aimed.as_ref(),
-            &automated,
+            &besides,
         ))
     }))
 }
@@ -431,14 +452,19 @@ fn automated(names: &Names, heard: &[Track], last: i64) -> String {
     )
 }
 
-/// For bars of the timeline while something else is what plays.
+/// For bars of the timeline while something else is what plays, or is heard.
 fn elsewhere(stage: &Stage, names: &Names) -> String {
     let away = away(stage);
-    if away.is_empty() {
-        return String::new();
-    }
-    let mut line =
-        "\nThis is the song's timeline. What's launched or stopped now isn't in it.".to_string();
+    let soloed = !stage.soloed().is_empty();
+    let but = match (away.is_empty(), soloed) {
+        (true, false) => return String::new(),
+        (true, true) => "It's measured as if nothing were soloed.",
+        (false, false) => "What's launched or stopped now isn't in it.",
+        (false, true) => {
+            "What's launched or stopped now isn't in it, and it's measured as if nothing were soloed."
+        }
+    };
+    let mut line = format!("\nThis is the song's timeline. {but}");
     let clips = away.iter().filter_map(|on| match &on.plays {
         OnTrack::Clip { clip, .. } if !on.is_gone => Some(json!(names.name(*clip)).to_string()),
         _ => None,
@@ -752,6 +778,12 @@ pub(crate) fn broken_words(records: &Records, broken: Vec<Id>) -> String {
     say::broken(&in_time::named(records, broken))
 }
 
+/// The names of the nodes that broke, as [`broken_words`] has them.
+pub(crate) fn broken_names(records: &Records, broken: Vec<Id>) -> Vec<String> {
+    let broken = in_time::named(records, broken).into_iter();
+    broken.map(|one| one.name).collect()
+}
+
 /// For how many bars it's worked out where they end. More never fit.
 pub(crate) const MOST_BARS: i64 = 2_000;
 
@@ -897,10 +929,11 @@ fn reply(
     known: Vec<Track>,
     heard: &Heard,
     clashing: &Clashing,
+    stretches: &along::Stretches,
     kick: &kick::Kick,
     not_loaded: &[String],
     aimed: Option<&Aimed>,
-    automated: &str,
+    besides: &str,
 ) -> String {
     let [together, each @ ..] = &heard.numbers[..] else {
         return first.into();
@@ -934,9 +967,10 @@ fn reply(
     {
         after = format!("\n\n{line}{after}");
     }
-    after += automated;
+    after += besides;
     let after = say::timing(&off_time) + &after;
-    say::reply(first, master, together, &tracks, &clashes, &after)
+    let along = along::says(stretches, &heard.along);
+    say::reply(first, master, together, &tracks, &clashes, &along, &after)
 }
 
 /// The tracks that have notes that start late or make no sound, with the bars and beats of those. A track that's silent

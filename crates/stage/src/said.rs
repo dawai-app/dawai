@@ -1,6 +1,6 @@
 //! What people and agents ask the stage, and what it says back.
-use crate::{Loops, Place, When};
-use song::{By, Fact, Id, Who};
+use crate::{Ended, Loops, Place, When};
+use song::{By, Deed, Fact, Id, Who};
 use std::sync::Arc;
 use time::Ticks;
 
@@ -14,6 +14,15 @@ pub struct Ask {
     pub when: Option<When>,
     /// The name of the group an edit is part of.
     pub group: Option<String>,
+    /// The clips it cuts in two, each with the new clip that's its other part: [`song::Outcome::cut`]. What waits on such a clip
+    /// has to land before the cut or with it, because the new part has it already.
+    pub cuts: Vec<(Id, Id)>,
+    /// The settings that a keep writes automation for and that stay where they are: [`Keep::stay`](crate::Keep::stay).
+    pub holds: Vec<(Id, String)>,
+    /// Everything that group has done is taken back first, in the same change. Without a group it means nothing.
+    pub again: bool,
+    /// The one larger action that an edit is, if it's nothing else, for its title.
+    pub deed: Option<Deed>,
 }
 
 impl Ask {
@@ -23,6 +32,10 @@ impl Ask {
             person: true,
             when: None,
             group: None,
+            cuts: vec![],
+            holds: vec![],
+            again: false,
+            deed: None,
         }
     }
 
@@ -43,6 +56,28 @@ impl Ask {
     pub fn in_group(self, name: &str) -> Ask {
         Ask {
             group: Some(name.into()),
+            ..self
+        }
+    }
+
+    pub fn cutting(self, cuts: &[(Id, Id)]) -> Ask {
+        Ask {
+            cuts: cuts.to_vec(),
+            ..self
+        }
+    }
+
+    pub fn holding<'a>(self, holds: impl Iterator<Item = &'a (Id, String)>) -> Ask {
+        Ask {
+            holds: holds.cloned().collect(),
+            ..self
+        }
+    }
+
+    /// Starts its group again: see [`Song::edit_again`](song::Song::edit_again).
+    pub fn again(self) -> Ask {
+        Ask {
+            again: true,
             ..self
         }
     }
@@ -74,6 +109,10 @@ pub enum Act {
     Silence { track: Id },
     /// This track follows the timeline again, or every track if none is named.
     Back { track: Option<Id> },
+    /// Only this track is heard, with the others that are soloed. It keeps what it sends to, and what's sent to it.
+    Solo { track: Id },
+    /// This track isn't soloed any more, whoever did that, or none is if none is named.
+    Unsolo { track: Option<Id> },
     /// This setting is the song's again: its curves move it, or else it's what's stored.
     GiveBack { node: Id, setting: String },
     /// The same for every setting that has a curve and isn't moved by it now, on this track or in the whole song. While a hand
@@ -89,6 +128,11 @@ pub enum Act {
     },
     /// The ramp on this setting ends where it is now.
     EndRamp { node: Id, setting: String },
+    /// What this player gives is heard in place of what's written, once its first run has worked. If it runs already it starts
+    /// again, and another on the same clip or setting stops.
+    StartPlayer { player: Id },
+    /// What's written in its clip is heard again, from here on.
+    EndPlayer { player: Id },
     /// Some bars go round, or no more. If the song isn't in them then, it goes to the first.
     Loop(Loops),
     /// This node begins anew if it has failed, or everything on this track that has. Whoever plays the song knows which those are.
@@ -129,10 +173,14 @@ pub struct Landed {
     pub goes_round: bool,
     /// The tracks that play something else from here on. They begin afresh: nothing of what they played before goes on.
     pub afresh: Vec<Id>,
+    /// The tracks on which a player's next loop begins or its last one is over. What has begun rings out as it would have.
+    pub loops: Vec<Id>,
     /// The settings that something else sets from here on: given back to the song, or on a ramp that begins or ends here.
     pub settings: Vec<(Id, String)>,
     /// What wants to begin anew from here on.
     pub restarts: Vec<Restart>,
+    /// Other tracks are soloed from here on, or none. What plays the song shuts and opens cables by it.
+    pub solo: bool,
 }
 
 impl Landed {
@@ -146,8 +194,10 @@ impl Landed {
             stopped_by: None,
             goes_round: false,
             afresh: vec![],
+            loops: vec![],
             settings: vec![],
             restarts: vec![],
+            solo: false,
         }
     }
 }
@@ -220,8 +270,28 @@ pub enum Told {
     WentBy { bar: i64, to: Option<Place> },
     /// It would have started a loop or turned it off, and someone else did that instead: which bars they chose, or none.
     OtherLoop { by: Who, bars: Option<String> },
+    /// It would have launched, stopped or given back this track, and a person did one of those to it for the same moment, or while this still waited for its clip.
+    /// On this track it did nothing at all. `does` is what the person did there. `waited`: this was asked for an earlier moment,
+    /// and its clip wasn't ready then. `rest`: it did something else, and all of that.
+    PersonsTrack {
+        track: Id,
+        by: Who,
+        does: Act,
+        waited: bool,
+        rest: bool,
+    },
     /// It would have launched this clip, but that's not in the song any more.
     ClipIsGone { clip: Id },
+    /// It would have started this player, but that or its clip isn't in the song any more.
+    PlayerIsGone { player: Id },
+    /// This player's first run went wrong, so it wasn't started. The one that was running on the clip goes on, if there was one.
+    PlayerDidntStart {
+        player: Id,
+        why: String,
+        goes_on: Option<Id>,
+    },
+    /// The player it started doesn't run any more. It stopped by itself, or someone else stopped it.
+    PlayerEnded { player: Id, how: Ended },
     /// It would have done something to this setting, and someone took hold of it first. The rest of it still happens.
     KnobTaken { node: Id, setting: String, by: Who },
     /// Its ramp didn't begin: the node was swapped while it waited, and the setting has another unit now, can't go there, or is

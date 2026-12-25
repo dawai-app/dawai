@@ -47,10 +47,31 @@ impl Level {
     }
 }
 
-/// The nodes of the last of these plans, and how loud each has been in any of them: while one takes over, both can have it.
+/// How loud nodes were in plans that are gone, and that nobody has asked for yet.
+pub(crate) type Kept = Vec<(NodeId, [f32; 2])>;
+
+fn raise(now: &mut [f32; 2], by: [f32; 2]) {
+    *now = from_fn(|side| now[side].max(by[side]));
+}
+
+/// The player is done with this plan, and what's left in it is kept.
+pub(crate) fn keep(kept: &mut Kept, levels: &Levels) {
+    let left = levels.iter().map(|level| (level.node, level.take()));
+    for (node, sides) in left.filter(|(_, sides)| *sides != [0.0; 2]) {
+        match kept.iter_mut().find(|(there, _)| *there == node) {
+            Some((_, now)) => raise(now, sides),
+            None => kept.push((node, sides)),
+        }
+    }
+}
+
+/// The nodes of the last of these plans, and how loud each has been in any of them: while one takes over, both can have it. And
+/// in those before them, whose levels were `kept`.
 pub(crate) fn taken<'a>(
     plans: impl DoubleEndedIterator<Item = &'a Levels>,
+    kept: &mut Kept,
 ) -> Vec<(NodeId, [f32; 2])> {
+    let mut before = std::mem::take(kept);
     let mut all: Vec<(NodeId, [f32; 2])> = vec![];
     for (i, levels) in plans.rev().enumerate() {
         let new: Vec<_> = levels
@@ -61,10 +82,11 @@ pub(crate) fn taken<'a>(
             all = new;
             continue;
         }
-        for (node, before) in new.into_iter().filter(|(_, sides)| *sides != [0.0; 2]) {
-            if let Some((_, now)) = all.iter_mut().find(|(there, _)| *there == node) {
-                *now = from_fn(|side| now[side].max(before[side]));
-            }
+        before.extend(new.into_iter().filter(|(_, sides)| *sides != [0.0; 2]));
+    }
+    for (node, sides) in before {
+        if let Some((_, now)) = all.iter_mut().find(|(there, _)| *there == node) {
+            raise(now, sides);
         }
     }
     all

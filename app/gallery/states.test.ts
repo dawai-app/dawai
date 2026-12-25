@@ -8,10 +8,10 @@ import { theGallery } from "./open.ts";
 const gallery = theGallery();
 
 const states = ["usual", "clips", "trouble", "full", "empty", "stopped"].flatMap((s) => ["Song", "Clips", "Sound"].map((v) => `view=${v}&state=${s}`));
-test("every view, in every state", { concurrency: 5 }, (t) => everyOne(gallery, t, [...states, "view=Song&open=bass", ...["waiting", "waiting&paused", "refused", "clips12", "away", "knobs", "twenty", "crowd", "full&paused", "usual&said=late", ...Object.keys(SHOWS), ...["kept-replaced", "kept-all", "kept-five", "keep-nothing", "keep-written"].map((s) => `usual&said=${s}`)].map((s) => `view=Song&state=${s}`)]).then(() => {}));
+test("every view, in every state", { concurrency: 5 }, (t) => everyOne(gallery, t, [...states, "view=Sound&state=rows", "view=Song&open=bass", ...["waiting", "waiting&paused", "refused", "clips12", "away", "knobs", "twenty", "crowd", "full&paused", "usual&said=late", ...Object.keys(SHOWS), ...["kept-replaced", "kept-all", "kept-five", "keep-nothing", "keep-written"].map((s) => `usual&said=${s}`)].map((s) => `view=Song&state=${s}`)]).then(() => {}));
 
 test("no cable in Sound goes behind anything, in every state", { concurrency: 3 }, async (t) => {
-  await Promise.all(["usual", "full", "trouble", "boxes"].map((state) => t.test(state, async () => {
+  await Promise.all(["usual", "full", "trouble", "boxes", "rows"].map((state) => t.test(state, async () => {
     const { page } = await gallery.open(`view=Sound&state=${state}`);
     await page.locator(".sound-rows .cable").first().waitFor();
     const { cables, hidden } = await page.evaluate(async () => {

@@ -2,8 +2,9 @@
 //! bar is 3,840 ticks and 96,000 samples.
 use nodes as _;
 use song::{By, ClipAt, Id, Kind, NewClip, NewCurve, RowAt, Song, Step, Timed, Value, Who};
-use stage::{Act, Ask, Asked, IsSet, Long, Loops, Stage, Taker, Told, When};
+use stage::{Act, Ask, Asked, IsSet, Long, Loops, Mover, Stage, Taker, Told, When};
 use time::{BarBeat, Ticks};
+use translator::Translator;
 
 #[path = "settings/random.rs"]
 mod random;
@@ -326,7 +327,12 @@ fn undoing_a_hands_turns_brings_back_what_a_ramp_had_left_there() {
         let line = &stage.settings()[0].line;
         assert!(matches!(line.by, Taker::Ramp { .. }), "{line:?}");
         assert_eq!(line.who, Who::new("a1"));
-        assert_eq!(stage.moving(), [(filter, "cutoff".to_string(), 4_000.0)]);
+        let all = stage.moving(&mut Translator::default());
+        let [one] = &all[..] else { panic!("{all:?}") };
+        assert_eq!(
+            (one.node, &*one.setting, one.is),
+            (filter, "cutoff", 4_000.0)
+        );
     };
     left(&stage);
     let turn = |stage: &mut Stage, x: f64| {
@@ -468,8 +474,8 @@ fn a_hands_edit_that_has_to_wait_is_heard_until_it_lands() {
 #[test]
 fn a_setting_that_something_moves_is_told_with_where_it_is() {
     let moving = |stage: &Stage| {
-        let all = stage.moving().into_iter();
-        all.map(|(_, setting, is)| (setting, is.round()))
+        let all = stage.moving(&mut Translator::default()).into_iter();
+        all.map(|one| (one.setting, one.is.round()))
             .collect::<Vec<_>>()
     };
     let at = |x: f32| vec![("cutoff".to_string(), x)];
@@ -517,6 +523,79 @@ fn a_setting_that_something_moves_is_told_with_where_it_is() {
     let asked = stage.edit(vec![step], Ask::agent(by("a1")));
     assert!(asked.unwrap().unwrap().waiting.is_some());
     assert_eq!(moving(&stage), []);
+}
+
+#[test]
+fn what_moves_a_setting_is_told_with_it() {
+    let mover = |stage: &Stage| {
+        let mut all = stage.moving(&mut Translator::default());
+        assert_eq!(all.len(), 1, "{all:?}");
+        all.remove(0).by
+    };
+    let ramps = |on_its_way| {
+        let who = Who::new("a1");
+        Some(Mover::Ramp { who, on_its_way })
+    };
+    let arrives = |bar: i64| ramps(Some((4_000.0, Ticks(bar * BAR))));
+    let undo = |stage: &mut Stage, edit| {
+        stage.undo(edit, Ask::person(by("p1"))).unwrap();
+    };
+    let turn = |stage: &mut Stage| {
+        stage.turns(filter_of(stage), "cutoff", 900.0.into(), &hand());
+        let edit = does(stage, Step::set(filter_of(stage), "set.cutoff", 900.0));
+        assert_eq!(stage.moving(&mut Translator::default()), []);
+        edit
+    };
+
+    let (mut stage, filter) = with_a_curve();
+    stage.play_to(SAMPLES / 2);
+    assert_eq!(mover(&stage), Some(Mover::Curve));
+    // Over a curve it's the ramp, also once it's there.
+    cue(&mut stage, vec![ramp(filter, 4_000.0, 2)]);
+    stage.play_to(2 * SAMPLES);
+    assert_eq!(mover(&stage), arrives(3));
+    stage.play_to(3 * SAMPLES + 100);
+    assert_eq!(mover(&stage), ramps(None));
+    // A hand took it, and that's undone.
+    let turned = turn(&mut stage);
+    undo(&mut stage, turned);
+    assert_eq!(mover(&stage), ramps(None));
+    cue(&mut stage, vec![gives_back(filter)]);
+    stage.play_to(4 * SAMPLES + 100);
+    assert_eq!(mover(&stage), Some(Mover::Curve));
+
+    // One that's stopped stays where it is, and so does one that a hand took on its way.
+    let end = Act::EndRamp {
+        node: filter,
+        setting: "cutoff".into(),
+    };
+    for is_stopped in [true, false] {
+        let (mut stage, filter) = tried("filter");
+        stage.play_to(100);
+        cue(&mut stage, vec![ramp(filter, 4_000.0, 4)]);
+        stage.play_to(2 * SAMPLES);
+        assert_eq!(mover(&stage), arrives(5));
+        if is_stopped {
+            let ask = Ask::agent(by("a1")).at(When::Now);
+            stage.cue("it", vec![end.clone()], ask).unwrap();
+        } else {
+            let turned = turn(&mut stage);
+            undo(&mut stage, turned);
+        }
+        assert_eq!(mover(&stage), ramps(None));
+    }
+
+    // What a player left is nobody's any more.
+    let value = 700.0.into();
+    stage.takes(filter, "cutoff", Taker::Left { value }, &Who::new("a1"));
+    assert_eq!(mover(&stage), None);
+}
+
+/// The only filter there is.
+fn filter_of(stage: &Stage) -> Id {
+    let mut all = stage.sound().of(Kind::Node);
+    let filter = all.find(|(_, node)| node.get("is") == Some(&"filter".into()));
+    filter.unwrap().0
 }
 
 fn cue(stage: &mut Stage, acts: Vec<Act>) -> Asked {
@@ -1008,4 +1087,45 @@ fn a_ramp_waits_for_play_and_giving_back_does_not() {
     stage.play();
     stage.play_to(3 * SAMPLES);
     assert_eq!(is(&stage, filter), 4_000.0);
+}
+
+/// On a track that a person stops for the same moment, an agent's launch does nothing at all: it gives back none of the
+/// track's settings either.
+#[test]
+fn a_launch_that_a_person_goes_before_gives_nothing_back() {
+    let (mut stage, filter, clip) = with_a_clip();
+    stage.play_to(100);
+    cue(&mut stage, vec![ramp(filter, 4_000.0, 4)]);
+    stage.play_to(2 * SAMPLES + 100);
+    let before = list(&stage);
+    assert!(!before.is_empty());
+    let track = stage.song().records().get(clip).unwrap().owner().unwrap();
+    let launch = cue(&mut stage, vec![Act::Launch { clip }]);
+    let theirs = Ask::person(by("p1")).at(When::Bar);
+    let stop = vec![Act::Silence { track }];
+    stage.cue("stop", stop, theirs).unwrap();
+    stage.take_news();
+    let landed = stage.play_to(3 * SAMPLES + 100);
+    assert_eq!(landed[0].settings, []);
+    assert_eq!(list(&stage), before);
+    let plays = stage.tracks().into_iter().find(|one| one.track == track);
+    let by = Who::new("p1");
+    assert_eq!(
+        plays.unwrap().plays,
+        stage::OnTrack::Nothing { by: by.clone() }
+    );
+    let news = stage.take_news();
+    let told: Vec<_> = news
+        .iter()
+        .map(|one| (&one.to, one.number, &one.what))
+        .collect();
+    let (does, rest, waited) = (Act::Silence { track }, false, false);
+    let what = Told::PersonsTrack {
+        track,
+        by,
+        does,
+        waited,
+        rest,
+    };
+    assert_eq!(told, [(&Who::new("a1"), launch.number, &what)]);
 }

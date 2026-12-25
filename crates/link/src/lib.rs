@@ -10,18 +10,28 @@
 mod actions;
 mod door;
 mod edits;
+mod exports;
+mod keeps;
 mod line;
 mod messages;
+mod performs;
+mod songs;
+mod sounds;
 mod steps;
 mod windows;
 
 pub use door::{Door, Heard, open};
+pub use exports::{Export, ExportIs};
 pub use line::Line;
-pub use messages::{Fault, Someone, node_list};
+pub use messages::{Fault, Opened, Someone, node_list};
+pub use songs::{OfSongs, SongsAnswer, SongsAsked, SongsWent, WantsExport};
+pub use sounds::{Not, NotAdded, Of, SOUNDS, Sort, Sound, add_sound};
 pub use windows::{Playback, Saving, Windows};
 
-use song::{Id, Song, Step};
-use stage::{Act, Ask, Asked, Cancelled, Refused, Stage};
+use song::{Id, Song, Step, Who};
+use stage::{
+    Act, Ask, Asked, Cancelled, CantKeep, Keep, KeepPress, Moving, NotKept, Refused, Stage, When,
+};
 use time::Ticks;
 
 /// Of the messages, as in messages.ts.
@@ -51,9 +61,9 @@ pub trait Dawai {
     fn run(&self) -> u64 {
         0
     }
-    /// The name of whoever opened this one in place of the one before.
-    fn opened_by(&self) -> Option<&str> {
-        None
+    /// How it came that this one is open.
+    fn opened(&self) -> Opened<'_> {
+        Opened::default()
     }
     /// For putting an edit together, with [`Song::draft`]. The song is as it was afterwards, and the ids that were given out are
     /// used up.
@@ -68,6 +78,10 @@ pub trait Dawai {
     fn gives_up(&mut self, node: Id, field: &str, ask: Ask);
     fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused>;
     fn cancel(&mut self, number: u64, by: song::By) -> Result<Cancelled, Refused>;
+    /// What pressing Keep or Change would do now, as [`Stage::would_press`]. Nothing changes.
+    fn would_press(&mut self, press: &KeepPress) -> Result<Keep, CantKeep>;
+    /// Makes clips of what was heard, and gives what it did.
+    fn keep(&mut self, press: &KeepPress, ask: Ask) -> Result<(Keep, Asked), NotKept>;
     fn play(&mut self, by: song::By) -> Result<(), String>;
     /// What still rings goes on.
     fn pause(&mut self, by: song::By) -> Result<(), String>;
@@ -75,18 +89,40 @@ pub trait Dawai {
     /// Play again.
     fn silence(&mut self, by: song::By) -> Result<(), String>;
     fn jump(&mut self, to: Ticks, by: song::By) -> Result<(), String>;
+    /// A person launches clips, stops tracks or gives them back to the song. Without `when` it's on the next bar line while
+    /// the song plays. While nothing plays, a stop or a way back happens at once, and a launch starts the music, heard.
+    fn performs(
+        &mut self,
+        title: &str,
+        acts: Vec<Act>,
+        when: Option<When>,
+        by: song::By,
+    ) -> Result<Asked, Refused>;
     /// At a moment, as the stage does.
     fn cue(&mut self, title: &str, acts: Vec<Act>, ask: Ask) -> Result<Asked, Refused>;
     fn playback(&self) -> Playback;
     /// How far from 0 the sound of each track has been at most, left and right, since this was last asked. Nothing is missed in
     /// between, so only one may ask.
     fn levels(&mut self) -> Vec<(Id, [f32; 2])>;
+    /// How many times [`levels`](Self::levels) has found Master over 0 dB since this song was opened. It only goes up, so whoever
+    /// hears any later number knows of every clip before it.
+    fn clipped(&self) -> u64;
+    /// See [`Stage::moving`].
+    fn moving(&mut self) -> Vec<Moving>;
     /// Whether the song is being saved. Windows are told when that changes.
     fn saving(&self) -> Saving;
     /// The last change that's really on the disk.
     fn saved(&self) -> u64;
     /// Who works on the song, now or before. Windows are told when anyone joins.
     fn people(&self) -> &[Someone];
+    /// The files being made, of this song or one before, and the last ones that ended.
+    fn exports(&self) -> Vec<Export> {
+        vec![]
+    }
+    /// Stops the export with this number, whoever asked for it. One that has ended stays as it is. Says whether there's one.
+    fn cancel_export(&mut self, _number: u64, _by: &Who) -> bool {
+        false
+    }
     /// Whether an agent that connects can do something to the song. Until then no window offers to connect one.
     fn agents_can_edit(&self) -> bool;
     /// Where agents connect, or why they can't.

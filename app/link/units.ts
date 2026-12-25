@@ -53,8 +53,8 @@ export function asNumber(s: Scale, value: Value | undefined): number | undefined
   return value;
 }
 
-/** And what a song keeps for that number. */
-const asValue = (s: Scale, x: number): Value => (s.unit === "choice" ? s.choices![x]! : s.unit === "switch" ? x > 0 : x);
+/** And what a song keeps for that number, exactly. */
+export const asValue = (s: Scale, x: number): Value => (s.unit === "choice" ? s.choices![x]! : s.unit === "switch" ? x > 0 : x);
 
 /** Such as "1.2 kHz", "off" or "Sine". `names`: of the notes. Without them a note is as dawai writes it. */
 export function written(s: Scale, x: number, names: readonly string[] = NOTES): string {
@@ -74,6 +74,100 @@ export function written(s: Scale, x: number, names: readonly string[] = NOTES): 
     case "count": return String(n);
     default: return "";
   }
+}
+
+/** The same for a number that's on the move, which is told about 30 times a second: with as many digits from one moment
+ *  to the next, so the words don't jump about in width. */
+export function moving(s: Scale, x: number, names: readonly string[] = NOTES): string {
+  const fixed = (n: number, many: number) => (Number(n.toFixed(many)) === 0 ? 0 : n).toFixed(many);
+  /** Three figures: "8.20", "82.0", "820". */
+  const three = (n: number) => fixed(n, Math.abs(n) < 9.995 ? 2 : Math.abs(n) < 99.95 ? 1 : 0);
+  switch (s.unit) {
+    case "level": return x <= ends(s)[0] ? "off" : `${fixed(x, 1)} dB`;
+    case "db": return `${fixed(x, 1)} dB`;
+    case "hz": return Math.abs(x) >= 999.5 ? `${three(x / 1000)} kHz` : `${three(x)} Hz`;
+    case "ms": return Math.abs(x) >= 999.5 ? `${three(x / 1000)} s` : `${three(x)} ms`;
+    case "semitones": return `${Number(x.toFixed(1)) > 0 ? "+" : ""}${fixed(x, 1)} st`;
+    case "percent": return `${fixed(x, 0)} %`;
+    case "beats": return `${fixed(x, 2)} beats`;
+    case "ratio": return `${fixed(x, 1)}:1`;
+    case "choice": case "count": return written(s, Math.round(x), names);
+    case "switch": return written(s, Number(x > 0.5), names);
+    default: return written(s, x, names);
+  }
+}
+
+// Reading what's typed: as `Setting::read` and `Setting::check` in crates/kit, case by case.
+
+/** A number as Rust reads one, such as "2.5", "+3" or "1e3". Not "0x10" or "Infinity". */
+const PLAIN = /^[+-]?(\d+(\.\d*)?|\.\d+)(e[+-]?\d+)?$/;
+const plain = (text: string) => (PLAIN.test(text.trim()) ? Number(text) : NaN);
+
+/** "2.5" or "1/3". */
+function readNumber(text: string): number | undefined {
+  const at = text.indexOf("/"), x = at < 0 ? plain(text) : plain(text.slice(0, at)) / plain(text.slice(at + 1));
+  return Number.isFinite(x) ? x : undefined;
+}
+
+/** "C4", "C#4", "Db4" or "D♭4", in small letters. */
+function readPitch(text: string): number | undefined {
+  const [, letter = "", sign, octave] = /^([a-g])([#♯b♭])?([+-]?\d+)$/.exec(text) ?? [];
+  const home = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 }[letter];
+  if (home === undefined) return undefined;
+  const from = (Number(octave) + 1) * 12;
+  if (Math.abs(from) >= 2 ** 31) return undefined;
+  return from + home + (sign === "#" || sign === "♯" ? 1 : sign ? -1 : 0);
+}
+
+/** "43.6535 hz" of "43.6535 hz (f1)". */
+function withoutNote(text: string) {
+  const [, value, note = ""] = /^([^(]*)\((.*)\)$/.exec(text) ?? [];
+  return readPitch(note) === undefined ? text : value!.trimEnd();
+}
+
+/** The units that may follow a number, and how many of the setting's own each is. */
+const TIMES: Record<string, Record<string, number>> = {
+  hz: { hz: 1, khz: 1000, k: 1000 }, semitones: { st: 1, semitone: 1, semitones: 1 }, db: { db: 1 }, level: { db: 1 }, percent: { "%": 1, percent: 1 },
+  ms: { ms: 1, s: 1000, sec: 1000, second: 1000, seconds: 1000 }, beats: { beat: 1, beats: 1 }, ratio: { ":1": 1 }, count: {}, pitch: {},
+};
+const WHOLE = new Set(["count", "pitch", "choice", "switch"]);
+
+/** A number with its unit, or a note. */
+function readUnit(unit: string, text: string): number | undefined {
+  if (unit === "pitch") return readPitch(text) ?? readNumber(text);
+  if (unit === "hz") {
+    const pitch = readPitch(text);
+    if (pitch !== undefined) { const hz = digits(440 * 2 ** ((pitch - 69) / 12)); return Number.isFinite(hz) ? hz : undefined; }
+    text = withoutNote(text);
+  }
+  const units = TIMES[unit], end = text.search(/[a-z%:]/), [number, after] = end < 0 ? [text, ""] : [text.slice(0, end), text.slice(end)];
+  // To a musician "1/16" is a note, which is a quarter of a beat. So it isn't guessed.
+  if (!units || (unit === "beats" && !after && number.includes("/"))) return undefined;
+  const times = after ? units[after] : 1, x = readNumber(number);
+  if (times === undefined || x === undefined) return undefined;
+  return WHOLE.has(unit) ? x * times : digits(x * times); // 1.23457 times 1000 isn't quite 1234.57
+}
+
+const SUCH_AS: Record<string, string> = { hz: "800 Hz or A2", semitones: "+12 st", db: "-6 dB", level: "-6 dB or off", percent: "35 %", ms: "120 ms or 1.5 s", beats: "2 beats", ratio: "4:1", count: "3", pitch: "C4" };
+
+/** The other way round from `written`: what a typed value stands for, such as "1.6 kHz", "off", "saw" or "A2" in Hz. A plain
+ *  number is in the unit itself. What can't be read, or is out of range, says why. `names`: of the notes, to say so. */
+export function read(s: Scale, text: string, names: readonly string[] = NOTES): { value: number } | { wrong: string } {
+  // dawai writes a space that never breaks before a unit, and whoever copies that has to be understood.
+  const tidied = text.replaceAll("\u00a0", " ").replaceAll("\u2212", "-").trim().toLowerCase();
+  const choices = s.unit === "switch" ? ["off", "on"] : s.unit === "choice" ? (s.choices ?? []) : undefined;
+  if (choices) {
+    const at = choices.findIndex((c) => c.toLowerCase() === tidied);
+    return at < 0 ? { wrong: s.unit === "switch" ? "Type off or on" : `One of ${choices.join(", ")}` } : { value: at };
+  }
+  if (s.unit === "sample" || s.unit === "text") return { wrong: "This isn’t a number" };
+  const [low, high] = ends(s), value = s.unit === "level" && tidied === "off" ? low : readUnit(s.unit, tidied);
+  if (value === undefined) return { wrong: s.unit === "beats" && tidied.includes("/") ? "A fraction needs its unit, such as 1/4 beat" : `Type a value such as ${SUCH_AS[s.unit]}` };
+  // As the core, which keeps fewer digits: or 0.1 ms would be below a lowest of 0.1.
+  const x = Math.fround(value), inside = x >= Math.fround(low) && x <= Math.fround(high);
+  if (inside && (!WHOLE.has(s.unit) || Number.isInteger(x))) return { value };
+  const range = `from ${written(s, low, names)} to ${written(s, high, names)}`;
+  return { wrong: inside ? `A whole number ${range}` : `From${range.slice(4)}` };
 }
 
 /** Where a knob points for this, from 0 to 1. */
@@ -110,3 +204,53 @@ export const pitchClass = (note: string) => ("C D EF G A B".indexOf(note[0]!) + 
 export const keyNotes = (mode: Mode = "major") => { const [a, b, c, d, e] = BLACK[mode].split(" ") as [string, string, string, string, string]; return ["C", a, "D", b, "E", "F", c, "G", d, "A", e, "B"]; };
 /** The same, with the song's own spelling in place of the same note. */
 export const noteMenu = (key?: string) => { const now = readKey(key), names = keyNotes(now?.mode); if (now) names[pitchClass(now.note)] = now.note; return names; };
+
+// A cable's amount: how far it moves a setting. As `amount_written` and `read_amount` in crates/kit, in a person's words.
+
+/** A setting's unit, how it's moved, and how far a cable may move it. */
+export interface AmountScale { unit: SettingInfo["unit"]; moves: SettingInfo["moves"]; low: number; high: number }
+
+/** Where an amount is from 0 to 1. None is in the middle, and what's moved by times is even on both sides of ×1. */
+export function amountPlace({ moves, low, high }: AmountScale, x: number) {
+  const at = moves === "times" ? 0.5 + (0.5 * Math.log(x)) / Math.log(high) : (x - low) / (high - low);
+  return Math.max(0, Math.min(1, at));
+}
+
+/** The amount there, with no more digits than a person can set. */
+export function amountAt({ unit, moves, low, high }: AmountScale, at: number): number {
+  const step = 10 ** Math.floor(Math.log10((high - low) / 1000));
+  const x = moves === "times" ? digits(high ** (2 * at - 1), 3) : unit === "count" ? Math.round(low + (high - low) * at) : digits(Math.round((low + (high - low) * at) / step) * step);
+  return Math.max(low, Math.min(high, x));
+}
+
+/** How far a new connection goes: a quarter of the way to the highest, or ×2 at most, as round as dragging leaves it. Never
+ *  more than 6 dB, so that nothing gets suddenly loud. */
+export function firstAmount(scale: AmountScale): number {
+  const { unit, moves, high } = scale;
+  if (moves === "times") return digits(Math.min(2, high ** 0.25), 3);
+  const quarter = high / 4;
+  if (unit === "count") return Math.max(1, Math.round(quarter));
+  return amountAt(scale, amountPlace(scale, unit === "db" || unit === "level" ? Math.min(6, quarter) : quarter));
+}
+
+/** Such as "+12 semitones", "-6 dB", "+20 %", "×2" or "+3". */
+export function amountWords({ unit, moves }: AmountScale, x: number): string {
+  if (moves === "times") return `×${digits(x)}`;
+  const n = signed(x);
+  if (moves === "semitones" || unit === "semitones") return `${n} ${Math.abs(digits(x)) === 1 ? "semitone" : "semitones"}`;
+  return unit === "db" || unit === "level" ? `${n} dB` : unit === "percent" ? `${n} %` : n;
+}
+
+/** What a typed amount stands for, also as it's shown, after "up to". What can't be read, or is too far, says why. */
+export function readAmount(s: AmountScale, text: string): { value: number } | { wrong: string } {
+  const tidied = text.replaceAll("\u00a0", " ").replaceAll("\u2212", "-").trim().toLowerCase().replace(/^up to\s*/, "");
+  const value = s.moves === "times" ? (tidied.includes("+") ? undefined : readNumber(tidied.replace(/^[x×]/, "")))
+    // A plain number may mean Hz, which is what the setting itself is in.
+    : s.moves === "semitones" ? (/\p{L}/u.test(tidied) ? readUnit("semitones", tidied) : undefined)
+    : readUnit(s.unit, tidied);
+  if (value === undefined) return { wrong: `Type a value such as ${amountWords(s, s.moves === "times" ? 2 : s.moves === "semitones" || s.unit === "semitones" ? 12 : s.unit === "count" ? 3 : 6)}` };
+  const x = Math.fround(value), inside = x >= Math.fround(s.low) && x <= Math.fround(s.high);
+  if (inside && (s.unit !== "count" || Number.isInteger(x))) return { value: digits(value) };
+  const range = `${amountWords(s, s.low)} to ${amountWords(s, s.high)}`;
+  return { wrong: inside ? `A whole number from ${range}` : `From ${range}` };
+}

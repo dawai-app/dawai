@@ -14,6 +14,7 @@
     "copied": [{"id": "t10", "copy": "t70"}],
     "left_out": ["w15"],
     "no_place": [{"node": "n21", "setting": "cutoff"}],
+    "came_back": [{"node": "n20", "setting": "level"}],
     "automated": [{"curve": "v75"}, {"curve": "v76", "covers": "v75"}],
     "unautomated": [{"node": "n21", "setting": "cutoff", "in": "c31", "follows": "v24"}, {"node": "n20", "setting": "level"}]
   }

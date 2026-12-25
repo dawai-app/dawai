@@ -1,0 +1,7 @@
+{
+  "is": "edit",
+  "ask": 1,
+  "steps": [
+    {"do": "replace_stretch", "as": "?curve", "node": "n1", "setting": "depth", "from": 16, "until": 20, "points": [{"at": 16, "value": 40, "then": "line"}, {"at": 18, "value": 90, "then": "hold"}], "within": 0.01, "goes_on": true}
+  ]
+}

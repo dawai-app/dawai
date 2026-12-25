@@ -40,7 +40,7 @@ export function firstTop({ notes, high, names }: Rows, tall: number) {
   return Math.max(0, Math.min((high + 1) * HIGH.key - tall, Math.round((high - middle + 0.5) * HIGH.key - tall / 2)));
 }
 
-const BOX = 7; // pixels: where boxes would be narrower than this, there are none
+export const BOX = 7; // pixels: where boxes would be narrower than this, there are none
 
 /** The boxes between `from` and `until`, with a beat so many pixels wide. Each bar starts afresh, and its end cuts the last
  *  one. `strong`: it's on a beat. */

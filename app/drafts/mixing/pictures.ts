@@ -8,7 +8,7 @@ import { STATES } from "./state.ts";
 const folder = process.argv[2] ?? "/tmp/mixing";
 const server = await createServer({ configFile: fileURLToPath(new URL("./vite.config.ts", import.meta.url)), logLevel: "error" });
 await server.listen();
-const browser = await chromium.launch(), open: Record<string, string> = { loop: "Bass", deleted: "Bass", nowhere: "Dust", mixer: "Chords", early: "Perc", moved: "Bass", full: "Pad" };
+const browser = await chromium.launch(), open: Record<string, string> = { loop: "Bass", mixer: "Chords", early: "Perc", moved: "Bass", full: "Pad" };
 const left = Object.keys(STATES);
 
 async function look() {
@@ -19,8 +19,8 @@ async function look() {
     await page.waitForTimeout(250);
     await page.screenshot({ path: `${folder}/${state}.png` });
     console.log(state, await problems(page));
-    if (state === "early" || state === "moved" || state === "held") {
-      await page.getByRole("slider", { name: state === "held" ? "Lead level" : "Perc level" }).first().focus();
+    if (state === "early" || state === "moved") {
+      await page.getByRole("slider", { name: "Perc level" }).first().focus();
       await page.screenshot({ path: `${folder}/${state}-value.png` });
     }
     if (!open[state]) continue;

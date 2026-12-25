@@ -137,6 +137,110 @@ fn a_note_that_is_only_behind_us_goes_on_ringing_as_it_did() {
     }
 }
 
+/// Other notes in the same place each time round, as a player's code gives them. What rings is from the time round before.
+#[test]
+fn what_the_plan_says_is_over_rings_out_though_its_gone() {
+    let round = Start {
+        at: Ticks(0),
+        round: Some((Ticks(0), Ticks(200))),
+    };
+    let running = |patterns: Vec<Pattern>| -> Vec<Pattern> {
+        let runs = |pattern| Pattern {
+            counts: Clock::Running,
+            ..pattern
+        };
+        patterns.into_iter().map(runs).collect()
+    };
+    let the_end = [("until", still(1.0)), ("release", still(4_000.0))];
+    let rings = [("release", still(4_000.0))];
+    for set in [&the_end[..], &rings[..]] {
+        for (start, runs) in [(round, false), (START, false), (START, true)] {
+            let plan = |notes: &[Note], over: Option<i64>| {
+                let plays = once(notes.iter().copied());
+                let mut plan = ones(set, if runs { running(plays) } else { plays });
+                for track in &mut plan.tracks {
+                    track.over = over.map(Ticks);
+                }
+                plan
+            };
+            let first = [note(100, 50, 60, 100)];
+            let other = [note(190, 10, 72, 100)];
+            // Tick 200 is on sample 5,000. The first note comes again on sample 7,500.
+            let until = 7_400;
+            let left = play_on(plan(&first, None), start, &[], until);
+            assert!(left[6_000][0] > 0.1, "nothing rang");
+            // The song goes back right there, or another plan comes a little after.
+            for moment in [5_000, 6_000] {
+                let next = |over| change(4_000, plan(&other, over), When::At(moment));
+                let heard = play_on(plan(&first, None), start, &[next(Some(200))], until);
+                let same = heard
+                    .iter()
+                    .zip(&left)
+                    .all(|(a, b)| (a[0] - b[0]).abs() < 1e-6);
+                assert!(same, "{start:?}, running: {runs}, on {moment}");
+                // What isn't over is taken out, as ever.
+                for over in [None, Some(100)] {
+                    let heard = play_on(plan(&first, None), start, &[next(over)], until);
+                    let after = moment as usize + FADE + 31;
+                    let silent = heard[after..].iter().all(|x| *x == [0.0; 2]);
+                    assert!(silent, "{start:?}, running: {runs}, over {over:?}");
+                }
+            }
+        }
+    }
+}
+
+/// A player gave other notes than what's written, up to the end of its clip on tick 200. The next clip holds a note that's written
+/// on tick 150. What was given is let go there, and the rest of what's held is played once, also if the plan that says so is late.
+#[test]
+fn a_clip_that_begins_where_all_is_over_plays_the_rest_of_whats_held() {
+    let rings = [("release", still(4_000.0))];
+    let held = [note(150, 150, 60, 100)];
+    let plan = |first: &[Note], over: Option<i64>, runs: bool| {
+        let piece = |from, to, notes: &[Note]| Pattern {
+            counts: if runs { Clock::Running } else { Clock::Song },
+            from: Ticks(from),
+            to: Some(Ticks(to)),
+            round: Ticks(400),
+            into: Ticks(from),
+            notes: notes.into(),
+        };
+        let mut plan = ones(&rings, vec![piece(0, 200, first), piece(200, 400, &held)]);
+        for track in &mut plan.tracks {
+            track.over = over.map(Ticks);
+        }
+        plan
+    };
+    let nothing = [];
+    for runs in [false, true] {
+        let heard = |given: &[Note], written: &[Note], asked: usize, over| {
+            let next = change(asked, plan(written, over, runs), When::At(5_000));
+            play_on(plan(given, Some(0), runs), START, &[next], 7_400)
+        };
+        let alone = heard(&nothing, &nothing, 4_000, Some(200));
+        let one = alone[6_500][0];
+        assert!(alone[4_990] == [0.0; 2] && one > 0.1);
+        // Given is nothing, the same note, or another. Written is nothing or the same note.
+        let other = [note(150, 50, 64, 100)];
+        for (given, voices) in [(&nothing[..], 1.0), (&held[..], 2.0), (&other[..], 2.0)] {
+            for written in [&nothing[..], &held[..]] {
+                for asked in [4_000, 5_300] {
+                    let sound = heard(given, written, asked, Some(200))[6_500][0] / one;
+                    // What was let go gets softer meanwhile.
+                    let what = format!("{given:?}, {written:?}, asked on {asked}, running {runs}");
+                    assert!(
+                        sound > voices - 0.7 && sound < voices + 0.05,
+                        "{sound}: {what}"
+                    );
+                }
+            }
+        }
+        // If it isn't over, it goes on as one note.
+        let sound = heard(&held, &held, 4_000, Some(0))[6_500][0] / one;
+        assert!(sound < 1.05, "{sound}, running {runs}");
+    }
+}
+
 #[test]
 fn what_a_launch_let_go_rings_out_whatever_plan_comes() {
     let set = [("release", still(4_000.0))];

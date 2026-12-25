@@ -37,6 +37,8 @@ export type Thing<K extends Kind = Kind, R = Id> = { [k in K]: { id: R; kind: k 
 /** One small thing a change did. A setting's field is such as `set.cutoff`. Without `now` the field was cleared. */
 export type Fact = { made: Thing } | { gone: Thing } | { set: Id; field: string; was?: Value; now?: Value };
 
+/** A change from before this window had the song: what a list shows of it, and not what it did. */
+export interface Past extends Pick<Edit, "edit" | "who" | "date" | "bar" | "called" | "title" | "undoes"> { group?: { first: number }; did?: undefined }
 /** One change, as a line of a song's history has it. */
 export interface Edit {
   edit: number;

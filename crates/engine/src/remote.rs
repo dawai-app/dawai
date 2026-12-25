@@ -1,6 +1,6 @@
 //! Speaks with a [`Player`](crate::Player) from another thread. Neither ever waits for the other.
 use crate::joined::Described;
-use crate::levels::{Levels, taken};
+use crate::levels::{Kept, Levels, keep, taken};
 use crate::notes_box::V;
 use crate::place::{Place, Start, Timing};
 use crate::plan::{CableId, NodeId, Plan};
@@ -19,8 +19,15 @@ use time::{Next, Ticks};
 /// How many things can be asked for before the player gets to them.
 const ASKS: usize = 1024;
 
+/// How many of those stay free when many cables are asked for together, so that a large solo never takes the last from a stop
+/// or a plan.
+const FREE: usize = 64;
+
 /// How many plans can be on their way at once, from being sent until the one before them comes back.
 pub(crate) const WAITING: usize = 8;
+
+/// How many moves of the tempo can be on their way at once.
+const MOVES: usize = 64;
 
 /// How many things the player can tell before this end looks.
 const TELLS: usize = 4096;
@@ -33,6 +40,13 @@ pub(crate) enum Ask {
     Stop(Option<i64>),
     Turn(Knob),
     Change(Box<Swap>),
+}
+
+/// The tempo is moved, and this is the song's course from there on.
+pub(crate) struct Move {
+    /// It was asked for after this plan, and doesn't come before it.
+    pub after: u64,
+    pub course: time::Course,
 }
 
 /// A knob that's turned, in one plan.
@@ -89,6 +103,7 @@ pub enum Why {
 /// The other end of a player. Keep it on any thread but the audio one.
 pub struct Remote {
     asks: Producer<Ask>,
+    moves: Producer<Move>,
     failed: Consumer<(u64, Failed)>,
     /// Those that have been read from there, each with its number: a node that's made again has another one.
     off: Vec<(u64, Failed)>,
@@ -102,6 +117,8 @@ pub struct Remote {
     plans: VecDeque<(u64, Knobs)>,
     /// How loud the tracks are in each of those.
     levels: VecDeque<(u64, Levels)>,
+    /// And were in those it has handed back.
+    levels_before: Kept,
     away: usize,
     /// How many plans there have been after the first.
     count: u64,
@@ -162,6 +179,7 @@ type Knobs = HashMap<NodeId, (usize, Option<usize>, &'static Def)>;
 /// The player's end.
 pub(crate) struct Line {
     pub asks: Consumer<Ask>,
+    pub moves: Consumer<Move>,
     /// With the number of the node, or of the box it's in.
     pub failed: Producer<(u64, Failed)>,
     /// Which plan has taken over, and on which sample.
@@ -174,6 +192,7 @@ pub(crate) struct Line {
 
 pub(crate) fn connect(ready: &mut Ready, start: Start) -> (Line, Remote) {
     let (ask, asks) = RingBuffer::new(ASKS);
+    let (asks_to_move, moves) = RingBuffer::new(MOVES);
     // Each node says so once at most.
     let (fail, failed) = RingBuffer::new(ready.count.max(TELLS));
     let (land, landed) = RingBuffer::new(TELLS);
@@ -182,6 +201,7 @@ pub(crate) fn connect(ready: &mut Ready, start: Start) -> (Line, Remote) {
     let at = Arc::new(At::new(start.at));
     let line = Line {
         asks,
+        moves,
         failed: fail,
         landed: land,
         over: tell,
@@ -191,6 +211,7 @@ pub(crate) fn connect(ready: &mut Ready, start: Start) -> (Line, Remote) {
     let described = ready.described.take().unwrap_or_default();
     let remote = Remote {
         asks: ask,
+        moves: asks_to_move,
         failed,
         off: vec![],
         landed,
@@ -199,6 +220,7 @@ pub(crate) fn connect(ready: &mut Ready, start: Start) -> (Line, Remote) {
         rate: ready.rate,
         plans: VecDeque::from([(0, knobs(&described))]),
         levels: VecDeque::from([(0, ready.levels.clone())]),
+        levels_before: vec![],
         described,
         away: 0,
         count: 0,
@@ -254,6 +276,34 @@ impl Remote {
         self.ask(Ask::Shut(cable, shut, at))
     }
 
+    /// Shuts and opens several, all or none. It's for whoever tells every plan which cables are shut, as with
+    /// [`change_course_at`](Self::change_course_at): a cable that the last plan hasn't got is left out, because the next plan
+    /// says it. If there isn't room to ask for all of them and a few more things, none is asked for, and it says no: then hand
+    /// over a plan.
+    pub fn shut_each(&mut self, cables: &[(CableId, bool)], when: When) -> bool {
+        let lines = &self.described.lines;
+        let has = |cable: CableId| {
+            let mut lines = lines.iter();
+            lines.any(|line| line.id == Some(cable) && line.shuts && !line.old)
+        };
+        let known: Vec<_> = cables.iter().filter(|(cable, _)| has(*cable)).collect();
+        if known.is_empty() {
+            return true;
+        }
+        if self.asks.slots() < known.len() + FREE {
+            return false;
+        }
+        let at = match when {
+            When::Now => None,
+            When::At(at) => Some(at),
+        };
+        let mut asked = known
+            .iter()
+            .map(|(cable, shut)| Ask::Shut(*cable, *shut, at));
+        // There's room for each, and nothing else asks from this thread meanwhile.
+        asked.all(|ask| self.asks.push(ask).is_ok())
+    }
+
     /// Stops the song a few milliseconds from now, and it stands still there. Every note is let go, and the player goes on
     /// giving what still rings, until [`begin_again`](Self::begin_again).
     pub fn stop(&mut self) -> Result<(), String> {
@@ -274,7 +324,7 @@ impl Remote {
     /// With another tempo the song goes on from where it is by then, on the same part of a tick. Whoever says when things land,
     /// and so knows where the song has to be, uses [`change_course`](Self::change_course) instead.
     pub fn change(&mut self, plan: Plan, when: When, afresh: &[usize]) -> Result<u64, String> {
-        self.swap(plan, when, (afresh, &[]), Follows::default())
+        self.swap(plan, when, (afresh, &[]), None, Follows::default())
     }
 
     /// The same, and from then on the song follows this course, by the plan's map. It's in the player's own samples, and in
@@ -295,18 +345,48 @@ impl Remote {
         afresh: &[usize],
         course: time::Course,
     ) -> Result<u64, String> {
-        self.change_course_at(plan, (from, from), (afresh, &[]), course)
+        let at = When::At(course.sample_of(from, &plan.time));
+        let follows = Follows {
+            course: Some(course),
+            since: Some(from),
+            begins: false,
+        };
+        let number = self.swap(plan, at, (afresh, &[]), None, follows)?;
+        self.start.round = course.round();
+        Ok(number)
+    }
+
+    /// The tempo is moved: from its first sample on the song goes by this course, whose tempo is [its own](time::Course::moves),
+    /// or the map's again. It's a small thing and no plan, so it can come many times a second, also while a plan is taking over or a
+    /// node runs late. Nothing that sounds is cut: notes, curves and echoes go on by the new tempo.
+    ///
+    /// The course is as in [`change_course`](Self::change_course), and it's in the same place there as before, going round the
+    /// same. If the song goes elsewhere or round something else, that takes a plan. It counts after every plan that was asked for
+    /// before it, one sample later at the earliest, and those that come after it bring its tempo along in their own course.
+    ///
+    /// Have it here some 6 ms before its first sample, and leave 10 ms or more between two. If it's late, the song is where it
+    /// would have been. Says no if the player hasn't kept up: then ask again with the newest one.
+    pub fn goes_by(&mut self, course: time::Course) -> bool {
+        let after = self.count;
+        self.moves.push(Move { after, course }).is_ok()
     }
 
     /// The same for a plan with several moments in it, of which the last has to be right. `at` is the running tick of that one,
     /// and there the plan takes over. What's from before it comes late. `begin` has the tracks that begin afresh, and the nodes that
     /// begin anew: with nothing of what they had in them, as if they had been switched off and on again. If one is in a Notes box,
     /// what sounds there rings out in the box as it was, and new notes play in the new one.
+    ///
+    /// **`shut` says every cable that's shut, and all the others are open,** whatever was asked for before. A cable that's new
+    /// begins like that, with no fade. One that goes on is as open as it is, and is where the plan wants it by the plan's
+    /// moment. One that kept its id and goes elsewhere now is a new one. What's asked for after this,
+    /// with [`shut`](Self::shut) and the like, counts for this plan too, also while it waits. So nothing has to be asked
+    /// after a plan, and a late plan is never half right.
     pub fn change_course_at(
         &mut self,
         plan: Plan,
         (from, at): (Ticks, Ticks),
         begin: (&[usize], &[NodeId]),
+        shut: &[CableId],
         course: time::Course,
     ) -> Result<u64, String> {
         let at = When::At(course.sample_of(at.max(from), &plan.time));
@@ -315,7 +395,7 @@ impl Remote {
             since: Some(from),
             begins: false,
         };
-        let number = self.swap(plan, at, begin, follows)?;
+        let number = self.swap(plan, at, begin, Some(shut), follows)?;
         self.start.round = course.round();
         Ok(number)
     }
@@ -325,15 +405,21 @@ impl Remote {
     /// tick that was played already.
     ///
     /// If the plan is late, the song is where it would have been, as after a late jump. A stop that's asked for after this takes it
-    /// back, if the song hasn't begun by then.
-    pub fn begin_again(&mut self, plan: Plan, course: time::Course) -> Result<u64, String> {
+    /// back, if the song hasn't begun by then. `shut` is as in [`change_course_at`](Self::change_course_at).
+    pub fn begin_again(
+        &mut self,
+        plan: Plan,
+        course: time::Course,
+        shut: &[CableId],
+    ) -> Result<u64, String> {
         let all: Vec<usize> = (0..plan.tracks.len()).collect();
         let follows = Follows {
             course: Some(course),
             since: None,
             begins: true,
         };
-        let number = self.swap(plan, When::At(course.began()), (&all, &[]), follows)?;
+        let at = When::At(course.began());
+        let number = self.swap(plan, at, (&all, &[]), Some(shut), follows)?;
         self.start.round = course.round();
         Ok(number)
     }
@@ -343,13 +429,17 @@ impl Remote {
         plan: Plan,
         when: When,
         (afresh, anew): (&[usize], &[NodeId]),
+        shut: Option<&[CableId]>,
         follows: Follows,
     ) -> Result<u64, String> {
         self.tidy();
         if self.away == WAITING {
             return Err("the player hasn't taken the plans before this one yet".into());
         }
-        let (ready, described) = Ready::after(plan, self.rate, &mut self.described, anew)?;
+        let (mut ready, described) = Ready::after(plan, self.rate, &mut self.described, anew)?;
+        if let Some(shut) = shut {
+            ready.says(shut);
+        }
         if let Some(track) = (ready.other_clock.iter()).find(|track| !afresh.contains(track)) {
             return Err(format!(
                 "track {track} goes over to the other clock, so it has to begin afresh"
@@ -422,6 +512,12 @@ impl Remote {
         Ok(())
     }
 
+    /// Which kind of node this is in the last plan, by its id. Nothing if it isn't there.
+    pub fn kind_of(&self, node: NodeId) -> Option<&'static str> {
+        let (_, knobs) = self.plans.back()?;
+        knobs.get(&node).map(|(_, _, is)| is.id)
+    }
+
     /// Frees what the player has handed back. Call it now and then, when nothing is more pressing: an echo can have many
     /// megabytes.
     pub fn tidy(&mut self) {
@@ -429,7 +525,9 @@ impl Remote {
             self.away -= 1;
             // The plans before that one can't be asked anything any more.
             self.plans.retain(|(number, _)| *number >= swap.number);
-            self.levels.retain(|(number, _)| *number >= swap.number);
+            while let Some((_, gone)) = self.levels.pop_front_if(|(n, _)| *n < swap.number) {
+                keep(&mut self.levels_before, &gone);
+            }
         }
         let over: Vec<_> = std::iter::from_fn(|| self.over.pop().ok()).collect();
         if !over.is_empty() {
@@ -487,7 +585,8 @@ impl Remote {
     /// device can play. It's for the node that each [`Track`](crate::Track) of the last plan names. The player is ahead of what's
     /// heard, by what the device has asked for.
     pub fn levels(&mut self) -> Vec<(NodeId, [f32; 2])> {
-        taken(self.levels.iter().map(|(_, levels)| levels))
+        let plans = self.levels.iter().map(|(_, levels)| levels);
+        taken(plans, &mut self.levels_before)
     }
 
     /// The next node that failed since this was last asked.

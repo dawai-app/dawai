@@ -1,9 +1,11 @@
 [package]
 name = "stage"
 edition.workspace = true
+license.workspace = true
 
 [dependencies]
 note-tools = { path = "../note-tools" }
+players = { path = "../players" }
 song = { path = "../song" }
 time = { path = "../time" }
 translator = { path = "../translator" }

@@ -3,11 +3,12 @@ use crate::clock::time_map;
 use crate::landing::{Done, Lacks};
 use crate::looping::Went;
 use crate::moments::moves_moments;
+use crate::players::Turned;
 use crate::stage::Item;
 use crate::taken::Ramps;
 use crate::{Act, Landed, Place, Restart, Stage, Told, Turn, When};
 use song::{Fact, Id, Who};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// How often in a row the list is begun again before it's finished.
 const AGAIN: usize = 2;
@@ -26,8 +27,33 @@ struct Did {
     /// The settings that something else sets.
     settings: BTreeSet<(Id, String)>,
     ramps: Ramps,
+    /// What sounds otherwise by players.
+    players: Turned,
     /// What wants to begin anew.
     restarts: Vec<Restart>,
+    /// Other tracks are soloed.
+    solo: bool,
+    /// The tracks that people launch, stop or give back at this moment.
+    persons: Persons,
+}
+
+/// What people's cues of one moment say about what tracks play. On those tracks an agent's cue for the same moment does
+/// nothing, whichever was asked for first.
+#[derive(Default)]
+struct Persons {
+    /// Who, and what they do there.
+    tracks: BTreeMap<Id, (Who, Act)>,
+    /// Someone gives every track back to the song.
+    all: Option<(Who, Act)>,
+}
+
+/// A track, who of the people does something to it, and what.
+type Theirs = (Id, Who, Act);
+
+impl Persons {
+    fn has(&self, track: Id) -> Option<&(Who, Act)> {
+        self.tracks.get(&track).or(self.all.as_ref())
+    }
 }
 
 impl Stage {
@@ -44,14 +70,89 @@ impl Stage {
     /// Lands everything that's due and can. The rest is told what it waits for.
     pub(crate) fn settle(&mut self, at: Place, held_too: bool) -> (Option<Landed>, Vec<Done>) {
         self.bring_forward();
-        let ramps = self.ramps_that_are_due();
-        let (mut cues, mut edits) = (vec![], BTreeSet::new());
-        for (number, item) in self.queue.iter().filter(|(_, item)| item.due) {
-            match item.cue {
-                Some(_) => cues.push(*number),
-                None => drop(edits.insert(*number)),
-            }
+        let (ramps, were) = (self.ramps_that_are_due(), self.settings_were());
+        let (mut done, mut landed) = self.lands_edits(held_too);
+        // One of those can have removed what a cue launches, while another still waits to make it again.
+        while self.bring_forward() {
+            let (more, numbers) = self.lands_edits(true);
+            done.extend(more);
+            landed.extend(numbers);
         }
+        landed.sort();
+        let cues = self.queue.iter();
+        let cues = cues.filter(|(_, item)| item.due && item.cue.is_some());
+        let mut cues: Vec<u64> = cues.map(|(number, _)| *number).collect();
+        let mut did = Did::default();
+        let facts: Vec<Fact> = done.iter().flat_map(|done| done.facts.clone()).collect();
+        if facts.iter().any(|fact| moves_moments(fact.id())) {
+            let before = self.clock.clone();
+            self.clock.use_map(time_map(self.landing.sound()), at);
+            match self.clock.keeps_the_band() {
+                Went::No => {}
+                Went::Round => did.goes_round = true,
+                Went::Elsewhere => did.turned = true,
+                Went::Outside if self.is_playing() => self.goes_there_soon(),
+                Went::Outside => did.turned |= self.clock.goes_there(),
+            }
+            self.work_out_again(&before, at.running);
+        }
+        // Last, so that everything that's still waiting gets its moment by the bars and tempos of now.
+        did.ramps = ramps;
+        did.persons = self.persons_tracks(&cues);
+        cues.retain(|number| self.does_all(*number, &mut did));
+        let began = self.begin(std::mem::take(&mut did.ramps));
+        did.settings.extend(began);
+        let turn = did.turned.then(|| Turn {
+            is_playing: self.is_playing(),
+            at: self.now().song,
+        });
+        // Whatever waits for `loop` goes by what goes round now.
+        let by_loop = |item: &Item| !item.due && item.asked == When::Loop;
+        if !did.afresh.is_empty() && self.queue.values().any(by_loop) {
+            let same = self.clock.clone();
+            self.work_out_again(&same, at.running);
+        }
+        let each = done.iter();
+        let each = each.map(|done| (done.numbers().collect(), done.facts.as_slice()));
+        self.note_what_landed(each.collect(), &cues);
+        let performed = !did.afresh.is_empty() || !did.settings.is_empty();
+        // A cue whose launch still waits for its recording isn't in the list, but it can have moved the song already.
+        let moved = did.turned || did.goes_round || performed || did.solo;
+        let nothing = landed.is_empty() && cues.is_empty() && !moved;
+        if !nothing && self.log.is_looking {
+            // The number its entry will have, so that what the stage makes itself after it gets the right one.
+            self.song.new_number();
+        }
+        if !nothing {
+            self.players.something_landed();
+        }
+        // Last of all, by what's in the song now and where that is.
+        self.players_go_on(&were, &mut did.players);
+        let nothing = nothing && did.players.is_nothing();
+        did.settings.extend(did.players.settings);
+        did.afresh.extend(did.players.afresh);
+        let landed = (!nothing).then(|| Landed {
+            at,
+            edits: landed,
+            cues,
+            facts,
+            turn,
+            stopped_by: did.stopped_by.filter(|_| !self.is_playing()),
+            goes_round: did.goes_round,
+            afresh: did.afresh.into_iter().collect(),
+            loops: did.players.loops.into_iter().collect(),
+            settings: did.settings.into_iter().collect(),
+            restarts: did.restarts,
+            solo: did.solo,
+        });
+        (landed, done)
+    }
+
+    /// Lands the edits that are due and can, and says which. The rest is asked what it waits for.
+    fn lands_edits(&mut self, held_too: bool) -> (Vec<Done>, Vec<u64>) {
+        let due = self.queue.iter();
+        let due = due.filter(|(_, item)| item.due && item.cue.is_none());
+        let mut edits: BTreeSet<u64> = due.map(|(number, _)| *number).collect();
         // What's held was looked at before, and nothing simple changes the answer.
         let mut fresh = edits.clone();
         fresh.retain(|number| !self.queue[number].held);
@@ -71,8 +172,7 @@ impl Stage {
                 }
             }
         }
-        let mut landed: Vec<u64> = done.iter().flat_map(Done::numbers).collect();
-        landed.sort();
+        let landed: Vec<u64> = done.iter().flat_map(Done::numbers).collect();
         self.note_landed(landed.iter().copied());
         for number in &landed {
             self.queue.remove(number);
@@ -85,63 +185,17 @@ impl Stage {
         for number in held {
             self.ask_what_it_lacks(number, keep);
         }
-        let mut did = Did::default();
-        let facts: Vec<Fact> = done.iter().flat_map(|done| done.facts.clone()).collect();
-        if facts.iter().any(|fact| moves_moments(fact.id())) {
-            let before = self.clock.clone();
-            self.clock.use_map(time_map(self.landing.sound()), at);
-            match self.clock.keeps_the_band() {
-                Went::No => {}
-                Went::Round => did.goes_round = true,
-                Went::Elsewhere => did.turned = true,
-                Went::Outside if self.is_playing() => self.goes_there_soon(),
-                Went::Outside => did.turned |= self.clock.goes_there(),
-            }
-            self.work_out_again(&before, at.running);
-        }
-        // Last, so that everything that's still waiting gets its moment by the bars and tempos of now.
-        did.ramps = ramps;
-        cues.retain(|number| self.does_all(*number, &mut did));
-        let began = self.begin(std::mem::take(&mut did.ramps));
-        did.settings.extend(began);
-        let turn = did.turned.then(|| Turn {
-            is_playing: self.is_playing(),
-            at: self.now().song,
-        });
-        // Whatever waits for `loop` goes by what goes round now.
-        let by_loop = |item: &Item| !item.due && item.asked == When::Loop;
-        if !did.afresh.is_empty() && self.queue.values().any(by_loop) {
-            let same = self.clock.clone();
-            self.work_out_again(&same, at.running);
-        }
-        let each = done.iter();
-        let each = each.map(|done| (done.numbers().collect(), done.facts.as_slice()));
-        self.note_what_landed(each.collect(), &cues);
-        let performed = !did.afresh.is_empty() || !did.settings.is_empty();
-        // A cue whose launch still waits for its recording isn't in the list, but it can have moved the song already.
-        let moved = did.turned || did.goes_round || performed;
-        let nothing = landed.is_empty() && cues.is_empty() && !moved;
-        let landed = (!nothing).then(|| Landed {
-            at,
-            edits: landed,
-            cues,
-            facts,
-            turn,
-            stopped_by: did.stopped_by.filter(|_| !self.is_playing()),
-            goes_round: did.goes_round,
-            afresh: did.afresh.into_iter().collect(),
-            settings: did.settings.into_iter().collect(),
-            restarts: did.restarts,
-        });
-        (landed, done)
+        (done, landed)
     }
 
-    /// If a cue that's due launches a clip that a waiting change still makes, that change is due too, with all it needs.
-    fn bring_forward(&mut self) {
+    /// If a cue that's due launches a clip that a waiting change still makes, or starts such a player, that change is due too, with
+    /// all it needs. Says whether that made any due.
+    fn bring_forward(&mut self) -> bool {
         let due = self.queue.iter().filter(|(_, item)| item.due);
-        let launches = due.flat_map(|(number, item)| item.launches().map(|clip| (*number, clip)));
-        for (cue, clip) in launches.collect::<Vec<_>>() {
-            let maker = self.maker(clip);
+        let launches = due.flat_map(|(number, item)| item.begins().map(|id| (*number, id)));
+        let mut any = false;
+        for (cue, id) in launches.collect::<Vec<_>>() {
+            let maker = self.maker(id);
             let Some(maker) = maker.filter(|maker| !self.queue[maker].due) else {
                 continue;
             };
@@ -152,12 +206,81 @@ impl Stage {
                     continue;
                 };
                 item.due = true;
+                any = true;
                 let both = BTreeSet::from([item.who.clone(), self.queue[&cue].who.clone()]);
                 for who in both {
                     self.tell(&who, number, Told::CameForward { because: cue });
                 }
             }
         }
+        any
+    }
+
+    /// The tracks that the people's cues among these are about.
+    fn persons_tracks(&self, cues: &[u64]) -> Persons {
+        let mut persons = Persons::default();
+        let theirs = cues.iter().filter_map(|number| self.queue.get(number));
+        for item in theirs.filter(|item| item.person) {
+            let acts = item.cue.iter().flat_map(|cue| &cue.acts);
+            for act in acts {
+                match act {
+                    Act::Back { track: None } => {
+                        persons.all = Some((item.who.clone(), act.clone()))
+                    }
+                    act => {
+                        if let Some(track) = self.track_put_on(act) {
+                            let theirs = (item.who.clone(), act.clone());
+                            persons.tracks.insert(track, theirs);
+                        }
+                    }
+                }
+            }
+        }
+        persons
+    }
+
+    /// The track whose playing this changes, if it's a launch, a stop or a way back for one track. None if it launches a clip
+    /// that isn't ready yet: a person's launch takes the track over once it is, and until then keeps nobody away.
+    fn track_put_on(&self, act: &Act) -> Option<Id> {
+        match act {
+            Act::Launch { clip } => self.sound().get(*clip).and_then(|clip| clip.owner()),
+            Act::Silence { track } | Act::Back { track: Some(track) } => Some(*track),
+            _ => None,
+        }
+    }
+
+    /// What's left of an agent's act once the tracks are out that a person's cue is about at this moment, and those tracks
+    /// with who it was and what they do there. Anything else is left as it is.
+    fn without_the_persons(&self, item: &Item, act: Act, did: &Did) -> (Vec<Act>, Vec<Theirs>) {
+        if item.person {
+            return (vec![act], vec![]);
+        }
+        let tracks = match act {
+            Act::Back { track: None } => self.on_tracks.away(),
+            // Its clip may not be ready yet. It gives way all the same, or it would come later, over what the person did.
+            Act::Launch { clip } => self
+                .track_put_on(&act)
+                .or_else(|| {
+                    let made = self.song.records().get(clip)?;
+                    made.owner()
+                })
+                .into_iter()
+                .collect(),
+            _ => self.track_put_on(&act).into_iter().collect(),
+        };
+        let taken = |track: &Id| {
+            let (by, does) = did.persons.has(*track)?.clone();
+            Some((*track, by, does))
+        };
+        let taken: Vec<Theirs> = tracks.iter().filter_map(taken).collect();
+        if taken.is_empty() {
+            return (vec![act], vec![]);
+        }
+        let is_free = |track: &Id| taken.iter().all(|(one, ..)| one != track);
+        let free = tracks.iter().copied().filter(is_free);
+        // Only giving every track back has others left.
+        let left = free.map(|track| Act::Back { track: Some(track) });
+        (left.collect(), taken)
     }
 
     /// Does what a cue asks for. A launch waits on if the change that makes its clip couldn't land. Says whether that was all.
@@ -168,6 +291,8 @@ impl Stage {
         };
         let acts = item.cue.as_mut().map(|cue| std::mem::take(&mut cue.acts));
         let (mut later, mut lacks) = (vec![], Lacks::default());
+        // The tracks it does nothing on, because a person's cue is about them, and whether it does anything else.
+        let (mut theirs, mut rest): (Vec<Theirs>, bool) = (vec![], false);
         for act in acts.into_iter().flatten() {
             did.ramps.asked(number, &item, &act);
             if let Act::Restart { node } = act {
@@ -176,21 +301,45 @@ impl Stage {
                     who: item.who.clone(),
                     node,
                 });
+                rest = true;
                 continue;
             }
-            let maker = match act {
-                Act::Launch { clip } => self.maker(clip),
-                _ => None,
-            };
-            if let Some(maker) = maker {
-                lacks.files.extend(self.landing.lacks(maker).files);
-                lacks.changes.push(maker);
-                later.push(act);
-            } else if !self.does(&act, &item, did)
-                && let Act::Launch { clip } = act
-            {
-                self.tell(&item.who, number, Told::ClipIsGone { clip });
+            let (left, taken) = self.without_the_persons(&item, act, did);
+            rest |= !left.is_empty();
+            for one in taken {
+                // It can do more than one thing to a track, and is told once.
+                if theirs.iter().all(|(track, ..)| *track != one.0) {
+                    theirs.push(one);
+                }
             }
+            for act in left {
+                let maker = match act {
+                    Act::Launch { clip: id } | Act::StartPlayer { player: id } => self.maker(id),
+                    _ => None,
+                };
+                if let Some(maker) = maker {
+                    lacks.files.extend(self.landing.lacks(maker).files);
+                    lacks.changes.push(maker);
+                    later.push(act);
+                } else if !self.does(&act, number, &item, did) {
+                    let gone = match act {
+                        Act::Launch { clip } => Told::ClipIsGone { clip },
+                        Act::StartPlayer { player } => Told::PlayerIsGone { player },
+                        _ => continue,
+                    };
+                    self.tell(&item.who, number, gone);
+                }
+            }
+        }
+        for (track, by, does) in theirs {
+            let told = Told::PersonsTrack {
+                track,
+                by,
+                does,
+                waited: item.held,
+                rest: rest && later.is_empty(),
+            };
+            self.tell(&item.who, number, told);
         }
         if later.is_empty() {
             return true;
@@ -213,7 +362,7 @@ impl Stage {
     }
 
     /// Does one thing of a cue. Says whether that changed anything.
-    fn does(&mut self, act: &Act, item: &Item, did: &mut Did) -> bool {
+    fn does(&mut self, act: &Act, number: u64, item: &Item, did: &mut Did) -> bool {
         let who = &item.who;
         let none = BTreeSet::new();
         let spares = item.cue.as_ref().map_or(&none, |cue| &cue.spares);
@@ -249,19 +398,26 @@ impl Stage {
                 did.afresh.extend(&tracks);
                 if let Act::Launch { clip } = act {
                     let own = self.moved_by(*clip);
-                    did.settings.extend(self.gives_back(own, spares));
+                    did.settings.extend(self.gives_back(own, spares, who));
+                    self.starts_with_its_clip(*clip);
                 }
                 return !tracks.is_empty();
             }
+            Act::Solo { .. } | Act::Unsolo { .. } => {
+                let changed = self.solos(act, who);
+                did.solo |= changed;
+                return changed;
+            }
             Act::GiveBack { node, setting } => {
                 let one = vec![(*node, setting.clone())];
-                let given_back = self.gives_back(one, spares);
+                let given_back = self.gives_back(one, spares, who);
                 did.settings.extend(given_back.iter().cloned());
                 return !given_back.is_empty();
             }
             Act::AutomationOn { track } => {
                 let off = self.with_automation_off(*track);
-                let given_back = self.gives_back(off, spares);
+                let given_back = self.gives_back(off, spares, who);
+                self.forgets_turns(*track, spares);
                 did.settings.extend(given_back.iter().cloned());
                 return !given_back.is_empty();
             }
@@ -269,6 +425,10 @@ impl Stage {
                 let ended = self.ends_ramp(*node, setting);
                 did.settings.extend(ended.then(|| (*node, setting.clone())));
                 return ended;
+            }
+            Act::StartPlayer { player } => return self.starts_player(*player, item, number),
+            Act::EndPlayer { player } => {
+                return self.stops_player(*player, who, &mut did.players);
             }
             // A ramp begins once everything else is done, and a restart is for whoever plays the song.
             Act::Ramp { .. } | Act::Restart { .. } => return true,

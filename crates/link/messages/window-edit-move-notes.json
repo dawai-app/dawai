@@ -1,0 +1,7 @@
+{
+  "is": "edit",
+  "ask": 1,
+  "steps": [
+    {"do": "move_notes", "moves": [{"id": "x1", "at": 1, "pitch": 48}, {"id": "x2", "at": 2, "pitch": 50}]}
+  ]
+}

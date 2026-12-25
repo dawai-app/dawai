@@ -135,3 +135,69 @@ test("with no sections and with many it can be read and reached", async () => {
     await gallery.done(page);
   }
 });
+
+test("a notice with Undo goes when its change is undone by the keys", async () => {
+  const { page, faults, y, at, drag } = await open();
+  await pretend(page, (p) => {
+    const all = [...p.song.values()], intro = all.find((x) => x.kind === "section" && x.at === 0)!, drop = all.find((x) => x.kind === "section" && x.at === 32)!;
+    p.acts = { did: [{ gone: drop }, { set: intro.id, field: "at", was: 0, now: 32 }] };
+  });
+  await page.mouse.move(at(1), y);
+  await drag(1.2, 9.2);
+  const notice = page.locator(".notice", { hasText: "took the place of" });
+  await notice.waitFor();
+  await answered(page);
+  await page.keyboard.press("Control+z");
+  await notice.waitFor({ state: "detached" });
+  assert.deepEqual(await sections(page), SONG);
+  assert.deepEqual(faults, []);
+  await gallery.done(page);
+});
+
+test("a section's menu and ⌘A select its bars on every track, and a click doesn't", async () => {
+  const { page, faults, row, at, y, reads } = await open(), was = await clips(page), position = await page.getByRole("timer", { name: "Position" }).textContent();
+  const tracks = await page.locator("[data-lane]").evaluateAll((all) => all.map((e) => (e as HTMLElement).dataset.lane!));
+  assert.ok(tracks.length > 1);
+  const lane = () => page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.lane);
+  const first = tracks[0]!;
+  /** ⌘D there asks for bars 9 to 24, which are Drop's, on every track. */
+  const duplicates = async () => {
+    const before = await changes(page);
+    await pretend(page, (p) => { p.acts = { did: [] }; }); // what it does isn't the stand-in's to know
+    await page.keyboard.press("Meta+d");
+    await answered(page);
+    const steps = await page.evaluate((from) => (window as unknown as Its).pretend.changes.slice(from).flatMap((m) => (m.is === "edit" ? m.steps : [])), before);
+    const [step] = steps as unknown as { do: string; tracks: string[]; from: number; until: number; to: number }[];
+    assert.deepEqual([steps.length, step?.do, step?.from, step?.until, step?.to], [1, "copy_bars", 32, 96, 96]);
+    assert.deepEqual(step!.tracks.toSorted(), tracks.toSorted());
+  };
+
+  await page.mouse.click(at(10), y, { button: "right" });
+  await page.getByRole("menuitem", { name: "Select its bars" }).click();
+  await settled(page);
+  assert.equal(await lane(), first);
+  assert.equal(await page.getByRole("menu").count(), 0);
+  assert.deepEqual(await problems(page), []);
+  await page.locator(`[data-lane="${first}"]`).focus(); // `problems` takes the keyboard
+  await duplicates();
+
+  await page.keyboard.press("Escape");
+  await page.mouse.click(at(10), y);
+  await reads("Bar 9, Drop");
+  await page.keyboard.press("Meta+a");
+  await settled(page);
+  assert.equal(await lane(), first);
+  await duplicates();
+
+  assert.equal(await clips(page), was);
+  assert.equal(await page.getByRole("timer", { name: "Position" }).textContent(), position, "nothing jumps");
+  // A click only chooses the name, so Delete takes only that.
+  await page.mouse.click(at(10), y);
+  await reads("Bar 9, Drop");
+  await row.press("Delete");
+  await answered(page);
+  assert.deepEqual(await sections(page), ["Break 96", "Intro 0"]);
+  assert.equal(await clips(page), was);
+  assert.deepEqual(faults, []);
+  await gallery.done(page);
+});

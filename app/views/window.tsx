@@ -2,14 +2,19 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { gone, Notices, useFrame } from "../look/index.ts";
 import { position } from "./bars.ts";
+import { Connects, useConnecting, type ShowLink } from "./connecting.tsx";
 import { AgentsPanel, Frame, Macros, Road, SoundTrouble, TopBar, changeRow, type Panel } from "./frame.tsx";
 import { Selected, Tools } from "./buttons.tsx";
+import { Export, NO_EXPORT } from "./export.tsx";
 import type { KeepAsked } from "./keep.tsx";
+import { SoundsPanel, type Search } from "./sounds.tsx";
+import { openSound } from "./tabs/sound.tsx";
 import type { Grid } from "./grid.tsx";
 import { pressLoop } from "./loop.ts";
 import { Keeping } from "./kept.ts";
-import { canSilence, type Act, type Fault, type Now, type Said, type Saved, type Song, type Trouble, type View } from "./model.ts";
-import { Picked } from "./picked.ts";
+import { type NewMacro, canSilence, type Act, type Fault, type Now, type Said, type Saved, type Song, type Trouble, type View } from "./model.ts";
+import { Picked, type Put } from "./picked.ts";
+import { PutBox } from "./put.tsx";
 import { zoomKey } from "./scroll.ts";
 import type { Open, Opened, Slots } from "./slot.ts";
 import { slots as ours } from "./slots.ts";
@@ -62,6 +67,32 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   }, [view, open, line]);
   useEffect(() => { if (opened) setOpened(undefined); }, [opened]); // the tab has shown it by now, and doesn't again when it's back
   const [panel, setPanel] = useState<Panel>("Agents"), [wanted, want] = useState<{ change: string }>();
+  // "/" and Find a sound: the Sounds tab, with the keyboard in its search field, or on its first row where there's none.
+  // Escape there takes it back. What's searched for stays while another tab is open.
+  const searched = useState<Search>({ text: "", only: "All" });
+  const [finding, find] = useState(0), cameFrom = useRef<HTMLElement>(null);
+  const findSound = useCallback(() => {
+    const at = document.activeElement as HTMLElement | null;
+    if (!at?.closest(".sounds")) cameFrom.current = at;
+    setPanel("Sounds");
+    find((n) => n + 1);
+  }, []);
+  useEffect(() => {
+    if (!finding) return;
+    const at = document.querySelector<HTMLElement>(".sounds input") ?? document.querySelector<HTMLElement>(".sounds [data-item]");
+    at?.focus({ focusVisible: true } as FocusOptions);
+    if (at instanceof HTMLInputElement) at.select();
+  }, [finding]);
+  // An effect's new box is the chosen one, in Sound and in the Sound tab. If the tab shows it, it's also brought into sight.
+  const effectAdded = (track: string, box: string) => {
+    if (tab === "sound" && (view !== "Song" || open?.track === track)) openSound(openTab, track, { box });
+    else keeping.of("sound", track).set("box", { box });
+  };
+  const back = () => {
+    const at = cameFrom.current;
+    if (at?.isConnected && at !== document.body) at.focus({ focusVisible: true } as FocusOptions);
+    else (document.activeElement as HTMLElement | null)?.blur();
+  };
   // Runs once the Agents panel is showing.
   useEffect(() => {
     if (wanted) document.getElementById(changeRow(wanted.change))?.focus({ focusVisible: true } as FocusOptions);
@@ -74,11 +105,16 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
     if (asked) keepAt.current?.querySelector("button")!.focus();
     setKeepBox(asked && { ...asked, n: ++boxes.current });
   };
+  // The form under "Change" after "Put in the song". It takes that notice's place, at the bottom.
+  const [putBox, setPutBox] = useState<Put & { n: number }>(), putAt = useRef<HTMLSpanElement>(null);
+  const [exporting, setExporting] = useState(NO_EXPORT); // the Master tab's form, also while another tab is shown
   const [waited, wait] = useState(false); // something has been in the next 8 bars since the window opened
   if (!waited && live.song.coming.some((c) => !c.when)) wait(true);
-  useEffect(() => { if (trouble) setKeepBox(undefined); }, [trouble]); // its button is gone
+  useEffect(() => { if (trouble) { setKeepBox(undefined); setPutBox(undefined); } }, [trouble]); // nothing can be changed, and Keep's button is gone
   const macros = useRef(new Map<string, HTMLElement | null>());
   const macroAt = useCallback((id: string) => macros.current.get(id), []);
+
+  const [addedMacro, setAddedMacro] = useState<NewMacro>(), [showLink, setShowLink] = useState<ShowLink>();
 
   const lastBeat = useRef(live.now.beat()); // so the position stays put
   if (!trouble) lastBeat.current = live.now.beat();
@@ -119,7 +155,9 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   }, [live.act]);
 
   // Nothing reaches the song meanwhile, not even from a drag that was already under way.
-  const act = useMemo<Act>(() => (trouble ? { ...(Object.fromEntries(Object.keys(live.act).map((k) => [k, NOTHING])) as unknown as Act), startSound: live.act.startSound, silence: live.act.silence, cannot: live.act.cannot } : { ...live.act, addTrack, addClip }), [live.act, trouble, addTrack, addClip]);
+  const act = useMemo<Act>(() => (trouble ? { ...(Object.fromEntries(Object.keys(live.act).map((k) => [k, NOTHING])) as unknown as Act), startSound: live.act.startSound, silence: live.act.silence, cannot: live.act.cannot } : { ...live.act, addTrack, addClip, findSound }), [live.act, trouble, addTrack, addClip, findSound]);
+
+  const { connecting: connects, bar, menus } = useConnecting({ song, act, over: !!trouble, onNamed: setAddedMacro, onList: (macro, link) => setShowLink((was) => ({ macro, link, n: (was?.n ?? 0) + 1 })) });
 
   // The track that's open goes, or in Clips and Sound the selected one, whose notes are below.
   const watched = view === "Song" ? open?.track : selected, there = song.tracks.find((t) => t.id === watched), had = useRef<{ id: string; name: string }>(undefined);
@@ -172,7 +210,8 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       else if (key === " ") act.play();
       else if (key === "m" && selected) act.mute(selected);
       else if (key === "s" && selected) act.solo(selected);
-      else if (key === "l") pressLoop(song, act, now.beat());
+      else if (key === "/") findSound();
+      else if (key === "l") pressLoop(song, act, now.beat(), view === "Song" ? picked.bars : undefined);
       else if (key === "k") [...macros.current.values()][0]?.querySelector<HTMLElement>("[role=slider]")?.focus();
       else return;
       e.preventDefault();
@@ -218,7 +257,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       removeEventListener("keydown", add);
       removeEventListener("keyup", release);
     };
-  }, [act, selected, trouble, fault, view, line, song, now]);
+  }, [act, selected, trouble, fault, view, line, song, now, picked]);
 
   // What's dropped where nothing takes it. Without this the browser would leave dawai and open the file.
   useEffect(() => {
@@ -249,26 +288,56 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
     if (!track) return [];
     return [{ name: "Show it", onPress: () => { onSaid(m.id); setView("Clips"); select(track.id); setSlot(track.clips.findIndex((c) => c?.id === m.clip)); toTile(); } }];
   };
+  // A clip in Song that a notice can show: picked, and in sight.
+  const toClip = (id: string) => {
+    const track = trouble ? undefined : song.tracks.find((t) => t.placed.some((p) => p.clip.id === id)), there = track?.placed.find((p) => p.clip.id === id);
+    if (!track || !there) return;
+    setView("Song");
+    select(track.id);
+    picked.choose([id], { track: track.id, at: there.from });
+    line.reveal(there.from);
+    if (!line.shows(now.beat())) line.following = false;
+    requestAnimationFrame(() => document.querySelector(`[data-track-name="${CSS.escape(track.id)}"]`)?.scrollIntoView({ block: "nearest" }));
+  };
+  /** The copy has another id each time, and what was picked goes over to it. */
+  const changePut = async (put: Put, from: number, bars: number) => {
+    const had = picked.clips.has(put.id), done = (await act.changePut(put, from, bars)) || undefined;
+    if (had && done && "id" in done) picked.choose([...[...picked.clips].filter((c) => c !== put.id), done.id], picked.place);
+    return done;
+  };
+  const inSong = (m: Said) => (trouble || m.show === undefined ? [] : [{ name: "Show it", onPress: () => { onSaid(m.id); toClip(m.show!); } }]);
   const changes = (m: Said) => {
+    const put = !trouble && m.put;
+    if (put) return [{ name: "Change", label: "Change where it goes", onPress: () => { onSaid(m.id); setPutBox({ ...put, n: ++boxes.current }); } }];
     const line = !trouble && song.happened.find((e) => e.id === m.kept);
     return line && line.keep !== undefined && !line.undone ? [{ name: "Change", label: "Change what was kept", onPress: () => { onSaid(m.id); openKeep({ of: line.id, bars: line.keep! }); } }] : [];
   };
   const part = { song, now, act, open: openTab, grid, onGrid: setGrid };
   const shared = { part, keeping, selected, onSelect: select, opened }, editor = { tabs: slots.tabs, tab, onTab: setTab, tall: { tall, onTall: setTall } };
   return (
-    <Selected value={picked}><Tools value={slots.tools}><Frame
+    <Selected value={picked}><Tools value={slots.tools}><Connects value={connects}><Frame
+      bar={bar}
       top={<TopBar song={song} now={now} view={view} act={act} trouble={trouble} none={none} saved={saved} quit={quit} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} unheard={unheard} onView={setView} keepAt={keepAt} keeping={keepBox} onKeeping={openKeep} agents={agents} connecting={connecting} onConnecting={connect} />}
-      macros={!none && <Macros song={song} act={act} knobs={(id, e) => macros.current.set(id, e)} />}
+      macros={!none && <Macros song={song} act={act} knobs={(id, e) => macros.current.set(id, e)} added={addedMacro} shows={showLink} />}
       road={trouble ? <SoundTrouble trouble={trouble} none={none} act={act} saved={saved} fault={fault} quit={quit} /> : <Road song={song} now={now} unused={!waited} onOpen={(change) => { setPanel("Agents"); want({ change }); }} />}
       side={!none && <AgentsPanel song={song} playing={live.now.playing} act={act} agents={agents} onConnect={() => connect(true)} onChangeKeep={trouble ? undefined : (of, bars) => openKeep({ of, bars })} />}
-      notices={<Notices onGone={onSaid} messages={said.map((m) => ({ ...m, actions: [...(m.actions ?? []), ...changes(m), ...shows(m)] }))} />}
+      sounds={!none && <SoundsPanel song={song} selected={selected} act={act} search={searched} onBack={back} onAdded={select} onEffect={effectAdded} />}
+      notices={<>
+        <Notices onGone={onSaid} messages={said.map((m) => ({ ...m, actions: [...(m.actions ?? []), ...changes(m), ...shows(m), ...inSong(m)] }))} />
+        <span ref={putAt} className="put-at" />
+        {menus}
+        {putBox && putAt.current && <PutBox key={putBox.n} put={putBox} under={putAt.current} change={changePut} onClose={() => setPutBox(undefined)} />}
+      </>}
       panel={panel}
+      master={!none && song.exports && <Export song={song} act={act} state={exporting} set={setExporting} />}
       onPanel={setPanel}
+      clipped={!none && song.master?.clipped}
+      onSeen={act.clearClipped}
       off={!!trouble}
     >
       {!none && view === "Song" && <SongView {...shared} slots={slots} open={open} onOpen={setOpen} line={line} picked={picked} naming={naming} onNaming={setNaming} />}
       {!none && view === "Clips" && <ClipsView {...shared} {...editor} openSlot={slot} onSlot={setSlot} />}
       {!none && view === "Sound" && <SoundView {...shared} {...editor} macroAt={macroAt} />}
-    </Frame></Tools></Selected>
+    </Frame></Connects></Tools></Selected>
   );
 }

@@ -32,6 +32,8 @@ struct Try {
     at: Ticks,
     /// Those that haven't failed again.
     nodes: BTreeSet<NodeId>,
+    /// Those that failed again before this was told, and that a later try has taken over.
+    failed: Vec<(Id, WhyFailed)>,
     plays: Plays,
     is_told: bool,
 }
@@ -100,6 +102,8 @@ impl Tries {
                 (song_id(*node), failed.map(|failed| why(failed.why)))
             };
             let mut went: Vec<_> = one.nodes.iter().map(how).collect();
+            went.extend(one.failed.iter().map(|(node, why)| (*node, Some(*why))));
+            went.sort_by_key(|(node, _)| *node);
             let has_failed = |(_, why): &(Id, Option<WhyFailed>)| why.is_some();
             if one.is_told {
                 // Two cues at one moment were about the same try, and one of them is enough.
@@ -113,16 +117,20 @@ impl Tries {
             }
             one.is_told = true;
             (one.nodes).retain(|node| !off.iter().any(|failed| failed.node == *node));
+            let once_more = std::mem::take(&mut one.failed).into_iter();
+            let once_more = once_more.map(|(node, _)| node).collect();
             let (number, node, at) = (one.number, one.asked, one.at);
             let tried = Tried {
                 number,
                 node,
                 at,
                 went,
+                once_more,
             };
             tell.push((one.who.clone(), tried));
         }
-        self.all.retain(|one| !one.nodes.is_empty());
+        self.all
+            .retain(|one| !one.nodes.is_empty() || !one.failed.is_empty());
         for (who, what) in tell {
             self.tell(who, what, you);
         }
@@ -143,32 +151,46 @@ impl OpenSong {
     /// Those of the nodes that were to start again here that are still off begin anew in the next plan. The rest go on: somebody has
     /// started them already, and doing it again would only cut their sound.
     pub(super) fn starts_again(&mut self, landed: &Landed) {
+        if !landed.restarts.is_empty() {
+            // So that it's known which earlier tries the player already has.
+            self.look_at_tries();
+        }
         for one in &landed.restarts {
-            let Some(heard) = &mut self.heard else {
-                return;
-            };
             let sound = self.stage.sound();
             let is_it = |id: Id| {
                 id == one.node
                     || one.node.kind() == Kind::Track && sound.track_of(id) == Some(one.node)
             };
-            let off = heard.remote.off().into_iter().map(|failed| failed.node);
-            let nodes: BTreeSet<NodeId> = off.filter(|node| is_it(song_id(*node))).collect();
+            // With no player nothing is off: the next one begins with every node anew.
+            let off = self.heard.as_mut();
+            let off = off.map_or(vec![], |heard| heard.remote.off());
+            let off_now = off.iter().map(|failed| failed.node);
+            let nodes: BTreeSet<NodeId> = off_now.filter(|node| is_it(song_id(*node))).collect();
             let at = landed.at.song;
-            if nodes.is_empty() {
+            let Some(heard) = self.heard.as_mut().filter(|_| !nodes.is_empty()) else {
                 let nothing = Tried {
                     number: one.number,
                     node: one.node,
                     at,
                     went: vec![],
+                    once_more: vec![],
                 };
                 self.tries.tell(one.who.clone(), nothing, &self.you.who);
                 continue;
-            }
+            };
             heard.anew.extend(&nodes);
             // From now on it's this try that says how it goes.
             let told = self.tries.all.iter_mut().filter(|one| one.is_told);
             told.for_each(|one| one.nodes.retain(|node| !nodes.contains(node)));
+            // One that the player already has and that hasn't said so yet: for it, these have failed again.
+            let playing = |one: &&mut Try| !one.is_told && matches!(one.plays, Plays::Since(_));
+            for one in self.tries.all.iter_mut().filter(playing) {
+                let again = off.iter().filter(|failed| one.nodes.contains(&failed.node));
+                let again = again.filter(|failed| nodes.contains(&failed.node));
+                let again: Vec<_> = again.map(|f| (song_id(f.node), why(f.why))).collect();
+                one.nodes.retain(|node| !nodes.contains(node));
+                one.failed.extend(again);
+            }
             if self.tries.all.len() == MOST {
                 self.tries.all.remove(0);
             }
@@ -178,6 +200,7 @@ impl OpenSong {
                 asked: one.node,
                 at,
                 nodes,
+                failed: vec![],
                 plays: Plays::No,
                 is_told: false,
             });

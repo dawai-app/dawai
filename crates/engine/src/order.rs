@@ -60,12 +60,82 @@ pub(crate) fn order(knots: &[Knot]) -> Result<Vec<usize>, Vec<usize>> {
 
 /// How many samples late each node runs. What it gives is later still if it delays the sound itself.
 pub(crate) fn lateness(knots: &[Knot], order: &[usize]) -> Vec<usize> {
+    at_least(knots, order, &[])
+}
+
+/// The same, where each of these late ones isn't earlier than that.
+fn at_least(knots: &[Knot], order: &[usize], least: &[(usize, usize)]) -> Vec<usize> {
     let mut late = vec![0; knots.len()];
+    for &(node, by) in least {
+        late[node] = by;
+    }
     for &node in order {
         let reaches = knots[node].from.iter().map(|&f| late[f] + knots[f].delays);
-        late[node] = reaches.max().unwrap_or(0);
+        late[node] = reaches.max().unwrap_or(0).max(late[node]);
     }
     late
+}
+
+/// The same where sound goes round. `back` are the cables that the knots leave out, each into the Delay it goes round through.
+/// That Delay runs as late as the latest thing that comes into its way round from elsewhere. If it ran sooner, what goes
+/// round would have to wait for that each time, and couldn't be as short as the Delay.
+pub(crate) fn lateness_round(
+    knots: &[Knot],
+    order: &[usize],
+    back: &[(usize, usize)],
+) -> Vec<usize> {
+    if back.is_empty() {
+        return lateness(knots, order);
+    }
+    let mut before: Vec<Vec<usize>> = knots.iter().map(|knot| knot.from.clone()).collect();
+    for &(from, to) in back {
+        before[to].push(from);
+    }
+    let mut after = vec![vec![]; knots.len()];
+    for (to, all) in before.iter().enumerate() {
+        all.iter().for_each(|&from| after[from].push(to));
+    }
+    let mut delays: Vec<usize> = back.iter().map(|&(_, to)| to).collect();
+    delays.sort_unstable();
+    delays.dedup();
+    // What comes into each one's way round from elsewhere.
+    let comes: Vec<(usize, Vec<usize>)> = delays
+        .into_iter()
+        .map(|delay| {
+            let [leads, led] = [&before, &after].map(|next| reached(next, delay));
+            let is_on = |node: usize| leads[node] && led[node];
+            let on = (0..knots.len()).filter(|&node| is_on(node));
+            let from = on.flat_map(|node| &knots[node].from).copied();
+            (delay, from.filter(|&from| !is_on(from)).collect())
+        })
+        .collect();
+    // One way round can lead to another. No way round makes what comes into it later, so this ends.
+    let mut least: Vec<(usize, usize)> = comes.iter().map(|(delay, _)| (*delay, 0)).collect();
+    loop {
+        let late = at_least(knots, order, &least);
+        let mut is_new = false;
+        for ((_, from), (_, least)) in comes.iter().zip(&mut least) {
+            let latest = from.iter().map(|&from| late[from] + knots[from].delays);
+            let latest = latest.max().unwrap_or(0);
+            is_new |= latest > *least;
+            *least = latest.max(*least);
+        }
+        if !is_new {
+            return late;
+        }
+    }
+}
+
+/// Everything that's got to from here, and this one itself.
+fn reached(next: &[Vec<usize>], start: usize) -> Vec<bool> {
+    let mut all = vec![false; next.len()];
+    let mut left = vec![start];
+    while let Some(node) = left.pop() {
+        if !std::mem::replace(&mut all[node], true) {
+            left.extend(&next[node]);
+        }
+    }
+    all
 }
 
 #[cfg(test)]
@@ -91,6 +161,27 @@ mod tests {
         // 0 > 1 > 2 > 3 > 1, and 4 hangs off it.
         let knots = knots(&[(&[], 0), (&[0, 3], 0), (&[1], 0), (&[2], 0), (&[3], 0)]);
         assert_eq!(order(&knots), Err(vec![1, 2, 3, 1]));
+    }
+
+    #[test]
+    fn a_delay_waits_for_what_comes_into_its_way_round_and_not_for_what_is_on_it() {
+        // 0 (late by 5) > 1 > 2, a Delay > 3 (late by 7) > 1. And 2 > 4 > 5, another Delay > 4, where 6 (late by 20) comes in.
+        let knots = knots(&[
+            (&[], 5),
+            (&[0, 3], 0),
+            (&[], 0),
+            (&[2], 7),
+            (&[2, 5, 6], 0),
+            (&[], 0),
+            (&[], 20),
+        ]);
+        let order = order(&knots).unwrap();
+        let late = lateness_round(&knots, &order, &[(1, 2), (4, 5)]);
+        assert_eq!(late, [0, 12, 5, 5, 20, 20, 0]);
+        assert_eq!(
+            lateness_round(&knots, &order, &[]),
+            lateness(&knots, &order)
+        );
     }
 
     #[test]

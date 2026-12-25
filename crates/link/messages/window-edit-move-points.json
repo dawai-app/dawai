@@ -1,0 +1,7 @@
+{
+  "is": "edit",
+  "ask": 1,
+  "steps": [
+    {"do": "move_points", "moves": [{"id": "p1", "at": 5, "value": 60}]}
+  ]
+}

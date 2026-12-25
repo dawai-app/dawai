@@ -30,7 +30,8 @@ pub struct Def {
     pub delays: f32,
     /// Being late is what it's for, so nothing else is kept in time with it. It's a promise: whatever its numbers are set to,
     /// nothing that comes into its sound input leaves again before 1 ms, but for a trace up to 6 samples sooner, from reading
-    /// between samples. Only following the note, in a Notes box, may make it shorter.
+    /// between samples. Only following the note, in a Notes box, may make it shorter. So sound may go round through it: what
+    /// comes round is in [`Io::came`](crate::Io::came), and then nothing may leave nearer than that says.
     pub late_on_purpose: bool,
     /// It only sends sound on, so it's no use once it goes nowhere.
     pub only_sends: bool,

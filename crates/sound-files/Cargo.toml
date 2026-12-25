@@ -1,6 +1,7 @@
 [package]
 name = "sound-files"
 edition.workspace = true
+license.workspace = true
 
 [dependencies]
 hound = "3.5"

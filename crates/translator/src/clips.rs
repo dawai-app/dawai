@@ -1,4 +1,5 @@
 //! What each track plays, and where in the song its clips are.
+use crate::performed::Given;
 use crate::values::at;
 use engine::{Clock, Note, Pattern};
 use song::{Id, Kind, Records, Value};
@@ -42,6 +43,59 @@ impl Span {
             into: self.into,
             notes,
         }
+    }
+}
+
+impl Span {
+    /// The same, with what a player gives for one time round in its place. If the clip goes round otherwise by now, that has no
+    /// place in it.
+    pub fn with(self, given: &Given, written: Arc<[Note]>) -> Vec<Pattern> {
+        let phase = |at: Ticks| (at.0 - self.from.0 + self.into.0).rem_euclid(self.round.0);
+        let ends = self.to.unwrap_or(Ticks(i64::MAX));
+        let from = given.from.max(self.from);
+        let to = Ticks(given.from.0 + given.long.0).min(ends);
+        if given.long != self.round || phase(given.from) != 0 || from >= to {
+            return vec![self.pattern(written)];
+        }
+        let its = Span {
+            from,
+            to: Some(to),
+            into: Ticks(from.0 - given.from.0),
+            ..self
+        };
+        let [before, after] = self.around(from, to);
+        let mut all = vec![];
+        all.extend(before.map(|before| before.pattern(written.clone())));
+        all.push(its.pattern(given.notes.clone()));
+        all.extend(after.map(|after| after.pattern(written)));
+        all
+    }
+
+    /// What's written, but for this stretch.
+    pub fn without(self, given: &Given, written: Arc<[Note]>) -> Vec<Pattern> {
+        let around = self.around(given.from, Ticks(given.from.0 + given.long.0));
+        let around = around.into_iter().flatten();
+        around.map(|span| span.pattern(written.clone())).collect()
+    }
+
+    /// The part of it before one tick, and the part from another on.
+    fn around(self, from: Ticks, to: Ticks) -> [Option<Span>; 2] {
+        let ends = self.to.unwrap_or(Ticks(i64::MAX));
+        let before = Span {
+            to: Some(from.min(ends)),
+            ..self
+        };
+        let to = to.max(self.from);
+        let gone = to.0 - self.from.0 + self.into.0;
+        let after = Span {
+            from: to,
+            into: Ticks(gone.rem_euclid(self.round.0)),
+            ..self
+        };
+        [
+            (self.from < from).then_some(before),
+            (to < ends).then_some(after),
+        ]
     }
 }
 
@@ -90,7 +144,7 @@ pub(crate) fn spans(records: &Records, track: Id, plays: Plays) -> Vec<Span> {
 }
 
 /// The notes of a clip, in order, without those past the end of its loop.
-pub(crate) fn notes(records: &Records, clip: Id) -> Option<Arc<[Note]>> {
+pub fn notes(records: &Records, clip: Id) -> Option<Arc<[Note]>> {
     let end = at(records.get(clip)?, "loop")?;
     let mut notes = vec![];
     for id in records.naming_of(clip, Kind::Note) {
@@ -108,4 +162,36 @@ pub(crate) fn notes(records: &Records, clip: Id) -> Option<Arc<[Note]>> {
     }
     notes.sort_by_key(|note| (note.at, note.key));
     Some(notes.into())
+}
+
+/// The notes that a track's clips have written from one tick to before another, by the clock that they go by. `at` counts from the
+/// first, and each is as long as it's written.
+pub fn notes_between(
+    records: &Records,
+    track: Id,
+    plays: Plays,
+    (from, to): (Ticks, Ticks),
+) -> Vec<Note> {
+    let mut all = vec![];
+    for span in spans(records, track, plays) {
+        let Some(notes) = notes(records, span.clip) else {
+            continue;
+        };
+        let (start, end) = (from.max(span.from), span.to.map_or(to, |end| end.min(to)));
+        let zero = span.from.0 - span.into.0;
+        let mut began = zero + (start.0 - zero).div_euclid(span.round.0) * span.round.0;
+        while began < end.0 {
+            let place = |note: &Note| Ticks(began + note.at.0);
+            let here = notes
+                .iter()
+                .filter(|note| (start..end).contains(&place(note)));
+            all.extend(here.map(|note| Note {
+                at: Ticks(place(note).0 - from.0),
+                ..*note
+            }));
+            began += span.round.0;
+        }
+    }
+    all.sort_by_key(|note| (note.at, note.key));
+    all
 }

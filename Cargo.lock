@@ -141,6 +141,7 @@ dependencies = [
  "kit",
  "link",
  "mac",
+ "measure",
  "nodes",
  "players",
  "serde_json",
@@ -296,6 +297,7 @@ name = "kit"
 version = "0.0.0"
 dependencies = [
  "linkme",
+ "serde_json",
 ]
 
 [[package]]
@@ -315,6 +317,7 @@ name = "link"
 version = "0.0.0"
 dependencies = [
  "kit",
+ "nodes",
  "serde_json",
  "song",
  "stage",
@@ -732,6 +735,7 @@ version = "0.0.0"
 dependencies = [
  "nodes",
  "note-tools",
+ "players",
  "song",
  "time",
  "translator",

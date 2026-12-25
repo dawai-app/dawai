@@ -46,8 +46,10 @@ use std::num::NonZeroU32;
 
 mod course;
 mod map;
+mod moved;
 pub use course::{Course, Next, Pass, SHORTEST_ROUND};
 pub use map::TimeMap;
+pub use moved::Tempos;
 
 /// How finely time is divided. Triplets, quintuplets and 64th-note triplets fall exactly on a tick.
 pub const TICKS_PER_QUARTER: i64 = 960;

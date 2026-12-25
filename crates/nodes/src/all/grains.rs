@@ -11,8 +11,18 @@ node! {
         scatter: Percent(0.0..100.0) = 10.0, "How far from there they may be, to either side.";
         size:    Ms(5.0..500.0) = 80.0, "How long each piece is.";
         level:   Level(-60.0..6.0) = -6.0, "How loud it is.";
+        density: Count(2.0..8.0) = 2.0, "How many pieces sound at once. More is thicker.";
+        width:   Percent(0.0..100.0) = 0.0, "How far left and right the pieces may be.";
+    }
+    shows: {
+        came_from: Percent(0.0..100.0), "Where in the recording the newest piece came from.";
     }
 }
+
+/// The most pieces at once.
+const MOST: usize = 8;
+/// How long the old pieces take to make way for the new ones when `density` changes.
+const CHANGE_MS: f32 = 20.0;
 
 /// One piece of the recording.
 #[derive(Clone, Copy)]
@@ -21,26 +31,128 @@ struct Piece {
     through: f32,
     /// Where in the recording it is now, in the recording's own samples. Nothing until it has been chosen.
     at: Option<f64>,
+    /// How much of the left and of the right is heard, by where this piece was put.
+    side: [f32; 2],
 }
 
-/// As a note begins: one piece is at its loudest and the other comes in, so the note is there at once.
-const NEW: [Piece; 2] = [
-    Piece {
-        through: 0.5,
-        at: None,
-    },
-    Piece {
+/// The pieces one voice plays at a time, evenly spaced. None until the first sample of a note.
+#[derive(Clone, Copy)]
+struct Cloud {
+    pieces: [Piece; MOST],
+    many: usize,
+    /// What the pieces together are multiplied by, so that any number of them is as strong as two.
+    share: f32,
+}
+
+const NONE: Cloud = Cloud {
+    pieces: [Piece {
         through: 0.0,
         at: None,
-    },
-];
+        side: [1.0; 2],
+    }; MOST],
+    many: 0,
+    share: 0.0,
+};
 
-/// Two pieces at a time for each voice, half a piece apart. One fades in as the other fades out, and together they stay
+/// What one voice's pieces are played with at one sample.
+struct With<'a> {
+    audio: &'a Audio,
+    reader: &'a Reader,
+    v: usize,
+    speed: f32,
+    place: f32,
+    scatter: f32,
+    width: f32,
+}
+
+impl Cloud {
+    /// `many` pieces, evenly spaced from where the first one is. The others begin partway through, and choose where they
+    /// come from at once.
+    fn spaced(first: Piece, many: usize) -> Cloud {
+        let mut cloud = NONE;
+        (cloud.many, cloud.share) = (many, (2.0 / many as f32).sqrt());
+        cloud.pieces[0] = first;
+        for k in 1..many {
+            cloud.pieces[k].through = (first.through + k as f32 / many as f32).fract();
+        }
+        cloud
+    }
+
+    /// Plays one sample, and moves every piece on by `each`, or faster if one has to hurry.
+    fn play<const V: usize>(
+        &mut self,
+        with: &With,
+        io: &mut Io<V>,
+        mut each: f32,
+        newest: &mut f32,
+    ) -> [f32; 2] {
+        let &With {
+            audio, v, speed, ..
+        } = with;
+        let long = audio.sound.len().max(1) as f64;
+        let mut sum = [0.0; 2];
+        let pieces = &mut self.pieces[..self.many];
+        for piece in pieces.iter_mut() {
+            if piece.through >= 1.0 {
+                piece.through = piece.through.fract();
+                piece.at = None;
+            }
+            let at = *piece.at.get_or_insert_with(|| {
+                // This voice's own random numbers, so other notes never change these.
+                let near = with.place + io.random_for(v) * with.scatter;
+                // Only drawn when it's used: every number drawn moves the ones after it.
+                let aside = if with.width > 0.0 {
+                    io.random_for(v) * with.width / 100.0
+                } else {
+                    0.0
+                };
+                // Only the far side is turned down, as `level` does it, so no side is ever louder than in the middle.
+                let far = (aside.abs() * TAU / 4.0).cos();
+                piece.side = if aside > 0.0 {
+                    [far, 1.0]
+                } else if aside < 0.0 {
+                    [1.0, far]
+                } else {
+                    [1.0; 2]
+                };
+                // All of it inside the recording, or it would end in silence.
+                let last = (long - (speed / each) as f64).max(0.0);
+                let at = (long * near as f64 / 100.0).clamp(0.0, last);
+                *newest = (at / long * 100.0) as f32;
+                at
+            });
+            // Up for the first half and down for the second. The squares of two that are half a piece apart always add up
+            // to 1, because two different sounds are together as strong as the sum of their squares.
+            let up = 1.0 - (piece.through * 2.0 - 1.0).abs();
+            let loud = up * (3.0 - 2.0 * up).sqrt();
+            let [left, right] = with.reader.read(audio, at, speed);
+            sum = [
+                sum[0] + left * loud * piece.side[0],
+                sum[1] + right * loud * piece.side[1],
+            ];
+            piece.at = Some(at + speed as f64);
+            // One that's longer than the recording doesn't fit before the end, nor may this one once `size` or the pitch
+            // goes up. Then they all hurry.
+            let left = (long - at).max(1.0) as f32;
+            each = each.max(speed * (1.0 - piece.through) / left);
+        }
+        for piece in pieces {
+            piece.through += each;
+        }
+        [sum[0] * self.share, sum[1] * self.share]
+    }
+}
+
+/// `density` pieces at a time for each voice, evenly spaced. Some fade in while others fade out, and together they stay
 /// as strong.
 pub struct State<const V: usize> {
     rate: SampleRate,
     reader: Reader,
-    pieces: [[Piece; 2]; V],
+    now: [Cloud; V],
+    /// What played before `density` changed, and how much of it is still heard, from 1 to 0.
+    was: [Cloud; V],
+    left: [f32; V],
+    newest: Wide<V>,
 }
 
 impl<const V: usize> Node<V> for State<V> {
@@ -50,58 +162,69 @@ impl<const V: usize> Node<V> for State<V> {
         State {
             rate,
             reader: Reader::new(),
-            pieces: [NEW; V],
+            now: [NONE; V],
+            was: [NONE; V],
+            left: [0.0; V],
+            newest: Wide::ZERO,
         }
     }
 
     fn run(&mut self, set: &Settings<V>, io: &mut Io<V>) {
         let Some(audio) = set.sample else { return };
-        let long = audio.sound.len().max(1) as f64;
+        let step = 1.0 / self.rate.samples(CHANGE_MS) as f32;
         for i in 0..BLOCK {
             let up = io.note.pitch.at(i) - audio.root;
             let speed = (up / 12.0).pow2() * (audio.rate / self.rate.0);
             let each = 1000.0 / (set.size.at(i) * self.rate.0);
             let (place, scatter, level) = (set.place.at(i), set.scatter.at(i), set.level.at(i));
+            let (density, width) = (set.density.at(i), set.width.at(i));
             for v in 0..V {
-                let (mut sum, speed) = ([0.0; 2], speed.0[v]);
-                let mut each = each.0[v];
-                for piece in &mut self.pieces[v] {
-                    if piece.through >= 1.0 {
-                        piece.through = piece.through.fract();
-                        piece.at = None;
+                let with = With {
+                    audio,
+                    reader: &self.reader,
+                    v,
+                    speed: speed.0[v],
+                    place: place.0[v],
+                    scatter: scatter.0[v],
+                    width: width.0[v],
+                };
+                let many = (density.0[v] as usize).clamp(2, MOST);
+                // A change during a change waits for it to end.
+                if many != self.now[v].many && self.left[v] == 0.0 {
+                    if self.now[v].many == 0 {
+                        // As a note begins: the first is at its loudest, so the note is there at once.
+                        let mut first = NONE.pieces[0];
+                        first.through = 0.5;
+                        self.now[v] = Cloud::spaced(first, many);
+                    } else {
+                        self.was[v] = self.now[v];
+                        self.now[v] = Cloud::spaced(self.was[v].pieces[0], many);
+                        self.left[v] = 1.0;
                     }
-                    let at = *piece.at.get_or_insert_with(|| {
-                        // This voice's own random number, so other notes never change this one.
-                        let near = place.0[v] + io.random_for(v) * scatter.0[v];
-                        // All of it inside the recording, or it would end in silence.
-                        let last = (long - (speed / each) as f64).max(0.0);
-                        (long * near as f64 / 100.0).clamp(0.0, last)
-                    });
-                    // Up for the first half and down for the second. The squares of the two always add up to 1, because
-                    // two different sounds are together as strong as the sum of their squares.
-                    let up = 1.0 - (piece.through * 2.0 - 1.0).abs();
-                    let loud = up * (3.0 - 2.0 * up).sqrt();
-                    let [left, right] = self.reader.read(audio, at, speed);
-                    sum = [sum[0] + left * loud, sum[1] + right * loud];
-                    piece.at = Some(at + speed as f64);
-                    // One that's longer than the recording doesn't fit before the end, nor may this one once `size` or the
-                    // pitch goes up. Then they both hurry.
-                    let left = (long - at).max(1.0) as f32;
-                    each = each.max(speed * (1.0 - piece.through) / left);
                 }
-                for piece in &mut self.pieces[v] {
-                    piece.through += each;
+                let newest = &mut self.newest.0[v];
+                let mut sum = self.now[v].play(&with, io, each.0[v], newest);
+                if self.left[v] > 0.0 {
+                    let old = self.was[v].play(&with, io, each.0[v], newest);
+                    let left = self.left[v];
+                    sum = [
+                        sum[0] + (old[0] - sum[0]) * left,
+                        sum[1] + (old[1] - sum[1]) * left,
+                    ];
+                    self.left[v] = (left - step).max(0.0);
                 }
                 io.sound[i].left.0[v] = sum[0] * level.0[v];
                 io.sound[i].right.0[v] = sum[1] * level.0[v];
             }
         }
+        io.show(Shows::came_from, self.newest);
     }
 
     fn clear(&mut self, which: Which<V>) {
         for v in (0..V).filter(|v| which.0[*v]) {
-            self.pieces[v] = NEW;
+            (self.now[v], self.left[v]) = (NONE, 0.0);
         }
+        self.newest.clear(which);
     }
 }
 
@@ -285,4 +408,135 @@ fn is_as_strong_between_two_pieces_as_in_one() {
     }
     let [least, most] = [f32::min, f32::max].map(|f| strong.into_iter().reduce(f).unwrap());
     assert!(most / least < 1.12, "{strong:?}"); // half a dB; it was 3 when the shares themselves added up to 1
+}
+
+/// Left and right, different all the way through.
+#[cfg(test)]
+fn hiss() -> Audio {
+    let noise = |i: u32| kit::engine::mix(5, i) as f32 / u32::MAX as f32 * 2.0 - 1.0;
+    Audio {
+        rate: 48_000.0,
+        root: 57.0,
+        beats: None,
+        loops: None,
+        sound: (0..96_000).map(|i| [noise(i); 2]).collect(),
+    }
+}
+
+/// The mean of the squares.
+#[cfg(test)]
+fn strength(sound: &[f32]) -> f32 {
+    sound.iter().map(|x| x * x).sum::<f32>() / sound.len() as f32
+}
+
+/// Taken from the node as it was before it had `density` and `width`, so songs made then sound the same.
+#[test]
+fn two_pieces_in_the_middle_are_what_they_always_were() {
+    let grains = Try::node("grains").recording(ramp()).set("level", 0.0);
+    let grains = grains
+        .set("place", 50.0)
+        .set("scatter", 40.0)
+        .set("size", 30.0);
+    let heard = grains.note(64.0, 8.0).play(4.0);
+    let at = [0, 700, 5_000, 23_456, 61_111, 95_999];
+    let left = at.map(|i| heard.sound[i]);
+    let right = at.map(|i| heard.right[i]);
+    for (now, was) in left.into_iter().chain(right).zip(WAS) {
+        assert!((now - was).abs() < 1e-5, "{left:?} {right:?}");
+    }
+}
+
+#[cfg(test)]
+const WAS: [f32; 12] = [
+    0.5587181, 0.33927897, 0.5126151, 0.57405263, 0.38168436, 0.8358044, 1.0000001, 1.0465066,
+    1.0898545, 1.4044979, 1.1828481, 1.3697531,
+];
+
+#[test]
+fn density_is_how_many_pieces_sound() {
+    // From a recording that's always the same, every piece adds its whole window. So the more there are, the higher it
+    // is on average, by the root of how many once each has its share. And it repeats as each next one comes.
+    let grains = Try::node("grains").recording(ramp()).set("level", 0.0);
+    let heard = |n: f32| grains.set("size", 100.0).set("density", n).play(4.0).right;
+    let mean = |sound: &[f32]| sound[..48_000].iter().sum::<f32>() / 48_000.0;
+    let two = mean(&heard(2.0));
+    for n in 3..=8 {
+        let sound = heard(n as f32);
+        assert_near(mean(&sound) / two, (n as f32 / 2.0).sqrt());
+        let apart = 4_800.0 / n as f32;
+        // Where that's a whole number of samples.
+        if apart.fract() == 0.0 {
+            let apart = apart as usize;
+            let same = (0..20_000).all(|i| (sound[i] - sound[i + apart]).abs() < 0.01);
+            assert!(same, "{n} pieces");
+        }
+    }
+}
+
+#[test]
+fn is_about_as_loud_at_any_density() {
+    let grains = Try::node("grains").recording(hiss()).set("level", 0.0);
+    let grains = grains.set("scatter", 30.0).set("place", 50.0);
+    let strong = |n: f32| strength(&grains.set("density", n).note(57.0, 40.0).play(40.0).sound);
+    let two = strong(2.0);
+    for n in 3..=8 {
+        let than_two = strong(n as f32) / two;
+        assert!((0.9..1.1).contains(&than_two), "{n}: {than_two}"); // under half a dB
+    }
+}
+
+#[test]
+fn changing_the_density_does_not_click() {
+    // A steady recording, so any step is the node's own.
+    let steady = Audio {
+        sound: vec![[0.5; 2]; 48_000].into(),
+        ..ramp()
+    };
+    let grains = Try::node("grains").recording(steady).set("level", 0.0);
+    let grains = grains.set("size", 100.0);
+    // Twice within 20 ms, too.
+    let changed = grains
+        .then(1.01, "density", 7.0)
+        .then(1.02, "density", 3.0)
+        .then(2.3, "density", 8.0)
+        .then(3.0, "density", 2.0);
+    let heard = changed.play(4.0).sound;
+    let step = heard[12..]
+        .windows(2)
+        .map(|w| (w[1] - w[0]).abs())
+        .fold(0.0, f32::max);
+    assert!(step < 0.01, "{step}");
+    // And it did change.
+    assert!(heard[60_000] > heard[20_000] * 1.3);
+}
+
+#[test]
+fn width_puts_the_pieces_left_and_right() {
+    let grains = Try::node("grains").recording(hiss()).set("level", 0.0);
+    let apart = |width: f32| {
+        let heard = grains.set("width", width).play(16.0);
+        let apart = heard.sound.iter().zip(&heard.right).map(|(l, r)| l - r);
+        strength(&apart.collect::<Vec<_>>()) / strength(&heard.sound)
+    };
+    assert_eq!(apart(0.0), 0.0);
+    let (some, all) = (apart(30.0), apart(100.0));
+    assert!(some > 0.001 && all > some * 10.0, "{some} {all}");
+    // Neither side is ever louder than with the piece in the middle.
+    let middle = grains.play(16.0);
+    let above = grains.recording(ramp()).set("scatter", 0.0);
+    let wide = above.set("width", 100.0).play(16.0);
+    let straight = above.play(16.0);
+    assert!(middle.sound == middle.right);
+    for (side, one) in [
+        (&wide.sound, &straight.sound),
+        (&wide.right, &straight.right),
+    ] {
+        assert!(side.iter().zip(one).all(|(w, s)| w.abs() <= s.abs() + 1e-6));
+    }
+}
+
+#[test]
+fn says_where_the_newest_piece_came_from() {
+    let grains = Try::node("grains").set("scatter", 0.0);
+    assert_near(grains.set("place", 37.0).play(1.0).shown[0], 37.0);
 }

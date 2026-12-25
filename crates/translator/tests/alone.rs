@@ -4,7 +4,7 @@ use common::*;
 use engine::{CableId, Ready, Render, Start};
 use song::{Id, Kind, Part, Value};
 use time::Ticks;
-use translator::{cable_id, node_id, shut_all_but};
+use translator::{cable_id, node_id, shut_all_but, unheard_but};
 
 /// A drum group with a kick and a hat in it, a bass that ducks under the whole group, and a reverb that the bass and the
 /// hat send to. All but the kick and the hat go to the final mix.
@@ -246,4 +246,61 @@ fn what_goes_straight_into_a_groups_mute_is_shut_for_what_leaves_before_it_too()
         loudest(&mut desk, &[bass]) > 0.01,
         "it's heard through both"
     );
+}
+
+/// Each line: the tracks that are heard alone, and the ones nothing is heard of then.
+#[test]
+fn the_tracks_that_arent_heard_are_those_whose_cables_out_are_all_shut() {
+    let mix = Mix::new();
+    let Mix {
+        kick,
+        hat,
+        drums,
+        bass,
+        reverb,
+        ..
+    } = mix;
+    let table: [(&[Id], &[Id]); 6] = [
+        (&[], &[]),
+        (&[bass], &[kick, hat, drums]),
+        (&[drums], &[bass, reverb]),
+        (&[hat], &[kick, bass]),
+        (&[reverb], &[kick, drums]),
+        (&[bass, drums], &[]),
+    ];
+    let records = mix.desk.song.records();
+    for (alone, unheard) in table {
+        let mut found = unheard_but(records, alone);
+        found.sort();
+        assert_eq!(found, sorted_ids(unheard), "alone: {alone:?}");
+        // Whatever leaves one of them for another track is shut, so the two lists say the same.
+        let on = mix.goes_on(alone);
+        for track in &found {
+            let leaves = on.iter().find(|(from, _)| from == track);
+            assert_eq!(leaves, None, "alone: {alone:?}");
+        }
+    }
+}
+
+fn sorted_ids(ids: &[Id]) -> Vec<Id> {
+    let mut all = ids.to_vec();
+    all.sort();
+    all
+}
+
+/// The song lets a cable go elsewhere and keep its id. The answer is by where it goes now.
+#[test]
+fn a_cable_that_gets_another_end_is_shut_or_open_by_where_it_goes_now() {
+    let mut mix = Mix::new();
+    let Mix {
+        kick, bass, reverb, ..
+    } = mix;
+    let send = way(&mix.desk, bass, reverb);
+    let shut = |mix: &Mix| shut_all_but(mix.desk.song.records(), &[bass]);
+    assert!(!shut(&mix).contains(&cable_id(send)), "the bass's own send");
+    // Now it's the kick's send, with the same id.
+    mix.desk.set(send, "from", kick);
+    assert!(shut(&mix).contains(&cable_id(send)));
+    mix.desk.set(send, "from", bass);
+    assert!(!shut(&mix).contains(&cable_id(send)));
 }

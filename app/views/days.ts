@@ -1,0 +1,23 @@
+// The days of a list that goes back further than today, by this computer's clock and time zone.
+
+const dayOf = (at: Date) => new Date(at.getFullYear(), at.getMonth(), at.getDate());
+
+/** "Yesterday", "Tuesday 22 December", or with the year if it's another one. */
+function nameOf(day: Date, today: Date) {
+  if (day.getTime() === new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1).getTime()) return "Yesterday";
+  const word = (what: Intl.DateTimeFormatOptions) => day.toLocaleDateString("en-GB", what);
+  return `${word({ weekday: "long" })} ${day.getDate()} ${word({ month: "long" })}${day.getFullYear() === today.getFullYear() ? "" : ` ${day.getFullYear()}`}`;
+}
+
+/** Each line, newest first, and the day it begins if that's before today. One without a date is of the day of the one above it,
+ *  and so is one that says it's later than that, because a clock was changed. */
+export function byDay<L extends { date?: number }>(lines: readonly L[], now = new Date()): { day?: { key: string; name: string }; line: L }[] {
+  const today = dayOf(now);
+  let above = today;
+  return lines.map((line) => {
+    const day = line.date === undefined ? above : dayOf(new Date(line.date));
+    if (day >= above) return { line };
+    above = day;
+    return { day: { key: `day ${day.getTime()}`, name: nameOf(day, today) }, line };
+  });
+}

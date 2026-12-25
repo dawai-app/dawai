@@ -1,8 +1,12 @@
 // What the three views need to be drawn, in plain words. They own none of it: whoever connects them to the core turns
 // the song into this, and turns `Act` into the same actions agents send.
-import type { Message, Meter, Note, Person } from "../look/index.ts";
+import type { Message, Meter, Mover, Note, Person } from "../look/index.ts";
+import type { Asks, Exporting, Found, SettingInfo, SongName } from "../link/messages.ts";
+import type { AmountScale } from "../link/units.ts";
+export type { SongName };
 import type { TimeMap } from "../time/map.ts";
-import type { ClipActs } from "./picked.ts";
+import type { NoteActs } from "./notes.ts";
+import type { ClipActs, Put } from "./picked.ts";
 
 export interface Clip { id?: string; name: string; beats: number; notes: Note[]; problem?: string; loading?: boolean; note?: string; bar?: { length: number; beat: number } } // `bar`: the song's first signature without it
 /** A clip on the timeline, in beats. `into`: how far into its loop it starts, less than one loop. `waiting`: it isn't there
@@ -10,21 +14,92 @@ export interface Clip { id?: string; name: string; beats: number; notes: Note[];
 export interface Placed { clip: Clip; from: number; beats: number; into?: number; waiting?: boolean }
 /** `movedBy`: a macro. `moved`: anything moves it, such as an LFO. `words`: it holds a recording or some text, so there's nothing
  *  to turn: only `text` says what's in it. */
-export interface Setting { name: string; value: number; live?: number; at?: () => number | undefined; text: string; movedBy?: string; moved?: boolean; words?: boolean }
+export interface Setting { name: string; value: number; live?: number; at?: () => number | undefined; says?: (at: number) => string; mover?: () => Mover | undefined; text: string; movedBy?: string; moved?: boolean; words?: boolean; fixed?: boolean; back?: WayBack }
+/** A setting something has moved, as dawai says it, with the way back. Without `held` its automation is off. With it, it has
+ *  none, and `held` is what it was, such as "35 %". `since`: "Moss’s ramp" or "Moss turned it", when someone else turned it off. */
+export interface WayBack { id: string; held?: string; since?: string }
 /** `holds`: it's a Notes box, and what's inside comes right after it. `inside`: the Notes box it's in, by its id.
  *  `apart`: no sound comes to it from the one before, such as a second saw beside the first. `after`: what goes into it isn't
  *  the one right before it but this one of the `nodes`. `off`: switched off by hand. `loose`: it isn't joined up, so it can't be heard:
  *  its sound goes nowhere, or nothing goes into it. Those come after all that are.
- *  `inLoose`: it's in a Notes box that isn't. */
-export interface Node { id: string; name: string; settings: Setting[]; state?: string; progress?: number; holds?: boolean; inside?: string; apart?: boolean; after?: number; off?: boolean; loose?: "out" | "in"; inLoose?: boolean }
+ *  `inLoose`: it's in a Notes box that isn't. `order`: it's an effect that's joined up, so it can change places with the effect
+ *  whose sound it gets (`earlier`) or the one it goes into (`later`), where there is one. `null`: two sounds join there. */
+export interface Node { id: string; name: string; hears?: Hears; settings: Setting[]; state?: string; progress?: number; holds?: boolean; inside?: string; apart?: boolean; after?: number; off?: boolean; loose?: "out" | "in"; inLoose?: boolean; order?: { earlier?: string | null; later?: string | null } }
+/** What a box with a trigger listens to: tracks or boxes, by their ids. With none it's its own sound, if sound goes into it
+ *  (`sound`), and nothing if not. `tap`: where a track's sound is taken. */
+export interface Hears { from: readonly string[]; tap?: Tap; sound: boolean }
+export type Tap = "raw" | "before" | "after";
 export interface Control extends Node { moves: { node: number; setting: number } } // an LFO or envelope in the patch
 
 /** Which note plays it. A clip's notes keep their own, on drums too. */
 export interface DrumRow { name: string; note: number }
 
-export type Curved = "level" | "pan" | "mute";
+/** One line: a setting's, by `Automates.id`, in the song or in the clip with this id. */
+export interface LineOf { id: string; clip?: string }
+/** What's drawn by hand: from `from` to `until`, in the order of its beats. */
+export interface Stroke { from: number; until: number; points: readonly { at: number; value: number }[] }
+/** Points that were copied, so they can be put down after the first ones are gone. `node` and `setting`: which setting of
+ *  which type of node they were. `after`: how many beats after the first. `value`: as the song has it. `height`: a knob's. */
+export interface CopiedPoints { node: string; setting: string; points: readonly { after: number; value: unknown; height: number; then: Point["then"] }[] }
+/** What a person does to the points of a line. Heights are a knob's, 0 to 1. Without one, a point goes where the knob is.
+ *  `jump`: one put where another is makes a jump with it. */
+export interface PointActs {
+  putPoints: (line: LineOf, points: { at: number; value?: number; then: Point["then"] }[], jump?: boolean) => Promise<unknown>;
+  movePoints: (line: LineOf, moves: { id: string; at: number; value: number }[], jump?: boolean) => Promise<unknown>;
+  removePoints: (line: LineOf, ids: readonly string[]) => Promise<unknown>;
+  takePoints: (line: LineOf, ids: readonly string[]) => CopiedPoints | void; // to paste. It asks for nothing
+  /** The first goes to `at`, in place of what's from there to the last. It answers with the new points' ids. */
+  pastePoints: (line: LineOf, copied: CopiedPoints, at: number) => Promise<string[] | void> | void;
+  /** A freehand stroke, in place of what's from its first beat to its last. dawai makes few points of its many. */
+  drawLine: (line: LineOf, stroke: Stroke) => Promise<unknown>;
+  setThen: (line: LineOf, ids: readonly string[], then: Point["then"]) => Promise<unknown>;
+  /** A point's value in the setting's own unit, for a field where it's typed. `lane`: by `Automates.id`. */
+  pointValue: (lane: string, id: string) => number | undefined;
+  /** What typed words stand for on a setting, by `Automates.id`, or what's wrong with them. */
+  readValue: (lane: string, text: string) => { value: number } | { wrong: string };
+  /** Moves a point to exactly that. */
+  typeValue: (line: LineOf, id: string, value: number) => Promise<unknown>;
+  /** What the setting would be at a height: a whole number or a choice has steps. */
+  heightAt: (id: string, height: number) => { value: number; text: string };
+}
+
+/** A point of a line. `value`: 0 to 1, as a knob points. `then`: how it goes on to the next. `waiting`: it hasn't landed yet. */
+export interface Point { id: string; at: number; value: number; text: string; then: "line" | "hold"; waiting?: boolean }
+/** The group of what no track owns: macros and Master. */
+export const SHARED = "Shared by the whole song";
+/** A setting a line can move. `id`: the node's and the setting's. `steps`: it can only be set, so every line of it holds.
+ *  `clips`: by the clip's id. */
+export interface Automates { id: string; name: string; group: string; steps?: true; song?: readonly Point[]; clips?: ReadonlyMap<string, readonly Point[]> }
+/** The rows of the Fills tab: how long each repeat is, in beats. */
+export const RATES = [{ name: "1/4", beats: 1 }, { name: "1/8", beats: 0.5 }, { name: "1/16", beats: 0.25 }, { name: "1/32", beats: 0.125 }] as const;
+/** A stretch of the song where a track's Stutter holds. `rate`: its row in `RATES`. `fresh`: it grabs again, though it touches
+ *  the one before. `says`: how long its slices are, if that's on no row. */
+export interface Fill { from: number; beats: number; rate: 0 | 1 | 2 | 3; fresh?: boolean; says?: string }
+/** What a person does to fills. `track`: by its id. The first on a track adds a Stutter to it. */
+export interface FillActs {
+  putFill: (track: string, fill: Pick<Fill, "from" | "beats" | "rate">) => Promise<unknown>;
+  changeFill: (track: string, was: Fill, now: Fill) => Promise<unknown>;
+  cutFill: (track: string, at: number) => Promise<unknown>;
+  removeFill: (track: string, fill: Fill) => Promise<unknown>;
+}
+/** A setting that isn't as the song has it, because a hand moved it. `on`: the hand is on it still. `off`: it has let go, and
+ *  the automation is off. `since`: "Moss turned it", when that was someone else. */
+export interface Hand { who: Person; on: boolean; value: number; text: string; off?: true; since?: string }
 /** Master's own level, which isn't a track. */
-export type Master = Pick<Track, "level" | "levelText" | "levelAt" | "levelBy">;
+export type Master = Pick<Track, "level" | "levelText" | "levelAt" | "levelSays" | "levelMover" | "levelBy" | "levelBack"> & { clipped?: boolean }; // it has been over 0 dB, and stays said until it's cleared
+
+/** One place a track's sound goes. `id`: the cable there, which is what's removed. `to`: a track, or "main" for Master.
+ *  Without `send` it's a plain connection, so the track's own level is its amount. */
+export interface Goes {
+  id: string;
+  to: string;
+  send?: {
+    node: string; // the `feed`
+    level: Setting; // how much is sent. `movedBy`: whatever else moves it
+    tap?: Tap; // where it leaves the track, and the cables that say so. Without it, it isn't from the track's own end
+    cables: readonly string[];
+  };
+}
 
 export interface Track {
   id: string;
@@ -32,6 +107,7 @@ export interface Track {
   colour: number;
   rows?: DrumRow[]; // a drum track's, top first. Without them it's a piano roll
   noNotes?: boolean; // nothing in its sound plays notes. One that failed or is still loading counts as playing them
+  free?: boolean; // it has no sound, so it can be given one: nothing on it makes any, and nothing is sent to it
   clips: (Clip | undefined)[]; // the grid, top first
   placed: Placed[]; // the timeline
   launched?: number | "stopped"; // instead of the timeline, until "Back to the song"
@@ -39,29 +115,44 @@ export interface Track {
   level: number;
   levelText: string;
   levelAt?: Setting["at"];
+  levelSays?: Setting["says"];
+  levelMover?: Setting["mover"];
   levelBy?: string; // what else moves the level: "Energy", "3 things" or "automation"
+  levelBack?: WayBack;
+  panBack?: WayBack;
+  muteBack?: WayBack;
+  goes?: Goes[]; // where its sound goes. Without it nobody has said, so there's no button for it
   pan?: number; // 0 is all the way left. Without it, in the centre
   panText?: string;
   panAt?: Setting["at"];
+  panSays?: Setting["says"];
+  panMover?: Setting["mover"];
   panBy?: string;
-  curved?: Curved[]; // which of these a line in the song or in a clip decides
   muted?: boolean;
   soloed?: boolean;
+  soloedBy?: Person; // without it, you did
   hushed?: boolean; // silent because another track is soloed
   silent?: boolean; // the song plays with the sound off
   paused?: boolean; // the song doesn't play
-  clipped?: boolean;
-  trigger?: string; // the track its compressor listens to
-  listens?: number; // which of its nodes that is. Without it, the last
   nodes: Node[]; // sound goes through them in this order
   mixes?: number; // which of its nodes goes to the mixer, last of all that do, or -1. Without it, the last
   unreached?: boolean; // no sound gets to its level: nothing here goes there, and no other track's does
   controls: Control[];
-  automation?: { name: string; points: [beat: number, value: number][] };
-  fills: { from: number; beats: number; rate: 0 | 1 | 2 | 3 }[];
+  automation?: readonly Automates[]; // every setting of its own that can be automated, with a line or not
+  fills: Fill[]; // in order of time
 }
 
-export interface Macro extends Setting { id: string; moves: { track: string; node: number }[]; movesMacros: string[]; ramp?: { to: number; text: string }; held?: string } // `held`: what letting go goes back to, "35 %" or "automation"
+export interface Macro extends Setting { id: string; moves: { track: string; node: number }[]; movesMacros: string[]; links: MacroLink[]; ramp?: { to: number; text: string }; back?: WayBack }
+/** What a macro can be asked to move: a setting of a box or a macro, by its name's place among them or its id, or a
+ *  track's own level or pan. Master is the track "main". */
+export type MoveTarget = { box: string; setting: number | string } | { track: string; setting: "level" | "pan" };
+/** `group`: the name typed for a new macro goes in it, so one undo takes back both. */
+export interface NewMacro { id: string; group: string }
+export type Connected = { refused: string } | { macro: string; link: string; group?: string };
+/** One thing a macro moves, by its cable's `id`. `says`: what that is, "Bass: Filter cutoff" or a macro's name. `macro`: its id,
+ *  if it's a macro. `value`: how far, from 0 to 1 with none in the middle, and `text` the same in words. Without `scale`
+ *  nobody said how far it can go. */
+export interface MacroLink { id: string; says: string; macro?: string; value: number; text: string; scale?: AmountScale }
 /** About to land, counted in bars from now. `long`: it takes that many, such as a ramp, and with `bar` 0 or less it's running.
  *  `when`: instead of the bar, when nobody can say which, or when the song doesn't get there. `waits`: what it waits for, after
  *  "Waits for". `loading`: that's a recording, so it can't land before it's loaded. `refused`: why it couldn't be cancelled.
@@ -69,19 +160,22 @@ export interface Macro extends Setting { id: string; moves: { track: string; nod
 export interface Change { id: string; who: Person; text: string; track?: string; bar: number; long?: number; when?: string; waits?: string; loading?: boolean; refused?: string; needs?: string[] }
 /** Where it goes along the next bars. One that waits for a recording is at the next bar line until that has loaded. */
 export const landsAt = (c: Change) => (c.loading ? 1 : c.bar);
-/** `keep`: it was a "Keep what I'm hearing" that can still be changed, and this many bars were kept. */
-export interface Event { id: string; who: Person; text: string; when: string; edit: boolean; undone?: string; refused?: string; keep?: number }
+/** `keep`: it was a "Keep what I'm hearing" that can still be changed, and this many bars were kept. `date`: when it was done, in
+ *  milliseconds since 1970. */
+export interface Event { id: string; who: Person; text: string; when: string; edit: boolean; date?: number; undone?: string; refused?: string; keep?: number }
 /** So many of the bars just played, into the song. `from`: the bar they go to. Without it, where they were heard. `of`: the
  *  Keep that's being changed, by its line in What's happened. */
-export interface Keep { bars: number; from?: number; of?: string }
+export interface Keep { bars: number; from?: number; of?: string; moment?: number }
 /** What a Keep would do. `says`: where the bars would go and what's replaced. Without it, what was said last stays. `jumped`:
  *  the song jumped while they were played, so they have no place of their own. */
-export interface WouldKeep { says?: string; jumped?: boolean }
+export interface WouldKeep { says?: string; jumped?: boolean; moment?: number }
 /** Why nothing was kept. `place`: the song jumped, so it has to be told where that many bars go. `field`: the one the
  *  refusal goes under. Without it, it's about neither. */
-export type NotKept = void | { place: number } | { refused: string; field?: "bars" | "from" };
+export type NotKept = void | { place: number; moment?: number } | { refused: string; field?: "bars" | "from" };
 /** Why a ramp didn't start, and which field that's about. */
 export type NotRamped = void | { refused: string; field: "to" | "over" };
+/** For a control's `back`. */
+export const wayBack = (act: Pick<Act, "giveBack">, b: WayBack | undefined) => b && { held: b.held, since: b.since, onBack: () => act.giveBack(b.id) };
 /** The number in a field. Nothing typed isn't 0. */
 export const typed = (words: string) => (words.trim() ? Number(words.trim().replace(",", ".")) : NaN);
 /** Bars that go round, in beats: from the start of the first to the end of the last. */
@@ -103,18 +197,36 @@ export interface Song {
   key?: string; // as the song keeps it, such as "Db major"
   sections: { id: string; name: string; at: number; bar: number; bars: number }[]; // in order of time, `at` in quarter notes. `bar`: the one it's in, from 0
   tracks: Track[];
+  rows?: { id: string; name: string }[]; // of the Clips grid, top first
   master?: Master;
   macros: Macro[];
+  shared?: readonly Automates[]; // what every track can show: macros, then Master
   loop?: Looping;
+  back?: string; // on "Back to the song" while that waits, such as "Back next bar"
+  off?: readonly string[]; // every setting whose automation is off, by name, such as "Lead cutoff". dawai doesn't say yet
   coming: Change[];
   happened: Event[];
   players: Player[];
   people: Person[];
+  hands?: ReadonlyMap<string, Hand>; // by `Automates.id`
+  noteTools?: readonly NoteTool[]; // as dawai lists them
+  sounds?: readonly Sound[]; // the same, that a track can be given
+  recordings?: readonly { id: string; name: string }[]; // in the order they came in
+  exports?: readonly Exporting[]; // only from a dawai that can export for a window
 }
 
+/** A sound that comes with dawai. */
+export interface Sound { id: string; name: string; about: string; sort?: "instrument" | "drum" | "effect" }
+/** What a track is given: a sound that comes with dawai, or a recording of the song. */
+export type Given = { sound: string } | { sample: string };
+
+/** A note tool, as dawai describes it. `grid`: the setting that's filled in from the Grid menu. `pitch`: it can move notes to another pitch. */
+export interface NoteTool { id: string; name: string; about: string; pitch: boolean; grid?: string; settings: readonly SettingInfo[] }
+
 /** A notice at the bottom of the window. `kept`: it's about a Keep that can be changed, and this is its line in What's
- *  happened. `clip`: it's about a clip that was put in the grid, and can be shown there. */
-export interface Said extends Message { kept?: string; clip?: string }
+ *  happened. `clip`: it's about a clip that was put in the grid, and can be shown there. `put`: it's about a copy put in the
+ *  song, which can be changed. `show`: a clip in the song that it can show. */
+export interface Said extends Message { kept?: string; clip?: string; put?: Put; show?: string; change?: number }
 
 /** What moves on every frame. Read from here while drawing, never through React. */
 export interface Now {
@@ -125,6 +237,7 @@ export interface Now {
   ahead?: () => { into: number; bars: readonly Ahead[] } | undefined; // the next bars as they'll be heard, and how far through the one before them it is. Without them they simply follow
   clipAt: (track: Track, clip: Clip) => number; // how far through a playing clip, 0 to 1
   meter?: (track: string) => Meter; // none while dawai can't say how loud it is
+  peaks?: (track: string) => string | undefined; // "peaks at +2.1 dB", for one that has been over 0 dB since the song last started
 }
 
 /** How tall the editor is, in pixels. None: as tall as usual. */
@@ -139,11 +252,20 @@ export const closes = (wrong: Wrong | Promise<Wrong>, close: () => void): Wrong 
   return wrong;
 };
 
+/** Why the song that was open still is. `field`: it's the new name that's wrong. */
+export interface NotOpened { wrong: string; field?: boolean }
+
 /** Everything a person can do from the three views. `cannot`: what dawai can't do yet, by its name here, and for a box by what it
  *  `does`. */
 /** A track that was just added. `group`: what its first name goes with, so one undo takes back both. */
 export interface NewTrack { id: string; group: string }
 export interface TrackActs {
+  /** dawai's search, the best first: what it found and how many others there are, or why it won't search. Nothing if it
+   *  doesn't answer. Without it there's no search field. */
+  find?: (text: string) => Promise<{ found: readonly Found[]; more: number } | { wrong: string } | undefined>;
+  /** On the track `to`, which has no sound, or without it on a new track at the end, whose id comes back. `wrong`: why
+   *  nothing was added. */
+  addSound: (what: Given, to?: string) => Promise<{ id?: string; wrong?: string } | void> | void;
   addTrack: (after?: string) => Promise<NewTrack | void> | void; // without `after`, at the end
   renameTrack: (id: string, name: string, group?: string) => Wrong | Promise<Wrong>;
   duplicateTrack: (id: string) => Promise<void> | void;
@@ -152,7 +274,17 @@ export interface TrackActs {
   lostTrack: (id: string, name: string) => void; // the one that was open is gone
 }
 
-export interface Act extends ClipActs, TrackActs {
+/** Which tracks get a file in a set of stems, and why the others don't. `into`: the tracks it's heard through. */
+export interface Stems { files: number; without: { name: string; why: "muted" | "silent" | "nowhere" | "in"; into?: string[] }[] }
+/** Exporting the song. Only with `Song.exports`. */
+export interface Exports {
+  exportStems: () => Stems;
+  /** Nothing once another song is open. `field`: the refusal is about "name" or "bars". */
+  startExport: (what: Asks["export"]) => Promise<{ export: number } | { wrong: string; field?: string } | undefined>;
+  cancelExport: (id: number) => void;
+}
+
+export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs, Partial<Exports> {
   cannot?: ReadonlySet<string>;
   play: () => void;
   stayQuiet: () => void; // what an agent starts is silent again
@@ -169,7 +301,12 @@ export interface Act extends ClipActs, TrackActs {
   mute: (track: string) => void;
   solo: (track: string) => void;
   clearSolo: () => void;
-  seen: (track: string) => void;
+  clearClipped: () => void; // Master's
+  sendLevel: (feed: string, value: number, called: string) => void; // `called`: "Bass to Room"
+  sendTap: (cables: readonly string[], tap: Tap, called: string) => void;
+  stopSending: (cable: string, called: string) => void;
+  /** Who else removed a track, and the way to have it back. Nothing if it was you, or nobody knows. */
+  whoRemoved: (track: string, name: string) => { who: string; undo?: () => void } | undefined;
   macro: (id: string, value: number) => void;
   setting: (track: string, node: number, setting: number, value: number, control?: boolean) => void;
   cancel: (change: string) => void;
@@ -178,7 +315,14 @@ export interface Act extends ClipActs, TrackActs {
   closeRefusal?: (row: string) => void; // of a change or an event
   player: (id: string) => void;
   stopAgents: () => void;
-  renameMacro: (id: string, name: string) => Wrong | Promise<Wrong>; // answers with what's wrong, if anything
+  renameMacro: (id: string, name: string, group?: string) => Wrong | Promise<Wrong>; // answers with what's wrong, if anything
+  addMacro: () => Promise<NewMacro | void> | void;
+  /** The macro moves that from now on, and without `macro` a new one does. `quiet`: whoever asks shows why it was refused. */
+  connectMacro: (macro: string | undefined, to: MoveTarget, quiet?: boolean) => Promise<Connected | void> | void;
+  setAmount: (link: string, amount: number) => Wrong | Promise<Wrong>; // how far a macro moves one thing. It answers as `renameMacro` does
+  unlink: (link: string) => Wrong | Promise<Wrong>; // the macro no longer moves that
+  removeMacro: (id: string, name: string, moves: number) => Promise<void> | void;
+  lostMacro: (id: string, name: string) => void; // the one whose list was open is gone
   setTempo: (id: string, to: { bpm: number } | { glides: boolean }) => Wrong | Promise<Wrong>; // these answer as `renameMacro` does
   addTempo: (at: number, bpm: number, glides: boolean) => Wrong | Promise<Wrong>;
   setSignature: (id: string, to: { top: number } | { bottom: number }) => Wrong | Promise<Wrong>;
@@ -187,18 +331,28 @@ export interface Act extends ClipActs, TrackActs {
   moveMarks: (ids: string[], at: number) => void | Promise<unknown>; // those of one mark in the ruler, to the bar line at `at`
   removeMarks: (ids: string[]) => void | Promise<unknown>;
   setKey: (key?: string) => Wrong | Promise<Wrong>; // none for no key
-  box: (track: string, box: string, does: "switch" | "restart" | "duplicate" | "sample" | "remove") => void; // a box in a track's sound
+  box: (track: string, box: string, does: "switch" | "restart" | "duplicate" | "sample" | "remove" | "earlier" | "later") => void | Promise<string | void>; // a box in a track's sound. It answers once it's done, with a copy's id
   renameBox: (track: string, box: string, name: string) => Wrong | Promise<Wrong>;
+  /** What a box listens to, in place of all it did. Without `from`, its own sound. Without `tap`, the one it had. */
+  listen: (box: string, from?: string, tap?: Tap) => Wrong | Promise<Wrong>;
   addSection: (at: number, name: string) => Wrong | Promise<Wrong>; // these two answer as `renameMacro` does
   renameSection: (id: string, name: string) => Wrong | Promise<Wrong>;
   moveSection: (id: string, at: number) => void;
   removeSection: (id: string) => void;
   findSound: () => void;
-  giveBack: (macro: string) => void; // stop holding it
+  giveBack: (id: string) => void; // one setting, by its `WayBack.id`
+  allBack: () => void; // "Turn automation back on": everything that's off
   keep: (what?: Keep) => NotKept | Promise<NotKept>; // without `what`, the last bars, as many as the core says
   wouldKeep?: (what: Keep) => WouldKeep | Promise<WouldKeep>; // asked before pressing Keep
   ramp?: (macro: string, to: number, bars: number) => NotRamped | Promise<NotRamped>;
   startSound: () => void; // after it stopped
+  /** The songs there are, or why they can't be listed. Nothing if dawai doesn't answer. Without these three there's only this song. */
+  songs?: () => Promise<readonly SongName[] | { wrong: string } | undefined>;
+  /** Another song in place of this one: one by its name in the list, or a new, empty one. It only comes back if this one stays open. */
+  openSong?: (name: string) => Promise<NotOpened | undefined>;
+  newSong?: (name: string) => Promise<NotOpened | undefined>;
+  /** Says so in a notice, for when nothing else is there to say it. */
+  notOpened?: (name: string, why: NotOpened) => void;
   connect?: () => Promise<{ address: string; key: string; isNew?: boolean } | { wrong: string } | undefined>; // where agents connect, and the part of that to hide, or why they can't. Nothing if dawai doesn't answer. Without `connect` there's no way to connect one yet
 }
 
@@ -232,6 +386,20 @@ export function onLine({ nodes }: Pick<Track, "nodes">): { node: Node; at: numbe
 }
 /** Where on that line the box is that has this one of its `nodes`: itself, or the Notes box it's in. -1 when it isn't joined up. */
 export const lineOf = (t: Pick<Track, "nodes">, at: number) => onLine(t).find((x) => x.at === at || (t.nodes[at] && x.inside.includes(t.nodes[at])))?.at ?? -1;
+
+/** The boxes of a track that have a trigger, the ones sound goes through first. `at`: the one of its `nodes` it's drawn at. */
+export const listeners = (t: Pick<Track, "nodes" | "controls">): { node: Node; at: number; hears: Hears }[] =>
+  [...t.nodes.map((node, at) => ({ node, at })), ...t.controls.map((node) => ({ node, at: node.moves.node }))].flatMap(({ node, at }) => (node.hears ? [{ node, at, hears: node.hears }] : []));
+
+/** What something listened to is called, "Kick" or "Drums: Kick", and the track it's of. */
+export function heardAt({ tracks }: Pick<Song, "tracks">, id: string): { name: string; track?: Track } {
+  for (const track of tracks) {
+    if (track.id === id) return { name: track.name, track };
+    const node = track.nodes.find((n) => n.id === id);
+    if (node) return { name: `${track.name}: ${node.name}`, track };
+  }
+  return { name: "Something else" };
+}
 
 /** What's wrong with a box that isn't joined up. */
 export const whyLoose = ({ loose }: Node) => loose && (loose === "out" ? "Its sound doesn’t reach the mixer." : "No sound goes into it.");

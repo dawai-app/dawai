@@ -179,8 +179,9 @@ test("a refused name: in its field, or a notice when the person has gone on", as
 
 test("what dawai doesn't take is off, and so is what nobody can do yet", async () => {
   const all = (await start()).act.cannot!, few = (await start(["play", "pause"])).act.cannot!;
-  for (const does of ["solo", "launch", "keep", "stopAgents", "duplicate"]) assert.ok(all.has(does), does);
-  for (const does of ["undo", "back", "cancel", "seek", "play"]) assert.deepEqual([all.has(does), few.has(does)], [false, does !== "play"], does);
+  for (const does of ["ramp", "stopAgents", "sample"]) assert.ok(all.has(does), does);
+  for (const does of ["launch", "launchRow", "backToSong", "solo", "clearSolo"]) assert.deepEqual([all.has(does), few.has(does)], [false, true], does);
+  for (const does of ["undo", "back", "cancel", "seek", "play", "keep"]) assert.deepEqual([all.has(does), few.has(does)], [false, does !== "play"], does);
 });
 
 test("a break that ends several requests is one notice", async () => {
@@ -219,7 +220,7 @@ test("who's here, what's waiting and what has happened, for the views", async ()
   const more = comingOf([waiting, { ...waiting, number: 8, title: "b" }, { ...waiting, number: 9, title: "c", needs: [7, 8], loading: ["9f.wav", "a.wav", "b.wav"] }, { ...waiting, number: 10, lands: undefined, held: true }], who, music!, 9, 101, [], (file) => (file === "9f.wav" ? "rain.wav" : file));
   assert.deepEqual([more.map((c) => c.id), more.at(-1)!.waits], [["10", "7", "8", "9"], "“added 3 notes”, by Moss and “b”, by Moss, and rain.wav and 2 more to load"], "any moment is the soonest");
   const change = { edit: 5, after: 4, who: "a3", date: 0, bar: 12, title: "added a clip", called: "a reply for the bass", lines: [], undoes: [], did: [] };
-  assert.deepEqual(happenedOf([{ change, undone: { by: 6, who: "p1" } }], who, new Map([["undo 5", "No."], ["cancel 5", "Not this one."]])), [{ id: "5", who: who.get("a3"), text: "a reply for the bass", when: "bar 12", edit: true, undone: "you", refused: "No." }]);
+  assert.deepEqual(happenedOf([{ change, undone: { by: 6, who: "p1" } }], who, new Map([["undo 5", "No."], ["cancel 5", "Not this one."]])), [{ id: "5", who: who.get("a3"), text: "a reply for the bass", when: "bar 12", edit: true, date: 0, undone: "you", refused: "No." }]);
   const [whole, other] = happenedOf([{ change, together: "changed Level from 0 to -6 dB" }, { change, undone: { by: 6, who: "a2" } }], who, new Map());
   assert.deepEqual([whole!.text, other!.undone], ["changed Level from 0 to -6 dB", "Moss"], "a drag in the words for all of it");
 });
@@ -303,26 +304,22 @@ test("what's asked in one song never reaches the next, also not from a key that'
   assert.equal(edits(), 1);
 });
 
-test("changing a level that a curve decides says so, with Undo, once it's let go", async () => {
-  const { act, said, here, pretend, ids, track } = await start();
-  act.level(ids.track, 0.5); act.pan(ids.track, 0.4);
-  await settled();
-  assert.deepEqual([said.length, track().panText], [0, "20 % left"], "nothing has a curve yet");
+test("a hand on a level that a curve decides says nothing, and the level then says its automation is off", async () => {
+  const { act, said, pretend, ids, track } = await start();
   const all = [...pretend.song.values()];
   pretend.restart([...all, { id: "v1", kind: "curve", node: ids.level, setting: "level" } as (typeof all)[number]]);
-  while (!track().curved) await settled();
-  let off!: () => void;
-  here.down = new Promise((r) => { off = () => r(undefined); });
-  here.gesture = 2;
-  act.level(ids.track, 0.6); act.level(ids.track, 0.5);
-  act.pan(ids.track, 0.5); // pan has no curve
-  await settled();
-  assert.equal(said.length, 0, "the hand is still on it");
-  off();
+  while (track().levelBy !== "automation") await settled();
+  act.level(ids.track, 0.5); act.mute(ids.track);
   for (let i = 0; i < 5; i++) await settled();
-  // One notice, under one name: the last one said stays, with where the hand let go.
-  assert.deepEqual([[...new Set(said.map((m) => m.id))].length, said.at(-1)!.text], [1, "Bass level is set to -27 dB. The automation for that is off now."]);
-  assert.deepEqual(said.at(-1)!.actions?.map((a) => a.name), ["Undo"]);
+  assert.deepEqual(said, []);
+  const taken = (on: boolean) => pretend.say({ is: "taken", taken: (pretend.taken = [{ set: ids.level, field: "set.level", by: "p1", back: "curve", does: "hand", on }]) });
+  taken(true);
+  assert.deepEqual([track().levelBy, track().levelBack], [undefined, undefined], "your hand is on it: the line has stopped, and there's no way back yet");
+  taken(false);
+  // What's there is what's heard, so nothing else moves it, and there's a way back.
+  assert.deepEqual([track().levelBy, track().levelBack], [undefined, { id: `${ids.level} level` }]);
+  pretend.say({ is: "taken", taken: (pretend.taken = []) });
+  assert.deepEqual([track().levelBy, track().levelBack], ["automation", undefined]);
 });
 
 test("looping is asked for in dawai's own words, and a refusal says why", async () => {
@@ -393,4 +390,58 @@ test("a mark of the ruler: what it lands on takes its place and the notice says 
   await settled();
   assert.equal(await move([seven, slow], 8, [is("signature", 8), is("tempo", 8)]), "7/8 and 90 bpm took the place of 3/4 and 70 bpm at bar 3.");
   assert.equal(said.at(-1)!.actions?.[0]?.name, "Undo");
+});
+
+test("what dawai says is taken gets a way back and a name, and the press says whose ramp it ended", async () => {
+  const { pretend, act, asked, ids, said, track, dawai } = await start(), song = () => songOf(dawai.known(), [], new Map(), peopleOf(dawai.known(), new Shapes()));
+  pretend.say({ is: "people", people: [{ id: "p1", name: "You", person: true }, { id: "a2", name: "Moss", person: false }] });
+  // Moss's ramp on the filter is still on its way, your hand has let go of the level, Moss holds Energy, and a ramp of Moss's on
+  // a setting without automation has arrived.
+  const taken = (hand: boolean) => pretend.say({ is: "taken", taken: (pretend.taken = [
+    { set: ids.filter, field: "set.cutoff", by: "a2", back: "curve", does: "ramp", ends: 64 },
+    { set: ids.level, field: "set.level", by: "p1", back: "curve", does: "hand", on: hand },
+    { set: ids.macro, field: "set.value", by: "a2", back: "curve", does: "hand", on: true },
+    { set: ids.lfo, field: "set.depth", by: "a2", back: "song", does: "ramp", ends: -1 },
+  ]) });
+  taken(true);
+  assert.equal(track().levelBack, undefined, "nothing while your own hand is on it");
+  taken(false);
+  assert.deepEqual(song().off, ["Bass cutoff", "Bass level", "Energy"]);
+  assert.deepEqual([track().levelBack, track().nodes[1]!.settings[1]!.back, song().macros[0]!.back, track().controls[0]!.settings[0]!.back],
+    [{ id: `${ids.level} level` }, { id: `${ids.filter} cutoff`, since: "Moss’s ramp" }, { id: `${ids.macro} value` }, { id: `${ids.lfo} depth`, held: track().controls[0]!.settings[0]!.text }]);
+  pretend.say({ is: "taken", taken: pretend.taken.map((t) => (t.set === ids.macro ? { ...t, does: "hand" as const, on: false } : t)) });
+  assert.deepEqual(song().macros[0]!.back, { id: `${ids.macro} value`, since: "Moss turned it" }, "once Moss has let go");
+  taken(false);
+  act.allBack();
+  await settled();
+  assert.deepEqual(asked().at(-1), { is: "give_back", all: true });
+  assert.equal(said.at(-1)?.text, "Automation is back on. Moss’s ramp on Bass cutoff ended. Moss has hold of Energy, so its automation is still off.");
+  assert.deepEqual([song().off, track().levelBack, track().controls[0]!.settings[0]!.back?.id], [["Energy"], undefined, `${ids.lfo} depth`]);
+  // One setting: a ramp that had arrived isn't ended by it, so there's nothing to say.
+  const before = said.length;
+  act.giveBack!(`${ids.lfo} depth`);
+  await settled();
+  assert.deepEqual([asked().at(-1), said.length, track().controls[0]!.settings[0]!.back], [{ is: "give_back", set: ids.lfo, field: "set.depth" }, before, undefined]);
+  pretend.refusal = { wrong: "That setting isn't there, or a hand is on it" };
+  act.giveBack!(`${ids.macro} value`);
+  await settled();
+  assert.equal(said.at(-1)?.text, "Moss has hold of Energy, so its automation is still off.");
+});
+
+test("two compressors on one track listen to different things, and changing one leaves the other", async () => {
+  const w = new Writing(), kick = w.track("Kick", 1), snare = w.track("Snare", 2), bass = w.track("Bass", 3), one = w.node(bass.track, "compressor"), two = w.node(bass.track, "compressor");
+  w.cable(one, two); w.cable(two, bass.mute); w.cable(kick.track, one, "trigger", { tap: "after" }); w.cable(snare.track, two, "trigger", { tap: "raw" });
+  const pretend = new Pretend(w.song, NODES), dawai = new Dawai(pretend.connect);
+  await settled();
+  const said: Said[] = [], act = acting(dawai, { say: (m) => said.push(m), unsay: () => {}, refuse: () => {}, gesture: () => 1, letGo: () => undefined, elsewhere: () => false, before: () => false });
+  const hears = () => dawai.known().music!.tracks[2]!.nodes.map((n) => [n.hears!.from, n.hears!.tap]);
+  assert.deepEqual(hears(), [[[kick.track], "after"], [[snare.track], "raw"]]);
+  assert.equal(await act.listen(one, snare.track), undefined);
+  assert.deepEqual(hears(), [[[snare.track], "after"], [[snare.track], "raw"]], "it keeps the tap it had");
+  assert.equal(pretend.changes.length, 1, "one change, so one undo");
+  await act.listen(two);
+  assert.deepEqual(hears(), [[[snare.track], "after"], [[], undefined]]);
+  pretend.refusal = { wrong: "That goes round in a circle: Bass > Kick > Bass" };
+  assert.equal(await act.listen(two, kick.track), "That goes round in a circle: Bass > Kick > Bass.");
+  assert.deepEqual([hears()[1], said], [[[], undefined], []]);
 });

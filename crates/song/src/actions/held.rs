@@ -1,8 +1,8 @@
 //! Holding a switch for a stretch of the song, such as a stutter for a fill. It's made from curves alone, so there's nothing new
 //! in the song: "Fills" in plan/song-format.md has the rules.
 use super::curves::{points as points_of, value_at};
-use super::{AddNode, CurveOf, Ends, Place, ReplaceStretch, SongDraft, refuse};
-use crate::{Hold, Id, Kind, Record, Refusal, Step, Timed, Value, Why};
+use super::{AddNode, CurveOf, Deed, Ends, Place, ReplaceStretch, SongDraft, refuse};
+use crate::{Hold, Id, Kind, Record, Records, Refusal, Step, Timed, Value, Why};
 use time::Ticks;
 
 /// Which switch, and what else is set while it's held: for a stutter that's `hold`, and how long its slices are. The song knows no
@@ -38,10 +38,19 @@ pub struct Held {
 
 type Stretch = (Ticks, Ticks);
 
+/// Whether the song's own curve holds the switch at this moment.
+pub(crate) fn is_held(records: &Records, of: &Switched, at: i64) -> bool {
+    let curve = curve_of(of, &of.switch).find(records);
+    let points = curve.map_or(vec![], |curve| points_of(records, curve));
+    let now = points.iter().rfind(|point| point.at <= at);
+    now.or(points.first())
+        .is_some_and(|point| point.value == Value::Switch(true))
+}
+
 impl SongDraft<'_> {
     /// One that starts where another ends goes on with it: the switch isn't let go in between.
     pub fn hold_switch(&mut self, hold: HoldSwitch) -> Result<Held, Refusal> {
-        self.whole(|draft| {
+        self.larger(|draft| {
             let held = draft.switched_node(&hold)?;
             let of = Switched {
                 node: held.node,
@@ -62,16 +71,19 @@ impl SongDraft<'_> {
                 };
                 draft.put_held(&of, setting, vec![first], (hold.from, hold.until))?;
             }
-            Ok(held)
+            let (from, until) = (hold.from, hold.until);
+            Ok((held, Deed::Held { of, from, until }))
         })
     }
 
     /// Lets the switch go there. When it isn't held anywhere any more, its curves go too, and the node stays.
     pub fn let_go(&mut self, of: &Switched, from: Ticks, until: Ticks) -> Result<(), Refusal> {
-        self.whole(|draft| {
+        self.larger(|draft| {
             draft.is_a_switch(of)?;
             draft.release(of, (from, until))?;
-            draft.end_if_never_held(of)
+            draft.end_if_never_held(of)?;
+            let of = of.clone();
+            Ok(((), Deed::LetGo { of, from, until }))
         })
     }
 
@@ -83,7 +95,7 @@ impl SongDraft<'_> {
         until: Ticks,
         to: Ticks,
     ) -> Result<(), Refusal> {
-        self.whole(|draft| {
+        self.larger(|draft| {
             draft.is_a_switch(of)?;
             let mut all = draft.what_is_held(of, (from, until))?;
             for point in all.iter_mut().flat_map(|(_, points)| points) {
@@ -94,7 +106,9 @@ impl SongDraft<'_> {
             for (setting, points) in all {
                 draft.put_held(of, setting, points, there)?;
             }
-            draft.end_if_never_held(of)
+            draft.end_if_never_held(of)?;
+            let of = of.clone();
+            Ok(((), Deed::MovedHeld { of, from, to }))
         })
     }
 
@@ -105,7 +119,7 @@ impl SongDraft<'_> {
         (from, until): Stretch,
         (new_from, new_until): Stretch,
     ) -> Result<(), Refusal> {
-        self.whole(|draft| {
+        self.larger(|draft| {
             draft.is_a_switch(of)?;
             let stays = (from.max(new_from), until.min(new_until));
             let mut all = draft.what_is_held(of, stays)?;
@@ -116,13 +130,19 @@ impl SongDraft<'_> {
             for (setting, points) in all {
                 draft.put_held(of, setting, points, (new_from, new_until))?;
             }
-            draft.end_if_never_held(of)
+            draft.end_if_never_held(of)?;
+            let deed = Deed::ResizedHeld {
+                of: of.clone(),
+                was: (from, until),
+                is: (new_from, new_until),
+            };
+            Ok(((), deed))
         })
     }
 
     /// Makes two of it: the switch is let go for the one tick before this, so it's pressed again exactly here.
     pub fn cut_held(&mut self, of: &Switched, at: Ticks) -> Result<(), Refusal> {
-        self.whole(|draft| {
+        self.larger(|draft| {
             draft.is_a_switch(of)?;
             let is_held = |at| Some(draft.held_at(of, &of.switch, at)?.0 == Value::Switch(true));
             if at.0 < 2 || is_held(at.0 - 2) != Some(true) || is_held(at.0) != Some(true) {
@@ -139,7 +159,8 @@ impl SongDraft<'_> {
                 value: false.into(),
                 line: false,
             };
-            draft.put_held(of, of.switch.clone(), vec![off], (before, at))
+            draft.put_held(of, of.switch.clone(), vec![off], (before, at))?;
+            Ok(((), Deed::SplitHeld(of.clone(), at)))
         })
     }
 

@@ -12,41 +12,65 @@
 //! - `shape` uses a note tool in an edit.
 //! - `unheard` says which waiting lines nothing will be heard of.
 //! - `performing` is what's performed beside the song, and `taken` the part of it that's about settings.
+//! - `tempo` is a tempo that a hand or a ramp has moved, and how it goes back to the song's.
+//! - `players` is which players run, what they're to be run for, and what comes of it.
 //! - `find` is the one search, for agents and the window.
 //! - `log` is what happened, by number, with how it was before, so that any of the last ten minutes can be found again.
+//! - `keep` makes clips of the last bars that were heard, from the log.
+//! - `played` says which bars were played with the sound on since a change landed, from the log and a record beside it.
 //! - `asking`, `settle` and `stage` join those up, with the one queue.
 
 mod about;
 mod asking;
 mod clock;
 mod find;
+mod keep;
 mod landing;
 mod log;
 mod looping;
 mod loops_in_line;
 mod moments;
 mod performing;
+mod played;
+mod players;
 mod said;
 mod settle;
 mod shape;
 mod stage;
 mod taken;
+mod tempo;
 mod unheard;
 mod when;
 
+pub use ::players::{
+    Ask as ToRun, Gave, Moves as PlayerMoves, Note as PlayersNote, Setting as PlayersValue,
+    Stopped, To, in_words as changed_in_words,
+};
 pub use clock::{Place, time_map, try_time_map};
 pub use find::{AboutTool, Found, Is, Item, Things, meant};
-pub use log::{Did, Entry, Moves, Noted, Press, Then, Together, What};
+pub use keep::{
+    CantKeep, First, GoesRound, ItsPlayer, Keep, KeepPress, MOST_WRITTEN, NotKept, Replaced, Stays,
+    ToKeep, Top, WhichBars,
+};
+pub use log::{
+    Did, Entry, LoopPlayed, Moves, Noted, Press, Ran, SetBy, Then, Together, WasSet, What,
+};
 pub use looping::{Looping, Loops, bars_in_words};
 pub use loops_in_line::{MORE_BARS, NextBar};
 pub use note_tools::{
     Refusal as ToolRefusal, Setting as ToolSetting, Tool as NoteTool, Which, tools as note_tools,
 };
 pub use performing::{OnTrack, TrackPlays};
+pub use played::{PlayedSince, Since};
+pub use players::{
+    Ended, Finds, InLoop, LoopPlays, PlayerIs, PlayersSetting, Points, PutRight, SetsTried,
+    TrackGiven, is_too_short, sets_tried,
+};
 pub use said::{Act, Ask, Asked, Cancelled, Landed, Long, News, Restart, Told, Turn, Waiting};
-pub use shape::{NotShaped, Shaped, shape};
+pub use shape::{MOST_SHAPED, NotShaped, Shaped, shape};
 pub use stage::Stage;
-pub use taken::{Line, SettingTaken, Taker};
-pub use translator::{About, AboutSetting, Added, IsSet, MACRO, Sort};
+pub use taken::{Line, Mover, Moving, SettingTaken, Taker};
+pub use tempo::{TEMPOS, TempoBy, TempoTaken};
+pub use translator::{About, AboutSetting, Added, IsSet, MACRO, Sort, Then as PointThen};
 pub use unheard::Unheard;
 pub use when::{Refused, When};

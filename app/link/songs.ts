@@ -1,12 +1,19 @@
 // Songs made of records, for the tests and the gallery. They're here to be read and drawn, not to be heard.
-import type { NodeInfo, SettingInfo } from "./messages.ts";
+import type { NodeInfo, NoteTool, SettingInfo, SoundInfo } from "./messages.ts";
 import type { Id, Thing } from "./records.ts";
 
-const setting = (id: string, unit: SettingInfo["unit"], moves: SettingInfo["moves"], more: Partial<SettingInfo> = {}): SettingInfo => ({ id, name: id[0]!.toUpperCase() + id.slice(1), help: "", unit, moves, fast: false, automates: true, ...more });
+const setting = (id: string, unit: SettingInfo["unit"], moves: SettingInfo["moves"], more: Partial<SettingInfo> = {}): SettingInfo => ({ id, name: id[0]!.toUpperCase() + id.slice(1), help: "", unit, moves, fast: false, automates: true, ...more, ...(moves !== "never" && { amount: farthest(moves, more.low ?? 0, more.high ?? 0) }) });
+/** As dawai works it out: from one end of the range to the other. */
+function farthest(moves: SettingInfo["moves"], low: number, high: number) {
+  const most = moves === "times" ? high / low : Number((moves === "semitones" ? 12 * Math.log2(high / low) : high - low).toPrecision(6));
+  return { low: moves === "times" ? 1 / most : -most, high: most };
+}
 const node = (id: string, settings: SettingInfo[], more: Partial<NodeInfo> = {}): NodeInfo => ({ id, name: id === "notes" ? "Notes box" : id === "lfo" ? "LFO" : id[0]!.toUpperCase() + id.slice(1), about: "", inputs: ["sound"], notes: false, gives: "sound", once: false, holds: false, settings, ...more });
 export const NODES: NodeInfo[] = [
   node("in", []), node("out", []), node("mute", [setting("mute", "switch", "never", { start: false })]),
   node("level", [setting("level", "level", "evenly", { low: -60, high: 6, start: 0 }), setting("pan", "percent", "evenly", { low: -100, high: 100, start: 0 })]),
+  node("feed", [setting("level", "level", "evenly", { low: -60, high: 6, start: 0 })]),
+  node("stutter", [setting("hold", "switch", "never", { start: false }), setting("slice", "beats", "evenly", { low: 0.03125, high: 4, start: 0.25 })]),
   node("filter", [setting("kind", "choice", "never", { choices: ["Low", "Band", "High"], start: "Low" }), setting("cutoff", "hz", "semitones", { low: 20, high: 20000, start: 1000 })]),
   node("compressor", [setting("threshold", "db", "evenly", { low: -60, high: 0, start: -18 })], { inputs: ["sound", "trigger"] }),
   node("sampler", [setting("tune", "semitones", "evenly", { low: -48, high: 48, start: 0 })], { inputs: [], notes: true }),
@@ -22,6 +29,25 @@ export const NODES: NodeInfo[] = [
   node("lfo", [setting("depth", "percent", "evenly", { low: 0, high: 100, start: 100 })], { gives: "control", inputs: [] }),
   node("macro", [setting("value", "percent", "evenly", { low: 0, high: 100, start: 0 })], { gives: "control", inputs: [], once: true }),
 ];
+
+const toolSetting = (id: string, unit: SettingInfo["unit"], more: Partial<SettingInfo>) => setting(id, unit, "never", { automates: false, ...more });
+const tool = (id: string, settings: SettingInfo[], more: Partial<NoteTool> = {}): NoteTool => ({ id, name: id[0]!.toUpperCase() + id.slice(1), about: "", pitch: false, settings, ...more });
+/** One of each sort. The app only knows the tools from dawai's list, so what's here is for tests and the gallery alone. */
+export const NOTE_TOOLS: NoteTool[] = [
+  tool("snap", [toolSetting("grid", "choice", { choices: ["1/8", "1/16", "1/8 T"], start: "1/16" })], { name: "Snap to grid", main: "grid", grid: "grid" }),
+  tool("swing", [toolSetting("percent", "percent", { name: "Amount", low: 50, high: 70, start: 50 }), toolSetting("notes", "choice", { name: "Which notes", choices: ["1/8", "1/16"], start: "1/16" })], { main: "percent" }),
+  tool("humanise", [toolSetting("timing", "percent", { low: 0, high: 100, start: 0 }), toolSetting("velocity", "percent", { low: 0, high: 100, start: 0 }), toolSetting("seed", "count", { low: 0, high: 999_999, start: 1 })], { main: "timing" }),
+  tool("transpose", [toolSetting("semitones", "semitones", { low: -48, high: 48, start: 0 })], { pitch: true, main: "semitones" }),
+  tool("octave_up", [], { name: "Octave up", pitch: true }),
+  tool("octave_down", [], { name: "Octave down", pitch: true }),
+  tool("reverse", []),
+];
+
+/** As dawai lists them, for tests and the gallery. */
+export const SOUNDS: SoundInfo[] = ([["saw", "Saw", "Bright and buzzing"], ["tone", "Tone", "Plain and smooth"], ["fm", "FM pair", "Bells to metal"], ["pluck", "Pluck", "A plucked string"], ["kick", "Kick", "Drum"], ["metal_noise", "Metal noise", "Hi-hat"], ["noise", "Noise", "Hiss hit"]] as const)
+  .map(([id, name, about], i): SoundInfo => ({ id, name, about, sort: i < 4 ? "instrument" : "drum" }))
+  .concat(([["filter", "Filter", "Darker or thinner"], ["echo", "Echo", "Repeats in time"], ["room", "Room", "Reverb, small to huge"], ["drive", "Drive", "Warm to broken"], ["compressor", "Compressor", "Evens loudness"], ["chorus", "Chorus", "Thicker and wider"], ["phaser", "Phaser", "Sweeping swirl"], ["eq", "EQ", "Bass and treble"], ["width", "Width", "Narrower or wider"], ["gate", "Gate", "Cuts what’s quiet"], ["stutter", "Stutter", "Repeats while on"], ["limiter", "Limiter", "Holds a ceiling"]] as const)
+    .map(([id, name, about]): SoundInfo => ({ id, name, about, sort: "effect" })));
 
 /** Makes records, with ids that go up. */
 export class Writing {
@@ -120,6 +146,24 @@ export function recordings() {
   const full = w.node(vox.track, "grains", { name: "Cloud", set: { sample: { id: sample }, remark: "Slow and wide" } }), empty = w.node(vox.track, "grains", { name: "Dust" }), cut = w.node(vox.track, "grains", { name: "Shards", set: { sample: { id: long } } });
   w.cable(full, vox.mute); w.cable(empty, vox.mute); w.cable(cut, vox.mute); w.cable(vox.track, "main", undefined, { tap: "after" });
   return { song: w.song, vox: vox.track, sample, slice, full, empty, cut };
+}
+
+/** Tracks with sends: Bass to Master and, before its level, to Room. Perc only by sends, to Room and Echo, with a macro on the
+ *  first and a line on the second. Hats goes nowhere. */
+export function sending() {
+  const w = new Writing(), main = (track: Id) => w.cable(track, "main", undefined, { tap: "after" });
+  w.track("Master", 0, "main");
+  const bass = w.track("Bass", 1).track, perc = w.track("Perc", 2).track, hats = w.track("Hats", 3).track, room = w.track("Room", 4), echo = w.track("Echo", 5);
+  const send = (from: Id, to: Id, level: number, tap = "after") => {
+    const feed = w.node(from, "feed", { name: "Feed", set: { level } });
+    return { feed, in: w.cable(from, feed, "sound", { tap }), out: w.cable(feed, to) };
+  };
+  main(bass); main(room.track); main(echo.track);
+  const low = send(bass, room.track, -20, "before"), first = send(perc, room.track, -12), second = send(perc, echo.track, -6);
+  const energy = w.node("song", "macro", { name: "Energy", set: { value: 35 } }), curve = w.add("curve", "v", { node: second.feed, setting: "level" });
+  w.cable(energy, first.feed, "level", { amount: 6 });
+  for (const [at, value] of [[0, -6], [64, -18]] as const) w.add("point", "p", { in: curve, at, value, then: "line" });
+  return { song: w.song, bass, perc, hats, room: room.track, echo: echo.track, low, first, second };
 }
 
 /** A small song: drums, a bass with a macro and an LFO, and chords. For the gallery. */

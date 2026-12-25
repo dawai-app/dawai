@@ -26,7 +26,7 @@ test("keys: 1, 2, 3 change the view, Space plays, M and S act on the selected tr
   assert.equal(await mute.getAttribute("aria-pressed"), "true");
   await page.keyboard.press("s");
   assert.equal(await solo.getAttribute("aria-pressed"), "true");
-  await page.getByText("Only Bass is heard").waitFor();
+  await page.locator(".solo-note .words", { hasText: "Only Bass" }).waitFor();
   await page.getByRole("button", { name: "Clear solo" }).click();
   assert.equal(await solo.getAttribute("aria-pressed"), "false");
   assert.deepEqual(faults, []);
@@ -82,8 +82,8 @@ test("cables stay on their knobs when the macros or the window scroll", async ()
   }); };
   assert.ok(Number.isFinite(await off()), "there are cables to measure");
   assert.ok((await off()) < 1);
-  await page.locator(".macros").evaluate((e) => e.scrollTo(0, 40));
-  assert.equal(await page.locator(".macros").evaluate((e) => e.scrollTop), 40);
+  await page.locator(".macros .bigs").evaluate((e) => e.scrollTo(0, 40));
+  assert.equal(await page.locator(".macros .bigs").evaluate((e) => e.scrollTop), 40);
   assert.ok((await off()) < 1, "after the macros scroll");
   await page.evaluate(() => scrollTo(100, 0));
   assert.equal(await page.evaluate(() => scrollX), 100);
@@ -111,9 +111,12 @@ test("a macro shows what it moves, also through another macro, when it's pointed
   await page.mouse.move(700, 850);
   assert.equal(await after(), usual);
   await page.locator(".macros [aria-label=Dirt]").focus();
-  await page.keyboard.press("Shift+Tab");
-  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), "Energy");
-  assert.equal(await after(), energy);
+  // Back over Energy's button for what it moves, which brings out the same, to its knob.
+  for (const at of ["Energy: moves 2 things", "Energy"]) {
+    await page.keyboard.press("Shift+Tab");
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), at);
+    assert.equal(await after(), energy);
+  }
   // The mouse passes over something else, or over another macro and out of the window: the keyboard is still on Energy.
   await page.mouse.move(720, 840);
   assert.equal(await after(), energy);

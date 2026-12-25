@@ -2,11 +2,12 @@
 use super::act::Act;
 use super::ends::goes_to;
 use super::step::{Fields, needed, only, with_article};
-use super::{Making, from_draft};
+use super::{Making, from_draft, marks};
 use crate::Refusal;
-use crate::about::{counted, few, info, listed};
+use crate::about::{counted, few, info, listed, shown_name, time_in};
 use crate::look::values::Reading;
 use song::{Id, Kind, Step};
+use time::Ticks;
 
 pub fn remove(draft: &mut Making, fields: &Fields) -> Result<Act, Refusal> {
     only(fields, "remove", &["remove"])?;
@@ -16,28 +17,36 @@ pub fn remove(draft: &mut Making, fields: &Fields) -> Result<Act, Refusal> {
         let names = &reading.names;
         let id = names.find(needed(fields, "remove", example)?)?.id;
         can_go(&reading, id)?;
-        let says = match with(&reading, id) {
-            with if with.is_empty() => format!("Removed {}", names.with_id(id)),
-            with => format!("Removed {}, and with it {}", names.with_id(id), few(&with)),
-        };
-        let is_control = info(reading.song, id).is_some_and(|info| !info.gives_sound);
-        let moved = if is_control {
-            goes_to(&reading, id)
+        if [Kind::Tempo, Kind::Signature].contains(&id.kind()) {
+            (id, Act::Mark(marks::removed(&reading, id)))
+        } else if id.kind() == Kind::Section {
+            let name = shown_name(reading.song, id);
+            let says = format!("Removed the section {name} ({id}). No clip was changed");
+            (id, Act::Said(says))
         } else {
-            vec![]
-        };
-        let says = match &moved[..] {
-            [] => says,
-            some => format!("{says}. It moved {}", listed(some)),
-        };
-        (id, says)
+            let says = match with(&reading, id) {
+                with if with.is_empty() => format!("Removed {}", names.with_id(id)),
+                with => format!("Removed {}, and with it {}", names.with_id(id), few(&with)),
+            };
+            let is_control = info(reading.song, id).is_some_and(|info| !info.gives_sound);
+            let moved = if is_control {
+                goes_to(&reading, id)
+            } else {
+                vec![]
+            };
+            let says = match &moved[..] {
+                [] => says,
+                some => format!("{says}. It moved {}", listed(some)),
+            };
+            (id, Act::Said(says))
+        }
     };
     from_draft(draft, |draft| match id.kind() {
         // The sound on either side of it is joined up.
         Kind::Node => draft.take_out(id),
         _ => draft.step(Step::Remove(id)),
     })?;
-    Ok(Act::Said(says))
+    Ok(says)
 }
 
 fn can_go(reading: &Reading, id: Id) -> Result<(), Refusal> {
@@ -47,7 +56,20 @@ fn can_go(reading: &Reading, id: Id) -> Result<(), Refusal> {
         return Err(Refusal::new(wrong, "Remove what's on it instead"));
     }
     match id.kind() {
-        Kind::Track | Kind::Clip | Kind::Row => Ok(()),
+        Kind::Track | Kind::Clip | Kind::Row | Kind::Section | Kind::Player => Ok(()),
+        kind @ (Kind::Tempo | Kind::Signature) => {
+            if time_in(reading.song, id, "at") != Some(Ticks(0)) {
+                return Ok(());
+            }
+            let (word, set) = match kind {
+                Kind::Tempo => ("tempo", "\"song.tempo\": 120"),
+                _ => ("signature", "\"song.signature\": \"4/4\""),
+            };
+            Err(Refusal::new(
+                format!("The song always has a {word} at its start"),
+                format!("Set it instead: {{\"set\": {{{set}}}}}"),
+            ))
+        }
         Kind::Node => {
             let node = reading.song.get(id);
             let owner = node.and_then(|node| node.owner());

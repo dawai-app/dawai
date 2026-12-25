@@ -26,7 +26,8 @@ fn plan() -> (Plan, NodeId, NodeId) {
 
 #[test]
 fn a_loud_moment_is_told_once_also_when_another_plan_takes_over() {
-    for changes_plan in [false, true] {
+    // In the last one the player is done with the first plan before anyone asks.
+    for (changes_plan, is_tidied) in [(false, false), (true, false), (true, true)] {
         let (plan, click, sides) = plan();
         let ready = Ready::new(plan.clone(), RATE).unwrap();
         let (mut player, mut remote) = Player::new(ready, START).unwrap();
@@ -49,11 +50,15 @@ fn a_loud_moment_is_told_once_also_when_another_plan_takes_over() {
             remote.change(plan, When::Now, &[]).unwrap();
         }
         play(64);
+        if is_tidied {
+            remote.tidy();
+            assert!(!remote.has_some_away());
+        }
         let told = remote.levels();
         assert_eq!(
             told[0],
             (click, [1.0; 2]),
-            "with a new plan: {changes_plan}"
+            "with a new plan: {changes_plan}, tidied: {is_tidied}"
         );
         assert_eq!(told[1], (sides, [far + 192.0, 3.0 * (far + 192.0)]));
         play(64);

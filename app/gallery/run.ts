@@ -12,6 +12,12 @@ import times from "./times.ts";
  *  note at the end says how long each took. */
 const FIRST = ["states", "more-states", "views", "doing", "speed", "notes", "window", "pretend", "trouble", "still", "clips", "gallery", "connect", "saving", "loop"];
 
+/** So many files at once, each with a browser of its own that has up to five pages open. A check should leave 4 GB of Docker's
+ *  14 free (#867). Measured on 24 December 2026, each by itself: nine files took 7.6 GB and 46 s, five 5.3 GB and 52 s, four
+ *  4.8 GB and 60 s, three 4.2 GB and 78 s. Before a check nearly 12 GB are free, so there's room for five. Back to four if a
+ *  full check leaves less than 4 GB, or if a screen test runs out of time in the first five groups after this. */
+const AT_ONCE = 5;
+
 const here = fileURLToPath(new URL(".", import.meta.url)), end = ".test.ts";
 const all = readdirSync(here).filter((file) => file.endsWith(end)).map((file) => file.slice(0, -end.length)).sort();
 const gone = FIRST.filter((name) => !all.includes(name));
@@ -19,7 +25,7 @@ if (gone.length) throw new Error(`There's no ${gone.join(", ")}${end} any more. 
 const files = [...FIRST, ...all.filter((name) => !FIRST.includes(name))].map((name) => here + name + end);
 
 // By itself Node leaves one processor free, so with two, as on GitHub, only one file would run at a time.
-const events: AsyncIterable<TestEvent> = run({ files, concurrency: Math.max(2, availableParallelism() - 1) }), seen: TestEvent[] = [];
+const events: AsyncIterable<TestEvent> = run({ files, concurrency: Math.max(2, Math.min(AT_ONCE, availableParallelism() - 1)) }), seen: TestEvent[] = [];
 process.exitCode = 1; // until all of it has passed
 async function* kept() {
   for await (const event of events) {

@@ -1,4 +1,4 @@
-//! `export` and `cancel`, and the lines `list` has about exports.
+//! `export`, `stems` and `cancel`, and the lines `list` has about exports.
 //!
 //! The song's thread only reads what's asked, looks whether it can be done, and hands over a copy of the song. Everything
 //! else is done on the agent's own thread, and the file is made on another one that goes on by itself.
@@ -7,8 +7,11 @@ use crate::hear::{self, MOST_BARS, bar_ends, not_loaded};
 use crate::mcp::Turns;
 use crate::names::Names;
 use crate::places::plain;
-use crate::project::{LONGEST, MOST_BYTES, check_name};
-use crate::{Call, Depth, Exported, Exporter, Exporting, HowItIs, NewExport, Refusal, slow};
+use crate::project::stems;
+use crate::songs::{Asks, LONGEST, MOST_BYTES, a_sentence, check_name};
+use crate::{
+    Call, Depth, Exported, Exporter, Exporting, Finished, HowItIs, NewExport, Refusal, slow,
+};
 use serde_json::Value;
 use song::{Id, Kind, Records, Who};
 use std::thread::sleep;
@@ -24,6 +27,61 @@ const LOOKS: Duration = Duration::from_millis(20);
 /// How long `cancel` waits for an export to stop.
 const STOPS: Duration = Duration::from_secs(2);
 
+/// What's to be exported, for an agent or a person.
+pub struct WantsExport {
+    /// With `.wav` or without. If there's none it's called after the song.
+    pub name: Option<String>,
+    /// A folder with a file for each track, and not one file of the whole mix.
+    pub stems: bool,
+    /// The first bar and the last, as `17-24`. All of the song without it.
+    pub bars: Option<String>,
+    pub depth: Depth,
+    /// Samples a second: 48,000 or 44,100.
+    pub rate: u32,
+}
+
+/// Why nothing is exported.
+#[derive(Debug)]
+pub struct NoExport {
+    for_agents: Refusal,
+    for_a_person: String,
+    /// `name` or `bars`, if it's about one of them.
+    pub field: Option<&'static str>,
+}
+
+impl From<Refusal> for NoExport {
+    fn from(refusal: Refusal) -> NoExport {
+        NoExport {
+            for_a_person: refusal.wrong.clone(),
+            for_agents: refusal,
+            field: None,
+        }
+    }
+}
+
+impl NoExport {
+    /// What the program says of it, in a sentence or two.
+    fn because(why: &str) -> NoExport {
+        let (wrong, fix) = why.split_once(". ").unwrap_or((why, "Tell the person"));
+        NoExport {
+            for_a_person: why.into(),
+            ..Refusal::new(wrong, fix).into()
+        }
+    }
+
+    fn about(field: &'static str) -> impl Fn(Refusal) -> NoExport {
+        move |refusal| NoExport {
+            field: Some(field),
+            ..refusal.into()
+        }
+    }
+
+    /// In whole sentences.
+    pub fn for_a_person(&self) -> String {
+        format!("{}.", a_sentence(self.for_a_person.trim_end_matches('.')))
+    }
+}
+
 /// What the song's thread hands over.
 struct Ready {
     exporter: Box<dyn Exporter>,
@@ -34,6 +92,7 @@ struct Ready {
     /// The number of the first bar that's exported.
     first: i64,
     ends: Vec<f64>,
+    stems: Option<Vec<(Id, String)>>,
     by: Who,
     /// What the one who asks is called.
     by_name: String,
@@ -41,14 +100,30 @@ struct Ready {
     waiting: String,
 }
 
-pub(super) fn export(turns: &Turns) -> Result<String, Refusal> {
-    let text = |field| turns.fields.get(field).and_then(Value::as_str);
-    let (depth, rate) = text("as").map_or(Ok((Depth::Int24, 48_000)), form)?;
-    let name = text("name").map(without_wav);
-    let name = name.map(|name| check_name(name).map(|()| name.to_string()));
-    let name = name.transpose()?;
+/// Takes an export on, and doesn't wait for it. The rules are the same for an agent and the person.
+pub fn begin_export(asks: &impl Asks, wants: WantsExport) -> Result<Box<dyn Exporting>, NoExport> {
+    let WantsExport {
+        name,
+        stems,
+        bars,
+        depth,
+        rate,
+    } = wants;
+    if ![44_100, 48_000].contains(&rate) {
+        return Err(NoExport::because("dawai exports at 44.1 or 48 kHz"));
+    }
+    let name = name.map(|name| without_wav(&name).to_string());
+    if let Some(name) = &name {
+        check_name(name).map_err(|refusal| NoExport {
+            for_a_person: match name.trim().is_empty() {
+                true => "Give it a name".into(),
+                false => refusal.wrong.clone(),
+            },
+            ..NoExport::about("name")(refusal)
+        })?;
+    }
 
-    let ready = turns.turn(move |call| ready(call, name))??;
+    let ready = asks.turn(move |call| ready(call, name, bars.as_deref(), stems))??;
     let Ready {
         exporter,
         records,
@@ -56,6 +131,7 @@ pub(super) fn export(turns: &Turns) -> Result<String, Refusal> {
         some,
         first,
         ends,
+        stems,
         by,
         by_name,
         waiting,
@@ -66,36 +142,56 @@ pub(super) fn export(turns: &Turns) -> Result<String, Refusal> {
         Some((one, last)) => format!("bars {one}-{last}"),
     };
     let bars = ends.len();
+    let is_stems = stems.is_some();
     let asked = NewExport {
         name,
+        stems,
         depth,
         rate,
         bars: ends,
+        some,
         by,
         by_name,
         says: Box::new(move |made| {
-            says(
-                made,
-                &records,
-                &what,
-                (depth, rate),
-                (first, bars),
-                &waiting,
-            )
+            let form = form_name(depth, rate);
+            let said = match is_stems {
+                true => stems::says(made, &Names::new(&records), &what, &form),
+                false => says(made, &what, &form, (first, bars)),
+            };
+            Finished {
+                said: with_the_rest(said, made, &records, &waiting),
+                seconds: made.seconds,
+                over: made.over,
+                silent: runs(&made.silent, first),
+                files: is_stems.then_some(made.stems.len()),
+                still_sounding: made.still_sounding,
+                broke: hear::broken_names(&records, made.off.clone()),
+            }
         }),
     };
-    let export = exporter.begin(asked).map_err(|why| {
-        let (wrong, fix) = why.split_once(". ").unwrap_or((&why, "Tell the person"));
-        Refusal::new(wrong, fix)
-    })?;
+    exporter.begin(asked).map_err(|why| NoExport::because(&why))
+}
+
+/// `stems`: a folder with a file for each track, and not one file of the whole mix.
+pub(super) fn export(turns: &Turns, stems: bool) -> Result<String, Refusal> {
+    let text = |field| turns.fields.get(field).and_then(Value::as_str);
+    let (depth, rate) = text("as").map_or(Ok((Depth::Int24, 48_000)), form)?;
+    let wants = WantsExport {
+        name: text("name").map(String::from),
+        stems,
+        bars: text("bars").map(String::from),
+        depth,
+        rate,
+    };
+    let export = begin_export(turns, wants).map_err(|no| no.for_agents)?;
 
     // As long as `hear` takes at most, counted from the call.
     let until = turns.until - slow::MOST.saturating_sub(hear::MOST);
     loop {
         let done = match export.how() {
-            HowItIs::Done(said) => return Ok(said),
+            HowItIs::Done(done) => return Ok(done.said),
             HowItIs::Failed(why) => return Err(failed(&export.name(), &why)),
-            HowItIs::Cancelled => return Ok(cancelled(&export.name())),
+            HowItIs::Cancelled { by } => return Ok(cancelled(&export.name(), by.as_ref())),
             HowItIs::Going { done } => done,
             HowItIs::Waiting => 0.0,
         };
@@ -113,21 +209,25 @@ pub(super) fn export(turns: &Turns) -> Result<String, Refusal> {
 }
 
 /// On the song's thread, and quick.
-fn ready(call: &mut Call, name: Option<String>) -> Result<Ready, Refusal> {
+fn ready(
+    call: &mut Call,
+    name: Option<String>,
+    bars: Option<&str>,
+    stems: bool,
+) -> Result<Ready, NoExport> {
     let records = call.dawai.stage().song().records().clone();
     let names = Names::new(&records);
-    let asked = call.fields.get("bars").and_then(Value::as_str);
-    let stretch = asked.map(|text| names.bars().read_stretch(text));
-    let stretch = stretch.transpose()?;
+    let stretch = bars.map(|text| names.bars().read_stretch(text));
+    let stretch = stretch.transpose().map_err(NoExport::about("bars"))?;
     let some =
         stretch.map(|(from, to)| (names.bars().bar(from), names.bars().bar(Ticks(to.0 - 1))));
     if let Some((first, last)) = some
         && last - first >= MOST_BARS
     {
-        return Err(Refusal::new(
+        return Err(NoExport::about("bars")(Refusal::new(
             "That's more than dawai can export as bars at once",
             "Leave \"bars\" out for the whole song, or use fewer",
-        ));
+        )));
     }
     let time = |clip: &song::Record, field| clip.get(field).and_then(song::Value::time);
     let clips_end = records
@@ -138,34 +238,43 @@ fn ready(call: &mut Call, name: Option<String>) -> Result<Ready, Refusal> {
         return Err(Refusal::new(
             "There's nothing on the timeline, so there's nothing to export",
             "Put a clip on it with \"at\"",
-        ));
+        )
+        .into());
     };
     let tracks: Vec<Id> = records.of(Kind::Track).map(|(id, _)| id).collect();
     if let [one, ..] = &not_loaded(&*call.dawai, &records, &tracks)[..] {
         return Err(Refusal::new(
             format!("The recording \"{one}\" isn't loaded, so it would be silent in the file"),
             "Try again in a moment, or ask the person to look at it",
-        ));
+        )
+        .into());
     }
     let from = stretch.map_or(Ticks(0), |(from, _)| from);
     let (first, last) = some.unwrap_or_else(|| (1, names.bars().bar(Ticks(clips_end - 1))));
     // A whole song with more bars than `bar_ends` counts gets no line about silent ones: it would be about some of them.
-    let ends = match last - first < MOST_BARS {
+    // Which bars are silent isn't said for stems.
+    let ends = match last - first < MOST_BARS && !stems {
         true => bar_ends(&names, from, (first, last)),
         false => vec![],
     };
-    let name = name.unwrap_or_else(|| song_name(records.name(Id::SONG).unwrap_or_default()));
+    let name = name.unwrap_or_else(|| {
+        let name = file_called(records.name(Id::SONG).unwrap_or_default(), "Song");
+        match stems {
+            true => format!("{name} stems"),
+            false => name,
+        }
+    });
+    let set = stems.then(|| stems::stems(&names, &name)).transpose()?;
     let waiting = hear::waiting(call.dawai.stage()).trim().to_string();
-    let exporter = call.dawai.exporter(stretch).map_err(|why| {
-        let (wrong, fix) = why.split_once(". ").unwrap_or((&why, "Tell the person"));
-        Refusal::new(wrong, fix)
-    })?;
+    let exporter = call.dawai.exporter(stretch, stems);
+    let exporter = exporter.map_err(|why| NoExport::because(&why))?;
     Ok(Ready {
         exporter,
         name,
         some,
         first,
         ends,
+        stems: set,
         by: call.by.clone(),
         by_name: call.name.to_string(),
         waiting,
@@ -180,17 +289,12 @@ fn form(text: &str) -> Result<(Depth, u32), Refusal> {
         Some(depth) => (depth, 44_100),
         None => (words.strip_suffix("48 khz").unwrap_or(&words), 48_000),
     };
-    let depth = match depth.trim() {
-        "16-bit" => Depth::Int16,
-        "24-bit" => Depth::Int24,
-        "32-bit float" => Depth::Float32,
-        _ => {
-            return Err(Refusal::new(
-                format!("dawai can't export as {:?}", text.trim()),
-                "Use \"24-bit\", \"16-bit\" or \"32-bit float\", with \"44.1 kHz\" after it if wanted",
-            ));
-        }
-    };
+    let depth = Depth::called(depth.trim()).ok_or_else(|| {
+        Refusal::new(
+            format!("dawai can't export as {:?}", text.trim()),
+            "Use \"24-bit\", \"16-bit\" or \"32-bit float\", with \"44.1 kHz\" after it if wanted",
+        )
+    })?;
     Ok((depth, rate))
 }
 
@@ -203,8 +307,8 @@ fn without_wav(name: &str) -> &str {
     }
 }
 
-/// The song's own name as a file can have it.
-fn song_name(name: &str) -> String {
+/// The name of the song, or of a track, as a file can have it. `otherwise` if nothing is left of it.
+pub(super) fn file_called(name: &str, otherwise: &str) -> String {
     let mut kept = String::new();
     for letter in name.chars() {
         let letter = match letter {
@@ -220,35 +324,32 @@ fn song_name(name: &str) -> String {
         kept.push(letter);
     }
     match kept.trim_matches(['.', ' ']) {
-        "" => "Song".into(),
+        "" => otherwise.into(),
         kept => kept.into(),
     }
 }
 
-/// What came of it, once the file is there.
-fn says(
-    made: &Exported,
-    records: &Records,
-    what: &str,
-    (depth, rate): (Depth, u32),
-    (first, bars): (i64, usize),
-    waiting: &str,
-) -> String {
-    let name = made.file.file_name().unwrap_or_default().to_string_lossy();
-    let seconds = made.seconds.round() as u64;
+/// `24-bit 48 kHz`.
+fn form_name(depth: Depth, rate: u32) -> String {
     let rate = match rate {
         44_100 => "44.1 kHz",
         _ => "48 kHz",
     };
-    let depth = match depth {
-        Depth::Int16 => "16-bit",
-        Depth::Int24 => "24-bit",
-        Depth::Float32 => "32-bit float",
-    };
+    format!("{} {rate}", depth.name())
+}
+
+/// `1:05`.
+pub(super) fn seconds(seconds: f64) -> String {
+    let seconds = seconds.round() as u64;
+    format!("{}:{:02}", seconds / 60, seconds % 60)
+}
+
+/// What came of it, once the file is there.
+fn says(made: &Exported, what: &str, form: &str, (first, bars): (i64, usize)) -> String {
+    let name = made.file.file_name().unwrap_or_default().to_string_lossy();
     let mut said = format!(
-        "Exported {name}: {what}, {}:{:02} long, {depth} {rate}.\n{}",
-        seconds / 60,
-        seconds % 60,
+        "Exported {name}: {what}, {} long, {form}.\n{}",
+        seconds(made.seconds),
         made.file.display()
     );
     if let Some(line) = silent(&made.silent, first, bars) {
@@ -266,6 +367,11 @@ fn says(
     if made.still_sounding {
         said += "\nIt never went quiet, so it fades out 30 s after the last clip.";
     }
+    said
+}
+
+/// And what's said of every export: what broke on the way, and what hasn't landed yet.
+fn with_the_rest(mut said: String, made: &Exported, records: &Records, waiting: &str) -> String {
     let broke = hear::broken_words(records, made.off.clone());
     for line in [broke.trim(), waiting] {
         if !line.is_empty() {
@@ -273,6 +379,18 @@ fn says(
         }
     }
     said
+}
+
+/// Which bars these are, as the first and the last of each run of them. `silent` counts from 0, which is bar `first`.
+fn runs(silent: &[usize], first: i64) -> Vec<(i64, i64)> {
+    let mut runs: Vec<(i64, i64)> = vec![];
+    for bar in silent.iter().map(|bar| first + *bar as i64) {
+        match runs.last_mut() {
+            Some((_, last)) if *last + 1 == bar => *last = bar,
+            _ => runs.push((bar, bar)),
+        }
+    }
+    runs
 }
 
 /// `Bars 5-6 are silent.`, or nothing. `silent` counts from 0, which is bar `first`, of `bars`.
@@ -283,19 +401,11 @@ fn silent(silent: &[usize], first: i64, bars: usize) -> Option<String> {
     if silent.len() == bars {
         return Some("All of it is silent.".into());
     }
-    let mut runs: Vec<(usize, usize)> = vec![];
-    for &bar in silent {
-        match runs.last_mut() {
-            Some((_, last)) if *last + 1 == bar => *last = bar,
-            _ => runs.push((bar, bar)),
-        }
-    }
-    let number = |bar: usize| first + bar as i64;
-    let runs: Vec<String> = runs
+    let runs: Vec<String> = runs(silent, first)
         .into_iter()
         .map(|(one, last)| match one == last {
-            true => number(one).to_string(),
-            false => format!("{}-{}", number(one), number(last)),
+            true => one.to_string(),
+            false => format!("{one}-{last}"),
         })
         .collect();
     Some(match silent.len() {
@@ -308,15 +418,21 @@ fn percent(done: f64) -> u32 {
     (done * 100.0).clamp(0.0, 99.0) as u32
 }
 
-fn failed(name: &str, why: &str) -> Refusal {
+pub(super) fn failed(name: &str, why: &str) -> Refusal {
     Refusal::new(
         format!("{name} couldn't be exported: {why}. Nothing of it is left"),
         "Tell the person",
     )
 }
 
-fn cancelled(name: &str) -> String {
-    format!("Cancelled {name}. Nothing of it is left.")
+/// An agent that isn't told it was the person would only export it again.
+fn cancelled(name: &str, by: Option<&Who>) -> String {
+    match by.is_some_and(Who::is_person) {
+        true => format!(
+            "The person cancelled {name}. Nothing of it is left. Don't export it again unless they ask."
+        ),
+        false => format!("Cancelled {name}. Nothing of it is left."),
+    }
 }
 
 /// The exports as `list` has them, under their own heading, or nothing.
@@ -335,9 +451,9 @@ pub(super) fn lines(call: &mut Call) -> Vec<String> {
             let line = match how {
                 HowItIs::Waiting => going("waiting for the one before it".into()),
                 HowItIs::Going { done } => going(format!("{} % done", percent(done))),
-                HowItIs::Done(said) => said.lines().next().unwrap_or_default().to_string(),
+                HowItIs::Done(done) => done.said.lines().next().unwrap_or_default().to_string(),
                 HowItIs::Failed(why) => failed(&name, &why).wrong,
-                HowItIs::Cancelled => cancelled(&name),
+                HowItIs::Cancelled { by } => cancelled(&name, by.as_ref()),
             };
             (line, ended)
         })
@@ -378,15 +494,17 @@ pub(super) fn cancel(turns: &Turns) -> Result<String, Refusal> {
         )
     })?;
     let asked = name.to_string();
-    let export = turns.turn(move |call| mine(call, &asked))??;
-    export.cancel();
+    let found = turns.turn(move |call| mine(call, &asked).map(|one| (one, call.by.clone())))?;
+    let (export, by) = found?;
+    export.cancel(Some(&by));
     let until = turns.until.min(Instant::now() + STOPS);
     loop {
         match export.how() {
             HowItIs::Waiting | HowItIs::Going { .. } => {}
             HowItIs::Done(_) => return Err(is_done(&export.name())),
             // Nothing of one that failed is left either.
-            HowItIs::Failed(_) | HowItIs::Cancelled => return Ok(cancelled(&export.name())),
+            HowItIs::Failed(_) => return Ok(cancelled(&export.name(), None)),
+            HowItIs::Cancelled { by } => return Ok(cancelled(&export.name(), by.as_ref())),
         }
         turns.goes_on()?;
         if Instant::now() >= until {
@@ -396,12 +514,20 @@ pub(super) fn cancel(turns: &Turns) -> Result<String, Refusal> {
     }
 }
 
-/// The export with this name that's still going and that this agent asked for.
+/// The export with this name that's still going and that this agent asked for. A folder of stems and a file can be called
+/// the same but for the file's ending, so the exact name goes first.
 fn mine(call: &mut Call, asked: &str) -> Result<Box<dyn Exporting>, Refusal> {
+    let mut all = call.dawai.exports();
+    // Of one that failed or was cancelled nothing is left, so another can have its name by now.
+    all.retain(|one| !matches!(one.how(), HowItIs::Failed(_) | HowItIs::Cancelled { .. }));
+    let is_exact = |one: &dyn Exporting| one.name().to_lowercase() == asked.to_lowercase();
+    if all.iter().any(|one| is_exact(&**one)) {
+        all.retain(|one| is_exact(&**one));
+    }
     let wanted = without_wav(asked).to_lowercase();
     let mut done = None;
     let mut theirs = None;
-    for one in call.dawai.exports() {
+    for one in all {
         if without_wav(&one.name()).to_lowercase() != wanted {
             continue;
         }
@@ -409,7 +535,7 @@ fn mine(call: &mut Call, asked: &str) -> Result<Box<dyn Exporting>, Refusal> {
             HowItIs::Waiting | HowItIs::Going { .. } if one.by() == *call.by => return Ok(one),
             HowItIs::Waiting | HowItIs::Going { .. } => theirs = Some((one.name(), one.by_name())),
             HowItIs::Done(_) => done = Some(one.name()),
-            HowItIs::Failed(_) | HowItIs::Cancelled => {}
+            HowItIs::Failed(_) | HowItIs::Cancelled { .. } => {}
         }
     }
     if let Some((name, by)) = theirs {
@@ -432,7 +558,11 @@ fn mine(call: &mut Call, asked: &str) -> Result<Box<dyn Exporting>, Refusal> {
 fn is_done(name: &str) -> Refusal {
     Refusal::new(
         format!("{name} is done already, so there's nothing to cancel"),
-        "The file stays",
+        // Every file has its ending, and a folder of stems has none.
+        match without_wav(name) == name {
+            true => "The files stay",
+            false => "The file stays",
+        },
     )
 }
 
@@ -442,8 +572,8 @@ mod tests {
 
     #[test]
     fn a_song_gives_its_export_a_name_that_stays_in_the_folder() {
-        assert_eq!(song_name("../x: y"), "-x- y");
-        assert!(check_name(&song_name("../x: y")).is_ok());
-        assert_eq!(song_name(""), "Song");
+        assert_eq!(file_called("../x: y", "Song"), "-x- y");
+        assert!(check_name(&file_called("../x: y", "Song")).is_ok());
+        assert_eq!(file_called("", "Song"), "Song");
     }
 }

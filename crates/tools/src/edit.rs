@@ -17,6 +17,7 @@
 //! - `unseen` refuses what would undo someone's work without the agent knowing.
 use crate::about::plain_spaces;
 use crate::look::Room;
+use crate::look::landings;
 use crate::look::values::Reading;
 use crate::names::{Known, Numbered, Of, Thing};
 use crate::performed::{covered, moved};
@@ -39,9 +40,12 @@ mod ends;
 mod files;
 mod from_file;
 mod hits;
+mod keep;
 mod lists;
+mod marks;
 mod notes;
 mod now;
+pub(crate) mod players;
 mod record;
 mod remove;
 mod send;
@@ -59,6 +63,7 @@ pub(crate) enum Found {
     Hits(hits::Found),
     Recorded(record::Recorded),
     Files(files::Files),
+    Tried(players::Tried),
 }
 
 /// What a step needs before it can be done.
@@ -83,14 +88,21 @@ impl Found {
     fn recorded(&self) -> Option<&record::Recorded> {
         match self {
             Found::Recorded(one) => Some(one),
-            Found::Hits(_) | Found::Files(_) => None,
+            Found::Hits(_) | Found::Files(_) | Found::Tried(_) => None,
+        }
+    }
+
+    fn tried(&self) -> Option<&players::Tried> {
+        match self {
+            Found::Tried(one) => Some(one),
+            _ => None,
         }
     }
 
     /// The recordings that come in with it.
     fn new(&self) -> Vec<&BroughtIn> {
         match self {
-            Found::Hits(_) => vec![],
+            Found::Hits(_) | Found::Tried(_) => vec![],
             Found::Recorded(one) => vec![&one.new],
             Found::Files(files) => files.all().map(|one| &one.new).collect(),
         }
@@ -101,8 +113,6 @@ impl Found {
 const MOST_STEPS: usize = 50;
 /// The most lines of notes and points in one edit, and the most values. Everybody's changes wait while one is worked out.
 const MOST_NOTES: usize = 2_500;
-/// The most notes that the note tools of one edit are given, all `shape` steps together, for the same reason.
-const MOST_SHAPED: usize = 5_000;
 const MOST_VALUES: usize = 500;
 /// The most characters of what was wrong in a step, and of what to do about it. Both can quote what was sent.
 const LONGEST_WRONG: usize = 500;
@@ -126,7 +136,8 @@ pub fn edit(call: &mut Call) -> Result<String, Refusal> {
 /// has seen.
 pub(crate) fn in_turns(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
     let has_recorded = has_recorded(&found);
-    work(call, found).map_err(|no| nothing_changed(no, has_recorded))
+    let done = landings::around(call, |call| work(call, found));
+    done.map_err(|no| nothing_changed(no, has_recorded))
 }
 
 /// For an edit that's refused with these found.
@@ -181,7 +192,8 @@ pub(crate) struct Tried {
 /// words, except that what others changed in the meantime doesn't matter, because nothing of theirs is written over.
 pub(crate) fn as_if(call: &mut Call) -> Result<Tried, Refusal> {
     let steps = steps_of(call)?;
-    let whole = match in_song(call, |song| put_together(song, &steps, &[], true))? {
+    let by = call.name.to_string();
+    let whole = match in_song(call, |song| put_together(song, &steps, &[], (&by, true)))? {
         Put::Whole(whole) => whole,
         Put::Wants(wanted) => {
             let wrong = "hear can't try that yet, because it takes work of its own first";
@@ -233,8 +245,19 @@ fn why_not(call: &mut Call, whole: &Whole, all: usize, no: &song::Refusal) -> Re
 
 fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
     let steps = steps_of(call)?;
-    let ask = heard::ask(call, call.fields.get("say").and_then(Json::as_str))?;
-    let whole = match in_song(call, |song| put_together(song, &steps, &found, false))? {
+    let mut ask = heard::ask(call, call.fields.get("say").and_then(Json::as_str))?;
+    let by = call.name.to_string();
+    let keep = keep::read(call, &steps)?;
+    let put = match &keep {
+        Some(keep) => {
+            ask = ask.at(When::Now);
+            in_song(call, |song| put_a_keep(song, keep))?
+        }
+        None => in_song(call, |song| {
+            put_together(song, &steps, &found, (&by, false))
+        })?,
+    };
+    let whole = match put {
         Put::Whole(whole) => whole,
         Put::Wants(wanted) => {
             let all = steps.len();
@@ -247,11 +270,20 @@ fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
         }
     };
     unseen::check(call, &whole.steps, &whole.numbers)?;
+    if let Some(player) = players::to_try(call, &whole, &found, steps.len())? {
+        let waits = players::try_it(call, found, player, steps.len());
+        return Ok(Turn::Waits(waits?));
+    }
     let before = with_reading(call, |reading| now::Before::new(reading, &whole.steps));
     if let Some(late) = gone_by(call, &ask).and_then(|bar| too_late(&found, bar)) {
         return Err(late);
     }
     let new: Vec<_> = found.iter().flat_map(Found::new).collect();
+    let ask = ask.cutting(&whole.outcome.cut);
+    let ask = match &keep {
+        Some(asked) => ask.holding(asked.keep.stay()),
+        None => ask,
+    };
     let asked = match &new[..] {
         [] => call.dawai.edit(whole.steps.clone(), ask),
         new => call.dawai.edit_with(whole.steps.clone(), ask, new),
@@ -266,13 +298,25 @@ fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
         Some(asked) => heard::first_line(call.dawai, asked),
         None => "It was all like that already, so nothing was changed.".into(),
     };
+    // Not one that a later step of the edit took away again.
+    let records = call.dawai.stage().song().records();
+    let mut launched: Vec<Id> = whole.acts.iter().filter_map(Act::to_launch).collect();
+    launched.retain(|clip| records.get(*clip).is_some());
     let lines = with_reading(call, |reading| {
-        let mut told = HashSet::new();
+        let mut told = act::Told::default();
+        // So no line says of one of these that it isn't heard until it's launched.
+        told.unheard.extend(&launched);
         let mut lines: Vec<String> = whole
             .acts
             .iter()
             .flat_map(|act| act.lines(reading, &whole.outcome, &mut told))
             .collect();
+        lines.extend(players::lines(reading, &whole, &found));
+        let is_waiting = asked.as_ref().is_some_and(|asked| asked.waiting.is_some());
+        if keep.is_some() && is_waiting {
+            lines.insert(0, keep::NOT_YET.into());
+        }
+        lines.extend(told.more());
         lines.extend(now::lines(reading, &before, &whole.steps, &whole.outcome));
         let stage = call.dawai.stage();
         if let Some(asked) = &asked {
@@ -283,7 +327,19 @@ fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
         }
         lines
     });
-    Ok(Turn::Done(plain_spaces(&short(first, &lines))))
+    // Performing, not editing: it has a number of its own, and `undo` leaves it be.
+    let launch = asked
+        .as_ref()
+        .filter(|_| !launched.is_empty())
+        .map(|asked| crate::cue::launch_added(call, &launched, asked.number));
+    let says = match launch {
+        Some(launch) => {
+            let room = LONGEST.saturating_sub(launch.chars().count() + 1);
+            format!("{}\n{launch}", short_of(first, &lines, room))
+        }
+        None => short(first, &lines),
+    };
+    Ok(Turn::Done(plain_spaces(&says)))
 }
 
 /// Only a cue about looping gets this, so an edit or an undo never does.
@@ -310,6 +366,7 @@ fn too_late(found: &[Found], bar: i64) -> Option<Refusal> {
         Found::Hits(one) => format!("the hits of {} were being found", one.name),
         Found::Recorded(one) => format!("{} was being recorded", one.name),
         Found::Files(files) => files.meanwhile(),
+        Found::Tried(one) => format!("the code of {} was being tried", one.name),
     };
     let wrong = format!("Bar {bar} went by while {what}");
     let fix = "Ask for a later bar, or leave `when` out";
@@ -327,12 +384,31 @@ fn in_step(n: usize, all: usize, no: Refusal) -> Refusal {
     }
 }
 
+/// A keep is an edit of its own.
+fn put_a_keep(song: &mut Song, asked: &keep::Asked) -> Result<Put, Refusal> {
+    let before = Reading::of(song.records());
+    let acts = keep::says(&before, asked).into_iter().map(Act::Said);
+    let acts = acts.collect();
+    let mut draft = song.draft();
+    let put = asked.keep.put(&mut draft, false);
+    put.map_err(|no| from_song(&no))?;
+    let (steps, outcome) = draft.done();
+    Ok(Put::Whole(Whole {
+        acts,
+        of: vec![0; steps.len()],
+        steps,
+        outcome,
+        numbers: vec![],
+        cut: HashSet::new(),
+    }))
+}
+
 /// Every step after the other, up to one that needs something first. The song is as it was afterwards.
 fn put_together(
     song: &mut Song,
     steps: &[Json],
     found: &[Found],
-    is_tried: bool,
+    (by, is_tried): (&str, bool),
 ) -> Result<Put, Refusal> {
     let mut making = Making {
         is_tried,
@@ -350,7 +426,7 @@ fn put_together(
         }
         // From the step after a cut on, a number means one of the new slices.
         let cut = making.cut.clone();
-        let done = step::step(&mut making, step);
+        let done = step::step(&mut making, step, by);
         acts.extend(done.map_err(|no| in_step(n, all, no))?);
         let used = making.known.take_numbers().into_iter();
         numbers.extend(used.filter(|one| !cut.contains(&one.sample)));
@@ -564,6 +640,8 @@ fn with_reading<T>(call: &Call, work: impl FnOnce(&Reading) -> T) -> T {
         is_silent: playback.is_playing && !call.dawai.is_wanted(),
         would_be_heard: call.would_be_heard(),
         at: playback.at,
+        heard_up_to: call.dawai.heard_up_to(),
+        unheard: &[],
         while_playing: heard::WHILE_PLAYING,
         // A reply to an edit is only about the edit.
         failed: &[],
@@ -586,11 +664,15 @@ fn from_song(no: &song::Refusal) -> Refusal {
 }
 
 /// As many lines as fit.
-pub(crate) fn short(mut text: String, lines: &[String]) -> String {
+pub(crate) fn short(text: String, lines: &[String]) -> String {
+    short_of(text, lines, LONGEST)
+}
+
+fn short_of(mut text: String, lines: &[String], most: usize) -> String {
     let mut length = text.chars().count();
     for (n, line) in lines.iter().enumerate() {
         length += line.chars().count() + 1;
-        if length > LONGEST {
+        if length > most {
             let left = lines.len() - n;
             text.push_str(&format!("\nand {left} more, which `look` shows"));
             break;

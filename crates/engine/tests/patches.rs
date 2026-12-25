@@ -249,7 +249,7 @@ fn a_node_that_failed_begins_anew_when_a_plan_names_it() {
         let at = (Ticks(tick), Ticks(tick));
         let plan = build(level).0;
         remote
-            .change_course_at(plan, at, (&[], anew), course)
+            .change_course_at(plan, at, (&[], anew), &[], course)
             .unwrap();
     };
     plays(8_000);

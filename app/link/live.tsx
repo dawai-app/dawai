@@ -1,15 +1,18 @@
 // The window on a real song: what dawai says, given to the views, and what a person does, given to dawai.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { useFrame, type Person } from "../look/index.ts";
+import { Movers, useFrame, type Mover, type Person } from "../look/index.ts";
 import { barAt } from "../views/bars.ts";
 import { inWords } from "../views/loop.ts";
 import { placedAt, type Act, type Change, type Now, type Said, type Trouble } from "../views/model.ts";
 import { CouldNotStart, Reaching } from "../views/opening.tsx";
 import { Window } from "../views/window.tsx";
-import { acting, curly, linedUp, sentence } from "./act.ts";
+import { acting, curly, linedUp, noticing, sentence, telling } from "./act.ts";
 import type { Dawai, Known } from "./dawai.ts";
-import { aheadOf, begun, comingOf, loopOf, peopleOf, Shapes, songOf } from "./now.ts";
+import { aheadOf, begun, comingOf, leftOf, loopOf, peopleOf, Shapes, handsOf, songOf } from "./now.ts";
 import { useRinging } from "./ringing.ts";
+import { exportsOf } from "./exports.ts";
+import { launchedAt } from "./plays.ts";
+import { removedBy } from "./who.ts";
 import { savedAs, useSaving } from "./saving.ts";
 import type { Stuck } from "./socket.ts";
 import { place } from "./units.ts";
@@ -30,6 +33,11 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
     const rest = all.filter((o) => o.id !== m.id), at = m.id === "ringing" ? rest.findIndex((o) => o.id === "stopped") : -1;
     return at < 0 ? [...rest, m] : rest.toSpliced(at, 0, m);
   }), []), unsay = useCallback((id: string) => setSaid((all) => all.filter((m) => m.id !== id)), []);
+  // A notice about one change goes once that's undone, however it was. It watches dawai itself, so no change is missed.
+  useEffect(() => dawai.watch(() => {
+    const undone = dawai.known().last?.undoes;
+    if (undone?.length) setSaid((all) => (all.some((m) => undone.includes(m.change!)) ? all.filter((m) => !undone.includes(m.change!)) : all));
+  }), [dawai]);
   const gesture = useGesture(dawai);
   const act = useMemo(() => acting(dawai, {
     say, unsay, quit, ...gesture, elsewhere: () => { const at = document.activeElement; return !!at && at !== document.body && !at.matches("input.rename"); },
@@ -43,18 +51,32 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
   const [shapes] = useState(() => new Shapes()), who = useMemo(() => peopleOf(known, shapes), [known.people, known.you]);
   const coming = useComing(dawai, known, who);
   const loop = useMemo(() => loopOf(known, who), [known.loop, takes, who]);
-  const song = useMemo(() => songOf(known, coming, refused, who, loop, needed), [music, coming, refused, needed, who, known.happened, known.looped, loop]);
+  const hands = useMemo(() => handsOf(known.moved, who, dawai.hand), [dawai, music, known.moved, who]);
+  const song = useMemo(() => {
+    const all = { ...songOf(known, coming, refused, who, loop, needed), hands, exports: exportsOf(known) };
+    return all.master ? { ...all, master: { ...all.master, clipped: known.clipped } } : all;
+  }, [music, coming, refused, needed, who, known.happened, known.looped, loop, known.plays, known.keeps, known.exports, takes, known.solo, playback.playing, hands, known.clipped]);
   const silent = playback.playing && playback.silent ? who.get(playback.by ?? "")?.name ?? "An agent" : undefined;
   const level = useMemo(() => known.nodes.find((n) => n.id === "level")?.settings.find((s) => s.id === "level"), [known.nodes]);
   const newest = useRef(known); // the next bars are told at every bar, and nothing that's drawn from `now` should be drawn again for that
   newest.current = known;
   const now = useMemo<Now>(() => ({
     playing: playback.playing, silent, agentsHeard: !!playback.would_be_heard, beat: dawai.beat,
-    clipAt: (t, c) => { const p = placedAt(t, dawai.beat()); return p?.clip === c ? ((dawai.beat() - p.from + (p.into ?? 0)) % c.beats) / c.beats : 0; }, // from Clips nothing is launched yet
+    clipAt: (t, c) => {
+      if (typeof t.launched === "number" && t.clips[t.launched] === c) return launchedAt(newest.current.plays, t.id, c, dawai);
+      const p = placedAt(t, dawai.beat());
+      return p?.clip === c ? ((dawai.beat() - p.from + (p.into ?? 0)) % c.beats) / c.beats : 0;
+    },
     ahead: () => { const { bars, music } = newest.current; return music && aheadOf(bars, music, dawai.beat(), dawai.running()); },
     // Along the same scale as the level's handle.
     meter: level && ((track) => () => { const loud = dawai.loud(track); return loud > 0 ? place(level, 20 * Math.log10(loud)) : 0; }),
-  }), [dawai, playback.playing, playback.would_be_heard, silent, level]);
+    peaks: (track) => known.peaks[track],
+  }), [dawai, playback.playing, playback.would_be_heard, silent, level, known.peaks]);
+
+  const names = useCallback((m: Mover) => {
+    const { bars, music } = newest.current, by = m.by === undefined ? undefined : who.get(m.by);
+    return { ...(by && { who: by }), ...(m.ends !== undefined && music && { left: leftOf(m.ends, music, dawai.beat(), dawai.running(), bars) }) };
+  }, [dawai, who]);
 
   // Another song: a notice or a refusal about the last one has numbers and ids that can be something else in this one. So they
   // go before anyone can press them, and before what's below says anything new.
@@ -63,9 +85,24 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
     setSaid([]);
     setRefused(new Map());
     setNeeded(new Map());
-    const called = music?.name;
-    say({ id: "another song", text: `${known.openedBy ? `${known.openedBy} opened “${called}”` : `“${called}” is open now`}. The song before it is saved.` });
   }, [known.songs]);
+  // Once for each time a song opens, and not again when the connection breaks and comes back. What was wrong with it is for
+  // everyone, also when dawai has just started with it.
+  const opened = useRef<string>(undefined);
+  useLayoutEffect(() => {
+    const { run, songs, openedBy, songBefore, notes = [] } = known;
+    if (!run || run === opened.current) return;
+    const other = songs > 0 && openedBy !== undefined;
+    opened.current = run;
+    if (!other && !notes.length) return;
+    const text = [other ? `${openedBy} opened “${music?.name}”.` : `“${music?.name}” is open.`, ...notes.map((n) => sentence(n).trim()), // right after the song they're about
+      ...(other ? [`${songBefore ? `“${songBefore}”` : "The song before it"} is saved.`] : [])].join(" ");
+    const back = other && openedBy !== "You" && songBefore && act.openSong ? { actions: [{ name: `Open ${songBefore}`, onPress: () => {
+      unsay("another song");
+      void act.openSong!(songBefore).then((no) => { if (no) act.notOpened?.(songBefore, no); });
+    } }] } : {};
+    say({ id: "another song", text, ...(notes.length > 0 && { stays: true }), ...back });
+  }, [known.run]);
   useHeardLater(known, who, say, unsay);
   useSilent(known, silent, say, unsay);
   useStopped(known, who, act, say, unsay);
@@ -73,6 +110,7 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
   const over = known.state === "on" || known.state === "stopped" || !!known.fault?.quiet;
   useEffect(() => { if (over) unsay("not silenced"); }, [over]); // it is quiet, or it can be asked again
   useArrivals(known, say);
+  useLostSolo(dawai, known, say, unsay);
   useLooped(known, who, act, say, unsay);
   useLinedUp(dawai, known, said.some((m) => m.id === "off bar"), unsay);
   const { saveAsked, onWhyNotSaved } = useSaving(dawai, known, say, unsay);
@@ -85,7 +123,7 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
   if (stuck) return <CouldNotStart why={sentence(stuck.wrong).trim()} first={stuck.first ? onFirst : undefined} again={ABOUT_A_SONG.test(stuck.wrong) ? undefined : again} />;
   if (known.state === "opening") return <NotYet there={known.there} quit={quit} />;
   // By `key`: it keeps what's selected and open by ids, so it begins afresh with another song.
-  return <Window key={known.songs} none={!music} fault={fault} quit={quit} song={song} now={now} act={act} trouble={troubleOf(known)} saved={savedAs(known.saving)} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} unheard={playback.unheard} said={said} onSaid={unsay} first={known.songs ? undefined : first} />;
+  return <Movers value={names}><Window key={known.songs} none={!music} fault={fault} quit={quit} song={song} now={now} act={act} trouble={troubleOf(known)} saved={savedAs(known.saving)} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} unheard={playback.unheard} said={said} onSaid={unsay} first={known.songs ? undefined : first} /></Movers>;
 }
 
 /** Before the first song: nothing for a blink, then that it's opening, and after ten seconds that something is wrong.
@@ -132,6 +170,23 @@ function useArrivals({ state, people }: Known, say: (m: Said) => void) {
     if (known.current) for (const p of here) if (!known.current.has(p.id)) say({ id: `here ${p.id}`, text: `${p.name} is here.` });
     known.current = new Set(here.map((p) => p.id));
   }, [state, people]);
+}
+
+/** Says so when someone else removes a soloed track, open here or not: what's heard changes with it. */
+function useLostSolo(dawai: Dawai, { lostSolo }: Known, say: (m: Said) => void, unsay: (id: string) => void) {
+  useEffect(() => {
+    if (!lostSolo) return;
+    const { happened, people, you, solo } = dawai.known(), gone = lostSolo.tracks.map((t) => t.id);
+    const still = (solo?.tracks ?? []).flatMap((s) => (gone.includes(s.track) ? [] : dawai.song.is(s.track, "track") ?? []));
+    for (const { id, name } of lostSolo.tracks) {
+      const by = removedBy(happened, id);
+      if (!by || by.who === you) continue;
+      const rest = still.length > 1 ? `${still.length} tracks are still soloed.` : still.length ? `${still[0]!.name} is still soloed.` : "It was soloed, so the other tracks are heard again.";
+      // The same id as the notice about any track that was open, so there's only ever one.
+      const notice = noticing(dawai, (is, more) => dawai.ask(is, more), telling(say), { say, unsay });
+      notice("lost track", curly(`${people.find((p) => p.id === by.who)?.name ?? "Someone"} removed “${name}”. ${rest}`), by.number, { back: "Undo theirs" });
+    }
+  }, [lostSolo]);
 }
 
 /** Says so when an agent makes some bars go round, or stops it, with a way back. */

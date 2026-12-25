@@ -138,28 +138,42 @@ impl Count {
 
 /// So many lines of each kind.
 fn lines(steps: &[i32], seeds: u32) {
-    let mut all = Count::default();
-    for plays in ALL {
-        for gap in [0.004, 0.0, -0.005, -0.02] {
-            let mut here = Count::default();
-            for &step in steps {
-                for (long, seed) in [0.25, 0.125]
-                    .into_iter()
-                    .flat_map(|long| (1..=seeds).map(move |seed| (long, seed)))
-                {
-                    let made = line(RATE, plays, step, gap, long, seed);
-                    here.add(&made);
-                    all.add(&made);
+    let count = |plays, gap| {
+        let mut here = Count::default();
+        for &step in steps {
+            for long in [0.25, 0.125] {
+                for seed in 1..=seeds {
+                    here.add(&line(RATE, plays, step, gap, long, seed));
                 }
             }
-            println!("{plays:?}, {gap} s between: {here:?}");
-            // Where both sound for 20 ms, a semitone is often missed.
-            let least = if gap == -0.02 { 7 } else { 8 };
-            assert!(
-                10 * here.within_15 >= least * here.notes,
-                "{plays:?} {gap}: {here:?}"
-            );
         }
+        here
+    };
+    // Side by side: one after another they take 14 s in the full check, longer than any other test.
+    let kinds = ALL.map(|plays| [0.004, 0.0, -0.005, -0.02].map(|gap| (plays, gap)));
+    let counts: Vec<_> = std::thread::scope(|threads| {
+        let kinds = kinds.as_flattened().iter();
+        let kinds =
+            kinds.map(|&(plays, gap)| (plays, gap, threads.spawn(move || count(plays, gap))));
+        let kinds: Vec<_> = kinds.collect();
+        let done = |(plays, gap, one): (_, _, std::thread::ScopedJoinHandle<Count>)| {
+            (plays, gap, one.join().expect("it counts"))
+        };
+        kinds.into_iter().map(done).collect()
+    });
+    let mut all = Count::default();
+    for (plays, gap, here) in counts {
+        println!("{plays:?}, {gap} s between: {here:?}");
+        // Where both sound for 20 ms, a semitone is often missed.
+        let least = if gap == -0.02 { 7 } else { 8 };
+        assert!(
+            10 * here.within_15 >= least * here.notes,
+            "{plays:?} {gap}: {here:?}"
+        );
+        all.notes += here.notes;
+        all.within_15 += here.within_15;
+        all.within_5 += here.within_5;
+        all.extra += here.extra;
     }
     println!("All: {all:?}");
     assert!(10 * all.within_15 >= 9 * all.notes, "{all:?}");

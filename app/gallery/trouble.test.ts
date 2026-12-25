@@ -106,8 +106,8 @@ test("an agent opens another song: the window begins afresh, and nothing of the 
   await says(page, "Juno is here.");
   const view = (name: string) => page.getByRole("tablist", { name: "View" }).getByRole("tab", { name });
   await view("Clips").click();
-  await pretend(page, (p) => { p.started = p.run; p.openedBy = "Moss"; p.saving = { saving: "yes" }; p.song.set("song", { ...p.song.get("song")!, name: "Rain" } as never); p.restart([...p.song.values()]); });
-  await says(page, "Moss opened “Rain”. The song before it is saved.");
+  await pretend(page, (p) => { p.started = p.run; p.openedBy = "Moss"; p.before = "First song"; p.saving = { saving: "yes" }; p.song.set("song", { ...p.song.get("song")!, name: "Rain" } as never); p.restart([...p.song.values()]); });
+  await says(page, "Moss opened “Rain”. “First song” is saved.");
   assert.equal(await page.locator(".notice").count(), 1, "only the new one");
   assert.equal(await page.title(), "Rain");
   assert.equal(await view("Song").getAttribute("aria-selected"), "true");

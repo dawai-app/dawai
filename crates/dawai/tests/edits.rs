@@ -8,8 +8,22 @@ use tools::{Call, cue, edit, find, look, undo};
 
 #[path = "edits/help.rs"]
 mod help;
+#[path = "edits/keeps.rs"]
+mod keeps;
+#[path = "edits/players.rs"]
+mod players;
 #[path = "edits/slices.rs"]
 mod slices;
+#[path = "edits/stretches.rs"]
+mod stretches;
+
+/// dawai's own program runs players' code.
+fn helper() -> ::players::Helper {
+    ::players::Helper {
+        program: env!("CARGO_BIN_EXE_dawai").into(),
+        words: vec!["run-players".into()],
+    }
+}
 
 struct Desk {
     song: OpenSong,
@@ -17,7 +31,8 @@ struct Desk {
 
 impl Desk {
     fn new() -> Desk {
-        let song = OpenSong::new(Song::new(translator::nodes()), Moves::Steps);
+        let song =
+            OpenSong::new(Song::new(translator::nodes()), Moves::Steps).runs_players_by(helper());
         let mut desk = Desk { song };
         // Everything from before its first look counts as seen.
         for who in ["Juniper", "Robin"] {
@@ -66,6 +81,11 @@ impl Desk {
             assert!(!reply.lines().any(is_one), "{reply}");
         }
         reply.split_once('\n').map_or("", |(_, rest)| rest).into()
+    }
+
+    /// Plays on by so many bars of four beats, at 120 beats a minute.
+    fn goes_on(&mut self, bars: usize) {
+        self.song.go_on(bars * 96_000, |_| ()).unwrap();
     }
 
     fn newest(&self) -> u64 {
@@ -736,8 +756,8 @@ fn what_is_refused_says_what_to_do() {
             "An \"add\" step has no \"colour\"",
         ),
         (
-            json!({"add": "section", "name": "Drop"}),
-            "dawai can't add a section yet. An edit can",
+            json!({"add": "cable"}),
+            "dawai can't add a cable yet. An edit can",
         ),
         (
             json!({"add": "node", "to": "bass"}),
@@ -1005,7 +1025,7 @@ fn a_circle_is_named() {
         {"set": {"bass.level": "-3 dB"}},
         {"connect": "echo", "to": "bass", "by": "-6 dB"}
     ]));
-    let says = "Step 2: That goes round in a circle: ";
+    let says = "Step 2: This would feed back into itself: ";
     assert!(no.starts_with(says), "{no}");
     assert!(
         no.contains("Bass > Echo") || no.contains("Echo > Bass"),
@@ -1308,10 +1328,6 @@ fn a_curve_that_cant_be_drawn_says_why() {
     desk.does(kick());
     let curve = |are: &str| json!({"curve": "bass/filter.cutoff", "are": are});
     for (step, says) in [
-        (
-            json!({"curve": "bass/filter.cutoff", "bars": "1-2", "are": "1|1 400 Hz"}),
-            "dawai can't replace only some bars of a curve yet. Leave \"bars\" out, and write all its points",
-        ),
         (
             json!({"curve": "bass/filter.cutoff"}),
             "This doesn't say which points. Use {\"curve\": ",

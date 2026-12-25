@@ -1,6 +1,7 @@
 //! Songs as they sound, with the real nodes.
 use common::*;
 use song::{Id, Kind, Part, Step};
+use translator::{ByPlayer, Given};
 
 mod common;
 
@@ -391,4 +392,40 @@ fn slices_with_the_quickest_attack_are_too_loud_for_a_moment_at_a_cut() {
         louder < 0.05 && quieter < 0.05,
         "with the usual one: {quieter} and {louder}"
     );
+}
+
+/// Three clips, each with one note as long as itself: before the four bars, in them, and after them.
+#[test]
+fn what_a_player_gives_a_whole_track_is_heard_between_the_clips_around_it() {
+    let mut t = Tone::new(); // from beat 1 to 9
+    for beat in [12.0, 22.0] {
+        let clip = t.desk.clip(t.track, beat, 2.0, 2.0, 0.0);
+        t.desk.notes(clip, &[(0.0, 2.0, 60, 127)]);
+    }
+    let note = |at| engine::Note {
+        at: beats(at),
+        long: beats(1.0),
+        key: 60,
+        velocity: 127,
+    };
+    let given = Given {
+        clip: None,
+        from: beats(4.0),
+        long: beats(16.0),
+        notes: [note(1.0), note(12.0)].into(),
+    };
+    let by = ByPlayer {
+        over: beats(4.0),
+        given: Some(given),
+    };
+    t.desk.performed.players.insert(t.track, by);
+    let heard = t.desk.hear(0.0, 25 * BEAT);
+    // The player's are at 5 and 16. What's written in its bars is silent.
+    let is_heard = |beat: f64| at(&heard, beat).abs() > LEVEL.abs() / 10.0;
+    let all: Vec<usize> = (0..25).filter(|n| is_heard(*n as f64 + 0.5)).collect();
+    assert_eq!(
+        all.iter().filter(|n| **n > 9).copied().collect::<Vec<_>>(),
+        [16, 22, 23]
+    );
+    assert!([1, 2, 3, 5].iter().all(|n| all.contains(n)) && !all.contains(&0));
 }
