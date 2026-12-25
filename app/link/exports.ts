@@ -7,13 +7,19 @@ import type { Id } from "./records.ts";
 export function stemsOf(dawai: Pick<Dawai, "song" | "known">): Stems {
   const { song } = dawai, tracks = dawai.known().music?.tracks ?? [];
   const trackOf = (id: Id) => { let at = id; for (let n = song.is(at, "node"); n; n = song.is(at, "node")) at = n.in as Id; return at; };
-  const sends = song.all("cable").map((c) => ({ from: trackOf(c.from as Id), to: c.to as string })).filter((c) => c.to === "main" || song.is(c.to as Id, "track"));
+  const cables = song.all("cable");
+  const sends = cables.filter((c) => c.to === "main" || song.is(c.to as Id, "track")).map((c) => ({ from: trackOf(c.from as Id), at: c.from as string, tap: c.tap, to: c.to as string }));
+  // Whether the track's mute silences what goes this way: taken after it, straight from the track or through a send.
+  const muteStops = (c: (typeof sends)[number]) => {
+    const into = c.at === c.from ? [c] : cables.filter((o) => o.to === c.at && o.from !== c.at);
+    return into.length > 0 && into.every((o) => o.from === c.from && o.tap === "after");
+  };
   const goes = (track: string) => [...new Set(sends.filter((c) => c.from === track && c.to !== track).map((c) => c.to))];
   const stems: Stems = { files: 0, without: [] };
   for (const t of tracks) {
     const to = goes(t.id), heard = t.placed.length > 0 || sends.some((c) => c.to === t.id && c.from !== t.id);
     if (!heard) stems.without.push({ name: t.name, why: "silent" });
-    else if (t.muted) stems.without.push({ name: t.name, why: "muted" });
+    else if (t.muted && sends.every((c) => c.from !== t.id || c.to !== "main" || muteStops(c))) stems.without.push({ name: t.name, why: "muted" });
     else if (to.includes("main")) stems.files++;
     else if (!to.length) stems.without.push({ name: t.name, why: "nowhere" });
     else stems.without.push({ name: t.name, why: "in", into: to.map((id) => tracks.find((o) => o.id === id)?.name ?? "another track") });

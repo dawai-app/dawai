@@ -75,15 +75,16 @@ export function Export({ song, act, state, set }: { song: Song; act: Act; state:
   };
   const shut = (stems: boolean) => { set((was) => ({ ...was, form: undefined })); setFocus(`.open-export button[data-stems="${stems}"]`); };
   const formOf = ({ stems, bars, name, depth, rate }: Asks["export"]): Form => ({ stems: !!stems, some: !!bars, first: String(bars?.first ?? 1), last: String(bars?.last ?? song.bars), name, depth, rate });
-  const send = async (what: Asks["export"]) => {
+  // `fromForm`: the form asked. "Try again" doesn't, and leaves alone what's being filled in unless it's refused.
+  const send = async (what: Asks["export"], fromForm = true) => {
     setSending(true);
     const answer = await act.startExport?.(what);
     setSending(false);
     if (!answer) return;
     if ("export" in answer) {
-      set((was) => ({ ...was, form: undefined, asked: new Map(was.asked).set(answer.export, what) }));
+      set((was) => ({ ...was, ...(fromForm && { form: undefined }), asked: new Map(was.asked).set(answer.export, what) }));
       setFocus(`[data-export="${answer.export}"] button`);
-    } else set((was) => ({ ...was, form: { ...(was.form ?? formOf(what)), wrong: { text: answer.wrong, field: answer.field } } }));
+    } else set((was) => ({ ...was, form: { ...((fromForm && was.form) || formOf(what)), wrong: { text: answer.wrong, field: answer.field } } }));
   };
 
   const number = (text: string) => (/^\s*\d+\s*$/.test(text) && +text >= 1 && +text <= song.bars ? +text : undefined);
@@ -125,7 +126,7 @@ export function Export({ song, act, state, set }: { song: Song; act: Act; state:
           {!form.some && <p className="dim">It ends when the last echo has gone.</p>}
           {stems && <><p>{stemWords(stems)}</p><p className="dim">Together they make the mix as it is before Master’s level and limiter.</p></>}
           <p className="dim">The song as written. Launched clips and players are left out until you keep them. Solo is ignored.</p>
-          {form.wrong && form.wrong.field !== "name" && form.wrong.field !== "bars" && <Refusal failed="Export failed." text={form.wrong.text} onClose={() => change({})} />}
+          {form.wrong && form.wrong.field !== "name" && form.wrong.field !== "bars" && <Refusal text={form.wrong.text} onClose={() => change({})} />}
           <span className="buttons">
             <Button kind="main" disabled={sending || (!!form.stems && !stems?.files)} onPress={submit}>{stems?.files ? `Export ${count(stems.files, "file")}` : "Export"}</Button>
             <Button kind="quiet" onPress={() => shut(form.stems)}>Cancel</Button>
@@ -136,7 +137,7 @@ export function Export({ song, act, state, set }: { song: Song; act: Act; state:
       </div>)}
       {shown.map((e) => e.how === "failed" && <div key={e.export} data-export={e.export}>
         <Refusal failed="Export failed." text={`${named(e)}: ${e.why}. No file was left behind.`} onClose={() => close(e.export)}
-          actions={asked.has(e.export) ? [{ name: "Try again", onPress: () => { close(e.export); void send(asked.get(e.export)!); } }] : []} />
+          actions={asked.has(e.export) ? [{ name: "Try again", onPress: () => { close(e.export); void send(asked.get(e.export)!, false); } }] : []} />
       </div>)}
       {shown.some((e) => e.how === "done") && <List label="Exported">
         {[...shown].reverse().map((e) => e.how === "done" && <Row key={e.export} title={named(e)} when="Done" what={doneWords(e)} actions={[{ name: "Close", label: `Close: ${named(e)}`, onPress: () => close(e.export) }]} />)}
