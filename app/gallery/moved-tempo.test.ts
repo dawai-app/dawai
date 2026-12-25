@@ -67,7 +67,8 @@ test("a press that hardly moves is a click, and ↑ ↓ under Now move the tempo
   await says(page, /: 90 bpm, moved by you/);
   assert.equal(await panel(page).getByRole("textbox", { name: "In the song" }).inputValue(), "120");
   await panel(page).getByRole("button", { name: "Make this the song’s tempo" }).click();
-  await back(page).waitFor({ state: "detached" });
+  // Not `back`: as soon as the edit is in, that says "Back to 90", and the tempo isn't given back yet.
+  await page.locator(".tempo-back").waitFor({ state: "detached" });
   await settled(page);
   assert.equal(await panel(page).getByRole("textbox", { name: "In the song" }).inputValue(), "90");
   assert.deepEqual((await asked(page)).slice(-2), ["edit", "give_tempo_back"]);
