@@ -2564,6 +2564,22 @@ impl Session {
                     let mut group: BTreeSet<u64> = some.chain([line.number]).collect();
                     let whole = group.clone();
                     group.retain(|n| undone_by(n).is_none_or(|undo| whole.contains(&undo)));
+                    if !self.missed_some && self.is_ready(&self.landed, &group) {
+                        let mut small = group.clone();
+                        for n in group.iter().filter(|n| **n != line.number) {
+                            small.remove(n);
+                            if !self.is_ready(&self.landed, &small) {
+                                small.insert(*n);
+                            }
+                        }
+                        let mut out = format!("MISS of {} waiting, needs {:?} beside {:?} smallest {small:?}\n", others.len() + 1, line.needs, self.beside);
+                        for n in small.iter().chain(line.needs.iter().filter(|n| !small.contains(n))) {
+                            let c = self.change(*n);
+                            let l = waiting.iter().find(|w| w.number == *n && !w.is_cue);
+                            out += &format!("MISS   #{n} person {} undone_by {:?} held {:?} lands {:?} needs {:?}: {}\n", c.by.who == self.people[0], undone_by(n), l.map(|l| l.held), l.and_then(|l| l.lands), l.map(|l| &l.needs), format!("{:?}", c.facts).chars().take(700).collect::<String>());
+                        }
+                        print!("{out}");
+                    }
                     self.missed_some |= self.is_ready(&self.landed, &group);
                 }
             }
