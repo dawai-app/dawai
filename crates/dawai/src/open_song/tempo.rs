@@ -4,7 +4,7 @@ use super::{Heard, OpenSong};
 use song::Who;
 use stage::Long;
 use std::collections::VecDeque;
-use time::{Course, TimeMap};
+use time::Course;
 
 /// So many of the last courses are kept for finding where the song was on a sample a moment ago.
 const KEPT: usize = 32;
@@ -48,11 +48,13 @@ impl Told {
 
 impl Heard {
     /// The player goes by this from its first sample on. Says no if that takes a plan.
-    fn goes_by(&mut self, course: &Course, map: &TimeMap) -> bool {
+    fn goes_by(&mut self, course: &Course) -> bool {
         // One that's owed or was refused can have another map, or have the song elsewhere.
         if self.missing.is_some() || self.refused.is_some() && !course.is_moved() {
             return false;
         }
+        // By the map of its newest plan. The stage's can have another tempo already that has just landed.
+        let map = self.away.back().map_or(&self.time, |plan| &plan.time);
         let counted = course.counted_from(self.since, self.rate.into(), map);
         match self.remote.goes_by(counted) {
             true => self.told.is_told(*course),
@@ -92,14 +94,18 @@ impl OpenSong {
     /// come with a plan are left to that.
     pub(super) fn follows_the_tempo(&mut self, before: Option<i64>) {
         let moves = self.stage.take_moves(before);
-        if !self.stage.is_playing() {
-            return; // the next Play begins with it
+        // What came before a stop that has just landed is still played. Otherwise the next Play begins with it.
+        if !self.stage.is_playing() && before.is_none() {
+            return;
         }
         for course in &moves {
-            let map = self.stage.time_map();
-            let goes = (self.heard.as_mut()).is_none_or(|heard| heard.goes_by(course, map));
+            let goes = (self.heard.as_mut()).is_none_or(|heard| heard.goes_by(course));
             if !goes {
-                let from = course.next(course.began(), map).running;
+                let from = match before {
+                    // It comes with what has just landed. That can have another map, by which this course is elsewhere.
+                    Some(_) => self.stage.now().running,
+                    None => course.next(course.began(), self.stage.time_map()).running,
+                };
                 self.sounds_different(from);
             }
         }
@@ -109,7 +115,7 @@ impl OpenSong {
             && let Some(heard) = &mut self.heard
             && heard.told.owes
         {
-            heard.goes_by(self.stage.course(), self.stage.time_map());
+            heard.goes_by(self.stage.course());
         }
     }
 }

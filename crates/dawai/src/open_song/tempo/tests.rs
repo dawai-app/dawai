@@ -215,6 +215,33 @@ fn a_move_never_overtakes_a_jump_that_waits() {
     assert_eq!(open.stage.tempo(), 200.0);
 }
 
+/// A cue stops the song right after the tempo has moved. The player plays up to there by that tempo too, so it begins nothing of
+/// what's after the stop and leaves nothing out.
+#[test]
+fn a_move_right_before_a_stop_is_heard_up_to_it() {
+    for offset in 0..12 {
+        let mut open = open(1);
+        open.play().unwrap();
+        plays(&mut open, 1_000 + offset * 41);
+        let agent = Ask::agent(By::new(&Who::new("a1"), 0, 1)).at(When::Bar);
+        open.cue("stop", vec![Act::Stop], agent).unwrap();
+        for i in 0.. {
+            // The second comes within 10 ms, so it begins by itself in the stretch that's played next.
+            open.turns_the_tempo([60.0, 390.0][i % 2], &hand());
+            plays(&mut open, 200);
+            open.turns_the_tempo([390.0, 60.0][i % 2], &hand());
+            plays(&mut open, 512);
+            if !open.stage.is_playing() {
+                break;
+            }
+        }
+        plays(&mut open, 5_000);
+        assert_eq!(open.stage.now().running, Ticks(BAR));
+        let is = open.heard.as_ref().unwrap().next().running;
+        assert_eq!(is, Ticks(BAR), "{offset}");
+    }
+}
+
 /// Renders and what's measured are of the song as it's written.
 #[test]
 fn a_render_has_the_songs_own_tempo() {
