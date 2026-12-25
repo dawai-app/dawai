@@ -85,9 +85,9 @@ type Fields = Vec<(&'static str, Option<Value>)>;
 
 /// Where a clip on the timeline is.
 #[derive(Clone, Copy)]
-struct Span {
-    at: i64,
-    until: i64,
+pub(super) struct Span {
+    pub at: i64,
+    pub until: i64,
 }
 
 /// Some time of a clip's, or a point's. In a draft it can still lack one, or have one that no song has, because that's only looked at when it's
@@ -98,7 +98,7 @@ pub(super) fn time_of(record: &Record, field: &str) -> Option<i64> {
 }
 
 impl Span {
-    fn of(clip: &Record) -> Option<Span> {
+    pub fn of(clip: &Record) -> Option<Span> {
         let at = time_of(clip, "at")?;
         let until = at + time_of(clip, "for")?;
         Some(Span { at, until })
@@ -511,7 +511,13 @@ impl SongDraft<'_> {
     }
 
     /// The part of a clip on the timeline between these two moments, as a clip of its own that starts at `to`.
-    fn piece(&mut self, clip: Id, from: i64, until: i64, to: i64) -> Result<Id, Refusal> {
+    pub(super) fn piece(
+        &mut self,
+        clip: Id,
+        from: i64,
+        until: i64,
+        to: i64,
+    ) -> Result<Id, Refusal> {
         let place = self.records().get(clip).and_then(|clip| {
             let into = later(clip, from - Span::of(clip)?.at)?;
             let fields = [
@@ -536,7 +542,7 @@ impl SongDraft<'_> {
     }
 
     /// Its notes stay where they are in the song.
-    fn trim(&mut self, clip: Id, at: i64, until: i64) -> Result<(), Refusal> {
+    pub(super) fn trim(&mut self, clip: Id, at: i64, until: i64) -> Result<(), Refusal> {
         let record = self.records().get(clip);
         let into = record.and_then(|clip| later(clip, at - Span::of(clip)?.at));
         let Some(into) = into else {
@@ -584,7 +590,7 @@ impl SongDraft<'_> {
         Ok(())
     }
 
-    fn make_way(
+    pub(super) fn make_way(
         &mut self,
         track: Id,
         bars: Span,

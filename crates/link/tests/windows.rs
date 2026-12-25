@@ -1421,7 +1421,80 @@ fn every_example_of_an_action_is_done() {
         assert_eq!(answer["is"], "change", "{}: {answer}", path.display());
         done += 1;
     }
-    assert_eq!(done, 29);
+    assert_eq!(done, 31);
+}
+
+/// The change says which bars were moved, so a window can take its loop along. So does the change that takes it back.
+#[test]
+fn a_change_says_which_bars_it_put_in_or_took_out() {
+    let (desk, mut window, [bass, _, clip]) = with_a_clip();
+    let mut moved = |ask: Value| {
+        let ask = window.asks(ask);
+        let answer = window.until(ask).pop().unwrap();
+        assert_eq!(answer["is"], "change", "{answer}");
+        answer["change"].get("moved_bars").cloned()
+    };
+    let edit = |steps: Value| json!({"is": "edit", "steps": steps});
+    let bars = |by: i64| Some(json!([{"at": 4, "by": by * 4, "bar": 2, "bars": by}]));
+    let undo = || json!({"is": "undo", "number": records_number(&desk)});
+    let put_in = json!({"do": "insert_bars", "at": 4, "long": 8});
+    let taken_out = json!({"do": "remove_bars", "from": 4, "until": 16});
+    assert_eq!(moved(edit(json!([put_in]))), bars(2));
+    assert_eq!(moved(undo()), bars(-2));
+    assert_eq!(moved(edit(json!([taken_out]))), bars(-3));
+    // The clip was 8 quarters long, and all but the first bar of it is gone.
+    let long = records(&desk).value(clip.parse().unwrap(), "for").unwrap();
+    assert_eq!(long, Ticks::from_quarters(4.0).into());
+    assert_eq!(moved(undo()), bars(3));
+    let named = json!({"set": bass, "field": "name", "now": "Low"});
+    assert_eq!(moved(edit(json!([named]))), None);
+    // Started again with one bar more: what it had put in comes out, and then both go in.
+    let again = |long: i64| {
+        let step = json!({"do": "insert_bars", "at": 4, "long": long});
+        json!({"is": "edit", "group": "more bars", "again": true, "steps": [step]})
+    };
+    assert_eq!(moved(again(4)), bars(1));
+    let both = [bars(-1), bars(2)].map(|one| one.unwrap()[0].clone());
+    assert_eq!(moved(again(8)), Some(json!(both)));
+}
+
+/// Bars are put in and taken out whole, and nothing that isn't known is passed over.
+#[test]
+fn bars_that_cant_be_put_in_or_taken_out_are_refused() {
+    let (desk, mut window, [bass, ..]) = with_a_clip();
+    let before = records(&desk);
+    for (step, wrong) in [
+        (
+            json!({"do": "insert_bars", "at": 5, "long": 4}),
+            "inside bar 2",
+        ),
+        (
+            json!({"do": "insert_bars", "at": 4, "long": 3}),
+            "whole bars",
+        ),
+        (
+            json!({"do": "remove_bars", "from": 4, "until": 7}),
+            "inside bar 2",
+        ),
+        (json!({"do": "insert_bars", "at": 4}), "long"),
+        (
+            json!({"do": "remove_bars", "from": 4, "until": 8, "bars": 1}),
+            "bars",
+        ),
+        (
+            json!({"do": "insert_bars", "at": 4, "long": 4, "fills": [{"node": bass}]}),
+            "switch",
+        ),
+    ] {
+        let ask = window.asks(json!({"is": "edit", "steps": [step]}));
+        let answer = window.until(ask).pop().unwrap();
+        assert_eq!(answer["is"], "refused", "{answer}");
+        assert!(
+            answer["wrong"].as_str().unwrap().contains(wrong),
+            "{answer}"
+        );
+        assert!(before == records(&desk), "{answer}");
+    }
 }
 
 #[test]

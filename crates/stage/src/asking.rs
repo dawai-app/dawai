@@ -23,12 +23,15 @@ impl Stage {
         self.step_begins();
         let were = self.settings_were();
         let (deed, group) = (ask.deed.as_ref(), ask.group.as_deref());
+        let moved = ask.moved_bars.clone();
         let number = match group {
             // The title is about what's different from just before then, and not about the steps.
             Some(group) if ask.again && self.song.group(&ask.by.who, group).is_some() => {
-                self.song.edit_again(group, steps, ask.by.clone())?
+                self.song.edit_again(group, steps, moved, ask.by.clone())?
             }
-            _ => self.song.edit_as(deed, group, steps, ask.by.clone())?,
+            _ => self
+                .song
+                .edit_as(deed, moved, group, steps, ask.by.clone())?,
         };
         for which in &ask.holds {
             if let Some(number) = number {
