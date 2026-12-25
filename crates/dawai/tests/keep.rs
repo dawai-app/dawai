@@ -1514,6 +1514,65 @@ fn a_note_thats_hit_again_by_the_same_launch_is_two_notes() {
     assert_eq!(written_on(&jam.song(), track), wants);
 }
 
+/// Two bars are kept one at a time, so the second keep has the first one's clip beside it. The note held over the line between them
+/// is hit again there or goes on, and what's written says which.
+#[test]
+fn a_note_at_the_edge_of_the_kept_bars_is_hit_again_only_if_it_was() {
+    let before_line = 2 * BAR - 960;
+    let first = (BAR - 960, 1_500, 50);
+    let later = (before_line, 1_500, 50);
+    // The clip that stays has the later one, so the kept one ends a tick sooner.
+    let ends_sooner = vec![first, (before_line, 959, 50), later];
+    // It has the earlier one, so the kept one is written a tick sooner. It still sounds from the line.
+    let is_another = vec![
+        first,
+        (before_line - 1, 1_501, 50),
+        (3 * BAR - 960, 960, 50),
+    ];
+    let one = vec![first, later];
+    for (again, bars, wants) in [
+        (true, [2, 1], ends_sooner),
+        (true, [1, 2], is_another),
+        (false, [2, 1], one.clone()),
+        (false, [1, 2], one),
+    ] {
+        let what = format!("again: {again}, bars {bars:?}");
+        let (mut song, tracks) = two_tracks();
+        let [track, _] = tracks;
+        let row = RowAt::New("Row".into());
+        let held = notes(&[(0, 1_500, 50)]);
+        let clip = put(&mut song, ClipAt::Grid { track, row }, (BAR, 960), held);
+        let mut jam = Jam::new(song);
+        jam.plays();
+        jam.goes(BAR - 200);
+        jam.cue(Act::Launch { clip }, When::Bar);
+        jam.goes(BAR);
+        if again {
+            jam.cue(Act::Launch { clip }, When::Bar);
+        }
+        jam.goes(BAR + 400);
+        for bar in bars {
+            let wish = ToKeep {
+                bars: WhichBars::OfTheSong {
+                    from: Ticks(bar * BAR),
+                    until: Ticks((bar + 1) * BAR),
+                },
+                moment: Ticks(running(&jam.open)),
+                at: None,
+            };
+            let keep = jam.open.stage().would_keep(&wish).unwrap();
+            jam.presses(&KeepPress::New(wish), &keep);
+            assert!(compares(&jam, &keep, tracks, true, &what) > 3_000);
+            let again = jam.open.stage().would_keep(&wish);
+            assert!(
+                matches!(again, Err(CantKeep::NothingNew { .. })),
+                "{what}: {again:?}"
+            );
+        }
+        assert_eq!(written_on(&jam.song(), track), wants, "{what}");
+    }
+}
+
 /// A loop of two beats whose curve goes up, jumps, and goes on towards a point beyond its end. A player gives other notes in each,
 /// so the clip is written out, and its curve with it: what's heard is the same, and the points count.
 #[test]
