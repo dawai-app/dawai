@@ -539,3 +539,82 @@ fn a_turn_that_still_waits_can_be_undone_and_the_player_has_it_again_at_once() {
     assert_eq!((t.has(), t.how(0)), (Some(0), vec![PlayersSetting::Heard]));
     assert!(t.stage.loops_moved().is_some(), "and there's a plan for it");
 }
+
+/// Its loop is in the middle of a line, and it doesn't go on along that when the song went elsewhere.
+#[test]
+fn after_a_jump_a_line_stops_where_it_was() {
+    let mut t = tried(false);
+    let point = |at, value, then| Point {
+        at,
+        value: Setting::Number(value),
+        then,
+    };
+    let line = vec![
+        point(0.0, 500.0, Then::Line),
+        point(4.0, 1_000.0, Then::Hold),
+    ];
+    t.cue(vec![t.starts(0)]);
+    t.plays_on(1.5, |_, n| match n {
+        1 | 2 => Some(Ok(sets("Filter.cutoff", Moves::Along(line.clone())))),
+        _ => None,
+    });
+    let was = t.is();
+    assert!((600.0..900.0).contains(&was), "{was}");
+    t.stage.jump(Ticks(5 * BAR + BAR / 4));
+    t.plays_on(1.8, |_, _| None);
+    assert_eq!((t.is(), t.has()), (was, Some(0)));
+}
+
+/// It slides from there, and not from where its loop began.
+#[test]
+fn a_player_that_gets_it_back_in_the_same_loop_begins_where_the_hand_was() {
+    let mut t = tried(false);
+    let gives = |_, _| cutoff(500.0);
+    t.cue(vec![t.starts(0)]);
+    t.plays_on(1.3, gives);
+    let edit = t.turns(900.0);
+    t.plays_on(1.5, gives);
+    t.undoes(edit);
+    t.plays_on(1.6, gives);
+    assert_eq!((t.is(), t.has()), (500.0, Some(0)));
+    let performed = t.stage.performed(Ticks(0));
+    let IsSet::Loop { before, .. } = &performed.settings[&t.filter]["cutoff"] else {
+        panic!("{:?}", performed.settings);
+    };
+    assert_eq!(before.number().map(f64::round), Some(900.0));
+}
+
+#[test]
+fn a_launch_also_counts_for_its_player_that_has_no_loop_yet() {
+    let mut t = tried(true);
+    t.cue(vec![t.starts(0)]);
+    // Its code is still busy with the first loop.
+    let [(first, _)] = &t.stage.loops_to_run()[..] else {
+        panic!("one loop to run");
+    };
+    let first = *first;
+    t.cue(vec![t.starts(1)]);
+    t.plays_on(0.2, |_, _| cutoff(600.0));
+    assert_eq!(t.has(), Some(1));
+    let clip = t.clips[0];
+    t.cue(vec![Act::Launch { clip }]);
+    t.stage.loop_came(first, cutoff(300.0).unwrap(), &finds);
+    t.plays_on(2.5, |which, _| cutoff([300.0, 600.0][which]));
+    assert_eq!((t.is(), t.has()), (300.0, Some(0)));
+}
+
+/// The player isn't there any more when the hand's turn is undone, so it's where the hand took it.
+#[test]
+fn an_undone_turn_leaves_it_where_a_player_that_has_stopped_had_it() {
+    let mut t = tried(false);
+    let gives = |_, _| cutoff(500.0);
+    t.cue(vec![t.starts(0)]);
+    t.plays_on(1.5, gives);
+    let edit = t.turns(900.0);
+    t.cue(vec![t.ends(0)]);
+    t.plays_on(2.5, gives);
+    assert_eq!(t.is(), 900.0);
+    t.undoes(edit);
+    t.plays_on(2.6, gives);
+    assert_eq!((t.is(), t.has()), (500.0, None));
+}
