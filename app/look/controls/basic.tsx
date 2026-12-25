@@ -47,12 +47,13 @@ export function Solo({ track, on, cannot, onPress }: { track: string; on: boolea
 }
 
 /** One of a few. As `tabs` it switches what's shown, else it sets something. Up to about five: more needs a Menu. */
-export function Choices<T extends string>({ label, options, value, keys, tabs, onChoose }: {
+export function Choices<T extends string>({ label, options, value, keys, tabs, after, onChoose }: {
   label: string;
   options: readonly T[];
   value: T;
   keys?: readonly string[];
   tabs?: boolean;
+  after?: Partial<Record<T, ReactNode>>; // said after an option's name, and part of it: "Master clipped"
   onChoose: (value: T) => void;
 }) {
   const arrows = useArrows<HTMLDivElement>("row");
@@ -61,7 +62,7 @@ export function Choices<T extends string>({ label, options, value, keys, tabs, o
       {options.map((o, i) => (
         <button key={o} type="button" data-item data-chosen={o === value} role={tabs ? "tab" : "radio"}
           {...(tabs ? { "aria-selected": o === value } : { "aria-checked": o === value })} onClick={() => onChoose(o)}>
-          {o}
+          {after?.[o] ? <span>{o} {after[o]}</span> : o}
           {keys?.[i] && <kbd aria-hidden>{keys[i]}</kbd>}
         </button>
       ))}
