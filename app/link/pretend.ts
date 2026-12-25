@@ -189,6 +189,8 @@ export class Pretend {
     if (m.is === "give_back") { // at once, and what a hand is on stays
       this.taken = this.taken.filter((t) => ("all" in m ? t.back !== "curve" || (t.does === "hand" && t.on) : t.set !== m.set || t.field !== m.field));
       this.say({ is: "taken", taken: this.taken });
+      const moved = this.moved.filter((x) => x.on || x.back !== "curve" || !("all" in m || (x.set === m.set && x.field === m.field)));
+      if (moved.length < this.moved.length) this.say({ is: "moved", moved: (this.moved = moved) });
     }
     if (m.is === "solo" || m.is === "unsolo") { // at once
       const rest = "all" in m ? [] : this.soloed.filter((s) => s.track !== m.track);

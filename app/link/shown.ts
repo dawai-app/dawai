@@ -21,6 +21,9 @@ const kept = <T>(was: T[] | undefined, now: T[]) => (was && was.length === now.l
 
 const NONE: ReadonlySet<Ref> = new Set();
 
+/** Since whose turn automation is off, as a knob and its lane say it. */
+export const turnedIt = (name: string) => `${name} turned it`;
+
 export class Shown {
   readonly #held: Held;
   readonly #nodes: ReadonlyMap<string, NodeInfo>;
@@ -59,7 +62,8 @@ export class Shown {
     const now = new Map(taken.flatMap((t): [string, { node: Ref; setting: string; curve: boolean; since?: string }][] => {
       if (t.does === "hand" && t.on && t.by === you) return [];
       const setting = t.field.slice("set.".length);
-      return [[`${t.set} ${setting}`, { node: t.set, setting, curve: t.back === "curve", ...(t.does !== "hand" && t.by !== you && { since: `${name(t.by)}’s ${t.does}` }) }]];
+      const since = t.by === you || (t.does === "hand" && t.on) ? undefined : t.does === "hand" ? turnedIt(name(t.by)) : `${name(t.by)}’s ${t.does}`;
+      return [[`${t.set} ${setting}`, { node: t.set, setting, curve: t.back === "curve", ...(since && { since }) }]];
     }));
     for (const [all, other] of [[this.#taken, now], [now, this.#taken]] as const) for (const [key, t] of all) if (JSON.stringify(t) !== JSON.stringify(other.get(key))) this.#retaken.add(t.node);
     this.#taken = now;

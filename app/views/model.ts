@@ -14,7 +14,7 @@ export interface Placed { clip: Clip; from: number; beats: number; into?: number
  *  to turn: only `text` says what's in it. */
 export interface Setting { name: string; value: number; live?: number; at?: () => number | undefined; says?: (at: number) => string; mover?: () => Mover | undefined; text: string; movedBy?: string; moved?: boolean; words?: boolean; back?: WayBack }
 /** A setting something has moved, as dawai says it, with the way back. Without `held` its automation is off. With it, it has
- *  none, and `held` is what it was, such as "35 %". `since`: "Moss’s ramp", when someone else turned it off. */
+ *  none, and `held` is what it was, such as "35 %". `since`: "Moss’s ramp" or "Moss turned it", when someone else turned it off. */
 export interface WayBack { id: string; held?: string; since?: string }
 /** `holds`: it's a Notes box, and what's inside comes right after it. `inside`: the Notes box it's in, by its id.
  *  `apart`: no sound comes to it from the one before, such as a second saw beside the first. `after`: what goes into it isn't
@@ -71,8 +71,9 @@ export interface FillActs {
   cutFill: (track: string, at: number) => Promise<unknown>;
   removeFill: (track: string, fill: Fill) => Promise<unknown>;
 }
-/** A setting that isn't as the song has it, because a hand moved it. `on`: the hand is on it still. */
-export interface Hand { who: Person; on: boolean; value: number; text: string }
+/** A setting that isn't as the song has it, because a hand moved it. `on`: the hand is on it still. `off`: it has let go, and
+ *  the automation is off. `since`: "Moss turned it", when that was someone else. */
+export interface Hand { who: Person; on: boolean; value: number; text: string; off?: true; since?: string }
 /** Master's own level, which isn't a track. */
 export type Master = Pick<Track, "level" | "levelText" | "levelAt" | "levelSays" | "levelMover" | "levelBy" | "levelBack">;
 
