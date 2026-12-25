@@ -195,3 +195,35 @@ fn the_song_is_put_back_even_if_the_work_on_top_goes_wrong() {
     assert!(std::panic::catch_unwind(work).is_err());
     assert!(before == *song.records());
 }
+
+/// An edit takes a send away once it goes nowhere. In one change with the next edit, it never does.
+#[test]
+fn edits_are_worked_out_as_one_change() {
+    let mut song = Song::new(common::nodes_with_a_final_mix());
+    let (from, make_from) = song.new_track("From", 1, 1.0);
+    let (to, make_to) = song.new_track("To", 1, 2.0);
+    let send = song.new_id(Kind::Node);
+    let fields = [
+        ("in", from.into()),
+        ("is", "sender".into()),
+        ("name", "Send".into()),
+        ("on", true.into()),
+    ];
+    let make_send = Step::make(send, fields);
+    let mut cable = |from: Id, to: Id, into: Option<&'static str>| {
+        let id = song.new_id(Kind::Cable);
+        let into = into.map(|into| ("into", into.into()));
+        let ends = [("from", from.into()), ("to", to.into())];
+        (id, Step::make(id, ends.into_iter().chain(into)))
+    };
+    let (first, goes) = cable(send, to, None);
+    let (_, again) = cable(send, to, None);
+    let all = [make_from, make_to, vec![make_send, goes]].concat();
+    song.edit(all, by("person")).unwrap();
+    let there = |song: &mut Song| song.records().get(send).is_some();
+    let edits = [vec![Step::Remove(first)], vec![again]];
+    assert_eq!(song.on_top(&slices(&edits[..1]), there).1, Some(false));
+    let (fit, there) = song.on_top(&slices(&edits), there);
+    assert!(fit.left_out.is_empty(), "{:?}", fit.left_out);
+    assert_eq!(there, Some(true));
+}
