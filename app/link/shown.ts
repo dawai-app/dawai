@@ -256,15 +256,17 @@ export class Shown {
   }
 
   /** Each effect that's joined up, with the effect it can change places with on either side: the one in the same place that
-   *  its sound goes right into, if that's the only one, and the only one that goes into that. The track's level and the edge of
-   *  a Notes box aren't effects, so nothing changes places across them. */
+   *  its sound goes right into, if that's the only one, and the only one that goes into that. Where two effects go into one,
+   *  neither side has one to change with, and that's `null`. The track's level and the edge of a Notes box aren't effects, so
+   *  nothing changes places across them. */
   #order(heard: Of<"node">[], isLoose: (n: Of<"node">) => boolean, from: Map<Ref, Of<"cable">[]>) {
     const effects = heard.filter((n) => { const i = this.#nodes.get(n.is); return !!i && !i.holds && i.gives === "sound" && i.inputs.includes("sound") && !isLoose(n); });
     const byId = new Map(effects.map((n) => [n.id as Ref, n]));
     const next = effects.map((n) => [n, (from.get(n.id) ?? []).flatMap((w) => { const to = (w.into ?? "sound") === "sound" ? byId.get(w.to as Ref) : undefined; return to && to.in === n.in ? [to] : []; })] as const);
-    const all = new Map<Ref, { earlier?: string; later?: string }>(effects.map((n) => [n.id as Ref, {}]));
+    const all = new Map<Ref, { earlier?: string | null; later?: string | null }>(effects.map((n) => [n.id as Ref, {}]));
     for (const [n, [to, more]] of next) {
-      if (!to || more || next.filter(([, goes]) => goes.includes(to)).length > 1) continue;
+      if (!to || more) continue;
+      if (next.filter(([, goes]) => goes.includes(to)).length > 1) { all.get(n.id)!.later = all.get(to.id)!.earlier = null; continue; }
       all.get(n.id)!.later = to.id;
       all.get(to.id)!.earlier = n.id;
     }

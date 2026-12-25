@@ -21,8 +21,8 @@ export interface WayBack { id: string; held?: string; since?: string }
  *  the one right before it but this one of the `nodes`. `off`: switched off by hand. `loose`: it isn't joined up, so it can't be heard:
  *  its sound goes nowhere, or nothing goes into it. Those come after all that are.
  *  `inLoose`: it's in a Notes box that isn't. `order`: it's an effect that's joined up, so it can change places with the effect
- *  whose sound it gets (`earlier`) or the one it goes into (`later`), where there is one. */
-export interface Node { id: string; name: string; settings: Setting[]; state?: string; progress?: number; holds?: boolean; inside?: string; apart?: boolean; after?: number; off?: boolean; loose?: "out" | "in"; inLoose?: boolean; order?: { earlier?: string; later?: string } }
+ *  whose sound it gets (`earlier`) or the one it goes into (`later`), where there is one. `null`: two sounds join there. */
+export interface Node { id: string; name: string; settings: Setting[]; state?: string; progress?: number; holds?: boolean; inside?: string; apart?: boolean; after?: number; off?: boolean; loose?: "out" | "in"; inLoose?: boolean; order?: { earlier?: string | null; later?: string | null } }
 export interface Control extends Node { moves: { node: number; setting: number } } // an LFO or envelope in the patch
 
 /** Which note plays it. A clip's notes keep their own, on drums too. */

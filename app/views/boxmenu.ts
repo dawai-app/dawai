@@ -8,7 +8,7 @@ type Does = Parameters<Act["box"]>[2];
 /** `open`: a control has no panel to open. `control`: it moves a setting and no sound goes through it. `run`: asks for it,
  *  and sees to where the keyboard goes then. */
 export function boxMenu(act: Act, n: Node, { control, open, rename, run }: { control?: boolean; open?: () => void; rename: () => void; run: (does: Does) => void }): MenuItem[] {
-  const move = (name: string, does: "earlier" | "later", why: string): MenuItem => ({ name, cannot: n.order![does] ? undefined : why, onPress: () => run(does) });
+  const move = (name: string, does: "earlier" | "later", why: string): MenuItem => ({ name, cannot: n.order![does] ? undefined : n.order![does] === null ? "Two sounds join there." : why, onPress: () => run(does) });
   return [
     ...(failed(n.state) ? [{ name: "Start it again", cannot: notYet(act, "restart"), onPress: () => run("restart") }] : []),
     ...(open ? [{ name: "Open", keys: "↩", onPress: open }] : []), { name: "Rename", keys: "⌘R", onPress: rename },
