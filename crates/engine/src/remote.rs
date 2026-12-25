@@ -1,6 +1,6 @@
 //! Speaks with a [`Player`](crate::Player) from another thread. Neither ever waits for the other.
 use crate::joined::Described;
-use crate::levels::{Levels, taken};
+use crate::levels::{Kept, Levels, keep, taken};
 use crate::notes_box::V;
 use crate::place::{Place, Start, Timing};
 use crate::plan::{CableId, NodeId, Plan};
@@ -106,6 +106,8 @@ pub struct Remote {
     plans: VecDeque<(u64, Knobs)>,
     /// How loud the tracks are in each of those.
     levels: VecDeque<(u64, Levels)>,
+    /// And were in those it has handed back.
+    levels_before: Kept,
     away: usize,
     /// How many plans there have been after the first.
     count: u64,
@@ -203,6 +205,7 @@ pub(crate) fn connect(ready: &mut Ready, start: Start) -> (Line, Remote) {
         rate: ready.rate,
         plans: VecDeque::from([(0, knobs(&described))]),
         levels: VecDeque::from([(0, ready.levels.clone())]),
+        levels_before: vec![],
         described,
         away: 0,
         count: 0,
@@ -486,7 +489,9 @@ impl Remote {
             self.away -= 1;
             // The plans before that one can't be asked anything any more.
             self.plans.retain(|(number, _)| *number >= swap.number);
-            self.levels.retain(|(number, _)| *number >= swap.number);
+            while let Some((_, gone)) = self.levels.pop_front_if(|(n, _)| *n < swap.number) {
+                keep(&mut self.levels_before, &gone);
+            }
         }
         let over: Vec<_> = std::iter::from_fn(|| self.over.pop().ok()).collect();
         if !over.is_empty() {
@@ -544,7 +549,8 @@ impl Remote {
     /// device can play. It's for the node that each [`Track`](crate::Track) of the last plan names. The player is ahead of what's
     /// heard, by what the device has asked for.
     pub fn levels(&mut self) -> Vec<(NodeId, [f32; 2])> {
-        taken(self.levels.iter().map(|(_, levels)| levels))
+        let plans = self.levels.iter().map(|(_, levels)| levels);
+        taken(plans, &mut self.levels_before)
     }
 
     /// The next node that failed since this was last asked.

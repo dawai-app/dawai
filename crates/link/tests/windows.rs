@@ -6,6 +6,8 @@ use song::{
     PutPoints, Records, RowAt, Song, Step, Timed, Who,
 };
 use stage::{Ask, Stage, When};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Instant;
 use time::{TICKS_PER_QUARTER, Ticks};
 
 mod common;
@@ -646,6 +648,32 @@ fn after_a_pause_a_window_hears_how_loud_an_echo_is_each_time() {
     assert_eq!(hears(), json!({"t10": [0.3, 0.3]}));
     plays_to(14_400, 0.0);
     assert_eq!(hears(), json!({}));
+}
+
+/// Also one that comes when nothing plays, and when what clipped is over already.
+#[test]
+fn a_window_always_hears_that_master_has_clipped() {
+    let desk = Desk::new();
+    desk.does(|dawai| dawai.clipped = 2);
+    let mut window = desk.window();
+    let (hello, _) = window.greet(SECRET, None);
+    let mut places = desk.window();
+    let name = &hello["window"];
+    places.say(&json!({"is": "hello", "version": 1, "secret": SECRET, "window": name}));
+    // Nothing sounds, plays or moves. It's asked again and again, because it takes a moment until the window is known.
+    let (over, began) = (AtomicBool::new(false), Instant::now());
+    std::thread::scope(|threads| {
+        threads.spawn(|| {
+            while !over.load(Ordering::Relaxed) && began.elapsed().as_secs() < 10 {
+                desk.sounds(&[]);
+            }
+        });
+        let told = places.hears("place");
+        assert_eq!((&told["clipped"], &told["levels"]), (&json!(2), &json!({})));
+        desk.does(|dawai| dawai.clipped = 3);
+        assert_eq!(places.hears("place")["clipped"], 3, "once each time");
+        over.store(true, Ordering::Relaxed);
+    });
 }
 
 /// A sound device that stops while the song plays doesn't leave the last level standing.
