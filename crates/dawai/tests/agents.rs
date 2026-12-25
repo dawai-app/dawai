@@ -227,8 +227,10 @@ fn the_window_hears_of_an_agent_that_joins() {
     // The window asks for nothing, so what it hears next is because of the agent.
     look(&place, &dawai, "");
     let id = &list(&place)["agents"][0]["id"];
-    let juniper = json!({"id": id, "name": "Juniper", "person": false, "is": "here"});
-    assert_eq!(window.hears("people")["people"], json!([you, juniper]));
+    for is in ["working", "here"] {
+        let juniper = json!({"id": id, "name": "Juniper", "person": false, "is": is});
+        assert_eq!(window.hears("people")["people"], json!([you, juniper]));
+    }
 
     // No agent can pass for the person, by either name.
     for name in ["you", "The person"] {
@@ -253,8 +255,10 @@ fn an_agent_from_an_earlier_time_is_here_only_once_it_calls() {
     assert_eq!(whole["people"][1], juniper);
 
     look(&place, &dawai, "Juniper");
-    let here = json!({"id": id, "name": "Juniper", "person": false, "is": "here"});
-    assert_eq!(window.hears("people")["people"][1], here);
+    for is in ["working", "here"] {
+        let juniper = json!({"id": id, "name": "Juniper", "person": false, "is": is});
+        assert_eq!(window.hears("people")["people"][1], juniper);
+    }
 }
 
 /// The window's button for it is only there because agents can change the song.

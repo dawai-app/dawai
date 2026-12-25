@@ -196,6 +196,9 @@ fn you_are_the_same_in_the_next_song() {
     assert_eq!(you, person(&place, BEN)["id"]);
     let people = whole["people"].as_array().expect("a list");
     assert!(people.contains(&json!({"id": you, "name": "You", "person": true})));
+    // The agent has only called in the song before.
+    let juniper = people.iter().find(|one| one["name"] == "Juniper");
+    assert_eq!(juniper.expect("it came along")["is"], "here");
     let yours = names(&mut window, "Snow");
     assert_eq!(yours["who"], you);
     let (_, _, whole) = sits_down(&place, BEN, &dawai);

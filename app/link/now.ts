@@ -36,12 +36,14 @@ export class Shapes {
   }
 }
 
-/** You are the circle, and each agent has a shape of its own. dawai doesn't say yet whether one is working, so none is shown as working. */
+/** You are the circle, and each agent has a shape of its own. */
 export function peopleOf({ people, you }: Pick<Known, "people" | "you">, shapes: Shapes): ReadonlyMap<string, Person> {
   const all = shapes.of(people.filter((p) => p.id !== you)).values();
-  return new Map(people.map((p) => [p.id, p.id === you ? { name: "You", shape: 0 } : { name: p.name, shape: all.next().value!, is: "here" }]));
+  return new Map(people.map((p) => [p.id, p.id === you ? { name: "You", shape: 0 } : { name: p.name, shape: all.next().value! }]));
 }
-const SOMEONE: Person = { name: "Someone", shape: 1, is: "here" };
+/** Those that the top bar shows, and what each is doing. `who` doesn't say that, so a call doesn't change it. */
+export const hereOf = ({ people, you }: Pick<Known, "people" | "you">, who: ReadonlyMap<string, Person>): Person[] => people.filter((p) => p.id === you || p.is).map((p) => ({ ...who.get(p.id)!, ...(p.id !== you && p.is && { is: p.is }) }));
+const SOMEONE: Person = { name: "Someone", shape: 1 };
 
 /** Why there's no telling when something lands, or that it's about to. */
 const later = (w: Waiting) => (w.loading.length ? "once its sound has loaded" : w.needs.length ? "after what it needs" : w.held ? "any moment" : "when it can");
@@ -169,7 +171,7 @@ export function songOf(known: Known, coming: Change[], refused: ReadonlyMap<stri
   const music = known.music ?? NO_MUSIC, back = backOf(known, coming);
   const going = playingOf(goingOf(known, coming, who, music), known, coming, who, changed);
   return {
-    ...music, ...(going.length && { going }), tracks: playingOf(music.tracks, known, coming, who, changed), people: known.people.filter((p) => p.id === known.you || p.is).map((p) => who.get(p.id)!), players: [], noteTools: known.noteTools, sounds: known.sounds, happened: happenedOf(known.happened, who, refused, known.looped, known.music, known.keeps, known.turnedOn), ...(loop && { loop }), ...(back && { back }),
+    ...music, ...(going.length && { going }), tracks: playingOf(music.tracks, known, coming, who, changed), people: hereOf(known, who), players: [], noteTools: known.noteTools, sounds: known.sounds, happened: happenedOf(known.happened, who, refused, known.looped, known.music, known.keeps, known.turnedOn), ...(loop && { loop }), ...(back && { back }),
     coming: coming.map((c) => (refused.has(`cancel ${c.id}`) ? { ...c, refused: refused.get(`cancel ${c.id}`), needs: needed.get(`cancel ${c.id}`) } : c)),
   };
 }

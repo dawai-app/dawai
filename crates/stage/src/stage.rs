@@ -575,6 +575,11 @@ impl Stage {
         all
     }
 
+    /// Whether they have an edit or a cue waiting. It costs next to nothing, unlike the whole list.
+    pub fn has_waiting(&self, who: &Who) -> bool {
+        self.queue.values().any(|item| item.who == *who)
+    }
+
     pub(crate) fn line(&self, number: u64, files: &BTreeMap<u64, BTreeSet<Arc<str>>>) -> Waiting {
         let item = &self.queue[&number];
         let title = item.cue.as_ref().map(|cue| cue.title.clone());

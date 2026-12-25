@@ -26,7 +26,7 @@ pub use door::{Door, Heard, open};
 pub use exports::{Export, ExportIs};
 pub use files::{Cant, NotTaken, TakesFile};
 pub use line::Line;
-pub use messages::{Fault, Opened, Someone, node_list};
+pub use messages::{Fault, Is, Opened, Someone, node_list};
 pub use songs::{OfSongs, SongsAnswer, SongsAsked, SongsWent, WantsExport};
 pub use sounds::{Not, NotAdded, Of, SOUNDS, Sort, Sound, add_sound};
 pub use windows::{Playback, Saving, Windows};
