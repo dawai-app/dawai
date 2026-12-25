@@ -2433,7 +2433,14 @@ impl Session {
                 self.stage.play(); // a cue stopped it
             }
             self.stops_players();
-            self.played = last.sample + 32;
+            // One that still starts is stopped too, or it runs until the last of these lands, which can be months away.
+            let waiting = self.stage.waiting();
+            let starts = waiting.iter().filter(|w| {
+                let mut acts = w.acts.iter();
+                acts.any(|act| matches!(act, Act::StartPlayer { .. }))
+            });
+            let first = starts.filter_map(|w| w.lands).min_by_key(|at| at.running);
+            self.played = first.unwrap_or(last).sample + 32;
             let landed = self.stage.play_to(self.played);
             self.all_landed(&landed, &mut Counts::new());
         }
