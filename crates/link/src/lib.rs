@@ -10,6 +10,7 @@
 mod actions;
 mod door;
 mod edits;
+mod keeps;
 mod line;
 mod messages;
 mod performs;
@@ -26,7 +27,9 @@ pub use sounds::{Not, NotAdded, Of, SOUNDS, Sort, Sound, add_sound};
 pub use windows::{Playback, Saving, Windows};
 
 use song::{Id, Song, Step};
-use stage::{Act, Ask, Asked, Cancelled, Moving, Refused, Stage, When};
+use stage::{
+    Act, Ask, Asked, Cancelled, CantKeep, Keep, KeepPress, Moving, NotKept, Refused, Stage, When,
+};
 use time::Ticks;
 
 /// Of the messages, as in messages.ts.
@@ -73,6 +76,10 @@ pub trait Dawai {
     fn gives_up(&mut self, node: Id, field: &str, ask: Ask);
     fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused>;
     fn cancel(&mut self, number: u64, by: song::By) -> Result<Cancelled, Refused>;
+    /// What pressing Keep or Change would do now, as [`Stage::would_press`]. Nothing changes.
+    fn would_press(&mut self, press: &KeepPress) -> Result<Keep, CantKeep>;
+    /// Makes clips of what was heard, and gives what it did.
+    fn keep(&mut self, press: &KeepPress, ask: Ask) -> Result<(Keep, Asked), NotKept>;
     fn play(&mut self, by: song::By) -> Result<(), String>;
     /// What still rings goes on.
     fn pause(&mut self, by: song::By) -> Result<(), String>;

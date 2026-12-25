@@ -5,7 +5,9 @@ use link::{
     SongsWent, Windows,
 };
 use song::{By, Id, Song, Step, Who};
-use stage::{Act, Ask, Asked, Cancelled, Refused, Stage, When};
+use stage::{
+    Act, Ask, Asked, Cancelled, CantKeep, First, Keep, KeepPress, NotKept, Refused, Stage, When,
+};
 use std::net::{Ipv4Addr, TcpListener};
 use std::sync::mpsc::{Sender, channel};
 use std::thread;
@@ -99,6 +101,23 @@ impl Dawai for Program {
     }
     fn cancel(&mut self, number: u64, by: By) -> Result<Cancelled, Refused> {
         self.stage.cancel(number, by)
+    }
+    fn would_press(&mut self, press: &KeepPress) -> Result<Keep, CantKeep> {
+        self.stage.would_press(press)
+    }
+    fn keep(&mut self, press: &KeepPress, ask: Ask) -> Result<(Keep, Asked), NotKept> {
+        let keep = self.stage.would_press(press)?;
+        let (steps, cuts) = self.stage.steps_to_keep(&keep, ask.person)?;
+        let ask = ask.at(When::Now);
+        if let Some(First::Goes(first)) = keep.first {
+            // Without the keep's own title: that's not what this change is.
+            let mut undoes = ask.clone();
+            undoes.by.title = None;
+            self.stage.undo(first, undoes)?;
+        }
+        let asked = self.stage.edit(steps, ask.cutting(&cuts))?.unwrap();
+        self.stage.has_kept(asked.number, &keep);
+        Ok((keep, asked))
     }
     fn play(&mut self, _: By) -> Result<(), String> {
         if self.stage.is_playing() {
