@@ -132,6 +132,13 @@ impl Setting {
     }
 }
 
+/// A value as somebody gave it: a number in the setting's own unit, or words such as `1.2 kHz`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Said<'a> {
+    Number(f64),
+    Text(&'a str),
+}
+
 /// How a setting's values lie between the ends of its range.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Scale {
@@ -373,6 +380,40 @@ impl Setting {
     /// read those.
     pub fn read(&self, text: &str) -> Result<Value, String> {
         read(self.holds, &self.written, text)
+    }
+
+    /// The same for a value that somebody works out while the song plays. A number past an end of the range becomes that end, and one
+    /// between two whole numbers the nearer one, so that a good player never stops over that. Says whether it had to be another.
+    pub fn read_near(&self, said: Said) -> Result<(Value, bool), String> {
+        let number = match said {
+            Said::Number(x) => Some(x),
+            Said::Text(text) => self.written.read(text),
+        };
+        let number = number.filter(|x| x.is_finite());
+        let (near, low, high) = match self.holds {
+            Hold::Number { low, high } => (number.map(rounded), low, high),
+            Hold::Whole { low, high } => (number.map(f64::round), low as f64, high as f64),
+            _ => {
+                return match said {
+                    Said::Text(text) => Ok((self.read(text)?, false)),
+                    Said::Number(x) => Ok((self.read(&x.to_string())?, false)),
+                };
+            }
+        };
+        let (Some(near), Some(number)) = (near, number) else {
+            let text = match said {
+                Said::Text(text) => text.to_string(),
+                Said::Number(x) => x.to_string(),
+            };
+            return Ok((self.read(&text)?, false)); // it says what it can be
+        };
+        let is = near.clamp(low, high);
+        let is_other = is != near || (is != number && matches!(self.holds, Hold::Whole { .. }));
+        let is = match self.holds {
+            Hold::Whole { .. } => Value::Whole(is as i64),
+            _ => Value::Number(is),
+        };
+        Ok((is, is_other))
     }
 
     /// The same for how far a cable moves it, such as `+7 st` or `x2`.

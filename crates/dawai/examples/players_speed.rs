@@ -1,11 +1,11 @@
 //! What players cost the song's thread in a large song: 200 tracks full of notes, ten players on loops of one beat, on the shortest
-//! loop there is, or on long ones. First each call to the stage by itself, and then the whole program beside a pretend sound device that
-//! plays by the real clock, with the players run in a helper.
-//! `cargo run --release -p dawai --example players_speed`
+//! loop there is, or on long ones, and ten that also move a setting in two points each loop. First each call to the stage by itself,
+//! and then the whole program beside a pretend sound device that plays by the real clock, with the players run in a helper.
+//! `cargo run --release -p dawai --example players_speed`, and `-- "the shortest loop"` for only the cases with that in their name.
 use common::Pretend;
 use dawai::{Moves, OpenSong};
 use mac::{Out, Speakers};
-use players::{Gave, Helper, Note};
+use players::{Gave, Helper, Moves as Sets, Note, Point, Setting, Then};
 use song::{By, Id, Kind, Song, Step, Value, Who};
 use stage::{Act, Ask, LoopPlays, PlayerIs, Stage, When};
 use std::thread;
@@ -29,9 +29,30 @@ fn by() -> By {
     By::new(&Who::new("a1"), 0, 1)
 }
 
+/// It moves its own track's level too.
+fn that_sets(n: usize) -> String {
+    let points = "[{at: 0, value: -6, then: \"line\"}, {at: 0.5, value: -3}]";
+    format!(
+        "function loop({{notes}}) {{ return {{notes, set: {{\"Track {n}/Level.level\": {points}}}}} }}"
+    )
+}
+
+/// What such a player gives for settings, or nothing.
+fn set_by(code: &str) -> Vec<(String, Sets)> {
+    let point = |at, value, then| Point {
+        at,
+        value: Setting::Number(value),
+        then,
+    };
+    let points = vec![point(0.0, -6.0, Then::Line), point(0.5, -3.0, Then::Hold)];
+    let name = code.split('"').find(|part| part.ends_with(".level"));
+    let set = name.map(|name| (name.to_string(), Sets::Along(points)));
+    set.into_iter().collect()
+}
+
 /// Four notes a beat on every track. The first tracks have a player each, with loops as long as these. The rest go round every
 /// 16 beats.
-fn a_song(loops: &[i64]) -> Result<(Song, Vec<Id>), String> {
+fn a_song(loops: &[i64], sets: bool) -> Result<(Song, Vec<Id>), String> {
     let mut song = Song::new(translator::nodes());
     let mut players = vec![];
     for n in 0..TRACKS {
@@ -60,11 +81,12 @@ fn a_song(loops: &[i64]) -> Result<(Song, Vec<Id>), String> {
             steps.push(Step::make(song.new_id(Kind::Note), of_note));
         }
         if n < loops.len() {
+            let code = if sets { that_sets(n) } else { CODE.into() };
             let player = song.new_id(Kind::Player);
             let of_player = [
                 ("name", format!("Player {n}").as_str().into()),
                 ("on", clip.into()),
-                ("code", CODE.into()),
+                ("code", code.into()),
                 ("seed", (n as i64).into()),
                 ("by", "Agent".into()),
             ];
@@ -110,8 +132,8 @@ impl Took {
 }
 
 /// Every loop is answered at once.
-fn by_itself(loops: &[i64]) -> Result<(), String> {
-    let (song, players) = a_song(loops)?;
+fn by_itself(loops: &[i64], sets: bool) -> Result<(), String> {
+    let (song, players) = a_song(loops, sets)?;
     let mut stage = Stage::new(song, f64::from(RATE));
     stage.play();
     let ask = Ask::agent(by()).at(When::Now);
@@ -135,8 +157,10 @@ fn by_itself(loops: &[i64]) -> Result<(), String> {
             loop {
                 let asks = run.of(|| stage.loops_to_run());
                 count += asks.len();
-                for (id, _) in asks {
-                    came.of(|| stage.loop_came(id, Ok(gave.clone())));
+                for (id, ask) in asks {
+                    let mut gave = gave.clone();
+                    gave.set = set_by(&ask.code);
+                    came.of(|| stage.loop_came(id, Ok(gave), &tools::settings_called));
                 }
                 stage.loops_let_go();
                 if plays.of(|| stage.play_to_next(next)).is_none() {
@@ -147,6 +171,12 @@ fn by_itself(loops: &[i64]) -> Result<(), String> {
         stage.take_news();
     }
     println!("  {count} loops in {SECONDS} seconds of the song");
+    let first = came.0.first().copied().unwrap_or_default();
+    let has = stage.settings().len();
+    println!(
+        "  the first loop_came took {:.2} ms, and players have {has} settings at the end",
+        first.as_secs_f64() * 1_000.0
+    );
     run.says("loops_to_run");
     came.says("loop_came");
     plays.says("play_to_next");
@@ -154,8 +184,8 @@ fn by_itself(loops: &[i64]) -> Result<(), String> {
     Ok(())
 }
 
-fn in_the_program(loops: &[i64]) -> Result<(), String> {
-    let (song, players) = a_song(loops)?;
+fn in_the_program(loops: &[i64], sets: bool) -> Result<(), String> {
+    let (song, players) = a_song(loops, sets)?;
     let device = Pretend::with(1, RATE);
     device.world().settles = true;
     let out = Out {
@@ -211,6 +241,10 @@ fn in_the_program(loops: &[i64]) -> Result<(), String> {
         late.plans,
         late.most.as_secs_f64() * 1_000.0
     );
+    println!(
+        "  players have {} settings at the end",
+        open.stage().settings().len()
+    );
     for player in &players {
         let is = open.stage().player(*player);
         if !matches!(is, PlayerIs::Running { .. }) {
@@ -230,17 +264,23 @@ fn main() -> Result<(), String> {
     let mut asked_for = vec![BEAT; 10];
     asked_for.push(SHORTEST);
     let all = [
-        ("nobody plays by code", vec![]),
-        ("ten on loops of one beat", vec![BEAT; 10]),
-        ("and one on the shortest loop", asked_for),
-        ("ten on the shortest loop", vec![SHORTEST; 10]),
-        ("ten on loops of 256 beats", vec![256 * BEAT; 10]),
+        ("nobody plays by code", vec![], false),
+        ("ten on loops of one beat", vec![BEAT; 10], false),
+        ("ten that also move a setting", vec![BEAT; 10], true),
+        ("and one on the shortest loop", asked_for, false),
+        ("ten on the shortest loop", vec![SHORTEST; 10], false),
+        ("ten on loops of 256 beats", vec![256 * BEAT; 10], false),
     ];
-    for (what, loops) in all {
+    // Only those whose names have this in them.
+    let only = std::env::args().nth(1).unwrap_or_default();
+    for (what, loops, sets) in all {
+        if !what.contains(&only) {
+            continue;
+        }
         println!("{what}, the stage by itself:");
-        by_itself(&loops)?;
+        by_itself(&loops, sets)?;
         println!("{what}, in the whole program:");
-        in_the_program(&loops)?;
+        in_the_program(&loops, sets)?;
     }
     Ok(())
 }

@@ -197,7 +197,7 @@ impl Session {
             let says = match &one.by {
                 Some(Mover::Curve) => None,
                 Some(Mover::Ramp { on_its_way, .. }) => Some(on_its_way.is_some()),
-                None => panic!("after {after}: {all:?}"),
+                Some(Mover::Player { .. }) | None => panic!("after {after}: {all:?}"),
             };
             assert_eq!(says, on_its_way, "after {after}");
         }

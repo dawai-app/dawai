@@ -2,6 +2,7 @@
 // the song into this, and turns `Act` into the same actions agents send.
 import type { Message, Meter, Mover, Note, Person } from "../look/index.ts";
 import type { SettingInfo, SongName } from "../link/messages.ts";
+import type { AmountScale } from "../link/units.ts";
 export type { SongName };
 import type { TimeMap } from "../time/map.ts";
 import type { NoteActs } from "./notes.ts";
@@ -124,7 +125,11 @@ export interface Track {
   fills: Fill[]; // in order of time
 }
 
-export interface Macro extends Setting { id: string; moves: { track: string; node: number }[]; movesMacros: string[]; ramp?: { to: number; text: string }; back?: WayBack }
+export interface Macro extends Setting { id: string; moves: { track: string; node: number }[]; movesMacros: string[]; links: MacroLink[]; ramp?: { to: number; text: string }; back?: WayBack }
+/** One thing a macro moves, by its cable's `id`. `says`: what that is, "Bass: Filter cutoff" or a macro's name. `macro`: its id,
+ *  if it's a macro. `value`: how far, from 0 to 1 with none in the middle, and `text` the same in words. Without `scale`
+ *  nobody said how far it can go. */
+export interface MacroLink { id: string; says: string; macro?: string; value: number; text: string; scale?: AmountScale }
 /** About to land, counted in bars from now. `long`: it takes that many, such as a ramp, and with `bar` 0 or less it's running.
  *  `when`: instead of the bar, when nobody can say which, or when the song doesn't get there. `waits`: what it waits for, after
  *  "Waits for". `loading`: that's a recording, so it can't land before it's loaded. `refused`: why it couldn't be cancelled.
@@ -267,6 +272,10 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs 
   player: (id: string) => void;
   stopAgents: () => void;
   renameMacro: (id: string, name: string) => Wrong | Promise<Wrong>; // answers with what's wrong, if anything
+  setAmount: (link: string, amount: number) => Wrong | Promise<Wrong>; // how far a macro moves one thing. It answers as `renameMacro` does
+  unlink: (link: string) => Wrong | Promise<Wrong>; // the macro no longer moves that
+  removeMacro: (id: string, name: string, moves: number) => Promise<void> | void;
+  lostMacro: (id: string, name: string) => void; // the one whose list was open is gone
   setTempo: (id: string, to: { bpm: number } | { glides: boolean }) => Wrong | Promise<Wrong>; // these answer as `renameMacro` does
   addTempo: (at: number, bpm: number, glides: boolean) => Wrong | Promise<Wrong>;
   setSignature: (id: string, to: { top: number } | { bottom: number }) => Wrong | Promise<Wrong>;

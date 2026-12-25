@@ -1,5 +1,6 @@
 //! Two stages that are asked the same. One always works out the whole list at once. The other is interrupted halfway,
 //! at random. Whatever they do and answer has to be the same, and so does the list once both have finished it.
+use super::finds;
 use players::{Gave, Stopped};
 use song::random::Dice;
 use song::{By, Id, Song, Step};
@@ -205,7 +206,7 @@ impl Both {
     }
 
     pub fn loop_came(&mut self, id: u64, went: Result<Gave, Stopped>) -> Option<Landed> {
-        self.both(|stage| stage.loop_came(id, went.clone()))
+        self.both(|stage| stage.loop_came(id, went.clone(), &finds))
     }
 
     pub fn make_steps<T>(&mut self, make: impl FnOnce(&mut Song) -> T) -> T {

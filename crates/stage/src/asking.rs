@@ -20,6 +20,7 @@ impl Stage {
         let moment = self.moment_of_edit(ask.moment())?;
         let set = if ask.person { set_by(&steps) } else { vec![] };
         self.step_begins();
+        let were = self.settings_were();
         let (deed, group) = (ask.deed.as_ref(), ask.group.as_deref());
         let number = match group {
             // The title is about what's different from just before then, and not about the steps.
@@ -30,6 +31,7 @@ impl Stage {
         };
         let asked = number.map(|number| self.add_edit(number, &ask, moment));
         self.turned_by_an_edit(&set, number, &ask.by.who);
+        self.settings_moved_by_hand(&were);
         if number.is_some() {
             self.notes(number, None, What::Edit);
         }
@@ -40,8 +42,10 @@ impl Stage {
     pub fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
         let moment = self.moment_of_edit(ask.moment())?;
         self.step_begins();
+        let were = self.settings_were();
         let undo = self.song.undo(number, ask.by.clone())?;
         let asked = self.add_edit(undo, &ask, moment);
+        self.settings_moved_by_hand(&were);
         self.notes(Some(undo), None, What::Edit);
         Ok(asked)
     }
@@ -232,6 +236,7 @@ impl Stage {
         let who = by.who.clone();
         let (mut undo, mut landed) = (None, None);
         self.step_begins();
+        let were = self.settings_were();
         let asked_by = by.clone();
         if item.cue.is_some() {
             self.queue.remove(&number);
@@ -276,6 +281,7 @@ impl Stage {
             }),
             (landed, settled) => landed.or(settled),
         };
+        self.settings_moved_by_hand(&were);
         match undo {
             Some(_) => self.notes(undo, None, What::Edit),
             None => self.notes(None, Some(asked_by), What::TookBack),
