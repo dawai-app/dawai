@@ -403,6 +403,7 @@ impl Stage {
             Act::AutomationOn { track } => {
                 let off = self.with_automation_off(*track);
                 let given_back = self.gives_back(off, spares, who);
+                self.forgets_turns(*track, spares);
                 did.settings.extend(given_back.iter().cloned());
                 return !given_back.is_empty();
             }

@@ -3,20 +3,22 @@
 //! [`Stage::would_keep`] works it out from the log and the song, and changes nothing. [`Keep::put`] makes one edit of that. So
 //! what's asked first and what's then done are the same.
 //!
-//! So far it's clips and their notes. Settings that were moved come once the log has them.
+//! It's clips with their notes, and automation for settings that a hand, a ramp or a player had: see `moves`.
 use crate::{Act, Loops, OnTrack, Refused, Stage, time_map};
-use song::{ClipAt, Id, Kind, LONGEST, NewClip, Records, Refusal, SecondStays, SongDraft};
+use song::{ClipAt, Id, Kind, LONGEST, NewClip, Records, Refusal, SecondStays, SongDraft, Timed};
 use std::collections::{BTreeMap, BTreeSet};
 use time::{Line, Ticks, TimeMap};
 
 mod bars;
 mod change;
 mod heard;
+mod moves;
 mod round;
 mod write;
 use bars::Bars;
 pub use change::{First, Stays};
 use heard::{Placed, listen, timeline};
+use moves::in_the_arrangement;
 pub use round::{GoesRound, Top};
 
 /// So many notes, clips and points one keep writes at most, so that doing it doesn't hold up the song for long. Timed right at it,
@@ -35,6 +37,9 @@ pub const MOST_WRITTEN: usize = 2_500;
 /// So many smaller numbers of last bars are tried at most, if the one that should fit can't be kept for another reason. Each try
 /// takes as long as asking does.
 const TRIES: usize = 8;
+
+/// A node and which of its settings.
+type Which = (Id, String);
 
 /// Which bars of what was heard.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -86,8 +91,12 @@ pub struct Keep {
     /// The clips that go, or lose a part.
     pub replaces: Vec<Replaced>,
     /// Automation of clips that isn't kept, because it or its loop changed while it played, or the node is gone: the track, the
-    /// node and its setting.
+    /// node and its setting. Also a setting that was moved, if it's another kind of setting by now or that isn't known any more.
     pub left_out: Vec<(Id, Id, String)>,
+    /// The settings that were moved and that it writes automation for, in the arrangement or in the clips. With each whether it
+    /// stays where it is now, so that this isn't heard until someone gives it back.
+    pub moved: BTreeMap<(Id, String), bool>,
+    moves: Vec<Move>,
     /// For each track that's written: from and until.
     over: BTreeMap<Id, Vec<(Ticks, Ticks)>>,
     puts: Vec<NewClip>,
@@ -98,6 +107,16 @@ pub struct Keep {
     follow: BTreeSet<Id>,
     /// Where the song could go back to then: the bars that go round, or anywhere if a jump waits.
     back_in: Option<(Ticks, Ticks)>,
+}
+
+/// New points for a stretch of the arrangement's automation.
+#[derive(Clone, Debug, PartialEq)]
+struct Move {
+    node: Id,
+    setting: String,
+    from: Ticks,
+    until: Ticks,
+    points: Vec<Timed>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -255,8 +274,16 @@ impl Stage {
             return Err(CantKeep::NotOnABar);
         }
         let tracks: Vec<Id> = song.of(Kind::Track).map(|(id, _)| id).collect();
+        let is_elsewhere = place != Some(at);
+        let mut settings = self.were_had((from, to));
+        if is_elsewhere {
+            // There the arrangement has other automation, or none.
+            settings.extend(in_the_arrangement(self.sound()));
+        }
         // A tick more, which says what went on after them.
-        let heard = listen(self, &tracks, from, to + 1).ok_or(CantKeep::TooLongAgo { most })?;
+        let heard = listen(self, &tracks, &settings, (from, to + 1));
+        let heard = heard.ok_or(CantKeep::TooLongAgo { most })?;
+        let (moved, lost) = self.moved(song, &settings, &heard, (from, to));
         let mut keep = Keep {
             moment: wish.moment,
             first: None,
@@ -268,6 +295,8 @@ impl Stage {
             until: end(at),
             replaces: vec![],
             left_out: vec![],
+            moved: BTreeMap::new(),
+            moves: vec![],
             over: BTreeMap::new(),
             puts: vec![],
             gave: BTreeSet::new(),
@@ -282,14 +311,26 @@ impl Stage {
                 false => self.course().goes_round(),
             },
         };
-        for (track, spans) in heard {
-            keep.writes(track, &spans, place != Some(at), song);
+        let mut in_clips = BTreeMap::new();
+        for (track, spans) in heard.tracks {
+            let moved = moved.on.get(&track).map_or(&[][..], Vec::as_slice);
+            keep.writes(track, (&spans, moved), is_elsewhere, song, &mut in_clips);
         }
-        if keep.over.is_empty() {
+        keep.writes_moves(song, &moved, &in_clips);
+        for (which, stays) in &mut keep.moved {
+            *stays = self.is_to_stay(which);
+        }
+        for (node, setting) in lost {
+            let track = song.track_of(node);
+            keep.left_out
+                .extend(track.map(|track| (track, node, setting)));
+        }
+        if keep.over.is_empty() && keep.moves.is_empty() {
             let left_out = keep.left_out;
             return Err(CantKeep::NothingNew { most, left_out });
         }
-        if keep.puts.iter().map(written).sum::<usize>() > MOST_WRITTEN {
+        let points = keep.moves.iter().map(|one| one.points.len());
+        if keep.puts.iter().map(written).chain(points).sum::<usize>() > MOST_WRITTEN {
             let from_the_end = matches!(wish.bars, WhichBars::Last(_));
             let in_song = lines.iter().map(|line| line + at.0 - from);
             let bars = keep.fits(&in_song.collect::<Vec<_>>(), from_the_end);
@@ -372,6 +413,10 @@ impl Keep {
                 more[needs(place)] += 1;
             }
         }
+        let points = self.moves.iter().flat_map(|one| &one.points);
+        for point in points {
+            more[needs(point.at.0)] += 1;
+        }
         let mut all = 0;
         let fit = more.iter().skip(1).take_while(|more| {
             all += **more;
@@ -394,12 +439,18 @@ impl Keep {
             // What has no place there was taken out and named when it was worked out.
             draft.put_clip(clip.clone())?;
         }
-        Ok(())
+        self.moves.iter().try_for_each(|one| one.put(draft))
     }
 
     /// The tracks it writes on.
     pub fn tracks(&self) -> impl Iterator<Item = Id> {
         self.over.keys().copied()
+    }
+
+    /// The settings that it writes automation for and that stay where they are: for [`Ask::holding`](crate::Ask::holding).
+    pub fn stay(&self) -> impl Iterator<Item = &(Id, String)> {
+        let all = self.moved.iter();
+        all.filter(|(_, stays)| **stays).map(|(which, _)| which)
     }
 
     /// Where it writes on this track: from and until.

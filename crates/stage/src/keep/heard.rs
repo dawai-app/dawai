@@ -1,5 +1,6 @@
 //! Which notes sounded on each track, from the log. It goes by the rules that the engine plays by: "The engine" in plan/core.md.
-use crate::log::{Did, Moves, Noted, Then};
+use super::Which;
+use crate::log::{Did, Moves, Noted, Pass, Then};
 use crate::{LoopPlayed, OnTrack, Stage};
 use song::{Fact, Id, Kind, NewCurve, Record, Records, Timed, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -39,20 +40,10 @@ impl Inside {
         notes.sort_by_key(|note| (note.at, note.pitch));
         let curves = sound.naming_of(clip, Kind::Curve).filter_map(|id| {
             let curve = sound.get(id)?;
-            let points = sound.naming_of(id, Kind::Point).filter_map(|id| {
-                let point = sound.get(id)?;
-                Some(Timed {
-                    at: Ticks(ticks(point, "at")?),
-                    value: point.get("value")?.clone(),
-                    line: point.get("then").and_then(Value::text) == Some("line"),
-                })
-            });
-            let mut points: Vec<Timed> = points.collect();
-            points.sort_by_key(|point| point.at);
             Some(NewCurve {
                 node: curve.get("node")?.id()?,
                 setting: curve.get("setting")?.text()?.to_string(),
-                points,
+                points: points(sound, id),
             })
         });
         // One without a point moves nothing. In order, so two clips with the same are the same.
@@ -64,6 +55,90 @@ impl Inside {
             notes,
         }
     }
+}
+
+/// A curve's, in order.
+fn points(sound: &Records, curve: Id) -> Vec<Timed> {
+    let points = sound.naming_of(curve, Kind::Point).filter_map(|id| {
+        let point = sound.get(id)?;
+        Some(Timed {
+            at: Ticks(ticks(point, "at")?),
+            value: point.get("value")?.clone(),
+            line: point.get("then").and_then(Value::text) == Some("line"),
+        })
+    });
+    let mut points: Vec<Timed> = points.collect();
+    points.sort_by_key(|point| point.at);
+    points
+}
+
+/// What the song says of a setting, besides its clips: the arrangement's curve, and what's stored.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Says {
+    pub curve: Vec<Timed>,
+    pub stored: Option<Value>,
+}
+
+impl Says {
+    pub fn of(sound: &Records, (node, id): &Which) -> Says {
+        let mut curves = sound.naming_of(*node, Kind::Curve).filter(|curve| {
+            sound.get(*curve).is_some_and(|curve| {
+                let of = curve.get("setting").and_then(Value::text);
+                curve.owner().is_none() && of == Some(id)
+            })
+        });
+        Says {
+            curve: curves.next().map_or(vec![], |curve| points(sound, curve)),
+            stored: sound.value(*node, &format!("set.{id}")),
+        }
+    }
+
+    /// The same as a curve that's never without a point, if there's anything at all.
+    pub fn points(self) -> Vec<Timed> {
+        if !self.curve.is_empty() {
+            return self.curve;
+        }
+        let stored = self.stored.into_iter().map(|value| Timed {
+            at: Ticks(0),
+            value,
+            line: false,
+        });
+        stored.collect()
+    }
+}
+
+/// What was heard between two running ticks.
+pub(super) struct Heard {
+    pub tracks: BTreeMap<Id, Vec<Span>>,
+    /// Each course the song had, and since when.
+    courses: Vec<(i64, Moves)>,
+    /// What the song said of the settings that were asked for, and since when.
+    says: Vec<(i64, BTreeMap<Which, Says>)>,
+    to: i64,
+}
+
+impl Heard {
+    /// How the song went on from one running tick to another.
+    pub fn passes(&self, from: i64, to: i64) -> Vec<Pass> {
+        let all = until_the_next(&self.courses, self.to);
+        let all = all.map(|(since, until, course)| (since.max(from), until.min(to), course));
+        let all = all.filter(|(from, to, _)| from < to);
+        all.flat_map(|(from, to, course)| course.passes(from, to))
+            .collect()
+    }
+
+    /// What the song said of this setting: from and until when.
+    pub fn said(&self, which: &Which) -> impl Iterator<Item = (i64, i64, &Says)> {
+        let all = until_the_next(&self.says, self.to);
+        all.filter_map(|(since, until, all)| Some((since, until, all.get(which)?)))
+    }
+}
+
+fn until_the_next<T>(all: &[(i64, T)], end: i64) -> impl Iterator<Item = (i64, i64, &T)> {
+    all.iter().enumerate().map(move |(n, (since, one))| {
+        let until = all.get(n + 1).map_or(end, |(next, _)| *next);
+        (*since, until, one)
+    })
 }
 
 /// How a stretch begins. The later ones let go of more.
@@ -198,20 +273,24 @@ struct Walk<'a> {
     /// What's in each clip and on each timeline, until something about it lands.
     inside: HashMap<Id, Arc<Inside>>,
     timelines: HashMap<Id, Arc<Vec<Placed>>>,
+    settings: &'a BTreeSet<Which>,
+    says: Vec<(i64, BTreeMap<Which, Says>)>,
 }
 
-/// What each of these tracks played from one running tick to another. `None` if that isn't known any more.
+/// What each of these tracks played from one running tick to another, and what the song said of these settings. `None` if that isn't
+/// known any more.
 pub(super) fn listen(
     stage: &Stage,
     tracks: &[Id],
-    from: i64,
-    to: i64,
-) -> Option<BTreeMap<Id, Vec<Span>>> {
+    settings: &BTreeSet<Which>,
+    (from, to): (i64, i64),
+) -> Option<Heard> {
     let mut then = stage.then().back_to(stage, Ticks(from))?;
     // A note that's held at the start began earlier, and whether it still sounds depends on what has landed since.
-    let (look, back) = Walk::new(stage, then, tracks, from).finish(from + 1);
+    let none = BTreeSet::new();
+    let (look, back) = Walk::new(stage, then, (tracks, &none), from).finish(from + 1);
     then = back;
-    let look = as_players_gave(stage, look, (from, from + 1));
+    let look = as_players_gave(stage, look.tracks, (from, from + 1));
     let held = look.values().flatten().flat_map(held);
     let began = held.map(|held| held.key.0).min().unwrap_or(from);
     let began = began.max(stage.loops_go_back_to().0).min(from);
@@ -219,11 +298,15 @@ pub(super) fn listen(
     // The clock can have gone back, so the last that counts is found from the end.
     let later: Vec<&Noted> = then.later(stage).collect();
     let count = later.iter().rposition(|noted| noted.at.running.0 < to);
-    let mut walk = Walk::new(stage, then, tracks, began);
+    let mut walk = Walk::new(stage, then, (tracks, settings), began);
     for noted in &later[..count.map_or(0, |last| last + 1)] {
         walk.goes_on(noted)?;
     }
-    Some(as_players_gave(stage, walk.finish(to).0, (began, to)))
+    let heard = walk.finish(to).0;
+    Some(Heard {
+        tracks: as_players_gave(stage, heard.tracks, (began, to)),
+        ..heard
+    })
 }
 
 /// The same with the notes that players gave, wherever one of their loops played. The rest played what's written. The log only
@@ -362,7 +445,12 @@ fn gave_by(
 }
 
 impl<'a> Walk<'a> {
-    fn new(stage: &'a Stage, then: Then, tracks: &[Id], from: i64) -> Walk<'a> {
+    fn new(
+        stage: &'a Stage,
+        then: Then,
+        (tracks, settings): (&[Id], &'a BTreeSet<Which>),
+        from: i64,
+    ) -> Walk<'a> {
         let track = |track: &Id| {
             let begins = Track {
                 since: from,
@@ -372,13 +460,29 @@ impl<'a> Walk<'a> {
             };
             (*track, begins)
         };
-        Walk {
+        let mut walk = Walk {
             stage,
             tracks: tracks.iter().map(track).collect(),
             courses: vec![(from, then.course)],
             then,
             inside: HashMap::new(),
             timelines: HashMap::new(),
+            settings,
+            says: vec![],
+        };
+        walk.reads(from);
+        walk
+    }
+
+    /// Looks at what the song says of the settings from here on.
+    fn reads(&mut self, at: i64) {
+        let sound = &self.then.sound;
+        let all = self.settings.iter();
+        let now = all.map(|which| (which.clone(), Says::of(sound, which)));
+        let now: BTreeMap<Which, Says> = now.collect();
+        self.says.pop_if(|(since, _)| *since >= at);
+        if self.says.last().is_none_or(|(_, last)| *last != now) {
+            self.says.push((at, now));
         }
     }
 
@@ -497,6 +601,10 @@ impl<'a> Walk<'a> {
         while self.courses.len() > 1 && self.courses.last().is_some_and(|(since, _)| *since > at) {
             self.courses.pop();
         }
+        if self.says.last().is_some_and(|(since, _)| *since > at) {
+            while self.says.pop_if(|(since, _)| *since > at).is_some() {}
+            self.reads(at);
+        }
     }
 
     fn goes_on(&mut self, noted: &Noted) -> Option<()> {
@@ -518,7 +626,13 @@ impl<'a> Walk<'a> {
                 .clips
                 .iter()
                 .for_each(|clip| drop(self.inside.remove(clip)));
+            let is_about =
+                |fact: &Fact| matches!(fact.id().kind(), Kind::Node | Kind::Curve | Kind::Point);
+            let is_about = !self.settings.is_empty() && facts.iter().any(is_about);
             self.then.sound.apply(facts).ok()?;
+            if is_about {
+                self.reads(at);
+            }
         }
         for did in &noted.did {
             match did {
@@ -560,7 +674,7 @@ impl<'a> Walk<'a> {
     }
 
     /// What each track played until here, and the moment it has come to, with the song as it sounded then.
-    fn finish(mut self, at: i64) -> (BTreeMap<Id, Vec<Span>>, Then) {
+    fn finish(mut self, at: i64) -> (Heard, Then) {
         for track in self.tracks.keys().copied().collect::<Vec<_>>() {
             self.cut(track, at, Begins::GoesOn);
         }
@@ -572,7 +686,13 @@ impl<'a> Walk<'a> {
             }
             (id, track.spans)
         });
-        (spans.collect(), self.then)
+        let heard = Heard {
+            tracks: spans.collect(),
+            courses: self.courses,
+            says: self.says,
+            to: at,
+        };
+        (heard, self.then)
     }
 }
 
