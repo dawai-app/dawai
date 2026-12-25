@@ -13,6 +13,7 @@ import { heardSays } from "./listens.tsx";
 import { openSound } from "./tabs/sound.tsx";
 import { SoundRow } from "./soundrow.tsx";
 import { WhereItGoes } from "./goes.tsx";
+import { nameAloud, TrackName } from "./trackname.tsx";
 
 /** What a view gets. `part`: all a tab gets that isn't about one track. `opened`: what a tab was asked to open, until it has. */
 export interface ViewProps { part: Omit<Part, "track" | "kept">; keeping: Keeping; selected?: string; onSelect: (track: string) => void; opened?: Opened }
@@ -55,7 +56,7 @@ export function ClipsView(p: ViewProps & WithEditor & { openSlot: number; onSlot
 
 const NamesRow = ({ song, selected, onSelect }: Pick<ViewProps, "selected" | "onSelect"> & { song: Song }) => (
   <div className="names">{song.tracks.map((t) => (
-    <button key={t.id} type="button" className="track-name" data-drop-track={t.id} aria-pressed={selected === t.id} style={trackVars(t.colour)} onClick={() => onSelect(t.id)}>{t.name}</button>))}
+    <button key={t.id} type="button" className="track-name" data-drop-track={t.id} aria-label={nameAloud(t)} aria-pressed={selected === t.id} style={trackVars(t.colour)} onClick={() => onSelect(t.id)}><TrackName track={t} /></button>))}
   </div>
 );
 

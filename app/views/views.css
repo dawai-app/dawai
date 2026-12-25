@@ -344,11 +344,16 @@
 .sound-row { position: relative; flex: 1; min-height: 50px; display: flex; align-items: center; gap: 16px; }
 .sound-row > .wire { position: absolute; z-index: 0; left: 20px; right: 20px; top: 50%; height: 3px; margin-top: -1.5px; background: var(--track); }
 .sound-row.silent > .wire { background: var(--rest); }
-.source { position: relative; z-index: 1; flex: none; width: 176px; height: 36px; display: grid; grid-template-columns: 62px 1fr; align-items: center; gap: 6px; padding: 4px 8px 4px 10px; background: var(--rest); text-align: left; }
+.source { position: relative; z-index: 1; flex: none; width: 176px; height: 36px; display: grid; grid-template-columns: 76px 1fr; align-items: center; gap: 6px; padding: 4px 8px 4px 10px; background: var(--rest); text-align: left; }
 .source.playing { background: var(--track); color: var(--dark); }
-.sound-rows.narrow .source { width: 136px; grid-template-columns: 76px 1fr; }
+.sound-rows.narrow .source { width: 136px; }
 .source b { font-stretch: var(--width-wide); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .source canvas { height: 24px; }
+/* Who just changed a track, after its name. */
+.head .track-name:has(.just-changed), .clips .names button:has(.just-changed), .source b:has(.just-changed) { display: flex; align-items: center; }
+.cut:has(+ .just-changed) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cut + .just-changed { margin-left: 3px; }
+.source.playing .just-changed .mark { fill: var(--dark); stroke: var(--dark); }
 .sound-row.selected::after { content: ""; position: absolute; left: -10px; top: 50%; width: 3px; height: 36px; margin-top: -18px; background: var(--ink); }
 .row-nodes { display: flex; align-items: center; }
 /* A box's name is cut when there isn't room. What it says about itself isn't. `.away`: in “3 more”, but still measured. */

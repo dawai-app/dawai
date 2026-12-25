@@ -314,10 +314,11 @@ export type Saving = { saving: "never" } | { saving: "yes" } | { saving: "failin
  *  changes until then, oldest first, also from before dawai was started: as many as make 200 lines, and at most 1 MB of them. Of a
  *  group there's only the last, also in `undoes`. A dawai from before it could say so leaves it out. */
 export interface Whole { is: "whole"; number: number; song: Thing[]; people: Someone[]; waiting: Waiting[]; plays: Plays[]; loop?: Looping; solo?: Solo; bars?: NextBar[]; playback: Playback; saving: Saving; next: Next; moved: Moved[]; taken: Taken[]; tempo_taken?: TempoTaken | null; given?: Given[]; keeps?: ChangeableKeep[]; exports?: Exporting[]; happened?: { change: Past; together?: string }[]; answers: (Answer | Refused)[] }
-/** `answer`: only for the window that asked for it. `ids`: what its new things are called. `outcome`: what the edit did that
+/** `tracks`: what it's about, Master too, whether it has landed or not. A dawai from before it could say so leaves it out.
+ *  `answer`: only for the window that asked for it. `ids`: what its new things are called. `outcome`: what the edit did that
  *  isn't plain from the change. `together`: the words for the whole
  *  group so far, if it was one move, such as a drag: from where it began to where it is now. Its own `title` is only its step. */
-export interface Changed { is: "change"; change: Edit; together?: string; answer?: { ask: number; ids?: Record<MadeUp, Id>; outcome?: WhatItDid; keep?: Kept } }
+export interface Changed { is: "change"; change: Edit; tracks?: Id[]; together?: string; answer?: { ask: number; ids?: Record<MadeUp, Id>; outcome?: WhatItDid; keep?: Kept } }
 /** What a Keep did, or would do. `moment`: its press, see `Keeping`. `bars`: fewer than asked for if only that many were
  *  played. `from` and `to`: where they go in the song, in quarter notes. `replaces`: for each track, how many of its clips go or
  *  lose a part. `players`: those that are taken out with a clip that goes, by their names in the song as it was. `notes_stay`:

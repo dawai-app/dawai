@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { Actions, ActionsAt, Button, Launch, Level, Mute, Rename, Solo, useArrows, useMenu, type MenuItem } from "../look/index.ts";
 import { useConnects } from "./connecting.tsx";
 import { closes, notYet, unheard, wayBack, type Act, type Now, type Track } from "./model.ts";
+import { nameAloud, TrackName } from "./trackname.tsx";
 
 /** Where this track stands among the others, and what opens it, drags it and names it. */
 export interface HeadOf {
@@ -38,8 +39,8 @@ export function Head(p: HeadOf) {
       {p.naming
         ? <Rename label={`Name of ${t.name}`} name={t.name} onDone={(name) => closes(name && name !== t.name ? act.renameTrack(t.id, name, p.naming?.group) : undefined, () => p.onName(name))} />
         // The keys are the name's alone: on a level, Delete means something else.
-        : <button type="button" className="track-name" data-track-name={t.id} aria-expanded={p.open} aria-current={p.selected || undefined} onKeyDownCapture={props?.onKeyDownCapture}
-          onPointerDown={p.onDrag} onClick={(e) => { if (!e.detail || !p.dragged()) p.onOpen(); }}>{t.name}</button>}
+        : <button type="button" className="track-name" data-track-name={t.id} aria-label={nameAloud(t)} aria-expanded={p.open} aria-current={p.selected || undefined} onKeyDownCapture={props?.onKeyDownCapture}
+          onPointerDown={p.onDrag} onClick={(e) => { if (!e.detail || !p.dragged()) p.onOpen(); }}><TrackName track={t} /></button>}
       <span className="more-button"><Actions small button={<span aria-label={`${t.name} menu`}>⋯</span>} label={`${t.name} menu`} items={items} /></span>
       <Launches track={t} playing={playing} act={act} />
       <div className="mix">

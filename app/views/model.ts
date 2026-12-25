@@ -102,10 +102,13 @@ export interface Goes {
   };
 }
 
+/** Who just changed a track, and the line about it: "Moss: made the filter darker, bar 21". */
+export interface Changed { by: Person; what: string }
 export interface Track {
   id: string;
   name: string;
   colour: number;
+  changed?: Changed; // by someone else, until 4 bars have been played since
   rows?: DrumRow[]; // a drum track's, top first. Without them it's a piano roll
   noNotes?: boolean; // nothing in its sound plays notes. One that failed or is still loading counts as playing them
   free?: boolean; // it has no sound, so it can be given one: nothing on it makes any, and nothing is sent to it

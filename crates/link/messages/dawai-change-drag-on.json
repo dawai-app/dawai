@@ -12,6 +12,7 @@
     "undoes": [],
     "did": [{"set": "n21", "field": "set.cutoff", "was": 900, "now": 1200}]
   },
+  "tracks": ["t10"],
   "together": "changed Bass Cutoff from 400 Hz to 1.2 kHz",
   "answer": {"ask": 3}
 }

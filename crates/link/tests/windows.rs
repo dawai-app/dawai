@@ -87,7 +87,9 @@ fn everything_else_a_request_causes_comes_before_its_answer() {
     });
     let waiting = window.hears("waiting");
     assert_eq!(waiting["waiting"][0]["asked"], "bar 9");
-    assert_eq!(window.hears("change")["change"]["edit"], number);
+    let change = window.hears("change");
+    assert_eq!(change["change"]["edit"], number);
+    assert_eq!(change["tracks"], json!([]), "a tempo is on no track");
     let ask = window.asks(json!({"is": "cancel", "number": number}));
     let all = window.until(ask);
     assert_eq!(are(&all), ["waiting", "next", "change"]);
@@ -1181,6 +1183,27 @@ fn with_a_clip() -> (Desk, Window, [String; 3]) {
     let mut window = desk.window();
     window.greet(SECRET, None);
     (desk, window, [bass, lead, clip].map(|id| id.to_string()))
+}
+
+/// Also of something that's gone from the song: then only the change knows where it was.
+#[test]
+fn each_change_says_which_tracks_its_about() {
+    let (_desk, mut window, [bass, lead, clip]) = with_a_clip();
+    let mut tracks = |steps: Value| {
+        let ask = window.asks(json!({"is": "edit", "steps": steps}));
+        let change = window.until(ask).pop().unwrap();
+        assert_eq!(change["is"], "change", "{change}");
+        change["tracks"].clone()
+    };
+    let renamed = json!({"set": clip, "field": "name", "now": "Another"});
+    assert_eq!(tracks(json!([renamed])), json!([bass]));
+    let copied = json!({"do": "copy_clips", "copies": [{"id": clip, "to": {"in": lead, "at": 32}}], "as": ["?one"]});
+    assert_eq!(tracks(json!([copied])), json!([lead]));
+    let named = json!({"set": lead, "field": "name", "now": "Solo"});
+    assert_eq!(
+        tracks(json!([{"remove": clip}, named])),
+        json!([bass, lead])
+    );
 }
 
 fn records(desk: &Desk) -> Records {
