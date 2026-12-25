@@ -1,7 +1,7 @@
 //! What the windows are told each agent is doing, on a clock that's moved by hand.
 use super::super::{Moves, OpenSong};
 use link::Is::{self, Here, Quiet, Working};
-use song::{By, Id, Step, Who};
+use song::{By, Kind, Step, Who};
 use stage::{Act, Ask, Long, When};
 use std::time::{Duration, Instant};
 
@@ -106,9 +106,11 @@ fn whoever_has_an_edit_waiting_or_a_ramp_that_runs_is_here() {
     at.calls("a2");
     at.open.play().unwrap();
     at.open.go_on(100, |_| {}).unwrap();
-    let title = Step::set(Id::SONG, "name", "Rain");
+    // A name would land at once, because nobody hears it.
+    let tempo = at.open.stage().song().records().of(Kind::Tempo).next();
+    let faster = Step::set(tempo.unwrap().0, "bpm", 130.0);
     let ask = agent().at(When::AtBar(30));
-    let waits = at.open.edit(vec![title], ask).unwrap().unwrap().number;
+    let waits = at.open.edit(vec![faster], ask).unwrap().unwrap().number;
     at.later(11 * MINUTE);
     assert_eq!((at.is("a1"), at.is("a2")), (Some(Here), Some(Quiet)));
     at.later(60 * MINUTE);

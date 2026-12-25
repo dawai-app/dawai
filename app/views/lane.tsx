@@ -27,7 +27,7 @@ export function Lane({ part, over, picked }: { part: LanePart; over: Slots["over
   const here = () => { const gone = picked.lifted(t); return gone ? runs.map((r, i) => (gone.has(placed[i]!.clip.id!) ? { ...r, notes: [] } : r)) : runs; };
   const lit = () => { const here = faded || t.hushed || t.silent || t.paused ? undefined : placedAt(t, now.beat()); return here ? placed.indexOf(here) : -1; };
   return (
-    <Drawing label={`${t.name} on the timeline: ${label}${drawings.words && `. ${drawings.words}`}`} when={() => [placed, rows, colour, faded, picked.lifted(t), line.bars(), lit(), ...line.view, ...drawings.when()]}
+    <Drawing label={`${t.name} on the timeline: ${label}${drawings.words && `. ${drawings.words}`}`} when={() => [placed, rows, colour, faded, !!t.leaving, picked.lifted(t), line.bars(), lit(), ...line.view, ...drawings.when()]}
         notes={(w, h) => ({ runs: faded ? [] : here(), area: { x: 0, y: 22, w, h: h - 29 }, view: line.view, edge: 1, note: paint.rest.note, lit: { run: lit(), note: paint.lit.note } })}
         draw={(c, w, h, put) => {
           const on = lit();
@@ -59,8 +59,8 @@ export function Lane({ part, over, picked }: { part: LanePart; over: Slots["over
               if (words && !p.clip.problem && c.measureText(words).width <= wide - 12) c.fillText(words, from + 7, 36); // whole or not at all
             }
             if (p.clip.beats * line.beat >= REPEATS) drawRepeats(c, p, line, h);
-            if (p.waiting) {
-              c.strokeStyle = paint.colour;
+            if (p.waiting || t.leaving) {
+              c.strokeStyle = p.waiting ? paint.colour : colours.ink; // on a clip that stays filled, its own colour wouldn't show
               c.lineWidth = 1.5;
               c.setLineDash([4, 3]);
               c.strokeRect(l + 0.5, 2.5, r - l - 1, h - 5);

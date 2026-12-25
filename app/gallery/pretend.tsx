@@ -37,6 +37,7 @@ const LOST: Clock = { now: () => performance.now(), later: (run, after) => { con
 
 /** What's different in each, once the window is connected. */
 const SCENES: Record<string, (p: Pretend) => void> = {
+  going: (p) => { p.later("a2", { at: 76, running: p.playback.place.running + 35.5 }, bass); }, // Moss removed Bass, for bar 20
   later: (p) => { p.playback = { ...p.playback, playing: true }; p.whole(); setTimeout(() => { p.playback.unheard = true; p.say({ is: "playback", playback: p.playback }); p.by("a2", cutoff(900)); }, 100); }, // an agent's change while it plays
   silent: (p) => { p.playback = { ...p.playback, playing: true, turn: 2, silent: true, by: "a2" }; p.say({ is: "playback", playback: p.playback }); }, // an agent pressed Play
   quiet: (p) => { p.playback = { ...p.playback, playing: false, turn: 3, would_be_heard: true, stopped_by: "a2" }; p.say({ is: "playback", playback: p.playback }); }, // an agent stopped what you heard
