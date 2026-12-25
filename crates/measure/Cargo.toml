@@ -1,6 +1,7 @@
 [package]
 name = "measure"
 edition.workspace = true
+license.workspace = true
 
 [dependencies]
 ebur128 = "0.1"

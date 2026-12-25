@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::{LONG, ask, helper, number, run, text, went, why};
+use common::{LONG, ask, number, patient_helper, run, text, went, why};
 use players::{
     Ask, Change, Gave, Moves, Note, Point, Runner, Setting, Stopped, Then, To, in_words,
 };
@@ -47,7 +47,7 @@ fn song(inside: &str) -> Ask {
 }
 
 fn runner() -> Runner {
-    Runner::new(helper(), LONG)
+    Runner::new(patient_helper(), LONG)
 }
 
 fn notes(runner: &Runner, inside: &str) -> (Vec<Note>, Vec<(Change, usize)>) {

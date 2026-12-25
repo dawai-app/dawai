@@ -264,14 +264,17 @@ fn quitting_after_another_song_was_opened_leaves_nothing() {
     assert_eq!(files(&place), Vec::<String>::new());
 }
 
-/// The export has to be long enough that another song is open before it's done, which takes a while.
+/// The export has to be long enough that another song is open before it's done, which takes a moment. It starts from an empty
+/// song, because the one dawai opens with takes several times as long as this line, and on a busy computer over a minute.
 #[test]
-#[ignore = "it exports minutes of sound"]
+#[ignore = "it exports 100 s of sound"]
 fn an_export_goes_on_when_another_song_is_opened_in_full() {
     let place = Place::new();
     let dawai = Dawai::keeps(&place, "data", &SONGS);
     let fern = Agent::joins(&place, &dawai);
-    fern.does("edit", line(100));
+    fern.does("project", json!({"do": "new", "name": "Line"}));
+    fern.does("look", json!({}));
+    fern.does("edit", line(50));
     let call = meanwhile(&place, &dawai, &fern, exports("First"));
     until("it has begun", || !files(&place).is_empty());
     fern.does("project", json!({"do": "new", "name": "Other"}));
