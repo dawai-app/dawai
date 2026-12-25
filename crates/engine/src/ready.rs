@@ -701,7 +701,6 @@ fn settings(
                 wait: wire.comes.wait,
                 amount: setting.amount(amount)?,
                 leads_back: wire.comes.leads_back,
-                shut: false,
                 fast: setting.fast && wire.every,
             })
         };

@@ -15,7 +15,7 @@ use crate::spare::Spare;
 use crate::voices::Voice;
 use crate::wiring::Comes;
 use kit::engine::{Runner, mix};
-use kit::{BLOCK, Clock, Io, SampleRate, Sound, Stereo, Value, Which, Wide};
+use kit::{BLOCK, Came, Clock, Io, SampleRate, Sound, Stereo, Value, Which, Wide};
 use std::array::from_fn;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
@@ -199,24 +199,8 @@ impl Group {
     ) -> Option<Why> {
         let running = &mut self.nodes[at];
         let (new, starts) = (eight.new, eight.starts(node.late));
-        // A block late: what gives it runs after this, and still has what it gave in the last one.
-        let mut round = [Stereo::SILENCE; BLOCK];
-        let came = running.behind.as_mut().map(|behind| {
-            if new.any() {
-                behind.begin(new);
-            }
-            for (i, comes) in node.back.iter().enumerate() {
-                let mut sound = [Stereo::SILENCE; BLOCK];
-                add_own(&mut sound, comes, &self.outs);
-                if new.any() {
-                    let begins = |x: Stereo<V>| x.each(|_, side| new.pick(0.0, side));
-                    sound.iter_mut().for_each(|x| *x = begins(*x));
-                }
-                behind.hear(i, &sound);
-                add(&mut round, &sound);
-            }
-            behind.next()
-        });
+        let behind = running.behind.as_mut();
+        let came = behind.map(|behind| comes_round(behind, &node.back, &self.outs, new));
         let (before, rest) = self.outs.split_at_mut(at);
         let out = &mut rest[0];
         // What it fades from if it fails. A voice that begins now has given nothing yet.
@@ -229,9 +213,14 @@ impl Group {
         );
         hear(&mut io.sound, &node.sounds, before, around);
         // What it lets through while it's off or has failed.
-        let mut through = io.sound;
-        add(&mut through, &round);
-        running.round.keep(&through, new);
+        match &came {
+            None => running.round.keep(&io.sound, new),
+            Some((_, late)) => {
+                let mut through = io.sound;
+                add(&mut through, late);
+                running.round.keep(&through, new);
+            }
+        }
         if !node.on {
             if running.on {
                 // It failed in another group.
@@ -244,7 +233,7 @@ impl Group {
             self.hear_the_end(at, node, eight, said);
             return None;
         }
-        io.came = came;
+        io.came = came.as_ref().map(|(came, _)| *came);
         let mut trigger = [Stereo::SILENCE; BLOCK];
         if node.triggers.iter().any(|from| !from.is_empty()) {
             hear(&mut trigger, &node.triggers, before, around);
@@ -333,11 +322,35 @@ fn hear(sound: &mut Sound<V>, from: &[Vec<Comes>; 2], inside: &[Out<V>], around:
             };
         }
     }
-    own.iter().for_each(|comes| add_own(sound, comes, inside));
-}
-
-fn add_own(sound: &mut Sound<V>, comes: &Comes, inside: &[Out<V>]) {
-    if !comes.shut {
+    for comes in own.iter().filter(|comes| !comes.shut) {
         inside[comes.from].add_to(sound, comes.wait);
     }
+}
+
+/// What comes round to a Delay, and all of it added up. It's a block late: what gives it runs after the Delay, and still has
+/// what it gave in the last one. Apart from what every node does, because hardly any has this.
+#[inline(never)]
+fn comes_round<'a>(
+    behind: &'a mut Behind<V>,
+    back: &[Comes],
+    inside: &[Out<V>],
+    new: Which<V>,
+) -> (&'a Came<V>, Sound<V>) {
+    let mut late = [Stereo::SILENCE; BLOCK];
+    if new.any() {
+        behind.begin(new);
+    }
+    for (i, comes) in back.iter().enumerate() {
+        let mut sound = [Stereo::SILENCE; BLOCK];
+        if !comes.shut {
+            inside[comes.from].add_to(&mut sound, comes.wait);
+        }
+        if new.any() {
+            let begins = |x: Stereo<V>| x.each(|_, side| new.pick(0.0, side));
+            sound.iter_mut().for_each(|x| *x = begins(*x));
+        }
+        behind.hear(i, &sound);
+        add(&mut late, &sound);
+    }
+    (behind.next(), late)
 }

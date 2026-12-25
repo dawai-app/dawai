@@ -149,11 +149,13 @@ pub(crate) struct Around<'a> {
 /// This Delay has failed and lets everything through, so nothing may lead from it back to it.
 fn shut_round(inside: &mut [Inside], delay: usize) {
     for node in inside {
-        let sounds = node.sounds[1].iter_mut().chain(&mut node.triggers[1]);
-        let sounds = sounds.chain(&mut node.back);
-        sounds.for_each(|comes| comes.shut |= comes.leads_back && comes.from == delay);
+        let leads_back = |comes: &Comes| comes.leads_back && comes.from == delay;
+        let all = [&mut node.sounds[1], &mut node.triggers[1], &mut node.back];
+        let all = all.into_iter().flatten();
+        all.for_each(|comes| comes.shut |= leads_back(comes));
         let movers = node.settings.iter_mut().flat_map(|s| &mut s.movers);
-        movers.for_each(|mover| mover.shut |= mover.leads_back && mover.from == delay);
+        let movers = movers.filter(|mover| mover.leads_back && mover.from == delay);
+        movers.for_each(|mover| mover.amount = 0.0);
     }
 }
 
