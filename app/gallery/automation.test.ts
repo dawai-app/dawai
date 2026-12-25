@@ -76,7 +76,7 @@ test("nothing wrong with no lane, three lanes, a long name and a long menu, whic
   const popover = page.getByRole("menu", { name: "Add a lane" });
   assert.ok(await popover.evaluate((e) => e.scrollHeight > e.clientHeight + 100 && getComputedStyle(e).overflowY === "auto"));
   await page.keyboard.press("Escape");
-  for (const name of ["Level", "Box 1: Amount", "Filter with the long name someone gave it: Cutoff"]) await page.getByRole("button", { name: `Close ${name}` }).click();
+  for (const name of ["Level", "Box 1: Amount", "Filter with the long name someone gave it: Cutoff"]) await page.getByRole("button", { name: `Hide ${name}` }).click();
   await settled(page);
   assert.deepEqual(await lanes(page), []);
   await page.getByText("No lane is open.").waitFor();
