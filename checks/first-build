@@ -2,5 +2,5 @@
 # A throwaway try of builder-94: never for main.
 [ "$PART" = with ] || git checkout -q origin/main -- crates/stage/src
 echo "=== $PART"
-cargo test --locked -p dawai --test cut_try -- --nocapture --test-threads 1 2>&1 | grep -E "^===|panicked|^error|test result|=== " -A2 | cut -c 1-900
+cargo test --locked -p dawai --test cut_try -- --nocapture --test-threads 1 a_player 2>&1 | grep -E "^===|panicked|^error|test result|=== " -A2 | cut -c 1-900
 exit 1

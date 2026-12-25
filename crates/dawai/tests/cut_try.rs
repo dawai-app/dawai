@@ -74,5 +74,16 @@ fn a_player() {
     one.told("look", json!({}));
     say(&one, "cue", json!({"do": [{"start": "fades"}, {"loop": "bars 2-3"}]}));
     dawai.does(r#"{"do":"play"}"#);
-    plays(&mut dawai, 0..12);
+    for eighth in 0..48i64 {
+        let at = |n: i64| n * 80_000 / 7;
+        let (mut played, end, mut loudest) = (at(eighth), at(eighth + 1), 0.0f64);
+        while played < end {
+            let next = (played + 2_400).min(end);
+            let said = dawai.does(&format!("{{\"do\":\"go on\",\"samples\":{}}}", next - played));
+            loudest = loudest.max(said["loudest"].as_f64().unwrap());
+            played = next;
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        println!("=== played bar {} part {}: {loudest:.4}", eighth / 8 + 1, eighth % 8 + 1);
+    }
 }
