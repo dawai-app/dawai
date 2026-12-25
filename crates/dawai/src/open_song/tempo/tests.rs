@@ -191,6 +191,30 @@ fn a_hand_that_drags_makes_no_plans() {
     assert!(!open.is_unheard());
 }
 
+/// Two jumps are on their way and a third waits for room. A move after that goes with the third: ahead of it, the player would
+/// be where only that jump brings it.
+#[test]
+fn a_move_never_overtakes_a_jump_that_waits() {
+    let mut open = open(1);
+    open.play().unwrap();
+    plays(&mut open, 20_000);
+    let mut bar = 1;
+    while open.heard.as_ref().unwrap().missing.is_none() {
+        assert!(bar < 10, "there's always room");
+        open.jump(Ticks(bar * BAR)).unwrap();
+        bar += 1;
+    }
+    open.turns_the_tempo(200.0, &hand());
+    let heard = open.heard.as_ref().unwrap();
+    assert!(heard.missing.is_some());
+    assert!(!heard.told.courses.iter().any(|course| course.is_moved()));
+    plays(&mut open, 20_000);
+    let (is, should) = clocks(&open).unwrap();
+    assert_eq!(is, should);
+    assert!(open.heard.as_ref().unwrap().missing.is_none());
+    assert_eq!(open.stage.tempo(), 200.0);
+}
+
 /// Renders and what's measured are of the song as it's written.
 #[test]
 fn a_render_has_the_songs_own_tempo() {
