@@ -404,32 +404,32 @@ test("a level's menu in Song opens the panel with its lane in sight, and asks da
   await menu(page, "Add lane");
   await choose(page, "Pan");
   await menu(page, "Add lane");
-  await choose(page, "Filter: Reso");
+  await choose(page, "Saw: Tune");
   await show(page, page.getByRole("slider", { name: "Chords level", exact: true }));
   await show(page, page.getByRole("slider", { name: "Bass level", exact: true }));
   await page.locator(".along-song").evaluate((e) => { e.scrollTop = e.scrollHeight; });
   await show(page, page.getByRole("slider", { name: "Bass level", exact: true }));
   assert.ok(await inSight(page, "Level"), "open already");
-  assert.deepEqual(await lanes(page), ["Filter: Cutoff", "Level", "Pan", "Filter: Reso"], "those that were open stay");
-  await show(page, page.getByRole("slider", { name: "Master level", exact: true }));
-  assert.ok(await inSight(page, "Master: Level"), "Master's, on the selected track");
-  assert.equal((await lanes(page)).at(-1), "Master: Level");
+  assert.deepEqual(await lanes(page), ["Filter: Cutoff", "Level", "Pan", "Saw: Tune"], "those that were open stay");
   assert.deepEqual(await problems(page), []);
+  await page.keyboard.press("2"); // Master's level is in Clips
+  await show(page, page.getByRole("slider", { name: "Master level", exact: true }));
+  assert.deepEqual(await lanes(page), ["Master: Level"], "below, on the selected track");
+  await page.getByRole("region", { name: "Bass editor" }).waitFor();
   assert.equal(await pretend(page, (p) => p.changes.length), 0);
   assert.deepEqual(faults, []);
 });
 
 test("a knob's menu in Sound, and a big knob's with nothing selected, show the lane below", async () => {
-  const { page, faults } = await gallery.open("view=Sound&pretend=drawn");
-  await show(page, page.getByRole("slider", { name: "Energy", exact: true })); // nothing is selected: the first track
+  const { page, faults } = await gallery.open("view=Sound&pretend=drawn&selected=");
+  await page.getByText("Nothing selected").waitFor();
+  await show(page, page.getByRole("slider", { name: "Energy", exact: true })); // on no track: the first one shows it
   assert.deepEqual(await lanes(page), ["Energy"]);
-  assert.ok(await inSight(page, "Energy"));
-  await page.getByText("Drums", { exact: true }).first().waitFor();
-  await page.getByRole("button", { name: "Saw", exact: true }).waitFor({ state: "hidden" });
-  await page.keyboard.press("2");
-  await page.keyboard.press("3");
+  await page.getByRole("region", { name: "Drums editor" }).waitFor();
+  await page.locator("[data-item][aria-label^=Filter]").click();
+  await page.getByRole("region", { name: "Drums editor" }).or(page.getByRole("region", { name: "Bass editor" })).getByRole("tab", { name: "Sound", exact: true }).click();
   await settled(page);
-  await show(page, page.locator("main").getByRole("slider", { name: "Cutoff", exact: true }).first());
+  await show(page, page.getByRole("slider", { name: "Cutoff", exact: true }));
   assert.deepEqual(await lanes(page), ["Filter: Cutoff"]);
   assert.ok(await inSight(page, "Filter: Cutoff"));
   assert.equal(await pretend(page, (p) => p.changes.length), 0);
@@ -437,14 +437,18 @@ test("a knob's menu in Sound, and a big knob's with nothing selected, show the l
 });
 
 test("a setting no line can move hasn't got it, and a send's amount has", async () => {
-  const { page, faults } = await gallery.open("view=Sound&pretend=filled");
+  const { page, faults } = await gallery.open("view=Sound&pretend=filled&tab=sound");
+  await page.locator("[data-item][aria-label^=Stutter]").first().click();
   await page.getByRole("slider", { name: "Slice", exact: true }).click({ button: "right" });
   await page.getByRole("menuitem", { name: "Move this with…" }).waitFor();
   assert.equal(await page.getByRole("menuitem", { name: "Show its automation" }).count(), 0);
 
-  const song = await gallery.open("view=Song&pretend=sends");
+  const song = await gallery.open("view=Clips&pretend=sends");
   await song.page.getByRole("button", { name: /^Perc: To / }).click();
-  await show(song.page, song.page.getByRole("slider", { name: "Perc to Echo", exact: true }));
+  await song.page.getByRole("slider", { name: "Perc to Echo", exact: true }).click({ button: "right" });
+  // dawai doesn't say how far a send can be moved, so a macro can't be connected to one from the window.
+  assert.deepEqual(await song.page.getByRole("menuitem").allTextContents(), ["Show its automation"]);
+  await choose(song.page, "Show its automation");
   await song.page.getByRole("application", { name: "Echo: Level line", exact: true }).waitFor();
   assert.ok(await inSight(song.page, "Echo: Level"));
   assert.equal(await song.page.locator(".goes").isVisible(), false, "the list it was in is out of the way");

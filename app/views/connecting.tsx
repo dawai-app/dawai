@@ -10,9 +10,10 @@ export interface ShowLink { macro: string; link: string; n: number }
 export interface Connecting {
   picking?: string; // the macro that something is being picked for
   menu: (target: MoveTarget, fixed?: boolean) => MenuItem[];
+  shows: (target: MoveTarget) => MenuItem[]; // "Show its automation" alone, which is in `menu` too
   start: (macro: string) => void;
 }
-const NOT_HERE: Connecting = { menu: () => [], start: () => {} };
+const NOT_HERE: Connecting = { menu: () => [], shows: () => [], start: () => {} };
 export const Connects = createContext<Connecting>(NOT_HERE);
 export const useConnects = () => useContext(Connects);
 
@@ -125,15 +126,19 @@ export function useConnecting({ song, act, over, open, selected, onList, onNamed
     return () => all.forEach((is) => removeEventListener(is, pressed, true));
   }, [from]);
 
+  const show = (track: string, lane: string) => {
+    openAutomation(open, track, lane);
+    // A send's amount is in a list that stands over the view: it goes, so the lane is in sight.
+    document.querySelectorAll<HTMLElement>(".popover:popover-open").forEach((p) => p.hidePopover());
+  };
+  const shows = (target: MoveTarget): MenuItem[] => {
+    const lane = act.laneOf?.(target), track = lane === undefined ? undefined : trackFor(song, target, selected);
+    return track === undefined ? [] : [{ name: "Show its automation", onPress: () => show(track, lane!) }];
+  };
   const connecting: Connecting = {
     picking: picking?.macro,
-    menu: (target, fixed) => {
-      const lane = act.laneOf?.(target), track = lane === undefined ? undefined : trackFor(song, target, selected);
-      return [
-        { name: "Move this with…", cannot: fixed ? FIXED : undefined, onPress: () => choose({ ...where.current, target }) },
-        ...(track === undefined ? [] : [{ name: "Show its automation", onPress: () => openAutomation(open, track, lane!) }]),
-      ];
-    },
+    menu: (target, fixed) => [{ name: "Move this with…", cannot: fixed ? FIXED : undefined, onPress: () => choose({ ...where.current, target }) }, ...shows(target)],
+    shows,
     start: (id) => { stop(); const is = song.macros.find((m) => m.id === id); if (is) pick({ macro: id, name: is.name }); },
   };
   const moveWith = (from: string | undefined, target: MoveTarget) => void Promise.resolve(act.connectMacro(from, target)).then((is) => {
