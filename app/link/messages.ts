@@ -255,9 +255,10 @@ export interface NoteTool {
 export interface SoundInfo { id: string; name: string; about: string; sort: "instrument" | "drum" | "effect" }
 export interface NodeList { is: "nodes"; nodes: NodeInfo[]; note_tools: NoteTool[]; sounds: SoundInfo[] }
 
-/** `is`: an agent that has used dawai since dawai was started. Without it, the agent is from an earlier time: it has a name
- *  in what's happened, and isn't shown as here. */
-export interface Someone { id: string; name: string; person: boolean; is?: "here" }
+/** `is`, of an agent that has used dawai since dawai was started. `working`: a call of its runs, but not a "look" that waits.
+ *  `here`: it called in the last ten minutes, or has something waiting or running. `quiet`: neither. Without it, the agent is
+ *  from an earlier time, or an hour has gone by: it has a name in what's happened, and isn't shown as here. */
+export interface Someone { id: string; name: string; person: boolean; is?: "working" | "here" | "quiet" }
 
 /** What's waiting to land, the next one first. What's undone before it lands isn't in it, and nor is the undo: nobody hears
  *  either. `change` says at once that it's undone. Nor is what's heard already, or changed again since. */

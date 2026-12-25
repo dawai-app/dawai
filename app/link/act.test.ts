@@ -207,7 +207,7 @@ test("later changes to something that's refused are in the same notice", async (
 
 test("who's here, what's waiting and what has happened, for the views", async () => {
   const { dawai } = await start(), { music } = dawai.known(), who = peopleOf({ you: "p1", people: [{ id: "a2", name: "Moss", person: false }, { id: "p1", name: "Anna", person: true }, { id: "a3", name: "Pico", person: false }] }, new Shapes());
-  assert.deepEqual([...who.values()], [{ name: "Moss", shape: 1, is: "here" }, { name: "You", shape: 0 }, { name: "Pico", shape: 2, is: "here" }]);
+  assert.deepEqual([...who.values()], [{ name: "Moss", shape: 1 }, { name: "You", shape: 0 }, { name: "Pico", shape: 2 }]);
   const waiting: Waiting = { number: 7, who: "a2", title: "added 3 notes", tracks: ["t100"], cue: false, asked: "4 bars", lands: { at: 0, running: 116 }, held: false, needs: [], loading: [] };
   // It's at beat 9, in bar 3, and has played 101 in all: 15 beats on is beat 24, the start of bar 7.
   const coming = comingOf([waiting, { ...waiting, number: 8, held: true, loading: ["a.wav"] }, { ...waiting, number: 9, lands: undefined, needs: [8], tracks: ["t1", "t2"] }], who, music!, 9, 101);

@@ -1,7 +1,7 @@
 // Stands in for dawai, in tests and the gallery only. It says what it's told to, in the order it's told, and knows no music: an
 // edit is done as it was asked, without looking whether it may be.
 import type { Connect, Hears, Line } from "./dawai.ts";
-import type { AboutFile, Ask, Does, Taken, TurnedOn, Exporting, Fault, Found, FoundKind, FromDawai, TempoTaken, FromWindow, HelloAgain, HelloFile, Looping, MadeUp, NextBar, NodeInfo, NoteTool, PlaceNow, Playback, Refused, Solo, Step, WhatItDid, WindowHello, Whole } from "./messages.ts";
+import type { AboutFile, Ask, Does, Taken, TurnedOn, Exporting, Fault, Found, FoundKind, FromDawai, TempoTaken, FromWindow, HelloAgain, HelloFile, Looping, MadeUp, NextBar, NodeInfo, NoteTool, PlaceNow, Playback, Refused, Solo, Someone, Step, WhatItDid, WindowHello, Whole } from "./messages.ts";
 import type { Edit, Fact, Id, Kind, Thing } from "./records.ts";
 import { NOTE_TOOLS, SOUNDS } from "./songs.ts";
 
@@ -49,7 +49,7 @@ export class Pretend {
   quiet: Fault | undefined;
   number = 500;
   playback: Playback = { playing: false, turn: 1, place: { at: 0, running: 0 }, unheard: false };
-  people = [{ id: "p1", name: "Anna", person: true }, { id: "a2", name: "Moss", person: false, is: "here" as const }];
+  people: Someone[] = [{ id: "p1", name: "Anna", person: true }, { id: "a2", name: "Moss", person: false, is: "here" }];
   waiting: Whole["waiting"] = [];
   plays: Whole["plays"] = [];
   loop: Looping = {};
