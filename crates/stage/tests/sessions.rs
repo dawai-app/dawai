@@ -148,7 +148,7 @@ fn run(seeds: impl Iterator<Item = u64> + Send) -> Counts {
     };
     std::panic::set_hook(Box::new(|p| {
         let what = p.payload_as_str().unwrap_or("?");
-        println!("PANIC {} {}", p.location().unwrap(), what.chars().take(1500).collect::<String>());
+        println!("PANIC {} {}", p.location().unwrap(), what.chars().take(14000).collect::<String>());
     }));
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(4));
     std::thread::scope(|scope| {
@@ -607,6 +607,11 @@ impl Session {
             // If something else landed, that could be a new tempo.
             Some(line) if asked.landed.is_none() => {
                 assert!(!line.held);
+                if line.lands.map(|at| at.running) != moment.unwrap() {
+                    println!("MOMENT {line:?} test {moment:?} ask {when} course {course:?} now {:?} stage {:?} map {:?}", self.stage.now(), self.stage.course(), self.stage.time_map());
+                    println!("  looping {:?} waiting {:?}", self.stage.looping(), self.stage.waiting());
+                    println!("  facts {facts:?} news {:?}", self.stage.clone().take_news());
+                }
                 assert_eq!(line.lands.map(|at| at.running), moment.unwrap(), "{line:?}");
             }
             Some(_) => {}
@@ -757,6 +762,15 @@ impl Session {
             let map = ahead.time_map();
             let song = ahead.course().place_of(bar.running, map).1;
             let place = map.bar_beat(song);
+            if place.bar != bar.bar {
+                println!("BARS {bar:?} now {:?} ahead now {:?} place {:?} sample_of {} course {:?}", self.stage.now(), ahead.now(), ahead.course().place_of(bar.running, map), ahead.course().sample_of(bar.running, map), ahead.course());
+                println!("  waiting {waiting:?}");
+                println!("  ahead waiting {:?}", ahead.waiting());
+                let mut more = ahead.clone();
+                let to = ahead.course().place_of(bar.running, map).0 + 1;
+                while let Some(l) = more.play_to_next(to) { println!("  then lands {l:?}"); }
+                println!("  and is at {:?} {:?}", more.course().place_of(bar.running, more.time_map()), more.time_map().bar_beat(more.course().place_of(bar.running, more.time_map()).1));
+            }
             assert_eq!(place.bar, bar.bar, "{bar:?} of {bars:?}");
             assert!(place.beat == 1.0 || bar.goes, "{bar:?} of {bars:?}");
             let mut count = |what: &str| *counts.entry(what.into()).or_default() += 1;
@@ -2344,6 +2358,21 @@ impl Session {
             let with = line.needs.iter().chain([&line.number]).copied().collect();
             assert!(self.fits(&self.landed, &with), "{line:?}");
             for need in &line.needs {
+                let mut without_ = with.clone();
+                without_.remove(need);
+                if self.fits(&self.landed, &without_) {
+                    println!("NOT NEEDED #{need} by {line:?} loaded {:?}", self.loaded);
+                    for n in &with {
+                        let c = self.change(*n);
+                        println!("  #{n} {} undoes {:?} facts {:?}", c.shown_title(), c.undoes, c.facts);
+                        for f in &c.facts {
+                            println!("     sounds {} {:?}", f.id(), self.stage.sound().get(f.id()));
+                            let since: Vec<u64> = self.stage.song().since(0).filter(|o| o.facts.iter().any(|g| g.id() == f.id())).map(|o| o.number).collect();
+                            println!("     changes on it {since:?} landed {:?} gone {:?}", since.iter().filter(|n| self.landed.contains(n)).collect::<Vec<_>>(), since.iter().filter(|n| self.gone.contains(n)).collect::<Vec<_>>());
+                        }
+                    }
+                    for w in &waiting { println!("  waits {w:?}"); }
+                }
                 let mut without = with.clone();
                 without.remove(need);
                 assert!(

@@ -1,9 +1,5 @@
 #!/bin/sh
-SEEDS_KNOWN="1101 20742 22882 91467 92327 97383 9532 23117"; FIRST=200000; MANY=8000
 # A throwaway try of builder-94 for #853: never for main.
 cargo test --release --locked -p stage --test sessions --no-run || exit 1
-t() { STAGE_SEED=$1 STAGE_SESSIONS=$2 timeout 6000 cargo test -q --release --locked -p stage --test sessions once_every -- --nocapture > out.txt 2>&1; }
-for s in $SEEDS_KNOWN; do echo "=== $s"; t $s 1; grep -E "PANIC|SEED|test result" out.txt | cut -c 1-3000; done
-echo "=== new"; date; t $FIRST $MANY; date
-grep -E "PANIC|SEED|test result|sessions had" out.txt | cut -c 1-1800
+for s in 1101 20742 22882 91467 92327 97383 9532 23117 1101 9001; do echo "=== $s"; STAGE_SEED=$s STAGE_SESSIONS=1 timeout 200 cargo test -q --release --locked -p stage --test sessions once_every -- --nocapture 2>&1 | cut -c 1-14000; done
 exit 1
