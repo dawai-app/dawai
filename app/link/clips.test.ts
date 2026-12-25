@@ -94,7 +94,7 @@ test("put in the song and copy to Clips are dawai's own copy, each said with whe
   const made = (id: string, inside: string, place: object) => ({ made: { id, kind: "clip", in: inside, name: "Rolling", loop: 8, from: 6, ...place } }) as never;
   pretend.acts = { did: [made("c9000", bass, { at: 84, for: 8 })], ids: { "?copy0": "c9000" } };
   await act.putInSong(clip, 84);
-  assert.deepEqual(asked().at(-1), { is: "edit", steps: [{ do: "copy_clips", as: ["?copy0"], copies: [{ id: clip, to: { in: bass, at: 84 } }] }] });
+  assert.deepEqual(asked().at(-1), { is: "edit", group: "put in song 1 1", steps: [{ do: "copy_clips", as: ["?copy0"], copies: [{ id: clip, to: { in: bass, at: 84 } }] }] });
   assert.deepEqual(said.map((m) => m.text), ["Put “Rolling” in the song, bars 22–23."]);
   said[0]!.actions![0]!.onPress();
   await settled();
@@ -113,6 +113,61 @@ test("put in the song and copy to Clips are dawai's own copy, each said with whe
   pretend.acts = { did: [made("c9002", bass, { row: "r9000" }), made("c9003", lead, { row: "r9000" })], ids: { "?copy0": "c9002", "?copy1": "c9003" } };
   await act.copyToClips([clip, other]);
   assert.deepEqual([said.map((m) => m.text), said[0]!.clip], [["Copied 2 clips to Clips."], "c9002"]);
+});
+
+/** "Put in the song" at beat 84, and what its "Change" has to go by. The copy is for one loop, bars 22 and 23. */
+async function put() {
+  const s = await start(), { act, said, bass, clip, pretend } = s;
+  const copy = (id: string, at: number, long: number) => ({ made: { id, kind: "clip", in: bass, name: "Rolling", loop: 8, from: 6, at, for: long } }) as never;
+  pretend.acts = { did: [copy("c9000", 84, 8)], ids: { "?copy0": "c9000" } };
+  await act.putInSong(clip, 84);
+  return { ...s, copy, put: said[0]!.put! };
+}
+
+test("Change asks for the copy again in the same group, and the notice says the new bars", async () => {
+  const { act, said, asked, bass, clip, pretend, copy, put: first } = await put();
+  const group = (asked().at(-1) as { group: string }).group;
+  pretend.acts = { did: [copy("c9001", 96, 16)], ids: { "?copy0": "c9001" } };
+  assert.deepEqual(await act.changePut(first, 25, 4), { id: "c9001" });
+  assert.deepEqual(asked().at(-1), { is: "edit", group, again: true, steps: [{ do: "copy_clips", as: ["?copy0"], copies: [{ id: clip, to: { in: bass, at: 96, for: 16 } }] }] });
+  assert.deepEqual([said.at(-1)!.text, said.at(-1)!.actions![0]!.name, said.at(-1)!.put!.id, said.at(-1)!.change], ["Put “Rolling” in the song, bars 25–28.", "Undo", "c9001", pretend.number]);
+
+  // Nothing changed in the form, so nothing is asked. What can't be a bar stays in the form.
+  const before = asked().length, now = said.at(-1)!.put!;
+  assert.deepEqual(await act.changePut(now, 25, 4), { id: "c9001" });
+  assert.deepEqual([await act.changePut(now, 0, 4), await act.changePut(now, 25, NaN)].map((x) => x && "field" in x && x.field), ["from", "bars"]);
+  assert.equal(asked().length, before);
+
+  pretend.refusal = { wrong: "That’s past the longest a song can be" };
+  assert.deepEqual(await act.changePut(now, 9000, 4), { refused: "That’s past the longest a song can be." });
+});
+
+test("Change refused: the notice says who, and whether it was the clip or something else, and can show the clip", async () => {
+  const { act, said, other, pretend, put: first } = await put(), id = first.id as never;
+  pretend.say({ is: "people", people: [...pretend.people, { id: "a2", name: "Moss", shape: 1 } as never] });
+  const no = async (cause: object) => {
+    pretend.refusal = { wrong: "Moss changed it since", why: "changed_since", causes: [cause as never] };
+    assert.equal(await act.changePut(first, 25, 4), undefined);
+    const m = said.at(-1)!;
+    return [m.text, m.show, m.put, m.actions];
+  };
+  pretend.by("a2", { set: id, field: "name", now: "Rolling" });
+  const rest = "so it can’t be changed from here. Drag the clip or its ends instead.";
+  assert.deepEqual(await no({ who: "a2", number: pretend.number }), [`Moss changed “Rolling” since, ${rest}`, id, undefined, undefined]);
+  assert.equal((await no({ who: "p1", number: pretend.number }))[0], `You changed “Rolling” since, ${rest}`);
+  pretend.by("a2", { set: other as never, field: "name", now: "Theirs" });
+  assert.equal((await no({ who: "a2", number: pretend.number }))[0], "Moss changed this part of the song since, so “Rolling” can’t be changed from here. Drag the clip or its ends instead.");
+  assert.equal((await no({ number: pretend.number }))[0], `“Rolling” was changed since, ${rest}`);
+});
+
+test("Change once the copy is gone says who removed it, and asks dawai nothing, which would put it in again", async () => {
+  const { act, said, asked, pretend, put: first } = await put();
+  pretend.say({ is: "people", people: [...pretend.people, { id: "a2", name: "Moss", shape: 1 } as never] });
+  pretend.by("a2", { remove: first.id as never });
+  const before = asked().length;
+  assert.equal(await act.changePut(first, 25, 4), undefined);
+  assert.equal(asked().length, before);
+  assert.deepEqual([said.at(-1)!.text, said.at(-1)!.show], ["Moss removed “Rolling”, so there’s nothing to change.", undefined]);
 });
 
 test("an empty clip in a slot: a row that's there, a new one, or the first free one. A slot with a clip in it is left alone", async () => {
