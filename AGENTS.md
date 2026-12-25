@@ -22,7 +22,7 @@ Read [plan/README.md](plan/README.md) first. The plan files are the decisions: w
 
 **Getting in.** Every change goes through a pull request. A reviewer merges it, never its builder, and nobody pushes to main.
 
-**Once it's reviewed** and has all its yeses, a change goes straight to the reviewer who merges, with its number and commit, and goes in at once, by itself. Changes share a group only when several are waiting. epic-lead-1 says who that is. Nobody asks for a turn. The changelog worker needs none of this. That reviewer merges one change or group at a time, like this:
+**Once it's reviewed** and has all its yeses, a change goes straight to the reviewer who merges, with its number and commit, and goes in at once, by itself. epic-lead-1 says who that reviewer is. Changes share a group only when several are waiting. Nobody asks for a turn. The changelog worker needs none of this. That reviewer merges one change or group at a time, like this:
 1. Bring the branch up to date with main.
 2. Run `./check full` on it, here or [on GitHub](#the-full-check-on-github). If that fails, take out what broke it, for its builder to fix for a later group, and start again from 1. If it only took too long, with every step passing, run it once more alone, and write both runs on the pull request.
 3. Check it has the yes it needs.
