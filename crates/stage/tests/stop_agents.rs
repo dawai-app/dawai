@@ -398,3 +398,58 @@ fn the_song_itself_stops_only_if_told_to_and_the_loop_stays() {
     let again = t.stage.stop_agents(by("a2"), true).unwrap();
     assert_eq!(again, StoppedAgents::default());
 }
+
+/// One of those cancelled needs a person's edit that still waits, so they can't all land now. Another mustn't be heard meanwhile.
+#[test]
+fn a_cancelled_edit_is_never_heard_while_another_waits() {
+    let mut t = tried(false);
+    t.stage.play_to(100);
+    let later = When::AtBar(13);
+    let resonance = Step::set(t.filter, "set.resonance", 30.0);
+    let first = edit(&mut t.stage, resonance, agent("a1", later));
+    let drums = level(&t.stage, t.tracks[1]);
+    let quiet = Step::set(drums, "set.level", -20.0);
+    edit(&mut t.stage, quiet, person(When::Now));
+    let loud = Step::set(drums, "set.level", 0.0);
+    let loud = edit(&mut t.stage, loud, agent("a1", When::FourBars));
+    let clip = t.stage.make_steps(|song| song.new_id(Kind::Clip));
+    let fields = [
+        ("in", t.tracks[1].into()),
+        ("name", "New".into()),
+        ("loop", song::Value::Time(Ticks(BAR))),
+        ("from", song::Value::Time(Ticks(0))),
+        ("at", song::Value::Time(Ticks(9 * BAR))),
+        ("for", song::Value::Time(Ticks(BAR))),
+    ];
+    edit(&mut t.stage, Step::make(clip, fields), person(later));
+    let longer = Step::set(clip, "for", song::Value::Time(Ticks(2 * BAR)));
+    let longer = edit(&mut t.stage, longer, agent("a1", later));
+    let is = |t: &Tried| t.stage.sound().value(drums, "set.level");
+    assert_eq!(is(&t), Some((-20.0).into()));
+    let stopped = stops(&mut t.stage);
+    assert_eq!(stopped.cancelled, [first, loud, longer]);
+    for bar in 1..16 {
+        t.stage.play_to(bar * SAMPLES + 50);
+        assert_eq!(is(&t), Some((-20.0).into()), "bar {bar}");
+    }
+}
+
+/// Taking back an agent's edit is the person's own, though it waits with that edit where the same thing was changed in between.
+#[test]
+fn what_a_person_has_cancelled_stays_cancelled() {
+    let mut t = tried(false);
+    t.stage.play_to(100);
+    let level = level(&t.stage, t.tracks[1]);
+    let sets = |x: f64| Step::set(level, "set.level", x);
+    let theirs = edit(&mut t.stage, sets(-30.0), agent("a1", When::FourBars));
+    let mine = edit(&mut t.stage, sets(-10.0), person(When::Now));
+    t.undoes(mine);
+    let undo = t.stage.cancel(theirs, by("p1")).unwrap().undo.unwrap();
+    let stopped = stops(&mut t.stage);
+    assert_eq!((stopped.undo, stopped.cancelled), (None, vec![]));
+    assert!(t.stage.song().undone_by(undo).is_none());
+    assert!(waits(&t.stage).contains(&undo));
+    t.stage.play_to(6 * SAMPLES);
+    assert_eq!(waits(&t.stage), BTreeSet::new());
+    assert_eq!(t.stage.sound().value(level, "set.level"), Some(0.0.into()));
+}

@@ -2691,7 +2691,10 @@ impl Session {
         let landed: BTreeSet<u64> = landed.iter().flat_map(|l| l.edits.clone()).collect();
         for one in waited.iter().filter(|w| w.who == *person) {
             let still = stage.waiting().iter().any(|w| w.number == one.number);
-            assert!(still || landed.contains(&one.number), "{one:?}");
+            // What was to take the song back into the loop isn't needed once the loop's bars are under it again.
+            let is_back =
+                one.acts == [Act::Loop(Loops::On)] && stage.course().goes_round().is_some();
+            assert!(still || is_back || landed.contains(&one.number), "{one:?}");
         }
         let undo = stopped.undo;
         for one in stage.waiting().iter().filter(|w| w.who != *person) {
@@ -2728,26 +2731,35 @@ impl Session {
             again.undo(undo, By::new(person, 0, 1)).unwrap();
             assert!(*again.records() == before, "one undo brings all back");
         }
+        // One that lands after all lands with what undid it, or later, and is never heard.
+        let undone = stopped.undo.map_or(vec![], |undo| {
+            stage.song().change(undo).unwrap().undoes.clone()
+        });
+        let mut undo_is_in = false;
+        let mut lands = |all: &[Landed]| {
+            for one in all {
+                undo_is_in |= undo.is_some_and(|undo| one.edits.contains(&undo));
+                let alone = one.edits.iter().find(|n| !undo_is_in && undone.contains(n));
+                assert_eq!(alone, None, "it's heard: {one:?} of {stopped:?}");
+            }
+        };
+        lands(stopped.landed.as_slice());
         // Without the song's end in the way, all that's left lands, and then the sound is the song.
         let by = || Ask::person(By::new(person, 0, 1)).at(When::Now);
-        stage
-            .cue("no loop", vec![Act::Loop(Loops::Remove)], by())
-            .unwrap();
+        let no_loop = stage.cue("no loop", vec![Act::Loop(Loops::Remove)], by());
+        lands(no_loop.unwrap().landed.as_slice());
         for _ in 0..50 {
             stage.play();
             if let Some(file) = stage.waiting().iter().find_map(|w| w.loading.first()) {
-                stage.loaded(&[file]);
+                lands(stage.loaded(&[file]).as_slice());
                 continue;
             }
-            let Some(next) = stage
-                .waiting()
-                .iter()
-                .filter_map(|w| w.lands)
-                .min_by_key(|at| at.running)
-            else {
+            let waiting = stage.waiting();
+            let next = waiting.iter().filter_map(|w| w.lands);
+            let Some(next) = next.min_by_key(|at| at.running) else {
                 break;
             };
-            stage.play_to(next.sample + 32);
+            lands(&stage.play_to(next.sample + 32));
         }
         if stage.waiting().is_empty() {
             assert!(stage.sound() == stage.song().records());

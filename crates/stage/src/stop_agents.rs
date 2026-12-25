@@ -1,11 +1,10 @@
 //! Stop agents: a person has had enough of what agents are doing, and everything they have waiting or running ends at once. What's
 //! launched, stopped or soloed stays, and so does whatever a person has waiting or running. "Performing" in plan/core.md has the
 //! rules.
-use crate::landing::Lacks;
 use crate::log::What;
 use crate::players::Turned;
 use crate::stage::Item;
-use crate::{Act, Landed, Refused, Stage, TempoBy, Told, Turn};
+use crate::{Act, Landed, Refused, Stage, TempoBy, Told, Turn, When};
 use song::{By, CancelledAll, Fact, Id, Who};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -47,9 +46,10 @@ fn is_agent(who: &Who) -> bool {
 }
 
 impl Item {
-    /// Not a cue that the stage made itself to keep a loop going: the loop stays.
+    /// Not a cue that the stage made itself to keep a loop going: the loop stays. Nor what a person did to take back an agent's edit,
+    /// which lands as late as that and so isn't marked as a person's.
     fn is_an_agents(&self) -> bool {
-        !self.person && !self.own
+        !self.person && !self.own && is_agent(&self.who)
     }
 }
 
@@ -232,7 +232,7 @@ impl Stage {
         if went.stay.is_empty() {
             self.never_lands([undo]);
         } else {
-            self.waits_with(&went.stay, undo, who, went.can_land);
+            self.lands_with(&went.stay, undo, who);
         }
         self.get_new_moments(late);
     }
@@ -250,26 +250,27 @@ impl Stage {
         }
     }
 
-    /// The undo of these is in the queue with them. If they can't land yet, it does when the last of them would have.
-    fn waits_with(&mut self, those: &BTreeSet<u64>, undo: u64, who: &Who, can_land: bool) {
-        let now = self.now().running;
-        for number in those.iter().filter(|_| can_land) {
-            if let Some(item) = self.queue.get_mut(number) {
-                (item.moment, item.due) = (Some(now), true);
+    /// These and what undid them land together, right now or as soon as they can. Until then nothing of either is heard.
+    fn lands_with(&mut self, those: &BTreeSet<u64>, undo: u64, who: &Who) {
+        let mut tracks = BTreeSet::new();
+        for number in those {
+            if let Some(item) = self.queue.get(number) {
+                tracks.extend(item.tracks.iter().copied());
             }
         }
-        let last = those.iter().filter_map(|number| self.queue.get(number));
-        let last = last.max_by_key(|item| (item.moment.is_none(), item.moment));
-        let Some(last) = last else { return };
         let undoes = Item {
-            who: who.clone(),
-            // It lets nobody's changes come forward.
-            person: false,
-            held: false,
-            lacks: Lacks::default(),
-            ..last.clone()
+            tracks: tracks.into_iter().collect(),
+            ..Item::new(who.clone())
         };
         self.queue.insert(undo, undoes);
+        let now = self.now().running;
+        for number in those.iter().chain([&undo]) {
+            if let Some(item) = self.queue.get_mut(number) {
+                item.asked = When::Now;
+                (item.moment, item.due) = (Some(now), true);
+                (item.missed, item.next_time) = (false, false);
+            }
+        }
     }
 
     /// Without those that undid each other: nothing would have been heard of them.

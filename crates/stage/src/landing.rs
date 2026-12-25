@@ -72,6 +72,9 @@ pub(crate) struct Landing {
     pending: BTreeMap<u64, Pending>,
     /// The second part of each clip that was cut in two.
     parts: HashMap<Id, SecondPart>,
+    /// Those that were cancelled together and couldn't be forgotten, each with what undid it. It only lands together with that, or
+    /// after it, so that it's never heard.
+    only_with: BTreeMap<u64, u64>,
     /// What each held change needs, as far as that has been worked out.
     looks: HashMap<u64, Look>,
     /// The recordings that are ready to be heard, by file.
@@ -127,8 +130,6 @@ pub(crate) struct Forgotten {
     pub gone: BTreeSet<u64>,
     /// These land together with what undid them, so that nothing is heard of either.
     pub stay: BTreeSet<u64>,
-    /// And that can be right now.
-    pub can_land: bool,
 }
 
 /// What some changes have touched, to see whether another did anything to the same.
@@ -492,6 +493,7 @@ impl Landing {
             is: HashMap::new(),
             pending: BTreeMap::new(),
             parts: HashMap::new(),
+            only_with: BTreeMap::new(),
             looks: HashMap::new(),
             loaded: HashSet::new(),
             #[cfg(test)]
@@ -824,25 +826,20 @@ impl Landing {
         facts_of: impl Fn(u64) -> usize,
         since: impl Iterator<Item = &'a Change>,
     ) -> Forgotten {
-        let mut others = Touched::default();
-        for change in since.filter(|c| c.number != undo.number && !numbers.contains(&c.number)) {
-            others.adds(&change.facts);
-        }
         let mut gone = numbers.clone();
         gone.retain(|number| self.pending.contains_key(number));
-        let mut stay = BTreeSet::new();
-        // One that stays has touched things too.
-        loop {
-            let before = stay.len();
-            for number in &gone {
-                let facts = &self.pending[number].facts;
-                if !stay.contains(number) && others.are_in(facts) {
-                    others.adds(facts);
-                    stay.insert(*number);
-                }
+        let is_others = |c: &&Change| c.number != undo.number && !numbers.contains(&c.number);
+        let mut others: Vec<&Change> = since.filter(is_others).collect();
+        // The newest first: only what came after one counts for it. One that stays has touched things too.
+        let (mut touched, mut stay) = (Touched::default(), BTreeSet::new());
+        for number in gone.iter().rev() {
+            while let Some(newer) = others.pop_if(|other| other.number > *number) {
+                touched.adds(&newer.facts);
             }
-            if stay.len() == before {
-                break;
+            let facts = &self.pending[number].facts;
+            if touched.are_in(facts) {
+                touched.adds(facts);
+                stay.insert(*number);
             }
         }
         gone.retain(|number| !stay.contains(number));
@@ -857,23 +854,31 @@ impl Landing {
         for number in gone.iter().rev() {
             self.never_was(*number);
         }
-        let mut can_land = true;
+        self.only_with
+            .retain(|number, _| self.pending.contains_key(number));
         if !stay.is_empty() {
             self.add(&Change {
                 facts: left,
                 ..undo.clone()
             });
-            let all = stay.iter().copied().chain([undo.number]).collect();
-            can_land = self.would(&all, false).is_ok();
+            let with_it = stay.iter().map(|number| (*number, undo.number));
+            self.only_with.extend(with_it);
         }
-        Forgotten {
-            gone,
-            stay,
-            can_land,
-        }
+        Forgotten { gone, stay }
+    }
+
+    /// What undid this one, if that has to land with it and isn't in the set.
+    fn lacks_its_undo(&self, number: u64, set: &BTreeSet<u64>) -> Option<Stop> {
+        let on = self.only_with.get(&number).copied();
+        let on = on.filter(|on| self.pending.contains_key(on) && !set.contains(on))?;
+        let id = self.pending[&number].facts.first()?.id();
+        Some(Stop::Needs { by: number, on, id })
     }
 
     fn together(&self, set: &BTreeSet<u64>) -> Result<Together<'_>, Stop> {
+        if let Some(stop) = { set.iter() }.find_map(|number| self.lacks_its_undo(*number, set)) {
+            return Err(stop);
+        }
         let mut together = Together::new(self);
         // The newest to make or remove something decides, so what those before it did to that doesn't matter.
         for number in set {
