@@ -5,14 +5,14 @@ import { Dawai } from "./dawai.ts";
 import { comingOf, peopleOf, Shapes, songOf } from "./now.ts";
 import { Pretend } from "./pretend.ts";
 import { runs, withGone } from "../views/model.ts";
-import { NODES, small } from "./songs.ts";
+import { NODES, sending, small } from "./songs.ts";
 import type { Id } from "./records.ts";
 
 const settled = () => new Promise<void>((r) => setImmediate(r));
 const { song: SONG, bass } = small();
 
-async function start() {
-  const pretend = new Pretend(SONG, NODES), waits: (() => void)[] = [];
+async function start(song = SONG) {
+  const pretend = new Pretend(song, NODES), waits: (() => void)[] = [];
   pretend.people = [...pretend.people, { id: "a2", name: "Moss", person: false, is: "here" }];
   // Only what's to happen later, which the test says when.
   const dawai = new Dawai(pretend.connect, { now: () => 0, later: (run) => { waits.push(run); return () => {}; } });
@@ -232,4 +232,17 @@ test("two boxes next to each other, both waiting, are both put back in order", a
   pretend.later("a2", lands, into);
   pretend.later("a2", lands, next);
   assert.deepEqual(withGone(track().nodes.map((n) => ({ id: n.id, is: n.id })), track().lingeringBoxes!, (b) => b.node.id), all);
+});
+
+test("a box is kept when the same change sets something else too", async () => {
+  const { pretend, seen } = await start(), { into, next } = chain(), track = () => seen().tracks.find((t) => t.id === bass)!;
+  pretend.say({ is: "waiting", waiting: (pretend.waiting = [{ number: pretend.number + 1, who: "a2", title: "changed Bass", tracks: [bass], cue: false, asked: "bar", lands, held: false, needs: [], loading: [] }]) });
+  pretend.by("a2", { remove: into }, { set: next, field: "set.cutoff", now: 900 });
+  assert.equal(track().lingeringBoxes?.length, 1);
+});
+
+test("a send that's removed for later leaves no box behind", async () => {
+  const sent = sending(), { pretend, seen } = await start(sent.song);
+  pretend.later("a2", lands, sent.first.feed as Id);
+  assert.ok(seen().tracks.every((t) => !t.lingeringBoxes));
 });

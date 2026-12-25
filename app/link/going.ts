@@ -77,11 +77,10 @@ export function boxesKeptOf(change: Edit, waiting: readonly Waiting[], drawn: re
   const asked = waiting.find((w) => w.number === change.edit);
   if (!asked) return [];
   const tracks = new Set(change.did.flatMap((f) => ("gone" in f && f.gone.kind === "track" ? [f.gone.id as string] : [])));
-  const did = change.did.filter((f) => ("gone" in f ? f.gone.kind === "cable" : "made" in f ? f.made.kind === "cable" : true));
   const joins = (f: Fact) => ("made" in f && f.made.kind === "cable") || ("set" in f && (f.field === "from" || f.field === "to")); // its ends, joined up
-  const rest = change.did.filter((f) => !joins(f));
+  const did = change.did.filter((f) => ("gone" in f ? f.gone.kind === "cable" : joins(f))), rest = change.did.filter((f) => !joins(f));
   return change.did.flatMap((f): GoneBox[] => {
-    if (!("gone" in f) || f.gone.kind !== "node") return [];
+    if (!("gone" in f) || f.gone.kind !== "node" || f.gone.is === "feed") return []; // a send's box isn't drawn as one
     const id = f.gone.id as string, track = drawn.find((t) => t.nodes.some((n) => n.id === id));
     if (!track || tracks.has(track.id) || waiting.some((w) => w.number !== change.edit && w.makes?.includes(id as Id))) return [];
     const at = track.nodes.findIndex((n) => n.id === id), ids = track.nodes.map((n) => n.id), { order: _, ...node } = track.nodes[at]!;
