@@ -22,8 +22,7 @@ struct Pending {
     /// Whether any of it can bring in or start to use a recording. Most changes can't, however large they are.
     /// Worked out once, so `facts` can't get more later.
     uses_recordings: bool,
-    /// The second parts of clips that were cut in two that it makes.
-    parts: Vec<Id>,
+    clips_gone: HashSet<Id>,
 }
 
 /// What a fact was made on.
@@ -172,13 +171,6 @@ struct Together<'a> {
     marks: HashMap<Spot, u64>,
 }
 
-fn spot(fact: &Fact) -> Spot {
-    match fact {
-        Fact::Set { id, field, .. } => (*id, Some(*field)),
-        fact => (fact.id(), None),
-    }
-}
-
 fn field(record: &Record, field: Field) -> Option<&Value> {
     let mut fields = record.fields();
     fields.find(|(f, _)| *f == field).map(|(_, value)| value)
@@ -210,18 +202,17 @@ impl<'a> Together<'a> {
 
     /// `set` is every change that lands with this one.
     fn add(&mut self, number: u64, change: &Pending, set: &BTreeSet<u64>) -> Result<(), Stop> {
-        // Rule 3 too: a clip that was cut in two waits for what was waiting on it.
-        let newest = |id| self.mark((id, None));
-        let waits = self.landing.cut_waits_with(number, set, newest);
-        if let Some(on) = waits.into_iter().find(|n| !set.contains(n)) {
-            let id = change.parts[0];
-            return Err(Stop::Needs { by: number, on, id });
-        }
         for (fact, on) in change.facts.iter().zip(&change.on) {
             let id = fact.id();
             // Rule 2: what a later change has already settled is left alone.
             if self.mark((id, None)) > number {
                 continue;
+            }
+            // Rule 3 too: a clip that was cut in two waits for what was waiting on it.
+            let newest = |id| self.mark((id, None));
+            let waits = self.landing.cut_waits_for(number, fact, newest);
+            if let Some(on) = waits.into_iter().find(|n| !set.contains(n)) {
+                return Err(Stop::Needs { by: number, on, id });
             }
             match fact {
                 Fact::Set { field, now, .. } => {
@@ -494,10 +485,10 @@ impl Landing {
             }
         }
         let uses_recordings = facts.iter().any(can_use_a_recording);
-        let made = facts.iter().filter(|fact| matches!(fact, Fact::Made(..)));
-        let parts = made.map(Fact::id).filter(|id| self.parts.contains_key(id));
+        let gone = facts.iter().filter(|fact| matches!(fact, Fact::Gone(..)));
+        let clips_gone = gone.map(Fact::id).filter(|id| id.kind() == Kind::Clip);
         let change_to_land = Pending {
-            parts: parts.collect(),
+            clips_gone: clips_gone.collect(),
             facts,
             on,
             uses_recordings,
@@ -528,69 +519,57 @@ impl Landing {
             let mut on_it: BTreeSet<u64> = on_it.collect();
             // If it's a second part itself, the new one also has whatever that waits for. The cut that made it can stop waiting
             // for those: once its part has been removed.
-            on_it.extend(self.parts.get(clip).iter().flat_map(|cut| &cut.on_it));
+            on_it.extend(self.parts.get(clip).iter().flat_map(|part| &part.on_it));
             if !on_it.is_empty() {
                 self.parts.insert(*part, SecondPart { of: *clip, on_it });
             }
         }
     }
 
-    /// The changes that this one can't land before because it cuts clips in two: those that were waiting on such a clip and are
-    /// still to be heard. All that it has left to do waits for them, so that what it cuts sounds as it was until then. If
-    /// its second part has been removed, that goes for what was cut from it since and still has to be made.
-    pub fn cut_waits_for(&self, number: u64) -> BTreeSet<u64> {
-        let landed = |id| self.landed.get(&(id, None)).copied().unwrap_or(0);
-        self.cut_waits_with(number, &BTreeSet::new(), landed)
+    /// If this is the second part of a clip that was cut in two, the changes on that clip that are still to be heard.
+    fn waits_for(&self, part: Id) -> impl Iterator<Item = u64> {
+        let on_it = self.parts.get(&part).into_iter();
+        let on_it = on_it.flat_map(|part| &part.on_it).copied();
+        on_it.filter(|number| self.pending.contains_key(number) && !self.is_settled(*number))
     }
 
-    /// The same, once `set` has landed. `newest`: what made or removed a record last by then.
-    fn cut_waits_with(
-        &self,
-        number: u64,
-        set: &BTreeSet<u64>,
-        newest: impl Fn(Id) -> u64,
-    ) -> BTreeSet<u64> {
-        let mut waits = BTreeSet::new();
-        for id in self.pending.get(&number).iter().flat_map(|c| &c.parts) {
-            let Some(part) = self.parts.get(id) else {
-                continue;
-            };
-            let on_it = part.on_it.iter().copied();
-            let mut on_it = on_it.filter(|n| self.pending.contains_key(n) && !self.is_settled(*n));
-            if newest(*id) <= number {
-                waits.extend(on_it);
-            } else if let Some(first) = on_it.next()
-                && self.has_more_to_do(number, set)
-            {
-                let later = self.pieces_to_come(*id, &newest);
-                let has = |n: &u64| later.iter().any(|part| part.on_it.contains(n));
-                waits.extend([first].into_iter().chain(on_it).filter(has));
-            }
-        }
-        waits
-    }
-
-    /// Whether those of `set` leave this one anything to do.
-    fn has_more_to_do(&self, number: u64, set: &BTreeSet<u64>) -> bool {
-        let later = set.range(number + 1..).flat_map(|n| &self.pending[n].facts);
-        let later: HashSet<Spot> = later.map(spot).collect();
-        let mut left = self.still_to_do(number);
-        left.any(|fact| !later.contains(&(fact.id(), None)) && !later.contains(&spot(fact)))
-    }
-
-    /// The pieces that were cut from this one, and from those, that are still to be made.
-    fn pieces_to_come(&self, from: Id, newest: impl Fn(Id) -> u64) -> Vec<&SecondPart> {
-        let (mut all, mut left) = (vec![], vec![from]);
-        while let Some(from) = left.pop() {
-            for (id, part) in self.parts.iter().filter(|(_, part)| part.of == from) {
-                left.push(*id);
-                let mut changes = self.pending.range(newest(*id)..);
-                if changes.any(|(_, change)| change.parts.contains(id)) {
-                    all.push(part);
+    /// The changes that have to be heard before this fact of a change, because of a cut: making the second part waits for what
+    /// was waiting on the clip. And removing a clip waits as long as a second part that was cut from it does, or the bars up to
+    /// then would be silent. Not if the same change removes that part too.
+    /// `newest`: what made or removed a record last, of what has landed or is about to.
+    fn cut_waits_for(&self, number: u64, fact: &Fact, newest: impl Fn(Id) -> u64) -> Vec<u64> {
+        match fact {
+            Fact::Made(part, _) => self.waits_for(*part).collect(),
+            Fact::Gone(clip, _) if clip.kind() == Kind::Clip => {
+                let goes_too = &self.pending[&number].clips_gone;
+                let cut = { self.parts.iter() }
+                    .filter(|(id, part)| part.of == *clip && !goes_too.contains(id));
+                let mut waits = vec![];
+                for (id, _) in cut {
+                    let on: Vec<u64> = self.waits_for(*id).collect();
+                    // It was cut after all that it waits for.
+                    let Some(last) = on.last() else { continue };
+                    let mut makers = self.pending.range(newest(*id).max(last + 1)..);
+                    if makers.any(|(number, _)| self.makes(*number, *id)) {
+                        waits.extend(on);
+                    }
                 }
+                waits
             }
+            _ => vec![],
         }
-        all
+    }
+
+    /// The same as things are now.
+    fn cut_waits_now(&self, number: u64, fact: &Fact) -> Vec<u64> {
+        let newest = |id| self.landed.get(&(id, None)).copied().unwrap_or(0);
+        self.cut_waits_for(number, fact, newest)
+    }
+
+    /// Whether this one waits for `on` because of a cut.
+    pub fn is_cut_that_waits(&self, number: u64, on: u64) -> bool {
+        let mut facts = self.still_to_do(number);
+        facts.any(|fact| self.cut_waits_now(number, fact).contains(&on))
     }
 
     /// What a change that's still to land would do, less what later ones that landed first have settled. That's what
@@ -649,7 +628,7 @@ impl Landing {
     /// The older changes that this one can't land before: those that make what it sets something on or names, those that make
     /// a node the type its setting is for, and those that remove what it makes again.
     pub fn comes_after(&self, number: u64, all: &ByRecord) -> BTreeSet<u64> {
-        let mut after = self.cut_waits_for(number);
+        let mut after = BTreeSet::new();
         for (fact, on) in self.still_to_do_on(number) {
             let needs_it = match fact {
                 Fact::Set { .. } => true,
@@ -657,6 +636,7 @@ impl Landing {
                 Fact::Gone(..) => false,
             };
             after.extend((needs_it && self.pending.contains_key(&on.copy)).then_some(on.copy));
+            after.extend(self.cut_waits_now(number, fact));
             // Unless it's become yet another type since: that has cleared what it has no place for.
             let not_yet = on.needs_type().filter(|(is, by)| {
                 let landed = self.landed.get(&(fact.id(), Some(*is)));
@@ -1031,7 +1011,10 @@ impl Landing {
                     let change = &self.pending[n];
                     n == by
                         || change.facts.iter().zip(&change.on).any(same)
-                        || self.cut_waits_for(*n).contains(on)
+                        || change
+                            .facts
+                            .iter()
+                            .any(|fact| self.cut_waits_now(*n, fact).contains(on))
                 };
                 let all: Vec<u64> = others().filter(too).collect();
                 if Some(*by) == number {

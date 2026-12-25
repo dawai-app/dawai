@@ -1138,20 +1138,19 @@ impl Session {
                 };
                 there && !all.contains(&on.copy) && !settled()
             });
-            // The second part of a clip that was cut has what was waiting on that clip. While it, or a piece cut from it
-            // since, is still to come, all the cut has left to do waits for that.
-            let has_more = || facts.iter().any(|f| !self.is_settled(&all, *number, f));
+            // The second part of a clip that was cut has what was waiting on that clip.
             let too_soon = facts.iter().any(|fact| {
                 let on_it = matches!(fact, Fact::Made(..)).then(|| self.parts.get(&fact.id()));
                 let mut on_it = on_it.flatten().into_iter().flatten();
-                on_it.any(|n| {
-                    !all.contains(n)
-                        && self.is_to_come(landed, *n)
-                        && (!self.is_settled(&all, *number, fact)
-                            || self.a_piece_waits(&all, fact.id(), *n) && has_more())
-                })
+                on_it.any(|n| !all.contains(n) && self.is_to_come(landed, *n))
+                    && !self.is_settled(&all, *number, fact)
             });
-            if twice || too_soon {
+            // Removing a clip waits for as long as what was cut from it does.
+            let silent = facts.iter().any(|fact| {
+                self.goes_before_its_part(landed, &all, *number, fact)
+                    && !self.is_settled(&all, *number, fact)
+            });
+            if twice || too_soon || silent {
                 return None;
             }
         }
@@ -1161,23 +1160,36 @@ impl Session {
         check(&song, &self.start).is_ok().then_some(song)
     }
 
-    /// Whether a piece that was cut from this one, or from such a piece, is still to be made and has that change.
-    fn a_piece_waits(&self, landed: &BTreeSet<u64>, from: Id, on: u64) -> bool {
-        let is_from = |piece: &Id| {
-            let before = |id: &Id| self.cut_from.get(id).copied();
-            std::iter::successors(before(piece), before).any(|id| id == from)
+    /// Whether this removes a clip, and not a second part that was cut from it, which is still to be made and has something that
+    /// waits. `all`: `landed`, and what lands with this.
+    fn goes_before_its_part(
+        &self,
+        landed: &BTreeSet<u64>,
+        all: &BTreeSet<u64>,
+        number: u64,
+        fact: &Fact,
+    ) -> bool {
+        let Fact::Gone(clip, _) = fact else {
+            return false;
         };
-        let mut pieces =
-            { self.parts.iter() }.filter(|(id, on_it)| on_it.contains(&on) && is_from(id));
-        pieces.any(|(id, _)| {
+        let mut parts = self.cut_from.iter().filter(|(_, of)| *of == clip);
+        parts.any(|(part, _)| {
+            let is = |f: &&Fact| f.id() == *part;
+            let mut own = self.change(number).facts.iter().filter(is);
+            let goes_too = own.any(|f| matches!(f, Fact::Gone(..)));
+            let mut waits = self.parts[part].iter();
+            let waits = waits.any(|n| !all.contains(n) && self.is_to_come(landed, *n));
             let mut changes = self.stage.song().since(0);
-            changes.any(|c| {
-                let makes = |f: &Fact| matches!(f, Fact::Made(made, _) if made == id);
-                let mut makes = c.facts.iter().filter(|f| makes(f));
-                !landed.contains(&c.number)
-                    && !self.gone.contains(&c.number)
-                    && makes.any(|f| !self.is_settled(landed, c.number, f))
-            })
+            !goes_too
+                && waits
+                && changes.any(|c| {
+                    let mut makes = c.facts.iter().filter(is);
+                    !all.contains(&c.number)
+                        && !self.gone.contains(&c.number)
+                        && makes.any(|f| {
+                            matches!(f, Fact::Made(..)) && !self.is_settled(all, c.number, f)
+                        })
+                })
         })
     }
 
@@ -1818,7 +1830,11 @@ impl Session {
             };
             let is_cut = |n: &u64| {
                 let mut facts = self.change(*n).facts.iter();
-                facts.any(|f| matches!(f, Fact::Made(id, _) if self.parts.contains_key(id)))
+                facts.any(|f| match f {
+                    Fact::Made(id, _) => self.parts.contains_key(id),
+                    Fact::Gone(id, _) => self.cut_from.values().any(|of| of == id),
+                    Fact::Set { .. } => false,
+                })
             };
             let edits: Vec<u64> = { cancelled.landed.iter() }
                 .flat_map(|l| l.edits.clone())

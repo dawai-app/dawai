@@ -411,7 +411,15 @@ fn cleared() {
     stage.play_to(200_000);
     list(&mut stage);
     knob(&mut stage, &samplers, "and that held for the paste");
-    assert_eq!(stage.waiting().len(), 2);
+    let gone = clips.iter().map(|clip| Step::Remove(*clip)).collect();
+    took("an agent removes the first part of all 200", || {
+        let ask = Ask::agent(by("agent")).at(When::Bar);
+        stage.edit(gone, ask).unwrap();
+    });
+    took("the bar comes", || drop(stage.play_to(400_000)));
+    list(&mut stage);
+    knob(&mut stage, &samplers, "and those held too");
+    assert_eq!(stage.waiting().len(), 3);
 }
 
 fn took(what: &str, work: impl FnOnce()) {

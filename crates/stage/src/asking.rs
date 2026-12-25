@@ -294,7 +294,7 @@ impl Stage {
     fn late_without(&mut self, number: u64) -> Vec<u64> {
         let edits = { self.queue.iter() }.filter(|(_, item)| item.due && item.cue.is_none());
         let edits: Vec<u64> = edits.map(|(number, _)| *number).collect();
-        if !{ edits.iter() }.any(|n| self.landing.cut_waits_for(*n).contains(&number)) {
+        if !{ edits.iter() }.any(|n| self.landing.is_cut_that_waits(*n, number)) {
             return vec![];
         }
         let is_playing = self.clock.playing;
