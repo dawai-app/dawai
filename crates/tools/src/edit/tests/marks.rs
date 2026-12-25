@@ -9,7 +9,14 @@ fn marks(desk: &Pretend) -> Vec<(Kind, f64, String)> {
         .flat_map(|kind| records.of(kind).map(move |(id, _)| (kind, id)))
         .map(|(kind, id)| {
             let at = crate::about::time_in(records, id, "at").unwrap().quarters();
-            let shown = |name| records.value(id, name).map(|value| value.to_string());
+            let shown = |name| {
+                let value = records.value(id, name)?;
+                Some(
+                    value
+                        .text()
+                        .map_or_else(|| value.to_string(), str::to_string),
+                )
+            };
             let what = match kind {
                 Kind::Tempo => format!("{} {}", shown("bpm").unwrap(), shown("then").unwrap()),
                 _ => format!("{}/{}", shown("top").unwrap(), shown("bottom").unwrap()),
@@ -133,7 +140,7 @@ fn a_signature_names_what_it_takes_off_the_bar_lines() {
 #[test]
 fn every_clip_on_a_line_gets_no_line_and_five_are_counted() {
     let mut desk = desk();
-    let clips: Vec<Json> = [5, 6, 7, 8, 9]
+    let clips: Vec<Json> = [5, 6, 7, 8, 9, 10, 11, 12]
         .map(|bar| json!({"add": "clip", "to": "pads", "at": format!("{bar}|1"), "for": "1 bar"}))
         .into();
     desk.does(Json::from(clips));
@@ -178,7 +185,8 @@ fn a_later_step_counts_the_new_bars_and_a_short_bar_is_told() {
     assert_eq!(
         said,
         "Added the signature 4/4 at 4|1. It was 2/4 there\n\
-         It begins a new bar, so the bar before it is short"
+         It begins a new bar, so the bar before it is short\n\
+         A section doesn't begin on a bar line any more: Verse at 6|2"
     );
 }
 

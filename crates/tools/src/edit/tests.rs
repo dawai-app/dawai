@@ -242,7 +242,15 @@ fn what_is_not_a_node_can_be_set_too() {
             "song.signature is 7/8. It was 4/4",
         ),
     ] {
-        assert_eq!(desk.does(json!([{"set": {name: to}}])), says);
+        let reply = desk.does(json!([{"set": {name: to}}]));
+        // A signature also names what it takes off the bar lines.
+        let off = match name {
+            "song.signature" => {
+                "\nA clip and a section don't begin on a bar line any more: Bass@3|3 and Verse at 5|5"
+            }
+            _ => "",
+        };
+        assert_eq!(reply, format!("{says}{off}"));
     }
     let says = desk.does(json!([{"set": {"bass/answer.name": "Hook"}}]));
     let id = desk.song.answer;
@@ -580,10 +588,14 @@ fn a_long_list_of_changes_can_be_got_past_in_the_end() {
 #[test]
 fn a_refusal_says_what_to_do_instead() {
     let mut desk = desk();
-    let there_is = "An edit can set, write notes, use a note tool, draw a curve, connect, disconnect, swap, add or remove a track, a node, a macro, a clip, a row or a section, add a sample or a player, copy a clip, bars or a track, clear bars, and keep what was heard. Nothing was changed.";
+    let there_is = "An edit can set, write notes, use a note tool, draw a curve, connect, disconnect, swap, add or remove a track, a node, a macro, a clip, a row, a section, a tempo or a signature, add a sample or a player, copy a clip, bars or a track, clear bars, and keep what was heard. Nothing was changed.";
     for (step, says) in [
-        (json!({"add": "tempo", "bpm": 90}), format!("dawai can't add a tempo yet. {there_is}")),
-        (json!({"remove": "tempo@1"}), format!("dawai can't remove a tempo yet. {there_is}")),
+        (json!({"add": "cable"}), format!("dawai can't add a cable yet. {there_is}")),
+        (
+            json!({"remove": "tempo@1"}),
+            "The song always has a tempo at its start. Set it instead: {\"set\": {\"song.tempo\": 120}}. \
+             Nothing was changed.".into(),
+        ),
         (
             json!({"keep": "bass", "at": "17|1"}),
             "\"bass\" doesn't say which bars. Use {\"keep\": \"last 8 bars\"}, or {\"keep\": \"bars 17-24\", \"at\": \"33|1\"}. \
@@ -767,15 +779,15 @@ fn a_step_that_would_break_the_bars_is_refused_before_the_next() {
         ),
         (
             json!({"tempo@1.at": "5|1"}),
-            "Step 1: After this the song can't be counted in bars. ",
+            "Step 1: The tempo at the start can't be moved. ",
         ),
         (
             json!({"signature@1.at": "5|1"}),
-            "Step 1: After this the song can't be counted in bars. ",
+            "Step 1: The signature at the start can't be moved. ",
         ),
         (
             json!({"tempo@9.at": "1|1"}),
-            "Step 1: After this the song can't be counted in bars. ",
+            "Step 1: The song has a tempo at its start already. ",
         ),
         (
             json!({"bass/answer.for": "9000000000000 bars"}),

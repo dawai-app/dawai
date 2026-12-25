@@ -157,13 +157,20 @@ fn a_tempo_an_agent_adds_ahead_is_played_from_its_bar() {
         };
         tool(&mut call).unwrap_or_else(|no| panic!("{no}"));
     }
-    open.wake();
+    // The stage only hears how far the device has got when it's woken.
+    let plays = |open: &mut OpenSong, seconds: usize| {
+        let mut heard = false;
+        for _ in 0..seconds * 10 {
+            heard |= !silent(&ask(&device, 4_800));
+            open.wake();
+        }
+        assert!(heard);
+        open.stage().now().song.0
+    };
     // At 91 beats a minute bar 2 begins 2.6 seconds in, and from there a second is twice as much of the song.
-    ask(&device, 3 * RATE as usize);
-    let from = open.stage().now().song;
-    assert!(from.0 > 4 * 960, "{from:?}");
-    assert!(!silent(&ask(&device, RATE as usize)));
-    let ran = open.stage().now().song.0 - from.0;
+    let from = plays(&mut open, 3);
+    assert!(from > 4 * 960, "{from}");
+    let ran = plays(&mut open, 1) - from;
     assert!(ran.abs_diff(2 * TICKS_A_SECOND) < 5 * TICK as u64, "{ran}");
 }
 
