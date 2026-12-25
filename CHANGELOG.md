@@ -4,6 +4,12 @@ What's new in dawai, newest first.
 
 ## 2026-12-25
 
+- An agent can slow the music down or speed it up while it plays, and bring the tempo back. ([#1205](https://github.com/dawai-app/dawai/pull/1205))
+- An agent can listen to a private try and look at it before putting it in the song. ([#1199](https://github.com/dawai-app/dawai/pull/1199))
+- For building dawai: the code that drew notes along the song in an open track is taken out, since track editors are in the panel now. ([#1207](https://github.com/dawai-app/dawai/pull/1207))
+- For building dawai: two end-to-end tests for agents, a ramp meeting a hand and a jam becoming song. No product change. ([#1204](https://github.com/dawai-app/dawai/pull/1204))
+- With the song stopped, a tempo a person moves is heard at once on whatever still rings, such as an echo in beats. ([#1196](https://github.com/dawai-app/dawai/pull/1196))
+- An agent can build on top of the song unheard, then put it in as one change or drop it. ([#1197](https://github.com/dawai-app/dawai/pull/1197))
 - In Song, a track's editors open in the panel at the bottom, the same as in Clips and Sound, instead of unfolding inside the timeline. ([#1194](https://github.com/dawai-app/dawai/pull/1194))
 - An agent's shape is filled in the lists and hollow only in the top bar's names. ([#1189](https://github.com/dawai-app/dawai/pull/1189))
 - While someone has a hand on the tempo, only they can give it back. The window shows the tempo that is heard while it's moved, so the playhead stays in step. ([#1187](https://github.com/dawai-app/dawai/pull/1187))
