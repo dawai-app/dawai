@@ -1572,9 +1572,11 @@ impl Landing {
         files
     }
 
-    /// Changes that are still to land, from before this one, that these facts gave the value they were made for.
+    /// Changes that are still to land, from before this one, that these facts gave the value they were made for. Or that
+    /// they made or removed the same thing as.
     pub fn heard_early(&self, facts: &[Fact], before: u64) -> Vec<u64> {
         let mut now: HashMap<Spot, &Value> = HashMap::new();
+        let (mut made, mut gone) = (HashSet::new(), HashSet::new());
         for fact in facts {
             match fact {
                 Fact::Set {
@@ -1586,9 +1588,11 @@ impl Landing {
                     now.insert((*id, Some(*field)), value);
                 }
                 Fact::Made(id, record) => {
+                    made.insert(*id);
                     now.extend(record.fields().map(|(f, value)| ((*id, Some(f)), value)));
                 }
-                _ => {}
+                Fact::Gone(id, _) => drop(gone.insert(*id)),
+                Fact::Set { .. } => {}
             }
         }
         let gives = |fact: &Fact| match fact {
@@ -1598,7 +1602,9 @@ impl Landing {
                 now: Some(value),
                 ..
             } => now.get(&(*id, Some(*field))) == Some(&value),
-            _ => false,
+            Fact::Set { .. } => false,
+            Fact::Made(id, _) => made.contains(id),
+            Fact::Gone(id, _) => gone.contains(id),
         };
         let early = self.pending.range(..before);
         let early = early.filter(|(_, change)| change.facts.iter().any(gives));
