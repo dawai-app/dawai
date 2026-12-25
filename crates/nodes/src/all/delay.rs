@@ -7,7 +7,7 @@ node! {
     gives: Sound,
     late_on_purpose: true,
     settings: {
-        // Its lowest stays 1 ms in every later version. A loop of cables gets its sound a block late and puts it 32 samples
+        // Its lowest stays 1 ms in every later version. What comes round by cables comes a block late and belongs 32 samples
         // back, and reading that takes 6 more: 38, where 1 ms is 44 at the lowest rate.
         time:     Ms(1.0..500.0) fast  = 3.82226, "How much later the sound comes.";
         follow:   Switch               = false,   "In a Notes box, the time follows the note: it's for C4, and halves with each octave up. At 3.82226 ms what rings is in tune with the note. It never gets longer than 500 ms.";
@@ -37,6 +37,8 @@ pub struct State<const V: usize> {
     /// How far each filter has followed what goes round, for either side.
     lows: [Wide<V>; 2],
     toned: [Wide<V>; 2],
+    /// The same for what comes round by cables.
+    came: [Wide<V>; 2],
     /// At the end of the last block: how much of the way `toned` goes in a sample, and what keeps `follow` in tune.
     share: Wide<V>,
     shift: Wide<V>,
@@ -52,6 +54,7 @@ impl<const V: usize> Node<V> for State<V> {
             distance: Wide::ZERO,
             lows: [Wide::ZERO; 2],
             toned: [Wide::ZERO; 2],
+            came: [Wide::ZERO; 2],
             share: Wide::ZERO,
             shift: Wide::ZERO,
         }
@@ -62,6 +65,31 @@ impl<const V: usize> Node<V> for State<V> {
         let cut = share(self.rate, Wide::all(LOW_CUT));
         let ms = self.rate.0 / 1000.0;
         let longest = LONGEST_MS * ms;
+
+        // What comes round by cables is cut and bent as `feedback` is, and then put where it would have been in time.
+        let mut nearest = NEAREST;
+        if let Some(came) = io.came {
+            nearest = came.nearest;
+            for (j, x) in came.sound[..came.count].iter().enumerate() {
+                let x = x.each(|side, x| {
+                    let x = number(x);
+                    let low = self.came[side] + (x - self.came[side]) * cut;
+                    self.came[side] = unless_tiny(low, 1e-20);
+                    unless_tiny(limit(x - low), 1e-9)
+                });
+                self.line.add(came.back - 1 - j, x);
+            }
+        }
+        // Once nothing comes round any more, what the low cut took dies away instead of stopping.
+        let mut dies = [[Wide::ZERO; 2]; BLOCK];
+        if io.came.is_none() && self.came.iter().any(|low| low.0.iter().any(|x| *x != 0.0)) {
+            for took in &mut dies {
+                for (took, low) in took.iter_mut().zip(&mut self.came) {
+                    *low = unless_tiny(*low - *low * cut, 1e-9);
+                    *took = *low;
+                }
+            }
+        }
 
         // Every note has a velocity, and outside a Notes box there's none: `follow` changes nothing there.
         // If this node ever took notes, it would hear them outside a box too, and old songs would change.
@@ -101,7 +129,7 @@ impl<const V: usize> Node<V> for State<V> {
             let share = from_share + (to_share - from_share) * gone;
             let shift = from_shift + (to_shift - from_shift) * gone;
 
-            let to = (wanted(i) + shift).max(NEAREST).min(longest);
+            let to = (wanted(i) + shift).max(nearest).min(longest);
             let now = self.distance.below(1.0).pick(to, self.distance);
             let left = to - now;
             // Once it's that near it's exactly there, or a whole number of samples would never be whole.
@@ -119,7 +147,8 @@ impl<const V: usize> Node<V> for State<V> {
                 self.toned[side] = unless_tiny(toned, 1e-20);
                 unless_tiny(limit(toned * feedback), 1e-9)
             });
-            self.line.push((io.sound[i] + round).each(|_, x| number(x)));
+            self.line
+                .push((io.sound[i] + round).each(|side, x| number(x) - dies[i][side]));
             io.sound[i] = late;
         }
     }
@@ -127,7 +156,12 @@ impl<const V: usize> Node<V> for State<V> {
     fn clear(&mut self, which: Which<V>) {
         self.line.clear(which);
         self.distance.clear(which);
-        for side in self.lows.iter_mut().chain(&mut self.toned) {
+        for side in self
+            .lows
+            .iter_mut()
+            .chain(&mut self.toned)
+            .chain(&mut self.came)
+        {
             side.clear(which);
         }
     }

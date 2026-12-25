@@ -111,6 +111,9 @@ pub(crate) struct Inside {
     pub source: bool,
     /// Sound from outside, and from the other nodes in the box.
     pub sounds: [Vec<Comes>; 2],
+    /// What comes round from after it, and how far back that can belong. Only a Delay has any.
+    pub back: Vec<Comes>,
+    pub reach: usize,
     pub triggers: [Vec<Comes>; 2],
     pub settings: Vec<Shared>,
     pub list: Vec<Entry>,
@@ -141,6 +144,19 @@ pub(crate) struct Around<'a> {
     pub scores: Scores<'a>,
     /// Every box with choke groups.
     pub chokes: &'a [Chokes],
+}
+
+/// This Delay has failed and lets everything through, so nothing may lead from it back to it.
+fn shut_round(inside: &mut [Inside], delay: usize) {
+    for node in inside {
+        let leads_back = |comes: &Comes| comes.leads_back && comes.from == delay;
+        let all = [&mut node.sounds[1], &mut node.triggers[1], &mut node.back];
+        let all = all.into_iter().flatten();
+        all.for_each(|comes| comes.shut |= leads_back(comes));
+        let movers = node.settings.iter_mut().flat_map(|s| &mut s.movers);
+        let movers = movers.filter(|mover| mover.leads_back && mover.from == delay);
+        movers.for_each(|mover| mover.amount = 0.0);
+    }
 }
 
 impl NotesBox {
@@ -202,10 +218,14 @@ impl NotesBox {
             }
             let eight = Eight::new(voices, self.seed, place);
             group.begin(&eight);
-            for (at, node) in self.inside.iter_mut().enumerate() {
+            for at in 0..self.inside.len() {
+                let node = &mut self.inside[at];
                 if let Some(why) = group.run(at, node, &eight, around, spare) {
                     node.on = false;
                     failed(Failed { node: node.id, why });
+                    if node.is.late_on_purpose {
+                        shut_round(&mut self.inside, at);
+                    }
                 }
             }
             group.leave(&eight, &leave, &mut heard);
