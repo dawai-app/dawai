@@ -2,7 +2,7 @@
 use common::{Desk, SECRET, Window, agent};
 use nodes as _;
 use serde_json::{Value, json};
-use song::Who;
+use song::{Id, Kind, Who};
 use stage::{Act, Ask, Long, When};
 
 mod common;
@@ -41,7 +41,12 @@ fn a_hand_moves_the_tempo_without_an_edit_and_gives_it_back() {
     let (mut window, hello) = greeted(&desk);
     let mut places = desk.window();
     places.say(&json!({"is": "hello", "version": 1, "secret": SECRET, "window": hello["window"]}));
+    // Its hello can still be on the way, and then nothing is told there. Once something is heard for it, it's in.
+    let track = Id::new(Kind::Track, 10);
+    while !desk.sounds(&[(track, [0.5, 0.5])]) {}
+    while places.hears("place")["levels"] == json!({}) {}
     desk.sounds(&[]);
+    while places.hears("place")["levels"] != json!({}) {}
 
     assert_eq!(turns(&mut window, 96.0), Some(hand(true)));
     // It stands still, and the place says the tempo all the same.
