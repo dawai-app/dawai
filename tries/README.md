@@ -799,7 +799,7 @@ Written on 25 December 2026, before it. epic-lead-6 asked for it: players (#140)
 
 **What we changed in our setup for it,** before the try:
 - **The song moves on in steps of a quarter of a second,** with a breath between, also over the long gaps. A player is asked for its next loop 0.7 s ahead, and in one jump it would be late, which would be our fault.
-- **One line of dawai's replies is taken out before the agent sees it:** "... no whole bar has been played with the sound on." Our dawai has no sound device, so it would say that to an agent whose person has just said that they hear it. It's taken out of every reply, in the try and in the playback. Nothing else is changed.
+- **One line of dawai's replies is taken out before the agent sees it:** "... no whole bar has been played with the sound on." Our dawai has no sound device, so it would say that to an agent whose person has just said that they hear it. It's taken out of every reply, in the try and in the playback. It's a line of its own, and only it goes: the rest of the reply is as dawai gives it. In the real app it would name the bars that were heard. **So the try doesn't show what an agent does with that line: it never saw it.** The write-up says so under what it doesn't show.
 - **The playback notes what each player gave in each loop** (`measure/kept`, in `players.txt`), by looking under a name of its own without moving the song. Kept bars from before a player started are held against the written notes.
 
 **Rehearsed** with two made-up players at once, over gaps of 16 bars, a keep of 16 bars and a stop. No loop was late. The playback gave the same replies, chance and all. The kept hi-hats and bass had the notes that had played: 103 and 32.
