@@ -813,7 +813,7 @@ fn a_step_that_would_break_the_bars_is_refused_before_the_next() {
     let both = json!({"tempo@1.at": "5|1", "bass/voice.rows": [{"name": "Kick", "note": "C2"}]});
     let no = desk.refuses(json!([{"set": both}]));
     assert!(
-        no.starts_with("After this the song can't be counted in bars. "),
+        no.starts_with("The tempo at the start can't be moved. "),
         "{no}"
     );
     // What's inside other things counts too.
