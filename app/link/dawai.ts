@@ -5,8 +5,9 @@ import { barAt, startOf } from "../views/bars.ts";
 import { bring, cut, type Bringing, type Brought, type FileHere } from "./bring.ts";
 import { heard, justChanged, type Lately } from "./changed.ts";
 import { Held, made, needs, renamed } from "./held.ts";
-import { VERSION, type Answer, type Ask, type AskName, type Asks, type Droppable, type Exporting, type Fault, type Found, type FoundKind, type FromDawai, type ChangeableKeep, type Given, type Kept, type Hello, type HelloAgain, type Looping, type Solo, type SongName, type MadeUp, type Moved, type Mover, type NextBar, type NodeInfo, type NoteTool, type SoundInfo, type Next, type PlaceNow, type Plays, type Playing, type Playback, type Ref, type Refused, type Saving, type Someone, type Step, type Taken, type TempoTaken, type Waiting, type WhatItDid, type Whole } from "./messages.ts";
+import { VERSION, type Answer, type Ask, type AskName, type Asks, type Droppable, type Exporting, type Fault, type Found, type FoundKind, type FromDawai, type ChangeableKeep, type Given, type Kept, type Hello, type HelloAgain, type Looping, type Solo, type SongName, type MadeUp, type Moved, type Mover, type NextBar, type NodeInfo, type NoteTool, type SoundInfo, type Next, type PlaceNow, type Plays, type Playing, type Playback, type Ref, type Refused, type Saving, type Someone, type Step, type Taken, type TempoTaken, type TurnedOn, type Waiting, type WhatItDid, type Whole } from "./messages.ts";
 import type { Edit, Id, Past } from "./records.ts";
+import type { More } from "./off.ts";
 import { Shown, type Music } from "./shown.ts";
 
 /** One of the connections, and what it calls. Where dawai listens and its secret are new each time it starts, so both are
@@ -32,6 +33,9 @@ export interface Happened { change: Edit | Past; together?: string; undone?: { b
 
 /** Someone turned the loop on or off, or chose other bars for it while it was on. `after`: the last change before that. */
 export interface Looped { id: number; who: string; on: boolean; from: number; to: number; after: number }
+
+/** Someone turned automation back on: all of it, or a track's. Everything goes by the name it had then. */
+export interface TurnedBackOn { id: number; who: string; after: number; track?: string; ended: { by: string; name: string; player?: boolean }[]; left: { by: string; name: string }[]; more?: More }
 
 /** All that's known, but for where the song is. It's another object whenever something in it changes, and only then. */
 export interface Known {
@@ -59,6 +63,7 @@ export interface Known {
   /** The soloed tracks that the last change to remove one took away, with that change's number. */
   lostSolo?: { tracks: { id: string; name: string }[]; number: number };
   looped: readonly Looped[]; // since this window opened, newest first
+  turnedOn: readonly TurnedBackOn[]; // newest first
   bars: readonly NextBar[];
   playback: Playback;
   saving?: Saving; // nothing until this dawai has said it
@@ -136,6 +141,7 @@ export class Dawai {
   stutter(track: string) { return this.#shown?.stutter(track); }
   /** What a setting is called where it isn't beside its control. */
   named(node: Ref, setting: string) { return this.#shown?.named(node, setting) ?? "A setting"; }
+  called(node: Ref, setting: string): [string, string?] { return this.#shown?.called(node, setting) ?? [setting]; }
   #takes(taken: readonly Taken[] = this.#known.taken, people = this.#known.people) {
     this.#shown?.takes(taken, this.#known.you, (who) => people.find((p) => p.id === who)?.name ?? "Someone");
   }
@@ -145,7 +151,7 @@ export class Dawai {
   constructor(connect: Connect, clock = REAL) {
     this.#connect = connect;
     this.#clock = clock;
-    this.#known = { state: "opening", nodes: [], noteTools: [], sounds: [], you: "", there: false, takes: new Set(), people: [], waiting: [], plays: [], moved: [], taken: [], given: [], keeps: [], exports: [], clipped: false, peaks: {}, lately: [], looped: [], bars: [], playback: { playing: false, turn: 0, place: { at: 0, running: 0 }, unheard: false }, next: {}, happened: [], songs: 0, restarted: 0 };
+    this.#known = { state: "opening", nodes: [], noteTools: [], sounds: [], you: "", there: false, takes: new Set(), people: [], waiting: [], plays: [], moved: [], taken: [], given: [], keeps: [], exports: [], clipped: false, peaks: {}, lately: [], looped: [], turnedOn: [], bars: [], playback: { playing: false, turn: 0, place: { at: 0, running: 0 }, unheard: false }, next: {}, happened: [], songs: 0, restarted: 0 };
     this.#open();
   }
 
@@ -476,6 +482,7 @@ export class Dawai {
       case "people": this.#takes(undefined, m.people); return this.#tell({ people: m.people });
       case "taken": this.#takes(m.taken); return this.#tell({ taken: m.taken });
       case "tempo_taken": return this.#tell({ tempoTaken: m.tempo_taken ?? undefined });
+      case "turned_on": return this.#tell({ turnedOn: [...this.#turnedOn(m.turned_on), ...this.#known.turnedOn].slice(0, KEPT) });
       case "given": return this.#tell({ given: m.given });
       case "keeps": return this.#tell({ keeps: m.keeps });
       case "exports": return this.#tell({ exports: m.exports });
@@ -522,7 +529,7 @@ export class Dawai {
     this.#next.clear();
     this.#under.clear();
     this.#held.drop(...all.map((p) => p.key));
-    this.#tell({ state, fault, music: undefined, people: [], waiting: [], plays: [], moved: [], taken: [], tempoTaken: undefined, given: [], keeps: [], exports: [], loop: undefined, solo: undefined, lostSolo: undefined, looped: [], bars: [], happened: [], last: undefined, lately: [] });
+    this.#tell({ state, fault, music: undefined, people: [], waiting: [], plays: [], moved: [], taken: [], tempoTaken: undefined, given: [], keeps: [], exports: [], loop: undefined, solo: undefined, lostSolo: undefined, looped: [], turnedOn: [], bars: [], happened: [], last: undefined, lately: [] });
     all.forEach((p) => this.#finish(p, { is: "gone" }));
     this.#noHands();
   }
@@ -551,7 +558,7 @@ export class Dawai {
     // What was to come after one that's gone now may be about its new things, and never can be sent.
     for (const p of [...this.#pending]) if (p.steps && p.ask === undefined && [...needs(p.steps)].some((id) => !this.#pending.some((o) => made(o.steps).includes(id)))) { this.#held.drop(p.key); this.#finish(p, { is: "went along" }); }
     if (!was || again || !m.back) { this.#answered = 0; this.#asks = again ? 0 : this.#asks; }
-    this.#tell({ there: true, you: m.you, takes: new Set(m.takes), ...((!was || again) && { saving: undefined }), ...(again && { clipped: false, peaks: {}, before: this.#known.saving ?? this.#known.before, restarted: this.#known.restarted + Number(!other && this.#known.state !== "stopped" && this.#known.state !== "fault"), happened: [], looped: [], last: undefined, lately: [] }) });
+    this.#tell({ there: true, you: m.you, takes: new Set(m.takes), ...((!was || again) && { saving: undefined }), ...(again && { clipped: false, peaks: {}, before: this.#known.saving ?? this.#known.before, restarted: this.#known.restarted + Number(!other && this.#known.state !== "stopped" && this.#known.state !== "fault"), happened: [], looped: [], turnedOn: [], last: undefined, lately: [] }) });
   }
 
   #whole(m: Whole) {
@@ -567,7 +574,7 @@ export class Dawai {
     const { songs } = this;
     this.#moved = false;
     this.#takes(m.taken, m.people);
-    this.#tell({ state: "on", fault: undefined, taken: m.taken, tempoTaken: m.tempo_taken ?? undefined, given: m.given ?? [], keeps: m.keeps ?? [], exports: m.exports ?? [], people: m.people, waiting: m.waiting, lately: missed ? [] : this.#heard(m.waiting), plays: m.plays, moved: m.moved, loop: m.loop, solo: m.solo, bars: m.bars ?? [], playback: m.playback, saving: m.saving, next: m.next, songs, openedBy: this.#hello?.opened_by, songBefore: this.#hello?.before, notes: this.#hello?.notes, run: this.#hello?.run, ...(m.happened && { happened: this.#before(m.happened) }) });
+    this.#tell({ state: "on", fault: undefined, taken: m.taken, tempoTaken: m.tempo_taken ?? undefined, turnedOn: this.#turnedOn(m.turned_on ?? []), given: m.given ?? [], keeps: m.keeps ?? [], exports: m.exports ?? [], people: m.people, waiting: m.waiting, lately: missed ? [] : this.#heard(m.waiting), plays: m.plays, moved: m.moved, loop: m.loop, solo: m.solo, bars: m.bars ?? [], playback: m.playback, saving: m.saving, next: m.next, songs, openedBy: this.#hello?.opened_by, songBefore: this.#hello?.before, notes: this.#hello?.notes, run: this.#hello?.run, ...(m.happened && { happened: this.#before(m.happened) }) });
     if (!this.#places) this.#watchPlace();
     for (const p of this.#plain) if (p.ask === undefined) this.#put(p, { ...p.plain!, ask: ++this.#asks });
     this.#send();
@@ -654,6 +661,17 @@ export class Dawai {
     const { loop, looped } = this.#known, was = loop?.now, on = !!now?.on, others = on && !!was?.on && (was.from !== now!.from || was.to !== now!.to), who = others ? now!.by : now?.switched_by;
     if (!now || !who || (on === !!was?.on && !others)) return looped;
     return [{ id: (looped[0]?.id ?? 0) + 1, who, on, from: now.from, to: now.to, after: this.#number }, ...looped].slice(0, KEPT);
+  }
+
+  /** Newest first. What this window knows already keeps its names: a track can be renamed since, and a node can be gone. */
+  #turnedOn(all: readonly TurnedOn[]): readonly TurnedBackOn[] {
+    const known = new Map(this.#known.turnedOn.map((t) => [t.id, t]));
+    const name = ({ set, field }: { set: Id; field: string }) => (this.#held.is(set, "node") ? this.named(set, field.slice("set.".length)) : "a setting");
+    return all.map((t): TurnedBackOn => known.get(t.id) ?? {
+      id: t.id, who: t.by, after: t.after, ...(t.track && { track: this.#held.is(t.track, "track")?.name ?? "a track" }),
+      ended: t.ended.map((e) => ({ by: e.by, name: name(e), ...(e.was === "player" && { player: true }) })), left: t.left.map((l) => ({ by: l.by, name: name(l) })),
+      ...((t.more_ended || t.more_left) && { more: { ramps: t.more_ended?.ramps ?? 0, players: t.more_ended?.players ?? 0, left: t.more_left ?? 0 } }),
+    }).reverse();
   }
 
   #tell(what: Partial<Known>) {

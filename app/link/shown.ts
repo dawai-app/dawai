@@ -84,9 +84,25 @@ export class Shown {
     const track = at === "main" ? "Master" : (this.#held.is(at, "track")?.name ?? "Track");
     if (n.is === "feed") {
       const to = this.#held.naming(node, "cable").find((w) => w.from === node);
-      return `${track} ${(to && this.#held.is(to.to, "track")?.name) ?? ""} send`;
+      const name = to && this.#held.is(to.to, "track")?.name; // its cable can be gone
+      return `${track} ${name ? `${name} ` : ""}send`;
     }
     return `${track} ${(this.#nodes.get(n.is)?.settings.find((s) => s.id === setting)?.name ?? setting).toLowerCase()}`;
+  }
+
+  /** A setting as a sentence about several calls it: "Hats: Level", or a macro's name. A box's setting has a second, longer
+   *  name, with the box, for when two in one sentence would read the same: "Bass: Filter cutoff". */
+  called(node: Ref, setting: string): [string, string?] {
+    const n = this.#held.is(node, "node"), info = n && this.#nodes.get(n.is);
+    if (!n) return [`A node that’s gone: ${setting}`];
+    if (n.is === "macro") return [n.name];
+    const at = this.#trackOf(n), track = at === "main" ? "Master" : (this.#held.is(at, "track")?.name ?? "Track");
+    if (n.is === "feed") {
+      const to = this.#held.naming(node, "cable").find((w) => w.from === node);
+      return [`${track}: ${(to && this.#held.is(to.to, "track")?.name) ?? ""} send`];
+    }
+    const s = info?.settings.find((x) => x.id === setting)?.name ?? setting;
+    return [`${track}: ${s}`, n.own ? undefined : `${track}: ${nameOf(n, info)} ${s.toLowerCase()}`];
   }
 
   /** The same object as last time if nothing in it has changed. `waiting`: what's new and hasn't landed yet. */

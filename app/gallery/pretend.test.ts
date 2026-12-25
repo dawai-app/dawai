@@ -724,3 +724,30 @@ test("an agent that isn't known to be working is hollow among the top bar's name
   assert.equal(await filled(page.locator(".people").getByRole("button", { name: "Moss" })), false);
   assert.equal(await filled(line), true);
 });
+
+test("turning automation back on: the notice counts what ended, and its line in What's happened names each", async () => {
+  const { page, faults } = await open(), lines = page.getByRole("list", { name: "What’s happened" }).getByRole("listitem");
+  await page.setViewportSize({ width: 1440, height: 640 });
+  // Every cutoff and level is off: Moss's ramps are on their way, and one is yours.
+  const many = await page.evaluate(() => {
+    const p = (window as unknown as Its).pretend, at = p.playback.place.running;
+    const all = [...p.song.values()].flatMap((x) => (x.kind === "node" ? (x.is === "level" ? [{ set: x.id as Id, field: "set.level" }] : x.is === "filter" ? [{ set: x.id as Id, field: "set.cutoff" }] : []) : [])).slice(0, 20);
+    p.say({ is: "taken", taken: (p.taken = all.map((t, i) => ({ ...t, by: i ? "a2" : "p1", back: "curve", does: "ramp", ends: at + 64 }))) });
+    return all.length;
+  });
+  const press = page.getByRole("button", { name: /^Turn automation back on/ });
+  await press.click();
+  await page.getByText(`Automation is back on. ${many} ramps ended.`).waitFor();
+  const line = lines.filter({ hasText: "turned automation back on. These ended: your ramp on" });
+  await line.waitFor();
+  assert.equal((await line.innerText()).match(/ramp on/g)!.length, many, "each is named");
+  assert.equal(await line.getByRole("button").count(), 0, "it can't be undone");
+  await press.waitFor({ state: "detached" });
+  // An agent's says whose ramp it was, with no notice.
+  await pretend(page, (p) => p.turnsOn({ by: "a2", ended: [{ ...p.turnedOn[0]!.ended[0]! }], left: [] }));
+  await lines.filter({ hasText: /Moss turned automation back on\. Your ramp on .+ ended\.$/ }).waitFor();
+  await settled(page);
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+  assert.deepEqual(await problems(page), []);
+  assert.deepEqual(faults, []);
+});

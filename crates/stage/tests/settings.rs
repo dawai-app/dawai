@@ -1015,6 +1015,72 @@ fn a_knob_that_someone_holds_is_not_given_back() {
     }
 }
 
+/// What it ended, and what it left to a hand, each with whose that is.
+type InShort = (Vec<(Id, Who)>, Vec<(Id, Who)>);
+
+fn turned_on(stage: &Stage) -> Vec<InShort> {
+    let each = stage.turned_on().map(|one| {
+        let ended = one.ended.iter().map(|ended| {
+            assert!(!ended.is_player);
+            (ended.node, ended.who.clone())
+        });
+        let left = one.left.iter();
+        let left = left.map(|((node, _), who)| (*node, who.clone()));
+        (ended.collect(), left.collect())
+    });
+    each.collect()
+}
+
+#[test]
+fn turning_automation_back_on_keeps_a_line_that_says_what_it_ended() {
+    let (mut stage, filter, _) = with_a_clip();
+    let all = || vec![Act::AutomationOn { track: None }];
+    stage.play_to(100);
+    // Nothing is off, so there's nothing to say.
+    stage.cue("on", all(), Ask::person(by("p1"))).unwrap();
+    assert_eq!(turned_on(&stage), []);
+
+    cue(&mut stage, vec![ramp(filter, 4_000.0, 4)]);
+    stage.play_to(2 * SAMPLES + 100);
+    // An agent's waits for the bar. Looking ahead at it is no line, and nor is asking.
+    let agent = || Ask::agent(by("a2"));
+    stage.cue("on", all(), agent()).unwrap();
+    stage.coming(3 * SAMPLES + 100);
+    assert_eq!(turned_on(&stage), []);
+    stage.play_to(3 * SAMPLES + 100);
+    let ramps = vec![(filter, Who::new("a1"))];
+    assert_eq!(turned_on(&stage), [(ramps, vec![])]);
+    let newest = stage.song().since(0).next_back().unwrap().number;
+    let line = stage.turned_on().next().unwrap();
+    assert_eq!(
+        (&line.who, line.after, line.track),
+        (&Who::new("a2"), newest, None)
+    );
+
+    // A ramp that has arrived isn't ended by it.
+    cue(&mut stage, vec![ramp(filter, 4_000.0, 1)]);
+    stage.play_to(6 * SAMPLES + 100);
+    let track = stage.sound().track_of(filter);
+    stage
+        .cue("on", vec![Act::AutomationOn { track }], agent())
+        .unwrap();
+    stage.play_to(7 * SAMPLES + 100);
+    assert_eq!(turned_on(&stage)[1..], [(vec![], vec![])]);
+    assert_eq!(stage.turned_on().last().unwrap().track, track);
+
+    // What somebody holds is left, and said.
+    let on = Taker::Hand {
+        on: Some(2_000.0.into()),
+        before: None,
+        edits: vec![],
+    };
+    stage.takes(filter, "cutoff", on, &hand());
+    stage.cue("on", all(), agent()).unwrap();
+    stage.play_to(8 * SAMPLES + 100);
+    assert_eq!(turned_on(&stage)[2..], [(vec![], vec![(filter, hand())])]);
+    assert_eq!(list(&stage), still("cutoff", 2_000.0));
+}
+
 #[test]
 fn whoever_holds_a_knob_keeps_it_and_the_others_are_told() {
     let (mut stage, filter) = tried("filter");

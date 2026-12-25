@@ -1,7 +1,7 @@
 // Stands in for dawai, in tests and the gallery only. It says what it's told to, in the order it's told, and knows no music: an
 // edit is done as it was asked, without looking whether it may be.
 import type { Connect, Hears, Line } from "./dawai.ts";
-import type { AboutFile, Ask, Does, Exporting, Fault, Found, FoundKind, FromDawai, TempoTaken, FromWindow, HelloAgain, HelloFile, Looping, MadeUp, NextBar, NodeInfo, NoteTool, PlaceNow, Playback, Refused, Solo, Step, WhatItDid, WindowHello, Whole } from "./messages.ts";
+import type { AboutFile, Ask, Does, Taken, TurnedOn, Exporting, Fault, Found, FoundKind, FromDawai, TempoTaken, FromWindow, HelloAgain, HelloFile, Looping, MadeUp, NextBar, NodeInfo, NoteTool, PlaceNow, Playback, Refused, Solo, Step, WhatItDid, WindowHello, Whole } from "./messages.ts";
 import type { Edit, Fact, Id, Kind, Thing } from "./records.ts";
 import { NOTE_TOOLS, SOUNDS } from "./songs.ts";
 
@@ -64,6 +64,7 @@ export class Pretend {
   moved: Whole["moved"] = [];
   taken: Whole["taken"] = [];
   tempoTaken: TempoTaken | null = null;
+  turnedOn: TurnedOn[] = [];
   happened: Whole["happened"]; // what it says of the changes before. Only what a test gives it
   noteTools: readonly NoteTool[] = NOTE_TOOLS;
   sounds = SOUNDS;
@@ -147,6 +148,13 @@ export class Pretend {
     this.place(place.at, place.running);
   }
 
+  /** Automation was turned back on. */
+  turnsOn(what: Omit<TurnedOn, "id" | "after">) {
+    const one = { id: this.turnedOn.length + 1, after: this.number, ...what };
+    this.turnedOn = [...this.turnedOn, one];
+    this.say({ is: "turned_on", turned_on: [one] });
+  }
+
   /** How the exports are now. */
   exporting(exports: Exporting[]) { this.say({ is: "exports", exports: (this.exports = exports) }); }
 
@@ -165,7 +173,7 @@ export class Pretend {
     this.secret += "+";
     this.#past.length = 0;
     this.song = new Map(song.map((x) => [x.id, x]));
-    this.#waits = []; this.#sent = []; this.#until = 0; this.moved = []; this.taken = [];
+    this.#waits = []; this.#sent = []; this.#until = 0; this.moved = []; this.taken = []; this.turnedOn = [];
     this.cut();
   }
 
@@ -201,7 +209,7 @@ export class Pretend {
   whole(answers: Whole["answers"] = []) {
     const { number, playback, people, waiting, plays, loop, solo, bars, saving, next, moved, taken, tempoTaken, happened, exports } = this;
     this.#soloTold = JSON.stringify(solo);
-    this.say({ is: "whole", number, song: [...this.song.values()], people, waiting, plays, loop, solo, bars, playback, saving, next, moved, taken, tempo_taken: tempoTaken, exports, ...(happened && { happened }), answers });
+    this.say({ is: "whole", number, song: [...this.song.values()], people, waiting, plays, loop, solo, bars, playback, saving, next, moved, taken, tempo_taken: tempoTaken, turned_on: this.turnedOn, exports, ...(happened && { happened }), answers });
   }
 
   /** The requests that change the song. A drag is one: where a hand is before it lets go is no change yet. */
@@ -264,10 +272,14 @@ export class Pretend {
     }
     if (m.is === "launch" || m.is === "stop" || m.is === "back") return void this.say(done({ is: "answer", ask: m.ask, number: this.#cue(m) }));
     if (m.is === "give_back") { // at once, and what a hand is on stays
+      const off = "all" in m ? this.taken.filter((t) => t.back === "curve") : [], held = off.filter((t) => t.does === "hand" && t.on), of = ({ set, field, by }: Taken) => ({ set, field, by });
+      // A player with `on` its own setting stops, and any other goes on.
+      const ended = off.flatMap((t): TurnedOn["ended"] => (t.does === "ramp" && t.ends > this.playback.place.running ? [{ ...of(t), was: "ramp" }] : t.does === "player" && t.player && (this.song.get(t.player) as { on?: string } | undefined)?.on === t.set ? [{ ...of(t), was: "player" }] : []));
       this.taken = this.taken.filter((t) => ("all" in m ? t.back !== "curve" || (t.does === "hand" && t.on) : t.set !== m.set || t.field !== m.field));
       this.say({ is: "taken", taken: this.taken });
       const moved = this.moved.filter((x) => x.on || x.back !== "curve" || !("all" in m || (x.set === m.set && x.field === m.field)));
       if (moved.length < this.moved.length) this.say({ is: "moved", moved: (this.moved = moved) });
+      if (off.length) this.turnsOn({ by: "p1", ended, left: held.map(of) });
     }
     // It knows no tempo map and glides nothing: the number is heard at once.
     if (m.is === "turn_tempo") this.#tempo({ by: "p1", does: "hand", on: true }, m.now);
