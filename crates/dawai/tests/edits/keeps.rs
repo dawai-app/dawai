@@ -434,10 +434,9 @@ fn a_round() -> Desk {
 fn the_last_bars_begin_at_the_top_of_a_round_and_the_reply_says_what_that_leaves_out() {
     let mut desk = a_round();
     let says = desk.does(json!([{"keep": "last 4 bars"}]));
-    println!("{says}");
     for part in [
         "Kept 4 bars of what was heard, as bars 3-6 of Bass.",
-        "They begin where bass/Idea goes round, so the newest bar isn't in it. For the newest 4 bars instead, undo this and keep \
+        "They begin where Bass/Idea goes round, so the newest bar isn't in it. For the newest 4 bars instead, undo this and keep \
          \"bars 4-7\".",
     ] {
         assert!(says.contains(part), "no \"{part}\" in:\n{says}");
@@ -457,9 +456,9 @@ fn the_reply_names_the_bars_that_go_round() {
     let mut desk = a_round();
     let looping = json!({"do": [{"loop": "bars 9-12"}], "when": "now"});
     desk.call("Juniper", cue, looping).unwrap();
-    desk.goes_on(7);
+    // It jumps there at once.
+    desk.goes_on(6);
     let says = desk.does(json!([{"keep": "last 4 bars"}]));
-    println!("{says}");
     for part in [
         "Kept 4 bars of what was heard, as bars 9-12 of Bass.",
         "They begin where bars 9-12 go round, so the newest 2 bars aren't in it.",
