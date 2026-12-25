@@ -166,9 +166,10 @@ test("the menu on selected bars duplicates, copies and deletes them, by mouse an
   await page.mouse.up();
   await saying(page, "bars 3 to 6 selected on 2 tracks");
   const menu = page.getByRole("menu", { name: "Selected bars" });
+  const answered = () => page.waitForFunction(() => !(window as unknown as Its).pretend.unanswered);
   // Only once the last edit is answered: its answer would take the next one's `acts` with it.
   const acts = async () => {
-    await page.waitForFunction(() => !(window as unknown as Its).pretend.unanswered);
+    await answered();
     await pretend(page, (p) => { p.acts = { did: [] }; });
   };
   const choose = async (name: string) => { await menu.locator("button", { hasText: name }).click(); await menu.waitFor({ state: "detached" }); };
@@ -195,6 +196,7 @@ test("the menu on selected bars duplicates, copies and deletes them, by mouse an
   await page.keyboard.press("Meta+v");
   await page.waitForFunction(() => (window as unknown as Its).pretend.heard.filter((m) => m.is === "edit").length === 3);
   assert.equal(((await asked(page)).at(-1) as { do: string }[])[0]!.do, "put_clip");
+  await answered(); // so a fault in it is in `faults` by now
   assert.deepEqual(faults, []);
   await gallery.done(page);
 });
