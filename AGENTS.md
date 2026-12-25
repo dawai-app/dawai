@@ -23,7 +23,7 @@ Read [plan/README.md](plan/README.md) first. The plan files are the decisions: w
 **Getting in.** Every change goes through a pull request and GitHub's merge queue. A reviewer puts it there, never its builder, and nobody pushes to main. The queue joins it with the newest main, runs the full check on that, and merges exactly what it checked. It tests three changes side by side, each joined with those ahead of it, in about 12 minutes.
 
 **Once it's reviewed** and has all its yeses, its reviewer:
-1. Sees that `./check quick` passed on it, that it doesn't clash with main, and that the pull request is from our account and a branch of this repository.
+1. Sees that `./check quick` passed on it, that it doesn't clash with main, and that the pull request is from our account and a branch of this repository. Also that it doesn't clash with a change already in the queue: `git merge-tree --write-tree origin/<its branch> HEAD` says so. If it does, wait until that one is in main, join with main, and then put it in. Joining with the other branch doesn't help: the queue squashes it, and the same lines clash again.
 2. Puts it in the queue, at exactly the commit that was read:
    ```
    gh api graphql -f query='mutation($id:ID!,$c:GitObjectID!){enqueuePullRequest(input:{pullRequestId:$id,expectedHeadOid:$c}){mergeQueueEntry{position}}}' -f id="$(gh api repos/dawai-app/dawai/pulls/<number> -q .node_id)" -f c=<commit>
