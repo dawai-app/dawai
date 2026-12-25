@@ -121,7 +121,8 @@ impl Dawai for Pretend {
     }
 
     fn take_seen(&mut self, _: &Who) -> Option<Seen> {
-        None
+        // As if it had just looked, so that an edit isn't refused.
+        Some(Seen::from_now(self.song.made.song()))
     }
 
     fn keep_seen(&mut self, _: &Who, _: Seen) {}

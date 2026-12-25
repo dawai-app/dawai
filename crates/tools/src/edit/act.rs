@@ -80,7 +80,7 @@ pub struct NewClip {
 #[derive(Default)]
 pub struct Told {
     /// Clips that were said not to be heard.
-    unheard: HashSet<Id>,
+    pub(super) unheard: HashSet<Id>,
     /// New clips that have the same notes as another.
     same: usize,
 }

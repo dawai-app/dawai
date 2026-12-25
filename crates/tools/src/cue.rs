@@ -3,8 +3,8 @@
 //! or none of it does. `launching` has what's only about tracks and the grid, `looping` what's about the bars that go round, and
 //! `settings` what's about settings, and `players` what's about players.
 use crate::about::{plain_spaces, title_of};
-use crate::performed::together;
 use crate::names::Names;
+use crate::performed::together;
 use crate::places::Bars;
 use crate::undo::{has_shown, whose, why_not};
 use crate::{Call, Failed, Later, Refusal, heard};
@@ -111,7 +111,10 @@ pub(crate) fn launch_added(call: &mut Call, clips: &[Id], with: u64) -> String {
     let names = Names::new(call.dawai.stage().song().records());
     let called: Vec<String> = clips.iter().map(|clip| names.name(*clip)).collect();
     let does = Does {
-        acts: clips.iter().map(|clip| Act::Launch { clip: *clip }).collect(),
+        acts: clips
+            .iter()
+            .map(|clip| Act::Launch { clip: *clip })
+            .collect(),
         title: format!("launch {}", together(&called)),
         row: None,
     };

@@ -42,23 +42,29 @@ fn clip(to: &str, name: &str) -> Value {
 #[test]
 fn a_clip_is_added_and_launched_at_one_moment() {
     let mut song = playing();
-    let said = song.edits(json!({"steps": [clip("bass", "Round")], "when": "bar 3"}));
+    // The level is heard, so the edit waits for its bar too.
+    let level = json!({"set": {"bass.level": "-6 dB"}});
+    let said = song.edits(json!({"steps": [clip("bass", "Round"), level], "when": "bar 3"}));
     let [(edit, at), (launch, launched)] = song.lands()[..] else {
         panic!("{said}");
     };
     assert_eq!(at, launched, "{said}");
-    assert!(said.starts_with(&format!("#{edit} lands at bar 3")), "{said}");
+    assert!(
+        said.starts_with(&format!("#{edit} lands at bar 3")),
+        "{said}"
+    );
     assert!(!said.contains("until it's launched"), "{said}");
     assert!(!said.contains("was still waiting"), "{said}");
     let last = format!("\n#{launch} lands at bar 3, in 3.5 s: launch Bass/Round.");
     assert!(said.ends_with(&last), "{said}");
     song.song.made.stage.play_to(200_000);
-    let records = song.stage().song().records();
-    let on = song.stage().on_track(song.song.bass);
+    let tracks = song.stage().tracks().into_iter();
+    let mut tracks = tracks.filter(|line| line.track == song.song.bass);
+    let on = tracks.next().unwrap().plays;
     let OnTrack::Clip { clip, .. } = on else {
         panic!("{on:?}");
     };
-    assert_eq!(records.name(clip), Some("Round"));
+    assert_eq!(song.stage().song().records().name(clip), Some("Round"));
 }
 
 #[test]
@@ -71,7 +77,9 @@ fn two_clips_are_one_launch_and_one_that_is_removed_is_none() {
         json!({"remove": "reverb/Gone"}),
     ];
     let said = song.edits(json!({ "steps": steps }));
-    assert_eq!(song.waits(), 2, "{said}");
+    // New clips that don't play yet are in the song at once, so only the one launch waits.
+    assert!(said.contains(" is in the song now.\n"), "{said}");
+    assert_eq!(song.waits(), 1, "{said}");
     assert!(
         said.ends_with(": launch Bass/Round and Pads/Wash."),
         "{said}"
@@ -114,9 +122,9 @@ fn a_launch_thats_refused_leaves_the_edit_and_is_said() {
     song.cant_cue = Some("Not now");
     let said = song.edits(json!({"steps": [clip("bass", "Round")]}));
     assert!(song.has_clip("Round"));
-    assert!(said.contains("Added Bass/Round in Row 1"), "{said}");
+    assert!(said.contains("\nAdded Bass/Round "), "{said}");
     assert!(
-        said.ends_with("\nIt wasn't launched: Not now. Try later"),
+        said.ends_with("\nIt wasn't launched: Not now. Try later."),
         "{said}"
     );
 }
