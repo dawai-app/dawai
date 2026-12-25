@@ -301,7 +301,7 @@ test("bars selected: L loops exactly those, and again turns it off. Their menu h
   await page.mouse.click(x(10.5), await y("Bass"), { button: "right" });
   await page.getByRole("menu", { name: "Selected bars" }).waitFor();
   assert.equal(await line.count(), 1);
-  assert.equal(await page.getByRole("menuitem").count(), 0, "not the clip’s");
+  assert.deepEqual(await page.getByRole("menuitem").evaluateAll((all) => all.map((e) => e.querySelectorAll("span")[1]!.textContent)), ["Duplicate", "Copy", "Delete"], "not the clip’s");
   assert.deepEqual(faults, []);
   await gallery.done(page);
 });
