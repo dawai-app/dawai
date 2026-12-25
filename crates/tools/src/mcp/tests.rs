@@ -74,6 +74,14 @@ impl Dawai for Stand {
         self.stage.undo(number, ask)
     }
 
+    fn cue(&mut self, title: &str, acts: Vec<Act>, ask: Ask) -> Result<Asked, Refused> {
+        self.stage.cue(title, acts, ask)
+    }
+
+    fn cancel(&mut self, number: u64, by: By) -> Result<stage::Cancelled, Refused> {
+        self.stage.cancel(number, by)
+    }
+
     fn is_loaded(&self, _: song::Id) -> bool {
         true
     }

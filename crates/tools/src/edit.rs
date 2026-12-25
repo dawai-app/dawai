@@ -17,11 +17,11 @@
 //! - `unseen` refuses what would undo someone's work without the agent knowing.
 use crate::about::plain_spaces;
 use crate::look::Room;
+use crate::look::landings;
 use crate::look::values::Reading;
 use crate::names::{Known, Numbered, Of, Thing};
 use crate::performed::{covered, moved};
 use crate::slow::{self, Turn};
-use crate::look::landings;
 use crate::{BroughtIn, Call, Refusal, heard};
 use act::Act;
 use serde_json::Value as Json;
