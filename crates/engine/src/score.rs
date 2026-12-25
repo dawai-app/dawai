@@ -132,7 +132,15 @@ impl Scores<'_> {
             };
             let time = time.of(s);
             let mut begins = |played: Played| {
-                take(Event::Begins(played.in_block(s, time, rate)));
+                let mut begins = played.in_block(s, time, rate);
+                if s.other_tempo {
+                    // A move that came late can have put the song past it.
+                    let was = s.sample_past(score.in_song(played.from, s), time, rate);
+                    if was < s.first as i64 {
+                        begins.comes_late(s.first, was, rate);
+                    }
+                }
+                take(Event::Begins(begins));
             };
             let (from, to) = s.ticks;
             let (from, to) = (score.count(from, s), score.count(to, s));
@@ -182,12 +190,8 @@ impl Scores<'_> {
                 return;
             }
             let mut begins = played.in_block(s, time, rate);
-            begins.sample = turns.sample;
-            // It ends where it's written to, but a short hit still counts, also when it's over already.
-            let from = Ticks(played.from.0 - score.counts.more(s.running));
-            let long = begins.ends - s.sample_past(from, time, rate);
-            begins.written.least = turns.sample as i64 + long.min(latest(rate));
-            begins.ends = begins.ends.max(begins.written.least);
+            let was = s.sample_past(score.in_song(played.from, s), time, rate);
+            begins.comes_late(turns.sample, was, rate);
             take(Event::Begins(begins));
         });
     }
@@ -286,6 +290,17 @@ pub(crate) struct Begins {
     pub seed: u32,
 }
 
+impl Begins {
+    /// It should have begun on the sample `was`, and begins on this one. It ends where it's written to, but a short hit still
+    /// counts, also when it's over already.
+    fn comes_late(&mut self, sample: usize, was: i64, rate: f64) {
+        self.sample = sample;
+        let long = self.ends - was;
+        self.written.least = sample as i64 + long.min(latest(rate));
+        self.ends = self.ends.max(self.written.least);
+    }
+}
+
 impl Score {
     pub fn new(patterns: Vec<Pattern>) -> Result<Score, String> {
         let counts = patterns.first().map(|p| p.counts).unwrap_or_default();
@@ -314,6 +329,11 @@ impl Score {
     /// What began before this running tick is over.
     pub fn over_before(self, over: Option<Ticks>) -> Score {
         Score { over, ..self }
+    }
+
+    /// The song's tick, from one as its notes count it.
+    fn in_song(&self, counted: Ticks, s: &Stretch) -> Ticks {
+        Ticks(counted.0 - self.counts.more(s.running))
     }
 
     /// The tick from which on nothing before it is still sounding, as its notes count it.
