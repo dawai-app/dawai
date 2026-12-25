@@ -230,10 +230,11 @@ export class Shown {
       for (let x: Of<"node"> | undefined = before; x; x = up(x)) if (into.get(n.id)?.some((w) => w.from === x!.id)) return j;
       return undefined;
     };
+    const order = this.#order(heard, (n) => !!looseAt(n), from);
     const nodes = kept(was?.nodes, heard.map((n, i) => {
       const by = source(n, i), why = loose.get(n.id);
       return this.#node(n, was?.nodes, { name: called(n), ...(info(n)?.holds && { holds: true }), ...(boxOf.has(n.id) && { inside: boxOf.get(n.id)! }), ...(i > 0 && by === undefined && { apart: true }), ...(by !== undefined && by !== i - 1 && { after: by }),
-        ...(why && { loose: why, state: n.on ? "Not connected" : "Off, not connected" }), ...(!why && looseAt(n) && { inLoose: true }) });
+        ...(why && { loose: why, state: n.on ? "Not connected" : "Off, not connected" }), ...(!why && looseAt(n) && { inLoose: true }), ...(order.has(n.id) && { order: order.get(n.id)! }) });
     }));
     const parts = new Set(own.filter((n) => n.own).map((n) => n.id as Ref));
     const mixes = heard.findLastIndex((n) => !looseAt(n) && from.get(boxOf.get(n.id) ?? n.id)?.some((w) => parts.has(w.to as Ref)));
@@ -252,6 +253,22 @@ export class Shown {
     const listens = heard.findIndex((n) => n.id === listener?.to);
     // One that this window doesn't know may play notes, for all it can tell.
     return { nodes, mixes, reached, controls: same(was?.controls, controls), plays: top.some((n) => { const i = info(n); return !i || i.notes || i.holds; }), trigger: listener?.from, listens: listens < 0 ? undefined : listens };
+  }
+
+  /** Each effect that's joined up, with the effect it can change places with on either side: the one in the same place that
+   *  its sound goes right into, if that's the only one, and the only one that goes into that. The track's level and the edge of
+   *  a Notes box aren't effects, so nothing changes places across them. */
+  #order(heard: Of<"node">[], isLoose: (n: Of<"node">) => boolean, from: Map<Ref, Of<"cable">[]>) {
+    const effects = heard.filter((n) => { const i = this.#nodes.get(n.is); return !!i && !i.holds && i.gives === "sound" && i.inputs.includes("sound") && !isLoose(n); });
+    const byId = new Map(effects.map((n) => [n.id as Ref, n]));
+    const next = effects.map((n) => [n, (from.get(n.id) ?? []).flatMap((w) => { const to = (w.into ?? "sound") === "sound" ? byId.get(w.to as Ref) : undefined; return to && to.in === n.in ? [to] : []; })] as const);
+    const all = new Map<Ref, { earlier?: string; later?: string }>(effects.map((n) => [n.id as Ref, {}]));
+    for (const [n, [to, more]] of next) {
+      if (!to || more || next.filter(([, goes]) => goes.includes(to)).length > 1) continue;
+      all.get(n.id)!.later = to.id;
+      all.get(to.id)!.earlier = n.id;
+    }
+    return all;
   }
 
   /** Those that can't be heard as they're joined up, of the ones in one place, and why. What an effect listens to is no sound of

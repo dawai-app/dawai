@@ -69,6 +69,9 @@ export type Action =
   // it's refused. Without `to`, on a new track at the end. `as` is the track either way.
   | { do: "add_sound"; as?: MadeUp; sound?: string; sample?: Ref; to?: Ref }
   | { do: "copy_track"; as?: MadeUp; id: Ref; name?: string; colour?: number }
+  | { do: "take_out"; id: Ref } // a node: the sound on either side of it is joined up
+  | { do: "copy_node"; as?: MadeUp; id: Ref } // an effect right after it, anything else beside it
+  | { do: "move_node"; id: Ref; after: Ref } // both on the same track, or in the same box
   | { do: "reorder"; id: Ref; place: "first" | "last" | { after: Ref } } // a track or a row
   // Notes. Their times are the clip's own, from its start, and `in` is the clip.
   | { do: "put_notes"; in: Ref; notes: PutNote[] } // one where there's a note already gives that its length and velocity

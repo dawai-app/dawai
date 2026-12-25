@@ -298,7 +298,7 @@ function stated(): Song {
 }
 
 /** What moves a box by its place in the row still finds it when boxes come and go. */
-function changeBox(song: Song, id: string, box: string, does: "switch" | "restart" | "duplicate" | "sample" | "remove"): Song {
+function changeBox(song: Song, id: string, box: string, does: Parameters<Act["box"]>[2]): Song {
   const at = song.tracks.find((t) => t.id === id)!.nodes.findIndex((x) => x.id === box), gone = does === "remove", by = gone ? -1 : does === "duplicate" ? 1 : 0;
   const still = <T extends { node: number }>(m: T) => ({ ...m, node: m.node > at ? m.node + by : m.node }), here = (m: { node: number }) => !(gone && m.node === at);
   const nodes = (list: Node[]) => list.flatMap((x, i) => (i !== at ? [x] : gone ? [] : does === "duplicate" ? [x, { ...x, id: `${x.id} ${list.length}` }] : does === "switch" ? [{ ...x, state: x.off ? undefined : "Off", off: !x.off }] : does === "restart" ? [{ ...x, state: undefined, off: false }] : [x]));

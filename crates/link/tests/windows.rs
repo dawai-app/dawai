@@ -1117,6 +1117,14 @@ fn every_example_of_an_action_is_done() {
         let node = draft.add_node(add).unwrap().node;
         let add = AddNode {
             place: Place::In(tracks[0]),
+            is: "wobbler".into(),
+            name: "After it".into(),
+            box_name: String::new(),
+            set: vec![],
+        };
+        let second_node = draft.add_node(add).unwrap().node;
+        let add = AddNode {
+            place: Place::In(tracks[0]),
             is: "crate".into(),
             name: "Drums".into(),
             box_name: String::new(),
@@ -1183,6 +1191,7 @@ fn every_example_of_an_action_is_done() {
             ("s1", section),
             ("r1", rows[0]),
             ("n1", node),
+            ("n2", second_node),
         ];
         let names = names.map(|(name, id)| (name, id.to_string()));
         let mut asks = serde_json::from_str(&text).unwrap();
@@ -1195,7 +1204,7 @@ fn every_example_of_an_action_is_done() {
         assert_eq!(answer["is"], "change", "{}: {answer}", path.display());
         done += 1;
     }
-    assert_eq!(done, 25);
+    assert_eq!(done, 28);
 }
 
 #[test]
@@ -1778,4 +1787,110 @@ fn a_launch_that_cant_be_read_says_why() {
     }
     let waiting = desk.does(|dawai| dawai.stage.waiting().len());
     assert_eq!(waiting, 0);
+}
+
+/// Who goes into whom, by name.
+fn joins(records: &Records) -> Vec<String> {
+    let name = |id: Id| records.name(id).unwrap_or("own").to_string();
+    let cables = records.of(Kind::Cable).filter_map(|(_, cable)| {
+        let from = cable.get("from")?.id()?;
+        let to = cable.get("to")?.id()?;
+        Some(format!("{}>{}", name(from), name(to)))
+    });
+    let mut all: Vec<String> = cables.collect();
+    all.sort();
+    all
+}
+
+#[test]
+fn a_box_is_taken_out_copied_and_moved_and_one_undo_brings_it_back() {
+    let mut song = Song::new(common::song_tests::all_nodes());
+    let (track, steps) = song.new_track("Bass", 1, 1.0);
+    song.edit(steps, agent()).unwrap();
+    let mut draft = song.draft();
+    let mut add = |place, is: &str, name: &str| {
+        let add = AddNode {
+            place,
+            is: is.into(),
+            name: name.into(),
+            box_name: String::new(),
+            set: vec![],
+        };
+        draft.add_node(add).unwrap().node
+    };
+    // On the track: Saw into A, B and C. In a box beside it: Kick into D, E and F.
+    let saw = add(Place::In(track), "tape", "Saw");
+    let on_track = ["A", "B", "C"].map(|name| add(Place::In(track), "wobbler", name));
+    let around = add(Place::In(track), "crate", "Kit");
+    let kick = add(Place::In(around), "tape", "Kick");
+    let in_box = ["D", "E", "F"].map(|name| add(Place::In(around), "wobbler", name));
+    let steps = draft.done().0;
+    song.edit(steps, agent()).unwrap();
+    let own = song.records().own_node(track, song::Part::Mute).unwrap();
+    let desk = Desk::with(song);
+    let mut window = desk.window();
+    window.greet(SECRET, None);
+    let before = records(&desk);
+
+    let mut does = |step: Value, gone: &[&str], new: &[&str]| {
+        let was = joins(&before);
+        let ask = window.asks(json!({"is": "edit", "steps": [step]}));
+        let answer = window.until(ask).pop().unwrap();
+        assert_eq!(answer["is"], "change", "{step}: {answer}");
+        let is = joins(&records(&desk));
+        let less: Vec<_> = was.iter().filter(|one| !is.contains(one)).collect();
+        let more: Vec<_> = is.iter().filter(|one| !was.contains(one)).collect();
+        assert_eq!(less, gone, "{step}");
+        assert_eq!(more, new, "{step}");
+        let ask = window.asks(json!({"is": "undo", "number": records_number(&desk)}));
+        window.until(ask);
+        assert!(before == records(&desk), "{step}");
+    };
+    for (source, [first, middle, last]) in [(saw, on_track), (kick, in_box)] {
+        let named = |id: Id| before.name(id).unwrap().to_string();
+        let (s, a, b, c) = (named(source), named(first), named(middle), named(last));
+        // What C goes into: the track's level on the track, and the box's way out in it.
+        let end = joins(&before)
+            .iter()
+            .find_map(|one| one.strip_prefix(&format!("{c}>")).map(String::from))
+            .unwrap();
+        let [first, middle, last] = [first, middle, last].map(|id| id.to_string());
+        does(
+            json!({"do": "take_out", "id": middle}),
+            &[&format!("{a}>{b}"), &format!("{b}>{c}")],
+            &[&format!("{a}>{c}")],
+        );
+        does(
+            json!({"do": "copy_node", "as": "?copy", "id": middle}),
+            &[&format!("{b}>{c}")],
+            &[&format!("{b} 2>{c}"), &format!("{b}>{b} 2")],
+        );
+        does(
+            json!({"do": "copy_node", "id": source.to_string()}),
+            &[],
+            &[&format!("{s} 2>{a}")],
+        );
+        // Later, and earlier: the two change places.
+        does(
+            json!({"do": "move_node", "id": middle, "after": last}),
+            &[&format!("{a}>{b}"), &format!("{b}>{c}"), &format!("{c}>{end}")],
+            &[&format!("{a}>{c}"), &format!("{b}>{end}"), &format!("{c}>{b}")],
+        );
+        does(
+            json!({"do": "move_node", "id": first, "after": middle}),
+            &[&format!("{a}>{b}"), &format!("{b}>{c}"), &format!("{s}>{a}")],
+            &[&format!("{a}>{c}"), &format!("{b}>{a}"), &format!("{s}>{b}")],
+        );
+    }
+
+    // Only a node is taken out, and never one of the track's own.
+    for (id, said) in [
+        (own, "Every track keeps its level"),
+        (track, "`id` is a node"),
+    ] {
+        let ask = window.asks(json!({"is": "edit", "steps": [{"do": "take_out", "id": id}]}));
+        let answer = window.until(ask).pop().unwrap();
+        assert_eq!(answer["why"]["wrong"], said, "{answer}");
+        assert!(before == records(&desk));
+    }
 }

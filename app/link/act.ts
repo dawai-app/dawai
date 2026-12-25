@@ -9,6 +9,7 @@ import type { Asks, Ref, Step } from "./messages.ts";
 import type { Id } from "./records.ts";
 import { byName, peopleOf, Shapes } from "./now.ts";
 import { byOrder, nameOf, side } from "./shown.ts";
+import { boxActs } from "./boxes.ts";
 import { noteActs } from "./notes.ts";
 import { trackActs } from "./tracks.ts";
 import { asNumber, atPlace, signs, written } from "./units.ts";
@@ -21,7 +22,7 @@ import { asNumber, atPlace, signs, written } from "./units.ts";
 export interface Window { say: (m: Said) => void; refuse: (row: string, why?: string, needs?: string[]) => void; gesture: () => number; letGo: () => Promise<"back" | undefined> | undefined; elsewhere: () => boolean; before: () => boolean; panelOpen?: () => boolean; unsay?: (id: string) => void; quit?: string }
 
 /** What dawai can't do yet, whatever it says it takes: the core has no way for it, or this window doesn't. */
-const NOT_YET = ["player", "stopAgents", "duplicate", "sample", "remove", "restart", "giveBack", "allBack", "keep", "startSound", "ramp"];
+const NOT_YET = ["player", "stopAgents", "sample", "restart", "giveBack", "allBack", "keep", "startSound", "ramp"];
 
 /** What Play was last asked for, while that has no answer. It's kept by connection: what `acting` gives is made anew after a
  *  break, and a press held through it still counts. */
@@ -307,10 +308,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     removeMark: (id) => removeMarks([id]),
     moveMarks, removeMarks,
     setKey: (key) => mark(changed("Key"), [{ set: "song", field: "key", ...(key && { now: key }) }]),
-    box: (_, box, does) => {
-      const n = song.is(box as Ref, "node");
-      if (does === "switch" && n) void edit({ name: named(box)!, done: n.on ? "switched off" : "switched on", doing: "switching" }, [{ set: n.id, field: "on", now: !n.on }]);
-    },
+    ...boxActs({ dawai, change, tell, named, notice }),
     cancel: (id) => void cancel(id),
     undo: (id) => {
       const h = dawai.known().happened.find((x) => String(x.change.edit) === id);
