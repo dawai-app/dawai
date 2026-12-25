@@ -50,6 +50,7 @@ pub struct Program {
     pub run: u64,
     /// What windows asked about other songs.
     pub songs: Vec<SongsAsked>,
+    pub exports: Vec<link::Export>,
 }
 
 pub fn someone(id: &str, name: &str, is_person: bool) -> Someone {
@@ -186,6 +187,13 @@ impl Dawai for Program {
     fn people(&self) -> &[Someone] {
         &self.people
     }
+    fn exports(&self) -> Vec<link::Export> {
+        self.exports.clone()
+    }
+    fn cancel_export(&mut self, number: u64, _: &Who) -> bool {
+        let one = self.exports.iter_mut().find(|one| one.number == number);
+        one.map(|one| one.how = link::ExportIs::Cancelled).is_some()
+    }
     fn agents_can_edit(&self) -> bool {
         self.agents_can_edit
     }
@@ -240,6 +248,7 @@ impl Desk {
                 moving: vec![],
                 run: 0,
                 songs: vec![],
+                exports: vec![],
             };
             let mut is_right = true;
             for work in asked {

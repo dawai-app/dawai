@@ -11,7 +11,8 @@
 // - The requests of one window are answered in the order they were asked, refusals too. An edit is answered when it's accepted
 //   or refused, not when it's heard. If another one takes long, its answer says that it has begun, so it never holds up the rest.
 //   Only those that wait for the disk are different: `save`, for a second at most, and `songs`, `open_song` and `new_song`, for
-//   30 at most. Later requests are answered before them. A window that comes back can get such an answer again.
+//   30 at most. Later requests are answered before them. A window that comes back can get such an answer again. `export` is one
+//   of these: it looks at the disk.
 // - When a connection breaks, nothing is sent again by itself. A new one starts from `hello`. Before dawai answers with
 //   `back`, it closes the window's old connection and takes nothing more from it.
 import type { Edit, Id, Kind, Kinds, Past, Settings, Thing, Value } from "./records.ts";
@@ -152,6 +153,15 @@ export interface Asks {
   would_keep: Keeping;
   /** Makes clips of the bars that were heard. It's one edit, answered like one. */
   keep: Keeping;
+  /** A WAV file of the song, or a folder with a file for each track (`stems`), made as agents' `export` makes it: into
+   *  `Exports` in the songs folder, never over anything that's there: if its name is taken it gets a number. `bars`: by their
+   *  numbers, all of the last one too, and without it the whole song. Without `name` it's called after the song. The answer
+   *  comes once it's taken on, and has its `export`, which is in `exports` by then. If it's refused because of the name or the
+   *  bars, `field` says so. One at a time for each window, until it's answered. */
+  export: { depth: Depth; rate: 44100 | 48000; name?: string; bars?: Bars; stems?: true };
+  /** Stops one that waits or is going, whoever asked for it, and nothing of it is left. One that has ended stays
+   *  as it is, and that's no refusal: `exports` says how it ended. One that isn't in `exports` is refused with `not_there`. */
+  cancel_export: { export: number };
 }
 /** Which bars of what was heard: the last so many. `at`: the bar line of the song where they go, in quarter notes. Without it
  *  it's where they were heard. Then either `of`, to keep these instead of what the keep with that change number did, from its
@@ -165,6 +175,9 @@ export interface Found { is: FoundKind; id: string; name: string; about?: string
  *  begins again. */
 export type Moment = "now" | "beat" | "bar" | "4 bars" | "loop";
 export interface Turned { set: Id; field: string; group: string }
+export type Depth = "16-bit" | "24-bit" | "32-bit float";
+/** The numbers of the first bar and the last, which can be the same. The song begins with bar 1. */
+export interface Bars { first: number; last: number }
 export type AskName = keyof Asks;
 /** `ask`: a number of the window's own, one higher each time. */
 export type Ask = { [A in AskName]: { is: A; ask: number } & Asks[A] }[AskName];
@@ -288,7 +301,7 @@ export type Saving = { saving: "never" } | { saving: "yes" } | { saving: "failin
 /** Everything, as it was after change `number`. `answers`: those this window hasn't had yet, refusals too. `happened`: the newest
  *  changes until then, oldest first, also from before dawai was started: as many as make 200 lines, and at most 1 MB of them. Of a
  *  group there's only the last, also in `undoes`. A dawai from before it could say so leaves it out. */
-export interface Whole { is: "whole"; number: number; song: Thing[]; people: Someone[]; waiting: Waiting[]; plays: Plays[]; loop?: Looping; solo?: Solo; bars?: NextBar[]; playback: Playback; saving: Saving; next: Next; moved: Moved[]; taken: Taken[]; given?: Given[]; keeps?: ChangeableKeep[]; happened?: { change: Past; together?: string }[]; answers: (Answer | Refused)[] }
+export interface Whole { is: "whole"; number: number; song: Thing[]; people: Someone[]; waiting: Waiting[]; plays: Plays[]; loop?: Looping; solo?: Solo; bars?: NextBar[]; playback: Playback; saving: Saving; next: Next; moved: Moved[]; taken: Taken[]; given?: Given[]; keeps?: ChangeableKeep[]; exports?: Exporting[]; happened?: { change: Past; together?: string }[]; answers: (Answer | Refused)[] }
 /** `answer`: only for the window that asked for it. `ids`: what its new things are called. `outcome`: what the edit did that
  *  isn't plain from the change. `together`: the words for the whole
  *  group so far, if it was one move, such as a drag: from where it began to where it is now. Its own `title` is only its step. */
@@ -355,6 +368,23 @@ export interface Given { track: Id; player: Id; late?: true }
 export interface GivenNow { is: "given"; given: Given[] }
 /** Sent when it differs from what was sent last, after the changes that go with it. */
 export interface KeepsNow { is: "keeps"; keeps: ChangeableKeep[] }
+/** A file or a folder of stems that's asked for, by anyone. `export` is its number, never used again while dawai runs.
+ *  `name`: what the file or folder is called: the one it's promised, and once it's done the one it got. `by`: who asked. If
+ *  that's not the person here, `by_name` is what they're called: they may have asked in another song, whose people aren't in
+ *  `people`. `bars`: when only some were asked for. Such a file loops: it's cut at the last bar line, without a tail. `going`: `done` is how far it is, from 0 to 1, and it can go back a little. `done`: how long the sound is, and how many samples were over 0 dB and
+ *  were cut there (`over`, in all files together). `silent`: the bars that are, never said for stems. `files`: how many a folder
+ *  got. `still_sounding`: it never went quiet, so it fades out 30 seconds after the last clip. `broke`: the names of what broke
+ *  on the way, which is missing from there on. `failed`: `why` is for a person, without a capital or a full stop, and nothing of
+ *  it is left. */
+export type Exporting = { export: number; name: string; by: string; by_name?: string; bars?: Bars } & (
+  | { how: "waiting" }
+  | { how: "going"; done: number }
+  | { how: "done"; seconds: number; over: number; silent?: Bars[]; files?: number; still_sounding?: true; broke?: string[] }
+  | { how: "failed"; why: string }
+  | { how: "cancelled" });
+/** Those that aren't done, and the newest that have ended, oldest first. They go on when another song is opened. It's sent
+ *  when anything in it differs from what was sent last, `done` in whole hundredths. */
+export interface ExportsNow { is: "exports"; exports: Exporting[] }
 export interface PeopleNow { is: "people"; people: Someone[] }
 export interface WaitingNow { is: "waiting"; waiting: Waiting[] }
 /** It comes with the `playback` and the `waiting` of the same moment, before the answer to whoever asked. */
@@ -374,9 +404,9 @@ export interface NextNow { is: "next"; next: Next }
  *  something that was there already. `address` is where agents connect, whole, and `key` is the
  *  part of it that nobody should see: it's only there to be copied, and never in a log or a message about what's wrong.
  *  `new_key`: the old one was damaged, so agents that knew it have to be told this address. `songs`: by name, and one is `open`.
- *  `found`: what a search gave, the best first, and `more` how many others there are. `keep`: what `would_keep` or `keep` found
+ *  `export`: the number of the one that `export` began. `found`: what a search gave, the best first, and `more` how many others there are. `keep`: what `would_keep` or `keep` found
  *  or did. */
-export interface Answer { is: "answer"; ask: number; number?: number; ids?: Record<MadeUp, Id>; outcome?: WhatItDid; address?: string; key?: string; new_key?: true; songs?: SongName[]; found?: Found[]; more?: number; keep?: Kept }
+export interface Answer { is: "answer"; ask: number; number?: number; ids?: Record<MadeUp, Id>; outcome?: WhatItDid; address?: string; key?: string; new_key?: true; export?: number; songs?: SongName[]; found?: Found[]; more?: number; keep?: Kept }
 export interface SongName { name: string; open?: true }
 export type Why = "not_allowed" | "not_there" | "in_the_way" | "loop" | "in_use" | "changed_since" | "gone_since" | "added_to_since" | "already_undone";
 /** A request that changed nothing. `wrong` and `fix` are one sentence each, for a person. A new thing goes by its made-up name.
@@ -394,7 +424,7 @@ export interface Fault { is: "fault"; wrong: string; fix: string; quiet?: true }
 /** dawai is about to stop, on purpose. */
 export interface Stopping { is: "stopping" }
 
-export type FromDawai = Hello | No | NodeList | Whole | Changed | PeopleNow | WaitingNow | PlaysNow | LoopNow | SoloNow | BarsNow | PlaybackNow | SavingNow | NextNow | MovedNow | TakenNow | GivenNow | KeepsNow | Answer | Refused | Fault | Stopping;
+export type FromDawai = Hello | No | NodeList | Whole | Changed | PeopleNow | WaitingNow | PlaysNow | LoopNow | SoloNow | BarsNow | PlaybackNow | SavingNow | NextNow | MovedNow | TakenNow | GivenNow | KeepsNow | ExportsNow | Answer | Refused | Fault | Stopping;
 export type FromWindow = WindowHello | Ask;
 
 // The second connection. The window says `hello` there too, with the `window` it was given, and dawai says nothing back.

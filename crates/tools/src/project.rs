@@ -13,6 +13,8 @@ mod stems;
 #[cfg(test)]
 mod tests;
 
+pub use export::{NoExport, WantsExport, begin_export};
+
 /// How many characters of songs `list` names, so that what comes after them fits in a reply too.
 const MOST_LISTED: usize = 6_000;
 

@@ -778,6 +778,12 @@ pub(crate) fn broken_words(records: &Records, broken: Vec<Id>) -> String {
     say::broken(&in_time::named(records, broken))
 }
 
+/// The names of the nodes that broke, as [`broken_words`] has them.
+pub(crate) fn broken_names(records: &Records, broken: Vec<Id>) -> Vec<String> {
+    let broken = in_time::named(records, broken).into_iter();
+    broken.map(|one| one.name).collect()
+}
+
 /// For how many bars it's worked out where they end. More never fit.
 pub(crate) const MOST_BARS: i64 = 2_000;
 

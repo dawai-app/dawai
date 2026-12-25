@@ -1,4 +1,4 @@
-//! What a window wants of the other songs there are. The disk is slow, so whoever has the song does it elsewhere, and the answer
+//! What a window wants of the other songs there are, or to have this one exported. The disk is slow, so whoever has the song does it elsewhere, and the answer
 //! comes later. The rules are there too: here it's only read, and nobody waits for more than one thing at a time.
 use serde_json::{Map, Value as Json};
 use std::sync::{Arc, Weak};
@@ -14,6 +14,44 @@ pub enum OfSongs {
     /// Another one in place of the one that's open, by its name in the list.
     Open(String),
     New(String),
+    /// A file of the one that's open.
+    Export(WantsExport),
+}
+
+/// As a window says it: see messages.ts. Whoever makes the file looks whether it can be done.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WantsExport {
+    /// Such as `24-bit`.
+    pub depth: String,
+    pub rate: u32,
+    pub name: Option<String>,
+    /// The numbers of the first bar and the last. All of the song without it.
+    pub bars: Option<(i64, i64)>,
+    pub stems: bool,
+}
+
+impl WantsExport {
+    /// What isn't as it should be is refused, and never left out: the file would be another one than was asked for.
+    fn read(ask: &Map<String, Json>) -> Option<WantsExport> {
+        let bars = |bars: &Json| bars["first"].as_i64().zip(bars["last"].as_i64());
+        let name = |name: &Json| name.as_str().map(String::from);
+        Some(WantsExport {
+            depth: ask.get("depth")?.as_str()?.into(),
+            rate: ask.get("rate")?.as_u64()?.try_into().ok()?,
+            name: match ask.get("name") {
+                Some(given) => Some(name(given)?),
+                None => None,
+            },
+            bars: match ask.get("bars") {
+                Some(given) => Some(bars(given)?),
+                None => None,
+            },
+            stems: match ask.get("stems") {
+                Some(given) => given.as_bool()?,
+                None => false,
+            },
+        })
+    }
 }
 
 impl OfSongs {
@@ -27,6 +65,10 @@ impl OfSongs {
             "songs" => Some(Ok(OfSongs::List)),
             "open_song" => Some(name().map(OfSongs::Open)),
             "new_song" => Some(name().map(OfSongs::New)),
+            "export" => {
+                let wants = WantsExport::read(ask).map(OfSongs::Export);
+                Some(wants.ok_or("it doesn't say what to export"))
+            }
             _ => None,
         }
     }
@@ -37,6 +79,7 @@ impl OfSongs {
         match self {
             OfSongs::List => "The disk isn't answering, so dawai can't list your songs.".into(),
             OfSongs::Open(_) => stays,
+            OfSongs::Export(_) => "The disk isn't answering, so nothing is exported.".into(),
             // It may just have been made.
             OfSongs::New(name) => format!("{stays} “{name}” may turn up in your songs later."),
         }
@@ -76,8 +119,13 @@ impl SongsAsked {
 pub enum SongsWent {
     /// Each name, and whether it's the one that's open.
     Listed(Vec<(String, bool)>),
-    /// In whole sentences, for a person.
-    Refused { wrong: String, is_name: bool },
+    /// The number of the export that was taken on.
+    Exports(u64),
+    /// In whole sentences, for a person. `field`: what of the request it's about, if it's about one thing.
+    Refused {
+        wrong: String,
+        field: Option<&'static str>,
+    },
 }
 
 pub struct SongsAnswer {

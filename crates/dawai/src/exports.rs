@@ -13,9 +13,9 @@ use std::ops::ControlFlow;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
-use tools::{Depth, Exported, Exporter, Exporting, HowItIs, MOST_STEMS, NewExport};
+use tools::{Depth, Exported, Exporter, Exporting, Finished, HowItIs, MOST_STEMS, NewExport};
 
 mod folder;
 
@@ -45,6 +45,8 @@ pub struct Exports {
 struct All {
     /// In the order they were asked for.
     list: Vec<Export>,
+    /// How many there have been. The number of each is how many there were with it.
+    begun: u64,
     /// No more are taken.
     stopped: bool,
 }
@@ -61,11 +63,13 @@ pub struct ToExport {
     pub format: Format,
     /// Where each bar ends, in seconds from the start.
     pub bars: Vec<f64>,
+    /// The numbers of the first bar and the last, if it's only some of the song.
+    pub some: Option<(i64, i64)>,
     pub by: Who,
     /// What they're called.
     pub by_name: String,
-    /// Puts what came of it into words. The song it's about can be gone by then.
-    pub says: Box<dyn FnOnce(&Exported) -> String + Send>,
+    /// Says what came of it. The song it's about can be gone by then.
+    pub says: Box<dyn FnOnce(&Exported) -> Finished + Send>,
 }
 
 /// One of them, for whoever asks. A clone is the same one.
@@ -73,9 +77,14 @@ pub struct ToExport {
 pub struct Export(Arc<One>);
 
 struct One {
+    number: u64,
     by: Who,
     by_name: String,
+    /// The first bar and the last, if only some are in it.
+    bars: Option<(i64, i64)>,
     cancelled: AtomicBool,
+    /// Who cancelled it. Nobody, if dawai did that by itself.
+    cancelled_by: OnceLock<Who>,
     now: Mutex<Now>,
 }
 
@@ -90,6 +99,11 @@ struct Now {
 impl Export {
     fn now(&self) -> MutexGuard<'_, Now> {
         self.0.now.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Its own, for as long as dawai runs.
+    pub fn number(&self) -> u64 {
+        self.0.number
     }
 
     /// Who asked for it.
@@ -109,14 +123,24 @@ impl Export {
         self.now().how.clone()
     }
 
-    /// One that's going is stopped within a moment. One that's done stays as it is.
-    pub fn cancel(&self) {
+    /// One that's going is stopped within a moment. One that's done stays as it is. `by`: nobody, if it's dawai itself.
+    pub fn cancel(&self, by: Option<&Who>) {
         let mut now = self.now();
+        // Whoever was first did it.
+        if let Some(by) = by.filter(|_| self.goes_on()) {
+            let _ = self.0.cancelled_by.set(by.clone());
+        }
         self.0.cancelled.store(true, Ordering::Relaxed);
         if now.how == HowItIs::Waiting {
-            now.how = HowItIs::Cancelled;
+            now.how = self.was_cancelled();
             // Or what's asked for and cancelled over and over would fill the memory until their turns.
             now.job = None;
+        }
+    }
+
+    fn was_cancelled(&self) -> HowItIs {
+        HowItIs::Cancelled {
+            by: self.0.cancelled_by.get().cloned(),
         }
     }
 
@@ -126,6 +150,10 @@ impl Export {
 }
 
 impl Exporting for Export {
+    fn number(&self) -> u64 {
+        Export::number(self)
+    }
+
     fn name(&self) -> String {
         let file = Export::file(self);
         let name = file.file_name().unwrap_or_default();
@@ -144,8 +172,12 @@ impl Exporting for Export {
         Export::how(self)
     }
 
-    fn cancel(&self) {
-        Export::cancel(self);
+    fn bars(&self) -> Option<(i64, i64)> {
+        self.0.bars
+    }
+
+    fn cancel(&self, by: Option<&Who>) {
+        Export::cancel(self, by);
     }
 }
 
@@ -175,6 +207,7 @@ impl Exporter for FromSong {
                 Depth::Float32 => Format::Float32,
             },
             bars: asked.bars,
+            some: asked.some,
             by: asked.by,
             by_name: asked.by_name,
             says: asked.says,
@@ -194,7 +227,7 @@ struct Job {
     stems: Option<Vec<(Id, String)>>,
     format: Format,
     bars: Vec<f64>,
-    says: Box<dyn FnOnce(&Exported) -> String + Send>,
+    says: Box<dyn FnOnce(&Exported) -> Finished + Send>,
 }
 
 impl Exports {
@@ -225,6 +258,7 @@ impl Exports {
             stems,
             format,
             bars,
+            some,
             by,
             by_name,
             says,
@@ -282,10 +316,14 @@ impl Exports {
             while taken.contains(&file_name(&name, number, ending).to_lowercase()) {
                 number += 1;
             }
+            all.begun += 1;
             let export = Export(Arc::new(One {
+                number: all.begun,
                 by,
                 by_name,
+                bars: some,
                 cancelled: AtomicBool::new(false),
+                cancelled_by: OnceLock::new(),
                 now: Mutex::new(Now {
                     file: folder.join(file_name(&name, number, ending)),
                     how: HowItIs::Waiting,
@@ -317,7 +355,7 @@ impl Exports {
             all.list.clone()
         };
         for export in list {
-            export.cancel();
+            export.cancel(None);
         }
         let since = Instant::now();
         self.thread.when_free(|| since.elapsed() < STOPS);
@@ -367,7 +405,7 @@ impl Exports {
     /// Renders it into its file, and says how that went.
     fn write(&self, export: &Export, job: Job) -> HowItIs {
         if !self.waits(export) {
-            return HowItIs::Cancelled;
+            return export.was_cancelled();
         }
         let Job {
             render,
@@ -432,11 +470,11 @@ impl Exports {
         });
         let rendered = match rendered {
             Err(why) => return HowItIs::Failed(why),
-            Ok(None) => return failed.map_or(HowItIs::Cancelled, HowItIs::Failed),
+            Ok(None) => return failed.map_or_else(|| export.was_cancelled(), HowItIs::Failed),
             Ok(Some(rendered)) => rendered,
         };
         if !export.goes_on() {
-            return HowItIs::Cancelled;
+            return export.was_cancelled();
         }
         let (over, file) = match wav.finish_as(names(number)) {
             Ok(done) => done,
@@ -460,7 +498,7 @@ impl Exports {
     fn write_stems(&self, export: &Export, job: Job) -> Result<HowItIs, HowItIs> {
         let failed = |e: io::Error| HowItIs::Failed(why(&e));
         if !self.waits(export) {
-            return Err(HowItIs::Cancelled);
+            return Err(export.was_cancelled());
         }
         let Job {
             render,
@@ -513,7 +551,7 @@ impl Exports {
             }
         });
         let Some(rendered) = rendered else {
-            return Err(broke.unwrap_or(HowItIs::Cancelled));
+            return Err(broke.unwrap_or_else(|| export.was_cancelled()));
         };
         // Those that were silent go now, and their files with them.
         files.retain(|stem| stem.is_heard);
@@ -525,7 +563,7 @@ impl Exports {
         for stem in files {
             // Each waits for the disk.
             if !export.goes_on() {
-                return Err(HowItIs::Cancelled);
+                return Err(export.was_cancelled());
             }
             // The disk may take two names for one that `begin` didn't, such as an é made of one letter or of two.
             let names = (1..).map(|number| file_name(&stem.name, number, ".wav"));
@@ -535,7 +573,9 @@ impl Exports {
         // It looks once more whether it's cancelled. From there on it's done.
         let names = (number..).map(|number| folder.join(file_name(&name, number, "")));
         let given = part.give(names, || export.goes_on(), |from, to| fs::rename(from, to));
-        let file = given.map_err(failed)?.ok_or(HowItIs::Cancelled)?;
+        let file = given
+            .map_err(failed)?
+            .ok_or_else(|| export.was_cancelled())?;
         export.now().file = file.clone();
         Ok(HowItIs::Done(says(&Exported {
             file,
