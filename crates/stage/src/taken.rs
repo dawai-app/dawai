@@ -488,13 +488,14 @@ impl Stage {
             until_landed: false,
             kept: vec![],
         };
+        let has_ended = { self.taken.0.get(which) }.is_some_and(|line| self.has_ended(line));
         match self.taken.0.get_mut(which) {
             Some(Line {
                 by: Taker::Hand { before, .. },
                 means: of_hand,
                 until_landed: false,
                 ..
-            }) if of_hand.unit == means.unit => *before = Some(Box::new(new)),
+            }) if of_hand.unit == means.unit && !has_ended => *before = Some(Box::new(new)),
             _ => drop(self.taken.0.insert(which.clone(), new)),
         }
     }

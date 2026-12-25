@@ -2691,3 +2691,114 @@ fn what_a_player_set_is_kept() {
     jam.keeps(&keep);
     sounds_the_same(&jam, &keep);
 }
+
+/// Two clips side by side: the first moves two settings and the other none. A hand takes one of the two.
+#[test]
+fn a_clips_other_automation_stays_when_one_of_its_settings_was_moved() {
+    let (mut song, [track, _]) = two_tracks();
+    let says = says_of(&song, track);
+    let [first, _] = [0, 2 * BAR].map(|at| {
+        let to = ClipAt::Song {
+            track,
+            at: Ticks(at),
+            long: Some(Ticks(2 * BAR)),
+        };
+        put(&mut song, to, (2 * BAR, 0), notes(&[(0, 2 * BAR, 50)]))
+    });
+    let records = song.records();
+    let holder = records.get(says).unwrap().owner().unwrap();
+    // The other setting is the box's own.
+    for (node, setting, points) in [
+        (says, "more", [(0, 10.0), (BAR, 40.0)]),
+        (holder, "glide", [(0, 5.0), (BAR, 90.0)]),
+    ] {
+        let of = CurveOf {
+            node,
+            setting: setting.into(),
+            clip: Some(first),
+        };
+        let points = points.map(|(at, value)| Timed {
+            at: Ticks(at),
+            value: value.into(),
+            line: false,
+        });
+        let points = points.to_vec();
+        let mut draft = song.draft();
+        let jump = false;
+        draft.put_points(PutPoints { of, points, jump }).unwrap();
+        let steps = draft.steps().to_vec();
+        drop(draft);
+        edit(&mut song, steps);
+    }
+    let stored = song.records().value(holder, "set.glide").unwrap();
+    let mut jam = Jam::new(song);
+    jam.plays();
+    jam.goes(BAR / 2);
+    hand(&mut jam, says, [70.0, 72.0]);
+    jam.goes(4 * BAR);
+    let keep = jam.would(4, None).unwrap();
+    assert_eq!((keep.at, keep.left_out.len()), (Ticks(0), 0));
+    assert_eq!(keep.moved.len(), 1, "only one was moved");
+    jam.keeps(&keep);
+    sounds_the_same(&jam, &keep);
+    let mut fresh = Jam::new(jam.song());
+    fresh.plays();
+    let there = [BAR / 2, BAR + 960, 3 * BAR].map(|at| {
+        link::Dawai::jump(&mut fresh.open, Ticks(at), by()).unwrap();
+        fresh.goes(480);
+        fresh.open.stage().is_stored_at(holder, "glide").unwrap()
+    });
+    assert_eq!(there, [5.0.into(), 90.0.into(), stored]);
+}
+
+/// The hand's turn is still in the song then, but nobody holds the knob any more.
+#[test]
+fn a_player_can_have_a_knob_after_a_keep_that_held_it_is_undone() {
+    let (mut song, tracks, [node, _], _) = that_can_be_heard();
+    let on = timeline_clip(&song, tracks[0]);
+    let code = "function loop({notes}) { return {notes, set: {'One/test_says.more': 90}} }";
+    let player = a_player(&mut song, on, code);
+    let mut jam = Jam::new(song);
+    jam.plays();
+    jam.goes(BAR + 960);
+    hand(&mut jam, node, [20.0, 40.0]);
+    jam.goes(BAR);
+    let keep = jam.would(2, None).unwrap();
+    let number = jam.keeps(&keep);
+    jam.open.undo(number, person()).unwrap();
+    jam.cue(Act::StartPlayer { player }, When::Now);
+    jam.goes(2 * BAR);
+    assert_eq!(is_at(&jam, node), 90.0);
+}
+
+/// Keep is pressed while the hand is still on it. Undoing that ends the hold too, so an edit is heard.
+#[test]
+fn a_keep_under_a_hand_leaves_no_hold_once_its_undone() {
+    let (song, _, [node, _], _) = that_can_be_heard();
+    let mut jam = Jam::new(song);
+    jam.plays();
+    jam.goes(BAR + 960);
+    let to = Step::set(node, "set.more", 30.0);
+    link::Dawai::turns(&mut jam.open, to.clone(), person()).unwrap();
+    jam.goes(BAR);
+    let keep = jam.would(2, None).unwrap();
+    let number = jam.keeps(&keep);
+    link::Dawai::lets_go(&mut jam.open, to, person()).unwrap();
+    jam.goes(480);
+    assert_eq!(is_at(&jam, node), 30.0);
+    assert_eq!(jam.open.stage().settings().len(), 1, "it's held");
+    jam.open.undo(number, person()).unwrap();
+    assert_eq!(is_at(&jam, node), 30.0);
+    let agents = Step::set(node, "set.more", 70);
+    jam.open.edit(vec![agents], person().at(When::Now)).unwrap();
+    jam.goes(480);
+    assert_eq!(is_at(&jam, node), 70.0);
+}
+
+fn timeline_clip(song: &Song, track: Id) -> Id {
+    let records = song.records();
+    let mut clips = records.naming_of(track, Kind::Clip);
+    clips
+        .find(|clip| records.value(*clip, "at").is_some())
+        .unwrap()
+}

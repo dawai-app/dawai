@@ -34,6 +34,9 @@ pub(super) struct MovedOne {
     points: Vec<Timed>,
     /// Where somebody had it: from and to.
     had: Vec<(i64, i64)>,
+    /// Nobody had it, and it's only here because a clip moves it beside one that somebody had. If that clip is written out, this is
+    /// too, and nowhere else.
+    pub is_beside: bool,
 }
 
 impl MovedOne {
@@ -201,7 +204,7 @@ impl Stage {
     pub(super) fn moved(
         &self,
         song: &Records,
-        all: &BTreeSet<Which>,
+        (all, beside): (&BTreeSet<Which>, &BTreeSet<Which>),
         heard: &Heard,
         (from, to): (i64, i64),
     ) -> (Moved, Vec<Which>) {
@@ -248,12 +251,19 @@ impl Stage {
             }
             let points = joins.all;
             // A choice or a number that the setting can't have any more.
+            let is_beside = beside.contains(which);
             if points.is_empty() || !points.iter().all(|point| can_be(of, &point.value)) {
-                lost.push(which.clone());
+                if !is_beside {
+                    lost.push(which.clone());
+                }
                 continue;
             }
-            let which = which.clone();
-            let one = MovedOne { which, points, had };
+            let one = MovedOne {
+                which: which.clone(),
+                points,
+                had,
+                is_beside,
+            };
             moved.on.entry(track).or_default().push(one);
         }
         (moved, lost)
@@ -292,6 +302,24 @@ fn can_be(of: &Setting, value: &Value) -> bool {
         (Hold::Switch, Value::Switch(_)) => true,
         _ => false,
     }
+}
+
+/// The other settings that clips moved on a track where somebody had one that a clip moves too.
+pub(super) fn beside(had: &BTreeSet<Which>, heard: &Heard) -> BTreeSet<Which> {
+    let mut all = BTreeSet::new();
+    for spans in heard.tracks.values() {
+        let sources = spans
+            .iter()
+            .filter_map(|span| span.under.as_ref().or(span.source.as_ref()));
+        let curves = sources.flat_map(|source| &source.inside.curves);
+        let on: BTreeSet<Which> = curves
+            .map(|curve| (curve.node, curve.setting.clone()))
+            .collect();
+        if !on.is_disjoint(had) {
+            all.extend(on);
+        }
+    }
+    all
 }
 
 /// The curve of a clip that moved a setting in this stretch.
@@ -400,7 +428,7 @@ impl Keep {
         in_clips: &BTreeMap<Which, Vec<(i64, i64)>>,
     ) {
         let long = self.until.0 - self.at.0;
-        for one in moved.on.values().flatten() {
+        for one in moved.on.values().flatten().filter(|one| !one.is_beside) {
             let (node, id) = &one.which;
             let Some(of) = setting(song, *node, id) else {
                 continue;

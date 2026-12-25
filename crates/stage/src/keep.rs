@@ -275,15 +275,23 @@ impl Stage {
         }
         let tracks: Vec<Id> = song.of(Kind::Track).map(|(id, _)| id).collect();
         let is_elsewhere = place != Some(at);
-        let mut settings = self.were_had((from, to));
+        let had = self.were_had((from, to));
+        let mut settings = had.clone();
         if is_elsewhere {
             // There the arrangement has other automation, or none.
             settings.extend(in_the_arrangement(self.sound()));
         }
         // A tick more, which says what went on after them.
         let heard = listen(self, &tracks, &settings, (from, to + 1));
-        let heard = heard.ok_or(CantKeep::TooLongAgo { most })?;
-        let (moved, lost) = self.moved(song, &settings, &heard, (from, to));
+        let mut heard = heard.ok_or(CantKeep::TooLongAgo { most })?;
+        let mut beside = moves::beside(&had, &heard);
+        beside.retain(|which| !settings.contains(which));
+        if !beside.is_empty() {
+            settings.extend(beside.iter().cloned());
+            let again = listen(self, &tracks, &settings, (from, to + 1));
+            heard = again.ok_or(CantKeep::TooLongAgo { most })?;
+        }
+        let (moved, lost) = self.moved(song, (&settings, &beside), &heard, (from, to));
         let mut keep = Keep {
             moment: wish.moment,
             first: None,

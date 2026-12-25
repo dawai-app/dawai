@@ -46,11 +46,18 @@ impl Keep {
                 { inside.iter() }.any(|span| clips_own(span, &one.which).is_some())
             };
             let own: Vec<&MovedOne> = moved.iter().filter(has_own).collect();
-            for one in &own {
+            for one in own.iter().filter(|one| !one.is_beside) {
                 let parts = in_clips.entry(one.which.clone()).or_default();
                 parts.push(part);
             }
-            let own = own.into_iter().filter(|one| one.was_had(part));
+            let had = own.iter().filter(|one| one.was_had(part));
+            let which: Vec<Which> = had.map(|one| one.which.clone()).collect();
+            // It becomes one clip then. If the clips' automation wasn't the same all the way, what nobody had is written out too, or it
+            // would be gone from the song.
+            let played = moving(inside.iter().copied(), (x, y), 0);
+            let is_one = matches!(&played[..], [one] if (one.from, one.to) == (x, y));
+            let own = own.into_iter();
+            let own = own.filter(|one| one.was_had(part) || !which.is_empty() && !is_one);
             let own: Vec<NewCurve> = own
                 .map(|one| NewCurve {
                     node: one.which.0,
@@ -109,8 +116,6 @@ impl Keep {
             if has_notes && !is_moved && there == moving(inside.iter().copied(), (x, y), by) {
                 continue; // what's there already plays that
             }
-            let which = own.iter().map(|one| (one.node, one.setting.clone()));
-            let which: Vec<Which> = which.collect();
             let (clip, lost) = makes_one(track, (&inside, own), &heard, (x, y), by, song);
             for (node, setting) in lost {
                 let left = (track, node, setting);
