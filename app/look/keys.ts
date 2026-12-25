@@ -18,7 +18,7 @@ export const keys: Record<string, Key[]> = {
     { keys: "/", does: "Find a sound" },
     { keys: "Tab", does: "Next group of controls" },
     { keys: "Enter", does: "Press what's focused" },
-    { keys: "Escape", does: "Leave a menu, a mode or a drag, or close an open track. Otherwise, take away a notice" },
+    { keys: "Escape", does: "Leave a menu, a mode or a drag, or close the editor in Song. Otherwise, take away a notice" },
   ],
   "Knobs, levels and amounts": [
     { keys: "Arrows", does: "A small step" },
@@ -72,7 +72,7 @@ export const keys: Record<string, Key[]> = {
     { keys: "Cmd A, C, X, V", does: "Select all, copy, cut, paste" },
     { keys: "Delete", does: "Remove" },
     { keys: "+, −, 0", does: "Zoom in, zoom out, show everything" },
-    { keys: "F", does: "Follow the playhead. Below Clips and Sound, F again stops it" },
+    { keys: "F", does: "Follow the playhead. In the note editor, F again stops it" },
   ],
   "Patches": [
     { keys: "A", does: "Add a node" },

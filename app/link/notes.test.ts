@@ -5,6 +5,7 @@ import type { Said } from "../views/model.ts";
 import { barFoot, barHigh, barsOf, chosenIn, copiedTo, loudAt, pastedAt, spanOf, edgeAt, inBox, inLoop, moved, ownBars, repeatsIn, stretched } from "../views/notes.ts";
 import { Kept } from "../views/kept.ts";
 import { snapTo } from "../views/snap.ts";
+import { clipBars } from "../views/kept.ts";
 import { TimeMap } from "../time/map.ts";
 import { acting } from "./act.ts";
 import { wentText } from "./notes.ts";
@@ -53,6 +54,10 @@ test("a press in any repeat is a place in the loop, and a clip in 7/8 has its ow
   const song = { time: new TimeMap([{ at: 0, top: 4, bottom: 4 }], [{ at: 0, bpm: 120, glides: false }]) };
   const own = ownBars(song, { name: "Seven", beats: 7, notes: [], bar: { length: 3.5, beat: 0.5 } });
   assert.deepEqual([snapTo(own, 3.4, 1, true), snapTo(own, 3.6, 1, true), snapTo(own, 5, "bar")], [3, 3.5, 3.5]);
+  // Without its own, it has the song's where it starts on the timeline.
+  const sevens = new TimeMap([{ at: 0, top: 4, bottom: 4 }, { at: 16 * 960, top: 7, bottom: 8 }], [{ at: 0, bpm: 120, glides: false }]);
+  const later = { name: "Later", beats: 7, notes: [] };
+  assert.deepEqual(clipBars({ time: sevens, tracks: [{ placed: [{ clip: later, from: 16, beats: 7 }] }] as never }, later), { long: 7, bar: 3.5, beat: 0.5 });
 });
 
 test("notes moved or stretched together stop at the edges and keep their distances", () => {
