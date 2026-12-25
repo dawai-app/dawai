@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { gone, Notices, useFrame } from "../look/index.ts";
 import { position } from "./bars.ts";
+import { Connects, useConnecting, type ShowLink } from "./connecting.tsx";
 import { AgentsPanel, Frame, Macros, Road, SoundTrouble, TopBar, changeRow, type Panel } from "./frame.tsx";
 import { Selected, Tools } from "./buttons.tsx";
 import type { KeepAsked } from "./keep.tsx";
@@ -10,7 +11,7 @@ import { openSound } from "./tabs/sound.tsx";
 import type { Grid } from "./grid.tsx";
 import { pressLoop } from "./loop.ts";
 import { Keeping } from "./kept.ts";
-import { canSilence, type Act, type Fault, type Now, type Said, type Saved, type Song, type Trouble, type View } from "./model.ts";
+import { type NewMacro, canSilence, type Act, type Fault, type Now, type Said, type Saved, type Song, type Trouble, type View } from "./model.ts";
 import { Picked, type Put } from "./picked.ts";
 import { PutBox } from "./put.tsx";
 import { zoomKey } from "./scroll.ts";
@@ -104,6 +105,8 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   const macros = useRef(new Map<string, HTMLElement | null>());
   const macroAt = useCallback((id: string) => macros.current.get(id), []);
 
+  const [addedMacro, setAddedMacro] = useState<NewMacro>(), [showLink, setShowLink] = useState<ShowLink>();
+
   const lastBeat = useRef(live.now.beat()); // so the position stays put
   if (!trouble) lastBeat.current = live.now.beat();
   const silent = live.now.silent !== undefined; // bright means heard, so nothing lights up then
@@ -144,6 +147,8 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
 
   // Nothing reaches the song meanwhile, not even from a drag that was already under way.
   const act = useMemo<Act>(() => (trouble ? { ...(Object.fromEntries(Object.keys(live.act).map((k) => [k, NOTHING])) as unknown as Act), startSound: live.act.startSound, silence: live.act.silence, cannot: live.act.cannot } : { ...live.act, addTrack, addClip, findSound }), [live.act, trouble, addTrack, addClip, findSound]);
+
+  const { connecting: connects, bar, menus } = useConnecting({ song, act, over: !!trouble, onNamed: setAddedMacro, onList: (macro, link) => setShowLink((was) => ({ macro, link, n: (was?.n ?? 0) + 1 })) });
 
   // The track that's open goes, or in Clips and Sound the selected one, whose notes are below.
   const watched = view === "Song" ? open?.track : selected, there = song.tracks.find((t) => t.id === watched), had = useRef<{ id: string; name: string }>(undefined);
@@ -301,15 +306,17 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   const part = { song, now, act, open: openTab, grid, onGrid: setGrid };
   const shared = { part, keeping, selected, onSelect: select, opened }, editor = { tabs: slots.tabs, tab, onTab: setTab, tall: { tall, onTall: setTall } };
   return (
-    <Selected value={picked}><Tools value={slots.tools}><Frame
+    <Selected value={picked}><Tools value={slots.tools}><Connects value={connects}><Frame
+      bar={bar}
       top={<TopBar song={song} now={now} view={view} act={act} trouble={trouble} none={none} saved={saved} quit={quit} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} unheard={unheard} onView={setView} keepAt={keepAt} keeping={keepBox} onKeeping={openKeep} agents={agents} connecting={connecting} onConnecting={connect} />}
-      macros={!none && <Macros song={song} act={act} knobs={(id, e) => macros.current.set(id, e)} />}
+      macros={!none && <Macros song={song} act={act} knobs={(id, e) => macros.current.set(id, e)} added={addedMacro} shows={showLink} />}
       road={trouble ? <SoundTrouble trouble={trouble} none={none} act={act} saved={saved} fault={fault} quit={quit} /> : <Road song={song} now={now} unused={!waited} onOpen={(change) => { setPanel("Agents"); want({ change }); }} />}
       side={!none && <AgentsPanel song={song} playing={live.now.playing} act={act} agents={agents} onConnect={() => connect(true)} onChangeKeep={trouble ? undefined : (of, bars) => openKeep({ of, bars })} />}
       sounds={!none && <SoundsPanel song={song} selected={selected} act={act} onBack={back} onAdded={select} onEffect={effectAdded} />}
       notices={<>
         <Notices onGone={onSaid} messages={said.map((m) => ({ ...m, actions: [...(m.actions ?? []), ...changes(m), ...shows(m), ...inSong(m)] }))} />
         <span ref={putAt} className="put-at" />
+        {menus}
         {putBox && putAt.current && <PutBox key={putBox.n} put={putBox} under={putAt.current} change={changePut} onClose={() => setPutBox(undefined)} />}
       </>}
       panel={panel}
@@ -319,6 +326,6 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       {!none && view === "Song" && <SongView {...shared} slots={slots} open={open} onOpen={setOpen} line={line} picked={picked} naming={naming} onNaming={setNaming} />}
       {!none && view === "Clips" && <ClipsView {...shared} {...editor} openSlot={slot} onSlot={setSlot} />}
       {!none && view === "Sound" && <SoundView {...shared} {...editor} macroAt={macroAt} />}
-    </Frame></Tools></Selected>
+    </Frame></Connects></Tools></Selected>
   );
 }

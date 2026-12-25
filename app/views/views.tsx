@@ -4,6 +4,7 @@ import {
   Amount, BackButton, Blank, Button, Cable, ClipTile, Level, Mute, Solo, Stop, trackVars, useArrows, type Point,
 } from "../look/index.ts";
 import { clipMenu } from "./clipmenu.ts";
+import { useConnects } from "./connecting.tsx";
 import { Editor } from "./editor.tsx";
 import type { Keeping } from "./kept.ts";
 import { heardAt, lineOf, listeners, notYet, onRows, pitches, sounding, unheard, wayBack, type Act, type Now, type Song, type Tall, type Track } from "./model.ts";
@@ -24,6 +25,7 @@ export const NoTracks = ({ act }: { act: Act }) => (
 
 export function ClipsView(p: ViewProps & WithEditor & { openSlot: number; onSlot: (slot: number) => void }) {
   const { part: { song, now, act }, selected, onSelect, openSlot } = p;
+  const connects = useConnects();
   const rows = Math.max(1, ...song.tracks.map((t) => t.clips.length)), arrows = useArrows<HTMLDivElement>({ columns: song.tracks.length });
   if (!song.tracks.length) return <NoTracks act={act} />;
   const track = song.tracks.find((t) => t.id === selected);
@@ -53,7 +55,7 @@ export function ClipsView(p: ViewProps & WithEditor & { openSlot: number; onSlot
         </div>
         <div className="corner stop"><Button small cannot={notYet(act, "launchRow")} onPress={() => act.launchRow("stop")}>Stop all</Button></div>
         <div className="stops">{song.tracks.map((t) => <Stop key={t.id} track={t.name} waiting={t.waiting?.slot === "stop" ? t.waiting : undefined} stopped={t.launched === "stopped"} cannot={notYet(act, "launch")} onPress={() => act.launch(t.id, "stop")} />)}</div>
-        <div className="corner foot">{song.master && <><span>Master</span><Level name="Master level" value={song.master.level} at={song.master.levelAt} says={song.master.levelSays} mover={song.master.levelMover} text={song.master.levelText} movedBy={song.master.levelBy} back={wayBack(act, song.master.levelBack)} meter={now.meter?.("main")} onTurn={(v) => act.level("main", v)} /></>}</div>
+        <div className="corner foot">{song.master && <><span>Master</span><Level name="Master level" value={song.master.level} at={song.master.levelAt} says={song.master.levelSays} mover={song.master.levelMover} text={song.master.levelText} movedBy={song.master.levelBy} back={wayBack(act, song.master.levelBack)} meter={now.meter?.("main")} onTurn={(v) => act.level("main", v)} menu={connects.menu({ track: "main", setting: "level" })} /></>}</div>
         <div className="strips">{song.tracks.map((t) => <Strip key={t.id} {...{ song, now, act }} track={t} onListens={(box) => showTrigger(t, box)} />)}</div>
       </div>
       <Editor {...p} track={track} clip={track?.clips[openSlot]} />
@@ -68,15 +70,16 @@ const NamesRow = ({ song, selected, onSelect }: Pick<ViewProps, "selected" | "on
 );
 
 function Strip({ song, now, act, track: t, onListens }: { song: Song; now: Now; act: Act; track: Track; onListens: (box: string) => void }) {
+  const connects = useConnects();
   // Each thing it listens to once, with the first box that does.
   const heard = new Map<string, string>();
   for (const { node, hears } of listeners(t)) if (hears.from.length) { const name = heardSays(song, hears.from); if (!heard.has(name)) heard.set(name, node.id); }
   return (
     <div className="strip" style={trackVars(t.colour)}>
-      <Level name={`${t.name} level`} value={t.level} at={t.levelAt} says={t.levelSays} mover={t.levelMover} text={t.levelText} movedBy={t.levelBy} back={wayBack(act, t.levelBack)} noMark meter={now.meter?.(t.id)} muted={t.muted || t.hushed} clipped={t.clipped} onSeen={() => act.seen(t.id)} onTurn={(v) => act.level(t.id, v)} />
+      <Level name={`${t.name} level`} value={t.level} at={t.levelAt} says={t.levelSays} mover={t.levelMover} text={t.levelText} movedBy={t.levelBy} back={wayBack(act, t.levelBack)} noMark meter={now.meter?.(t.id)} muted={t.muted || t.hushed} clipped={t.clipped} onSeen={() => act.seen(t.id)} onTurn={(v) => act.level(t.id, v)} menu={connects.menu({ track: t.id, setting: "level" })} />
       <div>
         <span className="two"><Mute track={t.name} on={!!t.muted} back={wayBack(act, t.muteBack)} onPress={() => act.mute(t.id)} /><Solo track={t.name} on={!!t.soloed} cannot={notYet(act, "solo")} onPress={() => act.solo(t.id)} /></span>
-        <Amount name={`${t.name} pan`} value={t.pan ?? 0.5} at={t.panAt} says={t.panSays} mover={t.panMover} text={t.panText ?? "Centre"} movedBy={t.panBy} back={wayBack(act, t.panBack)} start={0.5} showText={false} onTurn={(v) => act.pan(t.id, v)} />
+        <Amount name={`${t.name} pan`} value={t.pan ?? 0.5} at={t.panAt} says={t.panSays} mover={t.panMover} text={t.panText ?? "Centre"} movedBy={t.panBy} back={wayBack(act, t.panBack)} start={0.5} showText={false} onTurn={(v) => act.pan(t.id, v)} menu={connects.menu({ track: t.id, setting: "pan" })} />
         {[...heard].map(([name, box]) => <Button key={name} small kind="quiet" label={`${t.name}: Listens to ${name}. Show where`} onPress={() => onListens(box)}>Listens to {name}</Button>)}
         {t.levelBack && <BackButton name={`Held, go back: ${t.name} level, ${t.levelBack.held === undefined ? "automation off" : `to ${t.levelBack.held}`}`} words="Held, go back" back={wayBack(act, t.levelBack)!} home=".strip" />}
         {t.levelBy && !heard.size && !t.levelBack && <span className="dim by" aria-hidden>{t.levelBy === "automation" ? "Automated" : `Moved: ${t.levelBy}`}</span>}

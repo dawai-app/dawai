@@ -2,13 +2,14 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { Box, Drawing, LEAST, Level, Mute, colours, drawNotes, failed, fit, trackPaint, trackVars, useArrows, type Fit, type Width } from "../look/index.ts";
 import { boxMenu, useBoxActs } from "./boxmenu.ts";
+import { useConnects } from "./connecting.tsx";
 import type { Kept } from "./kept.ts";
 import { closes, lineOf, onLine, onRows, pitches, sounding, wayBack, type Act, type Clip, type Node, type Now, type Song, type Track } from "./model.ts";
 import { useBox } from "./tabs/sound.tsx";
 
 /** `onSelect` without a box: the track itself. `panel`: its whole panel, below. `keys`: the keyboard goes along to the box. */
 export function SoundRow({ song, now, act, track: t, selected, kept, onSelect }: { song: Song; now: Now; act: Act; track: Track; selected: boolean; kept: Kept; onSelect: (box?: string, panel?: boolean, keys?: boolean) => void }) {
-  const [renaming, rename] = useState<string>(), [{ box }, choose] = useBox(kept);
+  const [renaming, rename] = useState<string>(), [{ box }, choose] = useBox(kept), connects = useConnects();
   const clip: Clip | undefined = sounding(t, now.beat()), arrows = useArrows<HTMLDivElement>("row"), paint = trackPaint(t.colour)[clip ? "lit" : "rest"];
   const boxes = onLine(t).map(({ node, at, inside }) => ({ node, at, state: node.state ?? failedIn(inside), moved: song.macros.some((m) => m.moves.some((v) => v.track === t.id && lineOf(t, v.node) === at)) }));
   const { shown, gap, width } = useFit(arrows.ref, boxes), away = boxes.slice(shown), out = useRef<HTMLDivElement>(null), run = useBoxActs(act, t.id, arrows.ref);
@@ -29,7 +30,7 @@ export function SoundRow({ song, now, act, track: t, selected, kept, onSelect }:
           <div key={n.id} data-box data-box-id={n.id} data-node={hidden ? undefined : i} className={hidden ? "away" : undefined} inert={hidden} style={{ maxWidth: hidden ? undefined : max }}>
             <Box selected={selected && box === n.id} onOpen={() => onSelect(n.id, true)} menu={boxMenu(act, n, { open: () => onSelect(n.id, true), rename: () => rename(n.id), run: (does) => run(n.id, does) })}
               onRename={renaming === n.id ? (name) => closes(name && name !== n.name ? act.renameBox(t.id, n.id, name) : undefined, () => rename(undefined)) : undefined}
-              name={n.name} hint={max === undefined ? undefined : n.name} track={t.colour} state={state} progress={n.progress} moved={moved} onPress={() => onSelect(n.id)} />
+              name={n.name} hint={max === undefined ? undefined : n.name} track={t.colour} state={state} progress={n.progress} moved={moved} pick={connects.picking === undefined ? undefined : "can"} onPress={() => onSelect(n.id)} />
           </div>); })}
         {away.length > 0 && <div data-nodes={away.map((b) => b.at).join(" ")}>
           <Box name={`${away.length} more`} state={wrong(away.map((b) => b.state))} track={t.colour} selected={selected && away.some((b) => b.node.id === box)} moved={away.some((b) => b.moved)}
@@ -41,7 +42,7 @@ export function SoundRow({ song, now, act, track: t, selected, kept, onSelect }:
       </div>
       <div ref={out} className={"out" + (t.muted ? " muted" : "")}>
         {t.muted && <Mute track={t.name} on back={wayBack(act, t.muteBack)} onPress={() => { out.current!.querySelector<HTMLElement>("[role=slider]")?.focus(); act.mute(t.id); }} />}
-        <Level along="right" name={`${t.name} level`} value={t.level} at={t.levelAt} says={t.levelSays} mover={t.levelMover} text={t.levelText} movedBy={t.levelBy} back={wayBack(act, t.levelBack)} meter={now.meter?.(t.id)} muted={t.muted || t.hushed} clipped={t.clipped} onSeen={() => act.seen(t.id)} onTurn={(v) => act.level(t.id, v)} />
+        <Level along="right" name={`${t.name} level`} value={t.level} at={t.levelAt} says={t.levelSays} mover={t.levelMover} text={t.levelText} movedBy={t.levelBy} back={wayBack(act, t.levelBack)} meter={now.meter?.(t.id)} muted={t.muted || t.hushed} clipped={t.clipped} onSeen={() => act.seen(t.id)} onTurn={(v) => act.level(t.id, v)} menu={connects.menu({ track: t.id, setting: "level" })} />
       </div>
     </div>
   );

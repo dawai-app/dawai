@@ -39,8 +39,9 @@ function Line({ link, says, how, act, onRemove }: { link: MacroLink; says: strin
   );
 }
 
-/** `onOpen`: it opened or closed, so whoever can see it go can say who removed the macro. */
-export function Moves({ macro, macros, act, onOpen, onDelete }: { macro: Macro; macros: Macro[]; act: Act; onOpen: (open: boolean) => void; onDelete: () => void }) {
+/** `onOpen`: it opened or closed, so whoever can see it go can say who removed the macro. `first`: the row the keyboard goes
+ *  to as it opens. `onPick`: picking something else for it to move. */
+export function Moves({ macro, macros, act, first, onOpen, onDelete, onPick }: { macro: Macro; macros: Macro[]; act: Act; first?: string; onOpen: (open: boolean) => void; onDelete: () => void; onPick: () => void }) {
   const at = useRef<HTMLDivElement>(null), [open, set] = useState(false), removed = useRef<{ id: string; place: number }>(undefined);
   useEffect(() => {
     const panel = at.current!.closest(".popover")!;
@@ -55,7 +56,9 @@ export function Moves({ macro, macros, act, onOpen, onDelete }: { macro: Macro; 
   }, []);
   // The keyboard goes to the first amount, not to Delete.
   useLayoutEffect(() => {
-    if (open) (at.current!.querySelector<HTMLElement>("[role=slider]") ?? at.current!.querySelector<HTMLElement>("button"))?.focus();
+    if (!open) return;
+    const row = first === undefined ? null : at.current!.querySelector<HTMLElement>(`[data-link="${CSS.escape(first)}"] [role=slider]`);
+    (row ?? at.current!.querySelector<HTMLElement>("[role=slider]") ?? at.current!.querySelector<HTMLElement>("button"))?.focus();
   }, [open]);
   const moves = macro.links, movedBy = macros.flatMap((other) => other.links.flatMap((link) => (link.macro === macro.id ? [{ link, other }] : [])));
   const all = [...moves.map((l) => l.id), ...movedBy.map((x) => x.link.id)];
@@ -78,6 +81,7 @@ export function Moves({ macro, macros, act, onOpen, onDelete }: { macro: Macro; 
         <h3>Moves</h3>
         {moves.map((l) => <Line key={l.id} link={l} says={l.says} how={`${macro.name} moves ${l.says}`} act={act} onRemove={() => remove(l.id)} />)}
         {!moves.length && <p className="dim">Nothing</p>}
+        <Button small onPress={() => { at.current!.closest<HTMLElement>(".popover")!.hidePopover(); onPick(); }}>+ Move something else…</Button>
         <h3>Moved by</h3>
         {movedBy.map(({ link, other }) => <Line key={link.id} link={link} says={other.name} how={`${other.name} moves ${macro.name}`} act={act} onRemove={() => remove(link.id)} />)}
         {!movedBy.length && <p className="dim">Nothing</p>}

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { amountAt, amountPlace, amountWords, readAmount, type AmountScale,  asNumber, asValue, atPlace, noteNames, place, read, signs, written, MODES, keyName, keyNotes, noteMenu, pitchClass } from "./units.ts";
+import { amountAt, amountPlace, amountWords, firstAmount, readAmount, type AmountScale,  asNumber, asValue, atPlace, noteNames, place, read, signs, written, MODES, keyName, keyNotes, noteMenu, pitchClass } from "./units.ts";
 import type { SettingInfo } from "./messages.ts";
 
 type Scale = Pick<SettingInfo, "unit" | "moves" | "low" | "high" | "choices">;
@@ -112,4 +112,16 @@ test("an amount reads in its setting's unit and back again, and typing past the 
   assert.deepEqual(readAmount(times!, "+2"), { wrong: "Type a value such as ×2" }); // +0.5 would be half as long
   assert.deepEqual(readAmount(count!, "1.5"), { wrong: "A whole number from -63 to +63" });
   assert.deepEqual(readAmount(db!, "+90 dB"), { wrong: "From -66 dB to +66 dB" });
+});
+
+test("a new connection goes a quarter of the way, and never more than 6 dB or ×2", () => {
+  const first = (unit: AmountScale["unit"], moves: AmountScale["moves"], high: number) => firstAmount({ unit, moves, low: moves === "times" ? 1 / high : -high, high });
+  assert.equal(first("level", "evenly", 66), 6, "a level");
+  assert.equal(first("db", "evenly", 48), 6, "anything in dB");
+  assert.equal(first("db", "evenly", 12), 3);
+  assert.equal(first("hz", "semitones", 96), 24);
+  assert.equal(first("percent", "evenly", 100), 25);
+  assert.equal(first("count", "evenly", 2), 1, "a whole number, and never none");
+  assert.equal(first("beats", "times", 64), 2);
+  assert.equal(first("beats", "times", 4), 1.41);
 });

@@ -1,16 +1,27 @@
 // What a person does to a macro's list, as requests to dawai, and what the notices say of it.
 import type { Act } from "../views/model.ts";
-import { curly, reason, type Notice, type telling } from "./act.ts";
+import { curly, reason, type Notice, type telling, type Window } from "./act.ts";
 import type { Dawai } from "./dawai.ts";
 import type { Ref, Step } from "./messages.ts";
+import { firstAmount } from "./units.ts";
 import { removedBy } from "./who.ts";
 
-interface With { dawai: Dawai; change: Dawai["edit"]; tell: ReturnType<typeof telling>; notice: Notice }
+interface With { dawai: Dawai; change: Dawai["edit"]; tell: ReturnType<typeof telling>; notice: Notice; window: Pick<Window, "gesture"> }
+
+let made = 0; // for a name of its own for each new macro's group
 
 export const deletedMacro = (name: string, moves: number) => `Deleted ${name}.${moves ? ` It moved ${moves === 1 ? "1 thing" : `${moves} things`}.` : ""}`;
 
-export function macroActs({ dawai, change, tell, notice }: With): Pick<Act, "setAmount" | "unlink" | "removeMacro" | "lostMacro"> {
+export function macroActs({ dawai, change, tell, notice, window: { gesture } }: With): Pick<Act, "addMacro" | "connectMacro" | "setAmount" | "unlink" | "removeMacro" | "lostMacro"> {
   const { song } = dawai;
+  /** A macro with the next free number, and the group that takes it and its name back in one. */
+  const newMacro = () => {
+    const names = new Set(song.all("node").filter((n) => n.is === "macro").map((n) => n.name));
+    let n = 1;
+    while (names.has(`Macro ${n}`)) n++;
+    const name = `Macro ${n}`, make: Step = { make: { id: "?macro", kind: "node", in: "song" as Ref, is: "macro", name, on: true } };
+    return { name, make, group: `add macro ${gesture()} ${++made}` };
+  };
   /** Of one connection. Why not stands under its row. */
   const link = async (id: string, step: Step, done: string, doing: string) => {
     const w = song.is(id as Ref, "cable"), from = w && song.is(w.from, "node");
@@ -20,6 +31,31 @@ export function macroActs({ dawai, change, tell, notice }: With): Pick<Act, "set
     tell(o, { name: from.name, done, doing });
   };
   return {
+    addMacro: async () => {
+      const { name, make, group } = newMacro(), o = await change([make], group);
+      tell(o, { name, done: "added", doing: "adding" });
+      const id = o.is === "done" ? o.ids?.["?macro"] : undefined;
+      return id ? { id, group } : undefined;
+    },
+    connectMacro: async (macro, to, quiet) => {
+      const node = "box" in to ? song.is(to.box as Ref, "node") : song.naming(to.track as Ref, "node").find((n) => n.in === to.track && n.own && n.is === "level");
+      const all = dawai.known().nodes.find((n) => n.id === node?.is)?.settings, s = typeof to.setting === "number" ? all?.[to.setting] : all?.find((x) => x.id === to.setting);
+      const by = macro === undefined ? undefined : song.is(macro as Ref, "node");
+      if (!node || !s || (macro !== undefined && !by)) return;
+      if (!s.amount) return { refused: "This can be set, but not moved." };
+      const there = by && song.naming(by.id, "cable").find((w) => w.from === by.id && w.to === node.id && w.into === s.id);
+      if (by && there) return { macro: by.id, link: there.id };
+      const fresh = by ? undefined : newMacro(), name = by?.name ?? fresh!.name;
+      const cable: Step = { make: { id: "?cable", kind: "cable", from: by?.id ?? ("?macro" as Ref), to: node.id, into: s.id, amount: firstAmount({ unit: s.unit, moves: s.moves, ...s.amount }) } };
+      const o = await change(fresh ? [fresh.make, cable] : [cable], fresh?.group);
+      if (o.is === "refused" && quiet) return { refused: curly(reason(o.why)) };
+      if (o.is !== "done") return void tell(o, { name, done: "connected", doing: "connecting" });
+      const id = by?.id ?? o.ids?.["?macro"], link = o.ids?.["?cable"];
+      if (!id || !link) return;
+      const says = dawai.known().music?.macros.find((m) => m.id === id)?.links.find((l) => l.id === link)?.says;
+      notice("connected macro", curly(`${name} moves ${says ?? "it"}.`), o.number, { name });
+      return { macro: id, link, ...(fresh && { group: fresh.group }) };
+    },
     setAmount: (id, amount) => link(id, { set: id as Ref, field: "amount", now: amount }, "changed", "changing"),
     unlink: (id) => link(id, { remove: id as Ref }, "changed", "changing"),
     removeMacro: async (id, name, moves) => {
