@@ -463,9 +463,9 @@ fn it_only_says_when_a_name_was_used_after_a_minute() {
     assert_eq!(begins(59), "You are Moss, as before.\n\n");
     assert!(
         begins(60)
-            .starts_with("You are Moss, as before. That name was last used 1 minute ago. If this")
+            .starts_with("You are Moss, as before. You were last here 1 minute ago. Only if this")
     );
-    assert!(begins(599).contains("last used 9 minutes ago"));
+    assert!(begins(599).contains("last here 9 minutes ago"));
 }
 
 #[test]

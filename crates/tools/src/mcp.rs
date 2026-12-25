@@ -550,7 +550,7 @@ fn begins(asker: &Asker, came: &Came) -> String {
                 many => format!("{many} minutes"),
             };
             format!(
-                "You are {name}, as before. That name was last used {ago} ago. If this is your first look in this conversation, and the person didn't give you the name, call `look` without `me` to get one of your own.\n\n"
+                "You are {name}, as before. You were last here {ago} ago. Only if this conversation hasn't used that name yet, and the person didn't give it to you: call `look` without `me` to get one of your own.\n\n"
             )
         }
         Came::Back(_) => format!("You are {name}, as before.\n\n"),
