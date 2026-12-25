@@ -1,0 +1,7 @@
+{
+  "is": "no",
+  "version": 1,
+  "why": "not_sound",
+  "wrong": "notes.pdf: This isn't a sound file dawai can read",
+  "fix": "Use a WAV, AIFF, FLAC, MP3 or M4A file"
+}

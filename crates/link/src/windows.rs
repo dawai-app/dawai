@@ -6,9 +6,11 @@
 //!
 //! Only two kinds of request are answered later than those after them: to have everything saved, and what's about other songs.
 //! The disk can be slow, and nothing waits for it here. See [`Windows::tell_who_waits`] and [`Windows::wants_songs`].
+use crate::actions::with_file;
 use crate::door::wants_quiet;
 use crate::edits::{self, Not};
 use crate::exports;
+use crate::files::{Cant, NotTaken, TakesFile};
 use crate::keeps;
 use crate::line::Text;
 use crate::messages::{self, Answer, Fault, Now, Opened, SettingsNow};
@@ -17,7 +19,7 @@ use crate::songs::{self, OfSongs, SongsAnswer, SongsAsked, SongsWent};
 use crate::steps::{self, MadeUp};
 use crate::{Dawai, Heard, Line};
 use serde_json::{Map, Value as Json, json};
-use song::{By, Id, Records, Step, Who};
+use song::{AddSample, By, Id, Records, Step, Who};
 use stage::{Act, Ask, Item, Loops, Refused, Things};
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Weak};
@@ -35,8 +37,8 @@ const UNKEPT: &str = "this song isn't kept in a folder, so it's gone when dawai 
 const SLOW: &str =
     "the disk is slow, so the last changes aren't on it yet. dawai is still saving them";
 
-/// What can always be asked for.
-const TAKES: [&str; 24] = [
+/// What can always be asked for. `file` is to bring a sound file, over a connection of its own.
+const TAKES: [&str; 25] = [
     "edit",
     "turn",
     "undo",
@@ -61,6 +63,7 @@ const TAKES: [&str; 24] = [
     "keep",
     "export",
     "cancel_export",
+    "file",
 ];
 /// How many of the next bars a window is told.
 const BARS: usize = 8;
@@ -126,6 +129,8 @@ pub struct Windows {
     windows: Vec<Window>,
     /// Those for what can be dropped, each with the number of its line.
     places: Vec<(u64, Line)>,
+    /// Those that bring a file, each with the number of its line and the window it's from.
+    files: Vec<(u64, Line, String)>,
     /// Someone has asked how loud the tracks are since the first of those came.
     listening: bool,
     /// Something was still sounding when they were last told.
@@ -234,6 +239,7 @@ impl Windows {
             whole: None,
             windows: vec![],
             places: vec![],
+            files: vec![],
             listening: false,
             sounds: false,
             moving: SettingsNow::default(),
@@ -276,6 +282,7 @@ impl Windows {
             to.cut();
         }
         self.places.drain(..).for_each(|(_, to)| to.cut());
+        self.no_more_files();
         let blank = Windows {
             song,
             // A name is never given to two windows.
@@ -304,7 +311,28 @@ impl Windows {
                     self.asked(window, ask, dawai);
                 }
             }
+            Heard::CameWithFile {
+                line,
+                to,
+                window,
+                name,
+                takes,
+            } => match self.may_bring(line, &window, &name, dawai) {
+                Some(Ok(takes_it)) => {
+                    self.files.push((line, to, window));
+                    let _ = takes.send(takes_it); // it says so itself if it's gone
+                }
+                Some(Err(no)) => {
+                    to.begin(Text::new(messages::no_file(&no).into()));
+                    to.end();
+                }
+                None => to.cut(),
+            },
+            Heard::HasRead { line } => self.has_read(line, dawai),
             Heard::Gone { line } => {
+                if self.files.iter().any(|(number, ..)| *number == line) {
+                    dawai.file_goes(line);
+                }
                 if let Some(window) = self.windows.iter().position(|w| w.line == line) {
                     self.lets_go(window, dawai);
                 }
@@ -312,6 +340,43 @@ impl Windows {
             }
             heard => self.any_time(heard),
         }
+    }
+
+    /// Whether this window may bring a file now. Nothing if there's no such window.
+    fn may_bring(
+        &self,
+        line: u64,
+        window: &str,
+        name: &str,
+        dawai: &mut impl Dawai,
+    ) -> Option<Result<Box<dyn TakesFile>, NotTaken>> {
+        if !self.windows.iter().any(|w| w.name == window) {
+            return None;
+        }
+        if self.files.iter().any(|(_, _, its)| its == window) {
+            let wrong = "Another file from this window is still coming in";
+            let fix = "Wait for it, and then try again";
+            return Some(Err(NotTaken::new(Cant::Busy, wrong, fix)));
+        }
+        Some(dawai.takes_file(line, name))
+    }
+
+    /// Says what came of a file. An edit that's asked for after this finds it.
+    fn has_read(&self, line: u64, dawai: &impl Dawai) {
+        // If another song was opened, its connection has been cut.
+        let Some((_, to, _)) = self.files.iter().find(|(number, ..)| *number == line) else {
+            return;
+        };
+        let Some(AddSample { name, of, .. }) = dawai.brought(line) else {
+            return to.cut();
+        };
+        let same = with_file(dawai.stage().song().records(), &of.file);
+        to.begin(Text::new(messages::read(&of.file, &name, same).into()));
+    }
+
+    /// Whatever is coming in from a window stops.
+    pub fn no_more_files(&mut self) {
+        self.files.drain(..).for_each(|(_, to, _)| to.cut());
     }
 
     /// For a window that can't do it any more. What its hands did is kept, as if they had let go there.
@@ -345,6 +410,7 @@ impl Windows {
             }
             Heard::Gone { line } => {
                 self.places.retain(|(number, _)| *number != line);
+                self.files.retain(|(number, ..)| *number != line);
                 self.listening &= !self.places.is_empty();
                 if let Some(at) = self.windows.iter().position(|w| w.line == line) {
                     // The one that went last is remembered longest.
@@ -359,7 +425,9 @@ impl Windows {
                     self.windows.remove(oldest);
                 }
             }
-            Heard::Came { .. } | Heard::Asked { .. } => {}
+            // Only after a fault, and then nothing more comes into the song.
+            Heard::CameWithFile { to, .. } => to.cut(),
+            Heard::Came { .. } | Heard::Asked { .. } | Heard::HasRead { .. } => {}
         }
     }
 
@@ -873,12 +941,19 @@ impl Windows {
                     _ => return Answer::cannot(number, "only a group can be started again"),
                 };
                 let starts_again = again.is_some();
+                // Only looked up for an edit that wants it: it takes all the song's names.
+                let wants_file = steps.iter().any(|step| step["do"] == "add_sample");
+                let name = &self.windows[window].name;
+                let mut files = self.files.iter().filter(|_| wants_file);
+                let file = files.find(|(_, _, its)| its == name);
+                let file = file.map(|(line, ..)| *line);
+                let mut brought = file.and_then(|line| dawai.brought(line));
                 let (mut steps, mut edit) = (Some(steps), None);
                 dawai.draft(&mut |song| {
                     if let Some(steps) = steps.take() {
                         let first = group.as_ref().and_then(|name| song.group(&by.who, name));
                         let into = edits::InGroup { first, again };
-                        edit = Some(edits::put_together(song, steps, into));
+                        edit = Some(edits::put_together(song, steps, into, brought.take()));
                     }
                 });
                 let mut edit = match edit.expect("a draft is made at once") {
@@ -903,7 +978,11 @@ impl Windows {
                     asks = asks.again();
                 }
                 asks.deed = edit.told.as_mut().and_then(|told| told.outcome.deed.take());
-                match dawai.edit(edit.steps.clone(), asks) {
+                let went = match file.filter(|_| edit.uses_file) {
+                    Some(file) => dawai.edit_with(edit.steps.clone(), asks, file),
+                    None => dawai.edit(edit.steps.clone(), asks),
+                };
+                match went {
                     Ok(Some(asked)) => {
                         let told = edit.told.unwrap_or_default();
                         Answer::done(number, Some(asked.number), &edit.new).that_did(&told)
@@ -1118,6 +1197,7 @@ impl Windows {
         for to in lines {
             to.is_over(until.saturating_duration_since(std::time::Instant::now()));
         }
+        self.no_more_files();
         self.places.drain(..).for_each(|(_, to)| to.cut());
     }
 }

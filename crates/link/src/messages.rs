@@ -1,6 +1,7 @@
 //! What dawai says, one function for each message. Records and changes are written by the song, which has the one writer
 //! for them.
 use crate::edits::Told;
+use crate::files::NotTaken;
 use crate::songs::SongsWent;
 use crate::sounds::{self, SOUNDS, Sort, Sound};
 use crate::steps::{MadeUp, Wrong};
@@ -39,6 +40,31 @@ pub fn no(other_version: bool) -> Vec<u8> {
         )
     };
     text(&json!({"is": "no", "version": VERSION, "wrong": wrong, "fix": fix}))
+}
+
+/// Instead of a file that a window wanted to bring.
+pub fn no_file(no: &NotTaken) -> Vec<u8> {
+    let NotTaken { why, wrong, fix } = no;
+    text(&json!({"is": "no", "version": VERSION, "why": why.word(), "wrong": wrong, "fix": fix}))
+}
+
+/// The first piece of a file can come.
+pub fn ready() -> Vec<u8> {
+    text(&json!({"is": "ready"}))
+}
+
+/// How much of a file dawai has.
+pub fn took(bytes: u64) -> Vec<u8> {
+    text(&json!({"is": "took", "bytes": bytes}))
+}
+
+/// A file is in, and `add_sample` can use it. `same`: the sample that has it already.
+pub fn read(file: &str, name: &str, same: Option<Id>) -> Vec<u8> {
+    let mut read = json!({"is": "read", "file": file, "name": name});
+    if let Some(same) = same {
+        read["same"] = same.to_string().into();
+    }
+    text(&read)
 }
 
 /// How it came that this song is open.

@@ -193,6 +193,7 @@ impl OpenSong {
             old.translator,
             old.reader.take(),
             old.arrived,
+            std::mem::take(&mut old.came),
         );
         let is_closing = Arc::new(());
         self.closing = Arc::downgrade(&is_closing);

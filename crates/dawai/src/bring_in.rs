@@ -135,7 +135,7 @@ pub fn bring_in(
 }
 
 /// If nobody knows how much is free, the disk itself says when it's full.
-fn fills_the_disk(bytes: u64, free: Option<u64>) -> bool {
+pub(crate) fn fills_the_disk(bytes: u64, free: Option<u64>) -> bool {
     free.is_some_and(|free| free < bytes.saturating_add(STAYS_FREE))
 }
 
@@ -167,9 +167,14 @@ fn unreadable(why: Unreadable) -> NotImported {
         Unreadable::Empty | Unreadable::CutShort(_) | Unreadable::Damaged(_) => {
             NotImported::Damaged(why.to_string())
         }
-        Unreadable::TooBig => NotImported::NoAccess("there isn't enough memory for it".into()),
+        Unreadable::TooBig => no_memory(),
         Unreadable::Stopped => NotImported::Stopped,
     }
+}
+
+/// It's too long for what the Mac has left, whatever recordings may take.
+pub(crate) fn no_memory() -> NotImported {
+    NotImported::NoAccess("there isn't enough memory for it".into())
 }
 
 fn no_access(e: &io::Error) -> NotImported {
@@ -180,7 +185,7 @@ fn no_access(e: &io::Error) -> NotImported {
 }
 
 /// `No space left on device`: the Mac's own words, without their number, and never with a path in them.
-fn reason(e: &io::Error) -> String {
+pub(crate) fn reason(e: &io::Error) -> String {
     let says = match e.raw_os_error() {
         Some(number) => io::Error::from_raw_os_error(number).to_string(),
         None => e.kind().to_string(),

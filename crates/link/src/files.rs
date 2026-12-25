@@ -1,0 +1,264 @@
+//! A sound file that comes from a window, over a connection of its own: one file each. The connection's thread writes the
+//! pieces down and has them read, so nothing of it waits on the thread with the song. That one only says whether a file may
+//! come, and what came of it. An ordinary edit then uses it, with `add_sample`.
+//!
+//! The connection closing is what stops it, whoever closes it and wherever it is.
+use crate::door::{Heard, Reads};
+use crate::line::Text;
+use crate::{Line, messages};
+use serde_json::{Map, Value};
+use std::cell::{Cell, RefCell};
+use std::error::Error;
+use std::io::ErrorKind;
+use std::sync::mpsc::channel;
+use std::thread;
+use std::time::{Duration, Instant};
+use tungstenite::{Message, WebSocket};
+
+/// The longest piece.
+const PIECE: usize = 1 << 20;
+/// How long the next one may take.
+const PIECE_WITHIN: Duration = Duration::from_secs(60);
+/// While a file is read: how often it's looked whether the window has gone, and how long each look may wait. It can't be told to
+/// wait for nothing without the writing side being told that too.
+const LOOKS: Duration = Duration::from_millis(50);
+const LOOK: Duration = Duration::from_millis(1);
+
+/// What a window can tell apart, of why a file didn't come in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cant {
+    NotSound,
+    /// Sound, but not a kind that dawai reads, or far more in the file than sound.
+    Unsupported,
+    Damaged,
+    /// There's no room for it in memory.
+    Memory,
+    /// There's no room on the disk, or it couldn't be written there.
+    Disk,
+    Stopped,
+    /// The window's last one is still there.
+    Busy,
+    /// This song can't take any.
+    NoFolder,
+}
+
+impl Cant {
+    /// As messages.ts has them.
+    pub(crate) fn word(self) -> &'static str {
+        match self {
+            Cant::NotSound => "not_sound",
+            Cant::Unsupported => "unsupported",
+            Cant::Damaged => "damaged",
+            Cant::Memory => "memory",
+            Cant::Disk => "disk",
+            Cant::Stopped => "stopped",
+            Cant::Busy => "busy",
+            Cant::NoFolder => "no_folder",
+        }
+    }
+}
+
+/// Why a file didn't come in, for a person. There's no path in it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NotTaken {
+    pub why: Cant,
+    pub wrong: String,
+    pub fix: String,
+}
+
+impl NotTaken {
+    pub fn new(why: Cant, wrong: impl Into<String>, fix: impl Into<String>) -> NotTaken {
+        NotTaken {
+            why,
+            wrong: wrong.into(),
+            fix: fix.into(),
+        }
+    }
+}
+
+/// Takes one file in, on the thread of its connection. What it has written down is gone when this is.
+pub trait TakesFile: Send {
+    /// Looks whether there's room for so many bytes.
+    fn begins(&mut self, bytes: u64) -> Result<(), NotTaken>;
+    fn piece(&mut self, piece: &[u8]) -> Result<(), NotTaken>;
+    /// All of it is here. Once this is done, [`Dawai::brought`](crate::Dawai::brought) has it. It asks now and then whether
+    /// it's still wanted.
+    fn read(&mut self, is_wanted: &dyn Fn() -> bool) -> Result<(), NotTaken>;
+}
+
+/// What a window says of a file when it says hello.
+pub(crate) struct Announced {
+    window: String,
+    /// As the window has it. It never becomes part of a path.
+    name: String,
+    bytes: u64,
+}
+
+impl Announced {
+    /// Nothing if this connection isn't for a file. An error if it is, and doesn't say what's needed.
+    pub fn read(hello: &Map<String, Value>) -> Option<Result<Announced, &'static str>> {
+        let file = hello.get("file")?;
+        let word = |value: Option<&Value>| value.and_then(Value::as_str).map(String::from);
+        let bytes = file.get("bytes").and_then(Value::as_u64);
+        let whole = word(hello.get("window")).zip(word(file.get("name")));
+        let whole = whole.zip(bytes);
+        let whole = whole.map(|((window, name), bytes)| Announced {
+            window,
+            name,
+            bytes,
+        });
+        Some(whole.ok_or("it doesn't say which file"))
+    }
+}
+
+enum Ended {
+    No(NotTaken),
+    /// The connection has gone, or something was said on it that no window of ours says.
+    Gone,
+}
+
+impl From<NotTaken> for Ended {
+    fn from(no: NotTaken) -> Ended {
+        Ended::No(no)
+    }
+}
+
+/// Says that the connection is over, however this thread ends.
+struct Leaves<'a> {
+    line: u64,
+    to: &'a Line,
+    tell: &'a (dyn Fn(Heard) + Send + Sync),
+}
+
+impl Drop for Leaves<'_> {
+    fn drop(&mut self) {
+        (self.tell)(Heard::Gone { line: self.line });
+        // A fault while it read a strange file. The window mustn't wait for ever.
+        if thread::panicking() {
+            self.to.cut();
+        }
+    }
+}
+
+/// The rest of a connection for a file, once it has said hello with the right secret.
+pub(crate) fn talk(
+    mut socket: WebSocket<Reads>,
+    to: &Line,
+    line: u64,
+    file: Announced,
+    tell: &(dyn Fn(Heard) + Send + Sync),
+) -> Result<(), Box<dyn Error>> {
+    socket.set_config(|config| {
+        config.max_message_size = Some(PIECE);
+        config.max_frame_size = Some(PIECE);
+    });
+    let _leaves = Leaves { line, to, tell };
+    let (takes, taken) = channel();
+    tell(Heard::CameWithFile {
+        line,
+        to: to.clone(),
+        window: file.window,
+        name: file.name,
+        takes,
+    });
+    let Ok(mut takes) = taken.recv() else {
+        to.end(); // it has been told why
+        return Ok(());
+    };
+    match take_in(&mut socket, to, file.bytes, &mut *takes) {
+        Ok(()) => {}
+        Err(Ended::No(no)) => {
+            to.begin(Text::new(messages::no_file(&no).into()));
+            to.end();
+            return Ok(());
+        }
+        Err(Ended::Gone) => {
+            to.cut();
+            return Ok(());
+        }
+    }
+    drop(takes);
+    // The song's thread knows what else it's to be told, such as whether the song has that recording already.
+    tell(Heard::HasRead { line });
+    socket.get_mut().from.set_read_timeout(None)?;
+    // What was read is held for as long as this is open.
+    while let Ok(Message::Ping(_) | Message::Pong(_)) = socket.read() {}
+    to.cut();
+    Ok(())
+}
+
+fn take_in(
+    socket: &mut WebSocket<Reads>,
+    to: &Line,
+    bytes: u64,
+    takes: &mut dyn TakesFile,
+) -> Result<(), Ended> {
+    takes.begins(bytes)?;
+    to.begin(Text::new(messages::ready().into()));
+    let waits = |socket: &mut WebSocket<Reads>, long| {
+        let set = socket.get_mut().from.set_read_timeout(Some(long));
+        set.map_err(|_| Ended::Gone)
+    };
+    waits(socket, PIECE_WITHIN)?;
+    let mut has = 0;
+    while has < bytes {
+        let piece = match socket.read() {
+            Ok(Message::Binary(piece)) => piece,
+            Ok(Message::Ping(_) | Message::Pong(_)) => continue,
+            Err(e) if is_late(&e) => {
+                let wrong = "Nothing more of the file came for a minute";
+                return Err(NotTaken::new(Cant::Stopped, wrong, "Try again").into());
+            }
+            _ => return Err(Ended::Gone),
+        };
+        has += piece.len() as u64;
+        if has > bytes {
+            let wrong = "The file has more in it than it had at first";
+            let fix = "Wait until nothing writes in it any more, and then try again";
+            return Err(NotTaken::new(Cant::Damaged, wrong, fix).into());
+        }
+        takes.piece(&piece)?;
+        to.begin(Text::new(messages::took(has).into()));
+    }
+    waits(socket, LOOK)?;
+    let watches = Watches {
+        socket: RefCell::new(socket),
+        looked: Cell::new(None),
+        is_there: Cell::new(true),
+    };
+    let read = takes.read(&|| watches.is_there());
+    match watches.is_there.get() {
+        true => Ok(read?),
+        false => Err(Ended::Gone),
+    }
+}
+
+/// Nothing came in time.
+fn is_late(e: &tungstenite::Error) -> bool {
+    let kinds = [ErrorKind::WouldBlock, ErrorKind::TimedOut];
+    matches!(e, tungstenite::Error::Io(e) if kinds.contains(&e.kind()))
+}
+
+/// Looks whether the window is still there while this thread is busy. All it can say now is goodbye.
+struct Watches<'a> {
+    socket: RefCell<&'a mut WebSocket<Reads>>,
+    looked: Cell<Option<Instant>>,
+    is_there: Cell<bool>,
+}
+
+impl Watches<'_> {
+    fn is_there(&self) -> bool {
+        let lately = |at: Instant| at.elapsed() < LOOKS;
+        if self.is_there.get() && !self.looked.get().is_some_and(lately) {
+            // Not only at what has yet to arrive: a goodbye can have come together with the last piece.
+            let is_there = match self.socket.borrow_mut().read() {
+                Ok(Message::Ping(_) | Message::Pong(_)) => true,
+                Err(e) => is_late(&e),
+                Ok(_) => false,
+            };
+            self.is_there.set(is_there);
+            self.looked.set(Some(Instant::now()));
+        }
+        self.is_there.get()
+    }
+}

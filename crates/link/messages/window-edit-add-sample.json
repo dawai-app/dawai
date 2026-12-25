@@ -1,0 +1,8 @@
+{
+  "is": "edit",
+  "ask": 1,
+  "steps": [
+    {"do": "add_sample", "as": "?sample", "file": "00c5a4c1d2e3f405162738495a6b7c8d.wav"},
+    {"do": "add_sound", "sample": "?sample", "as": "?track"}
+  ]
+}
