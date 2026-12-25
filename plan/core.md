@@ -87,7 +87,7 @@ Some bars can go round while people and agents work on them: [#365](https://gith
    - What's already undone doesn't count as making room.
    - What else makes room is looked for among everything that's waiting, but only so many ways (100), as trying all of them could take for ever. In a rare tangle a person's change then waits for its sample, as the list says, although a few others could have let it land.
 
-**Agents' changes don't have to land in the order they were asked for.** That was tried with 75,000 random sessions each way (December 2026): it failed as often, more had to come forward for a person or land together, and a third of agents' edits came later, so it wasn't taken.
+**Agents' changes don't have to land in the order they were asked for.** That was tried with 75,000 random sessions each way, the other way nearly in order, not strictly (December 2026): it failed as often, more had to come forward for a person or land together, and a third of agents' edits came later, so it wasn't taken.
 
 **Undo can bring an agent's change forward too.** An agent's value for a knob is waiting, a person turns the same knob, and then undoes that. Undo gives back what the song had, which is the agent's value, so it's heard before its moment. Both are told, with the number of the agent's change.
 
