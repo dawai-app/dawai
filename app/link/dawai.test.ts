@@ -63,6 +63,18 @@ test("every example dawai can say is taken in", async () => {
   assert.equal(known(), was, "what it doesn't know, it leaves alone");
 });
 
+test("which player gives a track its notes is known until the song is gone, and a player that moves a setting has no words yet", async () => {
+  const { pretend, dawai } = await start(), given = example<Extract<FromDawai, { is: "given" }>>("dawai-given"), n = SONG.find((x) => x.kind === "node" && x.is === "filter")!.id as Id;
+  assert.deepEqual(dawai.known().given, [], "also from a dawai that doesn't say it");
+  pretend.say(given);
+  assert.deepEqual(dawai.known().given, given.given);
+  const player = { does: "player", player: "y71", by: "a2" } as const;
+  pretend.place(9, 9, undefined, {}, { [n]: { cutoff: 812.3 } }, { [n]: { cutoff: player } });
+  assert.deepEqual(dawai.mover(n, "cutoff"), player);
+  const cutoff = dawai.known().music!.tracks.flatMap((t) => t.controls ?? []).find((c) => c.mover && c.at?.() !== undefined);
+  assert.equal(cutoff?.mover?.(), undefined, "so nobody says that a curve or a ramp does it");
+});
+
 test("the note tools are dawai's own list, whatever is in it", async () => {
   const more = { id: "new_one", name: "New one", about: "", pitch: false, settings: [] }, { dawai } = await start({ noteTools: [...NOTE_TOOLS, more] });
   assert.deepEqual(dawai.known().noteTools, [...NOTE_TOOLS, more]);

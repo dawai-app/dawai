@@ -26,6 +26,13 @@ pub const FAULT: Fault = Fault {
     quiet: false,
 };
 
+/// One of the messages in `messages/`.
+pub fn example(name: &str) -> serde_json::Value {
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/messages");
+    let text = std::fs::read_to_string(format!("{folder}/{name}.json"));
+    serde_json::from_str(&text.expect(name)).expect(name)
+}
+
 pub struct Program {
     pub stage: Stage,
     playback: Playback,
