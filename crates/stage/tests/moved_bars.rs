@@ -201,7 +201,9 @@ fn right_where_it_goes_back_it_begins_again() {
     for (bar, count) in [(1, 4), (5, 4), (6, 4), (1, -4), (6, -2), (8, -1)] {
         let mut stage = looping(5, 8, 8, 100);
         moves(&mut stage, bar, count, agent(When::Bar));
-        stage.play_to(SAMPLES + 10_000);
+        let landed = stage.play_to(SAMPLES + 10_000);
+        // All at once, and with no cue to take it there.
+        assert!(landed.len() == 1 && landed[0].cues.is_empty());
         let first = is_looping(&stage).unwrap().0;
         assert_eq!(is_in(&stage), first, "{count} at {bar}");
         assert_eq!(plays(&stage).unwrap().0, "5");
