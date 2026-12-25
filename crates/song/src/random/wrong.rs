@@ -213,6 +213,10 @@ fn doesnt_fit(
             if records.get(from)?.owner() != records.get(to)?.owner() {
                 return None;
             }
+            // Sound may go round through one of these.
+            if back.late_on_purpose || start.late_on_purpose {
+                return None;
+            }
             let mut fields = vec![("from", to.into()), ("to", from.into())];
             if start.gives_sound {
                 fields.push((

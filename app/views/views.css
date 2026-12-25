@@ -155,7 +155,7 @@
 .notes .stays { position: sticky; top: 0; height: 100%; }
 .notes .strip-rows { position: absolute; inset: 0 auto 0 0; width: calc(var(--strip) - 2px); overflow: hidden; }
 .notes .strip-rows > div > div { display: flex; align-items: center; padding: 0 4px 0 7px; background: var(--raised); border: solid var(--well); border-width: 1px 0; font-size: var(--text-small); line-height: 14px; }
-.notes .strip-rows span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; text-overflow: ellipsis; } /* two lines at most */
+.notes .strip-rows span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow: hidden; text-overflow: ellipsis; } /* two lines at most */
 .notes .area { position: absolute; inset: 0 0 0 var(--strip); }
 .editor { position: relative; flex: none; height: 344px; display: flex; flex-direction: column; gap: 8px; padding: 10px 0 12px; margin-top: 10px; border-top: 1px solid var(--line); }
 .editor .bar { display: flex; align-items: center; gap: 8px; min-height: 28px; }
@@ -285,7 +285,7 @@
 .inside .lane.patch, .inside .lane.box-panel { height: auto; max-height: 270px; overflow: auto; }
 
 /* Clips */
-.clips { flex: 1; scroll-padding: 38px 4px 146px 68px; display: grid; grid-template: 34px minmax(calc(var(--rows) * 64px), 1fr) 30px 112px / 58px minmax(calc(var(--tracks) * 104px), 1fr); gap: 0 6px; }
+.clips { flex: 1; scroll-padding: 38px 4px 146px 68px; display: grid; grid-template: 34px minmax(calc(var(--rows) * 64px + 32px), 1fr) 30px 112px / 58px minmax(calc(var(--tracks) * 104px), 1fr); gap: 0 6px; }
 .clips .names, .clips .stops, .clips .strips { display: grid; grid-template-columns: repeat(var(--tracks), minmax(0, 1fr)); gap: 6px; }
 .clips .names button { min-height: 28px; padding: 0 2px; background: none; color: var(--track); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .clips .names button[aria-pressed="true"] { color: var(--ink); box-shadow: inset 0 -2px var(--track); }
@@ -301,10 +301,21 @@
 .clips .corner.foot .level .clipped { top: -24px; left: 0; }
 .clips .corner.foot:has(.clipped) > span { visibility: hidden; }
 .clips .corner { left: 0; z-index: 3; }
-.clips .rows { position: sticky; left: 0; z-index: 1; background: var(--ground); display: grid; grid-auto-rows: minmax(0, 1fr); gap: 6px; }
-.clips .rows .button { height: 100%; padding: 0; }
+.clips .rows, .clips .grid { display: grid; grid-template-rows: repeat(var(--rows), minmax(0, 1fr)) 26px; gap: 6px; }
+.clips .rows { position: sticky; left: 0; z-index: 1; background: var(--ground); grid-template-columns: minmax(0, 1fr); }
+.clips .rows .row-launch { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; }
+.clips .rows .row-launch > div:first-child { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; min-height: 0; }
+.clips .rows .button { height: 100%; min-height: 0; padding: 0; }
+.clips .rows .row-launch .button span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow: hidden; overflow-wrap: anywhere; font-size: var(--text-small); line-height: 14px; padding: 0 2px; }
+.clips .rows .add-row .button { width: 100%; height: 26px; }
+.clips .rows .renaming { position: absolute; inset: 0 auto auto 2px; z-index: 3; width: 150px; }
+.clips .cell { position: relative; min-width: 0; min-height: 0; user-select: none; -webkit-user-select: none; }
+.clips .cell .renaming { position: absolute; inset: 0 0 auto 0; z-index: 1; }
+.clips .cell.lifted .tile { background: var(--well); color: var(--ink); }
+.clips .cell.drop { outline: 2px dashed var(--ink); outline-offset: 1px; }
+.clips .cell .replaces { position: absolute; inset: auto 3px 4px 3px; padding: 1px 5px; border-radius: 2px; background: var(--well); color: var(--ink); font-size: var(--text-small); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 .clips .corner .button { width: 100%; padding: 0; }
-.clips .grid { display: grid; grid-template-columns: repeat(var(--tracks), minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 6px; }
+.clips .grid { grid-template-columns: repeat(var(--tracks), minmax(0, 1fr)); }
 .clips .stops .button { width: 100%; }
 .strip { display: flex; gap: 4px; min-width: 0; }
 .strip > .level .slot { height: 102px; }
