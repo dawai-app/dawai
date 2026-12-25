@@ -292,6 +292,23 @@ fn it_can_be_moved_and_given_back_while_the_song_stands_still() {
     assert_eq!((stage.tempo(), stage.course().is_moved()), (120.0, false));
 }
 
+/// Sums put it a little before the tick then, now and again, and that's still no way to go.
+#[test]
+fn moved_while_it_stands_still_on_a_tick_its_there_at_once() {
+    let mut stage = playing();
+    sets_tempo(&mut stage, Ticks(0), 400.0);
+    for n in 0..300 {
+        stage.jump(Ticks(n * 97));
+        // At 400 beats a minute two ticks are 15 samples.
+        stage.play_to(stage.played() + 15 * (n + 1));
+        stage.pause();
+        stage.turns_the_tempo(355.0, &hand());
+        assert_eq!(stage.tempo(), 355.0, "{n}");
+        stage.gives_the_tempo_back(&hand());
+        stage.play();
+    }
+}
+
 #[test]
 fn the_record_says_who_had_it_and_at_what() {
     let mut stage = playing();

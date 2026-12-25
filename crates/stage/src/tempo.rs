@@ -114,11 +114,11 @@ impl Clock {
     }
 
     /// The running tick on which a glide to this tempo is over, if it begins here. While the song stands still it's over
-    /// already: it's the tick before, because the place is mostly between two.
+    /// already. The place is mostly between two ticks, and on one, sums can put it a little before that. So it's one before both.
     fn glides_until(&self, to: f64) -> Ticks {
         let now = self.now().running;
         if !self.playing {
-            return Ticks(now.0 - 1);
+            return Ticks(now.0 - 2);
         }
         let is = self.course().bpm(self.played(), self.map());
         Ticks(now.0 + (between(is, to) * TICKS * GLIDE).round() as i64)
