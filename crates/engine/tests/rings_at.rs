@@ -12,16 +12,10 @@ const BLOCK: usize = kit::BLOCK;
 
 fn plan(bpm: f64, late: bool) -> Plan {
     let mut w = Write::default();
+    let before = w.node(if late { "test_latest" } else { "in" }, &[]);
     let pace = w.node("test_pace", &[]);
-    if late {
-        let late = w.node("test_latest", &[]);
-        let after = w.node("test_pace", &[]);
-        let out = w.node("out", &[]);
-        w.chain(&[late, after, out]);
-        w.track();
-    }
     let out = w.node("out", &[]);
-    w.chain(&[pace, out]);
+    w.chain(&[before, pace, out]);
     w.plan(tempo(bpm), out)
 }
 
@@ -85,9 +79,11 @@ fn told_before_the_stop_has_come_it_waits_for_that() {
         plays(&mut player, 100);
         remote.stop_at(150 * BLOCK as i64).unwrap();
         remote.rings_at(60.0).unwrap();
-        let all = plays(&mut player, 200);
-        all_are(&all[..50], SONG);
-        all_are(&all[150..], 60.0);
+        let all = plays(&mut player, 300);
+        // That node is 80 ms late, and the song stops that much later for it.
+        let stops = 50 + if late { 3_840 / BLOCK } else { 0 };
+        all_are(&all[..stops], SONG);
+        all_are(&all[stops + GLIDE + 1..], 60.0);
         let steps = all.windows(2).map(|w| (w[1] - w[0]).abs());
         assert!(steps.fold(0.0, f32::max) < 1.01, "it doesn't glide");
     }
