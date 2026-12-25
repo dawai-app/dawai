@@ -22,3 +22,13 @@ TypeScript, React and Vite. It only draws the song and sends actions: nothing he
 - **Look at a screenshot** of what you made, and put it in the pull request.
 - **Mock-ups** go in `drafts/<epic>/`, made with the real controls. Delete each one when its screen is built.
 - **Changed how a shared control looks?** Run `npm run pictures` and include the new pictures.
+- **A button newly switched on, or new words on a screen:** grep `gallery/*.test.ts` for it and run those files.
+- **Grep the CSS before naming a class:** it may be taken.
+- **"Background color could not be determined due to a pseudo element"** can come from an ancestor's small `::after`: draw the mark from an element that isn't an ancestor.
+- **`problems(page)` takes the keyboard's focus,** so typing after it goes nowhere, and digits 1 to 3 switch views.
+- **The pretend song is paused at beat 40.5,** and `pretend.place` doesn't change that. Its settings have no way back (`back`), so test words that need one by themselves, as `look/dial.test.ts` does.
+- **Set `pretend.acts` only once the last action is answered** (`!pretend.unanswered`), and await that before looking at `faults`.
+- **Wait in a page with `page.waitForFunction`:** a promise on `requestAnimationFrame` hangs the file when it fails.
+- **In Playwright,** `Shift+Space` sends Shift first, so a `once` listener is used up on it. Escape in an automation lane with nothing selected closes the track, so a Delete after it deletes the track.
+- **A screen test that's slow** goes in a short file, with the parts that only wait side by side.
+- **The window on the real program:** `npm run window`, hand out `dist/window/`, and start dawai with `--first-song --stepped --window-page <address>`, with no slash at the end. Write `{"do":"go on","samples":1584}` to its input every 33 ms: each answer's `loudest` shows whether there was sound. First song has no automation, and its Chord and Echo tracks are silent in the first bars. Without a build, take dawai from a draft release `rehearsal-<commit>` (`gh release download`).

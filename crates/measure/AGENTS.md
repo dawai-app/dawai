@@ -1,0 +1,4 @@
+# Measuring sound
+
+- **Made-up sounds pass what real ones don't:** test outside the range you have in mind, and compare First song with the new part on and off (`dawai render --first-song --to x.wav`).
+- **For a saw in a test,** work out each harmonic from the two before it, as `saw` in `tests/swings.rs` does.

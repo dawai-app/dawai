@@ -14,3 +14,5 @@ Read [plan/node-files.md](../../plan/node-files.md) first. It has everything a n
 - **Loops in recordings:** compare with the same recording written out in full, also for loops shorter than what's read at once.
 - **If a node you believe is right fails the rule on rates,** look for a count of samples, or something read once a block. If it's still right, it goes to the chief architect. Nobody loosens the numbers.
 - **Changing a shared rule:** run the old and the new side by side, on right nodes as well as wrong ones.
+- **A setting takes 5 ms to arrive,** so a node waits that long before starting a fade of its own.
+- **Fixed delays are whole samples at 48,000 Hz.**
