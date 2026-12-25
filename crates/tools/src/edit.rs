@@ -23,10 +23,10 @@ use crate::look::values::Reading;
 use crate::names::{Known, Numbered, Of, Thing};
 use crate::performed::{covered, moved};
 use crate::slow::{self, Turn};
-use crate::{BroughtIn, Call, Refusal, heard};
+use crate::{BroughtIn, Call, Refusal, heard, tempo};
 use act::Act;
 use serde_json::Value as Json;
-use song::{Fact, Id, Kind, Outcome, Records, Song, SongDraft, Step};
+use song::{Fact, Id, Kind, Outcome, Records, Song, SongDraft, Step, Who};
 use stage::{Ask, Refused, When};
 use std::collections::HashSet;
 use std::time::Instant;
@@ -346,9 +346,9 @@ fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
         let stage = call.dawai.stage();
         if let Some(asked) = &asked {
             lines.extend(covered(stage, asked.number));
-            lines.extend(moved(stage, asked.number, call.by, &|who| {
-                call.name_of(who)
-            }));
+            let name_of = |who: &Who| call.name_of(who);
+            lines.extend(moved(stage, asked.number, call.by, &name_of));
+            lines.extend(tempo::unheard(stage, asked.number, call.by, &name_of));
         }
         lines
     });

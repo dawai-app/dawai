@@ -12,7 +12,10 @@ pub(crate) type Landings = BTreeSet<u64>;
 /// The numbers of the agent's own edits and cues that wait. Not a cue with a ramp: the agent waits for that to arrive.
 pub(crate) fn under_way(stage: &Stage, me: &Who) -> Landings {
     let mine = stage.waiting().into_iter().filter(|one| one.who == *me);
-    let has_ramp = |acts: &[Act]| acts.iter().any(|act| matches!(act, Act::Ramp { .. }));
+    let has_ramp = |acts: &[Act]| {
+        acts.iter()
+            .any(|act| matches!(act, Act::Ramp { .. } | Act::RampTempo { .. }))
+    };
     mine.filter(|one| !has_ramp(&one.acts))
         .map(|one| one.number)
         .collect()

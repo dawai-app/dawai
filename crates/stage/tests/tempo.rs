@@ -5,7 +5,8 @@
 use common::{all_nodes, by};
 use song::random::Dice;
 use song::{Id, Kind, Song, Step, Who};
-use stage::{Act, Ask, IsSet, Long, Loops, SetBy, Stage, TEMPOS, TempoBy, When};
+use stage::{Act, Ask, IsSet, Long, Loops, News, SetBy, Stage, TEMPOS, TempoBy, Told, When};
+use std::collections::BTreeMap;
 use time::{Course, Ticks};
 
 mod common;
@@ -362,6 +363,179 @@ fn nobody_gives_it_back_under_another_hand() {
     assert!(stage.gives_the_tempo_back(&hand()));
 }
 
+/// A cue of an agent's, and its number.
+fn cue(stage: &mut Stage, acts: Vec<Act>, when: When) -> u64 {
+    let ask = Ask::agent(by("a1")).at(when);
+    stage.cue("it", acts, ask).unwrap().number
+}
+
+fn ramp(to: f64, over: Long) -> Act {
+    Act::RampTempo { to, over }
+}
+
+#[test]
+fn a_cue_ramps_it_ends_that_where_it_is_and_gives_it_back() {
+    let mut stage = playing();
+    stage.play_to(100);
+    let number = cue(&mut stage, vec![ramp(60.0, Long::Bars(2))], When::Bar);
+    stage.play_to(96_000);
+    assert_eq!((stage.tempo(), stage.tempo_taken()), (120.0, None));
+    let landed = plays_until(&mut stage, 2 * BAR);
+    // Nothing else is told of it: no track, no setting and no other place.
+    let mut only = landed[0].clone();
+    assert_eq!((landed.len(), only.at.running), (1, Ticks(BAR)));
+    assert_eq!(std::mem::take(&mut only.cues), [number]);
+    assert!(only.turn.is_none() && only.settings.is_empty() && only.afresh.is_empty());
+    let ramps = TempoBy::Ramp {
+        cue: Some(number),
+        from: (Ticks(BAR), 120.0),
+        to: (Ticks(3 * BAR), 60.0),
+    };
+    assert_eq!(stage.tempo_taken().unwrap().by, ramps);
+    assert!((stage.tempo() - 90.0).abs() < 0.1, "{}", stage.tempo());
+
+    let is = stage.tempo();
+    cue(&mut stage, vec![Act::EndTempoRamp], When::Now);
+    stage.play_to(stage.played() + 100_000);
+    assert!((stage.tempo() - is).abs() < 1e-6, "{} {is}", stage.tempo());
+    assert_eq!(stage.tempo_taken().unwrap().who, Who::new("a1"));
+    // With no length it's there like a hand's move.
+    cue(
+        &mut stage,
+        vec![ramp(180.0, Long::Ticks(Ticks(0)))],
+        When::Now,
+    );
+    assert!(stage.tempo() < 91.0, "it's no step");
+    stage.play_to(stage.played() + MOVED);
+    assert_eq!(stage.tempo(), 180.0);
+    cue(&mut stage, vec![Act::GiveTempoBack], When::Now);
+    stage.play_to(stage.played() + MOVED);
+    assert_eq!((stage.tempo(), stage.course().is_moved()), (120.0, false));
+
+    for to in [19.9, 400.1, f64::NAN] {
+        let ask = Ask::agent(by("a1"));
+        assert!(stage.cue("it", vec![ramp(to, Long::Bars(1))], ask).is_err());
+    }
+}
+
+/// Only a ramp waits for Play.
+#[test]
+fn a_cues_ramp_waits_for_play_and_a_way_back_does_not() {
+    let mut stage = playing();
+    stage.turns_the_tempo(60.0, &hand());
+    stage.lets_go_of_the_tempo(&hand());
+    stage.play_to(MOVED);
+    stage.pause();
+    cue(&mut stage, vec![ramp(90.0, Long::Bars(1))], When::Bar);
+    assert_eq!((stage.waiting().len(), stage.tempo()), (1, 60.0));
+    cue(&mut stage, vec![Act::GiveTempoBack], When::Bar);
+    assert_eq!((stage.waiting().len(), stage.tempo()), (1, 120.0));
+    stage.play();
+    plays_until(&mut stage, 3 * BAR);
+    assert_eq!(stage.tempo(), 90.0);
+}
+
+/// Whichever is written first. The ramp begins where the jump goes, and what gives the tempo back at that moment is nothing.
+#[test]
+fn a_ramp_and_a_jump_in_one_cue() {
+    let jump = Act::Play {
+        from: Some(Ticks(8 * BAR)),
+    };
+    let acts = [ramp(60.0, Long::Bars(2)), jump, Act::GiveTempoBack];
+    let mut all = vec![];
+    for order in [[0, 1, 2], [2, 1, 0]] {
+        let mut stage = playing();
+        sets_tempo(&mut stage, Ticks(8 * BAR), 200.0);
+        stage.play_to(100);
+        stage.turns_the_tempo(90.0, &Who::new("a1"));
+        stage.lets_go_of_the_tempo(&Who::new("a1"));
+        stage.play_to(100 + MOVED);
+        let acts = order.map(|n| acts[n].clone()).to_vec();
+        cue(&mut stage, acts, When::Bar);
+        let landed = plays_until(&mut stage, BAR + 1);
+        assert_eq!(landed[0].turn.unwrap().at, Ticks(8 * BAR));
+        assert!((stage.tempo() - 90.0).abs() < 0.1, "{}", stage.tempo());
+        let from = stage.now();
+        plays_until(&mut stage, 2 * BAR);
+        assert!((stage.tempo() - 75.0).abs() < 0.1, "{}", stage.tempo());
+        plays_until(&mut stage, 3 * BAR + 100);
+        assert_eq!(stage.tempo(), 60.0);
+        all.push((from, stage.now()));
+    }
+    assert_eq!(all[0], all[1]);
+}
+
+/// Each is a cue of its own, and all land on one bar.
+#[test]
+fn of_two_cues_at_one_moment_the_last_asked_for_counts() {
+    let to = |to| ramp(to, Long::Ticks(Ticks(0)));
+    for (acts, is) in [
+        (vec![to(60.0), Act::GiveTempoBack], 120.0),
+        (vec![Act::GiveTempoBack, to(60.0)], 60.0),
+        (vec![to(60.0), Act::EndTempoRamp], 90.0),
+        (vec![Act::GiveTempoBack, Act::EndTempoRamp], 120.0),
+        (vec![to(60.0), to(70.0)], 70.0),
+    ] {
+        let mut stage = playing();
+        stage.turns_the_tempo(90.0, &hand());
+        stage.lets_go_of_the_tempo(&hand());
+        stage.play_to(100 + MOVED);
+        for act in &acts {
+            cue(&mut stage, vec![act.clone()], When::Bar);
+        }
+        plays_until(&mut stage, 2 * BAR);
+        assert_eq!(stage.tempo(), is, "{acts:?}");
+    }
+}
+
+#[test]
+fn a_hand_takes_it_from_an_agents_ramp_and_from_all_that_waits() {
+    let mut stage = playing();
+    stage.play_to(100);
+    let runs = cue(&mut stage, vec![ramp(60.0, Long::Bars(4))], When::Bar);
+    plays_until(&mut stage, 3 * BAR + 100);
+    let there = Ticks(12 * BAR);
+    let acts = vec![Act::GiveTempoBack, Act::Play { from: Some(there) }];
+    let waits = cue(&mut stage, acts, When::Bar);
+    let only = cue(&mut stage, vec![ramp(200.0, Long::Bars(1))], When::Bar);
+    stage.take_news();
+    let here = stage.tempo();
+    stage.turns_the_tempo(100.0, &hand());
+    let to = |number, what| News {
+        to: Who::new("a1"),
+        number,
+        what,
+    };
+    let taken = || Told::TempoTaken { by: hand() };
+    let ended = Told::TempoRampTaken {
+        by: hand(),
+        here,
+        there: 60.0,
+    };
+    let told = [to(waits, taken()), to(only, taken()), to(runs, ended)];
+    assert_eq!(stage.take_news(), told);
+    // Every move after that tells nobody anything, and nobody can ask for it until the hand is off.
+    stage.turns_the_tempo(101.0, &hand());
+    assert_eq!(stage.take_news(), []);
+    for act in [
+        ramp(60.0, Long::Bars(1)),
+        Act::EndTempoRamp,
+        Act::GiveTempoBack,
+    ] {
+        let ask = Ask::agent(by("a1"));
+        assert!(stage.cue("it", vec![act], ask).is_err());
+    }
+    // The rest of the cue that waited still happens.
+    let landed = plays_until(&mut stage, 5 * BAR);
+    let cues: Vec<_> = landed.iter().flat_map(|one| one.cues.clone()).collect();
+    assert_eq!((cues, landed[0].turn.unwrap().at), (vec![waits], there));
+    assert_eq!(stage.tempo(), 101.0);
+    stage.lets_go_of_the_tempo(&hand());
+    cue(&mut stage, vec![Act::GiveTempoBack], When::Now);
+    stage.play_to(stage.played() + BACK);
+    assert_eq!(stage.tempo(), 120.0);
+}
+
 /// One thing that's done to both stages of a session.
 fn does(stage: &mut Stage, dice: &mut Dice) {
     let tempo = dice.whole(15, 420) as f64 + dice.whole(0, 9) as f64 / 10.0;
@@ -371,7 +545,7 @@ fn does(stage: &mut Stage, dice: &mut Dice) {
         true => Ask::person(by("p1")),
         false => Ask::agent(by("a1")).at(dice.pick([When::Bar, When::Beat, When::Now]).unwrap()),
     };
-    match dice.whole(1, 20) {
+    match dice.whole(1, 24) {
         1..=9 => stage.turns_the_tempo(tempo, &who),
         10..=12 => {
             let over = dice
@@ -402,12 +576,36 @@ fn does(stage: &mut Stage, dice: &mut Dice) {
             let at = Ticks(dice.whole(0, 4) * BAR);
             sets_tempo(stage, at, tempo.clamp(20.0, 400.0));
         }
-        _ => {
+        20 => {
             let level = stage.song().records().own_node(Id::MAIN, song::Part::Level);
             let to = -(dice.whole(1, 200) as f64) / 10.0;
             let step = Step::set(level.unwrap(), "set.level", to);
             stage.edit(vec![step], ask).unwrap();
         }
+        _ => {
+            let mut acts = vec![moves_it(dice)];
+            if dice.one_in(3) {
+                acts.push(Act::Play { from: Some(at) });
+            }
+            if dice.one_in(4) {
+                acts.push(moves_it(dice));
+            }
+            // It's refused while someone else's hand is on it.
+            let _ = stage.cue("tempo", acts, ask);
+        }
+    }
+}
+
+/// What a cue can do to the tempo.
+fn moves_it(dice: &mut Dice) -> Act {
+    let over = Long::Ticks(Ticks(dice.whole(0, 2 * BAR)));
+    match dice.whole(1, 5) {
+        1 => Act::EndTempoRamp,
+        2 => Act::GiveTempoBack,
+        _ => ramp(
+            dice.whole(20, 400) as f64,
+            dice.pick([Long::Bars(1), over]).unwrap(),
+        ),
     }
 }
 
@@ -464,8 +662,9 @@ fn session(seed: u64) {
         let moves = [one.take_moves(None), pieces.take_moves(None)];
         assert_eq!(moves[0], moves[1], "seed {seed}, {step}");
     }
-    let has = one.tempo_taken().map_or(hand(), |taken| taken.who.clone());
-    one.gives_the_tempo_back(&has);
+    // Nothing that waits moves it after this.
+    one.turns_the_tempo(100.0, &hand());
+    one.gives_the_tempo_back(&hand());
     // Whatever takes the song elsewhere on the way has it begin again from there.
     while !one.play_to(one.played() + BACK).is_empty() {}
     let own = one.time_map().bpm(one.now().song);
@@ -512,7 +711,7 @@ fn plays_until(stage: &mut Stage, running: i64) -> Vec<stage::Landed> {
 }
 
 /// Something that can wait for a moment, or move the moments of others.
-fn asks(stage: &mut Stage, dice: &mut Dice) {
+fn asks(stage: &mut Stage, dice: &mut Dice) -> Option<u64> {
     let when = [When::Now, When::Beat, When::Bar, When::FourBars, When::Loop];
     let when = match dice.one_in(6) {
         true => When::AtBar(dice.whole(1, 12)),
@@ -529,21 +728,21 @@ fn asks(stage: &mut Stage, dice: &mut Dice) {
         vec![Step::set(id, field, to)]
     };
     // What's refused is refused in both.
-    let _ = match dice.whole(1, 10) {
+    let asked = match dice.whole(1, 10) {
         1..=5 => {
             let level = stage.song().records().own_node(Id::MAIN, song::Part::Level);
             let to = -(dice.whole(1, 200) as f64) / 10.0;
             let steps = vec![Step::set(level.unwrap(), "set.level", to)];
-            stage.edit(steps, ask).map(drop)
+            stage.edit(steps, ask)
         }
         6 => {
             let steps = set(stage, Kind::Signature, "top", dice.whole(2, 7).into());
-            stage.edit(steps, ask).map(drop)
+            stage.edit(steps, ask)
         }
         7 => {
             let bpm = dice.whole(40, 300) as f64;
             let steps = set(stage, Kind::Tempo, "bpm", bpm.into());
-            stage.edit(steps, ask).map(drop)
+            stage.edit(steps, ask)
         }
         8 => {
             let to = Ticks(at.0 + dice.whole(1, 3) * BAR);
@@ -551,17 +750,35 @@ fn asks(stage: &mut Stage, dice: &mut Dice) {
                 true => Loops::Off,
                 false => Loops::These { from: at, to },
             };
-            stage.cue("loop", vec![Act::Loop(loops)], ask).map(drop)
+            return Some(stage.cue("loop", vec![Act::Loop(loops)], ask).ok()?.number);
         }
         9 => {
             let play = Act::Play { from: Some(at) };
-            stage.cue("go", vec![play], ask).map(drop)
+            return Some(stage.cue("go", vec![play], ask).ok()?.number);
         }
         _ => {
             stage.jump(at);
-            Ok(())
+            return None;
         }
     };
+    Some(asked.ok()??.number)
+}
+
+/// The numbers of what was asked for, each with how many were before it. The cues that move the tempo have numbers too, so the
+/// same thing hasn't the same one in both stages.
+#[derive(Default)]
+struct Which(BTreeMap<u64, usize>);
+
+impl Which {
+    fn asked(&mut self, number: Option<u64>) {
+        let before = self.0.len();
+        self.0.extend(number.map(|number| (number, before)));
+    }
+
+    fn of(&self, numbers: &[u64]) -> Vec<usize> {
+        let all = numbers.iter().filter_map(|number| self.0.get(number));
+        all.copied().collect()
+    }
 }
 
 /// However the tempo is moved, everything that waits lands on the tick it would have landed on, and waits for the same one until
@@ -570,17 +787,24 @@ fn lands_the_same(seed: u64) -> usize {
     let mut dice = Dice::new(seed.wrapping_mul(0x9e3779b97f4a7c15));
     let mut moves = Dice::new(seed + 1);
     let (mut still, mut moved) = (playing(), playing());
+    let (mut asked, mut its_own) = (Which::default(), Which::default());
     let mut count = 0;
     for step in 0..40 {
         let mut same = dice.clone();
-        asks(&mut still, &mut dice);
-        asks(&mut moved, &mut same);
+        asked.asked(asks(&mut still, &mut dice));
+        its_own.asked(asks(&mut moved, &mut same));
         let until = still.now().running.0 + dice.whole(1, 2 * BAR);
         let mut all = plays_until(&mut still, until);
         let mut its = vec![];
         while moved.now().running.0 < until {
             let to = moves.whole(20, 400) as f64;
-            match moves.whole(1, 6) {
+            match moves.whole(1, 9) {
+                7.. => {
+                    let when = [When::Now, When::Beat, When::Bar, When::Loop];
+                    let ask = Ask::person(by("p1")).at(moves.pick(when).unwrap());
+                    let act = moves_it(&mut moves);
+                    moved.cue("tempo", vec![act], ask).unwrap();
+                }
                 1 => drop(moved.gives_the_tempo_back(&hand())),
                 2 => drop(moved.ramps_the_tempo(to, Long::Bars(1), &hand())),
                 _ => moved.turns_the_tempo(to, &hand()),
@@ -589,18 +813,34 @@ fn lands_the_same(seed: u64) -> usize {
             its.extend(plays_until(&mut moved, next.min(until)));
         }
         count += all.len();
-        let ticks = |all: &mut Vec<stage::Landed>| -> Vec<_> {
+        let ticks = |all: &mut Vec<stage::Landed>, which: &Which| -> Vec<_> {
             let each = all.drain(..);
-            each.map(|one| (one.at.running, one.at.song, one.edits, one.cues))
+            let each = each.map(|one| {
+                let what = [&one.edits, &one.cues].map(|all| which.of(all));
+                (one.at.running, one.at.song, what)
+            });
+            each.filter(|(.., what)| what.iter().any(|all| !all.is_empty()))
                 .collect()
         };
-        assert_eq!(ticks(&mut all), ticks(&mut its), "seed {seed}, {step}");
-        let waits = |stage: &Stage| -> Vec<_> {
+        assert_eq!(
+            ticks(&mut all, &asked),
+            ticks(&mut its, &its_own),
+            "seed {seed}, {step}"
+        );
+        let waits = |stage: &Stage, which: &Which| -> Vec<_> {
             let all = stage.waiting().into_iter();
-            all.map(|one| (one.number, one.lands.map(|at| (at.running, at.song))))
+            all.filter(|one| one.title != "tempo")
+                .map(|one| {
+                    let lands = one.lands.map(|at| (at.running, at.song));
+                    (which.of(&[one.number]), lands)
+                })
                 .collect()
         };
-        assert_eq!(waits(&still), waits(&moved), "seed {seed}, {step}");
+        assert_eq!(
+            waits(&still, &asked),
+            waits(&moved, &its_own),
+            "seed {seed}, {step}"
+        );
         assert_eq!(still.now().song, moved.now().song, "seed {seed}, {step}");
     }
     count

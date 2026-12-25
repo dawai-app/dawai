@@ -10,6 +10,7 @@ mod adding;
 mod looping;
 mod players;
 mod soloing;
+mod tempo;
 
 /// Two seconds a bar, and 48,000 samples a second. `me` is an agent, and Fern another.
 struct Pretend {

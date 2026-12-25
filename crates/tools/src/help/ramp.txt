@@ -1,7 +1,7 @@
 Move a setting slowly while the music plays, and turn its automation back on
 also: ramp slowly gradually open close fade sweep rise build automation on off hand knob moved live return
 
-A ramp moves a setting from where it is now to another value, and arrives right on the bar line. It can move a track's level or a macro too:
+A ramp moves a setting from where it is now to another value, and arrives right on the bar line. It can move a track's level or a macro too, and for the tempo see `tempo live`:
 
 cue {"me": "your name", "do": [{"ramp": "bass/filter.cutoff", "to": "2 kHz", "over": "16 bars"}]}
 

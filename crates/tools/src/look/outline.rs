@@ -14,6 +14,7 @@ use crate::performed::{self, Playing, away, together};
 use crate::places::Bars;
 use crate::players;
 use crate::seen::Seen;
+use crate::tempo;
 use song::{Change, Id, Kind, Part, Value, Who};
 use stage::{Act, OnTrack, Waiting, bars_in_words};
 use std::cmp::Reverse;
@@ -287,6 +288,7 @@ fn head(room: &Room, reading: &Reading, me: &Who) -> Vec<String> {
             together(&moved)
         ));
     }
+    lines.extend(tempo::moved(room.stage, room.name_of));
     if !room.here.is_empty() {
         let me = (room.name_of)(me);
         let here = room

@@ -1,7 +1,7 @@
 //! `cue`: plays the song, stops it, goes to another place in it, launches clips, moves settings slowly, gives back what was moved,
 //! and takes back what's still waiting. One call is one thing in the queue, with one number, so all of it happens at one moment,
 //! or none of it does. `launching` has what's only about tracks and the grid, `looping` what's about the bars that go round, and
-//! `settings` what's about settings, and `players` what's about players.
+//! `settings` what's about settings, `tempo` what's about the tempo, and `players` what's about players.
 use crate::about::{plain_spaces, title_of};
 use crate::look::landings;
 use crate::names::Names;
@@ -23,6 +23,7 @@ mod settings;
 pub use settings::settings_called;
 pub(crate) use settings::{setting_called, settings_in};
 pub(crate) mod solo;
+mod tempo;
 #[cfg(test)]
 mod tests;
 
@@ -162,6 +163,7 @@ fn carries_out(
         before.asked_together_with(with);
     }
     let moved = settings::Before::new(call, &acts)?;
+    let tempo = tempo::Before::new(call, &acts)?;
     let the_loop = looping::Before::new(call, &acts);
     let soloed = solo::Before::new(call);
     let waits_for_play = !was_playing && !will_play && {
@@ -169,7 +171,10 @@ fn carries_out(
         acts.any(|act| {
             matches!(
                 act,
-                Act::Launch { .. } | Act::Ramp { .. } | Act::StartPlayer { .. }
+                Act::Launch { .. }
+                    | Act::Ramp { .. }
+                    | Act::RampTempo { .. }
+                    | Act::StartPlayer { .. }
             )
         })
     };
@@ -178,11 +183,13 @@ fn carries_out(
     let stage = call.dawai.stage();
     let same = the_loop.like_that(stage);
     // What it does about the loop is one of its acts.
-    let others = acts.len() - usize::from(same.is_some()) - moved.unchanged() - ran.unchanged();
+    let same_moved = moved.unchanged() + tempo.unchanged();
+    let others = acts.len() - usize::from(same.is_some()) - same_moved - ran.unchanged();
     if !turns && (performs || same.is_some()) && before.leaves(others) {
         let records = stage.song().records();
         let tracks = before.like_that(records, "is", "plays");
         let mut all = moved.like_that();
+        all.extend(tempo.like_that());
         all.extend(
             [tracks]
                 .into_iter()
@@ -190,8 +197,9 @@ fn carries_out(
                 .chain(same),
         );
         all.retain(|one| !one.is_empty());
-        let left = moved.says_whats_left(records);
-        let mut left = left.map_or(String::new(), |left| format!(" {left}"));
+        let left = moved.says_whats_left(records).into_iter();
+        let left = left.chain(tempo.says_whats_left());
+        let mut left: String = left.map(|left| format!(" {left}")).collect();
         for one in players::still_starts(call, &acts, None) {
             left += &format!(" {one}");
         }
@@ -254,6 +262,7 @@ fn carries_out(
     let mut settings = moved.says(call.dawai.stage().song().records());
     settings.extend(settings::arrives(call, &acts, &asked));
     settings.extend(settings::had_no_ramp(call, &moved, &acts, &asked));
+    settings.extend(tempo.says(call, &acts, &asked));
     let tracks = before.says(call, &acts, &asked);
     let players = ran.says(call, &acts, &asked);
     for one in tracks.into_iter().chain(settings).chain(players) {
@@ -344,6 +353,14 @@ fn read(
             "Use {\"do\": [{\"stop\": true}], \"when\": \"4 bars\"}",
         ));
     }
+    let is_the_tempo = |name: &str| crate::tempo::is_called(name, names);
+    if one
+        .get("ramp")
+        .and_then(Value::as_str)
+        .is_some_and(is_the_tempo)
+    {
+        return tempo::ramp(one, bars);
+    }
     if one.contains_key("ramp") {
         return settings::ramp(one, records, names, bars);
     }
@@ -371,6 +388,9 @@ fn read(
             does(vec![Act::Back { track: None }], title)
         }
         ("automation_on", Value::Bool(true)) => Ok(settings::all_automation_on()),
+        ("automation_on", Value::String(name)) if is_the_tempo(name) => Err(tempo::no_automation()),
+        ("back", Value::String(name)) if is_the_tempo(name) => Ok(tempo::back()),
+        ("stop", Value::String(name)) if is_the_tempo(name) => Ok(tempo::stop()),
         ("automation_on", Value::String(name)) => settings::automation_on(name, records, names),
         ("back", Value::String(name)) => {
             if let Some(which) = settings::setting_called(name, names)? {
@@ -507,6 +527,7 @@ pub fn news(call: &mut Call) -> String {
     says.extend(all.iter().filter_map(|(number, what)| {
         let told = looping::told(call, *number, what);
         let told = told.or_else(|| settings::told(call, *number, what));
+        let told = told.or_else(|| tempo::told(call, *number, what));
         told.or_else(|| crate::players::told(call.dawai.stage(), what, &|who| call.name_of(who)))
     }));
     let says = says.into_iter().map(|one| one + "\n\n");

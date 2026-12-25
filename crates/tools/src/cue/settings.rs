@@ -56,7 +56,7 @@ fn such(word: &str, name: &str) -> String {
     format!("{{\"{word}\": {}}}", json!(plain(name)))
 }
 
-fn does(act: Act, title: String) -> Action {
+pub(super) fn does(act: Act, title: String) -> Action {
     let (acts, row) = (vec![act], None);
     Action::Does(Does { acts, title, row })
 }
@@ -152,14 +152,7 @@ pub fn ramp(
         .number()
         .or(to.whole().map(|n| n as f64))
         .unwrap_or_default();
-    let ticks = bars.read_length(&over)?;
-    let words = plain(&over);
-    let count = words.strip_suffix("bars").or(words.strip_suffix("bar"));
-    let (long, over) = match count.and_then(|count| count.trim().parse::<u32>().ok()) {
-        Some(1) => (Long::Bars(1), "1 bar".into()),
-        Some(count) => (Long::Bars(count), format!("{count} bars")),
-        None => (Long::Ticks(ticks), bars.length(ticks)),
-    };
+    let (long, over) = long(&over, bars)?;
     let to_in_words = of.write(to, names.notes);
     let title = format!("ramp {name} to {to_in_words} over {over}");
     let over = long;
@@ -172,6 +165,20 @@ pub fn ramp(
         },
         title,
     ))
+}
+
+/// How long a ramp takes, and that in words.
+pub(super) fn long(over: &str, bars: &Bars) -> Result<(Long, String), Refusal> {
+    let ticks = bars.read_length(over)?;
+    let words = plain(over);
+    let count = words.strip_suffix("bars").or(words.strip_suffix("bar"));
+    Ok(
+        match count.and_then(|count| count.trim().parse::<u32>().ok()) {
+            Some(1) => (Long::Bars(1), "1 bar".into()),
+            Some(count) => (Long::Bars(count), format!("{count} bars")),
+            None => (Long::Ticks(ticks), bars.length(ticks)),
+        },
+    )
 }
 
 /// Ends the ramp on a setting.
@@ -201,7 +208,7 @@ pub fn had_no_ramp(call: &Call, before: &Before, acts: &[Act], asked: &Asked) ->
 /// Where ramps arrive, if that's sure: on which bar, when all of them take as many.
 pub fn arrives(call: &Call, acts: &[Act], asked: &Asked) -> Option<String> {
     let over = acts.iter().filter_map(|act| match act {
-        Act::Ramp { over, .. } => Some(*over),
+        Act::Ramp { over, .. } | Act::RampTempo { over, .. } => Some(*over),
         _ => None,
     });
     let over: Vec<Long> = over.collect();

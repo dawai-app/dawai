@@ -1,7 +1,7 @@
 //! When a change is heard, for every tool that makes one: what an agent asks for, and the first line it reads back.
 use crate::names::{Names, grid_clip};
 use crate::performed::{covered, is_or_will_be, moved};
-use crate::{Call, Dawai, Refusal};
+use crate::{Call, Dawai, Refusal, tempo};
 use song::{By, Fact, Id, Record, Records};
 use stage::{Ask, Asked, Place, Stage, When, bars_in_words};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -62,6 +62,9 @@ pub fn silent(call: &Call, number: u64) -> Vec<String> {
     let stage = call.dawai.stage();
     let mut lines = covered(stage, number);
     lines.extend(moved(stage, number, call.by, &|who| call.name_of(who)));
+    lines.extend(tempo::unheard(stage, number, call.by, &|who| {
+        call.name_of(who)
+    }));
     lines.extend(silent_clips(&*call.dawai, number));
     lines
 }

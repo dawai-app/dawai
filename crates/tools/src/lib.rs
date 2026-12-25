@@ -36,6 +36,7 @@ mod refusal;
 mod seen;
 mod slow;
 mod songs;
+mod tempo;
 #[cfg(test)]
 mod test_song;
 #[cfg(test)]

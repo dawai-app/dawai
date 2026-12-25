@@ -6,6 +6,7 @@ use crate::about::few;
 use crate::look::values::Reading;
 use crate::names::Names;
 use crate::places::{Bars, plain};
+use crate::tempo;
 use serde_json::Value as Json;
 use song::{Id, Records};
 use stage::{CantKeep, GoesRound, Keep, MOST_WRITTEN, ToKeep, Top, WhichBars};
@@ -20,6 +21,8 @@ pub struct Asked {
     fewer_than: Option<usize>,
     /// It was said where they go.
     has_place: bool,
+    /// Someone had the tempo in those bars.
+    tempo_moved: bool,
 }
 
 /// It's worked out from what was heard, and that isn't in a song that's being put together.
@@ -64,6 +67,7 @@ pub fn read(call: &Call, steps: &[Json]) -> Result<Option<Asked>, Refusal> {
         WhichBars::OfTheSong { .. } => None,
     };
     Ok(Some(Asked {
+        tempo_moved: tempo::was_moved(stage, keep.heard),
         keep,
         fewer_than,
         has_place: wish.at.is_some(),
@@ -302,6 +306,9 @@ pub fn says(before: &Reading, asked: &Asked) -> Vec<String> {
         ));
     }
     lines.extend(moved(&before.names, keep));
+    if asked.tempo_moved {
+        lines.push("The tempo was moved then, and that isn't kept.".into());
+    }
     lines
 }
 

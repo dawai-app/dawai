@@ -154,10 +154,11 @@ Each says who did it. If a player did, it also says who started that player, so 
 - Taking a knob also takes that setting out of anything still waiting that would give it back, a launch too. So the knob stays where it was put.
 - While a hand is on a knob, only that person can give it back. Someone else naming it is refused. Turning everything on, or launching a clip, leaves it out and says so.
 - An agent's edit to a setting that a curve moves, or that a hand, a ramp or a player is moving or has left where it is, changes the stored value and doesn't take over. The reply says what's hiding it.
-- **A moved tempo** is beside the song, never in it: a hand has it, or a ramp. No window or cue can ask for it yet.
+- **A moved tempo** is beside the song, never in it: a hand has it, or a ramp. Agents move it with [`cue`](tools.md#cue). No window can yet (#1192).
   - **While it's moved, the song's own tempos count for nothing,** wherever the song goes. A change to them is an edit like any other, and is heard once the tempo is given back. A jump, a loop, a signature, a pause, a launch, "Back to the song" and another player all leave a moved tempo as it is.
   - **A hand's move is a glide of 40 ms,** a new one begins 10 ms after the last at the earliest, and of what comes in between the newest counts. A ramp goes evenly by the running clock and takes at least as long as a hand's move. It stays between 20 and 400, as in a song.
-  - **A hand takes it from anyone,** also from another hand. While a hand is on it, nobody else can ramp it or give it back. Once that hand has let go, anyone can.
+  - **A hand takes it from anyone,** also from another hand. While a hand is on it, nobody else can ramp it or give it back. Once that hand has let go, anyone can. A hand also takes out whatever cues still wait to do to the tempo. Whoever asked is told, and so is whoever had a ramp on its way.
+  - **What a cue does to it comes after everything else of that moment,** so a ramp together with a jump begins where the song goes. If one cue has both a ramp and a way back, the ramp counts. Of two cues at the same moment, the one asked for last counts.
   - **It stays until someone gives it back.** Then it glides, as by hand, to the tempo the song has where the glide ends, and the song's own count again. With another tempo of the song's right there it can take up to 126 ms.
   - **No moment changes:** what waits lands on the same tick, and only the time until then is another. A move isn't in the log. Who had the tempo and at what is in the record of what settings were set to.
   - Renders, exports and `hear` keep the song's own tempo.

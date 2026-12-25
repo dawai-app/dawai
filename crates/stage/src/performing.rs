@@ -167,6 +167,9 @@ impl Stage {
             | Act::AutomationOn { .. }
             | Act::Ramp { .. }
             | Act::EndRamp { .. }
+            | Act::RampTempo { .. }
+            | Act::EndTempoRamp
+            | Act::GiveTempoBack
             | Act::StartPlayer { .. }
             | Act::EndPlayer { .. }
             | Act::Restart { .. } => {

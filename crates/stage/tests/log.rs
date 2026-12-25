@@ -170,7 +170,18 @@ impl Jam {
                 let Some((node, setting, to)) = self.some_setting() else {
                     return;
                 };
+                // Looked at ahead, so that the sessions there were stay as they are for the rest.
+                let mut ahead = self.dice.clone();
+                let over = Long::Ticks(Ticks(ahead.whole(0, 9_000)));
                 let act = match self.dice.whole(0, 3) {
+                    _ if ahead.one_in(4) => match ahead.whole(0, 3) {
+                        0 => Act::GiveTempoBack,
+                        1 => Act::EndTempoRamp,
+                        _ => Act::RampTempo {
+                            to: ahead.whole(20, 400) as f64,
+                            over,
+                        },
+                    },
                     0 => Act::GiveBack { node, setting },
                     1 => Act::EndRamp { node, setting },
                     _ => Act::Ramp {

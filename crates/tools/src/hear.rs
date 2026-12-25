@@ -275,7 +275,7 @@ fn some_bars(
         true => known.iter().map(|track| track.name.clone()).collect(),
         false => vec![],
     };
-    let first = match &grid {
+    let mut first = match &grid {
         Some(grid) => {
             let long = names.bars().beats(to);
             grid_line(stage, grid, &long, to, &names) + &song.tried
@@ -286,6 +286,9 @@ fn some_bars(
             first
         }
     };
+    if stage.tempo_taken().is_some() {
+        first += "\nThe tempo is moved now. This is measured at the song's own.";
+    }
     let master = names.name(Id::MAIN);
     let not_loaded = not_loaded(dawai, records, &tracks);
     let map = stage::time_map(records);
