@@ -1,4 +1,4 @@
-// What other epics add to Song and the editor, with the examples in examples/: a tab, lanes, drawings over a track and tool buttons.
+// What other epics add to Song and the editor, with the examples in examples/: a tab, drawings over a track and tool buttons.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Locator, Page } from "playwright";
@@ -32,47 +32,20 @@ const drop = (on: Locator, type: string, name?: string) => on.evaluate((e, [type
 }, [type, name]);
 
 test("a tab takes scrolling, keys and what's dropped on it, and finds its place again", async () => {
-  const { page, faults } = await gallery.open("view=Song&examples&open=bass"), tab = page.getByRole("group", { name: "Example", exact: true }), says = (words: string) => tab.getByText(words).waitFor();
-  const scroll = await scroller(page), list = page.locator(".song"), top = () => list.evaluate((e) => e.scrollTop), goesTo = (to: number) => page.waitForFunction((to) => document.querySelector(".song")!.scrollTop === to, to, { timeout: 5000 }), whole = page.getByRole("button", { name: "Whole song" });
+  const { page, faults } = await gallery.open("view=Song&examples&open=bass&tab=example"), tab = page.getByRole("group", { name: "Example", exact: true }), says = (words: string) => tab.getByText(words).waitFor();
+  const scroll = await scroller(page), top = () => page.locator(".song").evaluate((e) => e.scrollTop);
   const start = () => page.locator(".ruler-strip").getAttribute("aria-valuetext"), wide = await start();
+  await says("opened 0 times");
 
-  // Opened from a lane: it's scrolled to, and told once.
-  await page.getByRole("button", { name: "Open the example" }).click();
-  await says("opened at a lane, opened 1 times");
-  await page.getByRole("button", { name: "Open the example" }).click();
-  await says("opened 2 times");
-
-  // It scrolls itself as far as it goes, and then the page.
-  await tab.evaluate((e) => e.scrollIntoView({ block: "end" }));
+  // It scrolls itself as far as it goes, and what's left moves nothing in the song above.
   const was = await top();
   await scroll(tab, { y: 500 });
   await says("Scrolled 500");
-  assert.equal(await top(), was);
   await scroll(tab, { y: 500 });
   await says("Scrolled 1000");
-  assert.equal(await top(), was);
   await scroll(tab, { y: 100 });
-  await goesTo(was + 100);
-  // On a trackpad the next ones can't be stopped, and the browser moves the page for them. So nothing else may. (Real ones can always be stopped here.)
-  await tab.evaluate((e) => { for (const cancelable of [true, false]) e.dispatchEvent(new WheelEvent("wheel", { deltaY: 50, bubbles: true, cancelable })); });
-  assert.equal(await top(), was + 100);
-  // One that began on the page stays the page's, also over the tab, which could still go back.
-  const box = (await tab.boundingBox())!, view = (await list.boundingBox())!, page0 = await top();
-  await scroll({ x: view.x + 40, y: box.y - 20 }, { y: -20 }, 1);
-  await goesTo(page0 - 20);
-  await scroll({ x: box.x + 200, y: box.y + 40 }, { y: -40 });
-  await goesTo(page0 - 60);
-  await says("Scrolled 1000");
-  const shown = () => page.locator(".song-track.open .timeline canvas").evaluate((e: HTMLCanvasElement) => e.toDataURL()), before = await shown();
-  // What it leaves: zooming and sideways are the timeline's.
   await scroll(tab, { x: 200 }, 1);
-  assert.equal(await top(), page0 - 60);
-  assert.notEqual(await shown(), before);
-  await page.keyboard.press("0");
-  await whole.waitFor({ state: "detached" });
-  await scroll(tab, { y: -100, cmd: true }, 1);
-  await whole.waitFor();
-  assert.equal(await start(), wide, "the playhead stayed");
+  assert.deepEqual([await top(), await start()], [was, wide]);
 
   // Its own keys, while it has the keyboard.
   const muted = () => page.getByRole("button", { name: /^Mute / }).evaluateAll((all) => all.filter((e) => e.getAttribute("aria-pressed") === "true").length), were = await muted();
@@ -85,7 +58,7 @@ test("a tab takes scrolling, keys and what's dropped on it, and finds its place 
   await page.keyboard.press("2"); // not one of them
   await page.locator(".clips").waitFor();
   await page.locator(".editor").getByRole("tab", { name: "Example" }).click();
-  await says("Scrolled 1000, pressed 1, opened 0 times"); // the same in both places, and not opened again
+  await says("Scrolled 1000, pressed 1, opened 0 times"); // the same in both views, and not opened again
   await page.locator(".editor").getByRole("tab", { name: "Fills" }).click();
   await page.locator(".editor").getByRole("tab", { name: "Example" }).click();
   await says("Scrolled 1000, pressed 1");
@@ -125,7 +98,7 @@ test("the examples can be read, and a tool's form opens, stays while the song ch
 });
 
 test("parts that fail say so, are reported once, and spoil nothing else", async () => {
-  const { page, faults } = await gallery.open("view=Song&examples=broken&open=bass");
+  const { page, faults } = await gallery.open("view=Song&examples=broken&open=bass&tab=example");
   await page.getByText("Example couldn’t be shown.").waitFor();
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults.filter((f) => f === "this drawing always fails").length, 2, `once for each of its two layers: ${faults}`);
@@ -133,7 +106,7 @@ test("parts that fail say so, are reported once, and spoil nothing else", async 
   assert.match((await lane("Kick").getAttribute("aria-label"))!, /Broken failed$/);
   assert.doesNotMatch((await lane("Hats").getAttribute("aria-label"))!, /failed/);
   // Kick has the failing drawing. Against itself without it, every dot is the same but for the label, which has rows 38 to 57.
-  const { page: well } = await gallery.open("view=Song&examples&open=bass");
+  const { page: well } = await gallery.open("view=Song&examples&open=bass&tab=example");
   const dots = (page: Page, track: string) => page.locator(`section[aria-label="${track}"] .timeline canvas`).evaluate((e: HTMLCanvasElement) => [...e.getContext("2d")!.getImageData(0, 0, e.width, e.height).data]);
   const apart = async (track: string) => {
     const [a, b] = [await dots(page, track), await dots(well, track)], wide = a.length / 4 / 60, at = new Set<number>();
@@ -144,10 +117,11 @@ test("parts that fail say so, are reported once, and spoil nothing else", async 
   const kick = await apart("Kick");
   assert.ok(kick.many > 500, "Kick says that something failed");
   assert.equal(kick.elsewhere, 0, "and nothing else about it changed");
-  const row = page.locator('[data-tab="example"]').getByRole("button", { name: "Try again" });
+  const row = page.locator(".editor").getByRole("button", { name: "Try again", exact: true });
   await row.press("Enter");
   await page.getByText("Example couldn’t be shown.").waitFor();
   assert.equal(await row.evaluate((e) => e === document.activeElement), true, "the keyboard stays there");
+  await page.locator(".editor").getByRole("tab", { name: "Notes" }).click();
   await page.getByRole("button", { name: "Broken tool" }).click();
   await page.getByText("Broken tool failed").waitFor();
   await page.getByRole("button", { name: "Swing" }).waitFor();
@@ -168,18 +142,19 @@ test("Song: clicking a lane selects its track, double-clicking a clip opens it t
   assert.ok((await page.locator(".ruler").boundingBox())!.x <= (await track("Kick").locator(".head").boundingBox())!.x - 10);
   const place = await page.locator(".position").textContent(), closed = await head();
   await lane.dblclick({ position: { x: 100, y: 30 } });
-  await page.locator(".song-track.open").waitFor();
+  await page.locator(".editor").waitFor();
   assert.equal(await page.locator(".position").textContent(), place, "the playhead doesn't jump");
   assert.deepEqual(await head(), closed);
   await settled(page);
-  assert.ok((await track("Kick").locator(".lane.notes .area canvas").getAttribute("aria-label"))!.includes(": "));
-  await page.getByRole("button", { name: "Whole song" }).waitFor();
+  assert.ok((await page.locator(".editor .lane.notes .area canvas").getAttribute("aria-label"))!.includes(": "));
+  assert.equal(await page.getByRole("button", { name: "Whole song" }).count(), 0, "the song above doesn't zoom");
   await lane.dblclick({ position: { x: 100, y: 30 } });
   await settled(page);
-  assert.equal(await page.locator(".song-track.open").count(), 1, "a double click never closes it");
+  assert.equal(await page.locator(".editor").count(), 1, "a double click never closes it");
   // A box's panel takes the keyboard when it's opened, and not when it's only there again.
-  const name = page.getByRole("button", { name: "Kick", exact: true }), panel = track("Kick").locator(".box-panel"), has = (at: Locator) => at.evaluate((e) => e.contains(document.activeElement));
-  await track("Kick").locator("[data-part=chain] button").nth(1).dblclick();
+  const name = page.getByRole("button", { name: "Kick", exact: true }), panel = page.locator(".editor .box-panel"), has = (at: Locator) => at.evaluate((e) => e.contains(document.activeElement));
+  await page.locator(".editor").getByRole("tab", { name: "Sound", exact: true }).click();
+  await page.locator(".editor [data-part=chain] button").nth(1).dblclick();
   await panel.waitFor();
   await settled(page);
   assert.equal(await has(panel), true);

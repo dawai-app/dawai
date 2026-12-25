@@ -67,5 +67,6 @@ export function Pretending() {
     return d;
   });
   const [stuck, setStuck] = useState(STUCK[scene ?? ""]);
-  return <Live dawai={dawai} stuck={stuck} onFirst={() => setStuck(undefined)} again="To try again, start dawai again in Terminal." quit={ask.has("quit") ? "To quit dawai, press Control C in the Terminal window you started it from." : undefined} first={{ view: (ask.get("view") as View) ?? "Song", selected: ask.get("selected") ?? (scene === "boxes" ? boxed().bass : scene === "unjoined" ? unjoined().bass : scene === "recordings" ? recordings().vox : bass), open: ask.get("open") === "bass" ? bass : undefined }} />;
+  const view = (ask.get("view") as View) ?? "Song";
+  return <Live dawai={dawai} stuck={stuck} onFirst={() => setStuck(undefined)} again="To try again, start dawai again in Terminal." quit={ask.has("quit") ? "To quit dawai, press Control C in the Terminal window you started it from." : undefined} first={{ view, selected: ask.get("selected") ?? (scene === "boxes" ? boxed().bass : scene === "unjoined" ? unjoined().bass : scene === "recordings" ? recordings().vox : bass), open: view === "Song" && ask.get("open") === "bass" ? bass : undefined, tab: ask.get("tab")?.toLowerCase() }} />;
 }

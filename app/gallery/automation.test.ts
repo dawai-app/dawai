@@ -1,4 +1,4 @@
-// The lanes of automation: in an open track, and below Clips.
+// The lanes of automation: along the song in Song, and below Clips.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Page } from "playwright";
@@ -17,7 +17,7 @@ const choose = async (page: Page, name: string) => {
 };
 
 test("open lanes are chosen from the menu, added and closed, and are the same after a visit to Clips", async () => {
-  const { page, faults } = await gallery.open("view=Song&open=bass");
+  const { page, faults } = await gallery.open("view=Song&open=bass&tab=automation");
   assert.deepEqual(await lanes(page), ["Filter: Cutoff", "Filter: Reso", "Energy"]);
   await menu(page, "Filter: Reso");
   await choose(page, "Level");
@@ -49,8 +49,8 @@ test("open lanes are chosen from the menu, added and closed, and are the same af
   assert.deepEqual(faults, []);
 });
 
-test("Escape just after a menu is opened closes the menu and leaves the track open", async () => {
-  const { page, faults } = await gallery.open("view=Song&state=lanes&open=bass");
+test("Escape just after a menu is opened closes the menu and leaves the editor open", async () => {
+  const { page, faults } = await gallery.open("view=Song&state=lanes&open=bass&tab=automation");
   const shown = await lanes(page);
   assert.equal(shown.length, 3);
   const button = page.getByRole("button", { name: "Add lane", exact: true });
@@ -62,14 +62,14 @@ test("Escape just after a menu is opened closes the menu and leaves the track op
   await popover.waitFor({ state: "hidden" });
   await settled(page);
   assert.deepEqual(await lanes(page), shown);
-  await page.keyboard.press("Escape"); // with no menu open it closes the track, as before
+  await page.keyboard.press("Escape"); // with no menu open it closes the editor in Song
   await settled(page);
   assert.deepEqual(await lanes(page), []);
   assert.deepEqual(faults, []);
 });
 
 test("nothing wrong with no lane, three lanes, a long name and a long menu, which scrolls", async () => {
-  const { page, faults } = await gallery.open("view=Song&state=lanes&open=bass");
+  const { page, faults } = await gallery.open("view=Song&state=lanes&open=bass&tab=automation");
   assert.deepEqual(await lanes(page), ["Level", "Box 1: Amount", "Filter with the long name someone gave it: Cutoff"]);
   assert.deepEqual(await problems(page), []);
   await menu(page, "Add lane");
@@ -86,8 +86,7 @@ test("nothing wrong with no lane, three lanes, a long name and a long menu, whic
 
 /** The bass, open, on a song whose cutoff has points at beats 8 and 32 and a jump at 64. */
 async function drawing() {
-  const { page, faults } = await gallery.open("view=Song&pretend=drawn&open=bass"), lane = page.getByRole("application", { name: "Filter: Cutoff line" });
-  await page.getByRole("button", { name: "Whole song" }).click();
+  const { page, faults } = await gallery.open("view=Song&pretend=drawn&open=bass&tab=automation"), lane = page.getByRole("application", { name: "Filter: Cutoff line" });
   await lane.scrollIntoViewIfNeeded();
   await settled(page);
   const box = (await lane.boundingBox())!, strip = (await page.locator(".ruler-strip").boundingBox())!;
@@ -297,7 +296,7 @@ const hand = (page: Page, who?: string, on = true, back: "curve" | "song" = "cur
 }, [who, on, back] as const);
 
 test("the song's lane says so where a clip's own line plays", async () => {
-  const { page, faults } = await gallery.open("view=Song&pretend=covered&open=bass");
+  const { page, faults } = await gallery.open("view=Song&pretend=covered&open=bass&tab=automation");
   await lane(page).scrollIntoViewIfNeeded();
   await settled(page);
   const drawing = () => lane(page).getByRole("img").getAttribute("aria-label");
@@ -315,7 +314,7 @@ test("the song's lane says so where a clip's own line plays", async () => {
 
 for (const [name, who, says] of [["you", "", "Held by you: 1.6 kHz"], ["an agent", "Moss", "Held by Moss: 1.6 kHz"]] as const) {
   test(`a lane says while ${name} holds its setting`, async () => {
-    const { page, faults } = await gallery.open("view=Song&pretend=drawn&open=bass");
+    const { page, faults } = await gallery.open("view=Song&pretend=drawn&open=bass&tab=automation");
     await lane(page).scrollIntoViewIfNeeded();
     await settled(page);
     await hand(page, who);
@@ -330,7 +329,7 @@ for (const [name, who, says] of [["you", "", "Held by you: 1.6 kHz"], ["an agent
 
 for (const [name, who, says] of [["you", "", "1.6 kHz, automation off"], ["an agent", "Moss", "1.6 kHz, automation off since Moss turned it"]] as const) {
   test(`a lane says the automation is off after ${name} let go, and turns it back on`, async () => {
-    const { page, faults } = await gallery.open("view=Song&pretend=drawn&open=bass");
+    const { page, faults } = await gallery.open("view=Song&pretend=drawn&open=bass&tab=automation");
     await lane(page).scrollIntoViewIfNeeded();
     await settled(page);
     await hand(page, who, false);
@@ -375,7 +374,7 @@ test("a point at the top right of a lane can be dragged while it says the automa
 });
 
 test("a lane says nothing once the hand is off a setting without a curve", async () => {
-  const { page, faults } = await gallery.open("view=Song&pretend=drawn&open=bass");
+  const { page, faults } = await gallery.open("view=Song&pretend=drawn&open=bass&tab=automation");
   await lane(page).scrollIntoViewIfNeeded();
   await settled(page);
   await hand(page, "", false, "song");

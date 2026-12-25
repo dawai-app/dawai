@@ -22,7 +22,7 @@ test("by keyboard: a name opens the panel, a clip that's selected shows in Notes
     pretend.by("a2", { set: named("Answer").id, field: "for", now: 14 }, { make: { id: "?c" as never, kind: "clip", in: named("Bass").id, name: "Late", loop: 4, from: 0, at: 48, for: 4 } });
   });
   await settled(page);
-  await page.locator(".song-track", { has: name(page, "Bass") }).locator(".timeline").focus();
+  await page.getByRole("group", { name: /^Bass, clips/ }).focus();
   await page.keyboard.press("Meta+ArrowRight");
   await page.keyboard.press("Meta+ArrowRight");
   await shows("Late");
@@ -60,15 +60,16 @@ test("Automation and Fills keep to the bars of the song above, also zoomed and i
   assert.deepEqual(faults, []);
 });
 
-test("Add a clip puts one on the song, in the playhead's bar, and Notes shows it", async () => {
+test("Add a clip asks for one on the song, in the playhead's bar", async () => {
   const { page, faults } = await gallery.open("view=Song&pretend"), panel = page.locator(".editor");
   await page.evaluate(() => {
     const { pretend } = window as unknown as Its, all = [...pretend.song.values()], bass = all.find((x) => x.kind === "track" && x.name === "Bass")!.id;
     pretend.by("a2", ...all.flatMap((x) => (x.kind === "clip" && x.in === bass ? [{ remove: x.id }] : [])));
+    pretend.acts = { did: [] }; // it knows no music: what it's asked is what's looked at
   });
   await name(page, "Bass").click();
   await panel.getByRole("button", { name: "Add a clip" }).click();
-  await panel.locator(".notes").waitFor();
+  await page.waitForFunction(() => (window as unknown as Its).pretend.heard.some((m) => m.is === "edit"));
   const steps = await page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "edit" ? m.steps : [])));
   assert.deepEqual(steps.map((s) => ("do" in s && s.do === "put_clip" ? [(s.to as { at: number }).at, (s.to as { for: number }).for] : s)), [[40, 4]]);
   assert.deepEqual(faults, []);

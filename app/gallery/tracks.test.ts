@@ -54,7 +54,7 @@ test("a new track: its name is ready to type, it says it has no sound, and one u
   assert.deepEqual(faults, []);
 });
 
-test("delete says who lost their trigger, the keyboard goes to the next name, and an agent's delete of the open track says who", async () => {
+test("delete says who lost their trigger, the keyboard goes to the next name, and an agent's delete of the track that's shown says who", async () => {
   const { page, faults } = await open(), [drums, bass] = [await id(page, "Drums"), await id(page, "Bass")];
   await page.evaluate(([drums, bass]) => {
     const p = (window as unknown as Its).pretend, box = [...p.song.values()].find((x) => x.kind === "node" && x.in === bass && !("own" in x && x.own))!;
@@ -75,10 +75,10 @@ test("delete says who lost their trigger, the keyboard goes to the next name, an
   await answered(page);
   assert.equal(await focused(page), "Bass");
   await page.keyboard.press("Enter"); // opens it
-  await page.locator(".song-track.open", { hasText: "Bass" }).waitFor();
+  await page.getByRole("region", { name: "Bass editor" }).waitFor();
   await page.evaluate((bass) => (window as unknown as Its).pretend.by("a2", { remove: bass as never }), bass);
   await says(page, "Moss removed “Bass”.");
-  assert.equal(await page.locator(".song-track.open").count(), 0);
+  await page.locator(".editor").getByText("Nothing selected").waitFor();
   await page.locator(".notice", { hasText: "Moss" }).getByRole("button", { name: "Undo theirs" }).click();
   await name(page, "Bass").waitFor();
   assert.deepEqual(faults, []);
@@ -133,7 +133,7 @@ test("a track is dragged among 30 with the list scrolling: one reorder when let 
   await page.keyboard.press("Escape");
   await page.mouse.up();
   await answered(page);
-  assert.deepEqual([await asked(page), await page.locator(".song-track.open, .moving, .drop-after, .drop-before").count()], [[], 0]);
+  assert.deepEqual([await asked(page), await page.locator(".editor, .moving, .drop-after, .drop-before").count()], [[], 0]);
   await song.evaluate((s) => (s.scrollTop = 0));
   await down();
   await page.waitForFunction(() => { const s = document.querySelector(".song")!; return s.scrollTop >= s.scrollHeight - s.clientHeight - 1; });
@@ -145,6 +145,6 @@ test("a track is dragged among 30 with the list scrolling: one reorder when let 
   assert.equal(all.length, 1);
   assert.deepEqual([step.do, step.id], ["reorder", await id(page, "Track 1")]);
   assert.ok(step.place.after, JSON.stringify(step));
-  assert.equal(await page.locator(".song-track.open").count(), 0, "letting go opens nothing");
+  assert.equal(await page.locator(".editor").count(), 0, "letting go opens nothing");
   assert.deepEqual(faults, []);
 });

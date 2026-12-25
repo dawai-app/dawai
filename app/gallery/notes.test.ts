@@ -58,14 +58,15 @@ test("below Clips and Sound, a scroll that turns round at the last pitch moves t
 test("drum boxes stay sixteenths while the Grid follows the zoom, and follow it otherwise", async () => {
   const { page, faults } = await gallery.open("view=Song&open=kick"), roll = page.locator(".notes .area canvas"), look = async () => { await settled(page); return roll.evaluate((e: HTMLCanvasElement) => e.toDataURL()); };
   const choose = async (name: string) => { await page.locator(".editor").getByRole("button", { name: /^Grid/ }).click(); await page.getByRole("menuitemcheckbox", { name, exact: true }).click(); };
-  await change(page, "kick", { placed: [{ clip: { name: "Long", beats: 32, notes: [{ at: 0, long: 0.25, pitch: 36, loud: 1 }] }, from: 0, beats: 320 }] }); // long enough that the zoom says 1/8
-  await page.locator(".editor").getByRole("button", { name: "Grid: 1/8", exact: true }).waitFor();
+  // Zoomed out on a longer clip, the boxes are still sixteenths.
+  await change(page, "kick", { placed: [{ clip: { name: "Long", beats: 32, notes: [{ at: 0, long: 0.25, pitch: 36, loud: 1 }] }, from: 0, beats: 320 }] });
+  await page.locator(".editor").getByRole("button", { name: "Grid: 1/16", exact: true }).waitFor();
   const zoom = await look();
-  await choose("1/8");
-  const eighths = await look();
+  await choose("1/4");
+  const quarters = await look();
   await choose("1/16");
   assert.equal(await look(), zoom);
-  assert.notEqual(eighths, zoom);
+  assert.notEqual(quarters, zoom);
   await choose("Off");
   assert.notEqual(await look(), zoom);
   assert.deepEqual(faults, []);
@@ -87,20 +88,19 @@ test("which clip Song's panel shows: the one last selected on the track, or else
   const { page, faults } = await gallery.open("view=Song&state=notes&open=hats"), panel = page.locator(".editor"), lane = page.locator('[data-lane="hats"]');
   const shows = (name: string) => panel.getByRole("group", { name: `${name}, steps` }).waitFor();
   const clips = [{ name: "Early", beats: 4, notes: [] }, { name: "Later", beats: 4, notes: [] }, { name: "Grid’s own", beats: 4, notes: [] }];
-  const set = (by: Partial<Song["tracks"][number]>) => change(page, "hats", { clips: [clips[2]!], placed: [{ clip: { ...clips[0]!, id: "early" }, from: 0, beats: 16 }, { clip: { ...clips[1]!, id: "later" }, from: 160, beats: 16 }], ...by });
+  const set = (by: Partial<Song["tracks"][number]>) => change(page, "hats", { clips: [clips[2]!], placed: [{ clip: { ...clips[0]!, id: "early" }, from: 0, beats: 16 }, { clip: { ...clips[1]!, id: "later" }, from: 48, beats: 16 }], ...by });
   const press = async (beat: number, mouse: { modifiers?: ["Shift"] } = {}) => { const box = (await lane.boundingBox())!; await lane.click({ ...mouse, position: { x: (beat / end) * box.width, y: 40 } }); };
   await set({});
-  await shows("Later"); // the playhead is at 40.5, and it starts nearer than the first ends
-  // Zoomed all the way out, a lane is the song and the 8 empty bars after it, all of four beats.
-  const end = await page.evaluate(() => { let bars = 0; (window as unknown as { agent: (f: (s: Song) => object) => void }).agent((s) => { bars = s.bars; return {}; }); return (bars + 8) * 4; });
+  await shows("Later"); // the playhead is at 80, and it ends nearer to that
+  const end = 288; // zoomed all the way out, a lane is the 64 bars and the 8 empty ones after them
   await set({ launched: 0 });
   await shows("Grid’s own");
   await press(2);
   await shows("Early");
-  await press(162, { modifiers: ["Shift"] }); // two are selected, so nothing changes here
+  await press(50, { modifiers: ["Shift"] }); // two are selected, so nothing changes here
   await settled(page);
   await shows("Early");
-  await press(80); // an empty place lets go of it
+  await press(120); // an empty place lets go of it
   await shows("Grid’s own");
   assert.deepEqual(faults, []);
 });
