@@ -288,9 +288,11 @@ impl Before {
 
     /// `Bass is stopped already`, for each of them. `is` and `plays` are for how things are now, and `was` and `played` for how
     /// they were before the rest of the call.
-    pub fn like_that(&self, records: &Records, is: &str, plays: &str) -> String {
+    pub fn like_that(&self, names: &Names, is: &str, plays: &str) -> String {
         let each = self.same.iter().map(|(track, how)| {
-            let name = track.map_or("Every track".into(), |track| shown_name(records, track));
+            let name = track.map_or("Every track".into(), |track| {
+                shown_name(names.records_with(track), track)
+            });
             match how {
                 Same::Stopped => format!("{name} {is} stopped already"),
                 Same::OnSong => format!("{name} {plays} the song already"),
@@ -416,7 +418,7 @@ impl Before {
             )),
         });
         says.extend(self.instead_of(call, &counts, asked, &names));
-        let same = self.like_that(records, "was", "played");
+        let same = self.like_that(&Names::and_heard(stage), "was", "played");
         says.extend(Some(same + ".").filter(|_| !self.same.is_empty()));
         says
     }

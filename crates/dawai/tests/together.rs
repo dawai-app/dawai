@@ -23,6 +23,8 @@ mod picks;
 mod ramp;
 #[path = "together/songs.rs"]
 mod songs;
+#[path = "together/still_heard.rs"]
+mod still_heard;
 #[path = "../../link/tests/common/window.rs"]
 mod window;
 use agent::{Agent, number, opens, person, song};

@@ -10,6 +10,7 @@ mod adding;
 mod looping;
 mod players;
 mod soloing;
+mod still_heard;
 mod tempo;
 
 /// Two seconds a bar, and 48,000 samples a second. `me` is an agent, and Fern another.
@@ -780,7 +781,7 @@ fn a_restart_with_nothing_left_to_do_says_what_was_running() {
             went: vec![],
             once_more: vec![],
         };
-        super::restarting::told(records, &tried)
+        super::restarting::told(&song.made.stage, &tried)
     };
     let (on, one) = (names.name(track), names.name(node));
     let of_track = format!("#207 did nothing: what had failed on {on} was running again already.");
@@ -792,7 +793,6 @@ fn a_restart_with_nothing_left_to_do_says_what_was_running() {
 #[test]
 fn a_node_that_was_started_once_more_is_not_said_to_be_off() {
     let song = small();
-    let records = song.made.stage.song().records();
     let mut tried = crate::Tried {
         number: 207,
         node: song.filter,
@@ -800,10 +800,10 @@ fn a_node_that_was_started_once_more_is_not_said_to_be_off() {
         went: vec![(song.filter, Some(crate::WhyFailed::NotSound))],
         once_more: vec![],
     };
-    let says = super::restarting::told(records, &tried).concat();
+    let says = super::restarting::told(&song.made.stage, &tried).concat();
     assert!(says.contains("It's switched off."), "{says}");
     tried.once_more = vec![song.filter];
-    let says = super::restarting::told(records, &tried).concat();
+    let says = super::restarting::told(&song.made.stage, &tried).concat();
     let ends = ". It was started once more after that: `look` says how it is now.";
     assert!(says.starts_with("#207: ") && says.contains(" and failed again: "));
     assert!(

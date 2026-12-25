@@ -358,7 +358,8 @@ pub fn told(stage: &Stage, what: &Told, name_of: &dyn Fn(&Who) -> String) -> Opt
             Some(format!("{name} didn't start: {}. {then}", reason(why)))
         }
         Told::PlayerEnded { player, how } => {
-            let name = shown_name(records, *player);
+            // Or it's only gone from the song as it will be.
+            let name = shown_name(Names::and_heard(stage).records_with(*player), *player);
             // The bar is where it was then, if it hasn't been started again since.
             let bar = match stage.player(*player) {
                 PlayerIs::Ended { at, .. } => at.song,

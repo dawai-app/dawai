@@ -1,11 +1,11 @@
 //! What `cue` does with a node that failed: `restart`. How it's read, and how it's said to have gone.
 use super::{Action, Does, does};
 use crate::names::Names;
-use crate::places::{Bars, plain};
+use crate::places::plain;
 use crate::{Call, Failed, GoesOn, Refusal, Tried};
 use serde_json::json;
 use song::{Id, Kind, Records};
-use stage::Act;
+use stage::{Act, Stage};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
@@ -70,7 +70,7 @@ pub struct Before {
 }
 
 impl Before {
-    pub fn new(does: &[Does], failed: &[Failed], records: &Records, names: &Names) -> Before {
+    pub fn new(does: &[Does], failed: &[Failed], names: &Names) -> Before {
         let acts = does.iter().flat_map(|one| &one.acts);
         let nodes = acts.filter_map(|act| match act {
             Act::Restart { node } => Some(*node),
@@ -79,7 +79,7 @@ impl Before {
         let nodes: Vec<Id> = nodes.collect();
         let mut all: Vec<String> = vec![];
         for node in &nodes {
-            for one in meant(failed, *node, records) {
+            for one in meant(failed, *node, names.records_with(*node)) {
                 let name = names.name(one);
                 if !all.contains(&name) {
                     all.push(name);
@@ -106,9 +106,11 @@ impl Before {
     /// Waits for how it goes, for a cue that has just landed.
     pub fn waits(&self, call: &mut Call, number: u64) -> Waits {
         let told = call.dawai.waits_for_try(number);
-        let records = call.dawai.stage().song().records();
-        let names = Names::new(records);
-        let known = records.of(Kind::Node).chain(records.of(Kind::Track));
+        let stage = call.dawai.stage();
+        let names = Names::and_heard(stage);
+        let known = [Kind::Node, Kind::Track].into_iter();
+        // The song's own names come last, so they count.
+        let known = known.flat_map(|kind| stage.sound().of(kind).chain(names.records.of(kind)));
         Waits {
             told,
             count: self.count,
@@ -209,14 +211,14 @@ const DONT: &str = "Don't start it again as it is: change its settings, or swap 
 const ONCE_MORE: &str = "It was started once more after that: `look` says how it is now.";
 
 /// What an agent is told of an earlier restart, a line for each node.
-pub fn told(records: &Records, tried: &Tried) -> Vec<String> {
-    let names = Names::new(records);
+pub fn told(stage: &Stage, tried: &Tried) -> Vec<String> {
+    let names = Names::and_heard(stage);
     let number = tried.number;
     if tried.went.is_empty() {
         let what = nothing_to_do(tried.node, &names.name(tried.node));
         return vec![format!("#{number} did nothing: {what}")];
     }
-    let at = Bars::of_song(records).place(tried.at);
+    let at = names.bars().place(tried.at);
     let each = tried.went.iter().map(|(node, why)| {
         let name = names.name(*node);
         let how = match why {

@@ -93,7 +93,8 @@ fn says(call: &mut Call, waits: &mut Option<restarting::Waits>) -> Result<String
     let names = Names::new(records);
     let mut does = vec![];
     for one in all {
-        match read(one, stage, &names, &bars, &failed)? {
+        let action = read(one, stage, &names, &bars, &failed);
+        match action.or_else(|no| still_heard(one, stage, &bars, &failed).ok_or(no))? {
             Action::Does(one) => does.push(one),
             Action::Cancels(number) if all.len() == 1 && !call.fields.contains_key("when") => {
                 return cancel(call, number);
@@ -138,8 +139,7 @@ fn carries_out(
 ) -> Result<String, Refusal> {
     let records = call.dawai.stage().song().records();
     let bars = Bars::of_song(records);
-    let names = Names::new(records);
-    let restarts = restarting::Before::new(&does, failed, records, &names);
+    let restarts = restarting::Before::new(&does, failed, &Names::and_heard(call.dawai.stage()));
     let titles: Vec<&str> = does.iter().map(|one| one.title.as_str()).collect();
     let titles = titles.join(", then ");
     let rows: Vec<Id> = does.iter().filter_map(|one| one.row).collect();
@@ -186,18 +186,18 @@ fn carries_out(
     let same_moved = moved.unchanged() + tempo.unchanged();
     let others = acts.len() - usize::from(same.is_some()) - same_moved - ran.unchanged();
     if !turns && (performs || same.is_some()) && before.leaves(others) {
-        let records = stage.song().records();
-        let tracks = before.like_that(records, "is", "plays");
+        let names = Names::and_heard(stage);
+        let tracks = before.like_that(&names, "is", "plays");
         let mut all = moved.like_that();
         all.extend(tempo.like_that());
         all.extend(
             [tracks]
                 .into_iter()
-                .chain(ran.like_that(records))
+                .chain(ran.like_that(&names))
                 .chain(same),
         );
         all.retain(|one| !one.is_empty());
-        let left = moved.says_whats_left(records).into_iter();
+        let left = moved.says_whats_left(&names).into_iter();
         let left = left.chain(tempo.says_whats_left());
         let mut left: String = left.map(|left| format!(" {left}")).collect();
         for one in players::still_starts(call, &acts, None) {
@@ -259,7 +259,7 @@ fn carries_out(
             format!("#{} is done. It {is} {from} {at}{round}.", asked.number)
         }
     };
-    let mut settings = moved.says(call.dawai.stage().song().records());
+    let mut settings = moved.says(&Names::and_heard(call.dawai.stage()));
     settings.extend(settings::arrives(call, &acts, &asked));
     settings.extend(settings::had_no_ramp(call, &moved, &acts, &asked));
     settings.extend(tempo.says(call, &acts, &asked));
@@ -334,6 +334,35 @@ fn does(acts: Vec<Act>, title: String) -> Result<Action, Refusal> {
     Ok(Action::Does(Does { acts, title, row }))
 }
 
+/// The same for something that's gone from the song already but still heard, because its removal waits. Only for what stops it,
+/// quiets it, lets it be heard alone or gives it back.
+fn still_heard(one: &Value, stage: &Stage, bars: &Bars, failed: &[Failed]) -> Option<Action> {
+    let (word, _) = one.as_object()?.iter().next()?;
+    let words = ["stop", "back", "solo", "unsolo", "automation_on", "restart"];
+    if !words.contains(&word.as_str()) || stage.waiting().is_empty() {
+        return None;
+    }
+    let action = read(one, stage, &Names::new(stage.sound()), bars, failed).ok()?;
+    let is_gone = |id: Id| stage.song().records().get(id).is_none();
+    let is_only_heard = |act: &Act| match act {
+        Act::EndPlayer { player: id }
+        | Act::Silence { track: id }
+        | Act::Solo { track: id }
+        | Act::Back { track: Some(id) }
+        | Act::Unsolo { track: Some(id) }
+        | Act::AutomationOn { track: Some(id) }
+        | Act::Restart { node: id }
+        | Act::GiveBack { node: id, .. }
+        | Act::EndRamp { node: id, .. } => is_gone(*id),
+        _ => false,
+    };
+    match &action {
+        Action::Does(does) if does.acts.iter().all(is_only_heard) => Some(action),
+        _ => None,
+    }
+}
+
+/// `names` are those of the song as it will be, or of what sounds.
 fn read(
     one: &Value,
     stage: &Stage,
@@ -341,7 +370,7 @@ fn read(
     bars: &Bars,
     failed: &[Failed],
 ) -> Result<Action, Refusal> {
-    let records = stage.song().records();
+    let records = names.records;
     let none = serde_json::Map::new();
     let one = one.as_object().unwrap_or(&none);
     if let Some(name) = NOT_YET.iter().find(|name| one.contains_key(**name)) {
@@ -515,8 +544,8 @@ pub fn news(call: &mut Call) -> String {
     let all = call.dawai.told(call.by);
     let mut says = vec![];
     let tried = call.dawai.tried(call.by);
-    let records = call.dawai.stage().song().records();
-    says.extend(tried.iter().flat_map(|one| restarting::told(records, one)));
+    let stage = call.dawai.stage();
+    says.extend(tried.iter().flat_map(|one| restarting::told(stage, one)));
     let is_first = |(_, what): &&(u64, Told)| matches!(what, Told::PersonFirst);
     let numbers: Vec<u64> = all
         .iter()

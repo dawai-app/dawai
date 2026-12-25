@@ -193,7 +193,7 @@ pub fn had_no_ramp(call: &Call, before: &Before, acts: &[Act], asked: &Asked) ->
     let Some(landed) = asked.landed.as_ref().filter(|_| before.same.is_empty()) else {
         return vec![];
     };
-    let names = Names::new(call.dawai.stage().song().records());
+    let names = Names::and_heard(call.dawai.stage());
     let none = acts.iter().filter_map(|act| match act {
         Act::EndRamp { node, setting } => {
             let one = (*node, setting.clone());
@@ -263,8 +263,7 @@ impl Before {
     /// Refused if it names a knob that someone else has a hand on.
     pub fn new(call: &Call, acts: &[Act]) -> Result<Before, Refusal> {
         let stage = call.dawai.stage();
-        let records = stage.song().records();
-        let names = Names::new(records);
+        let names = Names::and_heard(stage);
         let taken = stage.settings();
         // Something that waits can still change them, and then it isn't sure.
         let is_sure = !stage.waiting().iter().any(|line| line.is_cue);
@@ -275,7 +274,7 @@ impl Before {
             hand.map(|hand| call.name_of(hand))
         };
         let on_track = |one: &SettingTaken, track: Option<Id>| {
-            track.is_none() || records.track_of(one.node) == track
+            track.is_none() || names.records_with(one.node).track_of(one.node) == track
         };
         let mut before = Before::default();
         let mut given_back = BTreeSet::new();
@@ -285,6 +284,7 @@ impl Before {
                 | Act::Ramp { node, setting, .. }
                 | Act::EndRamp { node, setting } => {
                     let one = (*node, setting.clone());
+                    let records = names.records_with(*node);
                     let name = names.setting(*node, setting);
                     if let Some(hand) = hand(&one) {
                         return Err(Refusal::new(
@@ -385,8 +385,8 @@ impl Before {
     }
 
     /// What `automation_on` for more than one leaves where it is.
-    pub fn says_whats_left(&self, records: &Records) -> Option<String> {
-        let all = named(records, &self.without);
+    pub fn says_whats_left(&self, names: &Names) -> Option<String> {
+        let all = named(names, &self.without);
         let back = such("back", all.first()?);
         Some(match &all[..] {
             [one] => format!(
@@ -400,11 +400,10 @@ impl Before {
     }
 
     /// What's worth knowing about it, each as a sentence.
-    pub fn says(&self, records: &Records) -> Vec<String> {
-        let names = Names::new(records);
+    pub fn says(&self, names: &Names) -> Vec<String> {
         let mut says = vec![];
         if !self.turns_on.is_empty() {
-            let these = listed(&named(records, &self.turns_on));
+            let these = listed(&named(names, &self.turns_on));
             says.push(format!("That turns automation back on for {these}."));
         }
         for ((node, setting), hand) in &self.held {
@@ -413,8 +412,8 @@ impl Before {
                 "{hand} has a hand on {name} right now, so that one stays with them."
             ));
         }
-        says.extend(self.says_whats_left(records));
-        let off = named(records, &self.still_off);
+        says.extend(self.says_whats_left(names));
+        let off = named(names, &self.still_off);
         if !off.is_empty() {
             let on = match &off[..] {
                 [one] => such("automation_on", one),
@@ -459,19 +458,17 @@ fn waiting_ramp(call: &Call, (node, setting): &Which) -> Option<u64> {
     one.map(|one| one.number)
 }
 
-fn named(records: &Records, all: &BTreeSet<Which>) -> Vec<String> {
-    let names = Names::new(records);
+fn named(names: &Names, all: &BTreeSet<Which>) -> Vec<String> {
     let each = all.iter();
     each.map(|(node, id)| names.setting(*node, id)).collect()
 }
 
 /// What an agent is told of a cue of its own, if someone took hold of a knob that it was moving or going to do something to.
 pub fn told(call: &Call, number: u64, what: &Told) -> Option<String> {
-    let records = call.dawai.stage().song().records();
-    let names = Names::new(records);
-    let name = |node: Id, setting: &str| match records.get(node) {
+    let names = Names::and_heard(call.dawai.stage());
+    let name = |node: Id, setting: &str| match names.records_with(node).get(node) {
         Some(_) => names.setting(node, setting),
-        None => shown_name(records, node),
+        None => shown_name(names.records, node),
     };
     match what {
         Told::PersonsTrack {
@@ -481,10 +478,14 @@ pub fn told(call: &Call, number: u64, what: &Told) -> Option<String> {
             waited,
             rest,
         } => {
-            let (on, by) = (shown_name(records, *track), call.name_of(by));
+            let track = shown_name(names.records_with(*track), *track);
+            let (on, by) = (track, call.name_of(by));
             let did = match does {
                 Act::Launch { clip } => {
-                    format!("launched {on}/{}", shown_name(records, *clip))
+                    format!(
+                        "launched {on}/{}",
+                        shown_name(names.records_with(*clip), *clip)
+                    )
                 }
                 Act::Silence { .. } => "stopped that track".to_string(),
                 _ => "gave that track back to the song".to_string(),
@@ -521,7 +522,7 @@ pub fn told(call: &Call, number: u64, what: &Told) -> Option<String> {
             there,
         } => {
             let (name, by) = (name(*node, setting), call.name_of(by));
-            let of = info(records, *node).and_then(|info| info.setting(setting));
+            let of = info(names.records_with(*node), *node).and_then(|info| info.setting(setting));
             let [here, there] = [on_the_way(*here), *there]
                 .map(|x| of.map_or(x.to_string(), |of| of.write(x, names.notes)));
             Some(format!(

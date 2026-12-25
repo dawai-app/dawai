@@ -277,7 +277,7 @@ fn head(room: &Room, reading: &Reading, me: &Who) -> Vec<String> {
             together(&names)
         ));
     }
-    lines.extend(soloed(room, reading));
+    lines.extend(soloed(room));
     let moved = reading.taken.iter();
     let moved: Vec<String> = moved
         .map(|line| reading.names.setting(line.node, &line.setting))
@@ -305,19 +305,20 @@ fn head(room: &Room, reading: &Reading, me: &Who) -> Vec<String> {
 }
 
 /// Who's soloed, so that nobody takes what's heard for the whole song.
-fn soloed(room: &Room, reading: &Reading) -> Option<String> {
+fn soloed(room: &Room) -> Option<String> {
     let all = room.stage.soloed();
     if all.is_empty() {
         return None;
     }
-    let track = |id| shown_name(reading.song, id);
+    let names = Names::and_heard(room.stage);
+    let track = |id| shown_name(names.records_with(id), id);
     let list = solo::listed(&all, track, |who| (room.name_of)(who));
     let mut line = format!(
         "Soloed: {}. {} `hear` measures the song as if nothing were soloed.",
         shortened(&list, MOST_SOLOED),
         solo::only(all.len())
     );
-    for muted in solo::muted(&reading.names, &all) {
+    for muted in solo::muted(&names, &all) {
         line += &format!(" {muted}");
     }
     Some(line)

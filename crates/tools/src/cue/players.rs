@@ -107,11 +107,11 @@ impl Before {
     }
 
     /// `gaps isn't running`, for all of them.
-    pub fn like_that(&self, records: &Records) -> Option<String> {
+    pub fn like_that(&self, names: &Names) -> Option<String> {
         let names: Vec<String> = self
             .same
             .iter()
-            .map(|id| shown_name(records, *id))
+            .map(|id| shown_name(names.records_with(*id), *id))
             .collect();
         let are = if names.len() == 1 { "isn't" } else { "aren't" };
         (!names.is_empty()).then(|| format!("{} {are} running", together(&names)))
@@ -173,7 +173,10 @@ impl Before {
                 ));
             }
         }
-        says.extend(self.like_that(records).map(|like| like + "."));
+        says.extend(
+            self.like_that(&Names::and_heard(stage))
+                .map(|like| like + "."),
+        );
         says.extend(still_starts(call, acts, Some(asked)));
         says
     }
@@ -246,12 +249,13 @@ pub fn still_starts(call: &Call, acts: &[Act], asked: Option<&Asked>) -> Vec<Str
     let waiting: Vec<Waiting> = waiting
         .filter(|one| Some(one.number) != asked.map(|asked| asked.number) && is_later(one.lands))
         .collect();
+    let names = Names::and_heard(stage);
     let mut says = vec![];
     for act in acts {
         let Act::EndPlayer { player } = act else {
             continue;
         };
-        let name = shown_name(stage.song().records(), *player);
+        let name = shown_name(names.records_with(*player), *player);
         let starts = |one: &&Waiting| one.acts.contains(&Act::StartPlayer { player: *player });
         for one in waiting.iter().filter(starts) {
             let number = one.number;
