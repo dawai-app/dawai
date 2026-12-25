@@ -255,7 +255,7 @@ fn bars_put_in_before_it_and_taken_out_leave_the_music_as_it_was() {
         let mut tracks = records.of(Kind::Track).map(|(id, _)| id);
         let tune = tracks.find(|id| records.name(*id) == Some("Tune")).unwrap();
         let add = AddNode {
-            place: Place::Last(tune),
+            place: Place::In(tune),
             is: "delay".into(),
             name: "Echo".into(),
             box_name: String::new(),
