@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-25
 
+- For building dawai: the stage follows a tempo that's moved, and the player with it. Nothing in the app uses it yet. ([#1180](https://github.com/dawai-app/dawai/pull/1180))
 - In a lane, Shift and drag or ⌘A select automation points, and ⌘C, ⌘X, ⌘V and ⌘D copy, cut, paste and duplicate them. ([#1179](https://github.com/dawai-app/dawai/pull/1179))
 - "To Master" in the Clips strip and under each level in Sound opens a panel that says where a track goes and what comes in, and lets you change its sends. ([#1176](https://github.com/dawai-app/dawai/pull/1176))
 - With the song stopped, a knob, fader or macro is heard at once on whatever still rings, so you can turn down a tail that grows by itself. ([#1173](https://github.com/dawai-app/dawai/pull/1173))
