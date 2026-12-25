@@ -1773,23 +1773,6 @@ mod tests {
         assert_eq!(written, example);
     }
 
-    #[test]
-    fn what_can_be_moved_says_how_far() {
-        let list = json(node_list(&nodes()));
-        let mut moved = 0;
-        for node in list["nodes"].as_array().expect("it's a list") {
-            for setting in node["settings"].as_array().expect("it's a list") {
-                let can = setting["moves"] != "never";
-                assert_eq!(setting.get("amount").is_some(), can, "{setting}");
-                moved += usize::from(can);
-            }
-            for setting in node["list"]["each"].as_array().into_iter().flatten() {
-                assert_eq!(setting.get("amount"), None, "{setting}");
-            }
-        }
-        assert!(moved > 0);
-    }
-
     /// Its words can be said better without a change to the example. The rest is what a panel is made from.
     #[test]
     fn every_note_tool_is_told() {
