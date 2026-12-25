@@ -15,7 +15,7 @@ Read [plan/node-files.md](../../plan/node-files.md) first. It has everything a n
 - **If a node you believe is right fails the rule on rates,** look for a count of samples, or something read once a block. If it's still right, it goes to the chief architect. Nobody loosens the numbers.
 - **Changing a shared rule:** run the old and the new side by side, on right nodes as well as wrong ones.
 - **A setting takes 5 ms to arrive,** so a node waits that long before starting a fade of its own.
-- **Fixed delays are whole samples at 48,000 Hz.**
+- **Give `delays` as a time that's a whole number of samples at 48,000 Hz.**
 - **The shared rules miss things,** so check by hand: anything tied to 48 kHz, sound up to 3 samples later than `delays` says, lists with more than one entry, loudness at 96,000, and a random control with a rate written into it.
 - **A new field in `examples/what_songs_need.rs`** isn't compared with old songs until main prints it too: check it by hand.
 - **When a test sound's level changes,** check every fixed limit it's compared with.
