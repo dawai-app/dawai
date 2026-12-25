@@ -185,6 +185,41 @@ fn without_a_source_effects_count_as_if_they_had_one() {
     );
 }
 
+/// Where sound goes round through a Delay, everything on the way leads to everything else on it.
+#[test]
+fn a_source_goes_in_where_sound_first_gets_to_a_way_round() {
+    let mut desk = Desk::new(nodes());
+    let track = desk.track("Bass");
+    let low = desk.adds(Place::In(track), "hum", "Low");
+    // The Delay is the newer one, so its id comes after.
+    let tone = desk.adds(Place::In(track), "wobbler", "Tone");
+    let echo = desk.adds(Place::After(low), "pause", "Echo");
+    assert_eq!(desk.ways(low), ["Low > Echo > Tone > Mute > Level > Out"]);
+    let back = desk.song.new_id(Kind::Cable);
+    let ends = [
+        ("from", Value::Id(tone)),
+        ("to", echo.into()),
+        ("into", "sound".into()),
+    ];
+    desk.song
+        .edit(vec![Step::make(back, ends)], by("anna"))
+        .unwrap();
+    let goes_to = |desk: &Desk, from: Id| -> Vec<Id> {
+        let cables = desk.song.records().of(Kind::Cable);
+        let leave = cables.filter(|(_, cable)| cable.get("from") == Some(&from.into()));
+        leave
+            .filter_map(|(_, cable)| cable.get("to")?.id())
+            .collect()
+    };
+    let high = desk.adds(Place::In(track), "hum", "High");
+    assert_eq!(goes_to(&desk, high), [echo]);
+    // Also when there's no source any more.
+    desk.does(|draft| draft.take_out(low));
+    desk.does(|draft| draft.take_out(high));
+    let next = desk.adds(Place::In(track), "hum", "Next");
+    assert_eq!(goes_to(&desk, next), [echo]);
+}
+
 #[test]
 fn a_track_that_another_goes_into_has_a_source() {
     let mut desk = Desk::new(nodes());

@@ -197,11 +197,17 @@ impl<'a> Flow<'a> {
             let info = self.info(*id);
             let is_effect = info.is_some_and(|n| role(n) == Role::Effect && !n.only_sends_on);
             let from_in = |cable: &Record| cable.get("from").and_then(Value::id) == arrives;
+            // What comes round to a Delay is its own sound.
+            let round = |cable: &Record| {
+                let from = cable.get("from").and_then(Value::id);
+                info.is_some_and(|n| n.late_on_purpose)
+                    && from.is_some_and(|from| from == *id || self.reaches(*id, from, None))
+            };
             is_effect
                 && !own(*id)
                 && self
                     .coming_into(*id)
-                    .all(|(_, cable)| arrives.is_some() && from_in(cable))
+                    .all(|(_, cable)| arrives.is_some() && from_in(cable) || round(cable))
         });
         let effects = effects.filter(|id| self.reaches(*id, end, None));
         let effects: Vec<Id> = effects.collect();
@@ -224,10 +230,18 @@ impl<'a> Flow<'a> {
             })
         };
         let shared: Vec<Id> = self.nodes().chain([end]).filter(is_shared).collect();
+        // Sound may go round through a Delay, so what comes after a node can lead to it too. The first is the one that nothing
+        // gets past.
+        let gets_past = |at: Id, other: Id| {
+            heads
+                .iter()
+                .filter(|head| **head != at)
+                .any(|head| *head == other || self.reaches(*head, other, Some(at)))
+        };
         let is_first = |at: &&Id| {
             shared
                 .iter()
-                .all(|other| other == *at || self.reaches(**at, *other, None))
+                .all(|other| other == *at || !gets_past(**at, *other))
         };
         shared.iter().find(is_first).copied().unwrap_or(end)
     }

@@ -1,5 +1,5 @@
 Let a control move a setting by itself, or stop it
-also: modulate modulation wobble sweep disconnect lfo envelope down sound cable side beside parallel split
+also: modulate modulation wobble sweep disconnect lfo envelope down sound cable side beside parallel split feedback back round again
 
 {"add": "node", "is": "lfo", "name": "Slow", "to": "bass"}
 {"connect": "bass/slow", "to": "bass/filter.cutoff", "by": "+12 st"}
@@ -18,3 +18,10 @@ A node can also be connected to another on its track, or to the track. Then its 
 {"connect": "bass/voice", "to": "bass"}
 
 Both are heard together, so it gets louder.
+
+Connected back to a Delay that comes before it, the sound feeds back. What's on the way works on it again each time round, and a `level` there sets how much comes back. There has to be a Delay on the way, and its `time` is how long each round takes:
+
+{"add": "node", "is": "delay", "name": "Round", "to": "bass", "set": {"time": "300 ms", "feedback": "0 %"}}
+{"add": "node", "is": "filter", "name": "Darker", "to": "bass", "after": "round"}
+{"add": "node", "is": "level", "name": "Back", "to": "bass", "after": "darker", "set": {"level": "-6 dB"}}
+{"connect": "bass/back", "to": "bass/round"}
