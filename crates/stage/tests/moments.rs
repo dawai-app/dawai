@@ -2653,6 +2653,17 @@ fn both_parts_of_a_cut_clip_sound_the_same_while_a_change_to_it_waits() {
     }
 }
 
+/// Cuts it in two at the next bar. Returns the second part and the number of the cut.
+fn cut(t: &mut Tried, clip: Id, at: i64) -> (Id, u64) {
+    let (part, (steps, outcome)) = t.stage.make_steps(|song| {
+        let mut draft = song.draft();
+        let part = draft.split_clip(clip, Ticks(at)).unwrap();
+        (part, draft.done())
+    });
+    let ask = agent(When::Bar).cutting(&outcome.cut);
+    (part, t.stage.edit(steps, ask).unwrap().unwrap().number)
+}
+
 /// As sessions 22882, 91467, 92327, 97383 and 9532 found. The last piece only waited for the cut that made the middle one. With that
 /// one gone, the cut had nothing left to wait for, so the last piece was heard with a change that was for a bar later.
 #[test]
@@ -2663,15 +2674,6 @@ fn a_clip_cut_twice_waits_for_a_change_to_it_though_the_middle_piece_is_gone() {
     let higher = vec![Step::set(t.notes[0], "pitch", 72i64)];
     let waits = t.stage.edit(higher, agent(When::FourBars));
     let waits = waits.unwrap().unwrap().number;
-    let cut = |t: &mut Tried, clip: Id, at: i64| {
-        let (part, (steps, outcome)) = t.stage.make_steps(|song| {
-            let mut draft = song.draft();
-            let part = draft.split_clip(clip, Ticks(at)).unwrap();
-            (part, draft.done())
-        });
-        let ask = agent(When::Bar).cutting(&outcome.cut);
-        (part, t.stage.edit(steps, ask).unwrap().unwrap().number)
-    };
     let (middle, _) = cut(&mut t, clip, 4 * BAR);
     let (last, second) = cut(&mut t, middle, 5 * BAR);
     let gone = vec![Step::Remove(middle)];
@@ -2685,6 +2687,106 @@ fn a_clip_cut_twice_waits_for_a_change_to_it_though_the_middle_piece_is_gone() {
     t.stage.play_to(4 * SAMPLES + 1);
     assert!(t.stage.sound().get(last).is_some() && t.stage.waiting().is_empty());
     assert!(t.stage.sound() == t.stage.song().records());
+}
+
+/// The middle piece is removed when the last one can be there, or the bars up to then would be silent.
+#[test]
+fn a_clip_cut_twice_sounds_as_it_was_until_the_change_its_last_piece_waits_for() {
+    let mut t = tried();
+    t.stage.play_to(2 * SAMPLES + 1_000);
+    let clip = t.stage.sound().get(t.notes[0]).unwrap().owner().unwrap();
+    let whole = t.stage.sound().value(clip, "for");
+    let higher = vec![Step::set(t.notes[0], "pitch", 72i64)];
+    let waits = t.stage.edit(higher, agent(When::FourBars));
+    let waits = waits.unwrap().unwrap().number;
+    let (middle, first) = cut(&mut t, clip, 3 * BAR + 960);
+    let (last, _) = cut(&mut t, middle, 5 * BAR);
+    let gone = vec![Step::Remove(middle)];
+    t.stage.edit(gone, agent(When::Bar)).unwrap();
+    t.stage.play_to(3 * SAMPLES + 1);
+    assert_eq!(t.stage.sound().value(clip, "for"), whole);
+    finish(&mut t.stage);
+    let all = t.stage.waiting();
+    let line = all.iter().find(|w| w.number == first).unwrap();
+    assert!(line.held && line.needs.contains(&waits), "{line:?}");
+    t.stage.play_to(4 * SAMPLES + 1);
+    assert!(t.stage.sound().get(last).is_some() && t.stage.waiting().is_empty());
+    assert!(t.stage.sound() == t.stage.song().records());
+}
+
+/// The last piece can stop waiting, by being removed, and so can the change, by being cancelled. A person's edit on the last piece
+/// doesn't wait: it brings the change forward.
+#[test]
+fn a_clip_cut_twice_is_shortened_when_nothing_cut_from_it_waits_any_more() {
+    for what in ["removed", "cancelled", "a person's edit"] {
+        let mut t = tried();
+        t.stage.play_to(2 * SAMPLES + 1_000);
+        let clip = t.stage.sound().get(t.notes[0]).unwrap().owner().unwrap();
+        let whole = t.stage.sound().value(clip, "for");
+        let higher = vec![Step::set(t.notes[0], "pitch", 72i64)];
+        let waits = t.stage.edit(higher, agent(When::AtBar(6))).unwrap();
+        let waits = waits.unwrap().number;
+        let (middle, _) = cut(&mut t, clip, 3 * BAR + 960);
+        let (last, _) = cut(&mut t, middle, 5 * BAR);
+        let gone = |id| vec![Step::Remove(id)];
+        t.stage.edit(gone(middle), agent(When::Bar)).unwrap();
+        let is_whole = |t: &Tried| t.stage.sound().value(clip, "for") == whole;
+        let pitch = |t: &Tried| t.stage.sound().value(t.notes[0], "pitch");
+        if what == "removed" {
+            t.stage.edit(gone(last), agent(When::Bar)).unwrap();
+            t.stage.play_to(3 * SAMPLES + 1);
+            assert!(!is_whole(&t) && pitch(&t) == Some(60i64.into()));
+            assert_eq!(t.stage.waiting().len(), 1);
+            continue;
+        }
+        t.stage.play_to(3 * SAMPLES + 1_000);
+        assert!(is_whole(&t), "{what}");
+        if what == "cancelled" {
+            t.stage.cancel(waits, by("person")).unwrap();
+            assert!(is_whole(&t), "it's shortened off the bar");
+            t.stage.play_to(4 * SAMPLES + 1);
+        } else {
+            let name = vec![Step::set(last, "name", "End")];
+            t.stage.edit(name, person()).unwrap();
+            assert_eq!(pitch(&t), Some(72i64.into()));
+        }
+        assert!(!is_whole(&t) && t.stage.sound().get(last).is_some());
+        assert!(t.stage.waiting().is_empty(), "{what}");
+    }
+}
+
+/// The second part has the change already. With the first part removed at once, it was heard with it too early. A person's removal
+/// doesn't wait: it brings the change forward.
+#[test]
+fn a_clip_that_was_cut_is_removed_when_its_second_part_can_be_heard() {
+    for a_person_removes_it in [false, true] {
+        let mut t = tried();
+        t.stage.play_to(2 * SAMPLES + 1_000);
+        let clip = t.stage.sound().get(t.notes[0]).unwrap().owner().unwrap();
+        let higher = vec![Step::set(t.notes[0], "pitch", 72i64)];
+        let waits = t.stage.edit(higher, agent(When::FourBars)).unwrap();
+        let waits = waits.unwrap().number;
+        let (part, _) = cut(&mut t, clip, 3 * BAR + 960);
+        let ask = if a_person_removes_it {
+            person()
+        } else {
+            agent(When::Bar)
+        };
+        let gone = t.stage.edit(vec![Step::Remove(clip)], ask).unwrap();
+        let gone = gone.unwrap().number;
+        let is_there = |t: &Tried| [clip, part].map(|id| t.stage.sound().get(id).is_some());
+        if !a_person_removes_it {
+            t.stage.play_to(3 * SAMPLES + 1);
+            assert_eq!(is_there(&t), [true, false]);
+            finish(&mut t.stage);
+            let all = t.stage.waiting();
+            let line = all.iter().find(|w| w.number == gone).unwrap();
+            assert!(line.held && line.needs.contains(&waits), "{line:?}");
+            t.stage.play_to(4 * SAMPLES + 1);
+        }
+        assert_eq!(is_there(&t), [false, true]);
+        assert!(t.stage.waiting().is_empty());
+    }
 }
 
 /// As sessions 320037 and 300638 found. A rename matters to nothing else that's held, but the second part of a clip has the new
