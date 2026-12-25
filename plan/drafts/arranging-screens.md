@@ -32,6 +32,7 @@ The keys are in [keys.ts](../../app/look/keys.ts), the same for clips, notes, po
 
 ## The timeline
 
+- **Loop selected bars:** L loops exactly those bars, and turns the loop off if it's already on them. Right-click inside them, also on a clip there, or Cmd+Enter: a menu with one line, "Loop these bars", ticked while they loop. The selection stays.
 - **Zoom:** pinch, Cmd-scroll, or + and −. 0 or "Whole song" shows everything: the last clip and its 8 empty bars, and any more the playhead has reached. "Whole song" shows whenever you're zoomed in, not only with a track open.
 - **Scroll:** sideways and down. The ruler and track names stay put. There are always 8 empty bars after the last clip, for the next one. Playing carries on in silence past them, and 8 more come each time the playhead reaches the last one, so the whole song isn't drawn smaller at every bar. They go when the playhead comes back.
 - **Following:** while playing, the page turns with the playhead, but never during a drag. It starts with the bar that's playing. Scrolling away, zooming in on something else or editing stops it, until F or Play.
@@ -103,14 +104,14 @@ The same one in an open track and below Clips and Sound.
 - **Same start, same pitch:** the song allows one, so the note you put down replaces the other.
 - **Repeats** of the loop are all shown, with a line between them. Editing any one edits them all.
 - **Where there's no clip,** adding a note makes a one-bar clip, shorter if another clip is close. In an open track, a click where another clip is only shows that clip.
-- **Loop length:** "Loop 4 bars", a number field beside the clip's name. Shorter hides notes past the end, and longer shows them again. From 0.01 to 64, parts of a bar included; a number that can't be used says "From 0.01 to 64" after Enter, as the tempo does.
-- **Step grid:** click a box to switch it, drag to paint or clear. Boxes follow the Grid, 1/16 when it follows the zoom, and there are none where one would be under 7 px. A hit is drawn at its true place, so swing shows. Clicking a box clears every hit nearest to it. Notes on no row get a last row, "Other notes", so nothing is hidden (A).
+- **Loop length:** "Loop 4 bars", a number field beside the clip's name, or under the heading in an open track. In a narrow window, names give way to it, and the bar doesn't wrap. Shorter hides notes past the end, and longer shows them again. From 0.01 to 64, parts of a bar included; a number that can't be used says "From 0.01 to 64" after Enter, as the tempo does. "2 bars" is read as 2. Words with no number say "Type a number of bars, such as 4". Clicking away from a number that can't be used brings the old one back, and the words stay; so too for tempo and beats in a bar.
+- **Step grid:** click a box to switch it, drag to paint or clear. Boxes follow the Grid, 1/16 when it follows the zoom, and there are none where one would be under 7 px. A hit is drawn at its true place, so swing shows. Clicking a box clears every hit nearest to it. Notes on no row get a last row, "Other notes", so nothing is hidden (A). A drag stays on the row where it began. "Other notes" can be cleared but not added to. With no boxes a press does nothing, and pointing says "Turn the Grid on to change hits." or "Zoom in to change hits." A screen reader hears "empty", "velocity 96" or "2 hits".
 - **Scrolling:** up and down moves through the pitches, then the page. A scroll that began on the page keeps moving the page. Sideways, and zooming, move the timeline. It's agreed with instruments for the [whole open track](https://github.com/dawai-app/dawai/issues/2#issuecomment-7971757394).
 - **Which clip an open track shows:** the one it was opened at while in sight, then one playing from Clips, then the one in sight nearest the playhead, otherwise "No clip here." One still waiting to land doesn't count, unless the track was opened at it (#172 changes that).
 - **Heights:** piano rows 12 px, 216 px in an open track. Drums 30 to 48 px a row; up to nine show whole in an open track, and with more, half a row shows there's more. Below the last drum it's plain dark.
 - **Drum names** too long for the strip take two lines, then "…", and pointing at one says it in full.
 - **Escape** clears the selection first, then closes the track.
-- **Velocity:** a strip 36 px high under the notes, 1 to 127. Drag a bar, or across to paint. Selected notes move together. In a step grid it shows the row you're on.
+- **Velocity:** a strip 36 px high under the notes, 1 to 127. Drag a bar, or across to paint. Selected notes move together. In a step grid it shows the row you're on. By keyboard, Tab to the strip: Up and Down change it by 10, with Shift by 1. Cmd+Up and Down do the same from the notes.
 - **A grid clip's bar lines** use its own signature, or the song's first.
 
 ## Note tools
@@ -121,7 +122,7 @@ The same one in an open track and below Clips and Sound.
 - **Someone else changes one of the notes while a panel is open (#165):**
   - Letting go is refused once. Under the knobs, plain, until the next let-go that works: "Moss changed these notes too, so your last change wasn't made. The next one starts from how they are now." The knobs go back to where they are when the panel opens.
   - Escape is refused: the panel closes, and a notice says "Moss changed these notes too, so Swing couldn't be taken back. They stay as they are." No Undo.
-  - None of the notes are left: the panel closes. "Moss removed these notes, so Swing was closed."
+  - None of the notes are left: the panel closes. "Moss removed these notes, so Swing was closed." Or "You removed these notes somewhere else, so Swing was closed.", or with nobody to name, "These notes were removed meanwhile, so Swing was closed."
 - Swing sets exact places, so twice is the same as once, and 50 % is straight again. It takes away a humanised feel on the notes it moves. Triplets stay as they are.
 - **Snap to grid** uses the Grid menu's choice. With the grid Off, the button is switched off, and says why on hover: "The grid is off".
 - **Reverse** turns selected notes round between the first one's start and the last one's end. With none selected, it's the whole loop.
@@ -130,9 +131,9 @@ The same one in an open track and below Clips and Sound.
 
 ## Copying between Song and Clips
 
-- **Put in the song:** at the next bar line, or right at the playhead if it's on one, one loop long. Put “Rolling” in the song, bars 22–25. [Undo] [Change]. Change has "From bar" and "Bars".
+- **Put in the song:** at the next bar line, or right at the playhead if it's on one, one loop long. Put “Rolling” in the song, bars 22–25. [Undo] [Change]. Change has "From bar" and "Bars". The form under Change is titled "Where “Rolling” goes", with Change and Cancel. It says "Type a bar number, from 1." or "Type a whole number of bars, from 1."
 - **The clip's player isn't copied,** either way round, and the notice adds "Its player, Hat variations, wasn't copied." or "Its 2 players weren't copied."
-- **Change is refused (#155):** the notice becomes "You changed “Rolling” since, so it can't be changed from here. Drag the clip or its ends instead." [Show it]. Or "Moss changed “Rolling” since, …". If the clip is gone: "Moss removed “Rolling”, so there's nothing to change."
+- **Change is refused (#155):** the notice becomes "You changed “Rolling” since, so it can't be changed from here. Drag the clip or its ends instead." [Show it]. Or "Moss changed “Rolling” since, …". If the clip is gone: "Moss removed “Rolling”, so there's nothing to change." With nobody to name: "“Rolling” was removed, so there’s nothing to change." A change near the clip, not to it: "Moss changed this part of the song since, so “Rolling” can’t be changed from here. Drag the clip or its ends instead."
 - **Copy to Clips:** below the note tools in an open track, and in the clip menu. It goes in the track's first empty slot, or a new row. Copied “Answer” to row 4 in Clips. [Undo] [Show it]. With several selected: "Copied 3 clips to Clips.", and Show it goes to the first. While the clip shown in an open track is one from Clips playing over the song, the button is off: "This clip is in Clips already."
 - Copy and paste do the same. The clip's automation goes with it. Changing one never changes the other.
 - **In the grid,** double-click or Enter on an empty slot makes a one-bar clip and opens it, without launching.
@@ -142,13 +143,13 @@ The same one in an open track and below Clips and Sound.
 - **A lane's name is a menu:** "Has automation" first, then the track (Level, Pan, Mute), each node by name, "Sends" ("Reverb: Level"), then "Shared by the whole song" (macros, then Master). Values inside a list, such as one drum's level, can't be automated, so they aren't there.
 - **"Add lane"** is below. Opening a track shows the lanes you last had, or up to three that have automation. Closing one only hides it. Below Clips and Sound there's one lane.
 - **Song / Clip switch:** which line you edit. The other is faint. Where a clip's own line plays: "The clip's line plays here". It repeats with the clip's loop. Shared settings have no switch, because clips can't move them.
-- **Points:** click to add, drag to move, Delete removes. Option-drag draws freehand (A). A point's menu has "Straight to the next", "Hold until the next", a value to type, and Delete. Enter on a chosen point types its value. A freehand stroke never changes the line outside it.
+- **Points:** click to add, drag to move, Delete removes. Option-drag draws freehand (A). A point's menu has "Straight to the next", "Hold until the next", a value to type, and Delete. Enter on a chosen point types its value. A freehand stroke never changes the line outside it. A first click on an empty line puts the point at the knob's value, so nothing sounds different. In a clip where the song already has a line, it goes where you clicked.
 - **A sudden jump** is one upright line. Drag the upright and both ends go sideways. Drag an end up or down and only that end moves. Put a point down where there already is one, at another height, and the two make a jump. Delete one end and the other stays, and the line goes on to the next point as it did. Underneath, it's two points one tick apart.
 - **A first line takes the knob over for the whole song,** at the old value outside what was drawn. So it says so, with Undo: "Filter: Cutoff now follows a line for the whole song." Later changes to that line say nothing.
 - **A clip's first line covers the song's for that whole clip.** Only if the song has one: "In “Answer”, Filter: Cutoff now follows the clip's line, not the song's." [Undo]. If the song has none: "In “Answer”, Filter: Cutoff now follows the clip's line." [Undo]
 - **Removing the last point removes the line:** "Filter: Cutoff is set by its knob again." [Undo]. In a clip, when the song has a line: "In “Answer”, Filter: Cutoff follows the song's line again." [Undo]
 - With one point the line is level, and dragging the point moves all of it.
-- **One notice per action.** If two sentences are true, they share it. A notice is plain words: who did it is named, with no mark.
+- **One notice per action.** If two sentences are true, they share it. A notice is plain words: who did it is named, with no mark. A notice with Undo goes once its change is undone, however that was done.
 - **In a lane's menu** Master's own settings are "Master: Level", its other nodes' "Master limiter: Push". Two nodes of one name on a track: the second is "Filter 2: Cutoff".
 - **Points close together:** one less than 6 px from the last dot drawn gets no dot, unless it's selected. The line is always whole, and zooming in shows them.
 - **A shared setting's line is grey,** not the track's colour, because it belongs to no track.
