@@ -1014,7 +1014,6 @@ fn a_clip_that_repeated_stays_one_that_goes_round() {
     assert_eq!(clips_of(&jam.song(), tracks[0]), all);
 }
 
-/// A launched clip goes by the clock of what was played, and not by where the song is.
 /// The second track has no clip at all. Its notes differ in each of the player's loops.
 #[test]
 fn what_a_player_on_the_song_gave_where_no_clip_is_becomes_one_clip_with_the_tracks_name() {
@@ -1075,6 +1074,7 @@ fn silence_is_kept_and_a_clips_automation_goes_on_under_a_player_on_the_song() {
     assert!(compares(&jam, &keep, tracks, true, "with automation") > 10_000);
 }
 
+/// A launched clip goes by the clock of what was played, and not by where the song is.
 #[test]
 fn a_launch_goes_by_its_own_clock_after_the_song_began_elsewhere() {
     let elsewhere = |jam: &mut Jam| link::Dawai::jump(&mut jam.open, Ticks(5 * BAR), by()).unwrap();
