@@ -277,6 +277,26 @@ fn every_node_is_told() {
     }
 }
 
+/// The window draws how far a macro moves a setting from this.
+#[test]
+fn every_setting_that_can_be_moved_says_how_far() {
+    let nodes: Value =
+        serde_json::from_slice(&link::node_list(&translator::nodes())).expect("it's JSON");
+    let mut moved = 0;
+    for node in nodes["nodes"].as_array().unwrap() {
+        for setting in node["settings"].as_array().unwrap() {
+            let can = setting["moves"] != "never";
+            assert_eq!(setting.get("amount").is_some(), can, "{setting}");
+            moved += usize::from(can);
+        }
+        // What's in a list can't be moved.
+        for setting in node["list"]["each"].as_array().into_iter().flatten() {
+            assert_eq!(setting.get("amount"), None, "{setting}");
+        }
+    }
+    assert!(moved > 20, "{moved}");
+}
+
 fn fields(json: &Value) -> Vec<&String> {
     let mut all: Vec<_> = json.as_object().unwrap().keys().collect();
     all.sort();

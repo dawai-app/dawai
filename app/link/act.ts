@@ -11,6 +11,7 @@ import type { Id } from "./records.ts";
 import { byName, peopleOf, Shapes } from "./now.ts";
 import { byOrder, nameOf, side } from "./shown.ts";
 import { boxActs } from "./boxes.ts";
+import { macroActs } from "./macros.ts";
 import { noteActs } from "./notes.ts";
 import { trackActs } from "./tracks.ts";
 import { asNumber, atPlace, signs, written } from "./units.ts";
@@ -231,6 +232,10 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
       else tell(o, { name: "Automation", done: "turned back on", doing: "turning back on" });
     });
   };
+  /** When it works, the answer is the other song: what was asked in this one is gone with it. */
+  const another = (is: "open_song" | "new_song", name: string) => ask(is, { name }).then((o) => (o.is === "refused" ? { wrong: curly(reason(o.why)), ...(o.why.field === "name" && { field: true }) }
+    : o.is !== "gone" ? { wrong: "The connection to dawai broke, so that may not have happened." }
+    : dawai.songs === songs ? { wrong: "dawai stopped and started again, so that may not have happened." } : undefined));
   const cannot = new Set(NOT_YET);
   for (const [one, does] of [["loop", ["loop"]], ["undo", ["undo", "back"]], ["cancel", ["cancel"]], ["jump", ["seek"]], ["play", ["play"]], ["pause", ["play"]], ["silence", ["silence"]], ["launch", ["launch", "launchRow"]], ["stop", ["launch", "launchRow"]], ["back", ["backToSong"]], ["solo", ["solo", "clearSolo"]], ["unsolo", ["solo", "clearSolo"]], ["give_back", ["giveBack", "allBack"]]] as const) if (!takes.has(one)) for (const d of does) cannot.add(d);
   return {
@@ -337,6 +342,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     moveMarks, removeMarks,
     setKey: (key) => mark(changed("Key"), [{ set: "song", field: "key", ...(key && { now: key }) }]),
     ...boxActs({ dawai, change, tell, named, notice }),
+    ...macroActs({ dawai, change, tell, notice }),
     cancel: (id) => void cancel(id),
     undo: (id) => {
       const h = dawai.known().happened.find((x) => String(x.change.edit) === id);
@@ -357,6 +363,11 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     // Their buttons are off and say so. Only their keys get here.
     stopAgents: () => say({ id: "no stopping", text: `dawai can’t stop agents yet.${dawai.known().playback.playing && !dawai.known().playback.silent ? " To stop the sound, press Pause." : ""}` }),
     seen: nothing, player: nothing, findSound: nothing, keep: nothing, startSound: nothing,
+    ...(takes.has("songs") && {
+      songs: () => ask("songs", {}).then((o) => (o.is === "done" ? o.songs : o.is === "refused" ? { wrong: curly(reason(o.why)) } : undefined)),
+      openSong: (name) => another("open_song", name), newSong: (name) => another("new_song", name),
+      notOpened: (name, { wrong }) => say({ id: "not opened", stays: true, text: `“${name}” wasn’t opened. ${wrong}` }),
+    }),
     ...(takes.has("address") && { connect: () => ask("address", {}).then((o) => (o.is === "done" ? o.address : o.is === "refused" ? { wrong: curly(reason(o.why)) } : undefined)) }),
   };
 }

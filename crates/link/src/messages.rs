@@ -984,6 +984,10 @@ fn settings(all: &[song::Setting], defs: &[describe::Setting], automate: bool) -
             "automates": automate && setting.can_be_automated(),
         });
         put_values(&mut about, setting.holds, setting.start.as_ref());
+        // What's in a list can't be moved.
+        if let Some(Hold::Number { low, high }) = setting.amount.filter(|_| automate) {
+            about["amount"] = json!({ "low": low, "high": high });
+        }
         about
     });
     each.collect()

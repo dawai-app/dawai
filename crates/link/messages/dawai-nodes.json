@@ -30,6 +30,7 @@
           "moves": "semitones",
           "low": 20,
           "high": 20000,
+          "amount": { "low": -119.59, "high": 119.59 },
           "start": 1000,
           "fast": true,
           "automates": true
@@ -42,6 +43,7 @@
           "moves": "evenly",
           "low": 0,
           "high": 100,
+          "amount": { "low": -100, "high": 100 },
           "start": 10,
           "fast": true,
           "automates": true
@@ -66,6 +68,7 @@
           "moves": "evenly",
           "low": -48,
           "high": 48,
+          "amount": { "low": -96, "high": 96 },
           "start": 0,
           "fast": true,
           "automates": true
