@@ -142,8 +142,9 @@ function useSaid() {
 
 /** The tempo that's heard, as a number to type or to step with ↑ and ↓. Nothing of the song changes. */
 function NowTempo({ song, now, act, leaving }: { song: Song; now: Now; act: Act; leaving: Leaving }) {
-  const [heard, hear] = useState(() => heardAt(song, now)), stepped = useRef<number>(undefined);
-  useFrame(() => { const is = heardAt(song, now); if (is !== heard) hear(is); });
+  const [heard, hear] = useState(() => heardAt(song, now)), stepped = useRef<number>(undefined), told = useRef(heard);
+  // Only when what's told changes: a step shows at once, and what's told is behind it for a moment.
+  useFrame(() => { const is = heardAt(song, now); if (is !== told.current) hear((told.current = is)); });
   const letGo = () => {
     if (stepped.current === undefined) return;
     stepped.current = undefined;

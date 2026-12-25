@@ -67,7 +67,8 @@ test("the notice's Undo takes back that change, and the notice goes", async () =
 
 test("a typed tempo is one edit, on Enter or a click elsewhere, and Escape puts the old one back", async () => {
   const { page, faults } = await open(), tempo = panel(page).getByRole("textbox", { name: "In the song" });
-  const openIt = async () => { await button(page).click(); await tempo.waitFor(); };
+  // The panel puts the keyboard on its first field, "Now", a moment after it opens.
+  const openIt = async () => { await button(page).click(); await panel(page).locator("input:focus").waitFor(); };
   await openIt();
   await tempo.fill("200");
   assert.equal((await changes(page)).length, 0, "not on each key");

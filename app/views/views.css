@@ -10,8 +10,8 @@
 .position { min-width: 66px; font-size: var(--text-big); font-weight: var(--weight-strong); font-stretch: var(--width-wide); font-variant-numeric: tabular-nums; }
 .position.silent { color: var(--dim); }
 .facts { display: flex; gap: 12px; }
-.facts .bpm-part { display: flex; align-items: center; font-variant-numeric: tabular-nums; }
-.facts .bpm { min-width: 7ch; }
+.facts .bpm-part { display: flex; align-items: center; }
+.tempo.moved .bpm { min-width: 7ch; font-variant-numeric: tabular-nums; } /* so nothing beside it shifts as it changes */
 .facts .bpm-part > :is(.mark, .wave) { flex: none; margin-right: 4px; }
 .facts .bpm-part > .mark { width: 12px; height: 12px; }
 .tempo { display: flex; flex: none; align-items: center; gap: 8px; }
