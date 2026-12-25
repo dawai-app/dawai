@@ -1170,12 +1170,10 @@ fn bars_that_loop_are_kept_from_their_top_where_they_were_heard() {
 fn a_top_doesnt_count_if_the_song_has_left_the_bars_since() {
     let (mut song, [track, _]) = two_tracks();
     let row = RowAt::New("Row".into());
-    let clip = put(
-        &mut song,
-        ClipAt::Grid { track, row },
-        (32 * BAR, 0),
-        notes(&[(0, 400, 60)]),
-    );
+    let inside: Vec<_> = (0..32).map(|bar| (bar * BAR, 400, 60)).collect();
+    // Longer than all that's kept, so its own round never counts.
+    let to = ClipAt::Grid { track, row };
+    let clip = put(&mut song, to, (32 * BAR, 0), notes(&inside));
     let mut jam = Jam::new(song);
     jam.cue(Act::Launch { clip }, When::Now);
     jam.plays();
