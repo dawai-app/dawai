@@ -1,0 +1,137 @@
+// The song's name in the top bar, and the panel it opens: the songs there are, and a new one. Another song opens in place of this
+// one, and then the whole window begins afresh. So when it works there's nothing left here to say so.
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Button, Field, Heading, PanelUnder, useArrows } from "../look/index.ts";
+import { notYet, type Act, type NotOpened, type Now, type Song, type SongName } from "./model.ts";
+
+/** The person has chosen another song here, so the keyboard goes to the name of the one that comes. */
+let chosen = false;
+/** Until something that takes long says so, in milliseconds. */
+const SOON = 500;
+
+export function Songs({ song, now, act, off }: { song: Song; now: Now; act: Act; off: boolean }) {
+  const at = useRef<HTMLSpanElement>(null), [under, open] = useState<HTMLElement>();
+  const button = () => at.current!.querySelector("button")!;
+  useEffect(() => {
+    if (!chosen) return;
+    chosen = false;
+    if (document.activeElement === document.body) button().focus({ focusVisible: true } as FocusOptions);
+  }, []);
+  // With little room the button gives way, and then the panel is where it would be.
+  const press = () => open((was) => (was || off ? undefined : getComputedStyle(button()).visibility === "hidden" ? at.current! : button()));
+  const latest = useRef(press);
+  latest.current = press;
+  useEffect(() => {
+    // Also from a field. A browser would open a file.
+    const key = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== "o" || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
+      e.preventDefault();
+      if (!e.repeat) latest.current();
+    };
+    addEventListener("keydown", key, true);
+    return () => removeEventListener("keydown", key, true);
+  }, []);
+  useEffect(() => { if (off) open(undefined); }, [off]);
+  return (
+    <span ref={at} className="song-name">
+      <Button kind="quiet" disabled={off} label={`${song.name}. Open another, or start a new one.`} title={`${song.name}. Open another, or start a new one. ⌘O`} onPress={press}><span className="name">{song.name}</span></Button>
+      {under && !off && <PanelUnder under={under} label="Your songs" onClose={() => open(undefined)}><Panel song={song} now={now} act={act} /></PanelUnder>}
+    </span>
+  );
+}
+
+/** Whether something has gone on for so long that it's worth saying. */
+function useLong(on: boolean) {
+  const [long, set] = useState(false);
+  useEffect(() => {
+    if (!on) return;
+    const t = setTimeout(() => set(true), SOON);
+    return () => { clearTimeout(t); set(false); };
+  }, [on]);
+  return on && long;
+}
+
+const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+/** "New song", or "New song 2" if there's one already. */
+export function freeName(names: readonly string[]) {
+  for (let n = 1; ; n++) { const name = n > 1 ? `New song ${n}` : "New song"; if (!names.some((o) => same(o, name))) return name; }
+}
+
+type Going = { name: string; is: "open" | "new" };
+
+function Panel({ song, now, act }: { song: Song; now: Now; act: Act }) {
+  const panel = useRef<HTMLDivElement>(null);
+  const [all, list] = useState<readonly SongName[] | { wrong: string }>(), [asked, ask] = useState(0);
+  const [name, type] = useState<string>(), [no, refuse] = useState<Going & NotOpened>(), [going, go] = useState<Going>();
+  const songs = all && !("wrong" in all) ? all : [], looks = useLong(!all), opens = useLong(!!going), arrows = useArrows<HTMLDivElement>("list");
+  const first = () => panel.current?.querySelector<HTMLElement>("[data-item]") ?? panel.current?.querySelector("button");
+  const here = useRef(true);
+  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
+  // Each time it's opened, and after a refusal: a song may have been made since.
+  useEffect(() => {
+    let still = true;
+    void Promise.resolve(act.songs?.()).then((got) => { if (still) list(got ?? { wrong: "dawai didn’t answer. Close this and open it again." }); });
+    return () => { still = false; };
+  }, [asked]);
+  // Once the songs are here the keyboard goes to the first that can be opened, unless it's been used meanwhile.
+  const [used, use] = useState(false);
+  useLayoutEffect(() => { if (all && !used && name === undefined) first()?.focus(); }, [all]);
+  const start = async (what: Going) => {
+    if (going) return;
+    refuse(undefined);
+    go(what);
+    chosen = true;
+    const wrong = await (what.is === "new" ? act.newSong : act.openSong)?.(what.name);
+    if (!wrong) return; // the other song is on its way, and all of this goes
+    chosen = false;
+    if (!here.current) return act.notOpened?.(what.name, wrong); // it was closed meanwhile
+    go(undefined);
+    refuse({ ...what, ...wrong });
+    ask((n) => n + 1);
+  };
+  const field = () => { if (going) return; refuse(undefined); type(freeName(songs.map((s) => s.name))); };
+  const back = () => { if (going) return; refuse(undefined); type(undefined); use(false); requestAnimationFrame(() => first()?.focus()); };
+  useLayoutEffect(() => { if (name !== undefined) panel.current!.querySelector("input")!.select(); }, [name === undefined]);
+  const { others, open } = { others: songs.filter((s) => !s.open).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })), open: songs.find((s) => s.open) };
+  const wait = going ? { "aria-disabled": true } : {}, wrong = no && <p className="problem" role="alert">{no.wrong}</p>;
+  return (
+    <div ref={panel} className={"songs-panel" + (going ? " going" : "")} onKeyDown={(e) => {
+      use(true);
+      if (e.key !== "Escape" || name === undefined) return;
+      e.preventDefault(); // the panel stays: only the field goes
+      e.stopPropagation();
+      back();
+    }}>
+      {name === undefined ? (<>
+        <div className="top"><Heading>Your songs</Heading><Button small disabled={!!going} onPress={field}>New song</Button></div>
+        <div className="names" {...arrows}>
+          {open && <div className="one"><span className="name">{open.name}</span><span className="dim">Open</span></div>}
+          {others.map((s) => {
+            const mine = going?.name === s.name;
+            return <div key={s.name}><button type="button" className="one" data-item {...wait} title={s.name} onClick={() => void start({ name: s.name, is: "open" })}><span className="name">{s.name}</span>{mine && opens && <span className="dim" role="status">Opening…</span>}</button>{no?.name === s.name && wrong}</div>;
+          })}
+        </div>
+        {no && !others.some((s) => s.name === no.name) && wrong}
+        {looks && <p className="dim" role="status">Looking for your songs…</p>}
+        {all && "wrong" in all && <p className="problem" role="alert">{all.wrong}</p>}
+        <Hints song={song} now={now} act={act} />
+      </>) : (<>
+        <Field label="Name of the new song" value={name} problem={no?.name === undefined || !no.field ? undefined : no.wrong} onChange={(to) => { if (!going) { refuse(undefined); type(to); } }} onEnter={() => void start({ name, is: "new" })} />
+        <div className="buttons"><Button kind="main" onPress={() => void start({ name, is: "new" })}>{opens ? "Opening…" : "Create"}</Button><Button disabled={!!going} onPress={back}>Back</Button></div>
+        {no && !no.field && wrong}
+        <Hints song={song} now={now} act={act} />
+      </>)}
+    </div>
+  );
+}
+
+/** What changes with another song, and only what's true now. */
+function Hints({ song, now, act }: { song: Song; now: Now; act: Act }) {
+  const agents = song.people.filter((p) => p.shape !== 0).map((p) => p.name), launched = song.tracks.some((t) => typeof t.launched === "number");
+  const all = [
+    now.playing && now.silent === undefined && "The music stops when another song opens.",
+    launched && !notYet(act, "keep") && "Launched clips aren’t in the song. Press “Keep what I’m hearing” first to have them there.",
+    agents.length > 0 && `${agents.length > 1 ? `${agents.slice(0, -1).join(", ")} and ${agents.at(-1)} come` : `${agents[0]} comes`} along.`,
+  ].filter((x) => typeof x === "string");
+  return all.length > 0 && <div className="hints">{all.map((x) => <p key={x} className="dim">{x}</p>)}</div>;
+}

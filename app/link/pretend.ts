@@ -5,7 +5,7 @@ import type { Ask, Does, Fault, FromDawai, FromWindow, HelloAgain, Looping, Made
 import type { Edit, Fact, Id, Kind, Thing } from "./records.ts";
 import { NOTE_TOOLS, SOUNDS } from "./songs.ts";
 
-const TAKES = ["loop", "edit", "turn", "undo", "cancel", "play", "pause", "silence", "jump", "save", "address", "launch", "stop", "back", "solo", "unsolo", "give_back"];
+const TAKES = ["loop", "edit", "turn", "undo", "cancel", "play", "pause", "silence", "jump", "save", "address", "launch", "stop", "back", "solo", "unsolo", "give_back", "songs", "open_song", "new_song"];
 const LETTERS: Partial<Record<Kind, string>> = { note: "x", clip: "c", track: "t", node: "n", cable: "w", tempo: "b", signature: "g", section: "s" };
 
 export class Pretend {
@@ -21,6 +21,10 @@ export class Pretend {
   /** The dawai it is, if `run` alone doesn't say: it stays when another song is opened. */
   started: string | undefined;
   openedBy: string | undefined;
+  before: string | undefined;
+  notes: string[] = [];
+  /** The other songs there are. */
+  others = ["Night bus", "Rain 2"];
   /** In the address for agents. */
   key = "k3y-nobody-sees";
   /** The old one was damaged. */
@@ -38,7 +42,7 @@ export class Pretend {
   /** Nothing is answered until `answer` is called. */
   holding = false;
   /** Said to the next request that comes to its answer, instead of doing it. */
-  refusal: Pick<Refused, "wrong" | "fix" | "why" | "causes" | "causes_in_all"> | undefined;
+  refusal: Pick<Refused, "wrong" | "fix" | "field" | "why" | "causes" | "causes_in_all"> | undefined;
   /** After a fault: what it says once it's silenced. */
   quiet: Fault | undefined;
   number = 500;
@@ -120,6 +124,17 @@ export class Pretend {
     this.cut();
   }
 
+  get called() { return (this.song.get("song") as { name?: string } | undefined)?.name ?? ""; }
+  /** Another song in place of this one, with the same things in it but for its name. */
+  opens(name: string, by = "You", notes: string[] = []) {
+    this.started ??= this.run;
+    [this.openedBy, this.before, this.notes] = [by, this.called, notes];
+    this.others = [...this.others.filter((o) => o !== name), this.called];
+    this.playback = { ...this.playback, playing: false };
+    this.song.set("song", { ...this.song.get("song")!, name } as Thing);
+    this.restart([...this.song.values()]);
+  }
+
   #hear(m: FromWindow) {
     this.heard.push(m);
     if (m.is === "hello") return this.#greet(m);
@@ -134,7 +149,7 @@ export class Pretend {
   #greet({ back, secret }: WindowHello) {
     if (secret !== this.secret) { this.say({ is: "no", version: this.version, wrong: "That's not the secret", fix: "Look it up again" }); return this.#close(); }
     const known = back?.run === this.run && !this.forgets;
-    this.say({ is: "hello", version: this.version, run: this.run, started: this.started ?? this.run, ...(this.openedBy && { opened_by: this.openedBy }), window: "w1", you: "p1", takes: this.takes, ...(known && { back: { until: this.#until } }) }, { is: "nodes", nodes: [...this.#nodes], note_tools: [...this.noteTools], sounds: [...this.sounds] });
+    this.say({ is: "hello", version: this.version, run: this.run, started: this.started ?? this.run, ...(this.openedBy && { opened_by: this.openedBy }), ...(this.before && { before: this.before }), ...(this.notes.length && { notes: this.notes }), window: "w1", you: "p1", takes: this.takes, ...(known && { back: { until: this.#until } }) }, { is: "nodes", nodes: [...this.#nodes], note_tools: [...this.noteTools], sounds: [...this.sounds] });
     if (this.breaks) { this.breaks--; return this.#close(); }
     this.whole(known ? this.#sent.filter((a) => a.ask > back!.answered) : []);
   }
@@ -156,6 +171,9 @@ export class Pretend {
     this.refusal = undefined;
     if (refused) return this.say(done({ is: "refused", ask: m.ask, ...refused }));
     if (m.is === "save" && this.saving.saving === "failing") return this.say(done({ is: "refused", ask: m.ask, wrong: this.saving.why }));
+    if (m.is === "songs") return this.say(done({ is: "answer", ask: m.ask, songs: [...this.others, this.called].sort().map((name) => ({ name, ...(name === this.called && { open: true as const }) })) }));
+    if (m.is === "new_song" && [...this.others, this.called].some((o) => o.toLowerCase() === m.name.toLowerCase())) return this.say(done({ is: "refused", ask: m.ask, wrong: `There's already a song called “${m.name}”.`, field: "name" }));
+    if (m.is === "new_song" || m.is === "open_song") return this.opens(m.name);
     if (m.is === "turn") {
       const { set, field, now } = m;
       this.moved = [...this.moved.filter((x) => x.set !== set || x.field !== field), { set, field, now, by: "p1", does: "hand", on: true, back: "song" }];
