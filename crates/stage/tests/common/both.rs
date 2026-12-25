@@ -125,6 +125,14 @@ impl Both {
         }
     }
 
+    /// Whatever is held was asked again when that could matter, so asking all of it again changes nothing.
+    pub fn nothing_more_can_land(&self) {
+        let mut again = self.finished.clone();
+        assert_eq!(again.asks_all_held_again(), None, "it could have landed");
+        finish(&mut again);
+        assert_eq!(again.waiting(), self.finished.waiting(), "asked again");
+    }
+
     /// Whether everything that's loading loads now.
     pub fn all_at_once(&mut self) -> bool {
         self.several && self.dice.one_in(3)

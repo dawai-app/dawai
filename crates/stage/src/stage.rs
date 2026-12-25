@@ -565,6 +565,13 @@ impl Stage {
         !self.unlisted.is_empty()
     }
 
+    /// Tries once more to land what's held, and has all that it waits for worked out again. For the tests: nothing should come of
+    /// it, because whatever lands does this already where it can matter.
+    pub fn asks_all_held_again(&mut self) -> Option<Landed> {
+        self.landing.forget_what_was_found();
+        self.settle_what_is_due(true)
+    }
+
     /// How often everything that held edits wait for has been worked out. When it's one more, there's a new whole list.
     pub fn lists(&self) -> u64 {
         self.lists

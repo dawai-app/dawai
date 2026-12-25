@@ -373,6 +373,8 @@ struct Session {
     /// Tracks are stopped too, and cues play and stop the song. Not in the sessions that are kept, so that they stay what they
     /// were.
     performs: bool,
+    /// Asks all that's held again after every turn, the long way.
+    asks_again: bool,
     /// The edits and cues whose moments are worked out here too.
     asked: BTreeSet<u64>,
     /// The second part of each clip that was cut in two, and what was waiting on that clip then.
@@ -422,6 +424,7 @@ impl Session {
             did: BTreeSet::new(),
             launched: Launched::new(),
             performs: !FOUND.contains(&seed),
+            asks_again: seed % 10 == 3,
             asked: BTreeSet::new(),
             parts: BTreeMap::new(),
             cut_from: BTreeMap::new(),
@@ -496,7 +499,10 @@ impl Session {
             if turn % 10 == 5 {
                 self.nothing_is_heard_of_what_is_hidden(counts);
             }
-            if turn % 10 == 0 || persons {
+            if self.asks_again {
+                self.stage.nothing_more_can_land();
+            }
+            if turn % 2 == 0 || persons {
                 self.nothing_waits_for_nothing(counts);
             }
         }
@@ -1163,7 +1169,7 @@ impl Session {
                 on_it.any(|n| !all.contains(n) && self.is_to_come(landed, *n))
                     && !self.is_settled(&all, *number, fact)
             });
-            // Removing a clip waits for as long as what was cut from it does.
+            // Removing a clip waits for as long as what was cut from it does, and so does bringing it back.
             let silent = facts.iter().any(|fact| {
                 self.goes_before_its_part(landed, &all, *number, fact)
                     && !self.is_settled(&all, *number, fact)
@@ -1178,8 +1184,9 @@ impl Session {
         check(&song, &self.start).is_ok().then_some(song)
     }
 
-    /// Whether this removes a clip, and not a second part that was cut from it before, which is still to be made and has something
-    /// that waits. `all`: `landed`, and what lands with this.
+    /// Whether this removes a clip, or brings back one that sounds, and not a second part that was cut from it before, which is still to be made and has something
+    /// that waits. One that's brought back doesn't wait for what's settled once this has landed. `all`: `landed`, and what lands
+    /// with this.
     fn goes_before_its_part(
         &self,
         landed: &BTreeSet<u64>,
@@ -1187,8 +1194,14 @@ impl Session {
         number: u64,
         fact: &Fact,
     ) -> bool {
-        let Fact::Gone(clip, _) = fact else {
-            return false;
+        let sounds = |clip| {
+            let known = self.known(landed);
+            known.sounding.as_ref().unwrap().contains_key(clip)
+        };
+        let (clip, comes_back) = match fact {
+            Fact::Gone(clip, _) => (clip, false),
+            Fact::Made(clip, _) if clip.kind() == Kind::Clip && sounds(clip) => (clip, true),
+            _ => return false,
         };
         let mut parts = self.cut_from.iter().filter(|(_, of)| *of == clip);
         parts.any(|(part, _)| {
@@ -1196,7 +1209,11 @@ impl Session {
             let mut own = self.change(number).facts.iter().filter(is);
             let goes_too = own.any(|f| matches!(f, Fact::Gone(..)));
             let mut waits = self.parts[part].iter();
-            let waits = waits.any(|n| self.is_to_come(landed, *n));
+            let is_left = |n: u64| {
+                let mut facts = self.change(n).facts.iter();
+                facts.any(|fact| !self.is_settled(all, n, fact))
+            };
+            let waits = waits.any(|n| self.is_to_come(landed, *n) && (!comes_back || is_left(*n)));
             let mut changes = self.stage.song().since(0);
             !goes_too
                 && waits
@@ -2610,19 +2627,25 @@ impl Session {
             for file in &line.loading {
                 assert!(!self.loaded.contains(&**file), "{file} is loaded");
             }
-            // Rule 1: no other one that's waiting would let a person's land. For more of them together the stage
-            // only looks so many ways, so now and then it misses some. Those are counted, and still land in the end.
+            // Rule 1: no other one that's waiting would let a person's land. What's already undone doesn't count as making room. For
+            // more of them together the stage only looks so many ways, so now and then it misses some. Those are counted, and
+            // still land in the end.
             if line.who == self.people[0] && !self.beside.contains(&line.number) {
                 assert!(!line.loading.is_empty(), "rule 1: {line:?}");
                 let others = waiting.iter().filter(|w| !w.is_cue).map(|w| w.number);
                 let others: Vec<u64> = others.filter(|n| *n != line.number).collect();
-                for other in &others {
+                let undone_by = |n: &u64| self.stage.song().undone_by(*n);
+                for other in others.iter().filter(|n| undone_by(n).is_none()) {
                     let ready = self.is_ready(&self.landed, &[line.number, *other].into());
                     assert!(!ready, "#{other} would let it land: {line:?}");
                 }
                 for _ in 0..8 {
                     let some = others.iter().copied().filter(|_| !dice.one_in(3));
-                    let group = some.chain([line.number]).collect();
+                    let mut group: BTreeSet<u64> = some.chain([line.number]).collect();
+                    let whole = group.clone();
+                    group.retain(|n| {
+                        *n == line.number || undone_by(n).is_none_or(|undo| whole.contains(&undo))
+                    });
                     self.missed_some |= self.is_ready(&self.landed, &group);
                 }
             }
