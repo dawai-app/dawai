@@ -353,9 +353,15 @@ impl Now {
     }
 }
 
-/// Each change that was a keep and can still be changed, and how many bars it kept.
-pub fn keeps(all: impl Iterator<Item = (u64, usize)>) -> Json {
-    let each = all.map(|(number, bars)| json!({"number": number, "bars": bars}));
+/// Each change that was a keep and can still be changed, how many bars it kept, and whether they were asked for as the newest.
+pub fn keeps(all: impl Iterator<Item = (u64, usize, bool)>) -> Json {
+    let each = all.map(|(number, bars, is_newest)| {
+        let mut keep = json!({"number": number, "bars": bars});
+        if is_newest {
+            keep["newest"] = true.into();
+        }
+        keep
+    });
     each.collect()
 }
 
@@ -1660,7 +1666,7 @@ mod tests {
                 "dawai-keeps",
                 json(
                     Now {
-                        keeps: keeps([(418, 8), (424, 4)].into_iter()),
+                        keeps: keeps([(418, 8, true), (424, 4, false)].into_iter()),
                         ..Now::default()
                     }
                     .keeps_since(&Now::default())

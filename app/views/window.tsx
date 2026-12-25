@@ -341,7 +341,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
     const put = !trouble && m.put;
     if (put) return [{ name: "Change", label: "Change where it goes", onPress: () => { onSaid(m.id); setPutBox({ ...put, n: ++boxes.current }); } }];
     const line = !trouble && song.happened.find((e) => e.id === m.kept);
-    return line && line.keep !== undefined && !line.undone ? [{ name: "Change", label: "Change what was kept", onPress: () => { onSaid(m.id); openKeep({ of: line.id, bars: line.keep! }); } }] : [];
+    return line && line.keep !== undefined && !line.undone ? [{ name: "Change", label: "Change what was kept", onPress: () => { onSaid(m.id); openKeep({ of: line.id, bars: line.keep!, newest: line.newest }); } }] : [];
   };
   const part = { song, now, act, open: openTab, grid, onGrid: setGrid };
   const shared = { part, keeping, selected, onSelect: select, opened }, editor = { tabs: slots.tabs, tab, onTab: setTab, tall: { tall, onTall: setTall } };
@@ -351,7 +351,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       top={<TopBar song={song} now={now} view={view} act={act} trouble={trouble} none={none} saved={saved} quit={quit} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} unheard={unheard} onView={setView} keepAt={keepAt} keeping={keepBox} onKeeping={openKeep} agents={agents} connecting={connecting} onConnecting={connect} />}
       macros={!none && <Macros song={song} act={act} knobs={(id, e) => macros.current.set(id, e)} added={addedMacro} shows={showLink} />}
       road={trouble ? <SoundTrouble trouble={trouble} none={none} act={act} saved={saved} fault={fault} quit={quit} /> : <Road song={song} now={now} unused={!waited} onOpen={showChange} />}
-      side={!none && <AgentsPanel song={song} playing={live.now.playing} act={act} agents={agents} onConnect={() => connect(true)} onChangeKeep={trouble ? undefined : (of, bars) => openKeep({ of, bars })} />}
+      side={!none && <AgentsPanel song={song} playing={live.now.playing} act={act} agents={agents} onConnect={() => connect(true)} onChangeKeep={trouble ? undefined : (of, bars, newest) => openKeep({ of, bars, newest })} />}
       sounds={!none && <SoundsPanel song={song} selected={selected} act={act} search={searched} onBack={back} onAdded={select} onEffect={effectAdded} importing={importing} />}
       notices={<>
         <Notices onGone={onSaid} messages={said.map((m) => ({ ...m, actions: [...(m.actions ?? []), ...changes(m), ...shows(m), ...inSong(m)] }))} />

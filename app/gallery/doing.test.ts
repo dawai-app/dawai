@@ -80,6 +80,20 @@ test("Keep: the newest bars can be chosen instead, and the keyboard stays on the
   assert.equal(await its.getByRole("button", { name: /newest|Start where/ }).count(), 0);
 });
 
+test("Keep: Change after the newest were kept opens on the newest", async () => {
+  const { page, faults } = await open("view=Clips&state=keep-newer"), box = page.getByRole("dialog", { name: "Change what was kept" });
+  await page.getByRole("button", { name: /^Change: / }).press("Enter");
+  await box.getByRole("button", { name: "Use the newest 8 bars" }).press("Enter");
+  await box.getByText("in the middle of its loop").waitFor();
+  await box.getByRole("button", { name: "Keep", exact: true }).press("Enter");
+  await box.waitFor({ state: "detached" });
+  await page.locator(".notice").getByRole("button", { name: "Change where" }).or(page.locator(".notice").getByRole("button", { name: "Change what was kept" })).press("Enter");
+  await box.getByText("Bars 15–22. “Reply” starts in the middle of its loop. Replaces 3 clips").waitFor();
+  await box.getByRole("button", { name: "Start where “Reply” does" }).press("Enter"); // and back to the usual start
+  await box.getByText("so the newest 3 bars are left out.").waitFor();
+  assert.deepEqual(faults, []);
+});
+
 test("Keep: after a jump it asks where first, and a refusal leaves the box open", async () => {
   const { page, faults } = await open("view=Clips&state=keep-jumped"), box = page.getByRole("dialog", { name: "Where should these 8 bars go?" });
   await box.getByText("The song jumped while you played").waitFor();

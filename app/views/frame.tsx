@@ -364,7 +364,7 @@ export function Road({ song, now, unused, onOpen }: { song: Song; now: Now; unus
   );
 }
 
-export function AgentsPanel({ song, playing = true, act, agents, onConnect, onChangeKeep }: { song: Song; playing?: boolean; act: Act; agents: boolean; onConnect: () => void; onChangeKeep?: (of: string, bars: number) => void }) {
+export function AgentsPanel({ song, playing = true, act, agents, onConnect, onChangeKeep }: { song: Song; playing?: boolean; act: Act; agents: boolean; onConnect: () => void; onChangeKeep?: (of: string, bars: number, newest?: true) => void }) {
   const refusal = (id: string, text?: string) => text && act.closeRefusal ? { text, onClose: () => act.closeRefusal!(id) } : undefined;
   const inBars = (n: number) => (n <= 1 ? (playing ? "next bar" : "on Play") : `in ${Math.ceil(n)} bars`);
   const barsLeft = (n: number) => (n <= 1 ? "1 bar left" : `${Math.ceil(n)} bars left`);
@@ -402,7 +402,7 @@ export function AgentsPanel({ song, playing = true, act, agents, onConnect, onCh
         <LiveList heading="What’s happened" empty="Changes to the song show up here, and any of them can be undone." gone="No longer listed">
           {byDay(song.happened).flatMap(({ day, line: e }) => [day && <Day key={day.key}>{day.name}</Day>, e.edit
             ? <Row key={e.id} who={e.who} what={e.text} when={e.undone ? `undone by ${e.undone}` : e.when} past={!!e.undone} refusal={refusal(e.id, e.refused)} actions={[{ name: e.undone ? "Redo" : "Undo", cannot: notYet(act, "undo"), label: `${e.undone ? "Redo" : "Undo"}: ${e.text}`, onPress: () => act.undo(e.id) },
-              ...(onChangeKeep && e.keep !== undefined && !e.undone && !notYet(act, "keep") ? [{ name: "Change", label: `Change: ${e.text}`, onPress: () => onChangeKeep(e.id, e.keep!) }] : [])]} />
+              ...(onChangeKeep && e.keep !== undefined && !e.undone && !notYet(act, "keep") ? [{ name: "Change", label: `Change: ${e.text}`, onPress: () => onChangeKeep(e.id, e.keep!, e.newest) }] : [])]} />
             : <PastLine key={e.id} who={e.who}>{e.text}</PastLine>])}
         </LiveList>
       </section>

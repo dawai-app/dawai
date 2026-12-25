@@ -233,8 +233,11 @@ fn newest_counts_back_from_the_last_bar_line_although_a_clip_goes_round() {
         "kept the last 8 bars as bars 12–19"
     );
 
-    // Asking for the same again changes nothing.
     let number = done["change"]["edit"].as_u64().unwrap();
+    let newest = json!([{"number": number, "bars": 8, "newest": true}]);
+    assert_eq!(keeps(&mut window), newest);
+
+    // Asking for the same again changes nothing.
     let ask = window.asks(json!({"is": "keep", "bars": 8, "newest": true, "of": number}));
     let (same, _) = answered(&mut window, ask);
     assert_eq!(

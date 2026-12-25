@@ -347,8 +347,9 @@ export interface Kept {
   stays?: { who?: string; from: number; to: number };
   jumped?: true; // only for a `would_keep` that says a place: without one it would have needed it
 }
-/** A keep that can still be changed: the change that did it, and how many bars it kept. */
-export interface ChangeableKeep { number: number; bars: number }
+/** A keep that can still be changed: the change that did it, and how many bars it kept. `newest`: it was asked for as the
+ *  newest bars, see `Keeping`. */
+export interface ChangeableKeep { number: number; bars: number; newest?: true }
 /** What an edit did, beside its facts: the song before all of it against the song after. Only what there is. What's named here
  *  can be gone, and then its name is in the song as it was. */
 export interface WhatItDid {

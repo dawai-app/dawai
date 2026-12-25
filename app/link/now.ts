@@ -132,9 +132,10 @@ export function happenedOf(all: Known["happened"], who: ReadonlyMap<string, Pers
     ...turnedOn.map((t) => line(`turned on ${t.id}`, t.after, called(t.who), backOnLine(t.ended.map((e) => ({ ...e, whose: whose(e.by) })), t.left.map((l) => ({ ...l, who: called(l.by).shape === 0 ? "You" : called(l.by).name })), t.track, t.more))),
   ].sort((a, b) => b.after - a.after);
   const until = (edit: number) => beside.splice(0, beside.findLastIndex((l) => l.after >= edit) + 1).map((l): Event => l.event);
+  const changeable = (edit: number) => { const k = keeps.find((k) => k.number === edit); return k && { keep: k.bars, ...(k.newest && { newest: k.newest }) }; };
   const events = all.flatMap(({ change: c, undone, together }): Event[] => [...until(c.edit), {
     id: String(c.edit), who: who.get(c.who) ?? SOMEONE, text: saidOf(c, together), when: `bar ${c.bar}`, edit: true, date: c.date,
-    ...(undone ? { undone: by(who.get(undone.who) ?? SOMEONE) } : keeps.some((k) => k.number === c.edit) && { keep: keeps.find((k) => k.number === c.edit)!.bars }), ...(refused.has(`undo ${c.edit}`) && { refused: refused.get(`undo ${c.edit}`) }),
+    ...(undone ? { undone: by(who.get(undone.who) ?? SOMEONE) } : changeable(c.edit)), ...(refused.has(`undo ${c.edit}`) && { refused: refused.get(`undo ${c.edit}`) }),
   }]);
   return [...events, ...until(-Infinity)];
 }

@@ -1,6 +1,6 @@
 // "Keep what I'm hearing": asks dawai what a Keep would do, or to do it, and puts its answer in the designer's words.
 import { barAt, startOf } from "../views/bars.ts";
-import type { Act, Keep, Newest, Said } from "../views/model.ts";
+import type { Act, Keep, Newest, Said, WouldKeep } from "../views/model.ts";
 import type { Dawai, Outcome } from "./dawai.ts";
 import type { Kept, Keeping } from "./messages.ts";
 import { reason } from "./act.ts";
@@ -82,9 +82,9 @@ function newestOf(kept: Kept, names: Names): Newest | undefined {
 }
 
 /** The line for the newest bars: where they go, and what that costs. */
-function newestSay(newest: Newest, kept: Kept, names: Names): string {
+function newestSay(middle: string | undefined, kept: Kept, names: Names): string {
   const at = bars(kept, names);
-  return [`${at[0]!.toUpperCase()}${at.slice(1)}.`, ...(newest.middle ? [newest.middle] : []), ...then(kept, names, false)].join(" ");
+  return [`${at[0]!.toUpperCase()}${at.slice(1)}.`, ...(middle ? [middle] : []), ...then(kept, names, false)].join(" ");
 }
 
 /** The notice once it's done. `playing`: a track still plays a clip from the grid. */
@@ -144,7 +144,20 @@ export function keepActs({ dawai, ask, tell, say, unsay }: {
     say({ id: "kept", text: didSay(kept, asks.bars, names, playing), kept: String(number), change: number, actions: [{ name: "Undo", onPress: undo }] });
     return o;
   };
+  const wouldKeep = async (what: Keep): Promise<WouldKeep> => {
+    // Opened on the newest: what they're called comes with the usual ones, so those are asked about first.
+    const found = what.newest === true ? (await wouldKeep({ ...what, newest: undefined })).newest : undefined;
+    const newest = what.newest === true ? found : what.newest;
+    const asks = toAsk(what);
+    if ("refused" in asks) return {};
+    const names = namesNow(), o = await ask("would_keep", asks);
+    const its = found && { newest: found };
+    if (o.is === "done") return o.keep ? { jumped: !!o.keep.jumped, ...(what.newest ? { says: newestSay(newest?.middle, o.keep, names), ...its } : { says: wouldSay(o.keep, asks.bars, names), newest: newestOf(o.keep, names) }) } : {};
+    if (o.is !== "refused") return {};
+    return { ...its, ...(o.why.needs_place ? { says: "", jumped: true, moment: o.why.moment } : { says: reason(o.why) }) };
+  };
   return {
+    wouldKeep,
     keep: async (what) => {
       const asks = what ? toAsk(what) : { bars: PRESS };
       if ("refused" in asks) return asks;
@@ -155,14 +168,6 @@ export function keepActs({ dawai, ask, tell, say, unsay }: {
       // From the box it's said there. From a press, in a notice.
       if (what) return { refused: reason(why), ...(why.field === "bars" ? { field: "bars" as const } : why.field === "at" && { field: "from" as const }) };
       say({ id: "kept", text: reason(why) });
-    },
-    wouldKeep: async (what) => {
-      const asks = toAsk(what);
-      if ("refused" in asks) return {};
-      const names = namesNow(), o = await ask("would_keep", asks);
-      if (o.is === "done") return o.keep ? { jumped: !!o.keep.jumped, ...(what.newest ? { says: newestSay(what.newest, o.keep, names) } : { says: wouldSay(o.keep, asks.bars, names), newest: newestOf(o.keep, names) }) } : {};
-      if (o.is !== "refused") return {};
-      return o.why.needs_place ? { says: "", jumped: true, moment: o.why.moment } : { says: reason(o.why) };
     },
   };
 }
