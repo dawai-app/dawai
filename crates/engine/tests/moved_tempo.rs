@@ -403,3 +403,47 @@ fn a_move_that_finds_no_room_is_told_and_the_newest_counts() {
         clock.running_tick(40_000 - LATEST, &map)
     );
 }
+
+/// The song starts partway through a held note and a curve, and the tempo is moved within the block it starts in.
+#[test]
+fn a_move_right_after_the_start_leaves_what_the_song_starts_with() {
+    let map = tempo(120.0);
+    let start = Start::at(Ticks(480));
+    let curve = curve(&[(0, 70.0)], Then::Hold);
+    for late in [false, true] {
+        let mut w = Write::default();
+        let set = w.node("test_percent", &[("x", curve.clone())]);
+        let out = w.node("out", &[]);
+        if late {
+            let late = w.node("test_latest", &[]);
+            w.chain(&[late, set, out]);
+        } else {
+            w.chain(&[set, out]);
+        }
+        w.track();
+        let notes = w.notes_box(&[]);
+        let count = w.inside(notes, "test_count_up", &[("on", Set::Still(1.0))]);
+        w.chain(&[count, notes, out]);
+        w.plays(once([note(0, 100_000, 60, 100)]));
+        let plan = w.plan(map.clone(), out);
+        let whole = play_on(plan.clone(), start, &[], 8_000);
+        assert!(whole[7_999][0] > 1_000.0 && whole[7_999][1] == 1.0);
+        for (at, planned) in (0..40).flat_map(|at| [(at, false), (at, true)]) {
+            let ready = Ready::new(plan.clone(), RATE).unwrap();
+            let (mut player, mut remote) = Player::new(ready, start).unwrap();
+            let clock = Course::begin(start.at, None, (0, Ticks(0)), &map, PER_SECOND);
+            if planned {
+                // The same song in another plan, which lands in that block too.
+                let asked = remote.change(plan.clone(), When::At(at / 2), &[]);
+                asked.unwrap();
+            }
+            assert!(remote.goes_by(clock.moves(90.0, Ticks(0), at, &map)));
+            let mut sound = vec![[0.0; 2]; 8_000];
+            player.fill(&mut sound);
+            assert!(
+                sound == whole,
+                "moved on sample {at}, late: {late}, with a plan: {planned}"
+            );
+        }
+    }
+}

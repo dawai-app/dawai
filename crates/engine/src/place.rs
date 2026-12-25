@@ -910,7 +910,11 @@ impl Way {
         if turn.is_none() && !is_in(last.from) {
             return then;
         }
+        // The song starts by the course that counts first, or by the plan's. The tempo can be moved right after that.
+        let first = turn.map_or(played, |turn| turn.at);
+        let starts = self.by(self.leg(first), first, played).starts;
         let mut place = Place {
+            starts,
             turns: turn.map(|turn| Turns {
                 sample: (turn.at - played) as usize,
                 tick: turn.begins,
@@ -939,7 +943,7 @@ impl Way {
             from = until;
         }
         place.jumped =
-            then.starts.is_some() || (place.stretches().iter()).any(|s| s.jumped_from.is_some());
+            starts.is_some() || (place.stretches().iter()).any(|s| s.jumped_from.is_some());
         place
     }
 
