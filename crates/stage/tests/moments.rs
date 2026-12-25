@@ -2836,7 +2836,8 @@ fn a_removal_that_waits_for_a_cut_lands_with_its_undo() {
     t.stage.play_to(2 * SAMPLES + 1_000);
     let clip = t.stage.sound().get(t.notes[0]).unwrap().owner().unwrap();
     let higher = vec![Step::set(t.notes[0], "pitch", 72i64)];
-    t.stage.edit(higher, agent(When::FourBars)).unwrap();
+    let higher = t.stage.edit(higher, agent(When::FourBars)).unwrap();
+    let higher = higher.unwrap().number;
     let (_, cut) = cut(&mut t, clip, 3 * BAR + 960);
     let tempo = Id::new(Kind::Tempo, 1);
     let faster = |to: f64| Step::set(tempo, "bpm", to);
@@ -2850,6 +2851,7 @@ fn a_removal_that_waits_for_a_cut_lands_with_its_undo() {
     assert_eq!(bpm(&t), Some(130.0.into()));
     assert!(t.waiting(&gone).held);
 
+    t.stage.take_news();
     let back = t.stage.cancel(gone.number, by("person")).unwrap();
     assert_eq!(bpm(&t), Some(120.0.into()));
     // The clip comes back as the song has it, with the higher note. So the cut has nothing left to wait for.
@@ -2857,6 +2859,14 @@ fn a_removal_that_waits_for_a_cut_lands_with_its_undo() {
     assert_eq!(landed, [cut, gone.number, back.undo.unwrap()]);
     let pitch = t.stage.sound().value(t.notes[0], "pitch");
     assert_eq!(pitch, Some(72i64.into()));
+    // Whoever asked for that note is told that it's heard before its moment.
+    let because = back.undo.unwrap();
+    let told = News {
+        to: by("agent").who,
+        number: higher,
+        what: Told::HeardEarly { because },
+    };
+    assert!(t.stage.take_news().contains(&told));
 }
 
 /// As sessions 320037 and 300638 found. A rename matters to nothing else that's held, but the second part of a clip has the new

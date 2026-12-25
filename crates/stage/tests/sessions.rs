@@ -382,6 +382,25 @@ struct Session {
     when: Vec<(i64, u64)>,
     /// What had each setting on some running ticks.
     sets: Vec<(Ticks, common::Sets)>,
+    /// The tracks each time something landed since loops were last asked for.
+    tracks_since: Vec<Tracks>,
+}
+
+/// Every track but Main, in the song's order, with its name.
+type Tracks = Vec<(Id, String)>;
+
+fn tracks_of(song: &Records) -> Tracks {
+    let tracks = song.of(Kind::Track).filter(|(id, _)| *id != Id::MAIN);
+    let mut all: Vec<_> = tracks
+        .map(|(id, track)| {
+            let order = track.get("order").and_then(Value::number);
+            (order.unwrap_or(0.0), id, song.name(id).unwrap_or_default())
+        })
+        .collect();
+    all.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+    all.into_iter()
+        .map(|(_, id, name)| (id, name.into()))
+        .collect()
 }
 
 impl Session {
@@ -424,6 +443,7 @@ impl Session {
             now: BTreeSet::new(),
             when: vec![],
             sets: vec![],
+            tracks_since: vec![],
         }
     }
 
@@ -898,6 +918,7 @@ impl Session {
     fn landed_now(&mut self, landed: Option<&Landed>, counts: &mut Counts) {
         let mut count = |what: &str| *counts.entry(what.into()).or_default() += 1;
         let Some(now) = landed else { return };
+        self.tracks_since.push(tracks_of(self.stage.sound()));
         for cue in &now.cues {
             self.lands_once(*cue);
             self.cued.remove(cue);
@@ -1423,6 +1444,28 @@ impl Session {
         }
     }
 
+    /// The tracks after each thing that lands soon, as far ahead as loops are asked for.
+    fn tracks_to_come(&self) -> Vec<Tracks> {
+        let mut ahead = Stage::clone(&self.stage);
+        let mut all = vec![];
+        if !ahead.is_playing() {
+            return all;
+        }
+        let until = self.played + RATE as i64;
+        loop {
+            let waiting = ahead.waiting();
+            let lands = waiting.iter().filter_map(|w| w.lands);
+            let Some(next) = lands.map(|at| at.sample).min().filter(|at| *at <= until) else {
+                return all;
+            };
+            ahead.play_to(next.max(ahead.played()) + 1);
+            all.push(tracks_of(ahead.sound()));
+            if all.len() > 50 {
+                return all;
+            }
+        }
+    }
+
     /// Some loops come at once, some later or never in time, and some go wrong.
     fn gives_loops(&mut self, dice: &mut Dice, counts: &mut Counts) {
         // Random edits make players on settings too, and some of those edits still wait.
@@ -1441,18 +1484,20 @@ impl Session {
             // Some players are slow by nature, and some do things wrong.
             let nature = |code: &str| code.bytes().last().unwrap_or(0) % 5;
             let sound = self.stage.sound();
-            // It can be a track that an edit is still to add or rename. If it isn't clear which, none is given notes.
-            let copies = [sound, self.stage.song().records()];
-            let named = |name: &str| {
-                let is_it =
-                    |song: &Records, id: &Id| song.name(*id) == Some(name) && *id != Id::MAIN;
-                let find = |song: &Records| {
-                    let mut all = song.of(Kind::Track).map(|(id, _)| id);
-                    all.find(|id| is_it(song, id))
+            // The names are those of the tracks that sound where the loop begins. If it isn't clear which those are, none is given notes.
+            let mut copies = std::mem::replace(&mut self.tracks_since, vec![tracks_of(sound)]);
+            copies.push(tracks_of(sound));
+            if asked.iter().any(|(_, ask)| matches!(ask.to, To::Song)) {
+                copies.extend(self.tracks_to_come());
+            }
+            let named = |ask: &players::Ask| {
+                let is_it = |tracks: &&Tracks| {
+                    let names = tracks.iter().map(|(_, name)| name);
+                    names.eq(ask.tracks.iter().map(|(name, _)| name))
                 };
-                let [one, other] = copies.map(find);
-                let is_clear = one.is_none() || other.is_none() || one == other;
-                Some((one.or(other).filter(|_| is_clear)?, name.to_string()))
+                let mut all = copies.iter().filter(is_it);
+                let first = all.next()?;
+                all.all(|other| other == first).then(|| first.clone())
             };
             let is_clear = |ask: &players::Ask, name: &str| {
                 let all = ask.tracks.iter();
@@ -1469,9 +1514,14 @@ impl Session {
                         To::Clip(_) => Wants::Clip,
                         To::Setting => Wants::Setting,
                         To::Song => {
-                            let names = ask.tracks.iter().map(|(name, _)| name.as_str());
-                            let names = names.filter(|name| is_clear(&ask, name));
-                            Wants::Song(names.filter_map(named).collect())
+                            let what = match named(&ask) {
+                                Some(_) => "it's clear which tracks a loop names",
+                                None => "it isn't clear which tracks a loop names",
+                            };
+                            *counts.entry(what.into()).or_default() += 1;
+                            let mut tracks = named(&ask).unwrap_or_default();
+                            tracks.retain(|(_, name)| is_clear(&ask, name));
+                            Wants::Song(tracks)
                         }
                     },
                 })
@@ -2484,6 +2534,7 @@ impl Session {
             }
             self.performed(now, sound);
         }
+        self.tracks_since.push(tracks_of(self.stage.sound()));
         self.take_news();
         self.sounds_right();
     }
@@ -2612,16 +2663,21 @@ impl Session {
         }
     }
 
-    /// Plays on until nothing is waiting. Then the sound is the song.
-    fn finish(mut self, counts: &mut Counts) {
-        self.nothing_waits_for_nothing(counts);
-        self.loops(Loops::Remove);
-        self.stage.play();
+    /// Loads every recording that the list says is loading.
+    fn loads_all(&mut self, counts: &mut Counts) {
         while let Some(file) = self.stage.waiting().iter().find_map(|w| w.loading.first()) {
             self.loaded.insert(file.to_string());
             let landed = self.stage.loaded(&[file]);
             self.landed_now(landed.as_ref(), counts);
         }
+    }
+
+    /// Plays on until nothing is waiting. Then the sound is the song.
+    fn finish(mut self, counts: &mut Counts) {
+        self.nothing_waits_for_nothing(counts);
+        self.loops(Loops::Remove);
+        self.stage.play();
+        self.loads_all(counts);
         let mut turns = 0;
         while let Some(last) = self
             .stage
@@ -2646,6 +2702,8 @@ impl Session {
             self.played = first.unwrap_or(last).sample + 32;
             let landed = self.stage.play_to(self.played);
             self.all_landed(&landed, &mut Counts::new());
+            // What lands can make another one need a recording.
+            self.loads_all(&mut Counts::new());
         }
         assert_eq!(self.stage.waiting(), [], "stuck");
         self.stage.is_the_same();
