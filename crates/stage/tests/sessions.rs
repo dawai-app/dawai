@@ -665,6 +665,12 @@ impl Session {
         })
     }
 
+    /// Whether something of it isn't settled by newer ones of these.
+    fn is_left(&self, landed: &BTreeSet<u64>, number: u64) -> bool {
+        let mut facts = self.change(number).facts.iter();
+        facts.any(|fact| !self.is_settled(landed, number, fact))
+    }
+
     /// Whether something of it is still to be heard.
     fn is_to_come(&self, landed: &BTreeSet<u64>, number: u64) -> bool {
         let mut facts = self.change(number).facts.iter();
@@ -1174,10 +1180,11 @@ impl Session {
             let too_soon = facts.iter().any(|fact| {
                 let on_it = matches!(fact, Fact::Made(..)).then(|| self.parts.get(&fact.id()));
                 let mut on_it = on_it.flatten().into_iter().flatten();
-                on_it.any(|n| !all.contains(n) && self.is_to_come(landed, *n))
-                    && !self.is_settled(&all, *number, fact)
+                on_it.any(|n| {
+                    !all.contains(n) && self.is_to_come(landed, *n) && self.is_left(&all, *n)
+                }) && !self.is_settled(&all, *number, fact)
             });
-            // Removing a clip waits for as long as what was cut from it does, and so does bringing it back.
+            // Removing a clip waits for as long as what was cut from it does. Bringing it back waits for the cut.
             let silent = facts.iter().any(|fact| {
                 self.goes_before_its_part(landed, &all, *number, fact)
                     && !self.is_settled(&all, *number, fact)
@@ -1192,9 +1199,8 @@ impl Session {
         check(&song, &self.start).is_ok().then_some(song)
     }
 
-    /// Whether this removes a clip, or brings back one that sounds, and not a second part that was cut from it before, which is still to be made and has something
-    /// that waits. One that's brought back doesn't wait for what's settled once this has landed. `all`: `landed`, and what lands
-    /// with this.
+    /// Whether this removes a clip, or brings back one that sounds, and not a second part that was cut from it before and is still
+    /// to be made. A removal only waits while something waits for that part too. `all`: `landed`, and what lands with this.
     fn goes_before_its_part(
         &self,
         landed: &BTreeSet<u64>,
@@ -1217,11 +1223,7 @@ impl Session {
             let mut own = self.change(number).facts.iter().filter(is);
             let goes_too = own.any(|f| matches!(f, Fact::Gone(..)));
             let mut waits = self.parts[part].iter();
-            let is_left = |n: u64| {
-                let mut facts = self.change(n).facts.iter();
-                facts.any(|fact| !self.is_settled(all, n, fact))
-            };
-            let waits = waits.any(|n| self.is_to_come(landed, *n) && (!comes_back || is_left(*n)));
+            let waits = comes_back || waits.any(|n| self.is_to_come(landed, *n));
             let mut changes = self.stage.song().since(0);
             !goes_too
                 && waits

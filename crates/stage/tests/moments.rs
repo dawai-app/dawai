@@ -3082,3 +3082,45 @@ fn an_agent_is_told_that_a_note_it_removes_is_gone_early() {
     let news = t.stage.take_news();
     assert!(news.contains(&told), "{news:?}");
 }
+
+/// #1290. Nothing waits on the clip, and the cut is only for a later bar. A person's undo brings the cut forward, and a cancel or an
+/// agent's undo waits for it.
+#[test]
+fn a_clip_that_comes_back_waits_for_its_cut() {
+    for how in ["a person's undo", "a cancel", "an agent's undo"] {
+        let mut t = tried();
+        t.stage.play_to(2 * SAMPLES + 1_000);
+        let clip = t.stage.sound().get(t.notes[0]).unwrap().owner().unwrap();
+        let whole = t.stage.sound().value(clip, "for");
+        let (part, (steps, outcome)) = t.stage.make_steps(|song| {
+            let mut draft = song.draft();
+            let part = draft.split_clip(clip, Ticks(3 * BAR + 960)).unwrap();
+            (part, draft.done())
+        });
+        let ask = agent(When::AtBar(9)).cutting(&outcome.cut);
+        t.stage.edit(steps, ask).unwrap();
+        let tempo = Id::new(Kind::Tempo, 1);
+        let faster = |to: f64| Step::set(tempo, "bpm", to);
+        let gone = vec![Step::Remove(clip), faster(130.0)];
+        let gone = t.stage.edit(gone, agent(When::AtBar(5))).unwrap().unwrap();
+        // So that the removal and its undo aren't as if they had never been.
+        let persons = t.stage.edit(vec![faster(125.0)], person()).unwrap();
+        t.stage.undo(persons.unwrap().number, person()).unwrap();
+        t.stage.play_to(3 * SAMPLES + 1_000);
+        match how {
+            "a cancel" => drop(t.stage.cancel(gone.number, by("person")).unwrap()),
+            "an agent's undo" => drop(t.stage.undo(gone.number, agent(When::Bar)).unwrap()),
+            _ => drop(t.stage.undo(gone.number, person()).unwrap()),
+        }
+        for bar in 3..10 {
+            t.stage.play_to(bar * SAMPLES + 2_000);
+            let is_cut = t.stage.sound().value(clip, "for") != whole;
+            let has_part = t.stage.sound().get(part).is_some();
+            assert_eq!(is_cut, has_part, "{how}, bar {}", bar + 1);
+            assert!(t.stage.sound().get(clip).is_some(), "{how}");
+            assert_eq!(is_cut, how == "a person's undo" || bar >= 8, "{how}");
+        }
+        finish(&mut t.stage);
+        assert_eq!(t.stage.waiting(), [], "{how}");
+    }
+}
