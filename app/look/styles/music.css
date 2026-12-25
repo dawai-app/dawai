@@ -1,6 +1,8 @@
 .mark { width: 12px; height: 12px; flex: none; fill: var(--ink); stroke: var(--ink); stroke-width: 1.5; stroke-linejoin: round; }
 .mark.here, .mark.quiet { fill: none; }
 .mark.quiet { stroke: var(--dim); }
+.just-changed { flex: none; display: inline-grid; padding: 2px; }
+.just-changed .mark { width: 10px; height: 10px; }
 .who { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 /* Names in the top bar take the room that's left. The ones that don't fit are kept, unseen, so they can be measured. */
 .people { flex: 1 1 0; min-width: 68px; display: flex; justify-content: flex-end; gap: 2px; position: relative; }

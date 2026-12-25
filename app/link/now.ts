@@ -1,13 +1,15 @@
 // The rest of what the views need, besides the music itself: who's here, what's waiting and what has happened.
 import { barAt, startOf, through } from "../views/bars.ts";
 import { inWords } from "../views/loop.ts";
-import { landsAt, type Ahead, type Change, type Event, type Hand, type Looping, type MovedTempo, type Song, type Track } from "../views/model.ts";
+import { landsAt, type Ahead, type Change, type Changed, type Event, type Hand, type Looping, type MovedTempo, type Song, type Track } from "../views/model.ts";
 import type { Person } from "../look/index.ts";
+import type { Lately } from "./changed.ts";
 import type { Dawai, Known } from "./dawai.ts";
 import { backOnLine } from "./off.ts";
 import { backOf, playingOf } from "./plays.ts";
 import { turnedIt } from "./shown.ts";
 import type { NextBar, TempoTaken, Waiting } from "./messages.ts";
+import type { Edit } from "./records.ts";
 import type { Music } from "./shown.ts";
 import { TimeMap } from "../time/map.ts";
 import { signs } from "./units.ts";
@@ -110,6 +112,15 @@ export function loopOf({ loop, takes }: Pick<Known, "loop" | "takes">, who: Read
 /** In the middle of a sentence. */
 const by = (p: Person) => (p.shape === 0 ? "you" : p.name);
 
+/** What a change did, after the name of whoever did it. */
+const saidOf = (c: Pick<Edit, "called" | "title">, together?: string) => signs(together ?? c.called ?? c.title);
+
+/** The marks after the names of the tracks that were just changed. `just`: from `justChanged`. */
+export const marksOf = (just: ReadonlyMap<string, Lately>, who: ReadonlyMap<string, Person>): ReadonlyMap<string, Changed> => new Map([...just].map(([track, { change: c, together }]) => {
+  const by = who.get(c.who) ?? SOMEONE;
+  return [track, { by, what: `${by.name}: ${saidOf(c, together)}, bar ${c.bar}` }];
+}));
+
 /** Newest first. When an agent loops some bars, that's a line of its own, which can't be undone, and so is turning automation
  *  back on, whoever did it. */
 export function happenedOf(all: Known["happened"], who: ReadonlyMap<string, Person>, refused: ReadonlyMap<string, string>, looped: Known["looped"] = [], music?: Pick<Music, "time">, keeps: Known["keeps"] = [], turnedOn: Known["turnedOn"] = []): Event[] {
@@ -122,7 +133,7 @@ export function happenedOf(all: Known["happened"], who: ReadonlyMap<string, Pers
   ].sort((a, b) => b.after - a.after);
   const until = (edit: number) => beside.splice(0, beside.findLastIndex((l) => l.after >= edit) + 1).map((l): Event => l.event);
   const events = all.flatMap(({ change: c, undone, together }): Event[] => [...until(c.edit), {
-    id: String(c.edit), who: who.get(c.who) ?? SOMEONE, text: signs(together ?? c.called ?? c.title), when: `bar ${c.bar}`, edit: true, date: c.date,
+    id: String(c.edit), who: who.get(c.who) ?? SOMEONE, text: saidOf(c, together), when: `bar ${c.bar}`, edit: true, date: c.date,
     ...(undone ? { undone: by(who.get(undone.who) ?? SOMEONE) } : keeps.some((k) => k.number === c.edit) && { keep: keeps.find((k) => k.number === c.edit)!.bars }), ...(refused.has(`undo ${c.edit}`) && { refused: refused.get(`undo ${c.edit}`) }),
   }]);
   return [...events, ...until(-Infinity)];
@@ -144,7 +155,7 @@ export function movedTempoOf(taken: TempoTaken, who: ReadonlyMap<string, Person>
 
 /** All of it. */
 /** The tracks that are still heard, with the words for when each goes: its bar, or what the list says where nobody can say one. */
-export function goingOf(known: Pick<Known, "going" | "waiting">, coming: readonly Change[], who: ReadonlyMap<string, Person>, music: Pick<Music, "time">): Track[] {
+export function goingOf(known: Pick<Known, "going" | "waiting">, coming: readonly Change[], who: ReadonlyMap<string, Person>, music: Pick<Music, "time">, changed?: ReadonlyMap<string, Changed>): Track[] {
   return known.going.map(({ number, track, before, more }) => {
     const w = known.waiting.find((x) => x.number === number), c = coming.find((x) => x.id === String(number));
     const at = w?.lands && !w.held && !w.not_while_looping ? `at bar ${barAt(music, w.lands.at)}` : undefined;
@@ -153,11 +164,11 @@ export function goingOf(known: Pick<Known, "going" | "waiting">, coming: readonl
   });
 }
 
-export function songOf(known: Known, coming: Change[], refused: ReadonlyMap<string, string>, who: ReadonlyMap<string, Person>, loop?: Looping, needed: ReadonlyMap<string, string[]> = new Map()): Song {
+export function songOf(known: Known, coming: Change[], refused: ReadonlyMap<string, string>, who: ReadonlyMap<string, Person>, loop?: Looping, needed: ReadonlyMap<string, string[]> = new Map(), changed?: ReadonlyMap<string, Changed>): Song {
   const music = known.music ?? NO_MUSIC, back = backOf(known, coming);
-  const going = playingOf(goingOf(known, coming, who, music), known, coming, who);
+  const going = playingOf(goingOf(known, coming, who, music), known, coming, who, changed);
   return {
-    ...music, ...(going.length && { going }), tracks: playingOf(music.tracks, known, coming, who), people: known.people.filter((p) => p.id === known.you || p.is).map((p) => who.get(p.id)!), players: [], noteTools: known.noteTools, sounds: known.sounds, happened: happenedOf(known.happened, who, refused, known.looped, known.music, known.keeps, known.turnedOn), ...(loop && { loop }), ...(back && { back }),
+    ...music, ...(going.length && { going }), tracks: playingOf(music.tracks, known, coming, who, changed), people: known.people.filter((p) => p.id === known.you || p.is).map((p) => who.get(p.id)!), players: [], noteTools: known.noteTools, sounds: known.sounds, happened: happenedOf(known.happened, who, refused, known.looped, known.music, known.keeps, known.turnedOn), ...(loop && { loop }), ...(back && { back }),
     coming: coming.map((c) => (refused.has(`cancel ${c.id}`) ? { ...c, refused: refused.get(`cancel ${c.id}`), needs: needed.get(`cancel ${c.id}`) } : c)),
   };
 }

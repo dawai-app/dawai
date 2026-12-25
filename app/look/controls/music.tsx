@@ -187,7 +187,7 @@ export function Cable({ kind, from, by, to, track, state }: {
   by?: Point[]; // corners to go round, on the way
   to: Point;
   track?: number;
-  state?: "high" | "faded" | "drawing" | "refused" | "silent" | "coming"; // `coming`: it's for a box that isn't there yet
+  state?: "high" | "faded" | "drawing" | "refused" | "silent" | "silent high" | "coming"; // `coming`: it's for a box that isn't there yet
 }) {
   return <path className={`cable ${kind} ${state ?? ""}`} style={track === undefined ? undefined : trackVars(track)} d={by ? cableRoute([from, ...by, to]) : cablePath(from, to, kind !== "sound")} />;
 }

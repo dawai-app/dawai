@@ -106,6 +106,10 @@ export interface Goes {
   };
 }
 
+/** A sound cable that goes back, from this box to one before it or to itself. `id`: the cable, which is what's removed.
+ *  `delays`: the Delays that the sound goes round through. With one of them off or failed, nothing goes round. */
+export interface GoesBack { id: string; from: string; to: string; delays: readonly string[] }
+
 export interface Track {
   id: string;
   name: string;
@@ -138,9 +142,11 @@ export interface Track {
   soloed?: boolean;
   soloedBy?: Person; // without it, you did
   hushed?: boolean; // silent because another track is soloed
+  changed?: Changed; // by someone else, until 4 bars have been played since
   silent?: boolean; // the song plays with the sound off
   paused?: boolean; // the song doesn't play
   nodes: Node[]; // sound goes through them in this order
+  goesBack?: readonly GoesBack[];
   mixes?: number; // which of its nodes goes to the mixer, last of all that do, or -1. Without it, the last
   unreached?: boolean; // no sound gets to its level: nothing here goes there, and no other track's does
   controls: Control[];
@@ -180,6 +186,8 @@ export interface WouldKeep { says?: string; jumped?: boolean; moment?: number }
 export type NotKept = void | { place: number; moment?: number } | { refused: string; field?: "bars" | "from" };
 /** Why a ramp didn't start, and which field that's about. */
 export type NotRamped = void | { refused: string; field: "to" | "over" };
+/** Who just changed a track, and the line about it: "Moss: made the filter darker, bar 21". */
+export interface Changed { by: Person; what: string }
 /** For a control's `back`. */
 export const wayBack = (act: Pick<Act, "giveBack">, b: WayBack | undefined) => b && { held: b.held, since: b.since, onBack: () => act.giveBack(b.id) };
 /** The number in a field. Nothing typed isn't 0. */

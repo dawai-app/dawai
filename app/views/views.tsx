@@ -14,6 +14,7 @@ import { heardSays } from "./listens.tsx";
 import { openSound } from "./tabs/sound.tsx";
 import { SoundRow } from "./soundrow.tsx";
 import { WhereItGoes } from "./goes.tsx";
+import { nameAloud, TrackName } from "./trackname.tsx";
 
 /** What a view gets. `part`: all a tab gets that isn't about one track. `opened`: what a tab was asked to open, until it has. */
 export interface ViewProps { part: Omit<Part, "track" | "kept">; keeping: Keeping; selected?: string; onSelect: (track: string) => void; opened?: Opened }
@@ -62,7 +63,7 @@ const NamesRow = ({ song, act, selected, onSelect }: Pick<ViewProps, "selected" 
 function Name({ track: t, act, selected, onPress }: { track: Track; act: Act; selected: boolean; onPress: () => void }) {
   const { props, menu } = useLeavingMenu(act, t);
   return (<>
-    <button type="button" className={"track-name" + (t.leaving ? " leaving" : "")} data-drop-track={t.id} aria-pressed={selected} aria-label={t.leaving && `${t.name}, ${saidLeaving(t.leaving)}`} style={trackVars(t.colour)} onClick={onPress} {...props}>{t.name}</button>
+    <button type="button" className={"track-name" + (t.leaving ? " leaving" : "")} data-drop-track={t.id} aria-pressed={selected} aria-label={t.leaving ? `${nameAloud(t)}, ${saidLeaving(t.leaving)}` : nameAloud(t)} style={trackVars(t.colour)} onClick={onPress} {...props}><TrackName track={t} /></button>
     {menu}
   </>);
 }

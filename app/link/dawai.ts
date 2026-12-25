@@ -1,7 +1,9 @@
 // This window's connection to dawai: takes in what it says, sends what the person asks for, and finds its way back when the
 // connection breaks. messages.ts says what goes over it. It knows no React and no browser, so tests can be dawai.
 import { TICKS_PER_QUARTER } from "../time/map.ts";
+import { barAt, startOf } from "../views/bars.ts";
 import { bring, cut, type Bringing, type Brought, type FileHere } from "./bring.ts";
+import { heard, justChanged, type Lately } from "./changed.ts";
 import { Held, made, needs, renamed } from "./held.ts";
 import { VERSION, type Answer, type Ask, type AskName, type Asks, type Droppable, type Exporting, type Fault, type Found, type FoundKind, type FromDawai, type ChangeableKeep, type Given, type Kept, type Hello, type HelloAgain, type Looping, type Solo, type SongName, type MadeUp, type Moved, type Mover, type NextBar, type NodeInfo, type NoteTool, type SoundInfo, type Next, type PlaceNow, type Plays, type Playing, type Playback, type Ref, type Refused, type Saving, type Someone, type Step, type Taken, type TempoTaken, type TurnedOn, type Waiting, type WhatItDid, type Whole } from "./messages.ts";
 import type { Edit, Id, Past } from "./records.ts";
@@ -71,6 +73,7 @@ export interface Known {
   next: Next;
   happened: readonly Happened[]; // newest first, also from before this window opened
   last?: Edit; // the newest change
+  lately: readonly Lately[]; // see changed.ts. Oldest first, and only what this window was there for
   fault?: Pick<Fault, "wrong" | "fix" | "quiet">;
   before?: Saving; // whether the song was kept, in the dawai that ran before the last restart
   songs: number; // how many times another song was opened while this window was here
@@ -152,7 +155,7 @@ export class Dawai {
   constructor(connect: Connect, clock = REAL) {
     this.#connect = connect;
     this.#clock = clock;
-    this.#known = { state: "opening", nodes: [], noteTools: [], sounds: [], you: "", there: false, takes: new Set(), people: [], waiting: [], plays: [], going: [], moved: [], taken: [], given: [], keeps: [], exports: [], clipped: false, peaks: {}, looped: [], turnedOn: [], bars: [], playback: { playing: false, turn: 0, place: { at: 0, running: 0 }, unheard: false }, next: {}, happened: [], songs: 0, restarted: 0 };
+    this.#known = { state: "opening", nodes: [], noteTools: [], sounds: [], you: "", there: false, takes: new Set(), people: [], waiting: [], plays: [], going: [], moved: [], taken: [], given: [], keeps: [], exports: [], clipped: false, peaks: {}, lately: [], looped: [], turnedOn: [], bars: [], playback: { playing: false, turn: 0, place: { at: 0, running: 0 }, unheard: false }, next: {}, happened: [], songs: 0, restarted: 0 };
     this.#open();
   }
 
@@ -169,6 +172,8 @@ export class Dawai {
   beat = () => this.#place().at;
   /** How much has been played in all, which is what things that wait to land go by. */
   running = () => this.#place().running;
+  /** By track, who changed it last, if that was someone else and less than 4 played bars ago. */
+  justChanged = () => justChanged(this.#known.lately, this.#known.you, this.running());
 
   /** Does all of it or none. With a `group`, only the newest of its edits is sent while one of them has no answer. What becomes
    *  of an edit in a group is what becomes of the newest. Refused, it stays as it is until `letGo`: nothing moves under a hand.
@@ -468,7 +473,7 @@ export class Dawai {
         return this.#tell({ nodes: m.nodes, noteTools: m.note_tools, sounds: m.sounds ?? [] });
       case "whole": return this.#whole(m);
       case "change": {
-        const { change, answer, together } = m;
+        const { change, answer, together, tracks = [] } = m;
         this.#number = change.edit;
         // dawai says who's soloed after the change, so a soloed track that it removes is still in the list here.
         const soloed = (this.#known.solo?.tracks ?? []).flatMap(({ track }) => { const t = this.#held.is(track, "track"); return t ? [{ id: track as string, name: t.name }] : []; });
@@ -476,7 +481,7 @@ export class Dawai {
         this.#held.change(change, answer && { ask: this.#keyOf(answer.ask), ids: answer.ids });
         const lost = soloed.filter((t) => !this.#held.get(t.id as Id) && !this.#gone.some((g) => g.track.id === t.id)); // one that's kept is still heard alone
         if (answer) this.#settle(answer.ask, undefined, { ...answer, number: change.edit });
-        this.#tell({ last: change, happened: listed(this.#known.happened, change, together), ...(lost.length && { lostSolo: { tracks: lost, number: change.edit } }) });
+        this.#tell({ last: change, lately: this.#heard(this.#known.waiting, { change, together, tracks }), happened: listed(this.#known.happened, change, together), ...(lost.length && { lostSolo: { tracks: lost, number: change.edit } }) });
         return this.#send();
       }
       case "people": this.#takes(undefined, m.people); return this.#tell({ people: m.people });
@@ -486,7 +491,7 @@ export class Dawai {
       case "given": return this.#tell({ given: m.given });
       case "keeps": return this.#tell({ keeps: m.keeps });
       case "exports": return this.#tell({ exports: m.exports });
-      case "waiting": return this.#tell({ waiting: m.waiting });
+      case "waiting": return this.#tell({ waiting: m.waiting, lately: this.#heard(m.waiting) });
       case "plays": return this.#tell({ plays: m.plays });
       case "loop": return this.#tell({ loop: m.loop, looped: this.#looped(m.loop) });
       case "bars": return this.#tell({ bars: m.bars });
@@ -529,7 +534,7 @@ export class Dawai {
     this.#next.clear();
     this.#under.clear();
     this.#held.drop(...all.map((p) => p.key));
-    this.#tell({ state, fault, music: undefined, people: [], waiting: [], plays: [], going: [], moved: [], taken: [], tempoTaken: undefined, given: [], keeps: [], exports: [], loop: undefined, solo: undefined, lostSolo: undefined, looped: [], turnedOn: [], bars: [], happened: [], last: undefined });
+    this.#tell({ state, fault, music: undefined, people: [], waiting: [], plays: [], going: [], moved: [], taken: [], tempoTaken: undefined, given: [], keeps: [], exports: [], loop: undefined, solo: undefined, lostSolo: undefined, looped: [], turnedOn: [], bars: [], happened: [], last: undefined, lately: [] });
     all.forEach((p) => this.#finish(p, { is: "gone" }));
     this.#gone = [];
     this.#noHands();
@@ -559,7 +564,7 @@ export class Dawai {
     // What was to come after one that's gone now may be about its new things, and never can be sent.
     for (const p of [...this.#pending]) if (p.steps && p.ask === undefined && [...needs(p.steps)].some((id) => !this.#pending.some((o) => made(o.steps).includes(id)))) { this.#held.drop(p.key); this.#finish(p, { is: "went along" }); }
     if (!was || again || !m.back) { this.#answered = 0; this.#asks = again ? 0 : this.#asks; }
-    this.#tell({ there: true, you: m.you, takes: new Set(m.takes), ...((!was || again) && { saving: undefined }), ...(again && { clipped: false, peaks: {}, before: this.#known.saving ?? this.#known.before, restarted: this.#known.restarted + Number(!other && this.#known.state !== "stopped" && this.#known.state !== "fault"), happened: [], looped: [], turnedOn: [], last: undefined }) });
+    this.#tell({ there: true, you: m.you, takes: new Set(m.takes), ...((!was || again) && { saving: undefined }), ...(again && { clipped: false, peaks: {}, before: this.#known.saving ?? this.#known.before, restarted: this.#known.restarted + Number(!other && this.#known.state !== "stopped" && this.#known.state !== "fault"), happened: [], looped: [], turnedOn: [], last: undefined, lately: [] }) });
   }
 
   #whole(m: Whole) {
@@ -569,12 +574,13 @@ export class Dawai {
     this.#broken = false;
     this.#retry = RETRY;
     this.#ready = true;
+    const missed = m.number !== this.#number;
     this.#number = m.number;
     this.#at(m.playback.place);
     const { songs } = this;
     this.#moved = false;
     this.#takes(m.taken, m.people);
-    this.#tell({ state: "on", fault: undefined, taken: m.taken, tempoTaken: m.tempo_taken ?? undefined, turnedOn: this.#turnedOn(m.turned_on ?? []), given: m.given ?? [], keeps: m.keeps ?? [], exports: m.exports ?? [], people: m.people, waiting: m.waiting, plays: m.plays, moved: m.moved, loop: m.loop, solo: m.solo, bars: m.bars ?? [], playback: m.playback, saving: m.saving, next: m.next, songs, openedBy: this.#hello?.opened_by, songBefore: this.#hello?.before, notes: this.#hello?.notes, run: this.#hello?.run, ...(m.happened && { happened: this.#before(m.happened) }) });
+    this.#tell({ state: "on", fault: undefined, taken: m.taken, tempoTaken: m.tempo_taken ?? undefined, turnedOn: this.#turnedOn(m.turned_on ?? []), given: m.given ?? [], keeps: m.keeps ?? [], exports: m.exports ?? [], people: m.people, waiting: m.waiting, lately: missed ? [] : this.#heard(m.waiting), plays: m.plays, moved: m.moved, loop: m.loop, solo: m.solo, bars: m.bars ?? [], playback: m.playback, saving: m.saving, next: m.next, songs, openedBy: this.#hello?.opened_by, songBefore: this.#hello?.before, notes: this.#hello?.notes, run: this.#hello?.run, ...(m.happened && { happened: this.#before(m.happened) }) });
     if (!this.#places) this.#watchPlace();
     for (const p of this.#plain) if (p.ask === undefined) this.#put(p, { ...p.plain!, ask: ++this.#asks });
     this.#send();
@@ -584,6 +590,14 @@ export class Dawai {
   #before(all: NonNullable<Whole["happened"]>): Happened[] {
     const known = new Map(this.#known.happened.map((h) => [h.change.edit, h]));
     return all.reduce<Happened[]>((lines, { change, together }) => listed(lines, change, together), []).map((h) => { const { change, together } = known.get(h.change.edit) ?? h; return { ...h, change, ...(together && { together }) }; });
+  }
+
+  /** What was done lately, now that this is waiting, and perhaps with one more change. */
+  #heard(waiting: readonly Waiting[], more?: Omit<Lately, "heard">): readonly Lately[] {
+    const { music, lately, you } = this.#known, { at, running } = this.#place();
+    if (!music) return lately;
+    const bar = barAt(music, at);
+    return heard(lately, waiting, you, running, startOf(music, bar + 1) - startOf(music, bar), more);
   }
 
   #watchPlace() {

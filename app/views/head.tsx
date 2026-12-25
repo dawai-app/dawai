@@ -5,6 +5,7 @@ import { Actions, ActionsAt, Button, Launch, Level, Mute, Rename, Solo, useArrow
 import { useConnects } from "./connecting.tsx";
 import { cancelItem, Goes, saidLeaving } from "./leaving.tsx";
 import { closes, notYet, unheard, wayBack, whyLeaving, type Act, type Now, type Track } from "./model.ts";
+import { nameAloud, TrackName } from "./trackname.tsx";
 
 /** Where this track stands among the others, and what opens it, drags it and names it. */
 export interface HeadOf {
@@ -41,8 +42,8 @@ export function Head(p: HeadOf) {
       {p.naming && !t.leaving
         ? <Rename label={`Name of ${t.name}`} name={t.name} onDone={(name) => closes(name && name !== t.name ? act.renameTrack(t.id, name, p.naming?.group) : undefined, () => p.onName(name))} />
         // The keys are the name's alone: on a level, Delete means something else.
-        : <button type="button" className="track-name" data-track-name={t.id} aria-expanded={p.open} aria-current={p.selected || undefined} aria-label={t.leaving && `${t.name}, ${saidLeaving(t.leaving)}`} onKeyDownCapture={props?.onKeyDownCapture}
-          onPointerDown={t.leaving ? undefined : p.onDrag} onClick={(e) => { if (!e.detail || !p.dragged()) p.onOpen(); }}>{t.name}</button>}
+        : <button type="button" className="track-name" data-track-name={t.id} aria-expanded={p.open} aria-current={p.selected || undefined} aria-label={t.leaving ? `${nameAloud(t)}, ${saidLeaving(t.leaving)}` : nameAloud(t)} onKeyDownCapture={props?.onKeyDownCapture}
+          onPointerDown={t.leaving ? undefined : p.onDrag} onClick={(e) => { if (!e.detail || !p.dragged()) p.onOpen(); }}><TrackName track={t} /></button>}
       <span className="more-button"><Actions small button={<span aria-label={`${t.name} menu`}>⋯</span>} label={`${t.name} menu`} items={items} /></span>
       <Launches track={t} playing={playing} act={act} />
       <div className="mix">

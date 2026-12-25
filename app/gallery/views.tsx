@@ -236,6 +236,11 @@ function stated(): Song {
   // Automation off in every kind of place. With `off-held`, somebody has hold of one of them.
   if (state.startsWith("off")) return turnedOff(base);
   if (state === "empty") return { ...base, name: "New song", tracks: [], sections: [], coming: [], players: [], happened: [], people: [{ ...you, is: "working" }], macros: base.macros.map((m) => ({ ...m, moves: [], links: [], live: undefined, movedBy: undefined })) };
+  // Two agents have just changed something, on a playing track, one at rest and one with a long name.
+  if (state === "changed") {
+    const by = (who: typeof moss, what: string) => ({ changed: { by: who, what: `${who.name}: ${what}, bar 21` } });
+    return { ...base, tracks: change(usual, { hats: by(pico, "added 4 notes to Hats"), bass: by(moss, "made the filter darker"), chords: by(moss, "changed Chords Cutoff from 400 Hz to 900 Hz"), lead: { name: "Rain on the kitchen window", ...by(moss, "added Rain") } }) };
+  }
   if (state === "clips") return { ...base, tracks: change(usual, launched) };
   // Soloed by an agent, by two, and one with a long name, with a launch so there’s "Back to the song" too.
   if (state.startsWith("solo-")) {
@@ -305,6 +310,13 @@ function stated(): Song {
       chords: { nodes: [chords.nodes[0]!, ...more({ ...chords, nodes: [] }, ["Ensemble", "Tape wobble", "Ring mod", "Stereo width"], { "Ring mod": "Failed, switched off", "Stereo width": "Sample missing" }), ...chords.nodes.slice(1)] },
       lead: { nodes: more(lead, ["Chorus", "Phaser", "Delay", "Reverb wash", "Limiter", "Stutter", "Tremolo"], { Stutter: "Failed, switched off" }) },
     }), macros: base.macros.map((m) => (m.id === "space" ? { ...m, moves: [...m.moves, { track: "perc", node: 7 }] } : m)) };
+  }
+  // Bass goes back: &state=back once, back-two twice into the Delay, back-off with the Delay switched off.
+  if (state.startsWith("back")) {
+    const bass = usual[3]!, delay = { ...n("Delay", s("Time", 0.4, "1/8"), s("Feedback", 0.4, "40 %")), ...(state === "back-off" && { state: "Off", off: true }) };
+    const nodes = [bass.nodes[0]!, delay, bass.nodes[1]!, bass.nodes[2]!];
+    const from = (i: number, id: string) => ({ id, from: nodes[i]!.id, to: delay.id, delays: [delay.id] });
+    return { ...base, tracks: change(usual, { bass: { nodes, controls: [], goesBack: [from(2, "back1"), ...(state === "back-two" ? [from(3, "back2")] : [])] } }), macros: base.macros.map((m) => ({ ...m, moves: m.moves.filter((v) => v.track !== "bass") })) };
   }
   if (state === "boxes") { // three Notes boxes on one track. Something failed in one, and something is off in another
     const box = (name: string): Node => ({ ...n(name), holds: true, ...(name !== "Clap" && { apart: true }) }), inside = (name: string, x: Node, state?: string): Node => ({ ...x, id: `${name}-${x.id}`, inside: name.toLowerCase(), ...(state && { state, off: state === "Off" }) }), sampler = n("Sampler", s("Pitch", 0.5, "0 st")), filter = n("Filter", s("Cutoff", 0.7, "2.6 kHz"));
@@ -509,7 +521,7 @@ export function Views() {
       mute: (id) => track(id, (t) => ({ muted: !t.muted })), solo: (id) => set((o) => { const tracks = o.tracks.map((t) => (t.id === id ? { ...t, soloed: !t.soloed } : t)), any = tracks.some((t) => t.soloed); return { ...o, tracks: tracks.map((t) => ({ ...t, hushed: any && !t.soloed })) }; }), clearSolo: () => all(() => ({ soloed: false, hushed: false })), clearClipped: () => set((o) => ({ ...o, master: { ...o.master!, clipped: false } })),
       sendLevel: (node, value) => set((o) => ({ ...o, tracks: o.tracks.map((t) => ({ ...t, goes: t.goes?.map((g) => (g.send?.node === node ? { ...g, send: { ...g.send, level: { ...g.send.level, value, text: (value * 40 - 34).toFixed(1) + " dB" } } } : g)) })) })),
       sendTap: (cables, tap) => set((o) => ({ ...o, tracks: o.tracks.map((t) => ({ ...t, goes: t.goes?.map((g) => (g.send?.cables[0] === cables[0] ? { ...g, send: { ...g.send!, tap } } : g)) })) })),
-      stopSending: (cable) => set((o) => ({ ...o, tracks: o.tracks.map((t) => ({ ...t, goes: t.goes?.filter((g) => g.id !== cable) })) })),
+      stopSending: (cable) => set((o) => ({ ...o, tracks: o.tracks.map((t) => ({ ...t, goes: t.goes?.filter((g) => g.id !== cable), goesBack: t.goesBack?.filter((g) => g.id !== cable) })) })),
       whoRemoved: () => undefined,
       macro: (id, value) => (reached.current++, set)((o) => moved({ ...o, macros: o.macros.map((m) => (m.id === id ? { ...m, value } : m)) })),
       setting: (id, i, k, value, control) => trackMoved(id, (t) => { const key = control ? "controls" : "nodes"; return { [key]: t[key].map((x, a) => (a === i ? { ...x, settings: x.settings.map((v, b) => (b === k ? { ...v, value, live: undefined, text: reads(v.name, value) } : v)) } : x)) }; }),

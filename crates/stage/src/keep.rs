@@ -323,7 +323,9 @@ impl Stage {
         let mut in_clips = BTreeMap::new();
         for (track, spans) in heard.tracks {
             let moved = moved.on.get(&Some(track)).map_or(&[][..], Vec::as_slice);
-            keep.writes(track, (&spans, moved), is_elsewhere, song, &mut in_clips);
+            let written = &heard.written[&track];
+            let heard = (&spans[..], &written[..], moved);
+            keep.writes(track, heard, is_elsewhere, song, &mut in_clips);
         }
         keep.writes_moves(song, &moved, &in_clips);
         for (which, stays) in &mut keep.moved {

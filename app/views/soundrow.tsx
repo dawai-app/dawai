@@ -8,6 +8,7 @@ import type { Kept } from "./kept.ts";
 import { Goes, saidLeaving, useLeavingMenu } from "./leaving.tsx";
 import { closes, lineOf, whyLeaving, onLine, onRows, pitches, sounding, wayBack, type Act, type Clip, type Node, type Now, type Song, type Track } from "./model.ts";
 import { useBox } from "./tabs/sound.tsx";
+import { nameAloud, TrackName } from "./trackname.tsx";
 
 /** `onSelect` without a box: the track itself. `panel`: its whole panel, below. `keys`: the keyboard goes along to the box. */
 export function SoundRow({ song, now, act, track: t, selected, kept, onSelect }: { song: Song; now: Now; act: Act; track: Track; selected: boolean; kept: Kept; onSelect: (box?: string, panel?: boolean, keys?: boolean) => void }) {
@@ -21,8 +22,8 @@ export function SoundRow({ song, now, act, track: t, selected, kept, onSelect }:
   return (
     <div className={"sound-row" + (selected ? " selected" : "") + (clip ? "" : " silent") + (why ? " leaving" : "")} style={trackVars(t.colour)} data-track={t.id} data-drop-track={t.id}>
       {!t.unreached && <i className="wire" />}
-      <button type="button" className={"source" + (clip ? " playing" : "")} aria-pressed={selected} aria-label={`${t.name}: ${clip ? clip.name : "silent"}${t.leaving ? `, ${saidLeaving(t.leaving)}` : ""}`} onClick={() => { choose({}); onSelect(); }} {...leaving.props}>
-        <b>{t.name}</b>
+      <button type="button" className={"source" + (clip ? " playing" : "")} aria-pressed={selected} aria-label={`${nameAloud(t)}: ${clip ? clip.name : "silent"}${t.leaving ? `, ${saidLeaving(t.leaving)}` : ""}`} onClick={() => { choose({}); onSelect(); }} {...leaving.props}>
+        <b><TrackName track={t} /></b>
         <Drawing moves={() => [clip && now.clipAt(t, clip)]} draw={(c, w, h) => {
           if (!clip) return;
           drawNotes(c, onRows(t, clip.notes), { x: 0, y: 0, w, h }, [0, clip.beats], pitches(t, clip.notes), paint);
