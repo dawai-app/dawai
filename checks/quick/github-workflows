@@ -4,7 +4,7 @@ one exact commit, starts only in the ways we know, always ends, and never passes
 comment on a pull request: it has nothing of the change. It reads the files line by line, so they're written plainly: whatever
 it doesn't know, it refuses."""
 # affects: .github/**, checks/quick/github-workflows
-import re, sys
+import hashlib, re, sys
 from pathlib import Path
 
 KEYS = {"name", "run-name", "on", "permissions", "concurrency", "jobs"}
@@ -23,6 +23,9 @@ IFS = {
 }
 TELLS = "    if: always() && github.event_name == 'merge_group' && needs.check.result != 'success'"
 NAME = "    name: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 'queue' || 'check' }}"
+# What the jobs of the merge queue say, without comments. The rules below don't read commands: without `set -o pipefail`, say,
+# every change would pass unchecked. So whatever changes there changes this line too, and then somebody reads it.
+JOBS = "a4a760c7cd96336bf5dbcb9c4e6156ad941be1e24af437a789b0d055723c4a43"
 wrong = []
 
 
@@ -102,6 +105,9 @@ def look(file):
         check = block(jobs, "check", 2) or []
         if [line for line in check if re.match(r"    (name|needs|strategy):", line)] != [NAME]:
             no("the job `check` is called `queue` for a pull request and in the queue, and `check` otherwise, and waits for no other")
+        now = hashlib.sha256("\n".join(jobs).encode()).hexdigest()
+        if now != JOBS:
+            no(f"its jobs changed. They decide what gets into main, so that needs the chief architect's yes. Then JOBS in checks/quick/github-workflows is {now}")
         if set(names) != {"check", "tell"}:
             no("there are only the jobs `check` and `tell`")
         steps = re.split(r"\n(?=      - )", "\n".join(block(check, "steps", 4) or []))
