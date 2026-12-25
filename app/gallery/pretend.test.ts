@@ -301,7 +301,7 @@ test("a hand that takes a moving knob or level begins where it is, and Escape go
   await page.keyboard.press("Escape");
   await page.mouse.up();
   await answered(page);
-  assert.equal(await knob(page).getAttribute("aria-valuetext"), "35 %", "the song has what it had");
+  assert.equal(await knob(page).getAttribute("aria-valuetext"), "Left at 35 %. Something else is moving it.", "the song has what it had");
   await moves(70, -50);
   await knob(page).press("ArrowUp");
   await answered(page);
@@ -339,9 +339,11 @@ test("a knob and a level show where they are while something moves them, and a h
   const at = await hand();
   assert.notEqual(at, still[0]);
   assert.ok(Math.abs(Number(await live()) - 10 / 66) < 0.001, `${await live()}`);
-  assert.deepEqual([await knob(page).getAttribute("aria-valuetext"), await level.getAttribute("aria-valuetext")], says, "the words stay, or each step would be read out");
+  const words = async () => [await knob(page).getAttribute("aria-valuetext"), await level.getAttribute("aria-valuetext")];
+  assert.deepEqual(await words(), says.map((stored) => `Left at ${stored}. Something else is moving it.`));
   await moves(90);
   await frames(page);
+  assert.deepEqual(await words(), says.map((stored) => `Left at ${stored}. Something else is moving it.`), "a step isn't read out");
   assert.notEqual(await hand(), at);
   // The hand has the level now, and only that.
   const b = (await level.boundingBox())!;
@@ -355,6 +357,7 @@ test("a knob and a level show where they are while something moves them, and a h
   await moves();
   await frames(page);
   assert.deepEqual(await hand(), still[0]);
+  assert.equal(await knob(page).getAttribute("aria-valuetext"), says[0]);
 });
 
 test("a change made while it plays: said once after each Play, whose it is, and a button from then on", async () => {

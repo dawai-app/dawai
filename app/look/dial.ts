@@ -8,6 +8,7 @@ export interface Setting {
   text: string; // how it reads now, such as "420 Hz"
   live?: number; // where other things have moved it to
   at?: () => number | undefined; // where a ramp or a curve has it at this moment, if that isn't `value`. A hand begins there, and it's drawn as `live` is, on every frame
+  says?: (at: number) => string; // the words for a place on it, such as "820 Hz", so the number can follow `at`. With as many digits from one place to the next
   start?: number; // where Delete and double-click put it back
   movedBy?: string; // "Energy", or "3 things"
   disabled?: boolean;
@@ -26,6 +27,11 @@ export const backLine = (b: Back) => (b.held === undefined ? "Turn automation ba
 export const isOff = (s: { back?: Back }) => !!s.back && s.back.held === undefined;
 /** What a person reads and hears of it: "1.6 kHz, automation off since Moss’s ramp". */
 export const reads = (s: Setting) => s.text + (s.movedBy ? `, moved by ${s.movedBy}` : "") + (isOff(s) ? `, automation off${s.back!.since ? ` since ${s.back!.since}` : ""}` : "");
+
+/** What's left unsaid of who moves a setting that something else has. The one place for its name, once dawai says it. */
+const moves = () => "Something else is moving it.";
+/** What a person reads and hears of it while something else moves it. It says nothing that changes from one step to the next. */
+export const heardReads = (s: Setting) => `Left at ${reads(s)}. ${moves()}`;
 
 const clamp = (v: number) => Math.max(0, Math.min(1, v));
 
