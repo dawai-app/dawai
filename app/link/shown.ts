@@ -455,6 +455,9 @@ export class Shown {
     return { value: place(s, x), text: written(s, x, this.#names) };
   }
 
+  /** Whether something may have a setting elsewhere than the song says: a curve, or a ramp or player that's moved it. */
+  elsewhere(node: Ref, setting: string) { return this.#automated(node, setting) || this.#moving?.(node, setting) !== undefined; }
+
   /** The level and pan of a strip that isn't in the song any more, such as after a hand has turned it. */
   turned(strip: Of<"node">) {
     const [level, pan] = ["level", "pan"].map((id) => { const s = this.#nodes.get(strip.is)?.settings.find((x) => x.id === id); return s && this.#reads(s, strip.set); });

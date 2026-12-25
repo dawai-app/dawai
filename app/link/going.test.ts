@@ -134,3 +134,18 @@ test("a hand can still turn its level: what's kept shows where it has it, and st
   await settled();
   assert.equal(level(), held, "a hand that gives up leaves it as it was");
 });
+
+test("a level that something else has had stays still: what shows may not be what's heard", async () => {
+  const strip = [...SONG.values()].find((x) => x.kind === "node" && x.in === bass && x.own && x.is === "level")!.id as Id;
+  const flags = (t: { levelStill?: true; panStill?: true } | undefined) => [t?.levelStill, t?.panStill];
+  const curved = await start();
+  curved.pretend.by("p1", { make: { id: "?c", kind: "curve", node: strip, setting: "level" } });
+  const curve = [...curved.pretend.song.values()].find((x) => x.kind === "curve" && x.node === strip)!.id;
+  curved.pretend.by("p1", { make: { id: "?p", kind: "point", in: curve as Id, at: 0, value: -60, then: "line" } });
+  curved.pretend.later("a2", lands, bass);
+  assert.deepEqual(flags(curved.seen().going![0]), [true, undefined]);
+  const ramped = await start();
+  ramped.pretend.place(0, 0, undefined, {}, { [strip]: { pan: -30 } });
+  ramped.pretend.later("a2", lands, bass);
+  assert.deepEqual(flags(ramped.seen().going![0]), [undefined, true]);
+});

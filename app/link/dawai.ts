@@ -494,7 +494,9 @@ export class Dawai {
         const kept = keptOf(change, this.#known.waiting, this.#known.music?.tracks ?? [], (track) => {
           const own = this.#held.naming(track, "node").find((n) => n.in === track && n.own && n.is === "level");
           const said = own && this.#held.said(own.id, "node");
-          return said && this.#held.over(said);
+          if (!said) return undefined;
+          const still = (setting: string) => !!this.#shown?.elsewhere(said.id, setting) || this.#known.taken.some((t) => t.set === said.id && t.field === `set.${setting}` && t.does !== "hand");
+          return { node: this.#held.over(said), ...(still("level") && { levelStill: true as const }), ...(still("pan") && { panStill: true as const }) };
         });
         this.#gone.push(...kept);
         this.#held.change(change, answer && { ask: this.#keyOf(answer.ask), ids: answer.ids });

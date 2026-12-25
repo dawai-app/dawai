@@ -31,17 +31,21 @@ function alone(did: readonly Fact[], track: Id) {
   return [...left].every((f) => "set" in f && its.has(f.set));
 }
 
+/** The node with a track's level and pan. `levelStill`, `panStill`: something else may have had that one, so what the window
+ *  would show may not be what's heard, and a hand on it could make it suddenly loud. dawai doesn't say where it is. */
+export interface Strip { node: Of<"node">; levelStill?: true; panStill?: true }
+
 /** What's to be kept of this change: the tracks it removes, if it waits. One that a change which still waits has made has never
  *  been heard. `drawn`: the tracks as they were drawn before it. */
-export function keptOf(change: Edit, waiting: readonly Waiting[], drawn: readonly Track[], strip: (track: Id) => Of<"node"> | undefined): Gone[] {
+export function keptOf(change: Edit, waiting: readonly Waiting[], drawn: readonly Track[], strip: (track: Id) => Strip | undefined): Gone[] {
   const asked = waiting.find((w) => w.number === change.edit);
   if (!asked) return [];
   return change.did.flatMap((f): Gone[] => {
     if (!("gone" in f) || f.gone.kind !== "track") return [];
     const { id, order } = f.gone, track = drawn.find((t) => t.id === id);
     if (!track || waiting.some((w) => w.number !== change.edit && w.makes?.includes(id))) return [];
-    const node = strip(id);
-    return [{ number: change.edit, order, track: still(track), more: !alone(change.did, id), asked, ...(node && { strip: node }) }];
+    const found = strip(id), { node, ...held } = found ?? { node: undefined };
+    return [{ number: change.edit, order, track: { ...still(track), ...held }, more: !alone(change.did, id), asked, ...(node && { strip: node }) }];
   });
 }
 
