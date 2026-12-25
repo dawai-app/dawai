@@ -227,6 +227,13 @@ export type Given = { sound: string } | { sample: string };
 /** A note tool, as dawai describes it. `grid`: the setting that's filled in from the Grid menu. `pitch`: it can move notes to another pitch. */
 export interface NoteTool { id: string; name: string; about: string; pitch: boolean; grid?: string; settings: readonly SettingInfo[] }
 
+/** A sound file on its way in. `waits`: for those before it. `done`: how much dawai has of it, from 0 to 1. `landing`: the
+ *  edit that puts it in the song is on its way, so it can't be cancelled. `refused`: why it didn't come in. */
+export interface Arriving { id: number; name: string; done?: number; waits?: boolean; landing?: boolean; refused?: string }
+/** Bringing sound files into the song. `to`: the track with no sound that they were dropped on. `folder`: it's a folder, which
+ *  can't come in. */
+export interface Importing { rows: readonly Arriving[]; add: (files: readonly { file: File; folder?: boolean }[], to?: string) => void; cancel: (id: number) => void; close: (id: number) => void }
+
 /** A notice at the bottom of the window. `kept`: it's about a Keep that can be changed, and this is its line in What's
  *  happened. `clip`: it's about a clip that was put in the grid, and can be shown there. `put`: it's about a copy put in the
  *  song, which can be changed. `show`: a clip in the song that it can show. */

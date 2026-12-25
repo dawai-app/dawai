@@ -15,7 +15,7 @@ export function SoundRow({ song, now, act, track: t, selected, kept, onSelect }:
   const boxes = onLine(t).map(({ node, at, inside }) => ({ node, at, state: node.state ?? failedIn(inside), moved: song.macros.some((m) => m.moves.some((v) => v.track === t.id && lineOf(t, v.node) === at)) }));
   const { shown, gap, width } = useFit(arrows.ref, boxes), away = boxes.slice(shown), out = useRef<HTMLDivElement>(null), run = useBoxActs(act, t.id, arrows.ref);
   return (
-    <div className={"sound-row" + (selected ? " selected" : "") + (clip ? "" : " silent")} style={trackVars(t.colour)} data-track={t.id}>
+    <div className={"sound-row" + (selected ? " selected" : "") + (clip ? "" : " silent")} style={trackVars(t.colour)} data-track={t.id} data-drop-track={t.id}>
       {!t.unreached && <i className="wire" />}
       <button type="button" className={"source" + (clip ? " playing" : "")} aria-pressed={selected} aria-label={`${t.name}: ${clip ? clip.name : "silent"}`} onClick={() => { choose({}); onSelect(); }}>
         <b>{t.name}</b>

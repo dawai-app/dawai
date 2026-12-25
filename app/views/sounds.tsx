@@ -1,8 +1,8 @@
 // The Sounds tab: dawai's instruments and effects and the song's recordings, each with Add. It says where one will go.
 // dawai does the searching: the window only drops what can't be added here, and what the menu hides.
 import { useEffect, useRef, useState, type Dispatch, type KeyboardEvent, type SetStateAction } from "react";
-import { Blank, Day, Field, List, Menu, Row } from "../look/index.ts";
-import type { Act, Given, Song } from "./model.ts";
+import { Blank, Button, Day, Field, List, Menu, Progress, Refusal, Row } from "../look/index.ts";
+import type { Act, Arriving, Given, Importing, Song } from "./model.ts";
 
 const ONLY = ["All", "Instruments", "Effects", "Recordings"] as const;
 export interface Search { text: string; only: (typeof ONLY)[number] }
@@ -10,8 +10,9 @@ export interface Search { text: string; only: (typeof ONLY)[number] }
 interface Item { id: string; name: string; about: string; kind: string; group: Search["only"]; what: Given }
 
 /** `selected`: the track that's chosen, if any. `onBack`: the keyboard goes back to where it was. `onAdded`: a new track.
- *  `onEffect`: a new box, last on a track. `search`: what's typed and what the menu shows. */
-export function SoundsPanel({ song, selected, act, search: [{ text, only }, setSearch], onBack, onAdded, onEffect }: { song: Song; selected?: string; act: Act; search: [Search, Dispatch<SetStateAction<Search>>]; onBack: () => void; onAdded: (track: string) => void; onEffect: (track: string, box: string) => void }) {
+ *  `onEffect`: a new box, last on a track. `search`: what's typed and what the menu shows. `importing`: the files on their way
+ *  in, which stand under "In this song". */
+export function SoundsPanel({ song, selected, act, search: [{ text, only }, setSearch], onBack, onAdded, onEffect, importing }: { song: Song; selected?: string; act: Act; search: [Search, Dispatch<SetStateAction<Search>>]; onBack: () => void; onAdded: (track: string) => void; onEffect: (track: string, box: string) => void; importing?: Importing }) {
   const on = song.tracks.find((t) => t.id === selected), to = on?.free ? on : undefined; // an effect goes on any track
   const [refused, setRefused] = useState<{ row: string; text: string }>();
   const add = async (row: string, what: Given, effect: boolean) => {
@@ -53,6 +54,29 @@ export function SoundsPanel({ song, selected, act, search: [{ text, only }, setS
         actions={[{ name: "Add", label: `Add ${i.name}`, cannot: effect && !on ? "Select a track first." : undefined, onPress: () => void add(i.id, i.what, effect) }]} />
     );
   };
+  const arriving = importing?.rows ?? [], chooser = useRef<HTMLInputElement>(null), here = useRef<HTMLDivElement>(null);
+  // New ones are brought into sight, under all that dawai comes with. The keyboard stays where it was.
+  const had = useRef(0);
+  useEffect(() => {
+    const newest = Math.max(0, ...arriving.map((r) => r.id));
+    if (newest > had.current) here.current?.querySelector(`[data-arriving="${arriving.find((r) => r.id > had.current)!.id}"]`)?.scrollIntoView({ block: "center" });
+    had.current = Math.max(had.current, newest);
+  }, [arriving]);
+  /** A row's button takes the row away. The keyboard goes to the next one, or to the one before, or else to Import. */
+  const goes = (away: () => void) => {
+    const at = document.activeElement?.closest<HTMLElement>("[data-arriving]");
+    const next = at && [at.nextElementSibling, at.previousElementSibling].find((e) => e?.matches("[data-arriving]"))?.getAttribute("data-arriving");
+    away();
+    if (at) requestAnimationFrame(() => (here.current?.querySelector<HTMLElement>(`[data-arriving="${next}"]`) ?? here.current?.querySelector<HTMLElement>(".import button"))?.focus({ focusVisible: true } as FocusOptions));
+  };
+  const coming = (r: Arriving) => (
+    <li key={`in ${r.id}`} className="line arriving" data-item data-arriving={r.id} tabIndex={-1}>
+      {r.refused ? <><div className="what"><span className="name" title={r.name}>{r.name}</span></div><Refusal text={r.refused} onClose={() => goes(() => importing!.close(r.id))} /></>
+        : <Progress name={r.name} done={r.waits ? 0 : r.done === 1 ? undefined : r.done} text={r.waits ? "Waiting" : r.done === 1 ? "Reading" : `${Math.round((r.done ?? 0) * 100)} %`} onCancel={r.landing ? undefined : () => goes(() => importing!.cancel(r.id))} />}
+    </li>
+  );
+  // Among the song's own recordings. While something else is shown, they're under it.
+  const among = !searching && (only === "All" || only === "Recordings");
   const field = (within: HTMLElement) => within.closest(".sounds")!.querySelector<HTMLInputElement>("input");
   const keys = (e: KeyboardEvent) => {
     const at = e.target as HTMLElement;
@@ -73,13 +97,21 @@ export function SoundsPanel({ song, selected, act, search: [{ text, only }, setS
   const instruments = group("Instruments"), effects = group("Effects"), own = group("Recordings");
   const where = on ? `At the end of ${on.name}` : "Select a track first.";
   return (
-    <div className="sounds" onKeyDown={keys}>
+    <div className="sounds" onKeyDown={keys} ref={here}>
       <div className="sounds-top">
         {act.find && <div className="finds">
           <Field search hideLabel label="Find a sound or effect" placeholder="Find a sound or effect" value={text} problem={searching && "wrong" in answer ? answer.wrong : undefined} onChange={(text) => setSearch({ text, only })} />
           <Menu small label="Show" options={ONLY} value={only} onChoose={(only) => setSearch({ text, only })} />
         </div>}
         <p className="goes" role="status">{to ? `Adds to ${to.name}` : "Adds a new track"}</p>
+        {importing && <p className="import">
+          <Button small onPress={() => chooser.current!.click()}>Import a file…</Button>
+          <input ref={chooser} type="file" multiple hidden onChange={(e) => {
+            const files = [...e.target.files!].map((file) => ({ file }));
+            e.target.value = ""; // or the same one can't be chosen again
+            if (files.length) importing.add(files);
+          }} />
+        </p>}
         {found.some((i) => i.group === "Effects") && <p className="effects-go" role="status">{on ? `Effects go at the end of ${on.name}` : "Effects: select a track first."}</p>}
       </div>
       {searching ? "found" in answer && <>
@@ -92,10 +124,12 @@ export function SoundsPanel({ song, selected, act, search: [{ text, only }, setS
           {instruments.map(row)}
           {effects.length > 0 && <Day>{only === "All" && "Effects"}<span className="where" role="status">{where}</span></Day>}
           {effects.map(row)}
-          {only === "All" && own.length > 0 && <Day>In this song</Day>}
+          {only === "All" && (own.length > 0 || arriving.length > 0) && <Day>In this song</Day>}
           {own.map(row)}
+          {among && arriving.map(coming)}
         </List>
       )}
+      {!among && arriving.length > 0 && <List label="Coming into this song"><Day>In this song</Day>{arriving.map(coming)}</List>}
     </div>
   );
 }

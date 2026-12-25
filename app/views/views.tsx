@@ -55,7 +55,7 @@ export function ClipsView(p: ViewProps & WithEditor & { openSlot: number; onSlot
 
 const NamesRow = ({ song, selected, onSelect }: Pick<ViewProps, "selected" | "onSelect"> & { song: Song }) => (
   <div className="names">{song.tracks.map((t) => (
-    <button key={t.id} type="button" className="track-name" aria-pressed={selected === t.id} style={trackVars(t.colour)} onClick={() => onSelect(t.id)}>{t.name}</button>))}
+    <button key={t.id} type="button" className="track-name" data-drop-track={t.id} aria-pressed={selected === t.id} style={trackVars(t.colour)} onClick={() => onSelect(t.id)}>{t.name}</button>))}
   </div>
 );
 
@@ -65,7 +65,7 @@ function Strip({ song, now, act, track: t, onListens }: { song: Song; now: Now; 
   const heard = new Map<string, string>();
   for (const { node, hears } of listeners(t)) if (hears.from.length) { const name = heardSays(song, hears.from); if (!heard.has(name)) heard.set(name, node.id); }
   return (
-    <div className="strip" style={trackVars(t.colour)}>
+    <div className="strip" data-drop-track={t.id} style={trackVars(t.colour)}>
       <Level name={`${t.name} level`} value={t.level} at={t.levelAt} says={t.levelSays} mover={t.levelMover} text={t.levelText} movedBy={t.levelBy} back={wayBack(act, t.levelBack)} noMark meter={now.meter?.(t.id)} muted={t.muted || t.hushed} peaks={now.peaks?.(t.id)} peaksUnsaid={now.playing} onTurn={(v) => act.level(t.id, v)} menu={connects.menu({ track: t.id, setting: "level" })} />
       <div>
         <span className="two"><Mute track={t.name} on={!!t.muted} back={wayBack(act, t.muteBack)} onPress={() => act.mute(t.id)} /><Solo track={t.name} on={!!t.soloed} cannot={notYet(act, "solo")} onPress={() => act.solo(t.id)} /></span>

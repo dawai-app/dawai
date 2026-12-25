@@ -106,7 +106,7 @@ export function SongView({ slots, tabs, tab, onTab, tall, part, keeping, selecte
 function SongTrack({ slots, lanes, part: p, onSelect, head, moved }: { slots: Slots; lanes: Lanes; part: LanePart; onSelect: () => void; head: HeadOf; moved: string }) {
   const t = p.track;
   return (
-    <section className={"song-track" + (head.selected ? " selected" : "") + moved} style={trackVars(t.colour)} aria-label={t.name}
+    <section className={"song-track" + (head.selected ? " selected" : "") + moved} style={trackVars(t.colour)} aria-label={t.name} data-drop-track={t.id}
       onClick={(e) => { if (!(e.target as Element).closest(".head")) onSelect(); }}> {/* by keyboard, the name does */}
       <div className="pair-row">
         <Head {...head} />

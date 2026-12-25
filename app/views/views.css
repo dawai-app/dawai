@@ -370,6 +370,13 @@
 /* The Sounds tab. Where a sound will go stays at the top while the list scrolls under it. */
 .sounds { min-width: 0; }
 .sounds .day .where { display: block; }
+.sounds .import { margin: 6px 0 0; }
+.sounds .line.arriving .what .name { display: block; }
+/* What's said while a file is held over the window: on the track it would go on, or else at the bottom. It takes no pointer,
+   so what's under it still decides. */
+.drop-over { position: fixed; left: 50%; bottom: 64px; z-index: 30; width: 260px; transform: translateX(-50%); pointer-events: none; }
+.drop-over.on-track { bottom: auto; transform: none; }
+.drop-over.on-track .drophere { box-sizing: border-box; height: 100%; min-height: 0; padding: 2px 6px; }
 .sounds .sounds-top { position: sticky; top: -2px; z-index: 1; padding: 6px 0; background: var(--ground); }
 .sounds .finds { display: flex; gap: 8px; align-items: center; padding-bottom: 6px; }
 .sounds .finds .field { flex: 1; min-width: 0; }

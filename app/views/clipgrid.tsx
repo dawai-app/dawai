@@ -118,7 +118,7 @@ export function ClipGrid({ song, now, act, selected, openSlot, onSelect, onSlot 
           }
         };
         return (
-          <Cell key={t.id + r} at={at} empty={c ? undefined : { label: `Empty slot on ${t.name}`, items: paste && [{ name: "Paste", keys: "⌘V", onPress: paste }] }}
+          <Cell key={t.id + r} track={t.id} at={at} empty={c ? undefined : { label: `Empty slot on ${t.name}`, items: paste && [{ name: "Paste", keys: "⌘V", onPress: paste }] }}
             drag={drag} replaces={drag?.to === at && drag.from !== at ? c?.name : undefined}
             onPointerDown={id === undefined ? undefined : (e) => press(e, id, c!.name, at)} onKeyDown={move}
             onClickCapture={(e) => { if (dragged.current && e.detail) { e.preventDefault(); e.stopPropagation(); } dragged.current = false; }}>
@@ -140,11 +140,11 @@ export function ClipGrid({ song, now, act, selected, openSlot, onSelect, onSlot 
 }
 
 /** One slot. An empty one has a menu of its own. */
-function Cell({ at, empty, drag, replaces, children, ...on }: { at: string; empty?: { label: string; items?: MenuItem[] }; drag?: Drag; replaces?: string; children: ReactNode } & Pick<React.HTMLAttributes<HTMLDivElement>, "onPointerDown" | "onKeyDown" | "onClickCapture">) {
+function Cell({ track, at, empty, drag, replaces, children, ...on }: { track: string; at: string; empty?: { label: string; items?: MenuItem[] }; drag?: Drag; replaces?: string; children: ReactNode } & Pick<React.HTMLAttributes<HTMLDivElement>, "onPointerDown" | "onKeyDown" | "onClickCapture">) {
   const { props, menu } = useMenu(empty?.label ?? "", empty?.items);
   const lifted = drag && !drag.copy && drag.from === at && drag.to !== at;
   return (
-    <div className={"cell" + (lifted ? " lifted" : "") + (drag?.to === at && drag.from !== at ? " drop" : "")} data-slot={at} {...props} {...on}>
+    <div className={"cell" + (lifted ? " lifted" : "") + (drag?.to === at && drag.from !== at ? " drop" : "")} data-slot={at} data-drop-track={track} {...props} {...on}>
       {children}
       {replaces !== undefined && <span className="replaces">Replaces {replaces}</span>}
       {menu}
