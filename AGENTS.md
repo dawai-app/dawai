@@ -43,7 +43,7 @@ Read [plan/README.md](plan/README.md) first. The plan files are the decisions: w
 ### A run by hand on GitHub
 It costs nothing, so use it when the Mac is busy: `deep` for the tester's long runs, `full` for a full check before the queue, `first-build` for a builder's branch.
 - **Start:** `gh api -X POST repos/dawai-app/dawai/actions/workflows/checks.yml/dispatches -f ref=<branch> -f 'inputs[level]=full'`
-- **Result,** looked up by the commit's full number and never by the branch: `gh api "repos/dawai-app/dawai/actions/runs?head_sha=<commit>" -q '.workflow_runs[] | [.id, .display_title, .status, .conclusion] | @tsv'`. `gh run watch` and `gh pr checks` don't work with our key.
+- **Result,** looked up by the commit's full number and never by the branch: `gh api "repos/dawai-app/dawai/actions/runs?head_sha=<commit>" -q '.workflow_runs[] | [.id, .display_title, .status, .conclusion] | @tsv'`. `gh pr checks` doesn't show it.
 - **What it said:** `gh api repos/dawai-app/dawai/actions/runs/<id>/jobs` gives the job's id, and `gh api --allow-escape-sequences repos/dawai-app/dawai/actions/jobs/<job>/logs` its output.
 - **Stop:** `gh api -X POST repos/dawai-app/dawai/actions/runs/<id>/cancel`. A newer one of the same kind for the same branch stops the older one by itself.
 - **`first-build`** compiles everything, goes on past a crate that fails, and shows all errors at once. If it all compiles, it runs the quick checks, without time limits.
