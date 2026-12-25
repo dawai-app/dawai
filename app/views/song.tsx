@@ -60,10 +60,10 @@ export function SongView({ slots, tabs, tab, onTab, tall, part, keeping, selecte
     onOpen(false);
     if (selected) nameOf(selected)?.focus();
   };
-  // Escape closes the panel from anywhere in Song, after it has let go of what's selected. It's listened for on the document:
-  // after whatever has the keyboard, and before the window, where a notice listens.
-  const escape = useRef(() => {});
-  escape.current = () => { if (picked.clips.size || picked.bars) picked.choose([]); else close(); };
+  // Escape closes the panel from anywhere in Song. From outside the panel, what's selected on the timeline is let go of first.
+  // It's listened for on the document: after whatever has the keyboard, and before the window, where a notice listens.
+  const escape = useRef((_at: Element) => {});
+  escape.current = (at) => { if (!at.closest(".editor") && (picked.clips.size || picked.bars)) picked.choose([]); else close(); };
   const panel = open && !!tracks.length;
   useEffect(() => {
     if (!panel) return;
@@ -71,7 +71,7 @@ export function SongView({ slots, tabs, tab, onTab, tall, part, keeping, selecte
       // A menu that's open takes it, also in the moment before the keyboard has gone into it, and so does picking.
       if (e.key !== "Escape" || e.defaultPrevented || (e.target as Element).matches("input, textarea, select, [contenteditable=true]") || document.querySelector(":popover-open, dialog:modal, .pickbar")) return;
       e.preventDefault();
-      escape.current();
+      escape.current(e.target as Element);
     };
     document.addEventListener("keydown", press);
     return () => document.removeEventListener("keydown", press);
