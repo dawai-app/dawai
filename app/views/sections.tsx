@@ -4,8 +4,9 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as Key
 import { Drawing, Rename, colours, drawPlace, drawSelected, letters, useMenu, type MenuItem } from "../look/index.ts";
 import { barAt, startOf } from "./bars.ts";
 import { follow } from "./drag.ts";
-import { nearestLine } from "./loop.ts";
+import { bandOf, nearestLine } from "./loop.ts";
 import { closes, type Act, type Song } from "./model.ts";
+import type { Picked } from "./picked.ts";
 import { useSeen, type Timeline } from "./timeline.ts";
 
 type Section = Song["sections"][number];
@@ -26,7 +27,7 @@ const inOrder = (sections: readonly Section[], draft?: Draft) => (draft ? sectio
 /** The one that starts in this bar. Of two in one place, the later one, which is the one that shows. */
 const starting = (song: Song, bar: number) => song.sections.findLast((s) => barAt(song, s.at) === bar);
 
-export function Sections({ song, now, act, line }: { song: Song; now: { beat: () => number }; act: Act; line: Timeline }) {
+export function Sections({ song, now, act, line, picked }: { song: Song; now: { beat: () => number }; act: Act; line: Timeline; picked: Picked }) {
   const [place, setPlace] = useState<Place>(), [focused, setFocused] = useState(false), [naming, setNaming] = useState<Naming>();
   const row = useRef<HTMLDivElement>(null), drawn = useRef<Drawn[]>([]), draft = useRef<Draft>(undefined), stop = useRef<() => void>(undefined), dragged = useRef(false);
   const latest = useRef({ song, act });
@@ -109,9 +110,19 @@ export function Sections({ song, now, act, line }: { song: Song; now: { beat: ()
     });
   }
 
+  /** That section's bars on every track, as a drag over them would, and the keyboard with them. */
+  const selectBars = (s: Section) => {
+    const band = bandOf(song, s.bar + 1, s.bar + s.bars), tracks = song.tracks.map((t) => t.id), first = tracks[0]!;
+    picked.chooseBars({ tracks, ...band }, { track: first, at: band.from });
+    const lane = row.current!.closest(".song")!.querySelector<HTMLElement>(`[data-lane="${CSS.escape(first)}"]`);
+    lane?.focus({ preventScroll: true });
+    lane?.scrollIntoView({ block: "nearest" });
+    line.reveal(band.from);
+  };
+
   const chosen = find(place?.id);
   const items: MenuItem[] | undefined = chosen
-    ? [{ name: "Rename", keys: "⌘R", onPress: () => rename(chosen) }, { name: "Delete", keys: "⌫", onPress: () => act.removeSection(chosen.id) }]
+    ? [{ name: "Rename", keys: "⌘R", onPress: () => rename(chosen) }, { name: "Select its bars", keys: "⌘A", disabled: !chosen.bars, onPress: () => selectBars(chosen) }, { name: "Delete", keys: "⌫", onPress: () => act.removeSection(chosen.id) }]
     : [{ name: "Name a section here", onPress: () => open(barAt(song, here().at)) }];
   const { props, menu } = useMenu("Sections", items);
 
