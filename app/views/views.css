@@ -239,6 +239,10 @@
 .point-value .typed.shown .box { width: 112px; }
 .lane-held { position: absolute; top: 2px; right: 2px; padding: 0 6px; background: var(--well); border-radius: var(--size-radius); font-size: 12px; pointer-events: none; }
 .lane-off { position: absolute; top: 2px; right: 2px; display: flex; align-items: center; gap: 6px; padding-left: 6px; background: var(--well); border-radius: var(--size-radius); font-size: 12px; white-space: nowrap; }
+/* The line is drawn under the words, so they never cover a point. No row moves for it. */
+.lane-of.off { background: var(--well); border-radius: var(--size-radius); }
+.lane-of.off > .lane { margin-top: 28px; }
+.inside .lane-of.off > .lane.auto { height: 68px; }
 .lane-head { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
 .lane-head h3 { padding: 2px 0; }
 .lane-head .line-up { display: flex; align-items: center; gap: 2px; max-width: 100%; }

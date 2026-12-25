@@ -31,8 +31,9 @@ export interface CopiedClip {
 export interface Copied { song: number; long: number; clips: readonly CopiedClip[] }
 
 /** A copy that "Put in the song" made, so that "Change" can put it elsewhere. `of`: the clip in the grid. `id`: the copy, on the
- *  same `track`. `group`: what dawai undoes it by, which stays the same however often it's changed. `number`: its newest change. */
-export interface Put { of: string; id: string; track: string; name: string; from: number; bars: number; group: string; number?: number; left: string }
+ *  same `track`. `long`: its length in beats,
+ *  which needn't be whole bars. `group`: what dawai undoes it by, which stays the same however often it's changed. `number`: its newest change. */
+export interface Put { of: string; id: string; track: string; name: string; from: number; bars: number; long: number; group: string; number?: number; left: string }
 
 /** What a person does to clips. Each answers once dawai has, with nothing if it didn't happen. */
 export interface ClipActs {

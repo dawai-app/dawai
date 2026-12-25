@@ -307,6 +307,29 @@ for (const [name, who, says] of [["you", "", "1.6 kHz, automation off"], ["an ag
   });
 }
 
+test("a point at the top right of a lane can be dragged while it says the automation is off", async () => {
+  const { page, faults, x, asked, answered, drag } = await drawing();
+  // The last point goes to the very top, at the end of the song, where the words used to cover it.
+  const id = await page.evaluate(() => {
+    const { pretend } = window as unknown as Its;
+    const last = [...pretend.song.values()].flatMap((t) => (t.kind === "point" ? [t] : [])).sort((a, b) => b.at - a.at)[0]!;
+    pretend.by("p1", { set: last.id, field: "at", now: 156 }, { set: last.id, field: "value", now: 20000 });
+    return last.id as string;
+  });
+  await hand(page, "", false);
+  await page.getByText("Automation off: 1.6 kHz").waitFor();
+  await settled(page);
+  const at = (await lane(page).boundingBox())!, words = (await page.locator(".lane-off").boundingBox())!;
+  assert.ok(words.y + words.height <= at.y, "the words are above the line");
+  await drag([x(156), at.y + 8], [x(140), at.y + 30]);
+  await page.mouse.up();
+  await answered();
+  const [step] = (await asked()).at(-1)!;
+  assert.equal(step && "do" in step && step.do === "move_points" && step.moves[0]!.id, id);
+  assert.deepEqual(await problems(page), []);
+  assert.deepEqual(faults, []);
+});
+
 test("a lane says nothing once the hand is off a setting without a curve", async () => {
   const { page, faults } = await gallery.open("view=Song&pretend=drawn&open=bass");
   await lane(page).scrollIntoViewIfNeeded();
