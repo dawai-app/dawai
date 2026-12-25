@@ -1076,6 +1076,9 @@ fn main() -> Result<(), String> {
     if std::env::args().any(|word| word == "keep-cuts") {
         return says_a_change_that_cuts("200 tracks", &large(200)?, 3_000);
     }
+    if std::env::args().any(|word| word == "tries") {
+        return says_tries("200 tracks", &large(200)?);
+    }
     if std::env::args().any(|word| word == "turns") {
         return says_turns("200 tracks", &large(200)?);
     }
