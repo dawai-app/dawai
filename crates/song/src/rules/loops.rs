@@ -192,54 +192,78 @@ pub(super) fn check(records: &Records, facts: &[Fact], cables: &[Id]) -> Result<
     // than all the rest of opening a large song.
     let mut seen = HashSet::new();
     through.retain(|joins| seen.insert(joins.cable));
-    let wrong = through
-        .iter()
-        .try_for_each(|joins| stays_on_one_side(records, facts, *joins));
+    // Many can go into the same Delay, such as a send from every track.
+    let mut led = HashMap::new();
+    let mut stay = |all: &[Joins]| {
+        all.iter().try_for_each(|start| {
+            let led = led
+                .entry(start.to)
+                .or_insert_with(|| Led::from(records, start.to));
+            led.stays_on_one_side(records, facts, *start)
+        })
+    };
+    let wrong = stay(&through);
     if wrong.is_err() {
         // Then it's told from what was changed.
-        all.iter()
-            .try_for_each(|start| stays_on_one_side(records, facts, *start))?;
+        stay(&all)?;
     }
     wrong
 }
 
-/// If this cable is on a loop, no cable on it or on another one through the same nodes goes across the edge of a Notes box.
-fn stays_on_one_side(records: &Records, facts: &[Fact], start: Joins) -> Result<(), Refusal> {
-    // Everything it leads to, and by which cables each was reached.
-    let mut reached: HashMap<Id, Vec<Joins>> = HashMap::from([(start.to, vec![])]);
-    let mut left = vec![start.to];
-    let mut edges = vec![];
-    while let Some(at) = left.pop() {
-        for next in leaving(records, at) {
-            edges.extend(next.edge.map(|_| next));
-            if !reached.contains_key(&next.to) {
-                left.push(next.to);
-            }
-            reached.entry(next.to).or_default().push(next);
-        }
-    }
-    edges.extend(start.edge.map(|_| start));
-    if edges.is_empty() || !(start.from == start.to || reached.contains_key(&start.from)) {
-        return Ok(());
-    }
-    // What of that leads back to it.
-    let mut leads = HashSet::from([start.from]);
-    let mut left = vec![start.from];
-    while let Some(at) = left.pop() {
-        for by in reached.get(&at).into_iter().flatten() {
-            if leads.insert(by.from) {
-                left.push(by.from);
+/// Everything that something leads to, and by which cables each was reached.
+struct Led {
+    reached: HashMap<Id, Vec<Joins>>,
+    /// Those of them that go across the edge of a Notes box.
+    edges: Vec<Joins>,
+}
+
+impl Led {
+    fn from(records: &Records, first: Id) -> Led {
+        let mut reached: HashMap<Id, Vec<Joins>> = HashMap::from([(first, vec![])]);
+        let mut left = vec![first];
+        let mut edges = vec![];
+        while let Some(at) = left.pop() {
+            for next in leaving(records, at) {
+                edges.extend(next.edge.map(|_| next));
+                if !reached.contains_key(&next.to) {
+                    left.push(next.to);
+                }
+                reached.entry(next.to).or_default().push(next);
             }
         }
+        Led { reached, edges }
     }
-    let Some(over) = edges.iter().find(|edge| leads.contains(&edge.to)) else {
-        return Ok(());
-    };
-    Err(refusal(
-        records,
-        facts,
-        shortest(records, *over, Follow::All),
-    ))
+
+    /// If this cable, which goes to where these begin, is on a loop, no cable on it or on another one through the same nodes
+    /// goes across the edge of a Notes box.
+    fn stays_on_one_side(
+        &self,
+        records: &Records,
+        facts: &[Fact],
+        start: Joins,
+    ) -> Result<(), Refusal> {
+        let own = start.edge.map(|_| start);
+        let mut edges = self.edges.iter().chain(&own).peekable();
+        let goes_round = start.from == start.to || self.reached.contains_key(&start.from);
+        if edges.peek().is_none() || !goes_round {
+            return Ok(());
+        }
+        // What of that leads back to it.
+        let mut leads = HashSet::from([start.from]);
+        let mut left = vec![start.from];
+        while let Some(at) = left.pop() {
+            for by in self.reached.get(&at).into_iter().flatten() {
+                if leads.insert(by.from) {
+                    left.push(by.from);
+                }
+            }
+        }
+        let Some(over) = edges.find(|edge| leads.contains(&edge.to)) else {
+            return Ok(());
+        };
+        let path = shortest(records, *over, Follow::All);
+        Err(refusal(records, facts, path))
+    }
 }
 
 /// The shortest loop with this cable in it, starting with it.
