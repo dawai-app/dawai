@@ -1411,6 +1411,8 @@ impl Session {
             if matches!(is, PlayerIs::Running { .. } | PlayerIs::Starting { .. }) {
                 let ask = Ask::person(By::new(&self.people[0], 0, 1)).at(When::Now);
                 self.cues_it(vec![Act::EndPlayer { player }], ask, None);
+                let is = self.stage.player(player);
+                assert!(matches!(is, PlayerIs::Ended { .. }), "{is:?}");
             }
         }
     }
@@ -2005,8 +2007,20 @@ impl Session {
         let at_once = now || !launches;
         let who = ask.by.who.clone();
         let was = self.was();
-        let Ok(asked) = self.stage.cue("launch", acts.clone(), ask) else {
-            return;
+        let is_a_persons = ask.person;
+        let asked = match self.stage.cue("launch", acts.clone(), ask) {
+            Ok(asked) => asked,
+            Err(why) => {
+                let is_heard = |id: &Id| self.stage.sound().get(*id).is_some();
+                let quiets = |act: &Act| match act {
+                    Act::EndPlayer { player } => is_heard(player),
+                    Act::Silence { track } | Act::Unsolo { track: Some(track) } => is_heard(track),
+                    _ => false,
+                };
+                let is_wrong = is_a_persons && now && acts.iter().all(quiets);
+                assert!(!is_wrong, "it's still heard: {acts:?} {why:?}");
+                return;
+            }
         };
         self.is_for_the_next_time(asked.number, when, &was.0);
         if let (Some(_), [Act::Play { from: Some(to) }]) = (&asked.landed, &acts[..]) {
