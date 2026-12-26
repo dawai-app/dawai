@@ -1,13 +1,13 @@
 // Stands in for dawai, in tests and the gallery only. It says what it's told to, in the order it's told, and knows no music: an
 // edit is done as it was asked, without looking whether it may be.
 import type { Connect, Hears, Line } from "./dawai.ts";
-import type { AboutFile, Ask, Chose, Does, PlayerNow, Stopped, Taken, TurnedOn, Exporting, Fault, Found, FoundKind, FromDawai, TempoTaken, FromWindow, HelloAgain, HelloFile, Looping, MadeUp, NextBar, NodeInfo, NoteTool, Place, PlaceNow, Playback, Refused, Solo, Someone, Step, WhatItDid, WindowHello, Whole, Silent } from "./messages.ts";
+import type { AboutFile, Ask, Chose, Does, PlayerNow, Stopped, Taken, TurnedOn, Exporting, Fault, Found, FoundKind, FromDawai, TempoTaken, Measuring, FromWindow, HelloAgain, HelloFile, Looping, MadeUp, NextBar, NodeInfo, NoteTool, Place, PlaceNow, Playback, Refused, Solo, Someone, Step, WhatItDid, WindowHello, Whole, Silent } from "./messages.ts";
 import type { Edit, Fact, Id, Kind, Thing } from "./records.ts";
 import { NOTE_TOOLS, SOUNDS } from "./songs.ts";
 
 /** What it gives for agents to read. */
 export const INSTRUCTIONS = "# Making music in dawai\n\nLook first.\n";
-const TAKES = ["loop", "edit", "turn", "undo", "cancel", "stop_agents", "play", "pause", "silence", "jump", "save", "address", "new_key", "launch", "stop", "back", "solo", "unsolo", "give_back", "ramp", "stop_ramp", "start", "turn_tempo", "let_go_tempo", "give_tempo_back", "try_note", "try_sound", "let_go_note", "volume", "songs", "open_song", "new_song", "export", "cancel_export", "find", "would_keep", "keep", "file", "chosen", "here"];
+const TAKES = ["loop", "edit", "turn", "undo", "cancel", "stop_agents", "play", "pause", "silence", "jump", "save", "address", "new_key", "launch", "stop", "back", "solo", "unsolo", "give_back", "ramp", "stop_ramp", "start", "turn_tempo", "let_go_tempo", "give_tempo_back", "try_note", "try_sound", "let_go_note", "volume", "songs", "open_song", "new_song", "export", "cancel_export", "measure", "cancel_measure", "find", "would_keep", "keep", "file", "chosen", "here"];
 const LETTERS: Partial<Record<Kind, string>> = { note: "x", clip: "c", track: "t", node: "n", cable: "w", tempo: "b", signature: "g", section: "s" };
 
 export class Pretend {
@@ -68,6 +68,7 @@ export class Pretend {
   soloed: Solo["tracks"] = [];
   #soloTold = JSON.stringify({ tracks: [], unheard: [] } satisfies Solo);
   exports: Exporting[] = [];
+  measured: Measuring | null = null;
   saving: Whole["saving"] = { saving: "never" };
   volume: NonNullable<Whole["volume"]> = { db: -24 };
   next: Whole["next"] = {};
@@ -169,6 +170,8 @@ export class Pretend {
     this.say({ is: "turned_on", turned_on: [one] });
   }
 
+  /** How the measurement is now. */
+  measuring(measured: Measuring | null) { this.say({ is: "measuring", measuring: (this.measured = measured) }); }
   /** How the exports are now. */
   exporting(exports: Exporting[]) { this.say({ is: "exports", exports: (this.exports = exports) }); }
 
@@ -225,7 +228,7 @@ export class Pretend {
   whole(answers: Whole["answers"] = []) {
     const { number, playback, people, waiting, plays, loop, solo, bars, saving, volume, next, moved, taken, tempoTaken, happened, exports } = this;
     this.#soloTold = JSON.stringify(solo);
-    this.say({ is: "whole", number, song: [...this.song.values()], people, waiting, plays, loop, solo, bars, playback, saving, volume, next, moved, taken, tempo_taken: tempoTaken, turned_on: this.turnedOn, players: this.players, exports, ...(happened && { happened, gone: this.gone }), answers });
+    this.say({ is: "whole", number, song: [...this.song.values()], people, waiting, plays, loop, solo, bars, playback, saving, volume, next, moved, taken, tempo_taken: tempoTaken, turned_on: this.turnedOn, players: this.players, exports, measuring: this.measured, ...(happened && { happened, gone: this.gone }), answers });
   }
 
   /** The requests that change the song. A drag is one: where a hand is before it lets go is no change yet. */
@@ -245,6 +248,17 @@ export class Pretend {
       const id = 1 + Math.max(0, ...this.exports.map((e) => e.export)), name = m.name ?? this.called;
       this.exporting([...this.exports, { export: id, name: m.stems ? `${name} stems` : `${name}.wav`, by: "p1", ...(m.bars && { bars: m.bars }), how: "waiting" }]);
       return this.say(done({ is: "answer", ask: m.ask, export: id }));
+    }
+    if (m.is === "measure") { // the same
+      const number = 1 + (this.measured?.measuring ?? 0);
+      this.measuring({ measuring: number, what: m.what, bars: { first: 1, last: m.what === "song" ? 8 : 4 }, after: this.number, how: "waiting" });
+      return this.say(done({ is: "answer", ask: m.ask, measuring: number }));
+    }
+    if (m.is === "cancel_measure") {
+      const is = this.measured;
+      if (is?.measuring !== m.measuring) return this.say(done({ is: "refused", ask: m.ask, wrong: "That measurement isn't there any more", why: "not_there" }));
+      if (is.how === "waiting" || is.how === "going") this.measuring({ measuring: is.measuring, what: is.what, bars: is.bars, after: is.after, how: "cancelled" });
+      return this.say(done({ is: "answer", ask: m.ask }));
     }
     if (m.is === "cancel_export") {
       if (!this.exports.some((e) => e.export === m.export)) return this.say(done({ is: "refused", ask: m.ask, wrong: "That export isn't there any more", why: "not_there" }));
