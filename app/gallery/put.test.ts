@@ -56,7 +56,7 @@ test("Change moves the copy from a small form, the notice says the new bars, and
   await form.getByRole("button", { name: "Change" }).click();
   await says(page, "Moss changed “Answer” since, so it can’t be changed from here. Drag the clip or its ends instead.");
   await form.waitFor({ state: "detached" });
-  await page.getByRole("button", { name: "Show it" }).click();
+  await page.getByRole("button", { name: "Show it", exact: true }).click();
   await page.locator(".song").waitFor();
   await page.getByRole("status").filter({ hasText: "Bass, 25.1, “Answer” selected" }).waitFor({ state: "attached" });
   assert.deepEqual(faults, []);

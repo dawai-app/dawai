@@ -661,7 +661,7 @@ test("a box that nobody has joined up isn't in Sound's row, and stands after the
   });
   await thick.waitFor({ state: "detached" });
   assert.deepEqual(await says(row), []);
-  assert.equal(await page.locator(".sound-row .wire").count(), 2, "the others keep theirs");
+  assert.equal(await page.locator(".sound-row:not(.master) .wire").count(), 2, "the others keep theirs");
   assert.deepEqual(faults, []);
 });
 

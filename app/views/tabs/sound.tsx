@@ -5,7 +5,7 @@ import { AddPanel } from "../addnode.tsx";
 import { pickable, useConnects } from "../connecting.tsx";
 import { useKept, useOpened, type Kept } from "../kept.ts";
 import { boxMenu, useBoxActs } from "../boxmenu.ts";
-import { closes, heardAt, listeners, wayBack, whyLoose, withGone, type Act, type Control, type Node, type Song, type Track } from "../model.ts";
+import { closes, heardAt, listeners, wayBack, whyLoose, withGone, type Act, type Channel, type Control, type Node, type Song } from "../model.ts";
 import { GoesBox } from "../leaving.tsx";
 import { Listens, Taken } from "../listens.tsx";
 import { tab, type Open, type TabPart } from "../slot.ts";
@@ -29,7 +29,7 @@ function Sound(p: TabPart) {
 }
 
 /** Everything one box has, in place of the patch. Escape goes back. `take`: the keyboard. */
-function BoxPanel({ song, track, node, act, take, onClose }: { song: Song; track: Track; node: Node; act: Act; take: boolean; onClose: () => void }) {
+function BoxPanel({ song, track, node, act, take, onClose }: { song: Song; track: Channel; node: Node; act: Act; take: boolean; onClose: () => void }) {
   const at = useRef<HTMLDivElement>(null), chained = track.nodes.indexOf(node), control = chained < 0, connects = useConnects();
   const n = control ? track.controls.findIndex((k) => k.id === node.id) : chained;
   useEffect(() => { if (take) at.current!.querySelector("button")!.focus({ preventScroll: true }); }, [node.id, take]);
@@ -67,11 +67,11 @@ function useUnheld<T>(now: T): [T, (e: PointerEvent) => void] {
 /** The patch: sound goes left to right, and what controls it sits underneath. A Notes box has only the knobs that something moves, as
  *  it has so many. The rest are in its panel. `back`: from a box's panel, so the keyboard goes back to the box.
  *  `shows`: another number each time the box was chosen from outside, so it may be out of sight. */
-function Patch({ song, track, act, box: chosen, back, shows, take, onBox }: { song: Song; track: Track; act: Act; box?: string; back: boolean; shows: number; take: { current: boolean }; onBox: (box: string, panel?: boolean) => void }) {
+function Patch({ song, track, act, box: chosen, back, shows, take, onBox }: { song: Song; track: Channel; act: Act; box?: string; back: boolean; shows: number; take: { current: boolean }; onBox: (box: string, panel?: boolean) => void }) {
   const connects = useConnects();
   const box = useRef<HTMLDivElement>(null), run = useBoxActs(act, track.id, box), [renaming, rename] = useState<string>(), [cables, setCables] = useState<Wire[]>([]), [spots, setSpots] = useState<Record<string, { left: number; top: number }>>({}), [pointed, point] = useState<string>();
   // What isn't joined up stands after the mixer. `place`: where one of the nodes is in the row, with the mixer among them.
-  const first = track.nodes.findIndex((n) => n.loose && !n.inside), mixer = first < 0 ? track.nodes.length : first, place = (i: number) => (i < mixer ? i : i + 1), mixes = track.mixes ?? mixer - 1;
+  const first = track.nodes.findIndex((n) => n.loose && !n.inside), mixer = track.late ?? (first < 0 ? track.nodes.length : first), place = (i: number) => (i < mixer ? i : i + 1), mixes = track.mixes ?? mixer - 1;
   // Each cable back, the shortest nearest the boxes. `stopped`: why nothing goes round just now.
   const [goesBack, hold] = useUnheld(track.goesBack);
   const rounds = (goesBack ?? []).flatMap((g) => {
@@ -100,7 +100,7 @@ function Patch({ song, track, act, box: chosen, back, shows, take, onBox }: { so
         const from = at(chain[i]!, 1, -1), to = at(chain[j]!, 0, -1), top = at(chain[j]!, 0, 0).y - 8, aside = 12;
         out.push({ kind: "sound", from, to, track: track.colour, ...(j > i + 1 && { by: [{ x: from.x + aside, y: from.y }, { x: from.x + aside, y: top }, { x: to.x - aside, y: top }, { x: to.x - aside, y: to.y }] }) });
       };
-      track.nodes.forEach((n, i) => { if (i && !n.apart) join(place(n.after ?? i - 1), place(i)); });
+      track.nodes.forEach((n, i) => { if (i === track.late) join(mixer, place(i)); else if (i && !n.apart) join(place(n.after ?? i - 1), place(i)); });
       if (mixes >= 0) join(place(mixes), mixer);
       for (const k of track.controls) {
         const own = k.moves && under.find((x) => x.id === k.id)?.rect;

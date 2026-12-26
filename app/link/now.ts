@@ -238,7 +238,7 @@ export function songOf(known: Known, coming: Change[], refused: ReadonlyMap<stri
   const lingering = (tracks: Track[]) => lingeringOn(tracks, known, coming, who, music);
   const going = lingering(playingOf(goingOf(known, coming, who, music), known, coming, who, changed));
   return {
-    ...music, ...(going.length && { going }), tracks: lingering(playingOf(music.tracks, known, coming, who, changed)), people: hereOf(known, who), players: [], noteTools: known.noteTools, sounds: known.sounds, modules: modulesOf(known.nodes), happened: happenedOf(known.happened, who, refused, known.looped, known.music, known.keeps, known.turnedOn, known.gone), ...(loop && { loop }), ...(back && { back }),
+    ...music, ...(going.length && { going }), ...(music.master && { master: lingering([music.master as Track])[0] }), tracks: lingering(playingOf(music.tracks, known, coming, who, changed)), people: hereOf(known, who), players: [], noteTools: known.noteTools, sounds: known.sounds, modules: modulesOf(known.nodes), happened: happenedOf(known.happened, who, refused, known.looped, known.music, known.keeps, known.turnedOn, known.gone), ...(loop && { loop }), ...(back && { back }),
     coming: coming.map(({ about, ...c }): Change => { const on = about && onOf(about, music, known.gone); return { ...c, ...(on && { on }) }; }).map((c) => (refused.has(`cancel ${c.id}`) ? { ...c, refused: refused.get(`cancel ${c.id}`), needs: needed.get(`cancel ${c.id}`) } : c)),
   };
 }
