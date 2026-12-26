@@ -382,3 +382,16 @@ test("a control that moves much is there once, under the first box, and lists al
   did({ set: filter, field: "name", was: "filter", now: "Growl" });
   assert.equal(of(lfo).links![1]!.says, "Growl cutoff");
 });
+
+test("automation that comes back by itself says where, and nobody has to turn it on", () => {
+  const w = new Writing(), bass = w.track("Bass", 1), filter = w.node(bass.track, "filter", { set: { cutoff: 400 } });
+  const held = new Held(), views = new Shown((held.whole(w.song), held), NODES);
+  const says = (comes_back?: { at?: number }) => {
+    views.takes([{ set: filter, field: "set.cutoff", by: "p1", does: "hand", on: false, back: "curve", ...(comes_back && { comes_back }) }], "p1", () => "Moss");
+    const { tracks, off } = views.music();
+    return [tracks[0]!.nodes.flatMap((n) => n.settings).find((s) => s.back)!.back!.again, off?.length ?? 0];
+  };
+  assert.deepEqual(says({ at: 64 }), ["at bar 17", 0]);
+  assert.deepEqual(says({}), ["at the next Play", 0]);
+  assert.deepEqual(says(), [undefined, 1]);
+});

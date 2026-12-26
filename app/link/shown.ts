@@ -15,7 +15,7 @@ export type Music = Pick<Song, "name" | "bars" | "time" | "tempos" | "signatures
  *  it has a setting of Master's. */
 export interface Made { id: string; name: string; master?: true; what: string; when: string; by: string; setting?: true }
 /** `since`: whose ramp or player took it, if that was someone else's. `file`: see `Taken`. */
-interface TakenHere { node: Ref; setting: string; curve: boolean; file?: "curve" | "song"; since?: string }
+interface TakenHere { node: Ref; setting: string; curve: boolean; file?: "curve" | "song"; since?: string; comes?: { at?: number } }
 
 const ticks = (beat: number) => Math.round(beat * TICKS_PER_QUARTER);
 export const byOrder = (a: { order: number; id: Ref }, b: { order: number; id: Ref }) => a.order - b.order || (a.id < b.id ? -1 : 1);
@@ -42,6 +42,7 @@ export class Shown {
   readonly #placed = new Map<Ref, Placed>();
   readonly #tracks = new Map<Ref, Track>();
   #song: Music | undefined;
+  #timing: Music["time"] | undefined; // the song's, while it's being made and after
   #names = noteNames("No key");
   #waiting: ReadonlySet<Ref> = NONE; // the clips that haven't landed
   /** By node and setting, what can be given back. */
@@ -63,7 +64,14 @@ export class Shown {
   /** Whose setting a lane is, by its id. */
   lane(id: string) { return this.#curves.at(id); }
   stutter(track: string) { return this.#curves.stutter(track); }
-  hand(moved: Moved) { return this.#curves.hand(moved); }
+  hand(moved: Moved) {
+    const hand = this.#curves.hand(moved), again = hand && this.#again(this.#taken.get(hand.id));
+    return again ? { ...hand, again } : hand;
+  }
+  /** Where its automation has a setting again by itself: "at bar 17". */
+  #again(t?: TakenHere) {
+    return t?.comes && (t.comes.at === undefined ? "at the next Play" : `at bar ${this.#timing!.barAt(ticks(t.comes.at))}`);
+  }
 
   /** What dawai says is taken from the song. `you`: a hand of your own that's still on shows nothing until it lets go.
    *  `name`: what someone is called. */
@@ -75,7 +83,7 @@ export class Shown {
       if (t.does === "hand" && t.on && t.by === you) return [];
       const setting = t.field.slice("set.".length);
       const since = t.by === you || (t.does === "hand" && t.on) ? undefined : t.does === "hand" ? turnedIt(name(t.by)) : `${name(t.by)}’s ${t.does}`;
-      return [[`${t.set} ${setting}`, { node: t.set, setting, curve: t.back === "curve", ...(t.file && { file: t.file }), ...(since && { since }) }]];
+      return [[`${t.set} ${setting}`, { node: t.set, setting, curve: t.back === "curve", ...(t.file && { file: t.file }), ...(since && { since }), ...(t.comes_back && { comes: t.comes_back }) }]];
     }));
     for (const [all, other] of [[this.#taken, now], [now, this.#taken]] as const) for (const [key, t] of all) if (JSON.stringify(t) !== JSON.stringify(other.get(key))) this.#retaken.add(t.node);
     this.#taken = now;
@@ -151,6 +159,9 @@ export class Shown {
     const everyone = first || renamed || has.has("row") || has.has("sample");
     this.#curves.start(stale, this.#names, waiting);
     for (const id of this.#tracks.keys()) if (!this.#held.is(id, "track")) this.#tracks.delete(id);
+    const was = this.#song, recordings = first || has.has("sample") ? this.#recordings() : was!.recordings, timed = first || has.has("tempo") || has.has("signature");
+    const time = timed ? this.#time() : was!.time, song = this.#held.is("song", "song");
+    this.#timing = time;
     const tracks = kept(this.#song?.tracks, all.map((t) => {
       const was = this.#tracks.get(t.id);
       if (was && !everyone && !stale.has(t.id)) return was;
@@ -158,14 +169,12 @@ export class Shown {
       this.#tracks.set(t.id, now);
       return now;
     }));
-    const was = this.#song, recordings = first || has.has("sample") ? this.#recordings() : was!.recordings, timed = first || has.has("tempo") || has.has("signature");
-    const time = timed ? this.#time() : was!.time, song = this.#held.is("song", "song");
     const end = tracks.reduce((most, t) => t.placed.reduce((m, p) => Math.max(m, p.from + p.beats), most), 0), bars = end ? time.barAt(ticks(end) - 1) : 0;
     const tempos = timed ? this.#held.all("tempo").sort(byTime).map(({ id, at, bpm, then }) => ({ id, at, bpm, glides: then === "line" })) : was!.tempos;
     const signatures = timed ? this.#held.all("signature").sort(byTime).map(({ id, at, top, bottom }) => ({ id, at, top, bottom })) : was!.signatures;
     return (this.#song = {
       name: song?.name ?? "", ...(song?.key && { key: song.key }), tempos, signatures,
-      off: same(was?.off, [...this.#taken.values()].filter((t) => t.curve && this.#held.is(t.node, "node")).map((t) => this.named(t.node, t.setting))),
+      off: same(was?.off, [...this.#taken.values()].filter((t) => t.curve && !t.comes && this.#held.is(t.node, "node")).map((t) => this.named(t.node, t.setting))),
       apart: same(was?.apart, this.#apart()),
       bars, time, tracks, made: same(was?.made, this.#made()), rows: kept(was?.rows, rows.map((r) => was?.rows?.find((o) => o.id === r.id && o.name === r.name) ?? { id: r.id as string, name: r.name })), recordings, master: everyone || stale.has("main") ? same(was?.master, this.#master(was?.master)) : was!.master,
       sections: !timed && !has.has("section") && bars === was!.bars ? was!.sections : this.#sections(time, bars),
@@ -498,7 +507,8 @@ export class Shown {
   /** With the way back, if something has taken it. Without a curve there's "Back to" what the song holds. */
   #back<T extends Setting & { id: string }>(node: Ref, s: T): T {
     const key = `${node} ${s.id}`, t = this.#taken.get(key);
-    return t ? { ...s, back: { id: key, ...(t.curve ? t.since && { since: t.since } : { held: s.text }) } } : s;
+    const again = this.#again(t);
+    return t ? { ...s, back: { id: key, ...(t.curve ? { ...(t.since && { since: t.since }), ...(again && { again }) } : { held: s.text }) } } : s;
   }
 
   #reads(s: SettingInfo, set: Settings = {}) {

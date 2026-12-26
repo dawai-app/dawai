@@ -18,8 +18,9 @@ export interface Placed { clip: Clip; from: number; beats: number; into?: number
  *  to turn: only `text` says what's in it. */
 export interface Setting { id?: string; name: string; value: number; live?: number; at?: () => number | undefined; says?: (at: number) => string; mover?: () => Mover | undefined; text: string; movedBy?: string; moved?: boolean; words?: boolean; fixed?: boolean; back?: WayBack }
 /** A setting something has moved, as dawai says it, with the way back. Without `held` its automation is off. With it, it has
- *  none, and `held` is what it was, such as "35 %". `since`: "Moss’s ramp" or "Moss turned it", when someone else turned it off. */
-export interface WayBack { id: string; held?: string; since?: string }
+ *  none, and `held` is what it was, such as "35 %". `since`: "Moss’s ramp" or "Moss turned it", when someone else turned it off.
+ *  `again`: its automation has it back by itself, "at bar 17" or "at the next Play". */
+export interface WayBack { id: string; held?: string; since?: string; again?: string }
 /** `holds`: it's a Notes box, and what's inside comes right after it. `inside`: the Notes box it's in, by its id.
  *  `apart`: no sound comes to it from the one before, such as a second saw beside the first. `after`: what goes into it isn't
  *  the one right before it but this one of the `nodes`. `off`: switched off by hand. `loose`: it isn't joined up, so it can't be heard:
@@ -88,7 +89,7 @@ export interface FillActs {
 }
 /** A setting that isn't as the song has it, because a hand moved it. `on`: the hand is on it still. `off`: it has let go, and
  *  the automation is off. `since`: "Moss turned it", when that was someone else. */
-export interface Hand { who: Person; on: boolean; value: number; text: string; off?: true; since?: string }
+export interface Hand { who: Person; on: boolean; value: number; text: string; off?: true; since?: string; again?: string }
 /** What has a sound of its own: a track, or Master, which has no colour. */
 export type Channel = Omit<Track, "colour"> & { colour?: number };
 /** Master, the track "main". It isn't among the song's `tracks`: it has no clips, and it can't be removed, muted, soloed or sent anywhere. */
@@ -232,7 +233,7 @@ export type NotRamped = void | { refused: string; field: "to" | "over" };
 /** Who just changed a track, and the line about it: "Moss: made the filter darker, bar 21". */
 export interface Changed { by: Person; what: string }
 /** For a control's `back`. */
-export const wayBack = (act: Pick<Act, "giveBack">, b: WayBack | undefined) => b && { held: b.held, since: b.since, onBack: () => act.giveBack(b.id) };
+export const wayBack = (act: Pick<Act, "giveBack">, b: WayBack | undefined) => b && { held: b.held, since: b.since, again: b.again, onBack: () => act.giveBack(b.id) };
 /** The number in a field. Nothing typed isn't 0. */
 export const typed = (words: string) => (words.trim() ? Number(words.trim().replace(",", ".")) : NaN);
 /** Bars that go round, in beats: from the start of the first to the end of the last. */

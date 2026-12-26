@@ -18,11 +18,8 @@ test("record on, turn a knob while it plays, off: the button follows dawai, and 
   await knob(page).press("PageUp");
   await answered(page);
   // What dawai would have written it into: the change of the turn.
-  const number = await pretend(page, (p) => {
-    const change = p.changes.at(-1)!, step = (change.did as unknown as { set: string }[])[0]!;
-    p.wrote = { number: change.edit, recorded: [{ set: step.set as never, field: "set.value", parts: [{ from: 64, until: 96 }] }] };
-    return change.edit;
-  });
+  const last = await page.evaluate(() => { const { edit, did } = (window as unknown as Its).dawai.known().last!; return { number: edit, set: (did[0] as { set: string }).set }; }), number = last.number;
+  await page.evaluate(({ number, set }) => { (window as unknown as Its).pretend.wrote = { number, recorded: [{ set: set as never, field: "set.value", parts: [{ from: 64, until: 96 }] }] }; }, last);
   await recording.click();
   await record.waitFor();
   await says(page, "Recorded Energy, bars 17–24.");
