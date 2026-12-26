@@ -635,7 +635,9 @@ fn what_is_added_by_hand_is_not_much_louder_than_the_saw_was_and_is_undone_in_on
     let levels = |open: &mut OpenSong, track| {
         long.map(|long| {
             let heard = measured(open, track, 60, long);
-            (heard.peak.unwrap(), heard.loudness.unwrap())
+            // One that lets nothing through, such as a Multiply by nothing, has neither.
+            let none = f64::NEG_INFINITY;
+            (heard.peak.unwrap_or(none), heard.loudness.unwrap_or(none))
         })
     };
     let (mut open, track) = saw();
