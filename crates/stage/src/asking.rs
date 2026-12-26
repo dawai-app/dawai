@@ -6,7 +6,7 @@ use crate::stage::{Cue, Item};
 use crate::taken::{can_ramp, set_by, units};
 use crate::tempo::TEMPOS;
 use crate::{Act, Ask, Asked, Cancelled, Landed, Refused, Stage, Told, When};
-use song::{By, Id, Kind, LONGEST, Records, Step, Who};
+use song::{By, Fact, Id, Kind, LONGEST, Records, Step, Who};
 use std::collections::BTreeSet;
 use time::Ticks;
 
