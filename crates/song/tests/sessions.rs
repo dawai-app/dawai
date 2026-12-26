@@ -718,6 +718,13 @@ impl Session {
             };
             let as_it_is = match &cause.field {
                 Some(field) => same(field),
+                // A clip that isn't in the way itself only decides which track its curves are for.
+                None if id.kind() == Kind::Clip
+                    && refusal.why == Why::NotAllowed
+                    && refusal.id != Some(id) =>
+                {
+                    same("in")
+                }
                 None => what_decides(id.kind()).iter().all(|field| same(field)),
             };
             assert!(
