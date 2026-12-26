@@ -1815,8 +1815,8 @@ fn a_jump_onto_a_waiting_jump_with_a_player_that_cant_follow_goes_on_from_there(
 /// A key in the window, on the bass.
 fn press(open: &mut OpenSong, note: u64) -> Result<Option<Silent>, String> {
     let records = open.stage().song().records();
-    let mut tracks = records.of(Kind::Track).map(|(id, _)| id);
-    let bass = tracks.find(|id| records.name(*id) == Some("Bass"));
+    let is_bass = |id: &Id| records.name(*id) == Some("Bass");
+    let bass = records.of(Kind::Track).map(|(id, _)| id).find(is_bass);
     let tried = TryNote {
         track: bass.unwrap(),
         pitch: 48,
