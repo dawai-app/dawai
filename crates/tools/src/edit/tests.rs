@@ -11,6 +11,7 @@ use time::Ticks;
 
 mod bars;
 mod copy;
+mod double;
 mod feeds_back;
 mod files;
 mod grid;

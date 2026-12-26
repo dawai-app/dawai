@@ -2,6 +2,7 @@
 use super::bars;
 use super::copy;
 use super::curve;
+use super::double::Doubled;
 use super::files;
 use super::from_song;
 use super::marks;
@@ -28,6 +29,8 @@ pub enum Act {
         diff: Diff,
     },
     Shape(Shape),
+    /// A clip's loop, made twice as long.
+    Doubled(Doubled),
     Add(NewClip),
     Curve(curve::Diff),
     Stretch(curve::Stretch),
@@ -280,6 +283,7 @@ impl Act {
                 }));
             }
             Act::Curve(diff) => diff.put(draft)?,
+            Act::Doubled(doubled) => return doubled.put(draft).map(Act::Doubled),
             Act::Stretch(_)
             | Act::Cut(_)
             | Act::Recorded(_)
@@ -363,6 +367,7 @@ impl Act {
                 }
                 vec![line]
             }
+            Act::Doubled(doubled) => doubled.lines(reading, &silent(doubled.clip)),
             Act::Add(clip) => {
                 let there = clip.id.filter(|id| song.get(*id).is_some());
                 let line = there.map(|id| {
