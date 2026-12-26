@@ -1,7 +1,7 @@
 // Turns the song's records into what the views draw: app/views/model.ts. After a change it makes again only what the change
 // touched. Everything else is the very same object as before, so its picture is kept.
 import { TICKS_PER_QUARTER, TimeMap } from "../time/map.ts";
-import type { Apart, Goes, GoesBack, Clip, Control, DrumRow, Lack, Macro, MacroLink, Master, Node, Placed, Setting, Song, SoundWay, Track } from "../views/model.ts";
+import type { Apart, Goes, GoesBack, Clip, Control, DrumRow, Lack, Macro, MacroLink, Master, Node, Placed, Setting, Reads, Song, SoundWay, Track } from "../views/model.ts";
 import type { Note } from "../look/index.ts";
 import { Curves } from "./curves.ts";
 import type { Held, Of } from "./held.ts";
@@ -671,12 +671,8 @@ export class Shown {
     if (s.unit === "text") return { value: 0, words: true, text: (typeof value === "string" && value.trim()) || "Nothing" };
     const x = asNumber(s, value) ?? 0;
     // A choice or a switch has nothing to type.
-    const names = this.#names;
-    const typed = s.unit === "choice" || s.unit === "switch" ? undefined : (text: string, stands: string) => {
-      const is = readStanding(s, text, stands, names);
-      return "wrong" in is ? is : { at: place(s, is.value), exact: is.value };
-    };
-    return { value: place(s, x), text: written(s, x, names), ...(typed && { read: typed }) };
+    const read = s.unit === "choice" || s.unit === "switch" ? undefined : reader(s);
+    return { value: place(s, x), text: written(s, x, this.#names), ...(read && { read }) };
   }
 
   /** Whether something may have a setting elsewhere than the song says: a curve, or a ramp or player that's moved it. */
@@ -767,6 +763,17 @@ export class Shown {
         moves: to.flatMap((x) => { const id = this.#trackOf(x), node = this.#tracks.get(id)?.nodes.findIndex((b) => b.id === x.id) ?? -1; return node < 0 ? [] : [{ track: id, node }]; }) }];
     });
   }
+}
+
+const readers = new WeakMap<SettingInfo, Reads>();
+/** What typed words stand for on a setting. The same function each time, so a song that's as it was compares as that. */
+function reader(s: SettingInfo) {
+  let read = readers.get(s);
+  if (!read) readers.set(s, (read = (text, stands) => {
+    const is = readStanding(s, text, stands);
+    return "wrong" in is ? is : { at: place(s, is.value), exact: is.value };
+  }));
+  return read;
 }
 
 /** Where a pan is, in words, by where its handle is. */
