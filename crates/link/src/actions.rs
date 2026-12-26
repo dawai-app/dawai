@@ -60,7 +60,7 @@ pub enum Made {
 
 type Does = fn(&mut Fields, &mut Doing) -> Result<Made, No>;
 
-const ACTIONS: [(&str, Does); 35] = [
+const ACTIONS: [(&str, Does); 36] = [
     ("put_mark", put_mark),
     ("move_marks", move_marks),
     ("put_clip", put_clip),
@@ -78,6 +78,7 @@ const ACTIONS: [(&str, Does); 35] = [
     ("add_sample", add_sample),
     ("add_sound", add_sound),
     ("add_node", add_node),
+    ("swap_node", swap_node),
     ("copy_track", copy_track),
     ("take_out", take_out),
     ("copy_node", copy_node),
@@ -570,6 +571,12 @@ fn add_node(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
     };
     let node = sounds::add_node(&mut doing.draft, &is, place).map_err(not_added)?;
     Ok(Made::One(node))
+}
+
+fn swap_node(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
+    let (node, is) = (fields.id("id")?, fields.text("is")?);
+    sounds::swap_node(&mut doing.draft, node, &is).map_err(not_added)?;
+    Ok(Made::Nothing)
 }
 
 fn copy_track(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {

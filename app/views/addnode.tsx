@@ -7,15 +7,19 @@ import type { Act, Channel, Module, Node, PlaceFor, Song } from "./model.ts";
 const WHOLE = "The whole track";
 const GROUPS = [["source", "Makes sound"], ["effect", "Changes sound"], ["control", "Moves settings"]] as const;
 
-/** `chosen`: the box that's chosen. `onAdded`: what's new, and whether it moves settings. */
-export function AddPanel({ under, song, track, act, chosen, onClose, onAdded }: { under: HTMLElement; song: Song; track: Channel; act: Act; chosen?: string; onClose: () => void; onAdded: (id: string, control: boolean) => void }) {
+/** The box that another takes the place of, what it is, and the Notes box it's in. */
+export interface Changing { id: string; name: string; is: string; kind: Module["kind"]; inside?: string }
+
+/** `chosen`: the box that's chosen. `onAdded`: what's new, and whether it moves settings. `change`: it's "Change to…" of this
+ *  box, so nothing is added: the pressed one takes its place, and `onAdded` has the box. */
+export function AddPanel({ under, song, track, act, chosen, onClose, onAdded, change }: { under: HTMLElement; song: Song; track: Channel; act: Act; chosen?: string; change?: Changing; onClose: () => void; onAdded: (id: string, control: boolean) => void }) {
   const notes = track.nodes.filter((n) => n.holds);
   /** The Notes box that a box is or is in. A control that moves something is where what it moves is. */
   const boxOf = (n?: Node & { moves?: { node: number } }) => (n?.holds ? n.id : (n?.inside ?? (n?.moves && track.nodes[n.moves.node]?.inside)));
   // What was so when it was opened. If it's gone by the time of a press, nothing is added: it never goes somewhere else.
   const [was] = useState(() => {
     const node = track.nodes.find((n) => n.id === chosen) ?? track.controls.find((n) => n.id === chosen);
-    const box = notes.find((n) => n.id === (node ? boxOf(node) : notes[0]?.id));
+    const box = notes.find((n) => n.id === (change ? change.inside : node ? boxOf(node) : notes[0]?.id));
     return { node, box };
   });
   const [into, setInto] = useState(was.box);
@@ -39,16 +43,26 @@ export function AddPanel({ under, song, track, act, chosen, onClose, onAdded }: 
     })();
   }, [asked]);
   const searching = asked !== undefined && found !== undefined;
-  const all = (song.modules ?? []).filter((m) => !searching || found.ids.includes(m.id));
+  const fits = (m: Module) => !change || (m.kind === change.kind && !m.holds && m.id !== change.is);
+  const all = (song.modules ?? []).filter((m) => fits(m) && (!searching || found.ids.includes(m.id)));
 
   // A Notes box runs once too, so it's asked about first.
   const cannot = (m: Module) => (m.holds && into ? "One Notes box can’t go in another."
-    : m.once && into ? `${m.name} works on the whole track. Choose “${WHOLE}” above.`
+    : m.once && into ? `${m.name} works on the whole track${change ? ", so not in a Notes box." : `. Choose “${WHOLE}” above.`}`
     : m.kind === "control" && m.notes && !into ? "Follows notes, so it goes in a Notes box." : undefined);
   const [refused, setRefused] = useState<{ row: string; text: string }>(), busy = useRef(false);
   const add = async (m: Module) => {
     if (busy.current) return;
     setRefused(undefined);
+    if (change) {
+      if (![...track.nodes, ...track.controls].some((n) => n.id === change.id)) return setRefused({ row: m.id, text: `${change.name} has been removed. Nothing was changed.` });
+      busy.current = true;
+      const made = await act.swapNode!(change.id, m.id);
+      busy.current = false;
+      if (made?.wrong) setRefused({ row: m.id, text: `${made.wrong} Nothing was changed.` });
+      else if (made) onAdded(change.id, false);
+      return;
+    }
     const gone = into && !notes.some((n) => n.id === into.id) ? into : m.kind === "effect" && after && !track.nodes.some((n) => n.id === after.id) ? after : undefined;
     if (gone) return setRefused({ row: m.id, text: `${gone.name} has been removed. Nothing was added.` });
     const place: PlaceFor = m.kind === "effect" && after ? { after: after.id } : { in: into?.id ?? track.id };
@@ -75,20 +89,20 @@ export function AddPanel({ under, song, track, act, chosen, onClose, onAdded }: 
     const not = cannot(m);
     return <Row key={m.id} flat past={!!not} title="" what={<><span className="name">{m.name}</span><span className="dim" title={not ?? m.words}>{not ?? m.words}</span></>}
       refusal={refused?.row === m.id ? { text: refused.text, onClose: () => setRefused(undefined) } : undefined}
-      actions={[{ name: "Add", label: `Add ${m.name}`, cannot: not, onPress: () => void add(m) }]} />;
+      actions={[{ name: change ? "Change" : "Add", label: change ? `Change to ${m.name}` : `Add ${m.name}`, cannot: not, onPress: () => void add(m) }]} />;
   };
   return (
-    <PanelUnder under={under} label="Add to the sound" onClose={onClose}>
+    <PanelUnder under={under} label={change ? `Change ${change.name} to` : "Add to the sound"} onClose={onClose}>
       <div className="modules" onKeyDown={keys} ref={top}>
         <div className="modules-top">
           {act.find && <Field search hideLabel label="Find a module" placeholder="Find a module" value={text} problem={searching ? found.wrong : undefined} onChange={setText} />}
-          {boxes.length > 0 && <p className="goes-in">Goes in <Menu small label="Goes in" options={[...names, WHOLE]} value={at} onChoose={(name) => { setRefused(undefined); setInto(boxes[names.indexOf(name)]); }} /></p>}
+          {!change && boxes.length > 0 && <p className="goes-in">Goes in <Menu small label="Goes in" options={[...names, WHOLE]} value={at} onChoose={(name) => { setRefused(undefined); setInto(boxes[names.indexOf(name)]); }} /></p>}
         </div>
         {searching && !all.length && !found.wrong ? <Blank title={`Nothing here fits “${found.for.trim()}”.`} /> : (
           <List label="Modules">
             {GROUPS.flatMap(([kind, heading]) => {
               const here = all.filter((m) => m.kind === kind);
-              return here.length ? [<Day key={kind}>{heading}{where[kind] && <span className="where" role="status">{where[kind]}</span>}</Day>, ...here.map(row)] : [];
+              return here.length ? [<Day key={kind}>{heading}{!change && where[kind] && <span className="where" role="status">{where[kind]}</span>}</Day>, ...here.map(row)] : [];
             })}
           </List>
         )}
