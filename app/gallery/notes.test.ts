@@ -294,7 +294,8 @@ test("a long clip name ends in “…” before any button gives way", async () 
     const { page } = await gallery.open(`view=${view}`);
     await page.setViewportSize({ width: 1080, height: 900 });
     await page.evaluate(() => (window as unknown as { agent: (f: (s: Song) => Partial<Song>) => void }).agent((s) => ({ tracks: s.tracks.map((t) => (t.id === "bass" ? { ...t, clips: t.clips.map((c) => c && { ...c, name: "The answer to a very long question that was asked much earlier in the song" }), placed: t.placed.map((p) => ({ ...p, clip: { ...p.clip, name: "The answer to a very long question that was asked much earlier in the song" } })) } : t)) })));
-    if (view.startsWith("Clips")) { await over(page, { y: -40, pinch: true }); await all(page).waitFor(); }
+    await over(page, { y: -40, pinch: true });
+    await all(page).waitFor();
     await settled(page);
     const { cut, over: run } = await page.locator(".editor .bar").evaluate((e) => { const name = e.querySelector(".clip-name")!; return { cut: name.scrollWidth > name.clientWidth, over: Math.max(...[...e.children].map((x) => x.getBoundingClientRect().right)) - e.getBoundingClientRect().right }; });
     assert.ok(cut && run <= 0.5, `${view}: ${cut} ${run}`);

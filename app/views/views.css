@@ -197,7 +197,7 @@
 /* In a small window all of it only fits closer together. No word goes, as at the top bar's second step. */
 @media (max-width: 1200px) {
   .editor .bar { gap: 5px; }
-  .editor .bar .choices button { padding: 0 6px; }
+  .editor .bar :is(.choices button, .button.small) { padding: 0 5px; }
 }
 .typed.shown .field { grid-template-columns: auto auto; align-items: center; column-gap: 6px; } /* its label beside it */
 .typed.shown .problem { grid-column: 1 / -1; }
