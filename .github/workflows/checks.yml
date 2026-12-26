@@ -29,16 +29,17 @@ on:
       - app/package-lock.json
 permissions:
   contents: read
-# A new run for a branch stops the one of the same kind before it.
-concurrency:
-  group: ${{ github.event_name }} ${{ inputs.level }} ${{ github.ref }}
-  cancel-in-progress: true
 jobs:
   check:
     # Main asks for `queue`. A run by hand has another name, so it can't stand for it.
     name: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 'queue' || 'check' }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: ${{ inputs.level == 'deep' && 180 || 30 }}
+    # A new run for a branch stops the one of the same kind before it. Only its check: if this were for the whole run, the
+    # new one would wait for the old one's `tell`, which waits for the queue.
+    concurrency:
+      group: ${{ github.event_name }} ${{ inputs.level }} ${{ github.ref }}
+      cancel-in-progress: true
     outputs:
       said: ${{ steps.check.outputs.said || steps.code.outputs.said }}
     env:
@@ -151,7 +152,8 @@ jobs:
   # Tells the pull request that the queue took it out. Its key may write to pull requests, so nothing of the change is here
   # but the check's last line, which is only text: plain characters, in a block where GitHub links nothing and calls nobody.
   # A change is tested joined with those ahead of it, so what failed can be theirs. GitHub then tests it anew without them. So
-  # this waits until that's settled, and says nothing when what the change was joined with never got into main.
+  # this waits until that's settled, and says nothing when what the change was joined with never got into main. GitHub can
+  # also make the queue's branch anew under the same name. Then another run tests the change, and this one says nothing.
   tell:
     needs: check
     if: always() && github.event_name == 'merge_group' && needs.check.result != 'success'
@@ -171,11 +173,27 @@ jobs:
         run: |
           [[ "$BRANCH" =~ ^refs/heads/gh-readonly-queue/main/pr-([0-9]+)-[0-9a-f]+$ ]]
           number="${BASH_REMATCH[1]}"
+          # Where the queue's branch stands: gone, here, or anew at another commit. It fails when GitHub doesn't answer.
+          look() {
+            local there
+            there="$(timeout 30 git ls-remote "$REPO" "$BRANCH")" || return 1
+            case "$there" in
+              "") echo gone ;;
+              "$GITHUB_SHA"*) echo here ;;
+              *) echo anew ;;
+            esac
+          }
+          anew() {
+            echo "The queue's branch now stands at another commit, so the change is being tested anew. Nothing to tell."
+            exit 0
+          }
           # The queue's branch goes when the change is out, or is tested anew. It can take as long as the tests ahead of it.
           whose=unknown
           end=$((SECONDS + 3600))
           while [ $SECONDS -lt $end ]; do
-            if there="$(timeout 30 git ls-remote "$REPO" "$BRANCH")" && [ -z "$there" ]; then
+            stands="$(look || echo unclear)"
+            if [ "$stands" = anew ]; then anew; fi
+            if [ "$stands" = gone ]; then
               whose=settled
               break
             fi
@@ -200,6 +218,8 @@ jobs:
             echo "What it was joined with is not in main, so this says nothing about the change itself. GitHub tests it anew."
             exit 0
           fi
+          # It can have been gone only for the moment in which GitHub made it anew.
+          if [ "$(look || echo unclear)" = anew ]; then anew; fi
           first="The queue took this change out: it did not pass. Main is as it was."
           if [ $whose = unknown ]; then
             first="This change did not pass in the queue. Whether it is out, and whether the fault is its own, could not be found out: look."
