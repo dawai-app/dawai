@@ -1988,8 +1988,13 @@ impl OpenSong {
     /// Plans are handed over from here too, and what the player has finished with is freed.
     pub fn wake(&mut self) -> bool {
         if !self.moves_by_itself() {
+            let mut news = false;
             if self.runs.is_busy() {
+                // What the windows are told of players.
+                let players = |stage: &Stage| (stage.given(), stage.players());
+                let before = players(&self.stage);
                 self.players_go_on();
+                news = players(&self.stage) != before;
             }
             // What still rings goes on, and what's done with is freed.
             if let Some(heard) = &mut self.heard {
@@ -1997,7 +2002,7 @@ impl OpenSong {
             }
             self.tells_what_rings_again();
             self.tells_which_keys_are_up();
-            return false;
+            return news;
         }
         self.tells_which_keys_are_up();
         let (_, mut news) = self.run_ahead(self.piece());

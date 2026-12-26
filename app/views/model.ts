@@ -246,7 +246,9 @@ export interface Ahead { bar: number; goes?: boolean; waits?: boolean }
 /** The tempo while it's moved away from the song's own. It isn't in the song, and `Now.tempo` says what's heard. `who`: whose
  *  it is, or `macro`: what that's called. `ramp`: where it goes, and whether it has got there. */
 export interface MovedTempo { who?: Person; macro?: string; ramp?: { to: number; over: () => boolean } }
-export interface Player { id: string; who: Person; text: string; when: string; running: boolean }
+/** `note`: a second line, on why it isn't heard or has stopped. `failed`: it's red. `gone`: it's still heard, but no longer in
+ *  the song. */
+export interface Player { id: string; who: Person; text: string; when: string; running: boolean; note?: string; failed?: true; gone?: true }
 
 export interface Song {
   name: string;
@@ -411,6 +413,7 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   back?: (which: "undo" | "redo") => void; // the person's own last change, from the keyboard
   closeRefusal?: (row: string) => void; // of a change or an event
   player: (id: string) => void;
+  removePlayer: (id: string) => void;
   stopAgents: () => void;
   renameMacro: (id: string, name: string, group?: string) => Wrong | Promise<Wrong>; // answers with what's wrong, if anything
   addMacro: () => Promise<NewMacro | void> | void;

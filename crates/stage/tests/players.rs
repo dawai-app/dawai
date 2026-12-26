@@ -278,7 +278,7 @@ fn its_first_run_decides_whether_it_starts_and_what_ran_goes_on() {
         matches!(
             t.is(1),
             PlayerIs::Ended {
-                how: Ended::DidntStart(_),
+                how: Ended::DidntStart { busy: false, .. },
                 ..
             }
         ),
@@ -300,6 +300,29 @@ fn its_first_run_decides_whether_it_starts_and_what_ran_goes_on() {
     t.plays_on(2 * SAMPLES + 100, hat);
     assert_eq!(t.in_loop(1).unwrap().0, 1);
     assert_eq!(t.told(), []);
+}
+
+#[test]
+fn one_whose_first_run_is_out_of_time_or_late_didnt_start_because_its_busy() {
+    let late = Err(Stopped::Late("Its helper was killed.".into()));
+    for went in [out_of_time(), late] {
+        let mut t = tried();
+        t.stage.play();
+        t.starts(0, When::Now);
+        let first = t.asked()[0].0;
+        t.stage.loop_came(first, went, &finds);
+        let is = t.is(0);
+        assert!(
+            matches!(
+                is,
+                PlayerIs::Ended {
+                    how: Ended::DidntStart { busy: true, .. },
+                    ..
+                }
+            ),
+            "{is:?}"
+        );
+    }
 }
 
 #[test]

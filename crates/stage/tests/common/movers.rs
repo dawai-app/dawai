@@ -203,7 +203,7 @@ impl Tried {
     pub fn failed(&self, which: usize) -> String {
         match self.stage.player(self.players[which]) {
             PlayerIs::Ended {
-                how: Ended::Failed { why, .. } | Ended::DidntStart(why),
+                how: Ended::Failed { why, .. } | Ended::DidntStart { why, .. },
                 ..
             } => why,
             other => panic!("it's {other:?}"),

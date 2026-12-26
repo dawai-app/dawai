@@ -58,8 +58,13 @@ pub enum Ended {
         n: u64,
         why: String,
     },
-    /// Its first run went wrong, so it never began.
-    DidntStart(String),
+    /// Its first run went wrong, so it never began. `by` tried to start it.
+    DidntStart {
+        why: String,
+        by: Who,
+        /// It ran out of its own time, or no answer came. A busy computer can do that to a good one.
+        busy: bool,
+    },
 }
 
 /// Whoever says it knows the names of people and players.
@@ -73,7 +78,7 @@ impl fmt::Display for Ended {
             }
             Ended::Late => f.write_str("stopped: it was late three loops in a row"),
             Ended::Failed { n, why } => write!(f, "failed in loop {n}: {why}"),
-            Ended::DidntStart(why) => write!(f, "didn't start: {why}"),
+            Ended::DidntStart { why, .. } => write!(f, "didn't start: {why}"),
         }
     }
 }
