@@ -9,7 +9,7 @@ import { onTheirWay } from "./going.ts";
 import { backOnLine } from "./off.ts";
 import { backOf, playingOf } from "./plays.ts";
 import { turnedIt } from "./shown.ts";
-import type { NextBar, NodeInfo, TempoTaken, Waiting } from "./messages.ts";
+import type { NextBar, NodeInfo, TempoTaken, Waiting, NotHeard, NotMoving, Ref } from "./messages.ts";
 import type { Edit, Id } from "./records.ts";
 import type { Made, Music } from "./shown.ts";
 import { TimeMap } from "../time/map.ts";
@@ -238,14 +238,63 @@ export function lingeringOn(tracks: Track[], known: Pick<Known, "goingClips" | "
   });
 }
 
+/** The names that a player's row needs, from the song as it is. `held`: what the song holds for a setting that something has
+ *  taken and that has no automation. */
+export interface RowNames { setting: (set: Id, field: string) => string; track: (id: Id) => string; held: (set: Id, field: string) => string | undefined; you?: string }
+
+export const rowNames = (dawai: Pick<Dawai, "called" | "song" | "held">): RowNames => ({
+  setting: (set, field) => dawai.called(set, field.slice("set.".length))[0],
+  track: (id) => dawai.song.is(id as Ref, "track")?.name ?? "a track",
+  held: (set, field) => dawai.held(set, field.slice("set.".length)),
+});
+
+const some = (all: readonly string[]) => (all.length > 3 ? `${all.slice(0, 3).join(", ")} and ${all.length - 3} more` : all.length > 1 ? `${all.slice(0, -1).join(", ")} and ${all.at(-1)}` : all[0]!);
+
+/** "Not heard on Bass. “Slow build”, by Moss, is newer." One sentence for each player that's heard instead. */
+function notHeard(all: readonly NotHeard[], made: readonly Made[], players: Known["players"], names: RowNames): string {
+  const instead = [...new Set(all.map((n) => n.instead))];
+  return instead.map((id) => {
+    const on = all.filter((n) => n.instead === id).map((n) => ("track" in n ? names.track(n.track) : names.setting(n.set, n.field)));
+    const one = made.find((m) => m.id === id), name = one?.name ?? players.find((p) => p.player === id)?.name ?? "Another player";
+    const whose = one?.by ? `, by ${one.by === names.you ? "you" : one.by},` : "";
+    // Of two on the whole song the newer is heard. A clip's own and a setting's own come before those, however old.
+    const newer = one && one.when !== "every loop" && !one.setting;
+    return `Not heard on ${some(on)}. “${name}”${whose} ${newer ? "is newer" : "comes first"}.`;
+  }).join(" ");
+}
+
+/** The settings it leaves alone, one sentence for each reason and person. `names` of several, for who points at it. */
+function notMoving(all: readonly NotMoving[], who: ReadonlyMap<string, Person>, names: RowNames): NonNullable<Player["still"]> {
+  const key = (n: NotMoving) => `${n.by} ${!!n.held}`, groups = [...new Set(all.map(key))].map((k) => all.filter((n) => key(n) === k));
+  const several: string[] = [];
+  const text = groups.map((group) => {
+    const { set, field, by: id, held } = group[0]!, one = group.length === 1, it = one ? "it" : "them";
+    const person = who.get(id) ?? SOMEONE, whose = person.shape === 0 ? "You" : person.name;
+    if (!one) several.push(...group.map((n) => names.setting(n.set, n.field)));
+    const what = one ? names.setting(set, field) : `${group.length} settings`;
+    if (!held) return `Not moving ${what}. ${whose} took ${it} back.`;
+    const back = one ? names.held(set, field) : undefined;
+    const how = !one ? "" : back === undefined ? " Turn its automation back on, then start the player again." : ` Press “Back to ${back}” there, then start the player again.`;
+    return `Not moving ${what}. ${whose} moved ${it}.${how}`;
+  }).join(" ");
+  return { text, ...(several.length && { names: some(several) }), ...(all.some((n) => !n.held) && { again: true as const }) };
+}
+
 /** The list of players. One that waits to start is in what's about to land, not here. */
-function playersOf(all: Known["players"], made: readonly Made[], who: ReadonlyMap<string, Person>): Player[] {
-  return all.flatMap(({ player, state, by }): Player[] => {
-    const one = made.find((m) => m.id === player);
+function playersOf(all: Known["players"], made: readonly Made[], who: ReadonlyMap<string, Person>, names: RowNames): Player[] {
+  return all.flatMap(({ player, state, by, late, why, failed, name, track, not_heard, not_moving, took_back }): Player[] => {
+    const in_song = made.find((m) => m.id === player);
+    // One that's taken out of the song plays on until that lands, and has to be stoppable.
+    const one = in_song ?? (name === undefined ? undefined : { what: track === undefined ? name : `${name} on ${track}`, when: "until it’s removed", by: "", setting: undefined });
     if (!one || state === "waiting") return [];
+    const running = state === "running" || state === "starting";
     // Whoever started it, and when it's stopped whoever made it. The song has its maker by name, who may not be here now.
-    const whose = by === undefined ? [...who.values()].find((p) => p.name === one.by) ?? { ...SOMEONE, name: one.by } : who.get(by) ?? SOMEONE;
-    return [{ id: player, who: whose, text: one.what, when: state === "starting" ? "starting" : one.when, running: state !== "stopped" }];
+    const whose = by === undefined ? [...who.values()].find((p) => p.name === one.by) ?? { ...SOMEONE, ...(one.by && { name: one.by }) } : who.get(by) ?? SOMEONE;
+    const took = took_back === undefined ? undefined : who.get(took_back) ?? SOMEONE;
+    const note = late ? (one.setting ? "Late. Its settings stayed where they were." : "Late. The written notes played.")
+      : took ? `Stopped: ${took.shape === 0 ? "you" : took.name} took its setting back.` : why;
+    const when = state === "starting" ? "starting" : running ? one.when : failed ? "" : "Stopped";
+    return [{ id: player, who: whose, text: one.what, when, running, ...(note && { note }), ...(not_heard && { unheard: notHeard(not_heard, made, all, names) }), ...(not_moving && { still: notMoving(not_moving, who, names) }), ...(failed && { failed }), ...(!in_song && { gone: true as const }) }];
   });
 }
 
@@ -257,12 +306,12 @@ function leftOutOf(all: Known["players"], made: readonly Made[]): LeftOut[] {
   });
 }
 
-export function songOf(known: Known, coming: Change[], refused: ReadonlyMap<string, string>, who: ReadonlyMap<string, Person>, loop?: Looping, more: ReadonlyMap<string, More> = new Map(), changed?: ReadonlyMap<string, Changed>): Song {
+export function songOf(known: Known, coming: Change[], refused: ReadonlyMap<string, string>, who: ReadonlyMap<string, Person>, loop?: Looping, more: ReadonlyMap<string, More> = new Map(), changed?: ReadonlyMap<string, Changed>, names: RowNames = { setting: () => "a setting", track: () => "a track", held: () => undefined }): Song {
   const music = known.music ?? NO_MUSIC, back = backOf(known, coming);
   const lingering = (tracks: Track[]) => lingeringOn(tracks, known, coming, who, music);
   const going = lingering(playingOf(goingOf(known, coming, who, music), known, coming, who, changed));
   return {
-    ...music, ...(going.length && { going }), ...(music.master && { master: lingering([music.master as Track])[0] }), tracks: lingering(playingOf(music.tracks, known, coming, who, changed)), people: hereOf(known, who), players: playersOf(known.players, music.made ?? [], who), leftOut: leftOutOf(known.players, music.made ?? []), ...(known.players.some((p) => p.state === "waiting") && { playerWaits: true as const }), noteTools: known.noteTools, sounds: known.sounds, modules: modulesOf(known.nodes), happened: happenedOf(known.happened, who, refused, known.looped, known.music, known.keeps, known.turnedOn, known.gone, more), ...(loop && { loop }), ...(back && { back }),
+    ...music, ...(going.length && { going }), ...(music.master && { master: lingering([music.master as Track])[0] }), tracks: lingering(playingOf(music.tracks, known, coming, who, changed)), people: hereOf(known, who), players: playersOf(known.players, music.made ?? [], who, { ...names, you: known.people.find((p) => p.id === known.you)?.name }), leftOut: leftOutOf(known.players, music.made ?? []), ...(known.players.some((p) => p.state === "waiting") && { playerWaits: true as const }), noteTools: known.noteTools, sounds: known.sounds, modules: modulesOf(known.nodes), happened: happenedOf(known.happened, who, refused, known.looped, known.music, known.keeps, known.turnedOn, known.gone, more), ...(loop && { loop }), ...(back && { back }),
     coming: coming.map(({ about, ...c }): Change => { const on = about && onOf(about, music, known.gone); return { ...c, ...(on && { on }) }; }).map((c) => (refused.has(`cancel ${c.id}`) ? { ...c, refused: refused.get(`cancel ${c.id}`), needs: more.get(`cancel ${c.id}`)?.needs } : c)),
   };
 }

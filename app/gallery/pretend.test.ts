@@ -4,14 +4,12 @@ import { test } from "node:test";
 import type { Locator, Page } from "playwright";
 import { settled, theGallery } from "./open.ts";
 import { problems } from "../look/check-screen.ts";
-import { frames, knob, pretend, says, turn, type Its } from "./pretending.ts";
+import { answered, frames, knob, pretend, says, turn, type Its } from "./pretending.ts";
 import type { Id } from "../link/records.ts";
 
 const gallery = theGallery();
 const open = (scene = "", more = "") => gallery.open(`view=Song&pretend=${scene}${more}`);
 const asked = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "hello" || m.is === "turn" ? [] : [m.is === "edit" || m.is === "let_go" ? { is: "edit", group: m.group } : { is: m.is }])) as { is: string; group?: string }[]);
-/** What was just done has been asked for, answered and drawn. */
-const answered = async (page: Page) => { await frames(page); await page.waitForFunction(() => !(window as unknown as Its).pretend.unanswered); await settled(page); };
 
 test("a drag is one group, each drag another, and Cmd Z takes back the last", async () => {
   const { page, faults } = await open(), text = () => knob(page).getAttribute("aria-valuetext");
@@ -438,6 +436,7 @@ test("a change made while it plays: said once after each Play, whose it is, and 
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Play", exact: true }).click();
   await button.waitFor({ state: "detached" });
+  await answered(page); // or the answer to Play takes away what comes next
   // The person's own, after the next Play.
   await pretend(page, (p) => { p.playback.unheard = true; p.say({ is: "playback", playback: p.playback }); });
   await knob(page).focus();
@@ -804,6 +803,11 @@ test("Keep, then Hear it: Song shows, every track is back on the song, and it pl
   await page.locator(".song").waitFor();
   await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
   await answered(page);
+  // Clips isn't heard any more, so the notice stops saying so. The rest of it stays.
+  const notice = page.locator(".notice", { hasText: "Kept the last" });
+  await notice.getByText("Kept the last 8 bars as bars 15–22.", { exact: true }).waitFor();
+  await notice.getByRole("button", { name: "Undo" }).waitFor();
+  await notice.getByRole("button", { name: "Change what was kept" }).waitFor();
   assert.deepEqual((await asked(page)).slice(-3).map((a) => a.is), ["back", "jump", "play"]);
   assert.deepEqual(await pretend(page, (p) => [p.plays.length, p.playback.place.at, p.playback.playing]), [0, 56, true]);
   await settled(page);

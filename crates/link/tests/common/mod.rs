@@ -51,6 +51,8 @@ pub struct Program {
     pub moving: Vec<stage::Moving>,
     /// The notes that are held, each by its connection and the window's number for it.
     pub held: Vec<((u64, u64), link::TryNote)>,
+    /// And those on sounds that aren't in the song: which sound, its pitch and velocity.
+    pub held_sounds: Vec<((u64, u64), (String, Option<u8>, u8))>,
     /// What's said of a note that's tried.
     pub silent: Result<Option<link::Silent>, String>,
     pub run: u64,
@@ -58,6 +60,7 @@ pub struct Program {
     pub songs: Vec<SongsAsked>,
     pub exports: Vec<link::Export>,
     pub not_loaded: Vec<(Id, link::NotHere)>,
+    pub measurement: Option<link::Measurement>,
     /// What takes in the next file that a window brings.
     pub takes: Option<Box<dyn link::TakesFile>>,
     /// How many of those are over.
@@ -127,11 +130,27 @@ impl Dawai for Program {
         self.held.push((by, note));
         Ok(silent)
     }
+    fn try_sound(
+        &mut self,
+        by: (u64, u64),
+        sound: link::TrySound,
+    ) -> Result<Option<link::Silent>, String> {
+        let silent = self.silent.clone()?;
+        let of = match sound.of {
+            link::Of::Sound(id) => id.to_string(),
+            link::Of::Recording(id) => id.to_string(),
+        };
+        self.held_sounds
+            .push((by, (of, sound.pitch, sound.velocity)));
+        Ok(silent)
+    }
     fn let_go_note(&mut self, by: (u64, u64)) {
         self.held.retain(|(its, _)| *its != by);
+        self.held_sounds.retain(|(its, _)| *its != by);
     }
     fn lets_go_of_notes(&mut self, line: u64) {
         self.held.retain(|((its, _), _)| *its != line);
+        self.held_sounds.retain(|((its, _), _)| *its != line);
     }
     fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
         self.stage.undo(number, ask)
@@ -244,6 +263,28 @@ impl Dawai for Program {
     fn not_loaded(&self) -> Vec<(Id, link::NotHere)> {
         self.not_loaded.clone()
     }
+    fn measurement(&self) -> Option<link::Measurement> {
+        self.measurement.clone()
+    }
+    fn measure(&mut self, what: link::ToMeasure) -> Result<u64, String> {
+        let number = self.measurement.as_ref().map_or(1, |one| one.number + 1);
+        self.measurement = Some(link::Measurement {
+            number,
+            what,
+            bars: (1, 4),
+            after: 0,
+            not_landed: vec![],
+            missing: vec![],
+            how: link::MeasurementIs::Waiting,
+        });
+        Ok(number)
+    }
+    fn cancel_measure(&mut self, number: u64) -> bool {
+        let one = self.measurement.as_mut();
+        let one = one.filter(|one| one.number == number);
+        one.map(|one| one.how = link::MeasurementIs::Cancelled)
+            .is_some()
+    }
     fn takes_file(&mut self, _: u64, _: &str) -> Result<Box<dyn link::TakesFile>, link::NotTaken> {
         let no = || link::NotTaken::new(link::Cant::NoFolder, "It can't", "Don't");
         self.takes.take().ok_or_else(no)
@@ -308,11 +349,13 @@ impl Desk {
                 clipped: 0,
                 moving: vec![],
                 held: vec![],
+                held_sounds: vec![],
                 silent: Ok(None),
                 run: 0,
                 songs: vec![],
                 exports: vec![],
                 not_loaded: vec![],
+                measurement: None,
                 takes: None,
                 over: 0,
             };

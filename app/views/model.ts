@@ -31,8 +31,9 @@ export interface Node { id: string; name: string; hears?: Hears; settings: Setti
  *  (`sound`), and nothing if not. `tap`: where a track's sound is taken. */
 export interface Hears { from: readonly string[]; tap?: Tap; sound: boolean }
 export type Tap = "raw" | "before" | "after";
-/** An LFO or envelope in the patch. Without `moves` it has no cable out: it moves nothing, and stands by itself. */
-export interface Control extends Node { moves?: { node: number; setting: number } }
+/** An LFO or envelope in the patch. `moves`: the first of the `nodes` it moves, and it stands under that one. `also`: the
+ *  others, by their places. `links`: everything it moves. Without `moves` it has no cable out, and stands by itself. */
+export interface Control extends Node { moves?: { node: number; setting: number }; also?: number[]; links?: MacroLink[] }
 
 /** Which note plays it. A clip's notes keep their own, on drums too. */
 export interface DrumRow { name: string; note: number }
@@ -185,10 +186,11 @@ export interface NewMacro { id: string; group: string }
 /** Where it goes now, or why not. `who`: who else was quicker, if that's why and it's known. */
 export type SentOn = { to: string } | { refused: "there" | "loop" | "other"; text: string; who?: string };
 export type Connected = { refused: string } | { macro: string; link: string; group?: string };
-/** One thing a macro moves, by its cable's `id`. `says`: what that is, "Bass: Filter cutoff" or a macro's name. `macro`: its id,
- *  if it's a macro. `value`: how far, from 0 to 1 with none in the middle, and `text` the same in words. Without `scale`
+/** One thing a macro or control moves, by its cable's `id`. `says`: what that is, "Bass: Filter cutoff" or a macro's name, and
+ *  without the track's name for a control on that track. `to`: the id of the box, macro or control, or of the track for its own
+ *  level or pan, and `setting`: the setting's id. `macro`: its id, if it's a macro. `value`: how far, from 0 to 1 with none in the middle, and `text` the same in words. Without `scale`
  *  nobody said how far it can go. */
-export interface MacroLink { id: string; says: string; macro?: string; value: number; text: string; scale?: AmountScale }
+export interface MacroLink { id: string; says: string; to?: string; setting?: string; macro?: string; value: number; text: string; scale?: AmountScale }
 /** About to land, counted in bars from now. `long`: it takes that many, such as a ramp, and with `bar` 0 or less it's running.
  *  `when`: instead of the bar, when nobody can say which, or when the song doesn't get there. `waits`: what it waits for, after
  *  "Waits for". `loading`: that's a recording, so it can't land before it's loaded. `refused`: why it couldn't be cancelled.
@@ -244,7 +246,9 @@ export interface Ahead { bar: number; goes?: boolean; waits?: boolean }
 /** The tempo while it's moved away from the song's own. It isn't in the song, and `Now.tempo` says what's heard. `who`: whose
  *  it is, or `macro`: what that's called. `ramp`: where it goes, and whether it has got there. */
 export interface MovedTempo { who?: Person; macro?: string; ramp?: { to: number; over: () => boolean } }
-export interface Player { id: string; who: Person; text: string; when: string; running: boolean }
+/** `note`: a second line, on why it isn't heard or has stopped. `failed`: it's red. `gone`: it's still heard, but no longer in
+ *  the song. */
+export interface Player { id: string; who: Person; text: string; when: string; running: boolean; note?: string; unheard?: string; still?: { text: string; names?: string; again?: true }; failed?: true; gone?: true }
 
 export interface Song {
   name: string;
@@ -396,8 +400,12 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   sendTap: (cables: readonly string[], tap: Tap, called: string) => void;
   stopSending: (cable: string, called: string) => void;
   /** A new way from a track to another, to `main`, which is Master, or to a `new` one, made in the same edit. Without `level`,
-   *  Master gets the plain connection. Nothing if nobody knows what became of it: that's been said. */
-  sendOn: (track: string, to: string, level?: number) => Promise<SentOn | void>;
+   *  Master gets the plain connection. `effect`: the new one is named after it and has it, all of its sound through it. Nothing
+   *  if nobody knows what became of it: that's been said. */
+  sendOn: (track: string, to: string, level?: number, effect?: "room" | "echo") => Promise<SentOn | void>;
+  /** The track goes to another, or to a `new` one, in full and no longer straight to Master, in one edit. Its other sends
+   *  stay. Nothing if nobody knows what became of it: that's been said. */
+  moveOn: (track: string, to: string) => Promise<SentOn | void>;
   /** Who else removed a track, and the way to have it back. Nothing if it was you, or nobody knows. */
   whoRemoved: (track: string, name: string) => { who: string; undo?: () => void } | undefined;
   macro: (id: string, value: number) => void;
@@ -409,6 +417,8 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   back?: (which: "undo" | "redo") => void; // the person's own last change, from the keyboard
   closeRefusal?: (row: string) => void; // of a change or an event
   player: (id: string) => void;
+  removePlayer: (id: string) => void;
+  startPlayer: (id: string) => void; // also one that runs, which then has every setting again
   stopAgents: () => void;
   renameMacro: (id: string, name: string, group?: string) => Wrong | Promise<Wrong>; // answers with what's wrong, if anything
   addMacro: () => Promise<NewMacro | void> | void;

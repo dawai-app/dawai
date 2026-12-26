@@ -180,6 +180,8 @@ export class Dawai {
   #takes(taken: readonly Taken[] = this.#known.taken, people = this.#known.people) {
     this.#shown?.takes(taken, this.#known.you, (who) => people.find((p) => p.id === who)?.name ?? "Someone");
   }
+  /** What "Back to" would put a setting at, in words, if something has taken it and it has no automation. */
+  held(node: Ref, setting: string) { return this.#shown?.held(node, setting); }
   /** Whether it's this setting's own player, which giving the setting back stops. One on a clip or the song goes on. */
   ownPlayer(id: Id, set: Id, field: string) { const player = this.#held.is(id, "player"); return !!player && player.on === set && `set.${player.setting}` === field; }
   /** A setting that's moved or held, as a lane says it. */
@@ -295,8 +297,8 @@ export class Dawai {
     if (!this.#ready && this.#known.state !== "on") return Promise.resolve({ is: "not made" });
     // A step of a hand is never kept for later: it could get there after the hand has let go, and then nothing would let go.
     // Nor is a step on Volume: it would get louder long after the hand was there.
-    if ((is === "turn_tempo" || is === "volume" || is === "try_note") && !this.#ready) return Promise.resolve({ is: "not made" });
-    if (is === "try_note") this.#keysDown.add((more as Asks["try_note"]).note);
+    if ((is === "turn_tempo" || is === "volume" || is === "try_note" || is === "try_sound") && !this.#ready) return Promise.resolve({ is: "not made" });
+    if (is === "try_note" || is === "try_sound") this.#keysDown.add((more as Asks["try_note"]).note);
     if (is === "let_go_note" && this.#keysDown.delete((more as Asks["let_go_note"]).note)) this.#keysUp++;
     const before = isLatest(is) && this.#plain.find((p) => p.plain!.is === is);
     if (before && before.ask === undefined) { // not sent yet, so the newer one takes its place

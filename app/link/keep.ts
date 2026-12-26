@@ -87,13 +87,18 @@ function newestSay(middle: string | undefined, kept: Kept, names: Names): string
   return [`${at[0]!.toUpperCase()}${at.slice(1)}.`, ...(middle ? [middle] : []), ...then(kept, names, false)].join(" ");
 }
 
+const STILL = " You’re still hearing Clips.";
+
+/** The notice without its last sentence, for once no track plays a clip from the grid. */
+export const noLongerClips = (said: string) => (said.endsWith(STILL) ? said.slice(0, -STILL.length) : said);
+
 /** The notice once it's done. `playing`: a track still plays a clip from the grid. */
 export function didSay(kept: Kept, asked: number, names: Names, playing: boolean): string {
   const at = bars(kept, names), why = top(kept, names), one = kept.bars === 1;
   const first = why ? `Kept ${count(kept.bars, "bar")} as ${at}. ${one ? "It starts" : "They start"} ${why.where}, ${why.out}`
     : kept.bars < asked ? `Kept the ${one ? "bar" : `${kept.bars} bars`} played so far, as ${at}.`
     : `Kept the last ${one ? "bar" : `${kept.bars} bars`} as ${at}.`;
-  return [first, ...then(kept, names, true), ...(playing ? ["You’re still hearing Clips."] : [])].join(" ");
+  return [first, ...then(kept, names, true)].join(" ") + (playing ? STILL : "");
 }
 
 /** After Undo, the players that went are back, but stopped. */
@@ -138,11 +143,20 @@ export function keepActs({ dawai, ask, tell, say, unsay }: {
       void ask("undo", { number }).then((u) => {
         tell(u, { name: "Keep", done: "undone", doing: "undoing" });
         const back = u.is === "done" && backSay(kept, names);
-        if (back) say({ id: "kept", text: back });
+        if (back) say({ id: "kept", text: back, actions: [start(kept, names)] });
       });
     };
     say({ id: "kept", text: didSay(kept, asks.bars, names, playing), kept: String(number), bars: { from: kept.from, to: kept.to }, change: number, actions: [{ name: "Undo", onPress: undo }] });
     return o;
+  };
+  /** It works as Start on each of their rows does. */
+  const start = (kept: Kept, names: Names) => {
+    const all = kept.players ?? [], one = all.length === 1 ? all[0] : undefined;
+    return {
+      name: one ? "Start" : "Start them",
+      ...(one && { label: `Start ${names.player(one.id)} on ${names.track(one.track)}` }),
+      onPress: () => all.forEach((p) => void ask("start", { player: p.id as Id }).then((o) => tell(o, { name: names.player(p.id), done: "started", doing: "starting" }))),
+    };
   };
   const wouldKeep = async (what: Keep): Promise<WouldKeep> => {
     // Opened on the newest: what they're called comes with the usual ones, so those are asked about first.

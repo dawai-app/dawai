@@ -1313,6 +1313,37 @@ fn keep(stage: &Stage, bars: usize) -> Result<Keep, CantKeep> {
     })
 }
 
+#[test]
+fn a_keep_says_if_it_goes_elsewhere_than_where_it_was_heard() {
+    let (mut stage, filter) = tried("filter");
+    stage.play_to(2 * SAMPLES + 100);
+    stage.turns(filter, "cutoff", 300.0.into(), &hand());
+    let edit = does(&mut stage, Step::set(filter, "set.cutoff", 300.0));
+    stage.lets_go(filter, "cutoff", Some(edit));
+    stage.play_to(4 * SAMPLES + 100);
+    let there = keep(&stage, 2).unwrap();
+    assert_eq!((there.at, there.is_elsewhere), (Ticks(2 * BAR), false));
+    let put = |at: i64| {
+        let wish = ToKeep {
+            bars: WhichBars::Last(2),
+            moment: there.moment,
+            at: Some(Ticks(at)),
+        };
+        stage.would_keep(&wish).unwrap()
+    };
+    assert_eq!(put(2 * BAR), there, "the same place, but asked for");
+    assert!(put(8 * BAR).is_elsewhere);
+
+    // A change that moves it.
+    let (steps, _) = stage.steps_to_keep(&there, true).unwrap();
+    let asked = stage.edit(steps, Ask::person(by("p1"))).unwrap();
+    let number = asked.unwrap().number;
+    stage.has_kept(number, &there);
+    let at = Some(Ticks(8 * BAR));
+    let moved = stage.would_change(number, WhichBars::Last(2), at);
+    assert!(moved.unwrap().is_elsewhere);
+}
+
 /// A keep of these bars writes nothing, and names this setting.
 #[track_caller]
 fn leaves_out(stage: &Stage, bars: usize, (node, setting): (Id, &str)) {

@@ -142,6 +142,9 @@ mod tests {
                         was.map(f32::to_bits),
                         "{part:?} at {at}"
                     );
+                    let is = reader.read_held(&piece, at, speed);
+                    let was = reader.read_held(&copy, at, speed);
+                    assert_eq!(is.map(f32::to_bits), was.map(f32::to_bits), "held, at {at}");
                     if long > 20 {
                         let round = (long / 3, long - 5);
                         let is = reader.read_round(&piece, at, speed, round);
