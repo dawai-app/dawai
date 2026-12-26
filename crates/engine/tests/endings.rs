@@ -90,7 +90,10 @@ fn what_rings_on_after_the_end_fades_with_it() {
         .map(|w| (w[1][0] - w[0][0]).abs());
     assert!(steps.fold(0.0, f32::max) < 0.02, "it's cut off");
     let last = last(&heard);
-    assert!((LONG + OUT + 100..LONG + OUT + 300).contains(&last), "{last}");
+    assert!(
+        (LONG + OUT + 100..LONG + OUT + 300).contains(&last),
+        "{last}"
+    );
 }
 
 #[test]
@@ -601,16 +604,20 @@ fn a_note_every_round_is_not_heard_twice_where_they_join() {
     let ticks = 481;
     for (rate, long) in [(48_000.0, 12_025), (44_100.0, 11_048)] {
         let mut w = Write::default();
-        let notes = w.notes_box(&[]);
+        // An attack of 1 ms, as a new box has: the one here comes in ten times as fast.
+        let notes = w.node("notes", &[("attack", still(1.0)), ("velocity", still(0.0))]);
         round(&mut w, notes, rate, long);
         let each = [0, 1, 2].map(|n| note(n * ticks, ticks, 60, 127));
         w.plays(once(each));
         let heard = w.hear(tempo(120.0), notes, START, 40_000);
         let rounds = &heard[100..3 * ticks as usize * 25 - 100];
-        let (least, most) = rounds
-            .iter()
-            .fold((2.0f32, 0.0f32), |(least, most), x| (least.min(x[0]), most.max(x[0])));
-        assert!(least > 0.95 && most < 1.2, "at {rate}: from {least} to {most}");
+        let (least, most) = rounds.iter().fold((2.0f32, 0.0f32), |(least, most), x| {
+            (least.min(x[0]), most.max(x[0]))
+        });
+        assert!(
+            least > 0.95 && most < 1.2,
+            "at {rate}: from {least} to {most}"
+        );
     }
 }
 

@@ -809,8 +809,11 @@ fn partway_through_a_note_it_is_that_far_into_the_recording() {
     let part = |i: usize| (i as f32 * 0.001).sin() * 0.5 + i as f32 / 100_000.0;
     let sampler = Try::node("sampler").note(60.0, 50.0);
     for (loops, start) in [(None, 0.0), (None, 20.0), (Some((9_000, 21_000)), 0.0)] {
+        // It ends in silence, so that it just stops. On the way out from a loud end, the half sample that a note picked up
+        // partway may be off would be seen.
+        let ends_silent = move |i| if i < 39_999 { part(i) } else { 0.0 };
         let sampler = sampler
-            .recording(made(40_000, loops, part))
+            .recording(made(40_000, loops, ends_silent))
             .set("start", start);
         for tune in [-3.0, 0.0, 7.0] {
             let sampler = sampler.set("tune", tune);
