@@ -44,6 +44,8 @@ test("each kind that's chosen by hand is told, and nothing that the window picks
   await says(page, { ids: [ids.reply] });
   await page.locator(".names").getByRole("button", { name: "Drums" }).click();
   await says(page, { ids: [ids.drums] });
+  await page.locator(".names").getByRole("button", { name: "Bass" }).click();
+  await says(page, { ids: [ids.bass] }); // the notes chosen above are in a clip that isn't on screen now
   await page.keyboard.press("3");
   await page.locator(`[aria-label="Bass: sound"] [data-box]`, { hasText: "Filter" }).locator("b").first().click();
   await says(page, { ids: [ids.filter] });

@@ -38,7 +38,7 @@ export function Editor({ part, tabs, keeping, track, clip, tab, onTab, opened, t
   last.current = track && shown && { track: track.id, id: clipId(track, shown) };
   const whole = keeping.clip(song, track, shown), near = keeping.near(song, now.beat());
   const zoomed = useSeen(whole, () => whole.zoomed), keeps = useKeeps(zoomed, () => lane.current!.querySelector<HTMLElement>(".notes .rows") ?? lane.current!);
-  useLayoutEffect(() => { whole.clip = clipBars(song, shown); });
+  useLayoutEffect(() => { whole.clip = clipBars(song, shown); keeping.shown = track && shown && clipId(track, shown); });
   const step = () => { keeping.step(song, now.beat()); if (track && shown) whole.step(now.clipAt(track, shown) * shown.beats, now.playing && runs(track, now.beat()) === shown); };
   useLayoutEffect(step, []); // the playhead may have gone on while this was away
   useFrame(step);

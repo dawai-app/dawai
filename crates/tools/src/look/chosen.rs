@@ -2,7 +2,7 @@
 //! so each time, because an agent that reads it would otherwise take it for something to change.
 use super::Room;
 use super::values::Reading;
-use crate::about::{counted, shortened, time_in};
+use crate::about::{counted, shortened, shown_name, time_in};
 use crate::places::Bars;
 use song::{Id, Kind, Record};
 use stage::bars_in_words;
@@ -50,7 +50,7 @@ pub(super) fn line(room: &Room, reading: &Reading, chosen: &Chosen) -> Option<St
                 true => format!("{} or more notes", there.len()),
                 false => counted(there.len(), "note"),
             };
-            let clip = shortened(&reading.names.name(clip), ONE_NAME);
+            let clip = called(reading, clip);
             // `edit` counts a clip's bars from its own start, also of one that's at bar 17.
             format!("{many} chosen in {clip}, in its {which}")
         }
@@ -75,12 +75,20 @@ pub(super) fn line(room: &Room, reading: &Reading, chosen: &Chosen) -> Option<St
     ))
 }
 
+/// `Bass@17`, or `Four to the floor (c362)` if only its id finds it, such as in a grid where two have that name.
+fn called(reading: &Reading, id: Id) -> String {
+    let name = reading.names.name(id);
+    if name != id.to_string() {
+        return shortened(&name, ONE_NAME);
+    }
+    let own = shortened(&shown_name(reading.song, id), ONE_NAME);
+    format!("{own} ({id})")
+}
+
 /// `Bass@17, Bass@25, Bass@33 and 4 more`.
 fn named(reading: &Reading, ids: &[Id], are_more: bool) -> String {
     let names = ids.iter().take(MOST);
-    let mut names: Vec<String> = names
-        .map(|id| shortened(&reading.names.name(*id), ONE_NAME))
-        .collect();
+    let mut names: Vec<String> = names.map(|id| called(reading, *id)).collect();
     let left = ids.len() - names.len();
     if left > 0 {
         let left = if are_more {

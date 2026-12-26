@@ -34,7 +34,7 @@ export function useChosen(shown: Shown, tell?: (what: Choice) => void) {
   const { song, view, open, tab, selected, slot, picked, keeping } = shown;
 
   const look = useCallback((touched: ReadonlySet<Kind>, hand: boolean) => {
-    const { view, open, tab, tell } = latest.current, all = sources(latest.current, onTile.current);
+    const { view, open, tab, selected, keeping, tell } = latest.current, all = sources(latest.current, onTile.current);
     for (const kind of [...NARROWEST, "track"] as const) {
       const now = all[kind], before = was.current[kind] ?? NOTHING, changed = JSON.stringify(now) !== JSON.stringify(before);
       was.current[kind] = now;
@@ -43,7 +43,7 @@ export function useChosen(shown: Shown, tell?: (what: Choice) => void) {
       else if (hand) { mine.current.add(kind); if (kind !== "track") last.current = kind; }
       else if (changed && !less(now, before)) mine.current.delete(kind);
     }
-    const panel = view !== "Song" || open, on = { notes: panel && tab === "notes", picked: view === "Song", tile: view === "Clips", box: view === "Sound" || (panel && tab === "sound"), track: true };
+    const panel = view !== "Song" || open, on = { notes: panel && tab === "notes" && selected !== undefined && kept(keeping.of("notes", selected)).clip === keeping.shown, picked: view === "Song", tile: view === "Clips", box: view === "Sound" || (panel && tab === "sound"), track: true };
     // The last one first: after a clip and then a box in it, it's the box, and the other way round.
     const kind = [...(last.current ? [last.current] : []), ...NARROWEST, "track" as const].find((k) => on[k] && mine.current.has(k));
     const what = kind ? all[kind] : NOTHING, says = JSON.stringify(what);

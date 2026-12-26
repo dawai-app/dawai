@@ -70,6 +70,12 @@ fn each_kind_by_the_names_edit_takes() {
     all.are_more = true;
     assert_eq!(says(&made, all), format!("{names} and 2 or more chosen."));
 
+    // Two in the grid that share a name have only their ids, and that alone says nothing to anyone.
+    let row = made.make(Kind::Row, [("name", "Row 2".into()), ("order", 2.0.into())]);
+    let twin = made.grid_clip(bass, "Idea", row);
+    let line = says(&made, chosen(&[twin]));
+    assert_eq!(line, format!("The person has Idea ({twin}) chosen."));
+
     // Of notes, the bars are the clip's own, also in one that starts at bar 9.
     let notes = [0.0, 4.0, 5.0].map(|at| made.note(later[0], at, 40));
     let line = says(&made, chosen(&notes));
