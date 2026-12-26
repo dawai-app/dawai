@@ -76,6 +76,7 @@ pub(crate) struct Landing {
     looks: HashMap<u64, Look>,
     /// The recordings that are ready to be heard, by file.
     pub loaded: HashSet<Arc<str>>,
+    tried: Tried,
     /// How often it was tried whether some changes can land.
     #[cfg(test)]
     tries: usize,
@@ -106,6 +107,24 @@ const TRIES: usize = 100;
 /// only the first try is made. When `land` gives up like that, it doesn't look close by either: an agent's change then lands by
 /// itself or with all that's due, or stays held. It's a count and not a time, so the same edits always land the same way.
 const MOST_FACTS: usize = 20_000;
+
+/// What became of the sets that were tried in one `land`, so that none is tried twice: many of the searches in it begin with the
+/// same large ones. It only holds until something lands.
+#[derive(Clone, Debug, Default)]
+struct Tried {
+    is_on: bool,
+    /// With every recording as it is, and then as if all were loaded.
+    sets: [HashMap<BTreeSet<u64>, Result<(), Stop>>; 2],
+}
+
+impl Tried {
+    fn begins(&mut self) {
+        *self = Tried {
+            is_on: true,
+            ..Tried::default()
+        };
+    }
+}
 
 #[derive(Default)]
 struct Search {
@@ -484,6 +503,7 @@ impl Landing {
             only_with: BTreeMap::new(),
             looks: HashMap::new(),
             loaded: HashSet::new(),
+            tried: Tried::default(),
             #[cfg(test)]
             tries: 0,
             #[cfg(test)]
@@ -909,6 +929,20 @@ impl Landing {
     }
 
     fn would(&mut self, set: &BTreeSet<u64>, unloaded_too: bool) -> Result<(), Stop> {
+        let which = usize::from(unloaded_too);
+        if let Some(said) = self.tried.sets[which].get(set).cloned() {
+            #[cfg(debug_assertions)]
+            self.still_says(set, unloaded_too, &said);
+            return said;
+        }
+        let said = self.would_now(set, unloaded_too);
+        if self.tried.is_on {
+            self.tried.sets[which].insert(set.clone(), said.clone());
+        }
+        said
+    }
+
+    fn would_now(&mut self, set: &BTreeSet<u64>, unloaded_too: bool) -> Result<(), Stop> {
         let done = self.try_land(set, unloaded_too)?;
         self.put_back(done);
         Ok(())
@@ -1018,7 +1052,7 @@ impl Landing {
             let stop = match search.failed.take() {
                 Some(stop) => {
                     #[cfg(debug_assertions)]
-                    self.still_fails(&set, unloaded_too, &stop);
+                    self.still_says(&set, unloaded_too, &Err(stop.clone()));
                     stop
                 }
                 None => match self.would(&set, unloaded_too) {
@@ -1054,11 +1088,11 @@ impl Landing {
 
     /// Makes a try after all that was left out, to see that it says the same.
     #[cfg(debug_assertions)]
-    fn still_fails(&mut self, set: &BTreeSet<u64>, unloaded_too: bool, stop: &Stop) {
+    fn still_says(&mut self, set: &BTreeSet<u64>, unloaded_too: bool, said: &Result<(), Stop>) {
         #[cfg(test)]
         let counted = (self.tries, self.facts);
-        let now = self.would(set, unloaded_too).err();
-        assert_eq!(now.as_ref(), Some(stop), "it was tried just before");
+        let now = self.would_now(set, unloaded_too);
+        assert_eq!(now, *said, "it was tried just before");
         #[cfg(test)]
         {
             (self.tries, self.facts) = counted;
@@ -1238,6 +1272,7 @@ impl Landing {
     ) -> (Vec<Done>, Vec<(u64, u64)>) {
         let (mut left, mut done, mut forward) = (due.clone(), vec![], vec![]);
         let mut out: Option<BTreeSet<u64>> = None;
+        self.tried.begins();
         while !left.is_empty() {
             // All at once first: what one of them takes away, another may need or bring back.
             let stop = match self.try_land(&left, false) {
@@ -1295,9 +1330,11 @@ impl Landing {
             };
             let landed = self.try_land(&set, false);
             done.push(landed.expect("it was just tried"));
+            self.tried.begins();
             forward.extend(set.difference(&left).map(|other| (*other, number)));
             left = left.difference(&set).copied().collect();
         }
+        self.tried = Tried::default();
         if !done.is_empty() {
             self.pass();
         }
