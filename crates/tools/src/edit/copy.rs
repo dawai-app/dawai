@@ -79,6 +79,30 @@ pub fn clips_on(reading: &Reading, tracks: &[Id]) -> Vec<Was> {
     all
 }
 
+/// The clips on the timeline that bars going in or out cut, and all the others, which only move. `is_cut` is asked where
+/// each starts and ends. `longer` is added to the end of each that's cut, so that its second part is found after the gap.
+pub(super) fn in_the_cut(
+    reading: &Reading,
+    is_cut: impl Fn(Ticks, Ticks) -> bool,
+    longer: Ticks,
+) -> (Vec<Was>, Vec<Id>) {
+    let all = clips_on(reading, &in_order(reading.song, Kind::Track));
+    let (cut, others): (Vec<Was>, Vec<Was>) =
+        all.into_iter().partition(|was| is_cut(was.at, was.end));
+    let cut = cut.into_iter().map(|was| Was {
+        end: Ticks(was.end.0 + longer.0),
+        ..was
+    });
+    (
+        cut.collect(),
+        others.into_iter().map(|was| was.clip).collect(),
+    )
+}
+
+pub(super) fn clips_of(all: &[Was]) -> Vec<Id> {
+    all.iter().map(|was| was.clip).collect()
+}
+
 /// Those that are gone, or start or end somewhere else. Each of them was in the way.
 fn cut<'a>(records: &'a Records, before: &'a [Was]) -> impl Iterator<Item = &'a Was> {
     before
@@ -551,7 +575,7 @@ fn has_one_like(records: &Records, clip: Id, curve: &Record) -> bool {
 
 /// What stayed with the first one: its players and connections, and the automation that a clip's `copy` has no place for.
 /// The song says what stayed for the whole edit, and not for which copy.
-fn stayed(
+pub(super) fn stayed(
     reading: &Reading,
     outcome: &Outcome,
     sources: &[Id],

@@ -1,6 +1,6 @@
 //! Whether someone else changed what an edit changes, and the agent doesn't know. Then the edit is refused, with who did
 //! what and the thing as it is now, so that the agent can fit its edit to that without asking anything more.
-use super::with_reading;
+use super::{Moves, with_reading};
 use crate::about::{counted, few, info, title_of};
 use crate::look::full::in_full;
 use crate::look::page::fit_in;
@@ -21,7 +21,13 @@ const MOST_NUMBERS: usize = 3;
 const ONE_CHANGE: usize = 150;
 
 /// `numbers` are the slices it names by their number: someone may have cut the sample again, and then that's another slice.
-pub fn check(call: &mut Call, steps: &[Step], numbers: &[Numbered]) -> Result<(), Refusal> {
+/// `moves` are set only because what has them moves along.
+pub fn check(
+    call: &mut Call,
+    steps: &[Step],
+    numbers: &[Numbered],
+    moves: &Moves,
+) -> Result<(), Refusal> {
     // An agent gets its name from a look. So one that hasn't looked was here before, and what it had seen is lost.
     let mut seen = call.dawai.take_seen(call.by).ok_or_else(|| {
         Refusal::new(
@@ -29,7 +35,7 @@ pub fn check(call: &mut Call, steps: &[Step], numbers: &[Numbered]) -> Result<()
             "Look at what you want to change, then send this again",
         )
     })?;
-    let answer = check_with(call, steps, numbers, &mut seen);
+    let answer = check_with(call, steps, numbers, moves, &mut seen);
     call.dawai.keep_seen(call.by, seen);
     answer
 }
@@ -53,6 +59,7 @@ fn check_with(
     call: &Call,
     steps: &[Step],
     numbers: &[Numbered],
+    moves: &Moves,
     seen: &mut Seen,
 ) -> Result<(), Refusal> {
     let song = call.dawai.stage().song();
@@ -60,7 +67,13 @@ fn check_with(
     for step in steps {
         match step {
             Step::Make { .. } => {}
-            Step::Set { id, field, .. } => {
+            Step::Set { id, field, to } => {
+                // Where it is, or nothing that changes at all, of what only moves.
+                if moves.contains(&(*id, field.to_string()))
+                    && (field == "at" || song.records().value(*id, field) == *to)
+                {
+                    continue;
+                }
                 let change = seen.unseen(song, call.by, *id, field);
                 all.extend(change.map(|change| ((*id, field.to_string()), change)));
             }

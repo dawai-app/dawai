@@ -7,4 +7,4 @@ A clip that goes on before or after those bars is cut there, and nothing else is
 
 {"clear": true, "bars": "4"}
 
-The song's automation stays. To take a whole clip away, use `remove`.
+The song's automation stays. To take a whole clip away, use `remove`. Nothing moves up into the gap. To take the bars themselves out, see `add bars`.

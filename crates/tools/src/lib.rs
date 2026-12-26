@@ -7,6 +7,7 @@
 //! - `words` has what agents are told, from tools.json, and refuses fields that aren't there.
 //! - [`Agents`] knows who's asking.
 //! - `bell` wakes a `look` that waits for something to change.
+//! - `moved` tells an agent that others put bars in or took them out, before it goes by old bar numbers.
 //! - A tool then does it, on the thread that has the song. Each has a file of its own.
 //!
 //! **To add a tool:** its words and fields in tools.json, a function that takes a [`Call`], and a line in `TOOLS`.
@@ -26,6 +27,7 @@ mod help;
 mod key;
 mod look;
 mod mcp;
+mod moved;
 mod names;
 mod performed;
 mod places;
