@@ -94,7 +94,7 @@ Made with those controls in [app/views](../app/views/window.tsx), with made-up s
 - **A waiting change that's undone** stays in About to land until its moment, dim, with "undone by Moss" in place of the bar and without Cancel. Neither it nor its undo has a mark in a lane or in the next 8 bars while both wait.
 - **Stop** under a track says "Stops next bar" with a dashed edge until it does, then "Stopped".
 - **Opening a clip without launching it:** Option-click, Option Enter, or its menu.
-- **"Keep what I'm hearing"** is one press. The notice says which bars, with Undo and Change.
+- **"Keep what I'm hearing"** is one press. The notice says which bars, with "Hear it", Undo and Change. So does the one after "Put in the song". "Hear it" gives every launched or stopped track back to the song, goes to the first of those bars, plays if nothing is heard, and shows Song with them in sight.
 - **A patch** runs left to right, with what controls a box under it. A box nobody has placed is laid out by itself.
   - **A frame** holds the boxes that run once for each note. It's just big enough for them, and doesn't fold. While a box is dragged over it, its edge is dashed. A box that can't go in goes back, and says why beside it.
   - **Sound keeps to its own line** until just before the box it goes to. Pressing a cable anywhere selects it.
