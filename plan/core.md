@@ -248,6 +248,10 @@ A try is a list of edits on top of the current song, not a copy. It belongs to w
   - The notes count once the try both takes a cable away and makes one, or gives one another end, in whichever edits. A try that only adds fits beside what others add, and one that only removes goes by the rule above.
   - If one of the noted cables is gone or goes elsewhere, or there's a new one at those places, the edit that noted it is left out, with the change that did it.
   - Known: a new way isn't noticed if its first and last cable were both there before, and only what's between them is new.
+- **An edit in a try that puts in bars or takes them out only fits while the timeline is as it was.** It keeps where it left each thing, so later it would put back what someone has moved, and leave behind what they added.
+  - Any change since counts, whoever made it: to a tempo, a signature or a point of the song's automation, and to where a clip or section is, how long it is or whether it's there. Before the place or after it makes no difference.
+  - Sounds, notes and names don't count, nor does the grid. That refuses once too often now and then, also after a change that was undone, which is cheap.
+- **An edit in a try that cuts a clip in two only fits while that clip is as it was,** whether bars, `clear` or another clip cut it. The second part is a copy, so it would bring back a note that's gone, and miss a new one. Everything in that clip counts, and all of its own but its name.
 - **Nothing said about a try counts as [seen](tools.md#look).** What others changed is looked at when it's applied, as for any edit.
 - At most 8 tries for each agent, and 5,000 plain steps in one.
 

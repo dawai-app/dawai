@@ -474,3 +474,114 @@ fn a_look_at_a_long_try_says_what_no_longer_fits_however_much_of_it_is_cut() {
     // Or it wouldn't try what it's for.
     assert!(lines.last().unwrap().contains(" more, "), "{says}");
 }
+
+/// Four bars go in at bar 9, right after Answer.
+fn longer() -> Json {
+    json!([{"add": "bars", "at": "9|1", "for": "4 bars"}])
+}
+
+fn at(desk: &Desk, id: Id) -> f64 {
+    let at = crate::about::time_in(desk.records(), id, "at");
+    at.unwrap().quarters()
+}
+
+#[test]
+fn a_try_with_bars_is_refused_once_the_timeline_has_changed() {
+    type Did = fn(&mut Desk) -> (Id, f64);
+    let robin_adds: Did = |desk| {
+        let made = &mut desk.song.made;
+        let id = made.make(
+            Kind::Section,
+            [("name", "Outro".into()), ("at", quarters(40.0))],
+        );
+        (id, 40.0)
+    };
+    let robin_moves: Did = |desk| {
+        let mut sections = desk.records().of(Kind::Section);
+        let verse = sections.next().unwrap().0;
+        desk.robin(Step::set(verse, "at", quarters(48.0)));
+        (verse, 48.0)
+    };
+    let fern_adds: Did = |desk| {
+        let step = json!({"add": "clip", "to": "bass", "name": "More", "at": "11|1", "loop": "1 bar", "for": "1 bar", "notes": "1|1 C2 1"});
+        desk.does(json!({"steps": [step]}));
+        let clips = desk.records().of(Kind::Clip).map(|(id, _)| id);
+        (clips.last().unwrap(), 40.0)
+    };
+    for (who, did) in [
+        ("Robin", robin_adds),
+        ("Robin", robin_moves),
+        ("Fern", fern_adds),
+    ] {
+        let mut desk = desk();
+        // Fern has read of everything, so only the rule can stop it.
+        desk.does(json!({"try": "longer", "steps": longer()}));
+        let (id, place) = did(&mut desk);
+        let title = desk
+            .song
+            .made
+            .song()
+            .since(0)
+            .next_back()
+            .unwrap()
+            .title
+            .clone();
+        let why = format!(
+            "Edit 1 of \"longer\" (Added 4 empty bars at bar 9. What was at bar 9 is at bar 13 now, and everything after it is 4 bars \
+             later too) doesn't fit the song now: what's on the timeline has changed since, in #{} {who}: {title}",
+            desk.newest()
+        );
+        let shown = desk.call("Fern", look, json!({"try": "longer"})).unwrap();
+        // The same again doesn't help.
+        for _ in 0..2 {
+            let no = desk.refuses(edit, json!({"apply": "longer"}));
+            let first = no.lines().next().unwrap();
+            assert!(
+                first.starts_with("Edit 1 of \"longer\" (Added 4 empty bars at bar 9"),
+                "{no}"
+            );
+            let end = why.split_once(") doesn't fit").unwrap().1;
+            assert!(first.contains(end), "{no}\n{why}");
+            assert!(shown.contains(end), "{shown}\n{why}");
+            assert_eq!(at(&desk, id), place);
+        }
+        // Taken back and made again it's for the song as it is.
+        desk.call("Fern", undo, json!({"try": "longer"})).unwrap();
+        desk.does(json!({"try": "longer", "steps": longer()}));
+        desk.does(json!({"apply": "longer"}));
+        assert_eq!(at(&desk, id), place + 16.0);
+    }
+}
+
+#[test]
+fn a_try_with_bars_still_goes_in_after_a_change_to_a_sound() {
+    let mut desk = desk();
+    let mut sections = desk.records().of(Kind::Section);
+    let verse = sections.next().unwrap().0;
+    let steps = json!([{"add": "bars", "at": "3|1", "for": "4 bars"}]);
+    desk.does(json!({"try": "longer", "steps": steps}));
+    desk.robin(Step::set(desk.song.filter, "set.cutoff", 777.0));
+    desk.robin(Step::set(desk.song.idea, "name", "Riff"));
+    desk.does(json!({"apply": "longer"}));
+    assert_eq!((at(&desk, verse), desk.cutoff()), (32.0, Some(777.0)));
+}
+
+/// The second part of a clip that's cut is a copy, so a note that's gone would come back in it.
+#[test]
+fn a_try_that_cuts_a_clip_is_refused_once_somebody_changed_its_notes() {
+    let mut desk = desk();
+    let steps = json!([{"clear": ["bass"], "bars": "2"}]);
+    desk.does(json!({"try": "gap", "steps": steps}));
+    let answer = desk.song.answer;
+    let last = desk.records().naming_of(answer, Kind::Note).last().unwrap();
+    let number = desk.robin(Step::Remove(last));
+    let no = desk.refuses(edit, json!({"apply": "gap"}));
+    let why = format!(
+        "doesn't fit the song now: a clip that it cuts in two has changed since, in #{number} Robin: "
+    );
+    assert!(no.contains(&why), "{no}");
+    desk.call("Fern", undo, json!({"try": "gap"})).unwrap();
+    desk.does(json!({"try": "gap", "steps": steps}));
+    desk.robin(Step::set(desk.song.answer, "name", "Call"));
+    desk.does(json!({"apply": "gap"}));
+}

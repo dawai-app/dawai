@@ -185,8 +185,6 @@ struct Whole {
     cut: HashSet<Id>,
     /// What putting bars in or taking them out only moves along. That someone else changed it is no reason to refuse.
     moves: Moves,
-    /// The first of the agent's steps that puts bars in or takes them out.
-    bars: Option<usize>,
 }
 
 /// Fields that are only set because what has them moves.
@@ -441,7 +439,6 @@ fn put_a_keep(song: &mut Song, asked: &keep::Asked) -> Result<Put, Refusal> {
         numbers: vec![],
         cut: HashSet::new(),
         moves: Moves::new(),
-        bars: None,
     }))
 }
 
@@ -459,7 +456,6 @@ fn put_together(
     let (mut acts, mut of, mut numbers) = (vec![], vec![], vec![]);
     let all = steps.len();
     let (mut moves, mut changes) = (Moves::new(), Moves::new());
-    let mut bars = None;
     // Each new track, what it's called and which step made it.
     let mut tracks: Vec<(Id, String, usize)> = vec![];
     for (n, step) in steps.iter().enumerate() {
@@ -487,9 +483,6 @@ fn put_together(
             }
         }
         let bars_cut = making.bars_cut.take();
-        if bars_cut.is_some() {
-            bars = bars.or(Some(n));
-        }
         for one in &making.draft.steps()[of.len()..] {
             if let Step::Set { id, field, .. } = one {
                 let of_bars = bars_cut.as_ref().is_some_and(|cut| !cut.contains(id));
@@ -521,7 +514,6 @@ fn put_together(
         numbers,
         cut,
         moves,
-        bars,
     }))
 }
 

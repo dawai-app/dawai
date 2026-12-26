@@ -14,7 +14,10 @@ use crate::look::values::Reading;
 use crate::names::Numbered;
 use crate::{Call, Refusal, heard, undo};
 use serde_json::{Value as Json, json};
-use song::{Fact, Fit, Id, Kind, LeftOut, MovedBars, OneEdit, Records, Replaced, Song, Step};
+use song::{
+    Change, Fact, Fit, Id, Kind, LeftOut, MadeFor, MovedBars, OneEdit, Records, Replaced, Song,
+    Step,
+};
 use stage::Refused;
 use std::collections::HashSet;
 
@@ -84,6 +87,11 @@ impl Try {
         let edits = self.edits.iter().map(|edit| OneEdit {
             steps: &edit.steps,
             replaced: Some(&edit.replaced),
+            made_for: Some(MadeFor {
+                change: edit.as_of,
+                moves_bars: !edit.moved_bars.is_empty(),
+                cut: &edit.cut,
+            }),
         });
         edits.collect()
     }
@@ -336,12 +344,6 @@ fn put_on_top(song: &mut Song, steps: &[Json], by: &str) -> Result<Added, Refusa
         let no = Refusal::new(wrong, "Add it with a plain `edit` once the try is applied");
         return Err(in_step(*n, all, no));
     }
-    // The try keeps where this left each thing, so what's moved or added in the song meanwhile would be put back or left behind.
-    if let Some(n) = whole.bars {
-        let wrong = "Bars can't be added or taken out in a try yet";
-        let fix = "Do it with a plain `edit`, before you begin the try or once it's applied";
-        return Err(in_step(n, all, Refusal::new(wrong, fix)));
-    }
     let before = now::Before::new(&Reading::of(song.records()), &whole.steps);
     Ok(Added { whole, before })
 }
@@ -447,6 +449,7 @@ fn left_out(call: &mut Call, one: &Try, out: &[LeftOut]) -> Vec<String> {
         let because = match out.hangs_on {
             Some(first) => format!("it needs something that edit {} makes", first + 1),
             None if !out.rewired.is_empty() => who_rewired(call, out),
+            None if out.changed.is_some() => who_changed(call, why, out.changed),
             None => who_removed(call, &edit.steps).unwrap_or(why),
         };
         lines.push(format!(
@@ -493,12 +496,26 @@ fn who_rewired(call: &Call, out: &LeftOut) -> String {
     format!("the connections around it have changed since{change}")
 }
 
-/// The newest change that did this: `#41 Robin: Removed Answer from Bass`.
-fn newest(call: &Call, did: impl Fn(&Fact) -> bool) -> Option<String> {
+/// Why an edit no longer fits, and which change is in its way.
+fn who_changed(call: &Call, why: String, number: Option<u64>) -> String {
     let song = call.dawai.stage().song();
-    let mut changes = song.since(0).rev();
+    match number.and_then(|number| song.change(number)) {
+        Some(change) => format!("{why}, in {}", in_short(call, change)),
+        None => why,
+    }
+}
+
+/// The newest change that did this, as `in_short` says it.
+fn newest(call: &Call, did: impl Fn(&Fact) -> bool) -> Option<String> {
+    let mut changes = call.dawai.stage().song().since(0).rev();
     let change = changes.find(|change| change.facts.iter().any(&did))?;
+    Some(in_short(call, change))
+}
+
+/// `#41 Robin: Removed Answer from Bass`
+fn in_short(call: &Call, change: &Change) -> String {
+    let song = call.dawai.stage().song();
     let name = call.name_of(&change.by.who);
     let title = dawais_title(song, change);
-    Some(format!("#{} {name}: {title}", change.number))
+    format!("#{} {name}: {title}", change.number)
 }
