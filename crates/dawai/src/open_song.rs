@@ -174,6 +174,9 @@ pub struct OpenSong {
     clipped: u64,
     /// Whether the Mac can keep up with it.
     busy: busy::Watch,
+    /// The nodes that had failed and were off when it was last looked, and the highest number that one of them has had.
+    failed: Vec<link::Failed>,
+    failures: u64,
     /// Where players are run.
     runs: runs::Runs,
     /// In steps, the player that was let go, while it fades.
@@ -260,6 +263,8 @@ struct OpenedBy {
 struct Heard {
     by: PlayedBy,
     remote: Remote,
+    /// The highest number of a failure from before this player: its own are counted on from there.
+    failures: u64,
     /// The player's own samples a second, and where it began in the song.
     rate: u32,
     start: Ticks,
@@ -522,6 +527,8 @@ impl OpenSong {
             heard: None,
             clipped: 0,
             busy: busy::Watch::default(),
+            failed: vec![],
+            failures: 0,
             runs: runs::Runs::default(),
             hands: hands::Hands::default(),
             tries: tries::Tries::default(),
@@ -2303,6 +2310,7 @@ impl OpenSong {
         self.heard = Some(Heard {
             by,
             remote,
+            failures: self.failures,
             rate,
             start: at,
             since,
@@ -2607,6 +2615,30 @@ impl OpenSong {
     pub(crate) fn off(&mut self) -> Vec<Off> {
         let heard = self.heard.as_mut();
         heard.map_or(vec![], Heard::off)
+    }
+
+    /// Looks which nodes are off because they failed. Says whether that's news. Each failure has a number, one higher each time while
+    /// this song is open, so one that's started again and fails at once is news too.
+    pub fn looks_what_failed(&mut self) -> bool {
+        let mut now: Vec<link::Failed> = vec![];
+        if let Some(heard) = &mut self.heard {
+            let before = heard.failures;
+            for (failed, nth) in heard.remote.off_by_number() {
+                let Some(node) = song_id(failed.node) else {
+                    continue; // of a sound that somebody only tries
+                };
+                let nth = before + nth;
+                self.failures = self.failures.max(nth);
+                // Several that dawai had added to one track are that track.
+                match now.iter_mut().find(|one| one.node == node) {
+                    Some(one) => one.nth = nth,
+                    None => now.push(link::Failed { node, nth }),
+                }
+            }
+        }
+        let is_new = now != self.failed;
+        self.failed = now;
+        is_new
     }
 
     pub fn how_are_you(&mut self) -> Health {
@@ -3067,6 +3099,10 @@ impl link::Dawai for OpenSong {
 
     fn troubles(&self) -> Vec<Trouble> {
         self.troubles()
+    }
+
+    fn failed(&self) -> Vec<link::Failed> {
+        self.failed.clone()
     }
 
     fn busy(&self) -> Option<link::Busy> {
