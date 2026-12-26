@@ -549,7 +549,11 @@ html { overscroll-behavior: none; }
 .pickbar .refused { display: block; font-weight: 400; }
 
 /* Loudness and the limiter, in the Master tab. */
+/* Every heading in the tab has as much above it and under it as those of the Agents tab. */
 .mastering, .mastering > section { display: grid; gap: 8px; }
+.mastering { gap: 14px; }
+.mastering .heading, .export > .heading, .measurements > .heading { margin-bottom: -4px; }
+.over-said { display: grid; justify-items: start; gap: 4px; }
 .mastering p { margin: 0; }
 .mastering .pair { display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: center; gap: 8px; }
 .mastering .knobs { display: flex; gap: 14px; }

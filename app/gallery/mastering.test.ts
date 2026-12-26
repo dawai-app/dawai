@@ -87,7 +87,7 @@ const finds = (page: Page, found: FoundPush) => page.evaluate((found) => { const
 
 test("Set Push to reach the aim finds it, sets it as one edit, and says how near it got", async () => {
   const { page, faults } = await open("=master"), part = page.locator(".mastering"), push = part.getByRole("slider", { name: "Push" }), notice = page.locator(".notice");
-  assert.equal(await part.getByRole("button", { name: "Set Push to reach the aim" }).isDisabled(), true, "there's no aim yet");
+  assert.equal(await part.getByRole("button", { name: /^Set Push/ }).count(), 0, "there's no aim yet");
   const was = await push.getAttribute("aria-valuetext");
   await finding(page);
   assert.equal(await page.getByRole("button", { name: "Measure", exact: true }).isDisabled(), true, "one at a time");
@@ -115,8 +115,12 @@ test("Set Push to reach the aim finds it, sets it as one edit, and says how near
 test("Push isn't set once it's cancelled, or if the song has changed meanwhile", async () => {
   const { page, faults } = await open("=master"), push = page.locator(".mastering").getByRole("slider", { name: "Push" }), was = await push.getAttribute("aria-valuetext");
   await finding(page);
-  await page.getByRole("button", { name: `Cancel: ${FINDING}` }).click();
+  // The keyboard goes from the button to Cancel, and back.
+  const held = (name: string) => page.getByRole("button", { name }).evaluate((e) => e === document.activeElement);
+  assert.equal(await held(`Cancel: ${FINDING}`), true);
+  await page.keyboard.press("Enter");
   await page.getByRole("button", { name: START }).waitFor();
+  assert.equal(await held(START), true);
   await answered(page);
   assert.equal(await sets(page), 0);
   assert.equal(await page.locator(".notice").count(), 0, "the person knows");

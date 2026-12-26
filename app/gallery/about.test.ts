@@ -82,8 +82,15 @@ test("too long is kept and not sent, and another song says what wasn't saved", a
   await answered(page);
   await box.fill("y".repeat(2120));
   await page.getByText("120 characters too long. Not saved until it’s shorter.").waitFor();
+  const aloud = page.locator(".textbox [role=status]");
+  await page.getByText("Too long. Not saved until it’s shorter.", { exact: true }).waitFor({ state: "attached" });
+  await box.press("y");
+  assert.equal(await aloud.textContent(), "Too long. Not saved until it’s shorter.", "not told again at every key");
   assert.deepEqual(await problems(page), []);
-  assert.equal(await box.inputValue(), "y".repeat(2120));
+  assert.equal(await box.inputValue(), "y".repeat(2121));
+  await box.fill("y".repeat(10));
+  await page.getByText("It fits now.").waitFor({ state: "attached" });
+  await box.fill("y".repeat(2120));
   const was = await page.evaluate(() => (window as unknown as Its).dawai.known().music!.name);
   await page.evaluate(() => (window as unknown as Its).pretend.opens("Slow river", "Moss"));
   // It names the song that was closed, not the one that's open now.

@@ -578,13 +578,13 @@ export function SoundTrouble({ trouble, none, act, saved, fault, quit }: { troub
 
 /** What the Master tab says while Master is marked. The same mark as "Clipped" on its level in Clips. */
 function Clipped({ onSeen }: { onSeen?: () => void }) {
-  return (<>
+  return (<div className="over-said">
     <p>Master has been over 0 dB, so the loudest moments may crackle. Turn down Master, or the loudest tracks, in Clips.</p>
     <span><Button onPress={() => {
       document.querySelector<HTMLElement>('.side [role="tab"][aria-selected="true"]')?.focus(); // the button goes, so the keyboard goes to its tab
       onSeen?.();
     }}>Clear</Button></span>
-  </>);
+  </div>);
 }
 
 const PANELS = ["Agents", "Sounds", "Master", "About"] as const;

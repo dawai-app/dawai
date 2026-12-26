@@ -117,13 +117,14 @@ export function Field({ label, value, unit, placeholder, problem, search, hideLa
 
 /** Plain text on several lines. It fills the height it's given and scrolls inside. It keeps every key to itself, so none
  *  does anything in the window behind it: Escape leaves it, by `onEscape`, and Tab goes on as usual. */
-export function TextBox({ ref, label, value, placeholder, note, problem, onChange, onFocus, onBlur, onEscape }: {
+export function TextBox({ ref, label, value, placeholder, note, problem, aloud, onChange, onFocus, onBlur, onEscape }: {
   ref?: Ref<HTMLTextAreaElement>;
   label: string; // it's only read aloud, so say it nearby too
   value: string;
   placeholder?: string;
   note?: string; // under it
-  problem?: string; // the same, for what's wrong
+  problem?: string; // the same, for what's wrong. It may change with every key, so it isn't read out by itself
+  aloud?: string; // what a screen reader is told, each time these words change
   onChange: (value: string) => void;
   onFocus?: () => void;
   onBlur?: () => void;
@@ -140,7 +141,8 @@ export function TextBox({ ref, label, value, placeholder, note, problem, onChang
           e.preventDefault();
           onEscape ? onEscape() : e.currentTarget.blur();
         }} />
-      {(problem || note) && <p id={id} className={problem ? "problem" : "dim note"} role={problem ? "status" : undefined}>{problem || note}</p>}
+      {(problem || note) && <p id={id} className={problem ? "problem" : "dim note"}>{problem || note}</p>}
+      <p className="unseen" role="status">{aloud}</p>
     </div>
   );
 }
