@@ -125,7 +125,7 @@ export function Knob(p: KnobProps) {
   const { props: opens, menu } = useBackMenu(p.name, p.disabled ? undefined : p.menu, p.back);
   const small = size === "small", off = isOff(p);
   // A ramp or a player that's running is what's said. Once it's done, that it's off or held.
-  const note = p.ramp?.text ?? p.waiting?.text ?? (has && size === "large" ? moverLine(has) : undefined) ?? (p.movedBy && `moved by ${movedNow(has) ?? p.movedBy}`) ?? (p.back && !small ? (off ? "Automation off" : "Held") : undefined);
+  const note = p.ramp?.text ?? p.waiting?.text ?? (has && size === "large" ? moverLine(has) : undefined) ?? (p.movedBy && `moved by ${movedNow(has) ?? p.movedBy}`) ?? (p.back && !small ? (!off ? "Held" : p.back.again ? `Automation back ${p.back.again}` : "Automation off") : undefined);
   useLive(p, dial.turning, (live = value, at) => {
     put(moved.current, "d", Math.abs(live - value) > 0.004 ? arc(37, value, live) : "");
     put(hand.current, "d", `M${point(12, live)}L${point(29, live)}`);

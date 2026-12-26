@@ -87,6 +87,7 @@ function Numbers({ song, done, state, selected, onShow, set }: { song: Song; don
 
 export function Measure({ song, act, state, set, selected, onShow }: { song: Song; act: Act; state: MeasureState; set: Set; selected?: string; onShow: (track: string, beat?: number) => void }) {
   const now = song.measuring?.now, going = now?.how === "waiting" || now?.how === "going" ? now : undefined;
+  const push = song.measuring?.push, finding = push?.how === "waiting" || push?.how === "going"; // Push, which takes its turn here
   const [sending, setSending] = useState(false), [refused, setRefused] = useState<string>();
   const measure = async () => {
     setSending(true);
@@ -96,8 +97,8 @@ export function Measure({ song, act, state, set, selected, onShow }: { song: Son
     if (why) setRefused(why);
   };
   const failed = now?.how === "failed" && state.closed !== now.measuring ? now : undefined;
-  // While one is going, or failed, there are no numbers. After a cancelled one the last ones are back.
-  const done = now?.how === "done" ? now : now?.how === "cancelled" ? state.last : undefined;
+  // While one is going, or failed, there are no numbers. After a cancelled one, or once Push was found, the last ones are back.
+  const done = now?.how === "done" ? now : !now || now.how === "cancelled" ? state.last : undefined;
   const count = going ? going.bars.last - going.bars.first + 1 : 0;
   const broke = failed?.broke, track = broke?.track === undefined ? undefined : song.tracks.find((t) => t.id === broke.track);
   return (
@@ -105,7 +106,7 @@ export function Measure({ song, act, state, set, selected, onShow }: { song: Son
       <Heading>Measurements</Heading>
       <div className="ask">
         <Menu label="What to measure" options={WHATS} value={WHAT[state.what]} onChoose={(v) => set((s) => ({ ...s, what: v === WHAT.song ? "song" : "4 bars" }))} />
-        <Button disabled={sending || !!going} onPress={() => void measure()}>Measure</Button>
+        <Button disabled={sending || !!going || finding} onPress={() => void measure()}>Measure</Button>
       </div>
       {state.what === "4 bars" && song.tracks.some((t) => t.launched !== undefined) && <p className="dim">It measures the timeline, not the launched clips.</p>}
       {going && <Progress name="Measuring" done={going.how === "going" ? going.done : 0} onCancel={() => act.cancelMeasure?.(going.measuring)}

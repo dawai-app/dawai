@@ -7,7 +7,7 @@ import { problems } from "../look/check-screen.ts";
 import { settled, theGallery } from "./open.ts";
 import type { Step } from "../link/messages.ts";
 import type { Id } from "../link/records.ts";
-import { pretend, type Its } from "./pretending.ts";
+import { answered, pretend, type Its } from "./pretending.ts";
 
 const gallery = theGallery();
 const open = async () => {
@@ -71,7 +71,7 @@ test("a finished file says what happened to it, also somebody else's", async () 
   assert.deepEqual(await problems(page), []);
   if (process.env.SHOT) await page.locator(".export").screenshot({ path: `${process.env.SHOT}/finder.png` });
   await button(page, "Show in Finder: Moss: Song 2.wav").click();
-  await settled(page);
+  await answered(page); // or the refusal below can be this press's
   const { ask: _, ...shows } = (await page.evaluate(() => (window as unknown as Its).pretend.heard.at(-1))) as { ask: number };
   assert.deepEqual(shows, { is: "show_export", export: 1 });
   const row = page.getByRole("listitem").filter({ hasText: "Moss: Song 2.wav" });
