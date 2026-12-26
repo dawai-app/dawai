@@ -45,8 +45,8 @@ export function Shortcuts({ view, soundTab, onClose }: { view: View; soundTab: b
       if (e.key === "?" && !command) {
         e.preventDefault();
         if (!e.repeat) page.close();
-      } else if (command ? "qwhmca".includes(e.key.toLowerCase()) : ["Escape", "Tab", "Enter", "ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End"].includes(e.key)) {
-        // Left to the browser and the Mac: shut, reach Close and press it, scroll, quit, copy.
+      } else if (command ? "qwhm".includes(e.key.toLowerCase()) : ["Escape", "Tab", "Enter", "ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End"].includes(e.key)) {
+        // Left to the browser and the Mac: shut, reach Close and press it, scroll, quit. Not copy: the Mac's Copy would shut it.
       } else e.preventDefault(); // or the Mac's menu would do it
     };
     return () => { taken = undefined; };
