@@ -326,8 +326,12 @@ impl<'a> Together<'a> {
             if let Some(on) = waits.into_iter().find(|n| !set.contains(n)) {
                 return Err(Stop::Needs { by: number, on, id });
             }
-            if matches!(fact, Fact::Set { field, .. } if self.mark((id, Some(*field))) > number) {
-                self.is_under(number, fact);
+            if let Fact::Set { field, now, .. } = fact
+                && self.mark((id, Some(*field))) > number
+            {
+                let before = self.heard_before(number, change, fact, on, set);
+                let is = before.unwrap_or_else(|| (now.clone(), number));
+                self.is_under(number, (id, *field), is);
                 continue;
             }
             // Rule 3: it's for what a node was then.
@@ -352,7 +356,7 @@ impl<'a> Together<'a> {
                     }
                     let before = self.heard_before(number, change, fact, on, set);
                     if before.is_none() {
-                        self.is_under(number, fact);
+                        self.is_under(number, (id, *field), (now.clone(), number));
                         self.remembers(number, fact, on, set);
                     }
                     let (now, mark) = before.unwrap_or_else(|| (now.clone(), number));
@@ -408,15 +412,13 @@ impl<'a> Together<'a> {
         self.under.insert((*id, *field, number), under);
     }
 
-    /// The moment of this one has come. So where a newer one has set the same, an undo of that gives back what this one sets.
-    fn is_under(&mut self, number: u64, fact: &Fact) {
-        let Fact::Set { id, field, now, .. } = fact else {
-            return;
-        };
-        let newer = (*id, *field, number + 1)..=(*id, *field, u64::MAX);
+    /// The moment of this one has come. So where a newer one has set the same, an undo of that gives back what would be heard by this
+    /// one: `is`, with the change that had set that. It's what this one sets, or for an undo what that gives back.
+    fn is_under(&mut self, number: u64, (id, field): (Id, Field), is: (Option<Value>, u64)) {
+        let newer = (id, field, number + 1)..=(id, field, u64::MAX);
         for (_, under) in self.under.range_mut(newer) {
             if under.mark < number {
-                (under.was, under.mark) = (now.clone(), number);
+                (under.was, under.mark) = is.clone();
             }
         }
     }
