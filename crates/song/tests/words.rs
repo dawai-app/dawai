@@ -771,6 +771,27 @@ fn several_changes_joined_are_told_as_one() {
     assert_eq!(joined(&told, from), nothing);
 }
 
+/// A longer loop often needs a longer clip. Both are in the title, whichever way round they're given.
+#[test]
+fn a_loop_and_the_length_that_goes_with_it_are_both_named() {
+    let mut told = song();
+    let longer = told.told("set chop loop=16q for=16q");
+    let expected = [
+        r#"changed the loop of "Chop" on Voice from 2 bars to 4 bars, and its length from 2 bars to 4 bars"#,
+        "Voice/Chop length: 2 bars → 4 bars",
+        "Voice/Chop loop: 2 bars → 4 bars",
+    ];
+    assert_eq!(longer, expected);
+    let shorter = told.told("set chop for=6q loop=3q");
+    let title = r#"changed the loop of "Chop" on Voice from 4 bars to 3 beats, and its length from 4 bars to 6 beats"#;
+    assert_eq!(shorter[0], title);
+    // With a third thing, or on two clips, they're counted as ever.
+    let three = told.told("set chop for=8q loop=8q from=1q");
+    assert_eq!(three[0], r#"changed 3 settings in "Chop" on Voice"#);
+    let two = told.told("set chop loop=4q\n set answer for=8q");
+    assert_eq!(two[0], "changed 2 tracks: Voice and Bass");
+}
+
 #[test]
 fn a_long_change_stays_short() {
     let mut told = song();
