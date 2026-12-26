@@ -52,7 +52,7 @@ try:
     write(run(run_in / "start", "sketch"))
     write(run(run_in / "dawai-tools", "call", "look", "{}")[:300])
     call("edit", steps=[{"set": {"song.tempo": 120, "song.key": "F minor"}},
-        {"add": "section", "name": "Intro", "at": "1|1"}, {"add": "section", "name": "Main", "at": "9|1"}, {"add": "section", "name": "Quiet", "at": "17|1"}, {"add": "section", "name": "Main again", "at": "25|1"},
+        {"add": "section", "name": "Intro", "at": "1|1"}, {"add": "section", "name": "Theme", "at": "9|1"}, {"add": "section", "name": "Quiet", "at": "17|1"}, {"add": "section", "name": "Theme again", "at": "25|1"},
         {"add": "track", "name": "Drums"}, {"add": "node", "is": "notes", "name": "Kick", "to": "drums", "set": {"lowest": "C2", "highest": "C2", "until": "The end"}, "inside": [{"is": "kick", "name": "Kick tone"}]},
         {"add": "node", "is": "notes", "name": "Hats", "to": "drums", "set": {"lowest": "F#2", "highest": "F#2", "until": "The end"}, "inside": [{"is": "metal_noise", "name": "Hat"}]},
         {"add": "track", "name": "Bass"}, {"add": "node", "is": "notes", "name": "Voice", "to": "bass", "inside": [{"is": "saw", "set": {"level": "-14 dB"}}, {"is": "filter", "set": {"cutoff": "400 Hz"}}, {"is": "envelope"}]},
