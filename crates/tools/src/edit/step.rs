@@ -163,7 +163,7 @@ fn moves(draft: &mut Making, fields: &Fields) -> Result<Vec<Act>, Refusal> {
         None => None,
     };
     match id.filter(|id| id.kind() == Kind::Node) {
-        Some(id) => node::move_it(draft, fields, id).map(said),
+        Some(id) => node::move_it(draft, fields, id).map(|says| vec![Act::Said(says)]),
         None => Err(way_round(&draft.reading(), fields)),
     }
 }
