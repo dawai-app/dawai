@@ -41,8 +41,11 @@ async function readable(page: Page) {
       }
       return found;
     };
+    // The rules that weren't sure of something, and always the one on size: it depends on what's beside a thing where it shows.
+    const unsureOf = new Set(["target-size"]);
     const judge = async (where: unknown, rules = ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]) => {
       const all = await axe.run(where, { runOnly: rules, elementRef: true, selectors: false, resultTypes: ["violations", "incomplete"] });
+      all.incomplete.forEach((v) => unsureOf.add(v.id));
       // Lettering whose contrast it can't work out is a fault too. A tick or a cross isn't lettering.
       const unsure = all.incomplete.filter((v) => v.id === "color-contrast").map((v) => ({ ...v, help: "Can't tell whether this is readable" }));
       // In a group where the nearest to the pointer is taken, things may be close together: there's no hitting the wrong one's edge.
@@ -58,15 +61,15 @@ async function readable(page: Page) {
     const first = await run(), found = first.filter((f) => !hidden(f)).map((f) => f.says), moved = new Map<Element, [number, number]>();
     // Scrolled away, or under something that stays put while the rest scrolls: judge it where it shows. Each is
     // brought to the middle in turn, unless it could already be judged beside an earlier one.
-    // Only by the rules that couldn't tell: the others have judged it already.
-    const unclear = [...new Set(first.filter(hidden).map((f) => f.rule))];
+    // The rules that were sure of everything have judged it already.
+    const rules = [...unsureOf, ...first.filter(hidden).map((f) => f.rule)];
     let left = [...new Set(first.filter(hidden).map((f) => f.n.element))];
     while (left.length) {
       const middle = left[0]!;
       for (let x = middle.parentElement; x; x = x.parentElement) if (!moved.has(x)) moved.set(x, [x.scrollLeft, x.scrollTop]);
       middle.scrollIntoView({ block: "center", inline: "center" });
       const here = left.filter((e) => { const r = e.getBoundingClientRect(); return e === middle || (r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth); });
-      const again = await run(here, unclear);
+      const again = await run(here, [...new Set(rules)]);
       found.push(...again.filter((f) => !hidden(f) || f.n.element === middle).map((f) => f.says));
       const later = new Set(again.filter(hidden).map((f) => f.n.element));
       left = left.filter((e) => e !== middle && (!here.includes(e) || later.has(e)));

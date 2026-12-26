@@ -37,6 +37,16 @@ test("lettering that's scrolled away is judged where it shows, and the page is p
   assert.match(await says(scrolls("#ccc")), /contrast.*Line number 5/);
 });
 
+test("a tiny button that's scrolled away, beside faint words that are too, is found where it shows", async () => {
+  const beside = (size: number) => `<div tabindex="0" style="height: 120px; overflow: auto; background: #fff"><p style="height: 200px">Above</p><p style="color: #ccc">Faint words</p>
+    ${[1, 2].map((n) => `<button style="display: block; min-width: 0; min-height: 0; width: ${size}px; height: ${size}px; padding: 0; border: 0; background: #fff; color: #111">${n}</button>`).join("")}<p style="height: 200px">Below</p></div>`;
+  const tiny = await says(beside(20)), fine = await says(beside(30));
+  assert.match(tiny, /contrast.*Faint words/);
+  assert.match(tiny, /24px/, "by the rule on size, not only by our own");
+  assert.match(fine, /contrast.*Faint words/);
+  assert.doesNotMatch(fine, /24px|Too small/);
+});
+
 test("an open panel is judged by itself, and so is what it covers", async () => {
   const found = await says(`<p>Under it, and it can be read</p><button>Also under it</button><button popovertarget="p">Open</button><div popover id="p" style="inset: 0 auto auto 0; margin: 0; width: 400px; height: 200px; background: #223"><p style="color: #fff">Fine</p></div>`);
   assert.equal(found, "");
