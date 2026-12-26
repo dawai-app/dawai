@@ -79,16 +79,16 @@ If it's too loud or too quiet by the test below, move all four noises by the sam
 
 ## Step 2: Snare and hats, only files
 
-**They need nothing new in dawai.** All they're made of is in main: Tone, Noise, Filter, Envelope and the Notes box. What they need is step 1, and an ear.
+**They need nothing new in dawai.** All they're made of is in main: Tone, Noise, Filter, Envelope and the Notes box. What they need is step 1.
 
 | Sound | Made of | Settings to begin with |
 |---|---|---|
 | **Hats** | Two Notes boxes on one track, Hat on 42 and Open hat on 46, each a `noise` through a `filter` | First song's, with Air at 50 %. `kind` High, `cutoff` 7000 Hz. Hat: `level` -16 dB, `decay` 52 ms. Open hat: -22 dB, 255 ms. Both: `attack` 0.1 ms, `sustain` 0 %, `release` 20 ms, `velocity` 60 %. New: `choke` 1 on both rows, so the closed one stops the open one |
 | **Snare** | One Notes box on 38. A `tone` for the skin, with an `envelope` on its `level` and a quicker one on its `tune`. A `noise` for the wires, with an `envelope` on its `level`, through a `filter` | **Worked out on paper, never heard.** Box: `attack` 0.1 ms, `decay` 200 ms, `sustain` 0 %, `release` 60 ms, `velocity` 60 %. Tone: sine, `tune` +16 st (185 Hz), `level` -60 dB lifted by +50 dB over 120 ms, `tune` by +12 st over 30 ms. Noise: -60 dB lifted by +48 dB over 180 ms, `filter` High at 1500 Hz |
 
-- One pull request, with a recording of each beside the plain Noise and Metal noise. Its settings may change as much as the ear asks for.
+- One pull request, with a recording of each if the builder can make one. Nobody waits for someone to listen. If a sound turns out wrong, its settings are mended afterwards: songs that have it already keep their copy.
 - To make a file: build it in dawai by hand or as an agent, and write it with a small example program in `crates/dawai/examples/` that takes one track out of a saved song. It writes what's on the track, and refuses one with clips' curves, recordings or sends in it.
-- **Builder: sonnet.** The example program is a tool beside the app. **Yes:** the lead's, after someone has listened.
+- **Builder: sonnet.** The example program is a tool beside the app. **Yes:** none beyond the reviewer's.
 
 ## Step 3: agents add them by name
 
