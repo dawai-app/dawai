@@ -12,6 +12,7 @@ fn says(made: &Made, chosen: Chosen) -> Option<String> {
         stage: &made.stage,
         is_playing: false,
         is_silent: false,
+        volume: None,
         would_be_heard: false,
         while_playing: true,
         failed: &[],

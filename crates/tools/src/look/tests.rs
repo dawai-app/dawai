@@ -1085,6 +1085,7 @@ fn volume_has_a_line_of_its_own_at_the_top() {
             would_be_heard: false,
             while_playing: true,
             failed: &[],
+            chosen: None,
             at: made.stage.now().song,
             heard_up_to: made.stage.now().running,
             unheard: &[],
