@@ -20,7 +20,7 @@ impl OpenSong {
         };
         let mut tracks: Vec<Id> = song.of(Kind::Track).map(|(id, _)| id).collect();
         tracks.retain(|id| *id != Id::MAIN);
-        let missing = tools::not_loaded(&*self, &song, &tracks);
+        let not_loaded = tools::not_loaded(&*self, &song, &tracks);
         let newest = self.stage.song().since(0).next_back();
         let waiting = self.stage.waiting().into_iter();
         let mut not_landed: Vec<u64> = waiting
@@ -35,7 +35,7 @@ impl OpenSong {
             what,
             bars,
             not_landed,
-            missing,
+            not_loaded,
         };
         if self.measurements.is_none() {
             self.measurements = Some(Measurements::start(self.renders()?)?);

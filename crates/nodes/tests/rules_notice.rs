@@ -812,6 +812,36 @@ fn what_does_nothing_in_use_either_is_noticed() {
     }
 }
 
+#[test]
+fn a_value_in_a_list_that_only_counts_with_a_choice_has_to_say_so() {
+    let rule = RULES
+        .iter()
+        .find(|known| known.0 == "everything_in_its_list_matters");
+    let said = |id| broken(rule.unwrap().1, find(id).unwrap());
+    assert_eq!(said("list_with_two"), None);
+    let words = "many in parts only does something with Two, and its help doesn't say so";
+    assert_eq!(said("list_with_two_unsaid").as_deref(), Some(words));
+}
+
+macro_rules! list_with_two {
+    ($module:ident $id:literal $help:literal) => {
+        test_node!($module: {
+            id: $id, name: "List", about: "One of its values only counts with a choice.", takes: [], gives: Sound, settings: {},
+            list parts: "Its parts." {
+                kind: Choice(Kind) = Kind::One, "Which.";
+                many: Percent(0.0..100.0) = 50.0, $help;
+            }
+        } |me, set, io| {
+            for part in set.parts.iter() {
+                let loud = if part.kind == Kind::One { 0.2 } else { part.many / 100.0 };
+                io.sound = [Stereo::both(Wide::all(loud)); BLOCK];
+            }
+        });
+    };
+}
+list_with_two!(list_with_two "list_with_two" "With Two: how loud it is.");
+list_with_two!(list_with_two_unsaid "list_with_two_unsaid" "How loud it is.");
+
 /// The same node twice: one whose help says when its setting counts, and one whose help doesn't.
 macro_rules! said_and_unsaid {
     ($said:ident $said_id:literal $help:literal, $unsaid:ident $unsaid_id:literal $no_help:literal: $takes:tt $setting:ident: [$($unit:tt)*] $kinds:tt |$me:ident, $set:ident, $io:ident| $run:block) => {

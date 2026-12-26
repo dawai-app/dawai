@@ -7,7 +7,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 mod in_use;
 mod rates;
 
-use in_use::{Tried, matters, matters_in_use};
+use in_use::{Tried, has, matters, matters_in_use};
 
 pub type Rule = fn(&Def);
 
@@ -235,7 +235,13 @@ fn every_setting_matters(def: &Def) {
 fn everything_in_its_list_matters(def: &Def) {
     let Some(list) = &def.list else { return };
     let base = base(def).no_entries().note(60.0, 1.0);
-    let with = |id, x| play(&base.entry(&[(id, x)]), 2.0);
+    let does = |s: &Setting, with: &[(&str, f32)]| {
+        let [low, high] = [s.lowest, s.highest].map(|x| {
+            let entry = [with, &[(s.id, x)]].concat();
+            play(&base.entry(&entry), 2.0)
+        });
+        differ(&low, &high)
+    };
     for s in list.each {
         let matters = match s.unit {
             Unit::Text => continue, // it's only for people
@@ -243,7 +249,28 @@ fn everything_in_its_list_matters(def: &Def) {
                 &play(&base.entry(&[]), 2.0),
                 &play(&base.entry(&[]).no_sample(s.id), 2.0),
             ),
-            _ => differ(&with(s.id, s.lowest), &with(s.id, s.highest)),
+            _ => {
+                does(s, &[]) || {
+                    // It may only count with one of the list's choices. Then its help has to say which.
+                    let choices = list.each.iter();
+                    let choices =
+                        choices.filter(|other| other.unit == Unit::Choice && other.id != s.id);
+                    let each = choices.flat_map(|other| {
+                        let names = (0..).zip(other.choices);
+                        names.map(move |(i, name)| (other.id, i as f32, *name))
+                    });
+                    let works: Vec<_> = each.filter(|(id, i, _)| does(s, &[(id, *i)])).collect();
+                    if let Some((_, _, name)) = works.first() {
+                        assert!(
+                            works.iter().any(|(_, _, name)| has(s.help, name)),
+                            "{} in {} only does something with {name}, and its help doesn't say so",
+                            s.id,
+                            list.id
+                        );
+                    }
+                    !works.is_empty()
+                }
+            }
         };
         assert!(matters, "{} in {} does nothing", s.id, list.id);
     }

@@ -58,8 +58,8 @@ pub use edit::files::{not_imported, sample_of};
 pub use edit::private::Tries;
 pub use find::find;
 pub use hear::{
-    Find, Found, Listens, Measuring, OfTrack, Push, Reach, Silence, Sound, Stretch, ToHear, hear,
-    loudness, not_loaded,
+    Find, Found, Listens, Measuring, NotLoaded, OfTrack, Push, Reach, Silence, Sound, Stretch,
+    ToHear, hear, loudness, not_loaded,
 };
 pub use help::{Example, Page, pages};
 pub use key::{Key, Lock};
@@ -195,6 +195,10 @@ pub trait Dawai {
     }
     /// Whether a recording's sound is there, so that it can be heard.
     fn is_loaded(&self, sample: Id) -> bool;
+    /// Every sample of the song, with all its edits, whose recording can't be heard now, and why.
+    fn not_loaded(&self) -> Vec<(Id, NotHere)> {
+        vec![]
+    }
     /// The sound of a recording, by what a sample has in `file`, for working on it elsewhere. It copies nothing.
     fn recording(&self, file: &str) -> Result<Recording, NotHere>;
     /// Does something slow where it doesn't hold up the song or the sound, after whatever was asked for before. It returns at
@@ -414,12 +418,46 @@ pub trait Holds: Send + Sync {
 }
 
 /// Why a recording's sound isn't there.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NotHere {
     Loading,
     Missing,
-    CantBeRead,
-    DoesntFit,
+    /// With the reader's reason, a sentence for a person.
+    CantBeRead(String),
+    /// In bytes: what it needs, and what the others use of what there is.
+    DoesntFit {
+        needs: u64,
+        used: u64,
+        limit: u64,
+    },
+}
+
+impl NotHere {
+    /// `missing`, for in brackets after a name.
+    pub(crate) fn word(&self) -> &'static str {
+        match self {
+            NotHere::Loading => "still loading",
+            NotHere::Missing => "missing",
+            NotHere::CantBeRead(_) => "can't be read",
+            NotHere::DoesntFit { .. } => "doesn't fit in memory",
+        }
+    }
+
+    /// `is missing`, for after a name.
+    pub(crate) fn is(&self) -> String {
+        match self {
+            NotHere::Loading | NotHere::Missing => format!("is {}", self.word()),
+            NotHere::CantBeRead(_) | NotHere::DoesntFit { .. } => self.word().into(),
+        }
+    }
+
+    /// `it's missing`
+    pub(crate) fn it_is(&self) -> String {
+        match self {
+            NotHere::Loading | NotHere::Missing => format!("it's {}", self.word()),
+            NotHere::CantBeRead(_) | NotHere::DoesntFit { .. } => format!("it {}", self.word()),
+        }
+    }
 }
 
 /// See [`Dawai::exporter`]. It touches the disk, so never on the thread that has the song.

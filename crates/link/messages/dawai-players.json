@@ -1,1 +1,1 @@
-{"is": "players", "players": [{"player": "y71", "state": "running", "by": "a1", "left_out": {"from": 0, "to": 32}}, {"player": "y72", "state": "stopped", "why": "Failed: it ran out of memory.", "failed": true}]}
+{"is": "players", "players": [{"player": "y71", "state": "running", "by": "a1", "left_out": {"from": 0, "to": 32}, "not_heard": [{"track": "t3", "instead": "y72"}], "not_moving": [{"set": "n9", "field": "set.cutoff", "by": "p1"}]}, {"player": "y72", "state": "stopped", "why": "Failed: it ran out of memory.", "failed": true}]}

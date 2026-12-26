@@ -105,7 +105,7 @@ fn is(tried: Tried, s: &Setting) -> bool {
 }
 
 /// Whether this name is in the help, as a word of its own. With its capital, so that "one" isn't One.
-fn has(help: &str, name: &str) -> bool {
+pub fn has(help: &str, name: &str) -> bool {
     help.match_indices(name).any(|(at, _)| {
         let before = help[..at].chars().next_back();
         let after = help[at + name.len()..].chars().next();

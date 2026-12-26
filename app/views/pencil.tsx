@@ -11,18 +11,21 @@ import { NAME, SHORTEST, barsOf, chosenIn, copiedTo, edgeAt, inBox, inLoop, kept
 import { board } from "./picked.ts";
 import { BOX, boxes } from "./rows.ts";
 import type { TabPart } from "./slot.ts";
+import type { Tried } from "./tried.ts";
 import { near, nextLine, snapTo, stepLong } from "./snap.ts";
 import { boxUnder, hitsOf, newHit, type Cell } from "./steps.ts";
 import { Zooming } from "./timeline.ts";
 
 const STILL = 6; // pixels. Moved less than this to the side, a note keeps its timing
 const LOUD = 96 / 127; // a new note's, as dawai has it for one without a velocity
+/** A note's loudness as dawai takes it, 1 to 127. */
+const velocity = (loud: number) => Math.max(1, Math.round(loud * 127));
 const NONE: ReadonlySet<string> = new Set();
 const byId = (notes: readonly Note[]) => new Map(notes.map((n) => [n.id!, n]));
 
 /** The rows as they are on screen: the highest pitch, how high one is, and how far they're scrolled. */
 export interface Rows { high: number; row: number; top: number }
-interface Given { part: TabPart; box: RefObject<HTMLElement | null>; area: RefObject<HTMLElement | null>; rows: () => Rows }
+interface Given { part: TabPart; box: RefObject<HTMLElement | null>; area: RefObject<HTMLElement | null>; rows: () => Rows; tried: Tried }
 /** What's being dragged. `again`: works it out anew, when the song or the view changed under the pointer. */
 interface Dragged { clip: string; name: string; held?: string; ids: readonly string[]; moved: boolean; doing: "moved" | "changed"; draft?: Draft; again: () => void; stop: () => void }
 
@@ -101,6 +104,7 @@ export function usePencil(given: Given) {
     if (c.line instanceof Zooming) c.line.held = true;
     dragged.stop = follow(e, { move, over: (how) => {
       drag.current = undefined;
+      latest.current.tried.stop(); // also when the editor calls the drag off
       if (c.line instanceof Zooming) c.line.held = false;
       over(how, dragged);
     } });
@@ -112,6 +116,7 @@ export function usePencil(given: Given) {
     const at = Math.max(0, near(line - origin)), room = c.loop.every - at, short = step ? stepLong(timed, line, step) : SHORTEST;
     const usual = Math.min(room, c.sel.long ?? (step ? short : 0.25));
     const note = (long: number): Note => ({ at, long, pitch, loud: LOUD });
+    latest.current.tried.press(e.pointerId, pitch, velocity(LOUD));
     start(e, c, { ids: [], doing: "changed", draft: { clip: c.id, lifted: NONE, notes: [note(usual)] } }, (m, c) => {
       if (Math.abs(m.clientX - e.clientX) < STILL) return [note(usual)];
       const { timed, step } = grid(c, m.metaKey), end = snapTo(timed, under(m).beat, step);
@@ -164,6 +169,7 @@ export function usePencil(given: Given) {
     const note = rowOf(index), clearing = hits(c, onRow(c.notes, note), first, shownNow).length > 0;
     if (!clearing && note === undefined) return;
     set({ clip: c.id, ids: new Set(), place: { at: inLoop(first.at, c.loop), pitch: note ?? -1 } }); // the velocity strip shows its row
+    if (!clearing) latest.current.tried.press(e.pointerId, note!, velocity(LOUD));
     const passed = new Set<number>(); // where the boxes start that it has been over
     let last = beat, lowest = beat, highest = beat;
     const work = (to: number, c: Now) => {
@@ -195,6 +201,7 @@ export function usePencil(given: Given) {
     } else if (add && !there.length && note !== undefined) {
       const draft: Draft = { clip: c.id, lifted: NONE, notes: [newHit(box, c.loop, note, LOUD)] };
       shows(draft);
+      latest.current.tried.tap(note, velocity(LOUD));
       void land(draft, () => act().putNotes(c.id, draft.notes));
     }
   }
@@ -252,6 +259,7 @@ export function usePencil(given: Given) {
       if (c.sel.ids.size) choose(c.id, []); else add(e, c, beat, pitch);
       return;
     }
+    latest.current.tried.press(e.pointerId, hit.note.pitch, velocity(hit.note.loud));
     if (id === undefined) return; // it's new, and dawai hasn't answered
     const was = c.sel.ids.has(id), ids = was ? [...c.sel.ids] : [id];
     if (!was) choose(c.id, ids);
@@ -265,6 +273,7 @@ export function usePencil(given: Given) {
       const to = Math.abs(by * c.line.beat) < STILL ? end : snapTo(timed, end + by, step);
       if (edge) return stretched(from, edge, to - end, c.loop.every);
       const there = moved(from, to - end, under(m).pitch - pitch, c.loop.every);
+      latest.current.tried.to(there.find((n) => n.id === id)!.pitch);
       return m.altKey ? { copies: there.map(({ id: _, ...n }) => n) } : there;
     }, (how, d) => {
       const c = now(), { draft } = d;
@@ -455,6 +464,8 @@ export function usePencil(given: Given) {
     if (mod === "⌥" && chosen.length) {
       const [first] = chosen.toSorted((a, b) => a.at - b.at), to = moved(chosen, along ? lineBy(c, first!.at, along) - first!.at : 0, up, c.loop.every);
       const was = chosen.find((n) => n.pitch === from.pitch && Math.abs(n.at - from.at) < 1e-4), now = was && to.find((n) => n.id === was.id);
+      const [before, after] = was && now ? [was, now] : [first!, to.find((n) => n.id === first!.id)!];
+      if (after.pitch !== before.pitch) latest.current.tried.tap(after.pitch, velocity(after.loud));
       change(c, to);
       if (now && c.sel.place) set({ place: { at: now.at, pitch: now.pitch } });
       show(c, now ?? to[0]!);
@@ -476,6 +487,7 @@ export function usePencil(given: Given) {
     const long = Math.min(c.loop.every - place.at, c.sel.long ?? oneStep(c, place.at)), draft: Draft = { clip: c.id, lifted: NONE, notes: [{ at: place.at, long, pitch: place.pitch, loud: LOUD }] };
     set({ clip: c.id, ids: new Set(), place, long });
     shows(draft);
+    latest.current.tried.tap(place.pitch, velocity(LOUD));
     void land(draft, () => act().putNotes(c.id, draft.notes));
   };
   const duplicate = (c: Now) => {

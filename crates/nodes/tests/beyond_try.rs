@@ -137,6 +137,55 @@ fn a_recording_that_loads_during_a_note_waits_for_the_next() {
 }
 
 #[test]
+fn a_samplers_list_can_be_turned_while_it_sounds() {
+    // A steady 1, but for its last quarter, so that anything read from elsewhere shows.
+    let one = |i: usize| if i < 7200 { [1.0; 2] } else { [0.25; 2] };
+    let audio: &'static Audio = Box::leak(Box::new(Audio {
+        rate: 48_000.0,
+        root: 60.0,
+        beats: None,
+        loops: None,
+        sound: (0..9600).map(one).collect(),
+    }));
+    let list = kit::describe::find("sampler")
+        .unwrap()
+        .list
+        .as_ref()
+        .unwrap();
+    let place = |id| list.each.iter().position(|s| s.id == id).unwrap();
+    let turned = |id, x| {
+        blocks("sampler", 100, |b, _, values| {
+            values[0] = Cell::Sample(Some(audio));
+            if b >= 10 {
+                values[place(id)] = Cell::Number(x);
+            }
+        })
+    };
+    // These get to where they're going, and take their time.
+    for (id, x, there) in [
+        ("trim", -24.0, 0.063),
+        ("pan", 100.0, 0.0),
+        ("trim", 12.0, 3.98),
+    ] {
+        let sound = turned(id, x);
+        let far = (there - 1.0f32).abs();
+        let step = sound
+            .windows(2)
+            .fold(0f32, |most, w| most.max((w[1] - w[0]).abs()));
+        assert!(step < far / 200.0, "{id}: a step of {step}");
+        assert!(
+            (sound[60 * BLOCK] - there).abs() < 0.02 * far,
+            "{id}: {}",
+            sound[60 * BLOCK]
+        );
+    }
+    // These wait for the next note.
+    for (id, x) in [("start", 80.0), ("end", 5.0), ("backwards", 1.0)] {
+        assert!(turned(id, x).iter().all(|x| *x == 1.0), "{id}");
+    }
+}
+
+#[test]
 fn a_saw_outside_a_notes_box_carries_on_through_a_new_note() {
     let saw = |again: usize| {
         blocks("saw", 40, |b, io, _| {

@@ -1,5 +1,7 @@
 use kit::*;
 
+choices!(Looping: AsRecorded = "As recorded", Off, On);
+
 node! {
     id: "sampler", name: "Sampler",
     about: "Plays recordings, whole or chopped into slices, at the pitch of the note.",
@@ -7,7 +9,7 @@ node! {
     gives: Sound,
     settings: {
         tune:  Semitones(-48.0..48.0) fast = 0.0, "Moves the pitch away from the note. Parts of a semitone work too, for a fine detune: 0.1 st is 10 cents.";
-        start: Percent(0.0..100.0) = 0.0, "How far into the recording each note begins.";
+        start: Percent(0.0..100.0) = 0.0, "How far into the recording each note begins. If the recording has a start or an end of its own in the list, it's how far from the one to the other.";
         level: Level(-60.0..12.0) fast = 0.0, "How loud it is.";
     }
     list samples: "Which recording plays for which notes. The first that fits a note plays it. For two at once, use two samplers side by side." {
@@ -16,24 +18,226 @@ node! {
         highest: Pitch(0.0..127.0) = 127.0, "The highest note that plays it.";
         follow:  Switch = true, "Whether the note changes its pitch.";
         trim:    Db(-24.0..24.0) = 0.0, "Turns this recording up or down.";
+        tune:    Semitones(-48.0..48.0) = 0.0, "Moves this recording's pitch, and with it how fast it plays. Also with follow off.";
+        start:   Percent(0.0..100.0) = 0.0, "Where in the recording it begins. Counts from the next note on.";
+        end:     Percent(0.0..100.0) = 100.0, "Where in the recording it stops, with a short fade before it. At or before the start, nothing plays. Counts from the next note on.";
+        looping: Choice(Looping) = Looping::AsRecorded, "Whether it goes round for as long as the note plays. As recorded: by the recording's own loop, if it has one that's over before the end. Off: never. On: from loop_from to the end, with a short fade over the join. Counts from the next note on.";
+        loop_from: Percent(0.0..100.0) = 0.0, "With looping On: where in the recording it goes round from. Before the start, it's from the start. At the end or after it, there's no loop. Counts from the next note on.";
+        backwards: Switch = false, "Plays it backwards, from its end to its start. Counts from the next note on.";
+        pan:     Percent(-100.0..100.0) = 0.0, "Left or right. It only turns the other side down.";
+    }
+    shows: {
+        playing: Percent(0.0..100.0), "Where in the recording the newest note is playing.";
     }
 }
 
-/// What one voice plays.
+/// How long a fade takes: over the join of a loop made here, before an `end`, and from one `trim` or `pan` to another.
+/// Any quicker, and a loud low note clicks.
+const FADE_MS: f32 = 5.0;
+
+/// What one voice plays. Places are counted in the recording's own samples, in the order they're played: backwards, 0 is its
+/// last sample.
 #[derive(Clone, Copy)]
 struct Playing {
     /// Which entry of the list.
     entry: u32,
-    /// Where in the recording it began, and where it is now, in the recording's own samples. With a loop, it may be a
-    /// little past the loop's end.
+    part: Part,
+    /// Where it began, and where it is now. With a loop, it may be a little past the loop's end.
     began: f64,
     at: f64,
 }
 
+/// Which part of its recording a note plays, and how. It's what the entry said as the note began, because changing it during
+/// one would jump to another place.
+#[derive(Clone, Copy)]
+struct Part {
+    start: f32,
+    end: f32,
+    looping: Looping,
+    loop_from: f32,
+    backwards: bool,
+}
+
+/// The same for one recording, with places in the order they're played.
+#[derive(Clone, Copy)]
+struct Way {
+    first: f64,
+    /// Right after the last sample it plays.
+    last: f64,
+    /// Where nothing more is heard, and how long the fade before it is. Without one it plays right up to there.
+    stop: f64,
+    fade: Option<f64>,
+    round: Round,
+    /// The place of the recording's last sample, for one that plays backwards.
+    back_from: Option<f64>,
+}
+
+#[derive(Clone, Copy)]
+enum Round {
+    No,
+    /// The recording's own loop, which joins as it is. First as its places are played, and then as it's written.
+    Own((usize, usize), (usize, usize)),
+    /// A loop made here, from one place to before another, with a fade this long before it goes round.
+    Made(f64, f64, f64),
+}
+
+impl Part {
+    fn way(self, audio: &Audio) -> Way {
+        let samples = audio.sound.len();
+        let long = samples as f64;
+        // On a whole sample, so that at its own speed it comes out just as it is.
+        let place = |percent: f32| (long * percent as f64 / 100.0).floor();
+        let (start, end) = (place(self.start), place(self.end));
+        let from = place(self.loop_from).max(start);
+        // Backwards, whatever was from one place to before another is so again, counted from the end.
+        let turned = |(from, to): (f64, f64)| {
+            if self.backwards {
+                (long - to, long - from)
+            } else {
+                (from, to)
+            }
+        };
+        let (first, last) = turned((start, end));
+        let fade = (FADE_MS * audio.rate / 1000.0).max(1.0) as f64;
+        let round = match self.looping {
+            Looping::AsRecorded => {
+                // Many recordings loop right up to their end, and would stop at once otherwise.
+                let own = audio.loops.filter(|(from, to)| from < to && *to <= samples);
+                let played = own.map(|(from, to)| {
+                    if self.backwards {
+                        (samples - to, samples - from)
+                    } else {
+                        (from, to)
+                    }
+                });
+                match (own, played) {
+                    (Some(own), Some(played)) if played.1 as f64 <= last => Round::Own(played, own),
+                    _ => Round::No,
+                }
+            }
+            Looping::On if from < end => {
+                let (from, to) = turned((from, end));
+                Round::Made(from, to, fade.min(to - from))
+            }
+            Looping::Off | Looping::On => Round::No,
+        };
+        let (stop, fade) = if last <= first {
+            (first, Some(1.0)) // nothing of it is heard
+        } else if last < long {
+            (last, Some(fade.min(last - first)))
+        } else if self.backwards {
+            // Most recordings begin on their hit, which would click here. All of it is heard, and then it fades from there.
+            (last + fade, Some(fade))
+        } else {
+            (last, None)
+        };
+        Way {
+            first,
+            last,
+            stop,
+            fade,
+            round,
+            back_from: self.backwards.then_some(long - 1.0),
+        }
+    }
+}
+
+impl Way {
+    /// Which loop it goes round, for a note that began here. One that begins after the loop never gets to it.
+    fn round(&self, began: f64) -> Round {
+        match self.round {
+            Round::Own((_, to), _) if began >= to as f64 => Round::No,
+            Round::Made(_, to, _) if began >= to => Round::No,
+            round => round,
+        }
+    }
+
+    /// The place in the recording, and the speed there.
+    fn there(&self, at: f64, speed: f32) -> (f64, f32) {
+        match self.back_from {
+            Some(last) => (last - at, -speed),
+            None => (at, speed),
+        }
+    }
+
+    /// Where in the recording that is, in percent.
+    fn shown(&self, round: Round, at: f64, audio: &Audio) -> f32 {
+        let (from, to) = match round {
+            Round::No => (self.first, self.last),
+            Round::Own((from, to), _) => (from as f64, to as f64),
+            Round::Made(from, to, _) => (from, to),
+        };
+        let at = match round {
+            Round::No => at.min(to),
+            _ if at < to => at,
+            _ => from + (at - from) % (to - from),
+        };
+        let (place, _) = self.there(at, 1.0);
+        (place / audio.sound.len().max(1) as f64 * 100.0).clamp(0.0, 100.0) as f32
+    }
+
+    /// Left and right for a block, from a place that moves on, and back once it has gone round. Which kind of round it is
+    /// gets asked once, and not at every sample, because that's quicker.
+    fn play(
+        &self,
+        reader: &Reader,
+        audio: &Audio,
+        round: Round,
+        at: &mut f64,
+        speeds: [f32; BLOCK],
+    ) -> [[f32; 2]; BLOCK] {
+        let held = |at, speed| {
+            let (place, speed) = self.there(at, speed);
+            reader.read_held(audio, place, speed)
+        };
+        match (round, self.fade) {
+            (Round::Own(played, own), _) => speeds.map(|speed| {
+                let (place, its_speed) = self.there(*at, speed);
+                let sound = reader.read_round(audio, place, its_speed, own);
+                *at = Reader::back_round(*at + speed as f64, played);
+                sound
+            }),
+            (Round::Made(from, to, fade), _) => speeds.map(|speed| {
+                let long = to - from;
+                if *at >= to {
+                    *at = from + (*at - from) % long;
+                }
+                let mut sound = held(*at, speed);
+                let gone = (*at - (to - fade)) / fade;
+                if gone > 0.0 {
+                    // What comes before the loop's start fades in, so that it goes on from there as if it had been there all
+                    // along. The two together are never louder than the louder one.
+                    let gone = (gone * gone * (3.0 - 2.0 * gone)) as f32;
+                    let next = held(*at - long, speed);
+                    sound = [0, 1].map(|side| sound[side] + (next[side] - sound[side]) * gone);
+                }
+                *at += speed as f64;
+                sound
+            }),
+            (Round::No, Some(fade)) => speeds.map(|speed| {
+                let left = ((self.stop - *at) / fade).clamp(0.0, 1.0) as f32;
+                let sound = held(*at, speed).map(|x| x * left);
+                *at += speed as f64;
+                sound
+            }),
+            // Only forwards: backwards it always fades.
+            (Round::No, None) => speeds.map(|speed| {
+                let sound = reader.read(audio, *at, speed);
+                *at += speed as f64;
+                sound
+            }),
+        }
+    }
+}
+
 pub struct State<const V: usize> {
-    rate: f32,
+    rate: SampleRate,
     reader: Reader,
     voices: [Option<Playing>; V],
+    /// What `trim` and `pan` multiply the left and the right by, as the last block ended.
+    sides: [Wide<V>; 2],
+    /// Where in the recording it is, in percent.
+    shown: Wide<V>,
 }
 
 impl<const V: usize> Node<V> for State<V> {
@@ -41,15 +245,18 @@ impl<const V: usize> Node<V> for State<V> {
 
     fn new(rate: SampleRate) -> Self {
         State {
-            rate: rate.0,
+            rate,
             reader: Reader::new(),
             voices: [None; V],
+            sides: [Wide::ZERO; 2],
+            shown: Wide::ZERO,
         }
     }
 
     fn run(&mut self, set: &Settings<V>, io: &mut Io<V>) {
         let mut found = [None; V];
-        let (mut root, mut follow, mut trim) = (Wide::ZERO, Wide::ZERO, Wide::ZERO);
+        let (mut root, mut follow, mut tune) = (Wide::ZERO, Wide::ZERO, Wide::ZERO);
+        let (mut trim, mut pan) = (Wide::ZERO, Wide::ZERO);
         let mut rate = Wide::ONE;
         for v in 0..V {
             if io.started.0[v] {
@@ -58,11 +265,19 @@ impl<const V: usize> Node<V> for State<V> {
                 let key = io.note.number.0[v];
                 let entry = (set.samples.iter()).find(|e| e.lowest <= key && key <= e.highest);
                 self.voices[v] = entry.and_then(|entry| {
-                    let long = entry.sample?.sound.len() as f64;
-                    // On a whole sample, so that at its own speed it comes out just as it is.
-                    let began = (long * set.start.at(0).0[v] as f64 / 100.0).floor();
+                    let part = Part {
+                        start: entry.start,
+                        end: entry.end,
+                        looping: entry.looping,
+                        loop_from: entry.loop_from,
+                        backwards: entry.backwards,
+                    };
+                    let way = part.way(entry.sample?);
+                    let long = (way.last - way.first).max(0.0);
+                    let began = way.first + (long * set.start.at(0).0[v] as f64 / 100.0).floor();
                     Some(Playing {
                         entry: entry.id,
+                        part,
                         began,
                         at: began,
                     })
@@ -71,61 +286,71 @@ impl<const V: usize> Node<V> for State<V> {
             found[v] = self.voices[v].and_then(|playing| {
                 let entry = set.samples.iter().find(|e| e.id == playing.entry)?;
                 let audio = entry.sample?;
-                (root.0[v], trim.0[v]) = (audio.root, entry.trim);
-                rate.0[v] = audio.rate / self.rate;
+                (root.0[v], tune.0[v]) = (audio.root, entry.tune);
+                (trim.0[v], pan.0[v]) = (entry.trim, entry.pan);
+                rate.0[v] = audio.rate / self.rate.0;
                 follow.0[v] = entry.follow as u8 as f32;
-                Some(audio)
+                Some((audio, playing.part.way(audio)))
             });
         }
         // For all the voices at once, because that's far quicker than one by one.
         let trim = trim.from_db();
-        let mut levels = [Wide::ZERO; BLOCK];
+        let to = if pan == Wide::ZERO {
+            [trim; 2] // the same, without the sines
+        } else {
+            [pan, -pan].map(|pan| trim * pan.far_side())
+        };
+        // A note begins with them where they are, and one that sounds goes most of the way there in each fade's time.
+        let share = (BLOCK as f32 / self.rate.samples(FADE_MS) as f32).min(1.0);
+        let sides: [Value<V>; 2] = [0, 1].map(|side| {
+            let from = io.started.pick(to[side], self.sides[side]);
+            self.sides[side] = from + (to[side] - from) * share;
+            Value::sliding(from, self.sides[side])
+        });
+        let mut levels = [Stereo::SILENCE; BLOCK];
         let mut speeds = [Wide::ZERO; BLOCK];
         for i in 0..BLOCK {
-            levels[i] = set.level.at(i) * trim;
-            let up = (io.note.pitch.at(i) - root) * follow + set.tune.at(i);
+            let level = set.level.at(i);
+            levels[i] = Stereo {
+                left: level * sides[0].at(i),
+                right: level * sides[1].at(i),
+            };
+            let up = (io.note.pitch.at(i) - root) * follow + set.tune.at(i) + tune;
             speeds[i] = (up / 12.0).pow2() * rate;
         }
         for v in 0..V {
-            let (Some(audio), Some(now)) = (found[v], &mut self.voices[v]) else {
+            let (Some((audio, way)), Some(now)) = (&found[v], &mut self.voices[v]) else {
                 self.voices[v] = None;
                 io.finished.0[v] = true;
                 continue;
             };
-            let end = audio.sound.len();
-            // It keeps going round its loop, also once the note is let go, until the Notes box has faded it. Many recordings
-            // loop right up to their end, and would stop at once otherwise.
-            let round = audio.loops.filter(|(from, to)| from < to && *to <= end);
-            // A note may also begin after the loop, and then never gets to it.
-            let round = round.filter(|(_, to)| now.began < *to as f64);
+            // It keeps going round its loop, also once the note is let go, until the Notes box has faded it.
+            let round = way.round(now.began);
             if io.started.0[v] && io.note.since[v] > 0.0 {
                 // It begins partway through its note, so it's that far into the recording, at the speed it has now. A glide
                 // before this can't be known.
-                let gone = io.note.since[v] * self.rate as f64 * speeds[0].0[v] as f64;
+                let gone = io.note.since[v] * self.rate.0 as f64 * speeds[0].0[v] as f64;
                 now.at = (now.began + gone).round();
             }
-            for i in 0..BLOCK {
-                let speed = speeds[i].0[v];
-                let [left, right] = match round {
-                    Some(round) => self.reader.read_round(audio, now.at, speed, round),
-                    None => self.reader.read(audio, now.at, speed),
-                };
-                io.sound[i].left.0[v] = left * levels[i].0[v];
-                io.sound[i].right.0[v] = right * levels[i].0[v];
-                now.at += speed as f64;
-                if let Some(round) = round {
-                    now.at = Reader::back_round(now.at, round);
-                }
+            let speeds = speeds.map(|speed| speed.0[v]);
+            let sound = way.play(&self.reader, audio, round, &mut now.at, speeds);
+            for (i, [left, right]) in sound.into_iter().enumerate() {
+                io.sound[i].left.0[v] = left * levels[i].left.0[v];
+                io.sound[i].right.0[v] = right * levels[i].right.0[v];
             }
-            io.finished.0[v] = round.is_none() && now.at >= end as f64;
-            io.will_finish.0[v] = round.is_none();
+            let is_round = !matches!(round, Round::No);
+            io.finished.0[v] = !is_round && now.at >= way.stop;
+            io.will_finish.0[v] = !is_round;
+            self.shown.0[v] = way.shown(round, now.at, audio);
         }
+        io.show(Shows::playing, self.shown);
     }
 
     fn clear(&mut self, which: Which<V>) {
         for v in (0..V).filter(|v| which.0[*v]) {
             self.voices[v] = None;
         }
+        self.shown.clear(which);
     }
 }
 
@@ -340,4 +565,228 @@ fn partway_through_a_note_it_is_that_far_into_the_recording() {
         .partway(1.0)
         .play(0.5);
     assert!(after.sound.iter().all(|x| *x == 0.0) && after.finished == Some(0));
+}
+
+/// One entry, with this recording.
+#[cfg(test)]
+fn with(audio: &Audio, entry: &[(&str, f32)]) -> Try {
+    let sampler = Try::node("sampler").no_entries().entry(entry);
+    sampler.recording(audio.clone())
+}
+
+#[cfg(test)]
+const ON: (&str, f32) = ("looping", Looping::On as u8 as f32);
+#[cfg(test)]
+const OFF: (&str, f32) = ("looping", Looping::Off as u8 as f32);
+#[cfg(test)]
+const BACKWARDS: (&str, f32) = ("backwards", 1.0);
+
+/// A low tone that's at its loudest right where the recording begins, so a click has nothing to hide behind.
+#[cfg(test)]
+fn low(i: usize) -> f32 {
+    (i as f32 / 480.0 * TAU).cos()
+}
+
+/// The sharpest corner in a sound: 0.0002 in the low tone by itself, and as much as the step where it clicks.
+#[cfg(test)]
+fn bend(sound: &[f32]) -> f32 {
+    let bends = sound.windows(3).map(|w| (w[2] - 2.0 * w[1] + w[0]).abs());
+    bends.fold(0.0, f32::max)
+}
+
+#[test]
+fn a_loop_made_at_any_place_goes_round_without_a_click() {
+    let audio = made(10_007, None, low);
+    for (from, end) in [
+        (0.0, 100.0),
+        (0.0, 61.3),
+        (13.7, 100.0),
+        (33.3, 71.9),
+        (50.0, 51.0),
+    ] {
+        for tune in [-5.3, 0.0, 12.0] {
+            for turned in [0.0, 1.0] {
+                let entry = [
+                    ON,
+                    ("loop_from", from),
+                    ("end", end),
+                    ("tune", tune),
+                    ("backwards", turned),
+                ];
+                let heard = with(&audio, &entry).play(1.0);
+                let what = format!("{from} to {end}, tuned by {tune}, backwards {turned}");
+                assert!(heard.finished.is_none() && !heard.will_finish, "{what}");
+                // Without the note's own beginning, which the Notes box fades in.
+                let bend = bend(&heard.sound[300..]);
+                assert!(bend < 0.06, "{what}: a corner of {bend}");
+                let loudest = heard.sound.iter().fold(0f32, |most, x| most.max(x.abs()));
+                assert!(loudest < 1.15, "{what}: as loud as {loudest}");
+                // It's still there at the end, and hasn't stuck at one place.
+                assert!(heard.loud(0.8, 1.0) > 0.2, "{what}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_loop_made_here_lasts_exactly_from_its_start_to_the_end() {
+    let part = |i: usize| (i as f32 * 12.9898).sin() * 0.9;
+    let audio = made(10_000, None, part);
+    let entry = [ON, ("start", 10.0), ("end", 80.0), ("loop_from", 40.0)];
+    // From sample 1,000, and then 4,000 to 8,000 again and again, but for the 240 samples of the fade before each join.
+    let heard = with(&audio, &entry).play(0.8).sound;
+    for (i, x) in heard.iter().enumerate() {
+        let at = 1000 + i;
+        let at = if at < 8000 {
+            at
+        } else {
+            4000 + (at - 4000) % 4000
+        };
+        assert!(at >= 7760 || *x == part(at), "at {i}, place {at}");
+    }
+    // Backwards it goes down from 7,999 to 4,000, again and again.
+    let heard = with(&audio, &[&entry[..], &[BACKWARDS]].concat())
+        .play(0.8)
+        .sound;
+    for (i, x) in heard.iter().enumerate() {
+        let gone = i % 4000;
+        assert!(gone >= 3760 || *x == part(7999 - gone), "backwards, at {i}");
+    }
+    // A note that's picked up partway is where it would have been.
+    for turned in [0.0, 1.0] {
+        let sampler = with(&audio, &[&entry[..], &[("backwards", turned)]].concat());
+        let (whole, rest) = (
+            sampler.play(1.5).sound,
+            sampler.partway(1.0).play(0.5).sound,
+        );
+        assert!(whole[24_000..] == rest[..], "backwards {turned}");
+    }
+}
+
+#[test]
+fn backwards_is_the_recording_turned_round() {
+    let part = |i: usize| (i as f32 * 12.9898).sin() * 0.9;
+    let turned = |i: usize| part(1999 - i);
+    let heard = with(&made(2000, None, part), &[BACKWARDS]).play(0.2);
+    for i in 0..2000 {
+        assert_eq!([heard.sound[i], heard.right[i]], [turned(i), -turned(i)]);
+    }
+    assert!(heard.will_finish && heard.finished.is_some());
+    // At another pitch, and round its own loop, it's the same as having it turned round beforehand. That's also so in a loop
+    // that's shorter than what's read at once.
+    let loops = [None, Some((1000, 1700)), Some((900, 907)), Some((0, 2000))];
+    for loops in loops {
+        for tune in [0.0, -7.3, 4.1, 26.0] {
+            let there = loops.map(|(from, to)| (2000 - to, 2000 - from));
+            let tuned = ("tune", tune);
+            let back = with(&made(2000, loops, part), &[BACKWARDS, tuned]).play(0.3);
+            let beforehand = with(&made(2000, there, turned), &[tuned]).play(0.3);
+            // Where it ends by itself, it fades from its last sample.
+            let long = 1980.0 / 2f32.powf(tune / 12.0);
+            let long = loops.map_or(long as usize, |_| back.sound.len());
+            assert_eq!(back.finished.is_none(), loops.is_some());
+            // It may begin a little differently between samples, because there's nothing before it.
+            for i in 12..long.min(back.sound.len()) {
+                let far = (back.sound[i] - beforehand.sound[i]).abs();
+                assert!(far < 2e-3, "{loops:?}, tuned by {tune}: {far} apart at {i}");
+            }
+        }
+    }
+    // The usual test recording, at its own pitch.
+    let usual = Try::node("sampler").no_entries().entry(&[BACKWARDS]);
+    assert_near(usual.play(1.0).hz(0.0, 1.0) / 220.0, 1.0);
+}
+
+#[test]
+fn it_stops_at_its_end_without_a_click_either_way() {
+    let audio = made(10_000, None, low);
+    // Between two marks, at 1,900 and 6,200, and backwards also at the recording's very beginning.
+    for (entry, long) in [
+        (vec![("start", 19.0), ("end", 62.0)], 4300),
+        (vec![("start", 19.0), ("end", 62.0), BACKWARDS], 4300),
+        (vec![BACKWARDS], 10_240),
+    ] {
+        let heard = with(&audio, &entry).play(0.6);
+        assert!(
+            bend(&heard.sound) < 0.01,
+            "{entry:?}: {}",
+            bend(&heard.sound)
+        );
+        assert!(heard.sound[long..].iter().all(|x| *x == 0.0), "{entry:?}");
+        // Whole until 5 ms before that.
+        assert!(
+            heard.sound[long - 700..long - 240]
+                .iter()
+                .any(|x| x.abs() > 0.99)
+        );
+        assert_eq!(
+            heard.finished,
+            Some((long - 1) / BLOCK * BLOCK),
+            "{entry:?}"
+        );
+        assert!(heard.will_finish);
+    }
+    // With no room between the two there's nothing, and that's over at once.
+    for turned in [0.0, 1.0] {
+        for (start, end) in [(50.0, 50.0), (60.0, 20.0), (0.0, 0.0), (100.0, 100.0)] {
+            for looping in [ON, OFF] {
+                let entry = [
+                    ("start", start),
+                    ("end", end),
+                    ("backwards", turned),
+                    looping,
+                ];
+                let heard = with(&audio, &entry).play(0.1);
+                assert!(heard.sound.iter().all(|x| *x == 0.0), "{entry:?}");
+                assert_eq!(heard.finished, Some(0), "{entry:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn the_nodes_start_counts_from_the_entrys_start_to_its_end() {
+    let audio = made(1000, None, |i| i as f32 / 1000.0);
+    let marks = [("start", 20.0), ("end", 60.0)];
+    let begins = |entry: &[_], start| with(&audio, entry).set("start", start).play(0.1).sound[0];
+    assert_eq!([begins(&marks, 0.0), begins(&marks, 25.0)], [0.2, 0.3]);
+    let back = [marks[0], marks[1], BACKWARDS];
+    assert_eq!([begins(&back, 0.0), begins(&back, 25.0)], [0.599, 0.499]);
+}
+
+#[test]
+fn a_recordings_own_loop_can_be_left_out() {
+    let audio = made(1000, Some((200, 800)), low);
+    let ends = |entry: &[_]| with(&audio, entry).play(0.2).finished.is_some();
+    assert!(!ends(&[]) && !ends(&[("end", 80.0)]));
+    assert!(ends(&[OFF]));
+    // It would stop before the loop is over, and never gets to go back.
+    assert!(ends(&[("end", 79.0)]) && ends(&[BACKWARDS, ("start", 21.0)]));
+    assert!(ends(&[ON, ("loop_from", 100.0)]));
+}
+
+#[test]
+fn each_recording_has_a_tune_and_a_pan_of_its_own() {
+    let usual = Try::node("sampler").no_entries();
+    let drum = usual
+        .entry(&[("follow", 0.0), ("tune", 12.0)])
+        .note(40.0, 4.0);
+    assert_near(drum.play(0.5).hz(0.0, 0.5) / 440.0, 1.0);
+    let middle = usual.entry(&[]).play(0.5);
+    let left = usual.entry(&[("pan", -100.0)]).play(0.5);
+    assert!(left.sound == middle.sound && left.right.iter().all(|x| *x == 0.0));
+    let right = usual.entry(&[("pan", 50.0)]).play(0.5);
+    assert_eq!(right.right, middle.right);
+    assert_near(right.loud(0.0, 0.5) / middle.loud(0.0, 0.5), 0.707);
+}
+
+#[test]
+fn it_shows_where_in_the_recording_it_is() {
+    let audio = made(48_000, None, low);
+    let shown = |entry: &[_], beats| with(&audio, entry).play(beats).shown[0];
+    let near = |a: f32, b: f32| assert!((a - b).abs() < 0.2, "it shows {a}, not {b}");
+    near(shown(&[], 0.5), 25.0);
+    near(shown(&[BACKWARDS], 0.5), 75.0);
+    // Half a second and then some in: 0.1 s past the end at 0.4 s, so back at 0.2 s and 0.1 s on from there.
+    near(shown(&[ON, ("loop_from", 20.0), ("end", 40.0)], 1.0), 30.0);
 }
