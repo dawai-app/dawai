@@ -64,6 +64,7 @@ export type Action =
   | { do: "copy_clips"; as?: MadeUp[]; copies: { id: Ref; to: To }[] }
   | { do: "trim_clip"; id: Ref; at: number; until: number }
   | { do: "split_clip"; as?: MadeUp; id: Ref; at: number } // `as` is the second part
+  | { do: "double_loop"; id: Ref } // its loop is twice as long, and the second half a copy of the first. `past_end` in the answer says what went for it
   | { do: "clear"; tracks: Ref[]; from: number; until: number }
   // `copied` in the answer says which clips it made. `along`: which of the song's own automation comes too.
   // Without it that's none, `tracks` is what's on these tracks, and `song` is all of it, also Master's and the macros'. `fills` as
@@ -434,6 +435,7 @@ export interface WhatItDid {
   cleared?: { id: Id; setting?: string }[]; // what a swapped node had, and the new one has no place for
   copied?: { id: Id; copy: Id }[]; // tracks, nodes and clips, not what's in them
   left_out?: Id[]; // what wasn't copied along, or didn't fit on another track: players, cables and curves
+  past_end?: { id: Id; notes: number; points: number }[]; // clips whose loop was doubled, and how much past its old end was removed
   no_place?: { node: Id; setting: string }[]; // the same, for curves of a clip that was given in full
   came_back?: { node: Id; setting: string }[]; // asked to go on after a stretch, but what was there before came back
   automated?: { curve: Id; covers?: Id }[]; // settings that had no curve there. `covers`: the song's own, while the clip plays

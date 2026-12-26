@@ -381,6 +381,36 @@ test("a longer loop makes a clip that plays it once longer too, up to the next c
   for (const [id, beats] of [[tight, 16], [twice, 16], [short, 16], [partway, 16], [full, 2]] as const) assert.deepEqual(await sent(id, beats), [], id);
 });
 
+test("Double is one edit that makes a clip longer as a typed loop does, and it only says something if notes were removed", async () => {
+  const { act, asked, said, lead, dawai, pretend } = await start();
+  const put = async (name: string, at: number, long: number) => {
+    pretend.by("a2", { make: { id: "?clip", kind: "clip", in: lead as never, name, loop: 4, from: 0, at, for: long } });
+    await settled();
+    return dawai.song.all("clip").find((c) => c.name === name)!.id as string;
+  };
+  const lone = await put("Lone", 100, 4), twice = await put("Twice", 300, 8);
+  const double = async (id: string, notes?: number) => { pretend.acts = { did: [], ...(notes !== undefined && { outcome: { past_end: [{ id: id as never, notes, points: 2 }] } }) }; await act.doubleLoop(id); return asked().at(-1); };
+  assert.deepEqual(await double(lone), { is: "edit", steps: [{ do: "double_loop", id: lone }, { do: "trim_clip", id: lone, at: 100, until: 108 }] });
+  assert.deepEqual(await double(twice, 0), { is: "edit", steps: [{ do: "double_loop", id: twice }] });
+  assert.equal(said.length, 0);
+  await double(twice, 3);
+  await double(twice, 1);
+  assert.deepEqual(said.map((m) => m.text), ["Doubled the loop. 3 notes past its old end were removed.", "Doubled the loop. 1 note past its old end was removed."]);
+  assert.equal(said[0]!.actions![0]!.name, "Undo");
+  // Pressed twice at once, the second goes by the loop that the first left.
+  pretend.holding = true;
+  const both = [act.doubleLoop(lone), act.doubleLoop(lone)];
+  await settled();
+  pretend.acts = { did: [{ set: lone as never, field: "loop", was: 4, now: 8 }, { set: lone as never, field: "for", was: 4, now: 8 }] };
+  pretend.answer();
+  await both[0];
+  await settled();
+  pretend.acts = { did: [] };
+  pretend.answer();
+  await both[1];
+  assert.deepEqual(asked().slice(-2).map((m) => (m as { steps: unknown[] }).steps[1]), [108, 116].map((until) => ({ do: "trim_clip", id: lone, at: 100, until })));
+});
+
 test("a paste with fewer tracks says what was left out, a lost trim says who, and a refused copy of bars says it didn't happen", async () => {
   const { act, said, pretend, bass, lead, clip, other } = await start(), copied = act.takeClips([clip, other])!;
   const all = pasting(copied, [bass], undefined, 40);

@@ -610,6 +610,39 @@ test("a typed loop asks once, on Enter, and Escape asks nothing. It fits beside 
   await gallery.done(page);
 });
 
+test("Double on a drum clip: a hit that's taken out of the second half is still in the first, and it's off when the loop would be over 64 bars", async () => {
+  const { page, faults, clip, notes } = await drumming(), double = page.getByRole("button", { name: "Double", exact: true });
+  const loop = page.getByRole("textbox", { name: "Loop", exact: true });
+  assert.equal(await double.getAttribute("title"), "Make the loop twice as long, with a copy in the second half");
+  // What dawai does with it is tried in `song`. Here it says the same: every hit again, 8 beats on.
+  await page.evaluate((id) => {
+    const p = (window as unknown as Its).pretend, all = [...p.song.values()].flatMap((r) => (r.kind === "note" && r.in === id ? [r] : []));
+    p.acts = { did: [{ set: id as never, field: "loop", was: 8, now: 16 }, ...all.map((n, i) => ({ made: { ...n, id: `x${8000 + i}` as never, at: n.at + 8 } }))] };
+  }, clip);
+  const before = await notes();
+  await double.click();
+  await edits(page, 1);
+  await page.waitForFunction(() => document.querySelector<HTMLInputElement>(".editor .typed input")!.value === "4");
+  await settled(page);
+  assert.deepEqual(await asked(page), [[{ do: "double_loop", id: clip }]]);
+  // The whole clip is still in view, so beat 9 is where the fifth beat was.
+  const kicks = async () => (await notes()).filter((n) => n.pitch === 36).map((n) => n.at).sort((a, b) => a - b);
+  assert.equal((await notes()).length, 2 * before.length);
+  assert.deepEqual(await kicks(), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
+  const area = (await page.locator(".editor .notes .area").boundingBox())!, row = (await page.locator(".notes .strip-rows > div > div").first().boundingBox())!.height;
+  await page.mouse.click(area.x + (9.1 / 16) * area.width, area.y + 2.5 * row);
+  await edits(page, 2);
+  assert.deepEqual(await kicks(), [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15]);
+  assert.deepEqual(await problems(page), []);
+  await loop.fill("33");
+  await loop.press("Enter");
+  await edits(page, 3);
+  await page.locator("button[data-cannot]", { hasText: "Double" }).waitFor();
+  assert.equal(await double.getAttribute("title"), "A loop can’t be longer than 64 bars.");
+  assert.deepEqual(await problems(page), []);
+  assert.deepEqual(faults, []);
+});
+
 /* ---- Note tools ---- */
 
 test("the note tools are dawai's list: a new one shows up, drums have no octaves, Snap is off with the Grid, and a press sends the selected notes", async () => {
