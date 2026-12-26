@@ -13,7 +13,7 @@ import { playerMenu } from "./clipmenu.ts";
 import { aloud, inNumbers, inWords, nextBars, pressLoop } from "./loop.ts";
 import { useConnects, type ShowLink } from "./connecting.tsx";
 import { Moves } from "./moves.tsx";
-import { type Event as Line, LAST_LOST, LOST, MAYBE, canSilence, closes, drawn, kept, landsAt, notYet, wayBack, channels, type Act, type Change, type Fault, type MoveTarget, type NewMacro, type NotRamped, type Now, type Saved, type Song, type Track, type Trouble, type View, type Volume as VolumeNow, type Way, marked } from "./model.ts";
+import { type Event as Line, LAST_LOST, LOST, MAYBE, canSilence, closes, drawn, kept, landsAt, notYet, typing, wayBack, channels, type Act, type Change, type Fault, type MoveTarget, type NewMacro, type NotRamped, type Now, type Saved, type Song, type Track, type Trouble, type View, type Volume as VolumeNow, type Way, marked } from "./model.ts";
 import { Volume } from "./volume.tsx";
 import { Songs } from "./songs.tsx";
 import { Times } from "./times.tsx";
@@ -328,7 +328,7 @@ export function Macros({ song, playing, act, volume, knobs, added, shows, rampin
         const things = m.links.length, moves = things ? `Moves ${things === 1 ? "1 thing" : `${things} things`}` : "Moves nothing yet";
         return (
         <div key={m.id} className="macro" data-macro={m.id} ref={(e) => knobs(m.id, e)}>
-          <Knob name={m.name} size="large" value={m.value} at={m.at} says={m.says} mover={m.mover} coming={m.coming} live={m.live} text={m.text} movedBy={m.movedBy} changed={song.justSet?.get(`${m.id} value`)} ramp={m.ramp} start={0} onTurn={(v) => act.macro(m.id, v)}
+          <Knob name={m.name} size="large" value={m.value} at={m.at} says={m.says} mover={m.mover} coming={m.coming} live={m.live} text={m.text} movedBy={m.movedBy} changed={song.justSet?.get(`${m.id} value`)} ramp={m.ramp} start={0} onTurn={(v) => act.macro(m.id, v)} onType={typing(m.read, (v, exact) => act.macro(m.id, v, exact))}
             back={wayBack(act, m.back)} pick={connects.picking !== undefined && connects.picking !== m.id ? (connects.takes(m.id) ? "can" : "cannot") : undefined}
             onRename={renaming?.id === m.id ? (name) => closes(name && name !== m.name ? act.renameMacro(m.id, name, renaming.group) : undefined, () => rename(undefined)) : undefined}
             menu={[{ name: "Rename", keys: "⌘R", onPress: () => rename({ id: m.id }) }, ...connects.menu({ box: m.id, setting: "value" }),

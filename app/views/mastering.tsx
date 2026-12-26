@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Blank, Button, Choices, Field, Heading, Knob, Menu, Progress, Refusal } from "../look/index.ts";
 import { useConnects } from "./connecting.tsx";
 import type { Done } from "./measured.ts";
-import { wayBack, type Act, type Song } from "./model.ts";
+import { typing, wayBack, type Act, type Song } from "./model.ts";
 
 const AIMS = [{ aim: -14, name: "−14 LUFS, streaming" }, { aim: -9, name: "−9 LUFS, club" }, { aim: -7, name: "−7 LUFS, loud" }];
 const OTHER = "Another number", UNSET = "Not set";
@@ -86,7 +86,7 @@ function Limiter({ song, act }: { song: Song; act: Act }) {
     <section ref={place}>
       <Heading action={node && <Choices label="Limiter" options={["On", "Off"] as const} value={node.off ? "Off" : "On"} onChoose={(v) => { if ((v === "Off") !== !!node.off) void act.box("main", node.id, "switch"); }} />}>Limiter</Heading>
       {node ? <div className="knobs">
-        {knobs.map((i) => { const s = node.settings[i]!; return <Knob key={s.name} name={s.name} value={s.value} at={s.at} says={s.says} mover={s.mover} coming={s.coming} live={s.live} text={s.text} movedBy={s.movedBy} disabled={node.off} changed={song.justSet?.get(`${node.id} ${s.id}`)} menu={connects.menu({ box: node.id, setting: i }, s.fixed)} back={wayBack(act, s.back)} onTurn={(v) => act.setting("main", at, i, v)} />; })}
+        {knobs.map((i) => { const s = node.settings[i]!; return <Knob key={s.name} name={s.name} value={s.value} at={s.at} says={s.says} mover={s.mover} coming={s.coming} live={s.live} text={s.text} movedBy={s.movedBy} disabled={node.off} changed={song.justSet?.get(`${node.id} ${s.id}`)} menu={connects.menu({ box: node.id, setting: i }, s.fixed)} back={wayBack(act, s.back)} onTurn={(v) => act.setting("main", at, i, v)} onType={typing(s.read, (v, exact) => act.setting("main", at, i, v, false, exact))} />; })}
       </div> : null}
       {node && (finding ? <Place key="finding" onGo={keep}><Progress name={`Finding Push for ${fixed(finding.aim)}`} done={finding.how === "going" ? finding.done : 0} text={finding.how === "going" ? `try ${finding.try}` : "Waiting"} onCancel={() => act.cancelMeasure?.(finding.measuring)} /></Place>
         : act.setPush && song.measuring && song.aim !== undefined && <Place key="set" onGo={keep}><Button disabled={node.off || measuring} onPress={() => void find()}>{`Set Push to reach ${fixed(song.aim)}`}</Button></Place>)}

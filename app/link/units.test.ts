@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { TEMPO_SCALE, amountAt, amountPlace, amountWords, firstAmount, readAmount, type AmountScale,  asNumber, asValue, atPlace, noteNames, place, read, signs, written, MODES, keyName, keyNotes, noteMenu, pitchClass } from "./units.ts";
+import { TEMPO_SCALE, amountAt, amountPlace, amountWords, firstAmount, readAmount, type AmountScale,  asNumber, asValue, atPlace, noteNames, place, read, readStanding, signs, written, MODES, keyName, keyNotes, noteMenu, pitchClass } from "./units.ts";
 import type { SettingInfo } from "./messages.ts";
 
 type Scale = Pick<SettingInfo, "unit" | "moves" | "low" | "high" | "choices">;
@@ -141,4 +141,15 @@ test("how far a macro moves the tempo: the slider goes to 60 either way, and wha
   assert.deepEqual([amountPlace(TEMPO_SCALE, 0), amountPlace(TEMPO_SCALE, -100), amountAt(TEMPO_SCALE, 0.75)], [0.5, 0, 30]);
   assert.deepEqual(["-20", "up to +7.5 bpm", "-380 bpm"].map((x) => readAmount(TEMPO_SCALE, x)), [{ value: -20 }, { value: 7.5 }, { value: -380 }]);
   assert.deepEqual(["400", "fast"].map((x) => readAmount(TEMPO_SCALE, x)), [{ wrong: "From −380 bpm to +380 bpm" }, { wrong: "Type a value such as −20 bpm" }]);
+});
+
+test("what's typed on a control: a bare number is in the unit that stands there, and a pan stays on its side", () => {
+  const ms: Scale = { unit: "ms", moves: "times", low: 0.1, high: 20000 }, pan = { id: "pan", unit: "percent", moves: "evenly", low: -100, high: 100 } as const;
+  const is = (s: Scale & { id?: string }, text: string, stands: string) => { const r = readStanding(s, text, stands); return "value" in r ? r.value : r.wrong; };
+  assert.deepEqual([is(HZ, "800", "420 Hz"), is(HZ, "8", "1.2 kHz"), is(HZ, "800 Hz", "1.2 kHz"), is(HZ, "A2", "1.2 kHz")], [800, 8000, 800, 110]);
+  assert.deepEqual([is(ms, "2", "1.5 s"), is(ms, "2", "82 ms"), is(ms, "2", "82\u00a0ms")], [2000, 2, 2]);
+  assert.deepEqual([is(LEVEL, "−6", "off"), is(LEVEL, "-6", "−12 dB")], [-6, -6]);
+  assert.deepEqual(["40", "-40", "+40", "40 % right", "40 left"].map((t) => is(pan, t, "30 % left")), [-40, -40, 40, 40, -40]);
+  assert.deepEqual(["40", "Center", "-40"].map((t) => is(pan, t, "Centre")), [40, 0, -40]);
+  assert.deepEqual([is(pan, "140", "Centre"), is(pan, "-30 left", "Centre"), is(pan, "loud", "Centre")], ["From 100 % left to 100 % right", "Type a value such as 30 % left or Centre", "Type a value such as 30 % left or Centre"]);
 });

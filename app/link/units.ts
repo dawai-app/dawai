@@ -182,6 +182,31 @@ export function read(s: Scale, text: string, names: readonly string[] = NOTES): 
   return { wrong: inside ? `A whole number ${range}` : `From${range.slice(4)}` };
 }
 
+/** What `read` takes, and two things a person means by what stands in the field, `stands`, such as "4.2 kHz": a bare number is
+ *  in that unit. A pan is in the words it's shown in, "30 % left" or "Centre", and a bare number stays on the side that stands
+ *  there. With a sign it's "-" for left and "+" for right. */
+export function readStanding(s: Scale & { id?: string }, text: string, stands: string, names: readonly string[] = NOTES): { value: number } | { wrong: string } {
+  const tidied = text.replaceAll("\u00a0", " ").replaceAll("\u2212", "-").trim().toLowerCase();
+  if (isPan(s)) return readPan(s, tidied, stands);
+  const thousands = readNumber(tidied) !== undefined && (s.unit === "hz" ? / khz$/i : s.unit === "ms" ? /\d s$/ : undefined)?.test(stands.replaceAll("\u00a0", " "));
+  return read(s, thousands ? tidied + (s.unit === "hz" ? " khz" : " s") : text, names);
+}
+
+export const isPan = (s: Scale & { id?: string }) => s.id === "pan" && s.unit === "percent" && s.low === -100 && s.high === 100;
+
+/** A pan in a person's words, by its number: -30 is "30 % left". */
+export const panWords = (x: number) => (Math.round(x) ? `${Math.abs(Math.round(x))} % ${x < 0 ? "left" : "right"}` : "Centre");
+
+function readPan(s: Scale, tidied: string, stands: string): { value: number } | { wrong: string } {
+  const [, sign = "", number, side] = /^([+-]?)(\d+(?:\.\d*)?|\.\d+)\s*(?:%|percent)?\s*(left|right)?$/.exec(tidied) ?? [];
+  const centre = tidied === "centre" || tidied === "center";
+  if (!centre && (number === undefined || (sign && side))) return { wrong: "Type a value such as 30 % left or Centre" };
+  const left = side ? side === "left" : sign ? sign === "-" : /left$/.test(stands);
+  const value = centre ? 0 : digits(Number(number) * (left ? -1 : 1));
+  const [low, high] = ends(s);
+  return value >= low && value <= high ? { value } : { wrong: `From ${panWords(low)} to ${panWords(high)}` };
+}
+
 /** Where a knob points for this, from 0 to 1. */
 export function place(s: Scale, x: number) {
   const [low, high] = ends(s).map((e) => toScale(s, e)) as [number, number];

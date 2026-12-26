@@ -199,3 +199,27 @@ test("a macro is given the tempo by picking it, and from the panel, and its row 
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });
+
+test("an answer to an earlier step doesn't take the box back over a later one", async () => {
+  const { page, faults } = await open(), answer = (many: number) => page.evaluate((many) => (window as unknown as Its).pretend.answer(many), many);
+  await button(page).click();
+  const now = panel(page).getByRole("textbox", { name: "Now" });
+  await now.waitFor();
+  await settled(page);
+  // The answers are held, as if they were slow, and come one at a time.
+  await pretend(page, (p) => { p.holding = true; });
+  await now.press("ArrowUp");
+  await now.press("Shift+ArrowUp");
+  await answer(1);
+  await says(page, /121 bpm, moved by you/);
+  await frames(page);
+  assert.equal(await now.inputValue(), "121.1");
+  await now.press("ArrowDown");
+  assert.equal(await now.inputValue(), "120.1");
+  await pretend(page, (p) => { p.holding = false; p.answer(); });
+  await says(page, /120.1 bpm, moved by you/);
+  await frames(page);
+  assert.equal(await now.inputValue(), "120.1");
+  assert.deepEqual((await asked(page)).filter((a) => a.startsWith("turn_tempo")), ["turn_tempo 121", "turn_tempo 121.1", "turn_tempo 120.1"]);
+  assert.deepEqual(faults, []);
+});
