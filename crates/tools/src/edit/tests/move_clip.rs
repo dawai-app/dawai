@@ -58,7 +58,7 @@ fn into_the_grid_and_out_again() {
     let says = undoes(&mut desk, json!({"move": "bass/idea", "at": "17|1"}));
     has(
         &says,
-        "Moved Bass/Idea to 17|1, for 1 bar. It goes round every 1 bar, and has 1 note",
+        "Moved Bass/Idea to 17|1, for 1 bar. It goes round every bar, and has 1 note",
     );
     // A row holds one clip of a track, also when it isn't named.
     desk.does(json!([{"copy": "bass/idea", "to": "pads", "row": "Row 1"}]));
@@ -72,11 +72,11 @@ fn what_is_in_the_way_or_missing_is_refused() {
     desk.does(json!([{"copy": "bass/answer", "at": "17|1"}]));
     let place = "A move needs a place. Use \"at\": \"17|1\" for the timeline, \"row\": \"Row 1\" for the grid, or \"to\" for another track";
     for (step, says) in [
-        (json!({"move": "bass/answer@1"}), place),
-        (json!({"move": "bass/answer@1", "for": "4 bars"}), place),
+        (json!({"move": "bass@1"}), place),
+        (json!({"move": "bass@1", "for": "4 bars"}), place),
         (
-            json!({"move": "bass/answer@1", "at": "19|1"}),
-            "Bass/Answer@17 is in the way",
+            json!({"move": "bass@1", "at": "19|1"}),
+            "Bass@17 is in the way",
         ),
     ] {
         let no = no_ids(&desk.refuses(json!([step])));
@@ -87,9 +87,9 @@ fn what_is_in_the_way_or_missing_is_refused() {
     }
     let says = no_ids(&undoes(
         &mut desk,
-        json!({"move": "bass/answer@1", "at": "19|1", "over": true}),
+        json!({"move": "bass@1", "at": "19|1", "over": true}),
     ));
-    assert!(says.contains("Moved Bass/Answer"), "{says}");
+    assert!(says.contains("Moved Bass@1 to 19|1, for 8 bars"), "{says}");
 }
 
 #[test]

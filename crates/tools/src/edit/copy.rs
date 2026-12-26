@@ -52,6 +52,8 @@ pub enum Done {
         from: String,
         clip: Id,
         in_a_new_row: bool,
+        /// Onto another track, or with a new name of its own: the reply says what it's called now too.
+        is_renamed: bool,
         /// The automation that had no place on the other track: what it moved, and the setting.
         gone: Vec<(Id, String)>,
     },
@@ -365,7 +367,7 @@ pub(super) fn move_clip(
     )?;
     let over = over(fields)?;
     let is_given = |name: &str| fields.get(name).is_some_and(|value| !value.is_null());
-    let (to, name, from, before, curves) = {
+    let (to, name, from, before, curves, is_renamed) = {
         let reading = draft.reading();
         let names = &reading.names;
         let record = reading.song.get(clip);
@@ -446,6 +448,10 @@ pub(super) fn move_clip(
                 }
                 ClipAt::Grid { row, .. } => is_in.is_some_and(|is_in| *row == RowAt::In(is_in)),
             };
+        let is_renamed = own != Some(track)
+            || name
+                .as_deref()
+                .is_some_and(|name| reading.song.name(clip) != Some(name));
         if stays {
             let said = format!("{} is there already", names.name(clip));
             return Ok(vec![Act::Said(said)]);
@@ -460,7 +466,7 @@ pub(super) fn move_clip(
             Some((curve, node, setting.to_string()))
         });
         let curves: Vec<(Id, Id, String)> = curves.collect();
-        (to, name, names.name(clip), before, curves)
+        (to, name, names.name(clip), before, curves, is_renamed)
     };
     // Where it was counts as read, also what the step leaves as it is.
     let place = ["in", "at", "for", "row"];
@@ -488,6 +494,7 @@ pub(super) fn move_clip(
         from,
         clip,
         in_a_new_row: draft.records().of(Kind::Row).count() > rows,
+        is_renamed,
         gone,
     };
     let mut acts = vec![Act::Copied(done)];
@@ -1002,16 +1009,17 @@ impl Done {
                 from,
                 clip,
                 in_a_new_row,
+                is_renamed,
                 gone,
             } => {
                 // A later step can have taken it out again.
                 if song.get(*clip).is_none() {
                     return vec![];
                 }
-                let said = names.name(*clip);
-                let is = match said == *from {
-                    true => said,
-                    false => format!("{from} to {said}"),
+                // By the name the agent knows it by: a name by its bar is another once it's moved.
+                let is = match is_renamed {
+                    false => from.clone(),
+                    true => format!("{from} to {}", names.name(*clip)),
                 };
                 // Where it went: a row has only its name, and a place on the timeline the rest as for a new clip.
                 let line = match song.value(*clip, "row") {
@@ -1019,19 +1027,19 @@ impl Done {
                         let place = names.clip_place(*clip);
                         let row = place.strip_prefix("in ").unwrap_or(&place);
                         let is_new = if *in_a_new_row { ", which is new" } else { "" };
-                        match is == *from {
-                            true => format!("Moved {from} ({clip}) to {row}{is_new}{unheard}"),
-                            false => format!("Moved {is} ({clip}), in {row}{is_new}{unheard}"),
+                        match is_renamed {
+                            false => format!("Moved {is} ({clip}) to {row}{is_new}{unheard}"),
+                            true => format!("Moved {is} ({clip}), in {row}{is_new}{unheard}"),
                         }
                     }
                     None => {
                         let tail = added_from(reading, *clip, *in_a_new_row);
-                        match is == *from {
-                            true => {
+                        match is_renamed {
+                            false => {
                                 let tail = tail.strip_prefix("at ").unwrap_or(&tail);
-                                format!("Moved {from} ({clip}) to {tail}")
+                                format!("Moved {is} ({clip}) to {tail}")
                             }
-                            false => format!("Moved {is} ({clip}), {tail}"),
+                            true => format!("Moved {is} ({clip}), {tail}"),
                         }
                     }
                 };
