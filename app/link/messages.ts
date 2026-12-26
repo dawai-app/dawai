@@ -79,7 +79,8 @@ export type Action =
   // which has to be there, whatever that track has, and `as` is the new node.
   | { do: "add_sound"; as?: MadeUp; sound?: string; sample?: Ref; to?: Ref }
   // One node, by what it has in `is`, added by hand: `in` a track or a Notes box, or `after` a node. A source on a track,
-  // not in a box, gets a Notes box round it, and starts as loud as its sound in the list does. `as` is the node.
+  // not in a box, gets a Notes box round it. dawai picks a starting level that isn't much louder than what's there. `as` is the
+  // node.
   | ({ do: "add_node"; as?: MadeUp; is: string } & ({ in: Ref; after?: never } | { after: Ref; in?: never }))
   // The sound file that this window has just brought, as a recording of the song's. `file` is what `read` gave, and its connection
   // has to be open still. dawai knows the rest. If the song has that recording already, `as` is the sample that's there.
