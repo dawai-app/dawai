@@ -4,7 +4,7 @@ import { Button, trackVars } from "../look/index.ts";
 import { ClipLane, Spoken, useClips, type Lanes } from "./clips.tsx";
 import { Editor } from "./editor.tsx";
 import { saidLeaving } from "./leaving.tsx";
-import { drawn, notYet, playedThrough } from "./model.ts";
+import { drawn, notYet, playedThrough, type Track } from "./model.ts";
 import { Head, type HeadOf } from "./head.tsx";
 import { clipAt, roomAt, type Picked } from "./picked.ts";
 import { useReorder } from "./reorder.ts";
@@ -120,6 +120,9 @@ export function SongView({ slots, tabs, tab, onTab, tall, part, keeping, selecte
   </>);
 }
 
+/** It has a sound that plays notes, and no clip anywhere. */
+const noClips = (t: Track) => !!t.nodes.length && !t.noNotes && !t.leaving && !t.placed.length && !t.clips.some(Boolean) && !t.lingering?.length;
+
 function SongTrack({ slots, lanes, part: p, onSelect, head, moved }: { slots: Slots; lanes: Lanes; part: LanePart; onSelect: () => void; head: HeadOf; moved: string }) {
   const t = p.track;
   return (
@@ -130,6 +133,7 @@ function SongTrack({ slots, lanes, part: p, onSelect, head, moved }: { slots: Sl
         <div className="lane-of">
           <ClipLane lanes={lanes} part={p} over={slots.over} />
           {!t.nodes.length && !t.placed.length && <p className="none">{playedThrough(p.song, t) ?? "No sound yet."}</p>}
+          {noClips(t) && <p className="none">No clips yet. Double-click to add one.</p>}
         </div>
       </div>
     </section>
