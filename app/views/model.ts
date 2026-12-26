@@ -428,6 +428,7 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   closeRefusal?: (row: string) => void; // of a change or an event
   player: (id: string) => void;
   removePlayer: (id: string) => void;
+  addPlayer: (clip: string, which: "vary" | "repeat") => void; // and starts it
   startPlayer: (id: string) => void; // also one that runs, which then has every setting again
   stopAgents: () => void;
   renameMacro: (id: string, name: string, group?: string) => Wrong | Promise<Wrong>; // answers with what's wrong, if anything

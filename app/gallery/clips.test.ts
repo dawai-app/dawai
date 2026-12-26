@@ -211,7 +211,7 @@ test("by keyboard: the arrows, the clip's menu, copy, delete and paste where it 
   if (!/Answer/.test((await spoken(page).textContent())!)) await page.keyboard.press("Meta+ArrowLeft");
   await saying(page, "Bass, 9.1, “Answer” selected");
   await page.keyboard.press("Meta+Enter");
-  assert.deepEqual(await page.getByRole("menuitem").evaluateAll((all) => all.map((e) => e.querySelectorAll("span")[1]!.textContent)), ["Open", "Rename", "Duplicate", "Split", "Copy", "Copy to Clips", "Delete"]);
+  assert.deepEqual(await page.getByRole("menuitem").evaluateAll((all) => all.map((e) => e.querySelectorAll("span")[1]!.textContent)), ["Open", "Rename", "Duplicate", "Split", "Copy", "Copy to Clips", "Delete", "Vary the notes", "Repeat some notes"]);
   assert.deepEqual(await problems(page), []);
   await page.getByRole("menuitem", { name: "Copy", exact: true }).click();
   await lane(page, "Bass").focus();

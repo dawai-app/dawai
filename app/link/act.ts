@@ -28,7 +28,9 @@ import { rampActs } from "./ramps.ts";
  *  go, or nothing if nothing is. It says `back` if the person gave up, with Escape. `elsewhere`: the person has gone
  *  on to something else than the name they typed. `panelOpen`: the panel for tempo, signature and key is still there to say what went
  *  wrong. `before`: what's down now went down in the song before this one. */
-export interface Window { say: (m: Said) => void; refuse: (row: string, why?: string, more?: { needs?: string[]; ways?: Way[] }) => void; gesture: () => number; letGo: () => Promise<"back" | undefined> | undefined; elsewhere: () => boolean; before: () => boolean; panelOpen?: () => boolean; unsay?: (id: string) => void; quit?: string }
+export interface Window {
+  /** The code of the ready-made players. */
+  ready?: { vary: string; repeat: string }; say: (m: Said) => void; refuse: (row: string, why?: string, more?: { needs?: string[]; ways?: Way[] }) => void; gesture: () => number; letGo: () => Promise<"back" | undefined> | undefined; elsewhere: () => boolean; before: () => boolean; panelOpen?: () => boolean; unsay?: (id: string) => void; quit?: string }
 
 /** What dawai can't do yet, whatever it says it takes: the core has no way for it, or this window doesn't. */
 const NOT_YET = ["sample", "restart", "startSound", "record"];
@@ -85,6 +87,9 @@ export function telling(say: Window["say"], dawai?: Dawai) {
   };
 }
 
+/** The ready-made players, as "Add player" names them. */
+export const READY = { vary: "Vary the notes", repeat: "Repeat some notes" } as const;
+
 export type Notice = ReturnType<typeof noticing>;
 /** What Cmd Z or Shift Cmd Z did, or why not. It goes by itself also when it was refused, so that a few in a row don't pile up.
  *  Going back over the undo of somebody else's change is bringing that back. */
@@ -112,7 +117,7 @@ export const noticing = (dawai: Dawai, ask: Dawai["ask"], tell: ReturnType<typeo
     say({ id, text, ...(clip !== undefined && { clip }), ...(put && { put }), ...(stays && { stays }), ...way });
   };
 
-export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, before, panelOpen, unsay, quit: how }: Window): Act {
+export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, before, panelOpen, unsay, quit: how, ready }: Window): Act {
   // Two songs use the same ids. So what's asked in one song never reaches the next, nor does what a key held since then asks there.
   const { songs } = dawai.known(), here = () => dawai.songs === songs && !before(), gone = () => Promise.resolve<Outcome>({ is: "gone" });
   const ask: Dawai["ask"] = (is, more) => (here() ? dawai.ask(is, more) : gone()), change: Dawai["edit"] = (...all) => (here() ? dawai.edit(...all) : gone());
@@ -276,7 +281,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     : o.is !== "gone" ? { wrong: "The connection to dawai broke, so that may not have happened." }
     : dawai.songs === songs ? { wrong: "dawai stopped and started again, so that may not have happened." } : undefined));
   const cannot = new Set(NOT_YET);
-  for (const [one, does] of [["loop", ["loop"]], ["undo", ["undo", "back"]], ["cancel", ["cancel"]], ["stop_agents", ["stopAgents"]], ["jump", ["seek"]], ["play", ["play"]], ["pause", ["play"]], ["silence", ["silence"]], ["launch", ["launch", "launchRow"]], ["stop", ["launch", "launchRow"]], ["back", ["backToSong"]], ["solo", ["solo", "clearSolo"]], ["unsolo", ["solo", "clearSolo"]], ["give_back", ["giveBack", "allBack"]], ["keep", ["keep"]], ["turn_tempo", ["turnTempo"]], ["give_tempo_back", ["giveTempoBack"]], ["ramp", ["ramp"]], ["stop_ramp", ["stopRamp"]], ["start", ["player", "startPlayer"]]] as const) if (!takes.has(one)) for (const d of does) cannot.add(d);
+  for (const [one, does] of [["loop", ["loop"]], ["undo", ["undo", "back"]], ["cancel", ["cancel"]], ["stop_agents", ["stopAgents"]], ["jump", ["seek"]], ["play", ["play"]], ["pause", ["play"]], ["silence", ["silence"]], ["launch", ["launch", "launchRow"]], ["stop", ["launch", "launchRow"]], ["back", ["backToSong"]], ["solo", ["solo", "clearSolo"]], ["unsolo", ["solo", "clearSolo"]], ["give_back", ["giveBack", "allBack"]], ["keep", ["keep"]], ["turn_tempo", ["turnTempo"]], ["give_tempo_back", ["giveTempoBack"]], ["ramp", ["ramp"]], ["stop_ramp", ["stopRamp"]], ["start", ["player", "startPlayer", "addPlayer"]]] as const) if (!takes.has(one)) for (const d of does) cannot.add(d);
   const { stopRamp, ...ramps } = rampActs({ dawai, ask, tell });
   return {
     cannot,
@@ -432,6 +437,32 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     startPlayer: (id) => {
       const name = dawai.song.is(id as Ref, "player")?.name;
       if (name !== undefined) void ask("start", { player: id as Id }).then((o) => tell(o, { name, done: "started", doing: "starting" }));
+    },
+    // Adding is an edit, with Undo. Starting it isn't one, and is asked for straight after.
+    addPlayer: (clip, which) => {
+      const c = song.is(clip as Ref, "clip"), code = ready?.[which];
+      if (!c || code === undefined) return;
+      // A name of its own, so an agent can say which one it means.
+      const taken = new Set(song.all("player").map((p) => p.name)), base = READY[which];
+      let name: string = base;
+      for (let n = 2; taken.has(name); n++) name = `${base} ${n}`;
+      const { players, people, you } = dawai.known(), on = `“${name}” is on “${c.name}”`;
+      const before = song.naming(c.id, "player").find((p) => players.some((is) => is.player === p.id && is.state !== "stopped"))?.name;
+      const player = { id: "?player" as const, kind: "player" as const, name, on: c.id as Ref, code, seed: Math.floor(Math.random() * 1e9), by: people.find((p) => p.id === you)?.name ?? "You" };
+      void edit({ name, done: "added", doing: "adding" }, [{ make: player }]).then((o) => {
+        const id = o.is === "done" ? o.ids?.["?player"] : undefined;
+        if (o.is !== "done" || !id) return;
+        notice("added player", `${on}.${before ? ` It takes over from ${before}.` : ""}`, o.number, { name });
+        // Why it didn't start comes later, as how it is. While paused it says nothing until Play.
+        const stop = dawai.watch(() => {
+          const is = dawai.known().players.find((p) => p.player === id);
+          if (!song.is(id, "player") || is?.state === "running") return stop();
+          if (is?.state !== "stopped" || !is.why) return;
+          stop();
+          if (is.why.startsWith("Didn’t start: ")) notice("added player", `${on}, but it didn’t start: ${is.why.slice("Didn’t start: ".length)}`, o.number, { name });
+        });
+        void ask("start", { player: id }).then((s) => tell(s, { name, done: "started", doing: "starting" }));
+      });
     },
     // An edit, unlike Stop, so its notice has Undo.
     removePlayer: (id) => {

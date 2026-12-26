@@ -670,3 +670,74 @@ fn one_on_a_setting_is_measured_in_the_bars_that_are_asked_for() {
     let says = r#"drift is on Bass/Filter.cutoff, so say which bars. Use "bars": "17-24"."#;
     assert_eq!(no.unwrap_err(), says);
 }
+
+/// The code on the pages of ready-made players, which the app's menu adds too.
+#[test]
+fn the_ready_made_ones_vary_a_clip_and_are_never_louder_than_its_written() {
+    use ::players::{Ask, Note, Runner, To};
+    let runner = Runner::new(helper(), std::time::Duration::from_secs(60));
+    let note = |at, pitch, length, velocity| Note {
+        at,
+        pitch,
+        length,
+        velocity,
+    };
+    let written = vec![
+        note(0.0, 36.0, 0.25, 110.0),
+        // Two at once, and one that begins while the same pitch still sounds.
+        note(1.0, 36.0, 1.5, 90.0),
+        note(1.0, 60.0, 1.0, 127.0),
+        note(2.0, 36.0, 0.25, 40.0),
+        // This one goes on past the end.
+        note(3.5, 60.0, 2.0, 1.0),
+    ];
+    for name in ["vary the notes", "repeat some notes"] {
+        let page = tools::pages().find(|page| page.name == name).unwrap();
+        let adds = |line: &&str| line.starts_with("{\"add\": \"player\", ");
+        let lines: Vec<&str> = page.text.lines().filter(adds).collect();
+        let [line] = lines[..] else {
+            panic!("{name}: {lines:?}");
+        };
+        let step: Json = serde_json::from_str(line).unwrap();
+        let plays = |notes: &[Note], n| {
+            let ask = Ask {
+                to: To::Clip(notes.to_vec()),
+                code: step["code"].as_str().unwrap().into(),
+                seed: 1,
+                n,
+                bar: n as i64,
+                beats: 4.0,
+                key: "C major".into(),
+                tracks: Default::default(),
+            };
+            runner.play(n, ask);
+            let answer = runner.wait(std::time::Duration::from_secs(60)).unwrap();
+            let gave = answer.went.unwrap_or_else(|no| panic!("{name}: {no}"));
+            assert!(gave.changed.is_empty(), "{name}: {:?}", gave.changed);
+            gave.notes.unwrap()
+        };
+        assert!(plays(&[], 1).is_empty(), "{name}");
+        let loops: Vec<Vec<Note>> = (1..=8).map(|n| plays(&written, n)).collect();
+        assert!(loops.iter().any(|notes| *notes != loops[0]), "{name}");
+        for notes in &loops {
+            for (i, x) in notes.iter().enumerate() {
+                // It's a written note or a part of one, and no louder.
+                let is_in = |own: &Note| {
+                    let ends = own.at + own.length + 1e-9;
+                    own.pitch == x.pitch && own.at <= x.at && x.at + x.length <= ends
+                };
+                let mut own = written.iter().filter(|own| is_in(own));
+                assert!(own.any(|own| x.velocity <= own.velocity), "{name}: {x:?}");
+                let at_once = |other: &Note| other.at == x.at && other.pitch == x.pitch;
+                assert!(!notes[..i].iter().any(at_once), "{name}: {x:?} twice");
+            }
+        }
+        let sorted = |notes: &[Note]| {
+            let mut notes = notes.to_vec();
+            notes.sort_by(|a, b| a.at.total_cmp(&b.at).then(a.pitch.total_cmp(&b.pitch)));
+            notes
+        };
+        let is_changed = |notes: &Vec<Note>| sorted(notes) != sorted(&written);
+        assert!(loops.iter().any(is_changed), "{name}");
+    }
+}

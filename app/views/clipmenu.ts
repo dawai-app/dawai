@@ -4,8 +4,8 @@ import type { MenuItem } from "../look/index.ts";
 import { notYet, type Act } from "./model.ts";
 
 /** On the timeline. What it does is to every selected clip, but for Open. */
-export interface InSong { view: "Song"; act: Act; open: () => void; rename: () => void; duplicate: () => void; split: () => void; copy: () => void; toClips: () => void; remove: () => void }
-export interface InClips { view: "Clips"; act: Act; open: () => void; launch: () => void; rename: () => void; duplicate: () => void; cut: () => void; copy: () => void; paste?: () => void; remove: () => void }
+export interface InSong { view: "Song"; act: Act; id?: string; open: () => void; rename: () => void; duplicate: () => void; split: () => void; copy: () => void; toClips: () => void; remove: () => void }
+export interface InClips { view: "Clips"; act: Act; id?: string; open: () => void; launch: () => void; rename: () => void; duplicate: () => void; cut: () => void; copy: () => void; paste?: () => void; remove: () => void }
 
 /** `song` and `clips`: what it does in each. Without one, it isn't there. `cannot`: its name in `Act`, while dawai may not do it yet. */
 interface Line { name: string; keys?: string; cannot?: string; song?: (clip: InSong) => void; clips?: (clip: InClips) => void }
@@ -25,8 +25,14 @@ const LINES: readonly Line[] = [
 ];
 
 export function clipMenu(clip: InSong | InClips): MenuItem[] {
-  return LINES.flatMap(({ name, keys, cannot, song, clips }) => {
+  const lines = LINES.flatMap(({ name, keys, cannot, song, clips }) => {
     const does = clip.view === "Song" ? song && (() => song(clip)) : clips && !(name === "Paste" && !clip.paste) ? () => clips(clip) : undefined;
     return does ? [{ name, keys, ...(cannot && { cannot: notYet(clip.act, cannot) }), onPress: does }] : [];
   });
+  return clip.id === undefined ? lines : [...lines, ...playerMenu(clip.act, clip.id, "Add player")];
+}
+
+/** The two ready-made players, for one clip. */
+export function playerMenu(act: Act, clip: string, heading: string): MenuItem[] {
+  return ([["vary", "Vary the notes"], ["repeat", "Repeat some notes"]] as const).map(([which, name], i) => ({ name, ...(i === 0 && { heading }), cannot: notYet(act, "addPlayer"), onPress: () => act.addPlayer(clip, which) }));
 }
