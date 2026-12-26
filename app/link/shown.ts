@@ -5,7 +5,7 @@ import type { Apart, Goes, GoesBack, Clip, Control, DrumRow, Lack, Macro, MacroL
 import type { Note } from "../look/index.ts";
 import { Curves } from "./curves.ts";
 import type { Held, Of } from "./held.ts";
-import type { Moved, Mover, NodeInfo, NotLoaded, Ref, SettingInfo, Taken } from "./messages.ts";
+import type { Failed, Moved, Mover, NodeInfo, NotLoaded, Ref, SettingInfo, Taken } from "./messages.ts";
 import type { Kind, Settings } from "./records.ts";
 import { TEMPO_SCALE, amountPlace, amountWords, asNumber, atPlace, moving as words, noteNames, place, written } from "./units.ts";
 
@@ -15,7 +15,7 @@ export const ON_TEMPO = "tempo ";
 /** How a person reads the settings of a recording, where its own name says less. */
 const LINE_WORDS: Record<string, string> = { lowest: "Lowest key", highest: "Highest key", follow: "Follows the keys", trim: "Level", looping: "Loop", loop_from: "Loop from" };
 
-export type Music = Pick<Song, "name" | "bars" | "time" | "tempos" | "signatures" | "key" | "aim" | "sections" | "tracks" | "rows" | "master" | "macros" | "shared" | "recordings" | "off" | "apart" | "loading"> & { made?: readonly Made[] };
+export type Music = Pick<Song, "name" | "bars" | "time" | "tempos" | "signatures" | "key" | "aim" | "about" | "sections" | "tracks" | "rows" | "master" | "macros" | "shared" | "recordings" | "off" | "apart" | "loading"> & { made?: readonly Made[] };
 /** A player of the song, for its row in the list: what it is and where, how often it plays, and who made it, by name. `master`:
  *  it has a setting of Master's. */
 export interface Made { id: string; name: string; master?: true; what: string; when: string; by: string; setting?: true; onClip?: true }
@@ -66,6 +66,7 @@ export class Shown {
   readonly #retaken = new Set<Ref>(); // the nodes to make again because of that
   #told: readonly NotLoaded[] = [];
   #unheard = new Map<Ref, NotLoaded>(); // the same, by sample
+  #failed: ReadonlySet<Ref> = NONE;
   #relacked = false; // that has changed since the song was last made
 
   /** `moving`: where something has a setting now, if that's elsewhere than the song says. `mover`: what that is, if it's known. */
@@ -116,6 +117,14 @@ export class Shown {
     if (!changed.size) return;
     this.#relacked = true;
     for (const x of [...this.#held.all("node"), ...this.#held.all("entry")]) if (this.#samples(x).some((s) => changed.has(s))) this.#retaken.add(x.id);
+  }
+
+  /** The nodes that failed and are off, as dawai last said. */
+  fails(all: readonly Failed[]) {
+    if (!all.length && !this.#failed.size) return;
+    const now = new Set<Ref>(all.map((f) => f.node));
+    for (const id of new Set([...this.#failed, ...now])) if (this.#failed.has(id) !== now.has(id) && this.#held.is(id, "node")) this.#retaken.add(id);
+    this.#failed = now;
   }
 
   /** The samples that a node's or an entry's settings name, also by a slice of one. */
@@ -232,7 +241,7 @@ export class Shown {
     const tempos = timed ? this.#held.all("tempo").sort(byTime).map(({ id, at, bpm, then }) => ({ id, at, bpm, glides: then === "line" })) : was!.tempos;
     const signatures = timed ? this.#held.all("signature").sort(byTime).map(({ id, at, top, bottom }) => ({ id, at, top, bottom })) : was!.signatures;
     return (this.#song = {
-      name: song?.name ?? "", ...(loading && { loading: { done: recordings!.length - loading, of: recordings!.length } }), ...(song?.key && { key: song.key }), ...(song?.aim !== undefined && { aim: song.aim }), tempos, signatures,
+      name: song?.name ?? "", ...(loading && { loading: { done: recordings!.length - loading, of: recordings!.length } }), ...(song?.key && { key: song.key }), ...(song?.aim !== undefined && { aim: song.aim }), ...(song?.about && { about: song.about }), tempos, signatures,
       off: same(was?.off, [...this.#taken.values()].filter((t) => t.curve && !t.comes && this.#held.is(t.node, "node")).map((t) => this.named(t.node, t.setting))),
       apart: same(was?.apart, this.#apart()),
       bars, time, tracks, made: same(was?.made, this.#made()), rows: kept(was?.rows, rows.map((r) => was?.rows?.find((o) => o.id === r.id && o.name === r.name) ?? { id: r.id as string, name: r.name })), recordings, master: everyone || stale.has("main") ? same(was?.master, this.#master(was?.master)) : was!.master,
@@ -578,7 +587,7 @@ export class Shown {
   #node(n: Of<"node">, was?: Node[], more: Partial<Node> = {}): Node {
     const hears = this.#hears(n), recordings = this.#lines(n), settings = this.#settings(n);
     const silent = recordings?.length === 0 || settings.some((s) => s.recording && !s.recording.id);
-    const now = { id: n.id, name: nameOf(n, this.#nodes.get(n.is)), ...(hears && { hears }), ...(recordings && { recordings }), settings, ...(silent && { state: "No recording" }), ...(n.on ? {} : { state: "Off", off: true }), ...more };
+    const now = { id: n.id, name: nameOf(n, this.#nodes.get(n.is)), ...(hears && { hears }), ...(recordings && { recordings }), settings, ...(silent && { state: "No recording" }), ...(n.on ? {} : { state: "Off", off: true }), ...more, ...(n.on && this.#failed.has(n.id) && { state: "Failed, switched off" }) };
     const lack = !now.state && this.#lack([n]);
     if (lack) Object.assign(now, { state: lack.says, lack });
     const before = was?.find((x) => x.id === n.id);

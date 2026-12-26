@@ -72,7 +72,7 @@
   "exports": [],
   "louder": null, "measuring": null,
   "given": [],
-  "not_loaded": [],
+  "not_loaded": [], "failed": [],
   "players": [],
   "happened": [],
   "gone": {},
