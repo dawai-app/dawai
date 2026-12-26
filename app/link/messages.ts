@@ -184,6 +184,11 @@ export interface Asks {
    *  It's held until `let_go_note` with that number, until the person pauses, or for 30 seconds at most, and dawai lets go by itself for a window that goes away.
    *  The answer has `silent` if it's known that nobody hears it. Refused while the song plays with its sound off: "Hear it" comes first. */
   try_note: { track: Id; pitch: number; velocity: number; note: number };
+  /** The same through a sound that isn't in the song: `sound` is an id from the list that `add_sound` takes, or `sample` a recording of
+   *  the song's. One of the two. It's as loud as it would be once it's added, and a solo doesn't silence it. Without `pitch` it's played on the note it's made for,
+   *  such as a drum's, and else on middle C. `silent` is "not loaded" for a recording that dawai is still reading: that press isn't heard,
+   *  and a later one is. An effect is refused. `let_go_note` lets go of this one too, so the two share their numbers. */
+  try_sound: { sound?: string; sample?: Id; pitch?: number; velocity: number; note: number };
   /** The key is up. If the note has ended already, that's fine too. */
   let_go_note: { note: number };
   /** A person's hand has Volume here now: how loud dawai is on this Mac, in dB from the song's own level, which is 0 and the
@@ -482,7 +487,13 @@ export interface NotLoadedNow { is: "not_loaded"; not_loaded: NotLoaded[] }
  *  is at fault. `name` and `track`: only for one that's gone from the song and still heard, while its removal waits. `left_out`:
  *  it's heard, and a file only has what it gave where that was kept. That goes for every file, or only for one with anything of
  *  this stretch in it, in quarter notes: where its clip is. */
-export interface PlayerNow { player: Id; state: "waiting" | "starting" | "running" | "stopped"; by?: string; late?: true; why?: string; failed?: true; name?: string; track?: string; left_out?: true | { from: number; to: number } }
+export interface PlayerNow { player: Id; state: "waiting" | "starting" | "running" | "stopped"; by?: string; late?: true; why?: string; failed?: true; name?: string; track?: string; left_out?: true | { from: number; to: number }; not_heard?: NotHeard[]; not_moving?: NotMoving[]; took_back?: string }
+/** A track or a setting that a running player gives something for and isn't heard on, because `instead`, another player, is. */
+export type NotHeard = ({ track: Id } | { set: Id; field: string }) & { instead: Id };
+/** A setting that a running player leaves alone, because `by` gave it back, which starting the player again ends, or gives a
+ *  value for that isn't taken, because `by`'s hand or ramp has it (`held`). `took_back`, on a player: it moved one setting only,
+ *  and stopped when this one gave that back. */
+export interface NotMoving { set: Id; field: string; by: string; held?: true }
 /** Every player that's being heard: one whose adding still waits isn't in it yet, and one whose removal waits still is. It
  *  comes after the changes that go with it. */
 export interface PlayersNow { is: "players"; players: PlayerNow[] }

@@ -4,6 +4,20 @@ What's new in dawai, newest first.
 
 ## 2026-12-26
 
+- You can try a sound that isn't in the song yet, playing or stopped, and hear it as it will be once it's added. ([#1444](https://github.com/dawai-app/dawai/pull/1444))
+- An agent can measure a player on the whole song or on a setting before you hear it, including what a player does to settings. ([#1471](https://github.com/dawai-app/dawai/pull/1471))
+- A refused undo tells you who did the change, not its number. ([#1472](https://github.com/dawai-app/dawai/pull/1472))
+- A player's row says why it stopped or isn't heard, and has Remove for a stopped one. ([#1467](https://github.com/dawai-app/dawai/pull/1467))
+- For building dawai: AGENTS.md in each folder now holds what matters there, and the builders' shared notes have room again. Words only. ([#1468](https://github.com/dawai-app/dawai/pull/1468))
+- You can see everything an LFO or envelope moves, change how far it moves, and take a connection away. ([#1463](https://github.com/dawai-app/dawai/pull/1463))
+- The window can have the song measured, the whole song or 4 bars from where it's heard. ([#1431](https://github.com/dawai-app/dawai/pull/1431))
+- For building dawai: five screen tests wait for the last step before the next. ([#1462](https://github.com/dawai-app/dawai/pull/1462))
+- In Clips a row's menu has Duplicate, Move up, Move down and Delete, as a track's menu does. ([#1461](https://github.com/dawai-app/dawai/pull/1461))
+- With a track selected, each sound in the Sounds tab has Use, which puts it on that track in place of its own sound. ([#1453](https://github.com/dawai-app/dawai/pull/1453))
+- Exports and recordings of bars say which running players they leave out, and nothing is said when none runs. ([#1452](https://github.com/dawai-app/dawai/pull/1452))
+- For building dawai: GitHub's time limit for the full check goes from 540 to 600 seconds. ([#1458](https://github.com/dawai-app/dawai/pull/1458))
+- When you say "make this darker", an agent now knows what "this" is, from what you have chosen in the window. ([#1440](https://github.com/dawai-app/dawai/pull/1440))
+- Agents find the ready-made sounds, Clap, Hats and Snare, and add one by name. ([#1450](https://github.com/dawai-app/dawai/pull/1450))
 - The Sound tab has + Add (key A), which adds any basic module to a track's sound, one press each. ([#1433](https://github.com/dawai-app/dawai/pull/1433))
 - A key press can play a note through a track of the song, playing or stopped, without changing the song. ([#1414](https://github.com/dawai-app/dawai/pull/1414))
 - After Keep and after Put in the song, the notice has Hear it, which goes to the first bar of what you kept or put, and plays. ([#1445](https://github.com/dawai-app/dawai/pull/1445))

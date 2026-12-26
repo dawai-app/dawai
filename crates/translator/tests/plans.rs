@@ -26,7 +26,7 @@ fn a_new_songs_final_mix_goes_through_a_limiter() {
     let [level, out] = [Part::Level, Part::Out].map(|part| desk.own(Id::MAIN, part));
     let nodes = all_nodes(&plan);
     let limiter = nodes.iter().find(|node| node.is.id == "limiter").unwrap();
-    let limiter = song_id(limiter.id);
+    let limiter = song_id(limiter.id).unwrap();
     assert_eq!(joined(&plan, level, limiter), [Goes::Sound]);
     assert_eq!(joined(&plan, limiter, out), [Goes::Sound]);
     assert_eq!(joined(&plan, level, out), []);
@@ -235,7 +235,10 @@ fn a_macro_moves_a_macro_an_lfo_and_a_filter() {
     ] {
         assert_eq!(joined(&plan, from, to), [Goes::Setting(into, by)]);
     }
-    let song = plan.tracks[0].nodes.iter().map(|node| song_id(node.id));
+    let song = plan.tracks[0]
+        .nodes
+        .iter()
+        .map(|node| song_id(node.id).unwrap());
     assert_eq!(song.collect::<Vec<_>>(), [energy, dirt]);
 }
 
@@ -267,7 +270,7 @@ fn a_cable_leaves_a_track_where_it_says() {
         .find(|c| c.id == cable_id(cable))
         .unwrap();
     let beside = mine.from;
-    assert_eq!(song_id(beside), kick);
+    assert_eq!(song_id(beside), Some(kick));
     assert_eq!((mine.to, mine.into), (node_id(duck), Goes::Trigger));
     let arrives = |to| {
         let into = plan.cables.iter().filter(move |c| c.to == to);

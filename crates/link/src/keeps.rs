@@ -196,7 +196,7 @@ pub fn carry_out(
                 }
                 Err(NotKept::Cant(cant)) => match unchanged(&press, &cant, dawai) {
                     Some(first) => return Answer::kept(number, None, kept(&first)),
-                    None => cannot(number, &cant, dawai.people()),
+                    None => cannot(number, &press, &cant, dawai),
                 },
                 Err(NotKept::Refused(refused)) => {
                     Answer::refused(number, &refused, &Default::default(), you, dawai.people())
@@ -217,7 +217,7 @@ pub fn carry_out(
                     }
                     return Answer::kept(number, None, said);
                 }
-                Err(cant) => cannot(number, &cant, dawai.people()),
+                Err(cant) => cannot(number, &press, &cant, dawai),
             }
         }
     };
@@ -228,7 +228,8 @@ pub fn carry_out(
 }
 
 /// The keep that a change asks for again, as it is: the same bars in the same place. A box starts out that way, and then it
-/// says what was done, and Keep does nothing.
+/// says what was done, and Keep does nothing. No place means where they were heard, which isn't the same if the first went
+/// somewhere else.
 fn unchanged(press: &KeepPress, cant: &CantKeep, dawai: &impl Dawai) -> Option<Keep> {
     let KeepPress::Instead { of, bars, at } = press else {
         return None;
@@ -240,19 +241,24 @@ fn unchanged(press: &KeepPress, cant: &CantKeep, dawai: &impl Dawai) -> Option<K
         WhichBars::Newest(bars) => bars == first.bars && first.top.is_none_or(|top| top.newer == 0),
         WhichBars::OfTheSong { .. } => false,
     };
-    let is_same = are_those && at.is_none_or(|at| at == first.at);
+    let is_same = are_those && at.map_or(!first.is_elsewhere, |at| at == first.at);
     (is_same && matches!(cant, CantKeep::NothingNew { .. })).then(|| first.clone())
+}
+
+/// Where a keep is in the song, such as "bars 12–19".
+fn place_of(keep: &Keep, dawai: &impl Dawai) -> String {
+    let map = dawai.stage().time_map();
+    let bar = |at: Ticks| map.bar_beat(at).bar;
+    let (first, last) = (bar(keep.at), bar(Ticks(keep.until.0 - 1)));
+    match first == last {
+        true => format!("bar {first}"),
+        false => format!("bars {first}–{last}"),
+    }
 }
 
 /// What a keep is called in What's happened.
 fn title(keep: &Keep, dawai: &impl Dawai) -> String {
-    let map = dawai.stage().time_map();
-    let bar = |at: Ticks| map.bar_beat(at).bar;
-    let (first, last) = (bar(keep.at), bar(Ticks(keep.until.0 - 1)));
-    let at = match first == last {
-        true => format!("bar {first}"),
-        false => format!("bars {first}–{last}"),
-    };
+    let at = place_of(keep, dawai);
     // With newer bars left out, they aren't the last.
     let is_last = keep.top.is_none_or(|top| top.newer == 0);
     let which = match (is_last, keep.bars) {
@@ -277,8 +283,26 @@ fn has_no_place(press: &KeepPress, dawai: &mut impl Dawai) -> bool {
     )
 }
 
-fn cannot(number: u64, cant: &CantKeep, people: &[Someone]) -> Answer {
-    let (wrong, field) = why_not(cant, people);
+/// Why nothing changes when a keep that went somewhere else is to be where they were heard, and the song has them there
+/// already. The first keep stays, and it says where.
+fn written_there(press: &KeepPress, cant: &CantKeep, dawai: &impl Dawai) -> Option<String> {
+    let KeepPress::Instead { of, at: None, .. } = press else {
+        return None;
+    };
+    let first = dawai.stage().can_change(*of)?;
+    (first.is_elsewhere && matches!(cant, CantKeep::NothingNew { .. })).then(|| {
+        let stays = place_of(first, dawai);
+        format!(
+            "Those bars are already written where you heard them, so nothing would change there. What you kept stays at {stays}."
+        )
+    })
+}
+
+fn cannot(number: u64, press: &KeepPress, cant: &CantKeep, dawai: &impl Dawai) -> Answer {
+    let (mut wrong, field) = why_not(cant, dawai.people());
+    if let Some(there) = written_there(press, cant, dawai) {
+        wrong = there;
+    }
     let mut answer = Answer::not_kept(number, &wrong, field);
     if matches!(cant, CantKeep::NeedsAPlace { .. }) {
         answer.by_itself["needs_place"] = true.into();

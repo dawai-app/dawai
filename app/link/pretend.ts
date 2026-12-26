@@ -1,13 +1,13 @@
 // Stands in for dawai, in tests and the gallery only. It says what it's told to, in the order it's told, and knows no music: an
 // edit is done as it was asked, without looking whether it may be.
 import type { Connect, Hears, Line } from "./dawai.ts";
-import type { AboutFile, Ask, Chose, Does, PlayerNow, Stopped, Taken, TurnedOn, Exporting, Fault, Found, FoundKind, FromDawai, TempoTaken, FromWindow, HelloAgain, HelloFile, Looping, MadeUp, NextBar, NodeInfo, NoteTool, Place, PlaceNow, Playback, Refused, Solo, Someone, Step, WhatItDid, WindowHello, Whole } from "./messages.ts";
+import type { AboutFile, Ask, Chose, Does, PlayerNow, Stopped, Taken, TurnedOn, Exporting, Fault, Found, FoundKind, FromDawai, TempoTaken, FromWindow, HelloAgain, HelloFile, Looping, MadeUp, NextBar, NodeInfo, NoteTool, Place, PlaceNow, Playback, Refused, Solo, Someone, Step, WhatItDid, WindowHello, Whole, Silent } from "./messages.ts";
 import type { Edit, Fact, Id, Kind, Thing } from "./records.ts";
 import { NOTE_TOOLS, SOUNDS } from "./songs.ts";
 
 /** What it gives for agents to read. */
 export const INSTRUCTIONS = "# Making music in dawai\n\nLook first.\n";
-const TAKES = ["loop", "edit", "turn", "undo", "cancel", "stop_agents", "play", "pause", "silence", "jump", "save", "address", "new_key", "launch", "stop", "back", "solo", "unsolo", "give_back", "ramp", "stop_ramp", "start", "turn_tempo", "let_go_tempo", "give_tempo_back", "try_note", "let_go_note", "volume", "songs", "open_song", "new_song", "export", "cancel_export", "find", "would_keep", "keep", "file", "chosen"];
+const TAKES = ["loop", "edit", "turn", "undo", "cancel", "stop_agents", "play", "pause", "silence", "jump", "save", "address", "new_key", "launch", "stop", "back", "solo", "unsolo", "give_back", "ramp", "stop_ramp", "start", "turn_tempo", "let_go_tempo", "give_tempo_back", "try_note", "try_sound", "let_go_note", "volume", "songs", "open_song", "new_song", "export", "cancel_export", "find", "would_keep", "keep", "file", "chosen"];
 const LETTERS: Partial<Record<Kind, string>> = { note: "x", clip: "c", track: "t", node: "n", cable: "w", tempo: "b", signature: "g", section: "s" };
 
 export class Pretend {
@@ -52,6 +52,8 @@ export class Pretend {
   keeping: ((m: Ask) => object) | undefined;
   /** What it answers `stop_agents` with. It ends nothing by itself. */
   stopping: Stopped = { cancelled: 0, ramps: 0, players: 0, song: false, stays: [] };
+  /** Why nobody hears a note that's tried, if so. */
+  unheard: Silent | undefined;
   /** After a fault: what it says once it's silenced. */
   quiet: Fault | undefined;
   number = 500;
@@ -265,7 +267,7 @@ export class Pretend {
     if (brought) this.#sample((brought as { file: string }).file, sound as unknown as { sample?: string; to?: string } | undefined);
     else if (sound) this.#sound(sound as unknown as { sound?: string; sample?: string; to?: string; instead?: true });
     const node = m.is === "edit" && m.steps.find((s) => "do" in s && s.do === "add_node");
-    if (node) this.#node(node as unknown as { is: string; in?: Id; after?: Id });
+    if (node && !this.acts) this.#node(node as unknown as { is: string; in?: Id; after?: Id });
     if (m.is === "edit" && m.steps.some((s) => "do" in s)) return this.#act(m.ask, m.group, back);
     if (m.is === "edit" || (m.is === "let_go" && "now" in m)) {
       const ids: Record<MadeUp, Id> = {}, change = this.#edit("p1", m.is === "edit" ? m.steps : [{ set: m.set, field: m.field, now: m.now }], ids, m.group, back);
@@ -308,6 +310,7 @@ export class Pretend {
       if (moved.length < this.moved.length) this.say({ is: "moved", moved: (this.moved = moved) });
       if (off.length) this.turnsOn({ by: "p1", ended, left: held.map(of) });
     }
+    if (m.is === "try_note") return this.say(done({ is: "answer", ask: m.ask, ...(this.unheard && { silent: this.unheard }) }));
     if (m.is === "volume") this.say({ is: "volume", volume: (this.volume = { ...this.volume, db: m.to, moved: true }) });
     // It knows no tempo map and glides nothing: the number is heard at once.
     if (m.is === "turn_tempo") this.#tempo({ by: "p1", does: "hand", on: true }, m.now);

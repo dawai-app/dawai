@@ -2,7 +2,7 @@
 //!
 //! What a player gives is kept with its loop, and [`Stage::player_for`] works out who's heard from that. The line in `taken` only
 //! says that a player has the setting, so nothing has to be kept in step.
-use super::{On, Players, Turned};
+use super::{Ended, On, Players, Turned};
 use crate::Stage;
 use crate::taken::{Line, Means, Taker, setting};
 use players::{Gave, Moves, Setting as Given, Stopped};
@@ -644,7 +644,7 @@ impl Stage {
                 let starts = starting.get(&player).map(|starts| starts.by.clone());
                 let whose = starts.or_else(|| runs.get(&player).map(|runs| runs.by.clone()));
                 // It gives no notes, so no track sounds otherwise by it.
-                self.stops_player(player, by, &mut Turned::default());
+                self.stops_player(player, by, Ended::TookBack, &mut Turned::default());
                 stopped.entry(which.clone()).or_default().extend(whose);
             }
         }

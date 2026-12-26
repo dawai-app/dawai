@@ -1,7 +1,7 @@
 // What a person does in the views, as requests to dawai, and what to say when one didn't happen.
 import { exportActs } from "./exports.ts";
 import { barAt, startOf } from "../views/bars.ts";
-import { channels, type Act, type Said, type Song, type Way } from "../views/model.ts";
+import { channels, type Act, type Said, type SentOn, type Song, type Way } from "../views/model.ts";
 import { fillActs } from "./fills.ts";
 import { backOnNotice } from "./off.ts";
 import { madeByOther, removedBy } from "./who.ts";
@@ -9,7 +9,7 @@ import { stoppedSays } from "./stopped.ts";
 import { pointActs } from "./points.ts";
 import { clipActs } from "./clips.ts";
 import type { Dawai, Outcome } from "./dawai.ts";
-import type { Asks, Ref, Step } from "./messages.ts";
+import type { Asks, Ref, Refused, Step } from "./messages.ts";
 import type { Id } from "./records.ts";
 import { byName, peopleOf, Shapes } from "./now.ts";
 import { sayable, waysTo } from "./refused.ts";
@@ -124,6 +124,12 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     if (group !== turning) void made.then((o) => { if (!going || !left(going, o)) tell(o, what); });
     turning = group;
     return made;
+  };
+  /** Why dawai didn't send or move a track, and who else had just done what's in the way. */
+  const refusedSend = (refusal: Refused): SentOn => {
+    const { happened, people, you } = dawai.known(), why = refusal.why === "in_the_way" ? "there" : refusal.why === "loop" ? "loop" : "other";
+    const by = madeByOther(happened, why === "loop" ? (refusal.causes ?? []).flatMap((c) => c.id ?? []) : refusal.id ? [refusal.id] : [], you);
+    return { refused: why, text: reason(refusal), ...(by && { who: people.find((p) => p.id === by)?.name ?? "Someone" }) };
   };
   const back: NonNullable<Act["back"]> = (which) => void (here() ? dawai.back(which) : gone()).then((o) => tell(o, { name: "Your last change", bare: true, done: which === "undo" ? "undone" : "redone", doing: which === "undo" ? "undoing" : "redoing" }));
   /** A level or a pan of a track, or Master's level. */
@@ -251,13 +257,13 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     : o.is !== "gone" ? { wrong: "The connection to dawai broke, so that may not have happened." }
     : dawai.songs === songs ? { wrong: "dawai stopped and started again, so that may not have happened." } : undefined));
   const cannot = new Set(NOT_YET);
-  for (const [one, does] of [["loop", ["loop"]], ["undo", ["undo", "back"]], ["cancel", ["cancel"]], ["stop_agents", ["stopAgents"]], ["jump", ["seek"]], ["play", ["play"]], ["pause", ["play"]], ["silence", ["silence"]], ["launch", ["launch", "launchRow"]], ["stop", ["launch", "launchRow"]], ["back", ["backToSong"]], ["solo", ["solo", "clearSolo"]], ["unsolo", ["solo", "clearSolo"]], ["give_back", ["giveBack", "allBack"]], ["keep", ["keep"]], ["turn_tempo", ["turnTempo"]], ["give_tempo_back", ["giveTempoBack"]], ["ramp", ["ramp"]], ["stop_ramp", ["stopRamp"]], ["start", ["player"]]] as const) if (!takes.has(one)) for (const d of does) cannot.add(d);
+  for (const [one, does] of [["loop", ["loop"]], ["undo", ["undo", "back"]], ["cancel", ["cancel"]], ["stop_agents", ["stopAgents"]], ["jump", ["seek"]], ["play", ["play"]], ["pause", ["play"]], ["silence", ["silence"]], ["launch", ["launch", "launchRow"]], ["stop", ["launch", "launchRow"]], ["back", ["backToSong"]], ["solo", ["solo", "clearSolo"]], ["unsolo", ["solo", "clearSolo"]], ["give_back", ["giveBack", "allBack"]], ["keep", ["keep"]], ["turn_tempo", ["turnTempo"]], ["give_tempo_back", ["giveTempoBack"]], ["ramp", ["ramp"]], ["stop_ramp", ["stopRamp"]], ["start", ["player", "startPlayer"]]] as const) if (!takes.has(one)) for (const d of does) cannot.add(d);
   const { stopRamp, ...ramps } = rampActs({ dawai, ask, tell });
   return {
     cannot,
     ...ramps,
     ...clipActs({ dawai, change, ask, tell, named, rename, window: { say, unsay, gesture } }),
-    ...noteActs({ dawai, ask, change, tell, say, notice }),
+    ...noteActs({ dawai, ask, change, tell, say, unsay, notice }),
     ...pointActs({ dawai, change, tell, notice }),
     ...fillActs({ dawai, change, tell, notice }),
     ...trackActs({ dawai, change, tell, rename, notice, window: { gesture } }),
@@ -403,6 +409,10 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
       if (name === undefined) return;
       void ask(stop ? "stop" : "start", { player: id as Id }).then((o) => tell(o, stop ? { name, done: "stopped", doing: "stopping" } : { name, done: "started", doing: "starting" }));
     },
+    startPlayer: (id) => {
+      const name = dawai.song.is(id as Ref, "player")?.name;
+      if (name !== undefined) void ask("start", { player: id as Id }).then((o) => tell(o, { name, done: "started", doing: "starting" }));
+    },
     // An edit, unlike Stop, so its notice has Undo.
     removePlayer: (id) => {
       const name = dawai.song.is(id as Ref, "player")?.name;
@@ -440,14 +450,46 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     sendTap: (cables, tap, called) => void edit(changed(called), cables.map((id): Step => ({ set: id as Ref, field: "tap", now: tap }))),
     // A `feed` with no cable left goes with its last one, and its curves too. So one undo brings back all of it.
     stopSending: (cable, called) => void edit({ name: called, done: "removed", doing: "removing" }, [{ remove: cable as Ref }]),
-    sendOn: async (track, to, level) => {
+    sendOn: async (track, to, level, effect) => {
       const send = { do: "send" as const, from: track as Ref, ...(level !== undefined && { level }) };
-      const o = await change(to === "new" ? [{ do: "add_track", as: "?track" }, { ...send, to: "?track" }] : [{ ...send, to: to as Ref }]);
+      const made: Step[] = to !== "new" ? [] : !effect ? [{ do: "add_track", as: "?track" }] : [
+        { do: "add_track", as: "?track", name: dawai.known().sounds.find((s) => s.id === effect)?.name ?? (effect === "room" ? "Room" : "Echo") },
+        { do: "add_node", as: "?effect", is: effect, in: "?track" },
+        // All of it through the effect: what's left dry would only be the track a second time.
+        { set: "?effect", field: "set.mix", now: 100 },
+      ];
+      const o = await change([...made, { ...send, to: to === "new" ? "?track" : (to as Ref) }]);
       if (o.is === "done") return { to: to === "new" ? o.ids!["?track"]! : to };
       if (o.is !== "refused") return void tell(o, { name: song.is(track as Ref, "track")?.name ?? "Track", done: "sent on", doing: "sending on" });
-      const { happened, people, you } = dawai.known(), why = o.why.why === "in_the_way" ? "there" : o.why.why === "loop" ? "loop" : "other";
-      const by = madeByOther(happened, why === "loop" ? (o.why.causes ?? []).flatMap((c) => c.id ?? []) : o.why.id ? [o.why.id] : [], you);
-      return { refused: why, text: reason(o.why), ...(by && { who: people.find((p) => p.id === by)?.name ?? "Someone" }) };
+      return refusedSend(o.why);
+    },
+    moveOn: async (track, to) => {
+      const goes = dawai.known().music?.tracks.find((t) => t.id === track)?.goes ?? [];
+      // The plain cables to Master, which now go elsewhere. A cable that's gone can't be set, so if someone else has just
+      // taken the track off Master, the whole edit is refused. Removing it and making another wouldn't be.
+      const master = goes.filter((g) => g.to === "main" && !g.send), there = goes.find((g) => g.to === to), name = song.is(track as Ref, "track")?.name ?? "Track";
+      if (!master.length) return;
+      const target = (to === "new" ? "?track" : to) as Ref;
+      const steps: Step[] = to === "new" ? [{ do: "add_track", as: "?track" }]
+        // It goes there already, by the plain cable: then only the way to Master ends.
+        : there && !there.send ? master.map((g): Step => ({ remove: g.id as Ref }))
+        : [
+          ...(there ? [{ remove: there.id as Ref }] : []),
+          // Only to be refused if someone has just sent it there, which would have it heard twice: made and taken away again.
+          { do: "send", from: track as Ref, to: target, as: "?check" }, { remove: "?check" },
+        ];
+      if (!there || there.send) steps.push(...master.map((g): Step => ({ set: g.id as Ref, field: "to", now: target })));
+      const o = await change(steps);
+      if (o.is === "done") {
+        const id = to === "new" ? o.ids!["?track"]! : to;
+        notice("moved on", curly(`${name} now goes to ${song.is(id as Ref, "track")?.name ?? "Track"}, not straight to Master.`), o.number);
+        return { to: id };
+      }
+      if (o.is !== "refused") return void tell(o, { name, done: "moved", doing: "moving" });
+      const lost = master.find((g) => !song.is(g.id as Ref, "cable"));
+      if (!lost) return refusedSend(o.why);
+      const { happened, people, you } = dawai.known(), by = removedBy(happened, lost.id), who = by && by.who !== you ? (people.find((p) => p.id === by.who)?.name ?? "Someone") : undefined;
+      return { refused: "other", text: `${who ? `${who} just took ${name} off Master` : `${name} no longer goes straight to Master`}, so it wasn’t moved.` };
     },
     whoRemoved: (track, name) => {
       const { happened, people, you } = dawai.known(), by = removedBy(happened, track);
