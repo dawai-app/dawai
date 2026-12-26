@@ -303,19 +303,22 @@ fn many_taps_before_the_first_block_are_no_louder_than_one() {
     near(loudest(8, 2), 2.0, 0.01);
 }
 
+/// A box takes no more than eight for one block, so those that fill the line are for a track that isn't there.
 #[test]
-fn a_note_that_was_let_go_before_it_began_never_hangs_however_many_there_are() {
+fn a_note_that_was_let_go_before_it_began_never_hangs_however_many_wait() {
     let (plan, notes) = plan(&[], vec![]);
-    let (mut player, mut remote) = stands(plan);
-    // One stays down, so what waits is never only pairs.
-    remote.try_note(notes, (60, 127), 1).unwrap();
-    for number in 2..=101 {
-        remote.try_note(notes, (61, 127), number).unwrap();
-        remote.let_go_of_note(number).unwrap();
+    let other = NodeId(notes.0 + 1_000);
+    for before in 0..80 {
+        let (mut player, mut remote) = stands(plan.clone());
+        // One stays down, so what waits is never only pairs.
+        remote.try_note(other, (60, 127), 1).unwrap();
+        for number in 2..before + 2 {
+            remote.try_note(other, (60, 127), number).unwrap();
+            remote.let_go_of_note(number).unwrap();
+        }
+        remote.try_note(notes, (61, 127), 100).unwrap();
+        remote.let_go_of_note(100).unwrap();
+        let over = left(&fill(&mut player, 4_800));
+        assert!(over[RELEASE..].iter().all(|x| *x == 0.0), "{before}");
     }
-    let held = left(&fill(&mut player, 9_600));
-    assert!(held[RELEASE..].iter().all(|x| (x - 60.0).abs() < 0.01));
-    remote.let_go_of_note(1).unwrap();
-    let over = left(&fill(&mut player, 9_600));
-    assert!(over[RELEASE..].iter().all(|x| *x == 0.0));
 }
