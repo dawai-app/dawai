@@ -63,6 +63,8 @@ export function AddPanel({ under, song, track, act, chosen, onClose, onAdded }: 
   const keys = (e: KeyboardEvent) => {
     const on = e.target as HTMLElement, rows = () => top.current!.querySelector<HTMLElement>("[data-item]");
     if (e.defaultPrevented) return;
+    // Or a search field would only empty itself the first time.
+    if (e.key === "Escape") { e.preventDefault(); onClose(); }
     // Down from the field to the first row, and up from there back.
     if (e.key === "ArrowDown" && on.matches("input")) { e.preventDefault(); rows()?.focus(); }
     if (e.key === "ArrowUp" && act.find && on.closest("[data-item]") && on.closest("[data-item]") === rows()) { e.preventDefault(); field().focus(); }
