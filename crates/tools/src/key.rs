@@ -1,4 +1,5 @@
 use crate::random;
+use std::sync::{Arc, PoisonError, RwLock};
 use std::{fmt, io};
 
 /// Random bytes in it.
@@ -40,6 +41,27 @@ impl fmt::Debug for Key {
     }
 }
 
+/// Holds the key that the door takes. Every copy is the same lock, so the door takes another key from the moment that one of
+/// them is given it. What has been let in by then carries on.
+#[derive(Clone, Debug)]
+pub struct Lock(Arc<RwLock<Key>>);
+
+impl Lock {
+    pub fn new(key: Key) -> Lock {
+        Lock(Arc::new(RwLock::new(key)))
+    }
+
+    /// Only this one from now on.
+    pub fn takes(&self, key: Key) {
+        *self.0.write().unwrap_or_else(PoisonError::into_inner) = key;
+    }
+
+    pub(crate) fn opens_for(&self, key: &str) -> bool {
+        let now = self.0.read().unwrap_or_else(PoisonError::into_inner);
+        now.is(key)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -57,6 +79,8 @@ mod tests {
         };
         assert!(!one.is(&(one.secret()[..31].to_string() + last)));
         assert!(!format!("{one:?}").contains(one.secret()));
+        let lock = Lock::new(one.clone());
+        assert!(!format!("{lock:?}").contains(one.secret()));
         for wrong in ["", "abc", &"g".repeat(32), &"a".repeat(33)] {
             assert!(Key::saved(wrong).is_none());
         }

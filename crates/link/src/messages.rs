@@ -27,6 +27,8 @@ pub struct Someone {
     pub is_person: bool,
     /// Nothing for a person, for an agent from an earlier time, and for one that has long been quiet.
     pub is: Option<Is>,
+    /// It has called since dawai started, but not since the person made a new key. So it can't until it's connected again.
+    pub has_old_key: bool,
 }
 
 /// What an agent is doing, as far as dawai can know.
@@ -434,6 +436,9 @@ pub fn people(all: &[Someone]) -> Json {
                 Is::Quiet => "quiet",
             };
             line["is"] = is.into();
+        }
+        if one.has_old_key {
+            line["old_key"] = true.into();
         }
         line
     });
@@ -958,8 +963,11 @@ impl Answer {
 
     pub fn address(ask: u64, at: &Address) -> Answer {
         let mut by_itself = json!({"is": "answer", "ask": ask, "address": at.address, "key": at.key, "instructions": at.instructions});
-        if at.is_new {
+        if at.was_damaged {
             by_itself["new_key"] = true.into();
+        }
+        if let Some(made) = at.made {
+            by_itself["made"] = made.into();
         }
         Answer::no(ask, by_itself)
     }
@@ -996,6 +1004,7 @@ impl Answer {
             SongsWent::Exports(number) => {
                 json!({"is": "answer", "ask": ask, "export": number})
             }
+            SongsWent::NewKey(at) => return Answer::address(ask, at),
             SongsWent::Refused { wrong, field } => {
                 let mut refused = json!({"is": "refused", "ask": ask, "wrong": wrong});
                 if let Some(field) = field {
@@ -1562,6 +1571,7 @@ mod tests {
             name: name.into(),
             is_person: id == "p1",
             is,
+            has_old_key: id == "a5",
         });
         let place = Playback {
             is_playing: true,
@@ -1629,8 +1639,14 @@ mod tests {
         let address = Address {
             address: "http://127.0.0.1:7373/mcp/0a1b2c3d".into(),
             key: "0a1b2c3d".into(),
-            is_new: true,
+            was_damaged: true,
+            made: None,
             instructions: "# Making music in dawai\n",
+        };
+        let made = Address {
+            was_damaged: false,
+            made: Some(1_766_700_000_000),
+            ..address.clone()
         };
         let refused = stage::Refused::Stage {
             wrong: "412 isn't waiting any more".into(),
@@ -1772,6 +1788,10 @@ mod tests {
             (
                 "dawai-answer-address",
                 json(Answer::address(9, &address).text()),
+            ),
+            (
+                "dawai-answer-new-key",
+                json(Answer::songs(22, &SongsWent::NewKey(made)).text()),
             ),
             (
                 "dawai-refused-plain",
