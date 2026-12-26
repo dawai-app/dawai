@@ -28,7 +28,7 @@ pub use files::{Cant, NotTaken, TakesFile};
 pub use line::Line;
 pub use messages::{Fault, Is, Opened, Someone, node_list};
 pub use songs::{OfSongs, SongsAnswer, SongsAsked, SongsWent, WantsExport};
-pub use sounds::{Not, NotAdded, Of, SOUNDS, Sort, Sound, add_sound};
+pub use sounds::{Not, NotAdded, Of, SOUNDS, Sort, Sound, add_node, add_sound};
 pub use windows::{Playback, Saving, Volume, Windows};
 
 use song::{AddSample, Id, Song, Step, Who};

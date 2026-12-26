@@ -312,6 +312,20 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
       if (t) void ask("back", { track: t.id as Id }).then((o) => { if (!left(t.id, o)) tell(o, { name: t.name, done: "given back to the song", doing: "giving back to the song" }); });
     },
     seek: (beat) => void ask("jump", { at: Math.max(0, Math.round(beat * 1000) / 1000) }),
+    // "Hear it" on a notice. It's playing, not an edit. In this order, so that with a "back" that waits for a bar line, the jump
+    // to one lands both, and the clips aren't heard over the first bar.
+    hearIt: async (beat) => {
+      const WHAT = { name: "Hear it", done: "done", doing: "doing" };
+      if (dawai.known().plays.length) {
+        const o = await ask("back", { all: true });
+        if (o.is !== "done") return void tell(o, { ...WHAT, name: "Back to the song" });
+      }
+      const o = await ask("jump", { at: Math.max(0, Math.round(beat * 1000) / 1000) });
+      if (o.is !== "done") return void tell(o, WHAT);
+      const { playing, silent } = dawai.known().playback;
+      if (!playing || silent) tell(await ask("play", {}), WHAT); // with the sound off, this turns it on
+      return true;
+    },
     level: (track, value) => strip(track, "level", value),
     pan: (track, value) => strip(track, "pan", value),
     mute: (track) => {
@@ -365,6 +379,13 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     moveMarks, removeMarks,
     setKey: (key) => mark(changed("Key"), [{ set: "song", field: "key", ...(key && { now: key }) }]),
     ...boxActs({ dawai, change, tell, named, notice }),
+    addNode: async (is, name, place, where) => {
+      const o = await change([{ do: "add_node", as: "?node", is, ...("in" in place ? { in: place.in as Ref } : { after: place.after as Ref }) }]);
+      if (o.is === "refused") return { wrong: curly(reason(o.why)) };
+      if (o.is !== "done") return void tell(o, { name, done: "added", doing: "adding" });
+      notice("added box", curly(`Added ${name} to ${where}.`), o.number, { name });
+      return { id: o.ids?.["?node"] };
+    },
     ...macroActs({ dawai, change, tell, notice, window: { gesture } }),
     // A ramp under way is stopped where it is. What still waits is cancelled.
     cancel: (id) => (id.startsWith("ramp ") ? stopRamp(id) : void cancel(id)),
@@ -433,7 +454,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
       notOpened: (name, { wrong }) => say({ id: "not opened", stays: true, text: `“${name}” wasn’t opened. ${wrong}` }),
     }),
     ...(takes.has("find") && {
-      find: (text) => ask("find", { for: text }).then((o) => (o.is === "done" ? { found: o.found ?? [], more: o.more ?? 0 } : o.is === "refused" ? { wrong: curly(reason(o.why)) } : undefined)),
+      find: (text, kind) => ask("find", { for: text, ...(kind && { kind }) }).then((o) => (o.is === "done" ? { found: o.found ?? [], more: o.more ?? 0 } : o.is === "refused" ? { wrong: curly(reason(o.why)) } : undefined)),
     }),
     ...(takes.has("new_key") && { newKey: () => ask("new_key", {}).then((o) => (o.is === "done" ? o.address : o.is === "refused" ? { wrong: curly(reason(o.why)) } : undefined)) }),
     ...(takes.has("address") && { connect: () => ask("address", {}).then((o) => (o.is === "done" ? o.address : o.is === "refused" ? { wrong: curly(reason(o.why)) } : undefined)) }),

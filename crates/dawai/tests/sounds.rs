@@ -593,3 +593,138 @@ fn no_effect_makes_a_saw_much_louder() {
         }
     }
 }
+
+/// What a window can add by hand, by what a node has in `is`.
+fn by_hand() -> Vec<String> {
+    let list = link::node_list(&translator::nodes(), &[]);
+    let list: Json = serde_json::from_slice(&list).expect("it's JSON");
+    let nodes = list["nodes"].as_array().expect("it's a list").iter();
+    let nodes = nodes.filter(|node| node.get("add").is_some());
+    nodes
+        .map(|node| node["id"].as_str().unwrap().into())
+        .collect()
+}
+
+/// Adds it, if it can be there. Gives the change's number.
+fn adds(open: &mut OpenSong, is: &str, place: Where) -> Option<u64> {
+    let (made, steps) = open.make_steps(|song| {
+        let mut draft = song.draft();
+        let made = link::add_node(&mut draft, is, place).is_ok();
+        (made, draft.done().0)
+    });
+    // Some are only refused once the edit is looked at as a whole, such as an Echo in a Notes box.
+    let asked = made.then(|| open.edit(steps, ask()).ok())??;
+    asked.map(|asked| asked.number)
+}
+
+#[test]
+fn what_is_added_by_hand_is_not_much_louder_than_the_saw_was_and_is_undone_in_one() {
+    let all = by_hand();
+    for is in [
+        "saw", "tone", "noise", "filter", "echo", "envelope", "lfo", "notes",
+    ] {
+        assert!(all.iter().any(|one| one == is), "{is} can't be added");
+    }
+    for is in ["sampler", "grains", "feed", "macro", "in", "out", "mute"] {
+        assert!(all.iter().all(|one| one != is), "{is} can be added");
+    }
+    let saw = || {
+        let mut open = empty();
+        let (track, _) = gives(&mut open, Of::Sound("saw"), None);
+        (open, track)
+    };
+    let long = [Ticks(240), Ticks(4 * 960)];
+    let levels = |open: &mut OpenSong, track| {
+        long.map(|long| {
+            let heard = measured(open, track, 60, long);
+            // One that lets nothing through, such as a Multiply by nothing, has neither.
+            let none = f64::NEG_INFINITY;
+            (heard.peak.unwrap_or(none), heard.loudness.unwrap_or(none))
+        })
+    };
+    let (mut open, track) = saw();
+    let was = levels(&mut open, track);
+    let mut too_loud = vec![];
+    for is in &all {
+        let mut goes = 0;
+        for in_the_box in [true, false] {
+            let (mut open, track) = saw();
+            let holder = if in_the_box {
+                the(&open, track, "notes")
+            } else {
+                track
+            };
+            let before = open.stage().song().records().clone();
+            let Some(number) = adds(&mut open, is, Where::In(holder)) else {
+                assert!(*open.stage().song().records() == before, "{is}");
+                continue;
+            };
+            goes += 1;
+            let now = levels(&mut open, track);
+            for ((note, was), now) in ["short", "long"].iter().zip(was).zip(now) {
+                let (peak, loudness) = (now.0 - was.0, now.1 - was.1);
+                println!(
+                    "{is} in the box {in_the_box}, {note}: {peak:+.1} dB peak, {loudness:+.1} LU"
+                );
+                if peak > 6.0 || loudness > 6.0 {
+                    too_loud.push(format!(
+                        "{is} in the box {in_the_box}, {note}: {peak:.1}, {loudness:.1}"
+                    ));
+                }
+            }
+            open.undo(number, ask()).unwrap();
+            assert!(*open.stage().song().records() == before, "{is}");
+        }
+        assert!(goes > 0, "{is} can go nowhere");
+    }
+    assert!(too_loud.is_empty(), "{too_loud:#?}");
+}
+
+/// It never ends by itself, so it comes in a Notes box, also where the track has nothing else.
+#[test]
+fn noise_on_an_empty_track_is_heard_only_while_a_note_plays() {
+    let second = 2 * 960;
+    let mut open = empty();
+    let track = new_track(&mut open, "Hiss");
+    assert!(adds(&mut open, "noise", Where::In(track)).is_some());
+    let around = the(&open, track, "notes");
+    assert_eq!(name(&open, around), "Notes");
+    let noise = the(&open, track, "noise");
+    assert_eq!(setting(&open, noise, "level"), Some((-19.0).into()));
+    let clip = NewClip {
+        name: "Hit".into(),
+        repeats: Ticks(4 * second),
+        from: Ticks(0),
+        notes: vec![NewNote {
+            at: Ticks(second),
+            pitch: 60,
+            len: Ticks(second / 2),
+            vel: 127,
+        }],
+        curves: vec![],
+        signature: None,
+        to: ClipAt::Song {
+            track,
+            at: Ticks(0),
+            long: None,
+        },
+    };
+    does(&mut open, |draft| draft.put_clip(clip).unwrap());
+    let render = open.to_hear(What::Bars {
+        from: Ticks(0),
+        to: Ticks(4 * second),
+        tracks: vec![track],
+        only_these: false,
+        launched: vec![],
+        given: None,
+    });
+    let mut rendering = render.begin().unwrap();
+    let mut sound = vec![];
+    while let Some([_, track]) = rendering.next() {
+        sound.extend_from_slice(track);
+    }
+    let at = |seconds: f64| (seconds * f64::from(RATE)) as usize;
+    assert!(peak(&sound[..at(0.99)]) < -90.0, "before the note");
+    assert!(peak(&sound[at(1.1)..at(1.4)]) > -40.0, "during the note");
+    assert!(peak(&sound[at(3.0)..]) < -90.0, "after the note");
+}
