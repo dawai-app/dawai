@@ -3,11 +3,12 @@ use crate::clock::time_map;
 use crate::landing::{Done, Lacks};
 use crate::looping::Went;
 use crate::moments::moves_moments;
+use crate::moved_bars::BarsMoved;
 use crate::players::Turned;
 use crate::stage::Item;
 use crate::taken::Ramps;
 use crate::{Act, Landed, Place, Restart, Stage, Told, Turn, When, tempo};
-use song::{Fact, Id, Who};
+use song::{Fact, Id, MovedBars, Who};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// How often in a row the list is begun again before it's finished.
@@ -116,6 +117,9 @@ impl Stage {
         let began = self.begin(std::mem::take(&mut did.ramps));
         self.does_to_the_tempo(std::mem::take(&mut did.tempo));
         did.settings.extend(began);
+        // What was recorded goes by where the song is now, and by who has each setting.
+        let bars: Vec<MovedBars> = bars.iter().map(BarsMoved::bars).collect();
+        did.settings.extend(self.recording_goes_on(&bars));
         let turn = did.turned.then(|| Turn {
             is_playing: self.is_playing(),
             at: self.now().song,

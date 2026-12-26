@@ -181,7 +181,8 @@ Each says who did it. If a player did, it also says who started that player, so 
   - **A hand never brings sound back:** not what was cut, and not what plays with the sound off.
 - While dragging, values are heard at once and the edit is made on release. If the window dies, another song is opened or dawai stops, the last value becomes the edit. If dawai crashes, that one drag is lost.
 - **Recording writes what a knob is set to, from the moment it's taken,** never what LFOs and macros add, or that would count twice. A recorded turn changes only the curve, not the stored value.
-  - **While it's held, writing goes on,** round a loop and through a jump. Only turning recording off ends it, or the clip it's written into stopping.
+  - **While it's held, writing goes on,** round a loop and through a jump. Only turning recording off ends it, or its track stopping. Where another curve begins to move the setting, at a clip's start or end or with another launch, writing goes on into that one, as if the knob had been taken there. Once it's let go it doesn't: writing ends there.
+  - Held through a jump, the knob counts as taken where the jump lands. The same goes for the start of a loop it comes into, if it was taken nowhere in there.
   - **Let go, the setting stays where it is, and that's written too,** until playing comes to a place where that knob was taken during this recording, in this turn or an earlier one. So letting go never snaps, and a sweep isn't wiped on the next time round. It also ends when someone jumps, or something else takes the setting or gives it back.
   - After a turn longer than the loop, what's between letting go and that place is written over with the last value.
 - **It's written into the curve that moves that setting, or would if it weren't off.** If there's none, it's the launched clip's, for a setting on its track, and otherwise the arrangement's. A new curve keeps the old value before the first point and the last recorded one after it. An old curve carries on after what was recorded. One pass, from record on to off, is one group, and undoing it ends the hand's hold too.
@@ -189,6 +190,9 @@ Each says who did it. If a player did, it also says who started that player, so 
   - Players that were already running then leave the setting alone, as when it's given back.
   - If a hand, a ramp or a newly started player has taken the setting since, the curve stays off, as always.
   - A knob nobody takes while recording stays as it was, off or on.
+- **While recording and playing, a person's typed value or switch is a turn too,** taken and let go at once. Any edit that does more than set such settings stays an edit.
+- **When bars are put in or taken out,** what's recorded so far is written first, and the places where knobs were taken go along with their music, as the loop does. It's a jump only if other music is under the song afterwards.
+- **Recording goes off by itself** when the last window goes, another song is opened, or what was recorded is undone.
 - **Keep doesn't turn anything on.** Settings it writes automation for stay where they are until they're given back. That goes for one that had no curve too, if a hand, a ramp or a player set it last: it's held from then on. Undoing the keep takes away the automation and that hold.
 
 **Stop agents** ends everything agents have waiting or running, and leaves a person's things alone. What's launched, stopped, soloed or looping stays as it is, whoever did it, so the music carries on. It isn't a lock: what agents ask for afterwards counts as always.

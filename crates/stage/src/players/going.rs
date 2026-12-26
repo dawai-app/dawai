@@ -779,6 +779,7 @@ impl Stage {
         self.players.is_stale = true;
         let were = self.settings_were();
         let mut turned = std::mem::take(&mut self.players.by_hand);
+        turned.settings.extend(self.recording_goes_on(&[]));
         self.players_go_on(&were, &mut turned);
         self.players.by_hand = turned;
     }

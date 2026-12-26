@@ -14,6 +14,7 @@
 //! - `unheard` says which waiting lines nothing will be heard of.
 //! - `performing` is what's performed beside the song, and `taken` the part of it that's about settings.
 //! - `tempo` is a tempo that a hand or a ramp has moved, and how it goes back to the song's.
+//! - `recording` is what a person sets knobs to while the song plays, on its way into a line.
 //! - `players` is which players run, what they're to be run for, and what comes of it.
 //! - `find` is the one search, for agents and the window.
 //! - `log` is what happened, by number, with how it was before, so that any of the last ten minutes can be found again.
@@ -36,6 +37,7 @@ mod moved_bars;
 mod performing;
 mod played;
 mod players;
+mod recording;
 mod said;
 mod settle;
 mod shape;
@@ -70,6 +72,7 @@ pub use players::{
     Ended, Finds, FirstLoops, InLoop, LeftOut, LoopPlays, PlayerIs, PlayersSetting, Points,
     PutRight, SetsTried, TrackGiven, is_too_short, sets_tried,
 };
+pub use recording::{ComesBack, LetGo, Recorded, Recording, RecordingOver, Writing};
 pub use said::{
     Act, Ask, Asked, Cancelled, Landed, Long, News, Restart, Told, Turn, UndoneBy, Waiting,
 };

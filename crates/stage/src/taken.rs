@@ -253,7 +253,7 @@ fn stored(records: &Records, node: Id, id: &str) -> Option<(f32, &'static str)> 
 }
 
 /// The curves in the song that move it, playing now or not. One without points is none.
-fn curves_of(records: &Records, node: Id, setting: &str) -> impl Iterator<Item = Id> {
+pub(crate) fn curves_of(records: &Records, node: Id, setting: &str) -> impl Iterator<Item = Id> {
     let curves = records.naming_of(node, Kind::Curve);
     curves.filter(move |curve| {
         let of = records.get(*curve).and_then(|curve| curve.get("setting"));
@@ -451,7 +451,7 @@ impl Stage {
     }
 
     /// The same for a turn, which may have changed nothing in the song.
-    fn counts(&self, edit: Option<u64>) -> bool {
+    pub(crate) fn counts(&self, edit: Option<u64>) -> bool {
         edit.is_none_or(|edit| self.stands(edit))
     }
 
@@ -470,7 +470,7 @@ impl Stage {
     }
 
     /// Whether the node that sounds has this setting in the same unit as the one in the song. It may not while a swap waits.
-    fn is_in_the_songs_unit(&self, node: Id, id: &str) -> bool {
+    pub(crate) fn is_in_the_songs_unit(&self, node: Id, id: &str) -> bool {
         let in_song = setting(self.song.records(), node, id).map(|setting| setting.unit);
         in_song.is_some() && in_song == self.unit(node, id)
     }

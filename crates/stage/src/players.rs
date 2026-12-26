@@ -33,6 +33,7 @@ pub(crate) use ahead::Expected;
 pub use ahead::FirstLoops;
 pub use left_out::LeftOut;
 use line::Line;
+pub(crate) use rounds::Plays;
 use rounds::Round;
 pub use rounds::is_too_short;
 pub(crate) use settings::Were;
