@@ -56,7 +56,7 @@ Each is a crate in `crates/`. A check fails if one uses something that isn't in 
 
 Some bars can go round while people and agents work on them: [#365](https://github.com/dawai-app/dawai/issues/365) has why, and what's seen. The stage has the rules, so that windows, agents and cues all keep to them.
 
-- **There's one loop for everybody,** with who chose it and who last switched it. It's kept beside the song, also while it's off, and is gone when dawai closes. It's never in the song, in undo, in what `hear` plays or in an export.
+- **There's one loop for everybody,** with who chose it and who last switched it. It's kept beside the song, also while it's off, and is gone when dawai closes. It's never in the song, in undo, in what `hear` plays with `bars` or in an export.
 - **While it's on, the song's place is always inside it.** Turned on with the song inside, it starts at once or at its moment, and nothing jumps. With the song outside, it's a jump to the first bar, on the next bar line unless something else is asked for. While paused the place moves there at once.
 - **A jump to a place outside turns it off,** in the moment the jump lands. A jump inside leaves it on, and wins if the song would go back right then. Pause and stop leave it on.
 - **Turned off, the song plays on** through the end of the last bar, also right where it was about to go back.
@@ -167,7 +167,7 @@ Each says who did it. If a player did, it also says who started that player, so 
   - **What a cue does to it comes after everything else of that moment,** so a ramp together with a jump begins where the song goes. If one cue has both a ramp and a way back, the ramp counts. Of two cues at the same moment, the one asked for last counts.
   - **It stays until someone gives it back.** Then it glides, as by hand, to the tempo the song has where the glide ends, and the song's own count again. With another tempo of the song's right there it can take up to 126 ms.
   - **No moment changes:** what waits lands on the same tick, and only the time until then is another. A move isn't in the log. Who had the tempo and at what is in the record of what settings were set to.
-  - Renders, exports and `hear` keep the song's own tempo.
+  - Renders, exports and `hear` with `bars` keep the song's own tempo.
   - **A macro can have it too.** Turning one that has `tempo` takes the tempo to the song's own plus what each such macro adds, over a beat the first time and then as by hand. At 0 it's given back. Only a turn does that: by a hand, a number, an edit that lands or a ramp, never its automation, a player, an LFO, opening a song or Play.
   - **Moved while the song is stopped,** what still rings follows at once if a person did it, and the song begins with it at the next Play. See the next point.
   - While the song plays with a moved tempo, the window is told with the place which tempo is heard, and works out by it where the song is between two messages.
