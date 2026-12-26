@@ -36,10 +36,19 @@ pub enum CutAt {
     Hits,
 }
 
-/// Records these bars, by the numbers of the first and the last. `of`: a track, or a node on one.
+/// Records these bars, by the numbers of the first and the last. `of`: a track, or a node on one. `tail`: the step's own word for
+/// what becomes of what rings after them.
 /// It waits for the render, so never on the song's thread.
-pub fn make_sample(asks: &impl Asks, of: Id, bars: (i64, i64)) -> Result<Made, Refusal> {
-    let step = asks.turn(move |call| first(call, of, bars))??;
+pub fn make_sample(
+    asks: &impl Asks,
+    of: Id,
+    bars: (i64, i64),
+    tail: Option<&str>,
+) -> Result<Made, Refusal> {
+    let mut step = asks.turn(move |call| first(call, of, bars))??;
+    if let Some(tail) = tail {
+        step["tail"] = tail.into();
+    }
     done(asks, step, None)
 }
 

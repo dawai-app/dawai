@@ -249,8 +249,8 @@ export interface Asks {
   /** "Turn into a sample": these bars of a track, or of what comes out of one node on it (`of`), are recorded as agents' `render`
    *  records them, and become a new sample. It's one edit. The answer comes once the sample is in the song, up to 30 seconds
    *  later, after its change: `number` is that change, `sample` the sample, and `notes` what there is to say of it, such as that it's almost silent.
-   *  One at a time for each window. */
-  make_sample: { of: Id; bars: Bars };
+   *  `tail`: what becomes of what still rings after them. Without it, it's cut there. One at a time for each window. */
+  make_sample: { of: Id; bars: Bars; tail?: Tail };
   /** Cuts a sample into slices, as agents' `set` of its `slices` does: so many equal parts, 2 to 64, or at its hits. A slice
    *  that's still at the same place stays, and what played one that's gone goes with it. It's one edit of the person's. The answer
    *  comes after its change, as for `make_sample`, with its `number`, `sample` and `notes`, which only says if there were more
@@ -270,6 +270,8 @@ export interface Asks {
    *  isn't the one there is, it's refused with `not_there`. */
   cancel_measure: { measuring: number };
 }
+/** It rings on and the sample is longer, or it's folded onto the start, so that a loop keeps its echo. */
+export type Tail = "keep" | "wrap";
 /** Which bars of what was heard: the last so many. `at`: the bar line of the song where they go, in quarter notes. Without it
  *  it's where they were heard. Then either `of`, to keep these instead of what the keep with that change number did, from its
  *  press, or `moment`: the running time of the press, as an answer gave it. Without both, the press is now. A moment counts

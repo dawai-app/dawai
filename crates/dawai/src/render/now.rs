@@ -52,6 +52,7 @@ pub(super) fn begin(
         notes: own,
         everyone,
         ends: Ends::At((to - from) as usize),
+        bars: None,
         done: 0,
         off: vec![],
         rate,
