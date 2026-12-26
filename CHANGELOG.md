@@ -4,6 +4,8 @@ What's new in dawai, newest first.
 
 ## 2026-12-26
 
+- Three buttons beside Play go to the start, the section before, or the next section, with keys comma, full stop and Shift comma. A section's menu has Go to, from any screen. ([#1569](https://github.com/dawai-app/dawai/pull/1569))
+- A Sampler's panel in the Sound tab lists its recordings. You can pick one, change its keys and settings, choose another, add one or remove one, and each change is one undo. ([#1563](https://github.com/dawai-app/dawai/pull/1563))
 - When the Mac can't keep up with the song, the window says so and names the tracks that use the most. An agent reads the same with look. It's a warning only: no music stops and no edit is refused. ([#1564](https://github.com/dawai-app/dawai/pull/1564))
 - A note that was cut off stays silent after the song starts partway, jumps, or loops back. In a drum loop, an open hat that a closed one cut off no longer rings again each time. ([#1568](https://github.com/dawai-app/dawai/pull/1568))
 - Every song can have a short text about it, saved in the song, for the next agent to read. ([#1559](https://github.com/dawai-app/dawai/pull/1559))
