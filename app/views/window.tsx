@@ -9,7 +9,7 @@ import { useChosen, type Choice } from "./chosen.ts";
 import { Export, NO_EXPORT } from "./export.tsx";
 import type { KeepAsked } from "./keep.tsx";
 import { SoundsPanel, type Search } from "./sounds.tsx";
-import { openSound } from "./tabs/sound.tsx";
+import { openSound, type AtBox } from "./tabs/sound.tsx";
 import type { Grid } from "./grid.tsx";
 import { pressLoop } from "./loop.ts";
 import { Keeping } from "./kept.ts";
@@ -70,7 +70,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   const chose = useChosen({ song: live.song, view, open, tab, selected, slot, picked, keeping }, onChosen);
   const pick = useCallback((track: string) => { chose("track"); select(track); }, [chose]);
   const openTab = useCallback<Open>((what) => {
-    chose("track", "box");
+    chose("track", ...(what.tab === "sound" && (what.at as AtBox | undefined)?.box ? ["box" as const] : []));
     select(what.track);
     setTab(what.tab);
     if (view === "Song") setOpen(true);

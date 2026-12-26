@@ -39,6 +39,14 @@ test("each kind that's chosen by hand is told, and nothing that the window picks
   await says(page, { ids: [ids.filter] });
   await page.mouse.click(x(10), y);
   await says(page, { ids: [ids.answer] });
+  // Another track's box is still marked there, and a press on a clip chooses that clip all the same.
+  await editor.locator(`[data-box-id="${ids.filter}"] b`).first().click();
+  await says(page, { ids: [ids.filter] });
+  await page.locator(`[data-track-name="${ids.drums}"]`).click();
+  await says(page, { ids: [ids.answer] });
+  await page.mouse.click(x(10), y);
+  await page.waitForTimeout(600); // twice as long as it waits before it tells
+  await says(page, { ids: [ids.answer] });
 
   await page.keyboard.press("2");
   await page.locator(".tile", { hasText: "Reply" }).click();

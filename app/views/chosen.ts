@@ -40,7 +40,8 @@ export function useChosen(shown: Shown, tell?: (what: Choice) => void) {
       was.current[kind] = now;
       if (!changed && !touched.has(kind)) continue;
       if (!now.ids.length) mine.current.delete(kind);
-      else if (hand) { mine.current.add(kind); if (kind !== "track") last.current = kind; }
+      // Another track brings its own box and notes with it. They count, but not as what was chosen last.
+      else if (hand) { mine.current.add(kind); if (kind !== "track" && touched.has(kind)) last.current = kind; }
       else if (changed && !less(now, before)) mine.current.delete(kind);
     }
     const panel = view !== "Song" || open, on = { notes: panel && tab === "notes" && selected !== undefined && kept(keeping.of("notes", selected)).clip === keeping.shown, picked: view === "Song", tile: view === "Clips", box: view === "Sound" || (panel && tab === "sound"), track: true };
