@@ -34,7 +34,7 @@ Each record is one thing, such as a track or a note. It has an id, a kind and so
 | **row** | r | name, order. A row of the Clips grid |
 | **clip** | c | in (track), name, loop (how long before it repeats), from (how far into the loop it starts), and one place: **row**, or **at** and **for** on the timeline. A grid clip can also have top and bottom, a signature for display only |
 | **note** | x | in (clip), at, pitch (0–127), len, vel (1–127) |
-| **node** | n | in (song, track or a Notes box), is (which node), own (only on a track's own four), name, on, x, y, and its settings under `set` |
+| **node** | n | in (song, track or a Notes box), is (which node), own (only on a track's own four), name, on, x, y, tempo (only on a macro in the song itself: how many bpm it adds to the tempo when it's all the way up), and its settings under `set` |
 | **entry** | i | in (node or sample), list, order, and its values under `set`. One line of a setting that's a list, such as a drum row or a sampler's sample. A sample has one list, `slices`. A slice has no `order`: its `at` decides |
 | **cable** | w | from (node or track), tap, to (node or track), into (an input or a setting), amount |
 | **curve** | v | in (a clip, or nothing for the arrangement), node, setting |
