@@ -542,6 +542,7 @@ html { overscroll-behavior: none; }
 /* "+ Add": rows as in Sounds, with what a node does under its name, so why it can't go there is all there. */
 /* As tall as there's room for, at most 420px, and above the button when there's more room there. */
 .popover:has(> .modules) { position-try-order: most-height; width: 320px; max-width: none; max-height: min(420px, calc(100% - 12px)); overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.popover > p[tabindex="-1"]:focus { outline: none; } /* words that only have the keyboard so that they’re read out */
 .modules-top { position: sticky; top: 0; z-index: 1; display: grid; gap: 6px; padding-bottom: 6px; background: var(--raised); }
 .modules .field input { width: 100%; }
 .modules .goes-in { display: flex; gap: 8px; align-items: center; margin: 0; color: var(--dim); }

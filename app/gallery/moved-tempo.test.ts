@@ -7,7 +7,7 @@ import { settled, theGallery } from "./open.ts";
 import { frames, pretend, type Its } from "./pretending.ts";
 
 const gallery = theGallery();
-const button = (page: Page) => page.getByRole("button", { name: /^Tempo, signature and key: / });
+const button = (page: Page) => page.getByRole("button", { name: /: tempo, signature and key$/ });
 const panel = (page: Page) => page.getByRole("dialog", { name: "Tempo, signature and key" });
 const back = (page: Page) => page.getByRole("button", { name: "Back to 120" });
 /** What has been asked about the tempo, such as "turn_tempo 90". */
@@ -156,7 +156,7 @@ test("a macro is given the tempo by picking it, and from the panel, and its row 
   };
   // Escape leaves it, and then the button is what it was.
   await pick();
-  const picks = page.getByRole("button", { name: "Tempo: 120 bpm. Have Energy move the tempo" });
+  const picks = page.getByRole("button", { name: "120 bpm: tempo. Have Energy move the tempo" });
   await picks.waitFor();
   assert.deepEqual(await problems(page), []);
   await page.keyboard.press("Escape");

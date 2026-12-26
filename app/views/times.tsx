@@ -44,7 +44,7 @@ export function Times({ song, now, act, off }: { song: Song; now: Now; act: Act;
   const write = () => {
     const all = facts(song, now), here = words.current!, button = here.closest("button")!;
     // While picking what a macro should move, a press connects the tempo and opens nothing.
-    const hint = pick ? `Tempo: ${all.bpm}${all.to}. ${pick.hint}` : `Tempo, signature and key: ${all.bpm}${all.to}${all.moved ?? ""} ${all.signature} ${all.key}`;
+    const hint = pick ? `${all.bpm}${all.to}: tempo. ${pick.hint}` : `${all.bpm}${all.to}${all.moved ?? ""} ${all.signature} ${all.key}: tempo, signature and key`;
     for (const part of ["bpm", "to", "signature", "key"] as const) {
       const e = here.querySelector(`.${part}`)!;
       if (e.textContent !== all[part]) e.textContent = all[part];

@@ -19,7 +19,7 @@ async function open(scene = "") {
   await page.waitForFunction(() => document.querySelector(".position")?.textContent === "9.1");
   return opened;
 }
-const button = (page: Page) => page.getByRole("button", { name: /^Tempo, signature and key: / });
+const button = (page: Page) => page.getByRole("button", { name: /: tempo, signature and key$/ });
 const panel = (page: Page) => page.getByRole("dialog", { name: "Tempo, signature and key" });
 /** What has been asked to change the song. */
 const changes = (page: Page) => pretend(page, (p) => p.changes.flatMap((m) => (m.is === "edit" ? [m.steps] : [])));
