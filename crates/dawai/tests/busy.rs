@@ -175,6 +175,7 @@ fn the_track_that_uses_the_most_comes_first() {
     let moves = Moves::Speakers(Speakers::open(device.clone(), out).unwrap());
     let mut open = OpenSong::new(test_song(1).unwrap(), moves);
     silence(&device);
+    device.ask(9_600, 2); // from here on it counts
     let person = || stage::Ask::person(By::new(&Who::new("p1"), 0, 1));
     // The tune goes through thirty rooms, one after the other.
     let records = open.stage().song().records();
@@ -211,8 +212,9 @@ fn the_track_that_uses_the_most_comes_first() {
     open.warns_as_if(1e-7);
     open.play_aloud().unwrap();
     let began = Instant::now();
-    for second in 0..7 {
-        device.ask(4_800, 2);
+    // The tracks are measured in the long piece. Rooms take a while, so the others are short.
+    for (second, samples) in (0..).zip([480, 480, 9_600, 480]) {
+        device.ask(samples, 2);
         open.wake();
         open.looks_how_busy(began + Duration::from_secs(second));
     }
