@@ -86,6 +86,7 @@ Made with those controls in [app/views](../app/views/window.tsx), with made-up s
 - **The next 8 bars say what they're for** until something has waited there since the window opened: "What's about to change shows up here, in the bar where it lands." It's dim and stands still, and the bars move on behind it.
 - **A ramp in the next 8 bars** is as long as it takes. When it goes on past them, its end is open.
 - **A waiting change in a track's lane** is a dashed line with who asked for it, or how many when several land together.
+- **A waiting change that's undone** stays in About to land until its moment, dim, with "undone by Moss" in place of the bar and without Cancel. Neither it nor its undo has a mark in a lane or in the next 8 bars while both wait.
 - **Stop** under a track says "Stops next bar" with a dashed edge until it does, then "Stopped".
 - **Opening a clip without launching it:** Option-click, Option Enter, or its menu.
 - **"Keep what I'm hearing"** is one press. The notice says which bars, with Undo and Change.

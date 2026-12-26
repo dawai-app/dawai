@@ -49,6 +49,25 @@ test("a removal that lands at once isn't kept, nor a track that nobody has heard
   assert.deepEqual(kept(), []);
 });
 
+test("a change that's undone but still waits says who did, and neither it nor its undo has a mark, dashes or anything kept", async () => {
+  const { pretend, dawai, kept, seen } = await start(), who = () => seen().coming.map((c) => [c.undone, c.undo]);
+  const one = { tracks: [] as Id[], cue: false, asked: "bar", lands, held: false, needs: [], loading: [] };
+  const list = (waiting: Pretend["waiting"]) => pretend.say({ is: "waiting", waiting: (pretend.waiting = waiting) });
+  pretend.by("a2", { make: { id: "?t", kind: "track", name: "Rain", colour: 5, order: 9 } });
+  const rain = [...pretend.song.values()].find((x) => x.kind === "track" && x.name === "Rain")!.id as Id;
+  const next = pretend.number + 1; // the undo, which removes the track
+  const added = { ...one, number: next - 1, who: "a2", title: "added Rain", undone_by: { number: next, who: "p1" } };
+  const undo = { ...one, number: next, who: "p1", title: "undid: added Rain", makes: [bass] };
+  list([added, undo]);
+  assert.deepEqual(who(), [["you", undefined], [undefined, true]]);
+  assert.ok(dawai.known().music!.tracks.some((t) => t.id === bass), "what the undo brings back was heard all along");
+  list([added]);
+  pretend.later("p1", lands, rain, { title: undo.title });
+  assert.deepEqual(kept(), [], "nobody has heard it, so it isn't kept as going");
+  list([undo]); // the first has landed, so the undo is a change as any other
+  assert.deepEqual(who(), [[undefined, undefined]]);
+});
+
 test("cancelled, it's back once and never twice, whichever message comes first", async () => {
   const one = await start();
   one.pretend.later("a2", lands, bass);
