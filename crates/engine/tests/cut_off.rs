@@ -162,12 +162,12 @@ fn only_what_a_launched_clip_has_played_cuts_others_off() {
 #[test]
 fn past_the_most_that_is_looked_at_a_held_note_sounds() {
     // After the closed one come many that choke nothing.
-    for (many, pitch) in [(1_023, 0.0), (1_024, 46.0)] {
+    for (many, pitch) in [(511, 0.0), (512, 46.0)] {
         let hats = [note(0, 9_000, 46, 127), note(1, 1, 42, 127)];
         let more = (0..many).map(|i| note(2 + i, 1, 90, 127));
         let notes = once(hats.into_iter().chain(more));
         let boxes = [(0.0, 50.0, POLY, HATS)];
-        let heard = hear(plan(&boxes, &notes), Start::at(Ticks(1_100)), 5_000);
+        let heard = hear(plan(&boxes, &notes), Start::at(Ticks(600)), 5_000);
         assert!((heard[4_000][0] - pitch).abs() < 1e-3, "{many} more");
     }
 }
@@ -222,7 +222,7 @@ fn a_random_song_from_partway_sounds_as_it_does_from_its_beginning() {
             // Once it has come in, and what was cut off just before has faded. A voice's release begins on its own block's edge, so only
             // where nothing has just begun or ended.
             let calm = |i: &usize| {
-                let x = |i| whole.get(first + i).map(|x| x[0]);
+                let x = |i| whole.get(first + i).map(|x: &[f32; 2]| x[0]);
                 x(i - 300) == x(*i) && x(i + 40) == x(*i)
             };
             for i in (300..heard.len()).step_by(5).filter(calm) {

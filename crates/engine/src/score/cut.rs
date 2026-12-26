@@ -8,8 +8,9 @@ use std::ops::RangeInclusive;
 use time::Ticks;
 
 /// How many notes and pieces of clips are looked at for one box, at most. If that doesn't settle whether a held note was cut
-/// off, it sounds. It's some 20 bars of a busy drum track after the last hit in a held one's group.
-const MOST: usize = 1_024;
+/// off, it sounds. It's some 10 bars of a busy drum track after the last hit in a held one's group.
+/// On GitHub's machine 16 boxes that each look at so many take some 0.02 ms, in a block that lasts 0.667 ms.
+const MOST: usize = 512;
 
 /// With more boxes than this on a track, they share what so many have.
 const BOXES: usize = 16;
