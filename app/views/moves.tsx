@@ -1,8 +1,12 @@
-// What a macro moves, and what moves it: the list that opens from the button under its knob.
+// What a macro or a control moves, and what moves it: the list that opens from the button under a macro's knob, and stands
+// in an LFO's or envelope's panel.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Amount, Button, Heading } from "../look/index.ts";
 import { amountAt, amountPlace, amountWords, readAmount } from "../link/units.ts";
-import type { Act, Macro, MacroLink } from "./model.ts";
+import type { Act, MacroLink } from "./model.ts";
+
+/** A macro, or a control. */
+export interface Source { id: string; name: string; links?: readonly MacroLink[] }
 
 /** One connection. `says`: the other end of it, and `how`: the same as a sentence. A drag shows its number as it goes, and
  *  is one edit when it's let go. */
@@ -39,28 +43,40 @@ function Line({ link, says, how, act, onRemove }: { link: MacroLink; says: strin
   );
 }
 
-/** `onOpen`: it opened or closed, so whoever can see it go can say who removed the macro. `first`: the row the keyboard goes
- *  to as it opens. `onPick`: picking something else for it to move. */
-export function Moves({ macro, macros, act, first, onOpen, onDelete, onPick }: { macro: Macro; macros: Macro[]; act: Act; first?: string; onOpen: (open: boolean) => void; onDelete: () => void; onPick: () => void }) {
-  const at = useRef<HTMLDivElement>(null), [open, set] = useState(false), removed = useRef<{ id: string; place: number }>(undefined);
+/** `movers`: all that could move it. `first`: the row the keyboard goes to, and `n` another number each time it's asked for.
+ *  With `onDelete` it's a macro's list in a popover, and `onOpen`: it opened or closed, so whoever can see it go can say who
+ *  removed the macro. Without it, it's part of a control's panel. `onPick`: picking something else for it to move. */
+export function Moves({ source, movers, act, first, onOpen, onDelete, onPick }: { source: Source; movers: readonly Source[]; act: Act; first?: { link: string; n: number }; onOpen?: (open: boolean) => void; onDelete?: () => void; onPick: () => void }) {
+  const panel = !onDelete;
+  const at = useRef<HTMLDivElement>(null), [open, set] = useState(panel), removed = useRef<{ id: string; place: number }>(undefined), went = useRef(0);
   useEffect(() => {
-    const panel = at.current!.closest(".popover")!;
+    if (panel) return;
+    const popover = at.current!.closest(".popover")!;
     const toggle = (e: Event) => {
-      if (e.target !== panel) return;
+      if (e.target !== popover) return;
       const is = (e as ToggleEvent).newState === "open";
       set(is);
-      onOpen(is);
+      onOpen!(is);
     };
-    panel.addEventListener("toggle", toggle);
-    return () => panel.removeEventListener("toggle", toggle);
+    popover.addEventListener("toggle", toggle);
+    return () => popover.removeEventListener("toggle", toggle);
   }, []);
+  const rowOf = (link: string) => at.current!.querySelector<HTMLElement>(`[data-link="${CSS.escape(link)}"] [role=slider]`);
   // The keyboard goes to the first amount, not to Delete.
   useLayoutEffect(() => {
-    if (!open) return;
-    const row = first === undefined ? null : at.current!.querySelector<HTMLElement>(`[data-link="${CSS.escape(first)}"] [role=slider]`);
+    if (!open || panel) return;
+    const row = first ? rowOf(first.link) : null;
     (row ?? at.current!.querySelector<HTMLElement>("[role=slider]") ?? at.current!.querySelector<HTMLElement>("button"))?.focus();
   }, [open]);
-  const moves = macro.links, movedBy = macros.flatMap((other) => other.links.flatMap((link) => (link.macro === macro.id ? [{ link, other }] : [])));
+  // A panel is only given the keyboard at a row that was asked for, once that's in the song.
+  useLayoutEffect(() => {
+    if (!panel || !first || went.current === first.n) return;
+    const row = rowOf(first.link);
+    if (!row) return;
+    went.current = first.n;
+    row.focus();
+  });
+  const moves = source.links ?? [], movedBy = movers.flatMap((other) => (other.links ?? []).flatMap((link) => (link.to === source.id ? [{ link, other }] : [])));
   const all = [...moves.map((l) => l.id), ...movedBy.map((x) => x.link.id)];
   // A row that's gone leaves the keyboard to the next one, or the one before.
   useLayoutEffect(() => {
@@ -77,13 +93,13 @@ export function Moves({ macro, macros, act, first, onOpen, onDelete, onPick }: {
   return (
     <div ref={at} className="moves">
       {open && <>
-        <Heading action={<Button small label={`Delete ${macro.name}`} onPress={onDelete}>Delete</Button>}>{macro.name}</Heading>
+        {onDelete && <Heading action={<Button small label={`Delete ${source.name}`} onPress={onDelete}>Delete</Button>}>{source.name}</Heading>}
         <h3>Moves</h3>
-        {moves.map((l) => <Line key={l.id} link={l} says={l.says} how={`${macro.name} moves ${l.says}`} act={act} onRemove={() => remove(l.id)} />)}
+        {moves.map((l) => <Line key={l.id} link={l} says={l.says} how={`${source.name} moves ${l.says}`} act={act} onRemove={() => remove(l.id)} />)}
         {!moves.length && <p className="dim">Nothing</p>}
-        <Button small onPress={() => { at.current!.closest<HTMLElement>(".popover")!.hidePopover(); onPick(); }}>+ Move something else…</Button>
+        <Button small onPress={() => { at.current!.closest<HTMLElement>(".popover")?.hidePopover(); onPick(); }}>+ Move something else…</Button>
         <h3>Moved by</h3>
-        {movedBy.map(({ link, other }) => <Line key={link.id} link={link} says={other.name} how={`${other.name} moves ${macro.name}`} act={act} onRemove={() => remove(link.id)} />)}
+        {movedBy.map(({ link, other }) => <Line key={link.id} link={link} says={other.name} how={`${other.name} moves ${source.name}`} act={act} onRemove={() => remove(link.id)} />)}
         {!movedBy.length && <p className="dim">Nothing</p>}
       </>}
     </div>
