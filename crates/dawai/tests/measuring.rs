@@ -152,6 +152,26 @@ fn the_numbers_are_those_that_hear_gives() {
 }
 
 #[test]
+fn a_track_that_goes_nowhere_is_said_to() {
+    let mut open = open(None);
+    let bass = track(&open, "Bass");
+    let records = open.stage().song().records();
+    let cables = records.of(Kind::Cable);
+    let out = cables.filter(|(_, cable)| {
+        let end = |name| cable.get(name).and_then(Value::id);
+        end("from") == Some(bass) && end("to") == Some(Id::MAIN)
+    });
+    let out: Vec<Step> = out.map(|(id, _)| Step::Remove(id)).collect();
+    assert_eq!(out.len(), 1);
+    edits(&mut open, out);
+    open.measure(ToMeasure::WholeSong).unwrap();
+    for one in done(&open).tracks {
+        assert_eq!(one.goes_nowhere, one.id == bass);
+        assert_eq!(one.silent, None, "it plays all the same");
+    }
+}
+
+#[test]
 fn silence_has_no_loudness_and_no_peak() {
     let mut open = open(None);
     open.jump(Ticks::from_quarters(80.0)).unwrap();

@@ -2504,6 +2504,7 @@ mod tests {
             silent,
             notes,
             on_kick,
+            goes_nowhere: of == "t13",
         };
         let found = Measured {
             loudness: Some(-10.84),
@@ -2514,6 +2515,7 @@ mod tests {
                 track("t10", None, 16, Some(0)),
                 track("t11", None, 32, None),
                 track("t12", Some("muted"), 0, None),
+                track("t13", None, 4, None),
             ],
             clashes: Some(vec![Clash {
                 tracks: [id("t10"), id("t11")],

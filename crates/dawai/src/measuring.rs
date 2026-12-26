@@ -193,6 +193,7 @@ fn told(measuring: &Measuring, found: Found) -> Measured {
         silent: track.silent.map(called),
         notes: track.notes.map_or(0, |(many, ..)| many),
         on_kick: track.on_kick,
+        goes_nowhere: track.goes_nowhere,
     });
     Measured {
         loudness: found.mix.loudness,

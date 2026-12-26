@@ -87,6 +87,8 @@ pub struct OfTrack {
     pub notes: Option<(usize, i64, i64)>,
     /// How many of those begin with a kick's note. Nothing if the song has no kick, or all it plays is the kick.
     pub on_kick: Option<usize>,
+    /// It reaches neither Master nor another track, so it isn't in the mix, whatever its own numbers are.
+    pub goes_nowhere: bool,
 }
 
 impl Measuring {
@@ -203,6 +205,7 @@ impl Known {
                 silent: numbers.peak.is_none().then(why),
                 notes: range.map(|(low, high)| (pitches.len(), *low, *high)),
                 on_kick: on_kick.get(&track.id).copied(),
+                goes_nowhere: track.goes_nowhere,
             }
         });
         Some(Found {

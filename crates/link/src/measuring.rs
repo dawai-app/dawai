@@ -93,6 +93,8 @@ pub struct OfTrack {
     pub notes: usize,
     /// How many of them begin with a kick's note. Nothing if there's no kick, or all it plays is the kick.
     pub on_kick: Option<usize>,
+    /// It reaches neither Master nor another track, so it isn't in the mix.
+    pub goes_nowhere: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -153,6 +155,9 @@ fn measured(found: &Measured) -> Json {
         }
         if let Some(on) = track.on_kick {
             said["on_kick"] = on.into();
+        }
+        if track.goes_nowhere {
+            said["goes_nowhere"] = true.into();
         }
         said
     });

@@ -471,9 +471,10 @@ export type Measuring = { measuring: number; what: "song" | "4 bars"; bars: Bars
  *  2,000–6,000 and over 6,000 Hz, in dB: 0 is all of the sound, and null is none. `tracks`: in the song's order, without Master.
  *  `silent`: why nothing is heard of it. `on_kick`: how many of its `notes` begin with a kick's, left out if there's no kick, or
  *  all it plays is the kick. `clashes`: the worst three at most, the worst first, left out if fewer than two tracks could be
- *  compared. `at` is in quarter notes of the song. */
+ *  compared. `at` is in quarter notes of the song. `goes_nowhere`: it reaches neither Master nor another track, so it isn't in the
+ *  mix, though it may well play. */
 export interface Measured { loudness: number | null; peak: number | null; over: number; balance: (number | null)[]; tracks: MeasuredTrack[]; clashes?: Clash[] }
-export interface MeasuredTrack { id: Id; notes: number; on_kick?: number; silent?: Silent }
+export interface MeasuredTrack { id: Id; notes: number; on_kick?: number; goes_nowhere?: true; silent?: Silent }
 /** `no_notes`: its clips have none there. `outside_boxes`: none of its Notes boxes plays any of its notes. `no_recording`: it has none
  *  for any of its notes. */
 export type Silent = "muted" | "level_off" | "no_notes_box" | "no_clip" | "no_notes" | "outside_boxes" | "no_recording" | "unclear";
