@@ -181,6 +181,11 @@ impl Speakers {
         lock(&self.state).clone()
     }
 
+    /// See [`Counts::warns_as_if`].
+    pub fn warns_as_if(&self, part: f64) {
+        self.counts.warns_as_if(part);
+    }
+
     pub fn numbers(&self) -> Numbers {
         self.counts.numbers()
     }

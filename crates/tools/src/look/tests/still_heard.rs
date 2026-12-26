@@ -110,6 +110,7 @@ fn a_node_that_failed_can_still_be_restarted() {
     }];
     let room = Room {
         cant_save: None,
+        busy: None,
         tries: None,
         stage: &made.stage,
         is_playing: true,

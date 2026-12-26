@@ -8,6 +8,7 @@ const AFTER: &str = " If they say \"this\" or \"here\", it's probably that. By i
 fn says(made: &Made, chosen: Chosen) -> Option<String> {
     let room = Room {
         cant_save: None,
+        busy: None,
         tries: None,
         stage: &made.stage,
         is_playing: false,

@@ -63,6 +63,7 @@ mod score;
 mod settings;
 mod shift;
 mod spare;
+mod times;
 mod voices;
 mod wiring;
 

@@ -721,6 +721,7 @@ fn with_reading<T>(call: &Call, work: impl FnOnce(&Reading) -> T) -> T {
     let playback = call.dawai.playback();
     let room = Room {
         cant_save: None,
+        busy: None,
         tries: None,
         stage: call.dawai.stage(),
         is_playing: playback.is_playing,

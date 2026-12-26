@@ -55,6 +55,7 @@
   "playback": {"playing": false, "turn": 5, "place": {"at": 82.3125, "running": 122.8125}, "unheard": false},
   "saving": {"saving": "yes"},
   "troubles": [{"what": "history_lost"}],
+  "busy": {"how": "not_the_song", "tracks": []},
   "volume": {"db": -24},
   "next": {},
   "moved": [], "tempo_taken": {"by": "p1", "does": "hand", "on": false}, "taken": [], "recording": {"by": "p1", "writing": []}, "turned_on": [{"id": 1, "by": "a2", "after": 412, "ended": [{"set": "n21", "field": "set.cutoff", "by": "p1", "was": "ramp"}], "left": []}], "keeps": [{"number": 410, "bars": 8}],

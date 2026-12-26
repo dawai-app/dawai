@@ -131,8 +131,9 @@ Made with those controls in [app/views](../app/views/window.tsx), with made-up s
 
 **When the Mac is nearly full:**
 
-- **Busy:** before the sound breaks up, a notice at the bottom says so, names the tracks that take the most, and goes to one of them. It stays while it's busy. Closed, it only comes back if it happens again.
-- **No room in memory:** what was refused, what it needs and what's left, where the person did it. It stays until it's closed. An agent is told in its reply, and the person isn't bothered.
+- **It can hardly keep up:** before the sound breaks up, a notice at the bottom says so: “Your Mac can hardly keep up. “Pads”, “Bass” and “Drums” use the most. It helps to switch off an effect, or to close other apps.” It names three tracks at most, the largest first. “Show Pads” chooses the first and opens its Sound tab, in the view that's there. It isn't red. It goes by itself once it's over. Closed, it only comes back if it gets worse or happens again.
+- **The sound breaks up:** the same notice, read aloud at once: “The sound is breaking up, because your Mac can't keep up.” These words stay until it's over. If the song hardly uses the Mac, no track is named and there's no button: “The sound is breaking up, but this song isn't too much for your Mac. It can help to close other apps, or to try other headphones or speakers.”
+- **No room in memory:** a file that doesn't fit doesn't come in. Its row in Sounds says in red what it needs, how much room there is and to use a shorter file, until it's closed. An agent is told in its reply, and the person isn't bothered. In a song that's opened where not everything fits, the clips say “Not enough memory”.
 - **Otherwise nothing shows how much is used.** Most songs never get near it.
 
 ![Song](look/song.png)

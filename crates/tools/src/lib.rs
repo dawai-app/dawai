@@ -199,6 +199,10 @@ pub trait Dawai {
     fn not_loaded(&self) -> Vec<(Id, NotHere)> {
         vec![]
     }
+    /// Whether the Mac can hardly keep up with the song, or not at all. Nothing while it can.
+    fn busy(&self) -> Option<Busy> {
+        None
+    }
     /// The sound of a recording, by what a sample has in `file`, for working on it elsewhere. It copies nothing.
     fn recording(&self, file: &str) -> Result<Recording, NotHere>;
     /// Does something slow where it doesn't hold up the song or the sound, after whatever was asked for before. It returns at
@@ -415,6 +419,24 @@ pub trait Holds: Send + Sync {
     /// Whether it's kept once this hold is gone. Said before the edit is done, and taken back if that's refused. It's only for
     /// this hold: another edit can still use the recording.
     fn stays(&self, stays: bool);
+}
+
+/// How the Mac doesn't keep up with the song.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Busy {
+    pub how: HowBusy,
+    /// The tracks that use the most, the largest first. None if the song isn't the reason, or as long as nobody knows.
+    pub tracks: Vec<Id>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HowBusy {
+    /// It takes nearly all the time there is.
+    Nearly,
+    /// Sound keeps coming too late.
+    Breaking,
+    /// That too, but the song leaves more than half of the time.
+    NotTheSong,
 }
 
 /// Why a recording's sound isn't there.

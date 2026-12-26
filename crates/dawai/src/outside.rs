@@ -164,6 +164,7 @@ fn carry_out(song: &mut OpenSong, request: Request) -> Result<Value, String> {
                 overloads,
                 longest_wait,
                 memory_reserved,
+                busy,
                 late,
                 sound,
                 kept,
@@ -191,6 +192,7 @@ fn carry_out(song: &mut OpenSong, request: Request) -> Result<Value, String> {
                 "overloads": or_not_known(overloads),
                 "longest_wait": or_not_known(longest_wait),
                 "memory_reserved": or_not_known(memory_reserved),
+                "busy": or_not_known(busy.map(|busy| busy.map(|busy| how_busy(song, &busy)))),
                 "late": {
                     "plans": late.plans,
                     "tempos": late.tempos,
@@ -205,6 +207,11 @@ fn carry_out(song: &mut OpenSong, request: Request) -> Result<Value, String> {
             json!({ "keeping": to.to_string_lossy() })
         }
     })
+}
+
+fn how_busy(song: &OpenSong, busy: &link::Busy) -> Value {
+    let tracks = busy.tracks.iter().map(|id| about(song, *id));
+    json!({ "how": busy.how.word(), "tracks": tracks.collect::<Vec<_>>() })
 }
 
 fn whats_kept(kept: WhatsKept) -> Value {

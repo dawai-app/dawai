@@ -9,6 +9,7 @@ use stage::{Ask, When};
 use std::collections::BTreeSet;
 
 mod everything;
+mod keeps_up;
 #[cfg(debug_assertions)]
 mod stays_fast;
 mod still_heard;
@@ -64,6 +65,7 @@ fn read_with(
 ) -> Result<String, Refusal> {
     let room = Room {
         cant_save: None,
+        busy: None,
         tries: None,
         stage: &made.stage,
         is_playing,
@@ -350,6 +352,7 @@ fn what_others_changed_comes_before_a_thing_too_after_a_wait() {
     let after_a_wait = |desk: &mut Desk| {
         let room = Room {
             cant_save: None,
+            busy: None,
             tries: None,
             stage: &desk.song.made.stage,
             is_playing: false,
@@ -400,6 +403,7 @@ fn many_changes_and_a_long_thing_fit_in_one_reply() {
         .collect();
     let room = Room {
         cant_save: None,
+        busy: None,
         tries: None,
         stage: &made.stage,
         is_playing: false,
@@ -604,6 +608,7 @@ fn samples_that_cant_be_heard_say_why() {
         let stage = &desk.song.made.stage;
         let room = Room {
             cant_save: None,
+            busy: None,
             tries: None,
             stage,
             is_playing: false,
@@ -1057,6 +1062,7 @@ fn it_says_which_nodes_failed_and_why() {
         let failed: Vec<Failed> = failed.collect();
         let room = Room {
             cant_save: None,
+            busy: None,
             tries: None,
             stage: &desk.song.made.stage,
             is_playing: true,
@@ -1134,6 +1140,7 @@ fn it_says_which_bars_were_played_since_the_agents_last_change() {
     let stage = &desk.song.made.stage;
     let room = Room {
         cant_save: None,
+        busy: None,
         tries: None,
         stage,
         is_playing: true,
@@ -1165,6 +1172,7 @@ fn volume_has_a_line_of_its_own_at_the_top() {
     let look = |volume: Option<Volume>, at: &[&str]| {
         let room = Room {
             cant_save: None,
+            busy: None,
             tries: None,
             stage: &made.stage,
             is_playing: false,

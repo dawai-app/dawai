@@ -299,6 +299,7 @@ impl Callback {
             allowed: Duration::from_secs_f64(samples as f64 / self.rate as f64),
             dropout: dropout == Some(true),
             early,
+            plays: song_plays,
             song,
             would,
             // Read from the device's own memory, so it's what goes out.

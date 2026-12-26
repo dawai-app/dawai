@@ -3,7 +3,6 @@ use super::page::{LONGEST, quoted};
 use super::played;
 use super::values::Reading;
 use super::{Room, chosen, going, notes_changed};
-use crate::NotHere;
 use crate::about::{
     MOST_LISTED, counted, few, in_names_edit_takes, in_order, info, inside, listed, shortened,
     shown_name, time_in, timeline, title_of,
@@ -17,6 +16,7 @@ use crate::players;
 use crate::seen::Seen;
 use crate::tempo;
 use crate::volume::Volume;
+use crate::{Busy, HowBusy, NotHere};
 use song::{Change, Id, Kind, Part, Value, Who};
 use stage::{Act, OnTrack, Waiting, bars_in_words};
 use std::cmp::Reverse;
@@ -269,6 +269,7 @@ fn head(room: &Room, reading: &Reading, me: &Who) -> Vec<String> {
         format!("{}: {}", shown_name(song, Id::SONG), about.join(", ")),
         format!("{playing}. {end}."),
     ];
+    lines.extend(room.busy.as_ref().map(|busy| keeps_up(reading, busy)));
     lines.extend(played::since_your_last(room, me));
     lines.extend(room.volume.map(Volume::line));
     let unsaved = room.cant_save.as_ref();
@@ -361,6 +362,31 @@ fn soloed(room: &Room, me: &Who) -> Option<String> {
         line += &format!(" {muted}");
     }
     Some(line)
+}
+
+/// That the Mac can hardly keep up, or not at all. What to do about it is for the person to choose, so an agent is told to tell them.
+fn keeps_up(reading: &Reading, busy: &Busy) -> String {
+    let there = busy
+        .tracks
+        .iter()
+        .filter(|id| reading.song.get(**id).is_some());
+    let names: Vec<String> = there
+        .map(|id| shortened(&reading.names.name(*id), ONE_NAME))
+        .collect();
+    let most = match names.len() {
+        0 => String::new(),
+        1 => format!(" {} uses the most.", names[0]),
+        _ => format!(" {} use the most.", together(&names)),
+    };
+    match busy.how {
+        HowBusy::Nearly => format!(
+            "This Mac can hardly keep up with the song.{most} If more is added, the sound may break up."
+        ),
+        HowBusy::Breaking => format!(
+            "The sound is breaking up, because this Mac can't keep up with the song.{most} Tell the person, and offer to switch off an effect or take out a track: that uses less."
+        ),
+        HowBusy::NotTheSong => "The sound is breaking up, but not because of the song: it uses less than half of what this Mac can give it. Tell the person that another app may be the cause. Don't change the song because of it.".into(),
+    }
 }
 
 /// The samples whose recording can't be heard, so that nobody has to guess why a drum is silent. First those that won't come by

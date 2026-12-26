@@ -157,6 +157,9 @@ fn run() -> Result<(), Ended> {
     } else {
         speakers(asked.out())
     };
+    if let (Moves::Speakers(speakers), Some(part)) = (&moves, asked.time_for_sound) {
+        speakers.warns_as_if(part);
+    }
     let quieter = || {
         asked
             .quieter()

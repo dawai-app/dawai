@@ -419,6 +419,11 @@ export type Trouble =
   | { what: "nearly_full" }
   | { what: "not_remembered" };
 
+/** The Mac doesn't keep up with the song. `nearly`: it takes nearly all the time there is. `breaking`: the sound is breaking up.
+ *  `not_the_song`: that too, but the song leaves more than half of the time. `tracks`: up to three that use the most, the largest
+ *  first, Master too. None if the song isn't the reason, or as long as dawai doesn't know. */
+export interface Busy { how: "nearly" | "breaking" | "not_the_song"; tracks: Id[] }
+
 /** How loud a person hears it here. `moved`: since dawai started, which is always at -24. `muted`: dawai was started so, and the
  *  device gets silence whatever this is at. `no_sound`: this dawai has nothing to play on, and won't have. */
 export interface Volume { db: number | "off"; moved?: true; muted?: true; no_sound?: true }
@@ -439,6 +444,7 @@ export interface Whole {
   playback: Playback;
   saving: Saving;
   troubles?: Trouble[];
+  busy?: Busy | null;
   volume?: Volume;
   next: Next;
   moved: Moved[];
@@ -648,6 +654,8 @@ export interface PlaybackNow { is: "playback"; playback: Playback }
 export interface SavingNow { is: "saving"; saving: Saving }
 /** All there are now, in no order. */
 export interface TroublesNow { is: "troubles"; troubles: Trouble[] }
+/** Null once the Mac keeps up again. */
+export interface BusyNow { is: "busy"; busy: Busy | null }
 export interface VolumeNow { is: "volume"; volume: Volume }
 export interface NextNow { is: "next"; next: Next }
 
@@ -717,6 +725,7 @@ export type FromDawai =
   | LoopNow
   | SoloNow
   | BarsNow
+  | BusyNow
   | PlaybackNow
   | SavingNow
   | TroublesNow

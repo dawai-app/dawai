@@ -65,6 +65,7 @@
   "playback": {"playing": false, "turn": 3, "place": {"at": 82.3125, "running": 122.8125}, "unheard": false},
   "saving": {"saving": "never"},
   "troubles": [],
+  "busy": null,
   "volume": {"db": -24},
   "next": {"undo": 409},
   "moved": [], "tempo_taken": null, "taken": [], "recording": null, "turned_on": [], "keeps": [{"number": 410, "bars": 8}],
