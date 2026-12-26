@@ -377,12 +377,6 @@ impl Level {
                 .find(|(id, _)| *id == is)
                 .map(|(_, over)| *over)
         };
-        let how_loud = |is: &str| {
-            HOW_LOUD
-                .iter()
-                .find(|(id, _)| *id == is)
-                .map(|(_, over)| *over)
-        };
         let own = in_the_list(was).zip(in_the_list(is));
         let to = match (own, how_loud(was).zip(how_loud(is))) {
             // As loud as the old one was. But never above its own level, or one that's mostly peak would clip. That limit
