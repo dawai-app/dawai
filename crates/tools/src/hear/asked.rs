@@ -1,6 +1,6 @@
 //! What an agent wants to hear: some bars, rows or clips of the grid, or one note through a track.
 use crate::Refusal;
-use crate::about::{in_order, listed, shown_name, time_in, track_of};
+use crate::about::{few, in_order, listed, shown_name, time_in, track_of};
 use crate::cue::nothing_in;
 use crate::names::Names;
 use crate::places::{self, Rows};
@@ -12,6 +12,8 @@ use time::Ticks;
 #[derive(Clone, Debug, PartialEq)]
 pub enum Asked {
     Bars(Bars),
+    /// What's playing now, of these tracks. None of them means all that's heard.
+    Now(Vec<Id>),
     Grid(Grid),
     Note(Note),
     /// A sample by itself, slice by slice.
@@ -87,10 +89,14 @@ pub fn read(names: &Names, fields: &Map<String, Value>) -> Result<Asked, Refusal
         let fix = format!(r#"The whole song is "bars": "{bars}""#);
         return Err(Refusal::new(wrong, fix));
     }
+    if let (Some(_), None) = (text("aim"), text("bars")) {
+        let wrong = r#""aim" needs "bars", and the timeline is empty"#;
+        return Err(Refusal::new(wrong, "Put clips on it first"));
+    }
     match (text("bars"), text("note")) {
         (None, None) => match sample_alone(names, &what)? {
             Some(sample) => Ok(Asked::Sample(sample)),
-            None => grid(names, &what).map(Asked::Grid),
+            None => grid(names, &what),
         },
         (Some(_), Some(_)) => Err(Refusal::new(
             r#""bars" and "note" don't go together"#,
@@ -117,9 +123,7 @@ pub fn read(names: &Names, fields: &Map<String, Value>) -> Result<Asked, Refusal
                 }
                 let track = track(names, name)?;
                 if track == Id::MAIN {
-                    let name = names.name(track);
-                    let fix = r#"Leave "what" out to hear it"#;
-                    return Err(Refusal::new(format!("{name} is the whole mix"), fix));
+                    return Err(whole_mix(names));
                 }
                 if !tracks.contains(&track) {
                     tracks.push(track);
@@ -161,6 +165,12 @@ pub fn read(names: &Names, fields: &Map<String, Value>) -> Result<Asked, Refusal
             Ok(Asked::Note(Note { track, note }))
         }
     }
+}
+
+fn whole_mix(names: &Names) -> Refusal {
+    let name = names.name(Id::MAIN);
+    let fix = r#"Leave "what" out to hear it"#;
+    Refusal::new(format!("{name} is the whole mix"), fix)
 }
 
 /// What a name is in the grid.
@@ -329,20 +339,17 @@ pub fn is_in_grid(names: &Names, name: &str) -> bool {
     in_grid(names, name).is_some()
 }
 
-/// What's played without `bars` and `note`. There a name means a row or a clip first.
-pub fn grid(names: &Names, what: &[&str]) -> Result<Grid, Refusal> {
+/// What's played without `bars` and `note`. There a name means a row or a clip first, and a track last.
+pub fn grid(names: &Names, what: &[&str]) -> Result<Asked, Refusal> {
     let records = names.records;
-    let needs = || {
-        Refusal::new(
-            "hear needs to know what to play",
-            r#"Use "bars": "17-24", a row of the grid: "what": ["Row 1"], or one note through a track: "what": ["bass"], "note": "C2 2 v100""#,
-        )
-    };
     let (mut clips, mut named, mut tracks) = (vec![], vec![], vec![]);
     let mut are_rows = true;
     for name in what {
         let Some(found) = in_grid(names, name) else {
-            tracks.push(track(names, name)?);
+            let track = track(names, name)?;
+            if !tracks.contains(&track) {
+                tracks.push(track);
+            }
             continue;
         };
         let more: Vec<Id> = match found {
@@ -371,14 +378,14 @@ pub fn grid(names: &Names, what: &[&str]) -> Result<Grid, Refusal> {
             }
         }
     }
+    if tracks.contains(&Id::MAIN) {
+        return Err(whole_mix(names));
+    }
     if clips.is_empty() {
-        return Err(needs());
+        return Ok(Asked::Now(tracks));
     }
     let owner = |clip: Id| records.get(clip).and_then(|clip| clip.owner());
     if let Some(&track) = tracks.first() {
-        if track == Id::MAIN {
-            return Err(needs());
-        }
         let name = names.name(track);
         let mut its = in_order(records, Kind::Clip);
         its.retain(|&clip| owner(clip) == Some(track) && records.value(clip, "row").is_some());
@@ -390,7 +397,10 @@ pub fn grid(names: &Names, what: &[&str]) -> Result<Grid, Refusal> {
                 listed(&its)
             ),
         };
-        let wrong = format!(r#"{name} is a track, and those are heard with "bars""#);
+        let wrong = format!(
+            "{name} is a track, and {} goes round by itself",
+            few(&named)
+        );
         return Err(Refusal::new(wrong, fix));
     }
     for (at, &clip) in clips.iter().enumerate() {
@@ -401,11 +411,11 @@ pub fn grid(names: &Names, what: &[&str]) -> Result<Grid, Refusal> {
             return Err(Refusal::new(format!("{of} plays one clip at a time"), fix));
         }
     }
-    Ok(Grid {
+    Ok(Asked::Grid(Grid {
         clips,
         named,
         are_rows,
-    })
+    }))
 }
 
 /// The bars from the first to the end of the last clip, such as `1-96`. Nothing for an empty timeline.
@@ -565,6 +575,16 @@ mod tests {
     }
 
     #[test]
+    fn without_bars_a_track_is_what_it_plays_now() {
+        let small = small();
+        let names = Names::new(small.made.song().records());
+        let read = |fields: Value| read(&names, fields.as_object().unwrap());
+        assert_eq!(read(json!({})), Ok(Asked::Now(vec![])));
+        let bass = json!({"what": ["bass", "Bass"]});
+        assert_eq!(read(bass), Ok(Asked::Now(vec![small.bass])));
+    }
+
+    #[test]
     fn one_note_is_read_as_a_clip_has_it() {
         let small = small();
         let names = Names::new(small.made.song().records());
@@ -585,8 +605,8 @@ mod tests {
         let one = r#"A note goes through one track. Use "what": ["bass"]."#;
         for (fields, want) in [
             (
-                json!({}),
-                r#"hear needs to know what to play. Use "bars": "17-24", a row of the grid: "what": ["Row 1"], or one note through a track: "what": ["bass"], "note": "C2 2 v100"."#,
+                json!({"what": ["main"]}),
+                r#"Master is the whole mix. Leave "what" out to hear it."#,
             ),
             (
                 json!({"bars": "1", "note": "C2 2"}),
@@ -624,7 +644,7 @@ mod tests {
             ),
             (
                 json!({"what": ["bass", "Row 1"]}),
-                r#"Bass is a track, and those are heard with "bars". Leave it out, or name one of its clips in the grid: Bass/Idea."#,
+                r#"Bass is a track, and Row 1 goes round by itself. Leave it out, or name one of its clips in the grid: Bass/Idea."#,
             ),
             (
                 json!({"what": ["bass/answer"]}),

@@ -6,7 +6,7 @@ import { Moves } from "../moves.tsx";
 import { Ways } from "../ways.tsx";
 import { pickable, useConnects } from "../connecting.tsx";
 import { useKept, useOpened, type Kept } from "../kept.ts";
-import { boxMenu, useBoxActs } from "../boxmenu.ts";
+import { acrossBoxes, boxMenu, useBoxActs } from "../boxmenu.ts";
 import { useTaking } from "../taking.tsx";
 import { useChangeTo } from "../changeto.tsx";
 import { channels, closes, heardAt, listeners, wayBack, whyLoose, withGone, type Act, type Channel, type Control, type Node, type Song } from "../model.ts";
@@ -215,7 +215,7 @@ function Patch({ song, track, act, box: chosen, back, shows, take, onBox }: { so
   const swaps = useChangeTo(song, track, act, box, (id) => onBox(id)), taking = useTaking(song, track.id, act, box);
   /** A node's menu, and its name's field while that's being typed. */
   const does = (n: Node, more: { control?: boolean; open?: () => void; connect?: () => void }) => ({
-    menu: boxMenu(act, n, { ...more, take: taking.take, ...(n.ways && act.sendSound && { send: () => connects.send(n.id) }), change: swaps.of(n), rename: () => rename(n.id), run: (what) => run(n.id, what) }),
+    menu: boxMenu(act, n, { ...more, take: taking.take, across: acrossBoxes(act, song, track, n, (what) => run(n.id, what)), ...(n.ways && act.sendSound && { send: () => connects.send(n.id) }), change: swaps.of(n), rename: () => rename(n.id), run: (what) => run(n.id, what) }),
     onRename: renaming === n.id ? (name: string | undefined) => closes(name && name !== n.name ? act.renameBox(track.id, n.id, name) : undefined, () => rename(undefined)) : undefined,
   });
   const control = (k: Control, c: number) => <Fragment key={k.id}><div data-part="control" data-box-id={k.id}><Box {...does(k, { control: true, open: () => onBox(k.id, true), connect: () => connects.start(k.id) })} pick={connects.sending && connects.takes(k.id) ? "can" : undefined} name={k.name} coming={track.coming?.boxes.get(k.id)} state={k.moves ? undefined : k.state} selected={chosen === k.id} onPress={() => onBox(k.id)} onOpen={() => onBox(k.id, true)}>{marked(k, true, knobs(c, true))}</Box></div>{k.hears && <Listens song={song} track={track} node={k} act={act} />}</Fragment>;

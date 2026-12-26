@@ -5,9 +5,9 @@ use super::step::{Fields, maybe, only};
 use super::{Found, Making, Wanted, from_draft, gone_by};
 use crate::about::{capital, few, info, inside, nothing_plays, shown_name, time_in, track_of};
 use crate::hear::{
-    MOST, MOST_BARS, Pace, Stopped, Why, automated_by_the_timeline, bar_ends, busy, cant_play,
-    grid, heard_in, held_up, is_in_grid, is_track, not_loaded, numbers_waiting, silent_in,
-    track_for, what_fits, written,
+    Asked, MOST, MOST_BARS, Pace, Stopped, Why, automated_by_the_timeline, bar_ends, busy,
+    cant_play, grid, heard_in, held_up, is_in_grid, is_track, not_loaded, numbers_waiting,
+    silent_in, track_for, what_fits, written,
 };
 use crate::look::values::Reading;
 use crate::names::Names;
@@ -237,7 +237,9 @@ fn round(names: &Names, render: &[&str], bars: Option<&str>) -> Result<Option<Ro
         let fix = format!("Record {other} in an edit of its own, with \"bars\"");
         return Err(Refusal::new(wrong, fix));
     }
-    let all = grid(names, render)?;
+    let Asked::Grid(all) = grid(names, render)? else {
+        return Ok(None);
+    };
     Ok(Some(Round {
         clips: all.clips,
         named: all.named,

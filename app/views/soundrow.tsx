@@ -1,14 +1,14 @@
 // A track in Sound: its name, its boxes, and its level at the end.
 import { useLayoutEffect, useRef, useState } from "react";
 import { Box, Drawing, LEAST, Level, Mute, colours, drawNotes, failed, fit, trackPaint, trackVars, useArrows, type Fit, type Width } from "../look/index.ts";
-import { boxMenu, useBoxActs } from "./boxmenu.ts";
+import { acrossBoxes, boxMenu, useBoxActs } from "./boxmenu.ts";
 import { useTaking } from "./taking.tsx";
 import { useChangeTo } from "./changeto.tsx";
 import { useConnects } from "./connecting.tsx";
 import { WhereItGoes } from "./goes.tsx";
 import type { Kept } from "./kept.ts";
 import { Goes, GoesBox, saidLeaving, useLeavingMenu } from "./leaving.tsx";
-import { closes, lineOf, whyLeaving, onLine, onRows, pitches, sounding, wayBack, type Act, type Channel, type Clip, type Lack, type Node, type Now, type Song, type Track, withGone } from "./model.ts";
+import { closes, lineOf, whyLeaving, onLine, onRows, pitches, reachesNothing, sounding, wayBack, type Act, type Channel, type Clip, type Lack, type Node, type Now, type Song, type Track, withGone } from "./model.ts";
 import { useBox } from "./tabs/sound.tsx";
 import { nameAloud, TrackName } from "./trackname.tsx";
 
@@ -38,7 +38,7 @@ export function SoundRow({ song, now, act, track: channel, selected, kept, onSel
       <div className="row-nodes" role="group" aria-label={`${t.name}: sound`} {...arrows} style={{ gap }} title={why}>
         {withGone(boxes.map(({ node: n, at: i, state, moved }, k) => { const hidden = k >= shown, max = width(k); return { id: n.id, is: (
           <div key={n.id} data-box data-box-id={n.id} data-node={hidden ? undefined : i} className={hidden ? "away" : undefined} inert={hidden || !!why} style={{ maxWidth: hidden ? undefined : max }}>
-            <Box selected={selected && box === n.id} onOpen={() => onSelect(n.id, true)} menu={boxMenu(act, n, { take: taking.take, open: () => onSelect(n.id, true), ...(n.ways && act.sendSound && { send: () => connects.send(n.id) }), change: swaps.of(n), rename: () => rename(n.id), run: (does) => run(n.id, does) })}
+            <Box selected={selected && box === n.id} onOpen={() => onSelect(n.id, true)} menu={boxMenu(act, n, { take: taking.take, across: acrossBoxes(act, song, t, n, (does) => run(n.id, does)), open: () => onSelect(n.id, true), ...(n.ways && act.sendSound && { send: () => connects.send(n.id) }), change: swaps.of(n), rename: () => rename(n.id), run: (does) => run(n.id, does) })}
               onRename={renaming === n.id ? (name) => closes(name && name !== n.name ? act.renameBox(t.id, n.id, name) : undefined, () => rename(undefined)) : undefined}
               name={n.name} hint={n.lack?.why ?? (max === undefined ? undefined : n.name)} label={n.lack && `${n.name}, ${n.state}. ${n.lack.why}`} track={t.colour} state={state} coming={t.coming?.boxes.get(n.id)} bad={n.lack?.wrong} progress={n.progress} moved={moved} pick={connects.picking === undefined ? undefined : connects.takes(n.id) ? "can" : "cannot"} onPress={() => onSelect(n.id)} />
           </div>) }; }), t.lingeringBoxes ?? [], (b) => <div key={b.node.id} className="goes-box"><GoesBox box={b} track={t.colour} act={act} /></div>)}
@@ -52,7 +52,7 @@ export function SoundRow({ song, now, act, track: channel, selected, kept, onSel
       </div>
       <div ref={out} className={"out" + (t.muted ? " muted" : "")}>
         {t.muted && <Mute track={t.name} on back={wayBack(act, t.muteBack)} cannot={why} onPress={() => { out.current!.querySelector<HTMLElement>("[role=slider]")?.focus(); act.mute(t.id); }} />}
-        {why ? <Goes track={t} act={act} /> : <><Level along="right" name={level} value={t.level} at={t.levelAt} says={t.levelSays} mover={t.levelMover} text={t.levelText} movedBy={t.levelBy} back={wayBack(act, t.levelBack)} meter={now.meter?.(t.id)} muted={t.muted || t.hushed} peaks={now.peaks?.(t.id)} peaksUnsaid={now.playing} onTurn={(v) => act.level(t.id, v)} menu={connects.menu({ track: t.id, setting: "level" })} {...(main && { clipped: song.master?.clipped, onSeen: act.clearClipped })} />
+        {why ? <Goes track={t} act={act} /> : <><Level along="right" name={level} value={t.level} at={t.levelAt} says={t.levelSays} mover={t.levelMover} text={t.levelText} movedBy={t.levelBy} back={wayBack(act, t.levelBack)} meter={now.meter?.(t.id)} muted={t.muted || t.hushed || reachesNothing(t as Track)} peaks={now.peaks?.(t.id)} peaksUnsaid={now.playing} onTurn={(v) => act.level(t.id, v)} menu={connects.menu({ track: t.id, setting: "level" })} {...(main && { clipped: song.master?.clipped, onSeen: act.clearClipped })} />
         {!main && <WhereItGoes song={song} act={act} track={t as Track} />}</>}
       </div>
       {swaps.panel}
