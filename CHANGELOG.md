@@ -4,6 +4,15 @@ What's new in dawai, newest first.
 
 ## 2026-12-26
 
+- A row's menu in Clips has Put in the song, which puts every clip of the row on its own track, as one change with one Undo. ([#1417](https://github.com/dawai-app/dawai/pull/1417))
+- An agent's look says what's still there while its removal waits, and says which value is heard. ([#1402](https://github.com/dawai-app/dawai/pull/1402))
+- A new key for agents can be made, and the old one stops working, in case someone else may have it. ([#1406](https://github.com/dawai-app/dawai/pull/1406))
+- For building dawai: Keep's random tests also check settings that a hand, ramps and players move. Only tests and one deep check change. ([#1392](https://github.com/dawai-app/dawai/pull/1392))
+- An agent can write notes as a grid, so a drum pattern is one line for each drum. ([#1405](https://github.com/dawai-app/dawai/pull/1405))
+- Exports say which settings sound different from the file: a setting whose automation is off, or that a ramp or a player moved. ([#1394](https://github.com/dawai-app/dawai/pull/1394))
+- You can ramp a knob, level or pan from the app. Its menu has Ramp…, which asks where to and over how many bars, and it starts on the next bar. ([#1352](https://github.com/dawai-app/dawai/pull/1352))
+- A song opens when its last edit is of a kind this dawai doesn't know, instead of being refused. ([#1389](https://github.com/dawai-app/dawai/pull/1389))
+- Sounds: a Snare and the Hats come with dawai. ([#1387](https://github.com/dawai-app/dawai/pull/1387))
 - An agent can copy bars with their automation and fills, by saying so in `copy`, instead of writing each line again. ([#1386](https://github.com/dawai-app/dawai/pull/1386))
 - Each line of What's happened and About to land names its track, and a line of What's happened opens. ([#1371](https://github.com/dawai-app/dawai/pull/1371))
 - A pause no longer waits up to half a second when many of your changes are held at once. ([#1368](https://github.com/dawai-app/dawai/pull/1368))

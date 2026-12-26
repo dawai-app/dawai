@@ -64,6 +64,7 @@ pub fn someone(id: &str, name: &str, is_person: bool) -> Someone {
         name: name.into(),
         is_person,
         is: None,
+        has_old_key: false,
     }
 }
 

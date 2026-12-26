@@ -219,6 +219,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       else if (trouble) return; // the rest changes something
       else if (e.repeat && [" ", "m", "s", "l"].includes(key)) {} // held down: once is enough
       else if (key === " ") act.play();
+      else if ((key === "m" || key === "s") && selected === "main") {} // Master can't be muted or soloed
       else if (key === "m" && selected) { if (!song.going?.some((t) => t.id === selected)) act.mute(selected); }
       else if (key === "s" && selected) act.solo(selected);
       else if (key === "/") findSound();
@@ -342,10 +343,10 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
     setOpen(true);
     intoSight(track);
   };
-  /** The copy has another id each time, and what was picked goes over to it. */
+  /** A copy has another id each time, and what was picked goes over to it. */
   const changePut = async (put: Put, from: number, bars: number) => {
-    const had = picked.clips.has(put.id), done = (await act.changePut(put, from, bars)) || undefined;
-    if (had && done && "id" in done) picked.choose([...[...picked.clips].filter((c) => c !== put.id), done.id], picked.place);
+    const old = put.copies.map((c) => c.id), had = old.map((id) => picked.clips.has(id)), done = (await act.changePut(put, from, bars)) || undefined;
+    if (had.includes(true) && done && "ids" in done) picked.choose([...[...picked.clips].filter((c) => !old.includes(c)), ...done.ids.filter((_, i) => had[i])], picked.place);
     return done;
   };
   const inSong = (m: Said) => (trouble || m.show === undefined ? [] : [{ name: "Show it", onPress: () => { onSaid(m.id); toClip(m.show!); } }]);

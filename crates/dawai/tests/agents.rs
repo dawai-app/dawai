@@ -361,6 +361,114 @@ fn the_address_stays_after_a_restart() -> bool {
     true
 }
 
+/// Asks for a new key, as the window does.
+fn new_key(window: &mut Window) -> Value {
+    let ask = window.asks(json!({"is": "new_key"}));
+    window.until(ask).pop().expect("an answer")
+}
+
+fn ping(dawai: &Dawai, key: &str) -> u16 {
+    let call = json!({"jsonrpc": "2.0", "id": 1, "method": "ping"});
+    post(dawai.agents, key, "", &call).0
+}
+
+#[test]
+fn a_new_key_shuts_the_old_one_out_also_after_a_restart_and_agents_stay_who_they_are() {
+    let place = Place::new();
+    let mut dawai = Dawai::stepped(&place, "data", 1);
+    let old = key(&place);
+    let mut one = window(&place, dawai.window);
+    look(&place, &dawai, "");
+    look(&place, &dawai, "");
+    let has_old_key = |place: &Place, dawai: &Dawai| {
+        let mut window = Window::at(dawai.window, None).expect("it's let in");
+        let (_, whole) = window.greet(&secret(place), None);
+        let all = whole["people"].as_array().expect("people").clone();
+        let old = all.into_iter().filter(|one| one["old_key"] == true);
+        old.map(|one| one["name"].clone()).collect::<Vec<_>>()
+    };
+    assert!(has_old_key(&place, &dawai).is_empty());
+    // It came in with the old one, and waits.
+    let juniper = Agent::again(&place, &dawai, "Juniper");
+    let waits = thread::spawn(move || juniper.told("look", json!({"wait": 50})));
+    thread::sleep(Duration::from_millis(300)); // as in the test below
+
+    let answer = new_key(&mut one);
+    let new = key(&place);
+    let port = dawai.agents;
+    assert!(new != old && answer["key"] == new.as_str(), "the wrong key");
+    let whole = format!("http://127.0.0.1:{port}/mcp/{new}");
+    assert!(answer["address"] == whole.as_str(), "the wrong address");
+    let made = answer["made"].as_i64().expect("when");
+    assert_eq!((ping(&dawai, &old), ping(&dawai, &new)), (410, 200));
+    assert_eq!(has_old_key(&place, &dawai), ["Juniper", "Marlow"]);
+
+    let marlow = Agent::with_key(&dawai, &new, "Marlow");
+    let text = marlow.does("look", json!({}));
+    assert!(text.starts_with("You are Marlow, as before."), "{text}");
+    assert_eq!(has_old_key(&place, &dawai), ["Juniper"]);
+    marlow.does("edit", json!({"steps": [{"set": {"song.tempo": 97}}]}));
+    let text = waits.join().expect("it's answered");
+    assert!(text.contains(" Marlow: "), "{text}");
+    dawai.stops("TERM");
+
+    // The new one is in the file that keeps it and nowhere else, and the old one is nowhere.
+    for (key, holds) in [(&new, vec![place.at("data").join(KEY)]), (&old, vec![])] {
+        let all = files(&place.at("data")).into_iter().filter(|file| {
+            let text = fs::read(file).expect("it's ours");
+            String::from_utf8_lossy(&text).contains(key.as_str())
+        });
+        assert_eq!(all.collect::<Vec<_>>(), holds);
+    }
+    let again = Dawai::stepped(&place, "data", 1);
+    assert_eq!((ping(&again, &old), ping(&again, &new)), (410, 200));
+    let mut one = window(&place, again.window);
+    let ask = one.asks(json!({"is": "address"}));
+    let answer = one.until(ask).remove(0);
+    assert!(answer["key"] == new.as_str(), "another key");
+    assert_eq!(answer["made"], made);
+    assert_eq!(answer["new_key"], Value::Null);
+}
+
+#[test]
+fn a_new_key_that_cant_be_saved_changes_nothing_and_neither_is_ever_said() {
+    let place = Place::new();
+    let file = place.at("data").join(KEY);
+    let new = std::cell::RefCell::new(String::new());
+    let old = std::cell::RefCell::new(String::new());
+    let said = all_it_says(&place, |dawai, key| {
+        *old.borrow_mut() = key.into();
+        let mut window = window(&place, dawai.window);
+        // Where a new one is written first, so it can't be.
+        let in_the_way = place.at("data").join(format!("{KEY}.new"));
+        fs::create_dir_all(in_the_way.join("full")).expect("a folder");
+        let before = fs::read(&file).expect("the key");
+        let answer = new_key(&mut window);
+        assert_eq!(answer["is"], "refused");
+        let wrong = "dawai couldn't save a new one. The old one still works, and nothing has changed for your agents.";
+        assert!(answer["wrong"] == wrong, "it says something else");
+        assert!(!answer.to_string().contains(key), "the key is in why");
+        assert_eq!(ping(dawai, key), 200, "the old one still works");
+        assert!(fs::read(&file).expect("the key") == before, "it changed");
+        let ask = window.asks(json!({"is": "address"}));
+        let answer = window.until(ask).remove(0);
+        assert!(answer["key"] == key && answer["made"].is_null());
+        // Once it can, it's done.
+        fs::remove_dir_all(&in_the_way).expect("it's ours");
+        let answer = new_key(&mut window);
+        *new.borrow_mut() = answer["key"].as_str().expect("a key").into();
+        assert_eq!((ping(dawai, key), ping(dawai, &new.borrow())), (410, 200));
+        let mode = fs::metadata(&file)
+            .expect("it's there")
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o600);
+    });
+    assert!(said.contains("a new key for agents couldn't be saved"));
+    let (old, new) = (old.into_inner(), new.into_inner());
+    assert!(!said.contains(&old) && !said.contains(&new), "it said one");
+}
+
 #[test]
 fn an_agent_can_wait_for_another_and_until_dawai_stops() {
     let place = Place::new();
@@ -480,6 +588,10 @@ fn damaged_files_dont_keep_agents_out() {
         let text = look(&place, &dawai, "Moss");
         assert!(text.starts_with("You are Moss. "), "{text}");
         assert!(address(&place, &dawai).1, "it doesn't say the key is new");
+        drop(dawai);
+        // Somebody may only find out later that an app can't connect.
+        let dawai = Dawai::start(&place, "data", (0, 0));
+        assert!(address(&place, &dawai).1, "it's forgotten");
         let aside = fs::read(data.join(format!("{LIST}.damaged"))).expect("it's there");
         assert_eq!(aside, damaged_list);
     }
