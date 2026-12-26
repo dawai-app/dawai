@@ -2,7 +2,7 @@
 # gh-rehearsal.sh: builds the debug dawai of origin/main on GitHub's ARM machine and drafts a release. Nothing compiles here.
 set -euo pipefail; cd /work/dawai; B=aaw/reviewer-93-rehearsal-build
 [ -z "$(git status --short)" ] || { echo "error: my copy isn't clean"; exit 1; }
-git fetch -q origin 2>/dev/null; M=$(git rev-parse origin/main); S=${M:0:7}; echo "main $M"
+git fetch -q origin 2>/dev/null; M=$(git rev-parse --verify "${1:-origin/main}^{commit}"); S=${M:0:7}; echo "main $M"
 git switch -q -C $B $M
 cat > .github/workflows/checks.yml <<'Y'
 # A throwaway: builds the debug dawai for rehearsals and keeps it as this run's artifact. Never to be merged.
