@@ -3,7 +3,7 @@
 //!
 //! It says of each one whether it's loading, loaded, missing, can't be read or doesn't fit in memory. One that's missing or
 //! can't be read is looked for again now and then, and comes like any other once it's there.
-use crate::memory::{BYTES_A_FRAME, Full, Memory};
+use crate::memory::{Full, Memory};
 use song::saving::{Found, Glance, Samples};
 use song::{Kind, Records};
 use sound_files::{SoundFile, Unreadable};
@@ -168,11 +168,11 @@ impl Reader {
     }
 
     /// Reads whatever this song needs that isn't here yet. For the song with all its edits, also those that haven't landed:
-    /// they may be waiting for just that. Say it again whenever a sample or a slice has changed.
+    /// they may be waiting for just that. Say it again whenever a sample has changed.
     ///
     /// They're read in the order the song has them, and one that doesn't fit doesn't stop those after it.
     pub fn needs(&mut self, song: &Records) {
-        let (files, slices) = files(song);
+        let files = files(song);
         // If one that couldn't be had is wanted again later, it's looked for again.
         self.states.retain(|file, state| {
             let stays = files.contains(file) || matches!(state, State::Loading | State::Loaded);
@@ -181,7 +181,6 @@ impl Reader {
             }
             stays
         });
-        self.memory.slices_take(slices);
         for file in files {
             if self.states.contains_key(&file) {
                 continue;
@@ -333,33 +332,17 @@ impl Works {
     }
 }
 
-/// Every file that a sample of this song plays, each once, in the song's order. And what the slices of each take, in bytes.
-fn files(song: &Records) -> (Vec<String>, BTreeMap<String, u64>) {
-    let (mut files, mut all) = (vec![], BTreeMap::<String, u64>::new());
-    let mut met = BTreeSet::new();
-    for (id, sample) in song.of(Kind::Sample) {
-        let Some(file) = sample.get("file").and_then(|file| file.text()) else {
-            continue;
-        };
-        if met.insert(file.to_string()) {
+/// Every file that a sample of this song plays, each once, in the song's order.
+fn files(song: &Records) -> Vec<String> {
+    let (mut files, mut met) = (vec![], BTreeSet::new());
+    for (_, sample) in song.of(Kind::Sample) {
+        if let Some(file) = sample.get("file").and_then(|file| file.text())
+            && met.insert(file)
+        {
             files.push(file.to_string());
         }
-        let whole = |name| {
-            let value = sample.get(name).and_then(|value| value.whole());
-            value.and_then(|n| u64::try_from(n).ok()).unwrap_or(0)
-        };
-        let at = |slice| song.value(slice, "set.at")?.whole();
-        let slices: Vec<i64> = song.naming_of(id, Kind::Entry).filter_map(at).collect();
-        // Together they go from the first to the end, and each runs on for 1 ms.
-        let first = slices.iter().min().and_then(|at| u64::try_from(*at).ok());
-        let frames = first.map_or(0, |first| {
-            let run_on = whole("rate").div_ceil(1000) * slices.len() as u64;
-            whole("frames").saturating_sub(first).saturating_add(run_on)
-        });
-        let bytes = all.entry(file.to_string()).or_default();
-        *bytes = bytes.saturating_add(frames.saturating_mul(BYTES_A_FRAME));
     }
-    (files, all)
+    files
 }
 
 fn read_one(

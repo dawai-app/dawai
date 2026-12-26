@@ -333,7 +333,7 @@ fn tell(node: &plan::Node, all: &mut String) {
 
 fn recording(audio: Option<&kit::Audio>) -> String {
     audio.map_or("nothing".into(), |a| {
-        let ends = (a.sound.first(), a.sound.last());
+        let ends = (a.sound.get(0), a.sound.get(a.sound.len().saturating_sub(1)));
         format!(
             "{} {} {:?} {:?} {} {ends:?}",
             a.rate,
