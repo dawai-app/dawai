@@ -518,7 +518,7 @@ fn a_try_with_bars_is_refused_once_the_timeline_has_changed() {
     for (who, did) in [
         ("Robin", robin_adds),
         ("Robin", robin_moves),
-        ("Fern", fern_adds),
+        ("Fern (you)", fern_adds),
     ] {
         let mut desk = desk();
         // Fern has read of everything, so only the rule can stop it.
