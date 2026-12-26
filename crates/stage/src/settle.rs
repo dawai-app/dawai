@@ -199,6 +199,7 @@ impl Stage {
             self.queue.remove(number);
         }
         if !landed.is_empty() {
+            self.ends_what_another_node_had(&landed);
             self.ends_what_is_heard_now();
         }
         let held: Vec<u64> = edits.into_iter().filter(|n| !landed.contains(n)).collect();
