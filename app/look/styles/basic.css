@@ -73,8 +73,8 @@ input[type="search"]::-webkit-search-cancel-button:hover { background: var(--ink
 .textbox textarea::placeholder { color: var(--dim); opacity: 1; }
 .textbox textarea[aria-invalid] { box-shadow: inset 0 0 0 1.5px var(--alarm); }
 .textbox .note { font-size: var(--text-small); }
-.copybox { display: grid; gap: 6px; justify-items: start; }
-.copybox code { width: 100%; padding: 8px 10px; background: var(--well); border-radius: var(--size-radius); font: 12px/1.5 ui-monospace, "SF Mono", Menlo, monospace; overflow-wrap: anywhere; user-select: text; }
+.copybox { display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 10px; background: var(--well); border-radius: var(--size-radius); }
+.copybox code { flex: 1; min-width: 0; font: 12px/1.5 ui-monospace, "SF Mono", Menlo, monospace; overflow-wrap: anywhere; user-select: text; }
 .heading { display: flex; align-items: center; justify-content: space-between; min-height: var(--size-control); }
 .heading { gap: 10px; }
 .heading h2 { flex: none; font-size: var(--text-body); color: var(--dim); white-space: nowrap; }

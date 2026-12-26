@@ -23,13 +23,15 @@ export function LiveList({ heading, count, action, label, empty, gone, children 
   action?: ReactNode; // a small Menu or button
   label?: string; // when the heading isn't enough by itself
   empty: string;
-  gone: string; // "No longer waiting"
+  gone: string | ((key: string) => string); // "No longer waiting". A function: when not all rows go the same way
   children?: ReactNode;
 }) {
   const now = Children.toArray(children).filter((e): e is ReactElement<Record<string, unknown>> => isValidElement(e));
   const [held, hold] = useState(false), [, again] = useState(0), kept = useRef(now), timer = useRef(0), part = useRef<HTMLDivElement>(null);
   const still = held && kept.current.length > 0, here = new Map(now.map((e) => [e.key, e])), fresh = still ? now.filter((e) => e.type !== Day && !kept.current.some((k) => k.key === e.key)).length : 0;
-  const shown = still ? kept.current.map((k) => here.get(k.key) ?? (k.type === Day ? k : cloneElement(k, k.type === PastLine ? { gone } : { past: true, when: gone, actions: [], details: undefined, children: undefined, refusal: undefined, hint: undefined }))) : now;
+  // `Children.toArray` puts its own letters in front of a row's key.
+  const says = (e: ReactElement) => (typeof gone === "string" ? gone : gone(e.key!.slice(e.key!.lastIndexOf("$") + 1)));
+  const shown = still ? kept.current.map((k) => here.get(k.key) ?? (k.type === Day ? k : cloneElement(k, k.type === PastLine ? { gone: says(k) } : { past: true, when: says(k), actions: [], details: undefined, children: undefined, refusal: undefined, hint: undefined }))) : now;
   useLayoutEffect(() => { kept.current = still ? kept.current.map((k) => here.get(k.key) ?? k) : now; });
   // "3 new" goes when it's pressed. The keyboard then goes on to the first of them.
   const to = useRef<number>(undefined);
