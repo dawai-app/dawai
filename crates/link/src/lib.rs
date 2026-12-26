@@ -33,7 +33,7 @@ pub use measuring::{
     Broke, Clash, End, FoundPush, Measured, Measurement, MeasurementIs, OfTrack, ToMeasure,
 };
 pub use messages::{Fault, Is, Opened, Someone, node_list};
-pub use songs::{OfSongs, SongsAnswer, SongsAsked, SongsWent, WantsExport};
+pub use songs::{CutInto, OfSongs, SongsAnswer, SongsAsked, SongsWent, WantsExport};
 pub use sounds::{
     Not, NotAdded, Of, SOUNDS, Sort, Sound, add_node, add_sound, swap_node, use_sound,
 };

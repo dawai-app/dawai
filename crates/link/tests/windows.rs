@@ -1,6 +1,6 @@
 //! Real connections to a small dawai: what's said, to whom, and in what order.
 use common::{Desk, SECRET, Window, agent};
-use link::{OfSongs, SongsWent, WantsExport};
+use link::{CutInto, OfSongs, SongsWent, WantsExport};
 use nodes as _;
 use serde_json::{Value, json};
 use song::saving::{Sound, Trouble};
@@ -1166,6 +1166,31 @@ fn once_a_window_was_told_that_it_took_too_long_nothing_can_come_of_it() {
     let ask = window.asks(json!({"is": "pause"}));
     let all = window.until(ask);
     assert!(all.iter().all(|one| one.get("songs").is_none()), "{all:?}");
+}
+
+#[test]
+fn a_sample_is_cut_into_equal_parts_or_at_its_hits() {
+    let desk = Desk::new();
+    let mut window = desk.window();
+    window.greet(SECRET, None);
+    for wrong in [
+        json!({"is": "cut", "sample": "a1"}),
+        json!({"is": "cut", "into": "hits"}),
+        json!({"is": "cut", "sample": "a1", "into": "beats"}),
+        json!({"is": "cut", "sample": "a1", "into": 1}),
+        json!({"is": "cut", "sample": "a1", "into": 65}),
+    ] {
+        let ask = window.asks(wrong.clone());
+        assert_eq!(window.until(ask).pop().unwrap()["is"], "refused", "{wrong}");
+    }
+    window.asks(common::example("window-cut"));
+    let ask = window.asks(json!({"is": "pause"}));
+    window.until(ask);
+    let cut = OfSongs::Cut {
+        sample: Id::new(Kind::Sample, 1),
+        into: CutInto::Hits,
+    };
+    assert_eq!(desk.songs().remove(0).wants, cut);
 }
 
 #[test]

@@ -92,3 +92,32 @@ test("too long is kept and not sent, and another song says what wasn't saved", a
   assert.equal((await sent(page)).length, 1);
   assert.deepEqual(faults, []);
 });
+
+/** Whether the browser would ask before it closes the window. */
+const asks = (page: Page) => page.evaluate(() => !window.dispatchEvent(new Event("beforeunload", { cancelable: true })));
+/** What the Mac app asks before it closes its window or quits. */
+const leaving = (page: Page) => page.evaluate(() => (window as unknown as { dawaiLeaving: () => Promise<boolean> }).dawaiLeaving());
+
+test("closing the window saves what was just typed, and asks about what can't be saved", async () => {
+  const { page, faults, box } = await open();
+  await box.fill("Just typed.");
+  assert.equal(await asks(page), false);
+  await answered(page);
+  assert.deepEqual((await sent(page)).map((a) => a.text), ["Just typed."]);
+
+  await box.fill("And the Mac app waits for it.");
+  assert.equal(await leaving(page), true);
+  assert.equal((await sent(page)).at(-1)!.text, "And the Mac app waits for it.");
+
+  await box.fill("y".repeat(2001));
+  assert.equal(await asks(page), true);
+  assert.equal(await leaving(page), false);
+  assert.equal((await sent(page)).length, 2);
+
+  // Said to be lost when another song opened, and still to be copied.
+  await page.evaluate(() => (window as unknown as Its).pretend.opens("Slow river", "Moss"));
+  await page.getByRole("button", { name: "Copy it" }).waitFor();
+  assert.equal(await asks(page), true);
+  assert.equal(await leaving(page), false);
+  assert.deepEqual(faults, []);
+});

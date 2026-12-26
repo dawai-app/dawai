@@ -29,8 +29,21 @@ pub enum OfSongs {
         /// `keep` or `wrap`: what becomes of what rings after them. Whoever makes it looks whether it's one of those.
         tail: Option<String>,
     },
+    /// A sample's slices, set all at once.
+    Cut {
+        sample: Id,
+        into: CutInto,
+    },
     /// For agents, in place of the one they have. It isn't about a song, but waits for the disk too.
     NewKey,
+}
+
+/// Where a sample is to be cut.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CutInto {
+    /// So many equal parts.
+    Equal(i64),
+    Hits,
 }
 
 /// As a window says it: see messages.ts. Whoever makes the file looks whether it can be done.
@@ -102,6 +115,21 @@ impl OfSongs {
                 });
                 Some(wants.ok_or("it doesn't say what to make a sample of"))
             }
+            "cut" => {
+                let sample = ask.get("sample").and_then(Json::as_str);
+                let sample = sample.and_then(|sample| sample.parse::<Id>().ok());
+                let into = ask.get("into").and_then(|into| match into.as_str() {
+                    Some(word) => (word == "hits").then_some(CutInto::Hits),
+                    None => into
+                        .as_i64()
+                        .filter(|parts| (2..=64).contains(parts))
+                        .map(CutInto::Equal),
+                });
+                let wants = sample
+                    .zip(into)
+                    .map(|(sample, into)| OfSongs::Cut { sample, into });
+                Some(wants.ok_or("it doesn't say what to cut, or how"))
+            }
             "show_export" => {
                 let export = ask.get("export").and_then(Json::as_u64);
                 let wants = export.map(OfSongs::ShowExport);
@@ -120,6 +148,7 @@ impl OfSongs {
             OfSongs::Export(_) => "The disk isn't answering, so nothing is exported.".into(),
             OfSongs::ShowExport(_) => "The disk isn't answering, so Finder can't show it.".into(),
             OfSongs::MakeSample { .. } => "That took too long, so there's no new sample. Try fewer bars.".into(),
+            OfSongs::Cut { .. } => "That took too long, so nothing was cut.".into(),
             // It may still get there.
             OfSongs::NewKey => "The disk isn't answering, so the old one still works. The new one may still come later: open these steps again to see.".into(),
             // It may just have been made.

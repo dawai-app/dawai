@@ -255,6 +255,13 @@ html { overscroll-behavior: none; }
 .box-panel .recordings > .control-rows { justify-self: stretch; }
 .box-panel .recordings .control-row .pick { flex: 0 0 110px; }
 .box-panel .recordings .control-row .what .menu { min-width: 0; }
+.box-panel .slices { justify-self: stretch; display: grid; gap: 8px; justify-items: start; }
+.box-panel .slices > .control-rows { justify-self: stretch; }
+.slice-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+/* A tick where each slice begins, and the one that's heard or looked at stands out. */
+.slice-strip { justify-self: stretch; position: relative; height: 20px; background: var(--raised); }
+.slice-strip span { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--ink); }
+.slice-strip span.shown { background: var(--lifted); box-shadow: inset 0 0 0 1px var(--ink); }
 .box-panel > .moves { max-width: 300px; padding-top: 12px; }
 .move > .does { display: flex; gap: 2px; }
 .ways > .buttons { justify-self: start; }
