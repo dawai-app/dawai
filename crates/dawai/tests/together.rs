@@ -9,6 +9,8 @@ use serde_json::{Value, json};
 
 #[path = "common/agent.rs"]
 mod agent;
+#[path = "together/became.rs"]
+mod became;
 #[path = "together/exports.rs"]
 mod exports;
 #[path = "together/files.rs"]

@@ -1,4 +1,5 @@
 //! What a step does, once it's read: the plain steps it's made of, and what the reply says about it.
+use super::bars;
 use super::copy;
 use super::curve;
 use super::files;
@@ -44,6 +45,7 @@ pub enum Act {
     OffTheLines(Vec<Id>),
     /// Something whose words were clear at once.
     Said(String),
+    Bars(bars::Done),
 }
 
 /// One value.
@@ -286,6 +288,7 @@ impl Act {
             | Act::Mark(_)
             | Act::OffTheLines(_)
             | Act::Said(_)
+            | Act::Bars(_)
             | Act::Shape(_) => {}
         }
         Ok(self)
@@ -419,6 +422,7 @@ impl Act {
                 .into_iter()
                 .collect(),
             Act::Said(says) => vec![says.clone()],
+            Act::Bars(done) => done.lines(reading, outcome),
         }
     }
 }

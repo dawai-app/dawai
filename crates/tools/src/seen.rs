@@ -20,6 +20,8 @@ pub struct Seen {
     forgotten: u64,
     /// Whether the agent still has to be told so.
     say_forgotten: bool,
+    /// Every change by others up to this number that put bars in or took them out was told. See `moved`.
+    moved_told: u64,
     /// Its own edits and cues that were waiting, and that it hasn't been told the end of. Not kept when the song is saved.
     pub(crate) waiting: std::collections::BTreeSet<u64>,
 }
@@ -57,6 +59,7 @@ impl Seen {
         Seen {
             listed,
             forgotten,
+            moved_told: listed,
             ..Seen::default()
         }
     }
@@ -79,6 +82,20 @@ impl Seen {
     /// What there is to tell this agent, oldest first.
     pub fn news<'a>(&self, song: &'a Song, me: &Who) -> Vec<&'a Change> {
         song.others_since(me, self.listed).collect()
+    }
+
+    /// What others did that put bars into the song or took some out, and that wasn't told yet, oldest first.
+    pub(crate) fn moved_since<'a>(
+        &self,
+        song: &'a Song,
+        me: &Who,
+    ) -> impl Iterator<Item = &'a Change> {
+        let others = song.others_since(me, self.moved_told);
+        others.filter(|change| !change.moved_bars.is_empty())
+    }
+
+    pub(crate) fn has_told_moved(&mut self, number: u64) {
+        self.moved_told = self.moved_told.max(number);
     }
 
     /// A reply listed what others did, all of it up to this change.

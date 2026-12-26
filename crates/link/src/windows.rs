@@ -38,11 +38,12 @@ const SLOW: &str =
     "the disk is slow, so the last changes aren't on it yet. dawai is still saving them";
 
 /// What can always be asked for. `file` is to bring a sound file, over a connection of its own.
-const TAKES: [&str; 28] = [
+const TAKES: [&str; 29] = [
     "edit",
     "turn",
     "undo",
     "cancel",
+    "stop_agents",
     "play",
     "pause",
     "silence",
@@ -549,10 +550,8 @@ impl Windows {
         let stage = dawai.stage();
         let playback = dawai.playback();
         let has_changed = stage.song().since(self.number).next().is_some();
-        // A person looks there for what they'll hear.
         let mut waiting = stage.waiting();
-        let unheard = stage.unheard();
-        waiting.retain(|one| !unheard.comes_to_nothing(one.number));
+        waiting.retain(|one| !stage.is_settled(one.number));
         let settings = stage.settings();
         let mut now = Now {
             people: messages::people(dawai.people()),
@@ -1073,6 +1072,10 @@ impl Windows {
             },
             ("cancel", Some(which)) => match dawai.cancel(which, by) {
                 Ok(cancelled) => Answer::done(number, cancelled.undo, &nothing_new),
+                Err(refused) => Answer::refused(number, &refused, &nothing_new, &self.you),
+            },
+            ("stop_agents", _) => match dawai.stop_agents(by) {
+                Ok(stopped) => Answer::stopped(number, &stopped),
                 Err(refused) => Answer::refused(number, &refused, &nothing_new, &self.you),
             },
             ("undo" | "cancel", None) => {

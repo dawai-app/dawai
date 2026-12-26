@@ -47,6 +47,10 @@ const SCENES: Record<string, (p: Pretend) => void> = {
     p.say({ is: "waiting", waiting: (p.waiting = [{ number: p.number + 1, who: "a2", title: "removed Filter", tracks: [bass], cue: false, asked: "bar", lands: { at: 76, running: p.playback.place.running + 35.5 }, held: false, needs: [], loading: [] }]) });
     p.by("a2", { remove: filter }, ...cables.filter((c) => c.from === filter || c.to === filter).map((c) => ({ remove: c.id })), { make: { id: "?c", kind: "cable", from: into.from, to: out.to } });
   },
+  undone: (p) => { // Moss undid your change to the bass's cutoff, and both wait for bar 15
+    const both = { tracks: [bass], cue: false, asked: "4 bars", lands: { at: 56, running: p.playback.place.running + 15.5 }, held: false, needs: [], loading: [] }, said = "changed Bass Cutoff from 1000 Hz to 400 Hz";
+    p.say({ is: "waiting", waiting: (p.waiting = [{ ...both, number: p.number + 1, who: "p1", title: said, undone_by: { number: p.number + 2, who: "a2" } }, { ...both, number: p.number + 2, who: "a2", title: `undid: ${said}` }]) });
+  },
   later: (p) => { p.playback = { ...p.playback, playing: true }; p.whole(); setTimeout(() => { p.playback.unheard = true; p.say({ is: "playback", playback: p.playback }); p.by("a2", cutoff(900)); }, 100); }, // an agent's change while it plays
   silent: (p) => { p.playback = { ...p.playback, playing: true, turn: 2, silent: true, by: "a2" }; p.say({ is: "playback", playback: p.playback }); }, // an agent pressed Play
   quiet: (p) => { p.playback = { ...p.playback, playing: false, turn: 3, would_be_heard: true, stopped_by: "a2" }; p.say({ is: "playback", playback: p.playback }); }, // an agent stopped what you heard

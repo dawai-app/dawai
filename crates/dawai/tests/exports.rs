@@ -777,14 +777,43 @@ fn stems_that_are_cancelled_or_fail_halfway_leave_nothing() {
     }
 }
 
-/// Such as while it's put into words. The files are whole by then, and someone may be using them already.
+/// Such as while it's put into words. It's whole by then, and someone may be using it already.
 #[test]
-fn a_fault_once_the_stems_have_their_name_leaves_them_there() {
+fn a_fault_once_an_export_has_its_name_still_says_where_it_is() {
     let desk = Desk::with_a_mixer();
-    let export = desk.stems(1, named(&desk.open), |_| panic!("a fault, on purpose"));
-    let export = export.unwrap();
-    assert_eq!(ended(&export), HowItIs::Failed("a fault in dawai".into()));
-    assert_eq!(desk.files(), ["Night stems"]);
+    let stems = desk.stems(1, named(&desk.open), |_| panic!("a fault, on purpose"));
+    let mix = desk.exports.begin(ToExport {
+        render: desk.open.to_hear(bars(1, 1)),
+        songs: desk.songs(),
+        name: "Night".into(),
+        stems: None,
+        format: Format::Float32,
+        bars: vec![],
+        some: None,
+        by: Who::new("a1"),
+        by_name: "Juniper".into(),
+        says: Box::new(|_| panic!("a fault, on purpose")),
+    });
+    for (export, name, whole, files) in [
+        (stems, "Night stems", "The files are whole", Some(4)),
+        (mix, "Night.wav", "The file is whole", None),
+    ] {
+        let export = export.unwrap();
+        let HowItIs::Done(done) = ended(&export) else {
+            panic!("{:?}", export.how());
+        };
+        let at = desk.folder().join(name);
+        assert_eq!(export.file(), at);
+        let said = format!(
+            "Exported {name}.\n{}\n{whole}, but a fault in dawai kept it from saying more about \
+                 the export. Tell the person.",
+            at.display()
+        );
+        assert_eq!(done.said, said);
+        assert_eq!(done.files, files);
+        assert!(done.seconds > 0.0);
+    }
+    assert_eq!(desk.files(), ["Night stems", "Night.wav"]);
     assert_eq!(desk.files_in("Night stems"), FILES);
 }
 

@@ -482,15 +482,18 @@ impl Exports {
         };
         export.now().file = file.clone();
         let silent = loud.iter().enumerate().filter(|(_, loud)| !**loud);
-        HowItIs::Done(says(&Exported {
-            file,
-            stems: vec![],
-            seconds: rendered.samples as f64 / f64::from(rate),
-            over,
-            silent: silent.map(|(bar, _)| bar).collect(),
-            still_sounding: rendered.still_sounding,
-            off: rendered.off.iter().map(|off| off.node).collect(),
-        }))
+        is_done(
+            says,
+            &Exported {
+                file,
+                stems: vec![],
+                seconds: rendered.samples as f64 / f64::from(rate),
+                over,
+                silent: silent.map(|(bar, _)| bar).collect(),
+                still_sounding: rendered.still_sounding,
+                off: rendered.off.iter().map(|off| off.node).collect(),
+            },
+        )
     }
 
     /// Renders all stems at once into their folder, and says how that went. Until every file is whole the folder is hidden,
@@ -572,21 +575,54 @@ impl Exports {
         }
         // It looks once more whether it's cancelled. From there on it's done.
         let names = (number..).map(|number| folder.join(file_name(&name, number, "")));
-        let given = part.give(names, || export.goes_on(), |from, to| fs::rename(from, to));
+        let given = part.give(
+            names,
+            || export.goes_on(),
+            |from, to| fs::rename(from, to),
+            |empty| fs::remove_dir(empty),
+        );
         let file = given
             .map_err(failed)?
             .ok_or_else(|| export.was_cancelled())?;
         export.now().file = file.clone();
-        Ok(HowItIs::Done(says(&Exported {
-            file,
-            seconds: rendered.samples as f64 / f64::from(rate),
-            over: made.iter().map(|(_, over)| over).sum(),
-            stems: made,
-            silent: vec![],
-            still_sounding: rendered.still_sounding,
-            off: rendered.off.iter().map(|off| off.node).collect(),
-        })))
+        Ok(is_done(
+            says,
+            &Exported {
+                file,
+                seconds: rendered.samples as f64 / f64::from(rate),
+                over: made.iter().map(|(_, over)| over).sum(),
+                stems: made,
+                silent: vec![],
+                still_sounding: rendered.still_sounding,
+                off: rendered.off.iter().map(|off| off.node).collect(),
+            },
+        ))
     }
+}
+
+/// What's said once it has its name. It's there and whole by then, so a fault in putting that into words doesn't make it one
+/// that failed: whoever asked would be told that nothing is left of it.
+fn is_done(says: Box<dyn FnOnce(&Exported) -> Finished + Send>, made: &Exported) -> HowItIs {
+    let said = catch_unwind(AssertUnwindSafe(|| says(made)));
+    HowItIs::Done(said.unwrap_or_else(|_| {
+        let name = made.file.file_name().unwrap_or_default().to_string_lossy();
+        let is_stems = !made.stems.is_empty();
+        let whole = if is_stems { "The files are whole" } else { "The file is whole" };
+        Finished {
+            said: format!(
+                "Exported {name}.\n{}\n{whole}, but a fault in dawai kept it from saying more about \
+                 the export. Tell the person.",
+                made.file.display()
+            ),
+            seconds: made.seconds,
+            over: made.over,
+            silent: vec![],
+            files: is_stems.then_some(made.stems.len()),
+            still_sounding: made.still_sounding,
+            // Their names are only known to what had the fault.
+            broke: made.off.first().map(|_| "Something".into()).into_iter().collect(),
+        }
+    }))
 }
 
 /// One file of a set while it's made.

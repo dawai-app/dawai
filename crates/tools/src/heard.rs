@@ -188,7 +188,7 @@ fn titled(said: &str) -> Result<Option<String>, Refusal> {
     Ok(Some(line).filter(|line| !line.is_empty()))
 }
 
-fn moment(when: Option<&str>) -> Result<Option<When>, Refusal> {
+pub(crate) fn moment(when: Option<&str>) -> Result<Option<When>, Refusal> {
     let Some(when) = when else {
         return Ok(None);
     };

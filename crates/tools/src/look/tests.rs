@@ -476,9 +476,9 @@ fn waits_for_bar_3(desk: &mut Desk) -> u64 {
     stage.edit(vec![step], ask).unwrap().unwrap().number
 }
 
-/// An agent that saw it in the list would think it's still coming, and undo it again.
+/// Without the words, an agent would think it's still coming, and undo it again.
 #[test]
-fn what_is_undone_before_it_lands_is_not_waiting() {
+fn what_is_undone_and_still_waits_says_so_and_comes_last() {
     let mut desk = desk();
     let number = waits_for_bar_3(&mut desk);
     let undo = |desk: &mut Desk, number, bar| {
@@ -486,22 +486,41 @@ fn what_is_undone_before_it_lands_is_not_waiting() {
         let undone = desk.song.made.stage.undo(number, ask);
         undone.unwrap().number
     };
-    let is_waiting = |desk: &mut Desk, number| {
+    let waiting = |desk: &mut Desk| {
         let text = desk.look(&["waiting"]);
-        text.lines()
-            .any(|line| line.starts_with(&format!("#{number} ")))
+        let lines = text.lines().skip(1).map(str::to_string);
+        lines.collect::<Vec<_>>()
     };
-    // Undone later than it lands, it's heard until then.
-    let late = undo(&mut desk, number, 5);
-    assert!(is_waiting(&mut desk, number) && is_waiting(&mut desk, late));
-    // Brought back, and undone in time: only the undo is still to come, and then nothing.
-    undo(&mut desk, late, 2);
-    assert!(is_waiting(&mut desk, number));
-    let early = undo(&mut desk, number, 2);
-    assert!(!is_waiting(&mut desk, number));
-    assert!(is_waiting(&mut desk, early));
-    desk.song.made.stage.play_to(2 * 48_000 + 32);
-    assert_eq!(desk.look(&["waiting"]), "Nothing is waiting to land.");
+    let undone = undo(&mut desk, number, 5);
+    let lines = waiting(&mut desk);
+    // It lands first, and comes last all the same.
+    let [first, last] = &lines[..] else {
+        panic!("{lines:?}");
+    };
+    assert!(
+        first.starts_with(&format!("#{undone} me (you): ")),
+        "{first}"
+    );
+    assert!(first.ends_with(", at 5|1, in 7 s"), "{first}");
+    let ends = format!(" from 0 dB to -9 dB, at 3|1, in 3 s, undone by #{undone}");
+    assert!(
+        last.starts_with(&format!("#{number} ")) && last.ends_with(&ends),
+        "{last}"
+    );
+    // Brought back, it's a line like any other.
+    let back = undo(&mut desk, undone, 2);
+    let lines = waiting(&mut desk);
+    let is = |line: &String, number, ends: &str| {
+        line.starts_with(&format!("#{number} ")) && line.ends_with(ends)
+    };
+    assert!(
+        is(&lines[0], back, "in 1 s") && is(&lines[1], number, "in 3 s"),
+        "{lines:?}"
+    );
+    assert!(
+        is(&lines[2], undone, &format!("undone by #{back}")),
+        "{lines:?}"
+    );
 }
 
 /// Its recording can be there long before the undo lands, and then it's heard until that.
@@ -536,7 +555,8 @@ fn what_waits_for_a_recording_is_listed_though_it_is_undone_for_later() {
     while made.stage.work_on_the_list() {}
     let text = desk.look(&["waiting"]);
     let is_held = |line: &str| {
-        line.starts_with(&format!("#{edit} ")) && line.ends_with("waiting for b.wav to load")
+        line.starts_with(&format!("#{edit} "))
+            && line.contains(", waiting for b.wav to load, undone by #")
     };
     assert!(text.lines().any(is_held), "{text}");
 }
