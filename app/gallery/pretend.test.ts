@@ -228,12 +228,32 @@ test("solo is asked for, shows once dawai says so, and a soloed track that's rem
   assert.deepEqual(faults, []);
 });
 
+test("Stop agents works from its button and from Cmd . while typing, and says what it ended", async () => {
+  const { page, faults } = await open();
+  await knob(page).waitFor();
+  await pretend(page, (p) => { p.stopping = { cancelled: 3, ramps: 1, players: 2, song: false, stays: [] }; });
+  await page.getByRole("button", { name: "Stop agents" }).click();
+  await says(page, "Stopped 2 players and 1 ramp, and cancelled 3 changes.");
+  // In a field, which keeps the other keys for itself.
+  await pretend(page, (p) => { p.stopping = { cancelled: 0, ramps: 0, players: 0, song: false, stays: [] }; });
+  await knob(page).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Rename" }).click();
+  const field = page.getByRole("textbox", { name: "Name of Energy" });
+  await field.fill("Fi");
+  await page.keyboard.press("Meta+.");
+  await says(page, "Agents had nothing running.");
+  assert.equal(await field.inputValue(), "Fi");
+  assert.deepEqual((await asked(page)).map((a) => a.is), ["stop_agents", "stop_agents"]);
+  assert.deepEqual(await problems(page), []);
+  assert.deepEqual(faults, []);
+});
+
 test("what dawai can't do yet is off, says so, and does nothing", async () => {
   for (const view of ["Song", "Clips"]) {
     const { page } = await gallery.open(`view=${view}&pretend`);
     // A dawai that can't launch: one that takes none of those requests.
     await knob(page).waitFor();
-    await pretend(page, (p) => { p.takes = p.takes.filter((t) => !["launch", "stop", "back", "solo", "unsolo", "keep"].includes(t)); p.cut(); });
+    await pretend(page, (p) => { p.takes = p.takes.filter((t) => !["launch", "stop", "back", "solo", "unsolo", "keep", "stop_agents"].includes(t)); p.cut(); });
     await page.waitForFunction(() => !(window as unknown as Its).dawai.known().takes.has("launch") && (window as unknown as Its).dawai.known().state === "on");
     await settled(page);
     for (const name of ["Solo Bass", "Keep what I’m hearing", "Stop agents", ...(view === "Clips" ? ["Stop Bass", "Stop all", "Launch row 1"] : ["Launch Reply"])]) {

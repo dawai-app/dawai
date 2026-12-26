@@ -152,7 +152,7 @@ function Lists() {
       <small>All on one line, at the top of an editor</small>
     </div>
     <Item wide says="Sounds, and a list with nothing in it.">
-      <Field label="Find" hideLabel search placeholder="Find a sound or effect" value="" onChange={nothing} />
+      <Field label="Find" hideLabel search placeholder="Find a sound" value="" onChange={nothing} />
       <List label="Sounds">
         <Row title="Tin rain" when="granular" actions={[act("Try", "Tin rain"), act("Add", "Tin rain")]} />
         <Row title="Vinyl clap" when="playing" actions={[act("Stop", "Vinyl clap"), act("Add", "Vinyl clap")]} />
@@ -278,7 +278,7 @@ export function Controls() {
       <Item says="Held by hand. It has no automation, and the song has another value"><Dial name="Energy" size="large" first={0.6} back={{ held: "35 %", onBack: nothing }} /></Item>
       <Item says="Ordinary"><Dial name="Cutoff" first={0.6} words={hz} /></Item>
       <Item says="Zero in the middle"><Dial name="Pitch" first={0.7} centre words={(v) => signed(v * 24 - 12, "st")} /></Item>
-      <Item says="Moss just changed it"><Dial name="Drive" first={0.4} changedBy={moss} /></Item>
+      <Item says="Moss just changed it"><Dial name="Drive" first={0.4} changed={{ by: moss, what: "Moss: made the filter darker, bar 21" }} /></Item>
       <Item says="Pico’s change is waiting"><Dial name="Cutoff" first={0.4} words={hz} waiting={{ who: pico, text: "1.2 kHz at bar 25" }} /></Item>
       <Item says="Can be picked"><Dial name="Depth" first={0.5} pick="can" /></Item>
       <Item says="Can’t be used"><Dial name="Width" first={0.5} disabled /></Item>

@@ -80,6 +80,7 @@ fn many_sessions_go_right_and_try_everything() {
         "the next bars come by something that waits",
         "landed with the list unfinished",
         "hidden, and not heard",
+        "undone, and still waits",
         "a cut brought forward what waits",
         "a cut waited for what waits",
         "a group started again",
@@ -242,6 +243,109 @@ fn a_cut_that_missed_its_bar_is_for_the_next_one_after_a_jump_too() {
     assert_eq!(lands(&session), bar(4));
     session.goes(Ticks(bar(6).0 + 100));
     assert_eq!(lands(&session), bar(7));
+}
+
+/// As session 100421 once had it. An agent's edit is past its bar and only waits for another agent's. That one comes forward with
+/// a person's, which could land because what held it up was cancelled. So the first lands too, in the middle of a bar.
+#[test]
+fn what_only_waited_for_what_a_person_brings_lands_with_a_cancel() {
+    let (mut session, mut counts) = (Session::new(1), Counts::new());
+    let [person, agent, other] = [0, 1, 2].map(|n| By::new(&session.people[n], 0, 1));
+    let time = |ticks| Value::Time(Ticks(ticks));
+    let a_note = |clip: Id, at: i64| {
+        [
+            ("in", clip.into()),
+            ("at", time(at)),
+            ("pitch", 60i64.into()),
+            ("len", time(240)),
+            ("vel", 100i64.into()),
+        ]
+    };
+    let ([first, new], (track, clip), steps) = session.stage.make_steps(|song| {
+        let (track, mut steps) = song.new_track("Bass", 1, 1.0);
+        let clip = song.new_id(Kind::Clip);
+        let notes = [0; 2].map(|_| song.new_id(Kind::Note));
+        let of_clip = [
+            ("in", track.into()),
+            ("name", "Line".into()),
+            ("loop", time(2 * 3_840)),
+            ("from", time(0)),
+            ("at", time(0)),
+            ("for", time(8 * 3_840)),
+        ];
+        steps.push(Step::make(clip, of_clip));
+        steps.push(Step::make(notes[0], a_note(clip, 0)));
+        (notes, (track, clip), steps)
+    });
+    session.asks(steps, Ask::person(person.clone()), &mut counts);
+    session.stage.play();
+    session.plays_to(1_000, &mut counts);
+
+    // It brings a recording that isn't loaded, and changes a note.
+    let (tape, more) = session
+        .stage
+        .make_steps(|song| (song.new_id(Kind::Sample), song.new_id(Kind::Clip)));
+    let of_tape = [
+        ("name", "Tape".into()),
+        ("file", "0123456789abcde.wav".into()),
+        ("rate", 48_000i64.into()),
+        ("frames", 100i64.into()),
+        ("channels", 1i64.into()),
+    ];
+    let brings = vec![Step::set(first, "vel", 50i64), Step::make(tape, of_tape)];
+    let brings = session
+        .asks(
+            brings,
+            Ask::agent(agent.clone()).at(When::AtBar(2)),
+            &mut counts,
+        )
+        .unwrap();
+    let of_more = [
+        ("in", track.into()),
+        ("name", "More".into()),
+        ("loop", time(3_840)),
+        ("from", time(0)),
+        ("at", time(20 * 3_840)),
+        ("for", time(3_840)),
+    ];
+    let makes = vec![
+        Step::make(new, a_note(clip, 2_880)),
+        Step::make(more, of_more),
+    ];
+    let makes = session
+        .asks(makes, Ask::agent(agent).at(When::AtBar(12)), &mut counts)
+        .unwrap();
+    let names = vec![Step::set(more, "name", "Other")];
+    let names = session
+        .asks(names, Ask::agent(other).at(When::AtBar(2)), &mut counts)
+        .unwrap();
+    // Bar 2 begins at 96,000.
+    session.plays_to(100_000, &mut counts);
+    let (part, (steps, outcome)) = session.stage.make_steps(|song| {
+        let mut draft = song.draft();
+        let part = draft.split_clip(clip, Ticks(4 * 3_840)).unwrap();
+        (part, draft.done())
+    });
+    session.parts.insert(part, [brings, makes].into());
+    session.cut_from.insert(part, clip);
+    let ask = Ask::person(person.clone()).cutting(&outcome.cut);
+    let cut = session.asks(steps, ask, &mut counts).unwrap();
+    let line = |session: &Session, number| {
+        let mut all = session.stage.waiting().into_iter();
+        all.find(|w| w.number == number).unwrap()
+    };
+    assert_eq!(line(&session, names).needs, [makes]);
+    assert_eq!(line(&session, cut).needs, [brings, makes]);
+    session.cancels(line(&session, brings), person, &mut counts);
+    assert_eq!(session.stage.waiting(), []);
+    let name = session
+        .stage
+        .sound()
+        .get(more)
+        .unwrap()
+        .get("name")
+        .cloned();
+    assert_eq!(name, Some("Other".into()));
 }
 
 fn run(seeds: impl Iterator<Item = u64> + Send) -> Counts {
@@ -524,6 +628,7 @@ impl Session {
             }
             if turn % 10 == 5 {
                 self.nothing_is_heard_of_what_is_hidden(counts);
+                self.says_what_is_undone(counts);
             }
             if self.asks_again {
                 self.stage.nothing_more_can_land();
@@ -1997,16 +2102,20 @@ impl Session {
                 .flat_map(|l| l.edits.clone())
                 .collect();
             let cut = edits.iter().any(is_cut);
-            // What a person's that lands was waiting for comes with it.
-            let brought = |n: &u64| {
-                let persons = |w: &&Waiting| self.change(w.number).by.who == self.people[0];
-                let landed = held
-                    .iter()
-                    .filter(|w| !w.is_cue && edits.contains(&w.number));
-                landed.filter(persons).any(|w| w.needs.contains(n))
-            };
-            let late = { held.iter() }
-                .find(|w| edits.contains(&w.number) && !at_once(&w.number) && !brought(&w.number));
+            // What a person's that lands was waiting for comes with it. So does what was due and only waited for some of that.
+            let landed = { held.iter() }.filter(|w| !w.is_cue && edits.contains(&w.number));
+            let landed: Vec<&Waiting> = landed.collect();
+            let persons = |w: &&&Waiting| self.change(w.number).by.who == self.people[0];
+            let brought = landed.iter().filter(persons).flat_map(|w| &w.needs);
+            let mut brought: BTreeSet<u64> = brought.copied().collect();
+            for line in &landed {
+                let came = |n: &u64| brought.contains(n) && edits.contains(n);
+                if !line.needs.is_empty() && line.needs.iter().all(came) {
+                    brought.insert(line.number);
+                }
+            }
+            let late =
+                { landed.iter() }.find(|w| !at_once(&w.number) && !brought.contains(&w.number));
             assert!(self.missed_some || late.is_none(), "off the bar: {late:?}");
             assert!(
                 self.missed_some || cut || *self.stage.sound() == before,
@@ -2522,6 +2631,28 @@ impl Session {
         }
     }
 
+    /// Every line says what undid it, if that still counts. An undo counts unless a newer one that counts undid it.
+    fn says_what_is_undone(&self, counts: &mut Counts) {
+        let mut undone: BTreeMap<u64, &Change> = BTreeMap::new();
+        for change in self.stage.song().since(0).rev() {
+            if !undone.contains_key(&change.number) {
+                for number in &change.undoes {
+                    undone.entry(*number).or_insert(change);
+                }
+            }
+        }
+        for line in self.stage.waiting() {
+            let undo = undone.get(&line.number).map(|undo| UndoneBy {
+                number: undo.number,
+                who: undo.by.who.clone(),
+            });
+            if undo.is_some() {
+                *counts.entry("undone, and still waits".into()).or_default() += 1;
+            }
+            assert_eq!(line.undone_by, undo, "{line:?}");
+        }
+    }
+
     /// With nothing more asked, whatever lands by itself and wasn't in a person's list changes nothing.
     fn nothing_is_heard_of_what_is_hidden(&self, counts: &mut Counts) {
         // It plays on to the last thing that waits. That can be hours away, with every loop of a player in between. So here the
@@ -2531,9 +2662,8 @@ impl Session {
         if waiting.iter().any(|line| line.acts.iter().any(starts)) {
             return;
         }
-        let unheard = self.stage.unheard();
-        let hidden = self.stage.waiting().into_iter().map(|w| w.number);
-        let hidden = hidden.filter(|n| unheard.comes_to_nothing(*n));
+        let hidden = waiting.iter().map(|w| w.number);
+        let hidden = hidden.filter(|n| self.stage.is_settled(*n));
         let hidden: BTreeSet<u64> = hidden.collect();
         if hidden.is_empty() || !self.stage.is_playing() {
             return;

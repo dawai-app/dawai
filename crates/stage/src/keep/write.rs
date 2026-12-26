@@ -1,6 +1,7 @@
 //! What a keep writes: for each stretch of a track that sounded different from the song, one clip that plays what was heard.
 use super::heard::{Begins, Moving, Sounded, Source, Span, There, moving, part, sounded, timeline};
 use super::moves::{MovedOne, clips_own};
+use super::nodes::Nodes;
 use super::{ItsPlayer, Keep, Replaced, Which, players_on};
 use song::{ClipAt, Id, NewClip, NewCurve, NewNote, Records};
 use std::collections::BTreeMap;
@@ -15,7 +16,7 @@ impl Keep {
         track: Id,
         (spans, written, moved): (&[Span], &[Span], &[MovedOne]),
         is_elsewhere: bool,
-        song: &Records,
+        (song, nodes): (&Records, &Nodes),
         in_clips: &mut BTreeMap<Which, Vec<(i64, i64)>>,
     ) {
         let (from, to) = (self.heard.0.0, self.heard.1.0);
@@ -126,7 +127,7 @@ impl Keep {
             if has_notes && !is_moved && there == moving(inside.iter().copied(), (x, y), by) {
                 continue; // what's there already plays that
             }
-            let (clip, lost) = makes_one(track, (&inside, own), &heard, (x, y), by, song);
+            let (clip, lost) = makes_one(track, (&inside, own), &heard, (x, y), by, (song, nodes));
             for (node, setting) in lost {
                 let left = (Some(track), node, setting);
                 if !self.left_out.contains(&left) {
@@ -181,11 +182,12 @@ fn makes_one(
     heard: &[Sounded],
     (x, y): (i64, i64),
     by: i64,
-    song: &Records,
+    (song, nodes): (&Records, &Nodes),
 ) -> (Option<NewClip>, Vec<(Id, String)>) {
     let Some(first) = spans.iter().find_map(|span| span.source.as_ref()) else {
         return (None, vec![]);
     };
+    let is_like = |which: &Which| !nodes.had_another(song, which, (x, y));
     let clip = |repeats: i64, from: i64, notes: Vec<NewNote>, curves: Vec<NewCurve>| NewClip {
         name: first.inside.name.clone(),
         repeats: Ticks(repeats),
@@ -218,7 +220,7 @@ fn makes_one(
                 vel: note.vel,
             });
             let into = (x - first.zero).rem_euclid(first.repeats);
-            let (curves, lost) = curves_on(track, &first.inside.curves, song);
+            let (curves, lost) = curves_on(track, &first.inside.curves, is_like, song);
             let clip = clip(first.repeats, into, notes.collect(), curves);
             return (Some(clip), lost);
         }
@@ -228,7 +230,7 @@ fn makes_one(
     let (mut curves, mut lost) = match &moving(spans.iter().copied(), (x, y), 0)[..] {
         // Only the notes differed, as they do with a player.
         [one] if (one.from, one.to) == (x, y) => {
-            let (mut curves, lost) = curves_on(track, &one.curves, song);
+            let (mut curves, lost) = curves_on(track, &one.curves, is_like, song);
             let from = Ticks((x - one.zero).rem_euclid(one.repeats));
             for curve in &mut curves {
                 let points = song.curve_written_out(curve, Ticks(one.repeats), from, Ticks(y - x));
@@ -271,11 +273,17 @@ fn makes_one(
     (Some(clip), lost)
 }
 
-/// The curves that have a place on this track, and the node and setting of each that has none.
-fn curves_on(track: Id, curves: &[NewCurve], song: &Records) -> (Vec<NewCurve>, Vec<(Id, String)>) {
+/// The curves that have a place on this track, and the node and setting of each that has none, or whose setting isn't like it was.
+fn curves_on(
+    track: Id,
+    curves: &[NewCurve],
+    is_like: impl Fn(&Which) -> bool,
+    song: &Records,
+) -> (Vec<NewCurve>, Vec<Which>) {
     let (mut all, mut lost) = (vec![], vec![]);
     for curve in curves {
-        match song.curved_on(curve.node, &curve.setting, track) {
+        let there = song.curved_on(curve.node, &curve.setting, track);
+        match there.filter(|_| is_like(&(curve.node, curve.setting.clone()))) {
             Some(node) => all.push(NewCurve {
                 node,
                 ..curve.clone()

@@ -38,6 +38,8 @@ const MOST_FAILED: usize = 5;
 const FOR_WAITING: usize = 1_500;
 /// The most for the list of who's soloed.
 const MOST_SOLOED: usize = 250;
+/// The most for one track's name in it, so that the count at its end isn't cut off.
+const ONE_NAME: usize = 40;
 /// The most for everything before the tracks. Macros and what else is around them get what's left of it.
 const FOR_THE_START: usize = 6_500;
 /// The least that's left of it for them.
@@ -277,7 +279,7 @@ fn head(room: &Room, reading: &Reading, me: &Who) -> Vec<String> {
             together(&names)
         ));
     }
-    lines.extend(soloed(room));
+    lines.extend(soloed(room, me));
     let moved = reading.taken.iter();
     let moved: Vec<String> = moved
         .map(|line| reading.names.setting(line.node, &line.setting))
@@ -305,20 +307,20 @@ fn head(room: &Room, reading: &Reading, me: &Who) -> Vec<String> {
 }
 
 /// Who's soloed, so that nobody takes what's heard for the whole song.
-fn soloed(room: &Room) -> Option<String> {
-    let all = room.stage.soloed();
+fn soloed(room: &Room, me: &Who) -> Option<String> {
+    let all = solo::in_order(room.stage.soloed(), me);
     if all.is_empty() {
         return None;
     }
     let names = Names::and_heard(room.stage);
-    let track = |id| shown_name(names.records_with(id), id);
+    let track = |id| shortened(&shown_name(names.records_with(id), id), ONE_NAME);
     let list = solo::listed(&all, track, |who| (room.name_of)(who));
     let mut line = format!(
         "Soloed: {}. {} `hear` measures the song as if nothing were soloed.",
         shortened(&list, MOST_SOLOED),
         solo::only(all.len())
     );
-    for muted in solo::muted(&names, &all) {
+    if let Some(muted) = solo::muted(&names, &all) {
         line += &format!(" {muted}");
     }
     Some(line)
@@ -404,8 +406,9 @@ pub fn waiting(reading: &Reading) -> Vec<String> {
     // Nothing waits in a song that has no room around it.
     let mut all: Vec<&Waiting> = reading.waiting.iter().collect();
     if let Some(room) = reading.room {
-        let unheard = room.stage.unheard();
-        all.retain(|one| !unheard.is_never_heard(one.number) && !unheard.is_settled(one.number));
+        all.retain(|one| !room.stage.is_settled(one.number));
+        // So one that's undone already never pushes out one that's still coming.
+        all.sort_by_key(|one| one.undone_by.is_some());
     }
     let lines = reading.room.into_iter().flat_map(|room| {
         let some = all.iter().take(MOST_WAITING);
@@ -423,7 +426,7 @@ pub fn waiting(reading: &Reading) -> Vec<String> {
     lines
 }
 
-/// `#415 Juniper: a darker bass, at 33|1, in 1.97 s`
+/// `#415 Juniper: a darker bass, at 33|1, in 1.97 s, undone by #417`
 fn waits(room: &Room, reading: &Reading, one: &Waiting) -> String {
     let when = match one.lands {
         Some(place) => {
@@ -452,7 +455,11 @@ fn waits(room: &Room, reading: &Reading, one: &Waiting) -> String {
     // A cue is waiting too, and isn't a change.
     let title = change.map_or_else(|| one.title.clone(), |change| title_of(song, change));
     let title = shortened(&format!("#{} {who}: {title}", one.number), ONE_TITLE);
-    format!("{title}, {}", shortened(&when, ONE_TITLE))
+    let undo = one.undone_by.as_ref();
+    let undone = undo.map_or(String::new(), |undo| {
+        format!(", undone by #{}", undo.number)
+    });
+    format!("{title}, {}{undone}", shortened(&when, ONE_TITLE))
 }
 
 /// `gaps, a player on Drums/Four: running`, for each of them.

@@ -1,8 +1,9 @@
 //! `solo` and `unsolo`: how they're read, and what's said about who's soloed, here and in `look`.
 use super::{Action, does};
-use crate::about::{plain_spaces, shown_name};
+use crate::about::{plain_spaces, shortened, shown_name};
 use crate::hear::silence::is_muted;
 use crate::names::Names;
+use crate::performed::{MOST_NAMES, together};
 use crate::places::plain;
 use crate::undo::whose;
 use crate::{Call, Refusal};
@@ -59,7 +60,7 @@ fn track_for(word: &str, name: &str, records: &Records, names: &Names) -> Result
     }
 }
 
-/// `Bass by Juniper (you), and Drums by Robin`.
+/// `Bass by Juniper (you), and Drums by Robin`, or a few and how many more there are.
 pub(crate) fn listed(
     soloed: &[(Id, Who)],
     track: impl Fn(Id) -> String,
@@ -70,9 +71,18 @@ pub(crate) fn listed(
         .map(|(id, who)| format!("{} by {}", track(*id), by(who)))
         .collect();
     match &each[..] {
+        many if many.len() > MOST_NAMES => together(many),
         [first @ .., last] if !first.is_empty() => format!("{}, and {last}", first.join(", ")),
         _ => each.concat(),
     }
+}
+
+/// If there are too many to name them all, a person's come first, to be left on, and then the reader's own, to take off.
+pub(crate) fn in_order(mut soloed: Vec<(Id, Who)>, me: &Who) -> Vec<(Id, Who)> {
+    if soloed.len() > MOST_NAMES {
+        soloed.sort_by_key(|(_, who)| (!who.is_person(), who != me));
+    }
+    soloed
 }
 
 /// What's heard while this many tracks are soloed.
@@ -83,14 +93,42 @@ pub(crate) fn only(tracks: usize) -> &'static str {
     }
 }
 
-/// A sentence for each soloed track that's muted all the same.
-pub(crate) fn muted(names: &Names, soloed: &[(Id, Who)]) -> Vec<String> {
+/// The most characters of a muted track's name, so that `look` has room for the sentence.
+const LONGEST_NAME: usize = 40;
+
+/// Which soloed tracks are muted all the same, as one sentence.
+pub(crate) fn muted(names: &Names, soloed: &[(Id, Who)]) -> Option<String> {
     let each = soloed.iter().filter(|(track, _)| is_muted(names, *track));
-    each.map(|(track, _)| {
-        let name = plain_spaces(&names.name(*track));
-        format!("{name} is muted, so solo doesn't make it heard.")
-    })
-    .collect()
+    let each: Vec<String> = each
+        .map(|(track, _)| shortened(&plain_spaces(&names.name(*track)), LONGEST_NAME))
+        .collect();
+    match &each[..] {
+        [] => None,
+        [one] => Some(format!("{one} is muted, so solo doesn't make it heard.")),
+        many => Some(format!(
+            "{} are muted, so solo doesn't make them heard.",
+            together(many)
+        )),
+    }
+}
+
+/// The solos of others that a cue ends, a sentence for each of the first few, and a count of the rest.
+fn ends(call: &Call, names: &Names, mut ended: Vec<(Id, Who)>) -> Vec<String> {
+    ended.retain(|(_, who)| who != call.by);
+    ended.sort_by_key(|(_, who)| !who.is_person());
+    let each = ended.iter().take(MOST_NAMES);
+    let mut says: Vec<String> = each
+        .map(|(track, who)| {
+            let whose = whose(call, who);
+            format!("{whose} solo of {} ends with it.", names.name(*track))
+        })
+        .collect();
+    match ended.len().saturating_sub(MOST_NAMES) {
+        0 => {}
+        1 => says.push("1 more solo of others ends with it.".into()),
+        more => says.push(format!("{more} more solos of others end with it.")),
+    }
+    says
 }
 
 /// Who was soloed before a cue.
@@ -131,15 +169,8 @@ impl Before {
             return vec![];
         }
         let names = Names::and_heard(call.dawai.stage());
-        let after: Vec<(Id, Who)> = after.into_iter().collect();
-        let mut says: Vec<String> = ended
-            .iter()
-            .filter(|(_, who)| who != call.by)
-            .map(|(track, who)| {
-                let whose = whose(call, who);
-                format!("{whose} solo of {} ends with it.", names.name(*track))
-            })
-            .collect();
+        let after = in_order(after.into_iter().collect(), call.by);
+        let mut says = ends(call, &names, ended);
         if after.is_empty() {
             says.push(match waits {
                 true => "Nothing will be soloed then.".into(),

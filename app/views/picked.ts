@@ -45,6 +45,9 @@ export interface ClipActs {
   newClip: (track: string, room: Room, notes?: readonly Note[]) => Promise<string | void> | void; // empty without notes
   copyBars: (bars: Bars, to: number) => Promise<boolean> | void;
   clearBars: (bars: Bars, cut?: boolean) => Promise<void> | void;
+  // Both are about every track. `at` and `from` are bar lines, and `long` is how many bars go in, which answers with where they are.
+  insertBars: (at: number, long: number) => Promise<{ from: number; to: number } | void> | void;
+  removeBars: (from: number, until: number) => Promise<boolean> | void;
   takeClips: (what: readonly string[] | Bars) => Copied | void; // to paste. It asks for nothing
   // `from`: the `song` they're from. `left`: what there was no track for
   pasteClips: (all: readonly { clip: CopiedClip; track: string; at: number }[], from: number, left?: { of: number; below: string }) => Promise<string[] | void> | void;

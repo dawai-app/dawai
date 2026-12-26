@@ -12,6 +12,15 @@ export interface Dropped { file: FileHere; folder?: boolean }
 interface Drop { group: string; songs: number; to?: string; on?: string; came: string[]; here: string[]; number?: number; told?: boolean }
 interface Row extends Arriving { file: FileHere; folder?: boolean; drop: Drop; stop: AbortController }
 
+/** The reason without the file's name at its start: its row shows the name right above. */
+function unnamed(why: string, name: string) {
+  const called = curly(name.split(/\s+/).filter(Boolean).join(" ")); // as dawai writes it
+  if (why.startsWith(`${called}: `)) return why.slice(called.length + 2);
+  // What a recording would be called has no ending.
+  const start = [called, `${called.replace(/\.[^.]*$/, "")} needs`].find((s) => why.startsWith(`${s} `));
+  return start ? `It${why.slice(start.replace(/ needs$/, "").length)}` : why;
+}
+
 export class Imports {
   readonly #dawai: Dawai;
   readonly #say: (text: string, number?: number) => void;
@@ -69,7 +78,7 @@ export class Imports {
   fault() {
     const left = this.#all.filter((r) => !r.refused);
     for (const r of left) {
-      this.#refuse(r, `dawai stopped working on this song before ${r.name} was in.`);
+      this.#refuse(r, "dawai stopped working on this song before this file was in.");
       r.stop.abort();
     }
   }
@@ -124,7 +133,7 @@ export class Imports {
     }
     if (!this.#wanted(row)) return;
     if (outcome.is === "refused") return this.#refuse(row, curly(reason(outcome.why)));
-    if (outcome.is !== "done") return this.#refuse(row, `The connection to dawai broke. Look whether ${row.name} came in.`);
+    if (outcome.is !== "done") return this.#refuse(row, "The connection to dawai broke. Look whether it came in.");
     const { number, ids } = outcome;
     this.#landed(row, () => {
       drop.number = number;
@@ -152,7 +161,7 @@ export class Imports {
   }
 
   #refuse(row: Row, why: string) {
-    row.refused = why;
+    row.refused = unnamed(why, row.name);
     row.waits = row.landing = false;
     this.#tell();
   }

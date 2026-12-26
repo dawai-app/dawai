@@ -113,3 +113,23 @@ test("after a break it's still there if nothing was missed, and otherwise there'
   pretend.whole();
   assert.deepEqual([shows(), dawai.known().state], [false, "on"]);
 });
+
+test("a set value marks that setting only, each with whoever set it, and an undone one none", async () => {
+  const { pretend, dawai } = await start(), settings = () => [...marksOf(dawai.justSet(), peopleOf(dawai.known(), new Shapes()))].map(([name, m]) => `${name}: ${m.by.name}`).sort();
+  pretend.say({ is: "people", people: [...pretend.people, { id: "a3", name: "Juno", person: false, is: "here" }] });
+  pretend.by(MOSS, cutoff(900));
+  assert.deepEqual(settings(), [`${filter} cutoff: Moss`]);
+  pretend.by("a3", { set: filter, field: "set.res", now: 0.5 });
+  assert.deepEqual(settings(), [`${filter} cutoff: Moss`, `${filter} res: Juno`]);
+  void dawai.ask("undo", { number: pretend.number });
+  await settled();
+  assert.deepEqual(settings(), [`${filter} cutoff: Moss`]);
+});
+
+test("a new sound marks none of its knobs: a new box, or another in its place", async () => {
+  const { pretend, dawai, marks } = await start();
+  pretend.by(MOSS, { set: filter, field: "is", now: "sampler" }, cutoff(900));
+  pretend.by(MOSS, { make: { id: "new" as never, kind: "node", in: bass, is: "filter", name: "Low", set: { cutoff: 200 } } as never }, { set: "new" as never, field: "set.cutoff", now: 300 });
+  assert.deepEqual([...dawai.justSet().keys()], []);
+  assert.equal(marks().length, 1, "the track still has its mark");
+});
