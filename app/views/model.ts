@@ -146,10 +146,15 @@ export interface Lingering { clip: Clip; leaving: Leaving; slot?: number; from?:
  *  `before`, `after`: the boxes that stood on either side of it. */
 export interface LingeringBox { node: Node; before: readonly string[]; after: readonly string[]; leaving: Leaving }
 
+/** What of a track is new and can't be heard yet. `whole`: the track itself is, and so all of it. `clips`: those of the grid, by
+ *  their ids, since one on the timeline says it itself. `boxes`: each with who adds it and when, such as "bar 25". */
+export interface Coming { whole?: true; clips: ReadonlySet<string>; boxes: ReadonlyMap<string, { who: Person; text: string }> }
+
 export interface Track {
   id: string;
   name: string;
   colour: number;
+  coming?: Coming;
   leaving?: Leaving; // it's removed, and still heard until that lands. It can't be changed
   levelStill?: true; // of one that's leaving: its level can't be turned, because what shows may not be what's heard
   panStill?: true;

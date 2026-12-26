@@ -24,7 +24,7 @@ export function SoundRow({ song, now, act, track: channel, selected, kept, onSel
   const { shown, gap, width } = useFit(arrows.ref, boxes), away = boxes.slice(shown), out = useRef<HTMLDivElement>(null), run = useBoxActs(act, t.id, arrows.ref);
   const swaps = useChangeTo(song, t, act, arrows.ref, (id) => onSelect(id)), taking = useTaking(song, t.id, act, arrows.ref);
   return (
-    <div className={"sound-row" + (selected ? " selected" : "") + (main ? " master" : (clip ? "" : " silent") + (why ? " leaving" : ""))} style={t.colour === undefined ? undefined : trackVars(t.colour)} data-track={t.id} data-drop-track={main ? undefined : t.id}>
+    <div className={"sound-row" + (selected ? " selected" : "") + (main ? " master" : (clip ? "" : " silent") + (why ? " leaving" : t.coming?.whole ? " coming" : ""))} style={t.colour === undefined ? undefined : trackVars(t.colour)} data-track={t.id} data-drop-track={main ? undefined : t.id}>
       {!t.unreached && <i className="wire" />}
       <button type="button" className={"source" + (clip ? " playing" : "")} aria-pressed={selected} aria-label={main ? "Master: show its sound" : `${nameAloud(t)}: ${clip ? clip.name : "silent"}${t.leaving ? `, ${saidLeaving(t.leaving)}` : ""}`} onClick={() => { choose({}); onSelect(); }} {...(!main && leaving.props)}>
         <b><TrackName track={t} /></b>
@@ -40,7 +40,7 @@ export function SoundRow({ song, now, act, track: channel, selected, kept, onSel
           <div key={n.id} data-box data-box-id={n.id} data-node={hidden ? undefined : i} className={hidden ? "away" : undefined} inert={hidden || !!why} style={{ maxWidth: hidden ? undefined : max }}>
             <Box selected={selected && box === n.id} onOpen={() => onSelect(n.id, true)} menu={boxMenu(act, n, { take: taking.take, open: () => onSelect(n.id, true), ...(n.ways && act.sendSound && { send: () => connects.send(n.id) }), change: swaps.of(n), rename: () => rename(n.id), run: (does) => run(n.id, does) })}
               onRename={renaming === n.id ? (name) => closes(name && name !== n.name ? act.renameBox(t.id, n.id, name) : undefined, () => rename(undefined)) : undefined}
-              name={n.name} hint={n.lack?.why ?? (max === undefined ? undefined : n.name)} label={n.lack && `${n.name}, ${n.state}. ${n.lack.why}`} track={t.colour} state={state} bad={n.lack?.wrong} progress={n.progress} moved={moved} pick={connects.picking === undefined ? undefined : connects.takes(n.id) ? "can" : "cannot"} onPress={() => onSelect(n.id)} />
+              name={n.name} hint={n.lack?.why ?? (max === undefined ? undefined : n.name)} label={n.lack && `${n.name}, ${n.state}. ${n.lack.why}`} track={t.colour} state={state} coming={t.coming?.boxes.get(n.id)} bad={n.lack?.wrong} progress={n.progress} moved={moved} pick={connects.picking === undefined ? undefined : connects.takes(n.id) ? "can" : "cannot"} onPress={() => onSelect(n.id)} />
           </div>) }; }), t.lingeringBoxes ?? [], (b) => <div key={b.node.id} className="goes-box"><GoesBox box={b} track={t.colour} act={act} /></div>)}
         {away.length > 0 && <div data-nodes={away.map((b) => b.at).join(" ")} inert={!!why}>
           <Box name={`${away.length} more`} state={wrong(away)} bad={away.some(isBad)} track={t.colour} selected={selected && away.some((b) => b.node.id === box)} moved={away.some((b) => b.moved)}
