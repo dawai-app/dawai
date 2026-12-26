@@ -64,7 +64,7 @@ export class Shown {
   /** Whose setting a lane is, by its id. */
   lane(id: string) { return this.#curves.at(id); }
   stutter(track: string) { return this.#curves.stutter(track); }
-  hand(moved: Moved) {
+  hand(moved: Moved): { id: string; value: number; text: string; again?: string } | undefined {
     const hand = this.#curves.hand(moved), again = hand && this.#again(this.#taken.get(hand.id));
     return again ? { ...hand, again } : hand;
   }
