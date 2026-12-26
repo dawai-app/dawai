@@ -183,7 +183,8 @@ export interface Asks {
   /** From `on` to `off`, what a person sets a knob to while the song plays is written into its automation, from the moment it's taken.
    *  That's no edit until the knob is let go. An `edit` that only sets such settings is a knob taken and let go at once, and is
    *  answered with the change that wrote it. One at a time for all windows, and it goes off by itself when the last window goes,
-   *  another song is opened, or what it wrote is undone. The answer to `off` has `recorded`. Off when it's off already is fine. */
+   *  another song is opened, or what it wrote is undone. The answer to `off` has `recorded`, and if that isn't empty,
+   *  the number of a change whose undo takes back all of it. Off when it's off already is fine. */
   record: { set: "on" | "off" };
   /** A person presses a key: this note is heard now through its track, also while the song is stopped, which then stays where it is. It's
    *  never in the song, the log or undo. `pitch` is 0 to 127, where 60 is middle C, and `velocity` 1 to 127. `note` is a whole number of the window's own.

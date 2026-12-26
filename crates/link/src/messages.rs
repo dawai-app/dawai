@@ -1162,10 +1162,9 @@ impl Answer {
         answer
     }
 
-    /// What was recorded, once it's off. It made a change in the song if something was left to write.
+    /// What was recorded, once it's off. The number is of a change that undoes all of it, which can be one that windows have already.
     pub fn recorded(ask: u64, over: &RecordingOver) -> Answer {
-        let number = over.asked.as_ref().map(|asked| asked.number);
-        let mut answer = Answer::done(ask, number, &MadeUp::new());
+        let mut answer = Answer::done(ask, over.number, &MadeUp::new());
         let each = over.recorded.iter().map(|one| {
             let parts = one.stretches.iter();
             let parts = parts
@@ -2347,15 +2346,12 @@ mod tests {
                     ),
                     one("resonance", Some(id("c4")), vec![stretch(0.0, 2.25)], true),
                 ];
-                let mut written = Answer::recorded(
-                    36,
-                    &RecordingOver {
-                        asked: None,
-                        recorded,
-                    },
-                );
-                written.by_itself["number"] = 433.into();
-                json(written.text())
+                let over = RecordingOver {
+                    asked: None,
+                    number: Some(433),
+                    recorded,
+                };
+                json(Answer::recorded(36, &over).text())
             }),
             (
                 "dawai-recording-off",
