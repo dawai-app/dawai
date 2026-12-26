@@ -1,5 +1,5 @@
 {
   "is": "edit",
   "ask": 1,
-  "steps": [{"do": "add_node", "is": "filter", "after": "n12", "as": "?filter"}]
+  "steps": [{"do": "add_node", "is": "wobbler", "after": "n1", "as": "?more"}]
 }

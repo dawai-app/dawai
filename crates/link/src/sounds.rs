@@ -126,19 +126,38 @@ pub const SOUNDS: [Sound; 19] = [
     effect("limiter", "Limiter", "Holds a ceiling"),
 ];
 
-/// The words for the nodes that aren't in [`SOUNDS`], in the list of what a window adds by hand. A node in neither is told
+/// The nodes that aren't in [`SOUNDS`] but need something of their own when a window adds them by hand: the words on their
+/// row, and the settings that don't begin where the node's own do, so that none comes in loud. A node in neither is told
 /// by what it says of itself.
-const WORDS: [(&str, &str); 10] = [
-    ("notes", "An empty one, for a layer"),
-    ("multiply", "One sound times another"),
-    ("delay", "Only the later sound"),
-    ("level", "Louder or quieter"),
-    ("envelope", "Rises and falls with each note"),
-    ("lfo", "Back and forth, in time"),
-    ("free_lfo", "Back and forth, in Hz"),
-    ("touch", "How hard a note is played"),
-    ("follow", "How loud another sound is"),
-    ("random", "A new value each time"),
+struct Plain {
+    id: &'static str,
+    words: &'static str,
+    begins: &'static [(&'static str, f64)],
+}
+
+const fn plain(id: &'static str, words: &'static str) -> Plain {
+    Plain {
+        id,
+        words,
+        begins: &[],
+    }
+}
+
+const PLAIN: [Plain; 10] = [
+    plain("notes", "An empty one, for a layer"),
+    plain("multiply", "One sound times another"),
+    // At its own 50 % a note it's in tune with comes out twice as high, which is 6 dB.
+    Plain {
+        begins: &[("feedback", 40.0)],
+        ..plain("delay", "Only the later sound")
+    },
+    plain("level", "Louder or quieter"),
+    plain("envelope", "Rises and falls with each note"),
+    plain("lfo", "Back and forth, in time"),
+    plain("free_lfo", "Back and forth, in Hz"),
+    plain("touch", "How hard a note is played"),
+    plain("follow", "How loud another sound is"),
+    plain("random", "A new value each time"),
 ];
 
 /// The words on a node's row, if a window can add it by hand. Not one that only comes with its track, the song or a send,
@@ -151,8 +170,8 @@ pub(crate) fn add_words(node: &NodeInfo, about: &About) -> Option<&'static str> 
         return None;
     }
     let sound = SOUNDS.iter().find(|sound| sound.id == about.id);
-    let words = WORDS.iter().find(|(id, _)| *id == about.id);
-    let words = words.map(|(_, words)| *words);
+    let words = PLAIN.iter().find(|plain| plain.id == about.id);
+    let words = words.map(|plain| plain.words);
     Some(
         sound
             .map(|sound| sound.about)
@@ -205,8 +224,12 @@ pub fn add_node(draft: &mut SongDraft, is: &str, place: Place) -> Result<Id, Not
     }
     let sound = SOUNDS.iter().find(|sound| sound.source == is);
     let level = sound.filter(|sound| sound.sort != Sort::Effect);
-    let set = level.map(|sound| ("level".to_string(), Value::from(sound.level)));
-    Ok(add(draft, place, is, called, set.into_iter().collect())?)
+    let level = level.map(|sound| ("level", sound.level));
+    let plain = PLAIN.iter().find(|plain| plain.id == is);
+    let begins = plain.map_or(&[][..], |plain| plain.begins);
+    let set = level.into_iter().chain(begins.iter().copied());
+    let set = set.map(|(name, to)| (name.to_string(), Value::from(to)));
+    Ok(add(draft, place, is, called, set.collect())?)
 }
 
 /// Of a recording's `sampler`.

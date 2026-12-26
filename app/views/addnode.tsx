@@ -10,8 +10,8 @@ const GROUPS = [["source", "Makes sound"], ["effect", "Changes sound"], ["contro
 /** `chosen`: the box that's chosen. `onAdded`: what's new, and whether it moves settings. */
 export function AddPanel({ under, song, track, act, chosen, onClose, onAdded }: { under: HTMLElement; song: Song; track: Track; act: Act; chosen?: string; onClose: () => void; onAdded: (id: string, control: boolean) => void }) {
   const notes = track.nodes.filter((n) => n.holds);
-  /** The Notes box a node is in, also a control that moves something outside it. */
-  const boxOf = (n?: Node) => (n?.holds ? n.id : n?.inside);
+  /** The Notes box that a box is or is in. A control that moves something is where what it moves is. */
+  const boxOf = (n?: Node & { moves?: { node: number } }) => (n?.holds ? n.id : (n?.inside ?? (n?.moves && track.nodes[n.moves.node]?.inside)));
   // What was so when it was opened. If it's gone by the time of a press, nothing is added: it never goes somewhere else.
   const [was] = useState(() => {
     const node = track.nodes.find((n) => n.id === chosen) ?? track.controls.find((n) => n.id === chosen);

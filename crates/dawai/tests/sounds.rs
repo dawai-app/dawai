@@ -607,12 +607,14 @@ fn by_hand() -> Vec<String> {
 
 /// Adds it, if it can be there. Gives the change's number.
 fn adds(open: &mut OpenSong, is: &str, place: Where) -> Option<u64> {
-    let (made, number) = does(open, |draft| link::add_node(draft, is, place).ok());
-    // A refused edit leaves nothing behind in a window's, but here a draft is done as far as it got.
-    if made.is_none() && number != 0 {
-        open.undo(number, ask()).unwrap();
-    }
-    made.map(|_| number)
+    let (made, steps) = open.make_steps(|song| {
+        let mut draft = song.draft();
+        let made = link::add_node(&mut draft, is, place).is_ok();
+        (made, draft.done().0)
+    });
+    // Some are only refused once the edit is looked at as a whole, such as an Echo in a Notes box.
+    let asked = made.then(|| open.edit(steps, ask()).ok())??;
+    asked.map(|asked| asked.number)
 }
 
 #[test]

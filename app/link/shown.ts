@@ -339,7 +339,7 @@ export class Shown {
         const node = heard.findIndex((h) => h.id === w.to), setting = node < 0 ? -1 : (info(heard[node]!)?.settings.findIndex((s) => s.id === w.into) ?? -1);
         return setting < 0 ? [] : [{ node, setting }];
       }).sort((a, b) => a.node - b.node || a.setting - b.setting);
-      if (moves) return [{ ...this.#node(n), moves, ...(boxOf.has(n.id) && { inside: boxOf.get(n.id)! }) }];
+      if (moves) return [{ ...this.#node(n), moves }];
       // One with a cable that the patch can't draw, such as into another control, moves something: it stays out.
       if (from.get(n.id)?.length) return [];
       return [this.#node(n, undefined, { state: n.on ? "Moves nothing yet" : "Off, moves nothing yet", ...(boxOf.has(n.id) && { inside: boxOf.get(n.id)! }) })];
