@@ -30,7 +30,8 @@ test("muted or without sound there's no handle, and neither the mouse nor a key 
     assert.equal(await page.locator(".volume :is(.handle, .fill)").count(), 0);
     await slider(page).focus();
     await page.keyboard.press("End");
-    await slider(page).dblclick();
+    const box = (await slider(page).boundingBox())!;
+    await page.mouse.dblclick(box.x + box.width / 4, box.y + box.height / 2);
     await settled(page);
     assert.equal(await reads(page), text);
     await gallery.done(page);
@@ -44,6 +45,7 @@ test("a low window with eight knobs: they scroll, and Volume stays whole at the 
   await settled(page);
   const inSight = () => page.locator(".volume").evaluate((e) => { const r = e.getBoundingClientRect(), all = e.parentElement!.getBoundingClientRect(); return r.bottom <= all.bottom && r.height > 50; });
   assert.equal(await inSight(), true);
+  assert.equal(await page.getByText("Starts quiet each time").evaluate((e) => e.scrollWidth <= e.clientWidth), true, "all of it can be read");
   assert.ok(await page.locator(".bigs").evaluate((e) => e.scrollHeight > e.clientHeight));
   await page.locator(".bigs").evaluate((e) => e.scrollTo(0, e.scrollHeight));
   assert.equal(await inSight(), true);

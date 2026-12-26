@@ -162,8 +162,10 @@ fn run() -> Result<(), Ended> {
             .quieter()
             .filter(|_| matches!(moves, Moves::Speakers(_)))
     };
-    if let Some(said) = moves.silent_because().or_else(quieter) {
-        say(std::io::stderr(), &said);
+    let said = [asked.gone(), moves.silent_because().or_else(quieter)];
+    let said: Vec<String> = said.into_iter().flatten().collect();
+    if !said.is_empty() {
+        say(std::io::stderr(), &said.join(" "));
     }
     let windows = dawai::windows(new_secret(6)?, &you);
     // A quarter of the Mac's memory is for recordings. If nobody can tell how much that is, it's as if there were 8 GB.

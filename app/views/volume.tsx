@@ -28,7 +28,8 @@ export function Volume({ volume, act }: { volume: State; act: Act }) {
   };
   const text = no ? no.word : volumeText(db);
   const { props, turning } = useDial({ name: "Volume", value: place, text, start: placeOf(START), disabled: !!no, onTurn: turn }, { along: "right", reach: "itself" });
-  useEffect(() => { if (!turning && !waits) setMine(undefined); }, [turning, waits]);
+  // An answer can come before React has drawn the waiting for it. So it looks again whenever the hand's place changes.
+  useEffect(() => { if (!turning && !waits) setMine(undefined); }, [turning, waits, mine]);
   // What's heard: up slowly and down at once. It's drawn on every frame, and never goes through React.
   const bar = useRef<HTMLSpanElement>(null), heard = useRef(place), was = useRef(performance.now());
   const draw = () => bar.current?.style.setProperty("--now", String(heard.current));

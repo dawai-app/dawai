@@ -65,11 +65,17 @@ impl Launch {
         if self.muted {
             return None;
         }
-        let gone = self.gone.map(|word| format!("{word} is gone. "));
         Some(format!(
-            "{}The sound starts {} dB quieter than the song, so the first Play isn't loud. To hear it louder, turn up Volume, at the bottom left of the window.",
-            gone.unwrap_or_default(),
+            "The sound starts {} dB quieter than the song, so the first Play isn't loud. To hear it louder, turn up Volume, at the bottom left of the window.",
             -QUIET
+        ))
+    }
+
+    /// For whoever starts it with a word that did something once, whether or not anything is heard.
+    pub fn gone(&self) -> Option<String> {
+        let word = self.gone?;
+        Some(format!(
+            "{word} is gone: Volume, at the bottom left of the window, does that now."
         ))
     }
 }
@@ -306,11 +312,11 @@ mod tests {
     fn it_starts_quiet_whatever_its_told() {
         let rest = "--data /a --agents-port 0 --window-port 0 --songs /b";
         for (words, says) in [
-            (rest.to_string(), "The sound starts 24 dB quieter"),
-            (format!("{rest} --louder"), "--louder is gone. The sound"),
+            (rest.to_string(), None),
+            (format!("{rest} --louder"), Some("--louder is gone: Volume")),
             (
                 format!("--full-level {rest} --louder"),
-                "--full-level is gone. The sound",
+                Some("--full-level is gone: Volume"),
             ),
         ] {
             let launch = read(&words).expect("it's right");
@@ -325,11 +331,18 @@ mod tests {
                 }
             );
             let said = launch.quieter().expect("it's heard");
-            assert!(said.starts_with(says), "{said}");
+            assert!(said.starts_with("The sound starts 24 dB quieter"), "{said}");
             assert!(said.contains("turn up Volume"), "{said}");
+            let gone = launch.gone();
+            assert_eq!(gone.is_some(), says.is_some());
+            assert!(
+                gone.unwrap_or_default()
+                    .starts_with(says.unwrap_or_default())
+            );
         }
         let muted = read(&format!("{rest} --muted --louder")).expect("it's right");
         assert_eq!(muted.quieter(), None);
+        assert!(muted.gone().is_some());
         // Up to the last step it's the same as what the owner hears.
         let usual = read(rest).expect("it's right").out();
         assert_eq!(
