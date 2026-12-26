@@ -22,10 +22,10 @@ test("two ways out, two ways in, a sound into a knob, and none at all", () => {
   assert.deepEqual([box(mod).ways![0]!.knob!.text, box(mod).moving, box(mod).state], ["up to +12 semitones", [filter], undefined], "a box that only moves a knob is joined up");
   assert.deepEqual(says(lone), []);
   // Each sound cable is drawn: into the filter from both, and into the mixer from both. The knob's is no sound into it.
-  const into = (id: string) => { const i = track.nodes.indexOf(box(id)), n = box(id); return [...(n.apart ? [] : [track.nodes[n.after ?? i - 1]!.id]), ...(n.also ?? [])].sort(); };
+  const into = (id: string) => { const i = track.nodes.indexOf(box(id)), n = box(id); return [...(n.apart ? [] : [track.nodes[n.after ?? i - 1]!.id]), ...(n.fed ?? [])].sort(); };
   assert.deepEqual(into(filter), [saw, noise].sort());
   assert.deepEqual([...(track.alsoMixes ?? []), track.nodes[track.mixes!]!.id].sort(), [saw, filter].sort());
-  assert.equal(box(mod).also, undefined);
+  assert.equal(box(mod).fed, undefined);
 });
 
 test("in a Notes box the way out is by the box's name, and all that goes out is drawn into what comes after", () => {
@@ -34,6 +34,6 @@ test("in a Notes box the way out is by the box's name, and all that goes out is 
   w.cable(one, notes, "out"); w.cable(two, notes, "out"); w.cable(filter, notes, "out"); w.cable(mod, filter, "cutoff", { amount: 7 }); w.cable(notes, echo); w.cable(echo, bass.mute);
   const track = shown(w), box = (id: string) => track.nodes.find((n) => n.id === id)!;
   assert.deepEqual(box(one).ways!.map((x) => [x.says, x.to]), [["Out of Voice", notes]]);
-  const i = track.nodes.indexOf(box(echo)), from = [track.nodes[box(echo).after ?? i - 1]!.id, ...(box(echo).also ?? [])];
+  const i = track.nodes.indexOf(box(echo)), from = [track.nodes[box(echo).after ?? i - 1]!.id, ...(box(echo).fed ?? [])];
   assert.deepEqual(from.sort(), [one, two, filter].sort(), "not from the one that only moves a knob");
 });

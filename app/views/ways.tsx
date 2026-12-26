@@ -2,10 +2,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "../look/index.ts";
 import { Line } from "./moves.tsx";
-import type { Act, Node, Way } from "./model.ts";
+import type { Act, Node, SoundWay } from "./model.ts";
 
 /** A way that moves no setting, so there's no amount. Why it couldn't be removed stands under it. */
-function Plain({ way, how, act, onRemove, onChange }: { way: Way; how: string; act: Act; onRemove: () => void; onChange: () => void }) {
+function Plain({ way, how, act, onRemove, onChange }: { way: SoundWay; how: string; act: Act; onRemove: () => void; onChange: () => void }) {
   const [wrong, refuse] = useState<string>();
   return (
     <div className="move" data-link={way.id}>

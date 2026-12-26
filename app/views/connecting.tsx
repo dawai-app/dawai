@@ -13,14 +13,13 @@ export interface Connecting {
   picking?: string; // the macro, control or box that something is being picked for
   sending?: true; // it's a box's sound that's being sent
   takes: (box: string) => boolean; // whether that could be picked: something of this box to move, or the box to send sound into
-  box: (box: string) => "can" | "cannot" | undefined; // how a box of a patch looks
   knob: (box: string, name: string) => Picked;
-  mixer: (track: string) => "can" | "cannot" | undefined;
+  mixer: (track: string) => "can" | undefined;
   send: (box: string, was?: string) => void; // `was`: the cable of the way that's changed
   menu: (target: MoveTarget, fixed?: boolean) => MenuItem[];
   start: (from: string) => void;
 }
-const NOT_HERE: Connecting = { takes: () => false, box: () => undefined, knob: () => "cannot", mixer: () => undefined, send: () => {}, menu: () => [], start: () => {} };
+const NOT_HERE: Connecting = { takes: () => false, knob: () => "cannot", mixer: () => undefined, send: () => {}, menu: () => [], start: () => {} };
 export const Connects = createContext<Connecting>(NOT_HERE);
 export const useConnects = () => useContext(Connects);
 
@@ -216,9 +215,7 @@ export function useConnecting({ song, act, over, open, selected, onList, onNamed
     ...(to && { sending: true as const }),
     takes,
     knob,
-    // One whose knob can be picked isn't faded, or its knobs would be too.
-    box: (box) => (!picking ? undefined : takes(box) ? "can" : to && nodesOf(song).find((n) => n.id === box)?.settings.some((s) => knob(box, s.name) === "can") ? undefined : "cannot"),
-    mixer: (track) => (!to ? undefined : to.mixer && to.track?.id === track ? "can" : "cannot"),
+    mixer: (track) => (to?.mixer && to.track?.id === track ? "can" : undefined),
     send: (box, was) => {
       stop();
       const track = channels(song).find((t) => t.nodes.some((n) => n.id === box)), node = track?.nodes.find((n) => n.id === box);

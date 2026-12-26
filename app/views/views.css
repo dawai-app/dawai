@@ -451,6 +451,8 @@
 .frame.picking .knob[data-pick="cannot"] { opacity: 1; }
 .frame.picking .knob[data-pick="cannot"] .face, .frame.picking .knob.holds > * { color: var(--dim); }
 .frame.picking .knob[data-pick="cannot"] .face { opacity: 0.35; }
+/* A box that sound can't go into. Not the whole box: its knobs may be what's picked. */
+.patch.sending .node:not([data-pick="can"]) > [data-item] { color: var(--dim); }
 .view > .pickbar { flex: none; margin-bottom: 8px; padding-block: 6px; }
 .pickbar .refused { display: block; font-weight: 400; }
 

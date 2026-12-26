@@ -126,7 +126,7 @@ function Patch({ song, track, act, box: chosen, back, shows, take, onBox }: { so
       track.nodes.forEach((n, i) => { if (i === track.late) join(mixer, place(i)); else if (i && !n.apart) join(place(n.after ?? i - 1), place(i)); });
       if (mixes >= 0) join(place(mixes), mixer);
       const placeOf = (id: string) => place(track.nodes.findIndex((n) => n.id === id));
-      track.nodes.forEach((n, i) => n.also?.forEach((id) => join(placeOf(id), place(i))));
+      track.nodes.forEach((n, i) => n.fed?.forEach((id) => join(placeOf(id), place(i))));
       track.alsoMixes?.forEach((id) => join(placeOf(id), mixer));
       // A sound that moves a setting is drawn as a control's cable, under the boxes.
       const rectOf = (id: string) => e.querySelector(`[data-box-id="${CSS.escape(id)}"][data-part] .node`)?.getBoundingClientRect();
@@ -207,7 +207,7 @@ function Patch({ song, track, act, box: chosen, back, shows, take, onBox }: { so
     menu: boxMenu(act, n, { ...more, ...(n.ways && act.sendSound && { send: () => connects.send(n.id) }), rename: () => rename(n.id), run: (what) => run(n.id, what) }),
     onRename: renaming === n.id ? (name: string | undefined) => closes(name && name !== n.name ? act.renameBox(track.id, n.id, name) : undefined, () => rename(undefined)) : undefined,
   });
-  const control = (k: Control, c: number) => <Fragment key={k.id}><div data-part="control" data-box-id={k.id}><Box {...does(k, { control: true, open: () => onBox(k.id, true), connect: () => connects.start(k.id) })} pick={connects.sending && connects.box(k.id)} name={k.name} state={k.moves ? undefined : k.state} selected={chosen === k.id} onPress={() => onBox(k.id)} onOpen={() => onBox(k.id, true)}>{marked(k, true, knobs(c, true))}</Box></div>{k.hears && <Listens song={song} track={track} node={k} act={act} />}</Fragment>;
+  const control = (k: Control, c: number) => <Fragment key={k.id}><div data-part="control" data-box-id={k.id}><Box {...does(k, { control: true, open: () => onBox(k.id, true), connect: () => connects.start(k.id) })} pick={connects.sending && connects.takes(k.id) ? "can" : undefined} name={k.name} state={k.moves ? undefined : k.state} selected={chosen === k.id} onPress={() => onBox(k.id)} onOpen={() => onBox(k.id, true)}>{marked(k, true, knobs(c, true))}</Box></div>{k.hears && <Listens song={song} track={track} node={k} act={act} />}</Fragment>;
   // One that moves nothing has a place of its own: after its Notes box's boxes, or else at the end of the row.
   const row = track.nodes.map((n, i) => { const here = knobs(i, false); return { id: n.id, is: (
     <div key={n.id} className={"stack" + ((n.holds && i) || (n.loose && (n.apart || !i)) ? " beside" : "")}>
@@ -217,7 +217,7 @@ function Patch({ song, track, act, box: chosen, back, shows, take, onBox }: { so
           <Button small kind="quiet" title={g.stopped} label={`Remove: ${from.name} back into ${n.name}`} onPress={() => remove(g.id, from, n)}>Remove</Button>
         </span>
       ); })}
-      <div data-part="chain" data-box-id={n.id}><Box {...does(n, { open: () => onBox(n.id, true) })} pick={connects.sending && connects.box(n.id)} name={n.name} hint={whyLoose(n)} selected={chosen === n.id} onPress={() => onBox(n.id)} track={track.colour} state={n.state} progress={n.progress} more={n.settings.length - here.length} onOpen={() => onBox(n.id, true)}>{marked(n, false, here)}</Box></div>
+      <div data-part="chain" data-box-id={n.id}><Box {...does(n, { open: () => onBox(n.id, true) })} pick={connects.sending && connects.takes(n.id) ? "can" : undefined} name={n.name} hint={whyLoose(n)} selected={chosen === n.id} onPress={() => onBox(n.id)} track={track.colour} state={n.state} progress={n.progress} more={n.settings.length - here.length} onOpen={() => onBox(n.id, true)}>{marked(n, false, here)}</Box></div>
       {track.controls.map((k, c) => k.moves?.node === i && control(k, c))}
       {n.hears && <Listens song={song} track={track} node={n} act={act} />}
     </div>
@@ -230,7 +230,7 @@ function Patch({ song, track, act, box: chosen, back, shows, take, onBox }: { so
     row.splice(at, 0, { id: k.id, is: <div key={k.id} className="stack alone">{control(k, c)}</div> });
   });
   return (
-    <div className="lane patch" onKeyDown={plusKey}>
+    <div className={"lane patch" + (connects.sending ? " sending" : "")} onKeyDown={plusKey}>
       {track.free ? <p className="no-sound">This track has no sound yet. <Button small onPress={act.findSound}>Find a sound</Button> {plusButton}</p> : plusButton && <p className="adds">{plusButton}</p>}
       {adding && <AddPanel under={adding} song={song} track={track} act={act} chosen={chosen} onClose={() => setAdding(undefined)} onAdded={(id, control) => { setAdding(undefined); setAdded({ id, control }); }} />}
       <div className="inner" ref={box} onPointerDownCapture={hold} style={rounds.length ? { paddingTop: 16 + LINE * rounds.length } : undefined}>

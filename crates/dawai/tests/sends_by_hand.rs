@@ -50,15 +50,15 @@ fn fm_built_by_hand_sounds_different_and_each_step_is_one_undo() {
         found.expect("it has one")["id"].clone()
     };
     let bass = one(&|one| one["kind"] == "track" && one["name"] == "Bass");
-    let sampler = one(&|one| one["is"] == "sampler");
-    // A Notes box with a Tone, which is all that's heard.
+    let voice = one(&|one| one["is"] == "notes" && one["in"] == bass);
+    let saw = one(&|one| one["is"] == "saw" && one["in"] == voice);
+    // A Tone in its Notes box, which is all that's heard.
     let steps = json!([
-        {"set": sampler, "field": "on", "now": false},
-        {"do": "add_node", "as": "?box", "is": "notes", "in": bass},
-        {"do": "add_node", "as": "?tone", "is": "tone", "in": "?box"},
+        {"set": saw, "field": "on", "now": false},
+        {"do": "add_node", "as": "?tone", "is": "tone", "in": voice},
     ]);
     let (_, ids) = edit(&mut window, steps);
-    let (voice, first) = (ids["?box"].clone(), ids["?tone"].clone());
+    let first = ids["?tone"].clone();
     let plain = hears(&agent);
     let before = sorted(song(&dawai, &place));
 

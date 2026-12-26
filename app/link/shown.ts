@@ -1,7 +1,7 @@
 // Turns the song's records into what the views draw: app/views/model.ts. After a change it makes again only what the change
 // touched. Everything else is the very same object as before, so its picture is kept.
 import { TICKS_PER_QUARTER, TimeMap } from "../time/map.ts";
-import type { Apart, Goes, GoesBack, Clip, Control, DrumRow, Macro, MacroLink, Master, Node, Placed, Setting, Song, Track, Way } from "../views/model.ts";
+import type { Apart, Goes, GoesBack, Clip, Control, DrumRow, Macro, MacroLink, Master, Node, Placed, Setting, Song, SoundWay, Track } from "../views/model.ts";
 import type { Note } from "../look/index.ts";
 import { Curves } from "./curves.ts";
 import type { Held, Of } from "./held.ts";
@@ -363,9 +363,9 @@ export class Shown {
     const nameAt = new Map([...heard.map((n) => [n.id as Ref, called(n)] as const), ...inOrder.filter((n) => info(n)?.gives === "control").map((n) => [n.id as Ref, nameOf(n, info(n))] as const)]);
     const here = [...nameAt].map(([id, name]) => ({ id: id as string, name }));
     /** Where a box's sound goes: its cables, in the order they were made. */
-    const ways = (n: Of<"node">): { ways: Way[]; sends?: true; moving?: string[] } => {
+    const ways = (n: Of<"node">): { ways: SoundWay[]; sends?: true; moving?: string[] } => {
       let sends = false;
-      const all = [...(from.get(n.id) ?? [])].sort(byAge).flatMap((w): Way[] => {
+      const all = [...(from.get(n.id) ?? [])].sort(byAge).flatMap((w): SoundWay[] => {
         if (w.into === "trigger") return [];
         const there = held.is(w.to, "node"), own = parts.has(w.to as Ref);
         if (there && (own || nameAt.has(there.id as Ref)) && !this.#carries(w)) {
@@ -383,8 +383,8 @@ export class Shown {
     const order = this.#order(heard, (n) => !!looseAt(n), from, closing);
     const goesBack = this.#goesBack(heard, from, closing);
     const nodes = kept(was?.nodes, heard.map((n, i) => {
-      const by = source(n, i), why = loose.get(n.id), also = sources(n).filter((j) => j !== by).map((j) => heard[j]!.id as string);
-      return this.#node(n, was?.nodes, { name: called(n), ...(info(n)?.holds && { holds: true }), ...(boxOf.has(n.id) && { inside: boxOf.get(n.id)! }), ...(i > 0 && by === undefined && i !== late && { apart: true }), ...(by !== undefined && by !== i - 1 && { after: by }), ...(also.length && { also }),
+      const by = source(n, i), why = loose.get(n.id), fed = sources(n).filter((j) => j !== by).map((j) => heard[j]!.id as string);
+      return this.#node(n, was?.nodes, { name: called(n), ...(info(n)?.holds && { holds: true }), ...(boxOf.has(n.id) && { inside: boxOf.get(n.id)! }), ...(i > 0 && by === undefined && i !== late && { apart: true }), ...(by !== undefined && by !== i - 1 && { after: by }), ...(fed.length && { fed }),
         ...(info(n)?.gives === "sound" && ways(n)), ...(info(n)?.inputs.includes("sound") && { takes: true }),
         ...(why && { loose: why, state: n.on ? "Not connected" : "Off, not connected" }), ...(!why && looseAt(n) && { inLoose: true }), ...(order.has(n.id) && { order: order.get(n.id)! }) });
     }));
@@ -523,7 +523,7 @@ export class Shown {
     const info = n && this.#nodes.get(n.is);
     if (!info) return [];
     const moved = new Map(this.#held.naming(n.id, "cable").flatMap((w) => { const by = w.to === n.id && this.#held.is(w.from, "node"); return by && by.is === "macro" && w.into ? [[w.into, by.name]] : []; }));
-    const controlled = new Set(this.#held.naming(n.id, "cable").filter((w) => { const by = w.to === n.id && this.#held.is(w.from, "node"); return by && by.is !== "macro"; }).map((w) => w.into));
+    const controlled = new Set(this.#held.naming(n.id, "cable").filter((w) => { const by = w.to === n.id && this.#held.is(w.from, "node"); return by; }).map((w) => w.into));
     return info.settings.map((s) => ({ id: s.id, name: s.name, ...this.#reads(s, n.set), ...this.#at(n.id, s), ...(moved.has(s.id) && { movedBy: moved.get(s.id) }), ...(controlled.has(s.id) && { moved: true }), ...(!s.amount && { fixed: true }), ...(s.fast && s.amount && { fast: true as const }) })).map((s) => this.#back(n.id, s));
   }
 
