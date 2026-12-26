@@ -12,7 +12,13 @@ test("a track that others play through says who, and one that nothing goes into 
   const { page, faults } = await open("Song");
   await pretend(page, (p) => {
     const tracks = () => [...p.song.values()].filter((x) => x.kind === "track") as unknown as { id: never; name: string }[];
-    const add = (name: string, order: number) => { p.by("p1", { do: "add_track", as: "?t" }); const made = tracks().at(-1)!; p.by("a2", { set: made.id, field: "name", now: name }, { set: made.id, field: "order", now: order }); return made.id; };
+    // A track as dawai makes one: its own four nodes, joined up.
+    const add = (name: string, order: number) => {
+      const own = ["in", "mute", "level", "out"].map((is) => ({ make: { id: `?${is}`, kind: "node", in: "?t", is, own: true, name: is, on: true, x: 0, y: 0 } }));
+      const wires = [["in", "mute"], ["mute", "level"], ["level", "out"]].map(([from, to]) => ({ make: { id: `?${from}-${to}`, kind: "cable", from: `?${from}`, to: `?${to}`, into: "sound" } }));
+      p.by("a2", ...([{ make: { id: "?t", kind: "track", name, colour: 7, order } }, ...own, ...wires] as never[]));
+      return tracks().at(-1)!.id;
+    };
     const one = add("Bus", 20), all = add("Room", 21);
     add("Spare", 22);
     const [drums, bass, chords] = ["Drums", "Bass", "Chords"].map((name) => tracks().find((t) => t.name === name)!.id);
