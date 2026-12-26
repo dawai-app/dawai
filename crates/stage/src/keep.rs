@@ -94,6 +94,8 @@ pub struct Keep {
     /// Where it goes in the song.
     pub at: Ticks,
     pub until: Ticks,
+    /// That's not where it was heard. Also if the song jumped or went round meanwhile, so that it was heard at no one place.
+    pub is_elsewhere: bool,
     /// The clips that go, or lose a part.
     pub replaces: Vec<Replaced>,
     /// Automation of clips that isn't kept, because it or its loop changed while it played, or the node is gone: the track, the
@@ -315,6 +317,7 @@ impl Stage {
             most,
             at,
             until: end(at),
+            is_elsewhere,
             replaces: vec![],
             left_out: vec![],
             moved: BTreeMap::new(),

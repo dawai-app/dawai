@@ -5,7 +5,7 @@ use crate::files::NotTaken;
 use crate::songs::SongsWent;
 use crate::sounds::{self, SOUNDS, Sort, Sound};
 use crate::steps::{MadeUp, Wrong};
-use crate::{Address, Playback, Saving, Silent, VERSION, Volume};
+use crate::{Address, NotHere, Playback, Saving, Silent, VERSION, Volume};
 use kit::describe::{self, Def, Gives, Input, Moves, Unit};
 use serde_json::{Map, Value as Json, json};
 use song::saving::Sound as Ready;
@@ -283,6 +283,7 @@ pub fn whole(
         ("players", &now.players),
         ("keeps", &now.keeps),
         ("exports", &now.exports),
+        ("not_loaded", &now.not_loaded),
         ("measuring", &now.measuring),
     ] {
         out.extend(format!(",\"{name}\":").as_bytes());
@@ -349,6 +350,7 @@ pub struct Now {
     pub players: Json,
     pub keeps: Json,
     pub exports: Json,
+    pub not_loaded: Json,
     pub measuring: Json,
 }
 
@@ -389,6 +391,12 @@ impl Now {
         new.then(|| text(&json!({"is": "given", "given": self.given})))
     }
 
+    /// Which samples can't be heard, if that's news. It comes after the changes, so a window knows the sample.
+    pub fn not_loaded_since(&self, before: &Now) -> Option<Vec<u8>> {
+        let new = self.not_loaded != before.not_loaded;
+        new.then(|| text(&json!({"is": "not_loaded", "not_loaded": self.not_loaded})))
+    }
+
     /// How every player is, if that's news. After the changes too, so a window knows a player before it's named here.
     pub fn players_since(&self, before: &Now) -> Option<Vec<u8>> {
         let new = self.players != before.players;
@@ -426,6 +434,46 @@ impl Now {
         let new = self.solo != before.solo;
         new.then(|| text(&json!({"is": "solo", "solo": self.solo})))
     }
+}
+
+/// The samples whose recording can't be heard now. What's needed and used is in bytes.
+pub fn not_loaded(all: &[(Id, NotHere)]) -> Json {
+    let each = all.iter().map(|(sample, why)| {
+        let mut said = json!({ "sample": sample.to_string() });
+        said["how"] = match why {
+            NotHere::Loading => LOADING,
+            NotHere::Missing => "missing",
+            NotHere::CantBeRead(_) => "cant_be_read",
+            NotHere::DoesntFit { .. } => "doesnt_fit",
+        }
+        .into();
+        match why {
+            NotHere::Loading | NotHere::Missing => {}
+            NotHere::CantBeRead(why) => said["why"] = why.as_str().into(),
+            NotHere::DoesntFit { needs, used, limit } => {
+                for (name, bytes) in [("needs", needs), ("used", used), ("limit", limit)] {
+                    said[name] = (*bytes).into();
+                }
+            }
+        }
+        said
+    });
+    each.collect()
+}
+
+const LOADING: &str = "loading";
+
+/// Whether all that's different is that some of those that were loading aren't any more.
+pub fn only_loaded_on(before: &Json, now: &Json) -> bool {
+    let all = |list: &Json| list.as_array().cloned().unwrap_or_default();
+    let before = all(before);
+    let before: HashMap<&str, &Json> = { before.iter() }
+        .filter_map(|one| Some((one["sample"].as_str()?, one)))
+        .collect();
+    all(now).iter().all(|one| {
+        let was = one["sample"].as_str().and_then(|id| before.get(id));
+        was.is_some_and(|was| *was == one || was["how"] == LOADING)
+    })
 }
 
 /// Each change that was a keep and can still be changed, how many bars it kept, and whether they were asked for as the newest.
@@ -2251,6 +2299,32 @@ mod tests {
                     .unwrap(),
                 ),
             ),
+            (
+                "dawai-not_loaded",
+                json(
+                    Now {
+                        not_loaded: not_loaded(&[
+                            (Id::new(Kind::Sample, 3), NotHere::Loading),
+                            (Id::new(Kind::Sample, 4), NotHere::Missing),
+                            (
+                                Id::new(Kind::Sample, 5),
+                                NotHere::CantBeRead("This file is damaged.".into()),
+                            ),
+                            (
+                                Id::new(Kind::Sample, 6),
+                                NotHere::DoesntFit {
+                                    needs: 90_000_000,
+                                    used: 3_950_000_000,
+                                    limit: 4_000_000_000,
+                                },
+                            ),
+                        ]),
+                        ..Now::default()
+                    }
+                    .not_loaded_since(&Now::default())
+                    .unwrap(),
+                ),
+            ),
             ("dawai-players", {
                 let mut two = Song::new(nodes());
                 // Ids have to have been given out, so these are asked for until they're the example's.
@@ -2893,6 +2967,7 @@ mod tests {
             players: example["players"].clone(),
             keeps: example["keeps"].clone(),
             exports: example["exports"].clone(),
+            not_loaded: example["not_loaded"].clone(),
             measuring: example["measuring"].clone(),
         };
         let answers = [

@@ -17,6 +17,7 @@ import { useRinging } from "./ringing.ts";
 import { exportsOf } from "./exports.ts";
 import { launchedAt } from "./plays.ts";
 import { removedBy } from "./who.ts";
+import { noLongerClips } from "./keep.ts";
 import { savedAs, useSaving } from "./saving.ts";
 import type { Stuck } from "./socket.ts";
 import { place } from "./units.ts";
@@ -122,6 +123,7 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
   useLostSolo(dawai, known, say, unsay);
   useLooped(known, who, act, say, unsay);
   useLinedUp(dawai, known, said.some((m) => m.id === "off bar"), unsay);
+  useLeftClips(known, setSaid);
   const { saveAsked, onWhyNotSaved } = useSaving(dawai, known, say, unsay);
 
   // Nothing else in the window says the song's name.
@@ -244,6 +246,13 @@ function useLooped({ looped, loop, music }: Known, who: ReadonlyMap<string, Pers
 /** Takes away the notice about clips off the bar lines once they're on them again. */
 function useLinedUp(dawai: Dawai, { music }: Known, there: boolean, unsay: (id: string) => void) {
   useEffect(() => { if (there && linedUp(dawai)) unsay("off bar"); }, [music, there]);
+}
+
+/** Takes "You're still hearing Clips." out of the notice after a Keep once no track plays a clip from the grid. The rest
+ *  of the notice stays, and it doesn't count as a new one. */
+function useLeftClips({ plays }: Known, setSaid: (to: (all: Said[]) => Said[]) => void) {
+  const clips = plays.some((p) => "clip" in p);
+  useEffect(() => { if (!clips) setSaid((all) => all.map((m) => (m.id === "kept" ? { ...m, text: noLongerClips(m.text) } : m))); }, [clips]);
 }
 
 /** What's waiting, counted again when what's waiting changes, or the bar that's playing. */

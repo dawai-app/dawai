@@ -275,6 +275,55 @@ fn an_edit_lands_once_it_is_certain_what_comes_of_its_recording() {
     }
 }
 
+/// What `hear`, `look` and the window are told of a recording, while they load and right after each has arrived.
+#[test]
+fn everyone_who_asks_for_a_recording_is_told_the_same() {
+    let files = Files::new();
+    let mut desk = Desk::default();
+    for (at, name) in ["one.wav", "gone.wav", "text.wav"].into_iter().enumerate() {
+        plays(&mut desk, name, at as f64);
+    }
+    files.make("one.wav");
+    fs::write(files.0.join("text.wav"), "text").unwrap();
+    let reader = Reader::start(Memory::new(LOTS), files.find()).unwrap();
+    let mut open = OpenSong::new(desk.song, Moves::Steps).read_by(reader);
+    let agree = |open: &OpenSong| {
+        let not_loaded = tools::Dawai::not_loaded(open);
+        let window = link::Dawai::not_loaded(open);
+        let ids = |all: &mut dyn Iterator<Item = Id>| all.collect::<Vec<_>>();
+        assert_eq!(
+            ids(&mut not_loaded.iter().map(|(id, _)| *id)),
+            ids(&mut window.iter().map(|(id, _)| *id))
+        );
+        let records = open.stage().song().records();
+        for (id, sample) in records.of(Kind::Sample) {
+            let file = sample.get("file").unwrap().text().unwrap();
+            let why = not_loaded.iter().find(|(one, _)| *one == id);
+            let why = why.map(|(_, why)| why.clone());
+            assert_eq!(tools::Dawai::is_loaded(open, id), why.is_none(), "{file}");
+            assert_eq!(tools::Dawai::recording(open, file).err(), why, "{file}");
+        }
+        let left = not_loaded.into_iter().map(|(_, why)| why);
+        left.collect::<Vec<_>>()
+    };
+    assert_eq!(agree(&open).len(), 3);
+    open.read_soon();
+    let since = Instant::now();
+    while open.is_reading() {
+        assert!(since.elapsed() < Duration::from_secs(20), "it never ends");
+        open.take_what_was_read(false);
+        let _ = agree(&open);
+    }
+    let left = agree(&open);
+    assert!(
+        matches!(
+            left[..],
+            [tools::NotHere::Missing, tools::NotHere::CantBeRead(_)]
+        ),
+        "{left:?}"
+    );
+}
+
 /// Opens a song's folder, waits for its recordings, and gives what's said of them and the sound of it all.
 fn open_again(folder: &Path) -> (Json, Vec<[f32; 2]>) {
     let opened: Opened = saving::open(folder, translator::nodes()).unwrap();

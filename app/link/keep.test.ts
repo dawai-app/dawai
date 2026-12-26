@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { NODES, Writing } from "./songs.ts";
 import { acting } from "./act.ts";
+import { noLongerClips } from "./keep.ts";
 import { Dawai } from "./dawai.ts";
 import { Pretend } from "./pretend.ts";
 import type { Ask, Kept } from "./messages.ts";
@@ -30,6 +31,12 @@ test("a press keeps 8 bars, says what was replaced, and Change and Undo are ther
   const [notice] = said;
   assert.equal(notice!.text, "Kept the last 8 bars as bars 15–22. They replaced 3 clips.");
   assert.deepEqual([notice!.kept, notice!.actions!.map((a) => a.name)], ["7", ["Undo"]]);
+});
+
+test("the notice's last sentence is about Clips only while a clip plays from the grid, and the rest is left as it is", () => {
+  const said = "Kept the last 8 bars as bars 15–22. They replaced 3 clips.";
+  assert.equal(noLongerClips(`${said} You’re still hearing Clips.`), said);
+  assert.equal(noLongerClips(said), said);
 });
 
 test("after a jump the press says where it was, and the box sends that moment", async () => {
