@@ -222,11 +222,15 @@
 .listens .bad { position: relative; z-index: 1; background: var(--well); margin: 0; max-width: 230px; color: var(--alarm); font-size: var(--text-small); }
 .box-panel .hears { display: flex; flex-wrap: wrap; align-items: start; gap: 10px 18px; padding-top: 12px; }
 .box-panel .hears p.dim { margin: 0; align-self: center; }
-.box-panel { overflow: auto; padding: 6px 14px 14px; }
-.box-panel > .back { margin-left: -8px; }
+.box-panel { overflow: auto; padding: 0 14px 14px; scroll-padding-top: 80px; }
+/* The way back and the name stay where they are while the rest scrolls. */
+.box-panel > .top { position: sticky; top: 0; z-index: 2; padding-top: 6px; background: var(--well); }
+.box-panel .back { margin-left: -8px; }
 .box-panel .all { display: flex; flex-wrap: wrap; gap: 10px 14px; padding-top: 8px; }
 .box-panel .bad { color: var(--alarm); }
 .box-panel > .moves { max-width: 300px; padding-top: 12px; }
+.move > .does { display: flex; gap: 2px; }
+.ways > .buttons { justify-self: start; }
 .broken { display: flex; align-items: center; gap: 8px; margin: 0; }
 .broken span { color: var(--alarm); }
 
@@ -457,6 +461,8 @@
 .frame.picking .knob[data-pick="cannot"] { opacity: 1; }
 .frame.picking .knob[data-pick="cannot"] .face, .frame.picking .knob.holds > * { color: var(--dim); }
 .frame.picking .knob[data-pick="cannot"] .face { opacity: 0.35; }
+/* A box that sound can't go into. Not the whole box: its knobs may be what's picked. */
+.patch.sending .node:not([data-pick="can"]) > [data-item] { color: var(--dim); }
 .view > .pickbar { flex: none; margin-bottom: 8px; padding-block: 6px; }
 .pickbar .refused { display: block; font-weight: 400; }
 
