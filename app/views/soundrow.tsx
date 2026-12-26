@@ -35,7 +35,7 @@ export function SoundRow({ song, now, act, track: channel, selected, kept, onSel
       <div className="row-nodes" role="group" aria-label={`${t.name}: sound`} {...arrows} style={{ gap }} title={why}>
         {withGone(boxes.map(({ node: n, at: i, state, moved }, k) => { const hidden = k >= shown, max = width(k); return { id: n.id, is: (
           <div key={n.id} data-box data-box-id={n.id} data-node={hidden ? undefined : i} className={hidden ? "away" : undefined} inert={hidden || !!why} style={{ maxWidth: hidden ? undefined : max }}>
-            <Box selected={selected && box === n.id} onOpen={() => onSelect(n.id, true)} menu={boxMenu(act, n, { open: () => onSelect(n.id, true), rename: () => rename(n.id), run: (does) => run(n.id, does) })}
+            <Box selected={selected && box === n.id} onOpen={() => onSelect(n.id, true)} menu={boxMenu(act, n, { open: () => onSelect(n.id, true), ...(n.ways && act.sendSound && { send: () => connects.send(n.id) }), rename: () => rename(n.id), run: (does) => run(n.id, does) })}
               onRename={renaming === n.id ? (name) => closes(name && name !== n.name ? act.renameBox(t.id, n.id, name) : undefined, () => rename(undefined)) : undefined}
               name={n.name} hint={max === undefined ? undefined : n.name} track={t.colour} state={state} progress={n.progress} moved={moved} pick={connects.picking === undefined ? undefined : connects.takes(n.id) ? "can" : "cannot"} onPress={() => onSelect(n.id)} />
           </div>) }; }), t.lingeringBoxes ?? [], (b) => <div key={b.node.id} className="goes-box"><GoesBox box={b} track={t.colour} act={act} /></div>)}

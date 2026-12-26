@@ -9,8 +9,8 @@ import type { Act, MacroLink } from "./model.ts";
 export interface Source { id: string; name: string; links?: readonly MacroLink[] }
 
 /** One connection. `says`: the other end of it, and `how`: the same as a sentence. A drag shows its number as it goes, and
- *  is one edit when it's let go. */
-function Line({ link, says, how, act, onRemove }: { link: MacroLink; says: string; how: string; act: Act; onRemove: () => void }) {
+ *  is one edit when it's let go. With `onChange`, another place can be picked for it. */
+export function Line({ link, says, how, act, onRemove, onChange }: { link: MacroLink; says: string; how: string; act: Act; onRemove: () => void; onChange?: () => void }) {
   const [held, hold] = useState<number>(), [wrong, refuse] = useState<string>(), asked = useRef(0);
   const { scale } = link, value = held ?? link.value;
   const send = (amount: number) => {
@@ -30,7 +30,7 @@ function Line({ link, says, how, act, onRemove }: { link: MacroLink; says: strin
       // Escape in the field closes the field, and not the list.
       onKeyDownCapture={(e) => { if (e.key === "Escape" && (e.target as HTMLElement).matches("input")) e.preventDefault(); }}>
       <span className="what">{says}</span>
-      <Button small kind="quiet" label={`Remove: ${how}`} onPress={onRemove}>Remove</Button>
+      <span className="does">{onChange && <Button small kind="quiet" label={`Change: ${how}`} onPress={onChange}>Change…</Button>}<Button small kind="quiet" label={`Remove: ${how}`} onPress={onRemove}>Remove</Button></span>
       {scale && <Amount name={`How far ${how}`} value={value} text={held === undefined ? link.text : `up to ${amountWords(scale, amountAt(scale, held))}`}
         onTurn={(v) => { refuse(undefined); hold(v); }} onDone={(v) => send(amountAt(scale, v))}
         onType={(text) => {
