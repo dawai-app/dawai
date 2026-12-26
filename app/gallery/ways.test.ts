@@ -49,9 +49,6 @@ test("sent to a box and to a knob, changed, removed, and a circle that's refused
   await focused(page, "How far Saw goes to Filter cutoff");
   await answered(page);
   assert.deepEqual(await rows(page), ["Filter", "The mixer", "Filter cutoff"]);
-  await clean(page);
-  // The check of a screen may have pressed Escape, which closes the panel.
-  if (!(await page.locator(".ways").count())) await saw.press("Enter");
 
   await button(page, "Remove: Saw goes to Filter").press("Enter");
   await focused(page, "Change: Saw goes to The mixer");
@@ -85,10 +82,14 @@ test("sent to a box and to a knob, changed, removed, and a circle that's refused
   assert.deepEqual(faults, []);
 });
 
-test("the box's name and Back stay in view while its panel scrolls", async () => {
+test("with a knob among its rows, the box's name and Back stay in view while its panel scrolls", async () => {
   const { page, faults } = await gallery.open("view=Song&pretend&open=bass&tab=sound");
   await page.locator('[data-part="chain"] .node > [data-item]', { hasText: "Saw" }).press("Enter");
   await page.locator(".ways").waitFor();
+  await send(page);
+  await page.getByRole("slider", { name: "Cutoff" }).press("Enter");
+  await focused(page, "How far Saw goes to Filter cutoff");
+  await answered(page);
   const panel = page.locator(".box-panel");
   // Low enough that it has to scroll, whatever it holds.
   await panel.evaluate((e) => { e.style.maxHeight = "90px"; e.scrollTop = e.scrollHeight; });
@@ -99,5 +100,8 @@ test("the box's name and Back stay in view while its panel scrolls", async () =>
     const box = (await one.boundingBox())!;
     assert.ok(box.y >= at.y && box.y + box.height <= at.y + at.height, `${box.y} ${at.y}`);
   }
+  // Last, as the check of a screen presses keys.
+  await panel.evaluate((e) => { e.style.maxHeight = ""; e.scrollTop = 0; });
+  await clean(page);
   assert.deepEqual(faults, []);
 });
