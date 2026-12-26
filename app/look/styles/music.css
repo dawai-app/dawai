@@ -71,6 +71,8 @@
 .node .wait.plain { padding: 0; margin: 2px 0 0; outline: none; }
 .node.coming { background: var(--ground); outline: 1.5px dashed var(--ink); outline-offset: -1.5px; }
 .node.going { outline: 1.5px dashed var(--ink); outline-offset: -1.5px; }
+.node:is(.coming, .going) > button:hover { background: none; } /* or it covers the dashes */
+.node:is(.coming, .going):has(> button:hover) { background: var(--lifted); }
 .node .knobs { max-width: 210px; flex-wrap: wrap; }
 .node > .button { justify-self: start; margin: -4px 0 6px 3px; }
 .node .wait .mark { width: 10px; height: 10px; }

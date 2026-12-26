@@ -3231,3 +3231,44 @@ fn a_clip_that_comes_back_waits_for_its_cut() {
         assert_eq!(t.stage.waiting(), [], "{how}");
     }
 }
+
+#[test]
+fn a_waiting_edit_says_what_it_makes_that_is_still_there() {
+    let mut t = tried();
+    t.stage.play_to(1_000);
+    let makes = |t: &Tried, asked: &Asked| t.waiting(asked).makes;
+    let (clip, inside, beside) = t.stage.make_steps(|song| {
+        let [inside, beside] = [0, 1].map(|_| song.new_id(Kind::Note));
+        (song.new_id(Kind::Clip), inside, beside)
+    });
+    let fields = [
+        ("in", t.track.into()),
+        ("name", "New".into()),
+        ("loop", time(BAR)),
+        ("from", time(0)),
+        // It would be heard at once, or the edit wouldn't have to wait.
+        ("at", time(0)),
+        ("for", time(BAR)),
+    ];
+    let steps = vec![
+        Step::make(clip, fields),
+        Step::make(inside, note(clip, 0)),
+        Step::make(beside, note(t.beat, 0)),
+    ];
+    let edit = t.stage.edit(steps, agent(When::AtBar(6))).unwrap();
+    let edit = edit.unwrap();
+    // The clip stands for its note, and a note in a clip that was there for itself.
+    let mut both = vec![clip, beside];
+    both.sort();
+    assert_eq!(makes(&t, &edit), both);
+    let turn = t.turn(-3.0, agent(When::Bar));
+    assert_eq!(makes(&t, &turn), []);
+    // Removed again before it's heard, it isn't there to be drawn.
+    let gone = t
+        .stage
+        .edit(vec![Step::Remove(clip)], agent(When::AtBar(7)));
+    let gone = gone.unwrap().unwrap();
+    assert_eq!(makes(&t, &edit), [beside]);
+    let back = t.stage.undo(gone.number, agent(When::AtBar(8))).unwrap();
+    assert_eq!(makes(&t, &back), [clip]);
+}

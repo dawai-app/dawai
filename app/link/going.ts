@@ -13,6 +13,14 @@ export function onTheirWay(waiting: readonly Waiting[]) {
   const undos = new Set(waiting.flatMap((w) => (w.undone_by ? [w.undone_by.number] : [])));
   return waiting.filter((w) => !w.undone_by && !undos.has(w.number));
 }
+/** The list as it is now, with what each line has made that's out of the song again: dawai no longer names that, and it tells the
+ *  list before the change that removed it. Without this the window would take it for something that has been heard. */
+export function withMade(now: readonly Waiting[], was: readonly Waiting[]): Waiting[] {
+  return now.map((w) => {
+    const gone = was.find((o) => o.number === w.number)?.makes?.filter((id) => !w.makes?.includes(id));
+    return gone?.length ? { ...w, makes: [...(w.makes ?? []), ...gone] } : w;
+  });
+}
 /** What's asked of this change, if it waits. Not of an undo when all that it undoes still waits too: that removes nothing anybody
  *  has heard. When part of a group has landed, its undo does. */
 function askedFor(change: Edit, waiting: readonly Waiting[]) {
@@ -77,7 +85,7 @@ export function clipsKeptOf(change: Edit, waiting: readonly Waiting[], drawn: re
   return change.did.flatMap((f): GoneClip[] => {
     if (!("gone" in f) || f.gone.kind !== "clip") return [];
     const { id, in: on, row } = f.gone as { id: Id; in: Id; row?: Id }, track = drawn.find((t) => t.id === on);
-    if (!track || tracks.has(on) || isNew(id, change, waiting)) return [];
+    if (!track || tracks.has(on) || [id, on].some((x) => isNew(x, change, waiting))) return [];
     const placed = track.placed.find((p) => p.clip.id === id), clip = placed?.clip ?? track.clips.find((c) => c?.id === id);
     if (!clip) return [];
     const { clip: _, ...at } = placed ?? { clip };
@@ -100,7 +108,7 @@ export function boxesKeptOf(change: Edit, waiting: readonly Waiting[], drawn: re
   return change.did.flatMap((f): GoneBox[] => {
     if (!("gone" in f) || f.gone.kind !== "node" || f.gone.is === "feed") return []; // a send's box isn't drawn as one
     const id = f.gone.id as string, track = drawn.find((t) => t.nodes.some((n) => n.id === id));
-    if (!track || tracks.has(track.id) || isNew(id as Id, change, waiting)) return [];
+    if (!track || tracks.has(track.id) || [id, track.id].some((x) => isNew(x as Id, change, waiting))) return [];
     const { order: _, ...node } = track.nodes.find((n) => n.id === id)!, ids = track.nodes.map((n) => n.id);
     if (track.late !== undefined) ids.splice(track.late, 0, "mixer"); // Master's limiter goes on being after it
     const at = ids.indexOf(id);

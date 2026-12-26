@@ -13,9 +13,10 @@ export interface Waiting { who: Person; text: string; said?: string } // "Next b
 const NONE: Note[] = [];
 
 /** A clip in the grid. Filled: playing. Dashed: waiting. Bar under the name: open in the editor. */
-export function ClipTile({ why, name, track, trackName, notes = NONE, length = 4, pitches = [0, 12], playing, unheard, at, waiting, open, note, loading, problem, about, hint, menu: items, onPress, onOpen, onAdd }: {
+export function ClipTile({ why, coming, name, track, trackName, notes = NONE, length = 4, pitches = [0, 12], playing, unheard, at, waiting, open, note, loading, problem, about, hint, menu: items, onPress, onOpen, onAdd }: {
   name?: string; // none: an empty slot
   why?: string; // it, or its track, is removed and still heard: dashed, and pressing it only selects. Said when pointed at
+  coming?: boolean; // it's new, and can't be heard yet: dashed too
   track: number;
   trackName: string;
   notes?: Note[];
@@ -42,9 +43,9 @@ export function ClipTile({ why, name, track, trackName, notes = NONE, length = 4
   if (name === undefined) {
     return <button type="button" className="tile empty" data-item title={why} aria-disabled={why ? true : undefined} aria-label={`Empty slot on ${trackName}`} onClick={(e) => { onPress(); if (e.detail === 0) onAdd?.(); }} onDoubleClick={onAdd}><span aria-hidden>{why ? "" : "+"}</span></button>;
   }
-  const says = [playing && "playing", silent, waiting && `${waiting.said ?? waiting.text}, asked for by ${waiting.who.name}`, open && "open in the editor", loading && "loading", problem, about, note, !waiting && why].filter(Boolean);
+  const says = [coming && "waiting to land", playing && "playing", silent, waiting && `${waiting.said ?? waiting.text}, asked for by ${waiting.who.name}`, open && "open in the editor", loading && "loading", problem, about, note, !waiting && why].filter(Boolean);
   return (<>
-    <button type="button" title={why ?? about ?? hint} className={"tile" + (playing && !unheard ? " playing" : "") + (waiting || why ? " waiting" : "") + (open ? " open" : "")} data-item
+    <button type="button" title={why ?? about ?? hint} className={"tile" + (playing && !unheard ? " playing" : "") + (waiting || why || coming ? " waiting" : "") + (open ? " open" : "")} data-item
       style={trackVars(track)} aria-label={[`${name}, ${trackName}`, ...says].join(", ")} onClick={(e) => (e.altKey && onOpen ? onOpen() : onPress())}
       onKeyDown={(e) => { if (e.key === "Enter" && e.altKey && onOpen) { e.preventDefault(); onOpen(); } }} {...opens}>
       <span className="name"><span>{name}</span></span>
