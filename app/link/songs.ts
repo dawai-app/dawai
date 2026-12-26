@@ -16,8 +16,8 @@ export const NODES: NodeInfo[] = [
   node("limiter", [setting("push", "db", "evenly", { low: -12, high: 24, start: 0 }), setting("ceiling", "db", "evenly", { low: -24, high: 0, start: -1 })]),
   node("feed", [setting("level", "level", "evenly", { low: -60, high: 6, start: 0 })]),
   node("stutter", [setting("hold", "switch", "never", { start: false }), setting("slice", "beats", "evenly", { low: 0.03125, high: 4, start: 0.25 })]),
-  node("filter", [setting("kind", "choice", "never", { choices: ["Low", "Band", "High"], start: "Low" }), setting("cutoff", "hz", "semitones", { low: 20, high: 20000, start: 1000 })]),
-  node("compressor", [setting("threshold", "db", "evenly", { low: -60, high: 0, start: -18 })], { inputs: ["sound", "trigger"] }),
+  node("filter", [setting("kind", "choice", "never", { choices: ["Low", "Band", "High"], start: "Low" }), setting("cutoff", "hz", "semitones", { low: 20, high: 20000, start: 1000 })], { add: "Darker or thinner" }),
+  node("compressor", [setting("threshold", "db", "evenly", { low: -60, high: 0, start: -18 })], { inputs: ["sound", "trigger"], add: "Evens loudness" }),
   node("sampler", [setting("tune", "semitones", "evenly", { low: -48, high: 48, start: 0 })], { inputs: [], notes: true }),
   // The words are only here: no real node has any yet.
   node("grains", [setting("sample", "sample", "never", { automates: false }), setting("size", "ms", "times", { low: 1, high: 1000, start: 80 }), setting("remark", "text", "never", { start: "", automates: false })], { inputs: [], notes: true }),
@@ -27,11 +27,14 @@ export const NODES: NodeInfo[] = [
     setting("lowest", "pitch", "evenly", { low: 0, high: 127, start: 0 }), setting("highest", "pitch", "evenly", { low: 0, high: 127, start: 127 }), setting("until", "choice", "never", { choices: ["Let go", "The end"], start: "Let go" }),
     setting("velocity", "percent", "evenly", { low: 0, high: 100, start: 100 }), setting("attack", "ms", "times", { low: 0.1, high: 10000, start: 1 }), setting("decay", "ms", "times", { low: 1, high: 20000, start: 300 }),
     setting("sustain", "percent", "evenly", { low: 0, high: 100, start: 100 }), setting("release", "ms", "times", { low: 1, high: 20000, start: 20 }),
-  ], { notes: true, holds: true }),
-  node("lfo", [setting("depth", "percent", "evenly", { low: 0, high: 100, start: 100 })], { gives: "control", inputs: [] }),
+  ], { notes: true, holds: true, once: true, add: "An empty one, for a layer" }),
+  node("lfo", [setting("depth", "percent", "evenly", { low: 0, high: 100, start: 100 })], { gives: "control", inputs: [], add: "Back and forth, in time" }),
   node("follow", [setting("release", "ms", "times", { low: 5, high: 5000, start: 150 })], { gives: "control", inputs: ["trigger"] }),
   node("random", [setting("when", "choice", "never", { choices: ["Beat", "Pace", "Note", "Hit"], start: "Beat" })], { gives: "control", inputs: ["trigger"] }),
   node("macro", [setting("value", "percent", "evenly", { low: 0, high: 100, start: 0 })], { gives: "control", inputs: [], once: true }),
+  node("saw", [], { inputs: [], notes: true, add: "Bright and buzzing" }), node("noise", [], { inputs: [], add: "Hiss hit" }),
+  node("echo", [], { once: true, add: "Repeats in time" }),
+  node("envelope", [], { gives: "control", inputs: [], notes: true, add: "Rises and falls with each note" }),
 ];
 
 const toolSetting = (id: string, unit: SettingInfo["unit"], more: Partial<SettingInfo>) => setting(id, unit, "never", { automates: false, ...more });

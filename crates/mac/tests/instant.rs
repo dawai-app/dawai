@@ -653,3 +653,24 @@ fn a_line_that_fills_up_ends_what_is_kept_and_nothing_else() {
     // The next one can begin at once.
     let _next = it.song.hands.keep(1, RATE, false).unwrap();
 }
+
+/// Somebody tries a note while the song stands still.
+#[test]
+fn a_device_that_was_closed_is_opened_for_something_beside_the_song() {
+    let mut it = open(LOUD);
+    it.song.keeper.rests = SOON;
+    let seconds = |it: &mut Open, n: usize| {
+        for _ in 0..n {
+            if it.device.is_playing() {
+                it.ask(RATE as usize);
+            }
+            it.song.look_after();
+        }
+        it.device.is_playing()
+    };
+    assert!(!seconds(&mut it, 5));
+    it.song.hands.wake();
+    it.song.look_after();
+    assert!(it.device.is_playing());
+    assert!(!seconds(&mut it, 5), "nothing came, so it closes again");
+}

@@ -1,6 +1,7 @@
 // The track's sound: its patch, or everything one box has.
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { Box, Button, Cable, Heading, Holds, Knob, PickIn, failed, type Point } from "../../look/index.ts";
+import { AddPanel } from "../addnode.tsx";
 import { pickable, useConnects } from "../connecting.tsx";
 import { useKept, useOpened, type Kept } from "../kept.ts";
 import { boxMenu, useBoxActs } from "../boxmenu.ts";
@@ -130,6 +131,25 @@ function Patch({ song, track, act, box: chosen, back, shows, take, onBox }: { so
     watch.observe(box.current!);
     return () => watch.disconnect();
   }, [track, song.tracks, goesBack]);
+  // "+ Add" and what it made. That's chosen once it's here, the keyboard goes to it, and for a control, picking starts.
+  const [adding, setAdding] = useState<HTMLElement>(), [added, setAdded] = useState<{ id: string; control: boolean }>(), plus = useRef<HTMLSpanElement>(null);
+  // Not on Master: its effects are added from the Sounds tab.
+  const adds = track.id !== "main" && !!act.addNode && !!song.modules?.length, add = () => setAdding(plus.current!.querySelector("button")!);
+  useEffect(() => {
+    if (!added || ![...track.nodes, ...track.controls].some((n) => n.id === added.id)) return;
+    setAdded(undefined);
+    onBox(added.id);
+    const at = box.current!.querySelector<HTMLElement>(`[data-box-id="${CSS.escape(added.id)}"] [aria-pressed]`);
+    at?.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    at?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    if (added.control) connects.start(added.id);
+  }, [added, track]);
+  const plusKey = (e: KeyboardEvent) => {
+    if (!adds || e.defaultPrevented || e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.key.toLowerCase() !== "a" || (e.target as Element).matches("input, textarea, select")) return;
+    e.preventDefault();
+    add();
+  };
+  const plusButton = adds && <span ref={plus}><Button small keys="A" onPress={add}>+ Add</Button></span>;
   useLayoutEffect(() => {
     const at = shows ? track.nodes.findIndex((n) => n.id === chosen) : -1;
     if (at < 0) return;
@@ -174,8 +194,9 @@ function Patch({ song, track, act, box: chosen, back, shows, take, onBox }: { so
     row.splice(at, 0, { id: k.id, is: <div key={k.id} className="stack alone">{control(k, c)}</div> });
   });
   return (
-    <div className="lane patch">
-      {track.free && <p className="no-sound">This track has no sound yet. <Button small onPress={act.findSound}>Find a sound</Button></p>}
+    <div className="lane patch" onKeyDown={plusKey}>
+      {track.free ? <p className="no-sound">This track has no sound yet. <Button small onPress={act.findSound}>Find a sound</Button> {plusButton}</p> : plusButton && <p className="adds">{plusButton}</p>}
+      {adding && <AddPanel under={adding} song={song} track={track} act={act} chosen={chosen} onClose={() => setAdding(undefined)} onAdded={(id, control) => { setAdding(undefined); setAdded({ id, control }); }} />}
       <div className="inner" ref={box} onPointerDownCapture={hold} style={rounds.length ? { paddingTop: 16 + LINE * rounds.length } : undefined}>
         <svg className="cables" aria-hidden>{cables.map(({ back: id, ...k }, i) => { const g = rounds.find((x) => x.id === id); return <Cable key={i} {...k} state={g && (g.stopped ? (pointed === id ? "silent high" : "silent") : pointed === id ? "high" : undefined)} />; })}</svg>
         <div className="chain">

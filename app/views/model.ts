@@ -274,12 +274,17 @@ export interface Song {
   hands?: ReadonlyMap<string, Hand>; // by `Automates.id`
   noteTools?: readonly NoteTool[]; // as dawai lists them
   sounds?: readonly Sound[]; // the same, that a track can be given
+  modules?: readonly Module[]; // and the nodes that can be added by hand, in the order dawai lists them
   recordings?: readonly { id: string; name: string }[]; // in the order they came in
   exports?: readonly Exporting[]; // only from a dawai that can export for a window
 }
 
 /** A sound that comes with dawai. */
 export interface Sound { id: string; name: string; about: string; sort?: "instrument" | "drum" | "effect" }
+/** A node that can be added by hand. `kind`: whether it makes sound, changes it, or moves settings. */
+export interface Module { id: string; name: string; words: string; kind: "source" | "effect" | "control"; once: boolean; notes: boolean; holds: boolean }
+/** Where a node goes: in a track or a Notes box, or right after a node. */
+export type PlaceFor = { in: string } | { after: string };
 /** What a track is given: a sound that comes with dawai, or a recording of the song. */
 export type Given = { sound: string } | { sample: string };
 
@@ -296,7 +301,7 @@ export interface Importing { rows: readonly Arriving[]; add: (files: readonly { 
 /** A notice at the bottom of the window. `kept`: it's about a Keep that can be changed, and this is its line in What's
  *  happened. `clip`: it's about a clip that was put in the grid, and can be shown there. `put`: it's about a copy put in the
  *  song, which can be changed. `show`: a clip in the song that it can show. */
-export interface Said extends Message { kept?: string; clip?: string; put?: Put; show?: string; change?: number; way?: Way }
+export interface Said extends Message { kept?: string; bars?: { from: number; to: number }; clip?: string; put?: Put; show?: string; change?: number; way?: Way }
 
 /** What moves on every frame. Read from here while drawing, never through React. */
 export interface Now {
@@ -333,11 +338,14 @@ export interface NewTrack { id: string; group: string }
 export interface TrackActs {
   /** dawai's search, the best first: what it found and how many others there are, or why it won't search. Nothing if it
    *  doesn't answer. Without it there's no search field. */
-  find?: (text: string) => Promise<{ found: readonly Found[]; more: number } | { wrong: string } | undefined>;
+  find?: (text: string, kind?: "node") => Promise<{ found: readonly Found[]; more: number } | { wrong: string } | undefined>;
   /** On the track `to`, which has no sound, or without it on a new track at the end, whose id comes back. `wrong`: why
    *  nothing was added. */
   addSound: (what: Given, to?: string) => Promise<{ id?: string; wrong?: string } | void> | void;
   addTrack: (after?: string) => Promise<NewTrack | void> | void; // without `after`, at the end
+  /** One node, by what it is, into a track or a box or after a node. `name` and `where` are what's said of it. `id`: the new
+   *  node. `wrong`: why nothing was added. */
+  addNode?: (is: string, name: string, place: PlaceFor, where: string) => Promise<{ id?: string; wrong?: string } | void>;
   renameTrack: (id: string, name: string, group?: string) => Wrong | Promise<Wrong>;
   duplicateTrack: (id: string) => Promise<void> | void;
   moveTrack: (id: string, place: "first" | { after: string }) => Promise<void> | void;
@@ -368,6 +376,7 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   stayQuiet: () => void; // what an agent starts is silent again
   silence: () => void; // pauses if it plays, and cuts everything that rings
   seek: (beat: number) => void;
+  hearIt?: (beat: number) => Promise<true | void>; // "Hear it": back to the song, to that beat, and play. True if all of it was taken
   loop: (from: number, to: number) => void; // these bars go round, by where they start and end
   switchLoop: (on: boolean) => void;
   removeLoop: () => void;

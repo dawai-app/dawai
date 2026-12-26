@@ -6,7 +6,7 @@ import { channels } from "../views/model.ts";
 import { bring, cut, type Bringing, type Brought, type FileHere } from "./bring.ts";
 import { heard, justChanged, type Lately, clipsIn } from "./changed.ts";
 import { Held, made, needs, renamed, withField } from "./held.ts";
-import { VERSION, type Answer, type Ask, type AskName, type Asks, type Droppable, type Exporting, type Fault, type Found, type FoundKind, type FromDawai, type ChangeableKeep, type Given, type Kept, type PlayerNow, type Hello, type HelloAgain, type Looping, type Solo, type SongName, type Stopped, type MadeUp, type Moved, type Mover, type NextBar, type NodeInfo, type NoteTool, type SoundInfo, type Next, type PlaceNow, type Plays, type Playing, type Playback, type Ref, type Refused, type Saving, type Someone, type Step, type Taken, type TempoTaken, type TurnedOn, type Waiting, type WhatItDid, type Whole, type Volume } from "./messages.ts";
+import { VERSION, type Answer, type Ask, type AskName, type Asks, type Droppable, type Exporting, type Fault, type Found, type FoundKind, type FromDawai, type ChangeableKeep, type Given, type Kept, type PlayerNow, type Hello, type HelloAgain, type Looping, type Solo, type SongName, type Stopped, type MadeUp, type Moved, type Mover, type NextBar, type NodeInfo, type NoteTool, type SoundInfo, type Next, type PlaceNow, type Plays, type Playing, type Playback, type Ref, type Refused, type Saving, type Silent, type Someone, type Step, type Taken, type TempoTaken, type TurnedOn, type Waiting, type WhatItDid, type Whole, type Volume } from "./messages.ts";
 import type { Edit, Id, Past } from "./records.ts";
 import type { More } from "./off.ts";
 import { boxesKeptOf, clipsKeptOf, keptOf, stillGoing, type Gone, type GoneBox, type GoneClip, onTheirWay } from "./going.ts";
@@ -32,7 +32,7 @@ export interface Address { address: string; key: string; isNew?: boolean; made?:
 /** What became of a request. `not made`: the connection broke before it got there. `unknown`: it broke, and nobody can say.
  *  `along`: how many later ones went with it, because they were about something new in it. `number`: the change it made. `ids` and
  *  `outcome`: of an edit, what its new things are called now, and what it did beside its facts. */
-export type Outcome = { is: "done"; address?: Address; songs?: readonly SongName[]; found?: readonly Found[]; more?: number; number?: number; ids?: Record<MadeUp, Id>; outcome?: WhatItDid; keep?: Kept; export?: number; stopped?: Stopped } | { is: "nothing" } | { is: "refused"; why: Refused; along: number } | { is: "not made" } | { is: "unknown" } | { is: "went along" } | { is: "gone" };
+export type Outcome = { is: "done"; address?: Address; songs?: readonly SongName[]; found?: readonly Found[]; more?: number; number?: number; ids?: Record<MadeUp, Id>; outcome?: WhatItDid; keep?: Kept; export?: number; stopped?: Stopped; silent?: Silent } | { is: "nothing" } | { is: "refused"; why: Refused; along: number } | { is: "not made" } | { is: "unknown" } | { is: "went along" } | { is: "gone" };
 /** `tracks`: what it's about. `clips`: those it changed, known only of a change this window was there for. `redone`: the change that brought it back. To undo it again is to undo that one. `together`: the words for its whole group. */
 export interface Happened { change: Edit | Past; tracks?: readonly Id[]; clips?: readonly Id[]; together?: string; undone?: { by: number; who: string }; redone?: number }
 
@@ -157,6 +157,8 @@ export class Dawai {
   #under = new Set<Pending>(); // refused, but still shown, because a hand is on it
   /** Of jumps and of searches only one is open at a time: the newest one that waits for it to be answered. */
   readonly #next = new Map<Latest, { what: Ask; made: Pending }>();
+  readonly #keysDown = new Set<number>(); // the notes that are tried, by their numbers
+  #keysUp = 0;
   #retry = RETRY;
   #broken = false; // since the connection broke, until the whole song is here again
   readonly #cancel = new Set<() => void>(); // what's to happen later
@@ -286,7 +288,9 @@ export class Dawai {
     if (!this.#ready && this.#known.state !== "on") return Promise.resolve({ is: "not made" });
     // A step of a hand is never kept for later: it could get there after the hand has let go, and then nothing would let go.
     // Nor is a step on Volume: it would get louder long after the hand was there.
-    if ((is === "turn_tempo" || is === "volume") && !this.#ready) return Promise.resolve({ is: "not made" });
+    if ((is === "turn_tempo" || is === "volume" || is === "try_note") && !this.#ready) return Promise.resolve({ is: "not made" });
+    if (is === "try_note") this.#keysDown.add((more as Asks["try_note"]).note);
+    if (is === "let_go_note" && this.#keysDown.delete((more as Asks["let_go_note"]).note)) this.#keysUp++;
     const before = isLatest(is) && this.#plain.find((p) => p.plain!.is === is);
     if (before && before.ask === undefined) { // not sent yet, so the newer one takes its place
       before.plain = { is, ask: 0, ...more } as Ask;
@@ -328,6 +332,9 @@ export class Dawai {
 
   /** How far from 0 a track's sound is on its louder side: 1 is the most a sound device can play. It changes without `watch`. */
   loud = (track: string) => Math.max(...(this.#levels[track] ?? [0]));
+
+  /** Whether a note is being tried, and how many have been let go: what they leave behind can go on by itself. */
+  keys = () => ({ down: this.#keysDown.size > 0, up: this.#keysUp });
 
   clearClipped() {
     this.#cleared = this.#clips;
@@ -412,14 +419,14 @@ export class Dawai {
   }
 
   /** An answer: what was asked is in the song by now, or was refused. The song itself has been told already. */
-  #settle(ask: number, refused?: Refused, { ids = {}, outcome, number, songs, found, more, keep, export: begun, stopped }: Pick<Answer, "ids" | "outcome" | "number" | "songs" | "found" | "more" | "keep" | "export" | "stopped"> = {}, address?: Address) {
+  #settle(ask: number, refused?: Refused, { ids = {}, outcome, number, songs, found, more, keep, export: begun, stopped, silent }: Pick<Answer, "ids" | "outcome" | "number" | "songs" | "found" | "more" | "keep" | "export" | "stopped" | "silent"> = {}, address?: Address) {
     this.#answered = Math.max(this.#answered, ask); // a save can be answered after what was asked later
     const p = [...this.#pending, ...this.#plain].find((o) => o.ask === ask);
     if (!p) return;
     if (!refused) {
       const named = Object.keys(ids).length > 0;
       if (named) for (const o of this.#pending) if (o !== p && o.steps) o.steps = o.steps.map((s) => renamed(s, ids));
-      this.#finish(p, { is: "done", ...(address && { address }), ...(songs && { songs }), ...(found && { found: found.filter(isKnown), more }), ...(number !== undefined && { number }), ...(named && { ids }), ...(outcome && { outcome }), ...(keep && { keep }), ...(begun !== undefined && { export: begun }), ...(stopped && { stopped }) });
+      this.#finish(p, { is: "done", ...(address && { address }), ...(songs && { songs }), ...(found && { found: found.filter(isKnown), more }), ...(number !== undefined && { number }), ...(named && { ids }), ...(outcome && { outcome }), ...(keep && { keep }), ...(begun !== undefined && { export: begun }), ...(stopped && { stopped }), ...(silent && { silent }) });
     } else {
       // What was still to be sent about its new things can't be done either.
       const lost = new Set(made(p.steps)), along: Pending[] = [];
@@ -469,6 +476,7 @@ export class Dawai {
   #closed() {
     this.#line = undefined;
     this.#ready = false;
+    this.#keysDown.clear(); // dawai lets go of them by itself
     // The newest step on Volume waited for an answer to the one before. It isn't sent once the connection is back.
     const louder = this.#next.get("volume");
     if (louder) { this.#next.delete("volume"); louder.made.done({ is: "not made" }); }
@@ -593,6 +601,7 @@ export class Dawai {
   #nothing(state: State, fault?: Known["fault"]) {
     this.#calm();
     this.#ready = false;
+    this.#keysDown.clear(); // dawai lets go of them by itself
     const all = [...this.#pending, ...this.#plain, ...this.#under, ...this.#waitingFor()];
     this.#next.clear();
     this.#under.clear();
