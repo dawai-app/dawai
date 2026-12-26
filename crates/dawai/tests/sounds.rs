@@ -909,7 +909,7 @@ fn noise_on_an_empty_track_is_heard_only_while_a_note_plays() {
 }
 
 /// One node added by hand to a new track, in a Notes box if it's a source.
-fn by_hand(open: &mut OpenSong, is: &str) -> (Id, Id) {
+fn added_by_hand(open: &mut OpenSong, is: &str) -> (Id, Id) {
     let track = new_track(open, is);
     let add = |draft: &mut SongDraft| link::add_node(draft, is, Where::In(track)).ok();
     (track, does(open, add).0.expect("it's added"))
@@ -928,7 +928,7 @@ fn a_source_put_in_the_place_of_another_is_never_much_louder() {
     for old in makes_sound() {
         for new in makes_sound().filter(|new| new.id != old.id) {
             let mut open = empty();
-            let (track, node) = by_hand(&mut open, old.id);
+            let (track, node) = added_by_hand(&mut open, old.id);
             let was = measured(&mut open, track, 60, Ticks(960)).loudness.unwrap();
             swaps(&mut open, node, new.id);
             let heard = measured(&mut open, track, 60, Ticks(960)).loudness;
@@ -948,7 +948,7 @@ fn a_source_put_in_the_place_of_another_is_never_much_louder() {
 #[test]
 fn what_moves_the_level_stays_and_its_curve_moves_with_it() {
     let mut open = empty();
-    let (track, saw) = by_hand(&mut open, "saw");
+    let (track, saw) = added_by_hand(&mut open, "saw");
     let around = the(&open, track, "notes");
     let add = |draft: &mut SongDraft| link::add_node(draft, "envelope", Where::In(around)).ok();
     let envelope = does(&mut open, add).0.expect("it's added");
