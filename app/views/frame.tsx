@@ -464,6 +464,10 @@ export function AgentsPanel({ song, playing = true, act, agents, onConnect, onCh
               ...(p.running || p.gone ? [] : [{ name: "Remove", label: `Remove: ${p.text}`, onPress: () => act.removePlayer(p.id) }])]}>
             {/* Below the two lines a row has for its text, so that all of it can be read. */}
             {p.note && <span className={p.failed ? "problem" : "dim"}>{p.note}</span>}
+            {p.unheard && <span className="dim">{p.unheard}</span>}
+            {/* At the end of its own line, next to what it puts right, so that Stop never moves. */}
+            {p.still && <span className="dim" title={p.still.names}>{p.still.text}{p.still.names && <span className="spoken"> {p.still.names}</span>}
+              {p.still.again && <> <Button label={`Start again: ${p.text}`} cannot={notYet(act, "player")} onPress={() => act.startPlayer(p.id)}>Start again</Button></>}</span>}
           </Row>)}
         </LiveList>
       </section>

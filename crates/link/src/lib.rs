@@ -33,7 +33,7 @@ pub use measuring::{Broke, Clash, Measured, Measurement, MeasurementIs, OfTrack,
 pub use messages::{Fault, Is, Opened, Someone, node_list};
 pub use songs::{OfSongs, SongsAnswer, SongsAsked, SongsWent, WantsExport};
 pub use sounds::{Not, NotAdded, Of, SOUNDS, Sort, Sound, add_node, add_sound, use_sound};
-pub use windows::{Playback, Saving, Volume, Windows};
+pub use windows::{NotHere, Playback, Saving, Volume, Windows};
 
 use song::{AddSample, Id, Song, Step, Who};
 use stage::{
@@ -195,6 +195,9 @@ pub trait Dawai {
     fn jump(&mut self, to: Ticks, by: song::By) -> Result<(), String>;
     /// How loud a person hears it here. Windows are told when that changes.
     fn volume(&self) -> Volume;
+    /// The person is at a window: it got the focus, or they pressed something in it. It's no press of theirs on anything here, and
+    /// lets nothing be heard. It's only so that Play is instant, and must not wait for a sound device.
+    fn a_person_is_here(&mut self);
     /// A person's hand has Volume here, in dB from the song's own level, or off. It's no edit, and only a window asks for it.
     fn turns_the_volume(&mut self, to: Option<f32>);
     /// A person launches clips, stops tracks or gives them back to the song. Without `when` it's on the next bar line while
@@ -217,6 +220,11 @@ pub trait Dawai {
     fn clipped(&self) -> u64;
     /// See [`Stage::moving`].
     fn moving(&mut self) -> Vec<Moving>;
+    /// Every sample of the song, with all its edits, whose recording can't be heard now, and why. Windows are told when that
+    /// changes.
+    fn not_loaded(&self) -> Vec<(Id, NotHere)> {
+        vec![]
+    }
     /// Whether the song is being saved. Windows are told when that changes.
     fn saving(&self) -> Saving;
     /// The last change that's really on the disk.

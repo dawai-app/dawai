@@ -334,7 +334,9 @@ pub fn track_called(records: &Records, name: &str) -> Option<Id> {
 /// `stopped by Robin at bar 21`.
 fn ended(records: &Records, how: &Ended, bar: i64, name_of: &dyn Fn(&Who) -> String) -> String {
     match how {
-        Ended::By(who) => format!("stopped by {} at bar {bar}", name_of(who)),
+        Ended::By(who) | Ended::TookBack(who) => {
+            format!("stopped by {} at bar {bar}", name_of(who))
+        }
         Ended::TookOver(other) => {
             let its = match on(records, *other) {
                 Some(On::Setting(..)) => "setting",
@@ -399,7 +401,7 @@ pub fn told(stage: &Stage, what: &Told, name_of: &dyn Fn(&Who) -> String) -> Opt
                 _ => stage.now().song,
             };
             let bar = Bars::of_song(stage.sound()).bar(bar);
-            let was = if matches!(how, Ended::By(_)) {
+            let was = if matches!(how, Ended::By(_) | Ended::TookBack(_)) {
                 "was "
             } else {
                 ""

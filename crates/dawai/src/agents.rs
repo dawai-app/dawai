@@ -1,6 +1,7 @@
 //! Lets agents in, and does for the tools what they need of the song.
 use crate::folder::Folder;
 use crate::keys;
+use crate::memory::Full;
 use crate::open_song::tries::why;
 use crate::recordings::State;
 use crate::shelf::Ready;
@@ -83,6 +84,17 @@ pub fn open(folder: &Folder, listener: TcpListener, owner: Owner) -> Result<Vec<
         song.lets_agents_in(Ok((at, Arc::new(keys))));
     })?;
     Ok(said)
+}
+
+/// Why it can't be heard. Nothing for one that's loaded.
+fn not_here(state: State) -> Option<NotHere> {
+    Some(match state {
+        State::Loaded => return None,
+        State::Loading => NotHere::Loading,
+        State::Missing => NotHere::Missing,
+        State::CantBeRead(why) => NotHere::CantBeRead(why),
+        State::DoesntFit(Full { needs, used, limit }) => NotHere::DoesntFit { needs, used, limit },
+    })
 }
 
 impl tools::Dawai for OpenSong {
@@ -252,11 +264,14 @@ impl tools::Dawai for OpenSong {
     fn recording(&self, file: &str) -> Result<Recording, NotHere> {
         match self.sound_of(file) {
             Ok((rate, sound)) => Ok(Recording { rate, sound }),
-            Err(State::Loading | State::Loaded) => Err(NotHere::Loading),
-            Err(State::Missing) => Err(NotHere::Missing),
-            Err(State::CantBeRead(_)) => Err(NotHere::CantBeRead),
-            Err(State::DoesntFit(_)) => Err(NotHere::DoesntFit),
+            Err(state) => Err(not_here(state).unwrap_or(NotHere::Loading)),
         }
+    }
+
+    fn not_loaded(&self) -> Vec<(Id, NotHere)> {
+        let all = self.recordings().into_iter();
+        all.filter_map(|(id, state)| Some((id, not_here(state)?)))
+            .collect()
     }
 
     fn works(&mut self, job: Box<dyn FnOnce() + Send>) -> Result<(), String> {

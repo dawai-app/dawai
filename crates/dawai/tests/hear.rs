@@ -414,8 +414,9 @@ fn a_note_without_a_recording_says_so() {
     assert!(said.contains(left_out), "{said}");
     // It has one for this note, so that isn't why.
     let said = desk.hears(json!({"what": ["kit"], "note": "C2 1"}));
-    assert!(line(&said, "Kit").starts_with("Kit: silent, and it isn't clear why."));
-    assert!(said.contains("\n\nThe recording \"break\" isn't loaded, so it's silent here.\n\n"));
+    let missing = "Kit: silent. The recording \"break\", which its notes play, is missing";
+    assert_eq!(line(&said, "Kit"), missing);
+    assert!(said.contains("\n\nThe recording \"break\" is missing, so it's silent here.\n\n"));
     // Its box is asked first: there's a recording for this one, and the box doesn't play it.
     let steps = json!({"steps": [{"set": {"kit/hits.lowest": "D3"}}]});
     desk.with_call(steps, edit).unwrap();

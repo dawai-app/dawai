@@ -238,6 +238,34 @@ fn it_says_what_waits_and_which_recording_is_missing() {
     assert_eq!(is.missing, ["Rain"]);
     let its = found.tracks.iter().find(|one| one.id == bass);
     assert_eq!(its.unwrap().silent, Some("muted"));
+
+    // And that's why a track is silent if it plays nothing else.
+    let steps = json!({"steps": [
+        {"add": "track", "name": "Drips"},
+        {"add": "node", "is": "notes", "name": "Bowl", "to": "drips", "inside": [
+            {"is": "sampler", "set": {"samples": [{"sample": "rain"}]}}
+        ]},
+        {"add": "clip", "to": "drips", "name": "Fall", "at": "1|1", "for": "1 bar", "notes": "1|1 C4 1"}
+    ]});
+    let mut asks = |fields: &Json, tool: fn(&mut Call) -> Result<String, tools::Refusal>| {
+        let mut call = Call {
+            by: &Who::new("Juniper"),
+            name: "Juniper",
+            is_new: true,
+            fields: fields.as_object().unwrap(),
+            here: &[],
+            dawai: &mut open,
+        };
+        tool(&mut call).unwrap_or_else(|no| panic!("{no}"));
+    };
+    // An agent has to look before it may edit.
+    asks(&json!({}), tools::look);
+    asks(&steps, tools::edit);
+    let drips = track(&open, "Drips");
+    open.measure(ToMeasure::WholeSong).unwrap();
+    let found = done(&open);
+    let its = found.tracks.iter().find(|one| one.id == drips);
+    assert_eq!(its.unwrap().silent, Some("not_loaded"));
 }
 
 #[test]

@@ -10,13 +10,15 @@ import { acting, curly, linedUp, noticing, sentence, telling } from "./act.ts";
 import type { Lately } from "./changed.ts";
 import { Imports } from "./imports.ts";
 import type { Dawai, Known } from "./dawai.ts";
-import { aheadOf, begun, comingOf, hereOf, leftOf, loopOf, marksOf, peopleOf, Shapes, handsOf, movedTempoOf, songOf, type More } from "./now.ts";
+import { attend } from "./here.ts";
+import { aheadOf, begun, comingOf, hereOf, leftOf, loopOf, marksOf, peopleOf, Shapes, handsOf, movedTempoOf, songOf, rowNames, type More } from "./now.ts";
 import { rampsOf } from "./ramps.ts";
 import { useRinging } from "./ringing.ts";
 import { exportsOf } from "./exports.ts";
 import { measurementsOf } from "./measuring.ts";
 import { launchedAt } from "./plays.ts";
 import { removedBy } from "./who.ts";
+import { noLongerClips } from "./keep.ts";
 import { savedAs, useSaving } from "./saving.ts";
 import type { Stuck } from "./socket.ts";
 import { place } from "./units.ts";
@@ -42,6 +44,7 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
     const undone = dawai.known().last?.undoes;
     if (undone?.length) setSaid((all) => (all.some((m) => undone.includes(m.change!)) ? all.filter((m) => !undone.includes(m.change!)) : all));
   }), [dawai]);
+  useEffect(() => attend(dawai), [dawai]);
   const gesture = useGesture(dawai);
   const act = useMemo(() => acting(dawai, {
     say, unsay, quit, ...gesture, elsewhere: () => { const at = document.activeElement; return !!at && at !== document.body && !at.matches("input.rename"); },
@@ -60,7 +63,7 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
   const loop = useMemo(() => loopOf(known, who), [known.loop, takes, who]);
   const hands = useMemo(() => handsOf(known.moved, who, dawai.hand), [dawai, music, known.moved, who]);
   const allButPeople = useMemo(() => {
-    const all = { ...songOf(known, coming, refused, who, loop, more, marks), hands, exports: exportsOf(known), measuring: measurementsOf(known), ...(known.tempoTaken && { tempoMoved: movedTempoOf(known.tempoTaken, who, dawai.running) }) };
+    const all = { ...songOf(known, coming, refused, who, loop, more, marks, rowNames(dawai)), hands, exports: exportsOf(known), measuring: measurementsOf(known), ...(known.tempoTaken && { tempoMoved: movedTempoOf(known.tempoTaken, who, dawai.running) }) };
     return all.master ? { ...all, master: { ...all.master, clipped: known.clipped } } : all;
   }, [music, coming, refused, more, who, marks, known.happened, known.looped, known.turnedOn, loop, known.plays, known.going, known.goingClips, known.goingBoxes, known.waiting, known.keeps, known.exports, known.measuring, known.songs, known.run, takes, known.solo, playback.playing, hands, known.clipped, known.tempoTaken, known.players]);
   const here = useMemo(() => hereOf(known, who), [known.people, who]), song = useMemo(() => ({ ...allButPeople, people: here, justSet }), [allButPeople, here, justSet]); // each call of an agent's changes only `people`
@@ -122,6 +125,7 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
   useLostSolo(dawai, known, say, unsay);
   useLooped(known, who, act, say, unsay);
   useLinedUp(dawai, known, said.some((m) => m.id === "off bar"), unsay);
+  useLeftClips(known, setSaid);
   const { saveAsked, onWhyNotSaved } = useSaving(dawai, known, say, unsay);
 
   // Nothing else in the window says the song's name.
@@ -244,6 +248,13 @@ function useLooped({ looped, loop, music }: Known, who: ReadonlyMap<string, Pers
 /** Takes away the notice about clips off the bar lines once they're on them again. */
 function useLinedUp(dawai: Dawai, { music }: Known, there: boolean, unsay: (id: string) => void) {
   useEffect(() => { if (there && linedUp(dawai)) unsay("off bar"); }, [music, there]);
+}
+
+/** Takes "You're still hearing Clips." out of the notice after a Keep once no track plays a clip from the grid. The rest
+ *  of the notice stays, and it doesn't count as a new one. */
+function useLeftClips({ plays }: Known, setSaid: (to: (all: Said[]) => Said[]) => void) {
+  const clips = plays.some((p) => "clip" in p);
+  useEffect(() => { if (!clips) setSaid((all) => all.map((m) => (m.id === "kept" ? { ...m, text: noLongerClips(m.text) } : m))); }, [clips]);
 }
 
 /** What's waiting, counted again when what's waiting changes, or the bar that's playing. */

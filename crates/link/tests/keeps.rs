@@ -102,9 +102,9 @@ fn a_keep_is_asked_about_done_changed_and_taken_back() {
         "kept the last 8 bars as bars 33–40"
     );
 
-    // A change's box starts with the same again: it says what was done, and Keep then does nothing.
+    // The same again, where it is: it says what was done, and Keep then does nothing.
     for is in ["would_keep", "keep"] {
-        let ask = window.asks(json!({"is": is, "bars": 8, "of": number}));
+        let ask = window.asks(json!({"is": is, "bars": 8, "at": 128, "of": number}));
         let (same, _) = answered(&mut window, ask);
         assert_eq!(
             (&same["is"], &same["keep"]["from"]),
@@ -247,7 +247,7 @@ fn newest_counts_back_from_the_last_bar_line_although_a_clip_goes_round() {
     );
 }
 
-/// The Change box opens with as many bars as were kept, and that's the same keep.
+/// As many bars as were kept, in the same place, is the same keep.
 #[test]
 fn a_newest_keep_of_fewer_bars_than_were_asked_for_is_unchanged_by_the_same_again() {
     let (desk, mut window, _) = played();
@@ -259,12 +259,33 @@ fn a_newest_keep_of_fewer_bars_than_were_asked_for_is_unchanged_by_the_same_agai
     assert_eq!(keeps(&mut window), newest);
     let after = clips(&desk);
     for is in ["would_keep", "keep"] {
-        let ask = window.asks(json!({"is": is, "bars": 9, "newest": true, "of": number}));
+        let again = json!({"is": is, "bars": 9, "newest": true, "at": 128, "of": number});
+        let ask = window.asks(again);
         let (same, _) = answered(&mut window, ask);
         assert_eq!(
             (&same["is"], &same["keep"], same.get("number")),
             (&json!("answer"), &done["answer"]["keep"], None),
             "{same}"
+        );
+    }
+    assert_eq!(clips(&desk), after);
+}
+
+/// "Where I heard them", for a keep that went elsewhere, of bars that the song has there already.
+#[test]
+fn a_change_back_to_where_they_were_heard_says_that_they_are_written_there() {
+    let (desk, mut window, _) = played();
+    let ask = window.asks(json!({"is": "keep", "bars": 8, "at": 128}));
+    let (done, _) = answered(&mut window, ask);
+    let number = done["change"]["edit"].as_u64().unwrap();
+    let after = clips(&desk);
+    for is in ["would_keep", "keep"] {
+        let ask = window.asks(json!({"is": is, "bars": 8, "of": number}));
+        let (no, _) = answered(&mut window, ask);
+        assert_eq!(
+            no["wrong"],
+            "Those bars are already written where you heard them, so nothing would change there. What you kept stays at bars 33–40.",
+            "{no}"
         );
     }
     assert_eq!(clips(&desk), after);

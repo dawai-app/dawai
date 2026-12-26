@@ -245,8 +245,8 @@ fn keep(
             || windows.wait_for_the_disk();
         match wakes {
             true => WAKES,
-            // An export or a measurement needs nothing of the song. Only the windows want to know how far it is.
-            false if windows.watch_far() => Windows::WATCHES,
+            // None of these needs anything of the song. Only the windows want to know how far it is.
+            false if windows.watch_far() || windows.owes_loading() => Windows::WATCHES,
             false => LOOKS,
         }
     };
@@ -300,6 +300,7 @@ fn keep(
             told_where = Instant::now();
         }
         windows.tell_far(song);
+        windows.tell_loading(song);
         // One piece after every request, even if the next is there already. Or while they never stop, there would never
         // be a whole list.
         let had_more = std::mem::replace(&mut more, song.work_on_the_list());

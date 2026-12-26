@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { NODES, Writing } from "./songs.ts";
 import { acting } from "./act.ts";
+import { noLongerClips } from "./keep.ts";
 import { Dawai } from "./dawai.ts";
 import { Pretend } from "./pretend.ts";
 import type { Ask, Kept } from "./messages.ts";
@@ -30,6 +31,12 @@ test("a press keeps 8 bars, says what was replaced, and Change and Undo are ther
   const [notice] = said;
   assert.equal(notice!.text, "Kept the last 8 bars as bars 15–22. They replaced 3 clips.");
   assert.deepEqual([notice!.kept, notice!.actions!.map((a) => a.name)], ["7", ["Undo"]]);
+});
+
+test("the notice's last sentence is about Clips only while a clip plays from the grid, and the rest is left as it is", () => {
+  const said = "Kept the last 8 bars as bars 15–22. They replaced 3 clips.";
+  assert.equal(noLongerClips(`${said} You’re still hearing Clips.`), said);
+  assert.equal(noLongerClips(said), said);
 });
 
 test("after a jump the press says where it was, and the box sends that moment", async () => {
@@ -128,4 +135,21 @@ test("Hear it asks to go back to the song, then to the bar, then to play, and le
   pretend.refusal = { wrong: "Not now" };
   assert.equal(await act.hearIt!(56), undefined);
   assert.deepEqual([asked(), said.at(-1)!.text], [[{ is: "back", all: true }], "“Back to the song” wasn’t done. Not now."]);
+});
+
+test("after Undo the notice has Start for the players that are back", async () => {
+  const { pretend, act, said, kept, bass } = await start();
+  const one = { id: "y1" as Id, track: bass.track }, two = { id: "y2" as Id, track: bass.track };
+  for (const players of [[one], [one, two]]) {
+    pretend.keeping = () => ({ number: 7, keep: kept(8, { players }) });
+    await act.keep();
+    said.at(-1)!.actions![0]!.onPress();
+    await settled();
+    const [button] = said.at(-1)!.actions!;
+    assert.deepEqual([button!.name, button!.label], players.length === 1 ? ["Start", "Start A player on Bass"] : ["Start them", undefined]);
+    pretend.heard.splice(0);
+    button!.onPress();
+    await settled();
+    assert.deepEqual(pretend.heard.map((m) => m.is === "start" && "player" in m && m.player), players.map((p) => p.id));
+  }
 });
