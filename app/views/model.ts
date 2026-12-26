@@ -152,7 +152,7 @@ export interface LingeringBox { node: Node; before: readonly string[]; after: re
 
 /** What of a track is new and can't be heard yet. `whole`: the track itself is, and so all of it. `clips`: those of the grid, by
  *  their ids, since one on the timeline says it itself. `boxes`: each with who adds it and when, such as "bar 25". */
-export interface Coming { whole?: true; clips: ReadonlySet<string>; boxes: ReadonlyMap<string, { who: Person; text: string }> }
+export interface Coming { whole?: true; clips: ReadonlySet<string>; notes: ReadonlySet<string>; boxes: ReadonlyMap<string, { who: Person; text: string }> }
 
 export interface Track {
   id: string;
