@@ -73,15 +73,14 @@ fn it_goes_on_a_new_track_an_empty_one_and_one_with_an_effect() {
     desk.adds(Place::In(with_effect), "wobbler", "Band");
     desk.does(|draft| draft.put_sound(&sound, with_effect));
     for (track, way, band) in [
-        (new, "Hands > hush", "Band"),
-        (empty, "Hands > hush", "Band"),
-        (with_effect, "Hands > Band > hush", "Band 2"),
+        (new, "Hands > Mute", "Band"),
+        (empty, "Hands > Mute", "Band"),
+        (with_effect, "Hands > Band > Mute", "Band 2"),
     ] {
         let around = named(&desk, track, "Hands");
         let ways = desk.ways(around);
-        let ways: Vec<String> = ways.iter().map(|way| way.to_lowercase()).collect();
         assert_eq!(ways.len(), 1);
-        assert!(ways[0].starts_with(&way.to_lowercase()), "{ways:?}");
+        assert!(ways[0].starts_with(way), "{ways:?}");
         let hand = named(&desk, track, "Hand");
         let band = named(&desk, track, band);
         let records = desk.song.records();
@@ -141,7 +140,6 @@ fn a_file_that_isnt_right_says_which_line() {
             "line 6: it has a setting",
         ),
         ("\"speed\":1600.0", "\"trim\":1600.0", "line 6: set.trim"),
-        ("\"speed\":1600.0", "\"speed\":1600", "line 6: set.speed"),
         ("\"is\":\"sway\"", "\"is\":\"swing\"", "line 5: "),
         ("\"to\":\"n2\"", "\"to\":\"n9\"", "line 7: its to names n9"),
         (

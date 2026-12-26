@@ -7,11 +7,11 @@
 {"id":"n5","kind":"node","in":"n1","is":"envelope","name":"Hand 2 claps","on":true,"set":{"attack":11.0,"decay":60.0,"release":200.0,"sustain":0.0}}
 {"id":"n6","kind":"node","in":"n1","is":"noise","name":"Hand 3","on":true,"set":{"kind":"White","level":-60.0}}
 {"id":"n7","kind":"node","in":"n1","is":"envelope","name":"Hand 3 claps","on":true,"set":{"attack":22.0,"decay":60.0,"release":200.0,"sustain":0.0}}
-{"id":"n8","kind":"node","in":"n1","is":"noise","name":"Room","on":true,"set":{"kind":"White","level":-12.0}}
+{"id":"n8","kind":"node","in":"n1","is":"noise","name":"Room","on":true,"set":{"kind":"White","level":-13.0}}
 {"id":"n9","kind":"node","in":"n1","is":"filter","name":"Band","on":true,"set":{"cutoff":1600.0,"kind":"Band","resonance":20.0}}
-{"id":"w1","kind":"cable","from":"n3","to":"n2","into":"level","amount":58.0}
-{"id":"w2","kind":"cable","from":"n5","to":"n4","into":"level","amount":60.0}
-{"id":"w3","kind":"cable","from":"n7","to":"n6","into":"level","amount":62.0}
+{"id":"w1","kind":"cable","from":"n3","to":"n2","into":"level","amount":57.0}
+{"id":"w2","kind":"cable","from":"n5","to":"n4","into":"level","amount":59.0}
+{"id":"w3","kind":"cable","from":"n7","to":"n6","into":"level","amount":61.0}
 {"id":"w4","kind":"cable","from":"n2","to":"n9","into":"sound"}
 {"id":"w5","kind":"cable","from":"n4","to":"n9","into":"sound"}
 {"id":"w6","kind":"cable","from":"n6","to":"n9","into":"sound"}
