@@ -14,9 +14,9 @@ use song::{
     Change, Fact, Hold, Id, Kind, Nodes, Records, Refusal, Song, Value, Who, Why, name_of_setting,
 };
 use stage::{
-    Act, Ended, Found, InAFile, IsSet, Item, Keep, LoopPlays, Looping, Loops, Mover, Moving,
-    NextBar, NoteTool, OnTrack, PlayerIs, Refused, SettingTaken, StoppedAgents, Taker, TempoBy,
-    TempoTaken, ToolSetting, TrackGiven, TrackPlays, TurnedOn, Waiting, note_tools,
+    Act, Ended, Found, InAFile, IsSet, Item, Keep, LeftOut, LoopPlays, Looping, Loops, Mover,
+    Moving, NextBar, NoteTool, OnTrack, PlayerIs, Refused, SettingTaken, StoppedAgents, Taker,
+    TempoBy, TempoTaken, ToolSetting, TrackGiven, TrackPlays, TurnedOn, Waiting, note_tools,
 };
 use std::collections::{HashMap, HashSet};
 use time::Ticks;
@@ -609,9 +609,15 @@ pub fn given(all: &[TrackGiven]) -> Json {
 }
 
 /// How each player that's being heard is. `waiting`: its start is in the list of what's waiting. `by`: who started it, and nobody
-/// if it's stopped. `late`: what it gives now isn't ready, so what's written plays. `why`: what its row says of how it stopped,
-/// with `failed` if its code is at fault. One that's gone from the song while its removal waits has its `name` and `track`.
-pub fn players(all: &[(Id, PlayerIs)], waiting: &[Waiting], [song, sound]: [&Records; 2]) -> Json {
+/// if it's stopped. `late`: what it gives was asked for in time and isn't ready, so what's written plays. `why`: what its row says
+/// of how it stopped, with `failed` if its code is at fault. One that's gone from the song while its removal waits has its `name`
+/// and `track`. `left_out`: those that a file misses, all of them or only one of the bars its clip is in.
+pub fn players(
+    all: &[(Id, PlayerIs)],
+    waiting: &[Waiting],
+    left_out: &[LeftOut],
+    [song, sound]: [&Records; 2],
+) -> Json {
     let each = all.iter().map(|(player, is)| {
         let start = Act::StartPlayer { player: *player };
         let line = waiting.iter().find(|one| one.acts.contains(&start));
@@ -628,7 +634,9 @@ pub fn players(all: &[(Id, PlayerIs)], waiting: &[Waiting], [song, sound]: [&Rec
         match is {
             PlayerIs::Running {
                 in_loop: Some(one), ..
-            } if !matches!(one.plays, LoopPlays::Given(_)) => said["late"] = true.into(),
+            } if matches!(one.plays, LoopPlays::Written | LoopPlays::WrittenBehind) => {
+                said["late"] = true.into();
+            }
             PlayerIs::Ended { how, .. } if state == "stopped" => {
                 if let Some(why) = why_it_stopped(how) {
                     said["why"] = why.into();
@@ -647,6 +655,12 @@ pub fn players(all: &[(Id, PlayerIs)], waiting: &[Waiting], [song, sound]: [&Rec
             if let Some(track) = track.and_then(name) {
                 said["track"] = track.into();
             }
+        }
+        if let Some(one) = left_out.iter().find(|one| one.player == *player) {
+            said["left_out"] = match one.between {
+                Some((from, to)) => json!({"from": from.quarters(), "to": to.quarters()}),
+                None => true.into(),
+            };
         }
         said
     });
@@ -2018,6 +2032,11 @@ mod tests {
                                 ),
                             ],
                             &[],
+                            &[LeftOut {
+                                player: Id::new(Kind::Player, 71),
+                                track: None,
+                                between: Some((Ticks(0), Ticks::from_quarters(32.0))),
+                            }],
                             [two.records(), two.records()],
                         ),
                         ..Now::default()
@@ -2693,6 +2712,7 @@ mod tests {
                 1 => Apart {
                     off: vec!["Bass cutoff".into(), "Lead level".into()],
                     moved: vec!["Energy".into()],
+                    players: vec!["gaps".into()],
                 },
                 _ => Apart::default(),
             },

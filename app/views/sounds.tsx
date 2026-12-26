@@ -1,4 +1,5 @@
-// The Sounds tab: dawai's instruments and effects and the song's recordings, each with Add. It says where one will go.
+// The Sounds tab: dawai's instruments and effects and the song's recordings, each with Add. An instrument or a
+// recording also has Use, which puts it in place of the chosen track's sound. It says where one will go.
 // dawai does the searching: the window only drops what can't be added here, and what the menu hides.
 import { useEffect, useRef, useState, type Dispatch, type KeyboardEvent, type SetStateAction } from "react";
 import { Blank, Button, Day, Field, List, Menu, Progress, Refusal, Row } from "../look/index.ts";
@@ -17,10 +18,11 @@ export function SoundsPanel({ song, selected, act, search: [{ text, only }, setS
   const master = selected === "main" ? song.master : undefined, track = song.tracks.find((t) => t.id === selected), on = master ?? track, to = track?.free ? track : undefined;
   const end = on && `the end of ${on.name}${master?.limited ? ", before the limiter" : ""}`;
   const [refused, setRefused] = useState<{ row: string; text: string }>();
-  const add = async (row: string, what: Given, effect: boolean) => {
+  const has = track && !track.free ? track : undefined; // it has a sound, which another can take the place of
+  const add = async (row: string, what: Given, effect: boolean, instead = false) => {
     setRefused(undefined);
-    const at = effect ? on : to, made = await act.addSound(what, at?.id);
-    if (made?.wrong) setRefused({ row, text: `${made.wrong} Nothing was added.` });
+    const at = effect ? on : instead ? has : to, made = await act.addSound(what, at?.id, instead);
+    if (made?.wrong) setRefused({ row, text: `${made.wrong} Nothing was ${instead ? "changed" : "added"}.` });
     else if (!made?.id) return;
     else if (effect) onEffect(at!.id, made.id);
     else if (!at) onAdded(made.id);
@@ -54,7 +56,10 @@ export function SoundsPanel({ song, selected, act, search: [{ text, only }, setS
     return (
       <Row key={i.id} flat title="" what={<><span className={"sound" in i.what ? "name own" : "name"} title={i.name}>{i.name}</span><span className="dim" title={about}>{about}</span></>}
         refusal={refused?.row === i.id ? { text: refused.text, onClose: () => setRefused(undefined) } : undefined}
-        actions={[{ name: "Add", label: `Add ${i.name}`, cannot: effect && !on ? "Select a track first." : undefined, onPress: () => void add(i.id, i.what, effect) }]} />
+        actions={[
+          { name: "Add", label: `Add ${i.name}`, cannot: effect && !on ? "Select a track first." : undefined, onPress: () => void add(i.id, i.what, effect) },
+          ...(has && !effect ? [{ name: "Use", label: `Use ${i.name} on ${has.name}`, hint: `Use ${i.name} on ${has.name}`, onPress: () => void add(i.id, i.what, false, true) }] : []),
+        ]} />
     );
   };
   const arriving = importing?.rows ?? [], chooser = useRef<HTMLInputElement>(null), here = useRef<HTMLDivElement>(null);
@@ -106,7 +111,7 @@ export function SoundsPanel({ song, selected, act, search: [{ text, only }, setS
           <Field search hideLabel label="Find a sound or effect" placeholder="Find a sound" value={text} problem={searching && "wrong" in answer ? answer.wrong : undefined} onChange={(text) => setSearch({ text, only })} />
           <Menu small label="Show" options={ONLY} value={only} onChoose={(only) => setSearch({ text, only })} />
         </div>}
-        <p className="goes" role="status">{to ? `Adds to ${to.name}` : "Adds a new track"}</p>
+        <p className="goes" role="status">{to ? `Adds to ${to.name}` : has ? `Use puts it on ${has.name}. Add makes a new track.` : "Adds a new track"}</p>
         {importing && <p className="import">
           <Button small onPress={() => chooser.current!.click()}>Import a file…</Button>
           <input ref={chooser} type="file" multiple hidden onChange={(e) => {

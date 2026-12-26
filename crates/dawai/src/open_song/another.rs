@@ -54,8 +54,9 @@ impl OpenSong {
             },
         };
         let apart = self.stage.apart_from_a_file(stems);
+        let left_out = self.stage.left_out_of_a_file(bars, stems);
         Ok(Box::new(FromSong {
-            apart: Apart::new(&apart, self.stage.song().records()),
+            apart: Apart::new(&apart, &left_out, self.stage.song().records()),
             render: self.to_hear(what),
             songs,
             exports: self.exports()?,

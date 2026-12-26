@@ -326,8 +326,10 @@ impl Desk {
                     self.on_the_song(move |dawai| dawai.called(&who, Instant::now()))?;
                 }
                 let _until_it_returns = calling;
-                return self
-                    .on_the_song(move |dawai| run(dawai.stage().song().records(), &fields))?;
+                return self.on_the_song(move |dawai| {
+                    let stage = dawai.stage();
+                    run(stage.song().records(), stage.ready_sounds(), &fields)
+                })?;
             }
         };
         // Before it gets a name: one that's refused here hasn't looked yet, and still counts as new the next time.
@@ -435,8 +437,11 @@ impl Desk {
                 Box::new(|_: GoesOn| Ok(said)) as Later
             }),
             Tool::TakesLong(run) => run(call),
-            Tool::ForAnyone(run) => run(call.dawai.stage().song().records(), call.fields)
-                .map(|said| Box::new(|_: GoesOn| Ok(said)) as Later),
+            Tool::ForAnyone(run) => {
+                let stage = call.dawai.stage();
+                run(stage.song().records(), stage.ready_sounds(), call.fields)
+                    .map(|said| Box::new(|_: GoesOn| Ok(said)) as Later)
+            }
             Tool::InTurns(_) | Tool::Halfway(_) | Tool::Between(_) => {
                 unreachable!("it was done above")
             }

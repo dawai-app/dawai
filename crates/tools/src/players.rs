@@ -3,11 +3,13 @@
 use crate::about::{info, shown_name};
 use crate::look::values::Reading;
 use crate::names::Names;
+use crate::performed::together;
 use crate::places::{Bars, Note, Rows, plain};
 use serde_json::json;
 use song::{Id, Kind, Records, Value, Who};
 use stage::{
-    Act, Ended, LoopPlays, OnTrack, PlayerIs, PlayersNote, PointThen, PutRight, Stage, Told,
+    Act, Ended, LeftOut, LoopPlays, OnTrack, PlayerIs, PlayersNote, PointThen, PutRight, Stage,
+    Told,
 };
 use time::Ticks;
 
@@ -60,6 +62,37 @@ pub fn starts_it(records: &Records, player: Id) -> String {
         "{{\"start\": {}}}",
         json!(plain(&shown_name(records, player)))
     )
+}
+
+/// What's said of the running players that a `file`, the `files` of stems or a `recording` leaves out. `again` is what makes
+/// another. One that was kept can still run, so this has to be true then too.
+pub fn left_out(names: &Names, all: &[LeftOut], file: &str, again: &str) -> Option<String> {
+    let records = names.records;
+    let called: Vec<String> = { all.iter() }
+        .map(|one| shown_name(records, one.player))
+        .collect();
+    let (run, give) = match (all, &called[..]) {
+        ([], _) => return None,
+        ([one], [name]) => (
+            format!(
+                "{name} is running on {}",
+                on_called(records, names, one.player)
+            ),
+            format!("{name} gives"),
+        ),
+        _ => (
+            format!("{} are running", together(&called)),
+            "they give".into(),
+        ),
+    };
+    let (has, them) = match file {
+        "files" => ("have", "them"),
+        _ => ("has", "it"),
+    };
+    Some(format!(
+        "{run}. The {file} {has} what's written, so what {give} is only in {them} where it was kept. To keep it, see \"keep\" \
+         in find, then {again} again."
+    ))
 }
 
 /// The other player that runs on the same clip or setting. On the song any number can run.

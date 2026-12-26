@@ -19,10 +19,11 @@ pub(in crate::edit) fn as_if(call: &mut Call, name: &str) -> Result<Tried, Refus
     with_tries(call, |call, tries| {
         let one = &tries.0[tries.find(name)?];
         let by = call.name.to_string();
+        let ready = call.dawai.stage().ready_sounds().clone();
         let (fit, on_top) = in_song(call, |song| {
             song.on_top(&one.edits(), |song: &mut Song| match steps.is_empty() {
                 true => Ok(Err(song.records().clone())),
-                false => only_tried(song, &steps, &by).map(Ok),
+                false => only_tried(song, &steps, &ready, &by).map(Ok),
             })
         });
         let Some(on_top) = on_top else {
