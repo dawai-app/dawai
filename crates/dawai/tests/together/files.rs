@@ -139,12 +139,21 @@ fn a_missing_recording_is_named_and_comes_back_with_its_file() {
         "edit",
         json!({"steps": [bring("Again", "~/Music/break.wav")]}),
     );
-    assert_eq!(
-        fern.does("hear", bar()).lines().last(),
-        sounds.lines().last()
-    );
+    let again = fern.does("hear", bar());
+    let line = |said: &str| {
+        said.lines()
+            .find(|line| line.starts_with("Chops: "))
+            .map(String::from)
+    };
+    assert!(line(&sounds).is_some(), "{sounds}");
+    assert_eq!(line(&again), line(&sounds));
     assert!(!look().contains("can't be heard"));
-    while window.hears("not_loaded")["not_loaded"] != json!([]) {}
+    loop {
+        let next = window.hear().expect("it's still connected");
+        if next["is"] == "not_loaded" && next["not_loaded"] == json!([]) {
+            break;
+        }
+    }
 }
 
 #[test]
