@@ -727,6 +727,45 @@ fn lists_are_set_whole() {
     assert!(no.starts_with("\"low\" is a row in Kit/Hits"), "{no}");
 }
 
+/// The nodes are asked, not spelled out here, so that a new one with a trigger is one file.
+#[test]
+fn a_node_with_no_trigger_is_told_which_have_one() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    desk.does(kick());
+    let connect = |to: &str| json!({"connect": "drums/kick", "to": format!("bass/{to}.trigger")});
+    let nodes = translator::nodes();
+    let have = nodes.all().iter();
+    let have = have.filter(|node| node.inputs.contains(&"trigger"));
+    let have: Vec<&str> = have.map(|node| node.id).collect();
+    assert!(have.contains(&"compressor"), "{have:?}");
+
+    let no = desk.refuses(json!([connect("filter")]));
+    let says = no.strip_prefix("Bass/Filter has no trigger. These do: ");
+    let says = says.and_then(|rest| rest.strip_suffix(". Nothing was changed."));
+    let says = says.unwrap_or_else(|| panic!("{no}"));
+    // A long list is cut short: `a, b, then 3 more`.
+    let (names, more) = match says.split_once(", then ") {
+        Some((names, more)) => (names, more.trim_end_matches(" more").parse().unwrap()),
+        None => (says, 0),
+    };
+    let names = names.replace(" and ", ", ");
+    let names: Vec<&str> = names.split(", ").collect();
+    assert!(names.iter().all(|name| have.contains(name)), "{no}");
+    assert_eq!(names.len() + more, have.len(), "{no}");
+
+    // And each of them does take one.
+    for is in have {
+        let name = format!("On{is}");
+        let says = desk.does(json!([
+            {"add": "node", "is": is, "name": name, "to": "bass"},
+            connect(&name),
+        ]));
+        let line = format!("Connected Drums/Kick to Bass/{name}.trigger");
+        assert!(says.contains(&line), "{says}");
+    }
+}
+
 /// Every refusal says what's wrong and what to do, by the names the agent used.
 #[test]
 fn what_is_refused_says_what_to_do() {
@@ -941,10 +980,6 @@ fn what_is_refused_says_what_to_do() {
         (
             connect("bass/saw", "bass/compressor", none.clone()),
             "Saw is in Bass/Voice, and its sound only leaves through that. Use {\"connect\": \"bass/voice\", \"to\": \"bass/compressor\"}",
-        ),
-        (
-            connect("drums/kick", "bass/filter.trigger", none.clone()),
-            "Bass/Filter has no trigger. These do: compressor, follow, gate and random",
         ),
         (
             connect("drums/kick", "bass/compressor.trigger", json!("-6 dB")),
