@@ -54,6 +54,16 @@ impl Running {
         how["busy"].clone()
     }
 
+    /// The next that the window is told of it, past other news.
+    fn hears_busy(&mut self) -> Value {
+        loop {
+            let next = self.window.hear().expect("it's open");
+            if next["is"] == "busy" {
+                return next["busy"].clone();
+            }
+        }
+    }
+
     fn warns_as_if(&self, part: f64) {
         let part = move |song: &mut OpenSong| song.warns_as_if(part);
         self.owner.ask(part).unwrap();
@@ -121,8 +131,8 @@ fn a_window_and_an_agent_are_told_that_the_mac_cant_keep_up_and_why() {
     let tracks = busy["tracks"].as_array().unwrap().clone();
     assert!((1..=3).contains(&tracks.len()), "{busy}");
     let ids: Vec<&Value> = tracks.iter().map(|track| &track["id"]).collect();
-    let told = it.window.hears("busy");
-    assert_eq!(told["busy"], json!({"how": "breaking", "tracks": ids}));
+    let told = it.hears_busy();
+    assert_eq!(told, json!({"how": "breaking", "tracks": ids}));
     let said = look().unwrap();
     let first = tracks[0]["name"].as_str().unwrap();
     assert!(
@@ -141,13 +151,13 @@ fn a_window_and_an_agent_are_told_that_the_mac_cant_keep_up_and_why() {
         assert_eq!(it.second(0)["how"], "breaking");
     }
     assert_eq!(it.second(0), Value::Null);
-    assert_eq!(it.window.hears("busy")["busy"], Value::Null);
+    assert_eq!(it.hears_busy(), Value::Null);
     assert_eq!(look(), None);
 
     // The device goes on without us, while the song takes hardly any time.
     assert_eq!(it.second(1), Value::Null, "once is nothing");
     assert_eq!(it.second(1), json!({"how": "not_the_song", "tracks": []}));
-    assert_eq!(it.window.hears("busy")["busy"]["how"], "not_the_song");
+    assert_eq!(it.hears_busy()["how"], "not_the_song");
     let said = look().unwrap();
     assert!(said.contains("not because of the song"), "{said}");
 }
@@ -164,6 +174,7 @@ fn the_track_that_uses_the_most_comes_first() {
     };
     let moves = Moves::Speakers(Speakers::open(device.clone(), out).unwrap());
     let mut open = OpenSong::new(test_song(1).unwrap(), moves);
+    silence(&device);
     let person = || stage::Ask::person(By::new(&Who::new("p1"), 0, 1));
     // The tune goes through thirty rooms, one after the other.
     let records = open.stage().song().records();
@@ -198,7 +209,6 @@ fn the_track_that_uses_the_most_comes_first() {
     });
     open.edit(steps, person()).unwrap();
     open.warns_as_if(1e-7);
-    silence(&device);
     open.play_aloud().unwrap();
     let began = Instant::now();
     for second in 0..7 {
