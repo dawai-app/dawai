@@ -14,17 +14,18 @@ import { NODES, Writing } from "./songs.ts";
 const settled = () => new Promise<void>((r) => setImmediate(r));
 
 /** Bass has a filter that the song automates in bars 1 and 9, and Lead a stutter with a fill in bar 9. */
-async function start() {
+async function start(more?: (w: Writing) => void) {
   const w = new Writing(), bass = w.track("Bass", 1), lead = w.track("Lead", 2), filter = w.node(bass.track, "filter"), stutter = w.node(lead.track, "stutter");
   const curve = (node: string, setting: string, at: number[], more: object = {}) => { const c = w.add("curve", "v", { node, setting, ...more }); for (const x of at) w.add("point", "p", { in: c, at: x, value: 1, then: "line" }); return c; };
   curve(filter, "cutoff", [0, 32]); curve(stutter, "hold", [33]);
   const { clip } = w.clip(bass.track, "Rolling", { loop: 8, from: 6, at: 4, for: 16 }, [[1, 40]]), other = w.clip(lead.track, "Tune", { at: 32, for: 8 }).clip, own = curve(filter, "cutoff", [0, 2], { in: clip });
   w.clip(bass.track, "Later", { at: 32, for: 8 });
+  more?.(w);
   const pretend = new Pretend(w.song, NODES), dawai = new Dawai(pretend.connect), said: Said[] = [];
   await settled();
   const act = acting(dawai, { say: (m) => said.push(m), unsay: (id) => { const i = said.findIndex((m) => m.id === id); if (i >= 0) said.splice(i, 1); }, refuse: () => {}, gesture: () => 1, letGo: () => undefined, elsewhere: () => false, before: () => false });
   const asked = () => pretend.heard.filter((m): m is Ask => m.is !== "hello").map(({ ask: _, ...a }) => a);
-  return { pretend, dawai, act, said, asked, bass: bass.track, lead: lead.track, filter, clip, other, own, tracks: () => dawai.known().music!.tracks };
+  return { pretend, dawai, act, said, asked, bass: bass.track, lead: lead.track, stutter, filter, clip, other, own, tracks: () => dawai.known().music!.tracks };
 }
 
 test("clips land together: none before the start, or past the first or last track", async () => {
@@ -75,6 +76,26 @@ test("deleting bars says what of the song's own stays there, and only what there
   assert.deepEqual(await clear([bass], 9, true), ["Cut the clips in bar 9 on Bass. The song’s automation there stays."]);
   assert.deepEqual(await clear([lead], 9), ["Deleted the clips in bar 9 on Lead. The fills there stay."]);
   assert.deepEqual(await clear([bass], 3), []);
+});
+
+test("bars go into the whole song, or out of it: dawai is told the fills, and the notice says every track, with Undo", async () => {
+  // 3/4 from bar 5, at beat 16.
+  const { act, said, asked, stutter, pretend } = await start((w) => w.add("signature", "g", { at: 16, top: 3, bottom: 4 })), fills = [{ node: stutter, switch: "hold", with: ["slice"] }];
+  const does = async (what: () => unknown) => {
+    said.length = 0;
+    pretend.acts = { did: [] };
+    const answer = await what();
+    return [answer, (asked().at(-1) as Extract<Ask, { is: "edit" }>).steps, said.map((m) => m.text)];
+  };
+  // At the change itself the empty bars are still in 4/4, which counts just before it.
+  assert.deepEqual(await does(() => act.insertBars(16, 4)), [{ from: 16, to: 32 }, [{ do: "insert_bars", at: 16, long: 16, fills }], ["Added 4 bars at bar 5, on every track."]]);
+  assert.deepEqual(await does(() => act.insertBars(19, 1)), [{ from: 19, to: 22 }, [{ do: "insert_bars", at: 19, long: 3, fills }], ["Added 1 bar at bar 6, on every track."]]);
+  assert.deepEqual(await does(() => act.insertBars(0, 1)), [{ from: 0, to: 4 }, [{ do: "insert_bars", at: 0, long: 4, fills }], ["Added 1 bar at bar 1, on every track."]]);
+  assert.deepEqual(await does(() => act.removeBars(16, 28)), [true, [{ do: "remove_bars", from: 16, until: 28, fills }], ["Removed bars 5–8 on every track."]]);
+  assert.deepEqual((await does(() => act.removeBars(12, 16)))[2], ["Removed bar 4 on every track."]);
+  said[0]!.actions![0]!.onPress();
+  await settled();
+  assert.deepEqual(asked().at(-1), { is: "undo", number: pretend.number - 1 });
 });
 
 test("a move says which automation it left out, though that's gone by then, and Undo takes back that change", async () => {

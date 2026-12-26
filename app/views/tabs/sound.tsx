@@ -22,22 +22,23 @@ function Sound(p: TabPart) {
   const { song, track, act } = p, [{ box, panel }, choose] = useBox(p.kept), moves = useRef(false); // whether the keyboard goes along to what's shown next. Not when it's only back after being away
   const takes = useRef(false), shows = useRef(0); // how often a box was chosen from outside, such as in Sound
   useOpened<AtBox>(p, ({ keys, ...at }) => { shows.current++; moves.current = !!at.panel; takes.current = !!keys; choose(at); });
-  const node = panel ? track.nodes.find((n) => n.id === box) : undefined;
+  const node = panel ? (track.nodes.find((n) => n.id === box) ?? track.controls.find((n) => n.id === box)) : undefined;
   if (node) return <BoxPanel song={song} track={track} node={node} act={act} take={moves.current} onClose={() => { moves.current = true; choose({ box }); }} />;
   return <Patch song={song} track={track} act={act} box={box} back={moves.current} shows={shows.current} take={takes} onBox={(box, panel) => { moves.current = !!panel; choose({ box, panel }); }} />;
 }
 
 /** Everything one box has, in place of the patch. Escape goes back. `take`: the keyboard. */
 function BoxPanel({ song, track, node, act, take, onClose }: { song: Song; track: Track; node: Node; act: Act; take: boolean; onClose: () => void }) {
-  const at = useRef<HTMLDivElement>(null), n = track.nodes.indexOf(node), connects = useConnects();
+  const at = useRef<HTMLDivElement>(null), chained = track.nodes.indexOf(node), control = chained < 0, connects = useConnects();
+  const n = control ? track.controls.findIndex((k) => k.id === node.id) : chained;
   useEffect(() => { if (take) at.current!.querySelector("button")!.focus({ preventScroll: true }); }, [node.id, take]);
-  const listens = node.hears && <div className="hears"><Listens song={song} track={track} node={node} act={act} /><Taken song={song} node={node} act={act} /></div>;
+  const listens = node.hears && <div className="hears"><Listens key={node.id} song={song} track={track} node={node} act={act} /><Taken song={song} node={node} act={act} /></div>;
   return (
     <div ref={at} className="lane box-panel" data-box-id={node.id} role="group" aria-label={node.name} onKeyDown={(e) => { if (e.key === "Escape" && !e.defaultPrevented) { e.preventDefault(); onClose(); } }}>
       <div className="back"><Button small kind="quiet" keys="Esc" onPress={onClose}>{`‹ ${track.name}’s sound`}</Button></div>
       <Heading>{node.name}</Heading>
       {node.state && <p className={failed(node.state) ? "bad" : "dim"}>{node.state}</p>}
-      {node.settings.length ? <PickIn value={connects.picking === undefined ? undefined : pickable(node)}><div className="all">{node.settings.map((s, i) => s.words ? <Holds key={s.name} name={s.name} text={s.text} /> : <Knob key={s.name} name={s.name} value={s.value} at={s.at} says={s.says} mover={s.mover} live={s.live} text={s.text} movedBy={s.movedBy} changed={song.justSet?.get(`${node.id} ${s.id}`)} menu={connects.menu({ box: node.id, setting: i }, s.fixed)} back={wayBack(act, s.back)} onTurn={(v) => act.setting(track.id, n, i, v)} />)}</div></PickIn> : !listens && <p className="dim">Nothing to set here.</p>}
+      {node.settings.length ? <PickIn value={connects.picking === undefined ? undefined : pickable(node)}><div className="all">{node.settings.map((s, i) => s.words ? <Holds key={s.name} name={s.name} text={s.text} /> : <Knob key={s.name} name={s.name} value={s.value} at={s.at} says={s.says} mover={s.mover} live={s.live} text={s.text} movedBy={s.movedBy} changed={song.justSet?.get(`${node.id} ${s.id}`)} menu={connects.menu({ box: node.id, setting: i }, s.fixed)} back={wayBack(act, s.back)} onTurn={(v) => act.setting(track.id, n, i, v, control)} />)}</div></PickIn> : !listens && <p className="dim">Nothing to set here.</p>}
       {listens}
     </div>
   );
@@ -157,7 +158,7 @@ function Patch({ song, track, act, box: chosen, back, shows, take, onBox }: { so
                 </span>
               ); })}
               <div data-part="chain" data-box-id={n.id}><Box {...does(n, { open: () => onBox(n.id, true) })} name={n.name} hint={whyLoose(n)} selected={chosen === n.id} onPress={() => onBox(n.id)} track={track.colour} state={n.state} progress={n.progress} more={n.settings.length - here.length} onOpen={() => onBox(n.id, true)}>{marked(n, false, here)}</Box></div>
-              {track.controls.map((k, c) => k.moves.node === i && <Fragment key={k.id}><div data-part="control" data-box-id={k.id}><Box {...does(k, { control: true })} name={k.name}>{marked(k, true, knobs(c, true))}</Box></div>{k.hears && <Listens song={song} track={track} node={k} act={act} />}</Fragment>)}
+              {track.controls.map((k, c) => k.moves.node === i && <Fragment key={k.id}><div data-part="control" data-box-id={k.id}><Box {...does(k, { control: true, open: () => onBox(k.id, true) })} name={k.name} selected={chosen === k.id} onPress={() => onBox(k.id)} onOpen={() => onBox(k.id, true)}>{marked(k, true, knobs(c, true))}</Box></div>{k.hears && <Listens song={song} track={track} node={k} act={act} />}</Fragment>)}
               {n.hears && <Listens song={song} track={track} node={n} act={act} />}
             </div>
           ) }; }).toSpliced(mixer, 0, { id: "mixer", is: <div key="mixer" data-part="chain"><Box name="Mixer" /></div> }), track.lingeringBoxes ?? [], (b) => <div key={b.node.id} className="stack"><GoesBox box={b} track={track.colour} act={act} /></div>)}

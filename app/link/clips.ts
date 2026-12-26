@@ -5,7 +5,7 @@ import type { Bars, ClipActs, Copied, CopiedClip, Put } from "../views/picked.ts
 import { settingName } from "./curves.ts";
 import { curly, noticing, reason, type telling, type Window } from "./act.ts";
 import type { Dawai, Outcome } from "./dawai.ts";
-import type { Cause, MadeUp, PutPoint, Ref, Refused, Step } from "./messages.ts";
+import type { Cause, Held, MadeUp, PutPoint, Ref, Refused, Step } from "./messages.ts";
 import type { Id } from "./records.ts";
 import { byOrder } from "./shown.ts";
 import { notCopied } from "./tracks.ts";
@@ -105,6 +105,9 @@ export function clipActs({ dawai, change, ask, tell, named, rename, window: { sa
     tracks.forEach((t) => look(t as Ref));
     return found;
   };
+
+  /** The switches that are held for a moment, which dawai can't tell from the others: every Stutter's. */
+  const fills = (): Held[] => song.all("node").filter((n) => n.is === "stutter").map((n) => ({ node: n.id, switch: "hold", with: ["slice"] }));
 
   /** A clip's track, and its place in that track's grid, from 0. */
   const slotOf = (id: string) => {
@@ -222,6 +225,21 @@ export function clipActs({ dawai, change, ask, tell, named, rename, window: { sa
       if (!only) return;
       const o = await does([{ do: "clear", tracks: bars.tracks as Ref[], from: bars.from, until: bars.to }], [where], "cleared", "clearing");
       if (o && stays) notice("cleared", `${cut ? "Cut" : "Deleted"} the clips in ${where} on ${on}. ${stays}`, o.number);
+    },
+    insertBars: async (at, long) => {
+      const { music } = dawai.known();
+      if (!music) return;
+      // They have the signature that counts just before the place, and at the start the first one.
+      const { top, bottom } = byTime().findLast((s) => s.at < at) ?? byTime()[0]!, many = long === 1 ? "1 bar" : `${long} bars`, to = at + (long * top * 4) / bottom, bar = barAt(music, at);
+      const o = await does([{ do: "insert_bars", at, long: to - at, fills: fills() }], [many], "added", "adding");
+      if (!o) return undefined;
+      notice("bars", `Added ${many} at bar ${bar}, on every track.`, o.number);
+      return { from: at, to };
+    },
+    removeBars: async (from, until) => {
+      const where = words({ tracks: [], from, to: until }), o = await does([{ do: "remove_bars", from, until, fills: fills() }], [where], "removed", "removing");
+      if (o) notice("bars", `Removed ${where} on every track.`, o.number);
+      return !!o;
     },
     takeClips: (what) => {
       const all = dawai.known().music?.tracks.map((t) => t.id) ?? [];
