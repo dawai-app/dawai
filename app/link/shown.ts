@@ -244,8 +244,11 @@ export class Shown {
   #master(was?: Master): Master | undefined {
     const t = this.#held.is("main", "track"), strip = this.#held.naming("main", "node").find((n) => n.in === "main" && n.own && n.is === "level");
     if (!t || !this.#settings(strip).some((s) => s.id === "level")) return undefined;
-    const { colour: _, free: __, noNotes: ___, goes: ____, unreached: _____, ...master } = this.#track(t, [], was as Track | undefined);
-    return master;
+    const now = this.#track(t, [], was as Track | undefined);
+    this.#tracks.set(t.id, now); // what a macro moves of it is found as on a track
+    const { colour: _, free: __, noNotes: ___, goes: ____, unreached: _____, ...master } = now;
+    const after = master.late === undefined ? [] : master.nodes.slice(master.late);
+    return { ...master, ...(after.some((n) => this.#held.is(n.id as Ref, "node")?.is === "limiter") && { limited: true as const }) };
   }
 
   #curved(n: Of<"node"> | undefined, setting: string) {

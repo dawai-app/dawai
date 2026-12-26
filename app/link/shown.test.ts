@@ -349,6 +349,13 @@ test("Master has its boxes as a track does, what's after its level comes after t
   did({ set: limiter, field: "set.push", now: 6 });
   assert.equal(master().nodes[1]!.settings[0]!.text, "6 dB");
   assert.equal(now().tracks[1], bass, "no track is made again for it");
+  // An effect is added before its level, so before this limiter. A macro moves its boxes as it does a track's.
+  assert.equal(master().limited, true);
+  const energy = song.find((t) => t.kind === "node" && t.is === "macro")!.id;
+  did({ made: { id: "w999" as Id, kind: "cable", from: energy as Id, to: limiter as Id, into: "push", amount: 6 } });
+  assert.deepEqual(now().macros[0]!.moves.filter((v) => v.track === "main"), [{ track: "main", node: 1 }]);
+  did({ set: limiter as Id, field: "is", now: "compressor" });
+  assert.equal(master().limited, undefined);
 });
 
 test("what a file has otherwise than what's heard: the words for its value, and which of them are Master's", () => {
