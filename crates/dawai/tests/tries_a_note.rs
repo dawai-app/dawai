@@ -203,6 +203,7 @@ fn a_muted_group_says_so_for_the_tracks_in_it() {
     let out = cables.find(|(_, c)| end(c, "from") == Some(bass) && end(c, "to") == Some(Id::MAIN));
     let into_it = Step::set(out.unwrap().0, "to", group);
     let mute = records.own_node(group, Part::Mute).unwrap();
+    drop(cables);
     open.edit(vec![into_it], Ask::person(by())).unwrap();
     assert_eq!(presses(&mut open, 1), Ok(None));
     assert!(loudest(&plays(&mut open, SECOND)) > 0.01);

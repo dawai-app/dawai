@@ -176,7 +176,7 @@ fn while_the_song_plays_it_goes_on_as_it_would_have() {
         }
         // To so many samples before the bar.
         let bar = without.stage().time_map();
-        let bar = (bar.seconds(BAR) * f64::from(RATE)) as usize;
+        let bar = (bar.seconds(BAR).0 * f64::from(RATE)) as usize;
         for each in [&mut with, &mut without] {
             plays(each, bar - 10_000 - before);
         }

@@ -354,6 +354,16 @@ pub struct Off {
     pub why: Why,
 }
 
+impl Off {
+    /// Nothing for a node of a sound that somebody only tries.
+    pub(crate) fn of_the_song(failed: engine::Failed) -> Option<Off> {
+        Some(Off {
+            node: song_id(failed.node)?,
+            why: failed.why,
+        })
+    }
+}
+
 /// Where the song is, and what plays there.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Sounding {
@@ -2527,13 +2537,7 @@ impl Heard {
     /// The nodes that failed and are still off. One that begins anew in a plan is no longer in it once that's handed over.
     fn off(&mut self) -> Vec<Off> {
         let off = self.remote.off().into_iter();
-        let of_the_song = |failed: engine::Failed| {
-            Some(Off {
-                node: song_id(failed.node)?,
-                why: failed.why,
-            })
-        };
-        off.filter_map(of_the_song).collect()
+        off.filter_map(Off::of_the_song).collect()
     }
 
     /// The first of its samples that a plan made now can be there for, if this many are asked for at once at most.
