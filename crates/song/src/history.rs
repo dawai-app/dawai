@@ -489,8 +489,8 @@ struct Clash {
 /// own words.
 pub const UNDO_CHANGE: &str = "Undo change ";
 
-/// The fix when a change is too old to undo. It's public so that the window can tell it from
-/// others, and leave it out or give a person its own words.
+/// The fix when a change is too old to undo. It's public so that a window can tell this refusal
+/// from others, and say in its own words what's wrong.
 pub const TOO_OLD: &str = "The history doesn't go back that far. Change it back by hand";
 
 impl Trace {
