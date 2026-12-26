@@ -1,0 +1,10 @@
+Repeat some notes of a clip quickly, like a roll, at other places each time round
+also: player ratchet retrigger drum rolls fill stutter random generative generator variation repeats every loop ready made
+
+A ready-made player. In each loop it picks some of the notes, and plays each two to four times within its own length. A long note is held first, and repeats at its end. The first hit is as loud as it's written, and the others are softer:
+
+{"add": "player", "name": "repeats", "to": "drums/Four", "code": "function loop({notes, beats, random}) { const next = {}, sure = Math.floor(random() * notes.length); let room = Math.min(1000, 5000 - notes.length); return [...notes].sort((a, b) => b.at - a.at).flatMap((x, i) => { const end = Math.min(x.at + x.length, beats, next[x.pitch] ?? beats); next[x.pitch] = x.at; const span = Math.min(0.5, end - x.at), most = Math.min(4, Math.floor(span * 16 + 0.001)), hits = 2 + Math.floor(random() * (most - 1)); if (most < 2 || hits > room || (i != sure && random() > 0.2)) return [x]; room -= hits; const step = span / hits, from = end - span; return Array.from({length: hits}, (_, j) => j ? {...x, at: from + j * step, length: step, velocity: Math.max(1, Math.floor(x.velocity * (0.4 + 0.3 * random())))} : {...x, length: from + step - x.at}) }) }"}
+
+`to` is any clip, with drums or a melody. Notes shorter than an eighth of a beat are left as they are. For more repeats make 0.2 higher, which is how often a note is picked.
+
+It's only heard once you start it. The page `add player` says how, and all else about players.
