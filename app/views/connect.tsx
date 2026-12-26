@@ -107,7 +107,7 @@ function Steps({ act, agents, trouble, nobody, onCopied, onNewKey, onClose }: { 
     if (making === "made") return (<>
       {none}
       <div className="ways">
-        <p>Agents you connected before can’t use dawai until their app has the new address. Its app may only say “Failed to connect”.</p>
+        <p>Agents you connected before can’t use dawai until their app has the new address. An app may only say “Failed to connect”.</p>
         <p>In each app, do this, then start the app again:</p>
         <Ways at={at} other="replace dawai’s old address with this" onCopied={onCopied} />
         <p>Tell each agent its old name, such as “you’re Moss in dawai”.</p>
