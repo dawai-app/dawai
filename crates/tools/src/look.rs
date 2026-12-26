@@ -177,6 +177,8 @@ pub(crate) fn before_waiting(call: &mut Call) -> Result<(News, Option<String>, O
     let landed = landings::before_looking(call);
     let mut seen = Seen::from_now(call.dawai.stage().song());
     read_with(call, &mut seen, false)?;
+    let told = call.dawai.has_to_tell(call.by);
+    let landed = landed.or_else(|| told.then(|| "there's something to tell you first".into()));
     Ok((found, landed, Own::under_way(call)))
 }
 

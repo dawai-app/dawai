@@ -161,10 +161,14 @@ pub trait Dawai {
         Err(cant("stop agents"))
     }
     /// What became of this agent's cues and edits because of what someone else did, and that it hasn't been told of yet: a
-    /// person's Play, Pause or jump, or another loop, took them out, the bar one was for doesn't come any more, or
-    /// someone took hold of a knob.
+    /// person's Play, Pause or jump, or another loop, took them out, someone cancelled them, they landed or were heard
+    /// early, the bar one was for doesn't come any more, or someone took hold of a knob.
     fn told(&mut self, _who: &Who) -> Vec<(u64, stage::Told)> {
         vec![]
+    }
+    /// Whether there's any of that. It stays to be told.
+    fn has_to_tell(&mut self, _who: &Who) -> bool {
+        false
     }
     /// This agent's edits that landed and can't be heard, because what plays the song couldn't take them. None once it's
     /// played again, or once a later one gets through and brings them along.
