@@ -519,6 +519,9 @@ pub fn waiting(all: &[Waiting], goes_round: bool) -> Json {
         } else if goes_round && !one.held {
             line["not_while_looping"] = true.into();
         }
+        if let Some(ends) = one.ramp_ends {
+            line["ramp_ends"] = ends.quarters().into();
+        }
         if !one.worked_out {
             line["worked_out"] = false.into();
         }
@@ -1635,6 +1638,7 @@ mod tests {
             needs: vec![],
             loading: vec![],
             undone_by: None,
+            ramp_ends: None,
         };
         let next_bar = |bar, running, goes| NextBar {
             bar,
@@ -1964,6 +1968,7 @@ mod tests {
             needs: vec![],
             loading: vec![],
             undone_by: None,
+            ramp_ends: None,
         };
         let first = line(
             412,
@@ -2042,6 +2047,7 @@ mod tests {
                 needs: vec![],
                 loading: vec![],
                 undone_by: None,
+                ramp_ends: None,
             };
         let launches = vec![
             Act::Launch { clip: id("c31") },
@@ -2075,7 +2081,18 @@ mod tests {
                 back,
             ),
         ];
-        let written = numbers(&waiting(&all, false));
+        let mut ramp = line(
+            419,
+            "p1",
+            "Ramp Energy to 90 % over 4 bars",
+            &[],
+            When::Bar,
+            (96.0, 136.5),
+            vec![],
+        );
+        ramp.ramp_ends = Some(Ticks::from_quarters(152.5));
+        let [launch, back] = all;
+        let written = numbers(&waiting(&[launch, back, ramp], false));
         assert_eq!(written, numbers(&example("dawai-waiting-cue")["waiting"]));
     }
 

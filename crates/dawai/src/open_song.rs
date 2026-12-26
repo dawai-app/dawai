@@ -814,10 +814,10 @@ impl OpenSong {
     /// While the song plays it's on the next bar line, unless they say another moment. If it plays with the sound off, a launch
     /// turns the sound on at once and is their press of Play, as "Hear it" is, and the clip still waits for its moment.
     ///
-    /// While nothing plays, a stop or a way back happens at once. A launch starts the
-    /// music from the start of the bar the song stands in, or of the bars that go round if that's later. That's a press of
-    /// Play: it's heard, and it takes out what an agent's `play` and `stop` wait for. If the song can't play, nothing is
-    /// launched.
+    /// While nothing plays, a stop or a way back happens at once, and a ramp waits for Play and its moment, unless that's `now`.
+    /// A launch starts the music from the start of the bar the song stands in, or of the bars that go round if that's later.
+    /// That's a press of Play: it's heard, and it takes out what an agent's `play` and `stop` wait for. If the song can't play,
+    /// nothing is launched.
     pub fn performs(
         &mut self,
         title: &str,
@@ -840,7 +840,7 @@ impl OpenSong {
             return self.cue(title, acts, ask.at(when.unwrap_or(When::Bar)));
         }
         if !launches {
-            return self.cue(title, acts, ask.at(When::Now));
+            return self.cue(title, acts, ask.at(when.unwrap_or(When::Bar)));
         }
         self.can_play().map_err(cant)?;
         let line = self.bar_to_start_from();

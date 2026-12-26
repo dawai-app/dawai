@@ -2543,3 +2543,62 @@ fn a_search_that_is_too_long_or_for_an_unknown_kind_is_refused() {
         assert_eq!(refused["is"], "refused", "{kind}");
     }
 }
+
+/// Each becomes the cue an agent's would be, and one that can't be done says why.
+#[test]
+fn a_window_ramps_a_setting_and_stops_it() {
+    let (desk, mut window) = plays();
+    let node = desk.does(|dawai| {
+        let mut made = None;
+        let steps = dawai.stage.make_steps(|song| {
+            let mut draft = song.draft();
+            let track = AddTrack {
+                name: "Bass".into(),
+                ..AddTrack::default()
+            };
+            let add = AddNode {
+                place: Place::In(draft.add_track(track).unwrap()),
+                is: "wobbler".into(),
+                name: "It".into(),
+                box_name: String::new(),
+                set: vec![],
+            };
+            made = Some(draft.add_node(add).unwrap().node);
+            draft.done().0
+        });
+        let person = Ask::person(By::new(&Who::new("p1"), 0, 1));
+        dawai.stage.edit(steps, person).unwrap();
+        made.unwrap().to_string()
+    });
+    let ramp = |to: f64, bars: Value| json!({"is": "ramp", "set": node, "field": "set.depth", "to": to, "bars": bars});
+    for (asks, says) in [
+        (ramp(200.0, json!(4)), "range"),
+        (ramp(90.0, json!(0)), "whole bars"),
+        (ramp(90.0, json!(1.5)), "whole bars"),
+        (ramp(90.0, json!(4_000_000_000u32)), "longer than a song"),
+    ] {
+        let refused = answer(&mut window, asks);
+        assert_eq!(refused["is"], "refused", "{refused}");
+        assert!(refused.to_string().contains(says), "{refused}");
+    }
+
+    // At the very start the next bar line is now, so nothing would wait.
+    let ask = window.asks(json!({"is": "jump", "at": 1}));
+    window.until(ask);
+    let ask = window.asks(ramp(90.0, json!(4)));
+    let all = window.until(ask);
+    let waiting = all.iter().rfind(|m| m["is"] == "waiting").unwrap();
+    let line = &waiting["waiting"][0];
+    let title = line["title"].as_str().unwrap();
+    assert!(title.starts_with("Ramp Bass depth to "), "{title}");
+    assert!(title.ends_with(" over 4 bars"), "{title}");
+    let at = |value: &Value| value.as_f64().unwrap();
+    assert_eq!(at(&line["ramp_ends"]), at(&line["lands"]["running"]) + 16.0);
+
+    // With nothing under way it's no refusal.
+    let stop = json!({"is": "stop_ramp", "set": node, "field": "set.depth"});
+    let done = answer(&mut window, stop);
+    assert_eq!(done["is"], "answer", "{done}");
+    let done = answer(&mut window, json!({"is": "stop_ramp", "tempo": true}));
+    assert_eq!(done["is"], "answer", "{done}");
+}

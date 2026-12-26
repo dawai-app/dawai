@@ -211,6 +211,9 @@ export interface WouldKeep { says?: string; jumped?: boolean; moment?: number; n
 /** Why nothing was kept. `place`: the song jumped, so it has to be told where that many bars go. `field`: the one the
  *  refusal goes under. Without it, it's about neither. */
 export type NotKept = void | { place: number; moment?: number } | { refused: string; field?: "bars" | "from" };
+/** A setting that can be ramped, by node and setting. `text`: where it is, written. `percent`: it's typed as a bare number,
+ *  with "%" beside the field. */
+export interface Rampable { id: string; name: string; text: string; percent?: true }
 /** Why a ramp didn't start, and which field that's about. */
 export type NotRamped = void | { refused: string; field: "to" | "over" };
 /** Who just changed a track, and the line about it: "Moss: made the filter darker, bar 21". */
@@ -409,7 +412,8 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   allBack: () => void; // "Turn automation back on": everything that's off
   keep: (what?: Keep) => NotKept | Promise<NotKept>; // without `what`, the last bars, as many as the core says
   wouldKeep?: (what: Keep) => WouldKeep | Promise<WouldKeep>; // asked before pressing Keep
-  ramp?: (macro: string, to: number, bars: number) => NotRamped | Promise<NotRamped>;
+  rampOf?: (to: MoveTarget) => Rampable | undefined; // nothing for a setting with nothing between two values
+  ramp?: (id: string, to: string, bars: string) => NotRamped | Promise<NotRamped>; // by `Rampable.id`, as typed
   startSound: () => void; // after it stopped
   /** The songs there are, or why they can't be listed. Nothing if dawai doesn't answer. Without these three there's only this song. */
   songs?: () => Promise<readonly SongName[] | { wrong: string } | undefined>;
