@@ -7,7 +7,7 @@ it doesn't know, it refuses."""
 import hashlib, re, sys
 from pathlib import Path
 
-KEYS = {"name", "run-name", "on", "permissions", "jobs"}
+KEYS = {"name", "run-name", "on", "permissions", "concurrency", "jobs"}
 # How a run may start, and all that each may say.
 STARTS = {
     "workflow_dispatch": None,  # anything: it's one of us
@@ -87,10 +87,10 @@ def look(file):
             no("the job `tell` takes in nothing of the change: no `uses`, `eval`, secrets or environment, and `git` only as it's written in checks/quick/github-workflows")
         if [line for line in tell if re.match(r"    (if|needs):", line)] != ["    needs: check", TELLS]:
             no("the job `tell` runs after `check`, and only when the queue's check didn't pass")
-    # For the whole run, or in `tell`, it would let a run that only waits to tell hold up the queue's next test.
-    stops = block(block(jobs, "check", 2) or [], "concurrency", 4) or []
-    if "      cancel-in-progress: true" not in stops or len(re.findall(r"\bconcurrency\b", "\n".join(lines))) != 1:
-        no("a new check stops the one before it: `concurrency` with `cancel-in-progress: true`, in the job `check` and nowhere else")
+    # Beside a `tell` it's only in `check`. For the whole run, one that only waits to tell would hold up the queue's next test.
+    stops = block(block(jobs, "check", 2) or [], "concurrency", 4) if tell else block(lines, "concurrency")
+    if not any(line.strip() == "cancel-in-progress: true" for line in stops or []) or len(re.findall(r"\bconcurrency\b", "\n".join(lines))) != 1:
+        no("a new run stops the one before it: one `concurrency` with `cancel-in-progress: true`, at the top, or in the job `check` if there's a `tell`")
     if re.search(r"\b(container|services):", "\n".join(lines)):
         no("it runs nothing from anywhere else: no `container` or `services`")
     # Every job ends, and none costs more than it has to.
