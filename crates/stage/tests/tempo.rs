@@ -2,7 +2,8 @@
 //! samples.
 //!
 //! `STAGE_SEED` is the first random session and `STAGE_SESSIONS` how many, as in `sessions.rs`.
-use common::{all_nodes, by, nodes_with_a_macro};
+use common::{all_nodes, by};
+use nodes as _; // a ramp only begins on a real node
 use song::random::Dice;
 use song::{Id, Kind, Song, Step, Who};
 use stage::{Act, Ask, IsSet, Long, Loops, News, SetBy, Stage, TEMPOS, TempoBy, Told, When};
@@ -31,12 +32,12 @@ fn playing() -> Stage {
 
 /// Macros in the song itself, each with where it stands and how far it moves the tempo, if it does.
 fn with_macros<const N: usize>(all: [(f64, Option<f64>); N]) -> (Stage, [Id; N]) {
-    let mut song = Song::new(nodes_with_a_macro());
+    let mut song = Song::new(translator::nodes());
     let made = all.map(|(value, tempo)| {
         let id = song.new_id(Kind::Node);
         let fields = [
             ("in", Id::SONG.into()),
-            ("is", "hand".into()),
+            ("is", "macro".into()),
             ("name", "Energy".into()),
             ("on", true.into()),
             ("set.value", value.into()),

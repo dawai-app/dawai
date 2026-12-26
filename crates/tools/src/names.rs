@@ -711,8 +711,9 @@ impl<'a> Names<'a> {
             _ => {}
         }
         for field in id.kind().info().fields {
-            // What it belongs to isn't one, and a signature is written whole.
-            if !["in", "set", "own", "top", "bottom"].contains(&field.name) {
+            // What it belongs to isn't one, and a signature is written whole. How far a macro moves the tempo is a connection.
+            let is_a_macros = id.kind() == Kind::Node && field.name == "tempo";
+            if !is_a_macros && !["in", "set", "own", "top", "bottom"].contains(&field.name) {
                 add(field.name, id, Of::Field(field.name));
             }
         }
