@@ -152,7 +152,7 @@ export function Knob(p: KnobProps) {
     put(tick.current, "d", to !== undefined ? `M${point(46, to)}L${point(58, to)}` : "");
     // A hand that has it is what moves it, also before it has turned.
     // What waits, moves it or has a hand on it is shown, and not that it was just changed.
-    const fresh = !!p.changed && !p.ramp && !dial.turning && at === undefined;
+    const fresh = !!p.changed && !coming && !p.ramp && !dial.turning && at === undefined;
     flag(whole.current, "data-changed", fresh);
     // By another attribute, as the label is also how a knob is found.
     if (fresh) put(face.current, "aria-labelledby", said);

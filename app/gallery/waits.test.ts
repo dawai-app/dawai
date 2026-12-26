@@ -52,8 +52,8 @@ for (const [view, what] of [["Song", "lying down"], ["Clips", "upright"]] as con
   await says(page, "Bass level", /to −30(\.0)? dB at bar 20/);
   assert.equal(await coming(), "down");
   await shot(page, `level-${view}-quieter`);
-  await waits(page, [{ is: "level", setting: "level", heard: -3, to: -2 }]);
-  await says(page, "Bass level", /to −2(\.0)? dB at bar 20/);
+  await waits(page, [{ is: "level", setting: "level", heard: -6, to: -4 }]);
+  await says(page, "Bass level", /to −4(\.0)? dB at bar 20/);
   assert.equal(await coming(), "near", "only the tick");
   assert.equal(await level(page).locator(".dashes").isVisible(), false);
   await shot(page, `level-${view}-close`);
@@ -69,6 +69,9 @@ for (const [view, what] of [["Song", "lying down"], ["Clips", "upright"]] as con
   await page.keyboard.press("ArrowUp");
   await page.waitForFunction((e) => !e!.hasAttribute("data-coming"), await level(page).elementHandle());
   await answered(page);
+  // dawai says it doesn't wait any more, right after it has answered.
+  await pretend(page, (p) => p.place(p.playback.place.at, p.playback.place.running));
+  await frames(page);
   assert.equal(await coming(), null, "what waited won't come any more");
   assert.match((await level(page).getAttribute("aria-valuetext"))!, /^−2\d(\.\d)? dB$/, "one small step from what was heard");
   assert.deepEqual(faults, []);
@@ -77,7 +80,7 @@ for (const [view, what] of [["Song", "lying down"], ["Clips", "upright"]] as con
 test("a big knob has it as its line and a small one says it on pointing, and nothing below moves", async () => {
   const { page, faults } = await gallery.open("view=Song&pretend=boxes");
   await page.setViewportSize({ width: 1080, height: 720 });
-  const energy = page.getByRole("slider", { name: "Energy" }), note = page.locator(".knob.large .note").first(), below = page.locator(".bigs .macro:first-child > button");
+  const energy = page.getByRole("slider", { name: "Energy" }), note = page.locator(".knob.large .note").first(), below = page.getByRole("button", { name: "+ Macro" });
   await energy.waitFor();
   await plays(page);
   const was = await below.boundingBox();
@@ -107,6 +110,7 @@ test("small knobs show it too, and Undo that isn't on its way shows nothing", as
     await hats(heard, to);
     await says(page, "Decay", /Moss changes it to .* at bar 20\.$/);
     assert.ok(await decay.locator(".dashes").getAttribute("d"));
+    assert.equal(await page.locator(".knob[data-changed]").count(), 0, "it isn't said to be changed already");
     await decay.hover();
     await shot(page, `small-${name}`);
   }

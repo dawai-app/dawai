@@ -40,7 +40,7 @@ function Later() {
   const to = (value: number, words: (v: number) => string) => ({ coming: () => ({ change: 1, to: value, text: words(value) }) }), db = (v: number) => (v * 36 - 30).toFixed(1) + " dB";
   const arrives = useCallback(() => ({ who: moss, when: "at bar 20" }), []);
   return (<Arrivals value={arrives}>
-    <Item says="A big knob, louder"><Dial name="Dirt" size="large" first={0.2} {...to(0.6, percent)} /></Item>
+    <Item says="A big knob, louder"><Dial name="Grit" size="large" first={0.2} {...to(0.6, percent)} /></Item>
     <Item says="And quieter"><Dial name="Space" size="large" first={0.8} {...to(0.3, percent)} /></Item>
     <Item says="A small knob, louder"><Dial name="Drive" size="small" first={0.2} {...to(0.7, percent)} /></Item>
     <Item says="And quieter"><Dial name="Reso" size="small" first={0.7} {...to(0.3, percent)} /></Item>
