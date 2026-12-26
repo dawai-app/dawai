@@ -3,14 +3,16 @@
 use super::act::Act;
 use super::step::{Fields, maybe, only};
 use super::{Found, Making, Wanted, from_draft, gone_by};
-use crate::about::{capital, few, info, inside, nothing_plays, shown_name, track_of};
+use crate::about::{capital, few, info, inside, nothing_plays, shown_name, time_in, track_of};
 use crate::hear::{
-    MOST, MOST_BARS, Pace, Stopped, Why, bar_ends, busy, cant_play, heard_in, held_up, not_loaded,
-    numbers_waiting, silent_in, track_for, what_fits, written,
+    Asked, MOST, MOST_BARS, Pace, Stopped, Why, automated_by_the_timeline, bar_ends, busy,
+    cant_play, grid, heard_in, held_up, is_in_grid, is_track, not_loaded, numbers_waiting,
+    silent_in, track_for, what_fits, written,
 };
 use crate::look::values::Reading;
 use crate::names::Names;
 use crate::places::plain;
+use crate::players::clip_of;
 use crate::slow::{self, Waits};
 use crate::{BroughtIn, Call, Recorder, Recording, Refusal, Sound, Tail, ToHear};
 use serde_json::Value as Json;
@@ -29,12 +31,22 @@ pub(crate) struct ToRecord {
     pub step: usize,
     name: String,
     what: Heard,
+    /// For clips of the grid. Without it, it's bars of the timeline.
+    round: Option<Round>,
     from: Ticks,
     to: Ticks,
     /// Without one it's cut at the last bar line.
     tail: Option<Tail>,
     /// The first and the last bar.
     bars: (i64, i64),
+}
+
+/// Clips of the grid, once round from silence.
+struct Round {
+    /// At most one on a track.
+    clips: Vec<Id>,
+    /// The rows and clips that were asked for, as they're called.
+    named: Vec<String>,
 }
 
 /// Where the sound is taken.
@@ -86,11 +98,17 @@ fn read(making: &Making, fields: &Fields) -> Result<ToRecord, Refusal> {
             "A new sample needs \"render\": the tracks to record, or \"main\" for the whole song";
         return Err(Refusal::new(wrong, format!("Use {EXAMPLE}")));
     }
-    let Some(bars) = maybe(fields, "bars")? else {
+    let bars = maybe(fields, "bars")?;
+    let round = round(
+        names,
+        &names_in(&fields["render"]).unwrap_or_default(),
+        bars,
+    )?;
+    if bars.is_none() && round.is_none() {
         let wrong =
             "\"render\" needs \"bars\": which bars of the timeline to record, such as \"17-18\"";
         return Err(Refusal::new(wrong, format!("Use {EXAMPLE}")));
-    };
+    }
     let tail = match fields.get("tail").filter(|tail| !tail.is_null()) {
         None => None,
         Some(tail) => match tail.as_str() {
@@ -118,15 +136,11 @@ fn read(making: &Making, fields: &Fields) -> Result<ToRecord, Refusal> {
             ),
         });
     }
-    let (from, to) = names.bars().read_stretch(bars)?;
-    let render: Option<Vec<&str>> = match &fields["render"] {
-        Json::Array(all) => all.iter().map(Json::as_str).collect(),
-        one => one.as_str().map(|one| vec![one]),
-    };
-    let render: Vec<&str> = render.filter(|all| !all.is_empty()).ok_or_else(|| {
-        let fix = "Use \"render\": [\"bass\", \"chords\"], or \"main\" for the whole song";
-        Refusal::new("\"render\" takes the names of tracks", fix)
-    })?;
+    let render = names_in(&fields["render"])?;
+    if let Some(round) = round {
+        return of_a_round(names, making.step, name, round, tail);
+    }
+    let (from, to) = names.bars().read_stretch(bars.unwrap_or_default())?;
     let whole = |name: &&str| {
         let thing = names.find_one_of(name, &[Kind::Track]).ok()?;
         (thing.id.kind() == Kind::Node && thing.part.is_none()).then_some(thing.id)
@@ -142,6 +156,7 @@ fn read(making: &Making, fields: &Fields) -> Result<ToRecord, Refusal> {
             step: making.step,
             name: name.trim().into(),
             what: Heard::Node(node),
+            round: None,
             from,
             to,
             tail,
@@ -155,7 +170,7 @@ fn read(making: &Making, fields: &Fields) -> Result<ToRecord, Refusal> {
             "a node" => "dawai can't record a setting, only a node or a track".into(),
             _ => format!("dawai can't record {what} by itself yet"),
         };
-        let track = track_for(names, name, "render", Some(bars), &cant)?;
+        let track = track_for(names, name, "render", bars, &cant)?;
         if !tracks.contains(&track) {
             tracks.push(track);
         }
@@ -167,24 +182,7 @@ fn read(making: &Making, fields: &Fields) -> Result<ToRecord, Refusal> {
         }
         tracks.clear();
     }
-    let nowhere = |track: &Id| reading.song.goes_nowhere(*track);
-    if !tracks.is_empty() && tracks.iter().all(nowhere) {
-        let all: Vec<String> = tracks.iter().map(|track| names.name(*track)).collect();
-        let (go, them) = match all.len() {
-            1 => ("goes", "it"),
-            _ => ("go", "them"),
-        };
-        let wrong = format!(
-            "{} {go} nowhere, so none of {them} reaches {}, and there's nothing to record",
-            few(&all),
-            names.name(Id::MAIN)
-        );
-        let fix = format!(
-            "{{\"connect\": \"{}\", \"to\": \"main\"}} puts it back",
-            plain(&all[0])
-        );
-        return Err(Refusal::new(wrong, fix));
-    }
+    arrives(names, &tracks)?;
     Ok(ToRecord {
         step: making.step,
         name: name.trim().into(),
@@ -192,11 +190,140 @@ fn read(making: &Making, fields: &Fields) -> Result<ToRecord, Refusal> {
             true => Heard::Song,
             false => Heard::Tracks(tracks),
         },
+        round: None,
         from,
         to,
         tail,
         bars: (names.bars().bar(from), names.bars().bar(Ticks(to.0 - 1))),
     })
+}
+
+/// The names in `render`.
+fn names_in(render: &Json) -> Result<Vec<&str>, Refusal> {
+    let all: Option<Vec<&str>> = match render {
+        Json::Array(all) => all.iter().map(Json::as_str).collect(),
+        one => one.as_str().map(|one| vec![one]),
+    };
+    all.filter(|all| !all.is_empty()).ok_or_else(|| {
+        let fix = "Use \"render\": [\"bass\", \"chords\"], or \"main\" for the whole song";
+        Refusal::new("\"render\" takes the names of tracks", fix)
+    })
+}
+
+/// The rows and clips of the grid that are asked for, if it's those. Without `bars` a name means one of them first, as in `hear`.
+fn round(names: &Names, render: &[&str], bars: Option<&str>) -> Result<Option<Round>, Refusal> {
+    // With bars, one that a track has too is for the tracks to say, also when two of them have it.
+    let is_a_tracks = |name: &str| {
+        let is_it = |id| {
+            let called = names.records.name(id);
+            called.is_some_and(|called| called.eq_ignore_ascii_case(name.trim()))
+        };
+        is_track(names, name) || names.records.of(Kind::Track).any(|(id, _)| is_it(id))
+    };
+    let is_round = |name: &&str| is_in_grid(names, name) && (bars.is_none() || !is_a_tracks(name));
+    if bars.is_none() {
+        on_the_timeline(names, render)?;
+    }
+    if !render.iter().any(is_round) {
+        return Ok(None);
+    }
+    if bars.is_some() {
+        let wrong = "A row or a clip of the grid is recorded once round, without \"bars\"";
+        return Err(Refusal::new(wrong, "Leave \"bars\" out"));
+    }
+    if let Some(other) = render.iter().find(|name| !is_in_grid(names, name)) {
+        let other = names.name(names.find_one_of(other, &[Kind::Track])?.id);
+        let wrong = "\"render\" takes tracks with \"bars\", or a row or clips of the grid without, and not both";
+        let fix = format!("Record {other} in an edit of its own, with \"bars\"");
+        return Err(Refusal::new(wrong, fix));
+    }
+    let Asked::Grid(all) = grid(names, render)? else {
+        return Ok(None);
+    };
+    Ok(Some(Round {
+        clips: all.clips,
+        named: all.named,
+    }))
+}
+
+/// A clip that's on the timeline is recorded by its track and its bars.
+fn on_the_timeline(names: &Names, render: &[&str]) -> Result<(), Refusal> {
+    let records = names.records;
+    for name in render {
+        let Ok(thing) = names.find_one_of(name, &[Kind::Track]) else {
+            continue;
+        };
+        let clip = thing.id;
+        if clip.kind() != Kind::Clip || thing.part.is_some() || is_in_grid(names, name) {
+            continue;
+        }
+        let place = time_in(records, clip, "at").zip(time_in(records, clip, "for"));
+        let track = records.get(clip).and_then(song::Record::owner);
+        let Some(((at, long), track)) = place.zip(track) else {
+            continue;
+        };
+        let bars = names.bars();
+        let bars = written(bars.bar(at), bars.bar(Ticks(at.0 + long.0.max(1) - 1)));
+        let wrong = format!("{} is on the timeline, not in the grid", names.name(clip));
+        let track = plain(&names.name(track));
+        let fix = format!("Record its track: \"render\": [\"{track}\"], \"bars\": \"{bars}\"");
+        return Err(Refusal::new(wrong, fix));
+    }
+    Ok(())
+}
+
+/// Once round for the longest of its loops.
+fn of_a_round(
+    names: &Names,
+    step: usize,
+    name: &str,
+    round: Round,
+    tail: Option<Tail>,
+) -> Result<ToRecord, Refusal> {
+    let records = names.records;
+    let loops = round.clips.iter();
+    let to = loops
+        .filter_map(|&clip| time_in(records, clip, "loop"))
+        .max();
+    let to = to.unwrap_or_default();
+    let owners = round.clips.iter();
+    let tracks: Vec<Id> = owners
+        .filter_map(|&clip| records.get(clip)?.owner())
+        .collect();
+    arrives(names, &tracks)?;
+    Ok(ToRecord {
+        step,
+        name: name.trim().into(),
+        what: Heard::Tracks(tracks),
+        round: Some(round),
+        from: Ticks(0),
+        to,
+        tail,
+        bars: (1, names.bars().bar(Ticks(to.0 - 1))),
+    })
+}
+
+/// Whether anything of these tracks gets to Master.
+fn arrives(names: &Names, tracks: &[Id]) -> Result<(), Refusal> {
+    let nowhere = |track: &Id| names.records.goes_nowhere(*track);
+    if tracks.is_empty() || !tracks.iter().all(nowhere) {
+        return Ok(());
+    }
+    let all: Vec<String> = tracks.iter().map(|track| names.name(*track)).collect();
+    let (go, them) = match all.len() {
+        1 => ("goes", "it"),
+        _ => ("go", "them"),
+    };
+    let wrong = format!(
+        "{} {go} nowhere, so none of {them} reaches {}, and there's nothing to record",
+        few(&all),
+        names.name(Id::MAIN)
+    );
+    let fix = format!(
+        "{{\"connect\": \"{}\", \"to\": \"main\"}} puts it back",
+        plain(&all[0])
+    );
+    Err(Refusal::new(wrong, fix))
 }
 
 /// Whether what comes out of this node can be recorded: it gives sound, and once, not for each note.
@@ -308,6 +435,7 @@ pub(crate) fn record(
         step,
         name,
         what,
+        round,
         from,
         to,
         tail,
@@ -349,7 +477,7 @@ pub(crate) fn record(
     let known: Vec<Track> = tracks
         .iter()
         .map(|&track| {
-            let mut why = Why::new(&names, track, Some((from, to)));
+            let mut why = Why::new(&names, track, round.is_none().then_some((from, to)));
             why.lacks(&not_loaded(&*call.dawai, records, &[track]));
             Track {
                 name: names.name(track),
@@ -363,11 +491,13 @@ pub(crate) fn record(
     let node_name = node.map(|node| names.name(node));
     let all = known.iter().map(|track| &track.name).chain(&node_name);
     let all: Vec<String> = all.cloned().collect();
-    let which = match one == last {
-        true => format!("bar {one}"),
-        false => format!("bars {one}-{last}"),
+    let which = match &round {
+        Some(round) => few(&round.named),
+        None if one == last => format!("bar {one}"),
+        None => format!("bars {one}-{last}"),
     };
     let of = match all.is_empty() {
+        _ if round.is_some() => format!("{which}, once round"),
         true => format!("{which} of the song"),
         false => format!("{which} of {}", few(&all)),
     };
@@ -401,15 +531,33 @@ pub(crate) fn record(
     let lacks = not_loaded(&*call.dawai, records, &heard);
     notes.extend(silent_in(&lacks, "in it"));
     let lost = silent_in(&lacks, "there");
+    if round.is_some() {
+        let heard = [&sources[..], &[Id::MAIN]].concat();
+        let automated = automated_by_the_timeline(&names, &heard, last);
+        let automated = automated.trim().trim_end_matches('.');
+        says.extend((!automated.is_empty()).then(|| automated.to_string()));
+    }
     // Of one that's on the song nobody knows which tracks it gives something for.
-    let mut left_out = stage.left_out_of_a_file(Some((from, to)), !sources.is_empty());
+    let mut left_out = match &round {
+        Some(_) => vec![],
+        None => stage.left_out_of_a_file(Some((from, to)), !sources.is_empty()),
+    };
     left_out.retain(|one| {
         let is_in = |track| sources.is_empty() || heard_in(records, track, &sources);
         one.track.is_none_or(is_in)
     });
     let live = left_out.iter().map(|one| shown_name(records, one.player));
-    let live: Vec<String> = live.collect();
+    let mut live: Vec<String> = live.collect();
     let line = crate::players::left_out(&names, &left_out, "recording", "record");
+    if let Some(round) = &round {
+        live = running_on(stage, records, &round.clips);
+        says.extend((!live.is_empty()).then(|| {
+            format!(
+                "What {} plays live isn't in it, only the written notes",
+                few(&live)
+            )
+        }));
+    }
     // Whoever puts these together ends each.
     says.extend(line.map(|line| line.trim_end_matches('.').to_string()));
     let what = match node {
@@ -422,7 +570,14 @@ pub(crate) fn record(
             launched: vec![],
             given: None,
         },
-        None => ToHear::Arriving { from, to, tracks },
+        None => ToHear::Arriving {
+            from,
+            to,
+            tracks,
+            launched: round
+                .as_ref()
+                .map_or_else(Vec::new, |round| round.clips.clone()),
+        },
     };
     let what = match tail {
         Some(tail) => ToHear::Tailed {
@@ -439,6 +594,10 @@ pub(crate) fn record(
             no(match stopped {
                 Cant::Stopped(Stopped::Busy) => busy(),
                 Cant::Stopped(Stopped::CantPlay(why)) => cant_play(why),
+                Cant::Stopped(Stopped::TooLong(_)) if round.is_some() => Refusal::new(
+                    format!("{which} would take too long to record"),
+                    "Record fewer clips at once, or ones with a shorter loop",
+                ),
                 Cant::Stopped(Stopped::TooLong(fits)) => {
                     let (what, can, bars) = what_fits(bars, &ends, fits);
                     Refusal::new(
@@ -475,15 +634,22 @@ pub(crate) fn record(
         }
         // It would pile up on itself, louder than the track ever is.
         if tail == Some(Tail::Wrap) && taken.rang.as_ref().is_some_and(|rang| rang.is_faded) {
-            let wrong = "It still sounds 30 s after the last bar, so what rings can't be folded onto the start";
-            return Err(no(Refusal::new(wrong, "Cut it at the last bar instead")));
+            let (end, cut) = match round.is_some() {
+                true => ("loop", "the loop's end"),
+                false => ("last bar", "the last bar"),
+            };
+            let wrong = format!(
+                "It still sounds 30 s after the {end}, so what rings can't be folded onto the start"
+            );
+            return Err(no(Refusal::new(wrong, format!("Cut it at {cut} instead"))));
         }
         let (mut says, mut notes) = (says, notes);
+        let end = if round.is_some() { "loop" } else { "bars" };
         if let (Some(tail), Some(rang)) = (tail, &taken.rang) {
             match (tail, &rang.long) {
-                (_, None) => notes.push("Nothing rang on after the bars".into()),
+                (_, None) => notes.push(format!("Nothing rang on after the {end}")),
                 (Tail::Keep, Some(long)) => {
-                    notes.push(format!("It rings on for {long} after the bars"));
+                    notes.push(format!("It rings on for {long} after the {end}"));
                 }
                 (Tail::Wrap, Some(long)) => {
                     let peak = 20.0 * f64::from(taken.peak).log10();
@@ -539,6 +705,17 @@ pub(crate) fn record(
             unheard: waiting.len(),
         }))
     })
+}
+
+/// The players that run on these clips.
+fn running_on(stage: &stage::Stage, records: &Records, clips: &[Id]) -> Vec<String> {
+    let running = stage.players().into_iter().filter(|(player, is)| {
+        let on = clip_of(records, *player);
+        matches!(is, stage::PlayerIs::Running { .. }) && on.is_some_and(|on| clips.contains(&on))
+    });
+    running
+        .map(|(player, _)| shown_name(records, player))
+        .collect()
 }
 
 /// Whether Master does something to the sound besides its own mute and level.

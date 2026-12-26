@@ -1,5 +1,5 @@
-Record bars of the song, cut the recording into slices, and play them
-also: resample resampling sample sampler break render bounce chop chopped slice cut hits rearrange echo tail ring wrap loop
+Record bars of the song or a row of the grid, cut the recording into slices, and play them
+also: resample resampling sample sampler break render bounce chop chopped slice cut hits rearrange echo tail ring wrap loop grid row clip
 
 In one edit, this records two bars of the bass, cuts them into eight equal slices, and plays two of those on a new track:
 
@@ -26,6 +26,12 @@ What still rings after the last bar isn't in it, unless you give a `tail`. `"wra
 {"add": "sample", "name": "Round", "render": ["bass"], "bars": "1-2", "tail": "wrap"}
 
 A wrapped one can be louder than the track was, so look at the peak in the reply before you play it. After a compressor or a distortion the folded end is close, not exact. What still sounds after 30 seconds, such as Noise straight on a track, can't be wrapped.
+
+A row of the grid, or some of its clips, are recorded once round, without `bars`. A shorter clip comes round again until the longest is done:
+
+{"add": "sample", "name": "Whole row", "render": ["loops"], "tail": "wrap"}
+
+Only those clips play, as if they were launched at the start of the song, so the timeline's automation there is in it.
 
 One box or effect on a track can be recorded too, by itself: `"render": ["bass/filter"]`. It's what comes out of it, before anything after it and before the track's level.
 
