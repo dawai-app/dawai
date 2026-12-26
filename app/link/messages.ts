@@ -260,9 +260,14 @@ export type Ask = { [A in AskName]: { is: A; ask: number } & Asks[A] }[AskName];
 /** What the person has chosen in this window, by ids of one kind: notes, clips, tracks or a node. With `from` and `to` it's these
  *  bars of the tracks. With no ids nothing is chosen. It's for agents to be told, so that they know what "this" is, and nothing else
  *  comes of it: it isn't saved, and no other window hears of it. dawai has what a window said last, until that one's connection
- *  ends. It's the only thing with no `ask`, as nothing is answered: an id that dawai doesn't know is left out. Only for a dawai
+ *  ends. It has no `ask`, as nothing is answered: an id that dawai doesn't know is left out. Only for a dawai
  *  that has `chosen` in `takes`. */
 export interface Chose { is: "chosen"; ids: Id[]; from?: number; to?: number }
+
+/** The person is at this window: it has the focus as it connects, or gets it, or they press something in it. Not again within 30
+ *  seconds. While the song stands still dawai then has the sound device open, on silence, so that Play is heard at once. It's no
+ *  press, and lets nothing be heard. It has no `ask`, as nothing is answered. Only for a dawai that has `here` in `takes`. */
+export interface Here { is: "here" }
 
 // dawai to the window.
 
@@ -394,7 +399,7 @@ export interface Volume { db: number | "off"; moved?: true; muted?: true; no_sou
 /** Everything, as it was after change `number`. `answers`: those this window hasn't had yet, refusals too. `happened`: the newest
  *  changes until then, oldest first, also from before dawai was started: as many as make 200 lines, and at most 1 MB of them. Of a
  *  group there's only the last, also in `undoes`. A dawai from before it could say so leaves it out. */
-export interface Whole { is: "whole"; number: number; song: Thing[]; people: Someone[]; waiting: Waiting[]; plays: Plays[]; loop?: Looping; solo?: Solo; bars?: NextBar[]; playback: Playback; saving: Saving; volume?: Volume; next: Next; moved: Moved[]; taken: Taken[]; tempo_taken?: TempoTaken | null; turned_on?: TurnedOn[]; given?: Given[]; players?: PlayerNow[]; keeps?: ChangeableKeep[]; exports?: Exporting[]; measuring?: Measuring | null; happened?: { change: Past; tracks?: Id[]; together?: string }[]; gone?: Partial<Record<Id, string>>; answers: (Answer | Refused)[] }
+export interface Whole { is: "whole"; number: number; song: Thing[]; people: Someone[]; waiting: Waiting[]; plays: Plays[]; loop?: Looping; solo?: Solo; bars?: NextBar[]; playback: Playback; saving: Saving; volume?: Volume; next: Next; moved: Moved[]; taken: Taken[]; tempo_taken?: TempoTaken | null; turned_on?: TurnedOn[]; given?: Given[]; players?: PlayerNow[]; keeps?: ChangeableKeep[]; exports?: Exporting[]; not_loaded?: NotLoaded[]; measuring?: Measuring | null; happened?: { change: Past; tracks?: Id[]; together?: string }[]; gone?: Partial<Record<Id, string>>; answers: (Answer | Refused)[] }
 /** `tracks`: what it's about, Master too, whether it has landed or not. A dawai from before it could say so leaves it out.
  *  `answer`: only for the window that asked for it. `ids`: what its new things are called. `outcome`: what the edit did that
  *  isn't plain from the change. `together`: the words for the whole
@@ -479,13 +484,25 @@ export interface TurnedOnNow { is: "turned_on"; turned_on: TurnedOn[] }
 export interface Given { track: Id; player: Id; late?: true }
 /** It comes after the changes that go with it, so the player is known by then. Empty when no player gives notes. */
 export interface GivenNow { is: "given"; given: Given[] }
+/** A sample whose recording can't be heard now, so what plays it is silent. One that isn't here is loaded. `cant_be_read`: `why` is
+ *  a sentence for a person. `doesnt_fit`: what it needs, and what the other recordings use of what there is for them, in bytes. */
+export type NotLoaded = { sample: Id } & ({ how: "loading" | "missing" } | { how: "cant_be_read"; why: string } | { how: "doesnt_fit"; needs: number; used: number; limit: number });
+/** It comes after the changes that go with it, so the sample is known by then. While many load it comes ten times a second at most,
+ *  and the last always comes. Empty when all are loaded. */
+export interface NotLoadedNow { is: "not_loaded"; not_loaded: NotLoaded[] }
 /** How a player is. `waiting`: its start is in what's waiting. `starting`: it has started, and its first loop isn't ready. `by`:
  *  who started it, and nobody when it's `stopped`. A `state` that isn't known here counts as stopped. `late`: it was asked for
  *  in time and wasn't ready, so what's written plays for now. `why`: dawai's words for how it stopped, and `failed` if its code
  *  is at fault. `name` and `track`: only for one that's gone from the song and still heard, while its removal waits. `left_out`:
  *  it's heard, and a file only has what it gave where that was kept. That goes for every file, or only for one with anything of
  *  this stretch in it, in quarter notes: where its clip is. */
-export interface PlayerNow { player: Id; state: "waiting" | "starting" | "running" | "stopped"; by?: string; late?: true; why?: string; failed?: true; name?: string; track?: string; left_out?: true | { from: number; to: number } }
+export interface PlayerNow { player: Id; state: "waiting" | "starting" | "running" | "stopped"; by?: string; late?: true; why?: string; failed?: true; name?: string; track?: string; left_out?: true | { from: number; to: number }; not_heard?: NotHeard[]; not_moving?: NotMoving[]; took_back?: string }
+/** A track or a setting that a running player gives something for and isn't heard on, because `instead`, another player, is. */
+export type NotHeard = ({ track: Id } | { set: Id; field: string }) & { instead: Id };
+/** A setting that a running player leaves alone, because `by` gave it back, which starting the player again ends, or gives a
+ *  value for that isn't taken, because `by`'s hand or ramp has it (`held`). `took_back`, on a player: it moved one setting only,
+ *  and stopped when this one gave that back. */
+export interface NotMoving { set: Id; field: string; by: string; held?: true }
 /** Every player that's being heard: one whose adding still waits isn't in it yet, and one whose removal waits still is. It
  *  comes after the changes that go with it. */
 export interface PlayersNow { is: "players"; players: PlayerNow[] }
@@ -533,8 +550,8 @@ export type Measuring = { measuring: number; what: "song" | "4 bars"; bars: Bars
 export interface Measured { loudness: number | null; peak: number | null; over: number; balance: (number | null)[]; tracks: MeasuredTrack[]; clashes?: Clash[] }
 export interface MeasuredTrack { id: Id; notes: number; on_kick?: number; goes_nowhere?: true; silent?: SilentTrack }
 /** `no_notes`: its clips have none there. `outside_boxes`: none of its Notes boxes plays any of its notes. `no_recording`: it has none
- *  for any of its notes. */
-export type SilentTrack = "muted" | "level_off" | "no_notes_box" | "no_clip" | "no_notes" | "outside_boxes" | "no_recording" | "unclear";
+ *  for any of its notes. `not_loaded`: it has, and none of those can be heard now. `NotLoaded` says why. */
+export type SilentTrack = "muted" | "level_off" | "no_notes_box" | "no_clip" | "no_notes" | "outside_boxes" | "no_recording" | "not_loaded" | "unclear";
 export interface Clash { tracks: [Id, Id]; hz: { from: number; to: number }; at: { from: number; to: number }[] }
 /** Sent when it differs from what was sent last, `done` in whole hundredths. */
 export interface MeasuringNow { is: "measuring"; measuring: Measuring | null }
@@ -586,8 +603,8 @@ export interface Fault { is: "fault"; wrong: string; fix: string; quiet?: true }
 /** dawai is about to stop, on purpose. */
 export interface Stopping { is: "stopping" }
 
-export type FromDawai = Hello | No | NodeList | Whole | Changed | PeopleNow | WaitingNow | PlaysNow | LoopNow | SoloNow | BarsNow | PlaybackNow | SavingNow | VolumeNow | NextNow | MovedNow | TakenNow | TempoTakenNow | TurnedOnNow | GivenNow | PlayersNow | KeepsNow | ExportsNow | MeasuringNow | Answer | Refused | Fault | Stopping;
-export type FromWindow = WindowHello | Ask | Chose;
+export type FromDawai = Hello | No | NodeList | Whole | Changed | PeopleNow | WaitingNow | PlaysNow | LoopNow | SoloNow | BarsNow | PlaybackNow | SavingNow | VolumeNow | NextNow | MovedNow | TakenNow | TempoTakenNow | TurnedOnNow | GivenNow | NotLoadedNow | PlayersNow | KeepsNow | ExportsNow | MeasuringNow | Answer | Refused | Fault | Stopping;
+export type FromWindow = WindowHello | Ask | Chose | Here;
 
 // The second connection. The window says `hello` there too, with the `window` it was given, and dawai says nothing back.
 

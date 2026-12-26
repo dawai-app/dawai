@@ -248,7 +248,7 @@ export interface Ahead { bar: number; goes?: boolean; waits?: boolean }
 export interface MovedTempo { who?: Person; macro?: string; ramp?: { to: number; over: () => boolean } }
 /** `note`: a second line, on why it isn't heard or has stopped. `failed`: it's red. `gone`: it's still heard, but no longer in
  *  the song. */
-export interface Player { id: string; who: Person; text: string; when: string; running: boolean; note?: string; failed?: true; gone?: true }
+export interface Player { id: string; who: Person; text: string; when: string; running: boolean; note?: string; unheard?: string; still?: { text: string; names?: string; again?: true }; failed?: true; gone?: true }
 
 export interface Song {
   name: string;
@@ -420,6 +420,7 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   closeRefusal?: (row: string) => void; // of a change or an event
   player: (id: string) => void;
   removePlayer: (id: string) => void;
+  startPlayer: (id: string) => void; // also one that runs, which then has every setting again
   stopAgents: () => void;
   renameMacro: (id: string, name: string, group?: string) => Wrong | Promise<Wrong>; // answers with what's wrong, if anything
   addMacro: () => Promise<NewMacro | void> | void;

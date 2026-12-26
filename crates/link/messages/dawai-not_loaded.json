@@ -1,0 +1,9 @@
+{
+  "is": "not_loaded",
+  "not_loaded": [
+    {"sample": "a3", "how": "loading"},
+    {"sample": "a4", "how": "missing"},
+    {"sample": "a5", "how": "cant_be_read", "why": "This file is damaged."},
+    {"sample": "a6", "how": "doesnt_fit", "needs": 90000000, "used": 3950000000, "limit": 4000000000}
+  ]
+}

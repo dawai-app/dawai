@@ -101,6 +101,14 @@ impl<const V: usize> Wide<V> {
         self + self * (xx * part)
     }
 
+    /// For a pan from -100 to 100: what to multiply the left side by, and with `-pan` the right. Only the far side is turned
+    /// down, by a quarter of a cosine. Written as a sine from the other end, because that's exactly 1 in the middle and exactly
+    /// 0 at the end.
+    pub fn far_side(self) -> Self {
+        let left_to_go = 1.0 - self.max(0.0).min(100.0) / 100.0;
+        (left_to_go * (std::f32::consts::PI / 2.0)).sin()
+    }
+
     pub fn abs(self) -> Self {
         self.map(f32::abs)
     }

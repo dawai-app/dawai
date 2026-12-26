@@ -53,7 +53,8 @@ pub(super) fn hear(
             Some(numbers) => Ok(reply(&job_name, &measure, &starts, &numbers, &ends)),
             None => Err(late(&job_name)),
         });
-        let says = says.unwrap_or_else(|_| Err(not_here(&job_name, NotHere::CantBeRead)));
+        let says =
+            says.unwrap_or_else(|_| Err(not_here(&job_name, NotHere::CantBeRead(String::new()))));
         let _ = tell.send(says); // whoever asked can be gone
     });
     dawai.works(job).map_err(cant_play)?;
@@ -150,11 +151,11 @@ fn not_here(name: &str, why: NotHere) -> Refusal {
             format!("The file of {name} is missing, {cant}"),
             "Ask the person where it is",
         ),
-        NotHere::CantBeRead => (
+        NotHere::CantBeRead(_) => (
             format!("{name} can't be read, {cant}"),
             "Ask the person to look at the file",
         ),
-        NotHere::DoesntFit => (
+        NotHere::DoesntFit { .. } => (
             format!("There isn't enough memory to read {name}, {cant}"),
             "Use a shorter recording",
         ),

@@ -1,7 +1,9 @@
 //! Which notes a track has recordings for, if recordings are all it plays.
+use super::{NotLoaded, say::with_why};
 use crate::about::{entries, few, info, inside};
 use crate::names::Names;
 use song::{Hold, Id, Kind, NoteNames, Value};
+use std::collections::BTreeSet;
 
 pub struct Recordings {
     /// `Kit/Sampler`, or the track if there are several.
@@ -10,6 +12,8 @@ pub struct Recordings {
     all: Vec<(i64, i64)>,
     /// The same, before the boxes around it keep any note from it.
     without_boxes: Vec<(i64, i64)>,
+    /// The sample behind each of them that a box lets through, with those notes.
+    samples: Vec<(Id, (i64, i64))>,
     /// The Notes box it's in and what that plays, if there's one sampler.
     in_box: Option<(String, (i64, i64))>,
     /// How the song's key spells a note.
@@ -21,7 +25,7 @@ impl Recordings {
     pub fn of(names: &Names, track: Id) -> Option<Recordings> {
         let records = names.records;
         let mut samplers = vec![];
-        let (mut all, mut without_boxes) = (vec![], vec![]);
+        let (mut all, mut without_boxes, mut samples) = (vec![], vec![], vec![]);
         // Everything on the track, and between which notes the boxes around it play.
         let mut holders = vec![(track, (0, 127))];
         while let Some((holder, (low, high))) = holders.pop() {
@@ -46,9 +50,14 @@ impl Recordings {
                 samplers.push((node, holder, (low, high)));
                 for line in entries(records, node, list) {
                     let is_there = records.value(line, &format!("set.{recording}"));
-                    if is_there.as_ref().and_then(Value::id).is_none() {
+                    let Some(used) = is_there.as_ref().and_then(Value::id) else {
                         continue;
-                    }
+                    };
+                    // It can be a slice of one.
+                    let sample = match used.kind() {
+                        Kind::Sample => used,
+                        _ => records.get(used).and_then(|slice| slice.owner())?,
+                    };
                     let (lowest, highest) = (whole(line, "lowest")?, whole(line, "highest")?);
                     if lowest <= highest {
                         without_boxes.push((lowest, highest));
@@ -56,6 +65,7 @@ impl Recordings {
                     let (lowest, highest) = (lowest.max(low), highest.min(high));
                     if lowest <= highest {
                         all.push((lowest, highest));
+                        samples.push((sample, (lowest, highest)));
                     }
                 }
             }
@@ -80,6 +90,7 @@ impl Recordings {
             name,
             all,
             without_boxes,
+            samples,
             in_box,
             spelled,
         })
@@ -126,6 +137,28 @@ impl Recordings {
         Some(format!(
             "silent. {name} has no recording for {asked}. It has some for {some}"
         ))
+    }
+
+    /// `silent. The recording "break", which its notes play, is missing`, if all that these notes play can't be heard now.
+    pub fn none_is_loaded(&self, pitches: &[i64], not_loaded: &[NotLoaded]) -> Option<String> {
+        let plays = |(low, high): (i64, i64)| pitches.iter().any(|at| (low..=high).contains(at));
+        let played = self.samples.iter().filter(|(_, range)| plays(*range));
+        let played: BTreeSet<Id> = played.map(|(sample, _)| *sample).collect();
+        let lacks = |id: &Id| not_loaded.iter().find(|one| one.id == *id).cloned();
+        let lacking: Option<Vec<NotLoaded>> = played.iter().map(lacks).collect();
+        match &lacking?[..] {
+            [] => None,
+            [one] => {
+                let (name, is) = (&one.name, one.is());
+                Some(format!(
+                    "silent. The recording \"{name}\", which its notes play, {is}"
+                ))
+            }
+            some => Some(format!(
+                "silent. Its notes play recordings that can't be heard: {}",
+                with_why(some)
+            )),
+        }
     }
 }
 

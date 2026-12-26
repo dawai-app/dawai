@@ -358,7 +358,8 @@ test("add, and add again right away. A double-click on an empty place leaves one
   const put = (at: number, pitch: number) => [{ do: "put_notes", in: id, notes: [{ at, pitch, len: 0.25, vel: 96 }] }];
   assert.deepEqual(await asked(page), [put(4, 40), put(5, 40)]);
   assert.deepEqual(await problems(page), []);
-  await pretend(page, (p) => { p.holding = false; p.acts = { did: [] }; p.answer(1); p.acts = { did: [] }; p.answer(1); });
+  // Each click asked for three things: the note it tries, that it's let go, and the edit.
+  await pretend(page, (p) => { p.holding = false; p.acts = { did: [] }; p.answer(3); p.acts = { did: [] }; p.answer(3); });
   await acts(page);
   await page.mouse.dblclick(x(7.1), y(40));
   await edits(page, 3);

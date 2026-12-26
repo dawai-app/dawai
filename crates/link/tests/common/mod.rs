@@ -10,7 +10,7 @@ use stage::{
     StoppedAgents, When,
 };
 use std::net::{Ipv4Addr, TcpListener};
-use std::sync::mpsc::{Sender, channel};
+use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
 use std::thread;
 use std::time::Duration;
 use time::Ticks;
@@ -59,11 +59,14 @@ pub struct Program {
     /// What windows asked about other songs.
     pub songs: Vec<SongsAsked>,
     pub exports: Vec<link::Export>,
+    pub not_loaded: Vec<(Id, link::NotHere)>,
     pub measurement: Option<link::Measurement>,
     /// What takes in the next file that a window brings.
     pub takes: Option<Box<dyn link::TakesFile>>,
     /// How many of those are over.
     pub over: usize,
+    /// How often the person was at a window.
+    pub here: usize,
 }
 
 pub fn someone(id: &str, name: &str, is_person: bool) -> Someone {
@@ -237,6 +240,9 @@ impl Dawai for Program {
     fn moving(&mut self) -> Vec<stage::Moving> {
         self.moving.clone() // crates/dawai tries that, with nodes that sound
     }
+    fn a_person_is_here(&mut self) {
+        self.here += 1;
+    }
     fn volume(&self) -> Volume {
         self.volume
     }
@@ -258,6 +264,9 @@ impl Dawai for Program {
     fn cancel_export(&mut self, number: u64, _: &Who) -> bool {
         let one = self.exports.iter_mut().find(|one| one.number == number);
         one.map(|one| one.how = link::ExportIs::Cancelled).is_some()
+    }
+    fn not_loaded(&self) -> Vec<(Id, link::NotHere)> {
+        self.not_loaded.clone()
     }
     fn measurement(&self) -> Option<link::Measurement> {
         self.measurement.clone()
@@ -350,12 +359,26 @@ impl Desk {
                 run: 0,
                 songs: vec![],
                 exports: vec![],
+                not_loaded: vec![],
                 measurement: None,
                 takes: None,
                 over: 0,
+                here: 0,
             };
             let mut is_right = true;
-            for work in asked {
+            loop {
+                // As the program, it wakes up by itself while windows still have something to hear.
+                let work = match windows.owes_loading() {
+                    true => match asked.recv_timeout(Duration::from_millis(5)) {
+                        Err(RecvTimeoutError::Timeout) => {
+                            windows.tell_loading(&program);
+                            continue;
+                        }
+                        work => work.ok(),
+                    },
+                    false => asked.recv().ok(),
+                };
+                let Some(work) = work else { break };
                 match work {
                     Work::Heard(heard) if is_right => windows.heard(heard, &mut program),
                     Work::Heard(heard) => windows.heard_after_fault(heard, &FAULT),
