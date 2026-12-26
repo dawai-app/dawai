@@ -27,6 +27,8 @@ export const NODES: NodeInfo[] = [
     setting("sustain", "percent", "evenly", { low: 0, high: 100, start: 100 }), setting("release", "ms", "times", { low: 1, high: 20000, start: 20 }),
   ], { notes: true, holds: true }),
   node("lfo", [setting("depth", "percent", "evenly", { low: 0, high: 100, start: 100 })], { gives: "control", inputs: [] }),
+  node("follow", [setting("release", "ms", "times", { low: 5, high: 5000, start: 150 })], { gives: "control", inputs: ["trigger"] }),
+  node("random", [setting("when", "choice", "never", { choices: ["Beat", "Pace", "Note", "Hit"], start: "Beat" })], { gives: "control", inputs: ["trigger"] }),
   node("macro", [setting("value", "percent", "evenly", { low: 0, high: 100, start: 0 })], { gives: "control", inputs: [], once: true }),
 ];
 

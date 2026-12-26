@@ -172,10 +172,10 @@ test("the menu on selected bars duplicates, copies and deletes them, by mouse an
     await answered();
     await pretend(page, (p) => { p.acts = { did: [] }; });
   };
-  const choose = async (name: string) => { await menu.locator("button", { hasText: name }).click(); await menu.waitFor({ state: "detached" }); };
+  const choose = async (name: string) => { await menu.getByRole("menuitem", { name, exact: true }).click(); await menu.waitFor({ state: "detached" }); };
   await page.mouse.click(x(4.5), await y("Bass"), { button: "right" });
   await menu.waitFor();
-  assert.deepEqual(await menu.locator("button").evaluateAll((all) => all.map((e) => [e.querySelectorAll("span")[1]!.textContent, e.querySelector("kbd")?.textContent])), [["Loop these bars", "L"], ["Duplicate", "⌘D"], ["Copy", "⌘C"], ["Delete", "⌫"]]);
+  assert.deepEqual(await menu.locator("button").evaluateAll((all) => all.map((e) => [e.querySelectorAll("span")[1]!.textContent, e.querySelector("kbd")?.textContent])), [["Loop these bars", "L"], ["Duplicate", "⌘D"], ["Copy", "⌘C"], ["Delete", "⌫"], ["Insert empty bars before", undefined], ["Delete and close the gap", undefined]]);
   await settled(page);
   assert.deepEqual(await problems(page), []);
   await acts();
@@ -269,6 +269,37 @@ test("in a very large song: everything selected and dragged together", async () 
   assert.deepEqual(faults, []);
 });
 
+test("by keyboard, the menu of selected bars puts empty ones before them, which are selected then, and closes the gap, which selects nothing", async () => {
+  const { page, faults, drag } = await open();
+  await drag(["Bass", 3.5], ["Chords", 4.5]);
+  await page.mouse.up();
+  await saying(page, "bars 3 to 4 selected on 2 tracks");
+  const menu = page.getByRole("menu", { name: "Selected bars" });
+  const choose = async (name: string) => {
+    await pretend(page, (p) => { p.acts = { did: [] }; });
+    await lane(page, "Bass").focus();
+    await page.keyboard.press("Meta+Enter");
+    await menu.waitFor();
+    const line = menu.locator("button", { hasText: name });
+    for (let n = 0; n < 8 && !(await line.evaluate((e) => e === document.activeElement)); n++) await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await menu.waitFor({ state: "detached" });
+  };
+  await choose("Insert empty bars before");
+  await page.getByText("Added 2 bars at bar 3, on every track.").waitFor();
+  await saying(page, "bars 3 to 4 selected on 2 tracks");
+  await settled(page);
+  assert.deepEqual(await problems(page), []);
+  await choose("Delete and close the gap");
+  await page.getByText("Removed bars 3–4 on every track.").waitFor();
+  await settled(page);
+  assert.doesNotMatch((await lane(page, "Bass").getAttribute("aria-label")) + ((await page.locator(".song").textContent()) ?? ""), /selected/);
+  const steps = (await asked(page)).map((all) => all.map((s) => { const { fills: _, ...rest } = s as unknown as Record<string, unknown>; return rest; }));
+  assert.deepEqual(steps, [[{ do: "insert_bars", at: 8, long: 8 }], [{ do: "remove_bars", from: 8, until: 16 }]]);
+  assert.deepEqual(faults, []);
+  await gallery.done(page);
+});
+
 test("bars selected: L loops exactly those, and again turns it off. Their menu has the same line, by mouse and keyboard", async () => {
   const { page, faults, x, y, drag } = await open();
   const reads = (what: string) => page.waitForFunction((what) => document.querySelector(".loops button")?.textContent?.replace("\u00a0", " ") === what, what);
@@ -307,7 +338,7 @@ test("bars selected: L loops exactly those, and again turns it off. Their menu h
   await page.mouse.click(x(10.5), await y("Bass"), { button: "right" });
   await page.getByRole("menu", { name: "Selected bars" }).waitFor();
   assert.equal(await line.count(), 1);
-  assert.deepEqual(await page.getByRole("menuitem").evaluateAll((all) => all.map((e) => e.querySelectorAll("span")[1]!.textContent)), ["Duplicate", "Copy", "Delete"], "not the clip’s");
+  assert.deepEqual(await page.getByRole("menuitem").evaluateAll((all) => all.map((e) => e.querySelectorAll("span")[1]!.textContent)), ["Duplicate", "Copy", "Delete", "Insert empty bars before", "Delete and close the gap"], "not the clip’s");
   assert.deepEqual(faults, []);
   await gallery.done(page);
 });

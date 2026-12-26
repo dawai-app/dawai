@@ -117,10 +117,10 @@ const by = (p: Person) => (p.shape === 0 ? "you" : p.name);
 /** What a change did, after the name of whoever did it. */
 const saidOf = (c: Pick<Edit, "called" | "title">, together?: string) => signs(together ?? c.called ?? c.title);
 
-/** The marks after the names of the tracks that were just changed. `just`: from `justChanged`. */
-export const marksOf = (just: ReadonlyMap<string, Lately>, who: ReadonlyMap<string, Person>): ReadonlyMap<string, Changed> => new Map([...just].map(([track, { change: c, together }]) => {
+/** The marks after the names of the tracks that were just changed, or on the knobs. `just`: from `justChanged`. */
+export const marksOf = (just: ReadonlyMap<string, Lately>, who: ReadonlyMap<string, Person>): ReadonlyMap<string, Changed> => new Map([...just].map(([name, { change: c, together }]) => {
   const by = who.get(c.who) ?? SOMEONE;
-  return [track, { by, what: `${by.name}: ${saidOf(c, together)}, bar ${c.bar}` }];
+  return [name, { by, what: `${by.name}: ${saidOf(c, together)}, bar ${c.bar}` }];
 }));
 
 /** Newest first. When an agent loops some bars, that's a line of its own, which can't be undone, and so is turning automation
