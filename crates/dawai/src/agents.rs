@@ -290,12 +290,14 @@ impl tools::Dawai for OpenSong {
                 tracks,
                 only_these,
                 launched,
+                given,
             } => What::Bars {
                 from,
                 to,
                 tracks,
                 only_these,
                 launched,
+                given,
             },
             ToHear::Arriving { from, to, tracks } => What::Arriving { from, to, tracks },
             ToHear::Note {

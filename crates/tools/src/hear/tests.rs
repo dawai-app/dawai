@@ -502,6 +502,7 @@ fn a_row_or_a_clip_of_the_grid_is_heard_once_round() {
             ref tracks,
             only_these,
             ref launched,
+            ..
         }) = dawai.was_asked
         else {
             panic!("it's bars");

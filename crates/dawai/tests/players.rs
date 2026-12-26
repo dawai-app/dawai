@@ -1,6 +1,6 @@
 //! Players in the open song, with their code really run in a helper, on a clock that only moves when it's told to. A player that gives
 //! back what's written has to sound exactly like the clip without one, so that's what most of these compare with.
-use dawai::{Moves, OpenSong, RATE, test_song};
+use dawai::{Moves, OpenSong, RATE, What, test_song};
 use players::Helper;
 use song::{By, Id, Kind, Song, Step, Value, Who};
 use stage::{Act, Ask, Ended, PlayerIs, When};
@@ -276,4 +276,95 @@ fn whats_written_goes_on_into_the_next_clip_after_a_player_thats_late() {
     let open = one_after_another(2.0, &written, Some(code), &then);
     let twin = one_after_another(2.0, &written, None, &then);
     same(&over_the_edge(open), &over_the_edge(twin));
+}
+
+/// One clip on a track that has nothing else. It begins partway in its loop, in a held note, and a note goes on past the loop's end.
+fn with_a_clip(in_the_grid: bool) -> (OpenSong, Id, Id) {
+    let (mut song, first) = a_song();
+    let track = song.records().get(first).unwrap().owner().unwrap();
+    let old: Vec<Step> = (song.records().of(Kind::Clip))
+        .map(|(id, _)| Step::Remove(id))
+        .collect();
+    song.edit(old, agent().by).unwrap();
+    let (clip, row) = (song.new_id(Kind::Clip), song.new_id(Kind::Row));
+    let mut fields: Vec<(&str, Value)> = vec![
+        ("in", track.into()),
+        ("name", "Held".into()),
+        ("loop", Ticks(3840).into()),
+        ("from", Ticks(2000).into()),
+    ];
+    let mut steps = vec![];
+    match in_the_grid {
+        true => {
+            let of_row: [(&str, Value); 2] = [("name", "Loops".into()), ("order", 9.0.into())];
+            steps.push(Step::make(row, of_row));
+            fields.push(("row", row.into()));
+        }
+        false => fields.extend([("at", Ticks(7680).into()), ("for", Ticks(9000).into())]),
+    }
+    steps.push(Step::make(clip, fields));
+    for (at, long, pitch) in [(0, 480, 36), (1920, 3000, 40), (3600, 480, 43)] {
+        let note: [(&str, Value); 5] = [
+            ("in", clip.into()),
+            ("at", Ticks(at).into()),
+            ("len", Ticks(long).into()),
+            ("pitch", i64::from(pitch).into()),
+            ("vel", 100i64.into()),
+        ];
+        steps.push(Step::make(song.new_id(Kind::Note), note));
+    }
+    song.edit(steps, agent().by).unwrap();
+    let (song, player) = with_player(&song, clip, SAME);
+    (open(&song), track, player)
+}
+
+#[test]
+fn the_first_loops_of_one_that_gives_whats_written_sound_as_the_clip_does() {
+    for in_the_grid in [false, true] {
+        let (song, track, player) = with_a_clip(in_the_grid);
+        let records = song.stage().song().records();
+        let loops = song.stage().first_loops(records, player).unwrap();
+        // On the timeline two whole loops fit, counted from where the first would begin.
+        let count = if in_the_grid { 4 } else { 2 };
+        assert_eq!(loops.asks.len(), count);
+        let gave = loops.asks.iter().map(|ask| match &ask.to {
+            stage::To::Clip(notes) => stage::Gave {
+                notes: Some(notes.clone()),
+                ..Default::default()
+            },
+            _ => panic!("it's on a clip"),
+        });
+        let gave: Vec<stage::Gave> = gave.collect();
+        let sound = |given| {
+            let what = What::Bars {
+                from: loops.from,
+                to: loops.to,
+                tracks: vec![track],
+                only_these: false,
+                launched: in_the_grid.then_some(loops.clip).into_iter().collect(),
+                given,
+            };
+            let mut sound = vec![];
+            let rendered = song
+                .to_hear(what)
+                .run(|piece| sound.extend_from_slice(piece));
+            assert_eq!(rendered.unwrap().off, []);
+            sound
+        };
+        let written = sound(None);
+        assert!(loudest(&written) > 0.01);
+        same(&written, &sound(Some((track, loops.notes(records, &gave)))));
+
+        // Each loop has its own notes, in its own place.
+        let mut other = gave.clone();
+        other[0].notes = Some(vec![]);
+        other[1].notes.as_mut().unwrap().truncate(1);
+        let notes = loops.notes(records, &other[..2]);
+        let at: Vec<i64> = notes
+            .notes
+            .iter()
+            .map(|note| notes.from.0 + note.at.0)
+            .collect();
+        assert_eq!(at, [loops.from.0 - 2000 + 3840]);
+    }
 }

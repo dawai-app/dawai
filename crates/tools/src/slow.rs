@@ -128,7 +128,7 @@ fn waits(found: Vec<Found>, busy: Refusal) -> (Sender<Result<Found, Refusal>>, W
     (tell, waits)
 }
 
-fn cant_begin(why: String) -> Refusal {
+pub(crate) fn cant_begin(why: String) -> Refusal {
     Refusal::new(why, "Ask the person to quit dawai and open it again")
 }
 

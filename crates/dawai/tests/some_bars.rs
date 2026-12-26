@@ -25,6 +25,7 @@ fn bars(from: i64, to: i64, tracks: &[Id], only_these: bool) -> What {
         tracks: tracks.to_vec(),
         only_these,
         launched: vec![],
+        given: None,
     }
 }
 
@@ -244,6 +245,7 @@ fn round(tracks: &[Id], launched: &[Id], long: i64) -> What {
         tracks: tracks.to_vec(),
         only_these: false,
         launched: launched.to_vec(),
+        given: None,
     }
 }
 
