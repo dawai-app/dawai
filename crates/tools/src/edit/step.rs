@@ -3,11 +3,11 @@ use super::act::{Act, Change, NewClip};
 use super::add;
 use super::notes::{self, How};
 use super::{
-    Making, Wanted, bars, connect, copy, curve, files, from_draft, keep, lists, marks, players,
-    record, remove, shape, slices, swap, values,
+    Making, Wanted, bars, connect, copy, curve, files, from_draft, keep, lists, marks, node,
+    players, record, remove, shape, slices, swap, values,
 };
 use crate::Refusal;
-use crate::about::{few, in_order, info, inside, shown_name, time_in, timeline, track_of};
+use crate::about::{few, in_order, inside, shown_name, time_in, timeline, track_of};
 use crate::look::values::Reading;
 use crate::names::{Of, Thing};
 use crate::places::{Bars, Rows, plain};
@@ -18,7 +18,7 @@ use time::Ticks;
 /// What there is, for refusing what there isn't.
 pub const THERE_IS: &str = "An edit can set, write notes, use a note tool, draw a curve, connect, \
 disconnect, swap, add or remove a track, a node, a macro, a clip, a row, a section, a tempo or a signature, add a sample or a player, \
-copy a clip, bars or a track, clear bars, add bars or take them out, and keep what was heard";
+copy a clip, bars, a track or a node, move a node, clear bars, add bars or take them out, and keep what was heard";
 /// The first of these in a step says what it is. An `add`, a `shape` or a `swap` can have a `set`, so that comes after them.
 pub(crate) const WORDS: [&str; 13] = [
     "add",
@@ -127,7 +127,10 @@ fn does(draft: &mut Making, step: &Json, by: &str) -> Result<Vec<Act>, Refusal> 
         Some("swap") => swap::swap(draft, fields).map(said),
         Some("copy") => copy::copy(draft, fields),
         Some("clear") => copy::clear(draft, fields),
-        Some("move") => Err(way_round(&draft.reading(), fields)),
+        Some("move") => match moves_a_node(&draft.reading(), fields) {
+            Some(id) => node::move_it(draft, fields, id).map(said),
+            None => Err(way_round(&draft.reading(), fields)),
+        },
         Some("keep") => Err(keep::by_itself()),
         Some(word) => Err(not_yet(word)),
         None => {
@@ -156,16 +159,21 @@ fn takes_bars(draft: &Making, fields: &Fields) -> Result<bool, Refusal> {
     Ok(is_bars && says_which)
 }
 
+/// The node a `move` is about, if it's about one.
+fn moves_a_node(reading: &Reading, fields: &Fields) -> Option<Id> {
+    let name = maybe(fields, "move").ok().flatten()?;
+    let id = reading.names.find(name).ok()?.id;
+    (id.kind() == Kind::Node).then_some(id)
+}
+
 /// What isn't there yet, but can be had another way.
 fn way_round(reading: &Reading, fields: &Fields) -> Refusal {
     let wrong = "dawai can't move yet";
     let thing = maybe(fields, "move").ok().flatten();
     let id = thing.and_then(|name| reading.names.find(name).ok());
     let id = id.map(|thing| thing.id);
-    let node = id.and_then(|id| Some((id, info(reading.song, id)?)));
-    let fix = match (node, id) {
-        (Some(_), _) => "Remove it, and add it again where it should go".into(),
-        (_, Some(id)) if id.kind() == Kind::Clip => {
+    let fix = match id {
+        Some(id) if id.kind() == Kind::Clip => {
             let name = reading.names.name(id);
             let name = name.split_once('/').map_or(name.clone(), |(track, clip)| {
                 format!("{}/{clip}", plain(track))

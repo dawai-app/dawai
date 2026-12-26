@@ -1,5 +1,5 @@
-Copy a clip, some bars of the song, or a whole track
-also: automation duplicate repeat again arrange arrangement section verse chorus double paste move from grid timeline structure
+Copy a clip, some bars of the song, a whole track or a node, or move a node
+also: automation duplicate repeat again arrange arrangement section verse chorus double paste move from grid timeline structure reorder order chain before after effect
 
 A clip again, further on:
 
@@ -28,3 +28,17 @@ The song's own automation isn't copied with bars, unless you say so. If the new 
 {"copy": ["drums", "bass"], "bars": "1-4", "at": "33|1", "automation": true}
 
 With `true` instead of the list, that's also the automation of macros and Master. Tempos, signatures and sections are never copied. A whole track always takes its automation along.
+
+A node again, with its settings. `to` puts it on another track, and `after` says what comes before it:
+
+{"copy": "bass/filter", "to": "drums"}
+
+What moves the first one, its triggers and its curves stay with that. A copied source or Notes box plays the same notes too, so together they're louder.
+
+To change the order of the effects, move one. All that's connected to it comes along. Here a compressor is added after a limiter, and then goes in front of it:
+
+{"add": "node", "is": "limiter", "to": "bass"}
+{"add": "node", "is": "compressor", "to": "bass"}
+{"move": "bass/compressor", "after": "voice"}
+
+With `"to": "bass"` instead, it goes last. It stays on its track, or in its box.
