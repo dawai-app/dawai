@@ -65,9 +65,9 @@ pub enum ToHear {
         /// Clips of the grid. If there are any, each plays as if launched at the song's start, `from` is 0, and no other
         /// track plays anything. If there are none, it's the timeline.
         launched: Vec<Id>,
-        /// The notes that a player gives a track in the place of what's written, for all of this. Then no other track plays
-        /// anything. If its clip is in the grid, that's launched too.
-        given: Option<(Id, stage::NotesGiven)>,
+        /// What's performed beside the song for all of this: the first loops of a player that nobody has started. It says what each
+        /// track plays, so it doesn't go with `launched`.
+        given: Option<stage::Performed>,
     },
     /// The same stretch with only these tracks heard. After each of them comes what arrives at Master, before anything on it.
     Arriving {
@@ -153,7 +153,7 @@ pub(crate) fn in_turns(call: &mut Call) -> Result<Halfway, Refusal> {
     let song = Played::new(call.dawai, tried);
     let asked = asked::read(&Names::new(&song.records), call.fields)?;
     let later = match asked {
-        Asked::Player(player) => return player::hear(call, song, player, called),
+        Asked::Player(player, bars) => return player::hear(call, song, (player, bars), called),
         Asked::Bars(asked) => some_bars(call.dawai, song, asked, None, called),
         Asked::Grid(asked) => once_round(call.dawai, song, asked, called),
         Asked::Note(asked) => one_note(call.dawai, song, asked, called),
@@ -162,15 +162,20 @@ pub(crate) fn in_turns(call: &mut Call) -> Result<Halfway, Refusal> {
     later.map(Halfway::Answer)
 }
 
-/// What goes round by itself: clips of the grid, or a player's loops.
+/// What isn't simply some bars of the song: clips of the grid, or a player's loops.
 struct Round {
     /// What the reply begins with.
     first: String,
-    too_long: Refusal,
+    /// It goes round by itself. Without this it's bars of the timeline with what a player gives in them, and it's measured as those.
+    by_itself: bool,
+    /// What to say if there's no time for it. Without it that's what is said of bars.
+    too_long: Option<Refusal>,
+    /// Its clips are in the grid.
+    is_in_grid: bool,
     launched: Vec<Id>,
-    given: Option<(Id, stage::NotesGiven)>,
-    /// A player gives this track nothing, and what to say of it then.
-    no_notes: Option<(Id, String)>,
+    given: Option<stage::Performed>,
+    /// The tracks that a player gives nothing, and what to say of each then.
+    no_notes: Vec<(Id, String)>,
     /// What to say of the timeline's automation. A clip there has its own place in it, so nothing.
     automated: Option<fn(&Names, &[Id], i64) -> String>,
 }
@@ -260,10 +265,12 @@ fn once_round(
     let first = grid_line(stage, &grid, &names.bars().beats(to), to, &names) + &song.tried;
     let round = Round {
         first: first + &player::not_in_it(stage, &names, |clip| grid.clips.contains(&clip)),
-        too_long: too_long_round(&grid, &names),
+        by_itself: true,
+        too_long: Some(too_long_round(&grid, &names)),
+        is_in_grid: true,
         launched: grid.clips,
         given: None,
-        no_notes: None,
+        no_notes: vec![],
         automated: Some(automated_by_the_timeline),
     };
     some_bars(dawai, song, asked, Some(round), called)
@@ -292,7 +299,8 @@ fn some_bars(
     let records = &song.records;
     let names = Names::new(records);
     let only_these = round.is_none() && !asked.tracks.is_empty();
-    let listed_already = round.is_some() || only_these;
+    let by_itself = round.as_ref().is_some_and(|round| round.by_itself);
+    let listed_already = by_itself || only_these;
     let tracks = match listed_already {
         true => asked.tracks,
         false => {
@@ -334,8 +342,9 @@ fn some_bars(
     let ends = bar_ends(&names, from, bars);
     let (one, last) = bars;
     // Before a list of all its beats is made, which for millions of bars takes hundreds of megabytes.
-    if let Some(round) = round.as_ref().filter(|_| last - one >= MOST_BARS) {
-        return Err(round.too_long.clone());
+    let round_too_long = round.as_ref().and_then(|round| round.too_long.clone());
+    if let Some(too_long) = round_too_long.clone().filter(|_| last - one >= MOST_BARS) {
+        return Err(too_long);
     }
     if last - one >= MOST_BARS {
         let some = written(one, one + 7);
@@ -347,9 +356,9 @@ fn some_bars(
         ));
     }
     // Only for bars of the timeline: what goes round has no sections.
-    let stretches = match round {
-        Some(_) => along::Stretches::default(),
-        None => {
+    let stretches = match by_itself {
+        true => along::Stretches::default(),
+        false => {
             let listened = tracks.iter().zip(&track_names);
             let listened: Vec<(Id, &str)> = listened.map(|(&id, name)| (id, &name[..])).collect();
             let span = (from, to);
@@ -357,7 +366,7 @@ fn some_bars(
         }
     };
     // What the tracks play besides what's in these bars.
-    let besides = match &round {
+    let besides = match round.as_ref().filter(|round| round.by_itself) {
         Some(round) => {
             let says = round.automated;
             says.map_or_else(String::new, |says| says(&names, &tracks, bars.1))
@@ -388,7 +397,6 @@ fn some_bars(
         not_loaded,
         besides,
     };
-    let round_too_long = round.map(|round| round.too_long);
     let aim = aimed.as_ref().map(|aimed| (aimed.limiter, aimed.aim));
     let measured = measured(
         dawai,

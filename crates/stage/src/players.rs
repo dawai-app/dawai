@@ -21,6 +21,7 @@ use time::Ticks;
 use translator::{ByPlayer, Given, IsSet, Note};
 
 mod ahead;
+mod first;
 mod going;
 mod line;
 mod rounds;
@@ -28,7 +29,7 @@ mod settings;
 mod tracks;
 
 pub(crate) use ahead::Expected;
-pub use ahead::FirstLoops;
+pub use first::FirstLoops;
 use line::Line;
 use rounds::Round;
 pub use rounds::is_too_short;
@@ -421,7 +422,13 @@ impl Stage {
         let mut all: BTreeMap<Id, ByPlayer> = over
             .map(|(track, over)| {
                 let over = Ticks(over.0.saturating_sub(began.0));
-                (*track, ByPlayer { over, given: None })
+                (
+                    *track,
+                    ByPlayer {
+                        over,
+                        given: vec![],
+                    },
+                )
             })
             .collect();
         for (track, one) in self.loops_now() {
@@ -434,13 +441,13 @@ impl Stage {
                 (None, OnTrack::Clip { .. }) => one.round.from.0 + one.round.apart - began.0,
                 _ => one.round.from.0,
             };
-            by.given = Some(Given {
+            by.given = vec![Given {
                 clip: one.clip,
                 from: Ticks(from),
                 begins: Ticks(from),
                 long: one.round.long,
                 notes: one.notes,
-            });
+            }];
         }
         all.into_iter()
     }

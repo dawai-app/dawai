@@ -178,11 +178,12 @@ impl Known {
 }
 
 fn why_silent(names: &Names, track: Id, bars: (Ticks, Ticks), round: Option<&Round>) -> Why {
-    let is_grid = round.is_some_and(|round| !round.launched.is_empty());
+    let is_grid = round.is_some_and(|round| round.is_in_grid);
     let why = Why::new(names, track, (!is_grid).then_some(bars));
-    match round.and_then(|round| round.no_notes.as_ref()) {
-        Some((of, says)) if *of == track => why.with_no_notes(says),
-        _ => why,
+    let mut none = round.into_iter().flat_map(|round| &round.no_notes);
+    match none.find(|(of, _)| *of == track) {
+        Some((_, says)) => why.with_no_notes(says),
+        None => why,
     }
 }
 
