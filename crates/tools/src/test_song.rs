@@ -322,6 +322,21 @@ impl Made {
     }
 }
 
+/// A drum such as dawai comes with, with one row that has its name.
+pub fn ready(name: &str) -> song::saving::Sound {
+    let text = r#"{"dawai":"sound","version":1,"name":"NAME","sort":"drum","short":"Low","about":"A low hit.","words":["boom"]}
+{"id":"n1","kind":"node","in":"t1","is":"notes","name":"NAME","on":true,"set":{"highest":38,"lowest":38}}
+{"id":"i1","kind":"entry","in":"n1","list":"rows","order":1.0,"set":{"name":"NAME","note":38}}
+{"id":"n2","kind":"node","in":"n1","is":"saw","name":"Skin","on":true}
+{"id":"n3","kind":"node","in":"n1","is":"filter","name":"Low","on":true}
+{"id":"w1","kind":"cable","from":"n2","to":"n3","into":"sound"}
+{"id":"w2","kind":"cable","from":"n3","to":"n1","into":"out"}
+{"id":"w3","kind":"cable","from":"n1","to":"t1"}
+"#;
+    let text = text.replace("NAME", name);
+    song::saving::Sound::read(&name.to_lowercase(), &text, &nodes()).unwrap()
+}
+
 /// Two tracks: a bass with a macro on its filter, and pads that send to a reverb.
 pub struct Small {
     pub made: Made,

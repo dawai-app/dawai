@@ -9,6 +9,7 @@ use crate::mcp::Turns;
 use crate::names::Names;
 use crate::performed::together;
 use crate::places::plain;
+use crate::players;
 use crate::project::stems;
 use crate::songs::{Asks, LONGEST, MOST_BYTES, a_sentence, check_name};
 use crate::{
@@ -272,7 +273,12 @@ fn ready(
     });
     let set = stems.then(|| stems::stems(&names, &name)).transpose()?;
     let waiting = hear::waiting(call.dawai.stage()).trim().to_string();
-    let apart = apart(call.dawai.stage(), &names, stems);
+    let stage = call.dawai.stage();
+    let left_out = stage.left_out_of_a_file(stretch, stems);
+    let file = if stems { "files" } else { "file" };
+    let left_out = players::left_out(&names, &left_out, file, "export");
+    let lines = [apart(stage, &names, stems), left_out.unwrap_or_default()];
+    let apart = lines.join("\n").trim().to_string();
     let exporter = call.dawai.exporter(stretch, stems);
     let exporter = exporter.map_err(|why| NoExport::because(&why))?;
     Ok(Ready {
