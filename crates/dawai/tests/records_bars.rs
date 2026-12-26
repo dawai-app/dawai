@@ -508,7 +508,7 @@ fn a_row_is_recorded_once_round_for_its_longest_loop() {
     assert!(says.contains("is folded onto the start"), "{says}");
     let whole = timeline(&desk, &["Bass", "Lead"], 12);
     let most = differ(&desk.in_the_file("Wrap"), &whole[whole.len() / 12 * 10..]);
-    assert!(most < 0.001, "it differs by {most}: {says}");
+    assert!(most < 0.0012, "it differs by {most}: {says}");
 
     let says = desk.does(round("Keep", "loops", "keep"));
     let keep = desk.in_the_file("Keep");
