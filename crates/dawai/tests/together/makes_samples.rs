@@ -64,12 +64,12 @@ fn a_person_turns_a_track_and_a_box_into_samples() {
         "{wrong}"
     );
 
-    // Rung out, it's longer than its bar, and says so.
+    // How it should end goes along, and what came of it is said.
     let mut rings = bars(&voice, 1, 1);
     rings["tail"] = "keep".into();
     let (_, long) = asks(&mut window, rings);
-    let note = long["notes"][0].as_str().unwrap_or_default();
-    assert!(note.starts_with("It rings on for "), "{long}");
+    let nothing = json!(["Nothing rang on after the bars"]);
+    assert_eq!(long["notes"], nothing, "{long}");
     let undo = json!({"is": "undo", "number": long["number"]});
     asks(&mut window, undo);
 

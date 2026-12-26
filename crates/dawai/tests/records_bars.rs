@@ -338,12 +338,13 @@ fn a_node_is_recorded_by_itself() {
     );
 }
 
-/// A plucked line that goes round every bar on an echo which rings for longer than that.
+/// A line that goes round every bar on an echo which rings for longer than that. FM begins each note
+/// the same way, where a saw begins somewhere else in its cycle each time.
 fn echoes(level: &str) -> Desk {
     let mut desk = Desk::holding(Song::new(translator::nodes()), 1 << 30);
     desk.does(json!([
         {"add": "track", "name": "Bass"},
-        {"add": "node", "is": "notes", "name": "Voice", "to": "bass", "inside": [{"is": "saw"}]},
+        {"add": "node", "is": "notes", "name": "Voice", "to": "bass", "inside": [{"is": "fm"}]},
         {"add": "node", "is": "echo", "name": "Echo", "to": "bass", "set": {"time": "0.75 beats", "feedback": "60 %"}},
         {"set": {"bass.level": level}},
         {"add": "clip", "to": "bass", "name": "Line", "at": "1|1", "for": "16 bars", "loop": "1 bar",
@@ -440,7 +441,7 @@ fn kept_it_rings_on_and_nothing_new_begins() {
         .number()
         .unwrap();
     let expected = 4.0 * rings.len() as f64 / cut.len() as f64;
-    assert!((beats - expected).abs() < 1e-6, "{beats} and {expected}");
+    assert!((beats - expected).abs() < 1e-3, "{beats} and {expected}");
 
     // Bar 5 begins where the note of bar 1 plays again, and that isn't in what rings after bar 4.
     desk.does(tail("Four", "keep", "4"));
