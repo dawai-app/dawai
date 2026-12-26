@@ -31,6 +31,7 @@ use tools::BroughtIn;
 use translator::{Plays, Recordings, Translator, place_in_plan, shut_all_but, song_id};
 
 mod another;
+mod guests;
 mod hands;
 mod measures;
 mod presence;
@@ -166,6 +167,8 @@ pub struct OpenSong {
     tries: tries::Tries,
     /// The notes that windows try, and haven't let go of.
     held: tried_notes::Held,
+    /// The sound that somebody tries before it's in the song.
+    guests: guests::Guests,
     /// See [`keep_what_plays`](Self::keep_what_plays).
     keeping: Option<Keeping>,
     /// Is there while the song that was open before is still being closed, which waits for the disk.
@@ -358,6 +361,16 @@ pub struct Off {
     pub why: Why,
 }
 
+impl Off {
+    /// Nothing for a node of a sound that somebody only tries.
+    pub(crate) fn of_the_song(failed: engine::Failed) -> Option<Off> {
+        Some(Off {
+            node: song_id(failed.node)?,
+            why: failed.why,
+        })
+    }
+}
+
 /// Where the song is, and what plays there.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Sounding {
@@ -488,6 +501,7 @@ impl OpenSong {
             hands: hands::Hands::default(),
             tries: tries::Tries::default(),
             held: tried_notes::Held::default(),
+            guests: guests::Guests::default(),
             keeping: None,
             closing: Weak::new(),
             seen: HashMap::new(),
@@ -1092,6 +1106,7 @@ impl OpenSong {
         self.stage.pause();
         self.stage.is_ahead_by(0);
         self.paused = Some(Instant::now());
+        self.held.never_begin_late();
         if let Some(heard) = &mut self.heard {
             if heard.stops(at).is_err() {
                 self.lets_go(); // it's silent without a player
@@ -1606,6 +1621,7 @@ impl OpenSong {
                 heard.afresh.clear();
                 heard.anew.clear();
                 self.tries.are_handed_over(number);
+                self.guests.is_handed_over();
                 (heard.goes_round, heard.begins) = (false, false);
                 let goes = std::mem::take(&mut heard.went);
                 if let Some(by_hand) = heard.by_hand.as_mut().filter(|_| goes) {
@@ -1623,6 +1639,11 @@ impl OpenSong {
             }
             // What plays goes on as it was. The next thing that lands tries again.
             Err(why) => {
+                // The song never does without its plan because of a sound that isn't in it.
+                if self.guests.goes() {
+                    self.held.lets_go_of_guests();
+                    return self.hand_over();
+                }
                 (heard.missing, heard.refused) = (None, Some(why));
                 heard.told.is_refused(self.stage.course());
                 // Nothing plays yet, so it can begin with another player.
@@ -1648,6 +1669,7 @@ impl OpenSong {
                 }
             }
         }
+        self.tells_which_keys_are_up();
         true
     }
 
@@ -1820,6 +1842,10 @@ impl OpenSong {
         if !self.stage.is_playing() {
             self.stage.jump(to);
             self.turn += 1;
+            if let Some(heard) = &mut self.heard {
+                // A note that's tried has the automation of where the song is now.
+                heard.behind = true;
+            }
             return Ok(());
         }
         if !self.follows_at_once()
@@ -2097,6 +2123,7 @@ impl OpenSong {
 
     /// `stands`: it's for a tried note, so the song stands still in it, and it's heard: the person has just pressed a key.
     fn new_player(&mut self, at: Ticks, running: Ticks, stands: bool) -> Result<(), String> {
+        self.guests.has_another_player();
         let (plan, clips) = (self.plan(running)?, self.clips());
         let time = plan.time.clone();
         let rate = self.rate();
@@ -2155,6 +2182,7 @@ impl OpenSong {
         });
         self.tries.has_another_player();
         self.held.are_gone();
+        self.guests.is_handed_over();
         if stands {
             // Nothing of the song is heard, so there's nothing to note.
             self.paused = Some(Instant::now());
@@ -2285,9 +2313,14 @@ impl OpenSong {
     }
 
     /// What plays from here on, for a player that began when the stage's running clock said `began`.
+    /// The copy that's sounding, with what's performed, and behind it the sound that somebody tries, if there is one.
     fn plan(&mut self, began: Ticks) -> Result<engine::Plan, String> {
+        self.guest_may_go();
         let performed = self.stage.performed(began);
-        (self.translator).plan(self.stage.sound(), &performed, &self.recordings)
+        let sound = self.stage.sound();
+        let mut plan = (self.translator).plan(sound, &performed, &self.recordings)?;
+        self.guests.put_in(&mut plan, sound)?;
+        Ok(plan)
     }
 
     /// The clips that play, and from where in the song to where. One that was launched plays wherever the song is.
@@ -2526,7 +2559,8 @@ impl Heard {
 
     /// The nodes that failed and are still off. One that begins anew in a plan is no longer in it once that's handed over.
     fn off(&mut self) -> Vec<Off> {
-        self.remote.off().into_iter().map(Off::from).collect()
+        let off = self.remote.off().into_iter();
+        off.filter_map(Off::of_the_song).collect()
     }
 
     /// The first of its samples that a plan made now can be there for, if this many are asked for at once at most.
@@ -2712,6 +2746,14 @@ impl link::Dawai for OpenSong {
         self.tries_a_note(by, note)
     }
 
+    fn try_sound(
+        &mut self,
+        by: (u64, u64),
+        sound: link::TrySound,
+    ) -> Result<Option<Silent>, String> {
+        self.tries_a_sound(by, sound)
+    }
+
     fn let_go_note(&mut self, by: (u64, u64)) {
         self.lets_go_of_a_note(by);
     }
@@ -2820,7 +2862,7 @@ impl link::Dawai for OpenSong {
         };
         let records = self.stage.sound();
         let levels = heard.remote.levels().into_iter();
-        let track = |node| records.get(song_id(node))?.owner();
+        let track = |node| records.get(song_id(node)?)?.owner();
         let levels: Vec<_> = levels
             .filter_map(|(node, sides)| Some((track(node)?, sides)))
             .collect();
@@ -2887,13 +2929,4 @@ fn can_be_heard(fact: &Fact) -> bool {
     let silent = [Kind::Song, Kind::Section, Kind::Row].contains(&fact.id().kind());
     let words = |field: &str| ["name", "colour"].contains(&field);
     !(silent || matches!(fact, Fact::Set { field, .. } if words(&field.to_string())))
-}
-
-impl From<engine::Failed> for Off {
-    fn from(failed: engine::Failed) -> Off {
-        Off {
-            node: song_id(failed.node),
-            why: failed.why,
-        }
-    }
 }

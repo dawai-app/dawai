@@ -165,7 +165,7 @@ impl Tried {
     fn sounds(&self) -> (i64, Option<Vec<(i64, i64)>>) {
         let performed = self.stage.performed(Ticks(0));
         let by = &performed.players[&self.track];
-        let notes = by.given.as_ref().map(|given| {
+        let notes = by.given.first().map(|given| {
             assert_eq!(given.clip, Some(self.clip));
             given.notes.iter().map(|n| (n.at.0, n.long.0)).collect()
         });

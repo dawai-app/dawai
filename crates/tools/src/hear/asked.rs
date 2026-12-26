@@ -4,7 +4,7 @@ use crate::about::{in_order, listed, shown_name, time_in, track_of};
 use crate::cue::nothing_in;
 use crate::names::Names;
 use crate::places::{self, Rows};
-use crate::players::clip_of;
+use crate::players::{clip_of, on_called};
 use serde_json::{Map, Value};
 use song::{Id, Kind, Records};
 use time::Ticks;
@@ -16,8 +16,8 @@ pub enum Asked {
     Note(Note),
     /// A sample by itself, slice by slice.
     Sample(Id),
-    /// The first loops of a player that's on a clip.
-    Player(Id),
+    /// The first loops of a player. One on the song or on a setting has the bars, of the whole mix.
+    Player(Id, Option<Bars>),
 }
 
 /// Rows and clips of the grid, heard once round.
@@ -58,7 +58,8 @@ pub fn read(names: &Names, fields: &Map<String, Value>) -> Result<Asked, Refusal
     let with = ["bars", "note", "aim"].into_iter();
     let with: Vec<&str> = with.filter(|name| text(*name).is_some()).collect();
     if let Some(player) = player_alone(names, &what, &with)? {
-        return Ok(Asked::Player(player));
+        let bars = bars_of_a_player(names, player, &with, text("bars"))?;
+        return Ok(Asked::Player(player, bars));
     }
     if text("aim").is_some() {
         let note = text("note").is_some();
@@ -264,20 +265,54 @@ fn player_alone(names: &Names, what: &[&str], with: &[&str]) -> Result<Option<Id
         let wrong = format!("{name} is a player, and hear takes one of those by itself");
         return Err(Refusal::new(wrong, "Leave the others out"));
     }
+    Ok(Some(player))
+}
+
+/// The most bars that a player on the song or on a setting is measured over: four of its loops.
+const MOST_OF_A_PLAYER: i64 = 16;
+
+/// The bars for one on the song or on a setting. One on a clip has none, because its loops are counted from the clip's start.
+fn bars_of_a_player(
+    names: &Names,
+    player: Id,
+    with: &[&str],
+    bars: Option<&str>,
+) -> Result<Option<Bars>, Refusal> {
+    let records = names.records;
+    let name = shown_name(records, player);
+    let is_on_clip = clip_of(records, player).is_some();
+    let mut with = with.to_vec();
+    with.retain(|field| is_on_clip || *field != "bars");
     if !with.is_empty() {
         let fields: Vec<String> = with.iter().map(|field| format!("\"{field}\"")).collect();
-        let fix = match with {
+        let fix = match with[..] {
             ["note" | "aim"] => "Leave it out",
             _ => "Leave them out",
         };
         let wrong = format!("{name} is a player, so it takes no {}", fields.join(" or "));
         return Err(Refusal::new(wrong, fix));
     }
-    if clip_of(names.records, player).is_none() {
-        let wrong = format!("{name} isn't on a clip, and hear can't take it yet");
-        return Err(Refusal::new(wrong, "Start it, and look at it"));
+    if is_on_clip {
+        return Ok(None);
     }
-    Ok(Some(player))
+    let Some(bars) = bars else {
+        let on = on_called(records, names, player);
+        let wrong = format!("{name} is on {on}, so say which bars");
+        return Err(Refusal::new(wrong, r#"Use "bars": "17-24""#));
+    };
+    let (from, to) = names.bars().read_stretch(bars)?;
+    let bars = (names.bars().bar(from), names.bars().bar(Ticks(to.0 - 1)));
+    if bars.1 - bars.0 >= MOST_OF_A_PLAYER {
+        let wrong = format!("{name} is measured over {MOST_OF_A_PLAYER} bars at most");
+        return Err(Refusal::new(wrong, "Ask for fewer"));
+    }
+    Ok(Some(Bars {
+        from,
+        to,
+        bars,
+        tracks: vec![],
+        aim: None,
+    }))
 }
 
 fn is_track(names: &Names, name: &str) -> bool {
@@ -613,7 +648,7 @@ mod tests {
     }
 
     #[test]
-    fn a_player_is_heard_by_itself_and_only_on_a_clip() {
+    fn a_player_is_heard_by_itself_with_bars_unless_its_on_a_clip() {
         let mut small = small();
         let mut player = |name: &str, on: Id| {
             let fields = [
@@ -626,13 +661,28 @@ mod tests {
             small.made.make(Kind::Player, fields)
         };
         let gaps = player("gaps", small.idea);
-        player("breaks", Id::SONG);
+        let breaks = player("breaks", Id::SONG);
         let names = Names::new(small.made.song().records());
         let read = |fields: Value| {
             let read = read(&names, fields.as_object().unwrap());
             read.map_err(|no| no.to_string())
         };
-        assert_eq!(read(json!({"what": ["Gaps"]})), Ok(Asked::Player(gaps)));
+        assert_eq!(
+            read(json!({"what": ["Gaps"]})),
+            Ok(Asked::Player(gaps, None))
+        );
+        let bar = |n: i64| Ticks::from_quarters(4.0 * (n - 1) as f64);
+        let bars = |first, last| Bars {
+            from: bar(first),
+            to: bar(last + 1),
+            bars: (first, last),
+            tracks: vec![],
+            aim: None,
+        };
+        for (text, first, last) in [("17-24", 17, 24), ("2-17", 2, 17)] {
+            let asked = Asked::Player(breaks, Some(bars(first, last)));
+            assert_eq!(read(json!({"what": ["breaks"], "bars": text})), Ok(asked));
+        }
         for (fields, want) in [
             (
                 json!({"what": ["bass", "gaps"]}),
@@ -652,7 +702,15 @@ mod tests {
             ),
             (
                 json!({"what": ["breaks"]}),
-                "breaks isn't on a clip, and hear can't take it yet. Start it, and look at it.",
+                r#"breaks is on the song, so say which bars. Use "bars": "17-24"."#,
+            ),
+            (
+                json!({"what": ["breaks"], "bars": "1-17"}),
+                "breaks is measured over 16 bars at most. Ask for fewer.",
+            ),
+            (
+                json!({"what": ["breaks"], "bars": "1-2", "aim": "-9"}),
+                r#"breaks is a player, so it takes no "aim". Leave it out."#,
             ),
         ] {
             assert_eq!(read(fields), Err(want.into()));

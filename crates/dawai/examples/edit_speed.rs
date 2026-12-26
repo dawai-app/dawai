@@ -3,7 +3,7 @@
 //! `cargo run --release -p dawai --example edit_speed`, with `-- moving` only where the settings are that something moves, with
 //! `-- turns` only a group that's started again, with `-- keep` only Keep, with `-- keep-curves` only Keep of clips whose
 //! automation is written out, with `-- keep-moved` only Keep of settings that were moved, with `-- bars` only bars put into
-//! the song and taken out, and with `-- tries` only an agent's private try.
+//! the song and taken out, with `-- tries` only an agent's private try, and with `-- guest` only a sound that a person tries.
 use dawai::{FIRST, Moves, OpenSong, first_song};
 use serde_json::{Value as Json, json};
 use song::{
@@ -1052,6 +1052,36 @@ fn says_turns(what: &str, song: &Song) -> Result<(), String> {
     Ok(())
 }
 
+/// A person tries a sound that isn't in the song: the first key, the next on the same sound, and one on another.
+fn says_a_sound(what: &str, song: &Song) -> Result<(), String> {
+    for playing in [false, true] {
+        let mut open = OpenSong::new(song.clone(), Moves::Steps);
+        if playing {
+            open.play_aloud()?;
+        }
+        open.go_on(48_000, |_| {})?;
+        let keys = [
+            ("first", "saw"),
+            ("again", "saw"),
+            ("another sound", "pluck"),
+            ("another", "kick"),
+        ];
+        for (note, (key, id)) in keys.into_iter().enumerate() {
+            let sound = link::TrySound {
+                of: link::Of::Sound(id),
+                pitch: None,
+                velocity: 100,
+            };
+            let since = Instant::now();
+            link::Dawai::try_sound(&mut open, (1, note as u64), sound)?;
+            let took = since.elapsed().as_secs_f64() * 1e3;
+            println!("{what}, playing: {playing}, {key}: {took:.1} ms");
+            open.go_on(48_000, |_| {})?;
+        }
+    }
+    Ok(())
+}
+
 /// A private try of about as many steps as one can have: the longest that one call holds up the song.
 fn says_tries(what: &str, song: &Song) -> Result<(), String> {
     let mut open = OpenSong::new(song.clone(), Moves::Steps);
@@ -1177,6 +1207,10 @@ fn main() -> Result<(), String> {
     }
     if std::env::args().any(|word| word == "tries") {
         return says_tries("200 tracks", &large(200)?);
+    }
+    if std::env::args().any(|word| word == "guest") {
+        says_a_sound("First song", &first)?;
+        return says_a_sound("200 tracks", &large(200)?);
     }
     if std::env::args().any(|word| word == "bars") {
         says_bars("First song", &first)?;

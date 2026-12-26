@@ -71,11 +71,18 @@ impl Span {
         all
     }
 
-    /// What's written, but for this stretch.
-    pub fn without(self, given: &Given, written: Arc<[Note]>) -> Vec<Pattern> {
-        let around = self.around(given.from, Ticks(given.from.0 + given.long.0));
-        let around = around.into_iter().flatten();
-        around.map(|span| span.pattern(written.clone())).collect()
+    /// What's written, but for the stretches where these are heard.
+    pub fn without(self, given: &[&Given], written: Arc<[Note]>) -> Vec<Pattern> {
+        let mut left = vec![self];
+        for one in given {
+            let end = Ticks(one.from.0 + one.long.0);
+            let around = left
+                .into_iter()
+                .flat_map(|span| span.around(one.begins, end));
+            left = around.flatten().collect();
+        }
+        let left = left.into_iter();
+        left.map(|span| span.pattern(written.clone())).collect()
     }
 
     /// The part of it before one tick, and the part from another on.

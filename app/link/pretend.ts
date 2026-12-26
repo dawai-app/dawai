@@ -7,7 +7,7 @@ import { NOTE_TOOLS, SOUNDS } from "./songs.ts";
 
 /** What it gives for agents to read. */
 export const INSTRUCTIONS = "# Making music in dawai\n\nLook first.\n";
-const TAKES = ["loop", "edit", "turn", "undo", "cancel", "stop_agents", "play", "pause", "silence", "jump", "save", "address", "new_key", "launch", "stop", "back", "solo", "unsolo", "give_back", "ramp", "stop_ramp", "start", "turn_tempo", "let_go_tempo", "give_tempo_back", "try_note", "let_go_note", "volume", "songs", "open_song", "new_song", "export", "cancel_export", "measure", "cancel_measure", "find", "would_keep", "keep", "file", "chosen"];
+const TAKES = ["loop", "edit", "turn", "undo", "cancel", "stop_agents", "play", "pause", "silence", "jump", "save", "address", "new_key", "launch", "stop", "back", "solo", "unsolo", "give_back", "ramp", "stop_ramp", "start", "turn_tempo", "let_go_tempo", "give_tempo_back", "try_note", "try_sound", "let_go_note", "volume", "songs", "open_song", "new_song", "export", "cancel_export", "measure", "cancel_measure", "find", "would_keep", "keep", "file", "chosen"];
 const LETTERS: Partial<Record<Kind, string>> = { note: "x", clip: "c", track: "t", node: "n", cable: "w", tempo: "b", signature: "g", section: "s" };
 
 export class Pretend {
@@ -279,7 +279,7 @@ export class Pretend {
     if (brought) this.#sample((brought as { file: string }).file, sound as unknown as { sample?: string; to?: string } | undefined);
     else if (sound) this.#sound(sound as unknown as { sound?: string; sample?: string; to?: string; instead?: true });
     const node = m.is === "edit" && m.steps.find((s) => "do" in s && s.do === "add_node");
-    if (node) this.#node(node as unknown as { is: string; in?: Id; after?: Id });
+    if (node && !this.acts) this.#node(node as unknown as { is: string; in?: Id; after?: Id });
     if (m.is === "edit" && m.steps.some((s) => "do" in s)) return this.#act(m.ask, m.group, back);
     if (m.is === "edit" || (m.is === "let_go" && "now" in m)) {
       const ids: Record<MadeUp, Id> = {}, change = this.#edit("p1", m.is === "edit" ? m.steps : [{ set: m.set, field: m.field, now: m.now }], ids, m.group, back);
@@ -290,7 +290,7 @@ export class Pretend {
     }
     if (m.is === "undo") {
       const change = this.#undo(m.number);
-      if (change === "already") return this.say(done({ is: "refused", ask: m.ask, wrong: `Change ${m.number} is already undone`, why: "already_undone" }));
+      if (change === "already") return this.say(done({ is: "refused", ask: m.ask, wrong: "It's already undone", why: "already_undone" }));
       if (change) { done({ is: "answer", ask: m.ask, number: change.edit }); return this.say({ is: "change", change, answer: { ask: m.ask } }); }
     }
     if (this.quiet && (m.is === "pause" || m.is === "silence")) return this.say(done({ is: "answer", ask: m.ask }), this.quiet);

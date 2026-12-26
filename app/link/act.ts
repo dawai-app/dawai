@@ -2,7 +2,7 @@
 import { exportActs } from "./exports.ts";
 import { measureActs } from "./measuring.ts";
 import { barAt, startOf } from "../views/bars.ts";
-import { channels, type Act, type Said, type Song, type Way } from "../views/model.ts";
+import { channels, type Act, type Said, type SentOn, type Song, type Way } from "../views/model.ts";
 import { fillActs } from "./fills.ts";
 import { backOnNotice } from "./off.ts";
 import { madeByOther, removedBy } from "./who.ts";
@@ -10,7 +10,7 @@ import { stoppedSays } from "./stopped.ts";
 import { pointActs } from "./points.ts";
 import { clipActs } from "./clips.ts";
 import type { Dawai, Outcome } from "./dawai.ts";
-import type { Asks, Ref, Step } from "./messages.ts";
+import type { Asks, Ref, Refused, Step } from "./messages.ts";
 import type { Id } from "./records.ts";
 import { byName, peopleOf, Shapes } from "./now.ts";
 import { sayable, waysTo } from "./refused.ts";
@@ -40,8 +40,10 @@ const lastPlay = new WeakMap<Dawai, { heard: boolean }>();
 const fewest = new WeakMap<Dawai, number>();
 
 /** What was done to what: “Bass” wasn’t *changed*, while you were *changing* “Bass”. */
-interface What { name: string; done: string; doing: string }
+interface What { name: string; done: string; doing: string; bare?: boolean }
 const changed = (name: string): What => ({ name, done: "changed", doing: "changing" });
+/** In quote marks, unless it's no name, such as “your last change”. `within` a sentence, that starts small. */
+const called = ({ name, bare }: What, within?: boolean) => (!bare ? `“${name}”` : within ? name[0]!.toLowerCase() + name.slice(1) : name);
 /** How many clips on the timeline don't start on a bar line. */
 const offBar = (song?: Pick<Song, "time" | "tracks">) => song?.tracks.reduce((n, t) => n + t.placed.filter((p) => !p.waiting && Math.abs(startOf(song, barAt(song, p.from)) - p.from) > 0.001).length, 0) ?? 0;
 /** Whether no more clips are off a bar line than before the change whose notice says they are, whoever put them back. */
@@ -63,10 +65,10 @@ export function telling(say: Window["say"], dawai?: Dawai) {
     for (const is of ["not made", "unknown"] as const) {
       const all = broken.filter((b) => b.is === is), [first] = all;
       if (!first) continue;
-      const one = all.length === 1, { name, done, doing } = first.what;
+      const one = all.length === 1, { done, doing } = first.what, name = called(first.what);
       say({ id: `broken ${is}`, stays: true, text: is === "not made"
-        ? one ? `“${name}” wasn’t ${done}. The connection to dawai broke.` : `${all.length} of your changes weren’t made. The connection to dawai broke.`
-        : one ? `The connection broke while you were ${doing} “${name}”. Check whether it ${done === "removed" ? "is gone" : "happened"}.` : `The connection broke while you were making ${all.length} changes. Check whether they’re there.` });
+        ? one ? `${name} wasn’t ${done}. The connection to dawai broke.` : `${all.length} of your changes weren’t made. The connection to dawai broke.`
+        : one ? `The connection broke while you were ${doing} ${called(first.what, true)}. Check whether it ${done === "removed" ? "is gone" : "happened"}.` : `The connection broke while you were making ${all.length} changes. Check whether they’re there.` });
     }
     broken = [];
   };
@@ -75,7 +77,7 @@ export function telling(say: Window["say"], dawai?: Dawai) {
       const { along } = outcome, nor = along ? `, nor the ${along === 1 ? "change" : `${along} changes`} you made to it` : "";
       // A notice has room for one button: the first thing in the way of an undo.
       const back = what.done === "undone" || what.done === "redone", way = back && dawai ? waysTo(outcome.why, dawai)[0] : undefined;
-      say({ id: `refused ${what.done} ${what.name}`, stays: true, text: `“${what.name}” wasn’t ${what.done}${nor}. ${reason(back ? sayable(outcome.why) : outcome.why)}`, ...(way && { way }) });
+      say({ id: `refused ${what.done} ${what.name}`, stays: true, text: `${called(what)} wasn’t ${what.done}${nor}. ${reason(back ? sayable(outcome.why) : outcome.why)}`, ...(way && { way }) });
     } else if (outcome.is === "unknown" || outcome.is === "not made") {
       if (!broken.length) queueMicrotask(flush);
       broken.push({ what, is: outcome.is });
@@ -124,7 +126,13 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     turning = group;
     return made;
   };
-  const back: NonNullable<Act["back"]> = (which) => void (here() ? dawai.back(which) : gone()).then((o) => tell(o, { name: "Your last change", done: which === "undo" ? "undone" : "redone", doing: which === "undo" ? "undoing" : "redoing" }));
+  /** Why dawai didn't send or move a track, and who else had just done what's in the way. */
+  const refusedSend = (refusal: Refused): SentOn => {
+    const { happened, people, you } = dawai.known(), why = refusal.why === "in_the_way" ? "there" : refusal.why === "loop" ? "loop" : "other";
+    const by = madeByOther(happened, why === "loop" ? (refusal.causes ?? []).flatMap((c) => c.id ?? []) : refusal.id ? [refusal.id] : [], you);
+    return { refused: why, text: reason(refusal), ...(by && { who: people.find((p) => p.id === by)?.name ?? "Someone" }) };
+  };
+  const back: NonNullable<Act["back"]> = (which) => void (here() ? dawai.back(which) : gone()).then((o) => tell(o, { name: "Your last change", bare: true, done: which === "undo" ? "undone" : "redone", doing: which === "undo" ? "undoing" : "redoing" }));
   /** A level or a pan of a track, or Master's level. */
   const strip = (track: string, setting: "level" | "pan", value: number) => {
     const going = dawai.known().going.find((g) => g.track.id === track), n = own(track, "level") ?? going?.strip;
@@ -440,14 +448,46 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     sendTap: (cables, tap, called) => void edit(changed(called), cables.map((id): Step => ({ set: id as Ref, field: "tap", now: tap }))),
     // A `feed` with no cable left goes with its last one, and its curves too. So one undo brings back all of it.
     stopSending: (cable, called) => void edit({ name: called, done: "removed", doing: "removing" }, [{ remove: cable as Ref }]),
-    sendOn: async (track, to, level) => {
+    sendOn: async (track, to, level, effect) => {
       const send = { do: "send" as const, from: track as Ref, ...(level !== undefined && { level }) };
-      const o = await change(to === "new" ? [{ do: "add_track", as: "?track" }, { ...send, to: "?track" }] : [{ ...send, to: to as Ref }]);
+      const made: Step[] = to !== "new" ? [] : !effect ? [{ do: "add_track", as: "?track" }] : [
+        { do: "add_track", as: "?track", name: dawai.known().sounds.find((s) => s.id === effect)?.name ?? (effect === "room" ? "Room" : "Echo") },
+        { do: "add_node", as: "?effect", is: effect, in: "?track" },
+        // All of it through the effect: what's left dry would only be the track a second time.
+        { set: "?effect", field: "set.mix", now: 100 },
+      ];
+      const o = await change([...made, { ...send, to: to === "new" ? "?track" : (to as Ref) }]);
       if (o.is === "done") return { to: to === "new" ? o.ids!["?track"]! : to };
       if (o.is !== "refused") return void tell(o, { name: song.is(track as Ref, "track")?.name ?? "Track", done: "sent on", doing: "sending on" });
-      const { happened, people, you } = dawai.known(), why = o.why.why === "in_the_way" ? "there" : o.why.why === "loop" ? "loop" : "other";
-      const by = madeByOther(happened, why === "loop" ? (o.why.causes ?? []).flatMap((c) => c.id ?? []) : o.why.id ? [o.why.id] : [], you);
-      return { refused: why, text: reason(o.why), ...(by && { who: people.find((p) => p.id === by)?.name ?? "Someone" }) };
+      return refusedSend(o.why);
+    },
+    moveOn: async (track, to) => {
+      const goes = dawai.known().music?.tracks.find((t) => t.id === track)?.goes ?? [];
+      // The plain cables to Master, which now go elsewhere. A cable that's gone can't be set, so if someone else has just
+      // taken the track off Master, the whole edit is refused. Removing it and making another wouldn't be.
+      const master = goes.filter((g) => g.to === "main" && !g.send), there = goes.find((g) => g.to === to), name = song.is(track as Ref, "track")?.name ?? "Track";
+      if (!master.length) return;
+      const target = (to === "new" ? "?track" : to) as Ref;
+      const steps: Step[] = to === "new" ? [{ do: "add_track", as: "?track" }]
+        // It goes there already, by the plain cable: then only the way to Master ends.
+        : there && !there.send ? master.map((g): Step => ({ remove: g.id as Ref }))
+        : [
+          ...(there ? [{ remove: there.id as Ref }] : []),
+          // Only to be refused if someone has just sent it there, which would have it heard twice: made and taken away again.
+          { do: "send", from: track as Ref, to: target, as: "?check" }, { remove: "?check" },
+        ];
+      if (!there || there.send) steps.push(...master.map((g): Step => ({ set: g.id as Ref, field: "to", now: target })));
+      const o = await change(steps);
+      if (o.is === "done") {
+        const id = to === "new" ? o.ids!["?track"]! : to;
+        notice("moved on", curly(`${name} now goes to ${song.is(id as Ref, "track")?.name ?? "Track"}, not straight to Master.`), o.number);
+        return { to: id };
+      }
+      if (o.is !== "refused") return void tell(o, { name, done: "moved", doing: "moving" });
+      const lost = master.find((g) => !song.is(g.id as Ref, "cable"));
+      if (!lost) return refusedSend(o.why);
+      const { happened, people, you } = dawai.known(), by = removedBy(happened, lost.id), who = by && by.who !== you ? (people.find((p) => p.id === by.who)?.name ?? "Someone") : undefined;
+      return { refused: "other", text: `${who ? `${who} just took ${name} off Master` : `${name} no longer goes straight to Master`}, so it wasn’t moved.` };
     },
     whoRemoved: (track, name) => {
       const { happened, people, you } = dawai.known(), by = removedBy(happened, track);
