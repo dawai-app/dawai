@@ -1130,14 +1130,8 @@ fn a_device_that_is_slow_or_gone_or_refuses_doesnt_hold_up_the_window() {
     assert!(!device.is_playing());
     drop(opens);
     until("it's open", || device.is_playing());
-    let heard = ask(&device, 17_000);
-    let begins = heard
-        .iter()
-        .position(|x| *x != [0.0; 2])
-        .expect("it's heard");
-    let its_own = song.iter().position(|x| *x != [0.0; 2]).unwrap();
-    assert_eq!(begins, 12_000 + its_own, "it runs evenly first");
-    assert!(heard[12_000..] == song[..5_000]);
+    assert!(silent(&ask(&device, 12_000)), "until it runs evenly");
+    assert!(ask(&device, 5_000)[..] == song[..5_000]);
 
     let (device, _owner, mut window) = with_a_window(Duration::from_secs(1));
     until_its_closed(&device);
