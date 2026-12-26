@@ -75,7 +75,10 @@ fn beside_the_song_only_the_tried_note_differs() {
             let with = play_on(plan.clone(), ROUND, &asks, 200_000);
             assert!(with[..from] == without[..from]);
             let after = to + RELEASE;
-            assert!(with[after..] == without[after..], "{play} {from}");
+            // The voices can be added up in another order, so the last digits differ.
+            for (a, b) in with[after..].iter().zip(&without[after..]) {
+                near(a[0], b[0], 0.001);
+            }
             for i in from + EDGE..to {
                 near(with[i][0] - without[i][0], 100.0, 0.01);
             }
@@ -228,22 +231,28 @@ fn a_note_is_heard_through_the_plan_that_was_asked_for_before_it() {
 fn nobody_lets_go_and_it_ends_after_30_seconds() {
     // One that plays to its end, whose sound has none.
     for until in [0.0, 1.0] {
-        let (plan, notes) = plan(&[("until", Set::Still(until))], vec![]);
+        let mut w = Write::default();
+        let notes = w.notes_box(&[("until", Set::Still(until))]);
+        let told = w.inside(notes, "test_told", &[]);
+        w.chain(&[told, notes]);
+        let plan = w.plan(tempo(120.0), notes);
         let asks = [tries(0, notes, 60, 1)];
-        let heard = left(&play_on(plan, START, &asks, 31 * RATE as usize));
+        let heard = play_on(plan, START, &asks, 31 * RATE as usize);
+        // Whether it's held is on the right.
+        let heard: Vec<_> = heard.iter().map(|x| x[1]).collect();
         let end = 30 * RATE as usize;
-        assert!(
-            heard[EDGE..end - EDGE]
-                .iter()
-                .all(|x| (x - 60.0).abs() < 0.01)
-        );
+        assert!(heard[EDGE..end - EDGE].iter().all(|x| *x == 1.0));
         assert!(heard[end + RELEASE..].iter().all(|x| *x == 0.0), "{until}");
     }
 }
 
 #[test]
 fn all_of_them_end_at_once_also_those_that_play_to_their_end() {
-    let (plan, notes) = plan(&[("until", Set::Still(1.0))], vec![]);
+    let mut w = Write::default();
+    let notes = w.notes_box(&[("until", Set::Still(1.0))]);
+    let ends_later = w.inside(notes, "test_ends", &[("blocks", Set::Still(512.0))]);
+    w.chain(&[ends_later, notes]);
+    let plan = w.plan(tempo(120.0), notes);
     let ends = |remote: &mut Remote| remote.end_tried(None).unwrap();
     let asks = [
         tries(1_000, notes, 60, 1),
@@ -252,7 +261,7 @@ fn all_of_them_end_at_once_also_those_that_play_to_their_end() {
         (9_000, Box::new(ends) as Box<dyn Fn(&mut Remote)>),
     ];
     let heard = left(&play_on(plan, START, &asks, 12_000));
-    near(heard[8_000], 121.0, 0.01);
+    near(heard[8_000], 2.0, 0.01);
     assert!(heard[9_000 + RELEASE..].iter().all(|x| *x == 0.0));
 }
 
