@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-26
 
+- For building dawai: the random sessions of the song know that a loop can be turned off by the next bar line. No product change. ([#1356](https://github.com/dawai-app/dawai/pull/1356))
 - An agent is told when a person undid its waiting change, so it doesn't wait for something that won't happen. ([#1348](https://github.com/dawai-app/dawai/pull/1348))
 - For building dawai: end-to-end tests for instruments, a drum kit, a player on the song, undo after a restart, and the instructions' examples. No product change. ([#1333](https://github.com/dawai-app/dawai/pull/1333))
 - A private try is refused once someone has rewired what it replaces, so it never lands louder than intended. ([#1327](https://github.com/dawai-app/dawai/pull/1327))
