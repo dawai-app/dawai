@@ -122,7 +122,7 @@ export function ClipGrid({ song, now, act, selected, openSlot, onSelect, onSlot 
         };
         const remove = (cut?: boolean) => void Promise.resolve(act.removeSlot(id!, cut)).then(() => toSlot([i, r]));
         const menu = goes ? [cancelItem(act, goes.leaving)] : c && !why ? clipMenu({
-          view: "Clips", act, open: show, launch: () => { show(); act.launch(t.id, r); }, rename: () => setRenaming(id), copy, paste, remove: () => remove(),
+          view: "Clips", act, id: c.id, open: show, launch: () => { show(); act.launch(t.id, r); }, rename: () => setRenaming(id), copy, paste, remove: () => remove(),
           cut: () => { if (copy()) remove(true); },
           duplicate: () => void Promise.resolve(act.duplicateSlot(id!)).then((made) => made && toSlot([i, made.slot])),
         }) : undefined;

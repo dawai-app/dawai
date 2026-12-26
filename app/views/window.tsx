@@ -12,7 +12,7 @@ import { SoundsPanel, type Search } from "./sounds.tsx";
 import { openSound, type AtBox } from "./tabs/sound.tsx";
 import type { Grid } from "./grid.tsx";
 import { pressLoop } from "./loop.ts";
-import { Keeping } from "./kept.ts";
+import { clipId, Keeping } from "./kept.ts";
 import { type InSong, type NewMacro, canSilence, drawn, type Act, type Fault, type Importing, type Now, type Said, type Saved, type Song, type Track, type Trouble, type View, type Volume as VolumeNow } from "./model.ts";
 import { Picked, type Put } from "./picked.ts";
 import { PutBox } from "./put.tsx";
@@ -181,6 +181,12 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
 
   // The selected track goes while the panel below shows it. Of one that was still heard it's been said all along.
   const watched = view !== "Song" || open ? selected : undefined, there = drawn(song).find((t) => t.id === watched), had = useRef<{ id: string; name: string; leaving: boolean }>(undefined);
+  /** The clip that the editor shows, for "Add player". Read when it's asked for, since the editor alone knows which. */
+  const openClip = () => {
+    const t = drawn(song).find((t) => t.id === watched);
+    const clip = t && [...t.clips, ...t.placed.map((p) => p.clip)].find((c) => c && clipId(t, c) === keeping.shown);
+    return t && clip?.id !== undefined ? { id: clip.id, name: clip.name, track: t.name } : undefined;
+  };
   useEffect(() => {
     if (there) return void (had.current = { id: there.id, name: there.name, leaving: !!there.leaving });
     const was = had.current;
@@ -397,7 +403,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       top={<TopBar song={song} now={now} view={view} act={act} trouble={trouble} none={none} saved={saved} quit={quit} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} unheard={unheard} onView={setView} keepAt={keepAt} keeping={keepBox} onKeeping={openKeep} agents={agents} connecting={connecting} onConnecting={connect} />}
       macros={!none && <Macros song={song} act={act} volume={volume} knobs={(id, e) => macros.current.set(id, e)} added={addedMacro} shows={showLink} ramping={ramping} />}
       road={trouble ? <SoundTrouble trouble={trouble} none={none} act={act} saved={saved} fault={fault} quit={quit} /> : <Road song={song} now={now} unused={!waited} onOpen={showChange} />}
-      side={!none && <AgentsPanel song={song} playing={live.now.playing} act={act} agents={agents} onConnect={() => connect(true)} onChangeKeep={trouble ? undefined : (of, bars, newest) => openKeep({ of, bars, newest })} />}
+      side={!none && <AgentsPanel openClip={openClip} song={song} playing={live.now.playing} act={act} agents={agents} onConnect={() => connect(true)} onChangeKeep={trouble ? undefined : (of, bars, newest) => openKeep({ of, bars, newest })} />}
       sounds={!none && <SoundsPanel song={song} selected={selected} act={act} search={searched} onBack={back} onAdded={select} onEffect={effectAdded} importing={importing} />}
       notices={<>
         <Notices onGone={onSaid} messages={said.map((m) => ({ ...m, actions: [...hears(m), ...(m.actions ?? []), ...changes(m), ...shows(m), ...inSong(m), ...inWay(m)] }))} />

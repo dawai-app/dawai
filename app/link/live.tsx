@@ -1,4 +1,5 @@
 // The window on a real song: what dawai says, given to the views, and what a person does, given to dawai.
+import ready from "virtual:ready-players";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Movers, useFrame, type Mover, type Person } from "../look/index.ts";
 import { barAt } from "../views/bars.ts";
@@ -43,7 +44,7 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
   }), [dawai]);
   const gesture = useGesture(dawai);
   const act = useMemo(() => acting(dawai, {
-    say, unsay, quit, ...gesture, elsewhere: () => { const at = document.activeElement; return !!at && at !== document.body && !at.matches("input.rename"); },
+    say, unsay, quit, ready, ...gesture, elsewhere: () => { const at = document.activeElement; return !!at && at !== document.body && !at.matches("input.rename"); },
     panelOpen: () => !!document.querySelector(".times-panel:popover-open, :popover-open > .times-panel"),
     refuse: (row, why, about) => {
       setRefused((all) => { const next = new Map(all); if (why) next.set(row, why); else next.delete(row); return next; });

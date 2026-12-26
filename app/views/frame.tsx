@@ -1,12 +1,14 @@
 // What stays in place while the views change: the top bar, the macros, the next 8 bars and the panel on the right.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import {
+  ActionsAt,
   Blank, Button, Choices, Day, Drawing, Field, Heading, Knob, LiveList, Mark, Menu, Names, PastLine, Popover, Row, WaitingLabel, Who, off as switchedOff, colours, letters, useArrows, useFrame, type Person,
 } from "../look/index.ts";
 import { barAt, position } from "./bars.ts";
 import { Connect, ConnectAgent } from "./connect.tsx";
 import { byDay } from "./days.ts";
 import { KeepBox, type KeepAsked } from "./keep.tsx";
+import { playerMenu } from "./clipmenu.ts";
 import { aloud, inNumbers, inWords, nextBars, pressLoop } from "./loop.ts";
 import { useConnects, type ShowLink } from "./connecting.tsx";
 import { Moves } from "./moves.tsx";
@@ -413,7 +415,19 @@ export function Road({ song, now, unused, onOpen }: { song: Song; now: Now; unus
   );
 }
 
-export function AgentsPanel({ song, playing = true, act, agents, onConnect, onChangeKeep }: { song: Song; playing?: boolean; act: Act; agents: boolean; onConnect: () => void; onChangeKeep?: (of: string, bars: number, newest?: true) => void }) {
+/** The clip that's open in the editor, if one is. */
+export type OpenClip = () => { id: string; name: string; track: string } | undefined;
+
+/** "Add player", beside the list's heading. Which clip is open is asked when it's pressed. */
+function AddPlayer({ act, openClip }: { act: Act; openClip: OpenClip }) {
+  const [menu, setMenu] = useState<{ x: number; y: number; clip: ReturnType<OpenClip> }>();
+  const open = (e: { currentTarget: HTMLElement }) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom, clip: openClip() }); };
+  return <span onClick={open}><Button small cannot={notYet(act, "addPlayer")}>Add player</Button>
+    {menu && <ActionsAt at={menu} label="Add player" onClose={() => setMenu(undefined)} items={menu.clip ? playerMenu(act, menu.clip.id, `On “${menu.clip.name}”, ${menu.clip.track}`) : [{ name: "Open a clip first, then add a player to it.", disabled: true, onPress: () => {} }]} />}
+  </span>;
+}
+
+export function AgentsPanel({ song, playing = true, act, agents, onConnect, onChangeKeep, openClip }: { song: Song; playing?: boolean; act: Act; agents: boolean; onConnect: () => void; onChangeKeep?: (of: string, bars: number, newest?: true) => void; openClip?: OpenClip }) {
   const refusal = (id: string, text?: string) => text && act.closeRefusal ? { text, onClose: () => act.closeRefusal!(id) } : undefined;
   const inBars = (n: number) => (n <= 1 ? (playing ? "next bar" : "on Play") : `in ${Math.ceil(n)} bars`);
   const barsLeft = (n: number) => (n <= 1 ? "1 bar left" : `${Math.ceil(n)} bars left`);
@@ -457,7 +471,7 @@ export function AgentsPanel({ song, playing = true, act, agents, onConnect, onCh
         </LiveList>
       </section>
       <section>
-        <LiveList heading="Players" empty="No players yet." gone={song.playerWaits ? "About to land" : "No longer listed"}>
+        <LiveList heading="Players" action={openClip && <AddPlayer act={act} openClip={openClip} />} empty="No players yet." gone={song.playerWaits ? "About to land" : "No longer listed"}>
           {song.players.map((p) => <Row key={p.id} who={p.who} when={p.when} past={!p.running && !p.note}
             what={p.text}
             actions={[...(p.gone && !p.running ? [] : [{ name: p.running ? "Stop" : "Start", cannot: notYet(act, "player"), label: `${p.running ? "Stop" : "Start"}: ${p.text}`, onPress: () => act.player(p.id) }]),
