@@ -166,8 +166,8 @@ async function reachable(page: Page) {
     return shown.length;
   }, PRESSABLE);
   type Its = { checkTab: { judged: () => boolean; end: () => string[] } };
-  // Many at once: they arrive in this order all the same, and waiting for each, with the page drawn in between, took three
-  // times as long.
+  // Sixteen at once: they arrive in this order all the same, and waiting for each, with the page drawn in between, took up to
+  // three times as long.
   const keys = await page.context().newCDPSession(page), tab = { key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 };
   for (let i = 0; i <= total; i += 16) {
     await Promise.all(Array.from({ length: 32 }, (_, n) => keys.send("Input.dispatchKeyEvent", { type: n % 2 ? "keyUp" : "rawKeyDown", ...tab })));
