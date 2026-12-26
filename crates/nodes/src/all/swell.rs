@@ -8,7 +8,7 @@ node! {
     settings: {
         time:      Ms(1.0..4000.0)     = 250.0, "How long it takes to rise back to full after a hit.";
         depth:     Percent(0.0..100.0) = 100.0, "How far down each hit takes it. At 100 % it starts from silence.";
-        threshold: Db(-60.0..0.0)      = -30.0, "How loud its trigger must be to count as a hit.";
+        threshold: Db(-60.0..0.0)      = -30.0, "How loud its trigger must be to count as a hit. If hits are missed because the one before still rings, raise it.";
     }
 }
 
