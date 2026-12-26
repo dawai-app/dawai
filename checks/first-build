@@ -10,7 +10,7 @@ case "$PART" in
     cargo test --locked -p engine --test random_loops --test random_changes -- --ignored 2>&1 | tail -n 40 && [ $a = 0 ] ;;
   old)
     old
-    cargo test --locked -p engine --test cut_off --test random_loops --no-fail-fast 2>&1 | cut -c1-600 | tail -n 100
+    cargo test --locked -p engine --test cut_off --test random_loops --no-fail-fast -- --include-ignored 2>&1 | cut -c1-600 | tail -n 100
     # Each line of the table by itself, on main.
     perl -0pi -e 's/assert!\(\(x - pitch\)\.abs\(\) < 1e-3, "\{what\}: \{x\} at \{tick\}"\);/println!("ROW {} {what}: {x} for {pitch} at {tick}", if (x - pitch).abs() < 1e-3 { "right" } else { "WRONG" });/' crates/engine/tests/cut_off.rs
     cargo test --locked -p engine --test cut_off -- --nocapture 2>&1 | grep -o "ROW.*" | grep "at 1200" | sort ;;
@@ -20,19 +20,19 @@ case "$PART" in
     cargo build --release --locked -p engine --example engine_speed 2>&1 | tail -n 30; cp target/release/examples/engine_speed /tmp/new
     old
     cargo build --release --locked -p engine --example engine_speed 2>&1 | tail -n 5; cp target/release/examples/engine_speed /tmp/old
-    for i in 1 2 3 4 5; do for w in old new; do echo "== $w"; /tmp/$w; done; done ;;
+    for i in 1 2 3 4; do for w in old new; do echo "== $w"; /tmp/$w; done; done ;;
   faults)
     c=crates/engine/src/score/cut.rs
     try() {
       cp $c /tmp/c.rs
       [ "$(grep -cF -- "$2" $c)" = 1 ] || echo "NOT ONCE: $1"
       A="$2" B="$3" perl -pi -e 's/\Q$ENV{A}\E/$ENV{B}/' $c
-      echo "== $1"; cargo test --locked -p engine --test cut_off --test random_loops --no-fail-fast 2>&1 | grep -E "^error|FAILED|test result" | sort | uniq -c
+      echo "== $1"; cargo test --locked -p engine --test cut_off --test random_loops --no-fail-fast -- --include-ignored 2>&1 | grep -E "^error|FAILED|test result" | sort | uniq -c
       cp /tmp/c.rs $c
     }
     try "no fault" "since = pattern.from;" "since = pattern.from;"
     try "cut by anything written later" "began.1 != played.written && began > (since, played.written)" "since == since && began.1 > played.written"
-    try "what a clip was trimmed into cuts nothing" "        let end = pattern.notes.partition_point(|n| n.at.0 < into);" "        let end = first; let _ = into;"
+    try "what a clip was trimmed into cuts nothing" "pattern.from >= since && !self.back_over_the_rests(score, i)" "pattern.from >= since && false"
     try "nothing goes on from before" "        self.follows(i) && self.same(i - 1, last(), played).is_some()" "        self.follows(i) && self.same(i - 1, last(), played).is_some() && false"
     try "a chord in Mono plays on" "last != (played.written, key)" "last.0 != played.written" ;;
 esac
