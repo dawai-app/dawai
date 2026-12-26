@@ -11,8 +11,9 @@ Read [plan/README.md](plan/README.md) first. The plan files are the decisions: w
 
 **Docker's disk is small.** Never set `CARGO_INCREMENTAL`: it builds everything a second time. Run `cargo clean` when your branch is pushed and only waits for others.
 
-**Enough is enough.** dawai is half built, so most faults can be mended later.
-- **A change waits for one review, its yes and the queue.** No long runs.
+**Enough is enough.** dawai is half built, so features come first and most faults are mended later.
+- **Serious faults are mended straight away:** lost work or a song that won't open, sudden loudness or dropouts, a crash or freeze, or something that doesn't work in normal use. Anything rarer gets a ticket with the label `later`, and nobody works on it for now ([build-plan.md](plan/build-plan.md)).
+- **A change waits for one review, its yes and the queue.** No long random runs to hunt for faults, and no new tests for cases that almost never happen.
 - **Read nothing twice.** After a fix, read what's different; after a join, the clashes; in a group, nothing reviewed before.
 - **A review** is one round, for what's really broken: the rest is a ticket or mended. Try things only in real doubt.
 - **As careful as ever** with what could suddenly be loud, the song's file format, and other people's files.

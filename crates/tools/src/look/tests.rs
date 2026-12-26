@@ -1202,3 +1202,150 @@ fn volume_has_a_line_of_its_own_at_the_top() {
     assert_eq!(with.replace(&format!("{line}\n"), ""), without);
     assert_eq!(look(Some(now), &["bass"]), look(None, &["bass"]));
 }
+
+/// A clip at bar 17 with two C4s and a G4, which the agent has been told of.
+fn with_a_tune(desk: &mut Desk) -> (Id, [Id; 3]) {
+    let bass = desk.song.bass;
+    let made = &mut desk.song.made;
+    let tune = made.clip(bass, "Tune", 64.0, 16.0, 16.0);
+    let notes = [(0.0, 60), (2.0, 60), (4.0, 67)].map(|(at, pitch)| made.note(tune, at, pitch));
+    for (field, to) in [("len", quarters(1.0)), ("vel", Value::from(90i64))] {
+        made.set(notes[2], field, to, "me");
+    }
+    desk.look(&[]);
+    (tune, notes)
+}
+
+/// Or a person who changes a few notes and says "make the rest fit" has to say which.
+#[test]
+fn what_others_did_to_notes_says_which_and_what_they_were() {
+    let mut desk = desk();
+    let (tune, [first, second, third]) = with_a_tune(&mut desk);
+    let new = desk
+        .song
+        .made
+        .stage
+        .make_steps(|song| song.new_id(Kind::Note));
+    let steps = vec![
+        Step::set(first, "pitch", 64i64),
+        Step::set(second, "vel", 110i64),
+        Step::Remove(third),
+        Step::make(
+            new,
+            [
+                ("in", tune.into()),
+                ("at", quarters(5.0)),
+                ("pitch", 69i64.into()),
+                ("len", quarters(1.0)),
+                ("vel", 90i64.into()),
+            ],
+        ),
+    ];
+    let number = desk.song.made.edit(steps, "Robin").number;
+    // Changed again since, which the first line says nothing of.
+    desk.song.made.set(first, "pitch", 72i64, "Kim");
+    let outline = desk.look(&[]);
+    let says = "\n  Notes in Bass/Tune, by its own bars: 1|1 C4 .5 v96 → 1|1 E4 .5 v96; 1|3 C4 .5 v96 → 1|3 C4 .5 v110; \
+                gone 2|1 G4 1 v90; new 2|2 A4 1 v90\n";
+    assert!(outline.contains(says), "{outline}");
+    assert!(
+        outline
+            .contains("\n  Notes in Bass/Tune, by its own bars: 1|1 E4 .5 v96 → 1|1 C5 .5 v96\n"),
+        "{outline}"
+    );
+    assert!(outline.contains(&format!("#{number} Robin: ")), "{outline}");
+}
+
+#[test]
+fn an_undo_says_which_notes_came_back() {
+    let mut desk = desk();
+    let (_, [first, ..]) = with_a_tune(&mut desk);
+    let number = desk
+        .song
+        .made
+        .edit(vec![Step::Remove(first)], "Robin")
+        .number;
+    desk.look(&[]);
+    let ask = stage::Ask::person(by("Robin"));
+    desk.song.made.stage.undo(number, ask).unwrap();
+    let outline = desk.look(&[]);
+    let says = "\n  Notes in Bass/Tune, by its own bars: new 1|1 C4 .5 v96\n";
+    assert!(outline.contains(says), "{outline}");
+}
+
+#[test]
+fn a_note_written_anew_in_its_place_is_one_that_changed() {
+    let mut desk = desk();
+    let (tune, [first, second, _]) = with_a_tune(&mut desk);
+    let made = &mut desk.song.made;
+    let new: [Id; 2] =
+        std::array::from_fn(|_| made.stage.make_steps(|song| song.new_id(Kind::Note)));
+    let anew = |id, at, vel: i64| {
+        Step::make(
+            id,
+            [
+                ("in", tune.into()),
+                ("at", quarters(at)),
+                ("pitch", 60i64.into()),
+                ("len", quarters(0.5)),
+                ("vel", vel.into()),
+            ],
+        )
+    };
+    // The first one comes out as it was.
+    let steps = vec![
+        Step::Remove(first),
+        Step::Remove(second),
+        anew(new[0], 0.0, 96),
+        anew(new[1], 2.0, 70),
+    ];
+    made.edit(steps, "Robin");
+    let outline = desk.look(&[]);
+    let says = "\n  Notes in Bass/Tune, by its own bars: 1|3 C4 .5 v96 → 1|3 C4 .5 v70\n";
+    assert!(outline.contains(says), "{outline}");
+}
+
+#[test]
+fn more_than_twelve_notes_are_only_counted() {
+    let mut desk = desk();
+    let (tune, _) = with_a_tune(&mut desk);
+    let made = &mut desk.song.made;
+    let notes: Vec<Id> = (0..13).map(|n| made.note(tune, f64::from(n), 48)).collect();
+    desk.look(&[]);
+    let softer = |desk: &mut Desk, notes: &[Id]| {
+        let steps = notes.iter().map(|id| Step::set(*id, "vel", 50i64));
+        desk.song.made.edit(steps.collect(), "Robin");
+        desk.look(&[])
+    };
+    let twelve = softer(&mut desk, &notes[..12]);
+    let line = twelve.lines().find(|line| line.starts_with("  Notes in"));
+    let line = line.unwrap_or_default();
+    assert_eq!(line.matches(" → ").count(), 12, "{twelve}");
+    let steps = notes.iter().map(|id| Step::set(*id, "vel", 60i64));
+    desk.song.made.edit(steps.collect(), "Robin");
+    let thirteen = desk.look(&[]);
+    assert!(thirteen.contains("Changed by others"), "{thirteen}");
+    assert!(!thirteen.contains("Notes in"), "{thirteen}");
+}
+
+#[test]
+fn a_note_of_a_row_goes_by_the_rows_name() {
+    let mut desk = desk();
+    let (_, [first, ..]) = with_a_tune(&mut desk);
+    let voice = desk.song.voice;
+    desk.song.made.make(
+        Kind::Entry,
+        [
+            ("in", voice.into()),
+            ("list", "rows".into()),
+            ("order", 1.0.into()),
+            ("set.name", "Hat".into()),
+            ("set.note", 42i64.into()),
+        ],
+    );
+    desk.look(&[]);
+    desk.song.made.set(first, "pitch", 42i64, "Robin");
+    let outline = desk.look(&[]);
+    let says = "1|1 C4 .5 v96 → 1|1 Hat .5 v96";
+    assert!(outline.contains(says), "{outline}");
+}

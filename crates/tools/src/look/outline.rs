@@ -2,7 +2,7 @@
 use super::page::{LONGEST, quoted};
 use super::played;
 use super::values::Reading;
-use super::{Room, chosen, going};
+use super::{Room, chosen, going, notes_changed};
 use crate::NotHere;
 use crate::about::{
     MOST_LISTED, counted, few, in_names_edit_takes, in_order, info, inside, listed, shortened,
@@ -135,6 +135,10 @@ fn one_change(room: &Room, names: &Names, change: &Change) -> String {
     }
     if let Some(undo) = room.stage.song().undone_by(change.number) {
         text.push_str(&format!(" (undone by #{undo})"));
+    }
+    for line in notes_changed::lines(room.stage.song(), names, change) {
+        text.push_str("\n  ");
+        text.push_str(&line);
     }
     text
 }

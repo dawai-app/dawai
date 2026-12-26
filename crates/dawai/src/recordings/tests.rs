@@ -4,6 +4,7 @@ use sound_files::NewWav;
 use std::fs;
 use std::path::Path;
 use std::sync::atomic::AtomicU32;
+use std::thread::sleep;
 
 /// A folder of recordings, a song that uses some of them, and what reads them.
 struct Desk {
@@ -15,12 +16,16 @@ struct Desk {
 
 const RATE: u32 = 48_000;
 
-fn find_in(folder: &Path) -> Find {
+fn finds(folder: &Path) -> impl Fn(&str) -> Result<Option<PathBuf>, String> + Send + use<> {
     let folder = folder.to_path_buf();
-    Box::new(move |file| match file {
+    move |file| match file {
         "other.wav" => Err("This isn't the recording the song had.".into()),
         file => Ok(Some(folder.join(file)).filter(|path| path.exists())),
-    })
+    }
+}
+
+fn find_in(folder: &Path) -> Find {
+    Find::once(finds(folder))
 }
 
 impl Desk {
@@ -127,8 +132,8 @@ fn a_recording_arrives_and_what_cannot_be_had_says_why() {
 fn nothing_waits_for_a_slow_one() {
     let (go, waits) = channel::<()>();
     let mut desk = Desk::with(1 << 30, |folder| {
-        let find = find_in(folder);
-        Box::new(move |file| {
+        let find = finds(folder);
+        Find::once(move |file| {
             waits.recv().unwrap();
             find(file)
         })
@@ -169,31 +174,17 @@ fn one_that_does_not_fit_leaves_room_for_the_rest() {
     assert_eq!(desk.memory.used(), 8000);
 }
 
+/// They're parts of their recording, and no copies.
 #[test]
-fn slices_take_memory_too() {
-    // Its last 500 frames are in slices, and each of the two runs on for 48.
-    let whole = 1000 * 8 + (500 + 2 * 48) * 8;
-    for (limit, fits) in [(whole, true), (whole - 1, false)] {
+fn slices_take_no_memory() {
+    for (limit, fits) in [(8000, true), (7999, false)] {
         let mut desk = Desk::new(limit);
-        let sample = desk.sample("break.wav", 1000);
-        desk.arrive(1);
-        assert_eq!(*desk.state("break.wav"), State::Missing);
-        let steps = desk.song.cut(sample, &[500, 750]);
-        desk.edit(steps);
-        desk.edit(vec![Step::set(sample, "file", "gone.wav")]);
-        desk.arrive(1);
-        // Now it's there. It's asked for again because it wasn't wanted for a while.
         desk.file("break.wav", 1000);
-        desk.edit(vec![Step::set(sample, "file", "break.wav")]);
-        assert_eq!(desk.arrive(1).len(), usize::from(fits), "{limit}");
-        assert_eq!(desk.memory.used(), if fits { whole } else { 0 });
-        // More slices of what's loaded are never refused.
+        let sample = desk.sample("break.wav", 1000);
         let steps = desk.song.cut(sample, &[0, 500, 750]);
         desk.edit(steps);
-        if fits {
-            assert!(desk.memory.used() > limit);
-            assert_eq!(*desk.state("break.wav"), State::Loaded);
-        }
+        assert_eq!(desk.arrive(1).len(), usize::from(fits), "{limit}");
+        assert_eq!(desk.memory.used(), if fits { 8000 } else { 0 });
     }
 }
 
@@ -214,7 +205,7 @@ fn one_that_is_cut_short_gives_its_memory_back() {
 fn the_thread_ends_when_nobody_wants_anything_more() {
     let (kept, gone) = channel::<()>();
     let desk = Desk::with(1 << 30, |_| {
-        Box::new(move |_| {
+        Find::once(move |_| {
             let _ = &kept;
             Ok(None)
         })
@@ -231,7 +222,7 @@ fn it_stops_in_the_middle_of_a_file() {
     desk.file("long.wav", 200_000);
     let stops = AtomicBool::new(true);
     let find = find_in(&desk.folder);
-    let done = read_one("long.wav", &find, &desk.memory, &stops);
+    let done = read_one("long.wav", &find.find, &desk.memory, &stops);
     assert!(matches!(done, Err(State::CantBeRead(_))));
     assert_eq!(desk.memory.used(), 0);
 }
@@ -248,7 +239,7 @@ fn they_are_read_in_the_order_of_the_song() {
     let got: Vec<&str> = arrived.iter().map(|one| one.file.as_str()).collect();
     assert_eq!(got, names);
     // Asked for all at once, as when a song is opened.
-    let (files, _) = files(desk.song.records());
+    let files = files(desk.song.records());
     assert_eq!(files, names);
 }
 
@@ -256,7 +247,7 @@ fn they_are_read_in_the_order_of_the_song() {
 fn one_that_came_from_elsewhere_is_not_read() {
     let (go, waits) = channel::<()>();
     let mut desk = Desk::with(1 << 30, |_| {
-        Box::new(move |_| {
+        Find::once(move |_| {
             waits.recv().unwrap();
             Ok(None)
         })
@@ -283,4 +274,200 @@ fn what_is_wrong_is_said_in_words() {
         doesnt.to_string(),
         "doesn't fit in memory: it needs 121 MB, and the other recordings use 900 of 1000 MB"
     );
+}
+
+/// How often it has looked, and how often it has read.
+#[derive(Clone, Default)]
+struct Counts {
+    looks: Arc<AtomicU32>,
+    finds: Arc<AtomicU32>,
+}
+
+fn of(count: &AtomicU32) -> u32 {
+    count.load(Ordering::SeqCst)
+}
+
+/// Waits until it has looked this many times more.
+fn looks_on(counts: &Counts, more: u32) {
+    let (since, from) = (Instant::now(), of(&counts.looks));
+    while of(&counts.looks) < from + more {
+        assert!(since.elapsed() < Duration::from_secs(20), "it never looks");
+        sleep(Duration::from_millis(1));
+    }
+}
+
+/// Only a file of 1,000 frames is the one the song had. It looks again at once.
+fn looking() -> (Desk, Counts) {
+    let counts = Counts::default();
+    let its = counts.clone();
+    let desk = Desk::with(1 << 30, |folder| {
+        let (find, its_folder) = (finds(folder), folder.to_path_buf());
+        let (looks, reads) = (its.looks, its.finds);
+        let find = move |file: &str| {
+            reads.fetch_add(1, Ordering::SeqCst);
+            let found = find(file)?;
+            let is_other =
+                |path: &PathBuf| SoundFile::open(path).is_ok_and(|sound| sound.frames != 1000);
+            match found {
+                Some(path) if is_other(&path) => Err("It's another.".into()),
+                found => Ok(found),
+            }
+        };
+        let glance = move |file: &str| {
+            looks.fetch_add(1, Ordering::SeqCst);
+            Glance::at([its_folder.join(file)])
+        };
+        let often = Duration::from_millis(1);
+        Find::new(find, glance).looking_every(often, often)
+    });
+    (desk, counts)
+}
+
+impl Desk {
+    /// The file is all there at once under its name.
+    fn puts(&self, name: &str, frames: usize) {
+        self.file("aside.wav", frames);
+        fs::rename(self.folder.join("aside.wav"), self.folder.join(name)).unwrap();
+    }
+}
+
+#[test]
+fn a_missing_one_arrives_once_it_is_there_and_is_only_read_when_something_changed() {
+    let (mut desk, counts) = looking();
+    desk.puts("snare.wav", 1000);
+    desk.sample("snare.wav", 1000);
+    desk.arrive(1);
+    // Nothing is missing, so it looked once and doesn't look again.
+    sleep(Duration::from_millis(20));
+    assert_eq!((of(&counts.looks), of(&counts.finds)), (1, 1));
+
+    desk.sample("kick.wav", 1000);
+    assert!(desk.arrive(1).is_empty());
+    looks_on(&counts, 5);
+    assert_eq!(of(&counts.finds), 2);
+    assert!(desk.reader.arrived().is_empty() && !desk.reader.is_reading());
+
+    // Another is read once, and that's told once.
+    desk.puts("kick.wav", 10);
+    assert!(desk.arrive(1).is_empty());
+    let why = State::CantBeRead("It's another.".into());
+    assert_eq!(*desk.state("kick.wav"), why);
+    looks_on(&counts, 5);
+    assert_eq!(of(&counts.finds), 3);
+    // Yet another is read too, but there's nothing new to tell.
+    desk.puts("kick.wav", 20);
+    looks_on(&counts, 5);
+    assert_eq!(of(&counts.finds), 4);
+    assert!(desk.reader.read.try_recv().is_err());
+
+    desk.puts("kick.wav", 1000);
+    assert_eq!(desk.arrive(1)[0].file, "kick.wav");
+    assert_eq!(*desk.state("kick.wav"), State::Loaded);
+    let looked = of(&counts.looks);
+    sleep(Duration::from_millis(20));
+    assert_eq!(of(&counts.looks), looked);
+}
+
+/// Each look finds a little more of it.
+#[test]
+fn one_that_is_still_being_copied_is_not_read() {
+    let finds_count = Arc::new(AtomicU32::new(0));
+    let count = finds_count.clone();
+    let mut desk = Desk::with(1 << 30, |folder| {
+        let (find, folder) = (finds(folder), folder.to_path_buf());
+        let looks = AtomicU32::new(0);
+        let find = move |file: &str| {
+            count.fetch_add(1, Ordering::SeqCst);
+            find(file)
+        };
+        let glance = move |file: &str| {
+            let n = looks.fetch_add(1, Ordering::SeqCst);
+            let path = folder.join(file);
+            match n {
+                0 => {}
+                1..20 => fs::write(&path, vec![0; n as usize]).unwrap(),
+                20 => fs::rename(folder.join("whole.wav"), &path).unwrap(),
+                _ => {}
+            }
+            Glance::at([path])
+        };
+        let often = Duration::from_millis(1);
+        Find::new(find, glance).looking_every(often, often)
+    });
+    desk.file("whole.wav", 1000);
+    desk.sample("kick.wav", 1000);
+    assert!(desk.arrive(1).is_empty());
+    assert_eq!(desk.arrive(1)[0].sound.len(), 1000);
+    assert_eq!(of(&finds_count), 2);
+}
+
+#[test]
+fn what_nobody_needs_is_not_looked_for() {
+    let (mut desk, counts) = looking();
+    let kick = desk.sample("kick.wav", 1000);
+    desk.sample("snare.wav", 1000);
+    desk.arrive(2);
+    looks_on(&counts, 5);
+    desk.edit(vec![Step::Remove(kick)]);
+    // This one came from elsewhere.
+    desk.reader.is_here("snare.wav");
+    // Once this has been answered, those two have been heard as well.
+    desk.puts("hat.wav", 1000);
+    desk.sample("hat.wav", 1000);
+    desk.arrive(1);
+    let looked = of(&counts.looks);
+    sleep(Duration::from_millis(20));
+    assert_eq!(of(&counts.looks), looked);
+}
+
+/// It's just being read once more when the song stops needing it. What comes of that is told too late, and mustn't count for
+/// the sample when it's back.
+#[test]
+fn what_is_told_too_late_does_not_count() {
+    let (go, waits) = channel::<()>();
+    let (began, begins) = channel::<()>();
+    let mut desk = Desk::with(1 << 30, |folder| {
+        let (find, folder) = (finds(folder), folder.to_path_buf());
+        let find = move |file: &str| {
+            began.send(()).unwrap();
+            waits.recv().unwrap();
+            find(file)
+        };
+        let glance = move |file: &str| Glance::at([folder.join(file)]);
+        let often = Duration::from_millis(1);
+        Find::new(find, glance).looking_every(often, often)
+    });
+    let sample = desk.sample("kick.wav", 1000);
+    go.send(()).unwrap();
+    desk.arrive(1);
+    begins.recv().unwrap();
+    fs::write(desk.folder.join("kick.wav"), "text").unwrap();
+    begins.recv().unwrap();
+    desk.edit(vec![Step::Remove(sample)]);
+    go.send(()).unwrap();
+    assert!(desk.arrive(1).is_empty());
+    assert!(!desk.reader.states().contains_key("kick.wav"));
+
+    desk.puts("kick.wav", 1000);
+    desk.sample("kick.wav", 1000);
+    assert!(desk.reader.is_reading());
+    go.send(()).unwrap();
+    assert_eq!(desk.arrive(1)[0].file, "kick.wav");
+}
+
+/// It looks without a pause, and still what's asked for comes first.
+#[test]
+fn what_is_asked_for_comes_before_another_look() {
+    let mut desk = Desk::with(1 << 30, |folder| {
+        let (find, folder) = (finds(folder), folder.to_path_buf());
+        let glance = move |file: &str| Glance::at([folder.join(file)]);
+        Find::new(find, glance).looking_every(Duration::ZERO, Duration::ZERO)
+    });
+    for name in ["a.wav", "b.wav", "c.wav"] {
+        desk.sample(name, 10);
+    }
+    desk.arrive(3);
+    desk.file("kick.wav", 10);
+    desk.sample("kick.wav", 10);
+    assert_eq!(desk.arrive(1)[0].file, "kick.wav");
 }

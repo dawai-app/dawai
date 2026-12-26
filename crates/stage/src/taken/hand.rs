@@ -29,6 +29,7 @@ impl Stage {
         if !is_heard {
             return false;
         }
+        let was_on = self.hand_on(node, id) == Some(who);
         let unit = setting(self.sound(), node, id).map(|setting| setting.unit);
         let over = self.is_over(&key);
         let line = self.taken.0.get(&key);
@@ -71,6 +72,9 @@ impl Stage {
             line.kept = kept;
             line.told_at = took_it_at.unwrap_or(line.told_at);
         }
+        if is_there {
+            self.is_recorded_from_here(&key, was_on);
+        }
         is_there
     }
 
@@ -102,7 +106,13 @@ impl Stage {
     }
 
     /// `stored` is what the song has by its edit. Nothing if the hand holds it without one.
-    fn takes_the_hand_off(&mut self, node: Id, id: &str, edit: Option<u64>, stored: Option<Value>) {
+    pub(crate) fn takes_the_hand_off(
+        &mut self,
+        node: Id,
+        id: &str,
+        edit: Option<u64>,
+        stored: Option<Value>,
+    ) {
         let key = (node, id.to_string());
         let holds = [self.sound(), self.song.records()].map(|song| has_curve(song, node, id));
         let has_player = self.player_for(&key).is_some();
@@ -213,7 +223,11 @@ impl Stage {
         };
         let before = match &mut line.by {
             Taker::Hand { before, edits, .. } if edits.is_empty() => {
-                before.take().map(|line| *line)
+                // It was for the same node as the hand, so a swap that put that one out of use did this too.
+                before.take().map(|before| Line {
+                    swapped_by: line.swapped_by,
+                    ..*before
+                })
             }
             Taker::Hand { on, .. } => {
                 *on = None;
@@ -224,6 +238,7 @@ impl Stage {
         if let Some(line) = before {
             self.taken.0.insert(key.clone(), line);
         }
+        self.recording_gives_up(&key);
         // A player that had it moves it again.
         self.settings_moved_by_hand(&were);
         self.notes_the_setting(&key);

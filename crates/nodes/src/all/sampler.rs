@@ -31,7 +31,8 @@ node! {
     }
 }
 
-/// How long a fade takes: over the join of a loop made here, before an `end`, and from one `trim` or `pan` to another.
+/// How long a fade takes: over the join of a loop made here, before an `end`, from one `trim` or `pan` to another, and outside a
+/// Notes box also when a note is cut off or comes in partway.
 /// Any quicker, and a loud low note clicks.
 const FADE_MS: f32 = 5.0;
 
@@ -45,6 +46,12 @@ struct Playing {
     /// Where it began, and where it is now. With a loop, it may be a little past the loop's end.
     began: f64,
     at: f64,
+    /// How many of the recording's samples it goes on by, as the last block ended.
+    speed: f32,
+    /// How loud it was on each side as the last block ended.
+    loud: [f32; 2],
+    /// How many samples it still takes to come in.
+    coming: usize,
 }
 
 /// Which part of its recording a note plays, and how. It's what the entry said as the note began, because changing it during
@@ -238,6 +245,49 @@ pub struct State<const V: usize> {
     sides: [Wide<V>; 2],
     /// Where in the recording it is, in percent.
     shown: Wide<V>,
+    /// Voices that haven't run since they were made or cleared. In a Notes box every note finds its voice so, and the box does
+    /// all its fades. That needs a note to begin in the block its voice was cleared in, as it does while nothing that can go in
+    /// a box makes sound late.
+    new: Which<V>,
+    /// What's left of notes that were cut off, for each voice: the samples that come next, from `place` on and round again.
+    left: Box<[[[f32; 2]; V]]>,
+    place: usize,
+    /// How many of them there still are.
+    many: usize,
+}
+
+impl<const V: usize> State<V> {
+    /// What this voice plays goes on under whatever comes next, and fades. All of it is worked out here, so it doesn't matter
+    /// how soon the next one is cut off too.
+    fn cut(&mut self, v: usize, set: &Settings<V>) {
+        let Some(mut old) = self.voices[v].take() else {
+            return;
+        };
+        let entry = set.samples.iter().find(|e| e.id == old.entry);
+        let Some(audio) = entry.and_then(|entry| entry.sample) else {
+            return;
+        };
+        let way = old.part.way(audio);
+        let round = way.round(old.began);
+        let long = self.left.len();
+        for start in (0..long).step_by(BLOCK) {
+            let speeds = [old.speed; BLOCK];
+            let sound = way.play(&self.reader, audio, round, &mut old.at, speeds);
+            for (i, sound) in (start..long).zip(sound) {
+                let by = old.whole(i, long) * (1.0 - (i + 1) as f32 / long as f32);
+                let to = &mut self.left[(self.place + i) % long][v];
+                *to = [0, 1].map(|side| to[side] + sound[side] * old.loud[side] * by);
+            }
+        }
+        self.many = long;
+    }
+}
+
+impl Playing {
+    /// How much of it is heard, this many samples from now, while it comes in over `long` of them.
+    fn whole(&self, later: usize, long: usize) -> f32 {
+        1.0 - self.coming.saturating_sub(later + 1) as f32 / long as f32
+    }
 }
 
 impl<const V: usize> Node<V> for State<V> {
@@ -250,6 +300,10 @@ impl<const V: usize> Node<V> for State<V> {
             voices: [None; V],
             sides: [Wide::ZERO; 2],
             shown: Wide::ZERO,
+            new: Which::ALL,
+            left: vec![[[0.0; 2]; V]; rate.samples(FADE_MS).max(1)].into(),
+            place: 0,
+            many: 0,
         }
     }
 
@@ -260,6 +314,10 @@ impl<const V: usize> Node<V> for State<V> {
         let mut rate = Wide::ONE;
         for v in 0..V {
             if io.started.0[v] {
+                // Outside a Notes box, nothing else fades what a new note cuts off, also where the song jumps into the middle
+                // of one. In a box, this finds nothing. A jump by itself cuts nothing off: a launched clip plays on.
+                self.cut(v, set);
+                let in_box = self.new.0[v] && !io.jumped;
                 // By the key that was played, because `pitch` may still be gliding there. One that isn't loaded by now
                 // stays silent for this note: coming in late would be worse.
                 let key = io.note.number.0[v];
@@ -275,11 +333,21 @@ impl<const V: usize> Node<V> for State<V> {
                     let way = part.way(entry.sample?);
                     let long = (way.last - way.first).max(0.0);
                     let began = way.first + (long * set.start.at(0).0[v] as f64 / 100.0).floor();
+                    // One that begins where its part ends is over, also when a fade would come after that.
+                    let began = if began < way.last { began } else { way.stop };
                     Some(Playing {
                         entry: entry.id,
                         part,
                         began,
                         at: began,
+                        speed: 0.0,
+                        loud: [0.0; 2],
+                        // A box fades in what begins partway, and here it has to be done.
+                        coming: if in_box || io.note.since[v] == 0.0 {
+                            0
+                        } else {
+                            self.left.len()
+                        },
                     })
                 });
             }
@@ -334,15 +402,36 @@ impl<const V: usize> Node<V> for State<V> {
             }
             let speeds = speeds.map(|speed| speed.0[v]);
             let sound = way.play(&self.reader, audio, round, &mut now.at, speeds);
+            now.speed = speeds[BLOCK - 1];
+            let last = levels[BLOCK - 1];
+            now.loud = [last.left.0[v], last.right.0[v]];
             for (i, [left, right]) in sound.into_iter().enumerate() {
                 io.sound[i].left.0[v] = left * levels[i].left.0[v];
                 io.sound[i].right.0[v] = right * levels[i].right.0[v];
+            }
+            if now.coming > 0 {
+                for (i, sound) in io.sound.iter_mut().enumerate() {
+                    let by = now.whole(i, self.left.len());
+                    sound.left.0[v] *= by;
+                    sound.right.0[v] *= by;
+                }
+                now.coming = now.coming.saturating_sub(BLOCK);
             }
             let is_round = !matches!(round, Round::No);
             io.finished.0[v] = !is_round && now.at >= way.stop;
             io.will_finish.0[v] = !is_round;
             self.shown.0[v] = way.shown(round, now.at, audio);
         }
+        for sound in io.sound.iter_mut().take(self.many) {
+            for (v, left) in self.left[self.place].iter_mut().enumerate() {
+                sound.left.0[v] += left[0];
+                sound.right.0[v] += left[1];
+                *left = [0.0; 2];
+            }
+            self.place = (self.place + 1) % self.left.len();
+        }
+        self.many = self.many.saturating_sub(BLOCK);
+        self.new = Which::NONE;
         io.show(Shows::playing, self.shown);
     }
 
@@ -351,6 +440,7 @@ impl<const V: usize> Node<V> for State<V> {
             self.voices[v] = None;
         }
         self.shown.clear(which);
+        self.new = self.new.or(which);
     }
 }
 
@@ -725,6 +815,11 @@ fn it_stops_at_its_end_without_a_click_either_way() {
             "{entry:?}"
         );
         assert!(heard.will_finish);
+    }
+    // One that begins right where it stops is over at once.
+    let sampler = with(&audio, &[BACKWARDS]).set("start", 100.0);
+    for heard in [sampler.play(0.1), sampler.partway(0.002).play(0.1)] {
+        assert!(heard.sound.iter().all(|x| *x == 0.0) && heard.finished == Some(0));
     }
     // With no room between the two there's nothing, and that's over at once.
     for turned in [0.0, 1.0] {

@@ -297,6 +297,8 @@ impl Stage {
             undo = Some(made);
             let change = self.song.change(made).expect("it was just made");
             self.landing.add(self.song.records(), change);
+            let bars = change.moved_bars.clone();
+            self.recorded_goes_along(&bars);
             if self.landing.forget(number, made, self.song.since(number)) {
                 self.queue.remove(&number);
                 self.note_landed([number, made]);
@@ -397,6 +399,8 @@ impl Stage {
         };
         self.landing.cuts(self.song.records(), &ask.cuts);
         self.landing.add(self.song.records(), change);
+        let bars = change.moved_bars.clone();
+        self.recorded_goes_along(&bars);
         self.put_in_queue(number, item)
     }
 

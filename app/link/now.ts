@@ -264,7 +264,7 @@ function notHeard(all: readonly NotHeard[], made: readonly Made[], players: Know
 }
 
 /** The settings it leaves alone, one sentence for each reason and person. `names` of several, for who points at it. */
-function notMoving(all: readonly NotMoving[], who: ReadonlyMap<string, Person>, names: RowNames): NonNullable<Player["still"]> {
+function notMoving(all: readonly NotMoving[], who: ReadonlyMap<string, Person>, names: RowNames, gone: boolean): NonNullable<Player["still"]> {
   const key = (n: NotMoving) => `${n.by} ${!!n.held}`, groups = [...new Set(all.map(key))].map((k) => all.filter((n) => key(n) === k));
   const several: string[] = [];
   const text = groups.map((group) => {
@@ -277,7 +277,7 @@ function notMoving(all: readonly NotMoving[], who: ReadonlyMap<string, Person>, 
     const how = !one ? "" : back === undefined ? " Turn its automation back on, then start the player again." : ` Press “Back to ${back}” there, then start the player again.`;
     return `Not moving ${what}. ${whose} moved ${it}.${how}`;
   }).join(" ");
-  return { text, ...(several.length && { names: some(several) }), ...(all.some((n) => !n.held) && { again: true as const }) };
+  return { text, ...(several.length && { names: some(several) }), ...(!gone && all.some((n) => !n.held) && { again: true as const }) };
 }
 
 /** The list of players. One that waits to start is in what's about to land, not here. */
@@ -294,7 +294,7 @@ function playersOf(all: Known["players"], made: readonly Made[], who: ReadonlyMa
     const note = late ? (one.setting ? "Late. Its settings stayed where they were." : "Late. The written notes played.")
       : took ? `Stopped: ${took.shape === 0 ? "you" : took.name} took its setting back.` : why;
     const when = state === "starting" ? "starting" : running ? one.when : failed ? "" : "Stopped";
-    return [{ id: player, who: whose, text: one.what, when, running, ...(note && { note }), ...(not_heard && { unheard: notHeard(not_heard, made, all, names) }), ...(not_moving && { still: notMoving(not_moving, who, names) }), ...(failed && { failed }), ...(!in_song && { gone: true as const }) }];
+    return [{ id: player, who: whose, text: one.what, when, running, ...(note && { note }), ...(not_heard && { unheard: notHeard(not_heard, made, all, names) }), ...(not_moving && { still: notMoving(not_moving, who, names, !in_song) }), ...(failed && { failed }), ...(!in_song && { gone: true as const }) }];
   });
 }
 

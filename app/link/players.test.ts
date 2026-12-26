@@ -27,7 +27,7 @@ async function start() {
   const dawai = new Dawai(pretend.connect);
   await settled();
   const said: Said[] = [];
-  const act = acting(dawai, { say: (m) => said.push(m), unsay: () => {}, refuse: () => {}, gesture: () => 1, letGo: () => undefined, elsewhere: () => false, before: () => false });
+  const act = acting(dawai, { ready: { vary: "VARY", repeat: "REPEAT" }, say: (m) => said.push(m), unsay: () => {}, refuse: () => {}, gesture: () => 1, letGo: () => undefined, elsewhere: () => false, before: () => false });
   const rows = () => songOf(dawai.known(), [], new Map(), peopleOf(dawai.known(), new Shapes())).players.map((p) => [p.who.name, p.text, p.when, p.running]);
   const notes = () => songOf(dawai.known(), [], new Map(), peopleOf(dawai.known(), new Shapes())).players.map((p) => p.note);
   const lines = () => songOf(dawai.known(), [], new Map(), peopleOf(dawai.known(), new Shapes()), undefined, new Map(), undefined, rowNames(dawai)).players.map((p) => [p.note, p.unheard, p.still?.text, p.still?.again]);
@@ -94,4 +94,25 @@ test("a row says what it isn't heard on and isn't moving, and Start again gives 
   act.startPlayer("y3");
   await settled();
   assert.deepEqual(pretend.heard.flatMap((m) => (m.is === "start" && "player" in m ? [m.player] : [])), ["y3"]);
+});
+
+test("Add player adds it with Undo, starts it, and says why if it didn't", async () => {
+  const { pretend, act, said } = await start();
+  act.addPlayer("c900", "vary");
+  await settled();
+  const edit = pretend.heard.find((m) => m.is === "edit")!, added = pretend.heard.find((m) => m.is === "start" && "player" in m)!;
+  const step = edit.is === "edit" ? edit.steps[0]! : undefined;
+  assert.ok(step && "make" in step && step.make.kind === "player");
+  assert.deepEqual([step.make.name, step.make.on, step.make.code, step.make.by], ["Vary the notes", "c900", "VARY", "You"]);
+  assert.deepEqual([said.at(-1)!.text, said.at(-1)!.actions!.map((a) => a.name)], ["“Vary the notes” is on “Offbeat”. It takes over from Hat variations.", ["Undo"]]);
+  pretend.say({ is: "players", players: [{ player: (added as { player: Id }).player, state: "stopped", why: "Didn’t start: it ran out of memory." }] });
+  await settled();
+  assert.equal(said.at(-1)!.text, "“Vary the notes” is on “Offbeat”, but it didn’t start: it ran out of memory.");
+});
+
+test("a row on its way out has no Start again, since it couldn't be started", async () => {
+  const { pretend, lines, filter } = await start();
+  pretend.say({ is: "players", players: [{ player: "y9" as Id, state: "running", by: "a2", name: "Fills", track: "Hats", not_moving: [{ set: filter as Id, field: "set.cutoff", by: "p1" }] }] });
+  await settled();
+  assert.deepEqual(lines(), [[undefined, undefined, "Not moving Hats: Cutoff. You took it back.", undefined]]);
 });

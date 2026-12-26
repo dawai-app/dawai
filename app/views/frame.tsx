@@ -1,12 +1,14 @@
 // What stays in place while the views change: the top bar, the macros, the next 8 bars and the panel on the right.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import {
+  ActionsAt,
   Blank, Button, Choices, Day, Drawing, Field, Heading, Knob, LiveList, Mark, Menu, Names, PastLine, Popover, Row, WaitingLabel, Who, off as switchedOff, colours, letters, useArrows, useFrame, type Person,
 } from "../look/index.ts";
 import { barAt, position } from "./bars.ts";
 import { Connect, ConnectAgent } from "./connect.tsx";
 import { byDay } from "./days.ts";
 import { KeepBox, type KeepAsked } from "./keep.tsx";
+import { playerMenu } from "./clipmenu.ts";
 import { aloud, inNumbers, inWords, nextBars, pressLoop } from "./loop.ts";
 import { useConnects, type ShowLink } from "./connecting.tsx";
 import { Moves } from "./moves.tsx";
@@ -192,19 +194,21 @@ export function Macros({ song, act, volume, knobs, added, shows, ramping }: { so
   // The picked one stays listed after the macros, also while a macro is chosen.
   const [picked, pick] = useState<MoveTarget>(), other = picked && act.rampOf?.(picked);
   const options = [...song.macros.map((m) => ({ name: m.name, target: macro(m.id) })), ...(other && !("box" in picked! && song.macros.some((m) => m.id === picked!.box)) ? [{ name: other.name, target: picked! }] : [])];
-  const choose = (target: MoveTarget) => { const is = act.rampOf?.(target); if (is) change({ target, to: is.percent ? "90" : is.text }); };
+  // A macro is offered 90 %. Anything else is where it is now: going on to 90 % could be far louder than meant.
+  const isMacro = (at: MoveTarget) => "box" in at && at.setting === "value" && song.macros.some((m) => m.id === at.box);
+  const choose = (target: MoveTarget) => { const is = act.rampOf?.(target); if (is) change({ target, to: isMacro(target) ? "90" : is.percent ? is.text.replace(/\s*%$/, "") : is.text }); };
   // "to" is selected in an effect of its own: by then the box shows what was asked for.
   const heard = useRef(0), [asked, ask] = useState(0);
+  // In a window too short for all the big knobs and the box, the box is folded to a button until it's asked for.
+  const [short, setShort] = useState(false), [boxOpen, open] = useState(false), wasShort = useRef(false), folded = short && !boxOpen;
+  const unfold = () => { open(true); ask((n) => n + 1); };
   useEffect(() => {
     if (!ramping || heard.current === ramping.n) return;
     heard.current = ramping.n;
     pick(ramping.target);
     choose(ramping.target);
-    ask(ramping.n);
+    unfold();
   }, [ramping]);
-  useEffect(() => {
-    if (asked) box.current?.querySelector<HTMLInputElement>("input")?.select(); // "to"
-  }, [asked]);
   const change = (by: Partial<typeof ramp>) => { edits.current++; refuse(undefined); set({ ...ramp, ...by }); };
   // A macro whose list is open and that someone else removes is told of. After Delete the keyboard goes to the next one.
   const opened = useRef<{ id: string; name: string }>(undefined), next = useRef<{ gone: string; to?: string }>(undefined);
@@ -231,7 +235,7 @@ export function Macros({ song, act, volume, knobs, added, shows, ramping }: { so
     if (button && !document.getElementById(button.getAttribute("popovertarget")!)?.matches(":popover-open")) button.click();
   }, [shows, song.macros]);
   // In a low window the column scrolls, so it's brought into sight whole.
-  useEffect(() => { if (no) box.current!.scrollIntoView({ block: "nearest" }); }, [no]);
+  useEffect(() => { if (no) { open(true); box.current!.scrollIntoView({ block: "nearest" }); } }, [no]);
   const start = () => {
     const at = edits.current;
     void Promise.resolve(act.ramp?.(chosen!.id, ramp.to, ramp.over)).then((no) => { if (at === edits.current) refuse(no || undefined); });
@@ -240,17 +244,31 @@ export function Macros({ song, act, volume, knobs, added, shows, ramping }: { so
   const column = useRef<HTMLDivElement>(null), [tight, setTight] = useState(false);
   // What moves is made anew, so the keyboard is put back where it was in it.
   const was = useRef(false), held = useRef(-1);
-  const moving = () => [...column.current!.parentElement!.querySelectorAll<HTMLElement>(".ramp-box :is(select, input, button), .record button")];
+  const moving = () => [...column.current!.parentElement!.querySelectorAll<HTMLElement>(".ramp-box :is(select, input, button), .ramp-fold button, .record button")];
   const measure = () => {
     const bigs = column.current!, all = bigs.parentElement!, high = (e: Element | null) => (e ? e.getBoundingClientRect().height + 16 : 0);
-    const knob = bigs.querySelector("[data-macro]")?.getBoundingClientRect().height ?? 0;
-    const next = all.clientHeight - 30 - high(all.querySelector(".autoback")) - high(all.querySelector(".ramp-box")) - high(all.querySelector(".record")) - high(all.querySelector(".volume")) < knob;
+    const knobs = bigs.querySelectorAll("[data-macro]"), knob = knobs[0]?.getBoundingClientRect().height ?? 0;
+    // What all the knobs take: down to the last one's button, not the room it keeps empty below. Its line, if it has one now,
+    // isn't counted, so that the box doesn't come and go with what moves a knob.
+    const last = knobs[knobs.length - 1], end = last?.querySelector(":scope > button")?.getBoundingClientRect().bottom;
+    const every = end === undefined ? 0 : end - knobs[0]!.getBoundingClientRect().top - (last!.querySelector(".note")?.getBoundingClientRect().height ?? 0);
+    const room = all.clientHeight - 30 - high(all.querySelector(".autoback")) - high(all.querySelector(".record")) - high(all.querySelector(".volume"));
+    // The box is measured also while it's folded. One that has the keyboard as the window gets short stays open.
+    const full = all.querySelector(".ramp-box"), isShort = !!full && room - high(full) < every;
+    if (isShort !== wasShort.current) {
+      wasShort.current = isShort;
+      setShort(isShort);
+      if (isShort) open(!!full!.contains(document.activeElement));
+    }
+    const fold = all.querySelector(".ramp-fold");
+    const next = room - high(fold ?? full) < knob;
     if (next === was.current) return;
     was.current = next;
     held.current = moving().indexOf(document.activeElement as HTMLElement);
     setTight(next);
   };
   useLayoutEffect(measure);
+  useEffect(() => { if (asked) box.current?.querySelector<HTMLInputElement>("input")?.select(); }, [asked]); // "to"
   useLayoutEffect(() => moving()[held.current]?.focus(), [tight]);
   useLayoutEffect(() => {
     const watch = new ResizeObserver(measure);
@@ -259,7 +277,8 @@ export function Macros({ song, act, volume, knobs, added, shows, ramping }: { so
   }, []);
   // Neither is there until it works: most of what's in the box would look as if it did.
   const rest = (<>
-    {!off && chosen && <div className="ramp-box" ref={box}>
+    {!off && chosen && folded && <div className="ramp-fold"><Button kind="quiet" onPress={unfold}>Ramp…</Button></div>}
+    {!off && chosen && <div className={folded ? "ramp-box folded" : "ramp-box"} ref={box}>
       <Heading>Ramp</Heading>
       <Menu label="What to ramp" options={options.map((o) => o.name)} value={chosen.name} onChoose={(name) => choose(options.find((o) => o.name === name)!.target)} />
       <div aria-live="polite"><Field label="to" unit={chosen.percent ? "%" : undefined} value={ramp.to} problem={no?.field === "to" ? no.refused : undefined} onChange={(to) => change({ to })} onEnter={start} /></div>
@@ -413,7 +432,20 @@ export function Road({ song, now, unused, onOpen }: { song: Song; now: Now; unus
   );
 }
 
-export function AgentsPanel({ song, playing = true, act, agents, onConnect, onChangeKeep }: { song: Song; playing?: boolean; act: Act; agents: boolean; onConnect: () => void; onChangeKeep?: (of: string, bars: number, newest?: true) => void }) {
+/** The clip that's open in the editor, if one is. */
+export type OpenClip = () => { id: string; name: string; track: string } | undefined;
+
+/** "Add player", beside the list's heading. Which clip is open is asked when it's pressed. */
+function AddPlayer({ act, openClip }: { act: Act; openClip: OpenClip }) {
+  const [menu, setMenu] = useState<{ x: number; y: number; clip: ReturnType<OpenClip> }>(), place = useRef<HTMLSpanElement>(null);
+  const open = () => { const r = place.current!.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom, clip: openClip() }); };
+  // The menu isn't inside what opens it, or a press on one of its lines would open it again.
+  return <><span ref={place}><Button small cannot={notYet(act, "addPlayer")} onPress={open}>Add player</Button></span>
+    {menu && <ActionsAt at={menu} label="Add player" onClose={() => setMenu(undefined)} items={menu.clip ? playerMenu(act, menu.clip.id, `On “${menu.clip.name}”, ${menu.clip.track}`) : [{ name: "Open a clip first, then add a player to it.", disabled: true, onPress: () => {} }]} />}
+  </>;
+}
+
+export function AgentsPanel({ song, playing = true, act, agents, onConnect, onChangeKeep, openClip }: { song: Song; playing?: boolean; act: Act; agents: boolean; onConnect: () => void; onChangeKeep?: (of: string, bars: number, newest?: true) => void; openClip?: OpenClip }) {
   const refusal = (id: string, text?: string) => text && act.closeRefusal ? { text, onClose: () => act.closeRefusal!(id) } : undefined;
   const inBars = (n: number) => (n <= 1 ? (playing ? "next bar" : "on Play") : `in ${Math.ceil(n)} bars`);
   const barsLeft = (n: number) => (n <= 1 ? "1 bar left" : `${Math.ceil(n)} bars left`);
@@ -457,7 +489,7 @@ export function AgentsPanel({ song, playing = true, act, agents, onConnect, onCh
         </LiveList>
       </section>
       <section>
-        <LiveList heading="Players" empty="No players yet." gone={song.playerWaits ? "About to land" : "No longer listed"}>
+        <LiveList heading="Players" action={openClip && <AddPlayer act={act} openClip={openClip} />} empty="No players yet." gone={song.playerWaits ? "About to land" : "No longer listed"}>
           {song.players.map((p) => <Row key={p.id} who={p.who} when={p.when} past={!p.running && !p.note}
             what={p.text}
             actions={[...(p.gone && !p.running ? [] : [{ name: p.running ? "Stop" : "Start", cannot: notYet(act, "player"), label: `${p.running ? "Stop" : "Start"}: ${p.text}`, onPress: () => act.player(p.id) }]),
@@ -527,7 +559,7 @@ const PANELS = ["Agents", "Sounds", "Master"] as const;
 export type Panel = (typeof PANELS)[number];
 
 /** Puts the parts in their places. */
-export function Frame({ top, macros, road, side, sounds, master, notices, bar, panel, onPanel, clipped, onSeen, off, children }: { top: ReactNode; macros: ReactNode; road: ReactNode; side: ReactNode; sounds?: ReactNode; master?: ReactNode; notices?: ReactNode; bar?: ReactNode; panel: Panel; onPanel: (panel: Panel) => void; clipped?: boolean; onSeen?: () => void; off?: boolean; children: ReactNode }) {
+export function Frame({ top, macros, road, side, sounds, master, measurements, notices, bar, panel, onPanel, clipped, onSeen, off, children }: { top: ReactNode; macros: ReactNode; road: ReactNode; side: ReactNode; sounds?: ReactNode; master?: ReactNode; measurements?: ReactNode; notices?: ReactNode; bar?: ReactNode; panel: Panel; onPanel: (panel: Panel) => void; clipped?: boolean; onSeen?: () => void; off?: boolean; children: ReactNode }) {
   return (
     <div className={"frame" + (bar ? " picking" : "")}>
       {top}
@@ -536,7 +568,7 @@ export function Frame({ top, macros, road, side, sounds, master, notices, bar, p
       <main className="view" {...switchedOff(off)}>{bar}{children}</main>
       <aside className="side" aria-label={panel}>
         <Choices tabs label="Panel" options={PANELS} value={panel} after={clipped ? { Master: <span className="clipped-word">clipped</span> } : undefined} onChoose={onPanel} />
-        <div className="scrolls" {...switchedOff(off)}>{panel === "Agents" ? side : panel === "Sounds" ? sounds : <>{clipped ? <Clipped onSeen={onSeen} /> : null}{master}{!clipped && <p className="none">Mastering isn’t built yet.</p>}</>}</div>
+        <div className="scrolls" {...switchedOff(off)}>{panel === "Agents" ? side : panel === "Sounds" ? sounds : <>{clipped ? <Clipped onSeen={onSeen} /> : null}{master}{!clipped && <p className="none">Mastering isn’t built yet.</p>}{measurements}</>}</div>
       </aside>
       {notices}
     </div>

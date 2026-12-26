@@ -324,6 +324,32 @@ fn a_refusal_says_why_and_changes_nothing() {
     assert_eq!(are(&window.until(ask)), ["answer"]);
 }
 
+/// So that the person's next undo can try that one.
+#[test]
+fn a_refused_undo_of_a_persons_own_says_which_is_before_it() {
+    let (desk, mut window) = plays();
+    let bpm = |to: i64| json!({"is": "edit", "steps": [{"set": "b1", "field": "bpm", "now": to}]});
+    let name = json!({"is": "edit", "steps": [{"set": "song", "field": "name", "now": "Rain"}]});
+    let [first, second] = [name, bpm(100)].map(|asks| {
+        let ask = window.asks(asks);
+        window.until(ask).last().unwrap()["change"]["edit"].clone()
+    });
+    let agents = agents_tempo(&desk, 90.0, None, 5);
+    let ask = window.asks(json!({"is": "undo", "number": second}));
+    let refused = window.until(ask).pop().unwrap();
+    assert_eq!(
+        (&refused["is"], &refused["before"]),
+        (&json!("refused"), &first)
+    );
+    // Now an agent's own undo is in the way of redoing the agent's change: that's no step of the person's.
+    let again = agent_undoes(&desk, agents, 5);
+    let ask = window.asks(json!({"is": "undo", "number": agents}));
+    let refused = window.until(ask).pop().unwrap();
+    assert_eq!(refused["is"], "refused");
+    assert_eq!(refused["causes"][0]["number"], again);
+    assert_eq!(refused.get("before"), None);
+}
+
 #[test]
 fn a_drag_is_undone_as_one_and_two_windows_can_call_theirs_the_same() {
     let desk = Desk::new();
@@ -1502,7 +1528,7 @@ fn every_example_of_an_action_is_done() {
         assert_eq!(answer["is"], "change", "{}: {answer}", path.display());
         done += 1;
     }
-    assert_eq!(done, 32);
+    assert_eq!(done, 33);
 }
 
 /// The change says which bars were moved, so a window can take its loop along. So does the change that takes it back.
@@ -1809,6 +1835,25 @@ fn note_tools_take_so_many_notes_in_one_edit() {
     assert_eq!(answer["is"], "refused", "{answer}");
     let ask = window.asks(json!({"is": "edit", "steps": [up]}));
     assert_eq!(window.until(ask).pop().unwrap()["is"], "change");
+}
+
+#[test]
+fn a_loop_that_is_doubled_says_how_much_past_its_end_was_removed() {
+    let (_desk, mut window, [_, _, clip]) = with_a_clip();
+    let notes = [0, 7, 9, 10].map(|at| json!({"at": at, "pitch": 40, "len": 2, "vel": 90}));
+    let put = json!({"do": "put_notes", "in": clip, "notes": notes});
+    let ask = window.asks(json!({"is": "edit", "steps": [put]}));
+    window.until(ask);
+    let double = json!({"do": "double_loop", "id": clip});
+    let mut doubled = || {
+        let ask = window.asks(json!({"is": "edit", "steps": [double]}));
+        window.until(ask).pop().unwrap()
+    };
+    let answer = doubled();
+    let told = &answer["answer"]["outcome"]["past_end"];
+    let should = json!([{"id": clip, "notes": 2, "points": 0}]);
+    assert_eq!(told, &should, "{answer}");
+    assert_eq!(doubled()["answer"].get("outcome"), None);
 }
 
 /// What else it cost is in the lines.

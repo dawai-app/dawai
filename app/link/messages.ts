@@ -64,6 +64,7 @@ export type Action =
   | { do: "copy_clips"; as?: MadeUp[]; copies: { id: Ref; to: To }[] }
   | { do: "trim_clip"; id: Ref; at: number; until: number }
   | { do: "split_clip"; as?: MadeUp; id: Ref; at: number } // `as` is the second part
+  | { do: "double_loop"; id: Ref } // its loop is twice as long, and the second half a copy of the first. `past_end` in the answer says what went for it
   | { do: "clear"; tracks: Ref[]; from: number; until: number }
   // `copied` in the answer says which clips it made. `along`: which of the song's own automation comes too.
   // Without it that's none, `tracks` is what's on these tracks, and `song` is all of it, also Master's and the macros'. `fills` as
@@ -170,7 +171,7 @@ export interface Asks {
    *  as an agent's ramp is: a waiting one is cancelled with `cancel`, and a hand on the setting ends it. */
   ramp: { set: Id; field: string; to: number; bars: number; when?: Moment };
   /** A ramp that's under way ends where it is, at once, whoever started it: a setting's, or the tempo's. With none under way
-   *  nothing changes, and that's no refusal. */
+   *  nothing changes, and that's no refusal, unless someone else's hand is on the setting. */
   stop_ramp: { set: Id; field: string } | { tempo: true };
   /** A person's hand has the tempo here now, in quarter notes a minute: one for every step of a drag, which dawai glides
    *  between. It's never an edit. While the song is stopped, what still rings follows. */
@@ -439,6 +440,7 @@ export interface WhatItDid {
   cleared?: { id: Id; setting?: string }[]; // what a swapped node had, and the new one has no place for
   copied?: { id: Id; copy: Id }[]; // tracks, nodes and clips, not what's in them
   left_out?: Id[]; // what wasn't copied along, or didn't fit on another track: players, cables and curves
+  past_end?: { id: Id; notes: number; points: number }[]; // clips whose loop was doubled, and how much past its old end was removed
   no_place?: { node: Id; setting: string }[]; // the same, for curves of a clip that was given in full
   came_back?: { node: Id; setting: string }[]; // asked to go on after a stretch, but what was there before came back
   automated?: { curve: Id; covers?: Id }[]; // settings that had no curve there. `covers`: the song's own, while the clip plays
@@ -587,8 +589,9 @@ export type Why = "not_allowed" | "not_there" | "in_the_way" | "loop" | "in_use"
 /** A request that changed nothing. `wrong` and `fix` are one sentence each, for a person. A new thing goes by its made-up name.
  *  `step`: which of an edit's steps it's about, counted from 0, if that's known. For
  *  `would_keep` and `keep`: `field` is "bars" or "at" if it's about one of them, `needs_place`: it has to be said where the bars
- *  go, and `moment`: the press, in every refusal of one that came without `of`. */
-export interface Refused { is: "refused"; ask: number; wrong: string; fix?: string; step?: number; why?: Why; id?: Ref; name?: string; field?: string; causes?: Cause[]; causes_in_all?: number; needs_place?: true; moment?: number }
+ *  go, and `moment`: the press, in every refusal of one that came without `of`. For an `undo` of the person's own change:
+ *  `before`, the number their undo would have if that change weren't there, so that the next one can try it. */
+export interface Refused { is: "refused"; ask: number; wrong: string; fix?: string; step?: number; why?: Why; id?: Ref; name?: string; field?: string; causes?: Cause[]; causes_in_all?: number; needs_place?: true; moment?: number; before?: number }
 export interface Cause { id?: Ref; name?: string; field?: string; number?: number; who?: string }
 
 /** The song has stopped for good because of a fault in dawai. The sound may go on. It answers all that was still open: nobody

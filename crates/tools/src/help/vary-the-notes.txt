@@ -1,0 +1,10 @@
+Vary the notes of a clip a little, a bit differently each time round
+also: player variation varied random generative generator humanise alive repetitive every loop ready made
+
+A ready-made player. In each loop it leaves out some of the notes, plays others shorter, and plays most of them a little softer. The first note always stays, the pitches stay as they are, and nothing gets louder than it's written:
+
+{"add": "player", "name": "vary", "to": "drums/Four", "code": "function loop({notes, random}) { return notes.filter((x, i) => i == 0 || random() > 0.15).map(x => ({...x, length: random() < 0.2 ? x.length / 2 : x.length, velocity: Math.max(1, Math.floor(x.velocity * (0.65 + 0.35 * random())))})) }"}
+
+`to` is any clip, with drums or a melody. For more variation make 0.15 higher, which is how often a note is left out, or 0.65 lower, which is how soft the softest are.
+
+It's only heard once you start it. The page `add player` says how, and all else about players.

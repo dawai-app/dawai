@@ -1,7 +1,7 @@
 //! What a whole edit did, as data: the song before it against the song after it, never step by step.
 use super::curves::automation;
 use super::joining::Flow;
-use super::{Automated, Cleared, Deed, MovedBars, Unautomated};
+use super::{Automated, Cleared, Deed, MovedBars, PastEnd, Unautomated};
 use crate::{Fact, Id, Kind, Part, Record, Records, Value, lookup};
 use std::collections::BTreeSet;
 
@@ -38,6 +38,8 @@ pub struct Outcome {
     /// sound move, trigger or feed something outside it. Of a clip that's copied or split: its players, and curves with no place
     /// on the other track. Those of a clip that's moved there are gone, so their names are in the song as it was.
     pub left_out: Vec<Id>,
+    /// Each clip whose loop was doubled, if anything past the loop's end was removed for it: notes, or points of its curves.
+    pub past_end: Vec<PastEnd>,
     /// Each curve for a setting that had none there before, and whether it covers the arrangement's. Not those of new nodes.
     pub automated: Vec<Automated>,
     /// Each setting that had a curve somewhere and has none there now, and what it follows instead.

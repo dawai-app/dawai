@@ -1222,6 +1222,14 @@ impl Answer {
         Answer::no(ask, refusal)
     }
 
+    /// The change that the person's next undo tries, when this one of theirs couldn't be undone.
+    pub fn before(mut self, before: Option<u64>) -> Answer {
+        if let Some(before) = before {
+            self.by_itself["before"] = before.into();
+        }
+        self
+    }
+
     /// Like a refusal of the song's, for what it would take.
     pub fn not_here(ask: u64, not: &sounds::Not, new: &MadeUp) -> Answer {
         let mut refused = plain(ask, &not.wrong, Some(not.fix));
@@ -1305,6 +1313,10 @@ fn outcome(told: &Told) -> Map<String, Json> {
     let copied = copied.map(|(id, copy)| json!({"id": text(id), "copy": text(copy)}));
     put("copied", copied.collect());
     put("left_out", ids(&outcome.left_out));
+    let past_end = outcome.past_end.iter();
+    let past_end = past_end
+        .map(|one| json!({"id": text(&one.clip), "notes": one.notes, "points": one.points}));
+    put("past_end", past_end.collect());
     for (field, all) in [("no_place", no_place), ("came_back", came_back)] {
         let all = all.iter();
         let all = all.map(|(node, setting)| json!({"node": text(node), "setting": setting}));
@@ -1661,7 +1673,7 @@ mod tests {
     use nodes as _;
     use song::saving::text::Reader;
     use song::{
-        Automated, By, Cleared, CurveOf, Kind, NodeInfo, Outcome, Scale, Setting, Step,
+        Automated, By, Cleared, CurveOf, Kind, NodeInfo, Outcome, PastEnd, Scale, Setting, Step,
         Unautomated, Who, Written,
     };
     use stage::{Ask, EndedByIt, Place, Stage, Things, ToKeep, UndoneBy, When, WhichBars};
@@ -2766,6 +2778,20 @@ mod tests {
         for field in ["ask", "why", "id", "name"] {
             assert_eq!(written[field], example[field], "{field}");
         }
+
+        // And of an undo, with the change that the next one tries.
+        let longer = |quarters| Step::set(clips, "for", Ticks::from_quarters(quarters));
+        let mut edit = |step| stage.edit(vec![step], Ask::person(by())).unwrap().unwrap();
+        let mine = edit(longer(16.0)).number;
+        edit(longer(20.0));
+        let refused = stage.undo(mine, Ask::person(by())).unwrap_err();
+        let answer = Answer::refused(5, &refused, &MadeUp::new(), &Who::new("p1"), &[]);
+        let written = answer.before(Some(409)).by_itself;
+        let example = self::example("dawai-refused-undo");
+        assert_eq!(shape(&written), shape(&example));
+        for field in ["wrong", "why", "before"] {
+            assert_eq!(written[field], example[field], "{field}");
+        }
     }
 
     #[test]
@@ -2796,6 +2822,11 @@ mod tests {
             copied: vec![(id("t10"), id("t70"))],
             cut: vec![],
             left_out: vec![id("w15")],
+            past_end: vec![PastEnd {
+                clip: id("c31"),
+                notes: 3,
+                points: 1,
+            }],
             moved_bars: vec![],
             automated: vec![
                 Automated {

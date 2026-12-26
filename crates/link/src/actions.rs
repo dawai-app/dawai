@@ -60,7 +60,7 @@ pub enum Made {
 
 type Does = fn(&mut Fields, &mut Doing) -> Result<Made, No>;
 
-const ACTIONS: [(&str, Does); 34] = [
+const ACTIONS: [(&str, Does); 35] = [
     ("put_mark", put_mark),
     ("move_marks", move_marks),
     ("put_clip", put_clip),
@@ -68,6 +68,7 @@ const ACTIONS: [(&str, Does); 34] = [
     ("copy_clips", copy_clips),
     ("trim_clip", trim_clip),
     ("split_clip", split_clip),
+    ("double_loop", double_loop),
     ("clear", clear),
     ("copy_bars", copy_bars),
     ("insert_bars", insert_bars),
@@ -372,6 +373,11 @@ fn trim_clip(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
 fn split_clip(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
     let (clip, at) = (fields.id("id")?, fields.time("at")?);
     Ok(Made::One(doing.draft.split_clip(clip, at)?))
+}
+
+fn double_loop(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
+    doing.draft.double_loop(fields.id("id")?)?;
+    Ok(Made::Nothing)
 }
 
 fn clear(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {

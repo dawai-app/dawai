@@ -79,7 +79,7 @@
 .topbar[data-step~="2"]:is(:has(.loops), :has(.solo-note)) .song-name > .button { visibility: hidden; width: 0; padding: 0; margin: 0 -8px 0 0; } /* its panel still opens there */
 .topbar[data-step~="3"] .keeps .more, .topbar[data-step~="4"] .solo-note .more { display: none; }
 
-.macros { grid-area: macros; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 14px 8px 16px; border-right: 1px solid var(--line); overflow: hidden; }
+.macros { grid-area: macros; position: relative; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 14px 8px 16px; border-right: 1px solid var(--line); overflow: hidden; }
 /* The padding is inside, so what sticks out above a knob or round a ring isn't cut off. */
 .bigs { display: flex; flex-direction: column; align-items: center; align-self: stretch; gap: 8px; flex: 0 1 auto; min-height: 0; margin: -10px -8px 0; padding: 10px 8px 0; overflow: hidden auto; scrollbar-width: none; }
 .bigs > * { flex: none; }
@@ -95,12 +95,15 @@
 .move > .amount, .move > .problem { grid-column: 1 / -1; }
 .move .amount { width: 100%; }
 .move .what { overflow-wrap: anywhere; }
-.macros > .autoback, .macros > .record, .macros > .ramp-box { flex: none; }
+.macros > .autoback, .macros > .record, .macros > .ramp-box, .macros > .ramp-fold { flex: none; }
 .ramp-box, .autoback { width: 100%; }
 .autoback .button { width: 100%; height: auto; padding: 5px 0; line-height: 1.25; }
 /* Volume is at the foot, and stays in sight while the knobs scroll. */
 .volume { flex: none; width: 100%; margin-top: auto; padding: 8px 4px 0; border-top: 1px solid var(--line); }
 .ramp-box ~ .volume { margin-top: 0; }
+/* Folded, the box keeps its width, out of sight and out of reach, so that how high it would be can be measured. */
+.ramp-box.folded { position: absolute; top: 0; left: 8px; right: 8px; width: auto; visibility: hidden; }
+.ramp-fold { display: grid; width: 100%; margin-top: auto; padding-top: 6px; border-top: 1px solid var(--line); }
 .volume .says { display: flex; justify-content: space-between; align-items: baseline; gap: 4px; white-space: nowrap; }
 .volume b { font-weight: var(--weight-strong); }
 .volume .says > span, .volume p { font-size: var(--text-small); color: var(--dim); }
@@ -194,6 +197,11 @@
 .editor .bar :is(.track-name, .clip-name) { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* names give way before anything that's pressed */
 .editor .bar .clip-name { min-width: 0; }
 .editor .bar .typed { flex: none; }
+/* In a small window all of it only fits closer together. No word goes, as at the top bar's second step. */
+@media (max-width: 1200px) {
+  .editor .bar { gap: 5px; }
+  .editor .bar :is(.choices button, .button.small) { padding: 0 5px; }
+}
 .typed.shown .field { grid-template-columns: auto auto; align-items: center; column-gap: 6px; } /* its label beside it */
 .typed.shown .problem { grid-column: 1 / -1; }
 .editor .bar .typed .problem { grid-column: 3; } /* what's wrong stands beside the field: under it, the bar would grow */
@@ -463,6 +471,15 @@
 .export .more { display: inline-block; min-height: 24px; margin: -3px 0; padding: 0; background: none; text-decoration: underline; } /* big enough to press, and the lines stay as close */
 .export .back-on { margin-left: -11px; }
 .export .line .what { display: block; -webkit-line-clamp: none; } /* all of it: where the file went is at the end */
+
+.measurements, .measurements .bands { display: grid; gap: 8px; }
+.measurements h3 { font-size: var(--text-body); color: var(--dim); }
+.measurements .refusal { margin: 0; }
+.measurements .ask { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+.measurements .number { display: flex; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.measurements .number > :first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.measurements .number > b { text-align: right; }
+.measurements .line .what { display: block; -webkit-line-clamp: none; }
 
 /* A track that's removed but still heard keeps its fill, with a dashed edge and the bar it goes at. */
 .song-track.leaving, .sound-row.leaving, .strip.leaving, .clips .names button.leaving:not(:focus-visible) { outline: 1.5px dashed var(--ink); outline-offset: -1.5px; }
