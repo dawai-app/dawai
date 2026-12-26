@@ -5,7 +5,7 @@ use crate::files::NotTaken;
 use crate::songs::SongsWent;
 use crate::sounds::{self, SOUNDS, Sort, Sound};
 use crate::steps::{MadeUp, Wrong};
-use crate::{Address, Playback, Saving, VERSION, Volume};
+use crate::{Address, Playback, Saving, Silent, VERSION, Volume};
 use kit::describe::{self, Def, Gives, Input, Moves, Unit};
 use serde_json::{Map, Value as Json, json};
 use song::saving::Sound as Ready;
@@ -959,6 +959,15 @@ impl Answer {
         answer
     }
 
+    /// A note was tried. `silent`: why nobody hears it, if that's known.
+    pub fn tried(ask: u64, silent: Option<Silent>) -> Answer {
+        let mut answer = Answer::done(ask, None, &MadeUp::new());
+        if let Some(silent) = silent {
+            answer.by_itself["silent"] = silent.word().into();
+        }
+        answer
+    }
+
     /// What "Stop agents" ended. It made a change in the song if there were edits to take back.
     pub fn stopped(ask: u64, stopped: &StoppedAgents) -> Answer {
         let mut answer = Answer::done(ask, stopped.undo, &MadeUp::new());
@@ -1863,6 +1872,10 @@ mod tests {
                     Answer::kept(31, Some(424), example("dawai-answer-keep")["keep"].clone())
                         .text(),
                 ),
+            ),
+            (
+                "dawai-answer-tried",
+                json(Answer::tried(35, Some(Silent::Muted)).text()),
             ),
             ("dawai-answer-stopped", {
                 let stopped = StoppedAgents {

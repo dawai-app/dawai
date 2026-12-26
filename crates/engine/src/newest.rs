@@ -1,6 +1,7 @@
 //! The newest note, for a node outside a Notes box.
 use crate::place::{Place, Times};
 use crate::score::{Begins, Ends, Event, Scores};
+use crate::voices::tried::{LONGEST, Tried};
 use kit::engine::mix;
 use kit::{BLOCK, Io, Value, Which, Wide};
 
@@ -16,12 +17,29 @@ pub(crate) struct Newest {
     had: i64,
     /// One began in what its node has left out, because it runs earlier than it did.
     missed: bool,
+    /// While the song stands still, it's told of the newest note that somebody tries, and not of the song's.
+    tried: Option<Hears>,
+}
+
+/// A note that somebody tries.
+struct Hears {
+    note: Tried,
+    /// Its first sample. Nothing before the first block.
+    starts: Option<i64>,
+    started: bool,
+    let_go: bool,
 }
 
 impl Newest {
     /// Finds what begins in the next block.
     pub fn next(&mut self, scores: Scores, place: &Place, time: &Times, rate: f64) {
         self.now += BLOCK as i64;
+        self.tried.take_if(|_| !place.stands);
+        if let Some(tried) = &mut self.tried {
+            tried.started = tried.starts.is_none();
+            let starts = *tried.starts.get_or_insert(self.now);
+            tried.let_go |= self.now - starts >= (LONGEST * rate) as i64;
+        }
         self.started = std::mem::take(&mut self.missed);
         let (now, had) = (self.now, self.had);
         self.had = (had - BLOCK as i64).max(0);
@@ -94,8 +112,36 @@ impl Newest {
         }
     }
 
+    /// Somebody tries this note, from the next block on. It counts for as long as the song stands still.
+    pub fn tries(&mut self, note: Tried) {
+        self.tried = Some(Hears {
+            note,
+            starts: None,
+            started: false,
+            let_go: false,
+        });
+    }
+
+    /// The one with this number is let go, or whichever there is.
+    pub fn lets_go_of_tried(&mut self, number: Option<u64>) {
+        if let Some(tried) = &mut self.tried {
+            tried.let_go |= number.is_none_or(|number| tried.note.number == number);
+        }
+    }
+
     /// What the node is told of it. `node` is where that node's random numbers come from.
     pub fn tell(&self, io: &mut Io<1>, node: u32) {
+        if let Some(tried) = &self.tried {
+            let key = Wide([tried.note.key as f32]);
+            io.note.number = key;
+            io.note.pitch = Value::sliding(key, key);
+            io.note.velocity = Wide([tried.note.velocity as f32 / 127.0]);
+            io.note.held = Which([tried.started || !tried.let_go]);
+            io.note.luck = Wide([luck(node, tried.note.seed())]);
+            io.note.since = [0.0];
+            io.started = Which([tried.started]);
+            return;
+        }
         let Some(Begins {
             note, seed, since, ..
         }) = self.note

@@ -169,6 +169,7 @@ impl Player {
         // The other end is told, if it still listens.
         let _ = self.line.landed.push((swap.number, at));
         self.before = Some(Before { swap, at });
+        self.tries_wait_for(at);
     }
 
     /// Where every lateness is in the next block, when no other plan takes over in it.
@@ -363,8 +364,8 @@ impl Playing {
         }
     }
 
-    /// It's new in a song that's playing already.
-    fn begin_afresh(&mut self) {
+    /// It's new in a song that's playing already, or that stands still.
+    pub(super) fn begin_afresh(&mut self) {
         self.settings.iter_mut().for_each(|s| s.begin_afresh());
         if let Does::Holds(notes) = &mut self.does {
             notes.begin_afresh();
