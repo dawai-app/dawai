@@ -263,7 +263,9 @@ export function Macros({ song, playing, act, volume, knobs, added, shows, rampin
     // isn't counted, so that the box doesn't come and go with what moves a knob.
     const last = knobs[knobs.length - 1], end = last?.querySelector(":scope > button")?.getBoundingClientRect().bottom;
     const every = end === undefined ? 0 : end - knobs[0]!.getBoundingClientRect().top - (last!.querySelector(".note")?.getBoundingClientRect().height ?? 0);
-    const room = all.clientHeight - 30 - high(all.querySelector(".add-macro")) - high(all.querySelector(".autoback")) - high(all.querySelector(".record")) - high(all.querySelector(".volume"));
+    // "+ Macro" stands closer than the rest, so it takes less.
+    const add = all.querySelector(".add-macro")!, close = getComputedStyle(add);
+    const room = all.clientHeight - 30 - high(add) - parseFloat(close.marginTop) - parseFloat(close.marginBottom) - high(all.querySelector(".autoback")) - high(all.querySelector(".record")) - high(all.querySelector(".volume"));
     // The box is measured also while it's folded. One that has the keyboard as the window gets short stays open.
     const full = all.querySelector(".ramp-box"), isShort = !!full && room - high(full) < every;
     if (isShort !== wasShort.current) {

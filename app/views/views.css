@@ -117,6 +117,8 @@ html { overscroll-behavior: none; }
 .move > .amount, .move > .problem { grid-column: 1 / -1; }
 .move .amount { width: 100%; }
 .move .what { overflow-wrap: anywhere; }
+/* Close to what's round it: at 1440 × 900 there's still room for three knobs and the Ramp box. */
+.macros > .add-macro { display: grid; justify-items: center; margin: -10px 0 -6px; }
 .macros > .add-macro, .macros > .autoback, .macros > .record, .macros > .ramp-box, .macros > .ramp-fold { flex: none; }
 .ramp-box, .autoback { width: 100%; }
 .autoback .button { width: 100%; height: auto; padding: 5px 0; line-height: 1.25; }
@@ -152,6 +154,7 @@ html { overscroll-behavior: none; }
 @media (height < 800px) {
   .macros { gap: 10px; padding-bottom: 10px; }
   .macros .bigs { gap: 0; }
+  .macros > .add-macro { margin: 0; }
   .macros .knob.large { --d: 51px; } /* a 48 px ring */
   .macros .macro { min-height: calc(114px + 2.6 * var(--text-small)); }
 }
