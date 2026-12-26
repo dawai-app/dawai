@@ -65,6 +65,8 @@ test("a notice stands under the right panel and covers nothing in it, and its Ch
   await box.waitFor();
   const opened = await at(box);
   assert.ok(opened.x >= 0 && opened.y >= 0 && opened.x + opened.width <= panel.x && opened.y + opened.height <= seen.height, JSON.stringify(opened));
+  await box.getByRole("button", { name: "Cancel" }).press("Enter");
+  await onKeep(page);
   assert.deepEqual(faults, []);
 });
 

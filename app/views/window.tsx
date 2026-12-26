@@ -127,6 +127,13 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
     if (asked) keepAt.current?.querySelector("button")!.focus();
     setKeepBox(asked && { ...asked, n: ++boxes.current });
   };
+  // The box beside a notice has no button of its own to give the keyboard back to, so it goes to Keep's. Not if it's gone
+  // elsewhere, as by a click there.
+  const closeBeside = () => {
+    const at = document.activeElement;
+    if (at === document.body || at?.closest("[popover]")) keepAt.current?.querySelector("button")!.focus();
+    openKeep();
+  };
   // The form under "Change" after "Put in the song". It takes that notice's place, at the bottom, and so does the box
   // above from a notice.
   const [putBox, setPutBox] = useState<Put & { n: number }>(), putAt = useRef<HTMLSpanElement>(null);
@@ -469,7 +476,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       notices={<>
         <Notices busy={busy} onGone={closed} messages={[...said, ...unsaid].map((m) => ({ ...m, actions: [...hears(m), ...toSound(m), ...(m.actions ?? []), ...changes(m), ...shows(m), ...inSong(m), ...inLane(m), ...inWay(m)] }))} />
         <span ref={putAt} className="put-at" />
-        {keepBox?.beside && putAt.current && <KeepBox key={keepBox.n} asked={keepBox} under={putAt.current} song={song} act={act} onClose={() => openKeep()} />}
+        {keepBox?.beside && putAt.current && <KeepBox key={keepBox.n} asked={keepBox} under={putAt.current} song={song} act={act} onClose={closeBeside} />}
         {menus}
         {putBox && putAt.current && <PutBox key={putBox.n} put={putBox} under={putAt.current} change={changePut} onClose={() => setPutBox(undefined)} />}
       </>}
