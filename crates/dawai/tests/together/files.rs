@@ -208,7 +208,7 @@ fn a_recording_that_is_put_back_is_heard_again_in_full() {
     assert_eq!(dawai.does(a_bar)["loudest"], 0.0);
 
     fs::write(there, "text").unwrap();
-    says("The file isn't the recording this song had.");
+    says("The recording Break can't be heard: it can't be read.");
     hears(Some("cant_be_read"));
     assert_eq!(dawai.does(a_bar)["loudest"], 0.0);
     fs::rename(&aside, there).unwrap();
