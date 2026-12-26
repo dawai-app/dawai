@@ -131,7 +131,7 @@ Takes one of `steps`, `apply` or `drop`. The rest is optional.
 | `try` | Do it in a [private try](#private-tries) with this name. It's made if there isn't one |
 | `apply`, `drop` | Put a try into the song as one change, or throw it away |
 
-These steps are there: `set`, `notes`, `shape`, `connect`, `disconnect`, `add` for a track, a node, a macro, a sample with `file` or `render`, a row, a clip, a section, a tempo or a signature, `add` and `remove` for bars, `clear`, `copy` for a clip, some bars, a track or a node, `move` for a clip or a node, `double`, and `remove` for a track, a node, a macro, a clip, a row, a section, a tempo, a signature or a sample that nothing plays (otherwise the reply names what does; its sound file stays in the song's folder). Anything else is refused, and the reply says so.
+All the steps below are there. Anything else is refused, and the reply says so. A sample that something plays can't be removed: the reply names what plays it. Its sound file stays in the song's folder when it goes.
 
 **The steps.** What a step is comes from its first word below. `add` and `notes` win over the others, so an `add` can have a `set`, and no step can be read two ways.
 
@@ -294,7 +294,7 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
 | `stop_agents: true` | Ends everything all agents have waiting or running, in one step: see [core.md](core.md#performing). For when the person asked for that |
 | `restart: "bass/phaser"` | A node that failed gets one more try, from nothing. With a track, everything on it that failed |
 
-**So far it takes `play`, `stop` for the song, a track, a ramp or a player, `start`, `loop`, `launch`, `back`, `solo`, `unsolo`, `automation_on`, `ramp`, `cancel`, `stop_agents` and `restart`.** Anything else is refused as not there yet.
+Anything else is refused.
 
 - **One call has one number,** and all of it happens at one moment, in the order it's written, after the edits that land there.
 - **The reply to a `loop` says whether the song jumps,** by where it is when it lands. It also says if other bars go round until then, and whose waiting loop it took the place of. A jump to a place outside says that the bars stop looping with it. If someone else's loop takes the place of an agent's, that agent is told in its next reply. `look` has a line on the loop right after where the song is.
