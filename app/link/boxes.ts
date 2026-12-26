@@ -102,7 +102,7 @@ export function boxActs({ dawai, change, tell, named, notice }: With): Pick<Act,
     boxIs: (box) => {
       const n = song.is(box as Ref, "node"), is = n && !n.own && n.is !== "feed" ? dawai.known().nodes.find((x) => x.id === n.is) : undefined;
       if (!is || is.holds) return undefined;
-      return { is: is.id, kind: is.gives === "control" ? "control" : is.inputs.includes("sound") ? "effect" : "source", ...(song.is(n.in as Ref, "node") && { inside: n.in }) };
+      return { is: is.id, kind: is.gives === "control" ? "control" : is.inputs.includes("sound") ? "effect" : "source", ...(song.is(n!.in as Ref, "node") && { inside: n!.in }) };
     },
     swapNode: async (box, to) => {
       const n = song.is(box as Ref, "node"), name = named(box), { nodes } = dawai.known();
