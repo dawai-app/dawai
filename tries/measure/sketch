@@ -66,7 +66,7 @@ try:
     dawai.start("sketch")
     getattr(dawai, "WAITS").unlink(missing_ok=True)  # here the log says when, and not the clock
     tools = {tool["name"] for tool in dawai.send("tools/list", {}, dawai.connect()["protocolVersion"])["result"]["tools"]}
-    number, answer, me, playing = 0, 1, {}, False
+    number, answer, me = 0, 1, {}
     for line in text.split("\n"):
         if not line.startswith("{"):
             continue
@@ -76,11 +76,6 @@ try:
             dawai.between_messages(was["tool"], was["fields"])
             print(f"{number} {was['tool']}")
         elif was["tool"] in tools and type(was["fields"]) is dict:
-            if dawai.PLAYS.exists():
-                dawai.PLAYS.unlink()
-                playing = True
-            if playing:
-                dawai.goes_on(dawai.STEP)  # as it did for the agent, not inside `call`
             said, code = dawai.call(was["tool"], json.dumps(was["fields"]))
             me = {"me": was["fields"]["me"]} if "me" in was["fields"] else me
             print(f"{number} {'REFUSED ' if code else ''}{was['tool']} {json.dumps(was['fields'], ensure_ascii=False)[:200]}")
