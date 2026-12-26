@@ -417,7 +417,7 @@ fn what_a_player_gives_a_whole_track_is_heard_between_the_clips_around_it() {
     };
     let by = ByPlayer {
         over: beats(4.0),
-        given: Some(given),
+        given: vec![given],
     };
     t.desk.performed.players.insert(t.track, by);
     let heard = t.desk.hear(0.0, 25 * BEAT);
