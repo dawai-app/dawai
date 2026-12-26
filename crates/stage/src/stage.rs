@@ -683,7 +683,25 @@ impl Stage {
             needs,
             loading,
             undone_by,
+            makes: match item.cue {
+                Some(_) => vec![],
+                None => self.made_by(number),
+            },
         }
+    }
+
+    /// What this edit makes that's still in the song, without what's inside something it also makes.
+    fn made_by(&self, number: u64) -> Vec<Id> {
+        let records = self.song.records();
+        let facts = self.change(number).facts.iter();
+        let made = facts.filter_map(|fact| match fact {
+            song::Fact::Made(id, _) => Some((*id, records.get(*id)?.owner())),
+            _ => None,
+        });
+        let made: BTreeMap<Id, Option<Id>> = made.collect();
+        let is_inside = |owner: &Option<Id>| owner.is_some_and(|owner| made.contains_key(&owner));
+        let outer = made.iter().filter(|(_, owner)| !is_inside(owner));
+        outer.map(|(id, _)| *id).collect()
     }
 
     /// The oldest edit that's waiting, or that landed in the last ten minutes of playing. Only what's before it can be

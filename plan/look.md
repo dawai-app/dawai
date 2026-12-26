@@ -15,6 +15,8 @@ They hold on every screen, so a person learns them once.
 
 **What will go** and is still heard stays in its place, filled, with a dashed edge and "Goes at bar 20". For now that's a track, in all three views, a clip, in Song and in the grid, and a box, in the Sound tab and in Sound. Stop, Solo, Clear solo and "Back to the song" work as ever, its level and pan turn where they show (not one that automation or a ramp had), and "Cancel, so it stays" keeps it. Nothing else changes it. A clip has its words in it or, where they don’t fit, on pointing. In the grid it’s “Goes at 80”. Its menu has only "Cancel, so it stays". A box keeps its place, without its knobs, with its cables as they were, and goes for good only when its bar comes. It can only be cancelled, and no cable can be drawn to it. It isn’t shown where something else has taken its place, such as cables someone has rewired since. A window opened meanwhile doesn't have it.
 
+**What's new** and can't be heard yet has a dashed edge until its bar: a track, in all three views, with its clips, a clip, in Song and in the grid, and a box, which also says who adds it and "bar 25". A track or a clip has no words for it: "Goes at" is only on what goes, and About to land says the rest. One that's removed again before its bar was never heard, so it's just gone.
+
 One colour stands outside them: **red**, for recording, clipping and failure. A word always says which, or "!" where there's no room for it.
 
 ## Everything else

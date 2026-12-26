@@ -262,6 +262,8 @@ pub struct Waiting {
     /// What undid it, if it's undone already. It's still in the list, because it can be heard until its undo lands. If that's
     /// undone too, this is empty again.
     pub undone_by: Option<UndoneBy>,
+    /// What it makes that's still in the song, without what's inside something it also makes. What an undo brings back counts.
+    pub makes: Vec<Id>,
 }
 
 /// The change that undid another one, and whose it is. It can be out of the list already.
