@@ -127,8 +127,11 @@ impl Stage {
             }
         }
         let mut taken_back = std::mem::take(&mut self.taken_back);
-        taken_back.retain(|_, item| item.moment.is_none_or(|at| at > running));
-        for item in taken_back.values_mut() {
+        taken_back.retain(|_, items| {
+            items.retain(|item| item.moment.is_none_or(|at| at > running));
+            !items.is_empty()
+        });
+        for item in taken_back.values_mut().flatten() {
             (item.moment, item.missed) = self.moment_again(item, before, &self.clock, running);
         }
         self.taken_back = taken_back;

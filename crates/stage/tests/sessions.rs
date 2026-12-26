@@ -496,12 +496,8 @@ struct Session {
     gone: BTreeSet<u64>,
     /// What undid an edit that they land together with, at that one's moment.
     beside: BTreeSet<u64>,
-    /// Undos that landed before what they undid.
-    early: BTreeSet<u64>,
     /// What cancelled an edit that waited.
     taken_back: BTreeSet<u64>,
-    /// For each undo that landed, the changes before it that hadn't.
-    waited: BTreeMap<u64, BTreeSet<u64>>,
     /// The stage didn't find that a few others together would let a person's land.
     missed_some: bool,
     /// These asked for a bar that went by while their recording loaded.
@@ -718,9 +714,7 @@ impl Session {
             landed: BTreeSet::new(),
             gone: BTreeSet::new(),
             beside: BTreeSet::new(),
-            early: BTreeSet::new(),
             taken_back: BTreeSet::new(),
-            waited: BTreeMap::new(),
             known: RefCell::new(None),
             missed_some: false,
             missed: BTreeSet::new(),
@@ -1005,14 +999,20 @@ impl Session {
         }
         let made_on = made_on(&self.start, self.stage.song(), &self.gone);
         let gives = self.gives_back(landed, &made_on);
-        let by = gives.get(&(last, *id, field.to_string()));
-        by.is_none_or(|by| *by > number)
+        let mut last = last;
+        while let Some(gives) = gives.get(&(last, *id, field.to_string())) {
+            if number > gives.by {
+                return number > gives.waits;
+            }
+            last = gives.by;
+        }
+        true
     }
 
     fn gives_back(&self, landed: &BTreeSet<u64>, made_on: &BTreeMap<u64, Vec<On>>) -> GivesBack {
         let all = self.stage.song().since(0);
         let all: Vec<&Change> = all.filter(|c| !self.gone.contains(&c.number)).collect();
-        gives_back(&all, landed, &self.early, &self.waited, made_on)
+        gives_back(&all, landed, made_on)
     }
 
     /// These land, and nothing is heard of those that somebody was told won't happen. One that was brought back since can be.
@@ -1299,28 +1299,6 @@ impl Session {
         self.landed_now(asked.landed.as_ref(), counts);
     }
 
-    /// What hadn't landed yet when each undo among these did.
-    fn note_the_undos(&mut self, edits: &[u64]) {
-        for number in edits {
-            let undoes = &self.change(*number).undoes;
-            let Some(oldest) = undoes.iter().min().copied() else {
-                continue;
-            };
-            // At one moment some can land after others, and the log has them in that order.
-            let after = self.landed_after(*number);
-            let is_there =
-                |n: &u64| self.landed.contains(n) || (edits.contains(n) && !after.contains(n));
-            let is_early = undoes.iter().any(|n| !is_there(n));
-            let since = { self.stage.song().since(oldest) }.map(|c| c.number);
-            let since = since.take_while(|n| n < number);
-            let waited = since.filter(|n| !is_there(n)).collect();
-            if is_early {
-                self.early.insert(*number);
-            }
-            self.waited.insert(*number, waited);
-        }
-    }
-
     /// What landed at the same moment as this one, but after it.
     fn landed_after(&self, number: u64) -> BTreeSet<u64> {
         let noted = self.stage.log_since(0).filter_map(|entry| entry.noted);
@@ -1334,7 +1312,6 @@ impl Session {
     /// What should be sounding, and whether it is.
     fn landed_now(&mut self, landed: Option<&Landed>, counts: &mut Counts) {
         let Some(now) = landed else { return };
-        self.note_the_undos(&now.edits);
         self.keeps_what_was_said(now, counts);
         self.waited_for_their_swaps(&self.landed, &now.edits, counts);
         let mut count = |what: &str| *counts.entry(what.into()).or_default() += 1;
@@ -2407,7 +2384,8 @@ impl Session {
     }
 
     fn undoes(&mut self, number: u64, ask: Ask, counts: &mut Counts) {
-        let mut held = self.stage.waiting();
+        let listed = self.stage.waiting();
+        let mut held = listed.clone();
         held.retain(|w| w.held);
         let (before, course) = (self.stage.sound().clone(), self.course());
         let Ok(asked) = self.stage.undo(number, ask.clone()) else {
@@ -2427,8 +2405,19 @@ impl Session {
         if asked.waiting.is_some() || landed.any(|n| *n == asked.number) {
             return self.check_asked(&asked, &ask, counts);
         }
-        // It still waited, over an older one that waits to set the same. So both only leave the queue, as with a cancel.
-        assert_eq!(ask.when.unwrap_or(When::Now), When::Now);
+        // It still waited, over an older one that waits to set the same. So both only leave the queue, as with a cancel. The undo
+        // was asked for no later moment than its own.
+        let line = listed.iter().find(|w| w.number == number);
+        let its = line.expect("it waited").lands;
+        let now = self.stage.now().running;
+        let asked_for = match ask.when.unwrap_or(When::Now) {
+            When::Now => Ok(Some(now)),
+            _ if !self.stage.is_playing() => Ok(Some(now)),
+            when => course.moment(when, None, &before, &self.launched),
+        };
+        let is_now = asked_for == Ok(Some(now));
+        let its = its.map(|at| at.running);
+        assert!(is_now || its.is_none_or(|its| matches!(asked_for, Ok(Some(at)) if at <= its)));
         assert_eq!(self.change(asked.number).undoes, [number]);
         assert!(*self.stage.sound() == before || asked.landed.is_some());
         let news = self.stage.clone().take_news();
@@ -3132,8 +3121,8 @@ impl Session {
         }
     }
 
-    /// With nothing more asked, whatever lands by itself and wasn't in a person's list changes nothing. Unless it's back in the list by
-    /// then: an undo that has landed since gave back what was heard before, and so left it something to do again (#1678).
+    /// With nothing more asked, whatever lands by itself and wasn't in a person's list changes nothing. It only comes back
+    /// into it when the song goes elsewhere or its bars move, so that an undo now lands before it (#1678).
     fn nothing_is_heard_of_what_is_hidden(&self, counts: &mut Counts) {
         // It plays on to the last thing that waits. That can be hours away, with every loop of a player in between. So here the
         // players are stopped first, and if one is still to start it isn't looked at.
@@ -3168,6 +3157,11 @@ impl Session {
             let lands = ahead.waiting().into_iter().filter_map(|w| w.lands);
             lands.map(|at| at.sample).max()
         };
+        let moments = |ahead: &Stage| {
+            let all = ahead.waiting().into_iter();
+            let all = all.map(|w| (w.number, w.lands.map(|at| at.running)));
+            all.collect::<BTreeMap<u64, Option<Ticks>>>()
+        };
         let mut turns = 0;
         while let Some(last) = ends(&ahead) {
             turns += 1;
@@ -3175,6 +3169,7 @@ impl Session {
             if !ahead.is_playing() {
                 ahead.play(); // a cue stopped it
             }
+            let mut moments_were = moments(&ahead);
             while let Some(landed) = ahead.play_to_next(last + 32) {
                 if !landed.edits.is_empty() && landed.edits.iter().all(|n| hidden.contains(n)) {
                     let differs = comes_to(&landed.facts);
@@ -3185,18 +3180,19 @@ impl Session {
                     );
                     *counts.entry("hidden, and not heard".into()).or_default() += 1;
                 }
-                let listed = ahead.waiting().into_iter().map(|w| w.number);
+                let now = moments(&ahead);
+                let listed = now.keys().copied();
                 let listed = listed.filter(|n| hidden.contains(n) && !ahead.is_settled(*n));
                 let back: Vec<u64> = listed.collect();
-                if !back.is_empty() {
-                    let mut undos = landed.edits.iter();
-                    let is_undo = |n: &u64| !self.change(*n).undoes.is_empty();
-                    assert!(undos.any(is_undo), "{back:?} came back by {landed:?}");
-                    hidden.retain(|n| !back.contains(n));
-                    *counts
-                        .entry("hidden, and back after an undo".into())
-                        .or_default() += 1;
+                for back in &back {
+                    let mut newer = now.range(back..);
+                    let moved = newer.any(|(n, at)| moments_were.get(n) != Some(at));
+                    assert!(moved, "{back} came back by {landed:?}");
+                    let what = "hidden, and back after a moment moved";
+                    *counts.entry(what.into()).or_default() += 1;
                 }
+                hidden.retain(|n| !back.contains(n));
+                moments_were = now;
             }
         }
     }
@@ -3223,7 +3219,6 @@ impl Session {
             let at = now.at.sample;
             self.when.extend(now.edits.iter().map(|n| (at, *n)));
             self.waited_for_their_swaps(&self.landed, &now.edits, counts);
-            self.note_the_undos(&now.edits);
             self.keeps_what_was_said(now, counts);
             let edits = now.edits.iter();
             edits.for_each(|n| assert!(self.landed.insert(*n), "it lands once"));

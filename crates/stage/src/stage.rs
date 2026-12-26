@@ -47,9 +47,9 @@ pub struct Stage {
     pub(crate) landing: Landing,
     pub(crate) clock: Clock,
     pub(crate) queue: BTreeMap<u64, Item>,
-    /// By the number of what cancelled it: an edit that still waited then. Of several, the one that was to land last. Its moment is
-    /// kept as that of anything that waits, so that it waits for that again if it's brought back before.
-    pub(crate) taken_back: BTreeMap<u64, Item>,
+    /// By the number of what cancelled them: the edits that still waited then. Their moments are kept as those of anything that waits.
+    /// Brought back before the last of them, all of it waits for that one again.
+    pub(crate) taken_back: BTreeMap<u64, Vec<Item>>,
     pub(crate) on_tracks: OnTracks,
     /// The tracks that are soloed, and who did it. One that's gone from the song stays in here, for when it's back.
     pub(crate) soloed: BTreeMap<Id, Who>,
@@ -639,9 +639,24 @@ impl Stage {
     }
 
     /// Whether this waiting edit has nothing left to do when it lands. It was heard early, such as when a person brought it
-    /// back, or someone has changed the same things since. Then nobody has to be told that it's waiting.
+    /// back, or someone has changed the same things since. Then nobody has to be told that it's waiting. That's as things are to
+    /// come: an undo that lands before it can leave it something to do again. Whoever needs to know how it is right now asks
+    /// `landing`.
     pub fn is_settled(&self, number: u64) -> bool {
-        self.landing.is_settled(number)
+        self.landing.is_settled(number) && !self.will_wait_again(number)
+    }
+
+    fn will_wait_again(&self, number: u64) -> bool {
+        let Some(own) = self.queue.get(&number) else {
+            return false;
+        };
+        // One that's held can land after any other.
+        let own = own.moment.filter(|_| !own.due);
+        let lands_before = |other: u64| {
+            let moment = self.queue.get(&other).and_then(|item| item.moment);
+            other != number && moment.is_some_and(|at| own.is_none_or(|own| at < own))
+        };
+        self.landing.will_wait_again(number, lands_before)
     }
 
     /// Whether they have an edit or a cue waiting. It costs next to nothing, unlike the whole list.

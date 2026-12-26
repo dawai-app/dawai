@@ -133,20 +133,26 @@ fn once_its_moment_has_passed_undo_gives_the_agents_value() {
     assert_eq!(t.level(), -3.0);
 }
 
-/// The undo itself is for a later bar. Then the agent's value waits again from that bar on, and still comes at its own (#1678: it isn't
-/// in the list before).
+/// The undo itself is for a later bar. Then the agent's value waits again from that bar on, and still comes at its own. It's in the list
+/// all that time. If its bar comes before the undo's it isn't, because then it's the undo that brings it.
 #[test]
 fn an_undo_for_a_later_bar_lets_the_agents_value_wait_from_there() {
     let mut t = tried();
     let waits = t.turn(-3.0, agent(When::AtBar(5)));
     let turned = t.turn(-9.0, person());
     let undo = t.undo(turned, person().at(When::AtBar(3))).number;
-    assert_eq!((t.level(), t.waiting()), (-9.0, vec![undo]));
+    assert_eq!((t.level(), t.waiting()), (-9.0, vec![undo, waits]));
     assert_eq!(t.in_bar(2), -9.0);
     assert_eq!(t.in_bar(3), 0.0);
     assert_eq!(t.waiting(), [waits]);
     assert_eq!(t.in_bar(4), 0.0);
     assert_eq!(t.in_bar(5), -3.0);
+    let mut t = tried();
+    t.turn(-3.0, agent(When::AtBar(5)));
+    let turned = t.turn(-9.0, person());
+    let undo = t.undo(turned, person().at(When::AtBar(7))).number;
+    assert_eq!(t.waiting(), [undo]);
+    assert_eq!((t.in_bar(6), t.in_bar(7)), (-9.0, -3.0));
 }
 
 /// An undo for a later bar is undone before that. Its bar goes by with nothing to hear, and undoing once more still gives back what
@@ -225,8 +231,85 @@ fn undoing_one_that_waits_brings_no_other_forward() {
     }
 }
 
+/// A drag that still waits is undone in one go, right now or at a bar, over an older value that waits too. Nothing of either is heard
+/// before that one's bar. Brought back, each comes at its own again.
+#[test]
+fn undoing_a_whole_drag_that_waits_brings_no_other_forward() {
+    for (first, second) in [(0.0, -40.0), (-40.0, 0.0)] {
+        for when in [When::Now, When::AtBar(2)] {
+            for is_back in [false, true] {
+                let about = format!("{first} waits, undone at {when}, brought back: {is_back}");
+                let mut t = tried();
+                t.turn(-30.0, person());
+                t.turn(first, agent(When::AtBar(5)));
+                let drag = || agent(When::AtBar(7)).in_group("drag");
+                t.turn(-10.0, drag());
+                let last = t.turn(second, drag());
+                let undo = t.undo(last, agent(when)).number;
+                assert_eq!(t.in_bar(2), -30.0, "{about}");
+                if is_back {
+                    t.undo(undo, person());
+                }
+                assert_eq!(t.in_bar(4), -30.0, "{about}");
+                assert_eq!(t.in_bar(6), first, "{about}");
+                let at_the_end = if is_back { second } else { first };
+                assert_eq!(t.in_bar(7), at_the_end, "{about}");
+                assert!(t.stage.sound() == t.stage.song().records(), "{about}");
+            }
+        }
+    }
+}
+
+/// Two edits wait, and each sets the level and a note. The newer is undone at a bar before either's. Neither part of the older one is
+/// heard before its own bar.
+#[test]
+fn an_undo_at_a_bar_brings_no_other_edit_forward_in_halves() {
+    for loud in [0.0, -40.0] {
+        let mut t = tried();
+        let note = t.note();
+        t.turn(-30.0, person());
+        let mut both = |db: f64, vel: i64, bar| {
+            let steps = vec![
+                Step::set(t.level, "set.level", db),
+                Step::set(note, "vel", vel),
+            ];
+            let asked = t.stage.edit(steps, agent(When::AtBar(bar)));
+            asked.unwrap().unwrap().number
+        };
+        both(loud, 120, 5);
+        let newer = both(-10.0, 90, 9);
+        t.undo(newer, agent(When::AtBar(2)));
+        let heard = |t: &Tried| (t.level(), t.stage.sound().value(note, "vel"));
+        t.in_bar(4);
+        assert_eq!(heard(&t), (-30.0, Some(100i64.into())));
+        t.in_bar(5);
+        assert_eq!(heard(&t), (loud, Some(120i64.into())));
+        assert!(t.stage.sound() == t.stage.song().records());
+    }
+}
+
+/// The bar of a waiting value passes while a person's is heard, over an older one that still waits. Both are undone, one after the other.
+#[test]
+fn two_undos_in_a_row_bring_no_third_one_forward() {
+    for (oldest, newer) in [(0.0, -40.0), (-40.0, 0.0)] {
+        let mut t = tried();
+        t.turn(-30.0, person());
+        let waits = t.turn(oldest, agent(When::AtBar(9)));
+        let passes = t.turn(newer, agent(When::AtBar(3)));
+        let turned = t.turn(-31.0, person());
+        assert_eq!(t.in_bar(4), -31.0);
+        t.undo(turned, person());
+        assert_eq!(t.level(), newer);
+        t.undo(passes, person());
+        assert_eq!((t.level(), t.waiting()), (-30.0, vec![waits]));
+        assert_eq!(t.in_bar(8), -30.0);
+        assert_eq!(t.in_bar(9), oldest);
+        assert!(t.stage.sound() == t.stage.song().records());
+    }
+}
+
 /// After the person's turn somebody changed the same and took it back, and one of those two still waits. Neither is ever heard after
-/// the person's undo.
+/// the person's undo, and the value that waited before all that comes at its own bar.
 #[test]
 fn what_was_taken_back_since_is_never_heard() {
     for lands_first in [false, true] {
@@ -244,7 +327,8 @@ fn what_was_taken_back_since_is_never_heard() {
         t.undo(turned, person());
         for bar in 2..=10 {
             let heard = t.in_bar(bar);
-            assert_eq!(heard, -20.0, "bar {bar}, lands first: {lands_first}");
+            let expected = if bar < 9 { 0.0 } else { -20.0 };
+            assert_eq!(heard, expected, "bar {bar}, lands first: {lands_first}");
         }
         assert!(t.waiting().is_empty());
         assert!(t.stage.sound() == t.stage.song().records());
@@ -439,6 +523,29 @@ fn what_agents_had_waiting_when_they_were_stopped_waits_again() {
             t.in_bar(5);
         }
         assert_eq!(heard(&t), after, "bar {bar}");
+        assert!(t.stage.sound() == t.stage.song().records());
+    }
+}
+
+/// The song goes elsewhere in between, so that another of them is the last now. What was to land four bars on is that by the song's
+/// clock, and a bar is a bar of the song.
+#[test]
+fn what_agents_had_waiting_waits_for_the_one_that_is_last_after_a_jump() {
+    for (loud, quiet) in [(0.0, -30.0), (-30.0, 0.0)] {
+        let mut t = tried();
+        let note = t.note();
+        t.turn(quiet, person());
+        t.turn(loud, agent(When::FourBars));
+        let steps = vec![Step::set(note, "vel", 120i64)];
+        t.stage.edit(steps, agent(When::AtBar(9))).unwrap();
+        let stopped = t.stage.stop_agents(by("person"), false).unwrap();
+        // Bar 9 is right here now, and the level is still four bars away.
+        t.stage.jump(Ticks(8 * 3_840));
+        let back = t.undo(stopped.undo.unwrap(), person());
+        assert_eq!((t.level(), t.waiting()), (quiet, vec![back.number]));
+        assert_eq!(t.in_bar(3), quiet);
+        assert_eq!(t.in_bar(6), loud);
+        assert_eq!(t.stage.sound().value(note, "vel"), Some(120i64.into()));
         assert!(t.stage.sound() == t.stage.song().records());
     }
 }

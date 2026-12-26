@@ -54,7 +54,8 @@ impl Stage {
     /// Undoes a change, landed or not, or its whole group. That's a change too, with a moment of its own.
     pub fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
         let moment = self.moment_of_edit(ask.moment())?;
-        if ask.moment() == When::Now && self.goes_unheard(number) {
+        let is_in_time = ask.moment() == When::Now || self.is_undone_in_time(number, moment);
+        if is_in_time && self.goes_unheard(number) {
             let cancelled = self.cancel(number, ask.by)?;
             let undo = cancelled.undo.expect("it's an edit");
             self.tell_whose_waits_again(undo, |stage, number| stage.is_still_to_come(number));
@@ -91,10 +92,24 @@ impl Stage {
         Ok(asked)
     }
 
+    /// Whether this edit waits, and an undo at this moment isn't later. Not if it's an undo itself: a redo at a bar has a line of its own
+    /// until then.
+    fn is_undone_in_time(&self, number: u64, moment: Option<Ticks>) -> bool {
+        let is_undo = |change: &song::Change| !change.undoes.is_empty();
+        if self.song.change(number).is_none_or(is_undo) {
+            return false;
+        }
+        let its = self.queue.get(&number).map(|item| item.moment);
+        let is_first =
+            |its: Option<Ticks>| its.is_none_or(|its| moment.is_some_and(|at| at <= its));
+        its.is_some_and(is_first)
+    }
+
     /// What this change cancelled, if its moment is still to come and is later than the one that's asked for now. Bringing it back waits
     /// for that, or it would be heard before its moment. All of it does, as an edit is never heard in halves.
     fn waited_for(&self, number: u64, asked: Option<Ticks>) -> Option<Item> {
-        let item = self.taken_back.get(&number)?;
+        let items = self.taken_back.get(&number)?.iter();
+        let item = items.max_by_key(|item| item.moment)?;
         let asked = asked?;
         let now = self.now().running;
         let is_later = |at: Ticks| at > now && at > asked;
@@ -364,7 +379,7 @@ impl Stage {
             };
             let made = self.song.cancel(number, by)?;
             undo = Some(made);
-            self.keeps_the_moment_of(&item, made);
+            self.keeps_the_moments_of(vec![item.clone()], made);
             for (to, number) in brought_back {
                 if ![&who, &item.who].contains(&&to) {
                     self.tell(&to, number, Told::Cancelled { by: who.clone() });
@@ -415,10 +430,11 @@ impl Stage {
         Ok(Cancelled { undo, landed })
     }
 
-    /// This change has cancelled an edit that waits.
-    pub(crate) fn keeps_the_moment_of(&mut self, item: &Item, undo: u64) {
-        if !item.due {
-            self.taken_back.insert(undo, item.clone());
+    /// This change has cancelled these edits. Those that are held have no moment any more.
+    pub(crate) fn keeps_the_moments_of(&mut self, mut items: Vec<Item>, undo: u64) {
+        items.retain(|item| !item.due);
+        if !items.is_empty() {
+            self.taken_back.insert(undo, items);
         }
     }
 

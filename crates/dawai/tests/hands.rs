@@ -961,6 +961,60 @@ fn undo_gives_back_what_was_heard_while_an_agents_level_waits() {
     }
 }
 
+/// What's undone while an older value still waits for bar 20.
+#[derive(Clone, Copy, Debug)]
+enum Undone {
+    /// An agent's newer one that waits for bar 24, at the next bar.
+    AtABar,
+    /// The same, set in two steps that belong together, right now.
+    Group,
+    /// A person's turn. After it an agent's came for bar 24, and that was taken back at once.
+    OverOneTakenBack,
+}
+
+/// Whatever is undone, the older value isn't heard before its bar, be it louder or quieter than what's heard (#1678).
+#[test]
+fn no_undo_brings_an_older_level_that_waits_forward() {
+    for (is, waits, newer) in [(-30.0, 0.0, -10.0), (0.0, -30.0, -10.0)] {
+        for undone in [Undone::AtABar, Undone::Group, Undone::OverOneTakenBack] {
+            let mut fader = fader(|_| ());
+            let does = |fader: &mut Fader, db: f64, ask: Ask| {
+                let to = fader.to(db);
+                fader.open.edit(vec![to], ask).unwrap().unwrap().number
+            };
+            does(&mut fader, is, person());
+            does(&mut fader, waits, agent(When::AtBar(20)));
+            let later = || agent(When::AtBar(24));
+            let undo = |fader: &mut Fader, number, ask| {
+                fader.open.undo(number, ask).unwrap();
+            };
+            match undone {
+                Undone::AtABar => {
+                    let last = does(&mut fader, newer, later());
+                    undo(&mut fader, last, agent(When::Bar));
+                }
+                Undone::Group => {
+                    does(&mut fader, newer, later().in_group("both"));
+                    let last = does(&mut fader, newer - 5.0, later().in_group("both"));
+                    undo(&mut fader, last, person());
+                }
+                Undone::OverOneTakenBack => {
+                    let turned = does(&mut fader, is - 1.0, person());
+                    let last = does(&mut fader, newer, later());
+                    undo(&mut fader, last, person());
+                    undo(&mut fader, turned, person());
+                }
+            }
+            for (bars, db) in [(0, is), (4, is), (6, is), (12, waits)] {
+                fader.plays(bars * BAR);
+                let heard = f64::from(heard(&mut fader));
+                let about = format!("{undone:?}, {is} dB, {waits} waits");
+                assert!((heard - db).abs() < 0.1, "{about}: {heard}, not {db}");
+            }
+        }
+    }
+}
+
 /// An agent's level waits for bar 20 and is cancelled. Undo brings it back, and it's heard at bar 20 and not before.
 #[test]
 fn a_level_that_is_cancelled_and_brought_back_is_heard_at_its_bar() {

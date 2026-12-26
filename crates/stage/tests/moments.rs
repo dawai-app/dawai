@@ -1307,18 +1307,22 @@ fn an_undo_that_waits_for_more_than_its_change_lands_later() {
     assert!(t.stage.sound().get(rain).is_none());
 }
 
-/// What was there before isn't always what's sounding: here another change for the same knob is still to come.
+/// What was there before isn't always what's sounding: here another change for the same knob is still to come, and goes on waiting.
 #[test]
-fn an_undo_that_brings_something_else_forward_is_heard() {
+fn an_undo_at_an_earlier_bar_brings_nothing_else_forward() {
     let mut t = tried();
     t.stage.play_to(100);
     let first = t.turn(-3.0, agent(When::AtBar(5))).number;
     let second = t.turn(-9.0, agent(When::AtBar(9))).number;
-    let undo = t.stage.undo(second, agent(When::Bar)).unwrap().number;
-    let all = [(first, None), (second, Some(undo)), (undo, None)];
-    assert_eq!(listed(&t), all);
+    t.stage.undo(second, agent(When::Bar)).unwrap();
+    // Nobody could have heard it, so it's gone at once.
+    assert_eq!(listed(&t), [(first, None)]);
     t.stage.play_to(SAMPLES + 100);
-    assert_eq!(t.sounding(), Some((-3.0).into()), "long before bar 5");
+    assert_eq!(t.sounding(), Some(0.0.into()), "long before bar 5");
+    t.stage.play_to(4 * SAMPLES + 100);
+    assert_eq!(t.sounding(), Some((-3.0).into()));
+    t.stage.play_to(8 * SAMPLES + 100);
+    assert_eq!(t.sounding(), Some((-3.0).into()));
 }
 
 #[test]
@@ -1343,20 +1347,21 @@ fn an_undo_of_something_heard_early_is_heard() {
     assert_eq!(sounding(&t), Some(100i64.into()));
 }
 
-/// It sets what's sounding now, but by then something else is.
+/// Of three that wait the last is undone, at a bar between the others. Each of those comes at its own.
 #[test]
-fn an_undo_is_heard_if_something_changes_the_same_thing_before_it() {
+fn an_undo_between_two_that_wait_changes_neither() {
     let mut t = tried();
     t.stage.play_to(100);
     let down = t.turn(-3.0, agent(When::AtBar(3))).number;
     let up = t.turn(0.0, agent(When::AtBar(9))).number;
     let edit = t.turn(-9.0, agent(When::AtBar(9))).number;
-    let undo = t.stage.undo(edit, agent(When::AtBar(5))).unwrap().number;
-    let all = [(down, None), (up, None), (edit, Some(undo)), (undo, None)];
-    assert_eq!(listed(&t), all);
+    t.stage.undo(edit, agent(When::AtBar(5))).unwrap();
+    assert_eq!(listed(&t), [(down, None), (up, None)]);
     t.stage.play_to(2 * SAMPLES + 100);
     assert_eq!(t.sounding(), Some((-3.0).into()));
     t.stage.play_to(4 * SAMPLES + 100);
+    assert_eq!(t.sounding(), Some((-3.0).into()));
+    t.stage.play_to(8 * SAMPLES + 100);
     assert_eq!(t.sounding(), Some(0.0.into()));
 }
 
@@ -1578,7 +1583,7 @@ fn an_edit_is_heard_if_its_undo_has_to_wait_for_room() {
 /// The clip is where the undo puts it, so nothing seems to be in the way yet. But older changes take it away and bring it
 /// back later, and another clip is there in between.
 #[test]
-fn an_edit_is_heard_if_older_ones_are_still_to_take_the_room() {
+fn an_edit_undone_in_time_is_never_heard_though_older_ones_take_the_room() {
     let mut t = tried();
     t.stage.play_to(100);
     let (clip, other) = (t.line(), t.another_clip(33));
@@ -1601,17 +1606,10 @@ fn an_edit_is_heard_if_older_ones_are_still_to_take_the_room() {
     ];
     let [away, takes, swap, edit] =
         steps.map(|(steps, bar)| t.agents(steps, agent(When::AtBar(bar))));
-    let undo = t.stage.undo(edit, agent(When::AtBar(5))).unwrap().number;
-    let all = [
-        (away, None),
-        (takes, None),
-        (swap, None),
-        (edit, Some(undo)),
-        (undo, None),
-    ];
-    assert_eq!(listed(&t), all);
+    t.stage.undo(edit, agent(When::AtBar(5))).unwrap();
+    assert_eq!(listed(&t), [(away, None), (takes, None), (swap, None)]);
     t.stage.play_to(6 * SAMPLES + 100);
-    assert_eq!(t.sounding(), Some((-3.0).into()), "it's heard");
+    assert_eq!(t.sounding(), Some((-2.0).into()), "not the one undone");
     t.stage.play_to(8 * SAMPLES + 100);
     assert!(t.stage.sound() == t.stage.song().records());
 }
