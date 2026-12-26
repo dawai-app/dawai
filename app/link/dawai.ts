@@ -2,6 +2,7 @@
 // connection breaks. messages.ts says what goes over it. It knows no React and no browser, so tests can be dawai.
 import { TICKS_PER_QUARTER } from "../time/map.ts";
 import { barAt, startOf } from "../views/bars.ts";
+import { channels } from "../views/model.ts";
 import { bring, cut, type Bringing, type Brought, type FileHere } from "./bring.ts";
 import { heard, justChanged, type Lately, clipsIn } from "./changed.ts";
 import { Held, made, needs, renamed, withField } from "./held.ts";
@@ -25,8 +26,9 @@ const REAL: Clock = { now: () => performance.now(), later: (run, after) => { con
 /** `opening`: it hasn't had a song yet. `other`: dawai is another version, and nothing here works with it. `stopped`: it said
  *  so itself. `away`: it has been gone for so long that it probably has. `fault`: it's there, but its song has stopped for good. */
 export type State = "opening" | "on" | "lost" | "away" | "stopped" | "fault" | "other";
-/** Where agents connect, the part of it that nobody should see, and what an agent should read first. */
-export interface Address { address: string; key: string; isNew?: boolean; instructions?: string }
+/** Where agents connect, the part of it that nobody should see, and what an agent should read first. `isNew`: the old key was
+ *  damaged. `made`: when the person last made a new one. */
+export interface Address { address: string; key: string; isNew?: boolean; made?: number; instructions?: string }
 /** What became of a request. `not made`: the connection broke before it got there. `unknown`: it broke, and nobody can say.
  *  `along`: how many later ones went with it, because they were about something new in it. `number`: the change it made. `ids` and
  *  `outcome`: of an edit, what its new things are called now, and what it did beside its facts. */
@@ -109,7 +111,7 @@ const isKnown = ({ is }: Found) => is === "node" || is === "note tool" || is ===
 /** Something asked for that has no answer yet. `ask` is its number once it's sent. `letGo`: when the hand that does it lets go. */
 interface Pending { key: number; ask?: number; steps?: Step[]; turn?: Turning; mine?: "undo" | "redo"; group?: string; again?: boolean; letGo?: Promise<unknown>; plain?: Ask; done: (what: Outcome) => void; until: Promise<Outcome> }
 
-const addressIn = ({ address, key, new_key, instructions }: Answer): Address | undefined => (address && key ? { address, key, ...(new_key && { isNew: true }), ...(instructions && { instructions }) } : undefined);
+const addressIn = ({ address, key, new_key, made, instructions }: Answer): Address | undefined => (address && key ? { address, key, ...(new_key && { isNew: true }), ...(made !== undefined && { made }), ...(instructions && { instructions }) } : undefined);
 
 export class Dawai {
   readonly #connect: Connect;
@@ -527,7 +529,7 @@ export class Dawai {
         });
         this.#gone.push(...kept);
         this.#clipsGone.push(...clipsKeptOf(change, this.#known.waiting, this.#known.music?.tracks ?? []));
-        this.#boxesGone.push(...boxesKeptOf(change, this.#known.waiting, this.#known.music?.tracks ?? []));
+        this.#boxesGone.push(...boxesKeptOf(change, this.#known.waiting, this.#known.music ? channels(this.#known.music) : []));
         const clips = clipsIn(change.did, this.#held.get), gone = change.did.flatMap((f) => ("gone" in f && f.gone.kind === "track" ? [[f.gone.id, f.gone.name]] : []));
         this.#held.change(change, answer && { ask: this.#keyOf(answer.ask), ids: answer.ids });
         for (const id of this.#kept.keys()) if (this.#held.get(id as Id)) this.#kept.delete(id); // it's back

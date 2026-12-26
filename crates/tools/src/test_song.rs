@@ -117,6 +117,17 @@ fn nodes() -> Arc<Nodes> {
             &["sound", "trigger"],
             vec![number("amount", [0.0, 100.0], 50.0, "%")],
         ),
+        node(
+            "drive",
+            &["sound"],
+            vec![number("amount", [0.0, 48.0], 6.0, "dB")],
+        ),
+        // The same unit as the compressor's amount.
+        node(
+            "squeeze",
+            &["sound"],
+            vec![number("amount", [0.0, 100.0], 50.0, "%")],
+        ),
         NodeInfo {
             late_on_purpose: true,
             ..node(
