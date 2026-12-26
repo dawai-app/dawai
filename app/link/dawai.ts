@@ -2,6 +2,7 @@
 // connection breaks. messages.ts says what goes over it. It knows no React and no browser, so tests can be dawai.
 import { TICKS_PER_QUARTER } from "../time/map.ts";
 import { barAt, startOf } from "../views/bars.ts";
+import { channels } from "../views/model.ts";
 import { bring, cut, type Bringing, type Brought, type FileHere } from "./bring.ts";
 import { heard, justChanged, type Lately, clipsIn } from "./changed.ts";
 import { Held, made, needs, renamed, withField } from "./held.ts";
@@ -527,7 +528,7 @@ export class Dawai {
         });
         this.#gone.push(...kept);
         this.#clipsGone.push(...clipsKeptOf(change, this.#known.waiting, this.#known.music?.tracks ?? []));
-        this.#boxesGone.push(...boxesKeptOf(change, this.#known.waiting, this.#known.music?.tracks ?? []));
+        this.#boxesGone.push(...boxesKeptOf(change, this.#known.waiting, this.#known.music ? channels(this.#known.music) : []));
         const clips = clipsIn(change.did, this.#held.get), gone = change.did.flatMap((f) => ("gone" in f && f.gone.kind === "track" ? [[f.gone.id, f.gone.name]] : []));
         this.#held.change(change, answer && { ask: this.#keyOf(answer.ask), ids: answer.ids });
         for (const id of this.#kept.keys()) if (this.#held.get(id as Id)) this.#kept.delete(id); // it's back
