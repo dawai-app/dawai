@@ -1,6 +1,5 @@
 //! `{"double": "drums/Beat"}`: the core's `double_loop`, and what the reply says of it.
-use super::shape::clip_called;
-use super::step::{Fields, needed, only};
+use super::step::{Fields, clip_called, needed, only};
 use crate::Refusal;
 use crate::about::{counted, time_in};
 use crate::look::values::Reading;
