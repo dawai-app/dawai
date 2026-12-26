@@ -517,11 +517,6 @@ fn points_in_the_way_of_automation_take_over() {
         CUTOFF,
         "1|1 400 Hz\n3|1 2000 Hz\n10|1 900 Hz\n11|1 300 Hz"
     )]));
-    let step = with_automation(json!(["bass"]), "1-4", "9|1");
-    // The clips are in the way of this one too, and are said first.
-    let no = desk.refuses(json!([step.clone()]));
-    assert!(no.contains("Bass/Answer is in the way"), "{no}");
-    desk.does(json!([{"clear": ["bass"], "bars": "9-12"}]));
     let no = desk.refuses(json!([with_automation(json!(["bass"]), "1-2", "9|1")]));
     assert!(
         no.starts_with(
@@ -560,7 +555,7 @@ fn every_track_brings_the_automation_of_macros_and_the_final_mix() {
         .find(|line| line.ends_with("is copied too"))
         .unwrap();
     assert!(
-        line.contains("Energy") && line.contains("Main.level"),
+        line.contains("Energy") && line.contains("Master.level"),
         "{says}"
     );
 }
@@ -574,7 +569,6 @@ fn automation_that_someone_else_changed_is_not_copied_over_unseen() {
             CUTOFF,
             &format!("1|1 400 Hz\n3|1 2000 Hz\n{there} 900 Hz")
         )]));
-        desk.does(json!([{"clear": ["bass"], "bars": "9-12"}]));
         let records = desk.song.made.song().records();
         let last = records
             .of(Kind::Point)
@@ -600,7 +594,6 @@ fn a_try_with_such_a_copy_is_not_applied_over_what_came_since() {
         CUTOFF,
         "1|1 400 Hz\n3|1 2000 Hz\n14|1 900 Hz"
     )]));
-    desk.does(json!([{"clear": ["bass"], "bars": "9-12"}]));
     let step = with_automation(json!(["bass"]), "1-4", "9|1");
     desk.call(edit, json!({"try": "again", "steps": [step]}))
         .unwrap();
