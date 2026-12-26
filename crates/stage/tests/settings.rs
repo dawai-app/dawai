@@ -1,7 +1,9 @@
 //! Settings that a hand, a ramp or a player has taken from the song, with the program's own nodes. At 120 beats a minute in 4/4, a
 //! bar is 3,840 ticks and 96,000 samples.
 use nodes as _;
-use song::{By, ClipAt, Id, Kind, NewClip, NewCurve, RowAt, Song, Step, Swap, Timed, Value, Who};
+use song::{
+    By, ClipAt, Id, Kind, NewClip, NewCurve, NewNote, RowAt, Song, Step, Swap, Timed, Value, Who,
+};
 use stage::{
     Act, Ask, Asked, CantKeep, IsSet, Keep, Long, Loops, Mover, Stage, Taker, ToKeep, Told, When,
     WhichBars,
@@ -1290,6 +1292,33 @@ fn becomes_a_drive(stage: &mut Stage, node: Id, ask: Ask) {
 fn what_a_setting_was_before_a_swap_isnt_kept_in_another_unit() {
     let (mut stage, node) = tried("multiply");
     does(&mut stage, Step::set(node, "set.amount", 10.0));
+    // A note that's held from before the swap, so Keep looks that far back for any bars.
+    let track = stage.sound().track_of(node).unwrap();
+    let ((), steps) = stage.make_steps(|song| {
+        let note = NewNote {
+            at: Ticks(0),
+            pitch: 60,
+            len: Ticks(8 * BAR),
+            vel: 100,
+        };
+        let clip = NewClip {
+            name: "Held".into(),
+            repeats: Ticks(8 * BAR),
+            from: Ticks(0),
+            notes: vec![note],
+            curves: vec![],
+            signature: None,
+            to: ClipAt::Song {
+                track,
+                at: Ticks(0),
+                long: None,
+            },
+        };
+        let mut draft = song.draft();
+        draft.put_clip(clip).unwrap();
+        ((), draft.steps().to_vec())
+    });
+    stage.edit(steps, Ask::person(by("p1"))).unwrap();
     stage.play_to(SAMPLES + 100);
     becomes_a_drive(&mut stage, node, Ask::person(by("p1")));
     stage.play_to(2 * SAMPLES + 100);
