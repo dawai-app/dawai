@@ -116,3 +116,38 @@ test("the first click after a clip was dragged counts, on an empty slot too", as
   assert.equal(await empty.getAttribute("data-clicked"), "");
   assert.deepEqual(faults, []);
 });
+
+test("the open clip goes with its row when the row moves, and a row is deleted with its clips and brought back by Undo", async () => {
+  const { page, faults, i, name } = await open();
+  const before = await page.evaluate(() => {
+    const { pretend, dawai } = window as unknown as Its, rows = dawai.known().music!.rows!;
+    return { row: rows[0]!.id, under: rows[1]!.id, orders: rows.slice(0, 2).map((r) => (pretend.song.get(r.id as never) as { order: number }).order) };
+  });
+  const heads = page.locator(".clips .rows .row-launch"), open2 = page.locator(".clips .tile.open");
+  await slot(page, i, 0).focus();
+  await page.keyboard.press("Alt+Enter");
+  await open2.filter({ hasText: name }).waitFor();
+  await page.evaluate(({ row, orders }) => { (window as unknown as Its).pretend.acts = { did: [{ set: row as never, field: "order", was: orders[0] as never, now: (orders[1]! + 0.5) as never }] }; }, before);
+  await heads.first().locator("button").focus();
+  await page.keyboard.press("Alt+ArrowDown");
+  await page.locator(`.clips [data-slot="${i}:1"] .tile.open`).filter({ hasText: name }).waitFor();
+  assert.equal(await open2.count(), 1);
+  await page.waitForFunction((row) => !!document.activeElement?.closest(`[data-row="${row}"]`), before.row);
+  assert.deepEqual(await problems(page), []);
+
+  const count = await heads.count();
+  await page.evaluate(({ row }) => {
+    const { pretend } = window as unknown as Its, all = [...pretend.song.values()] as { id: string; kind: string; row?: string }[];
+    pretend.acts = { did: all.filter((t) => t.id === row || t.row === row).reverse().map((gone) => ({ gone: gone as never })) };
+  }, before);
+  await heads.nth(1).locator("button").focus();
+  await page.keyboard.press("Backspace");
+  await says(page, "Deleted “");
+  await page.waitForFunction((row) => !document.querySelector(`[data-row="${row}"]`), before.row);
+  assert.deepEqual((await asked(page)).at(-1), [{ remove: before.row }]);
+  await page.locator(".notice", { hasText: "Deleted “" }).getByRole("button", { name: "Undo" }).click();
+  await page.locator(`[data-row="${before.row}"]`).waitFor();
+  assert.equal(await heads.count(), count);
+  await tile(page, name).waitFor();
+  assert.deepEqual(faults, []);
+});
