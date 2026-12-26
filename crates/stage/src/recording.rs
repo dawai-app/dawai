@@ -398,7 +398,7 @@ impl Stage {
         self.recorder.seen = now.running;
         // Where the song would be if it had only played on. Where it goes back that can be both ends.
         let along = |at: Ticks| bars.iter().fold(at, moved);
-        let mut would_be = [was.at(now.running), was.comes_to(now.running)].into_iter();
+        let mut would_be = [was.at(now.running), was.comes_to(now.running.0)].into_iter();
         // What was played ahead and nobody heard is taken off, and then it goes on from there.
         let went_back = now.running < was.running;
         let is_same_music = went_back || would_be.any(|at| along(at) == now.song);
