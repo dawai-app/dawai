@@ -412,8 +412,9 @@ fn never_jumps(is: &[f32], right: &[f32], bright: &[f32]) {
     let most = |all: &[f32]| all.iter().fold(0.0f32, |most, x| x.max(most));
     let told = format!("{is:?}\n{right:?}\n{bright:?}");
     assert!(most(bright) > 1.5 * most(right), "nothing to hear: {told}");
+    let near = 0.05 * most(right);
     for (is, right) in is.iter().zip(right) {
-        assert!(*is < 1.1 * right + 0.05 * most(right), "{told}");
+        assert!(*is < 1.1 * right + near, "{told}");
     }
 }
 
