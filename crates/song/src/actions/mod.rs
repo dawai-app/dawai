@@ -14,6 +14,7 @@ mod marks;
 mod notes;
 mod outcome;
 mod rounds;
+mod sound;
 mod swap;
 
 pub use bars::MovedBars;
