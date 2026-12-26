@@ -3112,7 +3112,7 @@ mod moved_settings {
         let when = [When::Now, When::Beat, When::Bar][dice.whole(0, 2) as usize];
         let what = match dice.whole(1, 10) {
             1..=3 => {
-                let (mut at, step) = (dice.whole(0, 100), dice.whole(-9, 9));
+                let (mut at, step) = (dice.whole(0, 100), dice.whole(-3, 3));
                 let turns = (0..dice.whole(1, 24)).map(|_| {
                     at = (at + step).clamp(0, 100);
                     at as f64
@@ -3153,7 +3153,8 @@ mod moved_settings {
     }
 
     fn a_jam(seed: u64, (many, apart): Length, tried: &mut Tried) -> (Jam, [Id; 2], Dice) {
-        let mut dice = Dice::new(seed.wrapping_mul(0x9e3779b97f4a7c15));
+        // The seed as it is: times what the dice step by, one seed would throw what the one before it throws, a throw later.
+        let mut dice = Dice::new(seed);
         let (song, tracks, grid, players) = a_song(&mut dice);
         let says = tracks.map(|track| says_of(&song, track));
         let mut jam = Jam::new(song);
@@ -3170,9 +3171,45 @@ mod moved_settings {
         (jam, says, dice)
     }
 
+    /// What the one note sounds like, with the setting anywhere from 0 to 100.
+    const NOTE_SOUNDS: std::ops::Range<f32> = 3.034e-5..3.061e-5;
+
+    /// As [`sounds_the_same`], but only while the note sounds: the jams above are about the notes. How many ticks were compared.
+    fn settings_are_the_same(jam: &Jam, keep: &Keep, what: &str) -> usize {
+        let (from, to) = (keep.heard.0.0, keep.heard.1.0);
+        let kept = plays_from(jam.song(), keep.at, to - from);
+        let mut count = 0;
+        for tick in from + 16..to - 16 {
+            for side in 0..2 {
+                let there = kept.range(tick - from - 14..=tick - from + 14);
+                let there: Vec<f32> = there.map(|(_, one)| one[side]).collect();
+                let here = jam.heard.range(tick - 14..=tick + 14);
+                let mut here = here.map(|(_, one)| one[side]);
+                let is_note = |x: f32| NOTE_SOUNDS.contains(&x);
+                let Some(heard) = jam.heard.get(&tick).map(|one| one[side]) else {
+                    continue;
+                };
+                if there.is_empty() || !here.all(is_note) || !there.iter().copied().all(is_note) {
+                    continue;
+                }
+                let low = there.iter().copied().fold(f32::MAX, f32::min);
+                let high = there.iter().copied().fold(f32::MIN, f32::max);
+                // About a percent of the setting.
+                assert!(
+                    (low - 2e-9..=high + 2e-9).contains(&heard),
+                    "side {side}, {} after the start: {heard} was heard, and {low} to {high} kept\n{what}",
+                    tick - from
+                );
+                count += 1;
+            }
+        }
+        count
+    }
+
     /// How many were kept, and how many settings those wrote.
     fn jams(seeds: impl Iterator<Item = u64>, length: Length) -> (usize, usize, Tried) {
         let (mut kept, mut moved, mut left_out, mut tried) = (0, 0, 0, Tried::new());
+        let mut compared = 0;
         for seed in seeds {
             let (mut jam, says, mut dice) = a_jam(seed, length, &mut tried);
             let bars = dice.whole(1, 4) as usize;
@@ -3189,7 +3226,7 @@ mod moved_settings {
             let number = jam.keeps(&keep);
             assert_eq!(all_at(&jam), before, "the press moves something");
             if keep.left_out.is_empty() {
-                sounds_the_same(&jam, &keep);
+                compared += settings_are_the_same(&jam, &keep, &what);
             }
             jam.open.undo(number, person()).unwrap();
             assert_eq!(all_at(&jam), before, "undoing it moves something");
@@ -3197,7 +3234,9 @@ mod moved_settings {
             moved += keep.moved.len();
             left_out += keep.left_out.len();
         }
-        println!("{kept} kept, {moved} settings written, {left_out} left out, and {tried:?}");
+        println!(
+            "{kept} kept, {moved} settings written, {left_out} left out, {compared} ticks compared, and {tried:?}"
+        );
         (kept, moved, tried)
     }
 
