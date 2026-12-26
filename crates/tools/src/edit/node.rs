@@ -203,7 +203,7 @@ pub fn move_it(draft: &mut Making, fields: &Fields, node: Id) -> Result<String, 
     let gone = lost(had, &draft.draft.steps()[before..], &reading);
     let gone = match gone.is_empty() {
         true => String::new(),
-        false => format!(". Gone, because it doesn't work there: {}", few(&gone)),
+        false => format!(". It couldn't keep {}", few(&gone)),
     };
     Ok(format!("Moved {}{gone}", reading.names.with_id(node)))
 }
