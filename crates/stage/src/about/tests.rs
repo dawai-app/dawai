@@ -1,8 +1,8 @@
 //! What's found quickly is what looking through the whole edit for each thing finds.
 use super::*;
-use song::Song;
 use song::random::{Dice, allowed};
-use song_tests::{all_nodes, by};
+use song::{Song, Step};
+use song_tests::{all_nodes, by, make};
 
 #[path = "../../../song/tests/common/mod.rs"]
 mod song_tests;
@@ -115,4 +115,73 @@ fn what_an_edit_is_about_is_what_looking_at_all_of_it_says() {
         heard > 50 && not_heard > 50 && again > 50,
         "{heard} heard, {not_heard} not, {again} there more than once"
     );
+}
+
+/// The tracks that the newest change is about, before it has landed.
+fn tracks_of_newest(song: &Song, sound: &Records) -> Vec<Id> {
+    let change = song.since(0).next_back().unwrap();
+    About::new(song.records(), sound, &change.facts).tracks()
+}
+
+/// The tracks that an edit with these steps is about, and those that its undo is about. The edit stays undone.
+fn there_and_back(song: &mut Song, steps: Vec<Step>) -> [Vec<Id>; 2] {
+    let before = song.records().clone();
+    let number = song.edit(steps, by("me")).unwrap().unwrap();
+    let there = tracks_of_newest(song, &before);
+    let after = song.records().clone();
+    song.undo(number, by("me")).unwrap();
+    [there, tracks_of_newest(song, &after)]
+}
+
+fn both_ways(tracks: &[Id]) -> [Vec<Id>; 2] {
+    [tracks.to_vec(), tracks.to_vec()]
+}
+
+#[test]
+fn a_track_that_comes_or_goes_is_not_about_master() {
+    let mut song = Song::new(all_nodes());
+    let (bass, add) = song.new_track("Bass", 1, 1.0);
+    let said = there_and_back(&mut song, add);
+    assert_eq!(said, both_ways(&[bass]), "adding it");
+
+    // An id is never used twice, also after an undo.
+    let (bass, add) = song.new_track("Bass", 1, 1.0);
+    song.edit(add, by("me")).unwrap();
+    let said = there_and_back(&mut song, vec![Step::Remove(bass)]);
+    assert_eq!(said, both_ways(&[bass]), "removing it");
+}
+
+#[test]
+fn a_new_track_and_an_effect_on_master_are_about_both() {
+    let mut song = Song::new(all_nodes());
+    let (bass, mut steps) = song.new_track("Bass", 1, 1.0);
+    let effect = song.new_id(Kind::Node);
+    steps.push(make(effect, "in=main is=plain name=Effect on=yes"));
+    let said = there_and_back(&mut song, steps);
+    assert_eq!(said, both_ways(&[Id::MAIN, bass]));
+}
+
+#[test]
+fn a_new_track_and_its_send_are_about_both() {
+    let mut song = Song::new(all_nodes());
+    let (reverb, add) = song.new_track("Reverb", 1, 1.0);
+    song.edit(add, by("me")).unwrap();
+    let (bass, mut steps) = song.new_track("Bass", 1, 2.0);
+    let send = song.new_id(Kind::Cable);
+    steps.push(make(send, &format!("from={bass} tap=after to={reverb}")));
+    let said = there_and_back(&mut song, steps);
+    assert_eq!(said, both_ways(&[reverb, bass]));
+}
+
+#[test]
+fn a_cable_that_leaves_master_is_about_both_and_where_it_goes() {
+    let mut song = Song::new(all_nodes());
+    let (group, add) = song.new_track("Group", 1, 1.0);
+    song.edit(add, by("me")).unwrap();
+    let (bass, add) = song.new_track("Bass", 1, 2.0);
+    song.edit(add, by("me")).unwrap();
+    let cable = song.records().naming_of(bass, Kind::Cable).next();
+    let cable = cable.unwrap();
+    let said = there_and_back(&mut song, vec![Step::set(cable, "to", group)]);
+    assert_eq!(said, both_ways(&[Id::MAIN, group, bass]));
 }

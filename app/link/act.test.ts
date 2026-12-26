@@ -8,7 +8,8 @@ import { acting, telling } from "./act.ts";
 import { Dawai } from "./dawai.ts";
 import { NODES, Writing } from "./songs.ts";
 import type { Ask, Waiting } from "./messages.ts";
-import { aheadOf, comingOf, happenedOf, loopOf, peopleOf, Shapes, songOf } from "./now.ts";
+import { clipsIn } from "./changed.ts";
+import { aheadOf, comingOf, happenedOf, loopOf, peopleOf, placeOf, Shapes, songOf } from "./now.ts";
 import { INSTRUCTIONS, Pretend } from "./pretend.ts";
 
 const settled = () => new Promise<void>((r) => setImmediate(r));
@@ -502,4 +503,40 @@ test("two compressors on one track listen to different things, and changing one 
   pretend.refusal = { wrong: "That goes round in a circle: Bass > Kick > Bass" };
   assert.equal(await act.listen(two, kick.track), "That goes round in a circle: Bass > Kick > Bass.");
   assert.deepEqual([hears()[1], said], [[[], undefined], []]);
+});
+
+test("each line names its track as it's called now, one that's gone by what it was called, and several by how many", async () => {
+  const { pretend, ids, dawai } = await start(), moss = { id: "a2", name: "Moss", person: false };
+  const rows = () => songOf(dawai.known(), [], new Map(), peopleOf(dawai.known(), new Shapes())).happened;
+  pretend.say({ is: "people", people: (pretend.people = [{ id: "p1", name: "You", person: true }, moss]) });
+  pretend.about = [ids.track];
+  pretend.by("a2", { set: ids.filter as never, field: "set.cutoff", now: 900 });
+  assert.deepEqual([rows()[0]!.on, rows()[0]!.show], [{ name: "Bass", colour: 1 }, { track: ids.track }]);
+  pretend.by("a2", { set: ids.track as never, field: "name", now: "Low" });
+  assert.deepEqual(rows().map((r) => r.on?.name), ["Low", "Low"]);
+  pretend.about = [ids.track, "main" as never];
+  pretend.by("a2", { set: ids.track as never, field: "colour", now: 2 });
+  assert.deepEqual([rows()[0]!.on, rows()[0]!.show], [{ name: "2 tracks", all: "Low, Master" }, undefined]);
+  pretend.about = [ids.track];
+  pretend.by("a2", { remove: ids.track as never });
+  assert.deepEqual(rows().map((r) => [r.on?.name, r.on?.colour, r.show]), [["Low", undefined, undefined], ["2 tracks", undefined, undefined], ["Low", undefined, undefined], ["Low", undefined, undefined]]);
+
+  // A window that comes later is told what it was called.
+  const change = { edit: 90, who: "a2", date: 0, bar: 3, title: "added 3 notes", called: "a reply", lines: ["Dust/Rain: 0 notes → 3"], undoes: [] };
+  pretend.happened = [{ change, tracks: ["t999"] }];
+  pretend.gone = { t999: "Dust" };
+  const later = new Dawai(pretend.connect);
+  while (later.known().state !== "on") await settled();
+  const [line] = songOf(later.known(), [], new Map(), peopleOf(later.known(), new Shapes())).happened;
+  assert.deepEqual([line!.on, line!.lines, line!.show], [{ name: "Dust" }, ["added 3 notes", "Dust/Rain: 0 notes → 3"], undefined]);
+});
+
+test("a line goes to its clip if that's on the timeline, to its track if not, and nowhere once it's gone. A group's has no lines", async () => {
+  const track = { id: "t1", name: "Bass", colour: 1, placed: [{ clip: { id: "c1" } }], clips: [{ id: "c2" }] }, music = { tracks: [track] } as never;
+  const at = (clips?: string[], tracks = ["t1"]) => placeOf({ tracks, clips } as never, music);
+  assert.deepEqual([at(), at(["c1"]), at(["c2"]), at(["c2", "c1"]), at(["c9"]), at(["c1"], ["t1", "t2"]), at(["c1"], ["t9"]), at([], [])], [{ track: "t1" }, { track: "t1", clip: "c1" }, { track: "t1" }, { track: "t1", clip: "c1" }, undefined, undefined, undefined, undefined]);
+  const change = { edit: 5, who: "a2", date: 0, bar: 1, title: "moved 1 note", lines: ["Bass/A: 1 note moved"], undoes: [] };
+  const lines = (group?: { first: number }, together?: string) => happenedOf([{ change: { ...change, group }, together }], new Map(), new Map())[0]!.lines;
+  assert.deepEqual([lines(), lines({ first: 5 }), lines({ first: 4 }), lines({ first: 4 }, "moved 3 notes")], [["Bass/A: 1 note moved"], ["Bass/A: 1 note moved"], undefined, undefined]);
+  assert.deepEqual(clipsIn([{ set: "x1" as never, field: "at" }, { made: { id: "c2", kind: "clip", in: "t1" } as never }, { set: "n1" as never, field: "set.cutoff" }], (id) => ({ x1: { kind: "note", in: "c1" }, c1: { kind: "clip" }, n1: { kind: "node", in: "t1" } } as Record<string, { kind: string; in?: string }>)[id]), ["c1", "c2"]);
 });
