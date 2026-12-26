@@ -5,7 +5,7 @@ import { Movers, useFrame, type Mover, type Person } from "../look/index.ts";
 import { barAt } from "../views/bars.ts";
 import { inWords } from "../views/loop.ts";
 import { clipIn, placedAt, type Act, type Change, type Now, type Said, type Trouble } from "../views/model.ts";
-import { CouldNotStart, Reaching } from "../views/opening.tsx";
+import { CouldNotStart, Reaching, Stopped } from "../views/opening.tsx";
 import { Window } from "../views/window.tsx";
 import { acting, curly, linedUp, noticing, sentence, telling } from "./act.ts";
 import type { Lately } from "./changed.ts";
@@ -21,19 +21,17 @@ import { launchedAt } from "./plays.ts";
 import { removedBy } from "./who.ts";
 import { noLongerClips } from "./keep.ts";
 import { savedAs, useSaving } from "./saving.ts";
-import type { Stuck } from "./socket.ts";
+import type { Ended, Stuck } from "./socket.ts";
 import { inTurn, useTroubles } from "./troubles.ts";
 import { place } from "./units.ts";
 
 /** Until there's a first song nothing is wrong yet: that takes less than a blink. */
 const troubleOf = (known: Known): Trouble | undefined => ({ opening: undefined, on: undefined, lost: "lost", away: "away", stopped: "ended", fault: "fault", other: "other" } as const)[known.state];
 
-/** Only what dawai says about a song has a name in curly quotes, and that says by itself what to do. */
-const ABOUT_A_SONG = /“.+”/;
-
-/** `stuck`: dawai ended before it had a song, and why. `again`: how to try again. Both are for whoever hands out this window to know. */
-export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Dawai; quit?: string; stuck?: Stuck; again?: string; onFirst?: () => void; first?: Parameters<typeof Window>[0]["first"] }) {
-  const known = useSyncExternalStore(dawai.watch, dawai.known), { playback, music, takes } = known;
+/** `stuck`: dawai ended before it had a song, and why, or it ended by itself later. `onAgain` starts it again, and `onFirst` with First song.
+ *  All three are for whoever hands out this window to know. */
+export function Live({ dawai, quit, stuck: ended, onAgain, onFirst, first }: { dawai: Dawai; quit?: string; stuck?: Stuck | Ended; onAgain?: () => void; onFirst?: () => void; first?: Parameters<typeof Window>[0]["first"] }) {
+  const known = useSyncExternalStore(dawai.watch, dawai.known), { playback, music, takes } = known, stuck = ended === "ended" ? undefined : ended;
   const [said, setSaid] = useState<Said[]>([]), [refused, setRefused] = useState<ReadonlyMap<string, string>>(new Map());
   const [more, setMore] = useState<ReadonlyMap<string, More>>(new Map()); // what a refused Cancel or Undo is about
   // The newest is last, but what rings goes above "stopped the music".
@@ -49,13 +47,13 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
   useEffect(() => attend(dawai), [dawai]);
   const gesture = useGesture(dawai);
   const act = useMemo(() => acting(dawai, {
-    say, unsay, quit, ready, ...gesture, elsewhere: () => { const at = document.activeElement; return !!at && at !== document.body && !at.matches("input.rename"); },
+    say, unsay, quit, startAgain: onAgain, ready, ...gesture, elsewhere: () => { const at = document.activeElement; return !!at && at !== document.body && !at.matches("input.rename"); },
     panelOpen: () => !!document.querySelector(".times-panel:popover-open, :popover-open > .times-panel"),
     refuse: (row, why, about) => {
       setRefused((all) => { const next = new Map(all); if (why) next.set(row, why); else next.delete(row); return next; });
       setMore((all) => { const next = new Map(all); if (about) next.set(row, about); else next.delete(row); return next; });
     },
-  }), [dawai, known.songs, takes, say, unsay, quit, gesture]);
+  }), [dawai, known.songs, takes, say, unsay, quit, onAgain, gesture]);
 
   const importing = useImports(dawai, known, say, unsay);
 
@@ -137,10 +135,11 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
 
   const volume = useMemo(() => { const v = known.volume; return v && takes.has("volume") ? { ...v, noSound: v.no_sound } : undefined; }, [known.volume, takes]);
   const fault = useMemo(() => known.fault && { title: curly(known.fault.wrong), text: sentence(known.fault.fix).trim(), quiet: known.fault.quiet }, [known.fault]);
-  if (stuck) return <><NoDrops /><CouldNotStart why={sentence(stuck.wrong).trim()} first={stuck.first ? onFirst : undefined} again={ABOUT_A_SONG.test(stuck.wrong) ? undefined : again} /></>;
+  if (stuck) return <><NoDrops /><CouldNotStart why={sentence(stuck.wrong).trim()} exactly={stuck.exactly} first={stuck.first ? onFirst : undefined} again={onAgain} /></>;
+  if (ended && known.state === "opening") return <><NoDrops /><Stopped again={onAgain} /></>;
   if (known.state === "opening") return <><NoDrops /><NotYet there={known.there} quit={quit} /></>;
   // By `key`: it keeps what's selected and open by ids, so it begins afresh with another song.
-  return <Movers value={names}><Window key={known.songs} none={!music} fault={fault} quit={quit} song={song} now={now} act={act} trouble={troubleOf(known)} saved={savedAs(known.saving)} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} volume={volume} unheard={playback.unheard} said={inTurn(said)} onSaid={unsay} importing={importing} onChosen={dawai.choose} first={known.songs ? undefined : first} /></Movers>;
+  return <Movers value={names}><Window key={known.songs} none={!music} fault={fault} quit={quit} song={song} now={now} act={act} trouble={ended && known.state !== "on" && known.state !== "stopped" ? "stopped" : troubleOf(known)} saved={savedAs(known.saving)} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} volume={volume} unheard={playback.unheard} said={inTurn(said)} onSaid={unsay} importing={importing} onChosen={dawai.choose} first={known.songs ? undefined : first} /></Movers>;
 }
 
 /** Where there's no window to take it, what's dropped does nothing. Without this the browser would leave dawai and open the

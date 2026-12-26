@@ -1,9 +1,10 @@
 // dawai as an app: it starts our program, shows the window, and stops the program when it's quit. Closing the window doesn't.
 // Everything else is in the page and in the program, so this stays thin.
-import { app, BrowserWindow, dialog, Menu, nativeTheme, net, protocol, session } from "electron";
+import { app, BrowserWindow, dialog, Menu, nativeTheme, net, protocol, session, shell, type MenuItemConstructorOptions, type WebContents } from "electron";
 import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { about, TEXTS } from "./about.ts";
 import { NAME, PAGE, places, PROGRAM, readStart, START } from "./ours.ts";
 import { Program } from "./program.ts";
 
@@ -19,39 +20,117 @@ app.commandLine.appendSwitch("use-mock-keychain");
 protocol.registerSchemesAsPrivileged([{ scheme: "dawai", privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 
 const program = new Program(join(dirname(process.execPath), PROGRAM), at);
-let window: BrowserWindow | undefined;
+let window: BrowserWindow | undefined, aboutWindow: BrowserWindow | undefined;
 
-function show() {
+/** A window on one of our own addresses. The colour is the page's own, or it flashes white. */
+function opens(address: string, set: Electron.BrowserWindowConstructorOptions) {
+  const w = new BrowserWindow({ title: NAME, backgroundColor: "#142421", show: false, ...set, webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false } });
+  w.once("ready-to-show", () => w.show());
+  void w.loadURL(PAGE + address);
+  return w;
+}
+function show(): BrowserWindow {
   if (window) {
     if (window.isMinimized()) window.restore();
-    return window.focus();
+    window.focus();
+    return window;
   }
-  // The page can't be drawn narrower: see views.css. The colour is the page's own, or it flashes white.
-  const w = (window = new BrowserWindow({ width: 1440, height: 900, minWidth: 1080, minHeight: 600, title: NAME, backgroundColor: "#142421", show: false, webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false } }));
-  w.once("ready-to-show", () => w.show());
-  w.once("closed", () => { window = undefined; });
-  // The page stays the page, whatever is dropped on it or pressed in it.
-  w.webContents.on("will-navigate", (e) => e.preventDefault());
-  w.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-  void w.loadURL(`${PAGE}/`);
+  // The page can't be drawn narrower: see views.css.
+  window = opens("/", { width: 1440, height: 900, minWidth: 1080, minHeight: 600 });
+  window.once("closed", () => { window = undefined; menus(); });
+  menus();
+  return window;
+}
+function showAbout() {
+  if (aboutWindow) return aboutWindow.focus();
+  aboutWindow = opens("/about", { title: "About dawai", width: 460, height: 330, useContentSize: true, resizable: false, minimizable: false, maximizable: false, fullscreenable: false });
+  aboutWindow.once("closed", () => { aboutWindow = undefined; });
 }
 
-/** The page's files by their names. Nothing else can be asked for. */
+/** The page's files by their names, and the licences. Nothing else can be asked for. */
 const files = new Map(readdirSync(page, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => {
   const file = join(f.parentPath, f.name);
   return [file.slice(page.length), file];
 }));
+for (const { address } of TEXTS) files.set(address, join(here, address));
 
 async function answer(asked: Request): Promise<Response> {
   const { host, pathname } = new URL(asked.url), nothing = (status: number) => new Response(null, { status });
   if (host !== new URL(PAGE).host) return nothing(404);
-  if (asked.method === "POST") return nothing(pathname === "/first-song" ? (await program.start(true) ? 204 : 409) : 404);
+  if (asked.method === "POST") return nothing(pathname === "/first-song" || pathname === "/start" ? (await program.start(pathname === "/first-song") ? 204 : 409) : 404);
   if (pathname === "/where") {
     const { status, body } = program.where();
     return Response.json(body, { status, headers: { "cache-control": "no-store" } });
   }
+  if (pathname === "/about") return new Response(about(readFileSync(join(here, "package.json"), "utf8")), { headers: { "content-type": "text/html; charset=utf-8" } });
   const file = files.get(pathname === "/" ? "/index.html" : pathname);
   return file ? net.fetch(pathToFileURL(file).href) : nothing(404);
+}
+
+/** Presses a key in the page, as a person would. False if the page does nothing with it. */
+const press = (to: WebContents, key: string, shift = false) => to.executeJavaScript(`!(document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key: ${JSON.stringify(key)}, metaKey: true, shiftKey: ${shift}, bubbles: true, cancelable: true }))`) as Promise<boolean>;
+const types = (to: WebContents) => to.executeJavaScript(`!!document.activeElement?.matches("input, textarea, [contenteditable=true]")`) as Promise<boolean>;
+
+/** In Edit. It's about the text while somebody types, and else about the song. The page hears the keys before the menu does, so a
+ *  key only gets here if the page did nothing with it. */
+function edits(label: string, key: string, text: (to: WebContents) => void, enabled = true): MenuItemConstructorOptions {
+  const shift = key === "Shift+Z";
+  return { label, accelerator: `Cmd+${key}`, enabled, click: async () => {
+    const to = BrowserWindow.getFocusedWindow()?.webContents;
+    if (!to) return;
+    if (to !== window?.webContents || await types(to) || !await press(to, key.at(-1)!.toLowerCase(), shift)) text(to);
+  } };
+}
+/** In File. A closed window comes back first, or nobody sees what they asked for. It listens once it has a song. */
+async function asks(key: string) {
+  const to = show().webContents;
+  for (let left = 100; left > 0 && !to.isDestroyed(); left--) {
+    if (!to.isLoading() && await press(to, key).catch(() => false)) return;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+}
+/** The song that's open, as dawai remembers it. */
+function song(): string | undefined {
+  try {
+    return (JSON.parse(readFileSync(join(at.data, "last-song.json"), "utf8")) as { song?: string }).song;
+  } catch {
+    return undefined;
+  }
+}
+function menus() {
+  const there = !!window;
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    { label: NAME, submenu: [{ label: "About dawai", click: showAbout }, { type: "separator" }, { role: "hide", label: "Hide dawai" }, { role: "hideOthers" }, { role: "unhide" }, { type: "separator" }, { role: "quit", label: "Quit dawai" }] },
+    { label: "File", submenu: [
+      { label: "Open…", accelerator: "Cmd+O", click: () => void asks("o") },
+      { label: "Save", accelerator: "Cmd+S", click: () => void asks("s") },
+      { type: "separator" },
+      { label: "Show in Finder", click: () => { const is = song(); if (is) shell.showItemInFolder(is); } },
+    ] },
+    { label: "Edit", submenu: [
+      edits("Undo", "Z", (to) => to.undo(), there), edits("Redo", "Shift+Z", (to) => to.redo(), there),
+      { type: "separator" },
+      edits("Cut", "X", (to) => to.cut(), there), edits("Copy", "C", (to) => to.copy()), edits("Paste", "V", (to) => to.paste(), there), edits("Select All", "A", (to) => to.selectAll()),
+    ] },
+    { label: "Window", submenu: [{ role: "minimize", label: "Minimise" }, { role: "close", label: "Close" }, { type: "separator" }, { label: NAME, click: () => { show(); } }] },
+  ]));
+}
+
+/** False if the person would rather not. The question goes by itself if saving works again meanwhile. */
+async function quits(): Promise<boolean> {
+  let why: string | undefined, knows = false, works: AbortController | undefined;
+  const { there, close } = program.watchSaving((now) => { why = now; if (!now) works?.abort(); });
+  await there;
+  if (why) {
+    works = new AbortController();
+    const { response } = await dialog.showMessageBox({ type: "warning", message: "Quit without saving?", detail: "Your last changes couldn’t be saved. If you quit now, they’re gone.", buttons: ["Cancel", "Quit without saving"], defaultId: 0, cancelId: 0, signal: works.signal });
+    knows = response === 1;
+    if (!knows && why) return close(), false;
+  }
+  close();
+  const lost = await program.stop();
+  if (lost && !knows) await dialog.showMessageBox({ type: "error", message: "Your last changes couldn’t be saved.", detail: lost, buttons: ["OK"] });
+  return true;
 }
 
 if (!app.requestSingleInstanceLock()) app.exit(); // the one that runs comes to the front
@@ -59,23 +138,23 @@ else {
   app.on("second-instance", show);
   app.on("activate", () => { if (app.isReady()) show(); }); // a click on it in the Dock
   app.on("window-all-closed", () => {}); // the music goes on
-  let quits = false;
-  app.on("before-quit", (e) => {
-    e.preventDefault();
-    if (quits) return;
-    quits = true;
-    void program.stop().then(async (ended) => {
-      if (ended && ended.code !== 0) await dialog.showMessageBox({ type: "error", message: "Your last changes couldn’t be saved.", detail: ended.said });
-      app.exit();
+  // Every page stays where it is, whatever is dropped on it or pressed in it. Only About's own links open something.
+  app.on("web-contents-created", (_, contents) => {
+    contents.on("will-navigate", (e) => e.preventDefault());
+    contents.setWindowOpenHandler(({ url }) => {
+      const text = contents === aboutWindow?.webContents && TEXTS.find(({ address }) => url === PAGE + address);
+      if (text) opens(text.address, { title: text.name, width: 760, height: 800 });
+      return { action: "deny" };
     });
   });
+  let quitting = false;
+  app.on("before-quit", (e) => {
+    e.preventDefault();
+    if (quitting) return;
+    quitting = true;
+    void quits().then((is) => { if (is) app.exit(); else quitting = false; });
+  });
   void app.whenReady().then(() => {
-    // Without Edit in the menu, Cmd C and Cmd V don't work on a Mac. The page hears a key before the menu does.
-    Menu.setApplicationMenu(Menu.buildFromTemplate([
-      { role: "appMenu" },
-      { label: "Edit", submenu: [{ role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" }] },
-      { role: "windowMenu" },
-    ]));
     // The page may put text on the clipboard, and nothing else that a page has to ask for.
     const may = (what: string) => what === "clipboard-sanitized-write";
     session.defaultSession.setPermissionRequestHandler((_, what, say) => say(may(what)));

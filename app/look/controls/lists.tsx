@@ -220,13 +220,14 @@ export function Notices({ messages, onGone }: { messages: Message[]; onGone: (id
   );
 }
 
-/** A panel with nothing in it yet, still loading, or that failed. Says what to do next. `wide`: all on one line, for a low place. */
-export function Blank({ title, children, action, failed, aloud = failed, wide }: { title: string; children?: ReactNode; action?: Action | Action[]; failed?: boolean; aloud?: boolean; wide?: boolean }) {
+/** A panel with nothing in it yet, still loading, or that failed. Says what to do next. `more`: a Popover beside its buttons. `wide`: all
+ *  on one line, for a low place. */
+export function Blank({ title, children, action, more, failed, aloud = failed, wide }: { title: string; children?: ReactNode; action?: Action | Action[]; more?: ReactNode; failed?: boolean; aloud?: boolean; wide?: boolean }) {
   return (
     <div className={"blank" + (failed ? " failed" : "") + (wide ? " wide" : "")} role={aloud ? "alert" : undefined}>
       <h3>{title}</h3>
       {children && <div className="dim">{children}</div>}
-      {action && <span className="buttons">{[action].flat().map((a) => <Button key={a.name} kind={a.main ? "main" : "plain"} cannot={a.cannot} onPress={a.onPress}>{a.name}</Button>)}</span>}
+      {(action || more) && <span className="buttons">{[action ?? []].flat().map((a) => <Button key={a.name} kind={a.main ? "main" : "plain"} cannot={a.cannot} onPress={a.onPress}>{a.name}</Button>)}{more}</span>}
     </div>
   );
 }

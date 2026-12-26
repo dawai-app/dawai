@@ -268,7 +268,11 @@ fn what_it_said_is_in_the_folder_while_it_runs_and_only_this_user_can_read_it() 
     fs::set_permissions(&file, fs::Permissions::from_mode(0o644)).expect("it's ours");
 
     let mut dawai = Dawai::start(&place, "data", (0, 0));
-    assert!(dawai.said_in(&fs::read_to_string(&file).expect("it's there")));
+    let said = fs::read_to_string(&file).expect("it's there");
+    assert!(dawai.said_in(&said));
+    // With this a window that finds it still running can quit it.
+    let said: serde_json::Value = serde_json::from_str(&said).expect("JSON");
+    assert_eq!(said["pid"], dawai.child.id());
     let mode = fs::metadata(&file)
         .expect("it's there")
         .permissions()

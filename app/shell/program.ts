@@ -2,7 +2,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { closeSync, mkdirSync, openSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { VERSION } from "../link/messages.ts";
+import { VERSION, type FromDawai, type Saving } from "../link/messages.ts";
 import { PAGE, type Places } from "./ours.ts";
 
 /** What the program ends with when it couldn't start, and when that's only because the last song can't be opened: see
@@ -13,37 +13,61 @@ const STOPS_WITHIN = 30_000;
 /** What the program says goes in this file in dawai's own folder. Not to us: if this app crashes, the program plays on. */
 export const LOG = "dawai.log";
 const MOST_LOG = 1 << 20;
+/** How it begins what it says in the end, on the last line or the one before. */
+const NOT_STARTED = "dawai didn't start: ", EXACTLY = "What's wrong exactly: ", NOT_SAVED = "dawai stopped, and not everything is saved: ";
 
-/** `code`: 0 if everything went well, null if the system ended it. `said`: the last line of what it said. */
-export interface Ended { code: number | null; said: string }
+/** The page hears it from /where. `first_song`: only the last song is the trouble. `exactly`: what's wrong, for whoever repairs it.
+ *  `ended`: it had a song, and then stopped by itself. */
+export interface Trouble { wrong?: string; first_song?: boolean; exactly?: string; ended?: boolean }
 
 /** Where the program says that it is. After a crash that's no longer true. */
-function line(data: string): { port: number; secret: string } | undefined {
+interface Where { port: number; secret: string; pid?: number }
+function line(data: string): Where | undefined {
   try {
-    const { window_port: port, window_secret: secret } = JSON.parse(readFileSync(join(data, "running.json"), "utf8")) as Record<string, unknown>;
-    return typeof port === "number" && typeof secret === "string" ? { port, secret } : undefined;
+    const { window_port: port, window_secret: secret, pid } = JSON.parse(readFileSync(join(data, "running.json"), "utf8")) as Record<string, unknown>;
+    return typeof port === "number" && typeof secret === "string" ? { port, secret, ...(typeof pid === "number" && { pid }) } : undefined;
   } catch {
     return undefined;
   }
 }
 
-/** Whether a dawai really answers there, to the secret that only it and this user have. */
-const answers = (at: ReturnType<typeof line>) => !at ? Promise.resolve(false) : new Promise<boolean>((done) => {
-  const socket = new WebSocket(`ws://127.0.0.1:${at.port}/`), over = (is: boolean) => { clearTimeout(late); done(is); socket.close(); };
-  const late = setTimeout(over, 3_000, false);
-  socket.onopen = () => socket.send(JSON.stringify({ is: "hello", version: VERSION, secret: at.secret }));
-  socket.onmessage = (e) => { try { over((JSON.parse(String(e.data)) as { is?: unknown }).is === "hello"); } catch { over(false); } };
-  socket.onclose = socket.onerror = () => over(false);
-});
+/** Listens to the dawai that answers there, to the secret that only it and this user have. The promise says whether one does. */
+function listen(at: Where | undefined, hears: (m: FromDawai) => void = () => {}): { there: Promise<boolean>; close: () => void } {
+  if (!at) return { there: Promise.resolve(false), close: () => {} };
+  const socket = new WebSocket(`ws://127.0.0.1:${at.port}/`);
+  const there = new Promise<boolean>((done) => {
+    const late = setTimeout(over, 3_000, false);
+    function over(is: boolean) { clearTimeout(late); done(is); if (!is) socket.close(); }
+    socket.onopen = () => socket.send(JSON.stringify({ is: "hello", version: VERSION, secret: at.secret }));
+    socket.onmessage = (e) => {
+      try {
+        const m = JSON.parse(String(e.data)) as FromDawai;
+        if (m.is === "hello") over(true);
+        hears(m);
+      } catch { over(false); }
+    };
+    socket.onclose = socket.onerror = () => over(false);
+  });
+  return { there, close: () => socket.close() };
+}
+async function answers(at: Where | undefined) {
+  const { there, close } = listen(at), is = await there;
+  close();
+  return is;
+}
+
+const isThere = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 export class Program {
   private program: string;
   private at: Places;
   private before: string[];
   private child?: ChildProcess;
-  private ended?: Promise<Ended>;
+  private over?: Promise<void>;
   private starting = false;
-  private wrong?: { wrong: string; first_song: boolean };
+  private stopping = false;
+  private trouble?: Trouble;
 
   /** `before`: words in front of ours, for a test's stand-in. */
   constructor(program: string, at: Places, before: string[] = []) {
@@ -54,12 +78,12 @@ export class Program {
 
   /** `first`: with First song, whatever was open last. False if it runs already, also if that's one from before this app crashed. */
   async start(first = false): Promise<boolean> {
-    if (this.child || this.starting) return false;
+    if (this.child || this.starting || this.stopping) return false;
     this.starting = true;
     try {
       const runs = await answers(line(this.at.data));
-      this.wrong = undefined;
-      if (runs) return false;
+      this.trouble = undefined;
+      if (runs || this.stopping) return false;
       this.spawn(first);
       return true;
     } finally {
@@ -76,14 +100,18 @@ export class Program {
     const child = spawn(this.program, [...this.before, ...words], { stdio: ["ignore", log, log], cwd: data, detached: true });
     closeSync(log);
     this.child = child;
-    this.ended = new Promise((done) => {
+    this.over = new Promise((done) => {
       const over = async (code: number | null, why?: string) => {
         if (this.child !== child) return;
-        const all = readFileSync(file).subarray(from).toString().trim(), said = why ?? all.split("\n").at(-1)!;
+        const said = readFileSync(file).subarray(from).toString().trim().split("\n");
+        if (said.some((l) => l.includes('"ready":true'))) this.trouble = { ended: true };
         // It never got as far as a song. Unless that's because another one runs in this folder, which was just starting.
-        if (!all.includes('"ready":true') && !(code === REFUSED && await answers(line(data)))) this.wrong = { wrong: said.replace(/^dawai didn't start: /, "") || "It ended and didn't say why", first_song: code === LAST_SONG };
+        else if (!(code === REFUSED && await answers(line(data)))) {
+          const exactly = said.at(-2)?.startsWith(EXACTLY) ? said.at(-2)!.slice(EXACTLY.length) : undefined;
+          this.trouble = { wrong: (why ?? said.at(-1)!).replace(NOT_STARTED, "") || "It ended and didn't say why", first_song: code === LAST_SONG, ...(exactly && { exactly }) };
+        }
         this.child = undefined;
-        done({ code, said });
+        done();
       };
       child.once("error", (e) => void over(null, e.message));
       child.once("exit", (code) => void over(code));
@@ -91,18 +119,39 @@ export class Program {
   }
 
   /** What the page's /where is answered. */
-  where(): { status: number; body: object } {
-    if (this.wrong) return { status: 503, body: this.wrong };
+  where(): { status: number; body: Trouble | Pick<Where, "port" | "secret"> } {
+    if (this.trouble) return { status: 503, body: this.trouble };
     const at = line(this.at.data);
-    return at ? { status: 200, body: at } : { status: 503, body: {} };
+    return at ? { status: 200, body: { port: at.port, secret: at.secret } } : { status: 503, body: {} };
   }
 
-  /** It saves first, and has all the time it needs for that. Nothing if this app didn't start one. */
-  async stop(): Promise<Ended | undefined> {
-    const { child, ended } = this;
-    if (!child || !ended) return;
-    child.kill("SIGTERM");
-    const late = setTimeout(() => child.kill("SIGKILL"), STOPS_WITHIN);
-    return ended.finally(() => clearTimeout(late));
+  /** Says why saving fails, if it does, and `undefined` once it works again. `there`: it has said how it is, or doesn't answer. */
+  watchSaving(tell: (why?: string) => void): { there: Promise<void>; close: () => void } {
+    let known!: () => void;
+    const heard = new Promise<void>((r) => { known = r; }), tells = (s?: Saving) => { tell(s?.saving === "failing" ? s.why : undefined); known(); };
+    const { there, close } = listen(line(this.at.data), (m) => { if (m.is === "whole" || m.is === "saving") tells(m.saving); });
+    return { there: Promise.race([heard, there.then((is) => (is ? pause(3_000) : undefined))]), close };
+  }
+
+  /** Asks it to stop. It saves first, and has all the time it needs for that. Gives what couldn't be saved, if anything. */
+  async stop(): Promise<string | undefined> {
+    this.stopping = true;
+    const file = join(this.at.data, LOG), size = statSync(file, { throwIfNoEntry: false })?.size ?? 0, { child, over } = this;
+    if (child && over) {
+      child.kill("SIGTERM");
+      let forced = false;
+      const late = setTimeout(() => { forced = child.kill("SIGKILL"); }, STOPS_WITHIN);
+      await over;
+      clearTimeout(late);
+      if (forced) return `dawai didn't answer for ${STOPS_WITHIN / 1000} seconds.`;
+    } else {
+      // One that this app didn't start. Only once it has answered to the secret in the same line is it certainly ours.
+      const at = line(this.at.data);
+      if (!at?.pid || !await answers(at)) return;
+      try { process.kill(at.pid, "SIGTERM"); } catch { return; }
+      for (let left = STOPS_WITHIN; left > 0 && isThere(at.pid); left -= 50) await pause(50);
+    }
+    const last = readFileSync(file).subarray(size).toString().split("\n").find((l) => l.startsWith(NOT_SAVED));
+    return last?.slice(NOT_SAVED.length);
   }
 }

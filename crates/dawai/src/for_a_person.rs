@@ -134,7 +134,8 @@ fn shows(person: &Person<impl Fn() -> bool + Send + Clone + 'static>, number: u6
         }
         mac::show_in_finder(file).map_err(|why| {
             say(&format!("Finder couldn't show {}: {why}", file.display()));
-            "Finder couldn't show it. Terminal says where the file is.".into()
+            let folder = file.parent().unwrap_or(file).display();
+            format!("Finder couldn't show it. It's in {folder}.")
         })
     });
     match went {

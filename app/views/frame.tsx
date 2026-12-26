@@ -518,7 +518,7 @@ export function AgentsPanel({ song, playing = true, act, agents, onConnect, onCh
 
 /** Instead of the next 8 bars, which mean nothing while nothing plays. */
 export function SoundTrouble({ trouble, none, act, saved, fault, quit }: { trouble: Trouble; none: boolean; act: Act; saved: Saved; fault?: Fault; quit?: string }) {
-  const cannot = notYet(act, "startSound"), again = cannot ? undefined : { name: "Start it again", main: true, onPress: act.startSound };
+  const cannot = notYet(act, "startSound"), again = cannot ? undefined : { name: "Start dawai again", main: true, onPress: act.startSound };
   // When the button goes, the keyboard goes to the message. Read while drawing: afterwards the button has lost it.
   const road = useRef<HTMLDivElement>(null), silences = canSilence(act, trouble, fault);
   const had = useMemo(() => !silences && !!road.current?.contains(document.activeElement), [silences]);
