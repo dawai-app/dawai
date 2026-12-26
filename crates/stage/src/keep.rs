@@ -13,6 +13,7 @@ mod bars;
 mod change;
 mod heard;
 mod moves;
+mod nodes;
 mod round;
 mod write;
 use bars::Bars;
@@ -329,10 +330,12 @@ impl Stage {
             },
         };
         let mut in_clips = BTreeMap::new();
+        let nodes = heard.nodes;
         for (track, spans) in heard.tracks {
             let moved = moved.on.get(&Some(track)).map_or(&[][..], Vec::as_slice);
             let written = &heard.written[&track];
             let heard = (&spans[..], &written[..], moved);
+            let song = (song, &nodes);
             keep.writes(track, heard, is_elsewhere, song, &mut in_clips);
         }
         keep.writes_moves(song, &moved, &in_clips);
@@ -340,8 +343,10 @@ impl Stage {
             *stays = self.is_to_stay(which);
         }
         for (node, setting) in lost {
-            let track = song.track_of(node);
-            keep.left_out.push((track, node, setting));
+            let left = (song.track_of(node), node, setting);
+            if !keep.left_out.contains(&left) {
+                keep.left_out.push(left);
+            }
         }
         if keep.over.is_empty() && keep.moves.is_empty() {
             let left_out = keep.left_out;
