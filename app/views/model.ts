@@ -378,8 +378,8 @@ export interface Exports {
  *  dawai has nothing to play on, and won't have. */
 export interface Volume { db: number | "off"; moved?: boolean; muted?: boolean; noSound?: boolean }
 
-/** Which song it is, what's being measured or was last, and whether the song has changed since that was asked for. */
-export interface Measurements { of: string; now?: Measuring; changed?: boolean }
+/** Which song it is, the number of its newest change, and what's being measured or was last. */
+export interface Measurements { of: string; newest: number; now?: Measuring }
 /** Measuring the song. Only with `Song.measuring`. */
 export interface Measures {
   /** Why it wasn't begun. */

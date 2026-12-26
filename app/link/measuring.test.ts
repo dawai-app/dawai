@@ -29,7 +29,7 @@ test("“was” is never from the other length or another song", () => {
 
 test("the song has changed since if there's a later change, also an undo, but not if an earlier one lands", () => {
   const line = (edit: number, more?: object) => ({ change: { edit }, ...more }) as never;
-  const changed = (...happened: never[]) => measurementsOf({ measuring: { ...done(1, "song"), after: 7 }, takes: new Set(["measure"]), songs: 0, run: "a", happened })!.changed;
+  const changed = (...happened: never[]) => measurementsOf({ takes: new Set(["measure"]), songs: 0, run: "a", happened })!.newest > 7; // measured after change 7
   assert.equal(changed(line(5), line(7)), false);
   assert.equal(changed(line(8), line(7)), true);
   assert.equal(changed(line(3, { undone: { by: 9 } })), true);

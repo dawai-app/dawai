@@ -52,7 +52,7 @@ function Numbers({ song, done, state, selected, onShow, set }: { song: Song; don
   const own = of(done), bars = done.bars.first === done.bars.last ? `bar ${done.bars.first}` : `bars ${done.bars.first}–${done.bars.last}`;
   const pinned = state.pinned[done.what]?.measuring === done.measuring;
   return <>
-    {song.measuring?.changed && <p><b>The song has changed since.</b></p>}
+    {(song.measuring?.newest ?? 0) > done.after && <p><b>The song has changed since.</b></p>}
     <p className="dim">{done.what === "song" ? `Whole song, ${bars}` : first(bars)}</p>
     <div>
       <Line name="Loudness" value={found.loudness === null ? first(loud(done)) : `${loud(done)} LUFS`} before={then && loud(then)} />
