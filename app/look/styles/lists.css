@@ -16,6 +16,7 @@
 .line > .buttons { margin-top: 5px; }
 .line.opens { cursor: pointer; }
 .line .details { margin-top: 7px; padding: 8px 10px; background: var(--well); border-radius: var(--size-radius); }
+.line .details > * + * { margin-top: 6px; }
 .line.past, .line.past b { color: var(--dim); }
 .line.past .mark { fill: var(--dim); stroke: var(--dim); }
 .line.single { padding: 6px 0; }
