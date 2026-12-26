@@ -50,6 +50,8 @@ html { overscroll-behavior: none; }
 .songs-panel .one:focus-visible { outline-offset: -2px; }
 .songs-panel button.one[aria-disabled]:not(:has(.dim)) { color: var(--dim); }
 .songs-panel .one .dim { flex: none; }
+.songs-panel .one .name { flex: 1; }
+.songs-panel .copy-it { flex: none; display: flex; }
 .songs-panel .names .problem { margin: 0 8px 8px; }
 .songs-panel p { margin: 0; }
 .songs-panel .field .box { width: 100%; }

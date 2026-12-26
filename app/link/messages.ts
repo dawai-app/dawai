@@ -11,7 +11,7 @@
 //   caused comes before its answer: `playback` before the answer to `play`, `waiting` before the answer to `cancel`.
 // - The requests of one window are answered in the order they were asked, refusals too. An edit is answered when it's accepted
 //   or refused, not when it's heard. If another one takes long, its answer says that it has begun, so it never holds up the rest.
-//   Only those that wait for the disk are different: `save`, for a second at most, and `songs`, `open_song` and `new_song`, for
+//   Only those that wait for the disk are different: `save`, for a second at most, and `songs`, `open_song`, `new_song` and `copy_song`, for
 //   30 at most. Later requests are answered before them. A window that comes back can get such an answer again. `export` is one
 //   of these: it looks at the disk. So is `make_sample`, which records first.
 // - When a connection breaks, nothing is sent again by itself. A new one starts from `hello`. Before dawai answers with
@@ -218,6 +218,9 @@ export interface Asks {
    *  of these is on its way at a time. */
   open_song: { name: string };
   new_song: { name: string };
+  /** A copy of this song under another name, as agents' `copy` makes it, with what's waiting to land and the recordings.
+   *  It opens as the two above do, and nothing from before can be undone in it. This one stays as it is. */
+  copy_song: { name: string };
   address: object; // where agents connect. It has the key in it, so it's only ever in the answer to this and to `new_key`
   /** Another key for agents, answered like `address` once it's saved and counts. From then on the old one lets nobody in, but what
    *  agents have waiting or running carries on. If it's refused, the old one still counts. One at a time for all windows. */
