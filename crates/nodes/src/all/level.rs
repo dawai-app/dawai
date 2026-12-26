@@ -13,13 +13,6 @@ node! {
 
 pub struct State<const V: usize>;
 
-/// What the far side is multiplied by, this far from the middle: a quarter of a cosine. Written as a sine from the other
-/// end, because that's exactly 1 in the middle and exactly 0 at the end.
-fn far_side<const V: usize>(away: Wide<V>) -> Wide<V> {
-    let left_to_go = 1.0 - away.max(0.0).min(100.0) / 100.0;
-    (left_to_go * (PI / 2.0)).sin()
-}
-
 impl<const V: usize> Node<V> for State<V> {
     type Settings<'a> = Settings<'a, V>;
 
@@ -30,8 +23,8 @@ impl<const V: usize> Node<V> for State<V> {
     fn run(&mut self, set: &Settings<V>, io: &mut Io<V>) {
         for i in 0..BLOCK {
             let (level, pan) = (set.level.at(i), set.pan.at(i));
-            io.sound[i].left *= level * far_side(pan);
-            io.sound[i].right *= level * far_side(-pan);
+            io.sound[i].left *= level * pan.far_side();
+            io.sound[i].right *= level * (-pan).far_side();
         }
     }
 }
