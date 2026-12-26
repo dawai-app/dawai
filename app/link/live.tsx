@@ -22,6 +22,7 @@ import { removedBy } from "./who.ts";
 import { noLongerClips } from "./keep.ts";
 import { savedAs, useSaving } from "./saving.ts";
 import type { Stuck } from "./socket.ts";
+import { useBusy } from "./busy.ts";
 import { inTurn, useTroubles } from "./troubles.ts";
 import { place } from "./units.ts";
 
@@ -65,7 +66,7 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
   const loop = useMemo(() => loopOf(known, who), [known.loop, takes, who]);
   const hands = useMemo(() => handsOf(known.moved, who, dawai.hand), [dawai, music, known.moved, who]);
   const allButPeople = useMemo(() => {
-    const all = { ...songOf(known, coming, refused, who, loop, more, marks, rowNames(dawai)), hands, exports: exportsOf(known), measuring: measurementsOf(known), ...(known.louder && { limiter: { box: known.louder.set, push: known.louder.field.replace(/^set\./, "") } }), ...(known.tempoTaken && { tempoMoved: movedTempoOf(known.tempoTaken, who, dawai.running) }) };
+    const all = { ...songOf(known, coming, refused, who, loop, more, marks, rowNames(dawai)), hands, exports: exportsOf(known), measuring: measurementsOf(known), ...(known.louder && { limiter: { box: known.louder.set, push: known.louder.field.replace(/^set\./, "") } }), ...(known.tempoTaken && { tempoMoved: movedTempoOf(known.tempoTaken, who, dawai.running, music?.macros) }) };
     return all.master ? { ...all, master: { ...all.master, clipped: known.clipped } } : all;
   }, [music, coming, refused, more, who, marks, known.happened, known.looped, known.turnedOn, loop, known.plays, known.going, known.goingClips, known.goingBoxes, known.waiting, known.keeps, known.exports, known.measuring, known.louder, known.songs, known.run, takes, known.solo, playback.playing, hands, known.clipped, known.tempoTaken, known.players]);
   const here = useMemo(() => hereOf(known, who), [known.people, who]), song = useMemo(() => ({ ...allButPeople, people: here, justSet }), [allButPeople, here, justSet]); // each call of an agent's changes only `people`
@@ -118,6 +119,7 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
     say({ id: "another song", text, ...(notes.length > 0 && { stays: true }), ...back });
   }, [known.run]);
   useTroubles(known, setSaid);
+  useBusy(known, setSaid);
   useHeardLater(known, who, say, unsay);
   useSilent(known, silent, say, unsay);
   useStopped(known, who, act, say, unsay);

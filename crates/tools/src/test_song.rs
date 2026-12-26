@@ -163,6 +163,7 @@ fn nodes() -> Arc<Nodes> {
         NodeInfo {
             gives_sound: false,
             runs_once: true,
+            knob: Some("value"),
             ..node("macro", &[], vec![number("value", [0.0, 100.0], 0.0, "%")])
         },
     ];

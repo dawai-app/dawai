@@ -29,11 +29,13 @@ pub use door::{Door, Heard, open};
 pub use exports::{Apart, Export, ExportIs};
 pub use files::{Cant, NotTaken, TakesFile};
 pub use line::Line;
-pub use measuring::{Broke, Clash, Measured, Measurement, MeasurementIs, OfTrack, ToMeasure};
+pub use measuring::{
+    Broke, Clash, End, FoundPush, Measured, Measurement, MeasurementIs, OfTrack, ToMeasure,
+};
 pub use messages::{Fault, Is, Opened, Someone, node_list};
 pub use songs::{OfSongs, SongsAnswer, SongsAsked, SongsWent, WantsExport};
 pub use sounds::{Not, NotAdded, Of, SOUNDS, Sort, Sound, add_node, add_sound, use_sound};
-pub use windows::{NotHere, Playback, Saving, Volume, Windows};
+pub use windows::{Busy, HowBusy, NotHere, Playback, Saving, Volume, Windows};
 
 use song::saving::Trouble;
 use song::{AddSample, Id, Song, Step, Who};
@@ -236,6 +238,10 @@ pub trait Dawai {
     fn troubles(&self) -> Vec<Trouble> {
         vec![]
     }
+    /// Whether the Mac can hardly keep up with the song, or not at all. Nothing while it can. Windows are told when that changes.
+    fn busy(&self) -> Option<Busy> {
+        None
+    }
     /// The last change that's really on the disk.
     fn saved(&self) -> u64;
     /// Who works on the song, now or before. Windows are told when anyone joins.
@@ -259,7 +265,16 @@ pub trait Dawai {
     fn measure(&mut self, _what: ToMeasure) -> Result<u64, String> {
         Err("This dawai can't measure the song".into())
     }
-    /// Stops the one with this number. One that has ended stays as it is. Says whether it's the one there is.
+    /// Sets the push that the measurement with this number found, as one edit. It's refused if that was cancelled or replaced, if
+    /// the song has changed since it was asked for, or if something else has the setting.
+    fn sets_push(&mut self, _number: u64, _ask: Ask) -> Result<Option<Asked>, Refused> {
+        Err(Refused::Stage {
+            wrong: "This dawai can't find a push".into(),
+            fix: "Turn it by hand".into(),
+        })
+    }
+    /// Stops the one with this number. One that has ended stays as it is, but for a push that was found: that can't be set any
+    /// more. Says whether it's the one there is.
     fn cancel_measure(&mut self, _number: u64) -> bool {
         false
     }

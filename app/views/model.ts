@@ -1,7 +1,7 @@
 // What the three views need to be drawn, in plain words. They own none of it: whoever connects them to the core turns
 // the song into this, and turns `Act` into the same actions agents send.
 import type { Message, Meter, Mover, Note, On, Person } from "../look/index.ts";
-import type { Asks, Exporting, Measuring, Found, SettingInfo, SongName } from "../link/messages.ts";
+import type { Asks, Exporting, FindingPush, Measuring, Found, SettingInfo, SongName } from "../link/messages.ts";
 import type { AmountScale } from "../link/units.ts";
 export type { SongName };
 import type { TimeMap } from "../time/map.ts";
@@ -20,12 +20,9 @@ export interface Setting { id?: string; name: string; value: number; live?: numb
 /** A setting something has moved, as dawai says it, with the way back. Without `held` its automation is off. With it, it has
  *  none, and `held` is what it was, such as "35 %". `since`: "Moss’s ramp" or "Moss turned it", when someone else turned it off. */
 export interface WayBack { id: string; held?: string; since?: string }
-/** `holds`: it's a Notes box, and what's inside comes right after it. `inside`: the Notes box it's in, by its id.
- *  `apart`: no sound comes to it from the one before, such as a second saw beside the first. `after`: what goes into it isn't
- *  the one right before it but this one of the `nodes`. `off`: switched off by hand. `loose`: it isn't joined up, so it can't be heard:
- *  its sound goes nowhere, or nothing goes into it. Those come after all that are.
- *  `inLoose`: it's in a Notes box that isn't. `order`: it's an effect that's joined up, so it can change places with the effect
- *  whose sound it gets (`earlier`) or the one it goes into (`later`), where there is one. `null`: two sounds join there. */
+/** One line of a Sampler's list. `plays`: the recording's name. `sample`: its id, or a slice's. `low` and `high` are keys.
+ *  `loops`: its Loop is On, so "Loop from" counts. */
+export interface Recording { id: string; sample?: string; plays: string; low: number; high: number; loops: boolean; settings: Setting[] }
 /** What a track or a box plays that can't be heard. `says`: on its clips and in its box, such as "1 sample missing" or "Loading".
  *  `why`: each one's name and what's wrong with it, for pointing at it and hearing it read. `wrong`: it's red, and otherwise it's
  *  only still loading. `all`: nothing it plays is heard. */
@@ -36,10 +33,16 @@ export interface SoundWay { id: string; to: string; says: string; knob?: MacroLi
 /** Where a box's sound is to go: into a box, or the end of a track by the track's id. With `setting` it moves that setting,
  *  by its name's place among them or its id. */
 export interface SoundTo { into: string; setting?: number | string }
+/** `holds`: it's a Notes box, and what's inside comes right after it. `inside`: the Notes box it's in, by its id.
+ *  `apart`: no sound comes to it from the one before, such as a second saw beside the first. `after`: what goes into it isn't
+ *  the one right before it but this one of the `nodes`. `off`: switched off by hand. `loose`: it isn't joined up, so it can't be heard:
+ *  its sound goes nowhere, or nothing goes into it. Those come after all that are.
+ *  `inLoose`: it's in a Notes box that isn't. `order`: it's an effect that's joined up, so it can change places with the effect
+ *  whose sound it gets (`earlier`) or the one it goes into (`later`), where there is one. `null`: two sounds join there. */
 /** `ways`: it gives sound, and these are where that goes, without the sends to other tracks, which `sends` says it has.
  *  `takes`: a sound can go into it. `fed`: the boxes whose sound goes into it besides the one that `after` says, by their
  *  ids. `moving`: the boxes whose settings its sound moves. */
-export interface Node { ways?: readonly SoundWay[]; sends?: true; takes?: true; fed?: readonly string[]; moving?: readonly string[]; id: string; name: string; hears?: Hears; settings: Setting[]; state?: string; lack?: Lack; /* `state` says it */ progress?: number; holds?: boolean; inside?: string; apart?: boolean; after?: number; off?: boolean; loose?: "out" | "in"; inLoose?: boolean; order?: { earlier?: string | null; later?: string | null } }
+export interface Node { ways?: readonly SoundWay[]; sends?: true; takes?: true; fed?: readonly string[]; moving?: readonly string[]; id: string; name: string; hears?: Hears; settings: Setting[]; state?: string; lack?: Lack; /* `state` says it */ progress?: number; holds?: boolean; inside?: string; apart?: boolean; after?: number; off?: boolean; recordings?: readonly Recording[]; loose?: "out" | "in"; inLoose?: boolean; order?: { earlier?: string | null; later?: string | null } }
 /** What a box with a trigger listens to: tracks or boxes, by their ids. With none it's its own sound, if sound goes into it
  *  (`sound`), and nothing if not. `tap`: where a track's sound is taken. */
 export interface Hears { from: readonly string[]; tap?: Tap; sound: boolean }
@@ -195,8 +198,8 @@ export interface Track {
 
 export interface Macro extends Setting { id: string; moves: { track: string; node: number }[]; movesMacros: string[]; links: MacroLink[]; ramp?: { to: number; text: string }; back?: WayBack }
 /** What a macro can be asked to move: a setting of a box or a macro, by its name's place among them or its id, or a
- *  track's own level or pan. Master is the track "main". */
-export type MoveTarget = { box: string; setting: number | string } | { track: string; setting: "level" | "pan" };
+ *  track's own level or pan. Master is the track "main". Only a macro moves the tempo. */
+export type MoveTarget = { box: string; setting: number | string } | { track: string; setting: "level" | "pan" } | { tempo: true };
 /** `group`: the name typed for a new macro goes in it, so one undo takes back both. */
 export interface NewMacro { id: string; group: string }
 /** Where it goes now, or why not. `who`: who else was quicker, if that's why and it's known. */
@@ -205,8 +208,8 @@ export type Connected = { refused: string } | { macro: string; link: string; gro
 /** One thing a macro or control moves, by its cable's `id`. `says`: what that is, "Bass: Filter cutoff" or a macro's name, and
  *  without the track's name for a control on that track. `to`: the id of the box, macro or control, or of the track for its own
  *  level or pan, and `setting`: the setting's id. `macro`: its id, if it's a macro. `value`: how far, from 0 to 1 with none in the middle, and `text` the same in words. Without `scale`
- *  nobody said how far it can go. */
-export interface MacroLink { id: string; says: string; to?: string; setting?: string; macro?: string; value: number; text: string; scale?: AmountScale }
+ *  nobody said how far it can go. The tempo is `to` "song", and the id is made up, as it's no cable. `note`: what stands under it. */
+export interface MacroLink { note?: string; id: string; says: string; to?: string; setting?: string; macro?: string; value: number; text: string; scale?: AmountScale }
 /** About to land, counted in bars from now. `long`: it takes that many, such as a ramp, and with `bar` 0 or less it's running.
  *  `when`: instead of the bar, when nobody can say which, or when the song doesn't get there. `waits`: what it waits for, after
  *  "Waits for". `loading`: that's a recording, so it can't land before it's loaded. `refused`: why it couldn't be cancelled.
@@ -325,8 +328,8 @@ export interface Importing { rows: readonly Arriving[]; add: (files: readonly { 
 
 /** A notice at the bottom of the window. `kept`: it's about a Keep that can be changed, and this is its line in What's
  *  happened. `clip`: it's about a clip that was put in the grid, and can be shown there. `put`: it's about a copy put in the
- *  song, which can be changed. `show`: a clip in the song that it can show. */
-export interface Said extends Message { kept?: string; bars?: { from: number; to: number }; clip?: string; put?: Put; show?: string; change?: number; way?: Way }
+ *  song, which can be changed. `show`: a clip in the song that it can show. `track`: one whose sound it can show. */
+export interface Said extends Message { kept?: string; bars?: { from: number; to: number }; clip?: string; put?: Put; show?: string; track?: string; change?: number; way?: Way }
 
 /** What moves on every frame. Read from here while drawing, never through React. */
 export interface Now {
@@ -399,13 +402,17 @@ export interface Exports {
  *  dawai has nothing to play on, and won't have. */
 export interface Volume { db: number | "off"; moved?: boolean; muted?: boolean; noSound?: boolean }
 
-/** Which song it is, the number of its newest change, and what's being measured or was last. */
-export interface Measurements { of: string; newest: number; now?: Measuring }
+/** Which song it is, the number of its newest change, and what's being measured or was last. There's one at a time, so either `now`
+ *  or `push`: Push being found for the loudness the song aims for. */
+export interface Measurements { of: string; newest: number; now?: Measuring; push?: FindingPush }
 /** Measuring the song. Only with `Song.measuring`. */
 export interface Measures {
   /** Why it wasn't begun. */
   measure: (what: Measuring["what"]) => Promise<string | undefined>;
   cancelMeasure: (measuring: number) => void;
+  /** Finds Push for the song's aim, and sets it unless it's cancelled or the song changes meanwhile. It says how that went by itself.
+   *  It's over once dawai has begun. */
+  setPush?: () => Promise<void>;
 }
 
 export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs, Partial<Exports>, Partial<Measures> {
@@ -477,6 +484,11 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   sample: (of: string, from: number, to: number) => void; // a new sample of these bars, by where they start and end. `of`: a track, or a box in its sound
   box: (track: string, box: string, does: "switch" | "restart" | "duplicate" | "remove" | "earlier" | "later") => void | Promise<string | void>; // a box in a track's sound. It answers once it's done, with a copy's id
   renameBox: (track: string, box: string, name: string) => Wrong | Promise<Wrong>;
+  /** A Sampler's recordings. Adding answers with the new line's id, and `setRecording` takes where a knob is. */
+  addRecording?: (node: string, sample: string) => Promise<string | undefined | void>;
+  useRecording?: (line: string, sample: string) => void;
+  setRecording?: (line: string, setting: string, at: number) => void;
+  removeRecording?: (node: string, line: string) => void | Promise<void>;
   /** What a box listens to, in place of all it did. Without `from`, its own sound. Without `tap`, the one it had. */
   listen: (box: string, from?: string, tap?: Tap) => Wrong | Promise<Wrong>;
   addSection: (at: number, name: string) => Wrong | Promise<Wrong>; // these two answer as `renameMacro` does

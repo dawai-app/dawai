@@ -6,6 +6,7 @@ import { flushSync } from "react-dom";
 import { Button, Choices, Heading, Mark, Menu, Popover, Wave, useFrame } from "../look/index.ts";
 import { MODES, keyName, keyNotes, noteMenu, pitchClass, readKey } from "../link/units.ts";
 import { barAt, changeBar, holds, tempoAt } from "./bars.ts";
+import { useConnects } from "./connecting.tsx";
 import type { Act, Now, Song } from "./model.ts";
 import { Typed, numberRead, type Leaving, type Read } from "./typed.tsx";
 
@@ -36,13 +37,14 @@ export interface Opened { at: number; paused: boolean; n: number }
 export function Times({ song, now, act, off }: { song: Song; now: Now; act: Act; off?: boolean }) {
   const words = useRef<HTMLSpanElement>(null), leaving = useRef(new Set<() => void>()), latest = useRef(now);
   const [opened, open] = useState<Opened>();
-  const moved = song.tempoMoved, who = moved?.who;
+  const moved = song.tempoMoved, who = moved?.who, { tempo: pick } = useConnects();
   latest.current = now;
 
   // It writes only what changed, and never draws the rest of the top bar again.
   const write = () => {
     const all = facts(song, now), here = words.current!, button = here.closest("button")!;
-    const hint = `Tempo, signature and key: ${all.bpm}${all.to}${all.moved ?? ""} ${all.signature} ${all.key}`;
+    // While picking what a macro should move, a press connects the tempo and opens nothing.
+    const hint = pick ? `Tempo: ${all.bpm}${all.to}. ${pick.hint}` : `Tempo, signature and key: ${all.bpm}${all.to}${all.moved ?? ""} ${all.signature} ${all.key}`;
     for (const part of ["bpm", "to", "signature", "key"] as const) {
       const e = here.querySelector(`.${part}`)!;
       if (e.textContent !== all[part]) e.textContent = all[part];
@@ -71,7 +73,7 @@ export function Times({ song, now, act, off }: { song: Song; now: Now; act: Act;
   return (
     <span className={"tempo" + (moved ? " moved" : "") + (drag.can ? " can-drag" : "")} {...drag.props}>
       <Popover kind="quiet" button={<span className="facts" ref={words}>
-        <span className="bpm-part">{moved?.macro ? <Wave /> : who && who.shape !== 0 ? <Mark who={who} /> : null}<span className="bpm" /><span className="to" /></span><span className="signature" /><span className="key" />
+        <span className="bpm-part" data-pick={pick && (pick.can ? "can" : "cannot")}>{moved?.macro ? <Wave /> : who && who.shape !== 0 ? <Mark who={who} /> : null}<span className="bpm" /><span className="to" /></span><span className="signature" /><span className="key" />
       </span>} hint="Tempo, signature and key" label="Tempo, signature and key">
         <div className="times-panel">{opened && <Panel key={opened.n} song={song} now={now} act={act} place={opened} onPlace={(at) => open({ ...opened, at })} leaving={leaving} />}</div>
       </Popover>
@@ -180,12 +182,16 @@ export function Panel({ song, now, act, place, onPlace, leaving }: { song: Song;
   );
   // What's heard is written into the song, and the move is over, so nothing sounds different. It's one change with Undo.
   const keep = () => tempoSays(Promise.resolve(act.setTempo(song.tempos[0]!.id, { bpm: heardAt(song, now!) })).then((wrong) => { if (!wrong) act.giveTempoBack(); return wrong; }));
+  const ways = useRef<HTMLSpanElement>(null), connects = useConnects();
+  const under = () => { const r = ways.current!.getBoundingClientRect(); return { x: r.left, y: r.bottom }; };
+  const moves = connects.menu({ tempo: true }, false, under);
   return (
     <>
       <section aria-label="Tempo">
         {part("Tempo", tempo.at, song.tempos.length > 1)}
         {now && !act.cannot?.has("turnTempo") && <NowTempo song={song} now={now} act={act} leaving={leaving} />}
         {now && song.tempoMoved && song.tempos.length === 1 && <span className="buttons"><Button small onPress={keep}>Make this the song’s tempo</Button></span>}
+        {now && moves.length > 0 && <span className="buttons" ref={ways}>{moves.map((m) => <Button key={m.name} small onPress={m.onPress!}>{m.name}</Button>)}</span>}
         <Typed key={tempo.at} label="In the song" shown unit="bpm" value={tempo.bpm} read={bpmRead} leaving={leaving} onSend={(bpm) => act.setTempo(tempo.id, { bpm })} />
         {after && <div className="until">
           <span className="dim">At bar {barAt(song, after.at)}: {after.bpm} bpm</span>

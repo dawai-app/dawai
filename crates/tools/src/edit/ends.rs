@@ -1,10 +1,11 @@
 //! The two ends of a connection: what an agent calls them, and the cables between them.
 use super::add::{Role, role};
-use crate::Refusal;
+use super::connect_tempo;
 use crate::about::{entries, few, info, track_of};
 use crate::look::values::Reading;
 use crate::names::{Of, Thing};
 use crate::places::plain;
+use crate::{Refusal, tempo};
 use song::{Id, Kind, Part, Record, Setting, Value};
 
 pub const TRIGGER: &str = "trigger";
@@ -14,6 +15,8 @@ pub enum End<'a> {
     Setting(Id, &'a Setting),
     Trigger(Id),
     Whole(Id),
+    /// The song's own.
+    Tempo,
 }
 
 impl End<'_> {
@@ -22,6 +25,7 @@ impl End<'_> {
             End::Setting(id, setting) => reading.names.setting(*id, setting.id),
             End::Trigger(id) => format!("{}.{TRIGGER}", reading.names.name(*id)),
             End::Whole(id) => reading.names.name(*id),
+            End::Tempo => tempo::NAME.into(),
         }
     }
 }
@@ -49,6 +53,9 @@ pub fn can_move(reading: &Reading, node: Id, fast: bool) -> Vec<String> {
 /// What `to` or `from` means.
 pub fn end<'a>(reading: &Reading<'a>, to: &str) -> Result<End<'a>, Refusal> {
     let names = &reading.names;
+    if tempo::is_called(to, names) {
+        return Ok(End::Tempo);
+    }
     let before = to.trim().rsplit_once('.');
     if let Some((node, _)) = before.filter(|(_, last)| plain(last) == TRIGGER) {
         let node = names.find(node)?.id;
@@ -186,6 +193,7 @@ pub fn goes_to(reading: &Reading, from: Id) -> Vec<String> {
             (None, None) => names.name(to),
         });
     }
+    all.extend(connect_tempo::is_on(reading, from).map(|_| tempo::NAME.into()));
     all.extend(sends.iter().map(|send| names.name(send.to)));
     all
 }

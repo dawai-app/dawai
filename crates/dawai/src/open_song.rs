@@ -33,6 +33,7 @@ use tools::BroughtIn;
 use translator::{Plays, Recordings, Translator, place_in_plan, shut_all_but, song_id};
 
 mod another;
+mod busy;
 mod guests;
 mod hands;
 mod measures;
@@ -171,6 +172,8 @@ pub struct OpenSong {
     heard: Option<Heard>,
     /// How many looks at the levels have found Master over 0 dB. It only goes up.
     clipped: u64,
+    /// Whether the Mac can keep up with it.
+    busy: busy::Watch,
     /// Where players are run.
     runs: runs::Runs,
     /// In steps, the player that was let go, while it fades.
@@ -424,6 +427,8 @@ pub struct Health {
     pub longest_wait: Option<f64>,
     /// How often memory was reserved on the audio thread.
     pub memory_reserved: Option<u64>,
+    /// Whether the Mac can hardly keep up with the song. Nothing while it can.
+    pub busy: Option<Option<link::Busy>>,
     pub late: Late,
     pub sound: Option<Loudness>,
     /// The last one that was asked for.
@@ -516,6 +521,7 @@ impl OpenSong {
             turn: 1,
             heard: None,
             clipped: 0,
+            busy: busy::Watch::default(),
             runs: runs::Runs::default(),
             hands: hands::Hands::default(),
             tries: tries::Tries::default(),
@@ -2629,6 +2635,7 @@ impl OpenSong {
             overloads: numbers.and_then(|n| Some(n.overloads?.saturating_sub(n.early_overloads?))),
             longest_wait: numbers.and_then(|n| n.longest).map(part),
             memory_reserved: numbers.and_then(|n| n.memory),
+            busy: numbers.map(|_| self.is_busy()),
             late: self.late,
             sound: speakers.map(Loudness::of),
             kept: self.keeping.as_mut().map(Keeping::how_is_it),
@@ -3062,6 +3069,10 @@ impl link::Dawai for OpenSong {
         self.troubles()
     }
 
+    fn busy(&self) -> Option<link::Busy> {
+        self.is_busy()
+    }
+
     fn saved(&self) -> u64 {
         self.on_disk()
     }
@@ -3084,6 +3095,10 @@ impl link::Dawai for OpenSong {
 
     fn measure(&mut self, what: ToMeasure) -> Result<u64, String> {
         self.measures(what)
+    }
+
+    fn sets_push(&mut self, number: u64, ask: Ask) -> Result<Option<Asked>, Refused> {
+        self.sets_the_push(number, ask)
     }
 
     fn cancel_measure(&mut self, number: u64) -> bool {

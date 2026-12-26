@@ -13,6 +13,7 @@ import { kept, NOTHING_MEASURED } from "./measured.ts";
 import type { KeepAsked } from "./keep.tsx";
 import { SoundsPanel, type Search } from "./sounds.tsx";
 import { openSound, type AtBox } from "./tabs/sound.tsx";
+import { useGoto } from "./goto.tsx";
 import type { Grid } from "./grid.tsx";
 import { pressLoop } from "./loop.ts";
 import { clipId, Keeping } from "./kept.ts";
@@ -237,6 +238,10 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
     if (here !== last.current) look((last.current = here));
   });
 
+  const goto = useGoto(song, now, act, line);
+  const goes = useRef(goto.go);
+  goes.current = goto.go;
+
   useEffect(() => {
     const press = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return; // what has the keyboard took it
@@ -246,6 +251,8 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       else if (view === "Song" && zoomKey(key, line)) {}
       else if (trouble) return; // the rest changes something
       else if (e.repeat && [" ", "m", "s", "l"].includes(key)) {} // held down: once is enough
+      // Shift with the comma key gives another sign on some keyboards, so it goes by the key too.
+      else if (key === "." || key === "," || (e.shiftKey && (e.code === "Comma" || key === "<" || key === ";"))) { if (!e.repeat) goes.current(key === "." ? "on" : e.shiftKey ? "start" : "back"); }
       else if (key === " ") act.play();
       else if ((key === "m" || key === "s") && selected === "main") {} // Master can't be muted or soloed
       else if (key === "m" && selected) { if (!song.going?.some((t) => t.id === selected)) act.mute(selected); }
@@ -387,6 +394,12 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
     return done;
   };
   const inSong = (m: Said) => (trouble || m.show === undefined ? [] : [{ name: "Show it", onPress: () => { onSaid(m.id); toClip(m.show!); } }]);
+  // The sound of a track that a notice is about, in the view that's shown.
+  const toSound = (m: Said) => {
+    const track = trouble || m.track === undefined ? undefined : [...song.tracks, ...(song.master ? [song.master] : [])].find((t) => t.id === m.track);
+    // A long name would leave no room for the words beside it.
+    return track ? [{ ...(track.name.length > 16 ? { name: "Show it", label: `Show it: ${track.name}` } : { name: `Show ${track.name}` }), onPress: () => { openSound(openTab, track.id); intoSight(track.id); } }] : [];
+  };
   // "Hear it" on the notice after a Keep or "Put in the song": Song with those bars in sight, and it plays from the first.
   const hear = (from: number, to: number) => {
     setView("Song");
@@ -423,13 +436,13 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   return (
     <Selected value={picked}><Tools value={slots.tools}><Connects value={connects}><Frame
       bar={bar}
-      top={<TopBar song={song} now={now} view={view} act={act} trouble={trouble} none={none} saved={saved} quit={quit} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} unheard={unheard} onView={setView} keepAt={keepAt} keeping={keepBox} onKeeping={openKeep} agents={agents} connecting={connecting} onConnecting={connect} />}
+      top={<TopBar song={song} now={now} view={view} act={act} goto={goto} trouble={trouble} none={none} saved={saved} quit={quit} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} unheard={unheard} onView={setView} keepAt={keepAt} keeping={keepBox} onKeeping={openKeep} agents={agents} connecting={connecting} onConnecting={connect} />}
       macros={!none && <Macros song={song} act={act} volume={volume} knobs={(id, e) => macros.current.set(id, e)} added={addedMacro} shows={showLink} ramping={ramping} />}
       road={trouble ? <SoundTrouble trouble={trouble} none={none} act={act} saved={saved} fault={fault} quit={quit} /> : <Road song={song} now={now} unused={!waited} onOpen={showChange} />}
       side={!none && <AgentsPanel openClip={trouble ? undefined : openClip} song={song} playing={live.now.playing} act={act} agents={agents} onConnect={() => connect(true)} onChangeKeep={trouble ? undefined : (of, bars, newest) => openKeep({ of, bars, newest })} />}
       sounds={!none && <SoundsPanel song={song} selected={selected} act={act} search={searched} onBack={back} onAdded={select} onEffect={effectAdded} importing={importing} />}
       notices={<>
-        <Notices busy={busy} onGone={onSaid} messages={said.map((m) => ({ ...m, actions: [...hears(m), ...(m.actions ?? []), ...changes(m), ...shows(m), ...inSong(m), ...inWay(m)] }))} />
+        <Notices busy={busy} onGone={onSaid} messages={said.map((m) => ({ ...m, actions: [...hears(m), ...(m.actions ?? []), ...changes(m), ...shows(m), ...inSong(m), ...toSound(m), ...inWay(m)] }))} />
         <span ref={putAt} className="put-at" />
         {menus}
         {putBox && putAt.current && <PutBox key={putBox.n} put={putBox} under={putAt.current} change={changePut} onClose={() => setPutBox(undefined)} />}

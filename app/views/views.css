@@ -11,6 +11,9 @@ html { overscroll-behavior: none; }
 
 .topbar { grid-area: top; display: flex; align-items: center; gap: 12px; padding: 0 16px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .topbar .button.main { min-width: 92px; } /* as wide as "Hear it" */
+.topbar .goto { display: flex; gap: 2px; }
+.topbar .goto .button { min-width: 24px; padding: 0 5px; }
+.goto svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .position { min-width: 66px; font-size: var(--text-big); font-weight: var(--weight-strong); font-stretch: var(--width-wide); font-variant-numeric: tabular-nums; }
 .position.silent { color: var(--dim); }
 .facts { display: flex; gap: 12px; }
@@ -18,6 +21,7 @@ html { overscroll-behavior: none; }
 .tempo.moved .bpm { min-width: 7ch; font-variant-numeric: tabular-nums; } /* so nothing beside it shifts as it changes */
 .facts .bpm-part > :is(.mark, .wave) { flex: none; margin-right: 4px; }
 .facts .bpm-part > .mark { width: 12px; height: 12px; }
+.facts .bpm-part[data-pick="cannot"] { opacity: 1; color: var(--dim); } /* faded, and still readable */
 .tempo { display: flex; flex: none; align-items: center; gap: 8px; }
 .tempo.can-drag > .button:has(> .facts) { cursor: ns-resize; touch-action: none; user-select: none; }
 .button:has(> .facts) { padding: 0 8px; margin: 0 0 0 -8px; } /* its words stay in line with the rest */
@@ -81,7 +85,9 @@ html { overscroll-behavior: none; }
 .topbar[data-step~="2"] .tempo { gap: 4px; }
 .topbar[data-step~="2"]:has(.loops):has(.solo-note) .tempo-back > .button { padding: 0 6px; }
 .topbar[data-step~="2"]:is(:has(.loops), :has(.solo-note)) .song-name > .button { visibility: hidden; width: 0; padding: 0; margin: 0 -8px 0 0; } /* its panel still opens there */
-.topbar[data-step~="3"] .keeps .more, .topbar[data-step~="4"] .solo-note .more { display: none; }
+.topbar[data-step~="3"] .keeps .more, .topbar[data-step~="4"] .solo-note .more, .topbar[data-step~="5"] .goto-on, .topbar[data-step~="6"] .goto-start { display: none; }
+/* The fullest bar: its parts stand as close as controls go. The two `:has` are only there to count for more than the rules above. */
+.topbar[data-step~="5"]:has(.goto):has(.choices) { gap: 4px; padding: 0 4px; }
 
 .macros { grid-area: macros; position: relative; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 14px 8px 16px; border-right: 1px solid var(--line); overflow: hidden; }
 /* The padding is inside, so what sticks out above a knob or round a ring isn't cut off. */
@@ -232,6 +238,10 @@ html { overscroll-behavior: none; }
 .box-panel .back { margin-left: -8px; }
 .box-panel .all { display: flex; flex-wrap: wrap; gap: 10px 14px; padding-top: 8px; }
 .box-panel .bad { color: var(--alarm); }
+.box-panel .recordings { max-width: 560px; padding-top: 14px; display: grid; gap: 8px; justify-items: start; }
+.box-panel .recordings > .control-rows { justify-self: stretch; }
+.box-panel .recordings .control-row .pick { flex: 0 0 110px; }
+.box-panel .recordings .control-row .what .menu { min-width: 0; }
 .box-panel > .moves { max-width: 300px; padding-top: 12px; }
 .move > .does { display: flex; gap: 2px; }
 .ways > .buttons { justify-self: start; }

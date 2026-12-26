@@ -1309,6 +1309,12 @@ fn a_measurement_is_begun_replaced_and_cancelled() {
     let said = window.until(ask);
     assert_eq!(said[0]["measuring"]["how"], "cancelled");
     assert_eq!(said[1]["is"], "answer");
+    // The push of a limiter is one more thing to look for. Only the real one finds it: see crates/dawai/tests/measuring.rs.
+    let ask = window.asks(common::example("window-measure-push"));
+    assert_eq!(window.until(ask)[0]["measuring"]["what"], "push");
+    let ask = window.asks(common::example("window-set_push"));
+    let said = window.until(ask).pop().unwrap();
+    assert_eq!(said["wrong"], "This dawai can't find a push");
 }
 
 /// A song with two tracks, and an agent's clip of 8 quarters on the first: the desk, the window, both tracks and the clip.

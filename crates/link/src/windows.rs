@@ -61,6 +61,7 @@ const TAKES: &[&str] = &[
     "unsolo",
     "give_back",
     "ramp",
+    "set_push",
     "stop_ramp",
     "turn_tempo",
     "let_go_tempo",
@@ -135,6 +136,35 @@ pub struct Volume {
     pub is_muted: bool,
     /// This dawai has nothing to play on, and never will.
     pub has_no_sound: bool,
+}
+
+/// How the Mac doesn't keep up with the song.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Busy {
+    pub how: HowBusy,
+    /// The tracks that use the most, the largest first. None if the song isn't the reason, or as long as nobody knows.
+    pub tracks: Vec<Id>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HowBusy {
+    /// It takes nearly all the time there is.
+    Nearly,
+    /// Sound keeps coming too late.
+    Breaking,
+    /// That too, but the song leaves more than half of the time.
+    NotTheSong,
+}
+
+impl HowBusy {
+    /// As a window is told.
+    pub fn word(self) -> &'static str {
+        match self {
+            HowBusy::Nearly => "nearly",
+            HowBusy::Breaking => "breaking",
+            HowBusy::NotTheSong => "not_the_song",
+        }
+    }
 }
 
 /// Why the recording of a sample can't be heard.
@@ -693,6 +723,7 @@ impl Windows {
         }
         now.saving = messages::saving(&dawai.saving());
         now.troubles = messages::troubles(&dawai.troubles());
+        now.busy = messages::busy(dawai.busy().as_ref());
         now.volume = messages::volume(&dawai.volume());
         if has_changed || now.next.is_null() {
             now.next = messages::next(stage.song().next_undo(&self.you));
@@ -1368,6 +1399,15 @@ impl Windows {
                     Err(why) => Answer::cannot(number, &why),
                 },
                 None => Answer::cannot(number, "it doesn't say what to measure"),
+            },
+            ("set_push", _) => match ask.get("measuring").and_then(Json::as_u64) {
+                Some(which) => match dawai.sets_push(which, Ask::person(by)) {
+                    Ok(asked) => Answer::done(number, asked.map(|a| a.number), &nothing_new),
+                    Err(refused) => {
+                        Answer::refused(number, &refused, &nothing_new, &self.you, dawai.people())
+                    }
+                },
+                None => Answer::cannot(number, "it doesn't say which measurement"),
             },
             ("cancel_measure", _) => match ask.get("measuring").and_then(Json::as_u64) {
                 Some(which) if dawai.cancel_measure(which) => {

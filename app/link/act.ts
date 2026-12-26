@@ -16,6 +16,7 @@ import { byName, peopleOf, Shapes } from "./now.ts";
 import { lineOf, linesWith, sayable, waysTo } from "./refused.ts";
 import { byOrder, nameOf } from "./shown.ts";
 import { boxActs } from "./boxes.ts";
+import { recordingActs } from "./recordings.ts";
 import { macroActs } from "./macros.ts";
 import { keepActs } from "./keep.ts";
 import { noteActs } from "./notes.ts";
@@ -295,7 +296,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     ...sampleActs({ dawai, ask, tell, named, notice, say, unsay }),
     ...keepActs({ dawai, ask, tell, say, unsay }),
     ...(takes.has("export") && exportActs({ dawai, ask, reason: (why) => curly(reason(why)), say: (text) => say({ id: "no cancel", stays: true, text }) })),
-    ...(takes.has("measure") && measureActs({ dawai, ask, reason: (why) => curly(reason(why)), say: (text) => say({ id: "no cancel measure", stays: true, text }) })),
+    ...(takes.has("measure") && measureActs({ dawai, ask, notice: (text, number, stays) => notice("push", text, number, { name: "Push", stays }), tell: (o) => tell(o, { name: "Push", done: "set", doing: "setting" }), reason: (why) => curly(reason(why)), say: (text) => say({ id: "not measured", stays: true, text }) })),
     play: () => {
       if (!here()) return;
       // A press goes by what was last asked, so a second one before the answer takes the first back.
@@ -415,6 +416,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     setKey: (key) => mark(changed("Key"), [{ set: "song", field: "key", ...(key && { now: key }) }]),
     setAim: (aim) => mark(changed("Aim"), [{ set: "song", field: "aim", now: aim }]),
     ...boxActs({ dawai, change, tell, named, notice }),
+    ...recordingActs({ dawai, change, tell, named, notice, window: { gesture, letGo } }),
     addNode: async (is, name, place, where) => {
       const o = await change([{ do: "add_node", as: "?node", is, ...("in" in place ? { in: place.in as Ref } : { after: place.after as Ref }) }]);
       if (o.is === "refused") return { wrong: curly(reason(o.why)) };
