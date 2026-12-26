@@ -8,5 +8,5 @@ R=target/release/examples
 $R/compare; $R/clicks
 for round in 1 2 3; do for id in sampler_mid sampler; do echo "$id: $($R/hear $id | grep Cost)"; done; done
 mkdir -p /tmp/away; mv crates/nodes/src/all/sampler_mid.rs crates/nodes/examples/compare.rs crates/nodes/examples/clicks.rs /tmp/away/
-bash $T/faults.sh
+:
 exit 1

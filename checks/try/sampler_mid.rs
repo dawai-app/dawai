@@ -356,4 +356,3 @@ impl<const V: usize> Node<V> for State<V> {
     }
 }
 
-/// A recording to try, called an A3. Each sample is what `f` gives for its place, and the opposite on the right.

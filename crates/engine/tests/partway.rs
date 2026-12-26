@@ -236,7 +236,8 @@ fn outside_a_box_it_plays_the_rest_too() {
     };
     let heard = w.hear(tempo(120.0), node, start, 60_000);
     assert!(step(&heard) < 1.5 / 240.0, "{}", step(&heard));
-    near(place(heard[37_500 + 300]), 25_300.0, 3.0);
+    // Outside a box a note begins with its block, so up to 32 samples early.
+    near(place(heard[37_500 + 300]), 25_316.0, 19.0);
 }
 
 /// The middle of each eighth of a beat, for two beats, in ticks.

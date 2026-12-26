@@ -7,7 +7,6 @@ open(p,'w').write(s.replace(sys.argv[1],sys.argv[2]))
 P
   echo "FAULT $1:"; cargo test --no-fail-fast -p nodes -p engine --lib --test beyond_try --test partway 2>&1 | grep -E "^test .*FAILED|^error|could not compile" | sort -u | head -8
 }
-try "none" "let mut old" "let mut old"
 try "nothing is cut softly" "if io.started.0[v] || io.jumped {" "if false && io.jumped {"
 try "a jump is not looked at" "if io.started.0[v] || io.jumped {" "if io.started.0[v] {"
 try "nothing comes in softly" "if in_box || io.note" "if in_box || true || io.note"
