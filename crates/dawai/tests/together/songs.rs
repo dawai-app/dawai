@@ -313,10 +313,13 @@ fn a_person_copies_the_song_that_plays_with_what_waits_to_land() {
     fern.does("project", opens("First song"));
     let rains = rain();
     fern.does("look", json!({}));
+    // How loud the track is that's called Drums: a setting of its own level node.
     let drums = |song: Value| {
-        let all = song.as_array().expect("records").clone();
-        let drums = all.into_iter().find(|one| one["name"] == "Drums");
-        drums.expect("First song has drums")["level"].clone()
+        let all = song.as_array().expect("records");
+        let track = |one: &&Value| one["kind"] == "track" && one["name"] == "Drums";
+        let track = all.iter().find(track).expect("First song has drums");
+        let level = |one: &&Value| one["is"] == "level" && one["in"] == track["id"];
+        all.iter().find(level).expect("it has a level")["level"].clone()
     };
     let (mut window, _) = person(&dawai, &place);
     let ask = window.asks(json!({"is": "play"}));
