@@ -190,14 +190,18 @@ export function Macros({ song, act, knobs, added, shows, ramping }: { song: Song
   const [picked, pick] = useState<MoveTarget>(), other = picked && act.rampOf?.(picked);
   const options = [...song.macros.map((m) => ({ name: m.name, target: macro(m.id) })), ...(other && !("box" in picked! && song.macros.some((m) => m.id === picked!.box)) ? [{ name: other.name, target: picked! }] : [])];
   const choose = (target: MoveTarget) => { const is = act.rampOf?.(target); if (is) change({ target, to: is.percent ? "90" : is.text }); };
-  const asked = useRef(0);
+  // "to" is selected in an effect of its own: by then the box shows what was asked for.
+  const heard = useRef(0), [asked, ask] = useState(0);
   useEffect(() => {
-    if (!ramping || asked.current === ramping.n) return;
-    asked.current = ramping.n;
+    if (!ramping || heard.current === ramping.n) return;
+    heard.current = ramping.n;
     pick(ramping.target);
     choose(ramping.target);
-    requestAnimationFrame(() => box.current?.querySelector<HTMLInputElement>("input")?.select()); // "to"
+    ask(ramping.n);
   }, [ramping]);
+  useEffect(() => {
+    if (asked) box.current?.querySelector<HTMLInputElement>("input")?.select(); // "to"
+  }, [asked]);
   const change = (by: Partial<typeof ramp>) => { edits.current++; refuse(undefined); set({ ...ramp, ...by }); };
   // A macro whose list is open and that someone else removes is told of. After Delete the keyboard goes to the next one.
   const opened = useRef<{ id: string; name: string }>(undefined), next = useRef<{ gone: string; to?: string }>(undefined);
