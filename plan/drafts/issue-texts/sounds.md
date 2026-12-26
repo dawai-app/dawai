@@ -1,127 +1,114 @@
-Instruments lead: dawai comes with sounds that anyone can add by name. This makes the place they live and the way they're added, with one sound in it: the Deep kick. Tickets 25 to 28 then only add files.
+Instruments lead: dawai comes with a few open starter sounds, each made of its basic parts. This makes the place they live and how one gets into a song, with one sound in it: a Clap. Snare and hats come next, and are only files.
+
+**Checked again on 26 December 2026, against main at 4b84c5e0, by reading.** The sound browser is in (#1009, #1012, #1017), so much of the older text is out of date. This takes its place. Nothing was built, run or heard for it.
+
+**The rule for all of it: the basic parts come first.** The owner wants "the flexibility to make whatever sound".
+- **A starter sound is only nodes, settings and cables that anyone could have put there.** Once it's on a track it's no different from one built by hand: every part shows, turns, and can be moved, swapped or removed. There's no "preset" box, and no way back to a file.
+- **Nothing in dawai is only there for one of them.** If a sound needs something the nodes can't do, that's a ticket for a node, or the sound waits.
+- **The plain ones stay,** and stay first in every list: Saw, Tone, FM pair, Pluck, Kick, Metal noise, Noise, and the twelve effects.
+- **Few.** product.md says "a few open starter sounds". Step 1 and the three drums are all that's planned here. Others only come when someone asks.
+
+## How the files fit the list that's there
+
+`SOUNDS` in `crates/link/src/sounds.rs` has the seven plain sounds and the twelve effects. They stay there, in code: each is one node with a level. **The files come after them, in the same list, and don't take their place.** The comment at the top of that file says otherwise, so change it.
+
+| | Plain ones | Starter sounds |
+|---|---|---|
+| Where | `SOUNDS`, as now | one file each in `sounds/` |
+| `id` in the list | the node's | the file's name, such as `clap`. Never one that a node or a plain sound has |
+| How the window adds it | `add_sound` | `add_sound`, the same action, with `to` or without |
+| On a track without a sound | goes in front of its effects | the same |
+| On a track with a sound | refused | refused, in the same words |
+
+**So the Sounds tab needs no new part.** A Clap stands below Noise, and a search says it's a Drum. One small thing is new on the connection: a search can find something whose `is` is `sound`. The window drops kinds it doesn't know, so `isKnown` in `app/link/dawai.ts`, `FoundKind` in `messages.ts` beside it and `pretend.ts` learn it.
+
+## Step 1: the files, and the Clap in the Sounds tab
 
 **Done when**
-- A sound is one file in `sounds/`, and adding one there is all it takes: nothing else names it.
-- `{"add": "track", "sound": "Deep kick"}` adds a track that plays it. `name` can be left out: it's then called after the sound, with the next free number if that's taken.
-- `find` lists them, and finds them by any words.
-- `{"add": "node", "is": "Dub echo", "to": "chords"}` adds an effect made of several nodes, where one node would go.
-- What's added is a copy, with new ids and no link back. Changing a sound later never changes a song.
-- One undo takes it all out again.
+- One file in `sounds/` is all it takes. Nothing else names it.
+- The Sounds tab lists the Clap after the plain sounds, search finds it, and Add gives it to a track as it does a plain one.
+- Every part of it shows on the track and can be changed. One undo takes all of it out.
 
-**The file.** A first line about it, then the records of one track, written as in `song.jsonl`:
+**See it:** in a new song press "/", type "clap", add it. Write a few notes on its row and press Play. Open the Sound tab and turn a knob.
+
+**The file:** a first line about it, then its records, written as in `song.jsonl`.
 
 ```
-{"dawai":"sound","version":1,"name":"Deep kick","sort":"drum","words":["kick","sub","808","low","long"],"about":"A low kick that rings for three seconds."}
-{"id":"t1","kind":"track", ...}
-{"id":"n5","kind":"node","in":"t1","is":"notes","name":"Kick drum","on":true,"set":{...}}
+{"dawai":"sound","version":1,"name":"Clap","sort":"drum","short":"Three hands, one room","about":"Three bursts of noise a moment apart, and a longer one behind them.","words":["hands","snap"]}
+{"id":"n1","kind":"node","in":"t1","is":"notes","name":"Clap","on":true,"set":{…}}
+…
+{"id":"w9","kind":"cable","from":"n1","to":"t1"}
 ```
 
-- `sort` is instrument, drum or effect. `find` shows it.
-- **Write numbers with their point: `44.0`.** In the song's own text `44` is a count, and a setting such as `tune` refuses that. The small example program below gets it right by itself.
-- It's always one whole track with its own four nodes, also for an effect. So the song's own rules can check every file, and there's one way to read them. An effect is what lies between that track's `in` and its `mute`: one way in, one way out, and nothing else on the track. The track's own four nodes are at their starting values, because an effect's file can't bring those along.
-- No clips, curves, players or macros. Colour and order are the song's to choose.
+- **`t1` stands for whichever track it goes on,** and isn't in the file. A cable to `t1` is the sound's way out. The track's own four nodes aren't in it either, so a sound never touches the track's level or pan. That's simpler than the whole track the older text and the branch have, and it's what plan/song-format.md says: "some nodes, cables, entries and samples".
+- `sort` is `instrument` or `drum`. `short` is for the row in the window, a few words as the plain ones have ("Bells to metal"). It goes out as their `about` does. `about` is one sentence.
+- Only nodes, entries and cables. No recordings yet, no clips, curves, players or macros.
+- Numbers have their point, `44.0`: in the song's text `44` is a count, and a setting refuses that.
+- **It writes down every setting that matters to it,** also one that's at its starting value.
 
-**The first sound: Deep kick, "subby"**
+**Where each part goes**
+- **`song`** reads a file's text and gives the sound, or says which line is wrong. It also has one action on `SongDraft` that puts a sound on a track that's there: new ids, names made free on that track, and each cable to `t1` goes where `add_node` would have sent a new source (`for_a_source`, looked up once, before anything is added). It goes through `whole`, so all of it happens or none. Whoever adds a new track does that first, in the same draft.
+- **A sound is right if a new song takes it** by that same action. That's the whole check on reading, so there's no second set of rules.
+- **`dawai`** gets a build script that finds the files, as `crates/nodes/build.rs` finds nodes, and builds them in. It hands `stage` the finished list when it starts. `stage` keeps it as data, and is empty of sounds in its own tests.
+- **`link`** puts them in the list the window gets, after `SOUNDS`, and `add_sound` looks there second. For its `find`, `stage` gets an `Is::Sound` and an `Item::sound`, made as `Item::help` is, and `link` adds those to `Things`. `tools` doesn't, until step 3.
+- **checks/parts.json:** `dawai` reads `sounds/`. rust-test and rust-reads compare whole file names today, so both learn that a name ending in `/` is a folder.
+
+**From the branch `aaw/builder-38-484`** (4bed257a, never compiled) take reading, writing and `make_the_rest`. What's about a track's own nodes (`own_parts`, `match_own_cables`, the last loop in `copy_track_in`) isn't needed any more. main has a `copy_track` of its own now, so that name is taken. `song::random` uses the new action now and then, so the seeds kept for something have to be looked at again.
+
+**The Clap.** It's the one in First song (`drums` in `crates/dawai/src/first_song.rs`), which the owner has heard and liked, as it is there with the Air knob at 50 %:
 
 | Where | Settings |
 |---|---|
-| The Notes box, "Kick drum" | `until` The end, `play` Mono, `velocity` 60 %, `lowest` and `highest` C2, one row: Kick on C2 |
-| `kick` in it, "Kick" | `tune` 44 Hz, `punch` 24 st, `tail` 3000 ms (3 s), `level` where it starts, -6 dB |
+| Notes box "Clap" | `lowest` and `highest` 39, `velocity` 60 %, `attack` 0.1 ms, `decay` 177 ms, `sustain` 0 %, `release` 60 ms, one row: Clap on 39 |
+| Three `noise`, "Hand 1" to "Hand 3" | `level` -60 dB, each lifted by an `envelope` of its own: `attack` 0.1, 11 and 22 ms, `decay` 60 ms, `sustain` 0 %, by +58, +60 and +62 dB |
+| A `noise`, "Room" | `level` -12 dB |
+| A `filter`, "Band", which all four go through | `kind` Band, `cutoff` 1600 Hz, `resonance` 20 % |
 
-`until` The end, because a short note would cut it off. `play` Mono, so hits don't pile up. Only C2 plays it, because 25 puts a Rim beside it in a box of its own.
+If it's too loud or too quiet by the test below, move all four noises by the same number of dB, and say by how much.
 
-**In four steps, each a pull request of its own**
-1. **The files, adding one as a track, the checks, and the Deep kick.** It needs nothing more than what's in main, so it can start now.
-2. **`find` knows them.** After #43, which brings the search. If #43 is in before step 1 is finished, do it there.
-3. **Effects made of several nodes.** A test's own effect is enough until 28 brings real ones.
-4. **Recordings beside a sound.** Each has a line that says where it came from and that we may ship it, and it's copied into the song's `samples/`. Nothing before 25's Dusty kit needs this.
+**Tests, few**
+- In `song`: a sound on a new track, on an empty one, and on one with an effect. Twice on two tracks, and changing one leaves the other. One undo brings the song back, record for record. A file with a setting that no node has is refused, with its line. So is a record that names something that isn't there.
+- **Over every file, in `crates/dawai/tests/sounds.rs`,** so a new one needs no new test. It opens. Each row, or for an instrument a note and a chord, isn't silent, and is silent again within 10 seconds. A drum's hit peaks at -6 dB at most and an instrument's note at -13 dB, as for the plain ones. Every hit of noise is another one, so listen to 64 hits, as that file does for Noise. No two have one name, and no id is a node's.
+- That test prints each one's loudness beside the plain sounds', and doesn't judge it. The ear does.
+- Written again from what was read, each file is the same.
+- One search from a window finds the Clap, and the window keeps it.
 
-**Rough approach**
-- **No new crate.** The chief architect said yes to this split on 23 December 2026, from the draft:
-  - `song` reads a piece of a song from text and copies it in. `Reader::record` in saving/text.rs already reads a record, and refuses a node or setting that isn't there. `read_start` in saving/read.rs reads a first line. It takes JSON, which the others may not use, so `song` gets one function that takes a whole file's text and gives its first line and its records. A sound someone saves themselves is read the same way later.
-  - `dawai` gets a build script that finds the files, as `crates/nodes/build.rs` finds nodes, and builds them into the program. Then none can be missing when it runs, and a changed sound rebuilds and tests only `dawai`. It hands `stage` the finished list when it starts.
-  - `stage` keeps that list, beside its `find`, for agents, the window and the search. It's data: `stage` opens no file. The tests of `stage` and `tools` have a small list of their own, so they don't fail when a sound changes.
-- In checks/parts.json, `dawai` reads `sounds/`. The check rust-test compares whole file names, so it can't take a folder yet. That's a small change to it, and has the chief architect's yes.
-- Recordings may be too big to build in. Ask the chief architect in step 4.
-- Copying in is an action of `SongDraft`, in a file of its own in crates/song/src/actions/, beside `add_track` and `add_node`. It goes through `whole`, as those do, so all of it happens or none: it makes the track with `add_track`, matches the file's own four nodes to the new ones by `own`, and makes the rest with new ids. An effect's first and last node are joined as `add_node` joins one. Copying a track or a node inside a song (`copy` in plan/tools.md) needs the same thing later, so write it for any set of records. One that names something outside the set is refused. It's one ordinary change, and `song::random` uses it from the start.
-- In `tools`, `track` in edit/add.rs refuses `sound` today with "dawai has no ready-made sounds yet". That goes. From step 3, `kind_of` there looks at the nodes first and then at these effects, and `can_add` names them.
-- **The reply needs little that's new.** edit/now.rs already shows how each changed track goes now, and says that a new track has no clip. Only the first line is yours.
-- **For `find`,** the sounds are handed to the search in `stage` as items, in the shape #43 gives them. They're built into dawai and each is checked, so none is ever still loading or can't be read. Once people save sounds of their own that's no longer so, and then the answer says it instead of looking like nothing was found.
-- A small example program that takes one track out of a saved song and writes it as a sound, so 25 to 28 can be made by ear and not typed. Until songs can be saved (#475), it can write a track that it makes itself with `SongDraft`, and that's how the Deep kick's file is made.
+**No planted faults.** A wrong sound is heard at once, and a sound never touches a saved song until someone adds it.
 
-**What it says.** architect-5 has said yes to these words. A refusal ends in `Nothing was changed.`, as for every `edit`.
+**Builder: opus:** `song`, `stage` and `dawai` are core, and `checks/` is setup. **Yes:** the chief architect's, for the format, the action in `song`, `sound` in a search's answer, and the folder in the checks.
 
-| When | Line |
-|---|---|
-| Added as a track | `Added the track Deep kick (t9). Its notes have names: Kick on C2`, with the names written as `look` writes them. Without names, only the first sentence. The usual lines follow: how the track goes now, and `Deep kick has no clip yet, so nothing plays on it` |
-| Added as an effect | `Added Dub echo to Chords: Echo (n40), Filter (n41) and Drive (n42)`, in the order the sound goes through |
-| Refused: no such sound | `There's no sound called "deep kik". dawai comes with Deep kick and Warm chords.` Only whole tracks, and all of them while there are 20 or fewer |
-| Refused: no such node or effect | As now, with the ready-made effects after dawai's own: `... Effects: ... limiter, stutter, Dub echo. Controls: ...` |
-| Refused: an effect added as a track | `Dub echo is an effect. Add it to a track: {"add": "node", "is": "Dub echo", "to": "chords"}`, with a track of this song in the example |
-| Refused: a sound added as a node | `Deep kick is a whole track. Use {"add": "track", "sound": "Deep kick"}` |
-| Refused: an effect with `set` or `name` | `Dub echo is several nodes, so it takes no "set" here. Add it, then set them by the names in the reply.` For `name`: `... so it takes no "name". Each of them has one.` |
+## Step 2: Snare and hats, only files
 
-In `edit`'s description, under the line for a track: `{"add": "track", "sound": "Deep kick"}  a ready-made one, with its sound. A name that isn't there lists them all`. From step 2 its end is `find lists them`. With step 3, and not before, under the line for a node: `"is" can also be a ready-made effect, such as "Dub echo"`. Send architect-5 a real reply once there is one.
+**They need nothing new in dawai.** All they're made of is in main: Tone, Noise, Filter, Envelope and the Notes box. What they need is step 1, and an ear.
 
-**What `find` says, from step 2.** architect-5 has said yes to these words.
-- In the list, after the controls and before the song's samples:
-```
-Ready-made sounds. Each is a whole track: {"add": "track", "sound": "Deep kick"}
-  Deep kick, a drum: A low kick that rings for three seconds.
-```
-- Found by words, the same line: `Deep kick, a drum: A low kick that rings for three seconds.` It looks in the name, the sort, the words of its first line and the line about it.
-- By its exact name:
-```
-Deep kick, a drum. A low kick that rings for three seconds.
-It's a whole track, ready to play: {"add": "track", "sound": "Deep kick"}.
-On it: Kick drum, a Notes box with a kick in it. Its notes have names: Kick on C2.
-```
-- An exact name gives everything that has it. A sound may be called what a node is called, such as "Kick": then both come, the node first.
-- **With step 3, effects get words of their own,** because "Each is a whole track" isn't true of them. In the list, after the sounds:
-```
-Ready-made effects, several nodes each: {"add": "node", "is": "Dub echo", "to": "chords"}
-  Dub echo, an effect: Echoes that get darker.
-```
-- By an effect's exact name:
-```
-Dub echo, an effect made of several nodes. Echoes that get darker.
-Add it to a track like a node: {"add": "node", "is": "Dub echo", "to": "chords"}.
-In it: Echo, Filter and Drive.
-```
-- `kind` also takes `"sound"`. The description of `find` names them: `the parts sounds are made of (nodes), ready-made sounds, and the recordings in this song (samples)`.
+| Sound | Made of | Settings to begin with |
+|---|---|---|
+| **Hats** | Two Notes boxes on one track, Hat on 42 and Open hat on 46, each a `noise` through a `filter` | First song's, with Air at 50 %. `kind` High, `cutoff` 7000 Hz. Hat: `level` -16 dB, `decay` 52 ms. Open hat: -22 dB, 255 ms. Both: `attack` 0.1 ms, `sustain` 0 %, `release` 20 ms, `velocity` 60 %. New: `choke` 1 on both rows, so the closed one stops the open one |
+| **Snare** | One Notes box on 38. A `tone` for the skin, with an `envelope` on its `level` and a quicker one on its `tune`. A `noise` for the wires, with an `envelope` on its `level`, through a `filter` | **Worked out on paper, never heard.** Box: `attack` 0.1 ms, `decay` 200 ms, `sustain` 0 %, `release` 60 ms, `velocity` 60 %. Tone: sine, `tune` +16 st (185 Hz), `level` -60 dB lifted by +50 dB over 120 ms, `tune` by +12 st over 30 ms. Noise: -60 dB lifted by +48 dB over 180 ms, `filter` High at 1500 Hz |
 
-**Checks that go over every file, so a new sound is checked without a new test**
-- It opens, and the song it's put in is valid.
-- It plays. A drum is given each of its rows, four hits a beat apart. An instrument is given a note and a chord. An effect is given a short tune.
-- It isn't silent, nothing goes over 0 dB, and it's silent again within 10 seconds of the last note.
-- **It's about as loud as the others.** Measured with `measure`: for an instrument its loudness, for a drum its peak, because a low kick measures quiet and doesn't sound it. **Nobody fixes how close they must be before the first five sounds are there.** Until then the check only prints both numbers for each sound. The lead settles it with those five.
-- An effect's file has one way in after `in`, one way out before `mute`, nothing else on the track, and the track's own four nodes at their starting values. The message names the file and the line. Otherwise something in it would be lost without a word.
-- No two sounds have the same name, and no effect has a node's name.
-- From step 4: no recording lacks its line.
+- One pull request, with a recording of each beside the plain Noise and Metal noise. Its settings may change as much as the ear asks for.
+- To make a file: build it in dawai by hand or as an agent, and write it with a small example program in `crates/dawai/examples/` that takes one track out of a saved song. It writes what's on the track, and refuses one with clips' curves, recordings or sends in it.
+- **Builder: sonnet.** The example program is a tool beside the app. **Yes:** the lead's, after someone has listened.
 
-They need the engine, so they go in `crates/dawai/tests/`. `edits.rs` there already builds sounds with the real nodes and listens to them.
+## Step 3: agents add them by name
 
-**Its own tests**
-- Added twice: two tracks, "Deep kick" and "Deep kick 2", and changing one leaves the other.
-- Added and undone: the song is as it was, record for record.
-- Added with a clip in the same edit, naming the track in the second step: it plays.
-- The Deep kick with a note of a 16th still rings at 2 seconds. A second hit cuts the first without a click.
-- An effect of two nodes added last, and with `after`: sound goes through both, in order.
-- A file with a setting that no node has stops the check, and the message names the file and the line.
+`{"add": "track", "sound": "Clap"}`, and `find` lists and finds them. It's in `crates/tools` alone.
+
+- **The words** architect-5 agreed to on 23 December stand, with the Clap for the Deep kick. In `find`, starter sounds come after the nodes, and each says what it's made of: `Clap, a drum: … Made of noise, filter and envelope, all yours to change`.
+- **There's no room for a line in tools.json:** all the words together are within a few characters of their limit. So `find` and the page `add-track` say it, and a line in `edit`'s description needs a cut first. architect-5 settles that, before the builder starts.
+- `dawai has no ready-made sounds yet` in edit/add.rs goes.
+- **Builder: sonnet.** **Yes:** architect-5's for the words, the chief architect's for plan/tools.md.
+
+## Not here
+Effects made of several nodes, recordings beside a sound, saving a sound of your own, `swap` with a sound, a heading of their own in the window, the Deep kick and the other sounds in 25 to 28. Each waits until someone asks. The format has room for the first two.
 
 **Must stay true**
-- Once dawai can save, a node's starting values and what its settings mean are fixed, and the sounds stand on the same promise. So their check never needs an exception.
-- The code never names a sound, except in the Deep kick's own test.
-- When a node changes a setting's id or its starting value before dawai can save songs (#326), the check fails for a sound that no longer opens. One that only sounds different isn't noticed, so a file writes down every setting that matters to it, also where it's the starting value.
+- What's added is a copy, with no link back. Changing a file later never changes a song.
+- The code never names a starter sound.
+- Songs are saved now, so what a node's settings mean and where they start is fixed. The files stand on the same promise.
 
-**Not here:** `swap` with a sound, saving a sound of your own, the browser in the window, and the other sounds.
+**If something here turns out wrong:** say so here and ask architect-3.
 
-**Checks that prove it:** the ones above, and through real MCP: add the Deep kick, write a clip on C2, hear it, undo.
-
-**Yes needed:** the chief architect, on each pull request. They've agreed the plan. architect-5 has agreed the words: ask them if one changes.
-
-**Needs:** step 1 nothing more: `edit`'s second step is in main (#482). Step 2 needs #43. Step 4 needs recordings in a saved song (#60's second part) and #189.
-
-Checked against main at 6aaa0a6, by reading. Nothing was built or run, and nobody has listened to these settings as a sound of dawai's.
+**Checks:** `./check quick` by the builder, the full check by the reviewer.
 
 Part of #2.
