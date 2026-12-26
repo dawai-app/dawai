@@ -1,7 +1,7 @@
 // Loudness and the limiter, at the top of the Master tab: the song's aim, how loud the whole song was last measured, and the
-// limiter on Master. Its knobs are the ones on its box, so they move together.
+// limiter on Master. Its knobs are the ones on its box, so they move together. dawai finds how far to turn Push for the aim.
 import { useState } from "react";
-import { Blank, Button, Choices, Field, Heading, Knob, Menu, Refusal } from "../look/index.ts";
+import { Blank, Button, Choices, Field, Heading, Knob, Menu, Progress, Refusal } from "../look/index.ts";
 import { useConnects } from "./connecting.tsx";
 import type { Done } from "./measured.ts";
 import { wayBack, type Act, type Song } from "./model.ts";
@@ -55,13 +55,23 @@ function Limiter({ song, act }: { song: Song; act: Act }) {
     setAdding(false);
     if (came?.wrong) setRefused(came.wrong);
   };
+  const [asking, setAsking] = useState(false), push = song.measuring?.push, finding = push?.how === "waiting" || push?.how === "going" ? push : undefined;
+  const measuring = song.measuring?.now?.how === "waiting" || song.measuring?.now?.how === "going"; // one at a time
+  const find = async () => {
+    setAsking(true);
+    await act.setPush!();
+    setAsking(false);
+  };
   const knobs = node ? [song.limiter!.push, "ceiling"].map((id) => node.settings.findIndex((s) => s.id === id)).filter((i) => i >= 0) : [];
   return (
     <section>
       <Heading action={node && <Choices label="Limiter" options={["On", "Off"] as const} value={node.off ? "Off" : "On"} onChoose={(v) => { if ((v === "Off") !== !!node.off) void act.box("main", node.id, "switch"); }} />}>Limiter</Heading>
       {node ? <div className="knobs">
         {knobs.map((i) => { const s = node.settings[i]!; return <Knob key={s.name} name={s.name} value={s.value} at={s.at} says={s.says} mover={s.mover} live={s.live} text={s.text} movedBy={s.movedBy} disabled={node.off} changed={song.justSet?.get(`${node.id} ${s.id}`)} menu={connects.menu({ box: node.id, setting: i }, s.fixed)} back={wayBack(act, s.back)} onTurn={(v) => act.setting("main", at, i, v)} />; })}
-      </div> : <>
+      </div> : null}
+      {node && (finding ? <Progress name={`Finding Push for ${fixed(finding.aim)}`} done={finding.how === "going" ? finding.done : 0} text={finding.how === "going" ? `try ${finding.try}` : "Waiting"} onCancel={() => act.cancelMeasure?.(finding.measuring)} />
+        : act.setPush && song.measuring && <span><Button disabled={node.off || song.aim === undefined || asking || measuring} onPress={() => void find()}>{`Set Push to reach ${song.aim === undefined ? "the aim" : fixed(song.aim)}`}</Button></span>)}
+      {!node && <>
         <p>There’s no limiter on Master, so loud moments can clip.</p>
         {act.addNode && master.end && <span><Button disabled={adding} onPress={() => void add()}>Add a limiter</Button></span>}
       </>}

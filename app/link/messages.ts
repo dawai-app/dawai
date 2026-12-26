@@ -251,9 +251,14 @@ export interface Asks {
   /** Measures the song as it's written now, beside whatever plays: what agents' `hear` finds for the same bars. `song`: up to the
    *  bar in which the last clip ends. `4 bars`: from the start of the bar where the song is heard. It takes the place of the one
    *  before, whichever window asked for that. The answer comes at once and has its number, `measuring`. */
-  measure: { what: "song" | "4 bars" };
-  /** Stops it. One that has ended stays as it is, and that's no refusal. If it isn't the one there is, it's refused with
-   *  `not_there`. */
+  measure: { what: "song" | "4 bars" | "push" };
+  /** Sets the push that was found, as one edit that slides there as a knob does. `push`, above, only finds it: how far to turn up
+   *  the box in `louder`, so that the whole song is as loud as its `aim`. It's refused if it was cancelled or isn't the one there
+   *  is, if the song has changed since it was asked for, or if something else has the setting. The answer has no `number` if it
+   *  was there already. */
+  set_push: { measuring: number };
+  /** Stops it. One that has ended stays as it is, and that's no refusal. But a push that was found can't be set after this. If it
+   *  isn't the one there is, it's refused with `not_there`. */
   cancel_measure: { measuring: number };
 }
 /** Which bars of what was heard: the last so many. `at`: the bar line of the song where they go, in quarter notes. Without it
@@ -464,7 +469,7 @@ export interface Whole {
   exports?: Exporting[];
   not_loaded?: NotLoaded[];
   louder?: Louder | null;
-  measuring?: Measuring | null;
+  measuring?: Measuring | FindingPush | null;
   happened?: { change: Past; tracks?: Id[]; together?: string }[];
   gone?: Partial<Record<Id, string>>;
   answers: (Answer | Refused)[];
@@ -623,18 +628,29 @@ export interface LouderNow { is: "louder"; louder: Louder | null }
 /** Those that aren't done, and the newest that have ended, oldest first. They go on when another song is opened. It's sent
  *  when anything in it differs from what was sent last, `done` in whole hundredths. */
 export interface ExportsNow { is: "exports"; exports: Exporting[] }
+export interface WhatMeasured { measuring: number; bars: Bars; after: number; not_landed?: number[]; missing?: string[] }
 /** What's being measured, or was last. There's only one, and none once another song is open. `measuring` is its number, never used
  *  again while dawai runs. `bars`: which they are, also for the whole song. `after`: the song's newest change when it was asked for,
  *  which is in it, and 0 if there was none. So the song has changed since if there's a later one. `not_landed`: changes that are in
  *  it, though they weren't heard yet then. `missing`: the names of recordings that weren't loaded, so they're silent in it. `failed`:
  *  `why` is for a person, without a capital or a full stop. `broke`: the node that went wrong, if that's why, as it was called,
  *  and its track. */
-export type Measuring = { measuring: number; what: "song" | "4 bars"; bars: Bars; after: number; not_landed?: number[]; missing?: string[] } & (
+export type Measuring = WhatMeasured & { what: "song" | "4 bars" } & (
   | { how: "waiting" }
   | { how: "going"; done: number }
   | { how: "done"; found: Measured }
   | { how: "failed"; why: string; broke?: { id: Id; name: string; track?: Id } }
   | { how: "cancelled" });
+/** The same, for the push that makes the song as loud as `aim`, in LUFS. It takes a few tries of the whole song: `try` counts them
+ *  from 1, and `done` is how far that one is. `found`: nothing is set yet. `push` is in dB, and `loudness` is what the song measured
+ *  with it. If that's not near enough it isn't `reached`, and it's the nearest there was. `end`: the push is as far as it goes. */
+export type FindingPush = WhatMeasured & { what: "push"; aim: number } & (
+  | { how: "waiting" }
+  | { how: "going"; try: number; done: number }
+  | { how: "found"; found: FoundPush }
+  | { how: "failed"; why: string; broke?: { id: Id; name: string; track?: Id } }
+  | { how: "cancelled" });
+export interface FoundPush { push: number; loudness: number; reached: boolean; end?: "up" | "down" }
 /** The numbers are `hear`'s, not rounded. `loudness` is in LUFS and `peak` in dB, and for silence they're null. Something very quiet
  *  can have a peak and no loudness. `over`: how many samples would clip. `balance`: the share in 20–60, 60–250, 250–500, 500–2,000,
  *  2,000–6,000 and over 6,000 Hz, in dB: 0 is all of the sound, and null is none. `tracks`: in the song's order, without Master.
@@ -649,7 +665,7 @@ export interface MeasuredTrack { id: Id; notes: number; on_kick?: number; goes_n
 export type SilentTrack = "muted" | "level_off" | "no_notes_box" | "no_clip" | "no_notes" | "outside_boxes" | "no_recording" | "not_loaded" | "unclear";
 export interface Clash { tracks: [Id, Id]; hz: { from: number; to: number }; at: { from: number; to: number }[] }
 /** Sent when it differs from what was sent last, `done` in whole hundredths. */
-export interface MeasuringNow { is: "measuring"; measuring: Measuring | null }
+export interface MeasuringNow { is: "measuring"; measuring: Measuring | FindingPush | null }
 export interface PeopleNow { is: "people"; people: Someone[] }
 export interface WaitingNow { is: "waiting"; waiting: Waiting[] }
 /** It comes with the `playback` and the `waiting` of the same moment, before the answer to whoever asked. */

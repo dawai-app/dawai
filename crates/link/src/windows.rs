@@ -61,6 +61,7 @@ const TAKES: &[&str] = &[
     "unsolo",
     "give_back",
     "ramp",
+    "set_push",
     "stop_ramp",
     "turn_tempo",
     "let_go_tempo",
@@ -1398,6 +1399,15 @@ impl Windows {
                     Err(why) => Answer::cannot(number, &why),
                 },
                 None => Answer::cannot(number, "it doesn't say what to measure"),
+            },
+            ("set_push", _) => match ask.get("measuring").and_then(Json::as_u64) {
+                Some(which) => match dawai.sets_push(which, Ask::person(by)) {
+                    Ok(asked) => Answer::done(number, asked.map(|a| a.number), &nothing_new),
+                    Err(refused) => {
+                        Answer::refused(number, &refused, &nothing_new, &self.you, dawai.people())
+                    }
+                },
+                None => Answer::cannot(number, "it doesn't say which measurement"),
             },
             ("cancel_measure", _) => match ask.get("measuring").and_then(Json::as_u64) {
                 Some(which) if dawai.cancel_measure(which) => {

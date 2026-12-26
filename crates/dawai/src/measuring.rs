@@ -1,16 +1,20 @@
-//! What a person has measured in a window: the numbers `hear` gives, from the same code, as data. There's one at a time, on a
+//! What a person has measured in a window: the numbers `hear` gives, from the same code, as data. Or the push that `hear` with
+//! `aim` finds, which is only found here: [`OpenSong`](crate::OpenSong) sets it, if it still may. There's one at a time, on a
 //! thread of its own beside the song, and a new one takes the place of the one before.
 //!
 //! It stands still while someone waits for a render, as `hear` does. It never waits for an export, nor an export for it.
+use crate::Off;
 use crate::render::{Render, Rendering, Renders};
-use link::{Broke, Clash, Measured, Measurement, MeasurementIs, OfTrack, ToMeasure};
-use song::{Id, Records};
+use link::{
+    Broke, Clash, End, FoundPush, Measured, Measurement, MeasurementIs, OfTrack, ToMeasure,
+};
+use song::{Hold, Id, Records, Value};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use time::Ticks;
-use tools::{Found, Measuring, NotLoaded, Silence, Sound, Stretch};
+use tools::{Find, Found, Measuring, NotLoaded, Push, Reach, Silence, Sound, Stretch};
 
 /// Belongs to the program, so that no number comes twice. What was measured belongs to the song.
 pub(crate) struct Measurements {
@@ -27,6 +31,8 @@ pub(crate) struct Asked {
     /// With a copy of the song. What's rendered of it is worked out later.
     pub render: Render,
     pub what: ToMeasure,
+    /// The push of this is looked for, to reach this loudness. Then nothing else is measured.
+    pub aim: Option<((Id, &'static str), f64)>,
     pub bars: Stretch,
     pub after: u64,
     pub not_landed: Vec<u64>,
@@ -50,16 +56,19 @@ impl One {
         !self.cancelled.load(Ordering::Relaxed)
     }
 
-    /// Says so at once, and the work stops within a moment.
+    /// Says so at once, and the work stops within a moment. A push that was just found is never set then.
     fn cancel(&self) {
         self.cancelled.store(true, Ordering::Relaxed);
-        self.becomes(MeasurementIs::Cancelled);
+        let mut now = self.how();
+        if now.goes_on() || matches!(*now, MeasurementIs::Found(_)) {
+            *now = MeasurementIs::Cancelled;
+        }
     }
 
     /// What has ended stays as it is.
     fn becomes(&self, how: MeasurementIs) {
         let mut now = self.how();
-        if matches!(*now, MeasurementIs::Waiting | MeasurementIs::Going(_)) {
+        if now.goes_on() {
             *now = how;
         }
     }
@@ -91,6 +100,7 @@ impl Measurements {
             is: Measurement {
                 number: self.begun,
                 what: asked.what,
+                aim: asked.aim.map(|(_, aim)| aim),
                 bars: (asked.bars.first, asked.bars.last),
                 after: asked.after,
                 not_landed: asked.not_landed,
@@ -104,10 +114,11 @@ impl Measurements {
         });
         self.now = Some(one.clone());
         let (render, bars, first) = (asked.render, asked.bars, self.first.clone());
-        let not_loaded = asked.not_loaded;
+        let (not_loaded, aim) = (asked.not_loaded, asked.aim);
         self.thread.ask(move || {
-            let went = catch_unwind(AssertUnwindSafe(|| {
-                measure(&one, render, (bars, &not_loaded), &first)
+            let went = catch_unwind(AssertUnwindSafe(|| match aim {
+                Some(aim) => finds_push(&one, render, bars, aim, &first),
+                None => measure(&one, render, (bars, &not_loaded), &first),
             }));
             one.becomes(went.unwrap_or_else(|_| fails("there was a fault in dawai".into())));
         });
@@ -156,12 +167,12 @@ fn measure(
         Ok(rendering) => rendering,
         Err(why) => return fails(why),
     };
-    let mut listened = Listened {
-        rendering,
-        one,
-        first,
-        has_begun: false,
+    let far = |done| {
+        let goes_on = waits(one, first);
+        one.becomes(MeasurementIs::Going(done));
+        goes_on
     };
+    let mut listened = Listened::new(rendering, &far);
     let found = measuring.measure(&mut listened);
     if !one.goes_on() {
         return MeasurementIs::Cancelled;
@@ -179,6 +190,92 @@ fn measure(
                 }),
             },
         },
+    }
+}
+
+/// On the thread for it. The first try is the song as it is.
+fn finds_push(
+    one: &One,
+    mut render: Render,
+    bars: Stretch,
+    (limiter, aim): ((Id, &'static str), f64),
+    first: &Renders,
+) -> MeasurementIs {
+    if !waits(one, first) {
+        return MeasurementIs::Cancelled;
+    }
+    match Measuring::bars(&render.song, bars, &[]) {
+        Ok(measuring) => render.what = measuring.to_hear().clone().into(),
+        Err(why) => return fails(why),
+    }
+    let far = |nth, done| {
+        let goes_on = waits(one, first);
+        one.becomes(MeasurementIs::Trying { nth, done });
+        goes_on
+    };
+    let (now, off) = match render.loudness_of(render.song.clone(), &|done| far(1, done)) {
+        Ok(Some(heard)) => heard,
+        Ok(None) => return MeasurementIs::Cancelled,
+        Err(why) => return fails(why),
+    };
+    if let Some(off) = off.first() {
+        return broke(&render.song, off.node);
+    }
+    // Nobody waits for an answer, so it has all the time it needs.
+    const PLENTY: Duration = Duration::from_secs(1_000_000);
+    let find = Find {
+        limiter,
+        aim,
+        now,
+        done_by: Instant::now() + PLENTY,
+        is_wanted: &|| one.goes_on(),
+    };
+    match render.find_push_while(&find, &|nth, done| far(nth + 1, done)) {
+        Ok(Push::Found {
+            push,
+            loudness,
+            how,
+        }) => MeasurementIs::Found(FoundPush {
+            push,
+            loudness,
+            is_reached: how == Reach::Reached,
+            end: end(&render.song, limiter, push),
+        }),
+        Ok(Push::Nothing) => fails("the song is too quiet to measure".into()),
+        Ok(Push::OutOfTime) => MeasurementIs::Cancelled,
+        Ok(Push::Broke(nodes)) => match nodes.first() {
+            Some(node) => broke(&render.song, *node),
+            None => fails("something broke on the way".into()),
+        },
+        Err(why) => fails(why),
+    }
+}
+
+fn broke(song: &Records, node: Id) -> MeasurementIs {
+    let name = song.name(node).unwrap_or("something").to_string();
+    MeasurementIs::Failed {
+        why: format!("{name} broke on the way"),
+        broke: Some(Broke {
+            node,
+            name,
+            track: song.track_of(node),
+        }),
+    }
+}
+
+/// Which end of its range that push is at, in the tenths it's found in.
+fn end(song: &Records, (limiter, setting): (Id, &str), push: f64) -> Option<End> {
+    let is = song.value(limiter, "is");
+    let is = is.as_ref().and_then(Value::text)?;
+    let Hold::Number { low, high } = song.nodes().get(is)?.setting(setting)?.holds else {
+        return None;
+    };
+    if push > high - 0.1 {
+        Some(End::Up)
+    } else if push < low + 0.1 {
+        Some(End::Down)
+    } else {
+        None
     }
 }
 
@@ -232,13 +329,30 @@ fn called(silence: Silence) -> &'static str {
     }
 }
 
-/// A render that says how far it is, and ends early once it's cancelled or something in it breaks.
-struct Listened<'a> {
+/// A render that says how far it is, and ends early once it's stopped or something in it breaks.
+pub(crate) struct Listened<'a> {
     rendering: Rendering,
-    one: &'a One,
-    first: &'a Renders,
+    /// Hears how far it is, from 0 to 1, before each piece. False stops it.
+    goes_on: &'a dyn Fn(f64) -> bool,
     /// It has given some sound. What broke is only told with that, so a break before it doesn't end it yet.
     has_begun: bool,
+    was_stopped: bool,
+}
+
+impl<'a> Listened<'a> {
+    pub fn new(rendering: Rendering, goes_on: &'a dyn Fn(f64) -> bool) -> Listened<'a> {
+        Listened {
+            rendering,
+            goes_on,
+            has_begun: false,
+            was_stopped: false,
+        }
+    }
+
+    /// What broke in it. Nothing if it was stopped, because then its numbers are of only a part.
+    pub fn off(mut self) -> Option<Vec<Off>> {
+        (!self.was_stopped).then(|| self.rendering.off().to_vec())
+    }
 }
 
 impl Sound for Listened<'_> {
@@ -252,13 +366,15 @@ impl Sound for Listened<'_> {
 
     fn piece(&mut self) -> Option<&[Vec<[f32; 2]>]> {
         let broke = self.has_begun && !self.rendering.off().is_empty();
-        if broke || !waits(self.one, self.first) {
+        if broke {
+            return None;
+        }
+        let (done, of) = self.rendering.how_far();
+        if !(self.goes_on)(done as f64 / of.max(1) as f64) {
+            self.was_stopped = true;
             return None;
         }
         self.has_begun = true;
-        let (done, of) = self.rendering.how_far();
-        let far = MeasurementIs::Going(done as f64 / of.max(1) as f64);
-        self.one.becomes(far);
         self.rendering.piece()
     }
 

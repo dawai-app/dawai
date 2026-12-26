@@ -7,9 +7,11 @@ import { Curves } from "./curves.ts";
 import type { Held, Of } from "./held.ts";
 import type { Moved, Mover, NodeInfo, NotLoaded, Ref, SettingInfo, Taken } from "./messages.ts";
 import type { Kind, Settings } from "./records.ts";
-import { amountPlace, amountWords, asNumber, atPlace, moving as words, noteNames, place, written } from "./units.ts";
+import { TEMPO_SCALE, amountPlace, amountWords, asNumber, atPlace, moving as words, noteNames, place, written } from "./units.ts";
 
 /** What's only about the song itself. The rest of `Song` is about who's here and what's waiting: see now.ts. */
+/** A macro's link to the tempo has this and the macro's id for its own: it's no cable, but `tempo` on the macro. */
+export const ON_TEMPO = "tempo ";
 /** How a person reads the settings of a recording, where its own name says less. */
 const LINE_WORDS: Record<string, string> = { lowest: "Lowest key", highest: "Highest key", follow: "Follows the keys", trim: "Level", looping: "Loop", loop_from: "Loop from" };
 
@@ -18,7 +20,7 @@ export type Music = Pick<Song, "name" | "bars" | "time" | "tempos" | "signatures
  *  it has a setting of Master's. */
 export interface Made { id: string; name: string; master?: true; what: string; when: string; by: string; setting?: true; onClip?: true }
 /** `since`: whose ramp or player took it, if that was someone else's. `file`: see `Taken`. */
-interface TakenHere { node: Ref; setting: string; curve: boolean; file?: "curve" | "song"; since?: string }
+interface TakenHere { node: Ref; setting: string; curve: boolean; file?: "curve" | "song"; since?: string; comes?: { at?: number } }
 
 const ticks = (beat: number) => Math.round(beat * TICKS_PER_QUARTER);
 const WRONG = { missing: "Sample missing", cant_be_read: "Sample can’t be read", doesnt_fit: "Not enough memory" };
@@ -54,6 +56,7 @@ export class Shown {
   readonly #placed = new Map<Ref, Placed>();
   readonly #tracks = new Map<Ref, Track>();
   #song: Music | undefined;
+  #timing: Music["time"] | undefined; // the song's, while it's being made and after
   #names = noteNames("No key");
   #waiting: ReadonlySet<Ref> = NONE; // the clips that haven't landed
   /** By node and setting, what can be given back. */
@@ -78,7 +81,14 @@ export class Shown {
   /** Whose setting a lane is, by its id. */
   lane(id: string) { return this.#curves.at(id); }
   stutter(track: string) { return this.#curves.stutter(track); }
-  hand(moved: Moved) { return this.#curves.hand(moved); }
+  hand(moved: Moved): { id: string; value: number; text: string; again?: string } | undefined {
+    const hand = this.#curves.hand(moved), again = hand && this.#again(this.#taken.get(hand.id));
+    return again ? { ...hand, again } : hand;
+  }
+  /** Where its automation has a setting again by itself: "at bar 17". */
+  #again(t?: TakenHere) {
+    return t?.comes && (t.comes.at === undefined ? "at the next Play" : `at bar ${this.#timing!.barAt(ticks(t.comes.at))}`);
+  }
 
   /** What dawai says is taken from the song. `you`: a hand of your own that's still on shows nothing until it lets go.
    *  `name`: what someone is called. */
@@ -90,7 +100,7 @@ export class Shown {
       if (t.does === "hand" && t.on && t.by === you) return [];
       const setting = t.field.slice("set.".length);
       const since = t.by === you || (t.does === "hand" && t.on) ? undefined : t.does === "hand" ? turnedIt(name(t.by)) : `${name(t.by)}’s ${t.does}`;
-      return [[`${t.set} ${setting}`, { node: t.set, setting, curve: t.back === "curve", ...(t.file && { file: t.file }), ...(since && { since }) }]];
+      return [[`${t.set} ${setting}`, { node: t.set, setting, curve: t.back === "curve", ...(t.file && { file: t.file }), ...(since && { since }), ...(t.comes_back && { comes: t.comes_back }) }]];
     }));
     for (const [all, other] of [[this.#taken, now], [now, this.#taken]] as const) for (const [key, t] of all) if (JSON.stringify(t) !== JSON.stringify(other.get(key))) this.#retaken.add(t.node);
     this.#taken = now;
@@ -206,6 +216,8 @@ export class Shown {
     const everyone = first || renamed || has.has("row") || has.has("sample");
     this.#curves.start(stale, this.#names, waiting);
     for (const id of this.#tracks.keys()) if (!this.#held.is(id, "track")) this.#tracks.delete(id);
+    const was = this.#song, timed = first || has.has("tempo") || has.has("signature"), time = timed ? this.#time() : was!.time;
+    this.#timing = time;
     const tracks = kept(this.#song?.tracks, all.map((t) => {
       const was = this.#tracks.get(t.id);
       if (was && !everyone && !stale.has(t.id)) return was;
@@ -213,19 +225,19 @@ export class Shown {
       this.#tracks.set(t.id, now);
       return now;
     }));
-    const was = this.#song, recordings = first || has.has("sample") ? this.#recordings() : was!.recordings, timed = first || has.has("tempo") || has.has("signature");
+    const recordings = first || has.has("sample") ? this.#recordings() : was!.recordings;
     const loading = [...this.#unheard.values()].filter((n) => n.how === "loading" && this.#held.is(n.sample, "sample")).length;
-    const time = timed ? this.#time() : was!.time, song = this.#held.is("song", "song");
+    const song = this.#held.is("song", "song");
     const end = tracks.reduce((most, t) => t.placed.reduce((m, p) => Math.max(m, p.from + p.beats), most), 0), bars = end ? time.barAt(ticks(end) - 1) : 0;
     const tempos = timed ? this.#held.all("tempo").sort(byTime).map(({ id, at, bpm, then }) => ({ id, at, bpm, glides: then === "line" })) : was!.tempos;
     const signatures = timed ? this.#held.all("signature").sort(byTime).map(({ id, at, top, bottom }) => ({ id, at, top, bottom })) : was!.signatures;
     return (this.#song = {
       name: song?.name ?? "", ...(loading && { loading: { done: recordings!.length - loading, of: recordings!.length } }), ...(song?.key && { key: song.key }), ...(song?.aim !== undefined && { aim: song.aim }), tempos, signatures,
-      off: same(was?.off, [...this.#taken.values()].filter((t) => t.curve && this.#held.is(t.node, "node")).map((t) => this.named(t.node, t.setting))),
+      off: same(was?.off, [...this.#taken.values()].filter((t) => t.curve && !t.comes && this.#held.is(t.node, "node")).map((t) => this.named(t.node, t.setting))),
       apart: same(was?.apart, this.#apart()),
       bars, time, tracks, made: same(was?.made, this.#made()), rows: kept(was?.rows, rows.map((r) => was?.rows?.find((o) => o.id === r.id && o.name === r.name) ?? { id: r.id as string, name: r.name })), recordings, master: everyone || stale.has("main") ? same(was?.master, this.#master(was?.master)) : was!.master,
       sections: !timed && !has.has("section") && bars === was!.bars ? was!.sections : this.#sections(time, bars),
-      macros: first || has.has("node") || has.has("cable") || has.has("track") ? this.#macros() : was!.macros,
+      macros: first || has.has("node") || has.has("cable") || has.has("track") || has.has("curve") || has.has("player") ? this.#macros() : was!.macros,
       shared: first || renamed || has.has("curve") || has.has("point") || has.has("node") || has.has("cable") ? this.#curves.shared(was?.shared) : was!.shared,
     });
   }
@@ -609,7 +621,8 @@ export class Shown {
   /** With the way back, if something has taken it. Without a curve there's "Back to" what the song holds. */
   #back<T extends Setting & { id: string }>(node: Ref, s: T): T {
     const key = `${node} ${s.id}`, t = this.#taken.get(key);
-    return t ? { ...s, back: { id: key, ...(t.curve ? t.since && { since: t.since } : { held: s.text }) } } : s;
+    const again = this.#again(t);
+    return t ? { ...s, back: { id: key, ...(t.curve ? { ...(t.since && { since: t.since }), ...(again && { again }) } : { held: s.text }) } } : s;
   }
 
   #reads(s: SettingInfo, set: Settings = {}) {
@@ -677,6 +690,14 @@ export class Shown {
     return { ...link, says: `${on}${within ? `${within}, ` : ""}${name} ${s.name.toLowerCase()}` };
   }
 
+  /** The tempo, last, if this macro moves it. What moves the macro by itself doesn't, and that's said there. */
+  #onTempo(n: Of<"node">, knob: string): MacroLink[] {
+    if (n.tempo === undefined) return [];
+    const by = [this.#curved(n, knob) && "automation", this.#held.naming(n.id, "player").some((p) => p.on === n.id) && "player"].filter((x) => x);
+    const note = by.length ? `Its ${by.join(" and ")} ${by.length > 1 ? "don’t" : "doesn’t"} move the tempo.` : undefined;
+    return [{ id: `${ON_TEMPO}${n.id}`, says: "Tempo", to: "song", setting: "tempo", value: amountPlace(TEMPO_SCALE, n.tempo), text: `up to ${amountWords(TEMPO_SCALE, n.tempo)}`, scale: TEMPO_SCALE, ...(note && { note }) }];
+  }
+
   /** The track a node is on, also when it's in a Notes box there. */
   #trackOf({ in: at }: Of<"node">): Ref {
     const box = this.#held.is(at, "node");
@@ -691,7 +712,7 @@ export class Shown {
       const from = this.#held.naming(n.id, "cable").filter((w) => w.from === n.id);
       const to = from.flatMap((w) => this.#held.is(w.to, "node") ?? []);
       const { id: _, name: __, ...reads } = value;
-      return [{ id: n.id, name: n.name, ...reads, movesMacros: to.filter((x) => x.is === "macro").map((x) => x.id), links: [...from].sort(byAge).flatMap((w) => this.#link(w) ?? []),
+      return [{ id: n.id, name: n.name, ...reads, movesMacros: to.filter((x) => x.is === "macro").map((x) => x.id), links: [...[...from].sort(byAge).flatMap((w) => this.#link(w) ?? []), ...this.#onTempo(n, value.id)],
         moves: to.flatMap((x) => { const id = this.#trackOf(x), node = this.#tracks.get(id)?.nodes.findIndex((b) => b.id === x.id) ?? -1; return node < 0 ? [] : [{ track: id, node }]; }) }];
     });
   }

@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { kept, NOTHING_MEASURED, was, type Done, type MeasureState } from "../views/measured.ts";
-import { measurementsOf } from "./measuring.ts";
+import { measurementsOf, pushSays } from "./measuring.ts";
+import type { FoundPush } from "./messages.ts";
 
 const done = (measuring: number, what: Done["what"]): Done => ({ measuring, what, bars: { first: 1, last: 4 }, after: 0, how: "done", found: { loudness: -measuring, peak: -1, over: 0, balance: [], tracks: [] } });
 const told = (state: MeasureState, of: string, ...all: Done[]) => all.reduce((s, now) => kept(s, { of, newest: 0, now }), state);
@@ -37,4 +38,13 @@ test("the song has changed since if there's a later change, also an undo, but no
   const did = (...fields: string[]) => ({ change: { edit: 8, did: fields.map((field) => ({ set: "song", field })) } }) as never;
   assert.equal(changed(did("about")), false); // it sounds no different
   assert.equal(changed(did("about", "key")), true);
+});
+
+test("what setting Push did is never rounded to look like the aim", () => {
+  const says = (found: FoundPush, isNew = true) => pushSays({ measuring: 1, bars: { first: 1, last: 8 }, after: 0, what: "push", aim: -9, how: "found", found }, isNew);
+  assert.equal(says({ push: -2, loudness: -9.06, reached: true }), "Push is −2 dB now. The song reaches −9.1 LUFS.");
+  assert.equal(says({ push: 0, loudness: -9, reached: true }, false), "Push is right as it is. The song reaches −9.0 LUFS.");
+  assert.equal(says({ push: -12, loudness: -7.5, reached: false, end: "down" }), "With Push all the way down, the song is still at −7.5 LUFS, not −9.");
+  assert.equal(says({ push: 3.1, loudness: -8.8, reached: false }), "Push is +3.1 dB now. The nearest to −9 that was found is −8.8 LUFS.");
+  assert.equal(says({ push: 24, loudness: -9.04, reached: false, end: "up" }), "With Push all the way up, the song reaches −9.04 LUFS, not −9.");
 });
