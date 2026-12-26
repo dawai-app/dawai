@@ -1,0 +1,226 @@
+//! What two agents are told when a change of theirs that waits is taken back, comes early or has lost its clip (#1293): from
+//! what's asked to what the next reply says.
+use super::agent::{Agent, number, person};
+use super::common::{Dawai, Place};
+use super::window::Window;
+use serde_json::{Value, json};
+use std::thread;
+
+/// At 300 beats a minute and 48,000 samples a second.
+const BAR: u32 = 38_400;
+
+struct Two {
+    place: Place,
+    dawai: Dawai,
+    juniper: Agent,
+    marlow: Agent,
+}
+
+impl Two {
+    /// Two agents in a song with a clip in its grid, half a bar in.
+    fn playing() -> Two {
+        let mut two = Two::paused();
+        two.dawai.does(r#"{"do":"play"}"#);
+        two.goes_on(BAR / 2);
+        two
+    }
+
+    fn paused() -> Two {
+        let place = Place::new();
+        let dawai = Dawai::stepped(&place, "data", 1);
+        let juniper = Agent::joins(&place, &dawai);
+        let steps = json!([{"set": {"song.tempo": 300}}, clip("High")]);
+        juniper.does("edit", json!({"steps": steps}));
+        let marlow = Agent::joins(&place, &dawai);
+        Two {
+            place,
+            dawai,
+            juniper,
+            marlow,
+        }
+    }
+
+    fn goes_on(&mut self, samples: u32) {
+        let line = json!({"do": "go on", "samples": samples}).to_string();
+        self.dawai.does(&line);
+    }
+
+    /// The person's window, and the id of the bass's filter.
+    fn person(&self) -> (Window, Value) {
+        let (window, song) = person(&self.dawai, &self.place);
+        let all = song.as_array().expect("records");
+        let filter = all.iter().find(|one| one["name"] == "filter");
+        (window, filter.expect("it's there")["id"].clone())
+    }
+}
+
+fn clip(name: &str) -> Value {
+    json!({"add": "clip", "to": "bass", "name": name, "row": true, "loop": "1 bar", "notes": "1|1 G2 1"})
+}
+
+/// An edit of its own that waits for bar 9.
+fn cutoff(agent: &Agent, hz: u32) -> u64 {
+    let steps = json!([{"set": {"bass/filter.cutoff": hz}}]);
+    waits(agent, steps)
+}
+
+fn waits(agent: &Agent, steps: Value) -> u64 {
+    number(&agent.does("edit", json!({"steps": steps, "when": "bar 9"})))
+}
+
+fn launch(agent: &Agent, name: &str, when: &str) -> String {
+    agent.does("cue", json!({"do": [{"launch": name}], "when": when}))
+}
+
+/// What the person's window asks for is done. Gives the number of the change it made.
+fn does(window: &mut Window, what: Value) -> Value {
+    let ask = window.asks(what);
+    let answer = window.until(ask).pop().expect("an answer");
+    assert_ne!(answer["is"], "refused", "{answer}");
+    answer["change"]["edit"].clone()
+}
+
+/// A look at one thing, which says nothing of what others changed.
+fn look(agent: &Agent) -> String {
+    agent.does("look", json!({"at": ["tune"]}))
+}
+
+/// This comes first in its next reply, and only in that one.
+fn is_told_once(agent: &Agent, line: &str) {
+    let said = look(agent);
+    let name = &agent.name;
+    let first = said.split_once(".\n\n").map(|(_, rest)| rest);
+    let first = first.unwrap_or_else(|| panic!("{said}"));
+    assert!(said.starts_with(&format!("You are {name}, as before.")));
+    assert!(first.starts_with(&format!("{line}\n\n")), "{line}\n{said}");
+    let again = look(agent);
+    assert!(!again.contains(line), "{again}");
+}
+
+#[test]
+fn an_agent_is_told_that_a_person_cancelled_its_changes() {
+    let two = Two::playing();
+    let before = look(&two.marlow);
+    let (first, second) = (cutoff(&two.juniper, 900), cutoff(&two.juniper, 1_000));
+    let (mut window, _) = two.person();
+    for number in [second, first] {
+        does(&mut window, json!({"is": "cancel", "number": number}));
+    }
+    is_told_once(
+        &two.juniper,
+        &format!(
+            "#{second} and #{first} won't happen: the person cancelled them. Don't build on them, and ask before you do them again."
+        ),
+    );
+    assert_eq!(look(&two.marlow), before);
+}
+
+/// Whether the wait or the person comes first, it's over at once and says the same.
+#[test]
+fn a_wait_ends_when_a_person_cancels_what_it_waits_for() {
+    let two = Two::playing();
+    let edit = cutoff(&two.juniper, 900);
+    let ramp = json!({"do": [{"ramp": "tune/filter.cutoff", "to": "5 kHz", "over": "2 bars"}], "when": "bar 9"});
+    let ramp = number(&two.juniper.does("cue", ramp));
+    let (mut window, _) = two.person();
+    for number in [edit, ramp] {
+        let juniper = two.juniper.clone();
+        let waits =
+            thread::spawn(move || juniper.does("look", json!({"wait": 50, "at": ["tune"]})));
+        does(&mut window, json!({"is": "cancel", "number": number}));
+        let said = waits.join().expect("it's answered");
+        let line = format!("#{number} won't happen: the person cancelled it.");
+        assert!(said.contains(&line), "{said}");
+        assert!(!said.contains("landed at"), "{said}");
+        assert!(!said.contains(&format!("your #{number} landed")), "{said}");
+        assert!(!said.contains("Nobody else changed anything"), "{said}");
+    }
+}
+
+#[test]
+fn both_agents_are_told_when_one_brings_the_others_change_forward() {
+    let two = Two::playing();
+    let steps = json!([clip("New"), {"set": {"bass/filter.cutoff": 900}}]);
+    let made = waits(&two.juniper, steps);
+    let said = launch(&two.marlow, "bass/New", "now");
+    let line = format!("Juniper's #{made} landed early, because your #");
+    let rest = said.strip_prefix(&line).unwrap_or_else(|| panic!("{said}"));
+    let cue = rest.split(' ').next().expect("a number");
+    assert!(
+        rest.starts_with(&format!("{cue} needed it.\n\n#{cue} ")),
+        "{said}"
+    );
+    is_told_once(
+        &two.juniper,
+        &format!(
+            "#{made} landed early, because Marlow's #{cue} needed it. Nothing is wrong with it."
+        ),
+    );
+}
+
+#[test]
+fn an_agent_that_brings_its_own_change_forward_reads_one_line() {
+    let two = Two::playing();
+    let steps = json!([clip("New"), {"set": {"bass/filter.cutoff": 900}}]);
+    let made = waits(&two.juniper, steps);
+    let said = launch(&two.juniper, "bass/New", "now");
+    assert_eq!(said.matches("landed early").count(), 1, "{said}");
+    let line = format!("#{made} landed early, because your #");
+    assert!(said.starts_with(&line), "{said}");
+}
+
+/// However often the person does it, there's one line, for the last time.
+#[test]
+fn an_agent_is_told_that_an_undo_made_its_change_heard() {
+    let two = Two::playing();
+    let before = look(&two.marlow);
+    let edit = cutoff(&two.juniper, 900);
+    let (mut window, filter) = two.person();
+    let mut turned = json!(null);
+    for hz in [2_000.0, 3_000.0, 4_000.0] {
+        let steps = json!([{"set": filter, "field": "set.cutoff", "now": hz}]);
+        turned = does(&mut window, json!({"is": "edit", "steps": steps}));
+        does(&mut window, json!({"is": "undo", "number": turned}));
+    }
+    let line = format!(
+        "#{edit} is heard already, at least in part, because the person undid #{turned}. It still lands as planned."
+    );
+    let said = look(&two.juniper);
+    assert_eq!(said.matches("is heard already").count(), 1, "{said}");
+    assert!(said.contains(&format!("\n\n{line}\n\n")), "{said}");
+    assert!(!look(&two.juniper).contains(&line));
+    assert_eq!(look(&two.marlow), before);
+}
+
+#[test]
+fn an_agent_is_told_that_the_clip_it_launches_is_gone_and_by_whom() {
+    let mut two = Two::paused();
+    let before = look(&two.juniper);
+    let cue = number(&launch(&two.marlow, "bass/High", "bar"));
+    let steps = json!([{"remove": "bass/High"}]);
+    let gone = number(&two.juniper.does("edit", json!({"steps": steps})));
+    two.dawai.does(r#"{"do":"play"}"#);
+    two.goes_on(2 * BAR);
+    is_told_once(
+        &two.marlow,
+        &format!("#{cue} didn't launch High: Juniper removed it in #{gone}."),
+    );
+    assert_eq!(look(&two.juniper), before);
+}
+
+/// It moves the moment of everything that waits. That the agent is told at all shows after it.
+#[test]
+fn a_new_tempo_tells_nobody_anything() {
+    let two = Two::playing();
+    let before = look(&two.juniper);
+    let edit = cutoff(&two.juniper, 900);
+    let (mut window, _) = two.person();
+    let slower = json!({"steps": [{"set": {"song.tempo": 200}}], "when": "now"});
+    two.marlow.does("edit", slower);
+    assert_eq!(look(&two.juniper), before);
+    does(&mut window, json!({"is": "cancel", "number": edit}));
+    let line = format!(
+        "#{edit} won't happen: the person cancelled it. Don't build on it, and ask before you do it again."
+    );
+    is_told_once(&two.juniper, &line);
+}

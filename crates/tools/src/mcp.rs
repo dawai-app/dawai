@@ -463,6 +463,10 @@ impl Desk {
                 let before = std::mem::take(&mut own);
                 let looks = move |call: &mut Call| {
                     let (ended, now) = before.ended(call);
+                    // Such as a cue that a person took back: the song is the same without it.
+                    let told = call.dawai.has_to_tell(call.by);
+                    let ended =
+                        ended.or_else(|| told.then(|| "there was something to tell you".into()));
                     (look::news(call), ended, now)
                 };
                 let ended;

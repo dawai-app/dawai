@@ -28,7 +28,7 @@ export function LiveList({ heading, count, action, label, empty, gone, children 
   const now = Children.toArray(children).filter((e): e is ReactElement<Record<string, unknown>> => isValidElement(e));
   const [held, hold] = useState(false), [, again] = useState(0), kept = useRef(now), timer = useRef(0), part = useRef<HTMLDivElement>(null);
   const still = held && kept.current.length > 0, here = new Map(now.map((e) => [e.key, e])), fresh = still ? now.filter((e) => e.type !== Day && !kept.current.some((k) => k.key === e.key)).length : 0;
-  const shown = still ? kept.current.map((k) => here.get(k.key) ?? (k.type === Day ? k : cloneElement(k, k.type === PastLine ? { gone } : { past: true, when: gone, actions: [], children: undefined, refusal: undefined }))) : now;
+  const shown = still ? kept.current.map((k) => here.get(k.key) ?? (k.type === Day ? k : cloneElement(k, k.type === PastLine ? { gone } : { past: true, when: gone, actions: [], children: undefined, refusal: undefined, hint: undefined }))) : now;
   useLayoutEffect(() => { kept.current = still ? kept.current.map((k) => here.get(k.key) ?? k) : now; });
   // "3 new" goes when it's pressed. The keyboard then goes on to the first of them.
   const to = useRef<number>(undefined);
@@ -55,7 +55,7 @@ export function LiveList({ heading, count, action, label, empty, gone, children 
 export interface Action { name: string; label?: string; onPress: () => void; disabled?: boolean; cannot?: string; main?: boolean } // `main`: the bright one
 
 /** One thing someone did, will do or keeps running, or one sound to pick. Two lines: who, when and buttons, then what. */
-export function Row({ id, who, title, what, when, actions = [], past, flat, details, refusal, children }: {
+export function Row({ id, who, title, what, when, actions = [], past, flat, details, refusal, hint, children }: {
   id?: string; // so something else can send the keyboard here
   who?: Person;
   title?: string; // instead of `who`
@@ -66,12 +66,13 @@ export function Row({ id, who, title, what, when, actions = [], past, flat, deta
   flat?: boolean; // all on one line, for a wide and low place such as the top of an editor
   details?: ReactNode; // shown when the row is opened
   refusal?: RefusalProps;
+  hint?: string; // said when it's pointed at
   children?: ReactNode; // a second line of buttons
 }) {
   const [open, setOpen] = useState(false);
   const press = (a: Action, i: number) => <Button key={i} small kind="quiet" label={a.label} disabled={a.disabled} cannot={a.cannot} onPress={a.onPress}>{a.name}</Button>;
   return (
-    <li id={id} className={"line" + (past ? " past" : "") + (flat ? " flat" : "") + (open ? " opened" : "")} data-item tabIndex={-1}
+    <li id={id} title={hint} className={"line" + (past ? " past" : "") + (flat ? " flat" : "") + (open ? " opened" : "")} data-item tabIndex={-1}
       onKeyDown={(e) => { if (details && e.key === "Enter" && e.target === e.currentTarget) setOpen(!open); }}
       onClick={(e) => { if (details && !(e.target as HTMLElement).closest("button")) setOpen(!open); }}>
       <div className="top">

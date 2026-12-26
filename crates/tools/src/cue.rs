@@ -13,6 +13,7 @@ use serde_json::Value;
 use song::Id;
 use stage::{Act, Refused, Stage, Told, When};
 
+mod became;
 mod launching;
 pub(crate) use launching::nothing_in;
 mod looping;
@@ -563,6 +564,7 @@ pub fn news(call: &mut Call) -> String {
         .map(|(number, _)| *number)
         .collect();
     says.extend(person_first(&numbers));
+    says.extend(became::told(call, &all));
     says.extend(all.iter().filter_map(|(number, what)| {
         let told = looping::told(call, *number, what);
         let told = told.or_else(|| settings::told(call, *number, what));

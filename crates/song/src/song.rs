@@ -827,12 +827,10 @@ impl Song {
             )
         });
         for (id, fields) in own.iter().chain(hangs_on) {
-            // One field at a time: the undo itself may put back one, and someone else have set another.
-            // And someone may have made it since.
-            let each = fields.iter().map(std::slice::from_ref);
-            let each = [&[][..]].into_iter().chain(each);
-            let each = each.filter_map(|field| self.history.put_there(*id, field, undoing, false));
-            let put = each.max_by_key(|(_, change)| *change);
+            // All its fields together: what only brought it back has no say if one of them was put back since.
+            // If one change set several, it's the last that's named.
+            let fields: Vec<_> = fields.iter().rev().copied().collect();
+            let put = self.history.put_there(*id, &fields, undoing, false);
             let known = since.iter().any(|c: &Cause| c.id == Some(*id)) || listed(*id);
             if !known && put.is_some_and(|(_, change)| change > oldest) {
                 let mut cause = Cause::new(&self.records, *id);

@@ -666,8 +666,8 @@ impl Session {
                         // Going there some other way is refused too, and for the same reason.
                         let mut copy = self.song.records().clone();
                         let facts = self.facts_to(&self.without(&undone));
-                        let whole = apply_seen_whole(&copy, facts.clone());
-                        assert!(whole.is_err(), "looking at it all: {refusal}");
+                        let seen_whole = apply_seen_whole(&copy, facts.clone());
+                        assert!(seen_whole.is_err(), "looking at it all: {refusal}");
                         let really = copy.apply(facts).expect_err("it was refused for nothing");
                         assert_eq!(really.why, refusal.why, "{refusal}, but really {really}");
                         assert_ne!(really.wrong, "it isn't as this change expects");
@@ -686,11 +686,64 @@ impl Session {
                             let nothing_new = undid.iter().all(|n| Some(n) > undone.first());
                             assert!(undid.is_empty() || !nothing_new, "{change}: {refusal}");
                         }
+                        self.names_what_helps(
+                            &refusal,
+                            &undone,
+                            self.song.change(number).unwrap().by.clone(),
+                        );
                         "it wouldn't be valid"
                     }
                 };
                 format!("undo refused: {why}")
             }
+        }
+    }
+
+    /// Each change that's named made the thing in the way what it is now, and undoing the first one does something about it.
+    fn names_what_helps(&self, refusal: &Refusal, undone: &BTreeSet<u64>, by: By) {
+        let after = self.without(undone);
+        let own: BTreeSet<Spot> = undone.iter().flat_map(|n| self.spots(*n)).collect();
+        for cause in &refusal.causes {
+            let (Some(id), Some(change)) = (cause.id, cause.change) else {
+                continue; // it was there before the history
+            };
+            let spots = self.spots(change);
+            assert!(spots.contains(&(id, cause.field.clone())), "{cause:?}");
+            let then = self.states[change as usize].get(id).map(fields);
+            let (then, now) = (then.unwrap(), &after[&id]);
+            let same = |field: &str| {
+                // What the undo itself puts back isn't that change's doing.
+                let by_itself = own.contains(&(id, Some(field.into())));
+                by_itself || then.get(field) == now.get(field)
+            };
+            let as_it_is = match &cause.field {
+                Some(field) => same(field),
+                None => what_decides(id.kind()).iter().all(|field| same(field)),
+            };
+            assert!(
+                as_it_is,
+                "undoing {undone:?} names {cause:?}, which left it as {then:?}, and it's {now:?}\n{refusal}"
+            );
+        }
+        let first = refusal.fix.strip_prefix("Undo change ");
+        let first = first.and_then(|fix| fix.strip_suffix(" first")?.parse().ok());
+        let first: u64 = first.unwrap_or_else(|| panic!("it names no change: {refusal}"));
+        assert!(Some(&first) > undone.first(), "{first}: {refusal}");
+        let its = refusal.causes.iter().filter(|c| c.change == Some(first));
+        let its: Vec<Id> = its.filter_map(|c| c.id).collect();
+        let mut copy = self.song.clone();
+        // Something else may have to be undone before it.
+        if copy.cancel(first, by).is_ok() {
+            let differs = |id: &Id| copy.records().get(*id) != self.song.records().get(*id);
+            // An undo of several can move something there and back. Without it, the one that put it there can be undone.
+            let and_back = |id: &Id| {
+                let state = |n: u64| self.states[n as usize].get(*id);
+                state(first - 1) == state(first)
+            };
+            assert!(
+                its.iter().any(|id| differs(id) || and_back(id)),
+                "undoing {first} does nothing about {its:?}: {refusal}"
+            );
         }
     }
 
@@ -1000,6 +1053,20 @@ impl Session {
             .since(0)
             .filter(|c| c.number > half && c.by.who != *who);
         assert!(song.others_since(who, half).eq(others));
+    }
+}
+
+/// The fields that say which place something has, or where a cable goes: what puts it in the way of something else.
+fn what_decides(kind: Kind) -> &'static [&'static str] {
+    match kind {
+        Kind::Tempo | Kind::Signature => &["at"],
+        Kind::Note => &["in", "at", "pitch"],
+        Kind::Point => &["in", "at"],
+        Kind::Clip => &["in", "row", "at", "for"],
+        Kind::Curve => &["in", "node", "setting"],
+        Kind::Entry => &["in", "set.at"],
+        Kind::Cable => &["from", "tap", "to", "into"],
+        _ => &[],
     }
 }
 

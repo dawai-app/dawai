@@ -4,7 +4,7 @@ use crate::about::listed;
 use crate::heard::place_words;
 use crate::{Call, Seen};
 use song::Who;
-use stage::{Act, Place, Stage};
+use stage::{Act, Place, Stage, Together};
 use std::collections::BTreeSet;
 
 pub(crate) type Landings = BTreeSet<u64>;
@@ -69,7 +69,17 @@ fn gone(stage: &Stage, numbers: &Landings, already: &str) -> Option<String> {
     // Where they landed, in the order they did, and those at one place together.
     let mut landed: Vec<(Option<Place>, Option<String>, Vec<u64>)> = vec![];
     let mut taken_out = vec![];
+    let undoes = |by: &u64, number: u64| {
+        let change = stage.song().change(*by);
+        change.is_some_and(|change| change.undoes.contains(&number))
+    };
     for noted in stage.log_since(first).filter_map(|entry| entry.noted) {
+        for Together { edits, .. } in &noted.landed {
+            // Nobody ever heard one that landed with its undo.
+            let undone = |number: &u64| edits.iter().any(|by| undoes(by, *number));
+            let out = edits.iter().filter(|number| undone(number));
+            taken_out.extend(out.filter(|number| left.remove(number)));
+        }
         let edits = noted.landed.iter().flat_map(|together| &together.edits);
         for number in edits.chain(&noted.cues) {
             if left.remove(number) {
@@ -83,6 +93,17 @@ fn gone(stage: &Stage, numbers: &Landings, already: &str) -> Option<String> {
         let out = noted.took_out.iter().filter(|number| left.remove(number));
         taken_out.extend(out.copied());
     }
+    // One that was cancelled never landed.
+    let out: Landings = { left.iter().copied() }
+        .filter(|number| {
+            stage
+                .song()
+                .since(*number)
+                .any(|by| undoes(&by.number, *number))
+        })
+        .collect();
+    left.retain(|number| !out.contains(number));
+    taken_out.extend(out);
     // The log doesn't have the place any more.
     if !left.is_empty() {
         landed.push((None, None, left.into_iter().collect()));

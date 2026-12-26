@@ -1,5 +1,6 @@
 //! Which notes sounded on each track, from the log. It goes by the rules that the engine plays by: "The engine" in plan/core.md.
 use super::Which;
+use super::nodes::Nodes;
 use crate::log::{Did, Moves, Noted, Pass, Then};
 use crate::{LoopPlayed, OnTrack, Stage};
 use song::{Fact, Id, Kind, NewCurve, Record, Records, Timed, Value};
@@ -116,6 +117,7 @@ pub(super) struct Heard {
     courses: Vec<(i64, Moves)>,
     /// What the song said of each setting that was asked for, and since when.
     says: BTreeMap<Which, Vec<(i64, Says)>>,
+    pub nodes: Nodes,
     to: i64,
 }
 
@@ -277,6 +279,7 @@ struct Walk<'a> {
     timelines: HashMap<Id, Arc<Vec<Placed>>>,
     settings: &'a BTreeSet<Which>,
     says: BTreeMap<Which, Vec<(i64, Says)>>,
+    nodes: Nodes,
 }
 
 /// What each of these tracks played from one running tick to another, and what the song said of these settings. `None` if that isn't
@@ -304,7 +307,8 @@ pub(super) fn listen(
     for noted in &later[..count.map_or(0, |last| last + 1)] {
         walk.goes_on(noted)?;
     }
-    let heard = walk.finish(to).0;
+    let (mut heard, then) = walk.finish(to);
+    heard.nodes.ends(then.sound);
     Some(Heard {
         tracks: as_players_gave(stage, heard.tracks.clone(), (began, to)),
         written: heard.tracks,
@@ -472,6 +476,7 @@ impl<'a> Walk<'a> {
             timelines: HashMap::new(),
             settings,
             says: BTreeMap::new(),
+            nodes: Nodes::default(),
         };
         walk.reads(from, |_| true);
         walk
@@ -626,6 +631,7 @@ impl<'a> Walk<'a> {
             }
         }
         self.reads(at, |node| again.contains(&node));
+        self.nodes.goes_back(at);
     }
 
     fn goes_on(&mut self, noted: &Noted) -> Option<()> {
@@ -653,7 +659,9 @@ impl<'a> Walk<'a> {
             if !self.settings.is_empty() {
                 nodes = self.nodes_of(&facts);
             }
+            let before = Nodes::before(&self.then.sound, &facts);
             self.then.sound.apply(facts.clone()).ok()?;
+            self.nodes.become_others(at, before, &self.then.sound);
             if !self.settings.is_empty() {
                 nodes.extend(self.nodes_of(&facts));
                 self.reads(at, |node| nodes.contains(&node));
@@ -716,6 +724,7 @@ impl<'a> Walk<'a> {
             written: BTreeMap::new(),
             courses: self.courses,
             says: self.says,
+            nodes: self.nodes,
             to: at,
         };
         (heard, self.then)
