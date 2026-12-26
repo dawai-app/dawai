@@ -124,9 +124,8 @@ fn a_window_hears_each_time_a_node_fails_also_right_after_it_started_it_again() 
     let all = window.until(ask);
     assert_eq!(all.last().unwrap()["is"], "answer", "{all:?}");
     assert!(all.iter().all(|one| one["is"] != "failed"), "{all:?}");
+    // The new player has played a little ahead before anybody looks, so it has failed again by then: only the number says so.
     window.asks(json!({"is": "play"}));
-    assert_eq!(told(&mut window), json!([]));
-    goes_on(&owner);
     assert_eq!(told(&mut window), json!([{"node": node, "nth": 4}]));
 
     // Made well it runs, and nothing more is told.
