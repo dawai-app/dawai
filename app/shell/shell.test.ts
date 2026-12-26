@@ -1,6 +1,6 @@
 // How the Mac app starts our program and stops it, with a stand-in for that, and how a new app takes the old one's place.
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -256,7 +256,7 @@ test("a file that's wrong after the swap, or a signature that is: the old one go
   const wrongs: [(to: string) => void, RegExp][] = [
     [(to) => writeFileSync(join(to, "Contents/version"), "?"), /Contents\/version isn't as it is in/],
     [(to) => chmodSync(join(to, "Contents/version"), 0o700), /Contents\/version isn't/],
-    [(to) => rmSync(join(to, "Contents/Frameworks/Current")), /Contents\/Frameworks isn't/],
+    [(to) => unlinkSync(join(to, "Contents/Frameworks/Current")), /Contents\/Frameworks isn't/],
     [(to) => writeFileSync(join(to, "Contents/more"), ""), /Contents isn't/],
     [() => { throw new Error("not signed"); }, /not signed/],
   ];
