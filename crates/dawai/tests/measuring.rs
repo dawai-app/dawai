@@ -399,7 +399,7 @@ fn most_memory() -> Option<u64> {
 
 /// All at once it would be 3.5 GB of sound. checks/deep/measuring-a-long-song runs it.
 #[test]
-#[ignore = "it takes a minute or so"]
+#[ignore = "it takes two minutes"]
 fn all_of_a_long_song_fits_in_memory() {
     let mut open = OpenSong::new(large(30, 600.0), Moves::Steps);
     let (before, since) = (most_memory(), Instant::now());
