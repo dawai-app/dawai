@@ -3,8 +3,8 @@ use super::agent::{Agent, number, song};
 use super::common::{Dawai, Place};
 use serde_json::{Value, json};
 
-/// At 300 beats a minute and 48,000 samples a second.
-const BAR: u32 = 38_400;
+/// At 400 beats a minute and 48,000 samples a second.
+const BAR: u32 = 28_800;
 
 /// Each loop is a semitone higher than the one before.
 const HIGHER: &str = "const higher = (tracks, n) => Object.fromEntries(Object.entries(tracks)\
@@ -42,7 +42,7 @@ fn a_song(place: &Place) -> (Dawai, Agent) {
                 "notes": note}),
         ]
     };
-    let mut steps = vec![json!({"set": {"song.tempo": 300}})];
+    let mut steps = vec![json!({"set": {"song.tempo": 400}})];
     steps.extend(track("Low", "Floor", "1|1 C2 1"));
     steps.extend(track("Top", "Call", "1|2 E4 1"));
     juniper.does("edit", json!({"steps": steps}));
@@ -90,7 +90,7 @@ fn each_loop_has_other_notes_and_one_undo_brings_the_written_ones_back() {
     assert!(clips(&dawai, &place) == written, "a clip changed");
 
     juniper.does("undo", json!({"change": added}));
-    goes_on(&mut dawai, 8 * BAR);
+    goes_on(&mut dawai, 6 * BAR);
     assert!(clips(&dawai, &place) == written, "a clip changed");
     juniper.refused("look", json!({"at": ["restless"]}));
     // What was heard since, written down: the notes as the clips have them.

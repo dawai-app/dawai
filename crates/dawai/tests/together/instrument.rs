@@ -114,14 +114,15 @@ fn an_agent_makes_a_drum_kit_from_its_own_files_and_one_undo_takes_it_back() {
     assert_eq!(loaded(&mut dawai), drums.len());
 
     let of_kit = || json!({"what": ["kit"]});
-    let peaks = drums.map(|(_, note, _)| peak(&one_note(&juniper, of_kit(), &format!("{note} 1"))));
+    let peaks =
+        drums.map(|(_, note, _)| peak(&one_note(&juniper, of_kit(), &format!("{note} .25"))));
     for pair in peaks.windows(2) {
         assert!(
             (pair[0] - pair[1] - 6.0).abs() < 0.5,
             "each note plays its own file: {peaks:?}"
         );
     }
-    let said = juniper.does("hear", json!({"what": ["kit"], "note": "E2 1"}));
+    let said = juniper.does("hear", json!({"what": ["kit"], "note": "E2 .25"}));
     assert!(
         said.contains("silent") && said.contains("no recording for E2"),
         "{said}"
