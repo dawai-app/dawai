@@ -7,7 +7,7 @@ use crate::first_song::{FIRST, first_song};
 use crate::folder::Folder;
 use crate::kept::Kept;
 use serde_json::{Value, json};
-use song::saving::{self, Because, CantOpen, Opened};
+use song::saving::{self, Because, CantOpen, Note, Opened, Trouble};
 use song::{Song, folders};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -169,7 +169,8 @@ pub fn open(asked: &Asked, own: &Folder) -> Result<Found, Couldnt> {
     };
     let mut found = Found { opened, folder };
     if let Err(why) = remember(&kept, &found.folder) {
-        let note = format!("dawai can't remember which song was open last: {why}.");
+        let says = format!("dawai can't remember which song was open last: {why}.");
+        let note = Note::new(Trouble::NotRemembered, says);
         found.opened.notes.push(note);
     }
     Ok(found)

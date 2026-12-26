@@ -10,8 +10,8 @@
 use common::disk::{Failed, Left, Pretend, Says};
 use common::{all_nodes, by, make, nodes_with_a_final_mix, set};
 use song::random::{Dice, allowed};
-use song::saving::Disk;
 use song::saving::testing::{Steps, made_before};
+use song::saving::{Disk, Trouble};
 use song::*;
 use std::collections::BTreeSet;
 use std::ops::Range;
@@ -678,7 +678,7 @@ fn closed(changes: usize) -> (Work, Pretend) {
     (work, disk)
 }
 
-type Opened = (Song, Steps<Pretend>, Vec<String>);
+type Opened = (Song, Steps<Pretend>, Vec<song::saving::Note>);
 
 fn open(disk: Pretend) -> Result<Opened, String> {
     Steps::open(disk, all_nodes())
@@ -822,7 +822,8 @@ fn a_history_that_cant_be_read_doesnt_stop_the_song() {
         assert!(song.records() == work.song.records());
         assert_eq!(song.since(0).count(), 0);
         assert_eq!(notes.len(), 1);
-        assert!(notes[0].contains("history can't be read"), "{notes:?}");
+        assert!(notes[0].says.contains("history can't be read"), "{notes:?}");
+        assert_eq!(notes[0].trouble, Trouble::HistoryLost);
         // What was there isn't thrown away.
         assert_eq!(steps.disk().has(UNREAD), old.is_some());
         if let Some(old) = old {
@@ -834,7 +835,7 @@ fn a_history_that_cant_be_read_doesnt_stop_the_song() {
         // From here on there's a history again, and no more to say.
         let change = rename(&mut song, "Another");
         let (mut song, _, notes) = open(steps.close(&song).unwrap()).unwrap();
-        assert_eq!(notes, Vec::<String>::new());
+        assert_eq!(notes, []);
         song.undo(change, by("person")).unwrap();
         assert!(song.records() == work.song.records());
     }
@@ -917,7 +918,9 @@ fn a_history_that_isnt_this_songs_is_noticed() {
 fn nothing_is_done_after_a_gap() {
     let mut song = Song::new(all_nodes());
     let mut steps = Steps::make(Pretend::default(), &song).unwrap();
-    rename(&mut song, "One");
+    let at = 1_798_032_720_000;
+    let one = vec![Step::set(Id::SONG, "name", "One")];
+    song.edit(one, By::new(&Who::new("person"), at, 1)).unwrap();
     rename(&mut song, "Two");
     let step = Step::set(Id::MAIN, "colour", 5i64);
     song.edit(vec![step], by("person")).unwrap();
@@ -928,6 +931,8 @@ fn nothing_is_done_after_a_gap() {
     *disk.file(HISTORY) = all.concat();
     let (opened, _, notes) = open(disk).unwrap();
     assert_eq!(notes.len(), 1, "{notes:?}");
+    // And it's known when the last one that's there was made.
+    assert_eq!(notes[0].trouble, Trouble::EndLost { after: Some(at) });
     assert_eq!(opened.records().name(Id::SONG), Some("One"));
     let colour = |song: &Song| song.records().value(Id::MAIN, "colour");
     assert_eq!(colour(&opened), colour(&Song::new(all_nodes())));
@@ -1024,7 +1029,8 @@ fn something_newer_that_the_song_has_doesnt_stop_it() {
         let (mut song, mut steps, notes) = open(disk).unwrap();
         assert!(song.records() == work.song.records());
         assert_eq!(notes.len(), 1, "{notes:?}");
-        assert!(notes[0].contains("oldest part"), "{notes:?}");
+        assert!(notes[0].says.contains("oldest part"), "{notes:?}");
+        assert_eq!(notes[0].trouble, Trouble::OldestLost);
         assert_eq!(*steps.disk().file(UNREAD), old);
         let lost = work.states[*new.last().unwrap()].0;
         assert!(song.since(0).eq(work.song.since(lost)), "{new:?}");
@@ -1037,7 +1043,7 @@ fn something_newer_that_the_song_has_doesnt_stop_it() {
         let change = rename(&mut song, "Another");
         assert!(change > work.newest());
         let (mut again, mut steps, notes) = open(steps.close(&song).unwrap()).unwrap();
-        assert_eq!(notes, Vec::<String>::new());
+        assert_eq!(notes, []);
         is_same(&song, &again);
         assert_eq!(*steps.disk().file(UNREAD), old);
         again.undo(change, by("person")).unwrap();
@@ -1102,7 +1108,7 @@ fn a_damaged_line_has_no_place_and_a_newer_one_has() {
         let (song, _, notes) = open(disk).unwrap();
         assert!(song.records() == work.song.records());
         assert_eq!(song.since(0).count(), 0);
-        assert!(notes[0].contains("history can't be read"), "{notes:?}");
+        assert!(notes[0].says.contains("history can't be read"), "{notes:?}");
     }
     // Something newer in its group, and no number that can be read: it may have come later.
     let group = "\"group\":{\"first\":1,\"name\":\"fills\",\"place\":1,\"why\":3},\"undoes\":";
@@ -1145,7 +1151,7 @@ fn a_whole_number_is_taken_where_only_a_number_fits() {
         assert_ne!(whole, text, "{number}");
         *disk.file("song.jsonl") = whole.into_bytes();
         let (opened, _, notes) = open(disk.clone()).unwrap();
-        assert_eq!(notes, Vec::<String>::new());
+        assert_eq!(notes, []);
         is_same(&song, &opened);
     }
 }
@@ -1176,7 +1182,7 @@ fn numbers_that_are_behind_go_on_from_the_largest() {
     let old = "{\"dawai\":\"numbers\",\"version\":1,\"changes\":1,\"ids\":1}\n";
     *disk.file("numbers.json") = old.into();
     let (mut song, _, notes) = open(disk).unwrap();
-    assert_eq!(notes, Vec::<String>::new());
+    assert_eq!(notes, []);
     assert_eq!(song.new_number(), work.newest() + 1);
     assert_eq!(song.new_id(Kind::Note).number(), largest + 1);
 }

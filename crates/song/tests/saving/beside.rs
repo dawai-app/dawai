@@ -37,7 +37,7 @@ fn with_people() -> (Song, People, Pretend) {
 fn everyone_is_there_again() {
     let (_, people, disk) = with_people();
     let (_, steps, notes) = open(disk).unwrap();
-    assert_eq!(notes, Vec::<String>::new());
+    assert_eq!(notes, []);
     assert_eq!(steps.people, people);
     let one = steps.people.agent_called("Juniper").unwrap();
     assert_eq!((&*one.name, one.not_seen), ("Bassist", 0));
@@ -69,7 +69,7 @@ fn lost_people_dont_stop_the_song() {
         crate::is_same(&song, &opened);
         // A song from before there were people has no such file, and nothing is wrong with it.
         assert_eq!(notes.len(), usize::from(old.is_some()), "{notes:?}");
-        assert!(notes.iter().all(|note| note.contains("who worked on")));
+        assert!(notes.iter().all(|note| note.says.contains("who worked on")));
         assert_eq!(steps.people.unnamed().count(), 2);
         let kept = "people-unread-1.json";
         assert_eq!(steps.disk().has(kept), old.is_some());
@@ -85,7 +85,7 @@ fn lost_people_dont_stop_the_song() {
         assert_eq!((back.not_seen, back.before.len()), (0, 0));
         let people = steps.people.clone();
         let (_, steps, notes) = open(steps.close(&opened).unwrap()).unwrap();
-        assert_eq!(notes, Vec::<String>::new());
+        assert_eq!(notes, []);
         assert_eq!(steps.people, people);
     }
 }
@@ -148,7 +148,7 @@ fn someone_new_is_there_before_their_first_change() {
     steps.add(&song).unwrap();
     crashes(&mut steps, |n, disk| {
         let (song, steps, notes) = open(disk).unwrap();
-        assert_eq!(notes, Vec::<String>::new());
+        assert_eq!(notes, []);
         let name = steps.people.get(&anna).map(|anna| &*anna.name);
         assert!(name == Some("Anna") || (name.is_none() && n + 1 < written));
         assert!(name.is_some() || song.since(0).count() == 0);
@@ -343,7 +343,7 @@ fn a_new_agent_and_a_new_name_at_every_byte() {
         for left in all.chain([Left::Empty, Left::SecondHalf]) {
             for way in 0..moment.ways() {
                 let (again, mut steps, notes) = open(moment.crash(way, left)).unwrap();
-                assert_eq!(notes, Vec::<String>::new());
+                assert_eq!(notes, []);
                 crate::is_same(&song, &again);
                 let state = states.iter().position(|people| *people == steps.people);
                 let state = state.expect("people as they were at one time");

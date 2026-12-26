@@ -234,7 +234,7 @@ fn keep(
     back: &Back,
 ) {
     let mut more = true;
-    let mut saving = song.saving();
+    let mut saving = (song.saving(), song.troubles());
     let mut told_where = Instant::now();
     let mut looked_who = Instant::now();
     let long = |song: &OpenSong, windows: &Windows| {
@@ -282,7 +282,7 @@ fn keep(
         // for the windows: with many edits waiting, that takes a while.
         song.save_soon();
         song.read_soon();
-        let before = std::mem::replace(&mut saving, song.saving());
+        let before = std::mem::replace(&mut saving, (song.saving(), song.troubles()));
         news |= saving != before;
         if news {
             windows.look(song);

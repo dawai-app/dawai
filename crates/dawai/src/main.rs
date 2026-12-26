@@ -206,7 +206,8 @@ fn run() -> Result<(), Ended> {
                 }
             })?;
             ready["song"] = its.to_string_lossy().into();
-            ready["notes"] = json!(opened.notes);
+            let notes = opened.notes.iter().map(|note| note.says.as_str());
+            ready["notes"] = notes.collect();
             let reader = Reader::start(memory, find_in(opened.samples.clone()))?;
             let shelf = Shelf::new(song.songs()?, its, &folder, most);
             Owner::start(windows, move || {

@@ -80,7 +80,43 @@ pub struct Opened {
     pub saver: Saver,
     pub samples: Samples,
     /// What was wrong with it, for the person who opened it. Mostly there's nothing.
-    pub notes: Vec<String>,
+    pub notes: Vec<Note>,
+}
+
+/// One thing that was wrong with a song when it was opened.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Note {
+    pub trouble: Trouble,
+    /// In a sentence, with what whoever has to repair it needs. The window has words of its own for most.
+    pub says: String,
+}
+
+impl Note {
+    pub fn new(trouble: Trouble, says: String) -> Note {
+        Note { trouble, says }
+    }
+}
+
+/// What can be wrong with a song that's open all the same.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Trouble {
+    /// The last changes are missing. `after`: when the last one that's there was made, in milliseconds since the start of 1970,
+    /// if that's known.
+    EndLost { after: Option<i64> },
+    /// None of the history can be read, so the song is as it was last written whole.
+    HistoryLost,
+    /// The song is whole, and its oldest changes can't be undone.
+    OldestLost,
+    /// The disk can't say who has the song open.
+    CantTellWhoHasIt,
+    /// Everything that was done is saved, and something else can't be written.
+    NearlyFull,
+    /// dawai couldn't write down that this song was open last.
+    NotRemembered,
+    /// It's over in a moment, and nobody can do anything about it.
+    Passing,
+    /// Anything else. Only the sentence says what.
+    Other,
 }
 
 /// Why a song can't be opened. What a person reads goes by the first, and the second is for whoever has to repair it.
@@ -173,9 +209,10 @@ pub fn copy(
     make_with(folder, song, |disk, song| {
         let missing = samples.copy_to(disk, song.records(), goes_on)?;
         let missing = missing.iter().map(|name| {
-            format!(
+            let says = format!(
                 "The recording of {name} isn't in the song it was copied from, so it isn't here."
-            )
+            );
+            Note::new(Trouble::Other, says)
         });
         Ok(missing.collect())
     })
@@ -185,7 +222,7 @@ pub fn copy(
 fn make_with(
     folder: &Path,
     song: Song,
-    bring: impl FnOnce(&mut disk::Folder, &Song) -> io::Result<Vec<String>>,
+    bring: impl FnOnce(&mut disk::Folder, &Song) -> io::Result<Vec<Note>>,
 ) -> Result<Opened, String> {
     let couldnt = |e: io::Error| {
         let why = match e.kind() {
@@ -230,9 +267,10 @@ fn make_with(
     // It's there now, so this is no reason to say that it isn't.
     let synced = above.into_iter().chain([parent]).try_for_each(sync_names);
     notes.extend(synced.err().map(|e| {
-        format!(
+        let says = format!(
             "The song is made, but its folder could still be lost if the Mac loses power now ({e})."
-        )
+        );
+        Note::new(Trouble::Passing, says)
     }));
     Ok(Opened {
         song,
@@ -247,8 +285,8 @@ fn fill(
     half: &Path,
     real: &Path,
     song: &Song,
-    bring: impl FnOnce(&mut disk::Folder, &Song) -> io::Result<Vec<String>>,
-) -> io::Result<(Writer<disk::Folder>, Numbers, Vec<String>)> {
+    bring: impl FnOnce(&mut disk::Folder, &Song) -> io::Result<Vec<Note>>,
+) -> io::Result<(Writer<disk::Folder>, Numbers, Vec<Note>)> {
     let in_use = match folders::take(&half.join(IN_USE)) {
         Ok(file) | Err(NotTaken::CantLock(file, _)) => file,
         Err(NotTaken::Failed(e)) => return Err(e),
@@ -320,9 +358,10 @@ fn open_on<D: Disk + 'static>(
             return Err(couldnt(Because::Unreadable, &why));
         }
         Err(NotTaken::CantLock(file, e)) => {
-            note = Some(format!(
+            let says = format!(
                 "This disk can't say who has a song open ({e}). Don't open it in two dawais at once: one would lose changes."
-            ));
+            );
+            note = Some(Note::new(Trouble::CantTellWhoHasIt, says));
             Some(file)
         }
         Err(NotTaken::Failed(e)) => match e.kind() {
@@ -363,7 +402,7 @@ pub fn is_in_use(folder: &Path) -> bool {
 struct Begun<D> {
     song: Song,
     writer: Writer<D>,
-    notes: Vec<String>,
+    notes: Vec<Note>,
     /// How far the counts are taken, or why they couldn't be. The song opens all the same, and it's tried again.
     on_disk: io::Result<Numbers>,
 }
