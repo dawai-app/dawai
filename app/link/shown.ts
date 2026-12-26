@@ -1,7 +1,7 @@
 // Turns the song's records into what the views draw: app/views/model.ts. After a change it makes again only what the change
 // touched. Everything else is the very same object as before, so its picture is kept.
 import { TICKS_PER_QUARTER, TimeMap } from "../time/map.ts";
-import type { Apart, Goes, GoesBack, Clip, Control, DrumRow, Macro, MacroLink, Master, Node, Placed, Setting, Song, Track } from "../views/model.ts";
+import type { Apart, Goes, GoesBack, Clip, Control, DrumRow, Macro, MacroLink, Master, Node, Placed, Setting, Song, Track, Way } from "../views/model.ts";
 import type { Note } from "../look/index.ts";
 import { Curves } from "./curves.ts";
 import type { Held, Of } from "./held.ts";
@@ -225,7 +225,7 @@ export class Shown {
       level: level?.value ?? 0, levelText: level?.text ?? "", ...(level?.at && { levelAt: level.at, levelSays: level.says, levelMover: level.mover }), ...(levelBy && { levelBy }), ...(level?.back && { levelBack: level.back }),
       pan: pan?.value ?? 0.5, panText: side(pan?.value ?? 0.5), ...(pan?.at && { panAt: pan.at, panSays: side, panMover: pan.mover }), ...(panBy && { panBy }), ...(pan?.back && { panBack: pan.back }), ...(muteBack && { muteBack }), muted: mute?.set?.mute === true,
       goes: kept(was?.goes, goes), ...(nodes.some((n) => n.is === "delay") && { delays: true as const }),
-      mixes: sound.mixes, ...(sound.late !== undefined && { late: sound.late }), ...(sound.goesBack && { goesBack: sound.goesBack }), ...(!sound.reached && { unreached: true }), nodes: sound.nodes, controls: sound.controls, ...(automation && { automation }), fills: main ? [] : this.#curves.fills(t.id),
+      mixes: sound.mixes, ...(sound.alsoMixes && { alsoMixes: sound.alsoMixes }), ...(sound.late !== undefined && { late: sound.late }), ...(sound.goesBack && { goesBack: sound.goesBack }), ...(!sound.reached && { unreached: true }), nodes: sound.nodes, controls: sound.controls, ...(automation && { automation }), fills: main ? [] : this.#curves.fills(t.id),
     };
   }
 
@@ -341,23 +341,54 @@ export class Shown {
     const called = (n: Of<"node">) => { const first = boxes.length > 1 && boxes.includes(n) && !isNamed(n, info(n)) && heard.find((x) => boxOf.get(x.id) === n.id); return nameOf(first || n, info(first || n)); };
     const up = (n?: Of<"node">) => n && heard.find((x) => x.id === n.in), within = (n: Of<"node"> | undefined, box: Of<"node">): boolean => !!n && (n === box || within(up(n), box));
     const looseAt = (n?: Of<"node">): Of<"node"> | undefined => n && (loose.has(n.id) ? n : looseAt(up(n)));
-    /** Which one the sound comes from that goes into this one: the one before, or a Notes box that it's in. What isn't joined up is passed over. */
+    const at = new Map(heard.map((n, i) => [n.id as Ref, i])), parts = new Set(own.filter((n) => n.own).map((n) => n.id as Ref));
+    /** The boxes that are heard where a box's sound is: a Notes box is heard by what in it goes out of it. */
+    const heardFrom = (id: Ref): Ref[] => {
+      if (!at.has(id)) return [];
+      const out = info(heard[at.get(id)!]!)?.holds ? (into.get(id) ?? []).flatMap((w) => (at.has(w.from as Ref) && held.is(w.from, "node")?.in === id && this.#carries(w) ? [w.from as Ref] : [])) : [];
+      return out.length ? out : [id];
+    };
+    /** The places of all whose sound goes into this one, but for what goes back. */
+    const sources = (n: Of<"node">) => [...new Set((into.get(n.id) ?? []).flatMap((w) => (!this.#carries(w) || closing.has(w.id) || held.is(w.from, "node")?.in === n.id ? [] : heardFrom(w.from as Ref))))].map((id) => at.get(id)!).sort((a, b) => a - b);
+    /** Which one the sound comes from that goes into this one: the one before, or a Notes box that it's in. What isn't joined
+     *  up is passed over. If it's none of those, the last of them that does. */
     const source = (n: Of<"node">, i: number) => {
       const j = loose.has(n.id) ? i - 1 : heard.findLastIndex((x, j) => { const l = looseAt(x); return j < i && (!l || within(n, l)); }), before = heard[j];
-      if (!before || (loose.has(n.id) && !looseAt(before))) return undefined;
-      if (n.in === before.id) return loose.has(n.id) ? undefined : j;
-      for (let x: Of<"node"> | undefined = before; x; x = up(x)) if (into.get(n.id)?.some((w) => w.from === x!.id)) return j;
-      return undefined;
+      if (before && n.in === before.id) return loose.has(n.id) ? undefined : j;
+      const all = sources(n);
+      return all.includes(j) ? j : all.at(-1);
+    };
+    /** What goes to the track's own end, before its level. */
+    const mixing = [...new Set(heard.flatMap((n, i) => (!boxOf.has(n.id) && !isLate(n) && from.get(n.id)?.some((w) => parts.has(w.to as Ref) && this.#carries(w)) ? heardFrom(n.id).filter((id) => !looseAt(heard[at.get(id)!])) : [])))].map((id) => at.get(id)!).sort((a, b) => a - b);
+    const nameAt = new Map([...heard.map((n) => [n.id as Ref, called(n)] as const), ...inOrder.filter((n) => info(n)?.gives === "control").map((n) => [n.id as Ref, nameOf(n, info(n))] as const)]);
+    const here = [...nameAt].map(([id, name]) => ({ id: id as string, name }));
+    /** Where a box's sound goes: its cables, in the order they were made. */
+    const ways = (n: Of<"node">): { ways: Way[]; sends?: true; moving?: string[] } => {
+      let sends = false;
+      const all = [...(from.get(n.id) ?? [])].sort(byAge).flatMap((w): Way[] => {
+        if (w.into === "trigger") return [];
+        const there = held.is(w.to, "node"), own = parts.has(w.to as Ref);
+        if (there && (own || nameAt.has(there.id as Ref)) && !this.#carries(w)) {
+          const knob = this.#link(w, t.id, here);
+          return knob ? [{ id: w.id, to: knob.to!, says: knob.says, knob }] : [];
+        }
+        if (own) return [{ id: w.id, to: t.id, says: isLate(n) ? `The end of ${t.name}` : "The mixer" }];
+        const name = nameAt.get(w.to as Ref);
+        if (name === undefined) { sends = true; return []; }
+        return [{ id: w.id, to: w.to as string, says: w.to === n.in ? `Out of ${name}` : name }];
+      });
+      const moving = [...new Set(all.flatMap((w) => (w.knob && nameAt.has(w.to as Ref) ? [w.to] : [])))];
+      return { ways: all, ...(sends && { sends }), ...(moving.length && { moving }) };
     };
     const order = this.#order(heard, (n) => !!looseAt(n), from, closing);
     const goesBack = this.#goesBack(heard, from, closing);
     const nodes = kept(was?.nodes, heard.map((n, i) => {
-      const by = source(n, i), why = loose.get(n.id);
-      return this.#node(n, was?.nodes, { name: called(n), ...(info(n)?.holds && { holds: true }), ...(boxOf.has(n.id) && { inside: boxOf.get(n.id)! }), ...(i > 0 && by === undefined && i !== late && { apart: true }), ...(by !== undefined && by !== i - 1 && { after: by }),
+      const by = source(n, i), why = loose.get(n.id), also = sources(n).filter((j) => j !== by).map((j) => heard[j]!.id as string);
+      return this.#node(n, was?.nodes, { name: called(n), ...(info(n)?.holds && { holds: true }), ...(boxOf.has(n.id) && { inside: boxOf.get(n.id)! }), ...(i > 0 && by === undefined && i !== late && { apart: true }), ...(by !== undefined && by !== i - 1 && { after: by }), ...(also.length && { also }),
+        ...(info(n)?.gives === "sound" && ways(n)), ...(info(n)?.inputs.includes("sound") && { takes: true }),
         ...(why && { loose: why, state: n.on ? "Not connected" : "Off, not connected" }), ...(!why && looseAt(n) && { inLoose: true }), ...(order.has(n.id) && { order: order.get(n.id)! }) });
     }));
-    const parts = new Set(own.filter((n) => n.own).map((n) => n.id as Ref));
-    const mixes = heard.findLastIndex((n) => !looseAt(n) && !isLate(n) && from.get(boxOf.get(n.id) ?? n.id)?.some((w) => parts.has(w.to as Ref)));
+    const mixes = mixing.at(-1) ?? -1, alsoMixes = mixing.slice(0, -1).map((i) => heard[i]!.id as string);
     // Sound from another track goes straight on to the mixer, unless something here takes it first.
     const comes = own.find((n) => n.own && n.is === "in"), reached = mixes >= 0 || (held.naming(t.id, "cable").some((w) => w.to === t.id && w.into === "sound") && !!comes && held.naming(comes.id, "cable").some((w) => w.from === comes.id && parts.has(w.to as Ref)));
     const moving = inOrder.filter((n) => info(n)?.gives === "control" && n.is !== "macro");
@@ -378,7 +409,13 @@ export class Shown {
       return this.#node(n, undefined, { state, links, ...(boxOf.has(n.id) && { inside: boxOf.get(n.id)! }) } as Partial<Control>);
     });
     // One that this window doesn't know may play notes, for all it can tell.
-    return { nodes, mixes, late, reached, goesBack: goesBack.length ? same(was?.goesBack, goesBack) : undefined, controls: same(was?.controls, controls), plays: top.some((n) => { const i = info(n); return !i || i.notes || i.holds; }) };
+    return { nodes, mixes, alsoMixes: alsoMixes.length ? same(was?.alsoMixes, alsoMixes) : undefined, late, reached, goesBack: goesBack.length ? same(was?.goesBack, goesBack) : undefined, controls: same(was?.controls, controls), plays: top.some((n) => { const i = info(n); return !i || i.notes || i.holds; }) };
+  }
+
+  /** Whether a cable takes sound where it goes: it's no trigger, and moves no setting there. */
+  #carries(w: Of<"cable">) {
+    const to = this.#held.is(w.to, "node");
+    return w.into !== "trigger" && !(to && this.#nodes.get(to.is)?.settings.some((s) => s.id === w.into));
   }
 
   /** The sound cables that go back, to a box before the one they come from or to that one itself, with the Delays that the
@@ -486,8 +523,8 @@ export class Shown {
     const info = n && this.#nodes.get(n.is);
     if (!info) return [];
     const moved = new Map(this.#held.naming(n.id, "cable").flatMap((w) => { const by = w.to === n.id && this.#held.is(w.from, "node"); return by && by.is === "macro" && w.into ? [[w.into, by.name]] : []; }));
-    const controlled = new Set(this.#held.naming(n.id, "cable").filter((w) => { const by = w.to === n.id && this.#held.is(w.from, "node"); return by && this.#nodes.get(by.is)?.gives === "control"; }).map((w) => w.into));
-    return info.settings.map((s) => ({ id: s.id, name: s.name, ...this.#reads(s, n.set), ...this.#at(n.id, s), ...(moved.has(s.id) && { movedBy: moved.get(s.id) }), ...(controlled.has(s.id) && { moved: true }), ...(!s.amount && { fixed: true }) })).map((s) => this.#back(n.id, s));
+    const controlled = new Set(this.#held.naming(n.id, "cable").filter((w) => { const by = w.to === n.id && this.#held.is(w.from, "node"); return by && by.is !== "macro"; }).map((w) => w.into));
+    return info.settings.map((s) => ({ id: s.id, name: s.name, ...this.#reads(s, n.set), ...this.#at(n.id, s), ...(moved.has(s.id) && { movedBy: moved.get(s.id) }), ...(controlled.has(s.id) && { moved: true }), ...(!s.amount && { fixed: true }), ...(s.fast && s.amount && { fast: true as const }) })).map((s) => this.#back(n.id, s));
   }
 
   /** With the way back, if something has taken it. Without a curve there's "Back to" what the song holds. */

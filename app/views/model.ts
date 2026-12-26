@@ -16,7 +16,7 @@ export interface Clip { id?: string; name: string; beats: number; notes: Note[];
 export interface Placed { clip: Clip; from: number; beats: number; into?: number; waiting?: boolean }
 /** `movedBy`: a macro. `moved`: anything moves it, such as an LFO. `words`: it holds a recording or some text, so there's nothing
  *  to turn: only `text` says what's in it. */
-export interface Setting { id?: string; name: string; value: number; live?: number; at?: () => number | undefined; says?: (at: number) => string; mover?: () => Mover | undefined; text: string; movedBy?: string; moved?: boolean; words?: boolean; fixed?: boolean; back?: WayBack }
+export interface Setting { id?: string; name: string; value: number; live?: number; at?: () => number | undefined; says?: (at: number) => string; mover?: () => Mover | undefined; text: string; movedBy?: string; moved?: boolean; words?: boolean; fixed?: boolean; back?: WayBack; fast?: true }
 /** A setting something has moved, as dawai says it, with the way back. Without `held` its automation is off. With it, it has
  *  none, and `held` is what it was, such as "35 %". `since`: "Moss’s ramp" or "Moss turned it", when someone else turned it off. */
 export interface WayBack { id: string; held?: string; since?: string }
@@ -26,7 +26,16 @@ export interface WayBack { id: string; held?: string; since?: string }
  *  its sound goes nowhere, or nothing goes into it. Those come after all that are.
  *  `inLoose`: it's in a Notes box that isn't. `order`: it's an effect that's joined up, so it can change places with the effect
  *  whose sound it gets (`earlier`) or the one it goes into (`later`), where there is one. `null`: two sounds join there. */
-export interface Node { id: string; name: string; hears?: Hears; settings: Setting[]; state?: string; progress?: number; holds?: boolean; inside?: string; apart?: boolean; after?: number; off?: boolean; loose?: "out" | "in"; inLoose?: boolean; order?: { earlier?: string | null; later?: string | null } }
+/** One way a box's sound goes, by its cable's `id`. `to`: the box it goes into, the Notes box it goes out of, or the track for
+ *  its end. `knob`: it moves a setting there instead, as a control does. */
+export interface Way { id: string; to: string; says: string; knob?: MacroLink }
+/** Where a box's sound is to go: into a box, or the end of a track by the track's id. With `setting` it moves that setting,
+ *  by its name's place among them or its id. */
+export interface SoundTo { into: string; setting?: number | string }
+/** `ways`: it gives sound, and these are where that goes, without the sends to other tracks, which `sends` says it has.
+ *  `takes`: a sound can go into it. `also`: the boxes whose sound goes into it besides the one that `after` says, by their
+ *  ids. `moving`: the boxes whose settings its sound moves. */
+export interface Node { ways?: readonly Way[]; sends?: true; takes?: true; also?: readonly string[]; moving?: readonly string[]; id: string; name: string; hears?: Hears; settings: Setting[]; state?: string; progress?: number; holds?: boolean; inside?: string; apart?: boolean; after?: number; off?: boolean; loose?: "out" | "in"; inLoose?: boolean; order?: { earlier?: string | null; later?: string | null } }
 /** What a box with a trigger listens to: tracks or boxes, by their ids. With none it's its own sound, if sound goes into it
  *  (`sound`), and nothing if not. `tap`: where a track's sound is taken. */
 export interface Hears { from: readonly string[]; tap?: Tap; sound: boolean }
@@ -170,6 +179,7 @@ export interface Track {
   nodes: Node[]; // sound goes through them in this order
   goesBack?: readonly GoesBack[];
   mixes?: number; // which of its nodes goes to the mixer, last of all that do, or -1. Without it, the last
+  alsoMixes?: readonly string[]; // the others that go there, by their ids
   late?: number; // the first of its nodes that comes after the mixer, such as Master's limiter
   unreached?: boolean; // no sound gets to its level: nothing here goes there, and no other track's does
   controls: Control[];
@@ -416,6 +426,9 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   addMacro: () => Promise<NewMacro | void> | void;
   /** The macro moves that from now on, and without `macro` a new one does. `quiet`: whoever asks shows why it was refused. */
   connectMacro: (macro: string | undefined, to: MoveTarget, quiet?: boolean) => Promise<Connected | void> | void;
+  /** A box's sound goes there too, or with `was`, the cable of one of its ways, there instead. What it goes to already is
+   *  answered with that way's cable, and nothing is made. */
+  sendSound?: (from: string, to: SoundTo, was?: string) => Promise<{ refused: string } | { link: string } | void>;
   laneOf?: (to: MoveTarget) => string | undefined; // the `Automates.id` of that setting, if a line can move it
   setAmount: (link: string, amount: number) => Wrong | Promise<Wrong>; // how far a macro moves one thing. It answers as `renameMacro` does
   unlink: (link: string) => Wrong | Promise<Wrong>; // the macro no longer moves that
