@@ -5,7 +5,7 @@ use crate::files::NotTaken;
 use crate::songs::SongsWent;
 use crate::sounds::{self, SOUNDS, Sort, Sound};
 use crate::steps::{MadeUp, Wrong};
-use crate::{Address, Playback, Saving, VERSION, Volume};
+use crate::{Address, Playback, Saving, Silent, VERSION, Volume};
 use kit::describe::{self, Def, Gives, Input, Moves, Unit};
 use serde_json::{Map, Value as Json, json};
 use song::saving::Sound as Ready;
@@ -14,9 +14,9 @@ use song::{
     Change, Fact, Hold, Id, Kind, Nodes, Records, Refusal, Song, Value, Who, Why, name_of_setting,
 };
 use stage::{
-    Act, Ended, InAFile, IsSet, Item, Keep, LoopPlays, Looping, Loops, Mover, Moving, NextBar,
-    NoteTool, OnTrack, PlayerIs, Refused, SettingTaken, StoppedAgents, Taker, TempoBy, TempoTaken,
-    ToolSetting, TrackGiven, TrackPlays, TurnedOn, Waiting, note_tools,
+    Act, Ended, Found, InAFile, IsSet, Item, Keep, LoopPlays, Looping, Loops, Mover, Moving,
+    NextBar, NoteTool, OnTrack, PlayerIs, Refused, SettingTaken, StoppedAgents, Taker, TempoBy,
+    TempoTaken, ToolSetting, TrackGiven, TrackPlays, TurnedOn, Waiting, note_tools,
 };
 use std::collections::{HashMap, HashSet};
 use time::Ticks;
@@ -1007,6 +1007,15 @@ impl Answer {
         answer
     }
 
+    /// A note was tried. `silent`: why nobody hears it, if that's known.
+    pub fn tried(ask: u64, silent: Option<Silent>) -> Answer {
+        let mut answer = Answer::done(ask, None, &MadeUp::new());
+        if let Some(silent) = silent {
+            answer.by_itself["silent"] = silent.word().into();
+        }
+        answer
+    }
+
     /// What "Stop agents" ended. It made a change in the song if there were edits to take back.
     pub fn stopped(ask: u64, stopped: &StoppedAgents) -> Answer {
         let mut answer = Answer::done(ask, stopped.undo, &MadeUp::new());
@@ -1287,9 +1296,15 @@ fn why(why: Why) -> &'static str {
 /// Every node the song can have, with its words from the node itself and its ranges as the song keeps them. And every note
 /// tool, all of it from the tool itself. After the sounds that are one node come those that have a file, `ready`.
 pub fn node_list(nodes: &Nodes, ready: &[Ready]) -> Vec<u8> {
+    let said = Found::every_node();
     let all = nodes.all().iter().filter_map(|node| {
         let def = describe::find(node.id)?;
-        Some(about_node(node, def))
+        let mut about = about_node(node, def);
+        let said = said.iter().find(|said| said.id == node.id);
+        if let Some(words) = said.and_then(|said| sounds::add_words(node, said)) {
+            about["add"] = words.into();
+        }
+        Some(about)
     });
     let tools = note_tools().iter().map(about_tool);
     let sounds = SOUNDS.iter().map(about_sound);
@@ -1905,6 +1920,10 @@ mod tests {
                     Answer::kept(31, Some(424), example("dawai-answer-keep")["keep"].clone())
                         .text(),
                 ),
+            ),
+            (
+                "dawai-answer-tried",
+                json(Answer::tried(35, Some(Silent::Muted)).text()),
             ),
             ("dawai-answer-stopped", {
                 let stopped = StoppedAgents {
