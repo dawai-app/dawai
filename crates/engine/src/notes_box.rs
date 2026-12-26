@@ -5,7 +5,8 @@ use crate::out::Out;
 use crate::place::{Coming, Place, Times};
 use crate::plan::{Entry, NodeId};
 use crate::remote::Failed;
-use crate::score::{Begins, Event, Scores};
+use crate::score::cut::Cutting;
+use crate::score::{Event, Scores};
 use crate::settings::{Mover, Moving};
 use crate::spare::Spare;
 use crate::voices::tried::{self, Tried};
@@ -378,30 +379,38 @@ impl NotesBox {
         let (voices, song) = (&mut self.voices, (place.beat, place.each));
         let (keys, beside) = (&self.keys, &self.beside);
         let rate = around.rate.0 as f64;
-        let by = |begins: &Begins| {
-            let each = beside.iter().map(|&i| around.chokes[i].by(begins.note.key));
+        let by = |key: u8| {
+            let each = beside.iter().map(|&i| around.chokes[i].by(key));
             each.fold(0, |all, one| all | one)
         };
+        let is_mono = rules.play == Play::Mono;
+        let cutting = Cutting {
+            keys,
+            chokes: &by,
+            mono: is_mono.then_some(rules.lowest..=rules.highest),
+            boxes: beside.len(),
+        };
+        let cutting = Some(&cutting).filter(|_| is_mono || !beside.is_empty());
         // All that a tick's notes choke goes first, so that their order makes no difference. Where the song starts or
         // goes back, a block has every note that's held there, so they're gone through once for all of the ticks.
         let ticks = &mut self.ticks;
         ticks.clear();
         if !beside.is_empty() {
-            scores.block(place, around.time, rate, |event| {
+            scores.block(place, around.time, rate, cutting, |event| {
                 if let Event::Begins(begins) = &event {
-                    chokes::add(ticks, begins.written.at, by(begins));
+                    chokes::add(ticks, begins.written.at, by(begins.note.key));
                 }
             });
         }
         let full = !beside.is_empty() && ticks.len() == ticks.capacity();
         let mut ticks = ticks.iter().peekable();
-        scores.block(place, around.time, rate, |event| {
+        scores.block(place, around.time, rate, cutting, |event| {
             if let Event::Begins(begins) = &event {
                 if let Some((_, groups)) = ticks.next_if(|(tick, _)| *tick == begins.written.at) {
                     voices.choke(begins, *groups, keys);
                 } else if full && ticks.peek().is_none() {
                     // More ticks than there's room for: these notes each choke for themselves.
-                    voices.choke(begins, by(begins), keys);
+                    voices.choke(begins, by(begins.note.key), keys);
                 }
             }
             if let Event::Turns(turned) = &event {

@@ -286,7 +286,13 @@ fn model(
                 }
             }
             let held = |n: &&Note| !launched && n.at.0 < t && n.at.0 + n.long.0 > t;
-            for n in notes.iter().filter(held) {
+            // One that a later note had cut off by then doesn't begin again.
+            let is_cut = |n: &Note| {
+                let mut later = notes.iter().filter(|x| n.at < x.at && x.at.0 < t);
+                let chokes = |x: &Note| choke && group(x.key) > 0 && group(x.key) == group(n.key);
+                later.any(|x| play == 1 || chokes(x))
+            };
+            for n in notes.iter().filter(held).filter(|n| !is_cut(n)) {
                 m.begin(s, n.key, n.at.0 + off, walk.on(n.at.0 + n.long.0), 0);
             }
         }

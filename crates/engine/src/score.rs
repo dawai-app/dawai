@@ -2,9 +2,11 @@
 //! between two blocks or played twice, however long a loop has gone round.
 use crate::place::{Place, Stretch, Times, Turns};
 use crate::plan::{Clock, Note, Pattern};
+use cut::{Cut, Cutting};
 use kit::engine::mix;
 use time::{TICKS_PER_QUARTER, Tempos, Ticks};
 
+pub(crate) mod cut;
 #[cfg(test)]
 mod tests;
 
@@ -78,8 +80,16 @@ pub(crate) struct Scores<'a> {
 }
 
 impl Scores<'_> {
-    /// Everything that happens in a block.
-    pub fn block(&self, place: &Place, time: &Times, rate: f64, mut take: impl FnMut(Event)) {
+    /// Everything that happens in a block. `cutting`: where the track begins afresh, a held note doesn't begin again if another had
+    /// cut it off like that.
+    pub fn block(
+        &self,
+        place: &Place,
+        time: &Times,
+        rate: f64,
+        cutting: Option<&Cutting>,
+        mut take: impl FnMut(Event),
+    ) {
         if place.stands {
             take(Event::Back(0));
         }
@@ -131,7 +141,14 @@ impl Scores<'_> {
                 continue;
             };
             let time = time.of(s);
+            let (from, to) = s.ticks;
+            let (from, to) = (score.count(from, s), score.count(to, s));
+            let cutting = cutting.filter(|_| afresh);
+            let cut = cutting.map(|by| Cut::new(score, from, score.over_in(s), by));
             let mut begins = |played: Played| {
+                if cut.as_ref().is_some_and(|cut| cut.has(score, &played)) {
+                    return;
+                }
                 let mut begins = played.in_block(s, time, rate);
                 if s.other_tempo {
                     // A move that came late can have put the song past it.
@@ -142,8 +159,6 @@ impl Scores<'_> {
                 }
                 take(Event::Begins(begins));
             };
-            let (from, to) = s.ticks;
-            let (from, to) = (score.count(from, s), score.count(to, s));
             // Nothing before it is still sounding.
             if afresh {
                 score.sounding(from, &mut begins);
