@@ -10,6 +10,7 @@ pub(crate) const TRIGGER: &str = "trigger";
 
 /// The one node that's for the whole song and never on a track.
 pub const MACRO: &str = "macro";
+const MACROS_KNOB: &str = "value";
 
 /// What every track has.
 pub(crate) const TRACK: TrackNodes = TrackNodes {
@@ -49,6 +50,7 @@ fn info(def: &'static Def) -> NodeInfo {
         runs_once: def.runs == Runs::Once,
         plays_notes: def.takes(Input::Notes),
         gives_sound: def.gives == Gives::Sound,
+        knob: (def.id == MACRO).then_some(MACROS_KNOB),
         inputs,
         settings: def.settings.iter().map(setting).collect(),
         lists: def.list.iter().map(list).collect(),
