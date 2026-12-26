@@ -673,3 +673,17 @@ fn a_file_thats_written_again_is_whole_all_the_while() {
     before.read_to_string(&mut read).expect("it's text");
     assert!(read == one, "it was written over");
 }
+
+#[test]
+fn an_agent_s_ready_made_sound_comes_in_low_on_a_track_that_was_turned_down() {
+    let place = Place::new();
+    let dawai = Dawai::keeps(&place, "data", &["--songs", "songs"]);
+    let agent = Agent::joins(&place, &dawai);
+    let saw = json!({"is": "saw", "set": {"level": "-30 dB"}});
+    let add = json!([{"add": "track", "name": "Try"},
+        {"add": "node", "is": "notes", "to": "try", "inside": [saw]}]);
+    agent.does("edit", json!({"steps": add}));
+    let swap = json!([{"swap": "try", "sound": "Clap"}]);
+    let said = agent.does("edit", json!({"steps": swap}));
+    assert!(said.contains("It comes 15.5 dB lower than by itself"), "{said}");
+}

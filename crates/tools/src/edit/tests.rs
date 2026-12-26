@@ -1079,14 +1079,6 @@ fn a_track_that_exists_can_be_given_a_ready_made_sound() {
         let records = desk.song.made.song().records();
         records.naming_of(bass, kind).count()
     };
-    // Its saw was turned down, and the agent has seen that.
-    let records = desk.song.made.song().records();
-    let saw = records.of(Kind::Node).map(|(id, _)| id).find(|id| {
-        records.track_of(*id) == Some(bass) && records.value(*id, "is") == Some("saw".into())
-    });
-    let saw = saw.expect("the bass has a saw");
-    desk.song.made.set(saw, "set.level", -30.0, "Robin");
-    desk.seen = Some(Seen::from_now(desk.song.made.song()));
     let clips = count(&mut desk, Kind::Clip);
     assert!(clips > 0);
     let reply = desk.does(json!([{"swap": "bass", "sound": "thud"}]));
@@ -1096,10 +1088,6 @@ fn a_track_that_exists_can_be_given_a_ready_made_sound() {
     );
     assert!(
         reply.contains(". Its notes have names: Thud on D2"),
-        "{reply}"
-    );
-    assert!(
-        reply.contains("dB lower than by itself, as the old one was turned down"),
         "{reply}"
     );
     assert_eq!(count(&mut desk, Kind::Clip), clips);
