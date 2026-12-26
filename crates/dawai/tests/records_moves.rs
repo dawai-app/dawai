@@ -40,9 +40,17 @@ struct Turned {
 }
 
 impl Turned {
+    /// Everything it's told because of this, and the answer last. What changed with an edit is told after its answer, so it asks for
+    /// something that can't be as well, and hears everything before that is answered.
     fn asks(&mut self, what: Value) -> Vec<Value> {
         let ask = self.window.asks(what);
-        self.window.until(ask)
+        let mut all = self.window.until(ask);
+        let answer = all.pop();
+        let no = self.window.asks(json!({"is": "record", "set": "no"}));
+        all.extend(self.window.until(no));
+        all.pop();
+        all.extend(answer);
+        all
     }
 
     fn hand(&mut self, is: &str, now: f64) -> Vec<Value> {

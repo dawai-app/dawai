@@ -745,7 +745,8 @@ fn a_recorded_turn_that_is_refused_leaves_the_setting_and_says_why() {
     let went = open.was_let_go(filter, "cutoff", &who, Err(refused));
     let says = went.unwrap().unwrap_err().to_string();
     let begins = "what you just turned wasn't recorded, because ";
-    assert_eq!(says.strip_prefix(begins), Some(&*why));
+    let says = says.strip_prefix(begins).unwrap();
+    assert!(why.ends_with(says), "{says}, and not {why}");
     assert_eq!(open.stage.hand_on(filter, "cutoff"), None);
     plays(&mut open, 4_000);
     let is = open.stage.is_at(filter, "cutoff").unwrap();

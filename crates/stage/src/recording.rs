@@ -249,15 +249,23 @@ impl Stage {
 
     /// Whether [`Stage::writes_recording`] has something to do: a stretch is over, or it's been a minute.
     pub fn has_recorded(&self) -> bool {
+        !self.recorder.over.is_empty() || self.is_long_enough()
+    }
+
+    /// Something has been written for a minute, and none of that is in the song yet.
+    fn is_long_enough(&self) -> bool {
         let long = (EVERY * self.clock.rate()) as i64;
         let open = self.recorder.knobs.values();
         let mut open = open.filter_map(|knob| knob.open.as_ref());
-        !self.recorder.over.is_empty() || open.any(|one| self.played() - one.sample >= long)
+        open.any(|one| self.played() - one.sample >= long)
     }
 
-    /// Puts what was recorded so far into the song, as one edit in the recording's group.
+    /// Puts the stretches that are over into the song, as one edit in the recording's group. What still goes on is left out until it's
+    /// been a minute, because a drag can still be given up.
     pub fn writes_recording(&mut self, by: &By) -> Result<Option<Asked>, Refused> {
-        self.writes_so_far();
+        if self.is_long_enough() {
+            self.writes_so_far();
+        }
         self.writes(by)
     }
 

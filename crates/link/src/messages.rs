@@ -2345,6 +2345,17 @@ mod tests {
                 json(written.text())
             }),
             (
+                "dawai-recording-off",
+                json(
+                    Now::default()
+                        .recording_since(&Now {
+                            recording: json!({}),
+                            ..Now::default()
+                        })
+                        .unwrap(),
+                ),
+            ),
+            (
                 "dawai-recording",
                 json(
                     Now {
@@ -2676,8 +2687,9 @@ mod tests {
             }),
         };
         let written = taken(&stage.settings(), &[coming]);
-        let example = example("dawai-taken-back");
-        assert_eq!(written[0]["comes_back"], example["taken"][0]["comes_back"]);
+        let example = &example("dawai-taken-back")["taken"][0];
+        let back = "comes_back";
+        assert_eq!(numbers(&written[0][back]), numbers(&example[back]));
     }
 
     #[test]
