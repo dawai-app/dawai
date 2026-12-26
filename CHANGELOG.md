@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-26
 
+- In a low window, under 800 px, the left column's big knobs are smaller and stand closer, so more fits. ([#1643](https://github.com/dawai-app/dawai/pull/1643))
 - The Sounds tab looks like the other tabs, and + Add shows as many modules as there's room for. ([#1642](https://github.com/dawai-app/dawai/pull/1642))
 - A recording can keep what still rings after its last bar, so an echo isn't lost when you turn a track into a sample. ([#1631](https://github.com/dawai-app/dawai/pull/1631))
 - For building dawai: the plan has one browser for sounds, samples, instruments and effect chains, after everything under Building. Words only. ([#1635](https://github.com/dawai-app/dawai/pull/1635))
