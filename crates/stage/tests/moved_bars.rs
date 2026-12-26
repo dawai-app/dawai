@@ -567,6 +567,9 @@ fn bars_that_agents_didnt_get_to_take_out_stay_in_when_theyre_stopped() {
     let undo = stage.stop_agents(by("person"), false).unwrap().undo;
     let now = (is_looping(&stage), is_in(&stage), plays(&stage));
     assert_eq!(now, before);
-    stage.undo(undo.unwrap(), person()).unwrap();
+    let again = stage.undo(undo.unwrap(), person()).unwrap().number;
+    assert_eq!(is_looping(&stage), before.0, "it waits for bar 10 again");
+    let landed = stage.play_to_next(10_000_000).unwrap();
+    assert_eq!(landed.edits, [again]);
     assert_eq!(is_looping(&stage), Some((5, 8, true)));
 }

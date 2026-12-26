@@ -260,14 +260,20 @@ impl Stage {
         self.queue.contains_key(&number) && !self.landing.is_settled(number)
     }
 
-    /// The changes that this one brings back, with whoever asked for them.
+    /// The changes that this one brings back, with whoever asked for them. One of those can bring back others itself: after a second
+    /// undo and redo it does.
     pub(crate) fn brought_back_by(&self, number: u64) -> Vec<(Who, u64)> {
-        let undos = self.change(number).undoes.iter();
-        let undos = undos.filter_map(|undo| self.song.change(*undo));
-        let back = undos.flat_map(|undo| &undo.undoes).copied();
-        let back = back.filter(|number| self.song.undone_by(*number).is_none());
-        back.map(|number| (self.change(number).by.who.clone(), number))
-            .collect()
+        let (mut all, mut look) = (vec![], vec![number]);
+        while let Some(number) = look.pop() {
+            let undos = self.change(number).undoes.iter();
+            let undos = undos.filter_map(|undo| self.song.change(*undo));
+            let back = undos.flat_map(|undo| &undo.undoes).copied();
+            for number in back.filter(|number| self.song.undone_by(*number).is_none()) {
+                all.push((self.change(number).by.who.clone(), number));
+                look.push(number);
+            }
+        }
+        all
     }
 
     /// Whoever asked for a change that this one brings back is told that it waits again: they may have read that it won't happen.
