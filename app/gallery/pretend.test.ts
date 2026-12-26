@@ -799,10 +799,6 @@ test("Keep, then Hear it: Song shows, every track is back on the song, and it pl
   await page.keyboard.press("Space"); // paused, so "back" is at once
   await page.getByRole("button", { name: "Keep what I’m hearing" }).click();
   await says(page, "Kept the last 8 bars as bars 15–22. You’re still hearing Clips.");
-  await page.locator(".notice").hover(); // or it goes after 10 seconds
-  await settled(page);
-  assert.deepEqual(await problems(page), []);
-  await page.locator(".notice").hover(); // the check may have moved the pointer
   await asked(page);
   await page.getByRole("button", { name: "Hear it: what was kept" }).click();
   await page.locator(".song").waitFor();
@@ -810,5 +806,7 @@ test("Keep, then Hear it: Song shows, every track is back on the song, and it pl
   await answered(page);
   assert.deepEqual((await asked(page)).slice(-3).map((a) => a.is), ["back", "jump", "play"]);
   assert.deepEqual(await pretend(page, (p) => [p.plays.length, p.playback.place.at, p.playback.playing]), [0, 56, true]);
+  await settled(page);
+  assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });
