@@ -158,9 +158,9 @@ impl Stage {
         }
     }
 
-    /// One loop at most is waiting to start, and the newest is the one. Turning it off leaves one that starts before that. Those
-    /// that go are taken out as a whole, and whoever asked is told. But for the same moment a person's stays, and an agent's
-    /// is refused.
+    /// One loop at most is waiting to start, and the newest is the one. Turning it off leaves one that starts before that, and so
+    /// does any newer one with the stage's own, which only takes the song to where the loop's bars are now. Those that go are taken
+    /// out as a whole, and whoever asked is told. But for the same moment a person's stays, and an agent's is refused.
     pub(crate) fn takes_the_place(
         &mut self,
         acts: &[Act],
@@ -170,12 +170,13 @@ impl Stage {
         let Some(loops) = loops_in(acts) else {
             return Ok(());
         };
-        let goes = |at: Option<Ticks>| {
-            loops.starts() || moment.is_some_and(|new| at.is_none_or(|at| at >= new))
+        let goes = |item: &Item| {
+            let is_later = |new| item.moment.is_none_or(|at| at >= new);
+            loops.starts() && !item.own || moment.is_some_and(is_later)
         };
         let mut out: Vec<(u64, Who)> = vec![];
         for (number, item) in &self.queue {
-            if item.loops().is_none() || !goes(item.moment) {
+            if item.loops().is_none() || !goes(item) {
                 continue;
             }
             if item.person && !person && moment.is_some() && item.moment == moment {
@@ -199,15 +200,25 @@ impl Stage {
         Ok(())
     }
 
-    fn one_will_start(&self) -> bool {
-        let mut waiting = self.queue.values().filter_map(Item::loops);
-        waiting.any(|loops| loops.starts())
-    }
-
-    /// The song is outside the bars that should go round, because they have moved. It goes there on the next bar line, by a cue
-    /// like any other.
+    /// If the song is outside the bars that should go round, because they have moved, it goes there on the next bar line, by a cue
+    /// like any other. Unless something else starts a loop by then, or turns it off. What waits for later doesn't count.
+    ///
+    /// Whatever can change the answer is followed by this.
     pub(crate) fn goes_there_soon(&mut self) {
-        let Some(kept) = self.clock.kept.clone().filter(|_| !self.one_will_start()) else {
+        if !self.is_playing() || !self.clock.is_outside() {
+            return;
+        }
+        let line = self.clock.next_line(Line::Bar, self.now().running);
+        let by_then =
+            |item: &Item| item.loops().is_some() && item.moment.is_some_and(|at| at <= line);
+        if self.queue.values().any(|item| !item.own && by_then(item)) {
+            self.queue.retain(|_, item| !item.own);
+            return;
+        }
+        if self.queue.values().any(|item| item.own) {
+            return;
+        }
+        let Some(kept) = self.clock.kept.clone() else {
             return;
         };
         let title = self.title_of(Loops::On);
@@ -222,16 +233,16 @@ impl Stage {
                 spares: BTreeSet::new(),
                 units: BTreeMap::new(),
             }),
-            moment: Some(self.clock.next_line(Line::Bar, self.now().running)),
+            moment: Some(line),
             ..Item::new(kept.by)
         };
         let number = self.song.new_number();
         self.queue.insert(number, item);
     }
 
-    /// If that was taken back, the song stays where it is, so the loop goes off.
+    /// If the cue for that was taken back, the song stays where it is, so the loop goes off.
     pub(crate) fn stays_outside(&mut self) -> Option<Landed> {
-        if !self.clock.is_outside() || self.one_will_start() {
+        if !self.clock.is_outside() {
             return None;
         }
         let before = self.clock.clone();

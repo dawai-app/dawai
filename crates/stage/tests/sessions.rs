@@ -861,17 +861,16 @@ impl Session {
             count("goes round");
         } else {
             let waiting = self.stage.waiting();
-            let there = |act: &Act| matches!(act, Act::Loop(loops) if loops.starts());
-            let goes_there = waiting.iter().any(|line| line.acts.iter().any(there));
-            // Or it's turned off by then, which takes the place of going there. Off at a later bar doesn't.
+            // The song goes there by the next bar line, or another loop starts by then, or it's turned off, which takes the place
+            // of going there. What waits for a later bar doesn't count.
             let sound = self.stage.sound();
             let next = self.course().moment(When::Bar, None, sound, &self.launched);
             let next = next.unwrap().unwrap();
-            let off = |act: &Act| matches!(act, Act::Loop(loops) if !loops.starts());
-            let goes_off = waiting.iter().any(|line| {
-                line.lands.is_some_and(|at| at.running <= next) && line.acts.iter().any(off)
+            let loops = |act: &Act| matches!(act, Act::Loop(_));
+            let goes_there = waiting.iter().any(|line| {
+                line.lands.is_some_and(|at| at.running <= next) && line.acts.iter().any(loops)
             });
-            assert!(goes_there || goes_off, "{waiting:?}");
+            assert!(goes_there, "{waiting:?}");
             count("its bars moved away from the song");
         }
     }
