@@ -1642,7 +1642,7 @@ pub fn node_list(nodes: &Nodes, ready: &[Ready]) -> Vec<u8> {
         let def = describe::find(node.id)?;
         let mut about = about_node(node, def);
         let said = said.iter().find(|said| said.id == node.id);
-        if let Some(words) = said.and_then(|said| sounds::add_words(node, said)) {
+        if let Some(words) = said.and_then(|said| sounds::add_words(said)) {
             about["add"] = words.into();
         }
         Some(about)

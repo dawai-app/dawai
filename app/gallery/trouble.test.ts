@@ -89,7 +89,7 @@ test("the connection breaks during a drag: one notice, and the knob is as dawai 
 test("dawai stopped: it says what's gone, and only once", async () => {
   const { page } = await open("stopped");
   await page.getByText("This song wasn’t saved, so everything you and agents did is gone. Open dawai again to start it.").waitFor();
-  assert.equal(await page.getByText("Something went wrong").count() + await page.getByRole("button", { name: "Start it again" }).count(), 0);
+  assert.equal(await page.getByText("Something went wrong").count() + await page.getByRole("button", { name: "Start dawai again" }).count(), 0);
   assert.deepEqual(await page.locator(".launch, .button.solo").evaluateAll((all) => [...new Set(all.map((e) => getComputedStyle(e).boxShadow))]), ["none"], "only words, with no outlines");
   await pretend(page, (p) => { p.run = "another"; p.down = false; });
   await page.getByText("dawai has stopped").waitFor({ state: "detached" });
@@ -208,7 +208,7 @@ test("in a fault the button, Space and Shift Space silence, once and until it's 
 });
 
 test("in a fault it says why it couldn't be silenced, and how to quit", async () => {
-  const how = "To quit dawai, press Control C in the Terminal window you started it from.", { page } = await open("fault", "&quit");
+  const how = "To quit dawai, press Cmd Q.", { page } = await open("fault", "&quit");
   await page.getByRole("button", { name: "Silence it" }).waitFor();
   await pretend(page, (p) => { p.refusal = { wrong: "dawai couldn't silence it, because of another fault", fix: "Quit dawai to stop it" }; });
   await page.keyboard.press("Space");
@@ -220,7 +220,7 @@ test("in a fault it says why it couldn't be silenced, and how to quit", async ()
 });
 
 test("how to quit is said wherever that's what to do, once this window has been told how", async () => {
-  const how = "To quit dawai, press Control C in the Terminal window you started it from.";
+  const how = "To quit dawai, press Cmd Q.";
   for (const scene of ["fault", "other"]) {
     const { page } = await open(scene, "&quit");
     await page.locator(".road").getByRole("alert").getByText(how).waitFor();
@@ -235,16 +235,24 @@ test("how to quit is said wherever that's what to do, once this window has been 
 test("dawai couldn't start: why, and what to do", async () => {
   const last = (await open("last")).page;
   await last.getByRole("alert").getByText("The last song couldn’t be opened").waitFor();
-  assert.equal(await last.getByText("To try again").count(), 0);
+  await last.getByRole("button", { name: "Show what’s wrong" }).click();
+  const box = last.getByRole("dialog", { name: "What’s wrong" });
+  await box.getByText("Line 14").waitFor();
+  assert.equal(await box.getByRole("button", { name: "Copy" }).count(), 1);
+  assert.deepEqual(await problems(last), []);
+  await last.keyboard.press("Escape");
   await last.getByRole("button", { name: "Open First song" }).click();
   await last.getByText("Opening your song…").waitFor();
   const { page } = await open("nostart");
-  await page.getByRole("alert").getByText("0 for any free one. To try again, start dawai again in Terminal.").waitFor();
-  assert.equal(await page.getByRole("button").count(), 0);
+  await page.getByRole("alert").getByText("0 for any free one.").waitFor();
+  assert.equal(await page.getByRole("button").count(), 1, "nothing more to show");
   // What it says about a song has what to do in it.
   const asked = (await open("asked")).page;
-  await asked.getByRole("alert").getByText("Quit that one, then start dawai again.").waitFor();
-  assert.equal(await asked.getByText("To try again").count(), 0);
+  await asked.getByRole("alert").getByText("Quit that one, then try again.").waitFor();
+  await asked.getByRole("button", { name: "Try again" }).click();
+  await asked.getByText("Opening your song…").waitFor();
+  const ended = (await open("ended")).page;
+  await ended.getByRole("button", { name: "Start dawai again" }).click();
   const longest = (await open("cant-not_allowed")).page;
   await longest.getByRole("alert").getByText("The Mac doesn’t let dawai read “Rain song”.").waitFor();
   assert.deepEqual(await problems(longest), []);

@@ -4,9 +4,7 @@
 //!
 //! And what a window adds by hand: any one node, to a track or a box.
 use song::saving::Sound as Ready;
-use song::{
-    AddNode, AddTrack, Hold, Id, Kind, NodeInfo, Place, Refusal, SongDraft, Step, Swap, Value, Why,
-};
+use song::{AddNode, AddTrack, Id, Kind, Place, Refusal, SongDraft, Step, Swap, Value, Why};
 use stage::{About, Added, Found, Sort as NodeSort, levels};
 use std::collections::BTreeMap;
 
@@ -159,7 +157,13 @@ const fn lower(id: &'static str, begins: &'static [(&'static str, f64)]) -> ByHa
     }
 }
 
-const BY_HAND: [ByHand; 14] = [
+const BY_HAND: [ByHand; 16] = [
+    // Silent until a recording is chosen. A sampler's own start is 9 dB louder than what plays a recording begins at.
+    ByHand {
+        begins: &[("level", levels::RECORDING)],
+        ..words("sampler", "Plays a recording")
+    },
+    words("grains", "A cloud of tiny pieces"),
     words("notes", "An empty one, for a layer"),
     words("multiply", "One sound times another"),
     // At its own 50 % a note it's in tune with comes out twice as high, which is 6 dB.
@@ -181,13 +185,9 @@ const BY_HAND: [ByHand; 14] = [
     lower("noise", &[("level", levels::NOISE_BESIDE)]),
 ];
 
-/// The words on a node's row, if a window can add it by hand. Not one that only comes with its track, the song or a send,
-/// and not one that's silent without a recording, which a window can't give it yet.
-pub(crate) fn add_words(node: &NodeInfo, about: &About) -> Option<&'static str> {
-    let values = node.lists.iter().flat_map(|list| &list.values);
-    let mut settings = node.settings.iter().chain(values);
-    let needs_a_recording = settings.any(|setting| matches!(setting.holds, Hold::Recording));
-    if about.added != Added::ByAnyone || needs_a_recording {
+/// The words on a node's row, if a window can add it by hand. Not one that only comes with its track, the song or a send.
+pub(crate) fn add_words(about: &About) -> Option<&'static str> {
+    if about.added != Added::ByAnyone {
         return None;
     }
     let sound = SOUNDS.iter().find(|sound| sound.id == about.id);

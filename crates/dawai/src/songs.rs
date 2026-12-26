@@ -81,9 +81,8 @@ pub(crate) fn why(folder: &Path, cant: CantOpen, then: Then) -> Why {
     let name = folder.file_stem().unwrap_or(folder.as_os_str());
     let name = format!("“{}”", name.to_string_lossy());
     const AS_IT_WAS: &str = "Nothing in its folder was changed.";
-    const MORE: &str = "Terminal says more.";
     let then = match then {
-        Then::Start => "start dawai again",
+        Then::Start => "try again",
         Then::Open => "open it again",
     };
     let said = match cant.because {
@@ -102,15 +101,15 @@ pub(crate) fn why(folder: &Path, cant: CantOpen, then: Then) -> Why {
             "{name} was saved by a newer dawai, and this one can't read it. Start the newer one to open it. {AS_IT_WAS}"
         ),
         Because::Damaged => {
-            format!("{name} is damaged, so dawai can't read it. {AS_IT_WAS} {MORE}")
+            format!("{name} is damaged, so dawai can't read it. {AS_IT_WAS}")
         }
         Because::NotAllowed => format!(
             "The Mac doesn't let dawai read {name}. Look in System Settings under Privacy & Security, and at who may read its folder. Then {then}."
         ),
         Because::Unreadable => {
-            format!("{name} couldn't be read from its disk. {AS_IT_WAS} {MORE}")
+            format!("{name} couldn't be read from its disk. {AS_IT_WAS}")
         }
-        Because::CantSave => format!("dawai couldn't start saving {name}. {MORE}"),
+        Because::CantSave => format!("dawai couldn't start saving {name}."),
     };
     Why {
         said,
@@ -192,8 +191,7 @@ fn last(kept: &Kept) -> Result<Option<PathBuf>, Why> {
 
 fn cant_tell(why: &str) -> Why {
     Why {
-        said: "dawai can't tell which song was open last. Your songs weren't changed. Terminal says more."
-            .into(),
+        said: "dawai can't tell which song was open last. Your songs weren't changed.".into(),
         details: Some(format!("{LAST} in dawai's own folder can't be read: {why}")),
     }
 }
