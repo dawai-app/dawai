@@ -55,14 +55,14 @@ pub fn read(call: &Call, steps: &[Json]) -> Result<Option<Asked>, Refusal> {
     let stage = call.dawai.stage();
     let bars = Bars::of_song(stage.song().records());
     let text = maybe(fields, "keep")?.unwrap_or_default();
-    let at = maybe(fields, "at")?.map(|at| bars.read_place(at));
+    let at = maybe(fields, "at")?;
     let wish = ToKeep {
         bars: which(&bars, text)?,
         moment: stage.now().running,
-        at: at.transpose()?,
+        at: at.map(|at| bars.read_place(at)).transpose()?,
     };
     let keep = stage.would_keep(&wish);
-    let keep = keep.map_err(|cant| why_not(cant, text, stage.song().records()))?;
+    let keep = keep.map_err(|cant| why_not(cant, text, at, stage.song().records()))?;
     let fewer_than = match wish.bars {
         WhichBars::Last(count) | WhichBars::Newest(count) => {
             Some(count).filter(|count| *count > keep.bars)
@@ -130,7 +130,7 @@ fn settings(names: &Names, left_out: &[(Option<Id>, Id, String)]) -> String {
     few(&all.collect::<Vec<_>>())
 }
 
-fn why_not(cant: CantKeep, text: &str, song: &Records) -> Refusal {
+fn why_not(cant: CantKeep, text: &str, at: Option<&str>, song: &Records) -> Refusal {
     let asked = plain(text);
     match cant {
         CantKeep::NothingYet => Refusal::new(
@@ -188,6 +188,13 @@ fn why_not(cant: CantKeep, text: &str, song: &Records) -> Refusal {
                 settings(&Reading::of(song).names, &left_out)
             ),
             "Write it with a `curve` step, in the clip that's there",
+        ),
+        CantKeep::NothingNew { .. } if at.is_some() => Refusal::new(
+            format!(
+                "What those bars played is just what's at {} already, so there's nothing to keep",
+                plain(at.unwrap_or_default())
+            ),
+            "Launch, stop or change something first, let it play, and keep those bars",
         ),
         CantKeep::NothingNew { .. } => Refusal::new(
             "Those bars played just what's in the song already, so there's nothing to keep",
@@ -340,10 +347,33 @@ mod tests {
 
     /// The last bars with an `at` would put them where the earlier ones belong.
     #[test]
+    fn nothing_new_only_offers_at_when_there_was_none() {
+        let song = song::Song::new(std::sync::Arc::new(song::Nodes::default()));
+        let says = |at| {
+            let nothing = CantKeep::NothingNew {
+                most: 8,
+                left_out: vec![],
+            };
+            why_not(nothing, "last 8 bars", at, song.records()).to_string()
+        };
+        assert!(says(None).contains("add `at`"), "{}", says(None));
+        let had = says(Some("33|1"));
+        assert!(had.contains("just what's at 33|1 already"), "{had}");
+        assert!(!had.contains("`at`"), "{had}");
+    }
+
+    #[test]
     fn too_much_says_how_to_ask_for_the_earlier_bars_too() {
         let song = song::Song::new(std::sync::Arc::new(song::Nodes::default()));
-        let says =
-            |bars| why_not(CantKeep::TooMuch { bars }, "last 8 bars", song.records()).to_string();
+        let says = |bars| {
+            why_not(
+                CantKeep::TooMuch { bars },
+                "last 8 bars",
+                None,
+                song.records(),
+            )
+            .to_string()
+        };
         let two = "Keep 2 bars at a time, by their bars in the song: {\"keep\": \"bars 17-18\"}, then {\"keep\": \"bars 19-20\"}. \
                    If they go to another place, each needs an \"at\" of its own";
         assert!(says(2).contains(two), "{}", says(2));

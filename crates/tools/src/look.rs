@@ -19,6 +19,7 @@ mod flow;
 pub(crate) mod full;
 mod going;
 pub(crate) mod landings;
+pub(crate) mod notes_changed;
 mod others;
 pub(crate) mod outline;
 pub(crate) mod page;
