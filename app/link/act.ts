@@ -33,7 +33,10 @@ import { sampleActs } from "./samples.ts";
  *  wrong. `startAgain`: starts dawai, once it has stopped. `before`: what's down now went down in the song before this one. */
 export interface Window {
   /** The code of the ready-made players. */
-  ready?: { vary: string; repeat: string }; say: (m: Said) => void; refuse: (row: string, why?: string, more?: { needs?: string[]; ways?: Way[] }) => void; gesture: () => number; letGo: () => Promise<"back" | undefined> | undefined; elsewhere: () => boolean; before: () => boolean; panelOpen?: () => boolean; unsay?: (id: string) => void; quit?: string; startAgain?: () => void }
+  ready?: { vary: string; repeat: string }; say: (m: Said) => void; refuse: (row: string, why?: string, more?: { needs?: string[]; ways?: Way[] }) => void; gesture: () => number; letGo: () => Promise<"back" | undefined> | undefined; elsewhere: () => boolean; before: () => boolean; panelOpen?: () => boolean; unsay?: (id: string) => void; quit?: string; startAgain?: () => void; copies?: (copy?: Copying) => void }
+
+/** A copy of the song that this window has asked for. */
+export interface Copying { name: string; hadChanges: boolean }
 
 /** What Play was last asked for, while that has no answer. It's kept by connection: what `acting` gives is made anew after a
  *  break, and a press held through it still counts. */
@@ -117,7 +120,7 @@ export const noticing = (dawai: Dawai, ask: Dawai["ask"], tell: ReturnType<typeo
     say({ id, text, ...(clip !== undefined && { clip }), ...(put && { put }), ...(stays && { stays }), ...(lane && { lane }), ...way });
   };
 
-export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, before, panelOpen, unsay, quit: how, startAgain, ready }: Window): Act {
+export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, before, panelOpen, unsay, quit: how, startAgain, ready, copies = () => {} }: Window): Act {
   // Two songs use the same ids. So what's asked in one song never reaches the next, nor does what a key held since then asks there.
   const { songs } = dawai.known(), here = () => dawai.songs === songs && !before(), gone = () => Promise.resolve<Outcome>({ is: "gone" });
   const ask: Dawai["ask"] = (is, more) => (here() ? dawai.ask(is, more) : gone()), change: Dawai["edit"] = (...all) => (here() ? dawai.edit(...all) : gone());
@@ -277,7 +280,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     });
   };
   /** When it works, the answer is the other song: what was asked in this one is gone with it. */
-  const another = (is: "open_song" | "new_song", name: string) => ask(is, { name }).then((o) => (o.is === "refused" ? { wrong: curly(reason(o.why)), ...(o.why.field === "name" && { field: true }) }
+  const another = (is: "open_song" | "new_song" | "copy_song", name: string) => ask(is, { name }).then((o) => (o.is === "refused" ? { wrong: curly(reason(o.why)), ...(o.why.field === "name" && { field: true }) }
     : o.is !== "gone" ? { wrong: "The connection to dawai broke, so that may not have happened." }
     : dawai.songs === songs ? { wrong: "dawai stopped and started again, so that may not have happened." } : undefined));
   const cannot = new Set<string>();
@@ -569,6 +572,11 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     ...(takes.has("songs") && {
       songs: () => ask("songs", {}).then((o) => (o.is === "done" ? o.songs : o.is === "refused" ? { wrong: curly(reason(o.why)) } : undefined)),
       openSong: (name) => another("open_song", name), newSong: (name) => another("new_song", name),
+      ...(takes.has("copy_song") && { copySong: (name: string) => {
+        // The other song is told of as a copy, and whether there was anything to undo is only known before it opens.
+        copies({ name, hadChanges: dawai.known().happened.length > 0 });
+        return another("copy_song", name).then((no) => { if (no) copies(undefined); return no; });
+      } }),
       notOpened: (name, { wrong }) => say({ id: "not opened", stays: true, text: `“${name}” wasn’t opened. ${wrong}` }),
     }),
     ...(takes.has("find") && {

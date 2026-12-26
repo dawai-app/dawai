@@ -546,6 +546,8 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   /** Another song in place of this one: one by its name in the list, or a new, empty one. It only comes back if this one stays open. */
   openSong?: (name: string) => Promise<NotOpened | undefined>;
   newSong?: (name: string) => Promise<NotOpened | undefined>;
+  /** A copy of this song under another name, which opens. Without it the panel offers none. */
+  copySong?: (name: string) => Promise<NotOpened | undefined>;
   /** Says so in a notice, for when nothing else is there to say it. */
   notOpened?: (name: string, why: NotOpened) => void;
   /** A new key for agents, or why there's none and the old one goes on. Nothing if dawai doesn't answer: then it may have been made. */

@@ -121,3 +121,53 @@ test("the bar fits with the longest name, and with a solo the panel still opens"
     assert.deepEqual(await problems(page), [], `at ${width}`);
   }
 });
+
+test("a copy: asked for on the open song’s row, under a free name, and the notice says what it’s a copy of", async () => {
+  const { page, faults } = await open(), was = (await name(page).textContent())!;
+  const copy = panel(page).getByRole("button", { name: `Make a copy of ${was}` });
+  const field = panel(page).getByRole("textbox", { name: "Name of the copy" });
+  await name(page).click();
+  await copy.click();
+  await focused(page, `${was} copy`); // it's selected
+  await panel(page).getByText(`This opens the copy. “${was}” stays as it is.`).waitFor();
+  assert.deepEqual(await problems(page), []);
+  await page.keyboard.press("Escape");
+  await focused(page, "Make a copy"); // back on the row's button
+  await page.keyboard.press("Enter");
+  await field.fill("Rain 2");
+  await page.keyboard.press("Enter");
+  await panel(page).getByText("There’s already a song called “Rain 2”.").waitFor();
+  assert.equal(await field.getAttribute("aria-invalid"), "true");
+  assert.equal(await name(page).textContent(), was);
+  await field.fill("Try");
+  await panel(page).getByRole("button", { name: "Make a copy" }).click();
+  await says(page, `You’re in “Try”, a copy of “${was}”, which is saved.`);
+  await focused(page, "Try");
+  assert.deepEqual((await asked(page)).length, 0, "nothing was opened or made");
+  assert.deepEqual(await pretend(page, (p) => p.heard.flatMap((m) => (m.is === "copy_song" ? [m.name] : []))), ["Rain 2", "Try"]);
+  assert.deepEqual(faults, []);
+});
+
+test("a long name ends in … beside “Make a copy”, which is off while the song can’t be saved", async () => {
+  const { page } = await open();
+  await page.setViewportSize({ width: 1080, height: 720 });
+  await pretend(page, (p) => p.opens("x"));
+  await page.evaluate((LONG) => (window as unknown as { pretend: { opens(n: string): void } }).pretend.opens(LONG), LONG);
+  await page.waitForFunction((LONG) => document.title === LONG, LONG);
+  await name(page).click();
+  const copy = panel(page).getByRole("button", { name: `Make a copy of ${LONG}` });
+  await copy.waitFor();
+  assert.ok((await copy.boundingBox())!.height >= 24);
+  assert.ok(await copy.evaluate((e) => e.getBoundingClientRect().right <= e.closest(".songs-panel")!.getBoundingClientRect().right + 8 && e.scrollWidth <= e.clientWidth));
+  assert.deepEqual(await problems(page), []);
+});
+
+test("while the song can’t be saved, “Make a copy” is off", async () => {
+  const { page } = await open();
+  await pretend(page, (p) => { p.saving = { saving: "failing", why: "The disk is full." }; p.say({ is: "saving", saving: p.saving }); });
+  await name(page).click();
+  const copy = panel(page).getByRole("button", { name: /^Make a copy of/ });
+  await copy.waitFor();
+  assert.equal(await copy.getAttribute("aria-disabled"), "true");
+  assert.equal(await copy.getAttribute("title"), "This song can’t be saved now, so it stays open. The disk is full.");
+});
