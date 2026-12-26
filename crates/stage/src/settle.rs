@@ -126,6 +126,8 @@ impl Stage {
             let same = self.clock.clone();
             self.work_out_again(&same, at.running);
         }
+        // Before the entry in the log gets its number, or looking ahead would give this cue another one.
+        self.goes_there_soon();
         let each = done.iter();
         let each = each.map(|done| (done.numbers().collect(), done.facts.as_slice()));
         self.note_what_landed(each.collect(), &cues);
@@ -159,7 +161,6 @@ impl Stage {
             restarts: did.restarts,
             solo: did.solo,
         });
-        self.goes_there_soon();
         (landed, done)
     }
 
