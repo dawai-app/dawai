@@ -385,7 +385,8 @@ pub fn add_sound(
 /// What went only with the old sound is what [`SongDraft::replace_sound`] says.
 ///
 /// A drum plays its own note alone here, as those with files always do: a kick on every note of a hi-hat's clip is suddenly
-/// much louder than what was there. And one that's a single node begins no louder than the old one, and lower than on a new
+/// much louder than what was there. One from a file comes at its own levels, or lower if the old one was turned down:
+/// see [`levels::Old::turns_down`]. And one that's a single node begins no louder than the old one, and lower than on a new
 /// track at least by [`levels::instead`]: see [`levels::Old`].
 pub fn use_sound(
     draft: &mut SongDraft,
@@ -397,7 +398,10 @@ pub fn use_sound(
         return Err(not_on_master(draft));
     }
     if let Some(sound) = with_a_file(ready, of) {
+        // It's asked while the old one is still there.
+        let old = levels::Old::of(draft.records(), track);
         draft.replace_sound(track, |draft| draft.put_sound(sound, track))?;
+        old.turns_down(draft, track)?;
         return Ok(track);
     }
     let what = What::of(draft, of)?;

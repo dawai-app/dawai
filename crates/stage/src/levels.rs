@@ -1,5 +1,6 @@
 //! How loud a source begins, by its `level` in dB. Agents and the window both read it here.
 //! And what it becomes when another source comes in its place.
+//! A ready-made sound of several sources keeps their balance, and is turned down as a whole: see [`Old::turns_down`].
 use song::{Hold, Id, Kind, Records, Refusal, SongDraft, Step, Value};
 
 pub const SAW: f64 = -14.5;
@@ -40,6 +41,28 @@ pub fn listed(is: &str) -> Option<f64> {
         "noise" => NOISE,
         _ => return None,
     })
+}
+
+/// The highest level of each source in the ready-made sounds that come from a file, by what it is and its name there.
+/// When a level or its cable changes in `sounds/`, change it here too.
+const IN_FILES: [(&str, &str, f64); 8] = [
+    ("tone", "Skin", -13.0),
+    ("noise", "Wires", -15.0),
+    ("noise", "Hand 1", -3.0),
+    ("noise", "Hand 2", -1.0),
+    ("noise", "Hand 3", 1.0),
+    ("noise", "Room", -13.0),
+    ("noise", "Hat hiss", -16.0),
+    ("noise", "Open hat hiss", -22.0),
+];
+
+/// The level that the source `node`, which is an `is`, has when nobody has turned it up or down.
+fn untouched(records: &Records, node: Id, is: &str) -> f64 {
+    let name = records.name(node);
+    let mut all = IN_FILES.iter();
+    let in_file = all.find(|(kind, called, _)| *kind == is && Some(*called) == name);
+    let level = in_file.map(|(.., level)| *level);
+    level.or_else(|| listed(is)).unwrap_or(RECORDING)
 }
 
 /// Where the source `is` begins when it's added by hand.
@@ -167,6 +190,8 @@ pub struct Old {
     loud: Option<f64>,
     /// The highest level of all its sources, in dB.
     number: Option<f64>,
+    /// How far below its [`untouched`] level the least lowered of its sources is, in dB. Below 0 when that one was turned up.
+    turned_down: Option<f64>,
 }
 
 impl Old {
@@ -177,12 +202,17 @@ impl Old {
             let is = records.get(node)?.get("is")?.text()?;
             let level = highest_level(records, node, is)?;
             let loud = how_loud(is).map(|over| level + over - fall(records, node, is));
-            Some((level, loud))
+            let down = untouched(records, node, is) - level;
+            Some((level, loud, down))
         });
-        let heard: Vec<(f64, Option<f64>)> = heard.collect();
+        let heard: Vec<(f64, Option<f64>, f64)> = heard.collect();
         Old {
-            loud: heard.iter().filter_map(|(_, loud)| *loud).reduce(f64::max),
-            number: heard.iter().map(|(level, _)| *level).reduce(f64::max),
+            loud: heard
+                .iter()
+                .filter_map(|(_, loud, _)| *loud)
+                .reduce(f64::max),
+            number: heard.iter().map(|(level, ..)| *level).reduce(f64::max),
+            turned_down: heard.iter().map(|(.., down)| *down).reduce(f64::min),
         }
     }
 
@@ -199,6 +229,60 @@ impl Old {
         let begins = (as_loud.min(most) * 10.0 + 1e-6).floor() / 10.0;
         level_of(records, is).map_or(begins, |(_, low, high)| begins.clamp(low, high))
     }
+
+    /// Turns down all sources of a sound that has just come in the old one's place, by as much as the old one was turned down.
+    /// But never to below how loud that was, or going to a plain Saw and back would end quieter each time.
+    /// Gives by how many dB. At 0 it changes nothing.
+    pub fn turns_down(&self, draft: &mut SongDraft, track: Id) -> Result<f64, Refusal> {
+        let records = draft.records();
+        let down = self.turned_down.unwrap_or(0.0);
+        // Where nobody has measured one of the two, only the old one's numbers count.
+        let louder = Old::of(records, track).loud.zip(self.loud);
+        let by = louder.map_or(down, |(new, old)| down.min(new - old));
+        let by = (by * 10.0).round() / 10.0;
+        if by <= 0.0 {
+            return Ok(0.0);
+        }
+        let mut steps = vec![];
+        for node in song::heard_sources(records, track) {
+            let is = records.get(node).and_then(|record| record.get("is"));
+            let range = is
+                .and_then(Value::text)
+                .and_then(|is| level_of(records, is));
+            let Some((start, low, high)) = range else {
+                continue;
+            };
+            let set = records.value(node, "set.level");
+            let set = set.and_then(|level| level.number()).unwrap_or(start);
+            if set > low {
+                let level = (set - by).clamp(low, high);
+                steps.push(Step::set(node, "set.level", level));
+                continue;
+            }
+            // It's off until something lifts it, so it's the lift that gets smaller.
+            for (cable, amount) in cables_to_level(records, node) {
+                if amount > 0.0 {
+                    steps.push(Step::set(cable, "amount", (amount - by).max(0.0)));
+                }
+            }
+        }
+        for step in steps {
+            draft.step(step)?;
+        }
+        Ok(by)
+    }
+}
+
+/// The cables that move this source's level, and by how much.
+fn cables_to_level(records: &Records, node: Id) -> Vec<(Id, f64)> {
+    let cables = records.naming_of(node, Kind::Cable);
+    let to_level = cables.filter_map(|id| {
+        let cable = records.get(id)?;
+        let here = cable.get("to")?.id()? == node && cable.get("into")?.text()? == "level";
+        let amount = cable.get("amount")?.number()?;
+        here.then_some((id, amount))
+    });
+    to_level.collect()
 }
 
 /// The highest that this source's level gets, with its curves and with what's connected to it. Nothing if that's the bottom of
@@ -209,15 +293,12 @@ fn highest_level(records: &Records, node: Id, is: &str) -> Option<f64> {
     let set = set.and_then(|level| level.number()).unwrap_or(start);
     let points = points_of_level(records, node).into_iter();
     let highest = points.map(|(_, value)| value).fold(set, f64::max);
-    let cables = records.naming_of(node, Kind::Cable);
-    let lifts = cables.filter_map(|cable| {
-        let cable = records.get(cable)?;
-        let here = cable.get("to")?.id()? == node && cable.get("into")?.text()? == "level";
+    let cables = cables_to_level(records, node).into_iter();
+    let lifts = cables.filter_map(|(cable, amount)| {
         // A control that's switched off moves nothing.
-        let on = records.value(cable.get("from")?.id()?, "on");
+        let on = records.value(records.get(cable)?.get("from")?.id()?, "on");
         let on = on.and_then(|on| on.switch()) != Some(false);
-        let amount = cable.get("amount")?.number()?;
-        (here && on).then_some(amount.max(0.0))
+        on.then_some(amount.max(0.0))
     });
     let level = (highest + lifts.sum::<f64>()).min(high);
     (level > low).then_some(level)
