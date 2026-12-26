@@ -56,6 +56,8 @@ test("the aim is the song's, the whole song is told against it, and the knobs ar
   await page.keyboard.press("ArrowUp");
   await part.getByRole("slider", { name: "Ceiling" }).focus();
   await page.keyboard.press("ArrowDown");
+  // A knob lets go a moment after its last key.
+  await page.waitForFunction(() => (window as unknown as Its).pretend.heard.filter((m) => m.is === "let_go").length === 2);
   await answered(page);
   assert.deepEqual((await heard(page)).filter((h) => h.startsWith(limiter)), [`${limiter} set.push`, `${limiter} set.push`, `${limiter} set.ceiling`, `${limiter} set.ceiling`]);
   await part.getByText("before a change").waitFor();
