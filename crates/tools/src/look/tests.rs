@@ -67,6 +67,7 @@ fn read_with(
         stage: &made.stage,
         is_playing,
         is_silent: false,
+        volume: None,
         would_be_heard: false,
         while_playing,
         failed: &[],
@@ -350,6 +351,7 @@ fn what_others_changed_comes_before_a_thing_too_after_a_wait() {
             stage: &desk.song.made.stage,
             is_playing: false,
             is_silent: false,
+            volume: None,
             would_be_heard: false,
             while_playing: true,
             failed: &[],
@@ -397,6 +399,7 @@ fn many_changes_and_a_long_thing_fit_in_one_reply() {
         stage: &made.stage,
         is_playing: false,
         is_silent: false,
+        volume: None,
         would_be_heard: false,
         while_playing: true,
         failed: &[],
@@ -968,6 +971,7 @@ fn it_says_which_nodes_failed_and_why() {
             stage: &desk.song.made.stage,
             is_playing: true,
             is_silent: false,
+            volume: None,
             would_be_heard: false,
             while_playing: true,
             failed: &failed,
@@ -1042,6 +1046,7 @@ fn it_says_which_bars_were_played_since_the_agents_last_change() {
         stage,
         is_playing: true,
         is_silent: false,
+        volume: None,
         would_be_heard: false,
         while_playing: true,
         failed: &[],
@@ -1056,4 +1061,48 @@ fn it_says_which_bars_were_played_since_the_agents_last_change() {
     let undo = Ask::person(by("Robin"));
     desk.song.made.stage.undo(number, undo).unwrap();
     assert_eq!(line(&mut desk), None, "all it has changed is undone");
+}
+
+/// It stands apart from every level in the song, and only in the outline.
+#[test]
+fn volume_has_a_line_of_its_own_at_the_top() {
+    let desk = desk();
+    let made = &desk.song.made;
+    let look = |volume: Option<Volume>, at: &[&str]| {
+        let room = Room {
+            cant_save: None,
+            tries: None,
+            stage: &made.stage,
+            is_playing: false,
+            is_silent: false,
+            volume,
+            would_be_heard: false,
+            while_playing: true,
+            failed: &[],
+            at: made.stage.now().song,
+            heard_up_to: made.stage.now().running,
+            unheard: &[],
+            here: &[],
+            name_of: &name_of,
+        };
+        let asked = Asked {
+            at: at.iter().map(|name| name.to_string()).collect(),
+            ..Asked::default()
+        };
+        let mut seen = Seen::from_now(made.song());
+        read(&room, &who("me"), &mut seen, &asked).unwrap()
+    };
+    let now = Volume {
+        db: Some(-24.0),
+        is_muted: false,
+        has_no_sound: false,
+    };
+    let (with, without) = (look(Some(now), &[]), look(None, &[]));
+    let line =
+        "Volume on this Mac: -24 dB. It's only what the person hears here. You can't change it.";
+    let lines: Vec<&str> = with.lines().collect();
+    assert!(lines[1].starts_with("Not playing"), "{with}");
+    assert_eq!(lines[2], line);
+    assert_eq!(with.replace(&format!("{line}\n"), ""), without);
+    assert_eq!(look(Some(now), &["bass"]), look(None, &["bass"]));
 }

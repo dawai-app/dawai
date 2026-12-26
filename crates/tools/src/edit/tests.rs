@@ -1091,3 +1091,16 @@ fn the_same_note_twice_says_what_to_do_instead() {
         "{said}"
     );
 }
+
+#[test]
+fn volume_is_the_persons_and_no_step_sets_it() {
+    let mut desk = desk();
+    for step in [
+        json!({"set": {"volume": -6}}),
+        json!({"set": {"Volume": "off"}}),
+        json!({"volume": -6}),
+    ] {
+        let no = desk.refuses(json!([step]));
+        assert!(no.contains("only they can move it. How loud"), "{no}");
+    }
+}
