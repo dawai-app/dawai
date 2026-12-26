@@ -15,7 +15,7 @@ const row = (page: Page) => page.locator(".tools.one-row").evaluate((e) => {
 });
 
 test("at 1080 wide the tools stay one row, and “More…” has the rest under the same words", async () => {
-  const { page, faults } = await gallery.open("view=Clips&selected=bass&tab=notes&pretend");
+  const { page, faults } = await gallery.open("view=Clips&tab=notes&pretend");
   await page.setViewportSize({ width: 1080, height: 720 });
   await page.locator(".tools.one-row .more.there").waitFor();
   await settled(page);
@@ -39,7 +39,7 @@ test("at 1080 wide the tools stay one row, and “More…” has the rest under 
 });
 
 test("notes an agent has waiting are counted as waiting until they land", async () => {
-  const { page, faults } = await gallery.open("view=Clips&selected=bass&tab=notes&pretend");
+  const { page, faults } = await gallery.open("view=Clips&tab=notes&pretend");
   const picture = page.locator(".notes .area canvas");
   await picture.waitFor();
   await answered(page);

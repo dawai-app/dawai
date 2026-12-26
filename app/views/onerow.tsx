@@ -18,23 +18,20 @@ export function OneRow({ children, end }: { children: ReactNode; end: ReactNode 
     const sum = (list: Element[]) => list.reduce((s, e) => s + wide(e) + gap, 0);
     // The empty space before the end takes nothing but its gap.
     const room = box.clientWidth - sum(rest.filter((e) => !e.classList.contains("gap"))) - rest.filter((e) => e.classList.contains("gap")).length * gap + gap;
-    let shown = items.length, used = sum(items);
+    // A part that failed says so where it can be seen.
+    const may = items.filter((e) => !e.classList.contains("broken")), over = new Set<Element>();
+    let used = sum(items);
     if (used > room) {
       used += wide(all[more]!) + gap;
-      while (shown && used > room) used -= wide(items[--shown]!) + gap;
+      for (let i = may.length - 1; i >= 0 && used > room; i--) { over.add(may[i]!); used -= wide(may[i]!) + gap; }
     }
-    items.forEach((e, i) => {
-      e.toggleAttribute("data-over", i >= shown);
-      const b = buttonOf(e);
-      if (i >= shown) { b?.setAttribute("tabindex", "-1"); b?.setAttribute("aria-hidden", "true"); }
-      else { b?.removeAttribute("tabindex"); b?.removeAttribute("aria-hidden"); }
-    });
-    all[more]!.classList.toggle("there", shown < items.length);
-    box.style.setProperty("--more", `${sum(items.slice(0, shown))}px`);
-    const now = items.slice(shown).flatMap((e): Over[] => {
+    items.forEach((e) => e.toggleAttribute("data-over", over.has(e)));
+    all[more]!.classList.toggle("there", over.size > 0);
+    box.style.setProperty("--more", `${sum(items.filter((e) => !over.has(e)))}px`);
+    const now = may.filter((e) => over.has(e)).flatMap((e): Over[] => {
       const b = buttonOf(e);
       // Why it can't be used is in what it says on pointing.
-      return b ? [{ name: b.textContent!.replace(/ ▾$/, ""), disabled: b.disabled, ...(b.disabled ? b.title && { cannot: b.title } : b.dataset.cannot !== undefined && { cannot: b.title }) }] : [];
+      return b ? [{ name: (b.getAttribute("aria-label") ?? b.textContent!).replace(/ ▾$/, ""), disabled: b.disabled, ...(b.disabled ? b.title && { cannot: b.title } : b.dataset.cannot !== undefined && { cannot: b.title }) }] : [];
     });
     set((was) => (JSON.stringify(was) === JSON.stringify(now) ? was : now));
   };
