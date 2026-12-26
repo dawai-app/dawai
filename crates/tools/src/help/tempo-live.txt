@@ -18,7 +18,7 @@ A macro's knob can move it too, along with whatever else it moves. All the way u
 {"add": "macro", "name": "Energy"}
 {"connect": "energy", "to": "song.tempo", "by": "-20 bpm"}
 
-The first turn takes a beat to get there, and at 0 % the song has its own tempo again. A `ramp` of the macro ramps the tempo with it. Its automation and players don't move the tempo, and nor can an LFO.
+The first turn takes a beat to get there, and at 0 % the song has its own tempo again. A `ramp` of the macro ramps the tempo with it. Its automation and players don't move the tempo, and nor can an LFO. If the song has tempo changes of its own, they don't count while the tempo is moved, also when the song comes to one.
 
 A moved tempo isn't saved in the song. `hear`, an export and a `keep` don't have it. To change the tempo in the song itself, see `add tempo`, and for its first tempo `{"set": {"song.tempo": 96}}`. While the tempo is moved, that change isn't heard.
 
