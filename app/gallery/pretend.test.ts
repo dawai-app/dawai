@@ -781,17 +781,18 @@ test("turning automation back on: the notice counts what ended, and its line in 
 
 test("Keep, then Hear it: Song shows, every track is back on the song, and it plays from the first kept bar", async () => {
   const { page, faults } = await open();
-  await pretend(page, (p) => {
-    p.keeping = (m) => {
-      if (m.is !== "keep") return {};
-      p.say({ is: "keeps", keeps: [{ number: p.number, bars: m.bars }] });
-      return { number: p.number, keep: { moment: 40, bars: m.bars, from: 56, to: 56 + m.bars * 4, replaces: [] } };
-    };
-  });
-  // A turn stands in for what a Keep writes, so there's a line for it.
+  // A turn stands in for what a Keep writes, so there's a line for it, under this number.
   await turn(page, 20);
   await page.mouse.up();
   await answered(page);
+  await pretend(page, (p) => {
+    const number = p.number;
+    p.keeping = (m) => {
+      if (m.is !== "keep") return {};
+      p.say({ is: "keeps", keeps: [{ number, bars: m.bars }] });
+      return { number, keep: { moment: 40, bars: m.bars, from: 56, to: 56 + m.bars * 4, replaces: [] } };
+    };
+  });
   await page.keyboard.press("2");
   await page.getByRole("button", { name: "Launch row 1" }).click();
   await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
