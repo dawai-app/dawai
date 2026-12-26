@@ -122,7 +122,7 @@ fn line_with_all(
 fn beside(stage: &Stage, names: &Names, bars: &asked::Bars) -> String {
     let records = names.records;
     let is_there = |clip| is_between(records, clip, (bars.from, bars.to));
-    elsewhere(stage, names) + &running_on(stage, names, is_there, "it isn't in this")
+    elsewhere(stage, "`bars` and `what`") + &running_on(stage, names, is_there, "it isn't in this")
 }
 
 /// `gaps, loops 1-4 on Drums/Four, from silence: 4 bars, after #12. Only this track plays.`
@@ -252,6 +252,8 @@ fn round(
         launched: vec![],
         no_notes,
         given: Some(performed),
+        only_these: false,
+        now: None,
         automated: is_in_grid.then_some(automated_by_the_timeline),
     }
 }

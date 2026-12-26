@@ -13,6 +13,7 @@
 //! - `shape` uses a note tool in an edit.
 //! - `unheard` says which waiting lines nothing will be heard of.
 //! - `performing` is what's performed beside the song, and `taken` the part of it that's about settings.
+//! - `playing_now` is all of that at one moment, for whoever measures the next bars where nobody hears them.
 //! - `tempo` is a tempo that a hand or a ramp has moved, and how it goes back to the song's.
 //! - `recording` is what a person sets knobs to while the song plays, on its way into a line.
 //! - `players` is which players run, what they're to be run for, and what comes of it.
@@ -39,6 +40,7 @@ mod moved_bars;
 mod performing;
 mod played;
 mod players;
+mod playing_now;
 mod recording;
 mod said;
 mod settle;
@@ -74,6 +76,7 @@ pub use players::{
     Ended, Finds, FirstLoops, InLoop, LeftOut, LoopPlays, NoNotes, PlayerIs, PlayersSetting,
     Points, PutRight, SetsTried, TrackGiven, is_too_short, sets_tried,
 };
+pub use playing_now::{PlayingNow, RUN_IN};
 pub use recording::{ComesBack, LetGo, Recorded, Recording, RecordingOver, Writing};
 pub use said::{
     Act, Ask, Asked, Cancelled, Landed, Long, News, Restart, Told, Turn, UndoneBy, Waiting,

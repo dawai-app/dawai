@@ -8,6 +8,8 @@ use measure::{
     TimingMeter, UnusableRate,
 };
 use song::{Id, Kind, Records};
+use stage::PlayingNow;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 use time::{TICKS_PER_QUARTER, Ticks, TimeMap};
 
@@ -76,7 +78,7 @@ pub struct Among {
     pub all: Vec<Id>,
     /// Which of the tracks, from 0 for the first one after the final mix.
     pub tracks: Vec<usize>,
-    pub map: TimeMap,
+    pub counts: Counts,
     pub from: Ticks,
     pub to: Ticks,
     /// The only track there is, if no other goes into it: then its own notes say when it could move.
@@ -85,11 +87,29 @@ pub struct Among {
     pub ends: Vec<Ticks>,
 }
 
+/// What says on which sample a tick is, as the render counts them.
+pub enum Counts {
+    /// For bars of the song.
+    Song(TimeMap),
+    /// By the running clock, for what's playing now.
+    Now(Arc<PlayingNow>),
+}
+
+impl Counts {
+    /// Only the distance between two of these means something.
+    fn sample(&self, at: Ticks, rate: u32) -> i64 {
+        match self {
+            Counts::Song(map) => map.seconds(at).nearest_sample(f64::from(rate)),
+            Counts::Now(playing) => playing.sample(at, rate),
+        }
+    }
+}
+
 impl Among {
     /// The sample each of that track's notes begins at, and its pitch.
     fn notes(&self, rate: u32, starts: &[(Id, Vec<(Ticks, i64)>)]) -> Option<Vec<(u64, f64)>> {
         let (_, notes) = starts.iter().find(|(track, _)| Some(*track) == self.only)?;
-        let sample = |at| self.map.seconds(at).nearest_sample(f64::from(rate));
+        let sample = |at| self.counts.sample(at, rate);
         let first = sample(self.from);
         let notes = notes.iter();
         let notes = notes.filter_map(|(at, pitch)| {
@@ -103,7 +123,7 @@ impl Among {
 
     /// The stretches, their ends counted as the render counts.
     fn along(&self, rate: u32, cut: Cut) -> Result<Option<Along>, UnusableRate> {
-        let sample = |at| self.map.seconds(at).nearest_sample(f64::from(rate));
+        let sample = |at| self.counts.sample(at, rate);
         let first = sample(self.from);
         let ends = self.ends.iter();
         let ends = ends.map(|&at| (sample(at) - first).max(0) as usize);
@@ -115,7 +135,7 @@ impl Among {
         if self.tracks.len() < 2 {
             return None;
         }
-        let sample = |at| self.map.seconds(at).nearest_sample(f64::from(rate));
+        let sample = |at| self.counts.sample(at, rate);
         let first = sample(self.from);
         let quarters = (self.from.0..self.to.0).step_by(TICKS_PER_QUARTER as usize);
         let beats = quarters.map(|at| (sample(Ticks(at)) - first) as u64);
@@ -131,7 +151,7 @@ impl Among {
         samples: usize,
         starts: &[(Id, Vec<(Ticks, i64)>)],
     ) -> Vec<(usize, TimingMeter)> {
-        let sample = |at| self.map.seconds(at).nearest_sample(f64::from(rate));
+        let sample = |at| self.counts.sample(at, rate);
         let first = sample(self.from);
         let meters = self.tracks.iter().filter_map(|&place| {
             let notes = begins(starts, *self.all.get(place)?);
@@ -562,7 +582,7 @@ mod tests {
             let among = is_bars.then(|| Among {
                 all: vec![],
                 tracks: vec![],
-                map: map.clone(),
+                counts: Counts::Song(map.clone()),
                 from: Ticks(0),
                 to: Ticks(1),
                 only: None,
@@ -741,7 +761,7 @@ mod tests {
             let among = Among {
                 all: vec![],
                 tracks: vec![],
-                map: map.clone(),
+                counts: Counts::Song(map.clone()),
                 from: Ticks(0),
                 to: bar(2.65),
                 only: None,
