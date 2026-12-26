@@ -613,6 +613,7 @@ fn samples_that_cant_be_heard_say_why() {
             while_playing: true,
             failed: &[],
             not_loaded,
+            chosen: None,
             at: stage.now().song,
             heard_up_to: stage.now().running,
             unheard: &[],
