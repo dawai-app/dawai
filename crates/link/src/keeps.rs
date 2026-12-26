@@ -245,15 +245,20 @@ fn unchanged(press: &KeepPress, cant: &CantKeep, dawai: &impl Dawai) -> Option<K
     (is_same && matches!(cant, CantKeep::NothingNew { .. })).then(|| first.clone())
 }
 
-/// What a keep is called in What's happened.
-fn title(keep: &Keep, dawai: &impl Dawai) -> String {
+/// Where a keep is in the song, such as "bars 12–19".
+fn place_of(keep: &Keep, dawai: &impl Dawai) -> String {
     let map = dawai.stage().time_map();
     let bar = |at: Ticks| map.bar_beat(at).bar;
     let (first, last) = (bar(keep.at), bar(Ticks(keep.until.0 - 1)));
-    let at = match first == last {
+    match first == last {
         true => format!("bar {first}"),
         false => format!("bars {first}–{last}"),
-    };
+    }
+}
+
+/// What a keep is called in What's happened.
+fn title(keep: &Keep, dawai: &impl Dawai) -> String {
+    let at = place_of(keep, dawai);
     // With newer bars left out, they aren't the last.
     let is_last = keep.top.is_none_or(|top| top.newer == 0);
     let which = match (is_last, keep.bars) {
@@ -278,22 +283,25 @@ fn has_no_place(press: &KeepPress, dawai: &mut impl Dawai) -> bool {
     )
 }
 
-/// A change back to where they were heard, from a keep that went somewhere else, when the song has them there already. The
-/// first keep stays.
-fn is_written_there(press: &KeepPress, cant: &CantKeep, dawai: &impl Dawai) -> bool {
+/// Why nothing changes when a keep that went somewhere else is to be where they were heard, and the song has them there
+/// already. The first keep stays, and it says where.
+fn written_there(press: &KeepPress, cant: &CantKeep, dawai: &impl Dawai) -> Option<String> {
     let KeepPress::Instead { of, at: None, .. } = press else {
-        return false;
+        return None;
     };
-    let first = dawai.stage().can_change(*of);
-    first.is_some_and(|first| first.is_elsewhere) && matches!(cant, CantKeep::NothingNew { .. })
+    let first = dawai.stage().can_change(*of)?;
+    (first.is_elsewhere && matches!(cant, CantKeep::NothingNew { .. })).then(|| {
+        let stays = place_of(first, dawai);
+        format!(
+            "Those bars are already written where you heard them, so nothing would change there. What you kept stays at {stays}."
+        )
+    })
 }
 
 fn cannot(number: u64, press: &KeepPress, cant: &CantKeep, dawai: &impl Dawai) -> Answer {
     let (mut wrong, field) = why_not(cant, dawai.people());
-    if is_written_there(press, cant, dawai) {
-        wrong =
-            "Those bars are already written where you heard them, so nothing would change there."
-                .into();
+    if let Some(there) = written_there(press, cant, dawai) {
+        wrong = there;
     }
     let mut answer = Answer::not_kept(number, &wrong, field);
     if matches!(cant, CantKeep::NeedsAPlace { .. }) {
