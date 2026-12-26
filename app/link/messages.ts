@@ -451,6 +451,7 @@ export interface Whole {
   keeps?: ChangeableKeep[];
   exports?: Exporting[];
   not_loaded?: NotLoaded[];
+  louder?: Louder | null;
   measuring?: Measuring | null;
   happened?: { change: Past; tracks?: Id[]; together?: string }[];
   gone?: Partial<Record<Id, string>>;
@@ -547,8 +548,8 @@ export interface RecordingNow { is: "recording"; recording: Recording | null }
  *  automation there before. */
 export interface Recorded { set: Id; field: string; in?: Id; parts: { from: number; until: number }[]; first?: true }
 /** What has moved the tempo away from the song's own, for as long as it's moved. What's heard is `tempo` in the place. A ramp
- *  goes to `to`, and is there once `ends` quarter notes have been played in all. It stays after that. */
-export type TempoTaken = { by: string } & ({ does: "hand"; on: boolean } | { does: "ramp"; to: number; ends: number });
+ *  goes to `to`, and is there once `ends` quarter notes have been played in all. It stays after that. `macro`: this one was turned. */
+export type TempoTaken = { by: string } & ({ does: "hand"; on: boolean } | { does: "ramp"; to: number; ends: number } | { does: "macro"; node: Id });
 export interface TempoTakenNow { is: "tempo_taken"; tempo_taken: TempoTaken | null }
 /** One time that automation was turned back on, by "Turn automation back on" or an agent, once it was done. It's no edit, so
  *  What's happened has it from here. `id` is one higher each time. `after`: the newest change by then. `track`: it was for that
@@ -604,6 +605,9 @@ export type Exporting = { export: number; name: string; by: string; by_name?: st
   | { how: "done"; seconds: number; over: number; silent?: Bars[]; files?: number; still_sounding?: true; broke?: string[] }
   | { how: "failed"; why: string }
   | { how: "cancelled" });
+/** The box on Master that makes it louder, such as its limiter, and by which setting, such as `set.push`. null: there's none. */
+export interface Louder { set: Id; field: string }
+export interface LouderNow { is: "louder"; louder: Louder | null }
 /** Those that aren't done, and the newest that have ended, oldest first. They go on when another song is opened. It's sent
  *  when anything in it differs from what was sent last, `done` in whole hundredths. */
 export interface ExportsNow { is: "exports"; exports: Exporting[] }
@@ -732,6 +736,7 @@ export type FromDawai =
   | PlayersNow
   | KeepsNow
   | ExportsNow
+  | LouderNow
   | MeasuringNow
   | Answer
   | Refused

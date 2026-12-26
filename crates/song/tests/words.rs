@@ -1045,3 +1045,42 @@ fn a_value_never_leaves_its_unit() {
     let title = "changed Bass Speed from 800\u{a0}Hz to 900\u{a0}Hz";
     assert_eq!(change.title, title);
 }
+
+#[test]
+fn a_macro_is_connected_to_the_tempo() {
+    let mut song = Song::new(common::nodes_with_a_macro());
+    let id = song.new_id(Kind::Node);
+    let fields = [
+        ("in", Value::Id(Id::SONG)),
+        ("is", "hand".into()),
+        ("name", "Energy".into()),
+        ("on", true.into()),
+    ];
+    song.edit(vec![Step::make(id, fields)], by("anna")).unwrap();
+    let mut told = |step| {
+        let change = song.edit(vec![step], by("anna")).unwrap().unwrap();
+        let change = song.change(change).unwrap();
+        plain(&Words {
+            title: change.title.clone(),
+            lines: change.lines.clone(),
+        })
+    };
+    assert_eq!(
+        told(Step::set(id, "tempo", -20.0)),
+        [
+            "connected Energy to the tempo",
+            "Energy moves the tempo by -20 bpm"
+        ]
+    );
+    assert_eq!(
+        told(Step::set(id, "tempo", 7.5)),
+        [
+            "changed how far Energy moves the tempo from -20 bpm to +7.5 bpm",
+            "Energy to the tempo: -20 bpm → +7.5 bpm"
+        ]
+    );
+    assert_eq!(
+        told(Step::clear(id, "tempo")),
+        ["disconnected Energy from the tempo"; 2]
+    );
+}
