@@ -293,16 +293,7 @@ impl Note {
         }
         let at = bars.read_place(at).map_err(|no| refused(no.wrong))?;
         let length = bars.read_length(length).map_err(|no| refused(no.wrong))?;
-        let known = read_note_name(&pitch).or_else(|| rows.pitch(&pitch));
-        let pitch = known.ok_or_else(|| {
-            let or = match rows.is_empty() {
-                true => String::new(),
-                false => format!(", or a row: {}", rows.names().join(", ")),
-            };
-            refused(format!(
-                "\"{pitch}\" isn't a pitch. It can be from C-1 to G9{or}"
-            ))
-        })?;
+        let pitch = rows.read(&pitch).map_err(refused)?;
         Ok(Note {
             at,
             pitch,
@@ -370,8 +361,16 @@ impl Rows {
         one.map(|(name, _)| name.as_str())
     }
 
-    fn pitch(&self, name: &str) -> Option<i64> {
-        let one = self.all.iter().find(|(row, _)| plain(row) == plain(name));
-        one.map(|(_, note)| *note)
+    /// A pitch, or the name of a row. Otherwise what's wrong with it.
+    pub fn read(&self, name: &str) -> Result<i64, String> {
+        let row = || self.all.iter().find(|(row, _)| plain(row) == plain(name));
+        let known = read_note_name(name).or_else(|| row().map(|(_, note)| *note));
+        known.ok_or_else(|| {
+            let or = match self.is_empty() {
+                true => String::new(),
+                false => format!(", or a row: {}", self.names().join(", ")),
+            };
+            format!("\"{name}\" isn't a pitch. It can be from C-1 to G9{or}")
+        })
     }
 }

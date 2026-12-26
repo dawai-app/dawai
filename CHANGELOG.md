@@ -4,6 +4,10 @@ What's new in dawai, newest first.
 
 ## 2026-12-26
 
+- An agent can copy bars with their automation and fills, by saying so in `copy`, instead of writing each line again. ([#1386](https://github.com/dawai-app/dawai/pull/1386))
+- Each line of What's happened and About to land names its track, and a line of What's happened opens. ([#1371](https://github.com/dawai-app/dawai/pull/1371))
+- A pause no longer waits up to half a second when many of your changes are held at once. ([#1368](https://github.com/dawai-app/dawai/pull/1368))
+- An agent is told when its waiting change comes at another bar, such as after a jump. ([#1365](https://github.com/dawai-app/dawai/pull/1365))
 - Sounds that come with dawai are files, and the first is a Clap. It's in the Sounds tab after the plain sounds, and Add puts it on a track. ([#1326](https://github.com/dawai-app/dawai/pull/1326))
 - A private try with bars in it can be applied only while the timeline is as it was when the try was made. ([#1359](https://github.com/dawai-app/dawai/pull/1359))
 - A second window sees a hand on a track that's on its way out, on its level and pan. ([#1366](https://github.com/dawai-app/dawai/pull/1366))

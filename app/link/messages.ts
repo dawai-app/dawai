@@ -156,6 +156,13 @@ export interface Asks {
   /** "Turn back on" and "Back to 35 %" for one setting, or with `all`, "Turn automation back on" for everything that's off,
    *  which leaves alone what a hand is on. What a ramp or a player does with it ends. It's now, unless it says another. */
   give_back: ({ set: Id; field: string } | { all: true }) & { when?: Moment };
+  /** A setting that's a number goes from where it is to `to`, in its own unit, evenly over so many whole bars, and stays there.
+   *  It begins on the next bar line, unless `when` says another moment. While nothing plays it waits for Play. It's performing,
+   *  as an agent's ramp is: a waiting one is cancelled with `cancel`, and a hand on the setting ends it. */
+  ramp: { set: Id; field: string; to: number; bars: number; when?: Moment };
+  /** A ramp that's under way ends where it is, at once, whoever started it: a setting's, or the tempo's. With none under way
+   *  nothing changes, and that's no refusal. */
+  stop_ramp: { set: Id; field: string } | { tempo: true };
   /** A person's hand has the tempo here now, in quarter notes a minute: one for every step of a drag, which dawai glides
    *  between. It's never an edit. While the song is stopped, what still rings follows. */
   turn_tempo: { now: number };
@@ -287,6 +294,7 @@ export interface Waiting {
   cue: boolean; // not an edit
   asked: string; // `now`, `beat`, `bar`, `4 bars`, `loop` or `bar 33`
   lands?: Place; // not if its moment isn't known, or has come
+  ramp_ends?: number; // only with `lands`: where its ramp ends, as `ends` in `Taken`. Of several it's the last end
   not_while_looping?: true; // it's for a bar that the song doesn't get to while some bars go round
   held: boolean; // its moment has come, and it lands as soon as what it needs is there
   needs: number[]; // what has to land first
@@ -400,8 +408,10 @@ export interface MovedNow { is: "moved"; moved: Moved[] }
 /** A setting that a hand, a ramp or a player has taken from the song, and that `give_back` gives back. `back`: what it then goes
  *  by, a curve or the value in the song. A hand's turn of a setting without a curve is in the song, so it isn't here. `on`: the
  *  hand is on it. `ends`: when the ramp is there, by the running clock, so one that's past has arrived or was stopped.
- *  `player`: the one that still moves it, also while the song is paused or its loop is late. Without it, a player left it there. */
-export type Taken = { set: Id; field: string; by: string; back: "curve" | "song" } & ({ does: "hand"; on: boolean } | { does: "ramp"; ends: number } | { does: "player"; player?: Id });
+ *  `player`: the one that still moves it, also while the song is paused or its loop is late. Without it, a player left it there.
+ *  `file`: an exported file sounds different from what's heard now, because it follows the automation, or has the value in the
+ *  song. A curve that's only in clips of the grid is in no file, so this can be "song" where `back` is "curve". */
+export type Taken = { set: Id; field: string; by: string; back: "curve" | "song"; file?: "curve" | "song" } & ({ does: "hand"; on: boolean } | { does: "ramp"; ends: number } | { does: "player"; player?: Id });
 export interface TakenNow { is: "taken"; taken: Taken[] }
 /** What has moved the tempo away from the song's own, for as long as it's moved. What's heard is `tempo` in the place. A ramp
  *  goes to `to`, and is there once `ends` quarter notes have been played in all. It stays after that. */
@@ -428,9 +438,11 @@ export interface KeepsNow { is: "keeps"; keeps: ChangeableKeep[] }
  *  `people`. `bars`: when only some were asked for. Such a file loops: it's cut at the last bar line, without a tail. `going`: `done` is how far it is, from 0 to 1, and it can go back a little. `done`: how long the sound is, and how many samples were over 0 dB and
  *  were cut there (`over`, in all files together). `silent`: the bars that are, never said for stems. `files`: how many a folder
  *  got. `still_sounding`: it never went quiet, so it fades out 30 seconds after the last clip. `broke`: the names of what broke
- *  on the way, which is missing from there on. `failed`: `why` is for a person, without a capital or a full stop, and nothing of
+ *  on the way, which is missing from there on. `off` and `moved`: the settings that sounded different from the file when it was
+ *  asked for, as a person calls them, because the song can be gone since. The file follows the automation of those in `off`,
+ *  and has the song's own value for those in `moved`. For stems, none of Master's. `failed`: `why` is for a person, without a capital or a full stop, and nothing of
  *  it is left. */
-export type Exporting = { export: number; name: string; by: string; by_name?: string; bars?: Bars } & (
+export type Exporting = { export: number; name: string; by: string; by_name?: string; bars?: Bars; off?: string[]; moved?: string[] } & (
   | { how: "waiting" }
   | { how: "going"; done: number }
   | { how: "done"; seconds: number; over: number; silent?: Bars[]; files?: number; still_sounding?: true; broke?: string[] }
@@ -464,7 +476,7 @@ export interface NextNow { is: "next"; next: Next }
  *  or did. */
 export interface Answer { is: "answer"; ask: number; number?: number; ids?: Record<MadeUp, Id>; outcome?: WhatItDid; address?: string; key?: string; new_key?: true; made?: number; instructions?: string; export?: number; songs?: SongName[]; found?: Found[]; more?: number; keep?: Kept; stopped?: Stopped }
 /** What `stop_agents` ended: how many changes it cancelled, ramps (one on the tempo too) and players, and whether the song
- *  stopped, because it played with the sound off. `stays`: the changes that still wait, because a person's needs them. */
+ *  stopped, because it played with the sound off. `stays`: the changes that still wait, because a person's needs them, or a later edit that isn't cancelled does. */
 export interface Stopped { cancelled: number; ramps: number; players: number; song: boolean; stays: number[] }
 export interface SongName { name: string; open?: true }
 export type Why = "not_allowed" | "not_there" | "in_the_way" | "loop" | "in_use" | "changed_since" | "gone_since" | "added_to_since" | "already_undone";

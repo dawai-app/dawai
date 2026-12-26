@@ -26,6 +26,19 @@
       "needs": [],
       "loading": [],
       "does": [{"back": "t10"}, {"back": "all"}]
+    },
+    {
+      "number": 419,
+      "who": "p1",
+      "title": "Ramp Energy to 90 % over 4 bars",
+      "tracks": [],
+      "cue": true,
+      "asked": "bar",
+      "lands": {"at": 96, "running": 136.5},
+      "held": false,
+      "needs": [],
+      "loading": [],
+      "ramp_ends": 152.5
     }
   ]
 }

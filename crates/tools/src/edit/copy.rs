@@ -5,12 +5,13 @@ use super::act::{Act, added_from};
 use super::remove;
 use super::step::{Fields, THERE_IS, maybe, needed, only, row_of, with_article};
 use super::{Making, from_draft};
+use super::{bars::fills, unseen::Read};
 use crate::Refusal;
 use crate::about::{few, in_order, time_in, timeline, track_of};
 use crate::look::values::Reading;
 use crate::places::plain;
 use serde_json::Value as Json;
-use song::{Along, ClipAt, CopyBars, CopyTrack, Id, Kind, Outcome, Record, Records, Step};
+use song::{Along, ClipAt, CopyBars, CopyTrack, Id, Kind, Outcome, Record, Records, Step, Value};
 use std::collections::HashSet;
 use time::Ticks;
 
@@ -207,6 +208,17 @@ pub fn over(fields: &Fields) -> Result<bool, Refusal> {
     }
 }
 
+fn with_automation(fields: &Fields) -> Result<bool, Refusal> {
+    match fields.get("automation") {
+        None | Some(Json::Null) => Ok(false),
+        Some(Json::Bool(with)) => Ok(*with),
+        Some(_) => Err(Refusal::new(
+            "\"automation\" is true or false",
+            "Use \"automation\": true",
+        )),
+    }
+}
+
 pub fn not_in_the_grid() -> Refusal {
     Refusal::new(
         "\"over\" is for the timeline",
@@ -220,6 +232,16 @@ pub fn copy(draft: &mut Making, fields: &Fields) -> Result<Vec<Act>, Refusal> {
     if has_bars || what.is_array() || what.is_boolean() {
         return bars(draft, fields);
     }
+    if with_automation(fields)? {
+        return Err(Refusal::new(
+            "\"automation\" is for copying bars",
+            "Leave it out: a clip and a track take their own automation along",
+        ));
+    }
+    // Said to be false, it's as if it weren't there.
+    let mut fields = fields.clone();
+    fields.remove("automation");
+    let fields = &fields;
     let name = needed(fields, "copy", COPY)?;
     // What can be copied, so that a section with a track's name doesn't make it unclear.
     let names = draft.reading().names;
@@ -395,14 +417,19 @@ struct Stretch {
     called: String,
 }
 
+fn called(reading: &Reading, from: Ticks, until: Ticks) -> String {
+    let bars = reading.names.bars();
+    let [first, last] = [from, Ticks(until.0 - 1)].map(|at| bars.bar(at));
+    match first == last {
+        true => format!("bar {first}"),
+        false => format!("bars {first}-{last}"),
+    }
+}
+
 fn stretch(reading: &Reading, fields: &Fields, example: &str) -> Result<Stretch, Refusal> {
     let bars = reading.names.bars();
     let (from, until) = bars.read_stretch(needed(fields, "bars", example)?)?;
-    let [first, last] = [from, Ticks(until.0 - 1)].map(|at| bars.bar(at));
-    let called = match first == last {
-        true => format!("bar {first}"),
-        false => format!("bars {first}-{last}"),
-    };
+    let called = called(reading, from, until);
     Ok(Stretch {
         from,
         until,
@@ -414,8 +441,42 @@ fn names_of(reading: &Reading, tracks: &[Id]) -> Vec<String> {
     tracks.iter().map(|id| reading.names.name(*id)).collect()
 }
 
-/// The settings of the song's own automation that are at work in those bars, on those tracks.
-fn automated(reading: &Reading, tracks: &[Id], is_all: bool, bars: &Stretch) -> Option<String> {
+/// A point of the song's own automation.
+#[derive(Clone, PartialEq)]
+struct Point {
+    at: Ticks,
+    value: Option<Value>,
+    then: Option<Value>,
+    id: Id,
+}
+
+/// A curve of the song's own automation, as it was before a step.
+struct Line {
+    curve: Id,
+    called: String,
+    /// Whether it has points that are at work in the bars.
+    is_at_work: bool,
+    points: Vec<Point>,
+}
+
+fn points_of(records: &Records, curve: Id) -> Vec<Point> {
+    let points = records.naming_of(curve, Kind::Point);
+    let mut points: Vec<Point> = points
+        .filter_map(|id| {
+            Some(Point {
+                at: time_in(records, id, "at")?,
+                value: records.value(id, "value"),
+                then: records.value(id, "then"),
+                id,
+            })
+        })
+        .collect();
+    points.sort_by_key(|point| point.at);
+    points
+}
+
+/// The song's own automation on those tracks. With `is_all`, also what's on no track, such as a macro's.
+fn lines_on(reading: &Reading, tracks: &[Id], is_all: bool, bars: &Stretch) -> Vec<Line> {
     let song = reading.song;
     let mut all = vec![];
     for (curve, record) in song.of(Kind::Curve) {
@@ -428,21 +489,83 @@ fn automated(reading: &Reading, tracks: &[Id], is_all: bool, bars: &Stretch) -> 
         if !is_all && !track_of(song, node).is_some_and(|track| tracks.contains(&track)) {
             continue;
         }
-        let points = song.naming_of(curve, Kind::Point);
-        let points: Vec<Ticks> = points.filter_map(|p| time_in(song, p, "at")).collect();
-        let starts = points.iter().min().is_some_and(|at| *at < bars.until);
-        let goes_on = points.iter().max().is_some_and(|at| *at >= bars.from);
-        if starts && goes_on {
-            all.push(reading.names.setting(node, setting));
-        }
+        let points = points_of(song, curve);
+        let starts = points.first().is_some_and(|point| point.at < bars.until);
+        let goes_on = points.last().is_some_and(|point| point.at >= bars.from);
+        all.push(Line {
+            curve,
+            called: reading.names.setting(node, setting),
+            is_at_work: starts && goes_on,
+            points,
+        });
     }
+    all
+}
+
+/// The settings of the song's own automation that are at work in those bars, on those tracks.
+fn automated(reading: &Reading, tracks: &[Id], is_all: bool, bars: &Stretch) -> Option<String> {
+    let lines = lines_on(reading, tracks, is_all, bars).into_iter();
+    let all: Vec<String> = lines
+        .filter(|line| line.is_at_work)
+        .map(|line| line.called)
+        .collect();
     (!all.is_empty()).then(|| format!("The automation of {} in those bars", few(&all)))
 }
 
+/// What a copy did to the automation.
+#[derive(Default)]
+struct Came {
+    /// The settings that have in the new place what they had in the old one.
+    along: Vec<String>,
+    /// Of those, the ones that had points in the new place, which aren't as they were.
+    replaced: Vec<String>,
+    /// What the new place was made of, for whoever changed it without this agent seeing it.
+    reads: Vec<Read>,
+}
+
+/// `lines` are how they were before the copy, and `from` and `until` are the new place.
+fn came(records: &Records, lines: Vec<Line>, from: Ticks, until: Ticks) -> Came {
+    let mut came = Came::default();
+    for line in lines {
+        let is_there = |point: &&Point| from <= point.at && point.at < until;
+        let was: Vec<&Point> = line.points.iter().filter(is_there).collect();
+        let now = points_of(records, line.curve);
+        // By what they say, as a point that was written again has another id.
+        let says = |point: &&Point| (point.at, point.value.clone(), point.then.clone());
+        let is_new = !was
+            .iter()
+            .map(says)
+            .eq(now.iter().filter(is_there).map(|point| says(&point)));
+        if !line.is_at_work && !is_new {
+            continue;
+        }
+        if is_new {
+            if !was.is_empty() {
+                came.replaced.push(line.called.clone());
+            }
+            // With the points on both sides: a line can run across the new place without a point in it.
+            let before = line.points.iter().rfind(|point| point.at < from);
+            let after = line.points.iter().find(|point| point.at >= until);
+            for point in before.into_iter().chain(was).chain(after) {
+                let fields = ["at", "value", "then"];
+                came.reads
+                    .extend(fields.map(|field| (point.id, field.to_string())));
+            }
+        }
+        came.along.push(line.called);
+    }
+    came
+}
+
 fn bars(draft: &mut Making, fields: &Fields) -> Result<Vec<Act>, Refusal> {
-    only(fields, "copy", &["copy", "bars", "at", "over"])?;
+    only(
+        fields,
+        "copy",
+        &["copy", "bars", "at", "over", "automation"],
+    )?;
     let over = over(fields)?;
-    let (asked, is_all, bars, at, before, mut more) = {
+    let with_it = with_automation(fields)?;
+    let (asked, is_all, bars, at, before, lines, switches) = {
         let reading = draft.reading();
         let asked = tracks(&reading, &fields["copy"], "copy")?;
         let is_all = fields["copy"] == true;
@@ -451,69 +574,117 @@ fn bars(draft: &mut Making, fields: &Fields) -> Result<Vec<Act>, Refusal> {
             .names
             .bars()
             .read_place(needed(fields, "at", SOME_BARS)?)?;
-        let automation = automated(&reading, &asked, is_all, &bars);
-        let more: Vec<String> = automation
-            .map(|says| format!("{says} isn't copied"))
-            .into_iter()
-            .collect();
+        let lines = lines_on(&reading, &asked, is_all, &bars);
         let before = clips_on(&reading, &asked);
-        (asked, is_all, bars, at, before, more)
+        let switches = fills(reading.song);
+        (asked, is_all, bars, at, before, lines, switches)
     };
     let inside = before
         .iter()
         .filter(|was| was.at < bars.until && was.end > bars.from);
     let sources: Vec<Id> = inside.clone().map(|was| was.clip).collect();
-    let with: Vec<Id> = asked
-        .iter()
-        .copied()
-        .filter(|track| inside.clone().any(|was| was.track == *track))
-        .collect();
-    let (sources, says, copy) = {
+    let (sources, says, mut more, copy) = {
         let reading = draft.reading();
-        if sources.is_empty() {
+        let automation = automated(&reading, &asked, is_all, &bars);
+        if sources.is_empty() && !(with_it && automation.is_some()) {
             let of = match is_all {
                 true => "any track".into(),
                 false => few(&names_of(&reading, &asked)),
             };
-            return Err(Refusal::new(
-                format!("There's no clip in {} of {of}", bars.called),
-                "Look at those tracks to see where their clips are",
-            ));
+            let called = &bars.called;
+            let wrong = match with_it {
+                true => format!("There's no clip and no automation in {called} of {of}"),
+                false => format!("There's no clip in {called} of {of}"),
+            };
+            let fix = match automation.is_some() {
+                true => "To copy only the automation there, add \"automation\": true",
+                false => "Look at those tracks to see where their clips are",
+            };
+            return Err(Refusal::new(wrong, fix));
         }
+        // The tracks that have something to copy: a clip, or automation if that comes along.
+        let moving: Vec<Id> = lines_on(&reading, &asked, is_all, &bars)
+            .iter()
+            .filter(|line| with_it && line.is_at_work)
+            .filter_map(|line| reading.song.get(line.curve)?.get("node")?.id())
+            .filter_map(|node| track_of(reading.song, node))
+            .collect();
+        let with: Vec<Id> = asked
+            .iter()
+            .copied()
+            .filter(|track| moving.contains(track) || inside.clone().any(|was| was.track == *track))
+            .collect();
         // The final mix has no clips as a rule, so `true` doesn't say so of it.
         let without = asked
             .iter()
             .copied()
             .filter(|track| !with.contains(track) && !(is_all && *track == Id::MAIN));
         let without: Vec<Id> = without.collect();
+        let mut more = vec![];
         if !without.is_empty() {
             let has = if without.len() == 1 { "has" } else { "have" };
             let names = few(&names_of(&reading, &without));
-            more.insert(0, format!("{names} {has} nothing in those bars"));
+            more.push(format!("{names} {has} nothing in those bars"));
         }
         let place = reading.names.bars().place(at);
         let to = match place.strip_suffix("|1") {
             Some(bar) => format!("bar {bar}"),
             None => place,
         };
-        let says = format!(
-            "Copied {} of {} to {to}",
-            bars.called,
-            few(&names_of(&reading, &with))
-        );
+        let of = match with.is_empty() {
+            true => String::new(),
+            false => format!(" of {}", few(&names_of(&reading, &with))),
+        };
+        let says = format!("Copied {}{of} to {to}", bars.called);
+        if let Some(automation) = automation.filter(|_| !with_it) {
+            more.push(format!(
+                "{automation} isn't copied. To have it too, undo this and copy again with \"automation\": true"
+            ));
+        }
         let copy = CopyBars {
             tracks: asked,
             from: bars.from,
             until: bars.until,
             to: at,
-            along: Along::Nothing,
-            fills: vec![],
+            along: match (with_it, is_all) {
+                (false, _) => Along::Nothing,
+                (true, false) => Along::Tracks,
+                (true, true) => Along::Song,
+            },
+            fills: switches,
         };
-        (sources, says, copy)
+        (sources, says, more, copy)
     };
     let copies = from_draft(draft, |draft| draft.copy_bars(copy))?;
     if !over {
         nothing_was_cut(draft, &before, "fewer bars")?;
+    }
+    if with_it {
+        let end = Ticks(at.0 + bars.until.0 - bars.from.0);
+        let came = came(draft.records(), lines, at, end);
+        if !over && !came.replaced.is_empty() {
+            let wrong = format!(
+                "There's automation of {} in the way, in {}",
+                few(&came.replaced),
+                called(&draft.reading(), at, end)
+            );
+            let fix = "Choose another place, or say \"over\": true to replace it";
+            return Err(Refusal::new(wrong, fix));
+        }
+        more.push(match came.along.is_empty() {
+            true => "There's no automation in those bars".into(),
+            false => format!(
+                "The automation of {} in those bars is copied too",
+                few(&came.along)
+            ),
+        });
+        if !came.replaced.is_empty() {
+            more.push(format!(
+                "What was there before is replaced: the automation of {}",
+                few(&came.replaced)
+            ));
+        }
+        draft.reads.extend(came.reads);
     }
     let cut = what_was_cut(&draft.reading(), &before, &copies);
     let done = Done::Bars {

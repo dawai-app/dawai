@@ -234,7 +234,7 @@ Each says who did it. If a player did, it also says who started that player, so 
 
 **Trying something out,** such as clicking a piano key or a sound that isn't in the song, plays it once: through its track if it has one, and always through the final mix. It's never in the song, the log or undo.
 
-**Exporting plays the song,** without launched clips or players, until they're kept.
+**Exporting plays the song,** without launched clips or players, until they're kept. So a setting that was moved can sound different from the file: the file has its automation, or the song's own value. `Stage::apart_from_a_file` alone says which those are, for agents and windows. One that's back at the song's own value isn't among them, nor, with stems, is Master's.
 
 ## Private tries
 

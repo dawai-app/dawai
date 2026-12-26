@@ -203,5 +203,7 @@ fn a_setting_names_its_player_until_that_leaves_it_also_while_the_song_is_paused
     let ask = tried.window.asks(json!({"is": "pause"}));
     let told = tried.window.until(ask);
     line.as_object_mut().unwrap().remove("player");
+    // This node has no cable, so nobody can say where the player had it, and it's left at what the song has. So has a file.
+    line.as_object_mut().unwrap().remove("file");
     assert_eq!(all(&told, "taken"), [&json!([line])]);
 }
