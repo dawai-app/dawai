@@ -272,6 +272,7 @@ fn keep(
             Some(Work::Stop(told)) => return stop(song, windows, &told),
         }
         news |= song.wake();
+        news |= song.writes_what_is_recorded();
         if looked_who.elapsed() >= LOOKS {
             looked_who = Instant::now();
             news |= song.looks_who_is_here(looked_who);

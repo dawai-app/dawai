@@ -197,6 +197,11 @@
 .editor .bar :is(.track-name, .clip-name) { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* names give way before anything that's pressed */
 .editor .bar .clip-name { min-width: 0; }
 .editor .bar .typed { flex: none; }
+/* In a small window all of it only fits closer together. No word goes, as at the top bar's second step. */
+@media (max-width: 1200px) {
+  .editor .bar { gap: 5px; }
+  .editor .bar :is(.choices button, .button.small) { padding: 0 5px; }
+}
 .typed.shown .field { grid-template-columns: auto auto; align-items: center; column-gap: 6px; } /* its label beside it */
 .typed.shown .problem { grid-column: 1 / -1; }
 .editor .bar .typed .problem { grid-column: 3; } /* what's wrong stands beside the field: under it, the bar would grow */

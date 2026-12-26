@@ -1,5 +1,5 @@
 //! The recordings that are loaded, and what's made of them for the engine.
-use kit::Audio;
+use kit::{Audio, Piece};
 use song::{Id, Kind, Record, Records, Value};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -34,9 +34,17 @@ impl Recordings {
         Some((loaded.rate as u32, loaded.sound.clone()))
     }
 
-    /// Plans that already have it keep it.
-    pub fn remove(&mut self, file: &str) {
+    /// The file of each.
+    pub fn files(&self) -> impl Iterator<Item = &str> {
+        self.0.keys().map(String::as_str)
+    }
+
+    /// Gives what it had, as [`sound`](Self::sound). Plans that already have it keep it, and a translator until it's told by
+    /// [`forgets_recordings`](crate::Translator::forgets_recordings).
+    pub fn remove(&mut self, file: &str) -> Option<(u32, Arc<[[f32; 2]]>)> {
+        let had = self.sound(file);
         self.0.remove(file);
+        had
     }
 }
 
@@ -49,7 +57,8 @@ struct Cut {
     root: f32,
     beats: Option<f32>,
     loops: Option<(usize, usize)>,
-    /// How many of its last samples fade out. Only a slice does.
+    /// How many of its last samples fade out. Only a slice does. A Notes box brings each note in over 1 ms in the same way, so a
+    /// slice that goes and the next one that comes add up to the recording.
     fades: usize,
 }
 
@@ -68,30 +77,13 @@ impl Cut {
             root: self.root,
             beats: self.beats,
             loops: self.loops,
-            sound: match &self.of.sound {
-                all if (self.from, self.to, self.fades) == (0, all.len(), 0) => all.clone(),
-                all => {
-                    let mut part = all[self.from..self.to].to_vec();
-                    fade_out(&mut part, self.fades);
-                    part.into()
-                }
-            },
+            sound: Piece::new(self.of.sound.clone(), self.from..self.to, self.fades),
         }
     }
 }
 
-/// Takes the last so many samples down to nothing, in a straight line. A Notes box brings each note in over 1 ms in the same
-/// way, so a slice that goes and the next one that comes add up to the recording.
-fn fade_out(sound: &mut [[f32; 2]], long: usize) {
-    let long = long.min(sound.len());
-    let starts = sound.len() - long;
-    for (i, sample) in sound[starts..].iter_mut().enumerate() {
-        let left = 1.0 - (i + 1) as f32 / long as f32;
-        *sample = sample.map(|x| x * left);
-    }
-}
-
-/// What has been made for the samples and slices that are used. Making a slice copies its sound, so they're kept.
+/// What has been made for the samples and slices that are used. They're kept, because by that the engine sees that one is still
+/// the same.
 #[derive(Clone, Default)]
 pub(crate) struct Made {
     now: HashMap<Id, (Cut, Arc<Audio>)>,
@@ -99,6 +91,13 @@ pub(crate) struct Made {
 }
 
 impl Made {
+    /// Lets go of what's made of recordings that aren't in here any more.
+    pub fn forgets(&mut self, all: &Recordings) {
+        let is_there = |of: &Arc<Loaded>| all.0.values().any(|one| Arc::ptr_eq(one, of));
+        self.now.retain(|_, (cut, _)| is_there(&cut.of));
+        self.before.retain(|_, (cut, _)| is_there(&cut.of));
+    }
+
     /// Begins a new plan. What isn't asked for in this one is forgotten at the next.
     pub fn begin(&mut self) {
         self.before = std::mem::take(&mut self.now);

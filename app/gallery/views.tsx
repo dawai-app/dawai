@@ -582,7 +582,7 @@ export function Views() {
       startPlayer: (id) => set((o) => ({ ...o, players: o.players.map((p) => (p.id === id ? { ...p, running: true, still: undefined } : p)) })),
       addPlayer() {},
       removePlayer: (id) => set((o) => ({ ...o, players: o.players.filter((p) => p.id !== id) })),
-      moveClips() {}, copyClips() {}, removeClips() {}, newClip() {}, copyBars() {}, clearBars() {}, insertBars() {}, removeBars() {}, takeClips() {}, pasteClips() {}, trimClips() {}, splitClips() {}, renameClip() {}, lostClip() {}, loopClip() {}, putInSong() {}, putRowInSong() {}, changePut() {}, copyToClips() {}, addClip() {}, slotClip() {}, duplicateSlot() {}, removeSlot() {}, pasteSlot() {}, addRow() {}, duplicateRow() {}, moveRow() {}, removeRow() {}, renameRow() {}, putNotes() {}, changeNotes() {}, removeNotes() {}, shape() {}, shaping: () => ({ letGo: async () => ({ is: "done" as const }), back() {}, close() {} }), loudNotes() {},
+      moveClips() {}, copyClips() {}, removeClips() {}, newClip() {}, copyBars() {}, clearBars() {}, insertBars() {}, removeBars() {}, takeClips() {}, pasteClips() {}, trimClips() {}, splitClips() {}, renameClip() {}, lostClip() {}, loopClip() {}, doubleLoop() {}, putInSong() {}, putRowInSong() {}, changePut() {}, copyToClips() {}, addClip() {}, slotClip() {}, duplicateSlot() {}, removeSlot() {}, pasteSlot() {}, addRow() {}, duplicateRow() {}, moveRow() {}, removeRow() {}, renameRow() {}, putNotes() {}, changeNotes() {}, removeNotes() {}, shape() {}, shaping: () => ({ letGo: async () => ({ is: "done" as const }), back() {}, close() {} }), loudNotes() {},
       stopAgents: () => set((o) => ({ ...o, coming: [], players: o.players.map((p) => ({ ...p, running: false })) })),
     };
   }, []);

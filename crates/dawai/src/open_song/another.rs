@@ -3,7 +3,7 @@ use super::{OpenSong, OpenedBy};
 use crate::exports::FromSong;
 use crate::from_window::no_more_files;
 use crate::shelf::{Ready, Shelf};
-use crate::{Exports, Moves, What};
+use crate::{Export, Exports, Moves, What};
 use link::{Apart, ExportIs, Saving};
 use song::Who;
 use std::sync::Arc;
@@ -29,6 +29,9 @@ impl OpenSong {
 
     pub fn has_window(&mut self, is_seen: bool) {
         self.is_seen = is_seen;
+        if !is_seen {
+            self.records_no_more();
+        }
         self.may_be_silent_again();
     }
 
@@ -99,9 +102,14 @@ impl OpenSong {
 
     /// Whoever asked for it. Says whether there's one with this number.
     pub(crate) fn cancel_export(&self, number: u64, by: &Who) -> bool {
-        let mut all = self.exports.iter().flat_map(Exports::list);
-        let one = all.find(|one| one.number() == number);
+        let one = self.export(number);
         one.inspect(|one| one.cancel(Some(by))).is_some()
+    }
+
+    /// The one with this number, if it's still in the list.
+    pub(crate) fn export(&self, number: u64) -> Option<Export> {
+        let mut all = self.exports.iter().flat_map(Exports::list);
+        all.find(|one| one.number() == number)
     }
 
     /// `copies`: if this song is to be copied.

@@ -37,6 +37,15 @@ impl Items<'_> {
                 let at = || self.own(After, *second, "at");
                 there.then(|| format!("split {} at {}", sides.subject(Before, *clip), at()))
             }
+            Deed::Doubled(clip) => {
+                let long = |side| sides.time(side, *clip, "loop");
+                let is_double = long(After)?.0 == 2 * long(Before)?.0;
+                is_double.then(|| {
+                    let [was, is] = [Before, After].map(|side| self.own(side, *clip, "loop"));
+                    let clip = sides.subject(After, *clip);
+                    format!("doubled the loop of {clip}, from {was} to {is}")
+                })
+            }
             Deed::Cleared {
                 tracks,
                 from,

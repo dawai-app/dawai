@@ -86,6 +86,9 @@ pub struct Line {
     /// If there are any, it's only here because of these keeps: they wrote automation for a setting that had none and that a hand had
     /// turned. It goes once all of them are undone.
     kept: Vec<u64>,
+    /// The swap that put a node there with this setting in another unit, or without it. The line sets nothing then, and only
+    /// has the setting again if that swap is undone.
+    swapped_by: Option<u64>,
 }
 
 impl Line {
@@ -450,6 +453,64 @@ impl Stage {
             || !line.kept.is_empty() && !line.kept.iter().any(|keep| self.stands(*keep))
     }
 
+    /// These edits have landed. A node that was swapped for one with a setting in another unit can now have been swapped for a third
+    /// one, with the first unit again. What held the first node's setting is nothing to that one, so its line goes. A hand that's
+    /// still on the knob stays, and so does a player, which gives its values for any such node. If the first node is back by an
+    /// undo, its line counts again.
+    pub(crate) fn ends_what_another_node_had(&mut self, landed: &[u64]) {
+        let mut taken = std::mem::take(&mut self.taken);
+        taken.0.retain(|(node, id), line| {
+            let stands = line.swapped_by.filter(|swap| self.stands(*swap));
+            if self.unit(*node, id) != Some(line.means.unit) {
+                line.swapped_by =
+                    stands.or_else(|| self.swap_to_another_unit(landed, *node, id, line));
+                return true;
+            }
+            line.swapped_by = None;
+            if stands.is_none() {
+                return true;
+            }
+            match &mut line.by {
+                Taker::Hand {
+                    on: Some(_),
+                    before,
+                    edits,
+                } => {
+                    // What it goes back to was for the first node too.
+                    (*before, *edits) = (None, vec![]);
+                    (line.until_landed, line.until_heard) = (false, false);
+                    line.kept.clear();
+                    true
+                }
+                Taker::Player { .. } => true,
+                Taker::Hand { on: None, .. } | Taker::Ramp { .. } | Taker::Left { .. } => false,
+            }
+        });
+        self.taken = taken;
+    }
+
+    /// The first of these edits that put a node there which doesn't have this setting in the line's unit.
+    fn swap_to_another_unit(&self, landed: &[u64], node: Id, id: &str, line: &Line) -> Option<u64> {
+        let nodes = self.song.records().nodes();
+        let is_it = |fact: &Fact| match fact {
+            Fact::Set {
+                id: of,
+                field,
+                now: Some(is),
+                ..
+            } if *of == node && field.to_string() == "is" => {
+                let new = is.text().and_then(|is| nodes.get(is)?.setting(id));
+                new.map(|setting| setting.unit) != Some(line.means.unit)
+            }
+            _ => false,
+        };
+        let swaps = landed.iter().copied().filter(|number| {
+            let change = self.song.change(*number);
+            self.stands(*number) && change.is_some_and(|change| change.facts.iter().any(is_it))
+        });
+        swaps.min()
+    }
+
     /// The same for a turn, which may have changed nothing in the song.
     pub(crate) fn counts(&self, edit: Option<u64>) -> bool {
         edit.is_none_or(|edit| self.stands(edit))
@@ -597,6 +658,7 @@ impl Stage {
             until_landed: false,
             until_heard: false,
             kept: vec![],
+            swapped_by: None,
         };
         let which = (node, id.to_string());
         self.taken.0.insert(which.clone(), line);
@@ -622,6 +684,7 @@ impl Stage {
             until_landed: false,
             until_heard: false,
             kept: vec![],
+            swapped_by: None,
         };
         let has_ended = { self.taken.0.get(which) }.is_some_and(|line| self.has_ended(line));
         match self.taken.0.get_mut(which) {

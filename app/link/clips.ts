@@ -163,6 +163,7 @@ export function clipActs({ dawai, change, ask, tell, named, rename, window: { sa
     sayPut({ copies, name, from, bars, long: made.for, group, number: o.number, left: playersLeft(o, copies.length) });
     return { ids: copies.map((c) => c.id) };
   };
+  let doubling: Promise<void> = Promise.resolve();
   const newPut = () => `put in song ${gesture()} ${++puts}`;
 
   const nameFor = (who: string) => (who === dawai.known().you ? "You" : (dawai.known().people.find((p) => p.id === who)?.name ?? "Someone"));
@@ -402,18 +403,19 @@ export function clipActs({ dawai, change, ask, tell, named, rename, window: { sa
       notice("grid", curly(`Deleted “${name}”${clips ? ` and its ${clips === 1 ? "clip" : `${clips} clips`}` : ""}.`), o.number);
     },
     loopClip: async (id, beats) => {
-      const c = song.is(id as Ref, "clip"), name = nameOf(id), steps: Step[] = [{ set: id as Ref, field: "loop", now: beats }];
-      // A clip that plays its loop once gets longer with it, or the new part would never be heard. It stops at the track's next clip.
-      if (c?.at !== undefined && c.from === 0 && c.for === c.loop && beats > c.loop) {
-        const at = c.at, later = song.naming(c.in, "clip").flatMap((x) => (x.in === c.in && x.at !== undefined && x.at > at ? [x.at] : []));
-        const until = Math.min(at + beats, ...later);
-        if (until > at + c.for) steps.push({ do: "trim_clip", id: c.id, at, until });
-      }
-      const o = await change(steps);
+      const name = nameOf(id), o = await change([{ set: id as Ref, field: "loop", now: beats }, ...longerWith(id, beats)]);
       if (o.is === "refused") return reason(o.why);
       tell(o, { name, done: "changed", doing: "changing" });
       return undefined;
     },
+    // One after the other: how long the clip gets goes by the loop that the press before left.
+    doubleLoop: (id) => (doubling = doubling.then(async () => {
+      const c = song.is(id as Ref, "clip");
+      if (!c) return;
+      const o = await does([{ do: "double_loop", id: c.id }, ...longerWith(id, c.loop * 2)], [c.name], "changed", "changing");
+      const removed = (o?.outcome?.past_end ?? []).reduce((n, x) => n + x.notes, 0);
+      if (o && removed) notice("doubled", `Doubled the loop. ${removed === 1 ? "1 note past its old end was" : `${removed} notes past its old end were`} removed.`, o.number);
+    })),
     lostClip: (id, name, doing) => {
       if (song.is(id as Ref, "clip")) return; // it's only out of sight
       const { happened, people, you } = dawai.known(), by = removedBy(happened, id), mine = by?.who === you;
@@ -421,6 +423,14 @@ export function clipActs({ dawai, change, ask, tell, named, rename, window: { sa
     },
   };
 
+  /** A clip that plays its loop once gets longer with it, or the new part would never be heard. It stops at the track's next clip. */
+  function longerWith(id: string, beats: number): Step[] {
+    const c = song.is(id as Ref, "clip");
+    if (c?.at === undefined || c.from !== 0 || c.for !== c.loop || beats <= c.loop) return [];
+    const at = c.at, later = song.naming(c.in, "clip").flatMap((x) => (x.in === c.in && x.at !== undefined && x.at > at ? [x.at] : []));
+    const until = Math.min(at + beats, ...later);
+    return until > at + c.for ? [{ do: "trim_clip", id: c.id, at, until }] : [];
+  }
   /** A row at the bottom of the grid, with the next free name. */
   function newRow() {
     const all = rows(), names = new Set(all.map((r) => r.name));

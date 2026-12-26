@@ -255,7 +255,7 @@ impl OpenSong {
 
     /// Nodes, cables or settings have changed since the player's last plan, or somebody went elsewhere, so it gets another. What
     /// rings hears that too, and the song stands where it is now.
-    fn catches_up(&mut self) -> Result<(), String> {
+    pub(super) fn catches_up(&mut self) -> Result<(), String> {
         let (piece, stands_at) = (self.piece(), self.stage.now().song);
         let Some(heard) = self.heard.as_mut().filter(|heard| heard.behind) else {
             return Ok(());

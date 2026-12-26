@@ -43,6 +43,7 @@ const SLOW: &str =
 const TAKES: &[&str] = &[
     "edit",
     "turn",
+    "record",
     "undo",
     "cancel",
     "stop_agents",
@@ -76,6 +77,7 @@ const TAKES: &[&str] = &[
     "keep",
     "export",
     "cancel_export",
+    "show_export",
     "measure",
     "cancel_measure",
     "file",
@@ -247,6 +249,8 @@ struct Window {
     listing: Weak<()>,
     /// Is there while an export is being taken on for it.
     exporting: Weak<()>,
+    /// Is there while Finder is asked to show an export for it.
+    showing: Weak<()>,
 }
 
 /// What became of one request.
@@ -556,6 +560,7 @@ impl Windows {
                 hands: BTreeMap::new(),
                 listing: Weak::new(),
                 exporting: Weak::new(),
+                showing: Weak::new(),
             });
             (self.windows.len() - 1, 0)
         });
@@ -644,7 +649,8 @@ impl Windows {
             solo: messages::solo(&stage.soloed(), &stage.unheard_by_solo()),
             bars: messages::bars(&stage.next_bars(BARS)),
             moved: messages::moved(&settings),
-            taken: messages::taken(&settings),
+            taken: messages::taken(&settings, &stage.coming_back()),
+            recording: messages::recording(stage.recording().as_ref()),
             tempo_taken: messages::tempo_taken(stage.tempo_taken()),
             turned_on: messages::turned_on(stage.turned_on()),
             given: messages::given(&stage.given()),
@@ -704,6 +710,7 @@ impl Windows {
         let new = now.since(&self.now);
         let soloed = now.solo_since(&self.now);
         let taken = now.taken_since(&self.now);
+        let recording = now.recording_since(&self.now);
         let tempo_taken = now.tempo_taken_since(&self.now);
         let turned_on = now.turned_on_since(&self.now);
         let given = now.given_since(&self.now);
@@ -729,6 +736,7 @@ impl Windows {
         // After the changes, so no window shows a value in between that nobody heard.
         all.extend(moved.map(|text| (None, Text::new(text.into()))));
         all.extend(taken.map(|text| (None, Text::new(text.into()))));
+        all.extend(recording.map(|text| (None, Text::new(text.into()))));
         all.extend(tempo_taken.map(|text| (None, Text::new(text.into()))));
         all.extend(turned_on.map(|text| (None, Text::new(text.into()))));
         all.extend(given.map(|text| (None, Text::new(text.into()))));
@@ -970,6 +978,10 @@ impl Windows {
             OfSongs::Export(_) => (
                 &mut self.windows[window].exporting,
                 "dawai is still busy with the last export you asked for. Try again in a moment.",
+            ),
+            OfSongs::ShowExport(_) => (
+                &mut self.windows[window].showing,
+                "dawai is still waiting for Finder. Try again in a moment.",
             ),
             OfSongs::NewKey => (
                 &mut self.making_a_key,
@@ -1302,6 +1314,25 @@ impl Windows {
                     Answer::refused(number, &refused, &nothing_new, &self.you, dawai.people())
                 }
             },
+            ("record", _) => {
+                let on = match ask.get("set").and_then(Json::as_str) {
+                    Some("on") => true,
+                    Some("off") => false,
+                    _ => {
+                        return Answer::cannot(
+                            number,
+                            "it doesn't say whether to turn it on or off",
+                        );
+                    }
+                };
+                match dawai.records(on, by) {
+                    Ok(_) if on => Answer::done(number, None, &nothing_new),
+                    Ok(over) => Answer::recorded(number, &over),
+                    Err(refused) => {
+                        Answer::refused(number, &refused, &nothing_new, &self.you, dawai.people())
+                    }
+                }
+            }
             ("stop_agents", _) => match dawai.stop_agents(by) {
                 Ok(stopped) => Answer::stopped(number, &stopped),
                 Err(refused) => {

@@ -526,9 +526,10 @@ export class Shown {
       says: (at: number) => words(s, asNumber(s, atPlace(s, at)) ?? 0, this.#names),
       mover: () => {
         const m = this.#mover?.(node, s.id);
-        if (!m || m.does === "player") return undefined; // the window has no words for a player yet (#141)
-        if (m.does !== "ramp") return { does: m.does, on: true };
+        if (!m) return undefined;
+        if (m.does === "curve") return { does: m.does, on: true };
         const by = m.by !== undefined && { by: m.by };
+        if (m.does === "player") return { does: m.does, on: true, ...by };
         return m.on ? { does: m.does, on: true, ...by, to: written(s, m.to, this.#names), ends: m.ends } : { does: m.does, on: false, ...by, curved: this.#automated(node, s.id) };
       },
     };

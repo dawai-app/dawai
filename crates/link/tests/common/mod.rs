@@ -6,8 +6,8 @@ use link::{
 };
 use song::{By, Id, Song, Step, Who};
 use stage::{
-    Act, Ask, Asked, Cancelled, CantKeep, First, Keep, KeepPress, NotKept, Refused, Stage,
-    StoppedAgents, When,
+    Act, Ask, Asked, Cancelled, CantKeep, First, Keep, KeepPress, NotKept, RecordingOver, Refused,
+    Stage, StoppedAgents, When,
 };
 use std::net::{Ipv4Addr, TcpListener};
 use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
@@ -154,6 +154,13 @@ impl Dawai for Program {
     fn lets_go_of_notes(&mut self, line: u64) {
         self.held.retain(|((its, _), _)| *its != line);
         self.held_sounds.retain(|((its, _), _)| *its != line);
+    }
+    fn records(&mut self, on: bool, by: By) -> Result<RecordingOver, Refused> {
+        if on {
+            self.stage.starts_recording(&by.who);
+            return Ok(RecordingOver::default());
+        }
+        self.stage.stops_recording(&by)
     }
     fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
         self.stage.undo(number, ask)

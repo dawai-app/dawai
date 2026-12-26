@@ -372,6 +372,8 @@ export interface Exports {
   /** Nothing once another song is open. `field`: the refusal is about "name" or "bars". */
   startExport: (what: Asks["export"]) => Promise<{ export: number } | { wrong: string; field?: string } | undefined>;
   cancelExport: (id: number) => void;
+  /** In Finder. What comes back is why it isn't shown. Not there if dawai can't. */
+  showExport?: (id: number) => Promise<string | undefined>;
 }
 
 /** How loud it is here, in dB from the song's own level, 0. Never part of the song. `moved`: since dawai started. `noSound`:

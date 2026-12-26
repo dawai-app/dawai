@@ -59,7 +59,12 @@ impl Desk {
     fn edit(&mut self, steps: Vec<Step>) {
         let by = By::new(&Who::new("p1"), 0, 1);
         self.song.edit(steps, by).unwrap();
-        self.reader.needs(self.song.records());
+        self.reader.needs(&self.used());
+    }
+
+    fn used(&self) -> Vec<String> {
+        let song = self.song.records();
+        used(song, song, BTreeSet::new())
     }
 
     fn sample(&mut self, file: &str, frames: i64) -> Id {
@@ -174,31 +179,37 @@ fn one_that_does_not_fit_leaves_room_for_the_rest() {
     assert_eq!(desk.memory.used(), 8000);
 }
 
+/// Nobody has to ask again. It's told only once that it doesn't fit.
 #[test]
-fn slices_take_memory_too() {
-    // Its last 500 frames are in slices, and each of the two runs on for 48.
-    let whole = 1000 * 8 + (500 + 2 * 48) * 8;
-    for (limit, fits) in [(whole, true), (whole - 1, false)] {
+fn one_that_did_not_fit_comes_once_there_is_room() {
+    let often = Duration::from_millis(2);
+    let mut desk = Desk::with(8000, |folder| find_in(folder).looking_every(often, often));
+    for (file, frames) in [("one.wav", 600), ("two.wav", 500)] {
+        desk.file(file, frames as usize);
+        desk.sample(file, frames);
+    }
+    let one = desk.arrive(2).remove(0);
+    assert!(matches!(desk.state("two.wav"), State::DoesntFit(_)));
+    sleep(often * 10);
+    assert!(desk.reader.arrived().is_empty());
+    desk.memory.sets_aside("one.wav", RATE, one.sound);
+    let arrived = desk.arrive(1);
+    assert_eq!(arrived[0].file, "two.wav");
+    assert_eq!(*desk.state("two.wav"), State::Loaded);
+    assert_eq!(desk.memory.used(), 4000);
+}
+
+/// They're parts of their recording, and no copies.
+#[test]
+fn slices_take_no_memory() {
+    for (limit, fits) in [(8000, true), (7999, false)] {
         let mut desk = Desk::new(limit);
-        let sample = desk.sample("break.wav", 1000);
-        desk.arrive(1);
-        assert_eq!(*desk.state("break.wav"), State::Missing);
-        let steps = desk.song.cut(sample, &[500, 750]);
-        desk.edit(steps);
-        desk.edit(vec![Step::set(sample, "file", "gone.wav")]);
-        desk.arrive(1);
-        // Now it's there. It's asked for again because it wasn't wanted for a while.
         desk.file("break.wav", 1000);
-        desk.edit(vec![Step::set(sample, "file", "break.wav")]);
-        assert_eq!(desk.arrive(1).len(), usize::from(fits), "{limit}");
-        assert_eq!(desk.memory.used(), if fits { whole } else { 0 });
-        // More slices of what's loaded are never refused.
+        let sample = desk.sample("break.wav", 1000);
         let steps = desk.song.cut(sample, &[0, 500, 750]);
         desk.edit(steps);
-        if fits {
-            assert!(desk.memory.used() > limit);
-            assert_eq!(*desk.state("break.wav"), State::Loaded);
-        }
+        assert_eq!(desk.arrive(1).len(), usize::from(fits), "{limit}");
+        assert_eq!(desk.memory.used(), if fits { 8000 } else { 0 });
     }
 }
 
@@ -236,7 +247,7 @@ fn it_stops_in_the_middle_of_a_file() {
     desk.file("long.wav", 200_000);
     let stops = AtomicBool::new(true);
     let find = find_in(&desk.folder);
-    let done = read_one("long.wav", &find.find, &desk.memory, &stops);
+    let done = read_one("long.wav", &find.find, &desk.memory, &stops, &mut false);
     assert!(matches!(done, Err(State::CantBeRead(_))));
     assert_eq!(desk.memory.used(), 0);
 }
@@ -253,8 +264,7 @@ fn they_are_read_in_the_order_of_the_song() {
     let got: Vec<&str> = arrived.iter().map(|one| one.file.as_str()).collect();
     assert_eq!(got, names);
     // Asked for all at once, as when a song is opened.
-    let (files, _) = files(desk.song.records());
-    assert_eq!(files, names);
+    assert_eq!(desk.used(), names);
 }
 
 #[test]
