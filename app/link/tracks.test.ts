@@ -1,7 +1,7 @@
 // What the notices say of tracks that are deleted or duplicated.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { deleted, duplicated } from "./tracks.ts";
+import { deleted, duplicated, used } from "./tracks.ts";
 
 test("the notices: only the parts that are true", () => {
   assert.equal(deleted("Kick", 0, [], []), "Deleted Kick.");
@@ -10,4 +10,12 @@ test("the notices: only the parts that are true", () => {
   assert.equal(duplicated("Bass", "Bass 2", []), "Duplicated Bass as Bass 2.");
   assert.equal(duplicated("Bass", "Bass 2", ["Hat variations"]), "Duplicated Bass as Bass 2. Its player, Hat variations, wasn’t copied.");
   assert.equal(duplicated("Bass", "Bass 2", ["One", "Two"]), "Duplicated Bass as Bass 2. Its 2 players weren’t copied.");
+});
+
+test("another sound on a track: what it goes through, what went, and what isn't heard", () => {
+  const plain = { effects: 0, went: [], lost: [], only: [] };
+  assert.equal(used("Bass", "Saw", plain), "Bass now plays Saw.");
+  assert.equal(used("Bass", "Saw", { ...plain, effects: 1 }), "Bass now plays Saw, through the effect it had.");
+  assert.equal(used("Bass", "Saw", { ...plain, effects: 2, lost: ["Pad's Compressor"] }), "Bass now plays Saw, through the effects it had. Pad's Compressor lost its trigger.");
+  assert.equal(used("Bass", "Clap", { ...plain, went: ["Dirt", "Wobble"], only: ["D♯2"] }), "Bass now plays Clap. Dirt and Wobble went with the old sound. It only plays D♯2, and Bass has other notes.");
 });

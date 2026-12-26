@@ -79,7 +79,7 @@ pub use stop_agents::{StoppedAgents, Yours};
 pub use taken::{InAFile, Line, Mover, Moving, SettingTaken, Taker};
 pub use tempo::{TEMPOS, TempoBy, TempoTaken};
 pub use translator::{
-    About, AboutSetting, Added, Given as NotesGiven, IsSet, MACRO, Sort, Then as PointThen,
+    About, AboutSetting, Added, IsSet, MACRO, Performed, Sort, Then as PointThen,
 };
 pub use turned_on::{EndedByIt, TurnedOn};
 pub use when::{Refused, When};

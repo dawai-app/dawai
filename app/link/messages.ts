@@ -76,8 +76,10 @@ export type Action =
   | { do: "add_track"; as?: MadeUp; name?: string; colour?: number; after?: Ref }
   // A sound of dawai's list (`sound`), or a recording of the song (`sample`), on the track `to` if that has no sound, else
   // it's refused. Without `to`, on a new track at the end. `as` is the track either way. An effect's id goes last on `to`,
-  // which has to be there, whatever that track has, and `as` is the new node.
-  | { do: "add_sound"; as?: MadeUp; sound?: string; sample?: Ref; to?: Ref }
+  // which has to be there, whatever that track has, and `as` is the new node. `instead`: in place of the sound that `to` has,
+  // and not for an effect. It goes into what that went into, so the clips and the effects stay. A drum then plays only its own note. What only belonged to the old
+  // sound goes with it, and is among what's gone in the change.
+  | { do: "add_sound"; as?: MadeUp; sound?: string; sample?: Ref; to?: Ref; instead?: true }
   // One node, by what it has in `is`, added by hand: `in` a track or a Notes box, or `after` a node. A source on a track,
   // not in a box, gets a Notes box round it. dawai picks a starting level that isn't much louder than what's there. `as` is the
   // node.
@@ -182,6 +184,11 @@ export interface Asks {
    *  It's held until `let_go_note` with that number, until the person pauses, or for 30 seconds at most, and dawai lets go by itself for a window that goes away.
    *  The answer has `silent` if it's known that nobody hears it. Refused while the song plays with its sound off: "Hear it" comes first. */
   try_note: { track: Id; pitch: number; velocity: number; note: number };
+  /** The same through a sound that isn't in the song: `sound` is an id from the list that `add_sound` takes, or `sample` a recording of
+   *  the song's. One of the two. It's as loud as it would be once it's added, and a solo doesn't silence it. Without `pitch` it's played on the note it's made for,
+   *  such as a drum's, and else on middle C. `silent` is "not loaded" for a recording that dawai is still reading: that press isn't heard,
+   *  and a later one is. An effect is refused. `let_go_note` lets go of this one too, so the two share their numbers. */
+  try_sound: { sound?: string; sample?: Id; pitch?: number; velocity: number; note: number };
   /** The key is up. If the note has ended already, that's fine too. */
   let_go_note: { note: number };
   /** A person's hand has Volume here now: how loud dawai is on this Mac, in dB from the song's own level, which is 0 and the
@@ -217,6 +224,13 @@ export interface Asks {
   /** Stops one that waits or is going, whoever asked for it, and nothing of it is left. One that has ended stays
    *  as it is, and that's no refusal: `exports` says how it ended. One that isn't in `exports` is refused with `not_there`. */
   cancel_export: { export: number };
+  /** Measures the song as it's written now, beside whatever plays: what agents' `hear` finds for the same bars. `song`: up to the
+   *  bar in which the last clip ends. `4 bars`: from the start of the bar where the song is heard. It takes the place of the one
+   *  before, whichever window asked for that. The answer comes at once and has its number, `measuring`. */
+  measure: { what: "song" | "4 bars" };
+  /** Stops it. One that has ended stays as it is, and that's no refusal. If it isn't the one there is, it's refused with
+   *  `not_there`. */
+  cancel_measure: { measuring: number };
 }
 /** Which bars of what was heard: the last so many. `at`: the bar line of the song where they go, in quarter notes. Without it
  *  it's where they were heard. Then either `of`, to keep these instead of what the keep with that change number did, from its
@@ -376,7 +390,7 @@ export interface Volume { db: number | "off"; moved?: true; muted?: true; no_sou
 /** Everything, as it was after change `number`. `answers`: those this window hasn't had yet, refusals too. `happened`: the newest
  *  changes until then, oldest first, also from before dawai was started: as many as make 200 lines, and at most 1 MB of them. Of a
  *  group there's only the last, also in `undoes`. A dawai from before it could say so leaves it out. */
-export interface Whole { is: "whole"; number: number; song: Thing[]; people: Someone[]; waiting: Waiting[]; plays: Plays[]; loop?: Looping; solo?: Solo; bars?: NextBar[]; playback: Playback; saving: Saving; volume?: Volume; next: Next; moved: Moved[]; taken: Taken[]; tempo_taken?: TempoTaken | null; turned_on?: TurnedOn[]; given?: Given[]; players?: PlayerNow[]; keeps?: ChangeableKeep[]; exports?: Exporting[]; happened?: { change: Past; tracks?: Id[]; together?: string }[]; gone?: Partial<Record<Id, string>>; answers: (Answer | Refused)[] }
+export interface Whole { is: "whole"; number: number; song: Thing[]; people: Someone[]; waiting: Waiting[]; plays: Plays[]; loop?: Looping; solo?: Solo; bars?: NextBar[]; playback: Playback; saving: Saving; volume?: Volume; next: Next; moved: Moved[]; taken: Taken[]; tempo_taken?: TempoTaken | null; turned_on?: TurnedOn[]; given?: Given[]; players?: PlayerNow[]; keeps?: ChangeableKeep[]; exports?: Exporting[]; measuring?: Measuring | null; happened?: { change: Past; tracks?: Id[]; together?: string }[]; gone?: Partial<Record<Id, string>>; answers: (Answer | Refused)[] }
 /** `tracks`: what it's about, Master too, whether it has landed or not. A dawai from before it could say so leaves it out.
  *  `answer`: only for the window that asked for it. `ids`: what its new things are called. `outcome`: what the edit did that
  *  isn't plain from the change. `together`: the words for the whole
@@ -462,10 +476,14 @@ export interface Given { track: Id; player: Id; late?: true }
 /** It comes after the changes that go with it, so the player is known by then. Empty when no player gives notes. */
 export interface GivenNow { is: "given"; given: Given[] }
 /** How a player is. `waiting`: its start is in what's waiting. `starting`: it has started, and its first loop isn't ready. `by`:
- *  who started it, and nobody when it's `stopped`. `left_out`: it's heard, and a file only has what it gave where that was
- *  kept. That goes for every file, or only for one with anything of this stretch in it, in quarter notes: where its clip is. */
-export interface PlayerNow { player: Id; state: "waiting" | "starting" | "running" | "stopped"; by?: string; left_out?: true | { from: number; to: number } }
-/** Every player of the song. It comes after the changes that go with it, so each is known by then. */
+ *  who started it, and nobody when it's `stopped`. A `state` that isn't known here counts as stopped. `late`: it was asked for
+ *  in time and wasn't ready, so what's written plays for now. `why`: dawai's words for how it stopped, and `failed` if its code
+ *  is at fault. `name` and `track`: only for one that's gone from the song and still heard, while its removal waits. `left_out`:
+ *  it's heard, and a file only has what it gave where that was kept. That goes for every file, or only for one with anything of
+ *  this stretch in it, in quarter notes: where its clip is. */
+export interface PlayerNow { player: Id; state: "waiting" | "starting" | "running" | "stopped"; by?: string; late?: true; why?: string; failed?: true; name?: string; track?: string; left_out?: true | { from: number; to: number } }
+/** Every player that's being heard: one whose adding still waits isn't in it yet, and one whose removal waits still is. It
+ *  comes after the changes that go with it. */
 export interface PlayersNow { is: "players"; players: PlayerNow[] }
 /** Sent when it differs from what was sent last, after the changes that go with it. */
 export interface KeepsNow { is: "keeps"; keeps: ChangeableKeep[] }
@@ -489,6 +507,33 @@ export type Exporting = { export: number; name: string; by: string; by_name?: st
 /** Those that aren't done, and the newest that have ended, oldest first. They go on when another song is opened. It's sent
  *  when anything in it differs from what was sent last, `done` in whole hundredths. */
 export interface ExportsNow { is: "exports"; exports: Exporting[] }
+/** What's being measured, or was last. There's only one, and none once another song is open. `measuring` is its number, never used
+ *  again while dawai runs. `bars`: which they are, also for the whole song. `after`: the song's newest change when it was asked for,
+ *  which is in it, and 0 if there was none. So the song has changed since if there's a later one. `not_landed`: changes that are in
+ *  it, though they weren't heard yet then. `missing`: the names of recordings that weren't loaded, so they're silent in it. `failed`:
+ *  `why` is for a person, without a capital or a full stop. `broke`: the node that went wrong, if that's why, as it was called,
+ *  and its track. */
+export type Measuring = { measuring: number; what: "song" | "4 bars"; bars: Bars; after: number; not_landed?: number[]; missing?: string[] } & (
+  | { how: "waiting" }
+  | { how: "going"; done: number }
+  | { how: "done"; found: Measured }
+  | { how: "failed"; why: string; broke?: { id: Id; name: string; track?: Id } }
+  | { how: "cancelled" });
+/** The numbers are `hear`'s, not rounded. `loudness` is in LUFS and `peak` in dB, and for silence they're null. Something very quiet
+ *  can have a peak and no loudness. `over`: how many samples would clip. `balance`: the share in 20–60, 60–250, 250–500, 500–2,000,
+ *  2,000–6,000 and over 6,000 Hz, in dB: 0 is all of the sound, and null is none. `tracks`: in the song's order, without Master.
+ *  `silent`: why nothing is heard of it. `on_kick`: how many of its `notes` begin with a kick's, left out if there's no kick, or
+ *  all it plays is the kick. `clashes`: the worst three at most, the worst first, left out if fewer than two tracks could be
+ *  compared. `at` is in quarter notes of the song. `goes_nowhere`: it reaches neither Master nor another track, so it isn't in the
+ *  mix, though it may well play. */
+export interface Measured { loudness: number | null; peak: number | null; over: number; balance: (number | null)[]; tracks: MeasuredTrack[]; clashes?: Clash[] }
+export interface MeasuredTrack { id: Id; notes: number; on_kick?: number; goes_nowhere?: true; silent?: SilentTrack }
+/** `no_notes`: its clips have none there. `outside_boxes`: none of its Notes boxes plays any of its notes. `no_recording`: it has none
+ *  for any of its notes. */
+export type SilentTrack = "muted" | "level_off" | "no_notes_box" | "no_clip" | "no_notes" | "outside_boxes" | "no_recording" | "unclear";
+export interface Clash { tracks: [Id, Id]; hz: { from: number; to: number }; at: { from: number; to: number }[] }
+/** Sent when it differs from what was sent last, `done` in whole hundredths. */
+export interface MeasuringNow { is: "measuring"; measuring: Measuring | null }
 export interface PeopleNow { is: "people"; people: Someone[] }
 export interface WaitingNow { is: "waiting"; waiting: Waiting[] }
 /** It comes with the `playback` and the `waiting` of the same moment, before the answer to whoever asked. */
@@ -511,9 +556,9 @@ export interface NextNow { is: "next"; next: Next }
  *  `new_key`: the old one was damaged, so agents that knew it have to be told this address. `made`: the person last made a new one
  *  then, in milliseconds since 1970, and the same goes for those.
  *  `instructions`: what an agent should read before it works here, to copy. `songs`: by name, and one is `open`.
- *  `stopped`: what `stop_agents` ended. `export`: the number of the one that `export` began. `found`: what a search gave, the best first, and `more` how many others there are that were left out. `keep`: what `would_keep` or `keep` found
+ *  `stopped`: what `stop_agents` ended. `export`: the number of the one that `export` began, and `measuring` of what `measure` began. `found`: what a search gave, the best first, and `more` how many others there are that were left out. `keep`: what `would_keep` or `keep` found
  *  or did. */
-export interface Answer { is: "answer"; ask: number; number?: number; ids?: Record<MadeUp, Id>; outcome?: WhatItDid; address?: string; key?: string; new_key?: true; made?: number; instructions?: string; export?: number; songs?: SongName[]; found?: Found[]; more?: number; keep?: Kept; stopped?: Stopped; silent?: Silent }
+export interface Answer { is: "answer"; ask: number; number?: number; ids?: Record<MadeUp, Id>; outcome?: WhatItDid; address?: string; key?: string; new_key?: true; made?: number; instructions?: string; export?: number; measuring?: number; songs?: SongName[]; found?: Found[]; more?: number; keep?: Kept; stopped?: Stopped; silent?: Silent }
 /** Why nobody hears a note that was tried: nothing on its track plays notes, the track or Master is muted, another track is soloed, or none of
  *  the recordings it plays is there yet. */
 export type Silent = "no instrument" | "muted" | "not soloed" | "not loaded";
@@ -537,7 +582,7 @@ export interface Fault { is: "fault"; wrong: string; fix: string; quiet?: true }
 /** dawai is about to stop, on purpose. */
 export interface Stopping { is: "stopping" }
 
-export type FromDawai = Hello | No | NodeList | Whole | Changed | PeopleNow | WaitingNow | PlaysNow | LoopNow | SoloNow | BarsNow | PlaybackNow | SavingNow | VolumeNow | NextNow | MovedNow | TakenNow | TempoTakenNow | TurnedOnNow | GivenNow | PlayersNow | KeepsNow | ExportsNow | Answer | Refused | Fault | Stopping;
+export type FromDawai = Hello | No | NodeList | Whole | Changed | PeopleNow | WaitingNow | PlaysNow | LoopNow | SoloNow | BarsNow | PlaybackNow | SavingNow | VolumeNow | NextNow | MovedNow | TakenNow | TempoTakenNow | TurnedOnNow | GivenNow | PlayersNow | KeepsNow | ExportsNow | MeasuringNow | Answer | Refused | Fault | Stopping;
 export type FromWindow = WindowHello | Ask | Chose;
 
 // The second connection. The window says `hello` there too, with the `window` it was given, and dawai says nothing back.

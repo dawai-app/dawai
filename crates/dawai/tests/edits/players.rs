@@ -568,7 +568,7 @@ fn code_that_is_only_tried_is_measured_and_the_song_stays_as_it_is() {
         "function loop({notes, n}) { return n == 1 ? {set: {'drums.level': -6}} : [] }",
     ));
     for line in [
-        "\ngaps also moves settings, and that isn't in this.\n",
+        "\nIt moves Drums.level too, and that's in this.\n",
         "\nIt gives no list of notes in loop 1: what's written plays.\n",
         ", 4 notes C2",
     ] {
@@ -593,4 +593,80 @@ fn code_that_is_only_tried_is_measured_and_the_song_stays_as_it_is() {
         said.starts_with("gaps, loops 1-2 on Drums/Four, from silence: 2 bars, "),
         "{said}"
     );
+}
+
+/// The kick in every other loop, and the filter by the real bar.
+const RESTLESS: &str = "function loop({n, bar}) { return {...(n % 2 ? {} : {drums: []}), set: {'bass/filter.cutoff': [{at: 0, value: 200 + 100 * bar, then: 'line'}, {at: 16, value: 2000}]}} }";
+
+#[test]
+fn one_on_the_song_is_measured_in_the_bars_that_are_asked_for() {
+    let mut desk = desk();
+    desk.does(on(
+        "same",
+        "song",
+        "function loop({tracks}) { return {bass: tracks.bass, drums: tracks.drums} }",
+    ));
+    let asks = |name: &str, bars: &str| json!({"what": [name], "bars": bars});
+    let written = desk.measures(json!({"bars": "3-8"}));
+    let said = desk.measures(asks("same", "3-8"));
+    let first = format!(
+        "same, loops 1-2 on the song, bars 3-8, after #{}. Everything else plays as written.\n",
+        desk.newest()
+    );
+    assert!(said.starts_with(&first), "{said}");
+    assert_eq!(numbers(&said), numbers(&written));
+
+    let before = (desk.records().clone(), desk.newest());
+    let steps = on("restless", "song", RESTLESS);
+    let with = |bars: &str| json!({"what": ["restless"], "bars": bars, "steps": steps});
+    let said = desk.measures(with("1-8"));
+    let line = "\nIt moves Bass/Filter.cutoff too, and that's in this.\n";
+    assert!(said.contains(line), "{said}");
+    // It leaves out four of the eight bars.
+    assert!(said.contains(", 16 notes C2"), "{said}");
+    let silent = "function loop() { return {drums: []} }";
+    let steps = on("quiet", "song", silent);
+    let said = desk.measures(json!({"what": ["quiet"], "bars": "1-4", "steps": steps}));
+    let line = "\nDrums: silent. quiet gives it no notes in these bars\n";
+    assert!(said.contains(line), "{said}");
+    let wrong = "function loop({n}) { return n < 2 ? {} : nots }";
+    let steps = on("quiet", "song", wrong);
+    let no = desk.tries_to_measure(json!({"what": ["quiet"], "bars": "1-8", "steps": steps}));
+    let no = no.unwrap_err();
+    assert!(
+        no.starts_with("The code of quiet fails in loop 2: "),
+        "{no}"
+    );
+    assert!(before == (desk.records().clone(), desk.newest()));
+
+    // Another that runs on a clip there isn't in it.
+    desk.does(add(HALF));
+    desk.cue_as("Juniper", json!({"play": true}));
+    desk.cue_as("Juniper", json!({"start": "gaps"}));
+    desk.plays_on(1.0);
+    let said = desk.measures(asks("same", "3-8"));
+    let line = "\ngaps is running on Drums/Four, and it isn't in this. To measure what it gives: \"what\": [\"gaps\"].\n";
+    assert!(said.contains(line), "{said}");
+    let all = numbers(&said).replace(line.trim_start(), "");
+    assert_eq!(all, numbers(&written));
+}
+
+#[test]
+fn one_on_a_setting_is_measured_in_the_bars_that_are_asked_for() {
+    let mut desk = desk();
+    let sounds_as = |desk: &mut Desk, cutoff: &str| {
+        let steps = json!([{"set": {"bass/filter.cutoff": cutoff}}]);
+        desk.measures(json!({"bars": "1-8", "steps": steps}))
+    };
+    let still = sounds_as(&mut desk, "900 Hz");
+    let code = "function loop() { return 900 }";
+    desk.does(on("drift", "bass/filter.cutoff", code));
+    let asks = json!({"what": ["drift"], "bars": "1-8"});
+    let said = desk.measures(asks);
+    let first = "drift, loops 1-2 on Bass/Filter.cutoff, bars 1-8, after #";
+    assert!(said.starts_with(first), "{said}");
+    assert_eq!(numbers(&said), numbers(&still));
+    let no = desk.tries_to_measure(json!({"what": ["drift"]}));
+    let says = r#"drift is on Bass/Filter.cutoff, so say which bars. Use "bars": "17-24"."#;
+    assert_eq!(no.unwrap_err(), says);
 }

@@ -53,7 +53,7 @@ export function LiveList({ heading, count, action, label, empty, gone, children 
   );
 }
 
-export interface Action { name: string; label?: string; onPress: () => void; disabled?: boolean; cannot?: string; main?: boolean } // `main`: the bright one
+export interface Action { name: string; label?: string; onPress: () => void; disabled?: boolean; cannot?: string; hint?: string; main?: boolean } // `main`: the bright one. `hint`: said when a row's is pointed at
 
 /** Which track a row is about, after who. `colour`: the track's, or none for Master and one that's gone. `all`: the names, when
  *  `name` says how many, such as "3 tracks". */
@@ -78,7 +78,7 @@ export function Row({ id, who, on, title, what, when, actions = [], past, flat, 
   const [open, setOpen] = useState(false), line = useRef<HTMLLIElement>(null);
   // One that opens near the bottom scrolls, so its end is in sight too.
   useEffect(() => { if (open) line.current!.scrollIntoView({ block: "nearest" }); }, [open]);
-  const press = (a: Action, i: number) => <Button key={i} small kind="quiet" label={a.label} disabled={a.disabled} cannot={a.cannot} onPress={a.onPress}>{a.name}</Button>;
+  const press = (a: Action, i: number) => <Button key={i} small kind="quiet" label={a.label} disabled={a.disabled} cannot={a.cannot} title={a.hint} onPress={a.onPress}>{a.name}</Button>;
   return (
     <li ref={line} id={id} title={[on && `${who ? `${who.name}, on ` : ""}${on.all ?? on.name}`, hint].filter(Boolean).join(". ") || undefined} className={"line" + (past ? " past" : "") + (flat ? " flat" : "") + (details ? " opens" : "") + (open ? " opened" : "")} data-item tabIndex={-1}
       onKeyDown={(e) => { if (details && e.key === "Enter" && e.target === e.currentTarget) setOpen(!open); }}

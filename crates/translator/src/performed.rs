@@ -21,6 +21,29 @@ pub struct Performed {
     pub players: HashMap<Id, ByPlayer>,
     /// By node, and then by setting. One that isn't here is set by the song.
     pub settings: HashMap<Id, BTreeMap<String, IsSet>>,
+    /// The settings that a player moves in its first loops, by node and then by setting. **Only a render has these,** to measure a
+    /// player that nobody hears. They come before `settings`.
+    pub first_loops: HashMap<Id, BTreeMap<String, InLoops>>,
+}
+
+/// What a player gives for one setting in loops that come one after the other. Before them the song sets it, and it begins where it
+/// was then. In a later loop that isn't here, and after the last one, it stays where it is.
+#[derive(Clone, Debug, PartialEq)]
+pub struct InLoops {
+    /// They go by the running clock, as a launched clip does. Otherwise by the song's.
+    pub is_launched: bool,
+    /// From where on the player has it. That can be partway in the first loop.
+    pub begins: Ticks,
+    /// In order.
+    pub each: Vec<InLoop>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct InLoop {
+    pub from: Ticks,
+    pub long: Ticks,
+    /// As in [`IsSet::Loop`].
+    pub points: Arc<[(Ticks, Value, Then)]>,
 }
 
 /// What a player does on a track.
@@ -28,8 +51,9 @@ pub struct Performed {
 pub struct ByPlayer {
     /// What began before this running tick of whoever plays it is over, and rings out: its loops are other ones each time.
     pub over: Ticks,
-    /// What plays now. Without it that's what's written.
-    pub given: Option<Given>,
+    /// What plays now. Without any that's what's written. While it's played there's one at most, and a render of a player's first
+    /// loops has one for each, in order and all without a clip.
+    pub given: Vec<Given>,
 }
 
 /// The notes a player gave for one of its loops. Everywhere else what's written plays.
@@ -42,8 +66,8 @@ pub struct Given {
     /// running clock of whoever plays it.
     pub from: Ticks,
     pub long: Ticks,
-    /// Where it's first heard, for one without a clip. Between `from` and there the track is silent, and a note held since then plays
-    /// the rest, as in a clip that begins partway in its loop.
+    /// Where it's first heard, for one without a clip. Until there what's written plays, and a note held since `from` plays the rest,
+    /// as in a clip that begins partway in its loop.
     pub begins: Ticks,
     /// Counted from `from`, and in order.
     pub notes: Arc<[Note]>,
@@ -73,23 +97,45 @@ pub enum IsSet {
     },
 }
 
-/// What a player's points become: one time round of a curve, and then the last value for good.
-fn of_a_loop(
+/// So far away nothing of a point is heard, and there's still room to add to it.
+const FAR: i64 = NEVER_AGAIN.0 / 4;
+
+fn point(at: Ticks, value: f32, then: Then) -> Point {
+    Point { at, value, then }
+}
+
+/// A curve that's heard once, from one tick to another. `into` is how far in it begins.
+fn once(
+    counts: Clock,
+    (from, to): (Ticks, Option<Ticks>),
+    into: Ticks,
+    points: Arc<[Point]>,
+) -> CurvePattern {
+    CurvePattern {
+        counts,
+        from,
+        to,
+        round: NEVER_AGAIN,
+        into,
+        points,
+    }
+}
+
+fn still(value: f32) -> Arc<[Point]> {
+    Arc::from([point(Ticks(0), value, Then::Hold)])
+}
+
+/// The curve of one loop from a player's points, and how far into it the loop begins.
+fn curve_of(
     of: &Setting,
-    (from, long): (Ticks, Ticks),
     before: f32,
     points: &[(Ticks, Value, Then)],
-) -> Option<Set> {
-    // Points can be anywhere. So far away nothing of them is heard, and there's still room to add to it.
-    let far = NEVER_AGAIN.0 / 4;
-    if long.0 <= 0 || long.0 >= far {
-        return Some(Set::Still(before));
-    }
-    let point = |at, value, then| Point { at, value, then };
+) -> Option<(Arc<[Point]>, Ticks)> {
     let mut all: Vec<Point> = points
         .iter()
         .map(|(at, value, then)| {
-            let at = Ticks(at.0.clamp(-far, far));
+            // They can be anywhere.
+            let at = Ticks(at.0.clamp(-FAR, FAR));
             Some(point(at, number(of, value)?, *then))
         })
         .collect::<Option<_>>()?;
@@ -105,29 +151,95 @@ fn of_a_loop(
     for point in &mut all {
         point.at.0 += into.0;
     }
-    let once = |from, to, into, points| CurvePattern {
-        counts: Clock::Running,
-        from,
-        to,
-        round: NEVER_AGAIN,
-        into,
-        points,
-    };
+    Some((all.into(), into))
+}
+
+/// What a player's points become: one time round of a curve, and then the last value for good.
+fn of_a_loop(
+    of: &Setting,
+    (from, long): (Ticks, Ticks),
+    before: f32,
+    points: &[(Ticks, Value, Then)],
+) -> Option<Set> {
+    if long.0 <= 0 || long.0 >= FAR {
+        return Some(Set::Still(before));
+    }
+    let (points, into) = curve_of(of, before, points)?;
     let end = Ticks(from.0 + long.0);
     let mut curve = Curve {
-        points: Arc::from([point(Ticks(0), before, Then::Hold)]),
-        patterns: vec![once(from, Some(end), into, all.into())],
+        points: still(before),
+        patterns: vec![once(Clock::Running, (from, Some(end)), into, points)],
     };
     let last = engine::value_before(of, &Set::Curve(curve.clone()), end, end)?;
-    let stays = Arc::from([point(Ticks(0), last, Then::Hold)]);
-    curve.patterns.push(once(end, None, Ticks(0), stays));
+    let stays = once(Clock::Running, (end, None), Ticks(0), still(last));
+    curve.patterns.push(stays);
+    Some(Set::Curve(curve))
+}
+
+/// The song's own until the player begins, then each of its loops, and then the last value for good.
+fn of_loops(of: &Setting, own: Option<&Set>, loops: &InLoops) -> Option<Set> {
+    let mut curve = match own {
+        Some(Set::Curve(curve)) => curve.clone(),
+        Some(Set::Still(value)) => Curve {
+            points: still(*value),
+            patterns: vec![],
+        },
+        Some(Set::Sample(_)) => return None,
+        None => Curve {
+            points: still(of.start),
+            patterns: vec![],
+        },
+    };
+    let begins = loops.begins;
+    curve.patterns.retain(|one| one.from < begins);
+    if let Some(last) = curve.patterns.last_mut() {
+        last.to = Some(last.to.map_or(begins, |to| to.min(begins)));
+    }
+    let was = |curve: &Curve, at| engine::value_before(of, &Set::Curve(curve.clone()), at, at);
+    let counts = match loops.is_launched {
+        true => Clock::Running,
+        false => Clock::Song,
+    };
+    let mut at = begins;
+    for one in &loops.each {
+        let before = was(&curve, at)?;
+        if at < one.from {
+            let stays = once(counts, (at, Some(one.from)), Ticks(0), still(before));
+            curve.patterns.push(stays);
+        }
+        let from = one.from.max(begins);
+        let (points, into) = curve_of(of, before, &one.points)?;
+        let into = Ticks(into.0 + from.0 - one.from.0);
+        at = Ticks(one.from.0 + one.long.0);
+        curve
+            .patterns
+            .push(once(counts, (from, Some(at)), into, points));
+    }
+    let last = was(&curve, at)?;
+    curve
+        .patterns
+        .push(once(counts, (at, None), Ticks(0), still(last)));
     Some(Set::Curve(curve))
 }
 
 impl Performed {
+    /// What the song has for this setting, or what a player's first loops make of it.
+    pub(crate) fn in_first_loops(&self, node: Id, of: &Setting, own: Option<Set>) -> Option<Set> {
+        let loops = self.loops_of(node, of);
+        let set = loops.and_then(|loops| of_loops(of, own.as_ref(), loops));
+        set.or(own)
+    }
+
+    fn loops_of(&self, node: Id, of: &Setting) -> Option<&InLoops> {
+        self.first_loops.get(&node)?.get(of.id)
+    }
+
     /// A value that isn't one of this setting's sets nothing, so the song's own is heard. One value the engine refuses would keep
     /// it from the whole plan.
     pub(crate) fn set(&self, node: Id, of: &Setting) -> Option<Set> {
+        if self.loops_of(node, of).is_some() {
+            return None;
+        }
         match self.settings.get(&node)?.get(of.id)? {
             IsSet::Still(value) => number(of, value).map(Set::Still),
             IsSet::Loop {

@@ -377,12 +377,29 @@ export function clipActs({ dawai, change, ask, tell, named, rename, window: { sa
       else if (more) notice("left out", curly(`Pasted “${name}”.${more}`), o.number);
     },
     addRow: async () => {
-      const all = rows(), names = new Set(all.map((r) => r.name));
-      let n = all.length + 1;
-      while (names.has(`Row ${n}`)) n++;
-      const o = await change([{ make: { id: "?row", kind: "row", name: `Row ${n}`, order: (all.at(-1)?.order ?? 0) + 1 } }]);
-      tell(o, { name: `Row ${n}`, done: "added", doing: "adding" });
+      const made = newRow(), o = await change([made.step]);
+      tell(o, { name: made.name, done: "added", doing: "adding" });
       return o.is === "done" ? o.ids?.["?row"] : undefined;
+    },
+    duplicateRow: async (id, name) => {
+      const clips = song.naming(id as Ref, "clip").filter((c) => c.row === id), copies = clips.map((c) => ({ id: c.id, to: { in: c.in, row: "?row" as const } }));
+      // One edit, so one undo takes back the row and its copies.
+      const o = await change([newRow().step, { do: "reorder", id: "?row", place: { after: id as Ref } }, ...(clips.length ? [{ do: "copy_clips" as const, as: clips.map((_, i): MadeUp => `?copy${i}`), copies }] : [])]);
+      if (o.is !== "done") return tell(o, { name, done: "duplicated", doing: "duplicating" }), undefined;
+      const left = playersLeft(o, clips.length);
+      if (left) notice("grid", curly(`Duplicated “${name}”.${left}`), o.number);
+      return o.ids?.["?row"];
+    },
+    moveRow: async (id, name, up) => {
+      const all = rows(), i = all.findIndex((r) => r.id === id), other = all[i + (up ? -1 : 1)];
+      if (i < 0 || !other) return;
+      const after = up ? all[i - 2] : other, o = await change([{ do: "reorder", id: id as Ref, place: after ? { after: after.id } : "first" }]);
+      tell(o, { name, done: "moved", doing: "moving" });
+    },
+    removeRow: async (id, name) => {
+      const clips = song.naming(id as Ref, "clip").filter((c) => c.row === id).length, o = await change([{ remove: id as Id }]);
+      if (o.is !== "done") return tell(o, { name, done: "removed", doing: "removing" });
+      notice("grid", curly(`Deleted “${name}”${clips ? ` and its ${clips === 1 ? "clip" : `${clips} clips`}` : ""}.`), o.number);
     },
     loopClip: async (id, beats) => {
       const c = song.is(id as Ref, "clip"), name = nameOf(id), steps: Step[] = [{ set: id as Ref, field: "loop", now: beats }];
@@ -404,5 +421,12 @@ export function clipActs({ dawai, change, ask, tell, named, rename, window: { sa
     },
   };
 
+  /** A row at the bottom of the grid, with the next free name. */
+  function newRow() {
+    const all = rows(), names = new Set(all.map((r) => r.name));
+    let n = all.length + 1;
+    while (names.has(`Row ${n}`)) n++;
+    return { name: `Row ${n}`, step: { make: { id: "?row", kind: "row", name: `Row ${n}`, order: (all.at(-1)?.order ?? 0) + 1 } } satisfies Step };
+  }
   function words(bars: Bars) { const { music } = dawai.known(); return music ? inWords(music, bars) : "those bars"; }
 }

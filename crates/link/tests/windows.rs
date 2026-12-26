@@ -1191,6 +1191,38 @@ fn an_export_is_read_whole_or_refused_and_can_be_cancelled() {
     assert_eq!(said.last().unwrap()["is"], "answer");
 }
 
+#[test]
+fn a_measurement_is_begun_replaced_and_cancelled() {
+    let desk = Desk::new();
+    let mut window = desk.window();
+    window.greet(SECRET, None);
+    for wrong in [json!({}), json!({"what": "8 bars"}), json!({"what": 4})] {
+        let mut ask = json!({"is": "measure"});
+        let more = wrong.as_object().unwrap().clone();
+        ask.as_object_mut().unwrap().extend(more);
+        let ask = window.asks(ask);
+        assert_eq!(window.until(ask).pop().unwrap()["is"], "refused", "{wrong}");
+    }
+    for (name, what) in [
+        ("window-measure", "song"),
+        ("window-measure-bars", "4 bars"),
+    ] {
+        let ask = window.asks(common::example(name));
+        let said = window.until(ask);
+        // The answer comes after the message that has it.
+        assert_eq!(said[0]["measuring"]["what"], what);
+        assert_eq!(said[0]["measuring"]["how"], "waiting");
+        assert_eq!(said[1]["measuring"], said[0]["measuring"]["measuring"]);
+    }
+    // The first isn't there any more.
+    let ask = window.asks(json!({"is": "cancel_measure", "measuring": 1}));
+    assert_eq!(window.until(ask).pop().unwrap()["why"], "not_there");
+    let ask = window.asks(json!({"is": "cancel_measure", "measuring": 2}));
+    let said = window.until(ask);
+    assert_eq!(said[0]["measuring"]["how"], "cancelled");
+    assert_eq!(said[1]["is"], "answer");
+}
+
 /// A song with two tracks, and an agent's clip of 8 quarters on the first: the desk, the window, both tracks and the clip.
 fn with_a_clip() -> (Desk, Window, [String; 3]) {
     let mut song = Song::new(common::song_tests::all_nodes());
@@ -2622,6 +2654,49 @@ fn a_window_tries_a_note_and_lets_go_of_it() {
     while held(&desk) != [9] {
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
+}
+
+/// The same for a sound that isn't in the song: one of the list or a recording, and its pitch may be left out.
+#[test]
+fn a_window_tries_a_sound_and_lets_go_of_it() {
+    let desk = Desk::new();
+    let mut window = desk.window();
+    window.greet(SECRET, None);
+    let mut asks = |what: Value| {
+        let ask = window.asks(what);
+        let mut answer = window.until(ask).pop().unwrap();
+        answer.as_object_mut().unwrap().remove("ask");
+        answer
+    };
+    let held = || desk.does(|dawai| dawai.held_sounds.clone());
+    let done = json!({"is": "answer"});
+    let listed = json!({"is": "try_sound", "sound": "synth", "velocity": 90, "note": 1});
+    let recording =
+        json!({"is": "try_sound", "sample": "s4", "pitch": 0, "velocity": 1, "note": 2});
+    assert_eq!(asks(listed.clone()), done);
+    assert_eq!(asks(recording), done);
+    let all = held();
+    let which: Vec<_> = all.iter().map(|((_, note), what)| (*note, what)).collect();
+    let (synth, sample) = (("synth".into(), None, 90), ("s4".into(), Some(0), 1));
+    assert_eq!(which, [(1, &synth), (2, &sample)]);
+    assert_eq!(asks(json!({"is": "let_go_note", "note": 1})), done);
+    assert_eq!(held().len(), 1);
+
+    for (field, value) in [
+        ("pitch", json!(128)),
+        ("pitch", json!("C3")),
+        ("velocity", json!(0)),
+        ("note", json!(null)),
+        ("sample", json!("s4")), // both
+        ("sound", json!(null)),  // neither
+    ] {
+        let mut bad = listed.clone();
+        bad[field] = value;
+        assert_eq!(asks(bad)["is"], "refused", "{field}");
+    }
+    desk.does(|dawai| dawai.silent = Ok(Some(link::Silent::NotLoaded)));
+    let answer = asks(listed);
+    assert_eq!(answer, json!({"is": "answer", "silent": "not loaded"}));
 }
 
 /// What windows are told of Volume, up to the answer to this.
