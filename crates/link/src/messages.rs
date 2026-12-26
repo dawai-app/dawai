@@ -639,6 +639,9 @@ pub fn waiting(all: &[Waiting], goes_round: bool) -> Json {
         if let Some(undo) = &one.undone_by {
             line["undone_by"] = json!({"number": undo.number, "who": undo.who.id()});
         }
+        if !one.makes.is_empty() {
+            line["makes"] = ids(&one.makes);
+        }
         if one.is_cue {
             let does = one.acts.iter().filter_map(|act| match act {
                 Act::Launch { clip } => Some(json!({"launch": clip.to_string()})),
@@ -2248,6 +2251,7 @@ mod tests {
             loading: vec![],
             undone_by: None,
             ramp_ends: None,
+            makes: vec![],
         };
         let next_bar = |bar, running, goes| NextBar {
             bar,
@@ -2848,6 +2852,7 @@ mod tests {
             loading: vec![],
             undone_by: None,
             ramp_ends: None,
+            makes: vec![],
         };
         let first = line(
             412,
@@ -2859,6 +2864,7 @@ mod tests {
             held: true,
             needs: vec![412],
             loading: vec!["9f3a.wav".into()],
+            makes: vec!["c61".parse().unwrap()],
             ..line(413, "added Rain to Bass", When::Bar, None)
         };
         let undone = Waiting {
@@ -2894,12 +2900,7 @@ mod tests {
         let line = &waiting(&[first.clone(), not_yet], false);
         assert_eq!(line[0].get("worked_out"), None);
         assert_eq!(line[1]["worked_out"], false);
-        let mut example = example("dawai-waiting");
-        // What a change makes comes with a pull request of its own.
-        example["waiting"][1]
-            .as_object_mut()
-            .unwrap()
-            .remove("makes");
+        let example = example("dawai-waiting");
         let written = numbers(&waiting(&[first, second], true));
         assert_eq!(written, numbers(&example["waiting"]));
     }
@@ -2927,6 +2928,7 @@ mod tests {
                 loading: vec![],
                 undone_by: None,
                 ramp_ends: None,
+                makes: vec![],
             };
         let launches = vec![
             Act::Launch { clip: id("c31") },

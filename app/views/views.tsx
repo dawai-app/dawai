@@ -64,7 +64,7 @@ const NamesRow = ({ song, act, selected, onSelect }: Pick<ViewProps, "selected" 
 function Name({ track: t, act, selected, onPress }: { track: Track; act: Act; selected: boolean; onPress: () => void }) {
   const { props, menu } = useLeavingMenu(act, t);
   return (<>
-    <button type="button" className={"track-name" + (t.leaving ? " leaving" : "")} data-drop-track={t.id} aria-pressed={selected} aria-label={t.leaving ? `${nameAloud(t)}, ${saidLeaving(t.leaving)}` : nameAloud(t)} style={trackVars(t.colour)} onClick={onPress} {...props}><TrackName track={t} /></button>
+    <button type="button" className={"track-name" + (t.leaving ? " leaving" : t.coming?.whole ? " coming" : "")} data-drop-track={t.id} aria-pressed={selected} aria-label={t.leaving ? `${nameAloud(t)}, ${saidLeaving(t.leaving)}` : nameAloud(t)} style={trackVars(t.colour)} onClick={onPress} {...props}><TrackName track={t} /></button>
     {menu}
   </>);
 }
@@ -80,7 +80,7 @@ function Strip({ song, now, act, track: t, onListens }: { song: Song; now: Now; 
     return says ? { className: "still", title: says, role: "group", "aria-label": says } : { className: "stands" };
   };
   return (
-    <div className={"strip" + (why ? " leaving" : "")} data-drop-track={t.id} style={trackVars(t.colour)}>
+    <div className={"strip" + (why ? " leaving" : t.coming?.whole ? " coming" : "")} data-drop-track={t.id} style={trackVars(t.colour)}>
       {/* What's still heard can be turned down and panned, unless something else has had it: see `Strip` in going.ts. */}
       <div {...stays(t.levelStill, "level")}><div className="stands" inert={t.levelStill}><Level name={`${t.name} level`} value={t.level} at={t.levelAt} says={t.levelSays} mover={t.levelMover} text={t.levelText} movedBy={t.levelBy} back={wayBack(act, t.levelBack)} noMark meter={now.meter?.(t.id)} muted={t.muted || t.hushed} peaks={now.peaks?.(t.id)} peaksUnsaid={now.playing} onTurn={(v) => act.level(t.id, v)} menu={why ? undefined : connects.menu({ track: t.id, setting: "level" })} /></div></div>
       <div>

@@ -168,7 +168,7 @@ export class Curves {
     if (!line || line.info !== info) {
       const points = this.#held.naming(curve, "point").sort(byTime).map(({ id, at, value, then }): Point => {
         const x = asNumber(info, value) ?? 0;
-        return { id, at, value: place(info, x), text: written(info, x, this.#names), then, ...(this.#waiting.has(id) && { waiting: true }) };
+        return { id, at, value: place(info, x), text: written(info, x, this.#names), then, ...((this.#waiting.has(id) || this.#waiting.has(curve)) && { waiting: true }) };
       });
       this.#lines.set(curve, (line = { info, points }));
     }
