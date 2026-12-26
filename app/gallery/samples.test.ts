@@ -30,6 +30,7 @@ test("missing, loading and back, in every view, and nothing else moves", async (
   assert.equal(await page.locator(".notice").count(), 0, "a missing sample is no loading");
   assert.deepEqual(await problems(page), []);
 
+  await page.mouse.move(0, 0); // not over a tile, which looks another way while it's pointed at
   await page.keyboard.press("2");
   await page.getByRole("button", { name: /^Drums beat, Drums, .*1 sample missing, “Hat\.wav” is missing$/ }).waitFor();
   await page.getByRole("button", { name: /^Vox beat, Vox, .*Sample can’t be read, “Voice\.wav” can’t be read: This file is damaged\.$/ }).waitFor();

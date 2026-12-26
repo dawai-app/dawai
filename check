@@ -3,6 +3,7 @@
 
   ./check quick   while building: only the steps this branch's changes can affect
   ./check full    before a merge: every quick and full step
+                  --part screens does only the screen tests, and --part rest all the others: GitHub does them side by side
   ./check deep    when someone starts it: everything
 
 A step is any executable file in checks/quick, checks/full or checks/deep. It passes when it exits 0.
@@ -16,6 +17,7 @@ import argparse, fnmatch, hashlib, json, os, re, resource, signal, subprocess, s
 from pathlib import Path
 
 LEVELS = ["quick", "full", "deep"]
+SCREENS = Path("checks/full/look")  # the one step of the part `screens`. All others are the part `rest`, a new one too
 root = Path(subprocess.check_output(["git", "rev-parse", "--show-toplevel"], text=True).strip())
 os.chdir(root)
 
@@ -97,12 +99,16 @@ def worth_showing(step, output):
 
 args = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 args.add_argument("level", choices=LEVELS)
+args.add_argument("--part", choices=["screens", "rest"], help="only this part of the full check")
 args = args.parse_args()
+if args.part and args.level != "full":
+    sys.exit("FAILED: only the full check has parts.")
+what = f"{args.level} {args.part}" if args.part else args.level
 
 limits = json.loads(Path("checks/limits.json").read_text())
 if os.environ.get("GITHUB_ACTIONS") == "true":  # its computers are slower
     limits |= limits.get("on GitHub", {})
-limit = limits[args.level]["seconds"]
+limit = limits.get(what, limits[args.level])["seconds"]
 changed = changed_files() if args.level == "quick" else None
 # For a step that can do less when little changed. Without it, it does everything.
 os.environ.pop("CHANGED_FILES", None)
@@ -110,6 +116,10 @@ known = "\n".join(changed or [])
 if 0 < len(os.fsencode(known)) < 100_000:  # Linux takes no more than 128 KB
     os.environ["CHANGED_FILES"] = known
 todo = [step for step in steps(args.level) if args.level != "quick" or affected(step, changed)]
+if args.part:
+    todo = [step for step in todo if (step == SCREENS) == (args.part == "screens")]
+    if not todo:
+        sys.exit(f"FAILED: there's no step for {what}, so nothing was checked.")
 times, used, failed, counted, took, started = {}, {}, [], 0.0, 0.0, time.monotonic()
 
 
@@ -168,7 +178,7 @@ for step, build in builds:
         counted += seconds
         took += clock
         if counted > limit:
-            over(args.level, limit, times)
+            over(what, limit, times)
     else:
         marker.unlink(missing_ok=True)
         result, first[name], clock, _ = measured(build, most, time.monotonic() - first_took, ", a first build")
@@ -189,12 +199,12 @@ for step in todo:
         break
 
 if counted > limit:
-    over(args.level, limit, times)
+    over(what, limit, times)
 if failed:
     print(f"\nFAILED: {', '.join(failed)}")
     sys.exit(1)
 processor = sum(seconds for name, seconds in used.items() if name not in first)
-print(f"\nPASSED: {args.level}, {len(todo)} steps, took {took:.1f} s, used {processor:.1f} s, counts {counted:.1f} s of {limit} s.")
+print(f"\nPASSED: {what}, {len(todo)} steps, took {took:.1f} s, used {processor:.1f} s, counts {counted:.1f} s of {limit} s.")
 # Steps that do things side by side count their clock time on a quiet machine, and all of this on a busy one.
 over_by = f", {processor - limit:.1f} s over its limit" if processor > limit else ""
 print(f"On a busy machine it could count {processor:.1f} s{over_by}.")
