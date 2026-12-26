@@ -84,3 +84,35 @@ fn the_others_are_what_still_goes_round_after_the_launch() {
     let says = "That's bar 3 of the 4 that go round, so Reverb/Other isn't in step with them.";
     assert!(said.contains(says), "{said}");
 }
+
+/// `loop` would go by the eight bars themselves, so the advice is another one, and doing it works.
+#[test]
+fn a_clip_longer_than_the_others_is_stopped_first() {
+    let mut song = jam();
+    let other = {
+        let mut clips = song.stage().song().records().of(Kind::Clip);
+        let found = clips.find(|(_, clip)| clip.get("name") == Some(&Value::from("Other")));
+        found.unwrap().0
+    };
+    let made = &mut song.song.made;
+    made.set(other, "loop", quarters(32.0), "Robin");
+    song.launches("pads/long");
+    song.to_before(4);
+    let said = song.launches("reverb/other");
+    let says = " Stop it first, and once that has landed, launch it with \"when\": \"loop\", and it comes in at the top.";
+    assert!(said.ends_with(says), "{said}");
+    // It's playing by the time the advice is followed.
+    song.to_before(5);
+    song.cues(json!({"do": [{"stop": "reverb"}]}));
+    song.to_before(6);
+    let said = song.cues(json!({"do": [{"launch": "reverb/other"}], "when": "loop"}));
+    assert!(!said.contains("step"), "{said}");
+    // The four bars came in at bar 2, so their round begins again at bar 6.
+    song.to_before(8);
+    let lines = song.stage().tracks().into_iter();
+    let since = lines.filter_map(|line| match line.plays {
+        OnTrack::Clip { clip, since, .. } if clip == other => Some(since),
+        _ => None,
+    });
+    assert_eq!(since.collect::<Vec<_>>(), [Ticks(5 * 3840)]);
+}

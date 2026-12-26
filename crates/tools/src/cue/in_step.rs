@@ -114,20 +114,31 @@ pub fn says(call: &Call, acts: &[Act], asked: &Asked) -> Option<String> {
     others.retain(|track, _| !new.contains_key(track));
     let others: Vec<(Id, Ticks)> = others.into_values().collect();
     let (into, long) = round_at(stage, &others, at)?;
-    let shifted = new.values().find(|clip| {
-        let own = time_in(records, **clip, "loop").filter(|own| own.0 > 0);
-        own.is_some_and(|own| into % own.0 != 0)
-    })?;
-    let which = match new.len() {
-        1 => "it".into(),
+    let loops = |clip: &Id| time_in(records, *clip, "loop").map_or(0, |own| own.0);
+    // The one with the longest loop, because what's to be done differs for it.
+    let (own, shifted) = new
+        .values()
+        .map(|clip| (loops(clip), *clip))
+        .filter(|(own, _)| *own > 0 && into % own != 0)
+        .max_by_key(|(own, _)| *own)?;
+    let (which, that) = match new.len() {
+        1 => ("it".into(), "it"),
         _ => {
             let names = Names::new(records);
-            let track = names.name(records.get(*shifted)?.owner()?);
-            format!("{track}/{}", shown_name(records, *shifted))
+            let track = names.name(records.get(shifted)?.owner()?);
+            let name = shown_name(records, shifted);
+            (format!("{track}/{name}"), "that one")
         }
+    };
+    // `loop` goes by the longest, so one longer than the others would be going by itself.
+    let advice = match own > long {
+        true => format!(
+            "Stop {that} first, and once that has landed, launch it with \"when\": \"loop\", and it comes in at the top."
+        ),
+        false => "\"when\": \"loop\" brings it in at the top.".into(),
     };
     let place = where_in(records, at.song, into, long);
     Some(format!(
-        "That's {place}, so {which} isn't in step with them. \"when\": \"loop\" brings it in at the top."
+        "That's {place}, so {which} isn't in step with them. {advice}"
     ))
 }
