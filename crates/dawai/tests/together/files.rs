@@ -84,7 +84,6 @@ fn a_missing_recording_is_named_and_comes_back_with_its_file() {
     let bring = |name: &str, file: &str| json!({"add": "sample", "name": name, "file": file});
     fern.does("edit", json!({"steps": [
         bring("Break", "~/Music/break.wav"),
-        bring("Spare", "~/Music/other.wav"),
         {"add": "track", "name": "Chops"},
         {"add": "node", "is": "notes", "name": "Kit", "to": "chops", "inside": [
             {"is": "sampler", "set": {"samples": [{"sample": "break"}]}}
@@ -94,9 +93,13 @@ fn a_missing_recording_is_named_and_comes_back_with_its_file() {
     let bar = || json!({"what": ["chops"], "bars": "1"});
     let sounds = fern.does("hear", bar());
     assert!(sounds.contains("LUFS"), "{sounds}");
-    let gone = number(&fern.does("edit", json!({"steps": [{"remove": "spare"}]})));
+    let spare = fern.does(
+        "edit",
+        json!({"steps": [bring("Spare", "~/Music/other.wav")]}),
+    );
+    let gone = number(&fern.does("undo", json!({"change": number(&spare)})));
 
-    // All but the one that's removed.
+    // All but the one that was undone.
     let samples = dawai.song().join("samples");
     dawai.stops("TERM");
     let spare = fs::read(place.at("Music/other.wav")).unwrap();
