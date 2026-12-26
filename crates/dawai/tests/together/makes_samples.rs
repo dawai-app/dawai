@@ -22,7 +22,7 @@ fn all(dawai: &Dawai, place: &Place, kind: &str) -> Vec<Value> {
 #[test]
 fn a_person_turns_a_track_and_a_box_into_samples() {
     let place = Place::new();
-    let mut dawai = Dawai::keeps(&place, "data", &["--songs", "songs", "--stepped"]);
+    let mut dawai = Dawai::keeps(&place, "data", &["--songs", "songs"]);
     let fern = Agent::joins(&place, &dawai);
     fern.does("project", json!({"do": "new", "name": "Line"}));
     fern.does("look", json!({}));
@@ -74,6 +74,7 @@ fn a_person_turns_a_track_and_a_box_into_samples() {
 
     // What an agent changed for later is in it, and the person is told.
     dawai.does(r#"{"do":"play"}"#);
+    dawai.does(r#"{"do":"go on","samples":4800}"#);
     let later = json!({"steps": [{"set": {"lead.level": "-6 dB"}}], "when": "bar 9"});
     fern.does("edit", later);
     let (_, early) = asks(&mut window, bars(&lead, 1, 1));
