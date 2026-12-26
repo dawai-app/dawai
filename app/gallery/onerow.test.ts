@@ -9,7 +9,7 @@ import { answered, pretend } from "./pretending.ts";
 const gallery = theGallery();
 /** How the row of tools stands: how many lines, what's left in it and what's under "More…". */
 const row = (page: Page) => page.locator(".tools.one-row").evaluate((e) => {
-  const all = [...e.querySelectorAll<HTMLElement>(":scope > :not(.gap)")].filter((x) => !x.matches("[data-over], .more:not(.there)"));
+  const all = [...e.querySelectorAll<HTMLElement>(":scope > :not(.gap)")].filter((x) => !x.matches("[data-over], .more:not(.there)")).map((x) => (x.matches("button") ? x : x.querySelector("button")!));
   return { lines: new Set(all.map((x) => Math.round(x.getBoundingClientRect().top))).size, past: Math.max(...all.map((x) => x.getBoundingClientRect().right)) - e.getBoundingClientRect().right,
     over: [...e.querySelectorAll(":scope > [data-over]")].map((x) => (x.matches("button") ? x : x.querySelector("button")!).textContent!.replace(/ ▾$/, "")) };
 });
@@ -45,13 +45,13 @@ test("notes an agent has waiting are counted as waiting until they land", async 
   await answered(page);
   await pretend(page, (p) => {
     const all = [...p.song.values()] as { id: `n${number}`; kind: string; name?: string; in?: string }[], bass = all.find((x) => x.kind === "track" && x.name === "Bass")!;
-    const clip = all.find((x) => x.kind === "clip" && x.in === bass.id && x.name === "Rolling")!, had = new Set(p.song.keys());
+    const clip = all.find((x) => x.kind === "clip" && x.in === bass.id && x.name === "Answer")!, had = new Set(p.song.keys());
     p.by("a2", { make: { id: "?a", kind: "note", in: clip.id, at: 0.5, pitch: 40, len: 1, vel: 100 } }, { make: { id: "?b", kind: "note", in: clip.id, at: 2.5, pitch: 43, len: 1, vel: 100 } });
     const makes = [...p.song.keys()].filter((id) => !had.has(id));
     p.say({ is: "waiting", waiting: (p.waiting = [{ number: p.number, who: "a2", title: "added notes", tracks: [bass.id], cue: false, asked: "bar", lands: { at: 76, running: p.playback.place.running + 35.5 }, held: false, needs: [], loading: [], makes: makes as never }]) });
   });
-  await page.getByRole("img", { name: /^Rolling: \d+ notes, 2 waiting$/ }).waitFor();
+  await page.getByRole("img", { name: /^Answer: \d+ notes, 2 waiting$/ }).waitFor();
   await pretend(page, (p) => p.lands());
-  await page.getByRole("img", { name: /^Rolling: \d+ notes$/ }).waitFor();
+  await page.getByRole("img", { name: /^Answer: \d+ notes$/ }).waitFor();
   assert.deepEqual(faults, []);
 });
