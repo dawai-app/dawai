@@ -323,7 +323,7 @@
 .clips .grid { grid-template-columns: repeat(var(--tracks), minmax(0, 1fr)); }
 .clips .stops .button { width: 100%; }
 .strip { display: flex; gap: 4px; min-width: 0; }
-.strip > .level .slot, .strip > .stands > .level .slot { height: 102px; }
+.strip > .stands > .stands > .level .slot, .strip > .still > .stands > .level .slot { height: 102px; }
 .strip > div:last-child { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; align-content: start; justify-items: start; min-width: 0; font-size: var(--text-small); line-height: 1.25; }
 .strip .two { display: flex; gap: 4px; }
 .strip .amount { width: 100%; }
@@ -431,3 +431,6 @@
 .goes-words .mark { flex: none; width: 10px; height: 10px; }
 .goes-words span { overflow: hidden; text-overflow: ellipsis; }
 .stands { display: contents; }
+/* One that can't be turned has a box of its own, so pointing at it says why. */
+.still { display: flex; min-width: 0; }
+.strip div > .still { width: 100%; }
