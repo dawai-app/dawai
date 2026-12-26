@@ -5,6 +5,7 @@ import { position } from "./bars.ts";
 import { Connects, useConnecting, type ShowLink } from "./connecting.tsx";
 import { AgentsPanel, Frame, Macros, Road, SoundTrouble, TopBar, changeRow, type AskRamp, type Panel } from "./frame.tsx";
 import { Selected, Tools } from "./buttons.tsx";
+import { useChosen, type Choice } from "./chosen.ts";
 import { Export, NO_EXPORT } from "./export.tsx";
 import type { KeepAsked } from "./keep.tsx";
 import { SoundsPanel, type Search } from "./sounds.tsx";
@@ -35,7 +36,7 @@ const filesOf = (data: DataTransfer) => [...data.items].flatMap((item) => {
   return file ? [{ file, ...(folder && { folder }) }] : [];
 });
 
-export function Window({ trouble, none = false, fault, quit, saved = "yes", saveAsked = 0, onWhyNotSaved, unheard = false, said = [], onSaid = NOTHING, onDrop, importing, slots = ours, first = {}, ...live }: {
+export function Window({ trouble, none = false, fault, quit, saved = "yes", saveAsked = 0, onWhyNotSaved, unheard = false, said = [], onSaid = NOTHING, onDrop, importing, onChosen, slots = ours, first = {}, ...live }: {
   song: Song;
   now: Now;
   act: Act;
@@ -51,6 +52,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   onSaid?: (id: string) => void; // it's over: take that one away
   onDrop?: (e: DragEvent) => void; // something was dropped, and what's under it didn't take it, nor is it a file to import
   importing?: Importing; // only from a dawai that takes sound files from a window
+  onChosen?: (what: Choice) => void; // the person has chosen something else, for agents to know what "this" is
   slots?: Slots; // the lanes, tabs, drawings and note tools. A test adds its own
   first?: { view?: View; selected?: string; tab?: string; open?: string; line?: Timeline }; // where it starts. `line`: to zoom and scroll Song from outside
 }) {
@@ -64,7 +66,10 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   const [picked] = useState(() => new Picked());
   const [line] = useState(() => first.line ?? new Timeline(live.song, live.now.beat()));
   const [grid, setGrid] = useState<Grid>({ by: "zoom", triplets: false });
+  const chose = useChosen({ song: live.song, view, open, tab, selected, slot, picked, keeping }, onChosen);
+  const pick = useCallback((track: string) => { chose("track"); select(track); }, [chose]);
   const openTab = useCallback<Open>((what) => {
+    chose("track", "box");
     select(what.track);
     setTab(what.tab);
     if (view === "Song") setOpen(true);
@@ -356,7 +361,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
     return line && line.keep !== undefined && !line.undone ? [{ name: "Change", label: "Change what was kept", onPress: () => { onSaid(m.id); openKeep({ of: line.id, bars: line.keep!, newest: line.newest }); } }] : [];
   };
   const part = { song, now, act, open: openTab, grid, onGrid: setGrid };
-  const shared = { part, keeping, selected, onSelect: select, opened }, editor = { tabs: slots.tabs, tab, onTab: setTab, tall: { tall, onTall: setTall } };
+  const shared = { part, keeping, selected, onSelect: pick, opened }, editor = { tabs: slots.tabs, tab, onTab: setTab, tall: { tall, onTall: setTall } };
   return (
     <Selected value={picked}><Tools value={slots.tools}><Connects value={connects}><Frame
       bar={bar}
@@ -379,7 +384,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       off={!!trouble}
     >
       {!none && view === "Song" && <SongView {...shared} {...editor} open={open} onOpen={setOpen} slots={slots} line={line} picked={picked} naming={naming} onNaming={setNaming} />}
-      {!none && view === "Clips" && <ClipsView {...shared} {...editor} openSlot={slot} onSlot={setSlot} />}
+      {!none && view === "Clips" && <ClipsView {...shared} {...editor} openSlot={slot} onSlot={(to) => { chose("track", "tile"); setSlot(to); }} />}
       {!none && view === "Sound" && <SoundView {...shared} {...editor} macroAt={macroAt} />}
     </Frame>
       {held && <div className={"drop-over" + (held.box ? " on-track" : "")} style={held.box}><DropHere text={held.text} /></div>}

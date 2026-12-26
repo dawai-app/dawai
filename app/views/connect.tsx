@@ -95,7 +95,7 @@ function Steps({ act, agents, trouble, nobody, onCopied, onNewKey, onClose }: { 
     if (!at) return null;
     const waits = busy ? "The new key is being made." : undefined;
     if (making === "asks") return (<>
-      <p>Every agent loses touch with dawai until you connect it again. What they have waiting or running carries on.</p>
+      <p>Every agent loses touch with dawai until you connect it again. What they have waiting or running carries on. “Stop agents” ends that.</p>
       <p className="dim">Do this if someone else may have your key.</p>
       <div className="buttons"><Button kind="main" cannot={waits} onPress={() => make(undefined)}>Keep this key</Button><Button cannot={waits} onPress={newKey}>{MAKE}</Button></div>
     </>);
@@ -135,6 +135,7 @@ function Steps({ act, agents, trouble, nobody, onCopied, onNewKey, onClose }: { 
           <p>It shows up here the first time it uses dawai. If its app was already open, start it again.</p>
         </li>
       </ol>
+      <p>Agents see what you’ve selected.</p>
       {act.newKey && <div className="buttons"><Button small onPress={() => make("asks")}>{MAKE}</Button></div>}
     </>);
   };

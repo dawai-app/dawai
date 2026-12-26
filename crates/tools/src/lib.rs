@@ -59,7 +59,7 @@ pub use find::find;
 pub use hear::{Find, Listens, Push, Reach, Sound, ToHear, hear, loudness};
 pub use help::{Example, Page, pages};
 pub use key::{Key, Lock};
-pub use look::{has_something_going, look};
+pub use look::{Chosen, has_something_going, look};
 pub use project::{NoExport, OtherSong, WantsExport, begin_export};
 pub use random::random;
 pub use refusal::Refusal;
@@ -250,6 +250,10 @@ pub trait Dawai {
     /// Whether the person has a window open.
     fn is_person_here(&self) -> bool {
         false
+    }
+    /// What the person has chosen in the window, if they've chosen anything. An agent can only read it.
+    fn chosen(&self) -> Option<Chosen> {
+        None
     }
     /// The songs there are, for opening another. With `copies` also what it takes to copy this one. An error says why this song
     /// is the only one.

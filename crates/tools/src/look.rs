@@ -4,6 +4,7 @@
 //! - `full` and `others` are one thing with everything it has.
 //! - `ramps`, `players` and `landings` are for one that waits until something of its own ends or lands.
 //! - `going` is for what's still heard while its removal waits.
+//! - `chosen` is what the person has chosen in the window.
 //! - `page` cuts a reply that's too long, and says what's missing.
 use crate::about::plain_spaces;
 use crate::edit::private;
@@ -13,6 +14,7 @@ use song::{Song, Who};
 use stage::Stage;
 use time::Ticks;
 
+mod chosen;
 mod flow;
 pub(crate) mod full;
 mod going;
@@ -27,6 +29,7 @@ pub(crate) mod ramps;
 mod tests;
 pub(crate) mod values;
 
+pub use chosen::Chosen;
 use values::Reading;
 
 /// The most things one call can ask for.
@@ -54,6 +57,8 @@ pub struct Room<'a> {
     pub while_playing: bool,
     /// The nodes that are switched off because they failed.
     pub failed: &'a [Failed],
+    /// What the person has chosen in the window.
+    pub chosen: Option<Chosen>,
     /// The names of the agents that are here.
     pub here: &'a [String],
     pub name_of: &'a dyn Fn(&Who) -> String,
@@ -228,6 +233,7 @@ fn read_with(call: &mut Call, seen: &mut Seen, is_first: bool) -> Result<String,
         unheard: &unheard,
         while_playing: WHILE_PLAYING,
         failed: &failed,
+        chosen: call.dawai.chosen(),
         here: call.here,
         name_of: &|who| call.name_of(who),
     };

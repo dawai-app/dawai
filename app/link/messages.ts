@@ -220,6 +220,13 @@ export type AskName = keyof Asks;
 /** `ask`: a number of the window's own, one higher each time. */
 export type Ask = { [A in AskName]: { is: A; ask: number } & Asks[A] }[AskName];
 
+/** What the person has chosen in this window, by ids of one kind: notes, clips, tracks or a node. With `from` and `to` it's these
+ *  bars of the tracks. With no ids nothing is chosen. It's for agents to be told, so that they know what "this" is, and nothing else
+ *  comes of it: it isn't saved, and no other window hears of it. dawai has what a window said last, until that one's connection
+ *  ends. It's the only thing with no `ask`, as nothing is answered: an id that dawai doesn't know is left out. Only for a dawai
+ *  that has `chosen` in `takes`. */
+export interface Chose { is: "chosen"; ids: Id[]; from?: number; to?: number }
+
 // dawai to the window.
 
 /** `version` is always first looked at: if it's another one, dawai has to be opened again and nothing else here counts.
@@ -496,7 +503,7 @@ export interface Fault { is: "fault"; wrong: string; fix: string; quiet?: true }
 export interface Stopping { is: "stopping" }
 
 export type FromDawai = Hello | No | NodeList | Whole | Changed | PeopleNow | WaitingNow | PlaysNow | LoopNow | SoloNow | BarsNow | PlaybackNow | SavingNow | NextNow | MovedNow | TakenNow | TempoTakenNow | TurnedOnNow | GivenNow | KeepsNow | ExportsNow | Answer | Refused | Fault | Stopping;
-export type FromWindow = WindowHello | Ask;
+export type FromWindow = WindowHello | Ask | Chose;
 
 // The second connection. The window says `hello` there too, with the `window` it was given, and dawai says nothing back.
 

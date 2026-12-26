@@ -13,3 +13,5 @@ look {"me": "your name", "at": ["bass/Answer"], "bars": "1"}
 `wait` waits up to 50 seconds, until someone else changes something, a change of yours lands, or a ramp or a player of yours ends. The first line says which. To wait for the next, ask again:
 
 look {"me": "your name", "wait": 50}
+
+It also says what the person has chosen in the window, for when they say "this". That's only to know what they mean, and never a reason to change it.
