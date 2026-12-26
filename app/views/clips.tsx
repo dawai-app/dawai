@@ -9,7 +9,7 @@ import { barAt, position, startOf } from "./bars.ts";
 import { clipMenu } from "./clipmenu.ts";
 import { follow } from "./drag.ts";
 import { stepOf } from "./grid.tsx";
-import { Lane, says } from "./lane.tsx";
+import { Lane } from "./lane.tsx";
 import { aloud, bandIsOver, bandOf, pressLoop } from "./loop.ts";
 import { closes, notYet, whyLeaving, type Leaving, type Song } from "./model.ts";
 import { cancelItem } from "./leaving.tsx";
@@ -394,7 +394,7 @@ export function ClipLane({ lanes, part, over }: { lanes: Lanes; part: LanePart; 
       onPointerDown={(e) => lanes.press(e, t.id)} onDoubleClick={(e) => lanes.twice(e, t.id)} onContextMenu={(e) => lanes.opens(e, t.id)} onKeyDown={(e) => lanes.key(e, t.id)}
       onPointerMove={(e) => { // pointing at a clip says in full what may not fit on it
         lanes.point(e, t.id);
-        const on = lanes.dragging() ? undefined : clipAt(t, line.beatAt(e.clientX - e.currentTarget.getBoundingClientRect().left))?.clip, words = on && says(on);
+        const on = lanes.dragging() ? undefined : clipAt(t, line.beatAt(e.clientX - e.currentTarget.getBoundingClientRect().left))?.clip, words = on && t.lack?.why;
         const goes = lanes.goesAt(t.id, line.beatAt(e.clientX - e.currentTarget.getBoundingClientRect().left));
         e.currentTarget.title = goes ? whyLeaving({ name: goes.clip.name, leaving: goes.leaving })! : words ? `${on.name}: ${words}` : "";
       }}>

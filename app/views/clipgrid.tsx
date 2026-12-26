@@ -147,7 +147,7 @@ export function ClipGrid({ song, now, act, selected, openSlot, onSelect, onSlot 
             // Every press starts anew: after a drag no click comes, as it ends on another slot than it began on.
             onPointerDownCapture={() => { dragged.current = false; }}
             onClickCapture={(e) => { if (dragged.current && e.detail) { e.preventDefault(); e.stopPropagation(); } dragged.current = false; }}>
-            <ClipTile why={why} name={c?.name} track={t.colour} trackName={t.name} notes={c && onRows(t, c.notes)} length={c?.beats} pitches={c && pitches(t, c.notes)} loading={c?.loading} problem={c?.problem} note={c?.note} hint={notYet(act, "launch") && "dawai can’t launch clips yet. This opens it below."}
+            <ClipTile why={why} name={c?.name} track={t.colour} trackName={t.name} notes={c && !t.lack?.all ? onRows(t, c.notes) : undefined} length={c?.beats} pitches={c && pitches(t, c.notes)} loading={!!c && !!t.lack && !t.lack.wrong} problem={c && t.lack?.wrong ? t.lack.says : undefined} about={c && t.lack?.why} note={c?.note} hint={notYet(act, "launch") && "dawai can’t launch clips yet. This opens it below."}
               playing={t.launched === r} unheard={unheard(t)} at={() => (c ? now.clipAt(t, c) : 0)} open={!goes && selected === t.id && openSlot === r}
               waiting={goes ? { who: goes.leaving.who, text: goes.leaving.words.replace("Goes at bar ", "Goes at "), said: goes.leaving.words } : waits ? t.waiting : t.waiting?.slot === "stop" && t.launched === r ? t.waiting : undefined}
               onPress={() => { onSelect(t.id); onSlot(r); if (c && !why) act.launch(t.id, r); }} onOpen={c && !goes ? show : undefined} onAdd={why ? undefined : () => void act.addClip(t.id, r)}
