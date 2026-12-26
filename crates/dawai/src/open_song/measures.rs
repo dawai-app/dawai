@@ -2,7 +2,7 @@
 //! elsewhere: see `measuring.rs`.
 use super::OpenSong;
 use crate::What;
-use crate::measuring::{Asked, Measurements};
+use crate::measuring::{self, Measurements};
 use link::{MeasurementIs, ToMeasure};
 use song::{Id, Kind, Step};
 use stage::{Ask, Asked, Refused};
@@ -45,7 +45,7 @@ impl OpenSong {
             .map(|one| one.number)
             .collect();
         not_landed.sort_unstable();
-        let asked = Asked {
+        let asked = measuring::Asked {
             after: self.newest_change(),
             // What's rendered of it is worked out on the thread for it.
             render: self.to_hear_in(song, What::Song),
