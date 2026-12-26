@@ -2478,9 +2478,14 @@ impl Session {
         let is_there = |stage: &Stage, number| stage.waiting().iter().any(|w| w.number == number);
         if is_there(&stage, asked.number) && !is_there(&other, was.number) {
             // It's made anew, on the song as it is now. So a swap that was asked for in between comes first.
-            let all = stage.waiting();
-            let line = all.iter().find(|w| w.number == asked.number).unwrap();
-            assert!(line.held && !line.needs.is_empty(), "{line:?} of {was:?}");
+            let all = made_on(&self.start, stage.song(), &self.gone);
+            let mut on = all[&asked.number].iter();
+            let still_waits = |n: u64| n > was.number && is_there(&stage, n);
+            let is_for_a_newer = on.any(|on| {
+                let by = on.node.map_or(0, |(_, by)| by);
+                [on.copy, on.of_type, by].into_iter().any(still_waits)
+            });
+            assert!(is_for_a_newer, "#{} of {was:?}", asked.number);
             return count("cancelled, and it came back for what was swapped since");
         }
         assert!(
