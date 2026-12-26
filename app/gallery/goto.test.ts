@@ -1,4 +1,4 @@
-// To the start, back and on: the buttons beside Play, their keys, and "Go here" in a section's menu.
+// To the start, back and on: the buttons beside Play, their keys, and "Go to" in a section's menu.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { problems } from "../look/check-screen.ts";
@@ -33,8 +33,9 @@ test("the buttons and keys jump, and a field still takes a comma", async () => {
   await page.keyboard.press("1");
 
   const row = page.getByRole("slider", { name: "Sections" }), box = (await row.boundingBox())!;
-  await page.mouse.click(box.x + (26 / 40) * box.width, box.y + box.height / 2, { button: "right" });
-  await page.getByRole("menuitem", { name: "Go here" }).click();
+  // On the band, well past the name.
+  await page.mouse.click(box.x + (29 / 40) * box.width, box.y + box.height / 2, { button: "right" });
+  await page.getByRole("menuitem", { name: "Go to “Break”" }).click();
   assert.equal(await jumped(), 96);
 
   await page.keyboard.press("/");

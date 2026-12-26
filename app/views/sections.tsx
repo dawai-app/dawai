@@ -1,5 +1,5 @@
 // The named parts of a song, in a row of their own over the bar numbers. Each lasts until the next one starts. A click here
-// chooses a place and never jumps: "Go here" in a section's menu does. The ruler's canvas is over this one, so the playhead crosses the names.
+// chooses a place and never jumps: "Go to" in its menu does. The ruler's canvas is over this one, so the playhead crosses the names.
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as Key, type MouseEvent, type PointerEvent as Press } from "react";
 import { Drawing, Rename, colours, drawPlace, drawSelected, letters, useMenu, type MenuItem } from "../look/index.ts";
 import { barAt, startOf } from "./bars.ts";
@@ -134,9 +134,12 @@ export function Sections({ song, now, act, line, picked }: { song: Song; now: { 
   };
 
   const chosen = find(place?.id);
+  // The one whose band that bar is in: its menu goes to it from anywhere on the band, not only from its name.
+  const under = chosen ?? song.sections.findLast((s) => s.bar < barAt(song, Math.max(0, place?.at ?? now.beat())));
+  const go: MenuItem[] = under ? [{ name: `Go to “${under.name}”`, cannot: notYet(act, "seek"), onPress: () => goTo(under) }] : [];
   const items: MenuItem[] | undefined = chosen
-    ? [{ name: "Go here", cannot: notYet(act, "seek"), onPress: () => goTo(chosen) }, { name: "Rename", keys: "⌘R", onPress: () => rename(chosen) }, { name: "Select its bars", keys: "⌘A", disabled: !chosen.bars, onPress: () => selectBars(chosen) }, { name: "Delete", keys: "⌫", onPress: () => act.removeSection(chosen.id) }, { name: "Delete with its bars", disabled: !chosen.bars, onPress: () => void removeBars(chosen) }]
-    : [{ name: "Name a section here", onPress: () => open(barAt(song, here().at)) }];
+    ? [...go, { name: "Rename", keys: "⌘R", onPress: () => rename(chosen) }, { name: "Select its bars", keys: "⌘A", disabled: !chosen.bars, onPress: () => selectBars(chosen) }, { name: "Delete", keys: "⌫", onPress: () => act.removeSection(chosen.id) }, { name: "Delete with its bars", disabled: !chosen.bars, onPress: () => void removeBars(chosen) }]
+    : [...go, { name: "Name a section here", onPress: () => open(barAt(song, here().at)) }];
   const { props, menu } = useMenu("Sections", items);
 
   function keys(e: Key<HTMLDivElement>) {

@@ -67,8 +67,13 @@ function useSteps(bar: RefObject<HTMLElement | null>) {
     let step = 0;
     const next = () => { top.dataset.step = [1, 2, 3, 4, 5, 6].slice(0, ++step).join(" "); };
     delete top.dataset.step;
+    // `scrollWidth` doesn't see what only runs into the padding at the right.
+    const over = () => {
+      const room = top.getBoundingClientRect().right - parseFloat(getComputedStyle(top).paddingRight);
+      return top.scrollWidth > top.clientWidth || [...top.children].some((e) => !e.matches("[popover]") && e.getBoundingClientRect().right > room + 0.5);
+    };
     while (step < (innerWidth <= 1200 ? 2 : innerWidth <= 1320 ? 1 : 0)) next();
-    while (step < 6 && top.scrollWidth > top.clientWidth) next();
+    while (step < 6 && over()) next();
     // A button that gave way with the keyboard on it gives that to Back, which always stays.
     const at = document.activeElement;
     if (at?.closest(".topbar .goto") && !(at as HTMLElement).offsetWidth) top.querySelector<HTMLElement>(".goto-back button")!.focus();

@@ -36,7 +36,7 @@ test("the top bar: names give way, and nothing runs over, from the smallest wind
 });
 
 test("the top bar with a solo: who did it, the short words when there's no room, and one announcement", async () => {
-  const { page } = await open("view=Song&state=solo-agent");
+  const { page } = await open("view=Song&state=solo-agent&loop=on"); // a loop too, or at 1080 there's room for the whole sentence
   const note = page.locator(".solo-note"), words = note.locator(".words"), said = page.locator(".solo-said");
   const shows = async (width: number) => {
     await page.setViewportSize({ width, height: 900 });
