@@ -116,8 +116,9 @@ def window():
                 size = says.read(2)[1] & 127
                 size = struct.unpack(">H", says.read(2))[0] if size == 126 else struct.unpack(">Q", says.read(8))[0] if size == 127 else size
                 text = says.read(size)
-                if text.startswith(b"{") and (said := json.loads(text)).get("is") in (what, "refused", "no"):
-                    if said["is"] != what:
+                # The answer to an edit comes inside the message about the change it made.
+                if text.startswith(b"{") and ((said := json.loads(text)).get("is") in (what, "refused", "no") or what in said):
+                    if said.get("is") in ("refused", "no"):
                         raise NoAnswer(f"dawai refused what the person did: {text[:300]}")
                     return said
 
@@ -177,6 +178,7 @@ def the_persons_changes():
     basses = named(r"bass") or sorted(height, key=lambda t: height[t])
     if basses:
         nodes = [n for n in of("node") if n["in"] == basses[0]]
+        nodes += [n for box in nodes for n in of("node") if n["in"] == box["id"]]  # what's inside its Notes boxes
         if filters := [n for n in nodes if n["is"] == "filter"]:
             was = filters[0].get("set", {}).get("cutoff", 1000)
             steps.append({"set": filters[0]["id"], "field": "set.cutoff", "now": round(was * 2.5 if was < 3000 else was / 4)})
