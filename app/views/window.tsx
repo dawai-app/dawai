@@ -21,6 +21,7 @@ import type { Open, Opened, Slots } from "./slot.ts";
 import { slots as ours } from "./slots.ts";
 import { SongView } from "./song.tsx";
 import { Timeline } from "./timeline.ts";
+import { useOpenSlot } from "./clipgrid.tsx";
 import { ClipsView, SoundView } from "./views.tsx";
 import "./views.css";
 
@@ -59,7 +60,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
 }) {
   const [view, setView] = useState<View>(first.view ?? "Song"), [tab, setTab] = useState(first.tab ?? "notes");
   // `open`: the panel at the bottom of Song. Which track it shows is the selected one, as in Clips.
-  const [selected, select] = useState(first.open ?? first.selected), [open, setOpen] = useState(first.open !== undefined), [slot, setSlot] = useState(0);
+  const [selected, select] = useState(first.open ?? first.selected), [open, setOpen] = useState(first.open !== undefined), [slot, setSlot] = useOpenSlot(live.song.rows);
   const [opened, setOpened] = useState<Opened>(), [tall, setTall] = useState<number>();
   const [naming, setNaming] = useState<{ id: string; group?: string }>(); // the track whose name is being typed, in Song
   // Kept here, so Song is as it was after a visit to Clips, and so is every tab.
