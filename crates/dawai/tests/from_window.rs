@@ -53,19 +53,34 @@ impl Desk {
         other.greet(&secret(&self.place), None).1["song"].take()
     }
 
-    fn says_hello(&self, name: &str, bytes: u64) -> Window {
-        let mut file = Window::at(self.dawai.window, None).expect("it's let in");
-        file.say(
-            &json!({"is": "hello", "version": 1, "secret": secret(&self.place), "window": self.name,
-            "file": {"name": name, "bytes": bytes}}),
-        );
+    /// Says hello for a file, and hears the answer. The window's last file counts until dawai has seen that its connection
+    /// is gone, which can be after the test has seen it. So while the answer is "busy", it says hello again.
+    fn says_hello(&self, name: &str, bytes: u64) -> (Window, Value) {
+        let mut answered = None;
+        until("the window's last file is gone", || {
+            let mut file = Window::at(self.dawai.window, None).expect("it's let in");
+            file.say(
+                &json!({"is": "hello", "version": 1, "secret": secret(&self.place), "window": self.name,
+                "file": {"name": name, "bytes": bytes}}),
+            );
+            let answer = file.hear().expect("the hello is answered");
+            let is_busy = answer["why"] == "busy";
+            answered = Some((file, answer));
+            !is_busy
+        });
+        answered.expect("it said hello")
+    }
+
+    /// Says hello for a file that may come.
+    fn begins(&self, name: &str, bytes: u64) -> Window {
+        let (file, answer) = self.says_hello(name, bytes);
+        assert_eq!(answer["is"], "ready", "{answer}");
         file
     }
 
     /// Brings all of it. The connection is open still, and this is the last that was said on it.
     fn brings(&self, name: &str, bytes: &[u8]) -> (Window, Value) {
-        let mut file = self.says_hello(name, bytes.len() as u64);
-        file.hears("ready");
+        let mut file = self.begins(name, bytes.len() as u64);
         let mut has = 0;
         for piece in bytes.chunks(PIECE) {
             file.say_bytes(piece);
@@ -193,21 +208,22 @@ fn whatever_doesnt_come_in_leaves_nothing() {
     assert_eq!(why(&desk, "nothing.wav", b"").0, "damaged");
 
     // No disk has room for this one, so not one piece of it comes.
-    let mut file = desk.says_hello("long.wav", 1 << 60);
-    let no = file.hears("no");
-    assert_eq!((&no["why"], file.hear()), (&json!("disk"), None), "{no}");
+    let (mut file, no) = desk.says_hello("long.wav", 1 << 60);
+    assert_eq!(
+        (&no["is"], &no["why"], file.hear()),
+        (&json!("no"), &json!("disk"), None),
+        "{no}"
+    );
 
     // Cut off in the middle.
-    let mut file = desk.says_hello("break.wav", wav.len() as u64);
-    file.hears("ready");
+    let mut file = desk.begins("break.wav", wav.len() as u64);
     file.say_bytes(&wav[..PIECE]);
     file.hears("took");
     drop(file);
     desk.is_as_it_was();
 
     // Cancelled as soon as all of it is there, so while it's copied and read.
-    let mut file = desk.says_hello("break.wav", wav.len() as u64);
-    file.hears("ready");
+    let mut file = desk.begins("break.wav", wav.len() as u64);
     wav.chunks(PIECE).for_each(|piece| file.say_bytes(piece));
     file.close();
     while file.hear().is_some() {}
