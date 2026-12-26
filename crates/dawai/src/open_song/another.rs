@@ -50,6 +50,7 @@ impl OpenSong {
                 tracks: vec![],
                 only_these: false,
                 launched: vec![],
+                given: None,
             },
         };
         Ok(Box::new(FromSong {

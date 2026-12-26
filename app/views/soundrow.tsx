@@ -36,7 +36,7 @@ export function SoundRow({ song, now, act, track: t, selected, kept, onSelect }:
           <div key={n.id} data-box data-box-id={n.id} data-node={hidden ? undefined : i} className={hidden ? "away" : undefined} inert={hidden || !!why} style={{ maxWidth: hidden ? undefined : max }}>
             <Box selected={selected && box === n.id} onOpen={() => onSelect(n.id, true)} menu={boxMenu(act, n, { open: () => onSelect(n.id, true), rename: () => rename(n.id), run: (does) => run(n.id, does) })}
               onRename={renaming === n.id ? (name) => closes(name && name !== n.name ? act.renameBox(t.id, n.id, name) : undefined, () => rename(undefined)) : undefined}
-              name={n.name} hint={max === undefined ? undefined : n.name} track={t.colour} state={state} progress={n.progress} moved={moved} pick={connects.picking === undefined ? undefined : "can"} onPress={() => onSelect(n.id)} />
+              name={n.name} hint={max === undefined ? undefined : n.name} track={t.colour} state={state} progress={n.progress} moved={moved} pick={connects.picking === undefined ? undefined : connects.takes(n.id) ? "can" : "cannot"} onPress={() => onSelect(n.id)} />
           </div>) }; }), t.lingeringBoxes ?? [], (b) => <div key={b.node.id} className="goes-box"><GoesBox box={b} track={t.colour} act={act} /></div>)}
         {away.length > 0 && <div data-nodes={away.map((b) => b.at).join(" ")} inert={!!why}>
           <Box name={`${away.length} more`} state={wrong(away.map((b) => b.state))} track={t.colour} selected={selected && away.some((b) => b.node.id === box)} moved={away.some((b) => b.moved)}

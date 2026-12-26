@@ -10,6 +10,7 @@ use crate::tempo;
 use serde_json::Value as Json;
 use song::{Id, Records};
 use stage::{CantKeep, GoesRound, Keep, MOST_WRITTEN, ToKeep, Top, WhichBars};
+use std::collections::BTreeSet;
 use time::Ticks;
 
 const HOW: &str =
@@ -253,6 +254,24 @@ fn moved(names: &Names, keep: &Keep) -> Option<String> {
     (!all.is_empty()).then(|| format!("It wrote automation for {}.", few(&all)))
 }
 
+/// What will be at another point of its movement there than when these bars were heard.
+fn sways(names: &Names, keep: &Keep, place: &str) -> Option<String> {
+    let named = |ids: BTreeSet<Id>| {
+        let all: Vec<String> = ids.into_iter().map(|id| names.name(id)).collect();
+        (few(&all), all.len())
+    };
+    let (tracks, _) = named(keep.sways.iter().map(|(track, _)| *track).collect());
+    let (nodes, many) = named(keep.sways.iter().map(|(_, node)| *node).collect());
+    let what = match many {
+        0 => return None,
+        1 => format!("{nodes} follows the song's time and is"),
+        _ => format!("{nodes} follow the song's time and are"),
+    };
+    Some(format!(
+        "{tracks} can sound different in {place} from what was heard: {what} at another point there."
+    ))
+}
+
 /// What the reply says of it. The names are those from before.
 pub fn says(before: &Reading, asked: &Asked) -> Vec<String> {
     let Asked {
@@ -308,6 +327,7 @@ pub fn says(before: &Reading, asked: &Asked) -> Vec<String> {
         ));
     }
     lines.extend(moved(&before.names, keep));
+    lines.extend(sways(&before.names, keep, &place));
     if asked.tempo_moved {
         lines.push("The tempo was moved then, and that isn't kept.".into());
     }

@@ -69,12 +69,14 @@ fn a_hand_takes(knob: &str, is_automated: bool) {
         let (juniper, name) = (juniper.clone(), name.clone());
         thread::spawn(move || juniper.told("look", json!({"wait": 50, "at": [name]})))
     };
-    let hand =
-        |is: &str| json!({"is": is, "set": id, "field": "set.value", "group": "drag 1", "now": 57});
-    let ask = window.asks(hand("turn"));
+    let hand = |is: &str, now: u32| json!({"is": is, "set": id, "field": "set.value", "group": "drag 1", "now": now});
+    let ask = window.asks(hand("turn", 57));
     window.until(ask);
     // The hand has it at once, and while it does nobody else moves it.
-    says(&at(&marlow, &name), "57 % now [the person has a hand on it");
+    says(
+        &at(&marlow, &name),
+        "57 % now [the person has a hand on it, since bar 10;",
+    );
     // All three are refused. The word that isn't this knob's way back says so instead, as it would at any time.
     let (back, on) = (
         json!({"do": [{"back": name}]}),
@@ -88,15 +90,29 @@ fn a_hand_takes(knob: &str, is_automated: bool) {
         says(&marlow.refused("cue", act), "the person has a hand on");
     }
     marlow.refused("cue", wrong.clone());
-    let ask = window.asks(hand("let_go"));
+    // They go on turning it for three bars. What counts is the bar they took it at (#1203).
+    // Marlow asks, because Juniper's next reply is the one that tells of the ramp, and that's the waiting one.
+    goes_on(&mut dawai, 3 * BAR);
+    let ask = window.asks(hand("turn", 61));
+    window.until(ask);
+    says(
+        &at(&marlow, &name),
+        "61 % now [the person has a hand on it, since bar 10;",
+    );
+    let ask = window.asks(hand("let_go", 57));
     let answer = window.until(ask).pop().expect("an answer");
     let theirs = answer["change"]["edit"].clone();
     assert!(theirs.is_number(), "{answer}");
-    // Who, and how far the ramp had got. The wait can end while the hand is still on, so the bar is looked for below.
+    // Who, and how far the ramp had got.
     let told = waits.join().expect("it's answered");
     says(
         &told,
         &format!("has ended at {halfway}, on its way to 90 %: the person took hold of it"),
+    );
+
+    says(
+        &at(&juniper, &name),
+        "57 % now [the person moved it by hand at bar 10;",
     );
 
     // It stays where they left it, also once the sixteen bars are over.

@@ -268,7 +268,8 @@ pub(crate) fn try_it(
     })
 }
 
-fn refused(name: &str, n: u64, why: &Stopped) -> Refusal {
+/// What went wrong with its code in this loop.
+pub(crate) fn refused(name: &str, n: u64, why: &Stopped) -> Refusal {
     let (wrong, fix) = match why {
         Stopped::Failed { .. } => (
             format!(

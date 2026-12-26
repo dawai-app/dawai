@@ -3,7 +3,7 @@
 //! All of these go the same way: first the clips get their new places, and then whatever else is there makes way. So clips that
 //! move or are copied together are never in each other's way.
 use super::copy::belonging;
-use super::{CurveOf, Deed, NewNote, PutPoints, SongDraft, refuse};
+use super::{Along, CurveOf, Deed, NewNote, PutPoints, SongDraft, Switched, refuse};
 use crate::{Id, Kind, LONGEST, Record, Records, Refusal, Step, Timed, Value, Why};
 use std::collections::{BTreeMap, BTreeSet};
 use time::Ticks;
@@ -79,6 +79,9 @@ pub struct CopyBars {
     pub from: Ticks,
     pub until: Ticks,
     pub to: Ticks,
+    pub along: Along,
+    /// The switches that are held for a moment, as in [`SongDraft::insert_bars`]. They only count for what comes along.
+    pub fills: Vec<Switched>,
 }
 
 type Fields = Vec<(&'static str, Option<Value>)>;
@@ -185,7 +188,7 @@ fn track_of(to: &ClipAt) -> Id {
     }
 }
 
-fn is_a_stretch(from: Ticks, until: Ticks, on: Id) -> Result<(), Refusal> {
+pub(super) fn is_a_stretch(from: Ticks, until: Ticks, on: Id) -> Result<(), Refusal> {
     if Ticks(0) <= from && from < until {
         return Ok(());
     }
@@ -354,13 +357,14 @@ impl SongDraft<'_> {
     }
 
     /// Gives the copies. Of a clip that goes past an end, only the part inside is copied. Where there was nothing to copy, what's
-    /// there stays.
+    /// there stays. The automation that comes along is in the new place all of what it was in the old one.
     pub fn copy_bars(&mut self, copy: CopyBars) -> Result<Vec<Id>, Refusal> {
         self.larger(|draft| {
             let bars = Span {
                 at: copy.from.0,
                 until: copy.until.0,
             };
+            let lines = draft.lines_along(&copy)?;
             let mut new = BTreeSet::new();
             for track in copy.tracks.into_iter().collect::<BTreeSet<_>>() {
                 draft.is_a_track(track)?;
@@ -374,6 +378,7 @@ impl SongDraft<'_> {
                 }
             }
             draft.others_make_way(&new)?;
+            draft.put_lines(lines)?;
             let new: Vec<Id> = new.into_iter().collect();
             let deed = Deed::CopiedBars {
                 from: copy.from,

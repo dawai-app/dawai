@@ -197,6 +197,9 @@ impl Stage {
         for number in &landed {
             self.queue.remove(number);
         }
+        if !landed.is_empty() {
+            self.ends_what_is_heard_now();
+        }
         let held: Vec<u64> = edits.into_iter().filter(|n| !landed.contains(n)).collect();
         let begins_again = |n: &u64| self.unlisted.contains(n) && self.landing.has_passed(*n);
         let begins_again = held.iter().any(begins_again);

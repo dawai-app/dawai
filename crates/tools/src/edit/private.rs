@@ -7,14 +7,14 @@
 //!
 //! **Nothing that's said about a try counts as seen,** because it shows things as they are in the try. What others changed is
 //! looked at when it's applied, as for any edit. `reads` is `hear` and `look` with one.
-use super::{Act, Put, Whole, act, from_song, in_song, in_step, now, players};
+use super::{Act, Moves, Put, Whole, act, from_song, in_song, in_step, now, players};
 use super::{put_together, short, steps_of, unseen, why_in};
 use crate::about::{counted, dawais_title, listed, shortened};
 use crate::look::values::Reading;
 use crate::names::Numbered;
 use crate::{Call, Refusal, heard, undo};
 use serde_json::{Value as Json, json};
-use song::{Fact, Fit, Id, Kind, LeftOut, Records, Song, Step};
+use song::{Fact, Fit, Id, Kind, LeftOut, MovedBars, OneEdit, Records, Replaced, Song, Step};
 use stage::Refused;
 use std::collections::HashSet;
 
@@ -48,15 +48,44 @@ struct Edit {
     /// What the agent said it does, or else the first thing it did.
     does: String,
     steps: Vec<Step>,
+    /// The connections round those it takes away or makes. Once somebody has changed one, it doesn't fit a try that does both.
+    replaced: Replaced,
     /// The slices it named by a number.
     numbers: Vec<Numbered>,
     /// See [`song::Outcome::cut`].
     cut: Vec<(Id, Id)>,
+    /// What it only moves along.
+    moves: Moves,
+    /// See [`song::Outcome::moved_bars`].
+    moved_bars: Vec<MovedBars>,
+    /// The newest change there was when this was added: its places are as they were counted then.
+    as_of: u64,
 }
 
 impl Try {
-    fn steps(&self) -> Vec<&[Step]> {
-        self.edits.iter().map(|edit| &edit.steps[..]).collect()
+    /// What its edits only move along, and none of them changes besides.
+    fn moves(&self) -> Moves {
+        let all = self.edits.iter().flat_map(|edit| edit.moves.clone());
+        let mut moves: Moves = all.collect();
+        for edit in &self.edits {
+            for step in &edit.steps {
+                if let Step::Set { id, field, .. } = step {
+                    let one = (*id, field.to_string());
+                    if !edit.moves.contains(&one) {
+                        moves.remove(&one);
+                    }
+                }
+            }
+        }
+        moves
+    }
+
+    fn edits(&self) -> Vec<OneEdit<'_>> {
+        let edits = self.edits.iter().map(|edit| OneEdit {
+            steps: &edit.steps,
+            replaced: Some(&edit.replaced),
+        });
+        edits.collect()
     }
 
     fn how_many(&self) -> String {
@@ -79,6 +108,12 @@ fn is_called(one: &Try, name: &str) -> bool {
 }
 
 impl Tries {
+    /// Whether this try has an edit that was added before that change.
+    pub(crate) fn is_older(&self, name: &str, number: u64) -> bool {
+        let one = self.0.iter().find(|one| is_called(one, name));
+        one.is_some_and(|one| one.edits.iter().any(|edit| edit.as_of < number))
+    }
+
     fn find(&self, name: &str) -> Result<usize, Refusal> {
         let place = self.0.iter().position(|one| is_called(one, name));
         place.ok_or_else(|| {
@@ -146,6 +181,11 @@ fn add(call: &mut Call, name: &str) -> Result<String, Refusal> {
     with_tries(call, |call, tries| add_to(call, tries, name, &steps, said))
 }
 
+fn newest_change(call: &Call) -> u64 {
+    let newest = call.dawai.stage().song().since(0).next_back();
+    newest.map_or(0, |change| change.number)
+}
+
 /// What came of an edit that goes on top of a try.
 struct Added {
     whole: Whole,
@@ -173,7 +213,7 @@ fn add_to(
     let mut one = place.map_or_else(new, |n| tries.0[n].clone());
     let by = call.name.to_string();
     let (fit, put) = in_song(call, |song| {
-        song.on_top(&one.steps(), |song| put_on_top(song, steps, &by))
+        song.on_top(&one.edits(), |song| put_on_top(song, steps, &by))
     });
     let Some(put) = put else {
         return Err(not_together(call, &one, &fit));
@@ -201,20 +241,28 @@ fn add_to(
         lines
     })?;
     let is_nothing = in_song(call, |song| {
-        let alone = |song: &mut Song| song.on_top(&[&whole.steps], |_| ()).0.is_nothing;
-        song.on_top(&one.steps(), alone).1.unwrap_or(false)
+        let alone = |song: &mut Song| song.on_top(&[whole.steps[..].into()], |_| ()).0.is_nothing;
+        song.on_top(&one.edits(), alone).1.unwrap_or(false)
     });
-    let missing = left_out(call, &one, &fit.left_out);
+    let mut missing = left_out(call, &one, &fit.left_out);
     let first = if is_nothing {
         "It was all like that already, so nothing was added.".to_string()
     } else {
         let does = said.or_else(|| lines.first().cloned()).unwrap_or_default();
+        let replaced = in_song(call, |song| song.replaced_by(&one.edits(), &whole.steps));
         one.edits.push(Edit {
             does: shortened(&does, ONE_EDIT),
             steps: whole.steps,
+            replaced,
             numbers: whole.numbers,
             cut: whole.outcome.cut,
+            moves: whole.moves,
+            moved_bars: whole.outcome.moved_bars,
+            as_of: newest_change(call),
         });
+        // This one can make a connection where an earlier one took away what somebody has changed since.
+        let fit = in_song(call, |song| song.on_top(&one.edits(), |_| ()).0);
+        missing = left_out(call, &one, &fit.left_out);
         let says = format!(
             "Your try {} has {} now. Nobody else sees or hears it, and the song is as it was. `hear` and `look` take `try` too. edit {} puts it in.",
             json!(one.name),
@@ -242,7 +290,7 @@ fn as_one<T>(
 ) -> Result<(T, Fit), Refusal> {
     let all = [&fit.steps[..], &whole.steps].concat();
     let (mut both, done) = in_song(call, |song| {
-        song.on_top(&[&all], |song| work(song.records()))
+        song.on_top(&[all[..].into()], |song| work(song.records()))
     });
     let left_out = std::mem::take(&mut both.left_out).into_iter();
     let refused = left_out
@@ -255,7 +303,7 @@ fn as_one<T>(
             let why = why.expect("something was refused");
             let no = in_song(call, |song| {
                 let said = |song: &mut Song| why_in(song, whole, steps, &why);
-                song.on_top(&one.steps(), said).1
+                song.on_top(&one.edits(), said).1
             });
             Err(no.unwrap_or_else(|| from_song(&why)))
         }
@@ -288,19 +336,25 @@ fn put_on_top(song: &mut Song, steps: &[Json], by: &str) -> Result<Added, Refusa
         let no = Refusal::new(wrong, "Add it with a plain `edit` once the try is applied");
         return Err(in_step(*n, all, no));
     }
+    // The try keeps where this left each thing, so what's moved or added in the song meanwhile would be put back or left behind.
+    if let Some(n) = whole.bars {
+        let wrong = "Bars can't be added or taken out in a try yet";
+        let fix = "Do it with a plain `edit`, before you begin the try or once it's applied";
+        return Err(in_step(n, all, Refusal::new(wrong, fix)));
+    }
     let before = now::Before::new(&Reading::of(song.records()), &whole.steps);
     Ok(Added { whole, before })
 }
 
 fn apply_it(call: &mut Call, tries: &mut Tries, name: &str) -> Result<String, Refusal> {
-    let ask = heard::ask(call, text(call, "say"))?;
+    let mut ask = heard::ask(call, text(call, "say"))?;
     let place = tries.find(name)?;
     let one = &tries.0[place];
     let cuts = one.edits.iter().flat_map(|edit| edit.cut.clone());
     let mut cut: Vec<(Id, Id)> = cuts.collect();
     let (fit, there) = in_song(call, |song| {
         // A later edit can have taken one of these away again.
-        song.on_top(&one.steps(), |song| {
+        song.on_top(&one.edits(), |song| {
             cut.retain(|(_, part)| song.records().get(*part).is_some());
         })
     });
@@ -312,7 +366,9 @@ fn apply_it(call: &mut Call, tries: &mut Tries, name: &str) -> Result<String, Re
         return Err(Refusal::new(lines.join("\n"), one.ways_out()));
     }
     let numbers = one.edits.iter().flat_map(|edit| edit.numbers.clone());
-    unseen::check(call, &fit.steps, &numbers.collect::<Vec<_>>())?;
+    unseen::check(call, &fit.steps, &numbers.collect::<Vec<_>>(), &one.moves())?;
+    let moved = one.edits.iter().flat_map(|edit| edit.moved_bars.clone());
+    ask.moved_bars = moved.collect();
     let asked = call.dawai.edit(fit.steps, ask.cutting(&cut));
     let asked = asked.map_err(|no| match no {
         Refused::Stage { wrong, fix } => Refusal { wrong, fix },
@@ -390,6 +446,7 @@ fn left_out(call: &mut Call, one: &Try, out: &[LeftOut]) -> Vec<String> {
         let edit = &one.edits[out.edit];
         let because = match out.hangs_on {
             Some(first) => format!("it needs something that edit {} makes", first + 1),
+            None if !out.rewired.is_empty() => who_rewired(call, out),
             None => who_removed(call, &edit.steps).unwrap_or(why),
         };
         lines.push(format!(
@@ -421,9 +478,26 @@ fn who_removed(call: &Call, steps: &[Step]) -> Option<String> {
     if gone.is_empty() {
         return None;
     }
-    let took = |fact: &Fact| matches!(fact, Fact::Gone(id, _) if gone.contains(id));
+    newest(
+        call,
+        |fact| matches!(fact, Fact::Gone(id, _) if gone.contains(id)),
+    )
+}
+
+/// Why an edit that rewires doesn't fit, with the change that got there first if it's known.
+fn who_rewired(call: &Call, out: &LeftOut) -> String {
+    let change = newest(call, |fact| {
+        fact.rewires() && out.rewired.contains(&fact.id())
+    });
+    let change = change.map_or(String::new(), |change| format!(", in {change}"));
+    format!("the connections around it have changed since{change}")
+}
+
+/// The newest change that did this: `#41 Robin: Removed Answer from Bass`.
+fn newest(call: &Call, did: impl Fn(&Fact) -> bool) -> Option<String> {
+    let song = call.dawai.stage().song();
     let mut changes = song.since(0).rev();
-    let change = changes.find(|change| change.facts.iter().any(took))?;
+    let change = changes.find(|change| change.facts.iter().any(&did))?;
     let name = call.name_of(&change.by.who);
     let title = dawais_title(song, change);
     Some(format!("#{} {name}: {title}", change.number))

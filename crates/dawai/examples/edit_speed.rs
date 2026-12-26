@@ -7,8 +7,8 @@
 use dawai::{FIRST, Moves, OpenSong, first_song};
 use serde_json::{Value as Json, json};
 use song::{
-    By, ClipAt, CopyBars, CurveOf, Ends, Id, Kind, MovePoint, Part, PutPoints, ReplaceStretch,
-    RowAt, Song, SongDraft, Step, Value, Who,
+    Along, By, ClipAt, CopyBars, CurveOf, Ends, Id, Kind, MovePoint, Part, PutPoints,
+    ReplaceStretch, RowAt, Song, SongDraft, Step, Value, Who,
 };
 use stage::{
     Act, Ask, Asked, CantKeep, KeepPress, Loops, NoteTool, Refused, Stage, ToKeep, When, Which,
@@ -1117,7 +1117,7 @@ fn says_tries(what: &str, song: &Song) -> Result<(), String> {
     }
     drop(draft);
     let mut times: Vec<f64> = (0..15)
-        .map(|_| took(|| twin.on_top(&[&steps], |_| ())))
+        .map(|_| took(|| twin.on_top(&[steps[..].into()], |_| ())))
         .map(|((fit, _), time)| {
             if fit.left_out.is_empty() {
                 time
@@ -1218,6 +1218,8 @@ fn main() -> Result<(), String> {
                 from: quarters(0.0),
                 until: quarters(64.0 * 4.0),
                 to: quarters(64.0 * 4.0),
+                along: Along::Nothing,
+                fills: vec![],
             };
             draft.copy_bars(copy).map(drop)
         })?;

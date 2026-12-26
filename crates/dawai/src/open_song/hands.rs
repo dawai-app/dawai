@@ -3,7 +3,7 @@
 use super::{Moves, OpenSong};
 use kit::describe::find;
 use mac::State;
-use song::{Fact, Id, Kind, Records, Step, Value};
+use song::{Fact, Hold, Id, Kind, Records, Setting, Step, Value, Who};
 use stage::{Ask, Asked, Landed, Refused};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use translator::{node_id, number};
@@ -31,8 +31,24 @@ struct Hand {
 
 /// What a setting's numbers are in, on the node that's in the song now. The windows show that one, also before it's heard.
 fn unit(records: &Records, node: Id, setting: &str) -> Option<&'static str> {
+    Some(about(records, node, setting)?.unit)
+}
+
+/// What the song says of this setting, if the node has it.
+fn about<'a>(records: &'a Records, node: Id, setting: &str) -> Option<&'a Setting> {
     let is = records.get(node)?.get("is")?.text()?;
-    Some(records.nodes().get(is)?.setting(setting)?.unit)
+    records.nodes().get(is)?.setting(setting)
+}
+
+/// The nearest number to this one that such a setting may have.
+fn nearest(holds: Hold, value: &Value) -> Value {
+    match (holds, value) {
+        (Hold::Number { low, high }, Value::Number(x)) => x.clamp(low, high).into(),
+        (Hold::Number { low, high }, Value::Whole(n)) => (*n as f64).clamp(low, high).into(),
+        (Hold::Whole { low, high }, Value::Number(x)) => (x.round() as i64).clamp(low, high).into(),
+        (Hold::Whole { low, high }, Value::Whole(n)) => (*n).clamp(low, high).into(),
+        _ => value.clone(),
+    }
 }
 
 /// Which setting of a node this field is, if it's one.
@@ -117,10 +133,17 @@ impl OpenSong {
     }
 
     /// See [`link::Dawai::lets_go`]. If the node was swapped under the hand for one that has the setting in another unit, what the
-    /// hand did before that is left out, and the new node keeps its own value.
+    /// hand did before that is no edit, and the new node keeps its own value. The old one is held where the hand left it for as long
+    /// as it's heard (#1335).
     ///
-    /// If the node is gone from the song there's nothing to edit, and the hand keeps the setting where it left it.
-    pub(super) fn hand_lets_go(&mut self, to: Step, ask: Ask) -> Result<Option<Asked>, Refused> {
+    /// Letting go never makes a jump by itself (#1206, #1228). So a number outside the range becomes the nearest one inside it: a
+    /// node that was swapped in can have a smaller range. If the node is gone from the song, or the new one has no such setting,
+    /// there's nothing to edit, and the hand keeps the setting where it left it. It does so too if the edit is refused.
+    pub(super) fn hand_lets_go(
+        &mut self,
+        mut to: Step,
+        ask: Ask,
+    ) -> Result<Option<Asked>, Refused> {
         let Step::Set { id, field, .. } = &to else {
             return self.edit(vec![to], ask);
         };
@@ -133,17 +156,23 @@ impl OpenSong {
             return Ok(None);
         }
         if is_swapped {
-            self.gives_up_on(node, &setting);
+            // Someone else's hand can still be on the node that sounds, if this one came for the new node only.
+            if let Some(who) = self.stage.hand_on(node, &setting).cloned() {
+                self.holds_still(node, &setting, &who);
+            }
             return Ok(None);
         }
-        if self.stage.song().records().get(node).is_none()
-            && self.stays_with(node, &setting, &to, &ask)
-        {
+        let holds = about(self.stage.song().records(), node, &setting).map(|of| of.holds);
+        if holds.is_none() && self.stays_with(node, &setting, &to, &ask) {
             return Ok(None);
         }
+        if let (Some(holds), Step::Set { to: Some(to), .. }) = (holds, &mut to) {
+            *to = nearest(holds, to);
+        }
+        let who = ask.by.who.clone();
         let went = self.edit(vec![to], ask);
         if went.is_err() {
-            self.gives_up_on(node, &setting);
+            self.holds_still(node, &setting, &who);
         }
         went
     }
@@ -157,7 +186,7 @@ impl OpenSong {
         }
     }
 
-    /// The hand lets go of something that's gone from the song, and holds it there. Says whether it has it, or did when the node
+    /// The hand lets go of something that isn't in the song any more, and holds it there. Says whether it has it, or did when that
     /// went.
     fn stays_with(&mut self, node: Id, setting: &str, to: &Step, ask: &Ask) -> bool {
         let Step::Set {
@@ -168,10 +197,16 @@ impl OpenSong {
         };
         if self.stage.turns(node, setting, value.clone(), &ask.by.who) {
             self.hears_now(node, setting, value);
-        } else if self.stage.hand_on(node, setting) != Some(&ask.by.who) {
+        }
+        self.holds_still(node, setting, &ask.by.who)
+    }
+
+    /// The hand is off without an edit, and what it was heard to do stays. Says whether it had the setting.
+    fn holds_still(&mut self, node: Id, setting: &str, who: &Who) -> bool {
+        if self.stage.hand_on(node, setting) != Some(who) {
             return false;
         }
-        self.stage.lets_go(node, setting, None);
+        self.stage.holds(node, setting);
         self.keep_the_news();
         // The plans that come after this have it as well.
         self.sounds_different(self.stage.now().running);
