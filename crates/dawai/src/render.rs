@@ -450,7 +450,7 @@ impl Rendering {
     /// The nodes that were switched off on the way, because they went wrong.
     pub fn off(&mut self) -> &[Off] {
         let new = std::iter::from_fn(|| self.engine.failed());
-        self.off.extend(new.map(Off::from));
+        self.off.extend(new.filter_map(Off::of_the_song));
         &self.off
     }
 

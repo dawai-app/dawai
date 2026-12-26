@@ -189,3 +189,27 @@ fn it_says_why_nobody_hears_it() {
     assert_eq!(is_left(&mut open), 0.0);
     assert_eq!(open.sounding().at, Ticks(0));
 }
+
+/// A group is a track that others go through. Another way out is enough.
+#[test]
+fn a_muted_group_says_so_for_the_tracks_in_it() {
+    let mut open = open();
+    let bass = track(&open, "Bass");
+    let (group, steps) = open.make_steps(|song| song.new_track("Group", 1, 9.0));
+    open.edit(steps, Ask::person(by())).unwrap();
+    let records = open.stage().song().records();
+    let end = |cable: &song::Record, end| cable.get(end).and_then(|end| end.id());
+    let mut cables = records.of(Kind::Cable);
+    let out = cables.find(|(_, c)| end(c, "from") == Some(bass) && end(c, "to") == Some(Id::MAIN));
+    let into_it = Step::set(out.unwrap().0, "to", group);
+    let mute = records.own_node(group, Part::Mute).unwrap();
+    drop(cables);
+    open.edit(vec![into_it], Ask::person(by())).unwrap();
+    assert_eq!(presses(&mut open, 1), Ok(None));
+    assert!(loudest(&plays(&mut open, SECOND)) > 0.01);
+    Dawai::let_go_note(&mut open, (1, 1));
+    let mutes = vec![Step::set(mute, "set.mute", true)];
+    open.edit(mutes, Ask::person(by())).unwrap();
+    assert_eq!(presses(&mut open, 2), Ok(Some(Silent::Muted)));
+    assert_eq!(is_left(&mut open), 0.0);
+}

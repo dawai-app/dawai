@@ -294,8 +294,8 @@ export class Dawai {
     if (!this.#ready && this.#known.state !== "on") return Promise.resolve({ is: "not made" });
     // A step of a hand is never kept for later: it could get there after the hand has let go, and then nothing would let go.
     // Nor is a step on Volume: it would get louder long after the hand was there.
-    if ((is === "turn_tempo" || is === "volume" || is === "try_note") && !this.#ready) return Promise.resolve({ is: "not made" });
-    if (is === "try_note") this.#keysDown.add((more as Asks["try_note"]).note);
+    if ((is === "turn_tempo" || is === "volume" || is === "try_note" || is === "try_sound") && !this.#ready) return Promise.resolve({ is: "not made" });
+    if (is === "try_note" || is === "try_sound") this.#keysDown.add((more as Asks["try_note"]).note);
     if (is === "let_go_note" && this.#keysDown.delete((more as Asks["let_go_note"]).note)) this.#keysUp++;
     const before = isLatest(is) && this.#plain.find((p) => p.plain!.is === is);
     if (before && before.ask === undefined) { // not sent yet, so the newer one takes its place

@@ -75,6 +75,16 @@ pub struct TryNote {
     pub velocity: u8,
 }
 
+/// A sound that somebody tries before it's in the song. An effect can't be tried: by itself it makes no sound.
+#[derive(Clone, Copy)]
+pub struct TrySound<'a> {
+    pub of: Of<'a>,
+    /// Without one it's the note of the sound's first named row, such as a drum's, and middle C if it has none.
+    pub pitch: Option<u8>,
+    /// From 1 to 127.
+    pub velocity: u8,
+}
+
 /// Why nobody hears a note that was tried.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Silent {
@@ -161,6 +171,9 @@ pub trait Dawai {
     /// until that key is up, and for 30 seconds at most. `by` is the number of the window's connection and the window's own number
     /// for the note. With a number that's still held, that one is let go first. If it's known that nobody hears it, it says why.
     fn try_note(&mut self, by: (u64, u64), note: TryNote) -> Result<Option<Silent>, String>;
+    /// The same through a sound that isn't in the song. It's as loud as once it's added, and goes through Master, whatever is soloed.
+    /// One of a recording that isn't loaded yet isn't heard, and a later press is.
+    fn try_sound(&mut self, by: (u64, u64), sound: TrySound) -> Result<Option<Silent>, String>;
     /// The key is up. Nothing happens if the note has ended already.
     fn let_go_note(&mut self, by: (u64, u64));
     /// The connection with this number is over, and so all its keys are up.
