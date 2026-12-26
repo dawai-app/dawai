@@ -1256,6 +1256,28 @@ impl Session {
         self.landed_now(asked.landed.as_ref(), counts);
     }
 
+    /// What hadn't landed yet when each undo among these did.
+    fn note_the_undos(&mut self, edits: &[u64]) {
+        for number in edits {
+            let undoes = &self.change(*number).undoes;
+            let Some(oldest) = undoes.iter().min().copied() else {
+                continue;
+            };
+            // At one moment some can land after others, and the log has them in that order.
+            let after = self.landed_after(*number);
+            let is_there =
+                |n: &u64| self.landed.contains(n) || (edits.contains(n) && !after.contains(n));
+            let is_early = undoes.iter().any(|n| !is_there(n));
+            let since = { self.stage.song().since(oldest) }.map(|c| c.number);
+            let since = since.take_while(|n| n < number);
+            let waited = since.filter(|n| !is_there(n)).collect();
+            if is_early {
+                self.early.insert(*number);
+            }
+            self.waited.insert(*number, waited);
+        }
+    }
+
     /// What landed at the same moment as this one, but after it.
     fn landed_after(&self, number: u64) -> BTreeSet<u64> {
         let noted = self.stage.log_since(0).filter_map(|entry| entry.noted);
@@ -1269,6 +1291,7 @@ impl Session {
     /// What should be sounding, and whether it is.
     fn landed_now(&mut self, landed: Option<&Landed>, counts: &mut Counts) {
         let Some(now) = landed else { return };
+        self.note_the_undos(&now.edits);
         self.keeps_what_was_said(&now.edits, counts);
         self.waited_for_their_swaps(&self.landed, &now.edits, counts);
         let mut count = |what: &str| *counts.entry(what.into()).or_default() += 1;
@@ -1285,21 +1308,6 @@ impl Session {
         }
         let earlier = self.landed.clone();
         for number in &now.edits {
-            let undoes = &self.change(*number).undoes;
-            if let Some(oldest) = undoes.iter().min().copied() {
-                // At one moment some can land after others, and the log has them in that order.
-                let after = self.landed_after(*number);
-                let is_there =
-                    |n: &u64| earlier.contains(n) || (now.edits.contains(n) && !after.contains(n));
-                let is_early = undoes.iter().any(|n| !is_there(n));
-                let since = { self.stage.song().since(oldest) }.map(|c| c.number);
-                let since = since.take_while(|n| n < number);
-                let waited = since.filter(|n| !is_there(n)).collect();
-                if is_early {
-                    self.early.insert(*number);
-                }
-                self.waited.insert(*number, waited);
-            }
             assert!(self.landed.insert(*number), "it lands once");
             assert!(!self.gone.contains(number));
             self.when.push((self.played, *number));
@@ -3104,6 +3112,7 @@ impl Session {
             let at = now.at.sample;
             self.when.extend(now.edits.iter().map(|n| (at, *n)));
             self.waited_for_their_swaps(&self.landed, &now.edits, counts);
+            self.note_the_undos(&now.edits);
             self.keeps_what_was_said(&now.edits, counts);
             let edits = now.edits.iter();
             edits.for_each(|n| assert!(self.landed.insert(*n), "it lands once"));
