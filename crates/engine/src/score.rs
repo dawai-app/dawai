@@ -2,9 +2,11 @@
 //! between two blocks or played twice, however long a loop has gone round.
 use crate::place::{Place, Stretch, Times, Turns};
 use crate::plan::{Clock, Note, Pattern};
+use cut::{Cut, Cutting};
 use kit::engine::mix;
 use time::{TICKS_PER_QUARTER, Tempos, Ticks};
 
+pub(crate) mod cut;
 #[cfg(test)]
 mod tests;
 
@@ -78,8 +80,16 @@ pub(crate) struct Scores<'a> {
 }
 
 impl Scores<'_> {
-    /// Everything that happens in a block.
-    pub fn block(&self, place: &Place, time: &Times, rate: f64, mut take: impl FnMut(Event)) {
+    /// Everything that happens in a block. `cutting`: where the track begins afresh, a held note that another had cut off like that
+    /// is `cut_off`.
+    pub fn block(
+        &self,
+        place: &Place,
+        time: &Times,
+        rate: f64,
+        cutting: Option<&Cutting>,
+        mut take: impl FnMut(Event),
+    ) {
         if place.stands {
             take(Event::Back(0));
         }
@@ -131,8 +141,13 @@ impl Scores<'_> {
                 continue;
             };
             let time = time.of(s);
+            let (from, to) = s.ticks;
+            let (from, to) = (score.count(from, s), score.count(to, s));
+            let cutting = cutting.filter(|_| afresh);
+            let cut = cutting.map(|by| Cut::new(score, from, score.over_in(s), by));
             let mut begins = |played: Played| {
                 let mut begins = played.in_block(s, time, rate);
+                begins.cut_off = cut.as_ref().is_some_and(|cut| cut.has(score, &played));
                 if s.other_tempo {
                     // A move that came late can have put the song past it.
                     let was = s.sample_past(score.in_song(played.from, s), time, rate);
@@ -142,8 +157,6 @@ impl Scores<'_> {
                 }
                 take(Event::Begins(begins));
             };
-            let (from, to) = s.ticks;
-            let (from, to) = (score.count(from, s), score.count(to, s));
             // Nothing before it is still sounding.
             if afresh {
                 score.sounding(from, &mut begins);
@@ -288,6 +301,8 @@ pub(crate) struct Begins {
     /// Where its random numbers come from: its key, and where in the song it's written. So a clip that's cut in
     /// two sounds as it did.
     pub seed: u32,
+    /// It's held where the track begins afresh, but another note had cut it off by then. So it isn't heard.
+    pub cut_off: bool,
 }
 
 impl Begins {
@@ -543,6 +558,7 @@ impl Played {
             gone: (self.from.0 - self.written.0) as f64 / TICKS_PER_QUARTER as f64,
             since: begins.0 - time.seconds(written).0,
             seed: seed.into_iter().fold(0, mix),
+            cut_off: false,
         }
     }
 }

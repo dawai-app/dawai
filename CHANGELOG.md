@@ -4,6 +4,16 @@ What's new in dawai, newest first.
 
 ## 2026-12-26
 
+- A note that was cut off stays silent after the song starts partway, jumps, or loops back. In a drum loop, an open hat that a closed one cut off no longer rings again each time. ([#1568](https://github.com/dawai-app/dawai/pull/1568))
+- Every song can have a short text about it, saved in the song, for the next agent to read. ([#1559](https://github.com/dawai-app/dawai/pull/1559))
+- A recording a song uses that can't be heard is shown in red where it's played, and the window shows how far loading is. ([#1541](https://github.com/dawai-app/dawai/pull/1541))
+- You can turn a track or a box into a sample, by hand, with Turn into a sample beside the note tools. ([#1548](https://github.com/dawai-app/dawai/pull/1548))
+- For building dawai: outside code is checked to be under licences we may use, and its notices are kept in one file. ([#1552](https://github.com/dawai-app/dawai/pull/1552))
+- dawai can be built as a Mac app with the real window and its program inside, for the trial. Two commands make it and put it in Applications. ([#1551](https://github.com/dawai-app/dawai/pull/1551))
+- For building dawai: the plan says a person's jump is heard at once, with no wait for the next bar. Words only. ([#1557](https://github.com/dawai-app/dawai/pull/1557))
+- A macro can move the tempo, in the song and the stage. Part 1 of the tempo macro. ([#1553](https://github.com/dawai-app/dawai/pull/1553))
+- The Master tab has Loudness and Limiter, with "Nothing to master yet" when there are no tracks. ([#1536](https://github.com/dawai-app/dawai/pull/1536))
+- You can choose where a module's sound goes, by hand: into another box, out of its Notes box, to the mixer, or into a knob. ([#1545](https://github.com/dawai-app/dawai/pull/1545))
 - For building dawai: adding a message between the window and dawai no longer clashes with the next one. The message lists are split into a line each. No behaviour changes. ([#1531](https://github.com/dawai-app/dawai/pull/1531))
 - An agent can double a clip's loop, with the second half a copy of the first, and change either half in the same edit. ([#1538](https://github.com/dawai-app/dawai/pull/1538))
 - When part of a song can't be read, the window says what was lost in its own notice, and says when the disk is nearly full. Each notice stays until you close it. ([#1533](https://github.com/dawai-app/dawai/pull/1533))

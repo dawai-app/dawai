@@ -62,6 +62,7 @@ const SCENES: Record<string, (p: Pretend) => void> = {
   saves: (p) => saving(p, { saving: "yes" }),
   failing: (p) => saving(p, FULL),
   damaged: (p) => p.say({ is: "troubles", troubles: (p.troubles = [{ what: "nearly_full" }, { what: "end_lost", after: new Date(2026, 11, 22, 14, 32).getTime() }]) }), // the end of its history, and the disk is nearly full
+  busy: (p) => p.say({ is: "busy", busy: (p.busy = { how: "nearly", tracks: [bass, "main"] }) }), // the Mac can hardly keep up
   away: (p) => p.cut(true), // for more than 10 seconds, which go by 20 times as fast
   fault: (p) => { p.quiet = QUIET; p.say(FAULT); },
   stopped: (p) => { p.say({ is: "stopping" }); p.cut(true); },

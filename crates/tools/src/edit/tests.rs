@@ -9,6 +9,7 @@ use song::{Kind, Part, Value, Who};
 use stage::{Ask, Asked, Stage, When};
 use time::Ticks;
 
+mod about;
 mod bars;
 mod copy;
 mod double;
