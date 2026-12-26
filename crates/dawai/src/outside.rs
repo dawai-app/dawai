@@ -239,7 +239,7 @@ fn loudness(sound: Loudness) -> Value {
         None => "silent".into(),
     };
     json!({
-        "level_db": sound.level,
+        "level_db": db(Some(sound.level).filter(|db| db.is_finite())),
         "muted": sound.is_muted,
         "loudest_db": db(sound.song),
         "would_be_loudest_db": db(sound.would_be),

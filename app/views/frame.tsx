@@ -10,7 +10,8 @@ import { KeepBox, type KeepAsked } from "./keep.tsx";
 import { aloud, inNumbers, inWords, nextBars, pressLoop } from "./loop.ts";
 import { useConnects, type ShowLink } from "./connecting.tsx";
 import { Moves } from "./moves.tsx";
-import { LAST_LOST, LOST, MAYBE, canSilence, closes, drawn, kept, landsAt, notYet, typed, wayBack, type Act, type Change, type Fault, type NewMacro, type NotRamped, type Now, type Saved, type Song, type Track, type Trouble, type View, marked } from "./model.ts";
+import { LAST_LOST, LOST, MAYBE, canSilence, closes, drawn, kept, landsAt, notYet, typed, wayBack, type Act, type Change, type Fault, type NewMacro, type NotRamped, type Now, type Saved, type Song, type Track, type Trouble, type View, type Volume as VolumeNow, marked } from "./model.ts";
+import { Volume } from "./volume.tsx";
 import { Songs } from "./songs.tsx";
 import { Times } from "./times.tsx";
 
@@ -174,7 +175,7 @@ function About({ who }: { who: Person }) {
 }
 
 /** `added`: a macro was just made elsewhere, so its name is ready to type. `shows`: the list to open. */
-export function Macros({ song, act, knobs, added, shows }: { song: Song; act: Act; knobs: (id: string, element: HTMLElement | null) => void; added?: NewMacro; shows?: ShowLink }) {
+export function Macros({ song, act, volume, knobs, added, shows }: { song: Song; act: Act; volume?: VolumeNow; knobs: (id: string, element: HTMLElement | null) => void; added?: NewMacro; shows?: ShowLink }) {
   const [ramp, set] = useState({ macro: song.macros[0]?.id ?? "", to: "90", over: "4" }), [recording, record] = useState(false), [renaming, rename] = useState<{ id: string; group?: string }>();
   const connects = useConnects();
   useEffect(() => { if (added) rename(added); }, [added]);
@@ -223,7 +224,7 @@ export function Macros({ song, act, knobs, added, shows }: { song: Song; act: Ac
   const measure = () => {
     const bigs = column.current!, all = bigs.parentElement!, high = (e: Element | null) => (e ? e.getBoundingClientRect().height + 16 : 0);
     const knob = bigs.querySelector("[data-macro]")?.getBoundingClientRect().height ?? 0;
-    const next = all.clientHeight - 30 - high(all.querySelector(".autoback")) - high(all.querySelector(".ramp-box")) - high(all.querySelector(".record")) < knob;
+    const next = all.clientHeight - 30 - high(all.querySelector(".autoback")) - high(all.querySelector(".ramp-box")) - high(all.querySelector(".record")) - high(all.querySelector(".volume")) < knob;
     if (next === was.current) return;
     was.current = next;
     held.current = moving().indexOf(document.activeElement as HTMLElement);
@@ -271,6 +272,7 @@ export function Macros({ song, act, knobs, added, shows }: { song: Song; act: Ac
       </div>
       {!!song.off?.length && <AllBack off={song.off} onPress={act.allBack} />}
       {!tight && rest}
+      {volume && <Volume volume={volume} act={act} />}
     </>
   );
 }

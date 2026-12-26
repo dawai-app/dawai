@@ -9,13 +9,16 @@ use crate::{ports, songs};
 use link::Door;
 use mac::Out;
 
-const HOW: &str = "Start it with: dawai --data <folder> --agents-port <port> --window-port <port> --songs <folder>. Port 0 means any free one. It opens the song that was open last, or with --first-song our own first one. To open or make a certain song, give --song <its folder> and not --songs. A web page may only connect as the window if its address is given with --window-page <address>. It plays 24 dB quieter than the song. --louder makes that 12 dB, and --full-level plays it at its own level. For tests there's also --stepped, --muted, and --test-song <number> and not --songs.";
+const HOW: &str = "Start it with: dawai --data <folder> --agents-port <port> --window-port <port> --songs <folder>. Port 0 means any free one. It opens the song that was open last, or with --first-song our own first one. To open or make a certain song, give --song <its folder> and not --songs. A web page may only connect as the window if its address is given with --window-page <address>. It starts 24 dB quieter than the song, and Volume in the window turns it up. For tests there's also --stepped, --muted, and --test-song <number> and not --songs.";
 const HOW_TO_RENDER: &str = "Write: dawai render --first-song --to <file.wav>. For a small song for tests, put --test-song <number> in place of --first-song.";
 const NOT_BOTH: &str = "--first-song and --test-song don't go together";
 
-/// Nobody knows how loud the Mac is turned up when someone presses Play for the first time. So a forgotten word can make it
-/// quiet, and never loud.
-const QUIET: f32 = -24.0;
+/// What Volume begins at, each time dawai starts, in dB from the song's own level. Nobody knows how loud the Mac is turned
+/// up when someone presses Play for the first time, so no word can make it louder.
+pub const QUIET: f32 = -24.0;
+
+/// Words there were before Volume was in the window. An old command that has one still starts dawai, as quietly as any.
+const GONE: [&str; 2] = ["--louder", "--full-level"];
 
 #[derive(Debug)]
 pub struct Launch {
@@ -31,8 +34,8 @@ pub struct Launch {
     /// The sound device gets nothing but silence, whoever presses Play. Everything else is as usual, and it takes the same
     /// requests on standard input.
     pub muted: bool,
-    /// How loud a person's Play is, in dB from the song's own level.
-    pub db: f32,
+    /// The first of the words it was given that doesn't do anything any more.
+    pub gone: Option<&'static str>,
     pub opens: Opens,
 }
 
@@ -50,23 +53,23 @@ impl Launch {
     /// first beat, so that's whole. Only the first second that's heard on a device is quieter.
     pub fn out(&self) -> Out {
         Out {
-            db: self.db,
+            db: QUIET,
             rises: Duration::ZERO,
             eases: Duration::from_secs(1),
             muted: self.muted,
         }
     }
 
-    /// For whoever starts it to read, if it's quieter than the song.
+    /// For whoever starts it to read, if anything is heard.
     pub fn quieter(&self) -> Option<String> {
-        let word = match self.db {
-            db if self.muted || db >= 0.0 => return None,
-            QUIET => "--louder",
-            _ => "--full-level",
-        };
+        if self.muted {
+            return None;
+        }
+        let gone = self.gone.map(|word| format!("{word} is gone. "));
         Some(format!(
-            "The sound is {} dB quieter than the song, so the first Play isn't loud. To hear it louder, turn up the Mac, or start dawai with {word}.",
-            -self.db
+            "{}The sound starts {} dB quieter than the song, so the first Play isn't loud. To hear it louder, turn up Volume, at the bottom left of the window.",
+            gone.unwrap_or_default(),
+            -QUIET
         ))
     }
 }
@@ -83,7 +86,7 @@ pub fn read(words: impl IntoIterator<Item = OsString>) -> Result<Launch, String>
     let (mut data, mut agents, mut window, mut test_song) = (None, None, None, None);
     let (mut songs, mut song) = (None, None);
     let (mut stepped, mut muted, mut first, mut pages) = (false, false, false, vec![]);
-    let mut louder = None;
+    let mut gone = None;
     let mut words = words.into_iter();
     while let Some(word) = words.next() {
         let name = word.to_string_lossy().into_owned();
@@ -113,16 +116,9 @@ pub fn read(words: impl IntoIterator<Item = OsString>) -> Result<Launch, String>
                 }
                 continue;
             }
-            "--louder" if louder.is_none() => {
-                louder = Some(-12.0);
+            word if GONE.contains(&word) => {
+                gone = gone.or_else(|| GONE.into_iter().find(|one| *one == word));
                 continue;
-            }
-            "--full-level" if louder.is_none() => {
-                louder = Some(0.0);
-                continue;
-            }
-            "--louder" | "--full-level" => {
-                return Err(format!("give it --louder or --full-level, and once. {HOW}"));
             }
             _ => return Err(format!("it doesn't know \"{name}\". {HOW}")),
         };
@@ -143,10 +139,6 @@ pub fn read(words: impl IntoIterator<Item = OsString>) -> Result<Launch, String>
         let why = "--stepped has no sound device, so there's nothing for --muted to keep silent";
         return Err(format!("{why}. {HOW}"));
     }
-    if louder.is_some() && (stepped || muted) {
-        let why = "nothing is heard with --stepped or --muted, so it can't be louder";
-        return Err(format!("{why}. {HOW}"));
-    }
     Ok(Launch {
         data,
         agents_port,
@@ -154,7 +146,7 @@ pub fn read(words: impl IntoIterator<Item = OsString>) -> Result<Launch, String>
         window_pages: pages,
         stepped,
         muted,
-        db: louder.unwrap_or(QUIET),
+        gone,
         opens: opens(songs, song, test_song, first)?,
     })
 }
@@ -311,30 +303,32 @@ mod tests {
     }
 
     #[test]
-    fn its_quiet_unless_its_asked_to_be_louder() {
+    fn it_starts_quiet_whatever_its_told() {
         let rest = "--data /a --agents-port 0 --window-port 0 --songs /b";
-        for (words, db, says) in [
-            (rest.to_string(), -24.0, Some("--louder")),
-            (format!("{rest} --louder"), -12.0, Some("--full-level")),
-            (format!("--full-level {rest}"), 0.0, None),
+        for (words, says) in [
+            (rest.to_string(), "The sound starts 24 dB quieter"),
+            (format!("{rest} --louder"), "--louder is gone. The sound"),
+            (
+                format!("--full-level {rest} --louder"),
+                "--full-level is gone. The sound",
+            ),
         ] {
             let launch = read(&words).expect("it's right");
             let (rises, eases) = (Duration::ZERO, Duration::from_secs(1));
             assert_eq!(
                 launch.out(),
                 Out {
-                    db,
+                    db: -24.0,
                     rises,
                     eases,
                     muted: false
                 }
             );
-            let quieter = launch.quieter();
-            assert_eq!(quieter.is_some(), says.is_some(), "{quieter:?}");
-            let said = quieter.unwrap_or_default();
-            assert!(said.ends_with(&says.map_or(String::new(), |word| format!("{word}."))));
+            let said = launch.quieter().expect("it's heard");
+            assert!(said.starts_with(says), "{said}");
+            assert!(said.contains("turn up Volume"), "{said}");
         }
-        let muted = read(&format!("{rest} --muted")).expect("it's right");
+        let muted = read(&format!("{rest} --muted --louder")).expect("it's right");
         assert_eq!(muted.quieter(), None);
         // Up to the last step it's the same as what the owner hears.
         let usual = read(rest).expect("it's right").out();
@@ -423,18 +417,6 @@ mod tests {
             (
                 format!("--data /a {rest} --muted --muted"),
                 "--muted is there twice",
-            ),
-            (
-                format!("--data /a {rest} --louder --full-level"),
-                "--louder or --full-level, and once",
-            ),
-            (
-                format!("--data /a {rest} --louder --muted"),
-                "it can't be louder",
-            ),
-            (
-                format!("--data /a {rest} --stepped --full-level"),
-                "it can't be louder",
             ),
             (
                 format!("--data /a {rest} --muted --stepped"),

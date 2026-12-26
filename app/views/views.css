@@ -96,6 +96,19 @@
 .macros > .autoback, .macros > .record, .macros > .ramp-box { flex: none; }
 .ramp-box, .autoback { width: 100%; }
 .autoback .button { width: 100%; height: auto; padding: 5px 0; line-height: 1.25; }
+/* Volume is at the foot, and stays in sight while the knobs scroll. */
+.volume { flex: none; width: 100%; margin-top: auto; padding: 8px 4px 0; border-top: 1px solid var(--line); }
+.ramp-box ~ .volume { margin-top: 0; }
+.volume .says { display: flex; justify-content: space-between; align-items: baseline; gap: 4px; white-space: nowrap; }
+.volume b { font-weight: var(--weight-strong); }
+.volume .says > span, .volume p { font-size: var(--text-small); color: var(--dim); }
+.volume p { margin: 0; text-align: center; letter-spacing: -.01em; white-space: nowrap; }
+.volume p.gone { visibility: hidden; }
+.volume .bar { position: relative; display: block; height: 24px; cursor: ew-resize; touch-action: none; border-radius: var(--size-radius); }
+.volume .bar::before, .volume .fill { content: ""; position: absolute; inset: 9px 0; border-radius: 3px; background: var(--well); }
+.volume .fill { background: var(--dim); transform: scaleX(var(--now, 0)); transform-origin: 0 0; }
+.volume .handle { position: absolute; top: 3px; bottom: 3px; width: 4px; border-radius: 1px; background: var(--ink); box-shadow: 0 0 0 1.5px var(--ground); }
+.volume.none .bar { cursor: default; }
 .ramp-box { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; width: 100%; margin-top: auto; padding-top: 6px; border-top: 1px solid var(--line); }
 /* A line each, so "2000 Hz" fits. A refusal has the whole width. */
 .ramp-box .field { min-width: 0; grid-template-columns: 27px minmax(0, 1fr); align-items: center; }

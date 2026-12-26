@@ -2,7 +2,7 @@
 #![allow(dead_code)] // each test file uses some of it
 use link::{
     Address, Dawai, Door, Fault, Heard, Playback, Saving, Someone, SongsAnswer, SongsAsked,
-    SongsWent, Windows,
+    SongsWent, Volume, Windows,
 };
 use song::{By, Id, Song, Step, Who};
 use stage::{
@@ -41,6 +41,7 @@ pub struct Program {
     pub playback: Playback,
     pub people: Vec<Someone>,
     pub saving: Saving,
+    pub volume: Volume,
     /// The last change that's on its disk.
     pub saved: u64,
     pub address: Result<Address, String>,
@@ -197,6 +198,12 @@ impl Dawai for Program {
     fn moving(&mut self) -> Vec<stage::Moving> {
         self.moving.clone() // crates/dawai tries that, with nodes that sound
     }
+    fn volume(&self) -> Volume {
+        self.volume
+    }
+    fn turns_the_volume(&mut self, to: Option<f32>) {
+        (self.volume.db, self.volume.was_moved) = (to, true);
+    }
     fn saving(&self) -> Saving {
         self.saving.clone()
     }
@@ -266,6 +273,10 @@ impl Desk {
                 playback: Playback::default(),
                 people: vec![someone("p1", "Anna", true)],
                 saving: Saving::Yes,
+                volume: Volume {
+                    db: Some(-24.0),
+                    ..Volume::default()
+                },
                 saved: u64::MAX,
                 address: Err("no agents can connect here".into()),
                 agents_can_edit: true,

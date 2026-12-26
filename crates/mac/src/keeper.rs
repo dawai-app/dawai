@@ -99,7 +99,7 @@ struct Open<P> {
 impl<D: Devices> Keeper<D> {
     /// [`Hands`] is for handing it something to play.
     pub fn new(devices: D, out: Out, counts: Arc<Counts>) -> (Self, Hands) {
-        let (voice, hands, rest) = connect();
+        let (voice, hands, rest) = connect(out.db);
         let keeper = Keeper {
             devices,
             out,

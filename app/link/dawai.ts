@@ -5,7 +5,7 @@ import { barAt, startOf } from "../views/bars.ts";
 import { bring, cut, type Bringing, type Brought, type FileHere } from "./bring.ts";
 import { heard, justChanged, type Lately } from "./changed.ts";
 import { Held, made, needs, renamed, withField } from "./held.ts";
-import { VERSION, type Answer, type Ask, type AskName, type Asks, type Droppable, type Exporting, type Fault, type Found, type FoundKind, type FromDawai, type ChangeableKeep, type Given, type Kept, type Hello, type HelloAgain, type Looping, type Solo, type SongName, type Stopped, type MadeUp, type Moved, type Mover, type NextBar, type NodeInfo, type NoteTool, type SoundInfo, type Next, type PlaceNow, type Plays, type Playing, type Playback, type Ref, type Refused, type Saving, type Someone, type Step, type Taken, type TempoTaken, type TurnedOn, type Waiting, type WhatItDid, type Whole } from "./messages.ts";
+import { VERSION, type Answer, type Ask, type AskName, type Asks, type Droppable, type Exporting, type Fault, type Found, type FoundKind, type FromDawai, type ChangeableKeep, type Given, type Kept, type Hello, type HelloAgain, type Looping, type Solo, type SongName, type Stopped, type MadeUp, type Moved, type Mover, type NextBar, type NodeInfo, type NoteTool, type SoundInfo, type Next, type PlaceNow, type Plays, type Playing, type Playback, type Ref, type Refused, type Saving, type Someone, type Step, type Taken, type TempoTaken, type TurnedOn, type Waiting, type WhatItDid, type Whole, type Volume } from "./messages.ts";
 import type { Edit, Id, Past } from "./records.ts";
 import type { More } from "./off.ts";
 import { boxesKeptOf, clipsKeptOf, keptOf, stillGoing, type Gone, type GoneBox, type GoneClip, onTheirWay } from "./going.ts";
@@ -75,6 +75,7 @@ export interface Known {
   turnedOn: readonly TurnedBackOn[]; // newest first
   bars: readonly NextBar[];
   playback: Playback;
+  volume?: Volume; // nothing from a dawai that has none
   saving?: Saving; // nothing until this dawai has said it
   next: Next;
   happened: readonly Happened[]; // newest first, also from before this window opened
@@ -100,8 +101,8 @@ const KEPT = 200; // of what happened
 export type Turn = { set: Id; field: string; now: number };
 /** What an edit is if a hand makes it: it's still on, or it's off, and then it may be as if it had never been there. */
 type Turning = "on" | "off" | "back";
-type Latest = "jump" | "find" | "would_keep";
-const isLatest = (is: string): is is Latest => is === "jump" || is === "find" || is === "would_keep";
+type Latest = "jump" | "find" | "would_keep" | "volume";
+const isLatest = (is: string): is is Latest => is === "jump" || is === "find" || is === "would_keep" || is === "volume";
 /** A newer dawai may find kinds of thing that this window can't show. */
 const isKnown = ({ is }: Found) => is === "node" || is === "note tool" || is === "sample" || is === "sound";
 
@@ -280,7 +281,8 @@ export class Dawai {
     }
     if (!this.#ready && this.#known.state !== "on") return Promise.resolve({ is: "not made" });
     // A step of a hand is never kept for later: it could get there after the hand has let go, and then nothing would let go.
-    if (is === "turn_tempo" && !this.#ready) return Promise.resolve({ is: "not made" });
+    // Nor is a step on Volume: it would get louder long after the hand was there.
+    if ((is === "turn_tempo" || is === "volume") && !this.#ready) return Promise.resolve({ is: "not made" });
     const before = isLatest(is) && this.#plain.find((p) => p.plain!.is === is);
     if (before && before.ask === undefined) { // not sent yet, so the newer one takes its place
       before.plain = { is, ask: 0, ...more } as Ask;
@@ -463,6 +465,9 @@ export class Dawai {
   #closed() {
     this.#line = undefined;
     this.#ready = false;
+    // The newest step on Volume waited for an answer to the one before. It isn't sent once the connection is back.
+    const louder = this.#next.get("volume");
+    if (louder) { this.#next.delete("volume"); louder.made.done({ is: "not made" }); }
     this.#places?.close();
     this.#places = undefined;
     this.#levels = this.#moving = this.#movers = {};
@@ -548,6 +553,7 @@ export class Dawai {
       case "bars": return this.#tell({ bars: m.bars });
       case "solo": return this.#tell({ solo: m.solo, ...this.#soloWent(m.solo, this.#known.waiting) });
       case "playback": this.#at(m.playback.place, m.playback.playing && this.#known.playback.playing && m.playback.turn === this.#known.playback.turn); return this.#tell({ playback: m.playback });
+      case "volume": return this.#tell({ volume: m.volume });
       case "saving": return this.#tell({ saving: m.saving });
       case "moved": this.#held.moves(m.moved); return this.#tell({ moved: m.moved });
       case "next": return this.#tell({ next: m.next });
@@ -638,7 +644,7 @@ export class Dawai {
     const { songs } = this;
     this.#moved = false;
     this.#takes(m.taken, m.people);
-    this.#tell({ state: "on", fault: undefined, taken: m.taken, tempoTaken: m.tempo_taken ?? undefined, turnedOn: this.#turnedOn(m.turned_on ?? []), given: m.given ?? [], keeps: m.keeps ?? [], exports: m.exports ?? [], people: this.#people(m.people), waiting: m.waiting, lately: missed ? [] : this.#heard(m.waiting), plays: m.plays, moved: m.moved, loop: m.loop, solo: m.solo, bars: m.bars ?? [], playback: m.playback, saving: m.saving, next: m.next, songs, openedBy: this.#hello?.opened_by, songBefore: this.#hello?.before, notes: this.#hello?.notes, run: this.#hello?.run, ...(m.happened && { happened: this.#before(m.happened) }), ...lost });
+    this.#tell({ state: "on", fault: undefined, taken: m.taken, tempoTaken: m.tempo_taken ?? undefined, turnedOn: this.#turnedOn(m.turned_on ?? []), given: m.given ?? [], keeps: m.keeps ?? [], exports: m.exports ?? [], people: this.#people(m.people), waiting: m.waiting, lately: missed ? [] : this.#heard(m.waiting), plays: m.plays, moved: m.moved, loop: m.loop, solo: m.solo, bars: m.bars ?? [], playback: m.playback, saving: m.saving, volume: m.volume, next: m.next, songs, openedBy: this.#hello?.opened_by, songBefore: this.#hello?.before, notes: this.#hello?.notes, run: this.#hello?.run, ...(m.happened && { happened: this.#before(m.happened) }), ...lost });
     if (!this.#places) this.#watchPlace();
     for (const p of this.#plain) if (p.ask === undefined) this.#put(p, { ...p.plain!, ask: ++this.#asks });
     this.#send();

@@ -1,0 +1,93 @@
+// Volume at the foot of the left column: every state, by mouse and by keyboard, in a low window, and with a program behind it.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Page } from "playwright";
+import { problems } from "../look/check-screen.ts";
+import { settled, theGallery } from "./open.ts";
+import { pretend } from "./pretending.ts";
+
+const gallery = theGallery();
+const slider = (page: Page) => page.getByRole("slider", { name: "Volume" });
+const reads = (page: Page) => slider(page).getAttribute("aria-valuetext");
+/** What the window has asked for, of this. */
+const asked = (page: Page) => pretend(page, (p) => p.heard.flatMap((m) => (m.is === "volume" ? [m.to] : [])));
+const until = (page: Page, text: string) => page.waitForFunction((t) => document.querySelector(".volume [role=slider]")?.getAttribute("aria-valuetext") === t, text);
+
+test("each state says what it is, in every view", async () => {
+  for (const [ask, text, quiet] of [["view=Song", "−24 dB", true], ["view=Clips&volume=moved", "−10 dB", false], ["view=Sound&volume=full", "Full", false], ["view=Song&volume=off", "Off", false], ["view=Song&volume=muted", "Muted", false], ["view=Song&volume=none", "No sound", false]] as const) {
+    const { page, faults } = await gallery.open(ask);
+    assert.equal(await reads(page), text);
+    assert.equal(await page.getByText("Starts quiet each time").isVisible(), quiet, ask);
+    assert.deepEqual(await problems(page), [], ask);
+    assert.deepEqual(faults, []);
+    await gallery.done(page);
+  }
+});
+
+test("muted or without sound there's no handle, and neither the mouse nor a key moves it", async () => {
+  for (const [ask, text] of [["volume=muted", "Muted"], ["volume=none", "No sound"]] as const) {
+    const { page } = await gallery.open(`view=Song&${ask}`);
+    assert.equal(await page.locator(".volume :is(.handle, .fill)").count(), 0);
+    await slider(page).focus();
+    await page.keyboard.press("End");
+    await slider(page).dblclick();
+    await settled(page);
+    assert.equal(await reads(page), text);
+    await gallery.done(page);
+  }
+});
+
+test("a low window with eight knobs: they scroll, and Volume stays whole at the foot", async () => {
+  const { page } = await gallery.open("view=Song");
+  await page.evaluate(() => (window as unknown as { agent: (f: (s: { macros: { id: string; name: string }[] }) => object) => void }).agent((s) => ({ macros: Array.from({ length: 8 }, (_, i) => ({ ...s.macros[i % 3]!, id: `m${i}`, name: `Knob ${i + 1}` })) })));
+  await page.setViewportSize({ width: 1080, height: 600 });
+  await settled(page);
+  const inSight = () => page.locator(".volume").evaluate((e) => { const r = e.getBoundingClientRect(), all = e.parentElement!.getBoundingClientRect(); return r.bottom <= all.bottom && r.height > 50; });
+  assert.equal(await inSight(), true);
+  assert.ok(await page.locator(".bigs").evaluate((e) => e.scrollHeight > e.clientHeight));
+  await page.locator(".bigs").evaluate((e) => e.scrollTo(0, e.scrollHeight));
+  assert.equal(await inSight(), true);
+  assert.deepEqual(await problems(page), []);
+  await gallery.done(page);
+});
+
+test("a hand moves it: dawai is asked, it isn't an edit, and a double click goes back to where it starts", async () => {
+  const { page, faults } = await gallery.open("view=Song&pretend");
+  await slider(page).waitFor();
+  assert.deepEqual([await reads(page), await asked(page)], ["−24 dB", []]);
+  const box = (await slider(page).boundingBox())!, y = box.y + box.height / 2, x = box.x + box.width * 0.6;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + box.width / 4, y, { steps: 5 });
+  // Another window's hand doesn't pull it out of this one.
+  await pretend(page, (p) => p.say({ is: "volume", volume: { db: -50, moved: true } }));
+  await settled(page);
+  assert.equal(await reads(page), "−9 dB");
+  await page.mouse.move(x + box.width, y, { steps: 5 });
+  await page.mouse.up();
+  await until(page, "Full");
+  await page.waitForFunction(() => (window as unknown as { pretend: { volume: { db: unknown } } }).pretend.volume.db === 0);
+  assert.ok((await asked(page)).every((to) => to === "off" || to <= 0));
+  assert.equal(await pretend(page, (p) => p.changes.length), 0);
+  await slider(page).dblclick();
+  await until(page, "−24 dB");
+  assert.equal(await page.getByText("Starts quiet each time").isVisible(), false);
+  // With no hand on it, it goes where another window puts it, and asks for nothing.
+  await settled(page);
+  const before = (await asked(page)).length;
+  await pretend(page, (p) => p.say({ is: "volume", volume: { db: -40, moved: true } }));
+  await until(page, "−40 dB");
+  assert.equal((await asked(page)).length, before);
+  assert.deepEqual(faults, []);
+  await gallery.done(page);
+});
+
+test("by keyboard: Home is off, End is Full, and Delete is where it starts", async () => {
+  const { page } = await gallery.open("view=Song&pretend");
+  await slider(page).focus();
+  for (const [key, text] of [["Home", "Off"], ["ArrowRight", "−59 dB"], ["End", "Full"], ["ArrowLeft", "−1 dB"], ["Delete", "−24 dB"]] as const) {
+    await page.keyboard.press(key);
+    await until(page, text);
+  }
+  await gallery.done(page);
+});

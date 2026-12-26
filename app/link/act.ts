@@ -371,6 +371,8 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     turnTempo: (bpm) => { if (here()) void ask("turn_tempo", { now: bpm }); },
     letGoTempo: () => { if (here()) void ask("let_go_tempo", {}); },
     giveTempoBack: () => { if (here()) void ask("give_tempo_back", {}).then((o) => tell(o, { name: "The tempo", done: "given back", doing: "giving back" })); },
+    // Nothing is said when it can't be sent: the window says that the connection broke, and the slider goes back to what dawai has.
+    volume: (to) => dawai.ask("volume", { to }),
     clearSolo: () => void ask("unsolo", { all: true }).then((o) => tell(o, { name: "Solo", done: "cleared", doing: "clearing" })),
     // An emergency stop, like `silence`. A dawai that can't has its button off, so only the key gets here then.
     stopAgents: () => {

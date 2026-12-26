@@ -11,8 +11,7 @@
 //! says why and what to do.
 //!
 //! If nothing could be heard, because it's muted or there's no sound device, a sentence on the error stream says so
-//! before that. And so does one if it plays quieter than the song, which it does unless `--louder` or `--full-level` is
-//! given.
+//! before that. Otherwise one says that the sound starts quieter than the song, and where Volume is.
 //!
 //! With `--stepped` there's no sound device, and the song's clock only moves when it's told to, on standard input: see
 //! [`outside`]. With `--muted` the device gets silence whoever presses Play, and it takes the same requests. With
