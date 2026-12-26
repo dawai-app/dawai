@@ -91,7 +91,7 @@ test("a note pressed plays, a drag to another pitch plays that once, and Escape 
   assert.deepEqual(faults, []);
 });
 
-test("a new note plays while it's drawn, and the keyboard's plays a short one", async () => {
+test("a new note plays while it's drawn, and one added by keyboard plays a short one", async () => {
   const { page, faults, x, y } = await open();
   await page.mouse.move(x(3), y(45));
   await page.mouse.down();
@@ -107,15 +107,23 @@ test("a new note plays while it's drawn, and the keyboard's plays a short one", 
   await page.keyboard.press("Enter");
   await many(page, 4); // it ends by itself
   assert.deepEqual((await asked(page)).slice(2), ["46 at 96, 2", "up 2"]);
+  assert.deepEqual(faults, []);
+});
+
+test("the keyboard plays a note whose pitch it changes, and not one it only moves in time", async () => {
+  const { page, faults, x, y } = await open();
   await page.mouse.click(x(0.6), y(36));
-  await many(page, 6);
-  await pretend(page, (p) => { p.acts = { did: [] }; });
-  await page.keyboard.press("Alt+ArrowRight"); // only in time
-  await settled(page);
-  await pretend(page, (p) => { p.acts = { did: [] }; });
-  await page.keyboard.press("Alt+ArrowUp");
-  await many(page, 8);
-  assert.deepEqual((await asked(page)).slice(6).map((a) => a.replace(/ at \d+/, "")), ["37, 4", "up 4"]);
+  await many(page, 2);
+  const key = async (name: string, n: number) => {
+    await pretend(page, (p) => { p.acts = { did: [] }; });
+    await page.keyboard.press(name);
+    await page.waitForFunction((n) => { const { pretend } = window as unknown as Its; return pretend.heard.filter((m) => m.is === "edit").length === n && !pretend.unanswered; }, n);
+    await settled(page);
+  };
+  await key("Alt+ArrowRight", 1);
+  await key("Alt+ArrowUp", 2);
+  await many(page, 4);
+  assert.deepEqual((await asked(page)).slice(2).map((a) => a.replace(/ at \d+/, "")), ["37, 2", "up 2"]);
   assert.deepEqual(faults, []);
 });
 
