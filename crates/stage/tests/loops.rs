@@ -327,6 +327,23 @@ fn only_taking_back_the_cue_for_the_bars_that_moved_turns_the_loop_off() {
     assert_eq!(goes_there(&stage), None);
 }
 
+/// In a pause too: another loop was to start by the bar line, and is taken back before the song plays on.
+#[test]
+fn what_is_taken_back_in_a_pause_leaves_the_song_going_to_the_bars_that_moved() {
+    let mut cancelled = outside(|_| ());
+    let other = loops(&mut cancelled, bars(20, 21), person().at(When::Bar));
+    cancelled.pause();
+    cancelled.cancel(other.number, by("person")).unwrap();
+    let mut stopped = outside(|stage| drop(loops(stage, bars(20, 21), agent(When::Bar))));
+    assert_eq!(goes_there(&stopped), None);
+    stopped.pause();
+    stopped.stop_agents(by("person"), false).unwrap();
+    for mut stage in [cancelled, stopped] {
+        stage.play();
+        assert!(goes_there(&stage).is_some() && is_on(&stage));
+    }
+}
+
 /// What would take the song back in goes with the loop, so nothing turns it on again.
 #[test]
 fn once_the_loop_is_off_nothing_takes_the_song_back_to_it() {
