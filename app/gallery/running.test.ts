@@ -135,7 +135,7 @@ test("a level says once that automation moves it, and that a ramp has turned tha
   await bubble(/^-12\.4 dB, left at -?[\d.]+ dB, automation$/);
   assert.equal((await level.getAttribute("aria-valuetext"))!.replace(left, ""), "Automation is moving it.");
   await has(page, { does: "ramp", by: "a2", on: true, to: -20, ends: 52 });
-  await bubble(/, left at -?[\d.]+ dB, Moss: to -20\u00a0dB, 3 bars left$/);
+  await bubble(/, left at −?[\d.]+ dB, Moss: to −20\u00a0dB, 3 bars left$/);
   await has(page, { does: "ramp", by: "a2", on: false });
   await bubble(/, left at -?[\d.]+ dB, automation off$/);
   assert.equal((await level.getAttribute("aria-valuetext"))!.replace(left, ""), "Automation off since Moss’s ramp.");

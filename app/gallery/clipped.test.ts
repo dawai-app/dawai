@@ -10,7 +10,7 @@ const gallery = theGallery();
 
 test("Master over 0 dB says Clipped until it's pressed, and a track over 0 dB only says how far", async () => {
   const { page, faults } = await gallery.open("view=Clips&pretend=");
-  const mark = page.getByRole("button", { name: "Master level clipped. Clear the mark" }), bass = page.getByRole("slider", { name: "Bass level" });
+  const mark = page.getByRole("button", { name: "Clipped: Master level. Clear the mark" }), bass = page.getByRole("slider", { name: "Bass level" });
   await bass.waitFor();
   const clips = (count: number) => page.evaluate((count) => {
     const p = (window as unknown as Its).pretend, bass = [...p.song.values()].find((x) => x.kind === "track" && x.name === "Bass")!.id;
@@ -73,7 +73,7 @@ test("in Song and Sound the Master tab says it has clipped, and Clear there or C
   await clear.waitFor();
   await marked.waitFor();
   await page.getByRole("tab", { name: "Clips" }).click();
-  await page.getByRole("button", { name: "Master level clipped. Clear the mark" }).click();
+  await page.getByRole("button", { name: "Clipped: Master level. Clear the mark" }).click();
   await plain.waitFor();
   assert.equal(await clear.count(), 0);
   assert.deepEqual(faults, []);

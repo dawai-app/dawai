@@ -27,7 +27,7 @@ const LINES: readonly Line[] = [
   { name: "Paste", keys: "⌘V", clips: (c) => c.paste?.() }, // only there once something is copied
   { name: "Copy to Clips", song: (c) => c.toClips() },
   { name: SAMPLE, song: (c) => c.sample?.ask(), clips: (c) => c.sample?.ask() }, // only there for one clip
-  { name: "Delete", keys: "⌫", song: (c) => c.remove(), clips: (c) => c.remove() },
+  { name: "Remove", keys: "⌫", song: (c) => c.remove(), clips: (c) => c.remove() },
 ];
 
 export function clipMenu(clip: InSong | InClips): MenuItem[] {

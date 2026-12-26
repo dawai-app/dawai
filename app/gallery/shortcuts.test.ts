@@ -56,7 +56,7 @@ test("it reads well, not while typing, and the Mac's menu opens it, with patches
   assert.equal(await page.evaluate(() => !window.dispatchEvent(new Event("dawai-shortcuts", { cancelable: true }))), true);
   await sheet.waitFor();
   await settled(page);
-  assert.equal((await sheet.locator("h3").allInnerTexts())[1], "Patches");
+  assert.equal((await sheet.locator("h3").allInnerTexts())[1], "Boxes, in the Sound tab");
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });

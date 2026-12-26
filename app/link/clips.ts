@@ -294,7 +294,7 @@ export function clipActs({ dawai, change, ask, tell, named, rename, window: { sa
       const stays = staying(songs(bars)), there = within(bars).filter((all) => all.length), [only] = there, where = words(bars), on = there.length === 1 ? trackOf(only![0]!.in) : `${there.length} tracks`;
       if (!only) return;
       const o = await does([{ do: "clear", tracks: bars.tracks as Ref[], from: bars.from, until: bars.to }], [where], "cleared", "clearing");
-      if (o && stays) notice("cleared", `${cut ? "Cut" : "Deleted"} the clips in ${where} on ${on}. ${stays}`, o.number);
+      if (o && stays) notice("cleared", `${cut ? "Cut" : "Removed"} the clips in ${where} on ${on}. ${stays}`, o.number);
     },
     insertBars: async (at, long) => {
       const { music } = dawai.known();
@@ -364,7 +364,7 @@ export function clipActs({ dawai, change, ask, tell, named, rename, window: { sa
     },
     removeSlot: async (id, cut) => {
       const name = nameOf(id), o = await does([{ remove: id as Id }], [name], "removed", "removing");
-      if (o) notice("grid", curly(`${cut ? "Cut" : "Deleted"} “${name}”.`), o.number);
+      if (o) notice("grid", curly(`${cut ? "Cut" : "Removed"} “${name}”.`), o.number);
     },
     pasteSlot: async ({ clips, song: from }, track, slot) => {
       const [c] = clips, row = rows()[slot]?.id, over = inSlot(track, row);
@@ -400,7 +400,7 @@ export function clipActs({ dawai, change, ask, tell, named, rename, window: { sa
     removeRow: async (id, name) => {
       const clips = song.naming(id as Ref, "clip").filter((c) => c.row === id).length, o = await change([{ remove: id as Id }]);
       if (o.is !== "done") return tell(o, { name, done: "removed", doing: "removing" });
-      notice("grid", curly(`Deleted “${name}”${clips ? ` and its ${clips === 1 ? "clip" : `${clips} clips`}` : ""}.`), o.number);
+      notice("grid", curly(`Removed “${name}”${clips ? ` and its ${clips === 1 ? "clip" : `${clips} clips`}` : ""}.`), o.number);
     },
     loopClip: async (id, beats) => {
       const name = nameOf(id), o = await change([{ set: id as Ref, field: "loop", now: beats }, ...longerWith(id, beats)]);

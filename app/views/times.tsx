@@ -176,8 +176,8 @@ export function Panel({ song, now, act, place, onPlace, leaving }: { song: Song;
   const part = (name: string, at: number, more: boolean) => <Heading>{name}{more && <span className="from">{at ? `From bar ${barAt(song, at)}` : "From the start"}</span>}</Heading>;
   const buttons = (what: "tempo" | "signature", taken: boolean, mark: { id: string; at: number }, add: () => void, says: typeof tempoSays) => (
     <span className="buttons">
-      {!taken && <Button small label={`Change the ${what} from bar ${next.bar} on`} onPress={() => { add(); onPlace(next.at); }}>Change from bar {next.bar}</Button>}
-      {mark.at > 0 && <Button small label={`Remove this ${what} change`} onPress={() => says(act.removeMark(mark.id))}>Remove this change</Button>}
+      {!taken && <Button small label={`Change from bar ${next.bar} on: the ${what}`} onPress={() => { add(); onPlace(next.at); }}>Change from bar {next.bar}</Button>}
+      {mark.at > 0 && <Button small label={`Remove this change: the ${what}`} onPress={() => says(act.removeMark(mark.id))}>Remove this change</Button>}
     </span>
   );
   // What's heard is written into the song, and the move is over, so nothing sounds different. It's one change with Undo.

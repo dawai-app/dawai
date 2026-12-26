@@ -317,7 +317,7 @@ test("a macro's list says what it moves and how far, a track's own level too", (
   w.cable(energy, hat!.box, "decay", { amount: 2 }); w.cable(energy, drums.level, "level", { amount: 6 });
   const { now, did } = shown(w.song), links = () => now().macros[0]!.links;
   assert.deepEqual(links().map((l) => [l.says, l.text, l.macro]), [
-    ["Dirt", "up to +45 %", dirt], ["Drums: Hat, Filter cutoff", "up to +12 semitones", undefined], ["Drums: Open hat, Filter cutoff", "up to -3 semitones", undefined],
+    ["Dirt", "up to +45 %", dirt], ["Drums: Hat, Filter cutoff", "up to +12 semitones", undefined], ["Drums: Open hat, Filter cutoff", "up to −3 semitones", undefined],
     ["Drums: Hat decay", "up to ×2", undefined], ["Drums: level", "up to +6 dB", undefined]]);
   assert.equal(links()[1]!.value, 0.5 + 12 / 2 / links()[1]!.scale!.high);
   did({ set: drums.track, field: "name", was: "Drums", now: "Kit" });
@@ -343,7 +343,7 @@ test("Master has its boxes as a track does, what's after its level comes after t
   assert.ok(!now().tracks.some((t) => t.id === "main"));
   assert.deepEqual([master().id, master().name, master().nodes.map((n) => n.id), master().mixes, master().late], ["main", "Master", [eq, limiter], 0, 1]);
   assert.deepEqual(master().nodes.map((n) => [n.apart, n.loose]), [[undefined, undefined], [undefined, undefined]]);
-  assert.deepEqual(master().nodes[1]!.settings.map((s) => [s.name, s.text]), [["Push", "0 dB"], ["Ceiling", "-1 dB"]]);
+  assert.deepEqual(master().nodes[1]!.settings.map((s) => [s.name, s.text]), [["Push", "0 dB"], ["Ceiling", "−1 dB"]]);
   assert.deepEqual(["colour", "free", "noNotes", "goes", "unreached", "automation"].filter((k) => k in master()), []);
   const bass = now().tracks[1];
   did({ set: limiter, field: "set.push", now: 6 });
@@ -377,7 +377,7 @@ test("a control that moves much is there once, under the first box, and lists al
   const { now, did } = shown(w.song), controls = () => now().tracks[0]!.controls, of = (id: Id) => controls().find((k) => k.id === id)!;
   assert.deepEqual(controls().map((k) => k.id).sort(), [lfo, wobble, fade].sort());
   assert.deepEqual([of(lfo).moves, of(lfo).also], [{ node: 0, setting: 1 }, [1]]);
-  assert.deepEqual(of(lfo).links!.map((l) => [l.says, l.text, l.to]), [["Compressor threshold", "up to +6 dB", comp], ["Filter cutoff", "up to +24 semitones", filter], ["Wobble depth", "up to +20 %", wobble], ["Level", "up to -3 dB", bass.track]]);
+  assert.deepEqual(of(lfo).links!.map((l) => [l.says, l.text, l.to]), [["Compressor threshold", "up to +6 dB", comp], ["Filter cutoff", "up to +24 semitones", filter], ["Wobble depth", "up to +20 %", wobble], ["Level", "up to −3 dB", bass.track]]);
   assert.deepEqual([of(wobble).state, of(fade).state, of(fade).links!.map((l) => l.says)], ["Moves nothing yet", "Off, moves the pan", ["Pan"]]);
   did({ set: filter, field: "name", was: "filter", now: "Growl" });
   assert.equal(of(lfo).links![1]!.says, "Growl cutoff");
@@ -403,7 +403,7 @@ test("a macro on the tempo has a row for it, last, that says what doesn't move i
   const before = macro().links.length;
   did({ set: energy, field: "tempo", now: -20 });
   const { scale: _, ...row } = macro().links.at(-1)!;
-  assert.deepEqual([macro().links.length, row], [before + 1, { id: `tempo ${macro().id}`, says: "Tempo", to: "song", setting: "tempo", value: 1 / 3, text: "up to -20 bpm" }]);
+  assert.deepEqual([macro().links.length, row], [before + 1, { id: `tempo ${macro().id}`, says: "Tempo", to: "song", setting: "tempo", value: 1 / 3, text: "up to −20 bpm" }]);
   did({ made: { id: "v900", kind: "curve", node: energy, setting: "value" } as Thing });
   assert.equal(macro().links.at(-1)!.note, "Its automation doesn’t move the tempo.");
 });

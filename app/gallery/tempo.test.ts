@@ -30,7 +30,7 @@ test("7/8 from bar 9 moves the bar lines, counts the clips left off them, and re
   const { page, faults } = await open(), before = await music(page), bars = () => page.evaluate(() => (window as unknown as { dawai: { known: () => { music: { time: { ticksAtBarBeat: (bar: number, beat: number) => number } } } } }).dawai.known().music.time.ticksAtBarBeat(12, 1) / 960);
   assert.equal(await bars(), 44);
   await button(page).click();
-  await panel(page).getByRole("button", { name: "Change the signature from bar 9 on" }).click();
+  await panel(page).getByRole("button", { name: "Change from bar 9 on: the signature" }).click();
   await answered(page);
   const signature = panel(page).getByRole("region", { name: "Signature" }), top = signature.getByRole("textbox", { name: "Beats in a bar" });
   await signature.getByText("From bar 9").waitFor();
@@ -44,10 +44,10 @@ test("7/8 from bar 9 moves the bar lines, counts the clips left off them, and re
   assert.deepEqual(await problems(page), []);
   // The check tries the notice's Escape, which the panel takes first and closes on.
   await button(page).click();
-  await signature.getByRole("button", { name: "Remove this signature change" }).click();
+  await signature.getByRole("button", { name: "Remove this change: the signature" }).click();
   await answered(page);
   assert.equal(await bars(), 44);
-  await signature.getByRole("button", { name: "Change the signature from bar 9 on" }).waitFor();
+  await signature.getByRole("button", { name: "Change from bar 9 on: the signature" }).waitFor();
   await page.locator(".notice", { hasText: "bar line" }).waitFor({ state: "detached" }); // nothing is off a line any more
   assert.equal(await music(page), before, "no clip or note changed");
   assert.deepEqual(faults, []);
@@ -56,7 +56,7 @@ test("7/8 from bar 9 moves the bar lines, counts the clips left off them, and re
 test("the notice's Undo takes back that change, and the notice goes", async () => {
   const { page, faults } = await open(), notice = page.locator(".notice", { hasText: "1 clip no longer starts on a bar line." });
   await button(page).click();
-  await panel(page).getByRole("button", { name: "Change the signature from bar 9 on" }).click();
+  await panel(page).getByRole("button", { name: "Change from bar 9 on: the signature" }).click();
   await panel(page).getByRole("textbox", { name: "Beats in a bar" }).fill("7");
   await panel(page).getByRole("textbox", { name: "Beats in a bar" }).press("Enter");
   await notice.getByRole("button", { name: "Undo" }).click();
@@ -198,7 +198,7 @@ test("the notice about clips goes once they're on a line again, whoever puts the
   const { page, faults } = await open(), notice = page.locator(".notice", { hasText: "1 clip no longer starts on a bar line." });
   const make = async () => {
     await button(page).click();
-    await panel(page).getByRole("button", { name: "Change the signature from bar 9 on" }).click();
+    await panel(page).getByRole("button", { name: "Change from bar 9 on: the signature" }).click();
     await panel(page).getByRole("textbox", { name: "Beats in a bar" }).fill("7");
     await panel(page).getByRole("textbox", { name: "Beats in a bar" }).press("Enter");
     await notice.waitFor();

@@ -150,7 +150,7 @@ test("a macro is given the tempo by picking it, and from the panel, and its row 
   const edits = () => pretend(page, (p) => p.heard.flatMap((m) => (m.is === "edit" ? m.steps : [])).map((s) => ("field" in s ? [s.field, "now" in s ? s.now : null] : [])));
   const list = page.getByRole("dialog", { name: "What Energy moves" }), row = list.getByRole("slider", { name: "How far Energy moves the tempo" });
   const pick = async () => {
-    await page.getByRole("button", { name: /^Energy: moves/ }).click();
+    await page.getByRole("button", { name: /^Moves .*: Energy$/ }).click();
     await list.getByRole("button", { name: "+ Move something else…" }).click();
     await page.locator(".tempo [data-pick=can]").waitFor();
   };
@@ -173,13 +173,13 @@ test("a macro is given the tempo by picking it, and from the panel, and its row 
   await list.getByText("up to +10 bpm").waitFor();
   assert.deepEqual(await problems(page), []);
   // The check of the screen puts the notice away with Escape, and that closes the list first.
-  await page.getByRole("button", { name: "Energy: moves 2 things" }).click();
+  await page.getByRole("button", { name: "Moves 2 things: Energy" }).click();
   // Typed, it goes further than the slider.
   await row.focus();
   await page.keyboard.press("Enter");
   await page.keyboard.type("-100");
   await page.keyboard.press("Enter");
-  await list.getByText("up to -100 bpm").waitFor();
+  await list.getByText("up to −100 bpm").waitFor();
   await answered();
   await list.getByRole("button", { name: "Remove: Energy moves the tempo" }).click();
   await row.waitFor({ state: "detached" });

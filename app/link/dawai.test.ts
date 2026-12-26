@@ -781,7 +781,7 @@ test("a lot at once, and one that falls behind gets the whole song in between", 
   }
   assert.deepEqual(await Promise.all(mine.map(outcome)), ["done", "done", "done"]);
   const { tracks } = dawai.known().music!;
-  assert.deepEqual([tracks[0]!.levelText, tracks[0]!.placed[0]!.clip.notes.find((n) => n.id === first.note)!.pitch], ["-59 dB", 63]);
+  assert.deepEqual([tracks[0]!.levelText, tracks[0]!.placed[0]!.clip.notes.find((n) => n.id === first.note)!.pitch], ["−59 dB", 63]);
 });
 
 test("the place: exact when paused, by the song's tempo while it plays, and never back", async () => {

@@ -444,7 +444,7 @@ test("a setting no line can move hasn't got it, and a send's amount has", async 
   assert.equal(await page.getByRole("menuitem", { name: "Show its automation" }).count(), 0);
 
   const song = await gallery.open("view=Clips&pretend=sends");
-  await song.page.getByRole("button", { name: /^Perc: To / }).click();
+  await song.page.getByRole("button", { name: /^To .*: Perc$/ }).click();
   await song.page.getByRole("slider", { name: "Perc to Echo", exact: true }).click({ button: "right" });
   assert.deepEqual(await song.page.getByRole("menuitem").allTextContents(), ["Move this with…", "Ramp…", "Show its automation"]);
   await choose(song.page, "Show its automation");
