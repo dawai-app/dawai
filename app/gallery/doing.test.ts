@@ -204,7 +204,7 @@ test("pressing a notice that goes by itself takes it away, so the knob under it 
     // Its words right over the knob.
     await page.evaluate(([x, y]) => {
       const place = document.querySelector<HTMLElement>(".notices")!, words = place.querySelector("span")!.getBoundingClientRect(), now = place.getBoundingClientRect();
-      Object.assign(place.style, { position: "fixed", width: `${now.width}px`, left: `${now.left + x! - (words.left + words.width / 2)}px`, top: `${now.top + y! - (words.top + words.height / 2)}px`, bottom: "auto", translate: "none" });
+      Object.assign(place.style, { position: "fixed", zIndex: "5", width: `${now.width}px`, left: `${now.left + x! - (words.left + words.width / 2)}px`, top: `${now.top + y! - (words.top + words.height / 2)}px`, bottom: "auto", translate: "none" });
     }, [x, y]);
     const turn = async () => { await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x, y - 30, { steps: 5 }); await page.mouse.up(); await settled(page); };
     await turn();
@@ -221,7 +221,7 @@ test("the press that takes a notice away does nothing else: not to a button unde
   const b = (await under.boundingBox())!, x = b.x + b.width / 2, y = b.y + b.height / 2;
   await page.evaluate(([x, y]) => {
     const place = document.querySelector<HTMLElement>(".notices")!, words = place.querySelector("span")!.getBoundingClientRect(), now = place.getBoundingClientRect();
-    Object.assign(place.style, { position: "fixed", width: `${now.width}px`, left: `${now.left + x! - (words.left + words.width / 2)}px`, top: `${now.top + y! - (words.top + words.height / 2)}px`, bottom: "auto", translate: "none" });
+    Object.assign(place.style, { position: "fixed", zIndex: "5", width: `${now.width}px`, left: `${now.left + x! - (words.left + words.width / 2)}px`, top: `${now.top + y! - (words.top + words.height / 2)}px`, bottom: "auto", translate: "none" });
   }, [x, y]);
   await knob.focus();
   await page.mouse.click(x, y);
