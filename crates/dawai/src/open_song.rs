@@ -67,7 +67,7 @@ pub enum Moves {
 /// How loud it's been, in dB, where 0 is the most a device can play. `None` is silent.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Loudness {
-    /// What the song is turned down by.
+    /// What Volume is at now, from the song's own level. Endlessly low if it's off.
     pub level: f32,
     pub is_muted: bool,
     /// The song at its loudest, before anything is done to it. Over 0 it's held to 0 first.
@@ -2663,6 +2663,29 @@ impl link::Dawai for OpenSong {
 
     fn jump(&mut self, to: Ticks, by: By) -> Result<(), String> {
         self.pressed(by, Press::Jump, |open| open.jump(to))
+    }
+
+    fn volume(&self) -> link::Volume {
+        let Moves::Speakers(speakers) = &self.moves else {
+            return link::Volume {
+                db: Some(crate::launch::QUIET),
+                has_no_sound: true,
+                ..link::Volume::default()
+            };
+        };
+        link::Volume {
+            db: Some(speakers.level()).filter(|db| db.is_finite()),
+            was_moved: speakers.was_turned(),
+            is_muted: speakers.is_muted(),
+            has_no_sound: false,
+        }
+    }
+
+    /// Also while it's muted: that's the last step, so it can be measured what would be heard.
+    fn turns_the_volume(&mut self, to: Option<f32>) {
+        if let Moves::Speakers(speakers) = &mut self.moves {
+            speakers.turn(to.unwrap_or(f32::NEG_INFINITY));
+        }
     }
 
     fn performs(

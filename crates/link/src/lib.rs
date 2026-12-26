@@ -29,7 +29,7 @@ pub use line::Line;
 pub use messages::{Fault, Is, Opened, Someone, node_list};
 pub use songs::{OfSongs, SongsAnswer, SongsAsked, SongsWent, WantsExport};
 pub use sounds::{Not, NotAdded, Of, SOUNDS, Sort, Sound, add_node, add_sound};
-pub use windows::{Playback, Saving, Windows};
+pub use windows::{Playback, Saving, Volume, Windows};
 
 use song::{AddSample, Id, Song, Step, Who};
 use stage::{
@@ -133,6 +133,10 @@ pub trait Dawai {
     /// Play again.
     fn silence(&mut self, by: song::By) -> Result<(), String>;
     fn jump(&mut self, to: Ticks, by: song::By) -> Result<(), String>;
+    /// How loud a person hears it here. Windows are told when that changes.
+    fn volume(&self) -> Volume;
+    /// A person's hand has Volume here, in dB from the song's own level, or off. It's no edit, and only a window asks for it.
+    fn turns_the_volume(&mut self, to: Option<f32>);
     /// A person launches clips, stops tracks or gives them back to the song. Without `when` it's on the next bar line while
     /// the song plays. While nothing plays, a stop or a way back happens at once, and a launch starts the music, heard.
     fn performs(

@@ -5,7 +5,7 @@ use crate::files::NotTaken;
 use crate::songs::SongsWent;
 use crate::sounds::{self, SOUNDS, Sort, Sound};
 use crate::steps::{MadeUp, Wrong};
-use crate::{Address, Playback, Saving, VERSION};
+use crate::{Address, Playback, Saving, VERSION, Volume};
 use kit::describe::{self, Def, Gives, Input, Moves, Unit};
 use serde_json::{Map, Value as Json, json};
 use song::saving::Sound as Ready;
@@ -148,6 +148,9 @@ pub fn fault(now: &Fault) -> Vec<u8> {
     text(&fault)
 }
 
+/// What Volume is at when nothing is to be heard.
+pub const OFF: &str = "off";
+
 /// A window keeps so many lines of what happened.
 const MOST_LINES: usize = 200;
 
@@ -267,6 +270,7 @@ pub fn whole(
         ("bars", &now.bars),
         ("playback", &now.playback),
         ("saving", &now.saving),
+        ("volume", &now.volume),
         ("next", &now.next),
         ("moved", &now.moved),
         ("taken", &now.taken),
@@ -330,6 +334,7 @@ pub struct Now {
     pub bars: Json,
     pub playback: Json,
     pub saving: Json,
+    pub volume: Json,
     pub next: Json,
     pub moved: Json,
     pub taken: Json,
@@ -393,6 +398,7 @@ impl Now {
             ("bars", &self.bars, &before.bars),
             ("playback", &self.playback, &before.playback),
             ("saving", &self.saving, &before.saving),
+            ("volume", &self.volume, &before.volume),
             ("next", &self.next, &before.next),
             ("exports", &self.exports, &before.exports),
         ];
@@ -746,6 +752,22 @@ pub fn saving(now: &Saving) -> Json {
         Saving::Yes => json!({"saving": "yes"}),
         Saving::Failing(why) => json!({"saving": "failing", "why": why}),
     }
+}
+
+pub fn volume(now: &Volume) -> Json {
+    // In hundredths, as an f32 would have a long tail of digits.
+    let db = now.db.map(|db| (f64::from(db) * 100.0).round() / 100.0);
+    let mut said = json!({ "db": db.map_or(Json::from(OFF), Json::from) });
+    for (name, is_so) in [
+        ("moved", now.was_moved),
+        ("muted", now.is_muted),
+        ("no_sound", now.has_no_sound),
+    ] {
+        if is_so {
+            said[name] = true.into();
+        }
+    }
+    said
 }
 
 pub fn next((undo, redo): (Option<u64>, Option<u64>)) -> Json {
@@ -1878,6 +1900,39 @@ mod tests {
                 }),
             ),
             (
+                "dawai-volume",
+                now(Now {
+                    volume: volume(&Volume {
+                        db: Some(-12.5),
+                        was_moved: true,
+                        ..Volume::default()
+                    }),
+                    ..Now::default()
+                }),
+            ),
+            (
+                "dawai-volume-muted",
+                now(Now {
+                    volume: volume(&Volume {
+                        db: Some(-24.0),
+                        is_muted: true,
+                        ..Volume::default()
+                    }),
+                    ..Now::default()
+                }),
+            ),
+            (
+                "dawai-volume-none",
+                now(Now {
+                    volume: volume(&Volume {
+                        db: Some(-24.0),
+                        has_no_sound: true,
+                        ..Volume::default()
+                    }),
+                    ..Now::default()
+                }),
+            ),
+            (
                 "dawai-playback",
                 now(Now {
                     playback: playback(&place),
@@ -2392,6 +2447,7 @@ mod tests {
             bars: example["bars"].clone(),
             playback: example["playback"].clone(),
             saving: example["saving"].clone(),
+            volume: example["volume"].clone(),
             next: example["next"].clone(),
             moved: example["moved"].clone(),
             taken: example["taken"].clone(),
