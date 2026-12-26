@@ -102,8 +102,8 @@
 .volume .says { display: flex; justify-content: space-between; align-items: baseline; gap: 4px; white-space: nowrap; }
 .volume b { font-weight: var(--weight-strong); }
 .volume .says > span, .volume p { font-size: var(--text-small); color: var(--dim); }
-/* In a small window it takes two lines. */
-.volume p { margin: 0; text-align: center; text-wrap: balance; line-height: 1.25; }
+/* It has the column's whole width: a second line would take room from the big knobs. */
+.volume p { margin: 0 -12px; text-align: center; text-wrap: balance; line-height: 1.25; }
 .volume p.gone { visibility: hidden; }
 .volume .bar { position: relative; display: block; height: 24px; cursor: ew-resize; touch-action: none; border-radius: var(--size-radius); }
 .volume .bar::before, .volume .fill { content: ""; position: absolute; inset: 9px 0; border-radius: 3px; background: var(--well); }
