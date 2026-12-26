@@ -53,7 +53,8 @@ pub(super) fn hear(
             Some(numbers) => Ok(reply(&job_name, &measure, &starts, &numbers, &ends)),
             None => Err(late(&job_name)),
         });
-        let says = says.unwrap_or_else(|_| Err(not_here(&job_name, NotHere::CantBeRead)));
+        let says =
+            says.unwrap_or_else(|_| Err(not_here(&job_name, NotHere::CantBeRead(String::new()))));
         let _ = tell.send(says); // whoever asked can be gone
     });
     dawai.works(job).map_err(cant_play)?;

@@ -2,6 +2,7 @@
 //!
 //! The song's thread only reads what's asked, looks whether it can be done, and hands over a copy of the song. Everything
 //! else is done on the agent's own thread, and the file is made on another one that goes on by itself.
+use crate::NotHere;
 use crate::about::{few, info};
 use crate::hear::{self, MOST_BARS, NotLoaded, bar_ends, not_loaded};
 use crate::look::values::Reading;
