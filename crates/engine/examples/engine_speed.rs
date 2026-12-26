@@ -220,6 +220,21 @@ fn drums_by(counts: Clock) -> Plan {
     }
 }
 
+/// The same with one long hit for each drum, and after them more notes than are looked at to see whether it was cut off.
+fn long_walk() -> Plan {
+    let mut plan = drums();
+    let note = |at, long, key| Note {
+        at: Ticks(at),
+        long: Ticks(long),
+        key,
+        velocity: 100,
+    };
+    let hits = (0..16).map(|drum| note(0, 4_000, 36 + drum));
+    let more = (0..1_900).map(|i| note(1 + i / 2, 1, 90));
+    plan.tracks[0].plays[0].notes = hits.chain(more).collect();
+    plan
+}
+
 /// The slowest block of every time round, in milliseconds: the best of them, the middle one and the worst.
 fn slowest(plan: Plan, rounds: usize) -> Result<[f64; 3], String> {
     let start = Start {
@@ -473,6 +488,11 @@ fn main() -> Result<(), String> {
     println!(
         "The block where a drum track goes round, 48 hits held: {best:.3} ms at best, {middle:.3} in the middle, {worst:.3} at \
          worst. A block lasts 0.667 ms."
+    );
+    let [best, middle, worst] = goes_back(long_walk(), 400)?;
+    println!(
+        "The same with 16 hits held and as many notes looked at as there can be: {best:.3} ms at best, {middle:.3} in the \
+         middle, {worst:.3} at worst."
     );
     for (what, counts) in [
         ("on the timeline", Clock::Song),

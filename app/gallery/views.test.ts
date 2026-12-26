@@ -371,10 +371,10 @@ test("Song: the way back to the playhead, and a double click that never reaches 
   await twice(whole);
   assert.deepEqual([await whole.count(), await page.locator(":popover-open").count(), await place()], [0, 0, "51.1"]);
   // What's wrong with a clip, in full.
-  await page.evaluate(() => (window as unknown as { agent: (f: (s: Song) => Partial<Song>) => void }).agent((s) => ({ tracks: s.tracks.map((t) => ({ ...t, placed: t.placed.map((p) => ({ ...p, clip: { ...p.clip, problem: "Sample missing" } })) })) })));
+  await page.evaluate(() => (window as unknown as { agent: (f: (s: Song) => Partial<Song>) => void }).agent((s) => ({ tracks: s.tracks.map((t) => ({ ...t, lack: { says: "Sample missing", why: "“Snare” is missing", wrong: true as const, all: true as const } })) })));
   const lane = page.locator("section[aria-label=Kick] .timeline"), l = (await lane.boundingBox())!;
   await page.mouse.move(l.x + l.width * 0.25, l.y + 20);
-  assert.equal(await lane.getAttribute("title"), "Four floor: Sample missing");
+  assert.equal(await lane.getAttribute("title"), "Four floor: “Snare” is missing");
   assert.deepEqual(faults, []);
 });
 

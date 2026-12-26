@@ -156,6 +156,27 @@ export function recordings() {
   return { song: w.song, vox: vox.track, sample, slice, full, empty, cut };
 }
 
+/** A kit of three samples and a track that plays one, each with a clip in the grid and on the timeline: for what's shown of a
+ *  sample that can't be heard. */
+export function sampled() {
+  const w = new Writing();
+  w.track("Master", 0, "main");
+  const row = w.add("row", "r", { name: "Verse", order: 0 });
+  const sample = (name: string) => w.add("sample", "a", { name, file: `${name}.wav`, rate: 48000, frames: 48000, channels: 1 });
+  const [kick, snare, hat, voice] = ["Kick.wav", "Snare.wav", "Hat.wav", "Voice.wav"].map(sample) as [Id, Id, Id, Id];
+  const track = (name: string, order: number, samples: Id[]) => {
+    const t = w.track(name, order), box = w.node(t.track, "sampler");
+    w.cable(box, t.mute); w.cable(t.track, "main", undefined, { tap: "after" });
+    samples.forEach((s, i) => w.add("entry", "i", { in: box, list: "samples", order: i, set: { sample: { id: s }, low: 36 + i, high: 36 + i } }));
+    const notes: [number, number][] = Array.from({ length: 16 }, (_, i) => [i, 36 + (i % samples.length)]);
+    w.clip(t.track, `${name} beat`, { row }, notes);
+    w.clip(t.track, `${name} beat`, { at: 0, for: 32 }, notes);
+    return { track: t.track, box };
+  };
+  const drums = track("Drums", 1, [kick, snare, hat]), vox = track("Vox", 2, [voice]);
+  return { song: w.song, drums, vox, kick, snare, hat, voice };
+}
+
 /** Tracks with sends: Bass to Master and, before its level, to Room. Perc only by sends, to Room and Echo, with a macro on the
  *  first and a line on the second. Hats goes nowhere. */
 export function sending() {

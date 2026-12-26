@@ -24,6 +24,7 @@ kinds! {
         must("name", NAME),
         may("key", Key),
         may("aim", Number { low: -60.0, high: 0.0 }),
+        may("about", TEXT),
     }
     Tempo "tempo" "b" (one_at_the_start) {
         must("at", TIME),
@@ -86,6 +87,7 @@ kinds! {
         must("on", Switch),
         may("x", PLACE),
         may("y", PLACE),
+        may("tempo", Number { low: -380.0, high: 380.0 }),
         may("set", Settings),
     }
     Entry "entry" "i" {

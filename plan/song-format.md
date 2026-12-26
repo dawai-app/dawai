@@ -26,7 +26,7 @@ Each record is one thing, such as a track or a note. It has an id, a kind and so
 
 | Kind | Letter | Fields |
 |---|---|---|
-| **song** | `song` | name, key (a note and one of seven modes, such as "F minor" or "D dorian", or nothing), aim (loudness target, in LUFS) |
+| **song** | `song` | name, key (a note and one of seven modes, such as "F minor" or "D dorian", or nothing), aim (loudness target, in LUFS), about (a [short text about the song](#the-text-about-the-song), or nothing) |
 | **tempo** | b | at, bpm, then (`hold` or `line` to the next). A `line` is straight against beats, not time: halfway there in beats, the tempo is halfway too |
 | **signature** | g | at, top, bottom. It always starts a new bar, so the bar before may be short |
 | **section** | s | at, name. It lasts until the next |
@@ -34,13 +34,22 @@ Each record is one thing, such as a track or a note. It has an id, a kind and so
 | **row** | r | name, order. A row of the Clips grid |
 | **clip** | c | in (track), name, loop (how long before it repeats), from (how far into the loop it starts), and one place: **row**, or **at** and **for** on the timeline. A grid clip can also have top and bottom, a signature for display only |
 | **note** | x | in (clip), at, pitch (0–127), len, vel (1–127) |
-| **node** | n | in (song, track or a Notes box), is (which node), own (only on a track's own four), name, on, x, y, and its settings under `set` |
+| **node** | n | in (song, track or a Notes box), is (which node), own (only on a track's own four), name, on, x, y, tempo (only on a macro in the song itself: how many bpm it adds to the tempo when it's all the way up), and its settings under `set` |
 | **entry** | i | in (node or sample), list, order, and its values under `set`. One line of a setting that's a list, such as a drum row or a sampler's sample. A sample has one list, `slices`. A slice has no `order`: its `at` decides |
 | **cable** | w | from (node or track), tap, to (node or track), into (an input or a setting), amount |
 | **curve** | v | in (a clip, or nothing for the arrangement), node, setting |
 | **point** | p | in (curve), at, value, then (`hold` or `line`) |
 | **sample** | a | name, file, source, rate, frames, channels, root, beats, and loop points if it has them |
 | **player** | y | name, on (the clip, node or song it plays), setting (needed with a node: the one it plays), code, seed, by |
+
+### The text about the song
+
+`about` says what the song itself can't show, such as what it's going for and what was tried and dropped. It's plain text on several lines, 2,000 characters at most, because every agent reads it.
+
+- **It's one field, so a change replaces all of it.** Undo, the log, who changed it last, copies of the song and saving work as for any other field. A change to it is told without the old or the new text.
+- **Empty means the field isn't there.** The tools and the window take it away when the text is empty or only spaces, and turn other line ends into `\n`.
+- **An older copy of dawai refuses a song that has one,** with the message that it's from a newer dawai, and changes nothing in it. A song that never had one opens there as before. Once the text is taken away and `song.jsonl` is saved without it, the song opens there again, but that copy can't undo those changes or anything before them.
+- **dawai never writes one by itself.** New songs and First song begin without one.
 
 ## Numbers
 

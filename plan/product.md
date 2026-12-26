@@ -6,7 +6,7 @@ A fairly standard DAW that agents can play as well as a person can.
 
 **Playing live**
 - Changes from agents land on a beat, bar or loop. They wait in a visible list, and can be cancelled from it.
-- A person's own knob moves are heard at once. Clips and jumps they launch wait for the next bar.
+- A person's own knob moves and jumps are heard at once. Clips they launch wait for the next bar.
 - An agent can stop the music and start it again, and you hear it, once you've pressed Play or "Hear it" and until you pause. The first sound after dawai opens, and the first after your pause, is always yours. The owner, on 24 December 2026: "Yes, once I've pressed Play". And the same day, asked whether agents may also start music with sound after "Hear it", as after your own Play: "yes to your one question no rush above."
 - Clip launching, and ramps over a number of bars.
 - **Players:** small generators that keep the music changing while agents think.
@@ -35,6 +35,7 @@ A fairly standard DAW that agents can play as well as a person can.
 **Working together**
 - Several named agents, a log of who changed what, and undo for each person and agent.
 - Undo that survives a restart.
+- A short text about each song, saved in it: what it's going for, what was tried and dropped, what to leave alone, what's next. You and agents both write it, and every agent reads it first.
 
 **The app**
 - Song, Clips and Sound views of one song.

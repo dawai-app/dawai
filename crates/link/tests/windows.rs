@@ -1169,6 +1169,41 @@ fn once_a_window_was_told_that_it_took_too_long_nothing_can_come_of_it() {
 }
 
 #[test]
+fn a_sample_is_made_of_whole_bars_of_one_thing() {
+    let desk = Desk::new();
+    let mut window = desk.window();
+    window.greet(SECRET, None);
+    for wrong in [
+        json!({"is": "make_sample", "of": "t3"}),
+        json!({"is": "make_sample", "bars": {"first": 5, "last": 8}}),
+        json!({"is": "make_sample", "of": "Bass", "bars": {"first": 5, "last": 8}}),
+        json!({"is": "make_sample", "of": "t3", "bars": {"first": 5}}),
+    ] {
+        let ask = window.asks(wrong.clone());
+        assert_eq!(window.until(ask).pop().unwrap()["is"], "refused", "{wrong}");
+    }
+    let ask = window.asks(common::example("window-make_sample"));
+    // One at a time.
+    let twice = window.asks(common::example("window-make_sample"));
+    let busy = window.until(twice).pop().unwrap()["wrong"].to_string();
+    assert!(busy.contains("still making the last sample"), "{busy}");
+    let asked = desk.songs().remove(0);
+    let bars = OfSongs::MakeSample {
+        of: Id::new(Kind::Track, 3),
+        bars: (5, 8),
+    };
+    assert_eq!(asked.wants, bars);
+    let made = SongsWent::Made {
+        sample: Id::new(Kind::Sample, 9),
+        number: 431,
+        notes: vec![],
+    };
+    desk.answers(asked, made);
+    let answer = json!({"is": "answer", "ask": ask, "number": 431, "sample": "a9"});
+    assert_eq!(window.until(ask).pop().unwrap(), answer);
+}
+
+#[test]
 fn an_export_is_read_whole_or_refused_and_can_be_cancelled() {
     let desk = Desk::new();
     let mut window = desk.window();

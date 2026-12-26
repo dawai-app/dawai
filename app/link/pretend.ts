@@ -9,6 +9,7 @@ import type {
   Does,
   PlayerNow,
   Stopped,
+  NotLoaded,
   Taken,
   TurnedOn,
   Exporting,
@@ -49,6 +50,7 @@ export const INSTRUCTIONS = "# Making music in dawai\n\nLook first.\n";
 const TAKES = [
   "loop",
   "edit",
+  "make_sample",
   "turn",
   "undo",
   "cancel",
@@ -162,6 +164,7 @@ export class Pretend {
   moved: Whole["moved"] = [];
   taken: Whole["taken"] = [];
   players: PlayerNow[] = [];
+  notLoaded: NotLoaded[] = []; // the samples that can't be heard. Say a new list as `not_loaded`
   tempoTaken: TempoTaken | null = null;
   turnedOn: TurnedOn[] = [];
   happened: Whole["happened"]; // what it says of the changes before. Only what a test gives it
@@ -354,6 +357,7 @@ export class Pretend {
       tempo_taken: tempoTaken,
       turned_on: this.turnedOn,
       players: this.players,
+      not_loaded: this.notLoaded,
       exports,
       louder: this.louder,
       measuring: this.measured,
@@ -379,6 +383,13 @@ export class Pretend {
       const id = 1 + Math.max(0, ...this.exports.map((e) => e.export)), name = m.name ?? this.called;
       this.exporting([...this.exports, { export: id, name: m.stems ? `${name} stems` : `${name}.wav`, by: "p1", ...(m.bars && { bars: m.bars }), how: "waiting" }]);
       return this.say(done({ is: "answer", ask: m.ask, export: id }));
+    }
+    if (m.is === "make_sample") {
+      const id = `a${this.#ids++}` as Id, made = { id, kind: "sample", name: `Sample of bars ${m.bars.first}-${m.bars.last}`, file: `${id}.wav`, rate: 48000, frames: 48000, channels: 2 } as Thing;
+      this.#apply({ made });
+      const change = this.#log("p1", [{ made }], "made a sample", []);
+      this.say({ is: "change", change });
+      return this.say(done({ is: "answer", ask: m.ask, number: change.edit, sample: id, ...(this.says && { notes: this.says }) }));
     }
     if (m.is === "measure") { // the same
       const number = 1 + (this.measured?.measuring ?? 0);
@@ -641,6 +652,8 @@ export class Pretend {
     this.acts = { did: [{ made }, ...this.acts!.did], ids: { ...this.acts!.ids, "?sample": id } };
   }
 
+  /** What there is to say of the next samples that are made. */
+  says?: string[];
   /** What a request with an action in it comes to, which the test says: nothing here works that out. */
   acts: { did: Fact[]; ids?: Record<MadeUp, Id>; outcome?: WhatItDid } | undefined;
   #act(ask: number, group?: string, back: Fact[] = []) {

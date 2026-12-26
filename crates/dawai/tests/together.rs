@@ -7,6 +7,8 @@ use common::{Dawai, Place, until};
 use nodes as _; // so that this test program has them too
 use serde_json::{Value, json};
 
+#[path = "together/about.rs"]
+mod about;
 #[path = "common/agent.rs"]
 mod agent;
 #[path = "together/became.rs"]
@@ -21,6 +23,8 @@ mod files;
 mod instrument;
 #[path = "together/jam.rs"]
 mod jam;
+#[path = "together/makes_samples.rs"]
+mod makes_samples;
 #[path = "together/people.rs"]
 mod people;
 #[path = "together/picks.rs"]

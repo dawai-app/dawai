@@ -1,0 +1,148 @@
+#!/usr/bin/env python3
+"""Outside code only under licences we may use, and all their notices in one file.
+
+  checks/full/licences                looks at every crate and npm package that dawai is built with
+  checks/full/licences --to <file>    also writes the notices that go into the app there
+
+The rule, by the chief architect (#359, #360). dawai itself is under GPL-3.0-only.
+- Outside code may be under one of MAY, and fonts under OFL-1.1, without asking about the licence. With "A OR B", one of them is
+  enough, and with "A AND B" it takes both. What's only for building or testing has to pass too, but needs no notice.
+- Anything else, such as GPL, LGPL or AGPL, or no licence at all, needs the chief architect's yes first. Then it goes in AGREED.
+- MPL-2.0 is fine as long as we use the code unchanged, and not for a file marked "Incompatible With Secondary Licenses".
+- A new crate needs their yes by name in checks/parts.json as well, whatever its licence.
+What a package says of itself isn't proof, and none of us is a lawyer.
+Before dawai goes to other people, somebody looks at two things: FFmpeg's part in Electron, which is under LGPL, and objc2, whose
+makers write that it's unclear what Xcode's licence means for code derived from Apple's SDKs.
+"""
+import json, os, re, subprocess, sys
+from pathlib import Path
+
+MAY = {"MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Zlib", "0BSD", "Unicode-3.0", "MPL-2.0"}
+FONTS = {"OFL-1.1"}  # only for packages whose name says that they're a font
+# A package's name, the licence it was agreed with, and why.
+AGREED = {
+    "graceful-fs": ("BlueOak-1.0.0", "as free as MIT, and only for building: Electron's npm package brings it"),
+}
+# Some come without a licence file. Theirs are in checks/licences, taken by hand from where each one says its code is, at the
+# commit it was made from. objc2 had no text there yet, so it's from December 2026. No list of crates names Rust's own library, but it's in every Rust program.
+RUST = "Rust's standard library"
+BY_HAND = {
+    "dasp": ["dasp_frame", "dasp_sample"],
+    "objc2": ["dispatch2", "objc2", "objc2-audio-toolbox", "objc2-core-audio", "objc2-core-audio-types", "objc2-core-foundation", "objc2-encode", "objc2-foundation"],
+    "rquickjs": ["rquickjs-core", "rquickjs-sys"],
+    "rust": [RUST],
+}
+IS_NOTICE = re.compile(r"(licen[sc]e|copying|copyright|notice|unlicense)", re.I)
+MARKED = re.compile(r'"Incompatible With Secondary Licenses"')
+RULE = "The rule is at the top of checks/full/licences."
+
+
+def may(says, allowed):
+    """Whether we may use what's under `says`, such as "(MIT OR Apache-2.0) AND Unicode-3.0". What it can't read, we may not."""
+    words = re.findall(r"[()]|[^\s()]+", says.replace("/", " OR "))
+
+    def one():
+        word = words.pop(0)
+        if word != "(":
+            return word in allowed
+        inner = either()
+        if words.pop(0) != ")":
+            raise IndexError
+        return inner
+
+    def joined(word, part):
+        good = [part()]
+        while words and words[0] == word:
+            words.pop(0)
+            good.append(part())
+        return good
+
+    def either():
+        return any(joined("OR", lambda: all(joined("AND", one))))
+
+    try:
+        return either() and not words
+    except IndexError:
+        return False
+
+
+def problems(packages):
+    """What's wrong with their licences. Each package is a name, a version, and what it says of its licence, if anything."""
+    wrong = []
+    for name, version, says in packages:
+        if says and AGREED.get(name, [None])[0] == says:
+            continue
+        if not isinstance(says, str) or not says.strip():
+            wrong.append(f"{name} {version} names no licence.")
+        elif not may(says, MAY | FONTS if name.startswith("@fontsource") else MAY):
+            wrong.append(f"{name} {version} is under {says}, which we may not use without asking.")
+    return wrong
+
+
+def crates():
+    """Every outside crate, and the ids of those that are in our program on a Mac."""
+    def ask(*more):
+        return json.loads(subprocess.check_output(["cargo", "metadata", "--locked", "--format-version", "1", *more]))
+
+    every, mac = ask(), ask("--filter-platform", "aarch64-apple-darwin")
+    needs = {node["id"]: [dep["pkg"] for dep in node["deps"] if any(kind["kind"] is None for kind in dep["dep_kinds"])] for node in mac["resolve"]["nodes"]}
+    inside, todo = set(), [package["id"] for package in mac["packages"] if package["name"] == "dawai" and not package["source"]]
+    while todo:
+        if (one := todo.pop()) not in inside:
+            inside.add(one)
+            todo += needs[one]
+    return [package for package in every["packages"] if package["source"]], inside
+
+
+def npm():
+    """Every package the app's lock file names, by its folder. Those without `dev` are in the window."""
+    packages = json.loads(Path("app/package-lock.json").read_text())["packages"]
+    return {at: {**says, "name": at.split("node_modules/")[-1]} for at, says in packages.items() if at}
+
+
+def notices(name, folder):
+    """The texts of its licence files, and of what it has inside, such as QuickJS. Nothing if it has none of its own."""
+    files = [file for file in folder.rglob("*") if file.is_file() and IS_NOTICE.match(file.name) and file.suffix.lower() in ("", ".md", ".txt", ".mit", ".apache") and "node_modules" not in file.relative_to(folder).parts]
+    files.sort(key=lambda file: (len(file.relative_to(folder).parts), file.name))
+    by_hand = [Path("checks/licences", f"{file}.txt") for file, names in BY_HAND.items() if name in names]
+    if not by_hand and (not files or files[0].parent != folder):
+        return []
+    files = by_hand + files
+    return [file.read_text(errors="replace").strip() for file in files]
+
+
+def collected(inside):
+    """All the notices as one text, each only once, and what's wrong. `inside`: name, version, licence, and folder."""
+    wrong, texts = [], {}
+    for name, version, says, folder in sorted(inside):
+        found = notices(name, folder)
+        if not found:
+            wrong.append(f"{name} {version} has no licence file of its own. Look for it where its code is, put it in checks/licences, and name it in BY_HAND.")
+        if "MPL-2.0" in says:
+            marked = [file for file in folder.rglob("*") if file.is_file() and not IS_NOTICE.match(file.name) and MARKED.search(file.read_text(errors="replace"))]
+            wrong += [f"{name} {version}: {file.relative_to(folder)} is marked “Incompatible With Secondary Licenses”, so we may not use it." for file in marked]
+        for text in found:
+            texts.setdefault(text, []).append(f"{name} {version} ({says})")
+    line = "=" * 80
+    return "\n\n".join(f"{line}\n" + "\n".join(dict.fromkeys(of)) + f"\n{line}\n\n{text}" for text, of in texts.items()), wrong
+
+
+def main():
+    outside, on_a_mac = crates()
+    packages = npm()
+    wrong = problems([(one["name"], one["version"], one["license"]) for one in outside] + [(one["name"], one["version"], one.get("license")) for one in packages.values()])
+    inside = [(RUST, "", "MIT OR Apache-2.0", Path("checks/licences/rust"))]
+    inside += [(one["name"], one["version"], one["license"] or "", Path(one["manifest_path"]).parent) for one in outside if one["id"] in on_a_mac]
+    inside += [(one["name"], one["version"], str(one.get("license")), Path("app", at)) for at, one in packages.items() if not one.get("dev")]
+    text, missing = collected(inside)
+    if wrong or missing:
+        sys.exit("\n".join([*dict.fromkeys(wrong), *missing, RULE]))
+    if sys.argv[1:2] == ["--to"]:
+        begins = "dawai is free software under the GNU General Public License, version 3. Its source is at https://github.com/dawai-app/dawai.\nThis is the outside code in it, with the licences of each. The window runs in Electron, whose notices are in files of their own beside this one."
+        Path(sys.argv[2]).write_text(f"{begins}\n\n{text}\n")
+    print(f"{len(outside)} crates and {len(packages)} npm packages, all under licences we may use. {len(inside)} are in the app.")
+
+
+if __name__ == "__main__":
+    os.chdir(Path(__file__).resolve().parent.parent.parent)
+    main()
