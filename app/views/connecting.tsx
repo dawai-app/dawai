@@ -2,7 +2,7 @@
 // envelope that moves nothing: "Connect to…" in its box's menu.
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { ActionsAt, PickBar, type MenuItem, type Picked } from "../look/index.ts";
-import type { Act, MoveTarget, NewMacro, Node, Song } from "./model.ts";
+import { notYet, type Act, type MoveTarget, type NewMacro, type Node, type Song } from "./model.ts";
 import type { Open } from "./slot.ts";
 import { openAutomation } from "./tabs/automation.tsx";
 
@@ -54,7 +54,7 @@ function hitAt(song: Song, picking: string, on: Element): Hit | undefined {
 
 interface Asked { x: number; y: number; target: MoveTarget }
 /** `onList`: show what was connected. `onNamed`: a new macro's name is to be typed. `over`: nothing can be changed. */
-export function useConnecting({ song, act, over, open, selected, onList, onNamed }: { song: Song; act: Act; over: boolean; open: Open; selected?: string; onList: (macro: string, link: string) => void; onNamed: (made: NewMacro) => void }) {
+export function useConnecting({ song, act, over, open, selected, onList, onNamed, onRamp }: { song: Song; act: Act; over: boolean; open: Open; selected?: string; onList: (macro: string, link: string) => void; onNamed: (made: NewMacro) => void; onRamp: (target: MoveTarget) => void }) {
   const [picking, pick] = useState<{ from: string; name: string }>(), [refused, refuse] = useState<string>();
   const [choosing, choose] = useState<Asked>(), [boxAt, ask] = useState<{ x: number; y: number; box: string; more: boolean }>();
   const where = useRef({ x: 0, y: 0 }), asks = useRef(0);
@@ -142,10 +142,15 @@ export function useConnecting({ song, act, over, open, selected, onList, onNamed
     const lane = act.laneOf?.(target), track = lane === undefined ? undefined : trackFor(song, target, selected);
     return track === undefined ? [] : [{ name: "Show its automation", onPress: () => show(track, lane!) }];
   };
+  /** A send's amount is in a list that stands over the view: it goes, so the Ramp box is in reach. */
+  const ramps = (target: MoveTarget): MenuItem[] => (!act.rampOf?.(target) ? [] : [{ name: "Ramp…", cannot: notYet(act, "ramp"), onPress: () => {
+    document.querySelectorAll<HTMLElement>(".popover:popover-open").forEach((p) => p.hidePopover());
+    onRamp(target);
+  } }]);
   const connecting: Connecting = {
     picking: picking?.from,
     takes: (box) => !!picking && reaches(song, picking.from, box),
-    menu: (target, fixed) => [{ name: "Move this with…", cannot: fixed ? FIXED : undefined, onPress: () => choose({ ...where.current, target }) }, ...shows(target)],
+    menu: (target, fixed) => [{ name: "Move this with…", cannot: fixed ? FIXED : undefined, onPress: () => choose({ ...where.current, target }) }, ...ramps(target), ...shows(target)],
     start: (id) => { stop(); const is = song.macros.find((m) => m.id === id) ?? nodesOf(song).find((n) => n.id === id); if (is) pick({ from: id, name: is.name }); },
   };
   const moveWith = (from: string | undefined, target: MoveTarget) => void Promise.resolve(act.connectMacro(from, target)).then((is) => {

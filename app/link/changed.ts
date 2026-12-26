@@ -16,6 +16,21 @@ function setIn(did: Edit["did"] = []): string[] {
   return did.flatMap((f) => ("set" in f && f.field.startsWith("set.") && !fresh.has(f.set) ? [`${f.set} ${f.field.slice("set.".length)}`] : []));
 }
 
+/** The clips that a change is about, also through what's in them. `get`: what the song has of an id, before or after. */
+export function clipsIn(did: Edit["did"], get: (id: Id) => { kind: string; in?: unknown } | undefined): Id[] {
+  const made = new Map(did.flatMap((f) => ("made" in f ? [[f.made.id, f.made] as const] : "gone" in f ? [[f.gone.id, f.gone] as const] : []))) as ReadonlyMap<Id, { kind: string; in?: unknown }>;
+  const found = new Set<Id>();
+  for (const f of did) {
+    let id: unknown = "made" in f ? f.made.id : "gone" in f ? f.gone.id : f.set;
+    for (let deep = 0; deep < 3 && typeof id === "string"; deep++) {
+      const thing = made.get(id as Id) ?? get(id as Id);
+      if (thing?.kind === "clip") found.add(id as Id);
+      id = thing && ["note", "curve", "point"].includes(thing.kind) ? thing.in : undefined;
+    }
+  }
+  return [...found];
+}
+
 /** What was done lately, once dawai has said what's waiting. `bar`: how long the one that plays is, in quarter notes. `more`:
  *  one more change. dawai says that it's waiting before it says what it is, so one that isn't has landed. */
 export function heard(all: readonly Lately[], waiting: readonly Waiting[], you: string, running: number, bar: number, more?: Omit<Lately, "heard">): readonly Lately[] {

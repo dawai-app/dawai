@@ -93,6 +93,7 @@ impl Desk {
             format,
             bars,
             some: None,
+            apart: Default::default(),
             by: Who::new("a1"),
             by_name: "Juniper".into(),
             says: Box::new(move |made| {
@@ -670,6 +671,7 @@ impl Desk {
             format: Format::Float32,
             bars: vec![],
             some: None,
+            apart: Default::default(),
             by: Who::new("a1"),
             by_name: "Juniper".into(),
             says: Box::new(says),
@@ -790,6 +792,7 @@ fn a_fault_once_an_export_has_its_name_still_says_where_it_is() {
         format: Format::Float32,
         bars: vec![],
         some: None,
+        apart: Default::default(),
         by: Who::new("a1"),
         by_name: "Juniper".into(),
         says: Box::new(|_| panic!("a fault, on purpose")),

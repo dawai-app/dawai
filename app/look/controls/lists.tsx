@@ -1,4 +1,5 @@
 import { Children, cloneElement, isValidElement, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactElement, type ReactNode } from "react";
+import { trackVars } from "../tokens.ts";
 import { Who, type Person } from "../who.tsx";
 import { useArrows } from "./arrows.ts";
 import { Button, Heading } from "./basic.tsx";
@@ -28,7 +29,7 @@ export function LiveList({ heading, count, action, label, empty, gone, children 
   const now = Children.toArray(children).filter((e): e is ReactElement<Record<string, unknown>> => isValidElement(e));
   const [held, hold] = useState(false), [, again] = useState(0), kept = useRef(now), timer = useRef(0), part = useRef<HTMLDivElement>(null);
   const still = held && kept.current.length > 0, here = new Map(now.map((e) => [e.key, e])), fresh = still ? now.filter((e) => e.type !== Day && !kept.current.some((k) => k.key === e.key)).length : 0;
-  const shown = still ? kept.current.map((k) => here.get(k.key) ?? (k.type === Day ? k : cloneElement(k, k.type === PastLine ? { gone } : { past: true, when: gone, actions: [], children: undefined, refusal: undefined, hint: undefined }))) : now;
+  const shown = still ? kept.current.map((k) => here.get(k.key) ?? (k.type === Day ? k : cloneElement(k, k.type === PastLine ? { gone } : { past: true, when: gone, actions: [], details: undefined, children: undefined, refusal: undefined, hint: undefined }))) : now;
   useLayoutEffect(() => { kept.current = still ? kept.current.map((k) => here.get(k.key) ?? k) : now; });
   // "3 new" goes when it's pressed. The keyboard then goes on to the first of them.
   const to = useRef<number>(undefined);
@@ -54,10 +55,15 @@ export function LiveList({ heading, count, action, label, empty, gone, children 
 
 export interface Action { name: string; label?: string; onPress: () => void; disabled?: boolean; cannot?: string; main?: boolean } // `main`: the bright one
 
+/** Which track a row is about, after who. `colour`: the track's, or none for Master and one that's gone. `all`: the names, when
+ *  `name` says how many, such as "3 tracks". */
+export interface On { name: string; colour?: number; all?: string }
+
 /** One thing someone did, will do or keeps running, or one sound to pick. Two lines: who, when and buttons, then what. */
-export function Row({ id, who, title, what, when, actions = [], past, flat, details, refusal, hint, children }: {
+export function Row({ id, who, on, title, what, when, actions = [], past, flat, details, refusal, hint, children }: {
   id?: string; // so something else can send the keyboard here
   who?: Person;
+  on?: On; // the track's name gives way to the rest, and isn't shown when there's hardly any room
   title?: string; // instead of `who`
   what?: ReactNode;
   when?: string; // "in 2 bars", "undone by you", "Stopped"
@@ -72,11 +78,12 @@ export function Row({ id, who, title, what, when, actions = [], past, flat, deta
   const [open, setOpen] = useState(false);
   const press = (a: Action, i: number) => <Button key={i} small kind="quiet" label={a.label} disabled={a.disabled} cannot={a.cannot} onPress={a.onPress}>{a.name}</Button>;
   return (
-    <li id={id} title={hint} className={"line" + (past ? " past" : "") + (flat ? " flat" : "") + (open ? " opened" : "")} data-item tabIndex={-1}
+    <li id={id} title={[on && `${who ? `${who.name}, on ` : ""}${on.all ?? on.name}`, hint].filter(Boolean).join(". ") || undefined} className={"line" + (past ? " past" : "") + (flat ? " flat" : "") + (details ? " opens" : "") + (open ? " opened" : "")} data-item tabIndex={-1}
       onKeyDown={(e) => { if (details && e.key === "Enter" && e.target === e.currentTarget) setOpen(!open); }}
       onClick={(e) => { if (details && !(e.target as HTMLElement).closest("button")) setOpen(!open); }}>
       <div className="top">
         {who ? <Who who={who} /> : <b>{title}</b>}
+        {on && <span className="on"><i /><span role="img" aria-label={`, on ${on.all ?? on.name}`} className={on.all ? "several" : on.colour === undefined ? "plain" : ""} style={{ ...(on.colour !== undefined && trackVars(on.colour)), minWidth: `${Math.min(5, on.name.length)}ch` }}>{on.name}</span></span>}
         {flat && what && <div className="what">{what}</div>}
         {when && <span className="when">{when}</span>}
         {actions.map(press)}

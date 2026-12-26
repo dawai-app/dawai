@@ -1,5 +1,5 @@
 Write, add or take out the notes of a clip
-also: melody chords pattern rhythm velocity pitch
+also: melody chords pattern rhythm velocity pitch grid drums steps
 
 Notes that start together are a chord. This replaces what's in bar 1 and leaves the rest:
 
@@ -12,3 +12,9 @@ A note with a start and pitch that's there already only gets the new length and 
 To take one out, its start and pitch are enough:
 
 {"notes": "bass/Answer", "without": "2|4.5 C3"}
+
+Drums are easier to see as a grid, with a line for each: its pitch, or its name if the track has rows. `x` is a hit, `X` a loud one, `o` a soft one and `.` nothing:
+
+{"notes": "bass/Answer", "are": "C2 |X...x...X...x...|X...x...X..x.x..|\nEb2 |....o.......o...|....o.......o.o.|"}
+
+A bar of 4/4 has 16 steps. With another number, such as 12, they're spread evenly over the bar. A hit is as long as its step. The first bar is the clip's first, or the first of `bars`, and bars that a line doesn't reach are empty. Replies always have ordinary notes.

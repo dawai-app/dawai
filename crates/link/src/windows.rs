@@ -38,7 +38,7 @@ const SLOW: &str =
     "the disk is slow, so the last changes aren't on it yet. dawai is still saving them";
 
 /// What can always be asked for. `file` is to bring a sound file, over a connection of its own.
-const TAKES: [&str; 29] = [
+const TAKES: [&str; 31] = [
     "edit",
     "turn",
     "undo",
@@ -55,6 +55,8 @@ const TAKES: [&str; 29] = [
     "solo",
     "unsolo",
     "give_back",
+    "ramp",
+    "stop_ramp",
     "turn_tempo",
     "let_go_tempo",
     "give_tempo_back",
@@ -520,7 +522,13 @@ impl Windows {
             .filter(|(number, now, _)| *number == self.number && *now == self.now);
         let shared = match made {
             Some((_, _, shared)) => shared,
-            None => Arc::new(messages::whole(self.number, song, &self.now, &self.you)),
+            None => Arc::new(messages::whole(
+                self.number,
+                song,
+                &self.now,
+                &self.you,
+                |change| dawai.stage().tracks_changed_by(change),
+            )),
         };
         self.whole = Some((self.number, self.now.clone(), shared.clone()));
         let window = &self.windows[window];
@@ -1126,7 +1134,10 @@ impl Windows {
                     Err(refused) => Answer::refused(number, &refused, &nothing_new, &self.you),
                 }
             }
-            ("launch" | "stop" | "back" | "solo" | "unsolo" | "give_back", _) => {
+            (
+                "launch" | "stop" | "back" | "solo" | "unsolo" | "give_back" | "ramp" | "stop_ramp",
+                _,
+            ) => {
                 let (records, sound) = (dawai.stage().song().records(), dawai.stage().sound());
                 let asked = match performs::read(what, |name| ask.get(name), records, sound) {
                     Ok(asked) => asked,
