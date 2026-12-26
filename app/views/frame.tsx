@@ -182,8 +182,8 @@ function About({ who, onConnect }: { who: Person; onConnect?: () => void }) {
 /** A setting that "Ramp…" was chosen for. `n`: each time counts. */
 export interface AskRamp { target: MoveTarget; n: number }
 
-export function Macros({ song, act, volume, knobs, added, shows, ramping }: { song: Song; act: Act; volume?: VolumeNow; knobs: (id: string, element: HTMLElement | null) => void; added?: NewMacro; shows?: ShowLink; ramping?: AskRamp }) {
-  const [ramp, set] = useState<{ target?: MoveTarget; to: string; over: string }>({ to: "90", over: "4" }), [recording, record] = useState(false), [renaming, rename] = useState<{ id: string; group?: string }>();
+export function Macros({ song, playing, act, volume, knobs, added, shows, ramping }: { song: Song; playing: boolean; act: Act; volume?: VolumeNow; knobs: (id: string, element: HTMLElement | null) => void; added?: NewMacro; shows?: ShowLink; ramping?: AskRamp }) {
+  const [ramp, set] = useState<{ target?: MoveTarget; to: string; over: string }>({ to: "90", over: "4" }), [renaming, rename] = useState<{ id: string; group?: string }>();
   const connects = useConnects();
   useEffect(() => { if (added) rename(added); }, [added]);
   const box = useRef<HTMLDivElement>(null), off = notYet(act, "ramp");
@@ -285,7 +285,10 @@ export function Macros({ song, act, volume, knobs, added, shows, ramping }: { so
       <div aria-live="polite"><Field label="over" unit="bars" value={ramp.over} problem={no?.field === "over" ? no.refused : undefined} onChange={(over) => change({ over })} onEnter={start} /></div>
       <Button onPress={start}>Start</Button>
     </div>}
-    {!notYet(act, "record") && <span className="record"><Button kind="alarm" on={recording} onPress={() => record(!recording)}>{recording ? "Recording" : "Record moves"}</Button></span>}
+    {!notYet(act, "record") && <span className="record">
+      <Button kind="alarm" on={!!song.recording} onPress={() => act.record(!song.recording)}>{song.recording ? "Recording" : "Record moves"}</Button>
+      <span className="dim" aria-live="polite">{song.recording && !playing ? "Press Play to record." : ""}</span>
+    </span>}
   </>);
   return (
     <>

@@ -549,6 +549,7 @@ export function Views() {
       letGoTempo() {},
       giveTempoBack: () => { tempo.current = undefined; set((o) => ({ ...o, tempoMoved: undefined })); },
       giveBack: (id) => back(giveBack(songNow.current, id)),
+      record: (on) => set((o) => ({ ...o, recording: on || undefined })),
       allBack: () => {
         back(allBack(songNow.current, state === "off-held" ? { id: "energy", who: "Ana", name: "Energy" } : undefined));
         set((o) => ({ ...o, happened: [{ id: "back", who: you, text: "turned automation back on", when: "", edit: false }, ...o.happened.filter((e) => e.id !== "back")] }));

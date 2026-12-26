@@ -44,8 +44,8 @@ for (const [height, whole] of [[720, false], [900, true]] as const) test(`the bi
   await has(page);
   await shows("");
   assert.equal(await page.locator(".bigs .macro").count(), 3);
-  // Where all three are seen whole, the column has nothing to scroll.
-  if (whole) assert.ok(await bigs.evaluate((e) => e.scrollHeight <= e.clientHeight));
+  // In a tall window all three are seen, down to what each moves. Only "+ Macro", under them, may have to be scrolled to.
+  if (whole) assert.ok(await bigs.evaluate((e) => [...e.querySelectorAll("[data-macro] > button")].every((b) => b.getBoundingClientRect().bottom <= e.getBoundingClientRect().bottom)));
   assert.deepEqual(faults, []);
 });
 

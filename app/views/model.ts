@@ -18,8 +18,9 @@ export interface Placed { clip: Clip; from: number; beats: number; into?: number
  *  to turn: only `text` says what's in it. */
 export interface Setting { id?: string; name: string; value: number; live?: number; at?: () => number | undefined; says?: (at: number) => string; mover?: () => Mover | undefined; text: string; movedBy?: string; moved?: boolean; words?: boolean; fixed?: boolean; back?: WayBack }
 /** A setting something has moved, as dawai says it, with the way back. Without `held` its automation is off. With it, it has
- *  none, and `held` is what it was, such as "35 %". `since`: "Moss’s ramp" or "Moss turned it", when someone else turned it off. */
-export interface WayBack { id: string; held?: string; since?: string }
+ *  none, and `held` is what it was, such as "35 %". `since`: "Moss’s ramp" or "Moss turned it", when someone else turned it off.
+ *  `again`: its automation has it back by itself, "at bar 17" or "at the next Play". */
+export interface WayBack { id: string; held?: string; since?: string; again?: string }
 /** `holds`: it's a Notes box, and what's inside comes right after it. `inside`: the Notes box it's in, by its id.
  *  `apart`: no sound comes to it from the one before, such as a second saw beside the first. `after`: what goes into it isn't
  *  the one right before it but this one of the `nodes`. `off`: switched off by hand. `loose`: it isn't joined up, so it can't be heard:
@@ -88,7 +89,7 @@ export interface FillActs {
 }
 /** A setting that isn't as the song has it, because a hand moved it. `on`: the hand is on it still. `off`: it has let go, and
  *  the automation is off. `since`: "Moss turned it", when that was someone else. */
-export interface Hand { who: Person; on: boolean; value: number; text: string; off?: true; since?: string }
+export interface Hand { who: Person; on: boolean; value: number; text: string; off?: true; since?: string; again?: string }
 /** What has a sound of its own: a track, or Master, which has no colour. */
 export type Channel = Omit<Track, "colour"> & { colour?: number };
 /** Master, the track "main". It isn't among the song's `tracks`: it has no clips, and it can't be removed, muted, soloed or sent anywhere. */
@@ -232,7 +233,7 @@ export type NotRamped = void | { refused: string; field: "to" | "over" };
 /** Who just changed a track, and the line about it: "Moss: made the filter darker, bar 21". */
 export interface Changed { by: Person; what: string }
 /** For a control's `back`. */
-export const wayBack = (act: Pick<Act, "giveBack">, b: WayBack | undefined) => b && { held: b.held, since: b.since, onBack: () => act.giveBack(b.id) };
+export const wayBack = (act: Pick<Act, "giveBack">, b: WayBack | undefined) => b && { held: b.held, since: b.since, again: b.again, onBack: () => act.giveBack(b.id) };
 /** The number in a field. Nothing typed isn't 0. */
 export const typed = (words: string) => (words.trim() ? Number(words.trim().replace(",", ".")) : NaN);
 /** Bars that go round, in beats: from the start of the first to the end of the last. */
@@ -270,6 +271,7 @@ export interface Song {
   apart?: readonly Apart[]; // the settings a file would have otherwise than they're heard now
   back?: string; // on "Back to the song" while that waits, such as "Back next bar"
   off?: readonly string[]; // every setting whose automation is off, by name, such as "Lead cutoff". dawai doesn't say yet
+  recording?: true; // knob moves are being recorded. Only as dawai says it
   coming: Change[];
   tempoMoved?: MovedTempo;
   happened: Event[];
@@ -306,8 +308,9 @@ export interface Importing { rows: readonly Arriving[]; add: (files: readonly { 
 
 /** A notice at the bottom of the window. `kept`: it's about a Keep that can be changed, and this is its line in What's
  *  happened. `clip`: it's about a clip that was put in the grid, and can be shown there. `put`: it's about a copy put in the
- *  song, which can be changed. `show`: a clip in the song that it can show. */
-export interface Said extends Message { kept?: string; bars?: { from: number; to: number }; clip?: string; put?: Put; show?: string; change?: number; way?: Way }
+ *  song, which can be changed. `show`: a clip in the song that it can show.
+ *  `lane`: a setting's automation that it can show, on `track` if it's on one. */
+export interface Said extends Message { kept?: string; bars?: { from: number; to: number }; clip?: string; put?: Put; show?: string; lane?: { id: string; track?: string }; change?: number; way?: Way }
 
 /** What moves on every frame. Read from here while drawing, never through React. */
 export interface Now {
@@ -467,6 +470,7 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   volume: (to: Volume["db"]) => void | Promise<unknown>; // a hand has it here now. No edit, and there's nothing to undo
   giveTempoBack: () => void; // "Back to 126": the song's own again
   allBack: () => void; // "Turn automation back on": everything that's off
+  record: (on: boolean) => void; // "Record moves"
   keep: (what?: Keep) => NotKept | Promise<NotKept>; // without `what`, the last bars, as many as the core says
   wouldKeep?: (what: Keep) => WouldKeep | Promise<WouldKeep>; // asked before pressing Keep
   rampOf?: (to: MoveTarget) => Rampable | undefined; // nothing for a setting with nothing between two values

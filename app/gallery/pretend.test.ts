@@ -253,7 +253,7 @@ test("what dawai can't do yet is off, says so, and does nothing", async () => {
     const { page } = await gallery.open(`view=${view}&pretend`);
     // A dawai that can't launch: one that takes none of those requests.
     await knob(page).waitFor();
-    await pretend(page, (p) => { p.takes = p.takes.filter((t) => !["launch", "stop", "back", "solo", "unsolo", "keep", "stop_agents", "ramp"].includes(t)); p.cut(); });
+    await pretend(page, (p) => { p.takes = p.takes.filter((t) => !["launch", "stop", "back", "solo", "unsolo", "keep", "stop_agents", "ramp", "record"].includes(t)); p.cut(); });
     await page.waitForFunction(() => !(window as unknown as Its).dawai.known().takes.has("launch") && (window as unknown as Its).dawai.known().state === "on");
     await settled(page);
     for (const name of ["Solo Bass", "Keep what I’m hearing", "Stop agents", ...(view === "Clips" ? ["Stop Bass", "Stop all", "Launch row 1"] : ["Launch Reply"])]) {

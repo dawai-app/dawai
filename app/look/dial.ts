@@ -29,14 +29,17 @@ export interface Mover { does: "curve" | "ramp" | "player"; on: boolean; to?: st
 export interface Named extends Mover { who?: Person; left?: string }
 
 /** The way back for a setting something has moved. Without `held` its automation is off. With it, it has none, and `held` is
- *  what it was, such as "35 %". `since`: "Moss’s ramp" or "Moss turned it", when someone else turned it off. */
-export interface Back { held?: string; since?: string; onBack: () => void }
+ *  what it was, such as "35 %". `since`: "Moss’s ramp" or "Moss turned it", when someone else turned it off. `again`: it has its
+ *  automation back by itself, "at bar 17" or "at the next Play". */
+export interface Back { held?: string; since?: string; again?: string; onBack: () => void }
 /** The line in its menu, and the words on its button where there's room for one. */
 export const backLine = (b: Back) => (b.held === undefined ? "Turn automation back on" : `Back to ${b.held}`);
 /** Its automation is off, so where there's no room for words an "A" stands for it. */
 export const isOff = (s: { back?: Back }) => !!s.back && s.back.held === undefined;
+/** Why it isn't following its automation: "automation off since Moss’s ramp", or "automation back at bar 17". */
+export const offWords = (b: Back) => (b.again ? `automation back ${b.again}` : `automation off${b.since ? ` since ${b.since}` : ""}`);
 /** What a person reads and hears of it: "1.6 kHz, automation off since Moss’s ramp". */
-export const reads = (s: Pick<Setting, "text" | "peaks" | "movedBy" | "back">) => s.text + (s.peaks ? `, ${s.peaks}` : "") + (s.movedBy ? `, moved by ${s.movedBy}` : "") + (isOff(s) ? `, automation off${s.back!.since ? ` since ${s.back!.since}` : ""}` : "");
+export const reads = (s: Pick<Setting, "text" | "peaks" | "movedBy" | "back">) => s.text + (s.peaks ? `, ${s.peaks}` : "") + (s.movedBy ? `, moved by ${s.movedBy}` : "") + (isOff(s) ? `, ${offWords(s.back!)}` : "");
 
 /** What a screen reader is told of it. */
 export const aloud = <T extends Setting>(s: T): T => (s.peaksUnsaid ? { ...s, peaks: undefined } : s);
