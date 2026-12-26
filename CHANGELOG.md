@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-26
 
+- For building dawai: the install step puts dawai in the main Applications folder, keeps only one copy there, and swaps in a new copy only after checking it. ([#1687](https://github.com/dawai-app/dawai/pull/1687))
 - Menus and buttons say "Remove" where they said "Delete", minus signs read "−", and "box" replaces "module" and "node" wherever a person reads them. ([#1681](https://github.com/dawai-app/dawai/pull/1681))
 - You can add an automation point from the keyboard: with an automation lane selected and no point selected, Return adds one at the playhead, or selects the point already there. ([#1669](https://github.com/dawai-app/dawai/pull/1669))
 - For building dawai: a test that says hello for a file again waits while dawai is still busy with the last one, so it no longer fails on a timing race. Tests only. ([#1676](https://github.com/dawai-app/dawai/pull/1676))
