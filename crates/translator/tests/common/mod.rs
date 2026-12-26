@@ -209,15 +209,21 @@ impl Desk {
     /// A recording that's loaded, at 48,000 samples a second.
     #[track_caller]
     pub fn sample(&mut self, file: &str, sound: Vec<[f32; 2]>, more: Fields) -> Id {
+        self.sample_at(RATE, file, sound, more)
+    }
+
+    /// One at so many samples a second.
+    #[track_caller]
+    pub fn sample_at(&mut self, rate: u32, file: &str, sound: Vec<[f32; 2]>, more: Fields) -> Id {
         let mut fields: Vec<(&str, Value)> = vec![
             ("name", file.into()),
             ("file", file.into()),
-            ("rate", 48_000i64.into()),
+            ("rate", (rate as i64).into()),
             ("frames", (sound.len() as i64).into()),
             ("channels", 2i64.into()),
         ];
         fields.extend_from_slice(more);
-        self.recordings.add(file, RATE, sound);
+        self.recordings.add(file, rate, sound);
         self.make(Kind::Sample, &fields)
     }
 
@@ -333,7 +339,7 @@ fn tell(node: &plan::Node, all: &mut String) {
 
 fn recording(audio: Option<&kit::Audio>) -> String {
     audio.map_or("nothing".into(), |a| {
-        let ends = (a.sound.first(), a.sound.last());
+        let ends = (a.sound.get(0), a.sound.get(a.sound.len().saturating_sub(1)));
         format!(
             "{} {} {:?} {:?} {} {ends:?}",
             a.rate,

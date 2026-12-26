@@ -178,7 +178,7 @@ fn can_hold(setting: &Setting, value: &Value) -> bool {
     }
 }
 
-fn then(line: bool) -> Value {
+pub(super) fn then(line: bool) -> Value {
     if line { "line" } else { "hold" }.into()
 }
 

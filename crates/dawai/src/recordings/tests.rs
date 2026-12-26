@@ -174,31 +174,17 @@ fn one_that_does_not_fit_leaves_room_for_the_rest() {
     assert_eq!(desk.memory.used(), 8000);
 }
 
+/// They're parts of their recording, and no copies.
 #[test]
-fn slices_take_memory_too() {
-    // Its last 500 frames are in slices, and each of the two runs on for 48.
-    let whole = 1000 * 8 + (500 + 2 * 48) * 8;
-    for (limit, fits) in [(whole, true), (whole - 1, false)] {
+fn slices_take_no_memory() {
+    for (limit, fits) in [(8000, true), (7999, false)] {
         let mut desk = Desk::new(limit);
-        let sample = desk.sample("break.wav", 1000);
-        desk.arrive(1);
-        assert_eq!(*desk.state("break.wav"), State::Missing);
-        let steps = desk.song.cut(sample, &[500, 750]);
-        desk.edit(steps);
-        desk.edit(vec![Step::set(sample, "file", "gone.wav")]);
-        desk.arrive(1);
-        // Now it's there. It's asked for again because it wasn't wanted for a while.
         desk.file("break.wav", 1000);
-        desk.edit(vec![Step::set(sample, "file", "break.wav")]);
-        assert_eq!(desk.arrive(1).len(), usize::from(fits), "{limit}");
-        assert_eq!(desk.memory.used(), if fits { whole } else { 0 });
-        // More slices of what's loaded are never refused.
+        let sample = desk.sample("break.wav", 1000);
         let steps = desk.song.cut(sample, &[0, 500, 750]);
         desk.edit(steps);
-        if fits {
-            assert!(desk.memory.used() > limit);
-            assert_eq!(*desk.state("break.wav"), State::Loaded);
-        }
+        assert_eq!(desk.arrive(1).len(), usize::from(fits), "{limit}");
+        assert_eq!(desk.memory.used(), if fits { 8000 } else { 0 });
     }
 }
 
@@ -253,7 +239,7 @@ fn they_are_read_in_the_order_of_the_song() {
     let got: Vec<&str> = arrived.iter().map(|one| one.file.as_str()).collect();
     assert_eq!(got, names);
     // Asked for all at once, as when a song is opened.
-    let (files, _) = files(desk.song.records());
+    let files = files(desk.song.records());
     assert_eq!(files, names);
 }
 

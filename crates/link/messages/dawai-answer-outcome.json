@@ -13,6 +13,7 @@
     "cleared": [{"id": "n21", "setting": "cutoff"}, {"id": "v24"}],
     "copied": [{"id": "t10", "copy": "t70"}],
     "left_out": ["w15"],
+    "past_end": [{"id": "c31", "notes": 3, "points": 1}],
     "no_place": [{"node": "n21", "setting": "cutoff"}],
     "came_back": [{"node": "n20", "setting": "level"}],
     "automated": [{"curve": "v75"}, {"curve": "v76", "covers": "v75"}],
