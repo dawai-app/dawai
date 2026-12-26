@@ -3,7 +3,7 @@
 //! line. **A new page needs a line in `FILES`.** A check runs every example: `crates/dawai/tests/edits/help.rs`.
 
 /// Each file's name, and all that's in it.
-const FILES: [(&str, &str); 38] = [
+const FILES: [(&str, &str); 39] = [
     ("add-bars", include_str!("help/add-bars.txt")),
     ("add-clip", include_str!("help/add-clip.txt")),
     ("add-macro", include_str!("help/add-macro.txt")),
@@ -18,6 +18,7 @@ const FILES: [(&str, &str); 38] = [
     ("copy", include_str!("help/copy.txt")),
     ("cue", include_str!("help/cue.txt")),
     ("curve", include_str!("help/curve.txt")),
+    ("double", include_str!("help/double.txt")),
     ("drums", include_str!("help/drums.txt")),
     ("edit", include_str!("help/edit.txt")),
     ("fast-modulation", include_str!("help/fast-modulation.txt")),

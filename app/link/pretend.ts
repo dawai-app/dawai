@@ -1,13 +1,97 @@
 // Stands in for dawai, in tests and the gallery only. It says what it's told to, in the order it's told, and knows no music: an
 // edit is done as it was asked, without looking whether it may be.
 import type { Connect, Hears, Line } from "./dawai.ts";
-import type { Trouble, AboutFile, Ask, Chose, Does, PlayerNow, Stopped, NotLoaded, Taken, TurnedOn, Exporting, Fault, Found, FoundKind, FromDawai, TempoTaken, Measuring, FromWindow, HelloAgain, HelloFile, Looping, MadeUp, NextBar, NodeInfo, NoteTool, Place, PlaceNow, Playback, Refused, Solo, Someone, Step, WhatItDid, WindowHello, Whole, Silent } from "./messages.ts";
+import type {
+  Trouble,
+  AboutFile,
+  Ask,
+  Chose,
+  Does,
+  PlayerNow,
+  Stopped,
+  NotLoaded,
+  Taken,
+  TurnedOn,
+  Exporting,
+  Fault,
+  Found,
+  FoundKind,
+  FromDawai,
+  TempoTaken,
+  Measuring,
+  FromWindow,
+  HelloAgain,
+  HelloFile,
+  Looping,
+  MadeUp,
+  NextBar,
+  NodeInfo,
+  NoteTool,
+  Place,
+  PlaceNow,
+  Playback,
+  Refused,
+  Solo,
+  Someone,
+  Step,
+  WhatItDid,
+  WindowHello,
+  Whole,
+  Silent,
+} from "./messages.ts";
 import type { Edit, Fact, Id, Kind, Thing } from "./records.ts";
 import { NOTE_TOOLS, SOUNDS } from "./songs.ts";
 
 /** What it gives for agents to read. */
 export const INSTRUCTIONS = "# Making music in dawai\n\nLook first.\n";
-const TAKES = ["loop", "edit", "turn", "undo", "cancel", "stop_agents", "play", "pause", "silence", "jump", "save", "address", "new_key", "launch", "stop", "back", "solo", "unsolo", "give_back", "ramp", "stop_ramp", "start", "turn_tempo", "let_go_tempo", "give_tempo_back", "try_note", "try_sound", "let_go_note", "volume", "songs", "open_song", "new_song", "export", "cancel_export", "show_export", "measure", "cancel_measure", "find", "would_keep", "keep", "keep_notes", "file", "chosen", "here"];
+// Order doesn't matter in the lists of names here: put a new one before the first that follows it in the alphabet, not at the
+// end, where two changes clash.
+const TAKES = [
+  "loop",
+  "edit",
+  "turn",
+  "undo",
+  "cancel",
+  "stop_agents",
+  "play",
+  "pause",
+  "silence",
+  "jump",
+  "save",
+  "address",
+  "new_key",
+  "launch",
+  "stop",
+  "back",
+  "solo",
+  "unsolo",
+  "give_back",
+  "ramp",
+  "stop_ramp",
+  "start",
+  "turn_tempo",
+  "let_go_tempo",
+  "give_tempo_back",
+  "try_note",
+  "try_sound",
+  "let_go_note",
+  "volume",
+  "songs",
+  "open_song",
+  "new_song",
+  "export",
+  "cancel_export",
+  "show_export",
+  "measure",
+  "cancel_measure",
+  "find",
+  "would_keep",
+  "keep",
+  "keep_notes",
+  "file",
+  "chosen",
+  "here",
+];
 const LETTERS: Partial<Record<Kind, string>> = { note: "x", clip: "c", track: "t", node: "n", cable: "w", tempo: "b", signature: "g", section: "s" };
 
 export class Pretend {
@@ -228,9 +312,52 @@ export class Pretend {
     this.whole(known ? this.#sent.filter((a) => a.ask > back!.answered) : []);
   }
   whole(answers: Whole["answers"] = []) {
-    const { number, playback, people, waiting, plays, loop, solo, bars, saving, troubles, volume, next, moved, taken, tempoTaken, happened, exports } = this;
+    const {
+      number,
+      playback,
+      people,
+      waiting,
+      plays,
+      loop,
+      solo,
+      bars,
+      saving,
+      troubles,
+      volume,
+      next,
+      moved,
+      taken,
+      tempoTaken,
+      happened,
+      exports,
+    } = this;
     this.#soloTold = JSON.stringify(solo);
-    this.say({ is: "whole", number, song: [...this.song.values()], people, waiting, plays, loop, solo, bars, playback, saving, troubles, volume, next, moved, taken, tempo_taken: tempoTaken, turned_on: this.turnedOn, players: this.players, not_loaded: this.notLoaded, exports, measuring: this.measured, ...(happened && { happened, gone: this.gone }), answers });
+    this.say({
+      is: "whole",
+      number,
+      song: [...this.song.values()],
+      people,
+      waiting,
+      plays,
+      loop,
+      solo,
+      bars,
+      playback,
+      saving,
+      troubles,
+      volume,
+      next,
+      moved,
+      taken,
+      tempo_taken: tempoTaken,
+      turned_on: this.turnedOn,
+      players: this.players,
+      not_loaded: this.notLoaded,
+      exports,
+      measuring: this.measured,
+      ...(happened && { happened, gone: this.gone }),
+      answers,
+    });
   }
 
   /** The requests that change the song. A drag is one: where a hand is before it lets go is no change yet. */
