@@ -5,7 +5,7 @@ use crate::about::{few, info, note_at, shown_name, time_in};
 use crate::names::{Known, Names};
 use crate::performed::{Playing, moved_by, value_now};
 use song::{Hold, Id, Kind, Record, Records, Setting, Value};
-use stage::{SettingTaken, Waiting};
+use stage::{ComesBack, SettingTaken, Waiting};
 use std::cell::OnceCell;
 
 /// The song and everything around it, for one reply.
@@ -18,6 +18,8 @@ pub struct Reading<'a> {
     pub waiting: Vec<Waiting>,
     /// The settings that a hand, a ramp or a player has moved.
     pub taken: Vec<SettingTaken>,
+    /// Those of them that go back to their automation by themselves.
+    pub coming_back: Vec<ComesBack>,
     /// The same for every track, so it's only worked out once.
     pub playing: OnceCell<Playing>,
 }
@@ -33,6 +35,10 @@ impl<'a> Reading<'a> {
             },
             taken: match room.while_playing {
                 true => room.stage.settings(),
+                false => vec![],
+            },
+            coming_back: match room.while_playing {
+                true => room.stage.coming_back(),
                 false => vec![],
             },
             ..Reading::of(room.stage.song().records())
@@ -53,6 +59,7 @@ impl<'a> Reading<'a> {
             names: Names::knowing(song, known),
             waiting: vec![],
             taken: vec![],
+            coming_back: vec![],
             playing: OnceCell::new(),
         }
     }
@@ -196,9 +203,19 @@ impl<'a> Reading<'a> {
         let is = self.value(Some(heard), value_now(room.stage, line).as_ref());
         let how = moved_by(line, heard, &self.names, room.name_of);
         let automated = self.automated_in(node, setting.id);
-        let back = match automated.is_empty() {
-            true => format!("the song has {}", self.before(node, setting)),
-            false => format!("its automation in {} is off", few(&automated)),
+        let mut coming = self.coming_back.iter();
+        let coming = coming.find(|one| one.node == node && one.setting == setting.id);
+        let back = match (coming, automated.is_empty()) {
+            (Some(one), _) => {
+                let place = one
+                    .clip
+                    .map_or("the song".into(), |clip| self.names.name(clip));
+                let from = one.at.map(|at| self.names.bars().place(at.song));
+                let from = from.unwrap_or("the next jump or Play".into());
+                format!("its automation in {place} is on again from {from}")
+            }
+            (None, true) => format!("the song has {}", self.before(node, setting)),
+            (None, false) => format!("its automation in {} is off", few(&automated)),
         };
         Some((is, format!("{how}; {back}")))
     }

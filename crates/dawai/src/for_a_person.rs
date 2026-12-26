@@ -1,6 +1,6 @@
 //! What the person asks for in a window about their songs: which there are, a new one, another one, or a file of
 //! this one. The rules are in `tools`, the same as for agents. But nobody asks a person whether they really want it.
-//! And a new key for agents, which only a person can ask for.
+//! And what only a person can ask for: a new key for agents, and to see in Finder where an exported file is.
 //!
 //! Each request has a thread, which waits for the disk and takes turns on the song's. `link` sees to it that there are few.
 use crate::OpenSong;
@@ -63,6 +63,7 @@ fn does(
         OfSongs::Open(name) => opens(person, Which::Open, name),
         OfSongs::New(name) => opens(person, Which::New, name),
         OfSongs::Export(wants) => return Some(exports(person, wants)),
+        OfSongs::ShowExport(number) => return Some(shows(person, *number)),
         OfSongs::NewKey => return Some(new_key(&person.back)),
     };
     went.unwrap_or_else(|no| {
@@ -116,6 +117,30 @@ fn exports(
         export.cancel(None);
     }
     SongsWent::Exports(export.number())
+}
+
+/// The window only has its number, so nothing but what dawai exported can be shown. It may be of a song that was open before.
+fn shows(person: &Person<impl Fn() -> bool + Send + Clone + 'static>, number: u64) -> SongsWent {
+    let refused = |wrong: String| SongsWent::Refused { wrong, field: None };
+    let export = match person.back.ask(move |open| open.export(number)) {
+        Ok(Some(export)) => export,
+        Ok(None) => return refused("That export isn't there any more.".into()),
+        Err(why) => return refused(why),
+    };
+    let went = export.show(|file| {
+        // The disk may have been slow, and Finder mustn't come up long after the window gave up.
+        if !(person.is_wanted)() {
+            return Err("That took too long.".into());
+        }
+        mac::show_in_finder(file).map_err(|why| {
+            say(&format!("Finder couldn't show {}: {why}", file.display()));
+            "Finder couldn't show it. Terminal says where the file is.".into()
+        })
+    });
+    match went {
+        Ok(()) => SongsWent::Shown,
+        Err(why) => refused(why),
+    }
 }
 
 /// It's not about a song, so it goes on whichever is open. And once the new key is saved it counts, also if the window doesn't

@@ -1209,6 +1209,17 @@ fn an_export_is_read_whole_or_refused_and_can_be_cancelled() {
     let stems = arrived(&mut window).wants;
     assert_eq!(stems, wants(true, None, None, "32-bit float", 44_100));
 
+    let ask = window.asks(json!({"is": "show_export", "export": "/Songs/Rain song.wav"}));
+    let no = window.until(ask).pop().unwrap();
+    let wrong = no["wrong"].to_string();
+    assert!(wrong.contains("which export"), "{wrong}");
+    let ask = window.asks(common::example("window-show_export"));
+    let shows = arrived(&mut window);
+    assert_eq!(shows.wants, OfSongs::ShowExport(2));
+    desk.answers(shows, SongsWent::Shown);
+    let said = window.until(ask).pop().unwrap();
+    assert_eq!(said, json!({"is": "answer", "ask": ask}));
+
     let ask = window.asks(json!({"is": "cancel_export", "export": 3}));
     assert_eq!(window.until(ask).pop().unwrap()["why"], "not_there");
     let ask = window.asks(json!({"is": "cancel_export", "export": 2}));

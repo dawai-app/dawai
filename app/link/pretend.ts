@@ -7,7 +7,7 @@ import { NOTE_TOOLS, SOUNDS } from "./songs.ts";
 
 /** What it gives for agents to read. */
 export const INSTRUCTIONS = "# Making music in dawai\n\nLook first.\n";
-const TAKES = ["loop", "edit", "turn", "undo", "cancel", "stop_agents", "play", "pause", "silence", "jump", "save", "address", "new_key", "launch", "stop", "back", "solo", "unsolo", "give_back", "ramp", "stop_ramp", "start", "turn_tempo", "let_go_tempo", "give_tempo_back", "try_note", "try_sound", "let_go_note", "volume", "songs", "open_song", "new_song", "export", "cancel_export", "measure", "cancel_measure", "find", "would_keep", "keep", "file", "chosen", "here"];
+const TAKES = ["loop", "edit", "turn", "undo", "cancel", "stop_agents", "play", "pause", "silence", "jump", "save", "address", "new_key", "launch", "stop", "back", "solo", "unsolo", "give_back", "ramp", "stop_ramp", "start", "turn_tempo", "let_go_tempo", "give_tempo_back", "try_note", "try_sound", "let_go_note", "volume", "songs", "open_song", "new_song", "export", "cancel_export", "show_export", "measure", "cancel_measure", "find", "would_keep", "keep", "file", "chosen", "here"];
 const LETTERS: Partial<Record<Kind, string>> = { note: "x", clip: "c", track: "t", node: "n", cable: "w", tempo: "b", signature: "g", section: "s" };
 
 export class Pretend {

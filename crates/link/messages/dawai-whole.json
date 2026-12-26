@@ -66,7 +66,7 @@
   "saving": {"saving": "never"},
   "volume": {"db": -24},
   "next": {"undo": 409},
-  "moved": [], "tempo_taken": null, "taken": [], "turned_on": [], "keeps": [{"number": 410, "bars": 8}],
+  "moved": [], "tempo_taken": null, "taken": [], "recording": null, "turned_on": [], "keeps": [{"number": 410, "bars": 8}],
   "exports": [],
   "louder": null, "measuring": null,
   "given": [],

@@ -168,6 +168,10 @@ impl OpenSong {
         }
         if let (Some(holds), Step::Set { to: Some(to), .. }) = (holds, &mut to) {
             *to = nearest(holds, to);
+            let to = to.clone();
+            if let Some(went) = self.hand_lets_go_recorded(node, &setting, &to, &ask) {
+                return went;
+            }
         }
         let who = ask.by.who.clone();
         let went = self.edit(vec![to], ask);
@@ -202,7 +206,7 @@ impl OpenSong {
     }
 
     /// The hand is off without an edit, and what it was heard to do stays. Says whether it had the setting.
-    fn holds_still(&mut self, node: Id, setting: &str, who: &Who) -> bool {
+    pub(super) fn holds_still(&mut self, node: Id, setting: &str, who: &Who) -> bool {
         if self.stage.hand_on(node, setting) != Some(who) {
             return false;
         }
@@ -229,6 +233,7 @@ impl OpenSong {
             // If it's refused there's nothing to keep.
             let _ = self.hand_lets_go(to, ask);
         }
+        self.records_no_more();
     }
 
     /// The hand of this drag is off. Says whether the setting was its own, or nobody's.
@@ -330,7 +335,7 @@ impl OpenSong {
 
     /// The player has it with its next block, and so do the plans that are on their way to it. If it can't, it gets another plan,
     /// as after an edit.
-    fn hears_now(&mut self, node: Id, setting: &str, value: &Value) {
+    pub(super) fn hears_now(&mut self, node: Id, setting: &str, value: &Value) {
         if !self.stage.is_playing() {
             return self.what_rings_hears(&[(node, setting.to_string())]);
         }

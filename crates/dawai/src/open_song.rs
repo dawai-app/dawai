@@ -8,7 +8,7 @@ use crate::from_window::{Came, FromWindow, no_more_files};
 use crate::keeping::{Is, Keeping, Player as Started, WhatsKept};
 use crate::keys::Keys;
 use crate::measuring::Measurements;
-use crate::memory::Full;
+use crate::memory::{Full, Memory, Still};
 use crate::recordings::{self, Arrived, Reader};
 use crate::shelf::Shelf;
 use crate::{Exports, MOST, Render, Renders, What, You};
@@ -20,8 +20,8 @@ use song::saving::{Opened, Samples, Saver};
 use song::{AddSample, By, Fact, Id, Kind, People, Records, Song, Step, Value, Who};
 use sound_files::NewWav;
 use stage::{
-    Act, Ask, Asked, Cancelled, CantKeep, First, Keep, KeepPress, Landed, NotKept, Press, Refused,
-    Stage, StoppedAgents, Told, Turn, When,
+    Act, Ask, Asked, Cancelled, CantKeep, First, Keep, KeepPress, Landed, NotKept, Press,
+    RecordingOver, Refused, Stage, StoppedAgents, Told, Turn, When,
 };
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
@@ -36,6 +36,7 @@ mod guests;
 mod hands;
 mod measures;
 mod presence;
+mod recording;
 mod runs;
 mod tempo;
 #[cfg(test)]
@@ -57,6 +58,10 @@ const QUEUED: usize = 2;
 
 /// After a pause, plans that were on their way still come back to be freed.
 const COME_BACK: Duration = Duration::from_secs(2);
+/// So long after a pause what still rings isn't cut to make room for a recording.
+const RINGS: Duration = Duration::from_secs(3);
+/// While the song plays, a plan made only for that comes this long after the last at the earliest.
+const AGAIN: Duration = Duration::from_secs(1);
 /// How long quitting waits at most for the song that was open before.
 const CLOSES: Duration = Duration::from_secs(5);
 
@@ -146,6 +151,13 @@ pub struct OpenSong {
     reader: Option<Reader>,
     /// The song's newest change when it was last seen which recordings it needs.
     looked: Option<u64>,
+    /// The recordings that nothing here needs, which its [`Memory`] has until their room is needed. The
+    /// stage goes on calling them loaded, because they're back at once.
+    spares: BTreeSet<String>,
+    /// Something has changed since it was last seen which recordings are used.
+    uses_may_differ: bool,
+    /// When a player last got a plan only so that it would let go of recordings.
+    gave_up: Option<Instant>,
     /// What the reader is done with and isn't handed over yet, and how many pieces of the list were worked on since.
     arrived: Vec<Result<Arrived, String>>,
     pieces: usize,
@@ -489,6 +501,9 @@ impl OpenSong {
             home: std::env::home_dir(),
             reader: None,
             looked: None,
+            spares: BTreeSet::new(),
+            uses_may_differ: false,
+            gave_up: None,
             arrived: vec![],
             pieces: 0,
             moves,
@@ -690,7 +705,9 @@ impl OpenSong {
             vec![]
         };
         let tempo = self.stage.tempo();
+        let spares = self.spares_stay();
         let asked = self.stage.edit(steps, ask)?;
+        self.has_spares_back(spares);
         self.hands.lose(&under);
         let landed = asked.as_ref().and_then(|asked| asked.landed.as_ref());
         self.has_landed(landed);
@@ -717,6 +734,12 @@ impl OpenSong {
         ask: Ask,
         all: &[&BroughtIn],
     ) -> Result<Option<Asked>, Refused> {
+        let _still = self.spares_stay();
+        for one in all {
+            if self.spares.contains(&one.file) {
+                self.has_spare_back(&one.file);
+            }
+        }
         let new = all.iter().filter(|one| !self.recordings.has(&one.file));
         let new: Vec<&BroughtIn> = new.copied().collect();
         for BroughtIn {
@@ -748,7 +771,7 @@ impl OpenSong {
                     reader.is_here(file);
                 }
             } else {
-                self.recordings.remove(file);
+                let _ = self.recordings.remove(file);
                 self.stage.not_loaded(file);
             }
         }
@@ -792,7 +815,9 @@ impl OpenSong {
     pub fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
         let is_person = ask.person;
         let tempo = self.stage.tempo();
+        let spares = self.spares_stay();
         let asked = self.stage.undo(number, ask)?;
+        self.has_spares_back(spares);
         self.has_landed(asked.landed.as_ref());
         self.hand_over();
         if is_person {
@@ -838,7 +863,9 @@ impl OpenSong {
                 }
             }
             // Not handed over yet, so the sound only ever gets both.
+            let spares = self.spares_stay();
             let asked = self.stage.undo(first, undoes.clone())?;
+            self.has_spares_back(spares);
             self.has_landed(asked.landed.as_ref());
             undone = Some(asked.number);
         }
@@ -1204,7 +1231,9 @@ impl OpenSong {
 
     /// Takes back something that's still waiting.
     pub fn cancel(&mut self, number: u64, by: By) -> Result<Cancelled, Refused> {
+        let spares = self.spares_stay();
         let cancelled = self.stage.cancel(number, by)?;
+        self.has_spares_back(spares);
         self.has_landed(cancelled.landed.as_ref());
         self.hand_over();
         Ok(cancelled)
@@ -1213,7 +1242,9 @@ impl OpenSong {
     /// Ends everything that agents have waiting or running: see [`Stage::stop_agents`]. If the song plays and nobody has asked to
     /// hear it, only an agent can have started it, so that ends too.
     pub fn stop_agents(&mut self, by: By) -> Result<StoppedAgents, Refused> {
+        let spares = self.spares_stay();
         let stopped = self.stage.stop_agents(by, !self.is_wanted())?;
+        self.has_spares_back(spares);
         self.has_landed(stopped.landed.as_ref());
         self.hand_over();
         Ok(stopped)
@@ -1246,6 +1277,7 @@ impl OpenSong {
                 reader.is_here(file);
             }
             self.recordings.add(file, rate, sound);
+            self.uses_may_differ = true; // the song may have stopped needing it meanwhile
         }
         let landed = self.stage.loaded(&files);
         self.has_landed(landed.as_ref());
@@ -1274,9 +1306,96 @@ impl OpenSong {
         if self.looked != newest {
             self.looked = newest;
             self.says_whats_named();
-            if let Some(reader) = &mut self.reader {
-                reader.needs(self.stage.song().records());
+            self.uses_may_differ = true;
+        }
+        if std::mem::take(&mut self.uses_may_differ)
+            && let Some(reader) = &mut self.reader
+        {
+            let (song, sounding) = (self.stage.song().records(), self.stage.sound());
+            let used = recordings::used(song, sounding, self.stage.recordings_to_come());
+            reader.needs(&used);
+            let memory = reader.memory().clone();
+            self.sets_spares_aside(&used, &memory);
+        }
+        self.gives_up_old_plans();
+    }
+
+    /// Whatever isn't used goes to the memory's spares.
+    fn sets_spares_aside(&mut self, used: &[String], memory: &Memory) {
+        let used: BTreeSet<&str> = used.iter().map(String::as_str).collect();
+        let spares = self.recordings.files().filter(|file| !used.contains(file));
+        let spares: Vec<String> = spares.map(String::from).collect();
+        if spares.is_empty() {
+            return;
+        }
+        for file in spares {
+            if let Some((rate, sound)) = self.recordings.remove(&file) {
+                memory.sets_aside(&file, rate, sound);
+                self.spares.insert(file);
             }
+        }
+        self.translator.forgets_recordings(&self.recordings);
+    }
+
+    /// Before anything that can bring a sample back into the song. The stage is told which spares are gone, so what needs one of
+    /// those waits until it's read again. The others stay as long as what this gives is kept.
+    fn spares_stay(&mut self) -> Option<Still> {
+        let reader = self.reader.as_mut().filter(|_| !self.spares.is_empty())?;
+        let (still, went) = reader.memory().stays_still();
+        for file in went {
+            self.spares.remove(&file);
+            reader.went(&file);
+            self.stage.not_loaded(&file);
+        }
+        Some(still)
+    }
+
+    /// And right after it, before what has landed is planned: the song has back what it needs again.
+    fn has_spares_back(&mut self, still: Option<Still>) {
+        if still.is_none() || self.spares.is_empty() {
+            return;
+        }
+        let back = self.named().filter(|file| self.spares.contains(*file));
+        let back: BTreeSet<String> = back.map(String::from).collect();
+        back.iter().for_each(|file| self.has_spare_back(file));
+    }
+
+    fn has_spare_back(&mut self, file: &str) {
+        let back = (self.reader.as_ref()).and_then(|reader| reader.memory().takes_back(file));
+        if let Some((rate, sound)) = back {
+            self.recordings.add(file, rate, sound);
+        }
+        self.spares.remove(file);
+    }
+
+    /// A player keeps the recordings of its plan. Those of a sampler that has changed or gone ring out in the plan after it, so
+    /// they're only free with another one, which may be long in coming, above all while the song stands still. If that's all that
+    /// keeps a spare whose room is needed, the player gets one now. Not with a device that's closed: it would take none.
+    fn gives_up_old_plans(&mut self) {
+        if self.spares.is_empty() || self.heard.is_none() || !self.follows_at_once() {
+            return;
+        }
+        let plays = self.stage.is_playing();
+        let (since, waits) = match plays {
+            true => (self.gave_up, AGAIN),
+            false => (self.paused, RINGS),
+        };
+        let is_wanted = |reader: &Reader| reader.memory().was_wanted();
+        if since.is_some_and(|since| since.elapsed() < waits)
+            || !self.reader.as_ref().is_some_and(is_wanted)
+        {
+            return;
+        }
+        self.gave_up = Some(Instant::now());
+        if let Some(heard) = &mut self.heard {
+            heard.behind = true;
+        }
+        if plays {
+            self.sounds_different(self.stage.now().running);
+            self.hand_over();
+        } else {
+            // If it can't, the player stays as it is and the room is taken.
+            let _ = self.catches_up();
         }
     }
 
@@ -1366,6 +1485,7 @@ impl OpenSong {
     /// translator would go on with what it knew.
     fn has_landed(&mut self, landed: Option<&Landed>) {
         let Some(landed) = landed else { return };
+        self.uses_may_differ = true;
         self.translator.changed(self.stage.sound(), &landed.facts);
         if landed.stopped_by.is_some() {
             self.stopped_by = landed.stopped_by.clone();
@@ -2715,7 +2835,7 @@ impl link::Dawai for OpenSong {
     }
 
     fn edit(&mut self, steps: Vec<Step>, ask: Ask) -> Result<Option<Asked>, Refused> {
-        self.edit(steps, ask)
+        self.edit_in_a_window(steps, ask)
     }
 
     fn turns(&mut self, to: Step, ask: Ask) -> Result<(), Refused> {
@@ -2740,6 +2860,10 @@ impl link::Dawai for OpenSong {
 
     fn gives_the_tempo_back(&mut self, who: &Who) -> bool {
         self.gives_the_tempo_back(who)
+    }
+
+    fn records(&mut self, on: bool, by: By) -> Result<RecordingOver, Refused> {
+        self.records(on, by)
     }
 
     fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {

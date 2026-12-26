@@ -296,6 +296,7 @@ fn head(room: &Room, reading: &Reading, me: &Who) -> Vec<String> {
     lines.extend(soloed(room, me));
     let chosen = room.chosen.as_ref();
     lines.extend(chosen.and_then(|chosen| chosen::line(room, reading, chosen)));
+    lines.extend(recorded(room, heard));
     let moved = reading.taken.iter();
     let moved: Vec<String> = moved
         .map(|line| heard.setting(line.node, &line.setting))
@@ -320,6 +321,26 @@ fn head(room: &Room, reading: &Reading, me: &Who) -> Vec<String> {
         lines.push(format!("Agents here: {}", here.join(", ")));
     }
     lines
+}
+
+/// `The person is recording knob moves into automation: Drums/Filter.cutoff in the song and Bass/Filter.cutoff in Answer.`
+fn recorded(room: &Room, names: &Names) -> Option<String> {
+    let now = room.stage.recording()?;
+    let who = crate::about::capital(&(room.name_of)(&now.who));
+    let each = now.writing.iter().map(|one| {
+        let place = one.clip.map_or("the song".into(), |clip| names.name(clip));
+        format!("{} in {place}", names.setting(one.node, &one.setting))
+    });
+    let each: Vec<String> = each.collect();
+    Some(match each.is_empty() {
+        true => format!(
+            "{who} is recording knob moves into automation. None is being recorded right now."
+        ),
+        false => format!(
+            "{who} is recording knob moves into automation: {}.",
+            together(&each)
+        ),
+    })
 }
 
 /// Who's soloed, so that nobody takes what's heard for the whole song.

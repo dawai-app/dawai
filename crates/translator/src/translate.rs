@@ -64,6 +64,11 @@ impl Translator {
         }
     }
 
+    /// Lets go of every recording that isn't among these any more. Otherwise it's kept until the plan after the next.
+    pub fn forgets_recordings(&mut self, all: &Recordings) {
+        self.made.forgets(all);
+    }
+
     /// The whole song as it is now, with what's performed beside it. A recording that isn't loaded is left empty in it.
     ///
     /// It can't fail for the records of a song that was made with [`nodes`](crate::nodes()).

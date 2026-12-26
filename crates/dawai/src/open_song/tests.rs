@@ -729,6 +729,37 @@ fn a_hand_whose_knob_someone_else_took_does_nothing_when_it_lets_go() {
     assert_eq!(stored(&open), Some(600.0.into()));
 }
 
+/// Nothing that a hand does is refused today, so the refusal is one of another edit.
+#[test]
+fn a_recorded_turn_that_is_refused_leaves_the_setting_and_says_why() {
+    let (mut open, filter) = with_a_filter(1_000.0, false);
+    let drag = || Ask::person(by()).in_group("drag");
+    let to = |x: f64| Step::set(filter, "set.cutoff", x);
+    open.records(true, by()).unwrap();
+    open.hand_turns(to(700.0), drag()).unwrap();
+    plays(&mut open, 4_000);
+    let no_such = vec![Step::set(filter, "set.nothing", 1.0)];
+    let refused = open.edit(no_such, drag()).unwrap_err();
+    let why = refused.to_string();
+    let who = by().who;
+    let went = open.was_let_go(filter, "cutoff", &who, Err(refused));
+    let says = went.unwrap().unwrap_err().to_string();
+    let begins = "what you just turned wasn't recorded, because ";
+    let says = says.strip_prefix(begins).unwrap();
+    assert!(why.ends_with(says), "{says}, and not {why}");
+    assert_eq!(open.stage.hand_on(filter, "cutoff"), None);
+    plays(&mut open, 4_000);
+    let is = open.stage.is_at(filter, "cutoff").unwrap();
+    assert!((is - 700.0).abs() < 0.1, "{is}");
+    let stored = open.stage.song().records().value(filter, "set.cutoff");
+    assert_eq!(stored, Some(1_000.0.into()));
+    // And recording goes on.
+    open.hand_turns(to(500.0), drag()).unwrap();
+    plays(&mut open, 4_000);
+    assert!(open.hand_lets_go(to(500.0), drag()).unwrap().is_some());
+    assert_eq!(open.records(false, by()).unwrap().recorded.len(), 1);
+}
+
 /// A multiply's amount is in percent, and a drive's in decibels: far louder at the same number.
 #[test]
 fn a_hand_that_holds_still_while_its_node_is_swapped_leaves_the_new_one_alone() {

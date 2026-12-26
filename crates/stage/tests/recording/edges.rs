@@ -47,7 +47,7 @@ fn a_typed_value_is_a_turn_that_is_let_go_at_once() {
     t.records();
     t.to(BAR);
     let asked = t.stage.records_an_edit(&typed, &by("p1")).unwrap();
-    let number = asked.unwrap().unwrap().number;
+    let number = asked.unwrap().number;
     let mut facts = t.stage.song().change(number).unwrap().facts.iter();
     assert!(facts.any(|fact| fact.id().kind() == Kind::Point));
     // It isn't over on its own tick.
@@ -213,9 +213,68 @@ fn a_clip_on_its_way_out_takes_no_other_knob_with_it() {
     assert!(removed.unwrap().unwrap().waiting.is_some());
     let went = t.stage.lets_go_recording(t.filter, "cutoff", &by("p1"));
     assert_eq!((went.unwrap().is_held, t.is()), (false, 300.0));
+    // A typed value would be nowhere, so it's an ordinary edit.
+    let typed = [Step::set(t.filter, "set.cutoff", 3_000.0)];
+    assert!(t.stage.records_an_edit(&typed, &by("p1")).is_none());
     let level = t.stage.lets_go_recording(level, "level", &by("p1"));
     assert!(level.unwrap().is_held);
     let recorded = t.over();
     assert_eq!(recorded.len(), 1);
     assert_eq!(recorded[0].setting, "level");
+}
+
+/// What it wrote before the clip began is in the song, and stays there until the undo. The rest is as if it had never been.
+#[test]
+fn a_drag_given_up_past_a_clips_edge_leaves_what_it_had_written() {
+    let mut t = tried();
+    t.has_line(&[(0, 700.0)]);
+    let to = ClipAt::Song {
+        track: t.track,
+        at: Ticks(2 * BAR),
+        long: Some(Ticks(BAR)),
+    };
+    let clip = t.clip(to, BAR, Some(6_000.0));
+    t.stage.play();
+    t.records();
+    t.to(BAR);
+    t.turns(300.0);
+    t.to(2 * BAR + BEAT);
+    assert_near(t.is(), 300.0, "held into the clip");
+    t.stage.gives_up(t.filter, "cutoff");
+    assert_near(t.is(), 6_000.0, "the clip's line has it back");
+    assert!(!t.is_written());
+    assert_eq!(t.comes_back(), None);
+    let recorded = t.over();
+    assert_eq!(stretches(&recorded, None), [(BAR, 2 * BAR)]);
+    assert_eq!(stretches(&recorded, Some(clip)), []);
+    t.stage.jump(Ticks(BAR));
+    t.to(2 * BAR + BEAT + 1);
+    assert_near(t.is(), 300.0, "what it had written");
+    let number = t.stage.song().since(0).last().unwrap().number;
+    let undo = Ask::person(by("p1")).at(When::Now);
+    t.stage.undo(number, undo).unwrap();
+    assert_near(t.is(), 700.0, "undone");
+}
+
+/// They aren't in what was recorded, and those in the middle of it are.
+#[test]
+fn bars_put_in_right_after_a_stretch_dont_lengthen_it() {
+    for (at, until) in [(3 * BAR, 3 * BAR), (2 * BAR, 5 * BAR)] {
+        let mut t = tried();
+        t.has_line(&[(0, 700.0)]);
+        t.stage.play();
+        t.records();
+        t.to(BAR);
+        t.turns(300.0);
+        t.to(2 * BAR);
+        t.lets_go();
+        t.to(3 * BAR);
+        t.stage.jump(Ticks(8 * BAR));
+        t.writes();
+        t.to(3 * BAR + BEAT);
+        t.edits(Ask::person(by("p1")), |draft| {
+            draft.insert_bars(Ticks(at), Ticks(2 * BAR), &[]).unwrap();
+        });
+        assert_eq!(stretches(&t.over(), None), [(BAR, until)], "at {at}");
+    }
 }

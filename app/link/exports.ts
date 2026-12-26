@@ -35,6 +35,7 @@ export function exportActs({ dawai, ask, say, reason }: { dawai: Dawai; ask: Daw
       : o.is === "refused" ? { wrong: reason(o.why), field: o.why.field }
       : o.is === "gone" ? undefined : { wrong: "The connection to dawai broke, so that may not have happened." }),
     cancelExport: (id) => void ask("cancel_export", { export: id }).then((o) => { if (o.is === "refused") say(reason(o.why)); }),
+    ...(dawai.known().takes.has("show_export") && { showExport: (id: number) => ask("show_export", { export: id }).then((o) => (o.is === "refused" ? reason(o.why) : undefined)) }),
   };
 }
 

@@ -290,6 +290,7 @@ pub fn moved(
         })
     };
     let names = Names::new(records);
+    let coming = stage.coming_back();
     let lines = taken.iter().filter(|line| {
         let mut about = about.iter();
         about.any(|(node, setting)| (*node, setting) == (line.node, &line.setting))
@@ -302,6 +303,14 @@ pub fn moved(
         let who = name_of(&line.line.who);
         if let Taker::Hand { on: Some(_), .. } = line.line.by {
             return format!("{who} has a hand on {name}, so this isn't heard now");
+        }
+        let mut coming = coming.iter();
+        if let Some(it) = coming.find(|it| (it.node, &it.setting) == (line.node, &line.setting)) {
+            let when = it.at.map(|at| format!(" from {}", names.bars().place(at.song)));
+            let when = when.unwrap_or(", at the next jump or Play".into());
+            return format!(
+                "{name} was moved by {who}, so this isn't heard until its automation is on again{when}"
+            );
         }
         let word = if line.has_curve { "automation_on" } else { "back" };
         let called = json!(plain(&name));
