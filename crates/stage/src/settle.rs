@@ -190,6 +190,7 @@ impl Stage {
         }
         let landed: Vec<u64> = done.iter().flat_map(Done::numbers).collect();
         self.note_landed(landed.iter().copied());
+        self.tell_whose_was_undone(&landed);
         for number in &landed {
             self.queue.remove(number);
         }
@@ -205,6 +206,28 @@ impl Stage {
             self.ask_what_it_lacks(number, keep);
         }
         (done, landed)
+    }
+
+    /// These have landed and are still in the queue. Whoever asked for a change that one of them undid is told, if nobody will hear
+    /// it any more: it still waits with nothing left to do, or lands with its undo right now.
+    fn tell_whose_was_undone(&mut self, landed: &[u64]) {
+        let mut told = vec![];
+        for undo in landed.iter().filter(|number| self.queue[*number].tells) {
+            let by = &self.queue[undo].who;
+            for number in &self.change(*undo).undoes {
+                let Some(item) = self.queue.get(number).filter(|item| item.who != *by) else {
+                    continue;
+                };
+                // It can have been brought back since.
+                let is_undone = self.song.undone_by(*number) == Some(*undo);
+                if is_undone && (landed.contains(number) || self.landing.is_settled(*number)) {
+                    told.push((item.who.clone(), *number, by.clone()));
+                }
+            }
+        }
+        for (to, number, by) in told {
+            self.tell(&to, number, Told::Cancelled { by });
+        }
     }
 
     /// If a cue that's due launches a clip that a waiting change still makes, or starts such a player, that change is due too, with

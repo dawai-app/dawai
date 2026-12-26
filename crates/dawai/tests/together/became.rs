@@ -224,3 +224,57 @@ fn a_new_tempo_tells_nobody_anything() {
     );
     is_told_once(&two.juniper, &line);
 }
+
+/// In every order: the wait or the undo first, or neither until its bar has gone by. The other change shows that bar 9 came.
+#[test]
+fn a_change_that_a_person_undid_while_it_waited_never_landed() {
+    for looks_before_its_bar in [true, false] {
+        let mut two = Two::playing();
+        let undone = cutoff(&two.juniper, 900);
+        let lands = waits(&two.juniper, json!([{"set": {"bass.level": "-9 dB"}}]));
+        let (mut window, _) = two.person();
+        let line = format!(
+            "#{undone} won't happen: the person cancelled it. Don't build on it, and ask before you do it again."
+        );
+        let out = format!("your #{undone} was taken out before it landed");
+        let undo = json!({"is": "undo", "number": undone});
+        let its_wait = json!({"wait": 50, "at": ["tune"]});
+        if looks_before_its_bar {
+            let (juniper, wait) = (two.juniper.clone(), its_wait.clone());
+            let waits = thread::spawn(move || juniper.does("look", wait));
+            does(&mut window, undo);
+            let said = waits.join().expect("it's answered");
+            assert_eq!(said.matches(&line).count(), 1, "{said}");
+            assert!(!said.contains("landed at"), "{said}");
+        } else {
+            does(&mut window, undo);
+        }
+        two.goes_on(9 * BAR);
+        let said = two.juniper.does("look", its_wait);
+        assert!(
+            said.contains(&format!("your #{lands} landed at bar 9")),
+            "{said}"
+        );
+        let is_new = !looks_before_its_bar;
+        assert_eq!(said.contains(&line), is_new, "{said}");
+        assert_eq!(said.contains(&out), is_new, "{said}");
+        let said = look(&two.marlow);
+        assert!(!said.contains("won't happen"), "{said}");
+    }
+}
+
+/// What it reads is how it is now.
+#[test]
+fn an_agent_whose_change_was_undone_and_brought_back_only_reads_that_its_heard() {
+    let two = Two::playing();
+    let edit = cutoff(&two.juniper, 900);
+    let (mut window, _) = two.person();
+    let undo = does(&mut window, json!({"is": "undo", "number": edit}));
+    does(&mut window, json!({"is": "undo", "number": undo}));
+    let line = format!(
+        "#{edit} is heard already, at least in part, because the person undid #{undo}. It still lands as planned."
+    );
+    let said = look(&two.juniper);
+    assert!(said.contains(&format!("\n\n{line}\n\n")), "{said}");
+    assert!(!said.contains("won't happen"), "{said}");
+}

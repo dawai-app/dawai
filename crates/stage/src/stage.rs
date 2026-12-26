@@ -95,6 +95,8 @@ pub(crate) struct Item {
     pub held: bool,
     /// What it lacked when the list was last worked out.
     pub lacks: Lacks,
+    /// It undoes changes, and nobody has told those who asked for them yet. That waits until it lands: until then they can be heard.
+    pub tells: bool,
 }
 
 /// What a cue is called, and what it does, in this order and all at its moment. An edit has its title in the song.
@@ -129,6 +131,7 @@ impl Item {
             due: false,
             held: false,
             lacks: Lacks::default(),
+            tells: false,
         }
     }
 

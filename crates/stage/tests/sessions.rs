@@ -113,6 +113,7 @@ fn many_sessions_go_right_and_try_everything() {
         "landed with the list unfinished",
         "hidden, and not heard",
         "undone, and still waits",
+        "undone, and landed with nothing to do",
         "a cut brought forward what waits",
         "a cut waited for what waits",
         "a group started again",
@@ -491,6 +492,8 @@ struct Session {
     missed_some: bool,
     /// These asked for a bar that went by while their recording loaded.
     missed: BTreeSet<u64>,
+    /// Somebody was told that these won't happen.
+    wont_happen: BTreeSet<u64>,
     /// How many were told since the last count that their bar doesn't come again.
     went_by: u64,
     /// The longest bar there has been, in ticks.
@@ -579,6 +582,7 @@ impl Session {
             known: RefCell::new(None),
             missed_some: false,
             missed: BTreeSet::new(),
+            wont_happen: BTreeSet::new(),
             went_by: 0,
             longest: 0,
             cues: BTreeSet::new(),
@@ -616,6 +620,9 @@ impl Session {
             if let Told::WentBy { .. } = news.what {
                 self.missed.insert(news.number);
                 self.went_by += 1;
+            }
+            if let Told::Cancelled { .. } = news.what {
+                self.wont_happen.insert(news.number);
             }
         }
         all
@@ -837,6 +844,22 @@ impl Session {
             };
             same && other.id() == fact.id()
         })
+    }
+
+    /// These land, and nothing is heard of those that somebody was told won't happen. One that was brought back since can be.
+    fn keeps_what_was_said(&self, edits: &[u64], counts: &mut Counts) {
+        let mut all = self.landed.clone();
+        all.extend(edits);
+        for number in edits.iter().filter(|n| self.wont_happen.contains(n)) {
+            if self.stage.song().undone_by(*number).is_none() {
+                continue;
+            }
+            let mut facts = self.change(*number).facts.iter();
+            let is_settled = facts.all(|fact| self.is_settled(&all, *number, fact));
+            assert!(is_settled, "#{number} lands, and was said not to");
+            let what = "undone, and landed with nothing to do";
+            *counts.entry(what.into()).or_default() += 1;
+        }
     }
 
     /// Whether something of it is still to be heard.
@@ -1090,8 +1113,9 @@ impl Session {
 
     /// What should be sounding, and whether it is.
     fn landed_now(&mut self, landed: Option<&Landed>, counts: &mut Counts) {
-        let mut count = |what: &str| *counts.entry(what.into()).or_default() += 1;
         let Some(now) = landed else { return };
+        self.keeps_what_was_said(&now.edits, counts);
+        let mut count = |what: &str| *counts.entry(what.into()).or_default() += 1;
         self.tracks_since.push(tracks_of(self.stage.sound()));
         for cue in &now.cues {
             self.lands_once(*cue);
@@ -2784,6 +2808,7 @@ impl Session {
         for now in landed {
             let at = now.at.sample;
             self.when.extend(now.edits.iter().map(|n| (at, *n)));
+            self.keeps_what_was_said(&now.edits, counts);
             let edits = now.edits.iter();
             edits.for_each(|n| assert!(self.landed.insert(*n), "it lands once"));
             let mut edits = now.edits.iter();
