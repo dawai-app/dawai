@@ -203,9 +203,9 @@ impl Stage {
     /// If the song is outside the bars that should go round, because they have moved, it goes there on the next bar line, by a cue
     /// like any other. Unless something else starts a loop by then, or turns it off. What waits for later doesn't count.
     ///
-    /// Whatever can change the answer is followed by this.
+    /// Whatever can change the answer is followed by this, also in a pause: the cue then waits until the song plays on.
     pub(crate) fn goes_there_soon(&mut self) {
-        if !self.is_playing() || !self.clock.is_outside() {
+        if !self.clock.is_outside() {
             return;
         }
         let line = self.clock.next_line(Line::Bar, self.now().running);
