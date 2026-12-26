@@ -1260,6 +1260,17 @@ impl Answer {
             SongsWent::Exports(number) => {
                 json!({"is": "answer", "ask": ask, "export": number})
             }
+            SongsWent::Made {
+                sample,
+                number,
+                notes,
+            } => {
+                let mut made = json!({"is": "answer", "ask": ask, "number": number, "sample": sample.to_string()});
+                if !notes.is_empty() {
+                    made["notes"] = notes.clone().into();
+                }
+                made
+            }
             SongsWent::Shown => json!({"is": "answer", "ask": ask}),
             SongsWent::NewKey(at) => return Answer::address(ask, at),
             SongsWent::Refused { wrong, field } => {
@@ -2199,6 +2210,11 @@ mod tests {
             wrong: "There's already a song called “Rain 2”.".into(),
             field: Some("name"),
         };
+        let made_sample = SongsWent::Made {
+            sample: Id::new(Kind::Sample, 9),
+            number: 431,
+            notes: vec!["It's almost silent: its peak is -64 dB".into()],
+        };
         // A node that a word of its settings finds, a sample, which says nothing of itself, and a sound that has a file.
         let mut sounds = Stage::new(Song::new(nodes()), 48_000.0);
         let sample = sounds.make_steps(|song| song.new_id(Kind::Sample));
@@ -2232,6 +2248,10 @@ mod tests {
             (
                 "dawai-answer-export",
                 json(Answer::songs(21, &SongsWent::Exports(2)).text()),
+            ),
+            (
+                "dawai-answer-made",
+                json(Answer::songs(25, &made_sample).text()),
             ),
             ("dawai-answer-measure", json(Answer::measures(24, 3).text())),
             (

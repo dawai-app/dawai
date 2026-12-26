@@ -21,6 +21,8 @@ hear {"me": "your name", "what": ["chop"], "steps": [{"set": {"chop.slices": "16
 
 A track is recorded with its effects, and with its part of an effect it's sent to. What still rings after the last bar isn't in it: to keep that, take in one bar more.
 
+One box or effect on a track can be recorded too, by itself: `"render": ["bass/filter"]`. It's what comes out of it, before anything after it and before the track's level.
+
 `"from": "C2"` gives each slice a note of its own, from C2 up. With the box's `play` at `Mono`, each new slice cuts off the last, as in a chopped break. With `Poly` they overlap.
 
 Slices are called `chop/1`, `chop/2` and so on. They can also begin at places you choose, in beats: `{"set": {"chop.slices": [0, 0.75, 1.5]}}`.

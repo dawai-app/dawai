@@ -64,7 +64,7 @@ export function Patch({ many }: { many?: boolean }) {
       { name: b.off ? "Switch on" : "Switch off", keys: "0", onPress: () => change((x) => (x.id === b.id ? { ...x, off: !x.off, state: x.off ? undefined : "Off" } : x)) },
       { name: "Connect to…", keys: "C", onPress: nothing }, { name: "Duplicate", keys: "⌘D", onPress: nothing },
       ...(b.frame === undefined ? [{ name: b.in ? "Move out" : "Move into Notes", disabled: !b.in && !!b.refuses?.("notes"), onPress: () => change((x) => (x.id === b.id ? { ...x, in: x.in ? undefined : "notes", x: undefined, y: undefined } : x)) }] : []),
-      { name: "Turn into a sample…", onPress: nothing }, { name: "Remove", keys: "⌫", onPress: () => remove(mine) },
+      { name: "Turn into a sample", onPress: nothing }, { name: "Remove", keys: "⌫", onPress: () => remove(mine) },
     ];
   };
   if (open) return <div className="opened"><Button kind="quiet" onPress={() => setOpen(undefined)}>‹ Bass’s sound</Button><Heading>{boxes.find((b) => b.id === open)?.name}</Heading><p className="dim">Its full panel goes here.</p></div>;

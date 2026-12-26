@@ -77,6 +77,8 @@ pub enum ToHear {
         to: Ticks,
         tracks: Vec<Id>,
     },
+    /// The same stretch with everything heard. After the final mix comes what this node gives, before its track's level.
+    Leaving { from: Ticks, to: Ticks, node: Id },
     /// One note through one track, and nothing else, until it has rung out. The track is listened to by itself too.
     Note {
         track: Id,

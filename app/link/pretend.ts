@@ -7,7 +7,7 @@ import { NOTE_TOOLS, SOUNDS } from "./songs.ts";
 
 /** What it gives for agents to read. */
 export const INSTRUCTIONS = "# Making music in dawai\n\nLook first.\n";
-const TAKES = ["loop", "edit", "turn", "undo", "cancel", "stop_agents", "play", "pause", "silence", "jump", "save", "address", "new_key", "launch", "stop", "back", "solo", "unsolo", "give_back", "ramp", "stop_ramp", "start", "turn_tempo", "let_go_tempo", "give_tempo_back", "try_note", "try_sound", "let_go_note", "volume", "songs", "open_song", "new_song", "export", "cancel_export", "show_export", "measure", "cancel_measure", "find", "would_keep", "keep", "keep_notes", "file", "chosen", "here"];
+const TAKES = ["loop", "edit", "turn", "undo", "cancel", "stop_agents", "play", "pause", "silence", "jump", "save", "address", "new_key", "launch", "stop", "back", "solo", "unsolo", "give_back", "ramp", "stop_ramp", "start", "turn_tempo", "let_go_tempo", "give_tempo_back", "try_note", "try_sound", "let_go_note", "volume", "songs", "open_song", "new_song", "export", "cancel_export", "show_export", "make_sample", "measure", "cancel_measure", "find", "would_keep", "keep", "keep_notes", "file", "chosen", "here"];
 const LETTERS: Partial<Record<Kind, string>> = { note: "x", clip: "c", track: "t", node: "n", cable: "w", tempo: "b", signature: "g", section: "s" };
 
 export class Pretend {
@@ -248,6 +248,13 @@ export class Pretend {
       const id = 1 + Math.max(0, ...this.exports.map((e) => e.export)), name = m.name ?? this.called;
       this.exporting([...this.exports, { export: id, name: m.stems ? `${name} stems` : `${name}.wav`, by: "p1", ...(m.bars && { bars: m.bars }), how: "waiting" }]);
       return this.say(done({ is: "answer", ask: m.ask, export: id }));
+    }
+    if (m.is === "make_sample") {
+      const id = `a${this.#ids++}` as Id, made = { id, kind: "sample", name: `Sample of bars ${m.bars.first}-${m.bars.last}`, file: `${id}.wav`, rate: 48000, frames: 48000, channels: 2 } as Thing;
+      this.#apply({ made });
+      const change = this.#log("p1", [{ made }], "made a sample", []);
+      this.say({ is: "change", change });
+      return this.say(done({ is: "answer", ask: m.ask, number: change.edit, sample: id, ...(this.says && { notes: this.says }) }));
     }
     if (m.is === "measure") { // the same
       const number = 1 + (this.measured?.measuring ?? 0);
@@ -510,6 +517,8 @@ export class Pretend {
     this.acts = { did: [{ made }, ...this.acts!.did], ids: { ...this.acts!.ids, "?sample": id } };
   }
 
+  /** What there is to say of the next samples that are made. */
+  says?: string[];
   /** What a request with an action in it comes to, which the test says: nothing here works that out. */
   acts: { did: Fact[]; ids?: Record<MadeUp, Id>; outcome?: WhatItDid } | undefined;
   #act(ask: number, group?: string, back: Fact[] = []) {
