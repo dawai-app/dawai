@@ -12,9 +12,9 @@ use song::saving::Sound as Ready;
 use song::saving::text::{put_change, put_record};
 use song::{Change, Fact, Hold, Id, Kind, Nodes, Refusal, Song, Value, Who, Why, name_of_setting};
 use stage::{
-    Act, Found, IsSet, Item, Keep, Looping, Loops, Mover, Moving, NextBar, NoteTool, OnTrack,
-    Refused, SettingTaken, StoppedAgents, Taker, TempoBy, TempoTaken, ToolSetting, TrackGiven,
-    TrackPlays, TurnedOn, Waiting, note_tools,
+    Act, Found, InAFile, IsSet, Item, Keep, Looping, Loops, Mover, Moving, NextBar, NoteTool,
+    OnTrack, Refused, SettingTaken, StoppedAgents, Taker, TempoBy, TempoTaken, ToolSetting,
+    TrackGiven, TrackPlays, TurnedOn, Waiting, note_tools,
 };
 use std::collections::{HashMap, HashSet};
 use time::Ticks;
@@ -519,6 +519,9 @@ pub fn waiting(all: &[Waiting], goes_round: bool) -> Json {
         } else if goes_round && !one.held {
             line["not_while_looping"] = true.into();
         }
+        if let Some(ends) = one.ramp_ends {
+            line["ramp_ends"] = ends.quarters().into();
+        }
         if !one.worked_out {
             line["worked_out"] = false.into();
         }
@@ -624,6 +627,13 @@ pub fn taken(all: &[SettingTaken]) -> Json {
             "by": one.line.who.id(),
             "back": if one.has_curve { "curve" } else { "song" },
         });
+        if let Some(in_a_file) = one.in_a_file {
+            said["file"] = match in_a_file {
+                InAFile::Curve => "curve",
+                InAFile::Stored => "song",
+            }
+            .into();
+        }
         match &one.line.by {
             Taker::Hand { on, .. } => {
                 if !one.has_curve {
@@ -1346,7 +1356,7 @@ fn put(out: &mut Vec<u8>, json: &Json) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::exports::{self, Export, ExportIs};
+    use crate::exports::{self, Apart, Export, ExportIs};
     use nodes as _;
     use song::saving::text::Reader;
     use song::{
@@ -1641,6 +1651,7 @@ mod tests {
             needs: vec![],
             loading: vec![],
             undone_by: None,
+            ramp_ends: None,
         };
         let next_bar = |bar, running, goes| NextBar {
             bar,
@@ -1970,6 +1981,7 @@ mod tests {
             needs: vec![],
             loading: vec![],
             undone_by: None,
+            ramp_ends: None,
         };
         let first = line(
             412,
@@ -2048,6 +2060,7 @@ mod tests {
                 needs: vec![],
                 loading: vec![],
                 undone_by: None,
+                ramp_ends: None,
             };
         let launches = vec![
             Act::Launch { clip: id("c31") },
@@ -2081,7 +2094,18 @@ mod tests {
                 back,
             ),
         ];
-        let written = numbers(&waiting(&all, false));
+        let mut ramp = line(
+            419,
+            "p1",
+            "Ramp Energy to 90 % over 4 bars",
+            &[],
+            When::Bar,
+            (96.0, 136.5),
+            vec![],
+        );
+        ramp.ramp_ends = Some(Ticks::from_quarters(152.5));
+        let [launch, back] = all;
+        let written = numbers(&waiting(&[launch, back, ramp], false));
         assert_eq!(written, numbers(&example("dawai-waiting-cue")["waiting"]));
     }
 
@@ -2445,6 +2469,13 @@ mod tests {
             by: Who::new(by),
             by_name: "Moss".into(),
             bars: (number == 3).then_some((17, 32)),
+            apart: match number {
+                1 => Apart {
+                    off: vec!["Bass cutoff".into(), "Lead level".into()],
+                    moved: vec!["Energy".into()],
+                },
+                _ => Apart::default(),
+            },
             how,
         });
         all.collect()

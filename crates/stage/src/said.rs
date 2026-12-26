@@ -236,6 +236,9 @@ pub struct Waiting {
     /// When it lands. Nothing if its moment has come and it needs something else first, or if the song is going round
     /// a stretch that never gets there.
     pub lands: Option<Place>,
+    /// Where its ramp ends, by the running clock as [`lands`](Self::lands) is, as things are now. Of several it's the last end.
+    /// Nothing if it has no ramp, or if it isn't known when it lands.
+    pub ramp_ends: Option<Ticks>,
     /// Its moment has come, and it lands as soon as what it needs is there.
     pub held: bool,
     /// Whether what it needs is known. For one that's held it isn't for a moment, until

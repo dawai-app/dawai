@@ -888,6 +888,37 @@ fn a_level_that_is_taken_or_given_back_never_jumps() {
     assert!(steepest < 0.02, "{steepest} in one sample");
 }
 
+/// The song stands right on a bar line, and still nothing begins until it plays.
+#[test]
+fn a_persons_ramp_while_paused_waits_for_play_and_its_end_doesnt() {
+    let mut open = OpenSong::new(crate::test_song(1).unwrap(), Moves::Steps);
+    let level = open.stage.sound().own_node(Id::MAIN, song::Part::Level);
+    let (node, setting) = (level.unwrap(), "level".to_string());
+    let ramp = Act::Ramp {
+        node,
+        setting: setting.clone(),
+        to: -20.0,
+        over: stage::Long::Bars(4),
+    };
+    let asked = open.performs("Ramp", vec![ramp], None, by()).unwrap();
+    assert_eq!(asked.landed, None);
+    let waiting = open.stage.waiting();
+    assert_eq!(waiting.len(), 1);
+    assert!(waiting[0].number == asked.number && !waiting[0].held);
+    assert_eq!(open.stage.settings(), []);
+
+    open.play().unwrap();
+    plays(&mut open, 9_600);
+    assert_eq!(open.stage.waiting(), []);
+    let taken = open.stage.settings();
+    assert!(taken.len() == 1 && taken[0].node == node && taken[0].is_moving);
+
+    open.pause().unwrap();
+    let end = Act::EndRamp { node, setting };
+    let asked = open.performs("Stop it", vec![end], None, by()).unwrap();
+    assert!(asked.landed.is_some());
+}
+
 /// What the player had to say goes with it when another takes its place.
 #[test]
 fn a_clip_that_nobody_has_looked_at_yet_is_counted_when_the_player_goes() {

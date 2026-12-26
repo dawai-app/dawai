@@ -76,7 +76,7 @@ export function aheadOf(bars: readonly NextBar[], music: Pick<Music, "time">, be
 }
 
 /** How many bar lines from the one before `beat` until the running clock says `then`, as they'll be heard. */
-function countTo(then: number, music: Pick<Music, "time">, beat: number, running: number, bars: readonly NextBar[]) {
+export function countTo(then: number, music: Pick<Music, "time">, beat: number, running: number, bars: readonly NextBar[]) {
   const here = barAt(music, beat), last = bars.at(-1);
   if (!last || last.running <= running) return barAt(music, beat + Math.max(0, then - running)) - here;
   const by = begun(bars, then), past = by < bars.length ? 0 : barAt(music, startOf(music, last.bar) + then - last.running) - last.bar; // further than dawai has said
@@ -105,7 +105,9 @@ export function comingOf(waiting: readonly Waiting[], who: ReadonlyMap<string, P
     if (w.held && w.loading.length && !w.needs.length) return { ...change, bar: 1, loading: true };
     if (!w.lands || w.held) return { ...change, bar: 0, when: later(w) };
     const bar = Math.max(0, countTo(w.lands.running, music, beat, running, bars));
-    return { ...change, bar, ...(w.loading.length && bar <= 1 && { loading: true }) };
+    // How long its ramp is, for the strip. It's at least a bar ahead until it has landed, or its Cancel would read Stop.
+    const long = w.ramp_ends === undefined ? undefined : Math.max(1, countTo(w.ramp_ends, music, beat, running, bars) - bar);
+    return { ...change, bar, ...(long && { long, bar: Math.max(1, bar) }), ...(w.loading.length && bar <= 1 && { loading: true }) };
   });
   const never = new Set(waiting.filter((w) => w.not_while_looping).map((w) => String(w.number)));
   const rank = (c: Change) => (never.has(c.id) ? Infinity : c.when === undefined ? landsAt(c) : c.when === "any moment" ? 0 : Number.MAX_VALUE);

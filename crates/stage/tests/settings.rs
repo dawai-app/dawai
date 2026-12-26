@@ -5,8 +5,8 @@ use song::{
     By, ClipAt, Id, Kind, NewClip, NewCurve, NewNote, RowAt, Song, Step, Swap, Timed, Value, Who,
 };
 use stage::{
-    Act, Ask, Asked, CantKeep, IsSet, Keep, Long, Loops, Mover, Stage, Taker, ToKeep, Told, When,
-    WhichBars,
+    Act, Ask, Asked, CantKeep, InAFile, IsSet, Keep, Long, Loops, Mover, Stage, Taker, ToKeep,
+    Told, When, WhichBars,
 };
 use time::{BarBeat, Ticks};
 use translator::Translator;
@@ -927,6 +927,25 @@ fn a_ramp_over_bars_ends_on_a_line_whatever_the_signature() {
     assert_eq!((from.0.0 % 2_880, to.0.0 - from.0.0), (0, 2 * 2_880));
 }
 
+/// Its second bar is one of three quarters.
+#[test]
+fn a_ramp_that_waits_says_where_it_ends() {
+    let (mut stage, filter) = tried("filter");
+    stage.play_to(100);
+    let three = stage.make_steps(|song| song.new_id(Kind::Signature));
+    let fields = [
+        ("at", Value::Time(Ticks(2 * BAR))),
+        ("top", 3i64.into()),
+        ("bottom", 4i64.into()),
+    ];
+    does(&mut stage, Step::make(three, fields));
+    let asked = cue(&mut stage, vec![ramp(filter, 4_000.0, 2)]);
+    let says = asked.waiting.unwrap().ramp_ends;
+    assert_eq!(says, Some(Ticks(2 * BAR + 2_880)));
+    stage.play_to(SAMPLES + 100);
+    assert_eq!(Some(ends(&stage)[1].0), says);
+}
+
 /// Any of these could jump, and a jump can be loud.
 #[test]
 fn a_ramp_is_taken_over_and_stopped_where_it_is() {
@@ -1410,4 +1429,80 @@ fn keep_knows_every_node_that_goes_by_the_songs_beats() {
         ("stutter", "slice"),
     ];
     assert_eq!(all, these);
+}
+
+/// What a file of the song has for the one setting that's taken, if that's something else than what's heard.
+fn in_a_file(stage: &Stage) -> Option<InAFile> {
+    let all = stage.settings();
+    assert!(all.len() < 2, "{all:?}");
+    all.first()?.in_a_file
+}
+
+#[test]
+fn a_file_differs_from_what_is_heard_where_it_has_another_number_or_a_curve() {
+    // Nothing else moves it, so what's stored is in the file: 1 kHz, until a hand turns it.
+    let (mut stage, filter) = tried("filter");
+    let left = |stage: &mut Stage, x: f64| {
+        let value = x.into();
+        assert!(stage.takes(filter, "cutoff", Taker::Left { value }, &hand()));
+    };
+    left(&mut stage, 1_000.0);
+    assert_eq!(in_a_file(&stage), None);
+    left(&mut stage, 300.0);
+    assert_eq!(in_a_file(&stage), Some(InAFile::Stored));
+    does(&mut stage, Step::set(filter, "set.cutoff", 700.0));
+    assert_eq!(
+        in_a_file(&stage),
+        None,
+        "the hand has it, and so has the song"
+    );
+
+    // A ramp that ends on what's stored only differs on its way.
+    let from = stage.now().running;
+    let ramp = Taker::Ramp {
+        cue: 1,
+        from: (from, 300.0),
+        to: (Ticks(from.0 + BAR), 700.0),
+    };
+    stage.takes(filter, "cutoff", ramp, &hand());
+    assert_eq!(in_a_file(&stage), Some(InAFile::Stored));
+    stage.play_to(SAMPLES + 100);
+    assert_eq!(in_a_file(&stage), None);
+
+    // A clip in the grid isn't in a file, so its curve isn't either.
+    left(&mut stage, 300.0);
+    let (_, steps) = a_clip(&mut stage, filter);
+    stage.edit(steps, Ask::person(by("p1"))).unwrap();
+    assert!(stage.settings()[0].has_curve);
+    assert_eq!(in_a_file(&stage), Some(InAFile::Stored));
+
+    // With a curve in the arrangement the file never has one number, whatever the setting is at now.
+    let (mut stage, filter) = with_a_curve();
+    let value = 100.0.into();
+    stage.takes(filter, "cutoff", Taker::Left { value }, &hand());
+    assert_eq!(in_a_file(&stage), Some(InAFile::Curve));
+}
+
+#[test]
+fn stems_leave_out_what_is_moved_on_master() {
+    let (mut stage, filter) = tried("filter");
+    let level = {
+        let song = stage.song().records();
+        let mut all = song.of(Kind::Node);
+        let is_level = |node: &song::Record| node.get("is").and_then(Value::text) == Some("level");
+        let on_master = |id| song.track_of(id) == Some(Id::MAIN);
+        let found = all.find(|(id, node)| is_level(node) && on_master(*id));
+        found.expect("Master has a level").0
+    };
+    for (node, setting) in [(filter, "cutoff"), (level, "level")] {
+        let value = (-20.0).into();
+        assert!(stage.takes(node, setting, Taker::Left { value }, &hand()));
+    }
+    let nodes = |stems| -> Vec<Id> {
+        let all = stage.apart_from_a_file(stems).into_iter();
+        all.map(|one| one.node).collect()
+    };
+    assert_eq!(nodes(true), [filter]);
+    let both = nodes(false);
+    assert!(both.len() == 2 && both.contains(&level), "{both:?}");
 }

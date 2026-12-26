@@ -13,6 +13,14 @@ let made = 0; // for a name of its own for each new macro's group
 
 export const deletedMacro = (name: string, moves: number) => `Deleted ${name}.${moves ? ` It moved ${moves === 1 ? "1 thing" : `${moves} things`}.` : ""}`;
 
+/** The box and the setting that a `MoveTarget` stands for, if the song has them. */
+export function settingAt(dawai: Dawai, to: MoveTarget) {
+  const { song } = dawai;
+  const node = "box" in to ? song.is(to.box as Ref, "node") : song.naming(to.track as Ref, "node").find((n) => n.in === to.track && n.own && n.is === "level");
+  const all = dawai.known().nodes.find((n) => n.id === node?.is)?.settings, s = typeof to.setting === "number" ? all?.[to.setting] : all?.find((x) => x.id === to.setting);
+  return node && s ? { node, s } : undefined;
+}
+
 export function macroActs({ dawai, change, tell, notice, window: { gesture } }: With): Pick<Act, "addMacro" | "connectMacro" | "setAmount" | "unlink" | "removeMacro" | "lostMacro" | "laneOf"> {
   const { song } = dawai;
   /** A macro with the next free number, and the group that takes it and its name back in one. */
@@ -31,15 +39,9 @@ export function macroActs({ dawai, change, tell, notice, window: { gesture } }: 
     if (o.is === "refused") return reason(o.why);
     tell(o, { name: from.name, done, doing });
   };
-  /** The box and the setting that a `MoveTarget` stands for, if the song has them. */
-  const named = (to: MoveTarget) => {
-    const node = "box" in to ? song.is(to.box as Ref, "node") : song.naming(to.track as Ref, "node").find((n) => n.in === to.track && n.own && n.is === "level");
-    const all = dawai.known().nodes.find((n) => n.id === node?.is)?.settings, s = typeof to.setting === "number" ? all?.[to.setting] : all?.find((x) => x.id === to.setting);
-    return node && s ? { node, s } : undefined;
-  };
   return {
     laneOf: (to) => {
-      const at = named(to), id = at && `${at.node.id} ${at.s.id}`;
+      const at = settingAt(dawai, to), id = at && `${at.node.id} ${at.s.id}`;
       return id !== undefined && dawai.lane(id) ? id : undefined;
     },
     addMacro: async () => {
@@ -49,7 +51,7 @@ export function macroActs({ dawai, change, tell, notice, window: { gesture } }: 
       return id ? { id, group } : undefined;
     },
     connectMacro: async (macro, to, quiet) => {
-      const at = named(to), by = macro === undefined ? undefined : song.is(macro as Ref, "node");
+      const at = settingAt(dawai, to), by = macro === undefined ? undefined : song.is(macro as Ref, "node");
       if (!at || (macro !== undefined && !by)) return;
       const { node, s } = at;
       if (!s.amount) return { refused: "This can be set, but not moved." };
