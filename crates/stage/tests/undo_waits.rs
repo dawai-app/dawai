@@ -153,17 +153,23 @@ fn an_undo_for_a_later_bar_lets_the_agents_value_wait_from_there() {
 /// was heard before the person's turn, and not the agent's value.
 #[test]
 fn a_redo_that_overtakes_its_undo_is_undone_to_what_was_heard() {
-    let mut t = tried();
-    let waits = t.turn(-3.0, agent(When::AtBar(5)));
-    let turned = t.turn(-9.0, person());
-    let undo = t.undo(turned, person().at(When::AtBar(3))).number;
-    let redo = t.undo(undo, person()).number;
-    assert_eq!(t.in_bar(3), -9.0);
-    t.undo(redo, person());
-    assert_eq!((t.level(), t.waiting()), (0.0, vec![waits]));
-    assert_eq!(t.in_bar(4), 0.0);
-    assert_eq!(t.in_bar(5), -3.0);
-    assert!(t.stage.sound() == t.stage.song().records());
+    for is_drag in [false, true] {
+        let mut t = tried();
+        let waits = t.turn(-3.0, agent(When::AtBar(5)));
+        if is_drag {
+            t.turn(-6.0, person().in_group("drag"));
+        }
+        let turned = t.turn(-9.0, person().in_group("drag"));
+        let undo = t.undo(turned, person().at(When::AtBar(3))).number;
+        let redo = t.undo(undo, person()).number;
+        assert_eq!(t.in_bar(3), -9.0);
+        t.undo(redo, person());
+        let about = format!("a drag: {is_drag}");
+        assert_eq!((t.level(), t.waiting()), (0.0, vec![waits]), "{about}");
+        assert_eq!(t.in_bar(4), 0.0, "{about}");
+        assert_eq!(t.in_bar(5), -3.0, "{about}");
+        assert!(t.stage.sound() == t.stage.song().records());
+    }
 }
 
 /// Each at its own moment, also if the first of them passed while the person's was heard.
