@@ -1,10 +1,11 @@
 //! What a person does to what tracks play, as a window asks for it: launch a clip or a row, stop tracks, give them back to the
-//! song, solo them, and give back settings that were taken from the song. It becomes the same acts as an agent's cue.
+//! song, solo them, ramp settings, stop a ramp, and give back settings that were taken from the song. It becomes the same acts as
+//! an agent's cue.
 use serde_json::Value as Json;
-use song::{Id, Kind, Records};
-use stage::{Act, When};
+use song::{Id, Kind, LONGEST, NoteNames, Records};
+use stage::{Act, Long, When};
 
-/// What a request asks for. `when`: only if it says a moment itself, or is a solo or gives a setting back, which lands now unless it says another.
+/// What a request asks for. `when`: only if it says a moment itself, or is a solo, stops a ramp or gives a setting back, which lands now unless it says another.
 pub struct Performs {
     pub title: String,
     pub acts: Vec<Act>,
@@ -36,7 +37,45 @@ fn row_of(records: &Records, clip: Id) -> Option<Id> {
     records.value(clip, "row")?.id()
 }
 
-/// What `launch`, `stop`, `back`, `solo`, `unsolo` or `give_back` is to do, or why it can't be read. `sound` is the song as it's heard
+/// The setting that `set` and `field` name, such as `set.cutoff` of a node that's in the song or still heard.
+fn a_setting<'a, 'j>(
+    field: impl Fn(&str) -> Option<&'j Json>,
+    [song, sound]: [&'a Records; 2],
+) -> Result<(Id, String, &'a Records), String> {
+    let (node, of) = one_heard(field("set"), Kind::Node, [song, sound])?;
+    let setting = field("field").and_then(Json::as_str);
+    let setting = setting.and_then(|field| field.strip_prefix("set."));
+    let setting = setting.ok_or("it doesn't say which setting")?;
+    Ok((node, setting.to_string(), of))
+}
+
+/// A setting as a ramp's title has it: a macro's name, or "Bass cutoff".
+fn called(records: &Records, node: Id, setting: &str) -> String {
+    let name = |id: Id| records.name(id).unwrap_or_default().to_string();
+    let value = records.value(node, "is");
+    if value.and_then(|is| is.text()) == Some("macro") {
+        return name(node);
+    }
+    match records.track_of(node) {
+        Some(Id::MAIN) => format!("Master {}", setting.replace('_', " ")),
+        Some(track) => format!("{} {}", name(track), setting.replace('_', " ")),
+        None => setting.replace('_', " "),
+    }
+}
+
+/// A ramp's title, with where it goes written as its knob writes it.
+fn ramp_title(records: &Records, node: Id, setting: &str, to: f64, bars: u32) -> String {
+    let is = records.value(node, "is");
+    let info = is.and_then(|is| records.nodes().get(is.text()?));
+    let of = info.and_then(|info| info.setting(setting));
+    let key = records.value(Id::SONG, "key").and_then(|key| key.text());
+    let to = of.map_or_else(|| to.to_string(), |of| of.write(to, NoteNames::of(key)));
+    let s = if bars == 1 { "" } else { "s" };
+    let name = called(records, node, setting);
+    format!("Ramp {name} to {to} over {bars} bar{s}")
+}
+
+/// What `launch`, `stop`, `back`, `solo`, `unsolo`, `ramp`, `stop_ramp` or `give_back` is to do, or why it can't be read. `sound` is the song as it's heard
 /// now.
 pub fn read<'a>(
     what: &str,
@@ -123,20 +162,47 @@ pub fn read<'a>(
             let title = "Turn automation back on".into();
             (title, vec![Act::AutomationOn { track: None }])
         }
-        "give_back" => {
-            let (node, _) = one_heard(field("set"), Kind::Node, [records, sound])?;
-            let setting = field("field").and_then(Json::as_str);
-            let Some(setting) = setting.and_then(|field| field.strip_prefix("set.")) else {
-                return Err("it doesn't say which setting".into());
+        // Whether it can go there is the stage's to say, as for an agent's.
+        "ramp" => {
+            let (node, setting, of) = a_setting(&field, [records, sound])?;
+            let to = field("to").and_then(Json::as_f64);
+            let to = to.ok_or("it doesn't say where to go")?;
+            let bars = field("bars").and_then(Json::as_u64);
+            let bars = bars.and_then(|bars| u32::try_from(bars).ok());
+            let bars = bars.filter(|bars| *bars > 0);
+            let bars = bars.ok_or("it doesn't say over how many whole bars")?;
+            // Agents can't say a longer one either.
+            if i64::from(bars) > LONGEST / (4 * time::TICKS_PER_QUARTER) {
+                return Err("that's longer than a song can be".into());
+            }
+            let title = ramp_title(of, node, &setting, to, bars);
+            let over = Long::Bars(bars);
+            let act = Act::Ramp {
+                node,
+                setting,
+                to,
+                over,
             };
-            let setting = setting.to_string();
+            (title, vec![act])
+        }
+        "stop_ramp" if field("tempo") == Some(&Json::Bool(true)) => {
+            let title = "Stop the tempo's ramp".into();
+            (title, vec![Act::EndTempoRamp])
+        }
+        "stop_ramp" => {
+            let (node, setting, of) = a_setting(&field, [records, sound])?;
+            let title = format!("Stop the ramp on {}", called(of, node, &setting));
+            (title, vec![Act::EndRamp { node, setting }])
+        }
+        "give_back" => {
+            let (node, setting, _) = a_setting(&field, [records, sound])?;
             let title = "Turn a setting back on".into();
             (title, vec![Act::GiveBack { node, setting }])
         }
         _ => return Err("it doesn't say what to do".into()),
     };
     // It's how a person listens, or has their hand on the song, so like their edits it's heard at once.
-    let now = matches!(what, "solo" | "unsolo" | "give_back");
+    let now = matches!(what, "solo" | "unsolo" | "give_back" | "stop_ramp");
     let when = when.or_else(|| now.then_some(When::Now));
     Ok(Performs { title, acts, when })
 }

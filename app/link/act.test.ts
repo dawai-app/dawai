@@ -10,6 +10,7 @@ import { NODES, Writing } from "./songs.ts";
 import type { Ask, Waiting } from "./messages.ts";
 import { aheadOf, comingOf, happenedOf, loopOf, peopleOf, Shapes, songOf } from "./now.ts";
 import { Pretend } from "./pretend.ts";
+import { rampsOf } from "./ramps.ts";
 
 const settled = () => new Promise<void>((r) => setImmediate(r));
 
@@ -179,8 +180,8 @@ test("a refused name: in its field, or a notice when the person has gone on", as
 
 test("what dawai doesn't take is off, and so is what nobody can do yet", async () => {
   const all = (await start()).act.cannot!, few = (await start(["play", "pause"])).act.cannot!;
-  for (const does of ["ramp", "sample"]) assert.ok(all.has(does), does);
-  for (const does of ["launch", "launchRow", "backToSong", "solo", "clearSolo", "stopAgents"]) assert.deepEqual([all.has(does), few.has(does)], [false, true], does);
+  for (const does of ["player", "sample", "record"]) assert.ok(all.has(does), does);
+  for (const does of ["ramp", "stopRamp", "launch", "launchRow", "backToSong", "solo", "clearSolo", "stopAgents"]) assert.deepEqual([all.has(does), few.has(does)], [false, true], does);
   for (const does of ["undo", "back", "cancel", "seek", "play", "keep"]) assert.deepEqual([all.has(does), few.has(does)], [false, does !== "play"], does);
 });
 
@@ -502,4 +503,31 @@ test("two compressors on one track listen to different things, and changing one 
   pretend.refusal = { wrong: "That goes round in a circle: Bass > Kick > Bass" };
   assert.equal(await act.listen(two, kick.track), "That goes round in a circle: Bass > Kick > Bass.");
   assert.deepEqual([hears()[1], said], [[[], undefined], []]);
+});
+
+test("a ramp is asked for in the setting's own unit, and what can't be one says why", async () => {
+  const { act, asked, ids, pretend } = await start(), macro = act.rampOf!({ box: ids.macro, setting: "value" })!, cutoff = act.rampOf!({ box: ids.filter, setting: "cutoff" })!;
+  assert.deepEqual([macro.name, macro.percent, cutoff.name, cutoff.percent], ["Energy", true, "Bass cutoff", undefined]);
+  assert.equal(act.rampOf!({ box: ids.filter, setting: "kind" }), undefined, "a choice has nothing between two values");
+  assert.deepEqual(await act.ramp!(macro.id, "140", "4"), { field: "to", refused: "Use 0 to 100." });
+  assert.deepEqual(await act.ramp!(macro.id, "90", "2.5"), { field: "over", refused: "Use whole bars, 1 or more." });
+  assert.deepEqual(await act.ramp!(macro.id, "90", "0"), { field: "over", refused: "Use whole bars, 1 or more." });
+  assert.equal((await act.ramp!(macro.id, macro.text, "4") as { refused: string }).refused, `Energy is already at ${macro.text}.`);
+  assert.deepEqual(asked(), []);
+  assert.equal(await act.ramp!(macro.id, "90 %", "4 bars"), undefined);
+  assert.equal(await act.ramp!(cutoff.id, "2 kHz", "1"), undefined);
+  assert.deepEqual(asked(), [{ is: "ramp", set: ids.macro, field: "set.value", to: 90, bars: 4 }, { is: "ramp", set: ids.filter, field: "set.cutoff", to: 2000, bars: 1 }]);
+  pretend.say({ is: "moved", moved: [{ set: ids.filter, field: "set.cutoff", now: 500, by: "a2", does: "hand", on: true, back: "song" }] });
+  assert.deepEqual(await act.ramp!(cutoff.id, "3 kHz", "1"), { field: "to", refused: "Moss has hold of Bass cutoff. Try again when they let go." });
+});
+
+test("a ramp under way is in About to land with the bars left, and Stop ends that one", async () => {
+  const { act, asked, ids, dawai } = await start(), who = peopleOf(dawai.known(), new Shapes()), music = dawai.known().music!;
+  const taken = [{ set: ids.macro, field: "set.value", by: "a2", back: "song" as const, does: "ramp" as const, ends: 16 }, { set: ids.filter, field: "set.cutoff", by: "a2", back: "song" as const, does: "ramp" as const, ends: 0 }];
+  const rows = rampsOf(dawai, { taken, tempoTaken: { by: "a2", does: "ramp", to: 96, ends: 8 } }, who, music, 0, 0, []);
+  assert.deepEqual(rows.map((c) => [c.text, c.who.name, c.bar, c.long]), [["Ramp on Energy", "Moss", 0, 4], ["Tempo to 96", "Moss", 0, 2]], "one that has arrived isn't there");
+  act.cancel(rows[0]!.id);
+  act.cancel(rows[1]!.id);
+  act.cancel("7");
+  assert.deepEqual(asked(), [{ is: "stop_ramp", set: ids.macro, field: "set.value" }, { is: "stop_ramp", tempo: true }, { is: "cancel", number: 7 }]);
 });

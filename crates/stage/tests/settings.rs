@@ -892,6 +892,25 @@ fn a_ramp_over_bars_ends_on_a_line_whatever_the_signature() {
     assert_eq!((from.0.0 % 2_880, to.0.0 - from.0.0), (0, 2 * 2_880));
 }
 
+/// Its second bar is one of three quarters.
+#[test]
+fn a_ramp_that_waits_says_where_it_ends() {
+    let (mut stage, filter) = tried("filter");
+    stage.play_to(100);
+    let three = stage.make_steps(|song| song.new_id(Kind::Signature));
+    let fields = [
+        ("at", Value::Time(Ticks(2 * BAR))),
+        ("top", 3i64.into()),
+        ("bottom", 4i64.into()),
+    ];
+    does(&mut stage, Step::make(three, fields));
+    let asked = cue(&mut stage, vec![ramp(filter, 4_000.0, 2)]);
+    let says = asked.waiting.unwrap().ramp_ends;
+    assert_eq!(says, Some(Ticks(2 * BAR + 2_880)));
+    stage.play_to(SAMPLES + 100);
+    assert_eq!(Some(ends(&stage)[1].0), says);
+}
+
 /// Any of these could jump, and a jump can be loud.
 #[test]
 fn a_ramp_is_taken_over_and_stopped_where_it_is() {
