@@ -134,12 +134,19 @@ const flag = (e: Element | null, name: string, on: boolean) => { if (e && e.hasA
 /** Writes it only if it's another, so one that stands still changes nothing. */
 const put = (e: Element | null, name: string, text: string) => { if (e && e.getAttribute(name) !== text) e.setAttribute(name, text); };
 
+/** "Type a value…" in its menu, where there's something to type: after "Rename" if there is one, otherwise first. */
+function withTyping(s: Setting, items: MenuItem[] | undefined, open: () => void) {
+  if (!s.onType || s.disabled) return items;
+  const all = items ?? [], at = all.findIndex((m) => m.name === "Rename") + 1;
+  return [...all.slice(0, at), { name: "Type a value…", keys: "↩", onPress: open }, ...all.slice(at)];
+}
+
 /** Solid arc: where it was left. Thin arc: how far other things have moved it. The hand points at what's heard. */
 export function Knob(p: KnobProps) {
   const { size = "normal", value } = p, moved = useRef<SVGPathElement>(null), hand = useRef<SVGPathElement>(null);
   const dial = useDial(p, { along: "up", reach: 160 }), pick = useContext(PickIn), has = useMover(p, dial.turning), coming = useComing(p, dial.turning), said = useId();
   const dashes = useRef<SVGPathElement>(null), tick = useRef<SVGPathElement>(null), whole = useRef<HTMLDivElement>(null), face = useRef<HTMLDivElement>(null), number = useRef<HTMLSpanElement>(null), running = useRunning(p);
-  const { props: opens, menu } = useBackMenu(p.name, p.disabled ? undefined : p.menu, p.back);
+  const { props: opens, menu } = useBackMenu(p.name, withTyping(p, p.disabled ? undefined : p.menu, dial.startTyping), p.back);
   const small = size === "small", off = isOff(p);
   // A ramp or a player that's running is what's said. Once it's done, that it's off or held.
   const note = p.ramp?.text ?? (has && size === "large" ? moverLine(has) : undefined) ?? (coming && size === "large" ? comingLine(coming) : undefined) ?? (p.movedBy && `moved by ${movedNow(has) ?? p.movedBy}`) ?? (p.back && !small ? (!off ? "Held" : p.back.again ? `Automation back ${p.back.again}` : "Automation off") : undefined);
@@ -207,7 +214,9 @@ export function Holds({ name, text, size = "normal" }: { name: string; text: str
 
 /** `back`: puts the keyboard back, when it isn't a dial. */
 export function Type({ setting, close, back, first }: { setting: Setting; close: () => void; back?: () => void; first?: string }) { // `first`: what has been typed already
-  const [text, setText] = useState(first ?? setting.text);
+  // What's heard stands in it, also while a ramp or a curve has it elsewhere than where it was left.
+  const [stands] = useState(() => { const at = setting.at?.(); return at !== undefined && setting.says ? setting.says(at) : setting.text; });
+  const [text, setText] = useState(first ?? stands);
   const [problem, setProblem] = useState<string>();
   const box = useRef<HTMLInputElement>(null);
   const leave = () => {
@@ -223,7 +232,8 @@ export function Type({ setting, close, back, first }: { setting: Setting; close:
           e.stopPropagation();
           if (e.key === "Escape") leave();
           if (e.key !== "Enter") return;
-          const wrong = setting.onType?.(text);
+          // Nothing typed sets nothing: what's shown is rounded, and would move it a little.
+          const wrong = text === stands ? undefined : setting.onType?.(text, stands);
           if (wrong) setProblem(wrong);
           else leave();
         }} />
@@ -292,7 +302,7 @@ export function Level({ along = "up", meter, muted, clipped, onSeen, menu: items
   onSeen?: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const dial = useDial(s, { along, reach: "itself" }), { props: opens, menu } = useBackMenu(s.name, items, s.back);
+  const dial = useDial(s, { along, reach: "itself" }), { props: opens, menu } = useBackMenu(s.name, withTyping(s, items, dial.startTyping), s.back);
   useMeter(ref, muted ? undefined : meter);
   const ramping = useRamping(s, dial.turning);
   const bubble = useRef<HTMLSpanElement>(null), running = useRunning(s);
@@ -319,7 +329,7 @@ export function Level({ along = "up", meter, muted, clipped, onSeen, menu: items
 
 /** A signed amount with zero in the middle: pan, or how far one thing moves another. `text` such as "+7 semitones". */
 export function Amount({ ends, showText = true, menu: items, ...s }: Setting & { ends?: [string, string]; showText?: boolean; menu?: MenuItem[] }) {
-  const ref = useRef<HTMLDivElement>(null), dial = useDial({ start: 0.5, ...s }, { along: "right", reach: "itself" }), { props: opens, menu } = useBackMenu(s.name, items, s.back);
+  const ref = useRef<HTMLDivElement>(null), dial = useDial({ start: 0.5, ...s }, { along: "right", reach: "itself" }), { props: opens, menu } = useBackMenu(s.name, withTyping(s, items, dial.startTyping), s.back);
   // With its words under it, as a send, they say it. A pan has no room, and gets the "A" as a level does.
   const ramping = useRamping(s, dial.turning), mark = !showText && isOff(s) && !dial.turning && !ramping;
   const bubble = useRef<HTMLSpanElement>(null), running = useRunning(s);

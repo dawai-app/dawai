@@ -8,7 +8,7 @@ import { settingAt } from "./macros.ts";
 import type { NextBar, Ref } from "./messages.ts";
 import type { Id } from "./records.ts";
 import { countTo } from "./now.ts";
-import { asNumber, read, written } from "./units.ts";
+import { asNumber, isPan, readStanding, written } from "./units.ts";
 
 interface With { dawai: Dawai; ask: Dawai["ask"]; tell: ReturnType<typeof telling> }
 
@@ -41,8 +41,8 @@ export function rampActs({ dawai, ask, tell }: With): Pick<Act, "rampOf" | "ramp
       const [node, setting] = id.split(" ") as [string, string], at = rampable(dawai, node, setting);
       if (!at) return;
       const { s } = at, set = at.node.id as Id, field = `set.${s.id}`, name = nameOf(dawai, set, s.id);
-      const is = read(s, to);
-      if ("wrong" in is) return { field: "to", refused: s.unit === "percent" ? `Use ${s.low ?? 0} to ${s.high ?? 100}.` : `${is.wrong.replace(/^From /, "Use ")}.` };
+      const is = readStanding(s, to, written(s, now(at)));
+      if ("wrong" in is) return { field: "to", refused: s.unit === "percent" && !isPan(s) ? `Use ${s.low ?? 0} to ${s.high ?? 100}.` : `${is.wrong.replace(/^From /, "Use ")}.` };
       const bars = /^\s*(\d+)\s*(bars?)?\s*$/.exec(over)?.[1];
       if (!bars || !Number(bars)) return { field: "over", refused: "Use whole bars, 1 or more." };
       const { moved, taken, people, you } = dawai.known();

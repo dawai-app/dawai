@@ -144,9 +144,15 @@ function useSaid() {
 
 /** The tempo that's heard, as a number to type or to step with ↑ and ↓. Nothing of the song changes. */
 function NowTempo({ song, now, act, leaving }: { song: Song; now: Now; act: Act; leaving: Leaving }) {
-  const [heard, hear] = useState(() => heardAt(song, now)), stepped = useRef<number>(undefined), told = useRef(heard);
-  // Only when what's told changes: a step shows at once, and what's told is behind it for a moment.
-  useFrame(() => { const is = heardAt(song, now); if (is !== told.current) hear((told.current = is)); });
+  const [heard, hear] = useState(() => heardAt(song, now)), stepped = useRef<number>(undefined), told = useRef(heard), asked = useRef(0);
+  // Only when what's told changes: a step shows at once, and what's told is behind it for a moment. Nor while a step has no
+  // answer yet: what's told then is from an earlier one, and would take the box back.
+  useFrame(() => { const is = heardAt(song, now); if (!asked.current && is !== told.current) hear((told.current = is)); });
+  const turn = (bpm: number) => {
+    hear(bpm);
+    asked.current++;
+    void Promise.resolve(act.turnTempo(bpm)).finally(() => asked.current--);
+  };
   const letGo = () => {
     if (stepped.current === undefined) return;
     stepped.current = undefined;
@@ -158,12 +164,11 @@ function NowTempo({ song, now, act, leaving }: { song: Song; now: Now; act: Act;
     e.preventDefault();
     const by = (e.key === "ArrowUp" ? 1 : -1) * (e.shiftKey ? 0.1 : 1);
     stepped.current = within(cents((stepped.current ?? heard) + by));
-    hear(stepped.current);
-    act.turnTempo(stepped.current);
+    turn(stepped.current);
   };
   return (
     <div onKeyDown={step} onKeyUp={(e) => e.key.startsWith("Arrow") && letGo()} onBlur={letGo}>
-      <Typed label="Now" shown unit="bpm" value={heard} read={bpmRead} leaving={leaving} onSend={(bpm) => { act.turnTempo(bpm); act.letGoTempo(); }} />
+      <Typed label="Now" shown unit="bpm" value={heard} read={bpmRead} leaving={leaving} onSend={(bpm) => { turn(bpm); act.letGoTempo(); }} />
     </div>
   );
 }

@@ -2,7 +2,7 @@
 // Grains has one, which is a setting.
 import { useState, type KeyboardEvent } from "react";
 import { Actions, Button, Heading, Knob, Menu } from "../look/index.ts";
-import type { Act, Node, Recording, Setting, Song } from "./model.ts";
+import { typing, type Act, type Node, type Recording, type Setting, type Song } from "./model.ts";
 import { Slices } from "./slices.tsx";
 
 const keys = (r: Recording) => {
@@ -70,7 +70,7 @@ export function Recordings({ song, node, act }: { song: Song; node: Node; act: A
       {all.length ? <Actions small button="+ Add a recording" label="Add a recording" items={named.map((r) => ({ name: r.name, onPress: () => void add(r.id) }))} />
         : <NoRecordings act={act} />}
       {chosen && <div className="all" role="group" aria-label={`Settings of ${chosen.plays}, ${keys(chosen)}`}>
-        {chosen.settings.map((s) => <Knob key={`${chosen.id} ${s.id}`} name={s.name} value={s.value} text={s.text} disabled={s.id === "loop_from" && !chosen.loops} changed={song.justSet?.get(`${chosen.id} ${s.id}`)} onTurn={(v) => act.setRecording?.(chosen.id, s.id!, v)} />)}
+        {chosen.settings.map((s) => <Knob key={`${chosen.id} ${s.id}`} name={s.name} value={s.value} text={s.text} disabled={s.id === "loop_from" && !chosen.loops} changed={song.justSet?.get(`${chosen.id} ${s.id}`)} onTurn={(v) => act.setRecording?.(chosen.id, s.id!, v)} onType={typing(s.read, (v, exact) => act.setRecording?.(chosen.id, s.id!, v, exact))} />)}
       </div>}
       {sliced && <Slices key={sliced.id} sample={sliced} node={node.id} plays={sliced.id === chosen!.sample ? undefined : chosen!.sample} act={act} />}
     </section>

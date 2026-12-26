@@ -5,7 +5,7 @@ import { linesWith } from "./refused.ts";
 import type { Dawai } from "./dawai.ts";
 import type { Ref, Step } from "./messages.ts";
 import type { Id, Settings } from "./records.ts";
-import { atPlace, noteNames, written } from "./units.ts";
+import { atPlace, noteNames, written, asValue } from "./units.ts";
 
 interface With { dawai: Dawai; ask: Dawai["ask"]; change: Dawai["edit"]; tell: ReturnType<typeof telling>; named: (id: string) => string | undefined; notice: Notice; window: { gesture: () => number; letGo: () => Promise<"back" | undefined> | undefined } }
 
@@ -141,11 +141,11 @@ export function recordingActs({ dawai, ask, change, tell, named, notice, window 
       const name = song.is(sample as Ref, "sample")?.name ?? "Recording";
       void change([{ set: line as Ref, field: "set.sample", now: { id: sample as Id } }]).then((o) => tell(o, { name, done: "chosen", doing: "choosing" }));
     },
-    setRecording: (line, setting, at) => {
+    setRecording: (line, setting, at, exact) => {
       const e = song.is(line as Ref, "entry"), node = e && song.is(e.in as Ref, "node");
       const s = node && dawai.known().nodes.find((x) => x.id === node.is)?.list?.each.find((x) => x.id === setting);
       if (!s) return;
-      const step: Step = { set: line as Id, field: `set.${s.id}`, now: atPlace(s, at) };
+      const step: Step = { set: line as Id, field: `set.${s.id}`, now: exact === undefined ? atPlace(s, at) : asValue(s, exact) };
       // A whole drag is one thing to undo.
       void change([step], `turn ${window.gesture()} ${line} ${s.id}`, window.letGo()).then((o) => tell(o, { name: `${named(node.id)} ${s.name}`, done: "changed", doing: "changing" }));
     },

@@ -7,7 +7,7 @@ import { Curves } from "./curves.ts";
 import type { Held, Of } from "./held.ts";
 import type { Failed, Moved, Mover, NodeInfo, NotLoaded, Ref, SettingInfo, Taken, WillBe } from "./messages.ts";
 import type { Kind, Settings } from "./records.ts";
-import { TEMPO_SCALE, amountPlace, amountWords, asNumber, atPlace, moving as words, noteNames, place, written } from "./units.ts";
+import { TEMPO_SCALE, amountPlace, amountWords, asNumber, atPlace, moving as words, noteNames, panWords, place, readStanding, written } from "./units.ts";
 
 /** What's only about the song itself. The rest of `Song` is about who's here and what's waiting: see now.ts. */
 /** A macro's link to the tempo has this and the macro's id for its own: it's no cable, but `tempo` on the macro. */
@@ -315,8 +315,8 @@ export class Shown {
       id: t.id, name: t.name, colour: t.colour, ...(drums && { rows: drums }), ...(lack && { lack }), ...(sound.plays ? {} : { noNotes: true }), ...(this.#free(t, nodes) && { free: true }),
       clips: kept(was?.clips, slots),
       placed: kept(was?.placed, clips.filter((c) => c.at !== undefined).sort((a, b) => a.at! - b.at!).map((c) => this.#place(c))),
-      level: level?.value ?? 0, levelText: level?.text ?? "", ...(level?.at && { levelAt: level.at, levelSays: level.says, levelMover: level.mover, levelComing: level.coming }), ...(levelBy && { levelBy }), ...(level?.back && { levelBack: level.back }),
-      pan: pan?.value ?? 0.5, panText: side(pan?.value ?? 0.5), ...(pan?.at && { panAt: pan.at, panSays: side, panMover: pan.mover, panComing: () => { const c = pan.coming?.(); return c && { ...c, text: side(c.to) }; } }), ...(panBy && { panBy }), ...(pan?.back && { panBack: pan.back }), ...(muteBack && { muteBack }), muted: mute?.set?.mute === true,
+      level: level?.value ?? 0, levelText: level?.text ?? "", ...(level?.read && { levelRead: level.read }), ...(level?.at && { levelAt: level.at, levelSays: level.says, levelMover: level.mover, levelComing: level.coming }), ...(levelBy && { levelBy }), ...(level?.back && { levelBack: level.back }),
+      pan: pan?.value ?? 0.5, panText: side(pan?.value ?? 0.5), ...(pan?.read && { panRead: pan.read }), ...(pan?.at && { panAt: pan.at, panSays: side, panMover: pan.mover, panComing: () => { const c = pan.coming?.(); return c && { ...c, text: side(c.to) }; } }), ...(panBy && { panBy }), ...(pan?.back && { panBack: pan.back }), ...(muteBack && { muteBack }), muted: mute?.set?.mute === true,
       goes: kept(was?.goes, goes), ...(nodes.some((n) => n.is === "delay") && { delays: true as const }),
       mixes: sound.mixes, ...(sound.alsoMixes && { alsoMixes: sound.alsoMixes }), ...(sound.late !== undefined && { late: sound.late }), ...(sound.goesBack && { goesBack: sound.goesBack }), ...(!sound.reached && { unreached: true }), nodes: sound.nodes, controls: sound.controls, ...(automation && { automation }), fills: main ? [] : this.#curves.fills(t.id),
     };
@@ -670,7 +670,13 @@ export class Shown {
     }
     if (s.unit === "text") return { value: 0, words: true, text: (typeof value === "string" && value.trim()) || "Nothing" };
     const x = asNumber(s, value) ?? 0;
-    return { value: place(s, x), text: written(s, x, this.#names) };
+    // A choice or a switch has nothing to type.
+    const names = this.#names;
+    const typed = s.unit === "choice" || s.unit === "switch" ? undefined : (text: string, stands: string) => {
+      const is = readStanding(s, text, stands, names);
+      return "wrong" in is ? is : { at: place(s, is.value), exact: is.value };
+    };
+    return { value: place(s, x), text: written(s, x, names), ...(typed && { read: typed }) };
   }
 
   /** Whether something may have a setting elsewhere than the song says: a curve, or a ramp or player that's moved it. */
@@ -679,7 +685,7 @@ export class Shown {
   /** The level and pan of a strip that isn't in the song any more, such as after a hand has turned it. */
   turned(strip: Of<"node">) {
     const [level, pan] = ["level", "pan"].map((id) => { const s = this.#nodes.get(strip.is)?.settings.find((x) => x.id === id); return s && this.#reads(s, strip.set); });
-    return { level: level?.value ?? 0, levelText: level?.text ?? "", pan: pan?.value ?? 0.5, panText: side(pan?.value ?? 0.5) };
+    return { level: level?.value ?? 0, levelText: level?.text ?? "", ...(level?.read && { levelRead: level.read }), pan: pan?.value ?? 0.5, panText: side(pan?.value ?? 0.5), ...(pan?.read && { panRead: pan.read }) };
   }
 
   /** Asked for on every frame, to draw it, and when a hand takes it. */
@@ -765,8 +771,7 @@ export class Shown {
 
 /** Where a pan is, in words, by where its handle is. */
 export function side(at: number) {
-  const x = Math.round((at - 0.5) * 200);
-  return x ? `${Math.abs(x)} % ${x < 0 ? "left" : "right"}` : "Centre";
+  return panWords((at - 0.5) * 200);
 }
 
 /** Its own name, or else the proper name of what it is: "Filter", never "filter". */

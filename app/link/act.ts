@@ -22,7 +22,7 @@ import { macroActs } from "./macros.ts";
 import { keepActs } from "./keep.ts";
 import { noteActs } from "./notes.ts";
 import { trackActs } from "./tracks.ts";
-import { atPlace, signs } from "./units.ts";
+import { atPlace, signs, asValue } from "./units.ts";
 import { rampActs } from "./ramps.ts";
 import { recordActs } from "./record.ts";
 import { sampleActs } from "./samples.ts";
@@ -139,10 +139,10 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
   const named = (id: string) => { const n = song.is(id as Ref, "node"), t = sounds().flatMap((x) => [...x.nodes, ...x.controls]).find((x) => x.id === id); return t?.name ?? (n ? nameOf(n, dawai.known().nodes.find((x) => x.id === n.is)) : song.is(id as Ref, "track")?.name); };
   let turning: string | undefined; // the last drag
   /** Turns a knob, by the setting's own name or its place among the node's. */
-  const turn = (id: string, which: string | number, at: number, called?: string): Promise<Outcome> | undefined => {
+  const turn = (id: string, which: string | number, at: number, called?: string, exact?: number): Promise<Outcome> | undefined => {
     const node = nodeOf(id), isGone = !!node && !song.is(node.id, "node"), all = dawai.known().nodes.find((n) => n.id === node?.is)?.settings, s = typeof which === "number" ? all?.[which] : all?.find((x) => x.id === which);
     if (!node || !s || s.unit === "sample" || s.unit === "text") return;
-    const what = changed(called ?? `${named(id)} ${s.name}`), step = { set: node.id as Id, field: `set.${s.id}`, now: atPlace(s, at) }, group = `turn ${gesture()} ${node.id} ${s.id}`, until = letGo() ?? (isGone ? Promise.resolve(undefined) : undefined), { now } = step; // what's gone takes a hand and no edit, also from a double-click
+    const what = changed(called ?? `${named(id)} ${s.name}`), step = { set: node.id as Id, field: `set.${s.id}`, now: exact === undefined ? atPlace(s, at) : asValue(s, exact) }, group = `turn ${gesture()} ${node.id} ${s.id}`, until = letGo() ?? (isGone ? Promise.resolve(undefined) : undefined), { now } = step; // what's gone takes a hand and no edit, also from a double-click
     if (typeof now !== "number" || !until || !takes.has("turn") || !here()) return edit(what, [step], group);
     // Every move gives the same end, which is told once.
     const made = dawai.turn({ ...step, now }, group, until);
@@ -162,9 +162,9 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     else tell(o, { name: "Your last change", bare: true, done: which === "undo" ? "undone" : "redone", doing: which === "undo" ? "undoing" : "redoing" });
   });
   /** A level or a pan of a track, or Master's level. */
-  const strip = (track: string, setting: "level" | "pan", value: number) => {
+  const strip = (track: string, setting: "level" | "pan", value: number, exact?: number) => {
     const going = dawai.known().going.find((g) => g.track.id === track), n = own(track, "level") ?? going?.strip;
-    if (n) turn(n.id, setting, value, `${song.is(track as Ref, "track")?.name ?? going?.track.name} ${setting}`);
+    if (n) turn(n.id, setting, value, `${song.is(track as Ref, "track")?.name ?? going?.track.name} ${setting}`, exact);
   };
   /** The field stays open until dawai has said yes. */
   const rename = async (id: string, name: string, group?: string) => {
@@ -368,8 +368,8 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
       if (!playing || silent) tell(await ask("play", {}), WHAT); // with the sound off, this turns it on
       return true;
     },
-    level: (track, value) => strip(track, "level", value),
-    pan: (track, value) => strip(track, "pan", value),
+    level: (track, value, exact) => strip(track, "level", value, exact),
+    pan: (track, value, exact) => strip(track, "pan", value, exact),
     mute: (track) => {
       const n = own(track, "mute");
       if (!n) return;
@@ -377,10 +377,10 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
       if (muted && track === "main") return; // Master is never muted from here, only let be heard again
       void edit(changed(`${song.is(track as Ref, "track")?.name} mute`), [{ set: n.id, field: "set.mute", now: muted }]);
     },
-    macro: (id, value) => turn(id, "value", value, song.is(id as Ref, "node")?.name),
-    setting: (track, node, setting, value, control) => {
+    macro: (id, value, exact) => turn(id, "value", value, song.is(id as Ref, "node")?.name, exact),
+    setting: (track, node, setting, value, control, exact) => {
       const t = sounds().find((x) => x.id === track), n = t?.[control ? "controls" : "nodes"][node];
-      if (n) turn(n.id, setting, value);
+      if (n) turn(n.id, setting, value, undefined, exact);
     },
     renameMacro: rename,
     renameSample: rename,
@@ -513,7 +513,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     giveBack: (id) => { const [set, setting] = id.split(" "); giveBack({ set: set as Id, field: `set.${setting}` }); },
     allBack: allOn,
     // A hand on the tempo goes past edits and their order: it's performing, and nothing is made by it.
-    turnTempo: (bpm) => { if (here()) void ask("turn_tempo", { now: bpm }); },
+    turnTempo: (bpm) => (here() ? ask("turn_tempo", { now: bpm }) : undefined),
     letGoTempo: () => { if (here()) void ask("let_go_tempo", {}); },
     giveTempoBack: () => { if (here()) void ask("give_tempo_back", {}).then((o) => tell(o, { name: "The tempo", done: "given back", doing: "giving back" })); },
     // Nothing is said when it can't be sent: the window says that the connection broke, and the slider goes back to what dawai has.
@@ -530,7 +530,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
         else if (o.is === "not made" || o.is === "unknown") tellStopped("Agents may still be going, because the connection to dawai broke.", true);
       });
     },
-    sendLevel: (feed, value, called) => void turn(feed, "level", value, called),
+    sendLevel: (feed, value, called, exact) => void turn(feed, "level", value, called, exact),
     sendTap: (cables, tap, called) => void edit(changed(called), cables.map((id): Step => ({ set: id as Ref, field: "tap", now: tap }))),
     // A `feed` with no cable left goes with its last one, and its curves too. So one undo brings back all of it.
     stopSending: (cable, called) => void edit({ name: called, done: "removed", doing: "removing" }, [{ remove: cable as Ref }]),

@@ -17,7 +17,16 @@ export interface Placed { clip: Clip; from: number; beats: number; into?: number
 /** `movedBy`: a macro. `moved`: anything moves it, such as an LFO. `words`: it holds a recording or some text, so there's nothing
  *  to turn: only `text` says what's in it. `recording`: it's one that a person chooses, such as Grains'. `id`: the one that's
  *  chosen, which can be a slice. */
-export interface Setting { id?: string; name: string; value: number; live?: number; at?: () => number | undefined; says?: (at: number) => string; mover?: () => Mover | undefined; coming?: () => Later | undefined; text: string; movedBy?: string; moved?: boolean; words?: boolean; recording?: { id?: string }; fixed?: boolean; back?: WayBack; fast?: true }
+export interface Setting { id?: string; name: string; value: number; live?: number; at?: () => number | undefined; says?: (at: number) => string; mover?: () => Mover | undefined; coming?: () => Later | undefined; text: string; movedBy?: string; moved?: boolean; words?: boolean; recording?: { id?: string }; fixed?: boolean; back?: WayBack; fast?: true; read?: Reads }
+/** What typed words stand for on a setting: where its knob points then, and the value itself, which is kept as it was typed
+ *  and not rounded as a turn is. `stands`: what stood in the field, for the unit of a bare number. */
+export type Reads = (text: string, stands: string) => { at: number; exact: number } | { wrong: string };
+/** A control's `onType`, or nothing where there's nothing to type. */
+export const typing = (read: Reads | undefined, turn: (at: number, exact: number) => void) => read && ((text: string, stands: string) => {
+  const is = read(text, stands);
+  if ("wrong" in is) return is.wrong;
+  turn(is.at, is.exact);
+});
 /** A setting something has moved, as dawai says it, with the way back. Without `held` its automation is off. With it, it has
  *  none, and `held` is what it was, such as "35 %". `since`: "Moss’s ramp" or "Moss turned it", when someone else turned it off.
  *  `again`: its automation has it back by itself, "at bar 17" or "at the next Play". */
@@ -184,6 +193,7 @@ export interface Track {
   waiting?: { slot: number | "stop"; who: Person; text: string };
   level: number;
   levelText: string;
+  levelRead?: Reads; // what typed words stand for
   levelAt?: Setting["at"];
   levelSays?: Setting["says"];
   levelMover?: Setting["mover"];
@@ -196,6 +206,7 @@ export interface Track {
   delays?: true; // it has a Delay, so a way round through it may be allowed
   pan?: number; // 0 is all the way left. Without it, in the centre
   panText?: string;
+  panRead?: Reads;
   panAt?: Setting["at"];
   panSays?: Setting["says"];
   panMover?: Setting["mover"];
@@ -465,13 +476,13 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   launch: (track: string, slot: number | "stop") => void;
   launchRow: (row: number | "stop") => void;
   backToSong: (track?: string) => void; // without one, every track
-  level: (track: string, value: number) => void; // "main" is Master
-  pan: (track: string, value: number) => void;
+  level: (track: string, value: number, exact?: number) => void; // "main" is Master. `exact`: what was typed, see `Reads`
+  pan: (track: string, value: number, exact?: number) => void;
   mute: (track: string) => void;
   solo: (track: string) => void;
   clearSolo: () => void;
   clearClipped: () => void; // Master's
-  sendLevel: (feed: string, value: number, called: string) => void; // `called`: "Bass to Room"
+  sendLevel: (feed: string, value: number, called: string, exact?: number) => void; // `called`: "Bass to Room"
   sendTap: (cables: readonly string[], tap: Tap, called: string) => void;
   stopSending: (cable: string, called: string) => void;
   /** A new way from a track to another, to `main`, which is Master, or to a `new` one, made in the same edit. Without `level`,
@@ -483,8 +494,8 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   moveOn: (track: string, to: string) => Promise<SentOn | void>;
   /** Who else removed a track, and the way to have it back. Nothing if it was you, or nobody knows. */
   whoRemoved: (track: string, name: string) => { who: string; undo?: () => void } | undefined;
-  macro: (id: string, value: number) => void;
-  setting: (track: string, node: number, setting: number, value: number, control?: boolean) => void;
+  macro: (id: string, value: number, exact?: number) => void;
+  setting: (track: string, node: number, setting: number, value: number, control?: boolean, exact?: number) => void;
   cancel: (change: string) => void;
   showChange?: (change: string) => void; // in About to land
   showInSong?: (at: InSong) => void;
@@ -525,7 +536,7 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   /** A Sampler's recordings, and Grains', where `line` is the node. Adding answers with the new line's id, and `setRecording` takes where a knob is. */
   addRecording?: (node: string, sample: string) => Promise<string | undefined | void>;
   useRecording?: (line: string, sample: string) => void;
-  setRecording?: (line: string, setting: string, at: number) => void;
+  setRecording?: (line: string, setting: string, at: number, exact?: number) => void;
   removeRecording?: (node: string, line: string) => void | Promise<void>;
   /** A Notes box's drums. Adding answers with the new row's id, moving one with why it wasn't. `drumRefused` says that. */
   addDrum?: (box: string, note: number, name: string) => Promise<string | undefined | void>;
@@ -555,7 +566,7 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   removeSample?: (id: string) => Promise<{ wrong?: string; gone?: boolean } | void>;
   giveBack: (id: string) => void; // one setting, by its `WayBack.id`
   /** A hand has the tempo here now. It's heard, and nothing of the song changes. Then `letGoTempo`. */
-  turnTempo: (bpm: number) => void;
+  turnTempo: (bpm: number) => unknown; // done once dawai has answered
   letGoTempo: () => void;
   volume: (to: Volume["db"]) => void | Promise<unknown>; // a hand has it here now. No edit, and there's nothing to undo
   giveTempoBack: () => void; // "Back to 126": the song's own again

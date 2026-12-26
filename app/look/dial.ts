@@ -20,7 +20,7 @@ export interface Setting {
   back?: Back; // a hand, a ramp or a player moved it, and there's a way back. Only ever what's told: never worked out here
   onTurn: (value: number) => void; // while it moves
   onDone?: (value: number) => void; // once, at the end of a drag or when the key comes up: one step to undo
-  onType?: (text: string) => string | undefined | void; // typed after Enter. Return what's wrong, if anything
+  onType?: (text: string, stands: string) => string | undefined | void; // typed after Enter. `stands`: what stood in the field. Return what's wrong, if anything
 }
 
 /** `to`: 0 to 1, as `value`, and `text` how that reads. `change`: by its number in About to land. */
