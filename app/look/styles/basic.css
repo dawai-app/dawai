@@ -67,6 +67,11 @@ input[type="search"]::-webkit-search-cancel-button:hover { background: var(--ink
 .rename[aria-invalid] { box-shadow: inset 0 0 0 1.5px var(--alarm); }
 .rename { width: 100%; min-height: 24px; padding: 0 5px; margin-left: -5px; background: var(--well); color: var(--ink); font-size: inherit; user-select: text; }
 
+.textbox { flex: 1; display: flex; flex-direction: column; gap: 4px; min-height: 140px; }
+.textbox textarea { flex: 1; min-height: 0; width: 100%; resize: none; padding: 8px 10px; font: inherit; color: inherit; background: var(--well); border: 0; border-radius: var(--size-radius); box-shadow: inset 0 0 0 1px var(--edge); user-select: text; scrollbar-width: thin; scrollbar-color: var(--lifted) transparent; }
+.textbox textarea::placeholder { color: var(--dim); opacity: 1; }
+.textbox textarea[aria-invalid] { box-shadow: inset 0 0 0 1.5px var(--alarm); }
+.textbox .note { font-size: var(--text-small); }
 .copybox { display: grid; gap: 6px; justify-items: start; }
 .copybox code { width: 100%; padding: 8px 10px; background: var(--well); border-radius: var(--size-radius); font: 12px/1.5 ui-monospace, "SF Mono", Menlo, monospace; overflow-wrap: anywhere; user-select: text; }
 .heading { display: flex; align-items: center; justify-content: space-between; min-height: var(--size-control); }

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useEffect, useId, useRef, useState, type ReactNode, type KeyboardEvent, type MouseEvent } from "react";
+import { useLayoutEffect, useEffect, useId, useRef, useState, type ReactNode, type Ref, type KeyboardEvent, type MouseEvent } from "react";
 import { backLine, isOff, type Back } from "../dial.ts";
 import { useArrows } from "./arrows.ts";
 
@@ -111,6 +111,36 @@ export function Field({ label, value, unit, placeholder, problem, search, hideLa
         {unit && <span className="dim">{unit}</span>}
       </span>
       {problem && <p id={id + "p"} className="problem">{problem}</p>}
+    </div>
+  );
+}
+
+/** Plain text on several lines. It fills the height it's given and scrolls inside. It keeps every key to itself, so none
+ *  does anything in the window behind it: Escape leaves it, by `onEscape`, and Tab goes on as usual. */
+export function TextBox({ ref, label, value, placeholder, note, problem, onChange, onFocus, onBlur, onEscape }: {
+  ref?: Ref<HTMLTextAreaElement>;
+  label: string; // it's only read aloud, so say it nearby too
+  value: string;
+  placeholder?: string;
+  note?: string; // under it
+  problem?: string; // the same, for what's wrong
+  onChange: (value: string) => void;
+  onFocus?: () => void;
+  onBlur?: () => void;
+  onEscape?: () => void;
+}) {
+  const id = useId();
+  return (
+    <div className="textbox">
+      <textarea ref={ref} aria-label={label} value={value} placeholder={placeholder} aria-invalid={problem ? true : undefined} aria-describedby={problem || note ? id : undefined}
+        onChange={(e) => onChange(e.target.value)} onFocus={onFocus} onBlur={onBlur}
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          if (e.key !== "Escape" || e.nativeEvent.isComposing) return;
+          e.preventDefault();
+          onEscape ? onEscape() : e.currentTarget.blur();
+        }} />
+      {(problem || note) && <p id={id} className={problem ? "problem" : "dim note"} role={problem ? "status" : undefined}>{problem || note}</p>}
     </div>
   );
 }
