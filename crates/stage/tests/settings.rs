@@ -236,10 +236,20 @@ fn a_hand_that_lets_go_while_a_swap_waits_is_off() {
     let same = vec![Step::set(node, "set.amount", 6.0)];
     let went = stage.edit(same, Ask::person(by("p1"))).unwrap();
     assert!(went.is_none());
-    assert_eq!(list(&stage), []);
+    // What still sounds stays where the hand left it, and no window says so of the new node.
+    let is_held = |stage: &Stage| {
+        assert_eq!(stage.hand_on(node, "amount"), None);
+        assert_eq!(list(stage), still("amount", 10.0));
+        assert!(!stage.settings()[0].is_moving);
+    };
+    is_held(&stage);
+    assert!(!stage.settings()[0].is_in_the_songs_unit);
+    let mut landed = stage.clone();
+    landed.play_to(SAMPLES + 100);
+    assert_eq!(list(&landed), []);
     stage.undo(swap.number, Ask::person(by("p1"))).unwrap();
     stage.play_to(SAMPLES + 100);
-    assert_eq!(list(&stage), []);
+    is_held(&stage);
 }
 
 #[test]

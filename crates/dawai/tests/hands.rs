@@ -5,7 +5,7 @@ use dawai::{Moves, OpenSong, test_song};
 use link::Dawai;
 use nodes as _; // so that this test program has them too
 use song::{By, Id, Kind, Part, Record, Step, Value, Who};
-use stage::{Act, Ask, KeepPress, Long, Taker, ToKeep, When, WhichBars};
+use stage::{Act, Ask, IsSet, KeepPress, Long, Taker, ToKeep, When, WhichBars};
 use time::Ticks;
 
 #[path = "common/echo.rs"]
@@ -308,8 +308,26 @@ fn filter(open: &OpenSong) -> Id {
     records.of(Kind::Node).find(is_it).unwrap().0
 }
 
+/// A recording that isn't read yet. What comes with it waits for that.
+fn kick(open: &mut OpenSong) -> Step {
+    let sample = open.make_steps(|song| song.new_id(Kind::Sample));
+    let fields: [(&str, Value); 5] = [
+        ("name", "Kick".into()),
+        ("file", "kick.wav".into()),
+        ("rate", 48_000i64.into()),
+        ("frames", 100i64.into()),
+        ("channels", 1i64.into()),
+    ];
+    Step::make(sample, fields)
+}
+
 /// Another node takes this one's place, and keeps the settings that it has too, as an agent's swap does.
 fn swaps(open: &mut OpenSong, node: Id, is: &str, when: When) -> u64 {
+    swaps_with(open, node, is, vec![], when)
+}
+
+/// The same with something else.
+fn swaps_with(open: &mut OpenSong, node: Id, is: &str, with: Vec<Step>, when: When) -> u64 {
     let records = open.stage().song().records();
     let new = records.nodes().get(is).unwrap();
     let was = records.get(node).unwrap();
@@ -321,6 +339,7 @@ fn swaps(open: &mut OpenSong, node: Id, is: &str, when: When) -> u64 {
     let stored = stored.filter(isnt_there);
     let mut steps: Vec<Step> = stored.map(|field| Step::clear(node, field)).collect();
     steps.push(Step::set(node, "is", is));
+    steps.extend(with);
     open.edit(steps, agent(when)).unwrap().unwrap().number
 }
 
@@ -355,6 +374,152 @@ fn a_swap_for_a_node_without_that_setting_comes_under_a_hand() {
         fader.is_quiet();
         assert_eq!(fader.open.stage().settings().len(), 1);
     }
+}
+
+/// The tune goes through a multiply that a hand has at 1 %. A drive waits to take its place, and there the amount is in dB.
+struct Swapped {
+    fader: Fader,
+    node: Id,
+    swap: u64,
+}
+
+fn a_drive_comes_under_a_hand(with: impl FnOnce(&mut OpenSong, Id) -> Vec<Step>) -> Swapped {
+    let mut node = None;
+    let mut fader = fader(|open| {
+        let filter = filter(open);
+        swaps(open, filter, "multiply", When::Now);
+        node = Some(filter);
+    });
+    let node = node.unwrap();
+    let hand = Step::set(node, "set.amount", 1.0);
+    fader.open.turns(hand, person().in_group("drag")).unwrap();
+    fader.plays(BAR / 8);
+    fader.is_quiet();
+    let with = with(&mut fader.open, node);
+    let swap = swaps_with(&mut fader.open, node, "drive", with, When::AtBar(12));
+    Swapped { fader, node, swap }
+}
+
+impl Swapped {
+    fn to(&self, amount: f64) -> Step {
+        Step::set(self.node, "set.amount", amount)
+    }
+
+    /// Whether that's an edit. The hand is off after it.
+    fn lets_go(&mut self, amount: f64) -> bool {
+        let to = self.to(amount);
+        let went = self.fader.open.lets_go(to, person().in_group("drag"));
+        assert_eq!(self.fader.open.stage().hand_on(self.node, "amount"), None);
+        went.unwrap().is_some()
+    }
+
+    /// The hand moves again, and the window shows the drive by now.
+    fn turns(&mut self, db: f64) {
+        let to = self.to(db);
+        let ask = person().in_group("drag");
+        self.fader.open.turns(to, ask).unwrap();
+        self.fader.is_quiet();
+    }
+
+    fn stored(&self) -> Option<Value> {
+        let records = self.fader.open.stage().song().records();
+        records.value(self.node, "set.amount")
+    }
+
+    /// The multiply still sounds, at the 1 % it was last heard at under the hand.
+    #[track_caller]
+    fn is_held(&mut self) {
+        self.fader.is_quiet();
+        let stage = self.fader.open.stage();
+        let sounds = stage.sound().get(self.node).unwrap();
+        assert_eq!(sounds.get("is"), Some(&"multiply".into()));
+        let all = stage.settings();
+        assert_eq!(all.len(), 1);
+        assert_eq!(all[0].is, IsSet::Still(1.0.into()));
+        assert!(!all[0].is_moving);
+    }
+
+    /// The drive is there, with its own amount, and nothing is held on it.
+    #[track_caller]
+    fn is_a_drive(&mut self, own: Option<Value>) {
+        let stage = self.fader.open.stage();
+        let sounds = stage.sound().get(self.node).unwrap();
+        assert_eq!(sounds.get("is"), Some(&"drive".into()));
+        assert_eq!(stage.sound().value(self.node, "set.amount"), own);
+        assert_eq!(stage.settings(), []);
+        assert!(self.fader.plays(2 * BAR) > self.fader.full / 10.0);
+    }
+
+    /// Whether the swap is cancelled now, or lands and is undone later, the multiply is where the hand left it.
+    #[track_caller]
+    fn stays_through(&mut self, is_cancelled: bool) {
+        if is_cancelled {
+            self.fader.open.cancel(self.swap, by("a1")).unwrap();
+        } else {
+            let own = self.stored();
+            self.fader.plays(10 * BAR);
+            self.is_a_drive(own);
+            let undo = self.fader.open.undo(self.swap, agent(When::Now));
+            undo.unwrap();
+            self.fader.plays(BAR / 8);
+        }
+        self.is_held();
+    }
+}
+
+#[test]
+fn a_swap_to_another_unit_comes_under_a_hand_that_holds_still() {
+    for is_cancelled in [true, false] {
+        let mut it = a_drive_comes_under_a_hand(|_, _| vec![]);
+        let own = it.stored();
+        assert!(!it.lets_go(1.0), "1 % means nothing in dB");
+        assert_eq!(it.stored(), own);
+        it.is_held();
+        it.stays_through(is_cancelled);
+    }
+}
+
+/// The hand has moved again, to a number for the drive, so that's an edit and brings the swap forward. But the swap comes with a
+/// recording that's still being read.
+#[test]
+fn a_swap_to_another_unit_that_cant_land_yet_leaves_the_old_node_down() {
+    let mut it = a_drive_comes_under_a_hand(|open, _| vec![kick(open)]);
+    it.turns(6.0);
+    assert!(it.lets_go(6.0));
+    assert_eq!(it.stored(), Some(Value::Number(6.0)));
+    it.is_held();
+    let kick = vec![[0.5f32; 2]; 100];
+    let open = &mut it.fader.open;
+    open.loaded(vec![("kick.wav", 48_000, kick)]).unwrap();
+    it.fader.plays(BAR / 8);
+    it.is_a_drive(Some(Value::Number(6.0)));
+}
+
+/// The drive that waits has the hand's number already, so nothing brings it forward.
+#[test]
+fn a_swap_to_another_unit_with_the_hands_number_leaves_the_old_node_down() {
+    for is_cancelled in [true, false] {
+        let six = |_: &mut OpenSong, node: Id| vec![Step::set(node, "set.amount", 6.0)];
+        let mut it = a_drive_comes_under_a_hand(six);
+        it.turns(6.0);
+        assert!(!it.lets_go(6.0), "there's nothing to edit");
+        it.is_held();
+        it.stays_through(is_cancelled);
+    }
+}
+
+/// The window of a second person has only ever shown the drive, and then the swap is cancelled under their hand. The first one's
+/// was still on the multiply.
+#[test]
+fn a_second_hand_that_came_for_the_new_node_takes_the_first_one_off() {
+    let mut it = a_drive_comes_under_a_hand(|_, _| vec![]);
+    let to = it.to(6.0);
+    let second = || Ask::person(by("p2")).in_group("second");
+    it.fader.open.turns(to.clone(), second()).unwrap();
+    it.fader.open.cancel(it.swap, by("a1")).unwrap();
+    assert_eq!(it.fader.open.lets_go(to, second()), Ok(None));
+    assert!(!it.lets_go(1.0), "the second one took it");
+    it.is_held();
 }
 
 /// How bright it is: all the steps from one sample to the next.
@@ -453,15 +618,7 @@ fn a_swap_that_cant_land_yet_leaves_the_old_node_down() {
     let to = |hz: f64| Step::set(node, "set.tone", hz);
     let ask = || person().in_group("drag");
     fader.open.turns(to(200.0), ask()).unwrap();
-    let sample = fader.open.make_steps(|song| song.new_id(Kind::Sample));
-    let fields: [(&str, Value); 5] = [
-        ("name", "Kick".into()),
-        ("file", "kick.wav".into()),
-        ("rate", 48_000i64.into()),
-        ("frames", 100i64.into()),
-        ("channels", 1i64.into()),
-    ];
-    let with = vec![Step::make(sample, fields)];
+    let with = vec![kick(&mut fader.open)];
     waits_for_a_room(&mut fader.open, node, with, When::AtBar(30));
     each_piece(&mut fader.open, 1);
     let went = fader.open.lets_go(to(200.0), ask()).unwrap().unwrap();
@@ -550,6 +707,32 @@ fn letting_go_right_where_a_waiting_edit_goes_stays_there() {
         fader.open.edit(vec![to], agent(When::Now)).unwrap();
         fader.plays(BAR / 8);
         assert!(fader.plays(2 * BAR) > 0.9 * fader.full);
+    }
+}
+
+/// The same with a number that's typed, and no hand on the fader: a person's change doesn't wait for an agent's.
+#[test]
+fn typing_the_number_of_a_waiting_edit_is_heard_at_once() {
+    for is_cancelled in [true, false] {
+        let mut fader = fader(|_| ());
+        let to = fader.to(-40.0);
+        let ask = agent(When::AtBar(12));
+        let waits = fader.open.edit(vec![to.clone()], ask).unwrap().unwrap();
+        assert!(fader.plays(BAR) > 0.5 * fader.full);
+        assert_eq!(fader.open.edit(vec![to], person()), Ok(None));
+        fader.plays(BAR / 8);
+        fader.is_quiet();
+        assert!(fader.is_held());
+        if is_cancelled {
+            fader.open.cancel(waits.number, by("a1")).unwrap();
+            fader.is_quiet();
+            assert!(fader.is_held());
+            fader.is_loud_once_given_back();
+        } else {
+            fader.plays(12 * BAR);
+            assert_eq!(fader.open.stage().settings(), []);
+            fader.is_quiet();
+        }
     }
 }
 
