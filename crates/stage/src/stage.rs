@@ -642,6 +642,15 @@ impl Stage {
             number: undo,
             who: self.change(undo).by.who.clone(),
         });
+        let lands = moment.map(|at| self.will_be_at(at));
+        let ramps = item.acts().filter_map(|act| match act {
+            Act::Ramp { over, .. } | Act::RampTempo { over, .. } => Some(*over),
+            _ => None,
+        });
+        let ramp_ends = lands.and_then(|at| {
+            let ends = ramps.map(|over| Ticks(at.running.0 + self.long(over, at.song).0));
+            ends.max()
+        });
         Waiting {
             number,
             who: item.who.clone(),
@@ -650,7 +659,8 @@ impl Stage {
             is_cue: item.cue.is_some(),
             acts: item.cue.as_ref().map_or(vec![], |cue| cue.acts.clone()),
             asked: item.asked,
-            lands: moment.map(|at| self.will_be_at(at)),
+            lands,
+            ramp_ends,
             held: item.due,
             // Whatever is held needs something.
             worked_out: !item.due || !needs.is_empty() || !loading.is_empty(),

@@ -7,7 +7,7 @@ import { NOTE_TOOLS, SOUNDS } from "./songs.ts";
 
 /** What it gives for agents to read. */
 export const INSTRUCTIONS = "# Making music in dawai\n\nLook first.\n";
-const TAKES = ["loop", "edit", "turn", "undo", "cancel", "stop_agents", "play", "pause", "silence", "jump", "save", "address", "launch", "stop", "back", "solo", "unsolo", "give_back", "turn_tempo", "let_go_tempo", "give_tempo_back", "songs", "open_song", "new_song", "export", "cancel_export", "find", "would_keep", "keep", "file"];
+const TAKES = ["loop", "edit", "turn", "undo", "cancel", "stop_agents", "play", "pause", "silence", "jump", "save", "address", "launch", "stop", "back", "solo", "unsolo", "give_back", "ramp", "stop_ramp", "turn_tempo", "let_go_tempo", "give_tempo_back", "songs", "open_song", "new_song", "export", "cancel_export", "find", "would_keep", "keep", "file"];
 const LETTERS: Partial<Record<Kind, string>> = { note: "x", clip: "c", track: "t", node: "n", cable: "w", tempo: "b", signature: "g", section: "s" };
 
 export class Pretend {
@@ -278,6 +278,12 @@ export class Pretend {
       this.say({ is: "playback", playback: this.playback });
     }
     if (m.is === "launch" || m.is === "stop" || m.is === "back") return void this.say(done({ is: "answer", ask: m.ask, number: this.#cue(m) }));
+    if (m.is === "ramp") return void this.say(done({ is: "answer", ask: m.ask, number: this.#ramp(m) }));
+    if (m.is === "stop_ramp") { // where it is, and it stays there
+      const running = this.playback.place.running;
+      if ("tempo" in m) { if (this.tempoTaken?.does === "ramp") this.#tempo({ ...this.tempoTaken, ends: running }, this.playback.place.tempo); }
+      else this.say({ is: "taken", taken: (this.taken = this.taken.map((t) => (t.set === m.set && t.field === m.field && t.does === "ramp" ? { ...t, ends: running } : t))) });
+    }
     if (m.is === "give_back") { // at once, and what a hand is on stays
       const off = "all" in m ? this.taken.filter((t) => t.back === "curve") : [], held = off.filter((t) => t.does === "hand" && t.on), of = ({ set, field, by }: Taken) => ({ set, field, by });
       // A player with `on` its own setting stops, and any other goes on.
@@ -336,11 +342,23 @@ export class Pretend {
     }
     return number;
   }
-  /** All that's waiting for what tracks play happens now. */
+  /** A ramp waits, also while nothing plays, until the test says `land`. A bar is four quarters here. */
+  #ramp(m: Extract<Ask, { is: "ramp" }>) {
+    const number = ++this.number, { at, running } = this.playback.place, ahead = this.playback.playing ? 4 : 0;
+    this.#ramps.set(number, { set: m.set, field: m.field });
+    this.say({ is: "waiting", waiting: (this.waiting = [...this.waiting, { number, who: "p1", title: `Ramp over ${m.bars} bars`, tracks: [], cue: true, asked: m.when ?? "bar", lands: { at: at + ahead, running: running + ahead }, ramp_ends: running + ahead + m.bars * 4, held: false, needs: [], loading: [] }]) });
+    return number;
+  }
+  #ramps = new Map<number, { set: Id; field: string }>();
+  /** All that's waiting for what tracks play, and every ramp, happens now. */
   land() {
-    const due = this.waiting.filter((w) => w.does);
-    this.say({ is: "waiting", waiting: (this.waiting = this.waiting.filter((w) => !w.does)) });
-    for (const w of due) this.#land(w.does!, w.who, w.lands!);
+    const due = this.waiting.filter((w) => w.does), ramps = this.waiting.filter((w) => this.#ramps.has(w.number));
+    this.say({ is: "waiting", waiting: (this.waiting = this.waiting.filter((w) => !due.includes(w) && !ramps.includes(w))) });
+    if (ramps.length) this.say({ is: "taken", taken: (this.taken = ramps.reduce((all, w) => {
+      const what = this.#ramps.get(w.number)!;
+      return [...all.filter((t) => t.set !== what.set || t.field !== what.field), { ...what, by: w.who, back: "song" as const, does: "ramp" as const, ends: w.ramp_ends! }];
+    }, this.taken)) });
+    if (due.length) for (const w of due) this.#land(w.does!, w.who, w.lands!);
   }
   #trackOf(clip: Id) { const c = this.song.get(clip); return c?.kind === "clip" ? [c.in as Id] : []; }
   #land(does: readonly Does[], by: string, { at, running: since }: { at: number; running: number }) {
