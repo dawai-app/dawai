@@ -420,11 +420,12 @@ export type OpenClip = () => { id: string; name: string; track: string } | undef
 
 /** "Add player", beside the list's heading. Which clip is open is asked when it's pressed. */
 function AddPlayer({ act, openClip }: { act: Act; openClip: OpenClip }) {
-  const [menu, setMenu] = useState<{ x: number; y: number; clip: ReturnType<OpenClip> }>();
-  const open = (e: { currentTarget: HTMLElement }) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom, clip: openClip() }); };
-  return <span onClick={open}><Button small cannot={notYet(act, "addPlayer")}>Add player</Button>
+  const [menu, setMenu] = useState<{ x: number; y: number; clip: ReturnType<OpenClip> }>(), place = useRef<HTMLSpanElement>(null);
+  const open = () => { const r = place.current!.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom, clip: openClip() }); };
+  // The menu isn't inside what opens it, or a press on one of its lines would open it again.
+  return <><span ref={place}><Button small cannot={notYet(act, "addPlayer")} onPress={open}>Add player</Button></span>
     {menu && <ActionsAt at={menu} label="Add player" onClose={() => setMenu(undefined)} items={menu.clip ? playerMenu(act, menu.clip.id, `On “${menu.clip.name}”, ${menu.clip.track}`) : [{ name: "Open a clip first, then add a player to it.", disabled: true, onPress: () => {} }]} />}
-  </span>;
+  </>;
 }
 
 export function AgentsPanel({ song, playing = true, act, agents, onConnect, onChangeKeep, openClip }: { song: Song; playing?: boolean; act: Act; agents: boolean; onConnect: () => void; onChangeKeep?: (of: string, bars: number, newest?: true) => void; openClip?: OpenClip }) {
