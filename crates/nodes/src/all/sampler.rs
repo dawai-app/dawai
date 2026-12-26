@@ -36,6 +36,17 @@ node! {
 /// Any quicker, and a loud low note clicks.
 const FADE_MS: f32 = 5.0;
 
+/// How long a recording takes to go out from its last sample, if that isn't silent. It's this quick so that the next note, which
+/// often begins right there, isn't heard twice.
+const OUT_MS: f32 = 1.0;
+
+/// A note is let go a little late: by rounding, and at the next block. So for this long after it first went round, it still counts
+/// as let go in its first round.
+const LATE_MS: f32 = 5.0;
+
+/// From this many samples before a recording's end, what comes after the end can be within the reader's reach.
+const NEAR: f64 = 24.0;
+
 /// What one voice plays. Places are counted in the recording's own samples, in the order they're played: backwards, 0 is its
 /// last sample.
 #[derive(Clone, Copy)]
@@ -52,6 +63,12 @@ struct Playing {
     loud: [f32; 2],
     /// How many samples it still takes to come in.
     coming: usize,
+    /// How many samples ago it first went round its loop, to within a block. Only for a `full` one.
+    joined: Option<usize>,
+    /// It was let go in its first round, so it plays to the recording's end and doesn't go round.
+    once: bool,
+    /// How many samples are left of its way out, if it was let go just after it first went round.
+    out: Option<usize>,
 }
 
 /// Which part of its recording a note plays, and how. It's what the entry said as the note began, because changing it during
@@ -74,7 +91,11 @@ struct Way {
     /// Where nothing more is heard, and how long the fade before it is. Without one it plays right up to there.
     stop: f64,
     fade: Option<f64>,
+    /// How many samples it takes to go out, as they're heard and not as they were recorded.
+    out: usize,
     round: Round,
+    /// Whether that's all of a recording that's so many beats long. A note no longer than that plays it once.
+    full: bool,
     /// The place of the recording's last sample, for one that plays backwards.
     back_from: Option<f64>,
 }
@@ -89,7 +110,7 @@ enum Round {
 }
 
 impl Part {
-    fn way(self, audio: &Audio) -> Way {
+    fn way(self, audio: &Audio, rate: SampleRate) -> Way {
         let samples = audio.sound.len();
         let long = samples as f64;
         // On a whole sample, so that at its own speed it comes out just as it is.
@@ -128,6 +149,8 @@ impl Part {
             }
             Looping::Off | Looping::On => Round::No,
         };
+        let full =
+            audio.beats.is_some() && matches!(round, Round::Own(_, (0, to)) if to == samples);
         let (stop, fade) = if last <= first {
             (first, Some(1.0)) // nothing of it is heard
         } else if last < long {
@@ -143,7 +166,9 @@ impl Part {
             last,
             stop,
             fade,
+            out: rate.samples(OUT_MS).max(1),
             round,
+            full,
             back_from: self.backwards.then_some(long - 1.0),
         }
     }
@@ -228,12 +253,44 @@ impl Way {
                 sound
             }),
             // Only forwards: backwards it always fades.
-            (Round::No, None) => speeds.map(|speed| {
-                let sound = reader.read(audio, *at, speed);
-                *at += speed as f64;
-                sound
-            }),
+            (Round::No, None) => {
+                let near = self.last - NEAR;
+                speeds.map(|speed| {
+                    let sound = if *at < near {
+                        reader.read(audio, *at, speed)
+                    } else {
+                        self.end(reader, audio, *at, speed)
+                    };
+                    *at += speed as f64;
+                    sound
+                })
+            }
         }
+    }
+
+    /// Left and right near the recording's end and after it. One that ends in silence is just as it is. Any other stays at its
+    /// last sample and goes out from there.
+    #[inline(never)] // it's seldom needed, and the rest is quicker without it
+    fn end(&self, reader: &Reader, audio: &Audio, at: f64, speed: f32) -> [f32; 2] {
+        if self.ends_silent(audio) {
+            return reader.read(audio, at, speed);
+        }
+        let gone = (at - (self.last - 1.0)) / (self.out as f64 * speed as f64);
+        let left = (1.0 - gone).clamp(0.0, 1.0) as f32;
+        reader.read_held(audio, at, speed).map(|x| x * left)
+    }
+
+    /// Only for one that plays right up to the recording's end.
+    fn ends_silent(&self, audio: &Audio) -> bool {
+        audio.sound.get(self.last as usize - 1) == Some([0.0; 2])
+    }
+
+    /// Whether nothing more is heard from here on, for one that doesn't go round.
+    fn is_over(&self, audio: &Audio, at: f64, speed: f32) -> bool {
+        at >= self.stop
+            && (self.fade.is_some()
+                || at >= self.last - 1.0 + self.out as f64 * speed as f64
+                || self.ends_silent(audio))
     }
 }
 
@@ -267,12 +324,14 @@ impl<const V: usize> State<V> {
         let Some(audio) = entry.and_then(|entry| entry.sample) else {
             return;
         };
-        let way = old.part.way(audio);
-        let round = way.round(old.began);
+        let way = old.part.way(audio, self.rate);
+        // What's cut off is let go too.
+        let round = old.goes_round(&way, false, self.rate);
         let long = self.left.len();
         for start in (0..long).step_by(BLOCK) {
             let speeds = [old.speed; BLOCK];
-            let sound = way.play(&self.reader, audio, round, &mut old.at, speeds);
+            let mut sound = way.play(&self.reader, audio, round, &mut old.at, speeds);
+            old.goes_out(&mut sound, way.out);
             for (i, sound) in (start..long).zip(sound) {
                 let by = old.whole(i, long) * (1.0 - (i + 1) as f32 / long as f32);
                 let to = &mut self.left[(self.place + i) % long][v];
@@ -287,6 +346,43 @@ impl Playing {
     /// How much of it is heard, this many samples from now, while it comes in over `long` of them.
     fn whole(&self, later: usize, long: usize) -> f32 {
         1.0 - self.coming.saturating_sub(later + 1) as f32 / long as f32
+    }
+
+    /// Which loop it goes round from here on, by whether the note is still held. It goes on round once it's let go, until the
+    /// Notes box has faded it. But a `full` one that's let go in its first round doesn't begin a second one, and goes out if
+    /// it only just has.
+    fn goes_round(&mut self, way: &Way, held: bool, rate: SampleRate) -> Round {
+        let round = if self.once {
+            Round::No
+        } else {
+            way.round(self.began)
+        };
+        if held || !way.full || matches!(round, Round::No) {
+            return round;
+        }
+        match self.joined {
+            None => {
+                self.once = true;
+                return Round::No;
+            }
+            Some(ago) if ago < rate.samples(LATE_MS) => {
+                self.out.get_or_insert(way.out);
+            }
+            Some(_) => {}
+        }
+        round
+    }
+
+    /// Fades a block of it if it's on its way out, which takes `long` samples in all.
+    fn goes_out(&mut self, sound: &mut [[f32; 2]; BLOCK], long: usize) {
+        let Some(left) = self.out else {
+            return;
+        };
+        for (i, sound) in sound.iter_mut().enumerate() {
+            let by = left.saturating_sub(i + 1) as f32 / long as f32;
+            *sound = sound.map(|x| x * by);
+        }
+        self.out = Some(left.saturating_sub(BLOCK));
     }
 }
 
@@ -330,7 +426,7 @@ impl<const V: usize> Node<V> for State<V> {
                         loop_from: entry.loop_from,
                         backwards: entry.backwards,
                     };
-                    let way = part.way(entry.sample?);
+                    let way = part.way(entry.sample?, self.rate);
                     let long = (way.last - way.first).max(0.0);
                     let began = way.first + (long * set.start.at(0).0[v] as f64 / 100.0).floor();
                     // One that begins where its part ends is over, also when a fade would come after that.
@@ -348,6 +444,9 @@ impl<const V: usize> Node<V> for State<V> {
                         } else {
                             self.left.len()
                         },
+                        joined: None,
+                        once: false,
+                        out: None,
                     })
                 });
             }
@@ -358,7 +457,7 @@ impl<const V: usize> Node<V> for State<V> {
                 (trim.0[v], pan.0[v]) = (entry.trim, entry.pan);
                 rate.0[v] = audio.rate / self.rate.0;
                 follow.0[v] = entry.follow as u8 as f32;
-                Some((audio, playing.part.way(audio)))
+                Some((audio, playing.part.way(audio, self.rate)))
             });
         }
         // For all the voices at once, because that's far quicker than one by one.
@@ -392,16 +491,35 @@ impl<const V: usize> Node<V> for State<V> {
                 io.finished.0[v] = true;
                 continue;
             };
-            // It keeps going round its loop, also once the note is let go, until the Notes box has faded it.
-            let round = way.round(now.began);
-            if io.started.0[v] && io.note.since[v] > 0.0 {
-                // It begins partway through its note, so it's that far into the recording, at the speed it has now. A glide
-                // before this can't be known.
-                let gone = io.note.since[v] * self.rate.0 as f64 * speeds[0].0[v] as f64;
-                now.at = (now.began + gone).round();
+            if io.started.0[v] {
+                let speed = speeds[0].0[v] as f64;
+                if io.note.since[v] > 0.0 {
+                    // It begins partway through its note, so it's that far into the recording, at the speed it has now. A
+                    // glide before this can't be known.
+                    let gone = io.note.since[v] * self.rate.0 as f64 * speed;
+                    now.at = (now.began + gone).round();
+                }
+                let past = now.at - way.last;
+                if past >= 0.0 {
+                    now.joined = Some((past / speed) as usize);
+                    if way.fade.is_none() && matches!(way.round(now.began), Round::No) {
+                        now.at = f64::INFINITY; // it was never heard, so there's nothing to go out from
+                    }
+                }
             }
+            let round = now.goes_round(way, io.note.held.0[v], self.rate);
+            let is_round = !matches!(round, Round::No);
             let speeds = speeds.map(|speed| speed.0[v]);
-            let sound = way.play(&self.reader, audio, round, &mut now.at, speeds);
+            let before = now.at;
+            let mut sound = way.play(&self.reader, audio, round, &mut now.at, speeds);
+            if way.full && is_round {
+                now.joined = match now.joined {
+                    Some(ago) => Some(ago.saturating_add(BLOCK)),
+                    // In its first round it only ever goes on, and `play` may have taken it back already.
+                    None => (now.at >= way.last || now.at < before).then_some(0),
+                };
+            }
+            now.goes_out(&mut sound, way.out);
             now.speed = speeds[BLOCK - 1];
             let last = levels[BLOCK - 1];
             now.loud = [last.left.0[v], last.right.0[v]];
@@ -417,9 +535,12 @@ impl<const V: usize> Node<V> for State<V> {
                 }
                 now.coming = now.coming.saturating_sub(BLOCK);
             }
-            let is_round = !matches!(round, Round::No);
-            io.finished.0[v] = !is_round && now.at >= way.stop;
-            io.will_finish.0[v] = !is_round;
+            let is_over = !is_round && way.is_over(audio, now.at, now.speed);
+            io.finished.0[v] = is_over || now.out == Some(0);
+            // A `full` one doesn't go round if it's let go in its first round. So a box that plays to the end lets go of it once
+            // it has gone round, and it goes out there.
+            let is_first = way.full && now.joined.is_none();
+            io.will_finish.0[v] = !is_round || is_first || now.out.is_some();
             self.shown.0[v] = way.shown(round, now.at, audio);
         }
         for sound in io.sound.iter_mut().take(self.many) {
@@ -492,17 +613,82 @@ fn the_first_that_fits_plays_and_trim_is_its_own() {
 }
 
 #[test]
-fn a_slice_plays_exactly_as_it_is_and_nothing_after_it() {
+fn a_slice_plays_exactly_as_it_is_and_then_goes_out() {
     let part = |i: usize| 0.5 + i as f32 / 4000.0;
     let sampler = Try::node("sampler").recording(made(1000, None, part));
     let heard = sampler.note(57.0, 4.0).play(1.0);
     for i in 0..1000 {
         assert_eq!([heard.sound[i], heard.right[i]], [part(i), -part(i)]);
     }
-    let after = heard.sound[1000..].iter().chain(&heard.right[1000..]);
+    // Over 1 ms from its last sample, and nothing after that.
+    for i in 0..47 {
+        let wants = part(999) * (1.0 - (i + 1) as f32 / 48.0);
+        assert!((heard.sound[1000 + i] - wants).abs() < 1e-6, "{i} after it");
+        assert!((heard.right[1000 + i] + wants).abs() < 1e-6, "{i} after it");
+    }
+    let after = heard.sound[1047..].iter().chain(&heard.right[1047..]);
     assert!(after.copied().all(|x| x == 0.0));
-    assert_eq!(heard.finished, Some(992)); // the block its last sample is in
+    assert_eq!(heard.finished, Some(1024)); // the block that's over in
     assert!(heard.will_finish);
+    // One that ends in silence has nothing to go out from.
+    let part = |i: usize| if i < 999 { 0.5 } else { 0.0 };
+    let sampler = Try::node("sampler").recording(made(1000, None, part));
+    let heard = sampler.note(57.0, 4.0).play(1.0);
+    assert!((0..1000).all(|i| heard.sound[i] == part(i)));
+    assert!(heard.sound[1000..].iter().all(|x| *x == 0.0));
+    assert_eq!(heard.finished, Some(992)); // the block its last sample is in
+}
+
+#[test]
+fn a_recording_that_ends_loud_goes_out_in_1_ms_at_any_speed() {
+    let audio = made(1000, None, low);
+    for tune in [-7.3, 0.0, 12.0] {
+        let heard = with(&audio, &[("tune", tune)]).play(0.5).sound;
+        let speed = 2f64.powf(tune as f64 / 12.0);
+        let ends = (999.0 / speed + 48.0) as usize;
+        assert!(heard[ends - 1] != 0.0, "tuned by {tune}");
+        assert!(
+            heard[ends + 2..].iter().all(|x| *x == 0.0),
+            "tuned by {tune}"
+        );
+        // It begins out of silence, which takes a few samples to settle.
+        let bend = bend(&heard[50..]);
+        assert!(bend < 0.03, "tuned by {tune}: a corner of {bend}");
+    }
+}
+
+#[test]
+fn a_loop_in_beats_plays_once_if_its_let_go_in_its_first_round() {
+    // Ten whole cycles, at their loudest where they go round. A beat is 24,000 samples.
+    let plain = made(4800, Some((0, 4800)), low);
+    let in_beats = Audio {
+        beats: Some(0.2),
+        ..plain.clone()
+    };
+    let let_go = |audio: &Audio, samples: f64| {
+        let sampler = Try::node("sampler").recording(audio.clone());
+        sampler.note(57.0, samples / 24_000.0).play(1.0)
+    };
+    let is_as_recorded = |sound: &[f32]| (0usize..).zip(sound).all(|(i, x)| *x == low(i % 4800));
+    // Halfway through it.
+    let heard = let_go(&in_beats, 2_400.0);
+    assert!(is_as_recorded(&heard.sound[..4800]) && bend(&heard.sound) < 0.03);
+    assert!(heard.sound[4847..].iter().all(|x| *x == 0.0));
+    assert!(heard.will_finish && heard.finished == Some(4832));
+    // Just after it has gone round, which the node hears of at 4,896.
+    let heard = let_go(&in_beats, 4_880.0);
+    assert!(is_as_recorded(&heard.sound[..4896]) && bend(&heard.sound) < 0.03);
+    assert!(heard.sound[4943..].iter().all(|x| *x == 0.0));
+    assert!(!heard.will_finish && heard.finished == Some(4928));
+    // Any later, it goes on round until the box has faded it. So does one that isn't in beats, whenever it's let go.
+    for heard in [let_go(&in_beats, 6_000.0), let_go(&plain, 2_400.0)] {
+        assert!(is_as_recorded(&heard.sound));
+        assert!(!heard.will_finish && heard.finished.is_none());
+    }
+    // Backwards it ends as any other does.
+    let back = with(&in_beats, &[BACKWARDS]);
+    assert!(back.note(57.0, 0.1).play(1.0).finished.is_some());
+    assert!(back.note(57.0, 0.3).play(1.0).finished.is_none());
 }
 
 #[test]
@@ -540,7 +726,8 @@ fn goes_round_its_loop_for_as_long_as_it_plays() {
     }
     // A note that begins after the loop never goes back to it.
     let after = sampler.set("start", 90.0).play(1.0);
-    assert!(after.sound[..139].iter().all(|x| *x == 0.25) && after.finished == Some(128));
+    // It ends after 140 samples, and then goes out.
+    assert!(after.sound[..139].iter().all(|x| *x == 0.25) && after.finished == Some(160));
     assert!(after.will_finish);
     // Nor does one that begins just where the loop ends: here halfway through, at sample 50.
     let ends = made(100, Some((20, 50)), |i| if i < 50 { 0.9 } else { 0.25 });
