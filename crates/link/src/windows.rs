@@ -75,6 +75,7 @@ const TAKES: &[&str] = &[
     "songs",
     "open_song",
     "new_song",
+    "copy_song",
     "find",
     "would_keep",
     "keep",
@@ -1051,7 +1052,7 @@ impl Windows {
                 &mut self.making_a_key,
                 "A new key is being made already. Try again in a moment.",
             ),
-            OfSongs::Open(_) | OfSongs::New(_) => (
+            OfSongs::Open(_) | OfSongs::New(_) | OfSongs::Copy(_) => (
                 &mut self.opening,
                 "Another song is being opened already. Try again in a moment.",
             ),

@@ -17,6 +17,8 @@ pub enum OfSongs {
     /// Another one in place of the one that's open, by its name in the list.
     Open(String),
     New(String),
+    /// A copy of the one that's open, under this name. It opens in place of it.
+    Copy(String),
     /// A file of the one that's open.
     Export(WantsExport),
     /// The file or folder that this export made, by its number, shown in Finder.
@@ -91,6 +93,7 @@ impl OfSongs {
             "new_key" => Some(Ok(OfSongs::NewKey)),
             "open_song" => Some(name().map(OfSongs::Open)),
             "new_song" => Some(name().map(OfSongs::New)),
+            "copy_song" => Some(name().map(OfSongs::Copy)),
             "export" => {
                 let wants = WantsExport::read(ask).map(OfSongs::Export);
                 Some(wants.ok_or("it doesn't say what to export"))
@@ -142,7 +145,7 @@ impl OfSongs {
             // It may still get there.
             OfSongs::NewKey => "The disk isn't answering, so the old one still works. The new one may still come later: open these steps again to see.".into(),
             // It may just have been made.
-            OfSongs::New(name) => format!("{stays} “{name}” may turn up in your songs later."),
+            OfSongs::New(name) | OfSongs::Copy(name) => format!("{stays} “{name}” may turn up in your songs later."),
         }
     }
 }

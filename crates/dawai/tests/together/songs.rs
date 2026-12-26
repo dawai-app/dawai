@@ -302,3 +302,49 @@ fn with_only_one_song_nothing_is_made() {
     );
     fern.refused("project", json!({"do": "new", "name": "Rain"}));
 }
+
+#[test]
+fn a_person_copies_the_song_that_plays_with_what_waits_to_land() {
+    let place = Place::new();
+    let dawai = Dawai::keeps(&place, "data", &SONGS);
+    let fern = Agent::joins(&place, &dawai);
+    fern.does("project", json!({"do": "new", "name": "Rain"}));
+    let rain = || fs::read(place.at("songs/Rain.dawai/song.jsonl")).unwrap();
+    fern.does("project", opens("First song"));
+    let rains = rain();
+    fern.does("look", json!({}));
+    let drums = |song: Value| {
+        let all = song.as_array().expect("records").clone();
+        let drums = all.into_iter().find(|one| one["name"] == "Drums");
+        drums.expect("First song has drums")["level"].clone()
+    };
+    let (mut window, _) = person(&dawai, &place);
+    let ask = window.asks(json!({"is": "play"}));
+    window.until(ask);
+    let edit = json!({"steps": [{"set": {"drums.level": -9}}], "when": "bar 9"});
+    let said = fern.does("edit", edit);
+    assert!(said.contains("bar 9"), "it waits: {said}");
+
+    // A name that's taken, however it's written, changes nothing there.
+    let ask = window.asks(json!({"is": "copy_song", "name": "rain"}));
+    let no = window.until(ask).pop().unwrap();
+    assert_eq!(
+        (&no["is"], &no["field"]),
+        (&json!("refused"), &json!("name")),
+        "{no}"
+    );
+    assert_eq!(rain(), rains);
+
+    window.asks(json!({"is": "copy_song", "name": "Try"}));
+    while window.hear().is_some() {}
+    let copy = song(&dawai, &place);
+    assert!(has(&copy, "Try"), "{copy}");
+    assert_eq!(drums(copy), -9);
+    let (mut window, _) = person(&dawai, &place);
+    window.asks(json!({"is": "open_song", "name": "First song"}));
+    while window.hear().is_some() {}
+    let first = song(&dawai, &place);
+    assert!(has(&first, "First song"), "{first}");
+    assert_eq!(drums(first), -9);
+    assert_eq!(rain(), rains);
+}

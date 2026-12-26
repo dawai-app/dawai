@@ -1,4 +1,4 @@
-//! What the person asks for in a window about their songs: which there are, a new one, another one, or a file of
+//! What the person asks for in a window about their songs: which there are, a new one, a copy, another one, or a file of
 //! this one, a new sample of some of its bars, or a sample cut into slices. The rules are in `tools`, the same as for agents. But nobody asks a person whether they really want it.
 //! And what only a person can ask for: a new key for agents, and to see in Finder where an exported file is.
 //!
@@ -65,6 +65,7 @@ fn does(
         }),
         OfSongs::Open(name) => opens(person, Which::Open, name),
         OfSongs::New(name) => opens(person, Which::New, name),
+        OfSongs::Copy(name) => opens(person, Which::Copy, name),
         OfSongs::Export(wants) => return Some(exports(person, wants)),
         OfSongs::MakeSample { of, bars } => return Some(made(make_sample(person, *of, *bars))),
         OfSongs::Cut { sample, into } => return Some(cuts(person, *sample, *into)),
