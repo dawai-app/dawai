@@ -2129,12 +2129,6 @@ mod tests {
                 "dawai-refused-plain",
                 json(Answer::refused(5, &refused, &undo, &Who::new("p1"), &[]).text()),
             ),
-            ("dawai-refused-undo", {
-                let refusal = Refusal::new("change 412 has changed it since", "Undo it first");
-                let refused = Refused::Song(refusal.why(Why::ChangedSince));
-                let answer = Answer::refused(5, &refused, &undo, &Who::new("p1"), &[]);
-                json(answer.before(Some(409)).text())
-            }),
             (
                 "dawai-people",
                 now(Now {
@@ -2649,6 +2643,20 @@ mod tests {
         let example = example("dawai-refused");
         assert_eq!(shape(&written), shape(&example));
         for field in ["ask", "why", "id", "name"] {
+            assert_eq!(written[field], example[field], "{field}");
+        }
+
+        // And of an undo, with the change that the next one tries.
+        let longer = |quarters| Step::set(clips, "for", Ticks::from_quarters(quarters));
+        let mut edit = |step| stage.edit(vec![step], Ask::person(by())).unwrap().unwrap();
+        let mine = edit(longer(16.0)).number;
+        edit(longer(20.0));
+        let refused = stage.undo(mine, Ask::person(by())).unwrap_err();
+        let answer = Answer::refused(5, &refused, &MadeUp::new(), &Who::new("p1"), &[]);
+        let written = answer.before(Some(409)).by_itself;
+        let example = self::example("dawai-refused-undo");
+        assert_eq!(shape(&written), shape(&example));
+        for field in ["wrong", "why", "before"] {
             assert_eq!(written[field], example[field], "{field}");
         }
     }
