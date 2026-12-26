@@ -40,6 +40,7 @@ const SLOW: &str =
     "the disk is slow, so the last changes aren't on it yet. dawai is still saving them";
 
 /// What can always be asked for. `file` is to bring a sound file, over a connection of its own.
+/// Order doesn't matter: put a new one before the first that follows it in the alphabet, not at the end, where two changes clash.
 const TAKES: &[&str] = &[
     "edit",
     "turn",
