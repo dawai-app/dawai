@@ -1061,9 +1061,9 @@ impl Answer {
     }
 
     /// `you`: the person at this Mac.
-    pub fn refused(ask: u64, why: &Refused, new: &MadeUp, you: &Who) -> Answer {
+    pub fn refused(ask: u64, why: &Refused, new: &MadeUp, you: &Who, people: &[Someone]) -> Answer {
         let refusal = match why {
-            Refused::Song(refusal) => whole_refusal(ask, refusal, new, you),
+            Refused::Song(refusal) => whole_refusal(ask, refusal, new, you, people),
             Refused::Stage { wrong, fix } => plain(ask, wrong, Some(fix)),
             // A person's own loop always goes before.
             Refused::PersonsLoop { .. } => plain(ask, &why.to_string(), None),
@@ -1184,22 +1184,78 @@ fn called(id: Id, new: &MadeUp) -> String {
     made_up.map_or(id.to_string(), |(name, _)| name.clone())
 }
 
-/// What to do about it, without what only means something to an agent.
-fn for_a_person(why: Why, fix: &str) -> &str {
-    if why == Why::Loop {
-        // The window shows where it goes round.
-        return "Nothing was changed";
+/// What's wrong and what to do about it, as a person is told: without a change's number, which they never see, and without
+/// what only means something to an agent. Who did it and what it was stay in the `causes`.
+fn for_a_person<'a>(
+    refusal: &'a Refusal,
+    you: &Who,
+    people: &[Someone],
+) -> (String, Option<&'a str>) {
+    let fix = refusal.fix.as_str();
+    if fix == song::TOO_OLD {
+        return ("It's too old to undo".into(), Some(fix));
     }
-    fix.strip_suffix(song::IN_THE_SAME_EDIT).unwrap_or(fix)
+    let has = who_has(refusal, you, people);
+    let since = |did: &str, was_done: String| match &has {
+        Some(who) => format!("{who} {did} since"),
+        None => format!("{was_done} since"),
+    };
+    let wrong = match refusal.why {
+        Why::ChangedSince => since("changed it", "It has been changed".into()),
+        Why::GoneSince => {
+            // Such as the track of the clip that would come back.
+            let other = refusal.causes.first().filter(|one| one.id != refusal.id);
+            match other.and_then(|one| one.name.as_deref()) {
+                Some(name) => since(
+                    &format!("deleted {name}"),
+                    format!("{name} has been deleted"),
+                ),
+                None => since("deleted it", "It has been deleted".into()),
+            }
+        }
+        Why::AddedToSince => since(
+            "added or connected something to it",
+            "Something has been added or connected to it".into(),
+        ),
+        Why::AlreadyUndone => "It's already undone".into(),
+        // The window shows where it goes round.
+        Why::Loop => return (refusal.wrong.clone(), Some("Nothing was changed")),
+        _ => {
+            let fix = Some(fix).filter(|fix| !fix.starts_with(song::UNDO_CHANGE));
+            let fix = fix.map(|fix| fix.strip_suffix(song::IN_THE_SAME_EDIT).unwrap_or(fix));
+            return (refusal.wrong.clone(), fix);
+        }
+    };
+    (wrong, None)
 }
 
-fn whole_refusal(ask: u64, refusal: &Refusal, new: &MadeUp, you: &Who) -> Json {
+/// "You have" or "Juniper has", if one person the window knows made all that's in the way.
+fn who_has(refusal: &Refusal, you: &Who, people: &[Someone]) -> Option<String> {
+    if refusal.causes_in_all as usize > refusal.causes.len() {
+        return None;
+    }
+    let mut all = { refusal.causes.iter() }.map(|cause| Some(known_as(cause.who.as_ref()?, you)));
+    let first = all.next()??;
+    if !all.all(|one| one.as_ref() == Some(&first)) {
+        return None;
+    }
+    if first == you.id().to_string() {
+        return Some("You have".into());
+    }
+    let one = people.iter().find(|one| one.id == first)?;
+    Some(format!("{} has", one.name))
+}
+
+/// The window only knows the person at this Mac by the id they have now.
+fn known_as(who: &Who, you: &Who) -> String {
+    let own = who.counts_as(you);
+    if own { you } else { who }.id().to_string()
+}
+
+fn whole_refusal(ask: u64, refusal: &Refusal, new: &MadeUp, you: &Who, people: &[Someone]) -> Json {
     let called = |id| called(id, new);
-    let mut refused = plain(
-        ask,
-        &refusal.wrong,
-        Some(for_a_person(refusal.why, &refusal.fix)),
-    );
+    let (wrong, fix) = for_a_person(refusal, you, people);
+    let mut refused = plain(ask, &wrong, fix);
     refused["why"] = why(refusal.why).into();
     let mut put = |name: &str, value: Option<String>| {
         if let Some(value) = value {
@@ -1211,10 +1267,7 @@ fn whole_refusal(ask: u64, refusal: &Refusal, new: &MadeUp, you: &Who) -> Json {
     put("field", refusal.field.clone());
     let causes = refusal.causes.iter().map(|cause| {
         let mut one = json!({});
-        // The window only knows them by the id they have now.
-        let own = |who: &Who| who.counts_as(you);
-        let who = cause.who.as_ref();
-        let who = who.map(|who| if own(who) { you } else { who }.id().to_string());
+        let who = cause.who.as_ref().map(|who| known_as(who, you));
         for (name, value) in [
             ("id", cause.id.map(called)),
             ("name", cause.name.clone()),
@@ -1563,11 +1616,154 @@ mod tests {
     #[test]
     fn a_person_isnt_told_what_only_an_agent_can_do() {
         let round = "Leave out one of these connections";
-        assert_eq!(for_a_person(Why::Loop, round), "Nothing was changed");
+        let you = Who::new("p1");
+        let fix = |why: Why, fix: &str| {
+            let refusal = Refusal::new("no", fix).why(why);
+            for_a_person(&refusal, &you, &[]).1.map(str::to_string)
+        };
+        assert_eq!(fix(Why::Loop, round).unwrap(), "Nothing was changed");
         let agents = format!("Move it{}", song::IN_THE_SAME_EDIT);
-        assert_eq!(for_a_person(Why::InTheWay, &agents), "Move it");
+        assert_eq!(fix(Why::InTheWay, &agents).unwrap(), "Move it");
         let plain = "Use a whole number";
-        assert_eq!(for_a_person(Why::NotAllowed, plain), plain);
+        assert_eq!(fix(Why::NotAllowed, plain).unwrap(), plain);
+    }
+
+    /// #1411: a person sees no change's number, so a refused undo says who instead. `p1` is at this Mac.
+    #[test]
+    fn a_refused_undo_tells_a_person_who_and_no_number() {
+        let by = |who: &str| By::new(&Who::new(who), 0, 1);
+        let people = [("p1", "Sam"), ("a2", "Juniper"), ("a3", "Pico")].map(|(id, name)| Someone {
+            id: id.into(),
+            name: name.into(),
+            is_person: id == "p1",
+            is: None,
+            has_old_key: false,
+        });
+        let mut song = Song::new(nodes());
+        let (track, steps) = song.new_track("Bass", 1, 1.0);
+        song.edit(steps, by("p1")).unwrap();
+        let clip = |song: &mut Song| {
+            let id = song.new_id(Kind::Clip);
+            let bars = Ticks::from_quarters(8.0);
+            let fields: [(&str, Value); 6] = [
+                ("in", track.into()),
+                ("name", "Reply".into()),
+                ("at", Ticks(0).into()),
+                ("for", bars.into()),
+                ("loop", bars.into()),
+                ("from", Ticks(0).into()),
+            ];
+            (id, Step::make(id, fields))
+        };
+        let (first, step) = clip(&mut song);
+        song.edit(vec![step], by("p1")).unwrap();
+        // Each row starts from here: `p1` does something, others do more, and `p1`'s undo is refused.
+        let start = song;
+        let said = |song: &mut Song, number: u64, people: &[Someone]| {
+            let refusal = song.undo(number, by("p1")).unwrap_err();
+            let refused = Refused::Song(refusal);
+            let answer = Answer::refused(1, &refused, &MadeUp::new(), &Who::new("p1"), people);
+            let words = |field: &str| answer.by_itself[field].as_str().map(str::to_string);
+            (words("wrong").unwrap(), words("fix"))
+        };
+        let only = |wrong: &str| (wrong.to_string(), None);
+        let edit = |song: &mut Song, who: &str, steps: Vec<Step>| {
+            song.edit(steps, by(who)).unwrap().unwrap()
+        };
+        let name = |to: &'static str| Step::set(first, "name", to);
+
+        for (who, has, nameless) in [
+            (
+                "a2",
+                "Juniper has changed it since",
+                "It has been changed since",
+            ),
+            (
+                "p1",
+                "You have changed it since",
+                "You have changed it since",
+            ),
+        ] {
+            let mut song = start.without_history();
+            let mine = edit(&mut song, "p1", vec![name("One")]);
+            edit(&mut song, who, vec![name("Two")]);
+            assert_eq!(said(&mut song, mine, &people), only(has));
+            assert_eq!(said(&mut song, mine, &[]), only(nameless));
+        }
+        // By two people.
+        let mut song = start.without_history();
+        let both = vec![name("One"), Step::set(track, "colour", 2i64)];
+        let mine = edit(&mut song, "p1", both);
+        edit(&mut song, "a2", vec![name("Two")]);
+        edit(&mut song, "a3", vec![Step::set(track, "colour", 3i64)]);
+        assert_eq!(
+            said(&mut song, mine, &people),
+            only("It has been changed since")
+        );
+
+        // Gone, and it's the clip itself, or the track it was in.
+        let mut song = start.without_history();
+        let mine = edit(&mut song, "p1", vec![name("One")]);
+        edit(&mut song, "a2", vec![Step::Remove(first)]);
+        assert_eq!(
+            said(&mut song, mine, &people),
+            only("Juniper has deleted it since")
+        );
+        assert_eq!(
+            said(&mut song, mine, &[]),
+            only("It has been deleted since")
+        );
+        let mut song = start.without_history();
+        let mine = edit(&mut song, "p1", vec![Step::Remove(first)]);
+        edit(&mut song, "a2", vec![Step::Remove(track)]);
+        assert_eq!(
+            said(&mut song, mine, &people),
+            only("Juniper has deleted Bass since")
+        );
+        assert_eq!(
+            said(&mut song, mine, &[]),
+            only("Bass has been deleted since")
+        );
+
+        // Something hangs on what would go.
+        let mut song = start.without_history();
+        let (added, step) = clip(&mut song);
+        let later = Step::set(added, "at", Ticks::from_quarters(16.0));
+        let mine = edit(&mut song, "p1", vec![step, later]);
+        let note = song.new_id(Kind::Note);
+        let fields: [(&str, Value); 5] = [
+            ("in", added.into()),
+            ("at", Ticks(0).into()),
+            ("pitch", 40i64.into()),
+            ("len", Ticks::from_quarters(1.0).into()),
+            ("vel", 100i64.into()),
+        ];
+        edit(&mut song, "a2", vec![Step::make(note, fields)]);
+        let has = "Juniper has added or connected something to it since";
+        assert_eq!(said(&mut song, mine, &people), only(has));
+        let nameless = "Something has been added or connected to it since";
+        assert_eq!(said(&mut song, mine, &[]), only(nameless));
+
+        // Already undone, and too old.
+        let mut song = start.without_history();
+        let mine = edit(&mut song, "p1", vec![name("One")]);
+        song.undo(mine, by("p1")).unwrap();
+        assert_eq!(said(&mut song, mine, &people), only("It's already undone"));
+        let fix = "The history doesn't go back that far. Change it back by hand";
+        let too_old = ("It's too old to undo".to_string(), Some(fix.to_string()));
+        assert_eq!(said(&mut song.without_history(), mine, &people), too_old);
+
+        // A rule refuses it: a clip is where mine would come back. What the song would say to do names a number.
+        let mut song = start.without_history();
+        let mine = edit(&mut song, "p1", vec![Step::Remove(first)]);
+        let (_, step) = clip(&mut song);
+        edit(&mut song, "a2", vec![step]);
+        let asked = song.undo(mine, by("p1")).unwrap_err();
+        assert!(asked.fix.starts_with(song::UNDO_CHANGE), "{}", asked.fix);
+        assert_eq!(
+            said(&mut song, mine, &people),
+            only(&sentence(&asked.wrong))
+        );
     }
 
     /// What it would do to keep these, after 8 bars of a clip with a note in each.
@@ -1845,7 +2041,7 @@ mod tests {
             ),
             (
                 "dawai-refused-plain",
-                json(Answer::refused(5, &refused, &undo, &Who::new("p1")).text()),
+                json(Answer::refused(5, &refused, &undo, &Who::new("p1"), &[]).text()),
             ),
             (
                 "dawai-people",
@@ -2327,7 +2523,7 @@ mod tests {
         stage.edit(vec![longer], Ask::person(by())).unwrap();
         let refused = stage.edit(vec![over], Ask::person(by())).unwrap_err();
         let made_up = [("?clip".to_string(), new)].into();
-        let written = Answer::refused(1, &refused, &made_up, &Who::new("p1")).by_itself;
+        let written = Answer::refused(1, &refused, &made_up, &Who::new("p1"), &[]).by_itself;
         let example = example("dawai-refused");
         assert_eq!(shape(&written), shape(&example));
         for field in ["ask", "why", "id", "name"] {

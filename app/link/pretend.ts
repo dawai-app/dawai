@@ -276,7 +276,7 @@ export class Pretend {
     }
     if (m.is === "undo") {
       const change = this.#undo(m.number);
-      if (change === "already") return this.say(done({ is: "refused", ask: m.ask, wrong: `Change ${m.number} is already undone`, why: "already_undone" }));
+      if (change === "already") return this.say(done({ is: "refused", ask: m.ask, wrong: "It's already undone", why: "already_undone" }));
       if (change) { done({ is: "answer", ask: m.ask, number: change.edit }); return this.say({ is: "change", change, answer: { ask: m.ask } }); }
     }
     if (this.quiet && (m.is === "pause" || m.is === "silence")) return this.say(done({ is: "answer", ask: m.ask }), this.quiet);
