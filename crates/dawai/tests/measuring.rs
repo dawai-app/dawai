@@ -247,17 +247,20 @@ fn it_says_what_waits_and_which_recording_is_missing() {
         ]},
         {"add": "clip", "to": "drips", "name": "Fall", "at": "1|1", "for": "1 bar", "notes": "1|1 C4 1"}
     ]});
-    let mut call = Call {
-        by: &Who::new("Juniper"),
-        name: "Juniper",
-        is_new: true,
-        fields: steps.as_object().unwrap(),
-        here: &[],
-        dawai: &mut open,
+    let mut asks = |fields: &Json, tool: fn(&mut Call) -> Result<String, tools::Refusal>| {
+        let mut call = Call {
+            by: &Who::new("Juniper"),
+            name: "Juniper",
+            is_new: true,
+            fields: fields.as_object().unwrap(),
+            here: &[],
+            dawai: &mut open,
+        };
+        tool(&mut call).unwrap_or_else(|no| panic!("{no}"));
     };
-    if let Err(no) = tools::edit(&mut call) {
-        panic!("{no}");
-    }
+    // An agent has to look before it may edit.
+    asks(&json!({}), tools::look);
+    asks(&steps, tools::edit);
     let drips = track(&open, "Drips");
     open.measure(ToMeasure::WholeSong).unwrap();
     let found = done(&open);
