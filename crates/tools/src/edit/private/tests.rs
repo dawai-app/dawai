@@ -1,6 +1,6 @@
 //! An agent's private tries, beside others who go on changing the song.
 use super::*;
-use crate::test_song::{Small, by, small, who};
+use crate::test_song::{Small, by, quarters, small, who};
 use crate::{Dawai, Playback, Seen, Someone, edit, look, undo};
 use serde_json::{Map, Value as Json};
 use song::{Records, Who};
@@ -487,6 +487,12 @@ fn at(desk: &Desk, id: Id) -> f64 {
     at.unwrap().quarters()
 }
 
+/// The section at bar 5.
+fn verse(desk: &Desk) -> Id {
+    let mut sections = desk.records().of(Kind::Section).map(|(id, _)| id);
+    sections.next().unwrap()
+}
+
 #[test]
 fn a_try_with_bars_is_refused_once_the_timeline_has_changed() {
     type Did = fn(&mut Desk) -> (Id, f64);
@@ -499,8 +505,7 @@ fn a_try_with_bars_is_refused_once_the_timeline_has_changed() {
         (id, 40.0)
     };
     let robin_moves: Did = |desk| {
-        let mut sections = desk.records().of(Kind::Section);
-        let verse = sections.next().unwrap().0;
+        let verse = verse(desk);
         desk.robin(Step::set(verse, "at", quarters(48.0)));
         (verse, 48.0)
     };
@@ -558,8 +563,7 @@ fn a_try_with_bars_is_refused_once_the_timeline_has_changed() {
 #[test]
 fn a_try_with_bars_still_goes_in_after_a_change_to_a_sound() {
     let mut desk = desk();
-    let mut sections = desk.records().of(Kind::Section);
-    let verse = sections.next().unwrap().0;
+    let verse = verse(&desk);
     let steps = json!([{"add": "bars", "at": "3|1", "for": "4 bars"}]);
     desk.does(json!({"try": "longer", "steps": steps}));
     desk.robin(Step::set(desk.song.filter, "set.cutoff", 777.0));
