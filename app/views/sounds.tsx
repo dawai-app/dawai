@@ -45,7 +45,8 @@ export function SoundsPanel({ song, selected, act, search: [{ text, only }, setS
   const shows = (i: Item) => only === "All" || i.group === only;
   const searching = asked !== undefined && answer !== undefined;
   const found = searching && "found" in answer ? answer.found.flatMap((f) => items.filter((i) => i.id === f.id && shows(i))) : [];
-  const more = searching && "more" in answer ? answer.more : 0;
+  // dawai cuts off each thing the menu shows alone at 50. So with fewer of the chosen one, all of it is here.
+  const more = searching && "more" in answer && (only === "All" || found.length >= 50) ? answer.more : 0;
   const row = (i: Item) => {
     const effect = i.group === "Effects";
     // What it is, then what it does, unless that only says the same.

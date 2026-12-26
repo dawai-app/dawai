@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-26
 
+- With Master selected in the window, you can add an effect from the Sounds tab, move it, and remove it. ([#1435](https://github.com/dawai-app/dawai/pull/1435))
 - Agents can read Volume, though they can't move it. ([#1425](https://github.com/dawai-app/dawai/pull/1425))
 - Agents can move a clip in one step, to a bar, row or name, with the same words as copy. ([#1437](https://github.com/dawai-app/dawai/pull/1437))
 - For building dawai: the Volume screen test waits for dawai's answer before another window moves Volume. ([#1428](https://github.com/dawai-app/dawai/pull/1428))
