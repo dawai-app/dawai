@@ -1,8 +1,14 @@
 //! The sounds a track can be given and the effects that can be put on one, and what each one is made of. A window only gets the list, and asks for one by its id:
 //! what it comes to is worked out here. Each of these is one node with a level. The sounds that are made of several are files,
 //! which [`Stage`](stage::Stage) has, and come after these in the same list.
+//!
+//! And what a window adds by hand: any one node, to a track or a box.
 use song::saving::Sound as Ready;
-use song::{AddNode, AddTrack, Id, Kind, Place, Refusal, SongDraft, Step, Value, Why};
+use song::{
+    AddNode, AddTrack, Hold, Id, Kind, NodeInfo, Place, Refusal, SongDraft, Step, Value, Why,
+};
+use stage::{About, Added, Found, Sort as NodeSort};
+use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Sort {
@@ -120,6 +126,131 @@ pub const SOUNDS: [Sound; 19] = [
     effect("stutter", "Stutter", "Repeats while on"),
     effect("limiter", "Limiter", "Holds a ceiling"),
 ];
+
+/// What a node needs of its own when a window adds it by hand, besides what [`SOUNDS`] says: the words on its row, for
+/// one that isn't in that list, and the settings that don't begin where they would, so that it isn't much louder than what's
+/// there. A node in neither list is told by what it says of itself.
+struct ByHand {
+    id: &'static str,
+    words: Option<&'static str>,
+    begins: &'static [(&'static str, f64)],
+}
+
+const fn words(id: &'static str, words: &'static str) -> ByHand {
+    ByHand {
+        id,
+        words: Some(words),
+        begins: &[],
+    }
+}
+
+/// One of [`SOUNDS`] that begins lower, added beside another source, than on a track by itself.
+const fn lower(id: &'static str, begins: &'static [(&'static str, f64)]) -> ByHand {
+    ByHand {
+        id,
+        words: None,
+        begins,
+    }
+}
+
+const BY_HAND: [ByHand; 14] = [
+    words("notes", "An empty one, for a layer"),
+    words("multiply", "One sound times another"),
+    // At its own 50 % a note it's in tune with comes out twice as high, which is 6 dB.
+    ByHand {
+        begins: &[("feedback", 40.0)],
+        ..words("delay", "Only the later sound")
+    },
+    words("level", "Louder or quieter"),
+    words("envelope", "Rises and falls with each note"),
+    words("lfo", "Back and forth, in time"),
+    words("free_lfo", "Back and forth, in Hz"),
+    words("touch", "How hard a note is played"),
+    words("follow", "How loud another sound is"),
+    words("random", "A new value each time"),
+    // As loud as the first, a second saw on the same note is a hair over 6 dB more.
+    lower("saw", &[("level", -15.0)]),
+    lower("kick", &[("level", -15.0)]),
+    lower("metal_noise", &[("level", -5.5)]),
+    lower("noise", &[("level", -19.0)]),
+];
+
+/// The words on a node's row, if a window can add it by hand. Not one that only comes with its track, the song or a send,
+/// and not one that's silent without a recording, which a window can't give it yet.
+pub(crate) fn add_words(node: &NodeInfo, about: &About) -> Option<&'static str> {
+    let values = node.lists.iter().flat_map(|list| &list.values);
+    let mut settings = node.settings.iter().chain(values);
+    let needs_a_recording = settings.any(|setting| matches!(setting.holds, Hold::Recording));
+    if about.added != Added::ByAnyone || needs_a_recording {
+        return None;
+    }
+    let sound = SOUNDS.iter().find(|sound| sound.id == about.id);
+    let words = BY_HAND.iter().find(|one| one.id == about.id);
+    let words = words.and_then(|one| one.words);
+    Some(
+        sound
+            .map(|sound| sound.about)
+            .or(words)
+            .unwrap_or(about.about),
+    )
+}
+
+/// One node, added by hand. A source that's put on a track, not in a box, gets a box round it, also one that plays no
+/// notes, which would otherwise never stop. It begins as loud as it does in [`SOUNDS`], because the song may be playing, and
+/// a few lower than that, as in [`BY_HAND`].
+/// Gives the node.
+pub fn add_node(draft: &mut SongDraft, is: &str, place: Place) -> Result<Id, NotAdded> {
+    let (on, holder) = match place {
+        Place::In(holder) => (holder, Some(holder)),
+        Place::After(node) => (
+            node,
+            draft.records().get(node).and_then(|node| node.owner()),
+        ),
+    };
+    let all = Found::every_node();
+    let about = all.iter().find(|node| node.id == is);
+    if about.is_some_and(|node| node.added != Added::ByAnyone) {
+        return Err(NotAdded::Here(Not {
+            why: Why::NotAllowed,
+            id: Some(on),
+            name: draft.records().name(on).map(String::from),
+            wrong: "that isn't added by hand".into(),
+            fix: "Choose another from the list",
+        }));
+    }
+    let is_source = about.is_some_and(|node| node.sort == NodeSort::Source && !node.holds_nodes);
+    let called = about.map_or(is, |node| node.name);
+    let add = |draft: &mut SongDraft, place, is: &str, name: &str, set| {
+        let name = draft.records().free_name(on, name);
+        let add = AddNode {
+            place,
+            is: is.into(),
+            name,
+            box_name: String::new(),
+            set,
+        };
+        draft.add_node(add).map(|added| added.node)
+    };
+    let mut place = place;
+    if is_source
+        && holder.is_some_and(|holder| holder.kind() == Kind::Track)
+        && let Some(around) = all.iter().find(|node| node.holds_nodes)
+    {
+        place = Place::In(add(draft, place, around.id, "Notes", vec![])?);
+    }
+    let sound = SOUNDS.iter().find(|sound| sound.source == is);
+    let level = sound.filter(|sound| sound.sort != Sort::Effect);
+    let level = level.map(|sound| ("level", sound.level));
+    let own = BY_HAND.iter().find(|one| one.id == is);
+    let begins = own.map_or(&[][..], |one| one.begins);
+    // What's said last counts.
+    let set = level.into_iter().chain(begins.iter().copied());
+    let set: BTreeMap<&str, f64> = set.collect();
+    let set = set
+        .into_iter()
+        .map(|(name, to)| (name.to_string(), Value::from(to)));
+    Ok(add(draft, place, is, called, set.collect())?)
+}
 
 /// Of a recording's `sampler`.
 const RECORDING_LEVEL: f64 = -9.0;

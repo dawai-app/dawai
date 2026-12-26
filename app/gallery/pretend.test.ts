@@ -779,6 +779,38 @@ test("turning automation back on: the notice counts what ended, and its line in 
   assert.deepEqual(faults, []);
 });
 
+test("Keep, then Hear it: Song shows, every track is back on the song, and it plays from the first kept bar", async () => {
+  const { page, faults } = await open();
+  // A turn stands in for what a Keep writes, so there's a line for it, under this number.
+  await turn(page, 20);
+  await page.mouse.up();
+  await answered(page);
+  await pretend(page, (p) => {
+    const number = p.number;
+    p.keeping = (m) => {
+      if (m.is !== "keep") return {};
+      p.say({ is: "keeps", keeps: [{ number, bars: m.bars }] });
+      return { number, keep: { moment: 40, bars: m.bars, from: 56, to: 56 + m.bars * 4, replaces: [] } };
+    };
+  });
+  await page.keyboard.press("2");
+  await page.getByRole("button", { name: "Launch row 1" }).click();
+  await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
+  await page.keyboard.press("Space"); // paused, so "back" is at once
+  await page.getByRole("button", { name: "Keep what I’m hearing" }).click();
+  await says(page, "Kept the last 8 bars as bars 15–22. You’re still hearing Clips.");
+  await asked(page);
+  await page.getByRole("button", { name: "Hear it: what was kept" }).click();
+  await page.locator(".song").waitFor();
+  await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
+  await answered(page);
+  assert.deepEqual((await asked(page)).slice(-3).map((a) => a.is), ["back", "jump", "play"]);
+  assert.deepEqual(await pretend(page, (p) => [p.plays.length, p.playback.place.at, p.playback.playing]), [0, 56, true]);
+  await settled(page);
+  assert.deepEqual(await problems(page), []);
+  assert.deepEqual(faults, []);
+});
+
 test("a refused undo says why, and each Show it goes to the line of its change", async () => {
   const { page, faults } = await open(), happened = page.getByRole("list", { name: "What’s happened" });
   await turn(page, 20); await page.mouse.up(); // yours
