@@ -8,7 +8,7 @@ import { clipIn, placedAt, type Act, type Change, type Now, type Said, type Trou
 import { CouldNotStart, Reaching, Stopped } from "../views/opening.tsx";
 import { Window } from "../views/window.tsx";
 import { AboutText, heldOnLeaving } from "../views/about-text.ts";
-import { acting, curly, linedUp, noticing, sentence, telling } from "./act.ts";
+import { acting, curly, linedUp, noticing, sentence, telling, type Copying } from "./act.ts";
 import type { Lately } from "./changed.ts";
 import { Imports } from "./imports.ts";
 import type { Dawai, Known } from "./dawai.ts";
@@ -49,8 +49,9 @@ export function Live({ dawai, quit, stuck: ended, onAgain, onFirst, first }: { d
   }), [dawai]);
   useEffect(() => attend(dawai), [dawai]);
   const gesture = useGesture(dawai);
+  const copied = useRef<Copying>(undefined), copies = useCallback((copy?: Copying) => { copied.current = copy; }, []);
   const act = useMemo(() => acting(dawai, {
-    say, unsay, quit, startAgain: onAgain, ready, ...gesture, elsewhere: () => { const at = document.activeElement; return !!at && at !== document.body && !at.matches("input.rename"); },
+    say, unsay, quit, startAgain: onAgain, ready, copies, ...gesture, elsewhere: () => { const at = document.activeElement; return !!at && at !== document.body && !at.matches("input.rename"); },
     panelOpen: () => !!document.querySelector(".times-panel:popover-open, :popover-open > .times-panel"),
     refuse: (row, why, about) => {
       setRefused((all) => { const next = new Map(all); if (why) next.set(row, why); else next.delete(row); return next; });
@@ -113,9 +114,12 @@ export function Live({ dawai, quit, stuck: ended, onAgain, onFirst, first }: { d
     if (!run || run === opened.current) return;
     const other = songs > 0 && openedBy !== undefined;
     opened.current = run;
+    // The first song to open after a copy was asked for here. Anyone else's is said as any other song.
+    const asked = copied.current, copy = asked && openedBy === "You" && asked.name === music?.name && songBefore ? asked : undefined;
+    copied.current = undefined;
     if (!other && !notes.length) return;
-    const text = [other ? `${openedBy} opened “${music?.name}”.` : `“${music?.name}” is open.`, ...notes.map((n) => sentence(n).trim()), // right after the song they're about
-      ...(other ? [`${songBefore ? `“${songBefore}”` : "The song before it"} is saved.`] : [])].join(" ");
+    const text = [copy ? `You’re in “${music?.name}”, a copy of “${songBefore}”, which is saved.` : other ? `${openedBy} opened “${music?.name}”.` : `“${music?.name}” is open.`, ...notes.map((n) => sentence(n).trim()), // right after the song they're about
+      ...(copy ? (copy.hadChanges ? ["Changes from before can’t be undone here."] : []) : other ? [`${songBefore ? `“${songBefore}”` : "The song before it"} is saved.`] : [])].join(" ");
     const back = other && openedBy !== "You" && songBefore && act.openSong ? { actions: [{ name: `Open ${songBefore}`, onPress: () => {
       unsay("another song");
       void act.openSong!(songBefore).then((no) => { if (no) act.notOpened?.(songBefore, no); });

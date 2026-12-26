@@ -43,7 +43,7 @@ A fairly standard DAW that agents can play as well as a person can.
 
 ## After everything else
 
-**A browser for sounds and folders.** You add folders of your own, and dawai looks through them for sounds. There's a library for the whole app and one for the song, with samples, bounces and so on, and you can listen to a sound before you use it.
+**One browser for everything you can put in a song:** sounds, samples, instruments, effect chains and so on, your own as well as those that come with dawai. You add folders of your own, and dawai looks through them for sounds. There's a library for the whole app and one for the song, with samples, bounces and so on, and you can listen to a sound before you use it. What you save in one song can be used in any other.
 - It's an epic of its own ([#1508](https://github.com/dawai-app/dawai/issues/1508)), and it starts once everything under "Building" is in. It isn't designed yet.
 - Until then, nothing we build may stand in its way.
 

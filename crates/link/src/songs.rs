@@ -3,7 +3,7 @@
 //! it's only read, and nobody waits for more than one thing at a time.
 use crate::Address;
 use serde_json::{Map, Value as Json};
-use song::Id;
+use song::{Id, Kind};
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
@@ -17,14 +17,19 @@ pub enum OfSongs {
     /// Another one in place of the one that's open, by its name in the list.
     Open(String),
     New(String),
+    /// A copy of the one that's open, under this name. It opens in place of it.
+    Copy(String),
     /// A file of the one that's open.
     Export(WantsExport),
     /// The file or folder that this export made, by its number, shown in Finder.
     ShowExport(u64),
-    /// "Turn into a sample": these bars of a track or a node become a new sample, by the numbers of the first and the last.
+    /// "Turn into a sample": these bars of a track or a node become a new sample, by the numbers of the first and the last. Or
+    /// without bars a clip or a row of the grid, once round.
     MakeSample {
         of: Id,
-        bars: (i64, i64),
+        bars: Option<(i64, i64)>,
+        /// `keep` or `wrap`: what becomes of what rings after them. Whoever makes it looks whether it's one of those.
+        tail: Option<String>,
     },
     /// A sample's slices, set all at once.
     Cut {
@@ -91,6 +96,7 @@ impl OfSongs {
             "new_key" => Some(Ok(OfSongs::NewKey)),
             "open_song" => Some(name().map(OfSongs::Open)),
             "new_song" => Some(name().map(OfSongs::New)),
+            "copy_song" => Some(name().map(OfSongs::Copy)),
             "export" => {
                 let wants = WantsExport::read(ask).map(OfSongs::Export);
                 Some(wants.ok_or("it doesn't say what to export"))
@@ -100,9 +106,16 @@ impl OfSongs {
                 let of = of.and_then(|of| of.parse::<Id>().ok());
                 let bars = ask.get("bars");
                 let bars = bars.and_then(|bars| bars["first"].as_i64().zip(bars["last"].as_i64()));
-                let wants = of
-                    .zip(bars)
-                    .map(|(of, bars)| OfSongs::MakeSample { of, bars });
+                let tail = ask.get("tail").and_then(Json::as_str);
+                let goes_round = |of: &Id| {
+                    ask.get("bars").is_none() && matches!(of.kind(), Kind::Clip | Kind::Row)
+                };
+                let of = of.filter(|of| bars.is_some() || goes_round(of));
+                let wants = of.map(|of| OfSongs::MakeSample {
+                    of,
+                    bars,
+                    tail: tail.map(String::from),
+                });
                 Some(wants.ok_or("it doesn't say what to make a sample of"))
             }
             "cut" => {
@@ -142,7 +155,7 @@ impl OfSongs {
             // It may still get there.
             OfSongs::NewKey => "The disk isn't answering, so the old one still works. The new one may still come later: open these steps again to see.".into(),
             // It may just have been made.
-            OfSongs::New(name) => format!("{stays} “{name}” may turn up in your songs later."),
+            OfSongs::New(name) | OfSongs::Copy(name) => format!("{stays} “{name}” may turn up in your songs later."),
         }
     }
 }

@@ -168,7 +168,7 @@ async function quits(): Promise<boolean> {
     close();
   }
   const lost = await program.stop();
-  if (lost && !knows) await dialog.showMessageBox({ type: "error", message: "Your last changes couldn’t be saved.", detail: lost, buttons: ["OK"] });
+  if (lost && !knows) await dialog.showMessageBox({ type: "error", message: program.stillRuns ? "dawai is still running." : "Your last changes couldn’t be saved.", detail: lost, buttons: ["OK"] });
   return true;
 }
 

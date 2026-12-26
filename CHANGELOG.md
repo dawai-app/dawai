@@ -4,6 +4,21 @@ What's new in dawai, newest first.
 
 ## 2026-12-26
 
+- The Sound view and the Sound tab are tidier: To Master sits under its level, and the two places you press no longer overlap. ([#1651](https://github.com/dawai-app/dawai/pull/1651))
+- A clip or a whole row in Clips can be turned into a recording, not only bars of the timeline. ([#1641](https://github.com/dawai-app/dawai/pull/1641))
+- You can copy the song under another name, from Your songs, with Make a copy. ([#1650](https://github.com/dawai-app/dawai/pull/1650))
+- Polish when connecting an agent: Copy sits inside the dark box, and Players, Keep and opening a song are tidier. ([#1640](https://github.com/dawai-app/dawai/pull/1640))
+- You can set up a drum kit by hand: a Notes box's panel has a Drums section, one line per row, with name, note, Cuts off and Remove. ([#1648](https://github.com/dawai-app/dawai/pull/1648))
+- An agent can put a ready-made sound, such as Clap, Hats or Snare, on a track that already exists. ([#1646](https://github.com/dawai-app/dawai/pull/1646))
+- In a low window, under 800 px, the left column's big knobs are smaller and stand closer, so more fits. ([#1643](https://github.com/dawai-app/dawai/pull/1643))
+- The Sounds tab looks like the other tabs, and + Add shows as many modules as there's room for. ([#1642](https://github.com/dawai-app/dawai/pull/1642))
+- A recording can keep what still rings after its last bar, so an echo isn't lost when you turn a track into a sample. ([#1631](https://github.com/dawai-app/dawai/pull/1631))
+- For building dawai: the plan has one browser for sounds, samples, instruments and effect chains, after everything under Building. Words only. ([#1635](https://github.com/dawai-app/dawai/pull/1635))
+- The notices have their own place, under the panel at the right, and a few small things about them are tidier. ([#1625](https://github.com/dawai-app/dawai/pull/1625))
+- A module can be moved into a Notes box and out of one, from its menu. An agent's move does the same. ([#1602](https://github.com/dawai-app/dawai/pull/1602))
+- hear without bars measures what's playing now, so an agent can measure what you are hearing. ([#1628](https://github.com/dawai-app/dawai/pull/1628))
+- A track says when it's empty, loading or can't be heard, and when another track plays through it, such as "Drums plays through this track." ([#1627](https://github.com/dawai-app/dawai/pull/1627))
+- The top bar gives way only while it's too wide, and the tempo panel is laid out in columns. ([#1626](https://github.com/dawai-app/dawai/pull/1626))
 - A Sampler's recording can be cut into slices by hand, in the Sound tab. ([#1595](https://github.com/dawai-app/dawai/pull/1595))
 - When a whole instrument is changed, the new one isn't louder than the old one. ([#1621](https://github.com/dawai-app/dawai/pull/1621))
 - What's typed in About is saved when the window closes or dawai quits, so the last words aren't lost. ([#1620](https://github.com/dawai-app/dawai/pull/1620))

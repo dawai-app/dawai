@@ -38,6 +38,17 @@ test("it asks for whole bars, says so while it's made, and what was made can be 
   said[1]!.actions!.find((a) => a.name === "Undo")!.onPress();
   await settled();
   assert.equal([...pretend.song.values()].filter((t) => t.kind === "sample").length, 0);
+  act.sample(bass, 32, 48, "wrap");
+  await settled();
+  const wrapped = pretend.heard.at(-1)!;
+  assert.equal("tail" in wrapped && wrapped.tail, "wrap");
+
+  // A clip of the grid or a row, once round: there are no bars to ask for.
+  act.sampleRound("c1", "Riff", "keep");
+  await settled();
+  const round = pretend.heard.at(-1)!;
+  assert.deepEqual(round, { is: "make_sample", ask: "ask" in round && round.ask, of: "c1", tail: "keep" });
+  assert.deepEqual(said.slice(-2).map((m) => m.text.split("”")[0]), ["Recording “Riff", "Made “Once round"]);
 
   gone.length = 0;
   pretend.refusal = { wrong: "Nothing comes out of Bass in bar 1. Use bars where something plays through it." };

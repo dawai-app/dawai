@@ -67,10 +67,12 @@ function top(kept: Kept, names: Names) {
   return { where: `where ${where} does`, out: `so ${out} left out.` };
 }
 
+const fewerSay = (kept: Kept, asked: number) => (kept.bars < asked ? [`Only ${count(kept.bars, "bar")} ${kept.bars === 1 ? "was" : "were"} played.`] : []);
+
 /** The line in the box. `asked`: how many bars. */
 export function wouldSay(kept: Kept, asked: number, names: Names): string {
   const at = bars(kept, names), why = top(kept, names);
-  const fewer = kept.bars < asked && !why ? [`Only ${count(kept.bars, "bar")} ${kept.bars === 1 ? "was" : "were"} played.`] : [];
+  const fewer = why ? [] : fewerSay(kept, asked);
   return [`${at[0]!.toUpperCase()}${at.slice(1)}.`, ...fewer, ...then(kept, names, false), ...(why ? [`Starts ${why.where}, ${why.out}`] : [])].join(" ");
 }
 
@@ -82,9 +84,9 @@ function newestOf(kept: Kept, names: Names): Newest | undefined {
 }
 
 /** The line for the newest bars: where they go, and what that costs. */
-function newestSay(middle: string | undefined, kept: Kept, names: Names): string {
+function newestSay(middle: string | undefined, kept: Kept, asked: number, names: Names): string {
   const at = bars(kept, names);
-  return [`${at[0]!.toUpperCase()}${at.slice(1)}.`, ...(middle ? [middle] : []), ...then(kept, names, false)].join(" ");
+  return [`${at[0]!.toUpperCase()}${at.slice(1)}.`, ...fewerSay(kept, asked), ...(middle ? [middle] : []), ...then(kept, names, false)].join(" ");
 }
 
 const STILL = " You’re still hearing Clips.";
@@ -166,7 +168,7 @@ export function keepActs({ dawai, ask, tell, say, unsay }: {
     if ("refused" in asks) return {};
     const names = namesNow(), o = await ask("would_keep", asks);
     const its = found && { newest: found };
-    if (o.is === "done") return o.keep ? { jumped: !!o.keep.jumped, ...(what.newest ? { says: newestSay(newest?.middle, o.keep, names), ...its } : { says: wouldSay(o.keep, asks.bars, names), newest: newestOf(o.keep, names) }) } : {};
+    if (o.is === "done") return o.keep ? { jumped: !!o.keep.jumped, ...(what.newest ? { says: newestSay(newest?.middle, o.keep, asks.bars, names), ...its } : { says: wouldSay(o.keep, asks.bars, names), newest: newestOf(o.keep, names) }) } : {};
     if (o.is !== "refused") return {};
     return { ...its, ...(o.why.needs_place ? { says: "", jumped: true, moment: o.why.moment } : { says: reason(o.why) }) };
   };

@@ -11,7 +11,7 @@
 //   caused comes before its answer: `playback` before the answer to `play`, `waiting` before the answer to `cancel`.
 // - The requests of one window are answered in the order they were asked, refusals too. An edit is answered when it's accepted
 //   or refused, not when it's heard. If another one takes long, its answer says that it has begun, so it never holds up the rest.
-//   Only those that wait for the disk are different: `save`, for a second at most, and `songs`, `open_song` and `new_song`, for
+//   Only those that wait for the disk are different: `save`, for a second at most, and `songs`, `open_song`, `new_song` and `copy_song`, for
 //   30 at most. Later requests are answered before them. A window that comes back can get such an answer again. `export` is one
 //   of these: it looks at the disk. So is `make_sample`, which records first.
 // - When a connection breaks, nothing is sent again by itself. A new one starts from `hello`. Before dawai answers with
@@ -218,6 +218,9 @@ export interface Asks {
    *  of these is on its way at a time. */
   open_song: { name: string };
   new_song: { name: string };
+  /** A copy of this song under another name, as agents' `copy` makes it, with what's waiting to land and the recordings.
+   *  It opens as the two above do, and nothing from before can be undone in it. This one stays as it is. */
+  copy_song: { name: string };
   address: object; // where agents connect. It has the key in it, so it's only ever in the answer to this and to `new_key`
   /** Another key for agents, answered like `address` once it's saved and counts. From then on the old one lets nobody in, but what
    *  agents have waiting or running carries on. If it's refused, the old one still counts. One at a time for all windows. */
@@ -247,10 +250,10 @@ export interface Asks {
    *  time for each window. */
   show_export: { export: number };
   /** "Turn into a sample": these bars of a track, or of what comes out of one node on it (`of`), are recorded as agents' `render`
-   *  records them, and become a new sample. It's one edit. The answer comes once the sample is in the song, up to 30 seconds
+   *  records them, and become a new sample. A clip or a row of the grid takes no `bars`: it's recorded once round, from silence. It's one edit. The answer comes once the sample is in the song, up to 30 seconds
    *  later, after its change: `number` is that change, `sample` the sample, and `notes` what there is to say of it, such as that it's almost silent.
-   *  One at a time for each window. */
-  make_sample: { of: Id; bars: Bars };
+   *  `tail`: what becomes of what still rings after them. Without it, it's cut there. One at a time for each window. */
+  make_sample: { of: Id; bars?: Bars; tail?: Tail };
   /** Cuts a sample into slices, as agents' `set` of its `slices` does: so many equal parts, 2 to 64, or at its hits. A slice
    *  that's still at the same place stays, and what played one that's gone goes with it. It's one edit of the person's. The answer
    *  comes after its change, as for `make_sample`, with its `number`, `sample` and `notes`, which only says if there were more
@@ -270,6 +273,8 @@ export interface Asks {
    *  isn't the one there is, it's refused with `not_there`. */
   cancel_measure: { measuring: number };
 }
+/** It rings on and the sample is longer, or it's folded onto the start, so that a loop keeps its echo. */
+export type Tail = "keep" | "wrap";
 /** Which bars of what was heard: the last so many. `at`: the bar line of the song where they go, in quarter notes. Without it
  *  it's where they were heard. Then either `of`, to keep these instead of what the keep with that change number did, from its
  *  press, or `moment`: the running time of the press, as an answer gave it. Without both, the press is now. A moment counts

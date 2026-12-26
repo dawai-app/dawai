@@ -36,10 +36,19 @@ pub enum CutAt {
     Hits,
 }
 
-/// Records these bars, by the numbers of the first and the last. `of`: a track, or a node on one.
+/// Records these bars, by the numbers of the first and the last. `of`: a track or a node on one, or without
+/// bars a clip or a row of the grid, once round. `tail`: the step's own word for what becomes of what rings after it.
 /// It waits for the render, so never on the song's thread.
-pub fn make_sample(asks: &impl Asks, of: Id, bars: (i64, i64)) -> Result<Made, Refusal> {
-    let step = asks.turn(move |call| first(call, of, bars))??;
+pub fn make_sample(
+    asks: &impl Asks,
+    of: Id,
+    bars: Option<(i64, i64)>,
+    tail: Option<&str>,
+) -> Result<Made, Refusal> {
+    let mut step = asks.turn(move |call| first(call, of, bars))??;
+    if let Some(tail) = tail {
+        step["tail"] = tail.into();
+    }
     done(asks, step, None)
 }
 
@@ -63,16 +72,27 @@ fn done(asks: &impl Asks, step: Json, cut: Option<Id>) -> Result<Made, Refusal> 
 }
 
 /// The step, with a name for what's made.
-fn first(call: &mut Call, of: Id, (one, last): (i64, i64)) -> Result<Json, Refusal> {
+fn first(call: &mut Call, of: Id, bars: Option<(i64, i64)>) -> Result<Json, Refusal> {
     let records = call.dawai.stage().song().records();
     if records.get(of).is_none() {
         return Err(Refusal::new("It isn't in the song any more", "Try another"));
     }
     let names = Names::new(records);
-    let word = if one == last { "bar" } else { "bars" };
-    let bars = written(one, last);
     // A name can't have these in it, and a box's has.
     let of_what = names.name(of).replace(['/', '.'], " ");
+    let Some((one, last)) = bars else {
+        // Clips often share a name, and a row can have a section's. What's found by it then is an id, which says nothing here.
+        let own = |id: Id| records.name(id).filter(|name| !name.trim().is_empty());
+        let track = records.get(of).and_then(song::Record::owner).and_then(own);
+        let name = match own(of) {
+            Some(its) => [track, Some(its)].into_iter().flatten().collect::<Vec<_>>(),
+            None => vec![&*of_what],
+        };
+        let name = name_from(&name.join(" ").replace(['/', '.'], " "));
+        return Ok(json!({"add": "sample", "name": name, "render": [of.to_string()]}));
+    };
+    let word = if one == last { "bar" } else { "bars" };
+    let bars = written(one, last);
     let name = name_from(&format!("{of_what} {word} {bars}"));
     Ok(json!({"add": "sample", "name": name, "render": [of.to_string()], "bars": bars}))
 }

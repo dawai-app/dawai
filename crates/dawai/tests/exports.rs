@@ -646,7 +646,12 @@ fn the_stems_add_up_to_what_arrives_at_master() {
     let records = open.stage().song().records();
     let tracks = records.of(Kind::Track).map(|(id, _)| id);
     let tracks = tracks.filter(|id| *id != Id::MAIN).collect();
-    let arriving = What::Arriving { from, to, tracks };
+    let arriving = What::Arriving {
+        from,
+        to,
+        tracks,
+        launched: vec![],
+    };
     let mut rendering = open.to_hear(arriving).begin().unwrap();
     let mut arrives: Vec<[f32; 2]> = vec![];
     while let Some(pieces) = rendering.next() {

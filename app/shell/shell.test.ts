@@ -148,7 +148,7 @@ test("one that it found and that doesn't stop: that's told, and it's never force
   const { data, program } = given({ hangs: true }), old = program();
   await old.start();
   await until(() => old.where().status === 200);
-  assert.equal(await program().stop(200), "dawai hasn't stopped after 0.2 seconds. It may still be saving.");
+  assert.equal(await program().stop(200), "It hasn’t stopped after 0.2 seconds, and may still be saving. Open dawai again to see whether everything is there.");
   const { pid } = JSON.parse(readFileSync(join(data, "running.json"), "utf8")) as { pid: number };
   process.kill(pid, 0); // it's still there
   process.kill(pid, "SIGUSR2");
