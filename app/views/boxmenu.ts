@@ -2,14 +2,14 @@
 import { useLayoutEffect, useState, type RefObject } from "react";
 import { failed, type MenuItem } from "../look/index.ts";
 import { useSelectedBars } from "./buttons.tsx";
-import { notYet, type Act, type Node, type Song } from "./model.ts";
+import { notYet, type Act, type Channel, type Node, type Song } from "./model.ts";
 import { barsToTake, type ToTake } from "./totake.ts";
 
 type Does = Parameters<Act["box"]>[2];
 
 /** `control`: it moves a setting and no sound goes through it. `connect`: picks what it should move. `run`: asks for it,
  *  and sees to where the keyboard goes then. `send`: picks where its sound should go. `change`: picks what takes its place. `take`: which bars become a sample. */
-export function boxMenu(act: Act, n: Node, { control, open, connect, send, change, rename, run, take }: { take: ToTake; control?: boolean; open?: () => void; connect?: () => void; send?: () => void; change?: () => void; rename: () => void; run: (does: Does) => void }): MenuItem[] {
+export function boxMenu(act: Act, n: Node, { control, open, connect, send, change, rename, run, take, across }: { take: ToTake; across: MenuItem[]; control?: boolean; open?: () => void; connect?: () => void; send?: () => void; change?: () => void; rename: () => void; run: (does: Does) => void }): MenuItem[] {
   const move = (name: string, does: "earlier" | "later", why: string): MenuItem => ({ name, cannot: n.order![does] ? undefined : n.order![does] === null ? "Two sounds join there." : why, onPress: () => run(does) });
   return [
     ...(connect ? [{ name: "Connect to…", onPress: connect }] : []),
@@ -20,9 +20,20 @@ export function boxMenu(act: Act, n: Node, { control, open, connect, send, chang
     { name: n.off ? "Switch on" : "Switch off", keys: "0", disabled: failed(n.state), onPress: () => run("switch") },
     { name: "Duplicate", keys: "⌘D", cannot: control ? "A copy would move nothing yet." : notYet(act, "duplicate"), onPress: () => run("duplicate") },
     ...(n.order ? [move("Move earlier", "earlier", "It’s first already."), move("Move later", "later", "It’s last already.")] : []),
+    ...across,
     ...(control ? [] : [sampled(act, n, take)]),
     { name: "Remove", keys: "⌫", cannot: notYet(act, "remove"), onPress: () => run("remove") },
   ];
+}
+
+/** Into a Notes box of its track, or out of the one it's in. Greyed where that can't be, with why. */
+export function acrossBoxes(act: Act, song: Song, track: Channel, n: Node, run: (does: Does) => void): MenuItem[] {
+  const is = act.boxIs?.(n.id), module = song.modules?.find((m) => m.id === is?.is);
+  if (!module) return [];
+  const item = (name: string, does: Does, cannot?: string): MenuItem => ({ name, cannot, onPress: () => run(does) });
+  const box = track.nodes.find((x) => x.id === is!.inside);
+  if (box) return [item(`Move out of ${box.name}`, "out", !module.notes ? undefined : module.kind === "source" ? "It plays the notes, so it stays in a Notes box." : "It follows the notes, so it stays with them.")];
+  return track.nodes.filter((x) => x.holds && !x.inside).map((x) => item(`Move into ${x.name}`, `into ${x.id}`, module.once ? `${n.name} works on the whole track, so not in a Notes box.` : undefined));
 }
 
 /** What comes out of the box becomes a sample. In a Notes box it plays once for each note, so there's no one sound to take. */
@@ -54,7 +65,7 @@ export function useBoxActs(act: Act, track: string, within: RefObject<HTMLElemen
     void Promise.resolve(act.box(track, box, does)).then((copy) => {
       if (does === "remove") set({ ids: [...all.slice(0, at).reverse(), ...all.slice(at + 1)] });
       else if (does === "duplicate" && copy) set({ ids: [copy] });
-      else if (does === "earlier" || does === "later") set({ ids: [box] });
+      else if (does !== "switch" && does !== "restart") set({ ids: [box] });
     });
   };
 }

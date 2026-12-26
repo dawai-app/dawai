@@ -78,7 +78,8 @@ export class Imports {
   fault() {
     const left = this.#all.filter((r) => !r.refused);
     for (const r of left) {
-      this.#refuse(r, "dawai stopped working on this song before this file was in.");
+      // One whose edit is on its way may be in.
+      this.#refuse(r, "dawai stopped working on this song before this file was in.", r.landing);
       r.stop.abort();
     }
   }
@@ -133,7 +134,8 @@ export class Imports {
     }
     if (!this.#wanted(row)) return;
     if (outcome.is === "refused") return this.#refuse(row, curly(reason(outcome.why)));
-    if (outcome.is !== "done") return this.#refuse(row, "The connection to dawai broke. Look whether it came in.");
+    if (outcome.is === "not made") return this.#refuse(row, "The connection to dawai broke.");
+    if (outcome.is !== "done") return this.#refuse(row, "The connection to dawai broke. Look whether it came in.", true);
     const { number, ids } = outcome;
     this.#landed(row, () => {
       drop.number = number;
@@ -160,8 +162,9 @@ export class Imports {
     if (says) this.#say(curly(says), came.length ? number : undefined);
   }
 
-  #refuse(row: Row, why: string) {
+  #refuse(row: Row, why: string, unsure = false) {
     row.refused = unnamed(why, row.name);
+    row.unsure = unsure;
     row.waits = row.landing = false;
     this.#tell();
   }
@@ -172,7 +175,7 @@ export class Imports {
   }
 
   #tell() {
-    this.#rows = this.#all.map(({ id, name, done, waits, landing, refused }) => ({ id, name, done, waits, landing, refused }));
+    this.#rows = this.#all.map(({ id, name, done, waits, landing, refused, unsure }) => ({ id, name, done, waits, landing, refused, unsure }));
     for (const look of this.#watching) look();
   }
 }

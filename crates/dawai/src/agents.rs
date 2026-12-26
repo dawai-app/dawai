@@ -394,6 +394,15 @@ impl From<ToHear> for What {
                 launched,
                 given,
             },
+            ToHear::Now {
+                playing,
+                tracks,
+                only,
+            } => What::Now {
+                playing,
+                tracks,
+                only,
+            },
             ToHear::Arriving { from, to, tracks } => What::Arriving { from, to, tracks },
             ToHear::Leaving { from, to, node } => What::Leaving { from, to, node },
             ToHear::Note {

@@ -6,8 +6,8 @@ import { typed, type Act, type NotKept, type Song, type WouldKeep } from "./mode
 
 /** Why it was opened. `of`: to change that Keep, by its line in What's happened. `place`: the song jumped, so a press needs
  *  to be told where. `newest`: the one being changed kept the newest bars, so it opens on those. `n`: a new one each time, so it
- *  starts over. */
-export interface KeepAsked { n: number; bars: number; of?: string; newest?: true; place?: boolean; moment?: number }
+ *  starts over. `beside`: it was opened from a notice, so it stands where that was. */
+export interface KeepAsked { n: number; bars: number; of?: string; newest?: true; place?: boolean; moment?: number; beside?: true }
 
 const HEARD = "Where I heard them", FROM = "From a bar";
 

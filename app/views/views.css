@@ -1,8 +1,8 @@
 /* Where things go. How they look comes from look/. */
 /* The page never scrolls, nor bounces on a Mac: only the panels in it do. */
 html { overscroll-behavior: none; }
-.frame { height: 100vh; min-width: 1080px; display: grid; grid-template: 54px 80px minmax(0, 1fr) / 124px minmax(0, 1fr) 284px; grid-template-areas: "top top top" "macros road side" "macros view side"; overflow: clip; } /* clip: or the keyboard's place could still scroll it */
-.frame:has(> .road.grows) { grid-template-rows: 54px minmax(80px, auto) minmax(0, 1fr); } /* a long message, with nothing below it */
+.frame { height: 100vh; min-width: 1080px; display: grid; grid-template: 54px 80px minmax(0, 1fr) auto / 124px minmax(0, 1fr) 284px; grid-template-areas: "top top top" "macros road side" "macros view side" "macros view notices"; overflow: clip; } /* clip: or the keyboard's place could still scroll it */
+.frame:has(> .road.grows) { grid-template-rows: 54px minmax(80px, auto) minmax(0, 1fr) auto; } /* a long message, with nothing below it */
 .scrolls { overflow: auto; scrollbar-width: thin; scrollbar-color: var(--lifted) transparent; min-height: 0; }
 /* What scrolls holds what's placed in it, such as words that are only read out. Else one far down is placed on the page, which grows to reach it. */
 .scrolls, .bigs, .box-panel { position: relative; }
@@ -34,6 +34,11 @@ html { overscroll-behavior: none; }
 .times-panel .until { display: grid; justify-items: start; gap: 4px; }
 .times-panel .side-by-side { display: flex; align-items: center; gap: 8px; }
 .times-panel .side-by-side .field .box { width: 64px; }
+/* One column of words and one of fields, all one height. The headings and the two explanations keep the full width. */
+.times-panel:not(.marks-panel) section > :is(.buttons, .side-by-side, .until) { margin-left: 74px; }
+.times-panel:not(.marks-panel) .buttons { display: flex; flex-wrap: wrap; gap: 4px; }
+.times-panel:not(.marks-panel) .typed.shown .field { grid-template-columns: 68px auto; }
+.times-panel .typed.shown .box input { min-height: var(--size-control); }
 .song-name { flex: none; }
 .song-name > .button { max-width: 160px; padding: 0 8px; margin: 0 0 0 -8px; }
 .song-name > .button > .name, .songs-panel .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -54,7 +59,7 @@ html { overscroll-behavior: none; }
 .topbar .not-saved.failed { color: var(--alarm); }
 .topbar .says { margin: 0; max-width: 300px; white-space: normal; }
 .connect { position: relative; flex: none; display: flex; }
-.connect .words { position: absolute; visibility: hidden; white-space: nowrap; }
+.connect .words { position: absolute; right: 0; visibility: hidden; white-space: nowrap; } /* leftward: past the window's edge it would count as the bar running over */
 .steps { width: 420px; max-width: calc(100vw - 40px); max-height: calc(100vh - 90px); overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .popover .says:focus-visible, .steps:focus-visible, .road:focus-visible { outline: none; } /* only there to be read, so not framed like a field */
 .popover:has(> .steps) { max-width: none; }
@@ -80,14 +85,17 @@ html { overscroll-behavior: none; }
 .topbar[data-step~="2"] .choices button { padding: 0 8px; }
 .topbar[data-step~="2"] .choices kbd { display: none; }
 .topbar[data-step~="2"] .button:has(> .facts) { margin: 0 -8px; }
-.topbar[data-step~="2"]:has(.loops) .tempo:not(.moved) { display: none; } /* the tempo gives way for as long as there's a band, unless it's moved */
 .topbar[data-step~="2"]:is(:has(.loops), :has(.solo-note)) .facts .to { display: none; }
 .topbar[data-step~="2"] .tempo { gap: 4px; }
 .topbar[data-step~="2"]:has(.loops):has(.solo-note) .tempo-back > .button { padding: 0 6px; }
-.topbar[data-step~="2"]:is(:has(.loops), :has(.solo-note)) .song-name > .button { visibility: hidden; width: 0; padding: 0; margin: 0 -8px 0 0; } /* its panel still opens there */
 .topbar[data-step~="3"] .keeps .more, .topbar[data-step~="4"] .solo-note .more, .topbar[data-step~="5"] .goto-on, .topbar[data-step~="6"] .goto-start { display: none; }
 /* The fullest bar: its parts stand as close as controls go. The two `:has` are only there to count for more than the rules above. */
 .topbar[data-step~="5"]:has(.goto):has(.choices) { gap: 4px; padding: 0 4px; }
+.topbar[data-step~="7"] .song-name > .button { visibility: hidden; width: 0; padding: 0; margin: 0 -4px 0 0; } /* its panel still opens there */
+.topbar[data-step~="8"] .tempo:not(.moved) { display: none; }
+/* While dawai can't be reached the bar keeps its parts, and what can't be used is a dim word. */
+.topbar :is(.back-to-song, .not-heard, .stop-agents, .keeps, .loops) { display: flex; }
+.topbar [data-off] .button.button { background: none; color: var(--dim); box-shadow: none; outline: none; }
 
 .macros { grid-area: macros; position: relative; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 14px 8px 16px; border-right: 1px solid var(--line); overflow: hidden; }
 /* The padding is inside, so what sticks out above a knob or round a ring isn't cut off. */
@@ -141,8 +149,12 @@ html { overscroll-behavior: none; }
 .keep-box .says { margin: 0; min-height: 2lh; }
 .keep-box .newest .button { max-width: 100%; white-space: normal; }
 .keep-box .newest span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; } /* two lines at most */
-.put-at { position: fixed; left: 50%; bottom: 16px; }
-.put-at + .popover { position-area: block-start; }
+/* The notices are under the panel at the right, and take their room from it: nothing in it is ever under one. */
+.frame > .notices { grid-area: notices; max-height: calc(100vh - 200px); overflow: auto; border-left: 1px solid var(--line); scrollbar-width: thin; scrollbar-color: var(--lifted) transparent; }
+.frame > .notices:not(:empty) { padding: 6px 12px 12px; }
+/* What a notice's "Change" opens stands beside where it was, left of that panel. */
+.put-at { position: fixed; right: 284px; bottom: 16px; }
+.put-at + .popover { position-area: block-start inline-start; margin: 0 8px 0 0; }
 
 .road { grid-area: road; position: relative; z-index: 1; margin: 10px 14px 0; background: var(--well); overflow: hidden; border-radius: var(--size-radius); }
 .road.grows .blank { padding: 10px 16px; }

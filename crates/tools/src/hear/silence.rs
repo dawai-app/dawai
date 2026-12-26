@@ -7,7 +7,11 @@ use crate::about::{info, time_in, timeline, track_of};
 use crate::look::values::Reading;
 use crate::names::Names;
 use song::{Hold, Id, Kind, Part, Record, Records, Value};
+use stage::PlayingNow;
 use time::Ticks;
+
+/// Whether somebody or a player has this setting of a node now.
+type Moved<'a> = &'a dyn Fn(Id, &str) -> bool;
 
 /// Why nothing is heard of a track, without words.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -45,7 +49,28 @@ pub struct Why {
 impl Why {
     /// `stretch` is the bars of the timeline that are played. `None` for clips of the grid.
     pub fn new(names: &Names, track: Id, stretch: Option<(Ticks, Ticks)>) -> Why {
-        let each = [0, 1].map(|notes| why(names, track, stretch, notes));
+        Why::with_moved(names, track, stretch, &|_, _| false)
+    }
+
+    /// For what's playing now. A setting that somebody moved isn't what the song says.
+    pub fn now(names: &Names, track: Id, playing: &PlayingNow) -> Why {
+        let performed = &playing.performed;
+        let passes = playing.passes(playing.from, playing.to);
+        let first = passes.iter().map(|pass| pass.0).min();
+        let end = passes.iter().map(|pass| pass.1).max();
+        // Whatever else it plays has no place on the timeline.
+        let is_away = performed.tracks.contains_key(&track);
+        let stretch = first.zip(end).filter(|_| !is_away);
+        Why::with_moved(names, track, stretch, &|node, setting| {
+            let held = performed.settings.get(&node);
+            let given = performed.first_loops.get(&node);
+            held.is_some_and(|its| its.contains_key(setting))
+                || given.is_some_and(|its| its.contains_key(setting))
+        })
+    }
+
+    fn with_moved(names: &Names, track: Id, stretch: Option<(Ticks, Ticks)>, moved: Moved) -> Why {
+        let each = [0, 1].map(|notes| why(names, track, stretch, moved, notes));
         let is_known = each[1].0 != Silence::Unclear;
         let recordings = (!is_known).then(|| Recordings::of(names, track)).flatten();
         let boxes = (!is_known).then(|| Boxes::of(names, track)).flatten();
@@ -112,13 +137,14 @@ fn why(
     names: &Names,
     track: Id,
     stretch: Option<(Ticks, Ticks)>,
+    moved: Moved,
     notes: usize,
 ) -> (Silence, String) {
     let records = names.records;
-    if is_muted(names, track) {
+    if is_muted_but(names, track, moved) {
         return (Silence::Muted, "silent. It's muted".into());
     }
-    if is_off(names, track) {
+    if is_off(names, track, moved) {
         return (Silence::LevelOff, "silent. Its level is off".into());
     }
     let has_box = records.of(Kind::Node).any(|(id, _)| {
@@ -198,19 +224,29 @@ fn unclear(names: &Names, track: Id) -> String {
 
 /// All through, so nothing moves its mute either.
 pub fn is_muted(names: &Names, track: Id) -> bool {
-    is_still(names, track, Part::Mute, "mute", |_, value| {
+    is_muted_but(names, track, &|_, _| false)
+}
+
+fn is_muted_but(names: &Names, track: Id, moved: Moved) -> bool {
+    is_still(names, track, (Part::Mute, "mute"), moved, |_, value| {
         *value == Value::Switch(true)
     })
 }
 
-fn is_off(names: &Names, track: Id) -> bool {
-    is_still(names, track, Part::Level, "level", |holds, value| {
-        let lowest = match holds {
-            Hold::Number { low, .. } => *low,
-            _ => return false,
-        };
-        value.number().is_some_and(|level| level <= lowest)
-    })
+fn is_off(names: &Names, track: Id, moved: Moved) -> bool {
+    is_still(
+        names,
+        track,
+        (Part::Level, "level"),
+        moved,
+        |holds, value| {
+            let lowest = match holds {
+                Hold::Number { low, .. } => *low,
+                _ => return false,
+            };
+            value.number().is_some_and(|level| level <= lowest)
+        },
+    )
 }
 
 /// `It goes to Band, and that's muted`: why nothing of a track arrives at the final mix, though it plays. `None` if it
@@ -222,7 +258,7 @@ pub fn held_up(names: &Names, track: Id) -> Option<String> {
         let state = match from == track {
             true => None, // its own mute is another reason
             false if is_muted(names, from) => Some("that's muted"),
-            false if is_off(names, from) => Some("that has its level off"),
+            false if is_off(names, from, &|_, _| false) => Some("that has its level off"),
             false => None,
         };
         let on = names.records.goes_to(from);
@@ -250,8 +286,8 @@ pub fn held_up(names: &Names, track: Id) -> Option<String> {
 fn is_still(
     names: &Names,
     track: Id,
-    part: Part,
-    setting: &str,
+    (part, setting): (Part, &str),
+    moved: Moved,
     like: impl Fn(&Hold, &Value) -> bool,
 ) -> bool {
     let records = names.records_with(track);
@@ -263,7 +299,7 @@ fn is_still(
     let is = holds
         .zip(value)
         .is_some_and(|(it, value)| like(&it.holds, &value));
-    is && !is_moved(records, node, setting)
+    is && !is_moved(records, node, setting) && !moved(node, setting)
 }
 
 /// Whether a cable or automation changes this setting.
@@ -291,7 +327,14 @@ mod tests {
     fn reason(small: &Small, track: Id, bars: (i64, i64), notes: usize) -> String {
         let bar = |n: i64| Ticks::from_quarters(4.0 * (n - 1) as f64);
         let names = Names::new(small.made.song().records());
-        why(&names, track, Some((bar(bars.0), bar(bars.1 + 1))), notes).1
+        why(
+            &names,
+            track,
+            Some((bar(bars.0), bar(bars.1 + 1))),
+            &|_, _| false,
+            notes,
+        )
+        .1
     }
 
     #[test]

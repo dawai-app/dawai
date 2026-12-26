@@ -17,7 +17,7 @@ cue {"me": "your name", "do": [{"loop": "off"}], "when": "4 bars"}
 
 `"on"` brings the same bars back, and `"remove"` takes the loop away.
 
-There's one loop for everyone. It isn't saved in the song, and `hear` and an export don't have it. Clips launched from the grid keep their own length.
+There's one loop for everyone. It isn't saved in the song, and `hear` with `bars` and an export don't have it. Clips launched from the grid keep their own length.
 
 A clip in the grid is launched by its name, or a whole row at once. This starts a row called Loops, and four bars later silences one track:
 
@@ -43,7 +43,7 @@ To hear some tracks by themselves while the music plays, solo them, and later ta
 cue {"me": "your name", "do": [{"solo": "bass"}]}
 cue {"me": "your name", "do": [{"unsolo": true}], "when": "4 bars"}
 
-Soloed tracks are heard with what they send to and what's sent to them. The others play on unheard, so a soloed bass still ducks under the kick. It's for everyone, so take yours off when you're done: `{"unsolo": "bass"}` for one, `{"unsolo": true}` for all. That takes off what others soloed too, so leave a person's solo on unless they ask. Master can't be soloed. It isn't saved in the song, and `hear` and an export don't have it: to measure some tracks by themselves, use `what` in `hear`.
+Soloed tracks are heard with what they send to and what's sent to them. The others play on unheard, so a soloed bass still ducks under the kick. It's for everyone, so take yours off when you're done: `{"unsolo": "bass"}` for one, `{"unsolo": true}` for all. That takes off what others soloed too, so leave a person's solo on unless they ask. Master can't be soloed. It isn't saved in the song, and `hear` with `bars` and an export don't have it: to measure some tracks by themselves, use `what` in `hear`.
 
 `{"cancel": 415}` takes back an edit or a cue of yours that's still waiting. The first line of its reply has the number.
 

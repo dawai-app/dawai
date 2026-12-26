@@ -48,7 +48,8 @@ pub struct Went {
     pub controls: Vec<Id>,
 }
 
-/// Something of a node that was swapped, and that the new one has no place for.
+/// Something of a node that was swapped, and that the new one has no place for. Or a cable of one that was moved into a box or out
+/// of one, and that isn't allowed there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Cleared {
     /// The node or the line of its list whose setting was cleared. Or without a setting, what went: a curve, a line, a cable
@@ -368,20 +369,24 @@ impl SongDraft<'_> {
 
     /// Whether it's allowed by itself. Something in a draft can hang on boxes that are in each other, which the rules on one
     /// record would follow for ever. The whole edit is refused then, so it doesn't matter here.
-    fn fits(&self, id: Id) -> bool {
+    pub(super) fn fits(&self, id: Id) -> bool {
         let records = self.records();
         let fields = records.get(id).into_iter().flat_map(Record::fields);
         let named = fields.filter_map(|(_, value)| value.id());
         let mut nodes = named.filter(|id| id.kind() == Kind::Node);
-        let is_somewhere = |id: Id| {
-            let up = std::iter::successors(Some(id), |id| records.get(*id)?.owner());
-            let mut up = up.take(records.len() + 1);
-            up.any(|id| [Kind::Track, Kind::Song].contains(&id.kind()))
-        };
-        !nodes.all(is_somewhere) || rules::fits(records, id)
+        !nodes.all(|id| self.is_somewhere(id)) || rules::fits(records, id)
     }
 
-    fn leave(&mut self, id: Id) -> Result<(), Refusal> {
+    /// Whether it's on a track or in the song, in a box or not, and not only in boxes that are in each other.
+    pub(super) fn is_somewhere(&self, id: Id) -> bool {
+        let records = self.records();
+        let up = std::iter::successors(Some(id), |id| records.get(*id)?.owner());
+        let mut up = up.take(records.len() + 1);
+        up.any(|id| [Kind::Track, Kind::Song].contains(&id.kind()))
+    }
+
+    /// Takes it away, and tells it.
+    pub(super) fn leave(&mut self, id: Id) -> Result<(), Refusal> {
         self.step(Step::Remove(id))?;
         self.cleared.push(Cleared { id, setting: None });
         Ok(())

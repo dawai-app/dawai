@@ -52,7 +52,7 @@ test("a double-click and the drag after it are two changes to take back", async 
 });
 
 test("the connection breaks while someone goes through the window by keyboard: they don't start again from the top", async () => {
-  // Two that stay and are off, and two that go. Side by side, as each waits for the connection.
+  // Four that stay and are off. Side by side, as each waits for the connection.
   await Promise.all(["Mute Bass", "Play", "Keep what I’m hearing", "Stop agents"].map(async (name) => {
     const { page } = await open(), at = page.getByRole("button", { name, exact: true }), lost = page.getByText("Reconnecting to the sound…");
     await at.focus();
@@ -70,7 +70,6 @@ test("the connection breaks while someone goes through the window by keyboard: t
     await again.getByText("Reconnecting to the sound…").waitFor();
     await pretend(again, (p) => { p.down = false; });
     await again.getByText("Reconnecting to the sound…").waitFor({ state: "detached" });
-    // Those that went come back as new ones, and have it too.
     assert.equal(await there.evaluate((e) => e === document.activeElement), true, name);
     await gallery.done(page);
     await gallery.done(again);

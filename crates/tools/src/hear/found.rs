@@ -2,7 +2,7 @@
 //! in words. A person's window gets it as it is.
 use super::NotLoaded;
 use super::asked::last_bar;
-use super::in_time::{self, Among, Broken, Cut, Heard, Stopped};
+use super::in_time::{self, Among, Broken, Counts, Cut, Heard, Stopped};
 use super::kick::Kick;
 use super::silence::{Silence, Why};
 use super::{Round, Sound, ToHear, reaches};
@@ -152,11 +152,15 @@ impl Measuring {
         });
         let each: Vec<Track> = each.collect();
         let (compared, fed) = compared(records, &reading, &tracks);
+        let now = round.and_then(|round| round.now.clone());
         let among = Among {
             ends,
             all: tracks.clone(),
             tracks: compared.clone(),
-            map: stage::time_map(records),
+            counts: match &now {
+                Some(playing) => Counts::Now(playing.clone()),
+                None => Counts::Song(stage::time_map(records)),
+            },
             from,
             to,
             only: match each[..] {
@@ -164,8 +168,13 @@ impl Measuring {
                 _ => None,
             },
         };
-        Measuring {
-            to_hear: ToHear::Bars {
+        let to_hear = match now {
+            Some(playing) => ToHear::Now {
+                playing,
+                only: if only_these { tracks.clone() } else { vec![] },
+                tracks,
+            },
+            None => ToHear::Bars {
                 from,
                 to,
                 tracks,
@@ -173,6 +182,9 @@ impl Measuring {
                 launched: round.map_or_else(Vec::new, |round| round.launched.clone()),
                 given: round.and_then(|round| round.given.clone()),
             },
+        };
+        Measuring {
+            to_hear,
             cut: Cut {
                 start: from != Ticks(0),
                 end: true,
@@ -256,7 +268,10 @@ impl Known {
 
 fn why_silent(names: &Names, track: Id, bars: (Ticks, Ticks), round: Option<&Round>) -> Why {
     let is_grid = round.is_some_and(|round| round.is_in_grid);
-    let why = Why::new(names, track, (!is_grid).then_some(bars));
+    let why = match round.and_then(|round| round.now.as_ref()) {
+        Some(playing) => Why::now(names, track, playing),
+        None => Why::new(names, track, (!is_grid).then_some(bars)),
+    };
     let mut none = round.into_iter().flat_map(|round| &round.no_notes);
     match none.find(|(of, _)| *of == track) {
         Some((_, says)) => why.with_no_notes(says),
