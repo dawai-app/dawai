@@ -4,6 +4,8 @@ What's new in dawai, newest first.
 
 ## 2026-12-26
 
+- After an export, the Done row has Show in Finder, which opens the folder with the file. ([#1487](https://github.com/dawai-app/dawai/pull/1487))
+- A Double button beside a clip's Loop field makes the loop twice as long, with a copy of the first half, so each half can be changed by itself. ([#1514](https://github.com/dawai-app/dawai/pull/1514))
 - A Sampler outside a Notes box no longer clicks when a note is cut off or picked up partway. ([#1512](https://github.com/dawai-app/dawai/pull/1512))
 - For building dawai: a slice is a part of its recording, not a copy. Part of the work on recordings. ([#1492](https://github.com/dawai-app/dawai/pull/1492))
 - A hold you set on a drive's amount doesn't come back on a third node after a swap. ([#1490](https://github.com/dawai-app/dawai/pull/1490))
