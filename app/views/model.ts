@@ -327,9 +327,9 @@ export interface Sound { id: string; name: string; about: string; sort?: "instru
 export interface Module { id: string; name: string; words: string; kind: "source" | "effect" | "control"; once: boolean; notes: boolean; holds: boolean }
 /** Where a node goes: in a track or a Notes box, or right after a node. */
 export type PlaceFor = { in: string } | { after: string };
-/** What a track is given: a sound that comes with dawai, or a recording of the song. */
 /** What becomes of what rings after a new sample's last bar: it rings on, or it's folded onto the start. */
 export type Tail = "keep" | "wrap";
+/** What a track is given: a sound that comes with dawai, or a recording of the song. */
 export type Given = { sound: string } | { sample: string };
 
 /** A note tool, as dawai describes it. `grid`: the setting that's filled in from the Grid menu. `pitch`: it can move notes to another pitch. */

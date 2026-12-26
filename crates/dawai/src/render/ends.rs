@@ -27,6 +27,8 @@ pub enum Ends {
         listens: usize,
         /// [`QUIET`], in samples.
         quiet: usize,
+        /// How much silence is given after the last thing that's heard.
+        gives: usize,
         /// How many samples it fades out over.
         fade: usize,
     },
@@ -42,6 +44,7 @@ impl Ends {
             since: 0,
             listens: QUIET * rate,
             quiet: QUIET * rate,
+            gives: QUIET * rate,
             fade: FADE_MS * rate / 1000,
         }
     }
@@ -59,8 +62,8 @@ impl Ends {
     /// as the last of it is over.
     pub fn once_rung_out(bars: usize, most: usize, rate: u32) -> Ends {
         let mut ends = Ends::once_echoes_are_over(bars, most, rate);
-        if let Ends::Quiet { quiet, fade, .. } = &mut ends {
-            *quiet = *fade;
+        if let Ends::Quiet { gives, fade, .. } = &mut ends {
+            *gives = *fade;
         }
         ends
     }
@@ -96,9 +99,9 @@ impl Ends {
                 clips,
                 most,
                 since,
-                quiet,
+                gives,
                 ..
-            } => (clips.max(since) + quiet).min(clips + most),
+            } => (clips.max(since) + gives).min(clips + most),
         }
     }
 
@@ -270,6 +273,18 @@ mod tests {
         assert_eq!(rung(echo).2, late + 1 + fade);
         let most = CLIPS + 30 * SECOND;
         assert_eq!(rung(|_| 0.5), (most, true, most));
+        // A click every 0.4 seconds never stops either, though it's silent just before the end.
+        let click = |at: usize| if at % (SECOND * 2 / 5) == 0 { 0.5 } else { 0.0 };
+        assert!(rung(click).1);
+        // One that stops well before that has died away.
+        let some = |at: usize| {
+            if at < most - 3 * SECOND {
+                click(at)
+            } else {
+                0.0
+            }
+        };
+        assert!(!rung(some).1);
     }
 
     #[test]

@@ -238,8 +238,8 @@ A node that takes sound is an effect. One that doesn't, such as a saw, a sampler
 - **`tail`** says what becomes of what still rings after the last bar. Without it, it's `cut` there.
   - **`keep`** lets it ring on, and the recording is longer than its bars. Its length in beats grows with it, so beat 5 of the bars is still at beat 5.
   - **`wrap`** folds it onto the start, round and round, for a loop that keeps its echo. The recording is exactly as long as its bars. It begins from silence, because what rang before the bars comes from the fold.
-  - With both, nothing new begins after the last bar on any track, what's held there ends, and automation goes on. It ends once it's quiet, or fades out after 30 seconds, and the reply says so.
-  - **A fold can be louder than the track was,** also over 0 dB. It's kept as it is, and the reply gives its peak. After a compressor or a distortion it's close and not exact: there the end and the start went through one after the other.
+  - With both, nothing new begins after the last bar on any track, what's held there ends, and automation goes on. It ends once it's quiet. What still sounds after 30 seconds, such as Noise straight on a track, fades out there with `keep`, and the reply says so. With `wrap` it's refused, because so much of it on top of itself would be far louder than the track.
+  - **A fold can be louder than the track was,** also over 0 dB. It's kept as it is, and the reply gives its peak. Over 0 dB a person is told too. After a compressor or a distortion it's close and not exact: there the end and the start went through one after the other.
 - **Not there yet:** recording in a private try, which then hears the try and not the song. Until then it's refused.
 
 ### Private tries
