@@ -174,6 +174,7 @@ Each says who did it. If a player did, it also says who started that player, so 
   - **After a person's own edit, undo, given-up drag or "give back" while stopped,** what rings is told each setting that touched, at the value it has where the song stands. So a typed value and an undo are heard too, and so is a setting in an agent's waiting change that a person's edit brings forward.
   - **Everything else waits for Play:** notes, cables, nodes that come or go, a box that's switched off, and agents' edits and ramps. If an agent changes a setting while the song is stopped, the window shows what the song has, and what rings stays as it was until the next Play or the next hand on that setting.
   - **The tempo is heard on it too,** gliding for 40 ms: a person's hand on it, their giving it back, and their own edit or undo that changes the tempo the song has where it stands. An echo in beats then comes round sooner or later. An agent's edits, ramps and giving back wait for Play, and so does the tempo of a place that the song has jumped to: what rings came from before the jump.
+  - **A tried note is the one exception.** If nodes, cables or settings have changed since the player's last plan, an agent's too, it gets another plan just before the note, so the note is heard through the track as it is now. What rings hears that as well. The song stays where it stands, no note begins or ends by it, and the next Play begins as it would have. Notes and clips still wait for Play.
   - **What comes right after Pause isn't lost.** What plays goes on for a few milliseconds then, and longer before a cue's stop. So the tempo waits until all of it stands still. Once the song begins again, only the song's tempo counts.
   - **A node that was swapped while stopped isn't told either,** because its number would mean something else to the one that still rings.
   - **If what rings can't take a value because it hasn't kept up, it's told the newest one soon after.** While stopped no plan would put that right.
@@ -233,6 +234,15 @@ Each says who did it. If a player did, it also says who started that player, so 
 - When dawai is gone, so is its helper, even one that's stuck.
 
 **Trying something out,** such as clicking a piano key or a sound that isn't in the song, plays it once: through its track if it has one, and always through the final mix. It's never in the song, the log or undo.
+
+- **A note through a track is a voice more in each of its Notes boxes** (`try_note` and `let_go_note` from a window). It's heard now, playing or stopped, through the track's effects, level, mute and solo and the final mix with its limiter.
+- **The song's own notes lose nothing to it:** no voice, no slide, no choke group and no control that follows the newest note. While the song stands still those controls follow the tried note, and the next Play begins as if there had been none. A box plays eight at once, and one in Mono or Legato.
+- **It ends** when the key is up, when the person pauses, when the window or its connection goes, when its box goes or gets another patch, when another song opens or dawai closes, and after 30 seconds in any case, which the player counts itself. An edit meanwhile neither cuts it nor begins it again.
+- **Only a person's key does this, and it never lets anything else be heard.** It isn't their Play: what an agent starts next is as silent as before, and cuts the tried note. What rang with its sound off isn't turned on by a key: that gets a player of its own.
+- **While the song plays with its sound off a key is refused,** and the answer says to press "Hear it". The final mix is one, so the note couldn't be heard without the agent's music.
+- **The player made for it while stopped stays,** as after a pause. dawai never cuts what rings by itself: if it goes on for 2 seconds after the key is up, the window offers "Silence it".
+- **If nobody can hear it, the answer says why:** no instrument on the track, muted, not soloed, or its recordings aren't there yet.
+- Keep and "what was heard" know nothing of it.
 
 **Exporting plays the song,** without launched clips or players, until they're kept. So a setting that was moved can sound different from the file: the file has its automation, or the song's own value. `Stage::apart_from_a_file` alone says which those are, for agents and windows. One that's back at the song's own value isn't among them, nor, with stems, is Master's. `Stage::left_out_of_a_file` says the same of players: each one that runs, if its clip is in the file's bars or was launched, or if it's on the whole song or has its setting. It can run on after a Keep, so what's said has to be true then too. A sample that records bars goes by the same rule.
 
