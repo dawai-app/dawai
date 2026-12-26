@@ -50,6 +50,7 @@ The keys are in [keys.ts](../../app/look/keys.ts), the same for clips, notes, po
 - **Landing on another clip:** the one you put down wins. What's under it is trimmed, split or removed, as one undo. During the drag, the clip is drawn over them in its resting colour, because it isn't sounding there yet.
 - **Selecting bars:** drag along an empty lane, or choose **Select its bars** (Cmd+A) in a section's menu for its bars on every track. The keyboard then goes to the first track. Copy, cut, paste and Delete act on the clips in those bars, trimming those at the edges. Nothing later moves.
 
+- **Copied bars (#1236):** Duplicate brings the tracks' automation and fills along, and so does Paste back on the same tracks while the clips are as they were when copied. What's on no track comes only with every track selected. Otherwise only the clips come: "Pasted the clips. The automation in those bars wasn’t copied." (or "fills … weren’t", or "automation and fills … weren’t"), with Undo.
 - **Bars in or out of the whole song (#1235):** "Insert empty bars before" puts in as many as are selected, and selects them. "Delete and close the gap", and "Delete with its bars" in a section's menu, take them out. All three are about every track: "Added 4 bars at bar 17, on every track." or "Removed bars 17–20 on every track.", each with Undo.
 - **Pasting into a song with too few tracks:** "Pasted 4 of 6 clips. There’s no track below “Pads” for the rest." [Undo] (#779).
 - **Removed while you drag an edge:** "Moss removed “Rolling”, so it wasn't trimmed." [Undo theirs].
