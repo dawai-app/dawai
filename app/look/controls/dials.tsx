@@ -184,19 +184,19 @@ export function Holds({ name, text, size = "normal" }: { name: string; text: str
 }
 
 /** `back`: puts the keyboard back, when it isn't a dial. */
-export function Type({ setting, close, back }: { setting: Setting; close: () => void; back?: () => void }) {
-  const [text, setText] = useState(setting.text);
+export function Type({ setting, close, back, first }: { setting: Setting; close: () => void; back?: () => void; first?: string }) { // `first`: what has been typed already
+  const [text, setText] = useState(first ?? setting.text);
   const [problem, setProblem] = useState<string>();
   const box = useRef<HTMLInputElement>(null);
   const leave = () => {
-    const dial = box.current?.closest(".knob, .level, .amount")?.querySelector<HTMLElement>("[role=slider]");
+    const dial = box.current?.closest(".knob, .level, .amount, .drag-number")?.querySelector<HTMLElement>("[role=slider]");
     close();
     back ? back() : dial?.focus();
   };
   return (
     <span className="typing">
       <input ref={box} autoFocus aria-label={`${setting.name}, type a value`} aria-invalid={problem ? true : undefined} value={text}
-        onFocus={(e) => e.target.select()} onChange={(e) => setText(e.target.value)} onBlur={close}
+        onFocus={(e) => first === undefined && e.target.select()} onChange={(e) => setText(e.target.value)} onBlur={close}
         onKeyDown={(e) => {
           e.stopPropagation();
           if (e.key === "Escape") leave();
@@ -324,6 +324,37 @@ export function Reading({ name, text, meter, value, was, from = "left" }: {
         {was && <i className="was" />}
       </div>
     </div>
+  );
+}
+
+/** So far is a press still a click, which opens it for typing. */
+const CLICK = 4;
+
+/** A number for a narrow line, where a knob is too tall. Up or down on it drags it, with Shift finely, and the arrows move it. A
+ *  click, Return or a typed digit opens it for typing. It's read out by `name`, which isn't written on it. */
+export function DragNumber(s: Setting) {
+  const dial = useDial(s, { along: "up", reach: 400 }), press = useRef<{ y: number; dragged: boolean }>(undefined);
+  const [first, type] = useState<string>();
+  const open = (digit?: string) => { type(digit); dial.startTyping(); };
+  const { onPointerDown, onPointerMove, onKeyDown } = dial.props;
+  return (
+    <span className={"drag-number" + (dial.turning ? " turning" : "")}>
+      <span {...dial.props}
+        onPointerDown={(e) => { press.current = { y: e.clientY, dragged: false }; onPointerDown(e); }}
+        onPointerMove={(e) => {
+          const p = press.current;
+          if (!p || (!p.dragged && Math.abs(e.clientY - p.y) < CLICK)) return;
+          p.dragged = true;
+          onPointerMove(e);
+        }}
+        onClick={() => { const p = press.current; press.current = undefined; if (p && !p.dragged && !s.disabled && s.onType) open(); }}
+        onKeyDown={(e) => {
+          if (!s.disabled && s.onType && /^[0-9.,]$/.test(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); e.stopPropagation(); return open(e.key); }
+          if (e.key === "Enter") type(undefined);
+          onKeyDown(e);
+        }}>{s.text}</span>
+      {dial.typing && <Type setting={s} first={first} close={dial.stopTyping} />}
+    </span>
   );
 }
 

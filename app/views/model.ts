@@ -25,7 +25,7 @@ export interface WayBack { id: string; held?: string; since?: string; again?: st
 /** One line of a Sampler's list. `plays`: the recording's name. `sample`: its id, or a slice's. `low` and `high` are keys.
  *  `loops`: its Loop is On, so "Loop from" counts. */
 /** A recording of the song. `cuts`: where its slices start, in order. `users`: the modules that play it or a slice of it. */
-export interface Sample { id: string; name: string; frames?: number; cuts?: readonly Cut[]; users?: readonly { id: string; name: string }[] }
+export interface Sample { id: string; name: string; frames?: number; long?: number; unit?: "beat" | "second"; /* how long it is, in what its cuts are written in */ cuts?: readonly Cut[]; users?: readonly { id: string; name: string }[] }
 /** `at` is in frames, and `text` says it in beats, if the recording has a length in beats, or else in seconds. */
 export interface Cut { id: string; at: number; text: string }
 export interface Recording { id: string; sample?: string; plays: string; low: number; high: number; loops: boolean; settings: Setting[] }

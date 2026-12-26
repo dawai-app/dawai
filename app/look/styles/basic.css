@@ -49,6 +49,7 @@ kbd { font: inherit; font-size: var(--text-small); color: var(--dim); margin-lef
 .menu.small { min-width: 0; }
 .menu.small select { min-width: 0; width: 100%; min-height: var(--size-small); padding: 0 22px 0 8px; font-size: var(--text-small); }
 .menu.small::after { margin-right: 8px; }
+.button .down { flex: none; width: 6px; height: 6px; margin-left: 8px; border: solid var(--dim); border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); }
 .menu option { background: var(--raised); color: var(--ink); }
 .menu::after { content: ""; justify-self: end; margin-right: 10px; width: 6px; height: 6px; border: solid var(--dim); border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); pointer-events: none; }
 

@@ -109,6 +109,7 @@ html { overscroll-behavior: none; }
 .moves { display: grid; gap: 8px; }
 .moves h3 { margin: 4px 0 0; font-size: var(--text-small); font-weight: var(--weight-strong); color: var(--dim); }
 .moves p { margin: 0; }
+.moves > .button { justify-self: start; }
 .move { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 8px; }
 .move > .amount, .move > .problem { grid-column: 1 / -1; }
 .move .amount { width: 100%; }
@@ -226,6 +227,7 @@ html { overscroll-behavior: none; }
 .editor .bar { display: flex; align-items: center; gap: 8px; min-height: 28px; }
 .editor .bar .track-name { color: var(--track); min-width: 40px; }
 .editor .bar > * { flex-shrink: 0; }
+.editor .bar .bar-end { display: contents; }
 .editor .bar :is(.track-name, .clip-name) { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* names give way before anything that's pressed */
 .editor .bar .clip-name { min-width: 0; }
 .editor .bar .typed { flex: none; }
@@ -242,6 +244,9 @@ html { overscroll-behavior: none; }
 .patch { overflow: auto; scrollbar-width: thin; scrollbar-color: var(--lifted) transparent; }
 .patch .inner { position: relative; width: max-content; min-width: 100%; min-height: 100%; padding: 16px 20px; }
 .patch .chain { display: flex; gap: 34px; align-items: start; }
+.patch .inner { isolation: isolate; }
+/* Behind a Notes box and all that's in it. Cables run over it. */
+.patch .notes-ground { position: absolute; z-index: -1; background: var(--ground); border: 1px solid var(--line); border-radius: 5px; }
 /* On a cable that goes back, above the box it goes into. Its ground hides the cable under the words. */
 .patch .back-label { position: absolute; z-index: 1; translate: 0 -50%; display: flex; gap: 8px; align-items: center; height: 24px; padding: 0 4px; white-space: nowrap; background: var(--well); }
 .patch .stack { display: grid; gap: 30px; justify-items: start; }
@@ -254,10 +259,12 @@ html { overscroll-behavior: none; }
 .listens .bad { position: relative; z-index: 1; background: var(--well); margin: 0; max-width: 230px; color: var(--alarm); font-size: var(--text-small); }
 .box-panel .hears { display: flex; flex-wrap: wrap; align-items: start; gap: 10px 18px; padding-top: 12px; }
 .box-panel .hears p.dim { margin: 0; align-self: center; }
-.box-panel { overflow: auto; padding: 0 14px 14px; scroll-padding-top: 80px; }
+.box-panel { overflow: auto; padding: 0 14px 14px; scroll-padding-top: 48px; }
 /* The way back and the name stay where they are while the rest scrolls. */
-.box-panel > .top { position: sticky; top: 0; z-index: 2; padding-top: 6px; background: var(--well); }
-.box-panel .back { margin-left: -8px; }
+.box-panel > .top { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 12px; padding-top: 6px; background: var(--well); }
+.box-panel > .top h2 { flex: 0 1 auto; min-width: 0; color: var(--ink); overflow: hidden; text-overflow: ellipsis; }
+.box-panel > .top .heading { min-width: 0; }
+.box-panel .back { flex: none; margin-left: -8px; }
 .box-panel .all { display: flex; flex-wrap: wrap; gap: 10px 14px; padding-top: 8px; }
 .box-panel .bad { color: var(--alarm); }
 .box-panel .plays { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -269,6 +276,8 @@ html { overscroll-behavior: none; }
 .box-panel .recordings .control-row .what .menu { min-width: 0; }
 .box-panel .slices { justify-self: stretch; display: grid; gap: 8px; justify-items: start; }
 .box-panel .slices > .control-rows { justify-self: stretch; }
+.box-panel .slices .control-row { min-height: 32px; padding-block: 3px; }
+.box-panel .slices .control-row .what > :first-child { flex: 0 0 56px; }
 .slice-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 /* A tick where each slice begins, and the one that's heard or looked at stands out. */
 .slice-strip { justify-self: stretch; position: relative; height: 20px; background: var(--raised); }
@@ -429,11 +438,14 @@ html { overscroll-behavior: none; }
 /* Sound */
 .sound { flex: 1; scroll-padding-bottom: 60px; }
 .sound-rows { position: relative; min-height: 100%; display: flex; flex-direction: column; justify-content: space-between; padding: 6px 4px 6px 26px; }
-.sound-row { position: relative; flex: 1; min-height: 50px; display: flex; align-items: center; gap: 16px; }
-.sound-row > .wire { position: absolute; z-index: 0; left: 20px; right: 20px; top: 50%; height: 3px; margin-top: -1.5px; background: var(--track); }
+/* "To Master" stands under its level and inside its row, so what's centred stands that much higher. */
+.sound-row { position: relative; flex: 1; min-height: 56px; padding-bottom: 16px; display: flex; align-items: center; gap: 16px; }
+.sound-row > .wire { position: absolute; z-index: 0; left: 20px; right: 20px; top: calc(50% - 8px); height: 3px; margin-top: -1.5px; background: var(--track); }
 .sound-row.silent > .wire { background: var(--rest); }
 /* Master has no colour. It's last, and stays there while the tracks scroll under it. */
 .sound-row.master { position: sticky; bottom: 0; z-index: 2; background: var(--ground); border-top: 1px solid var(--edge); }
+.sound-row.master { min-height: 50px; padding-bottom: 0; } /* it goes nowhere */
+.sound-row.master > .wire { top: 50%; }
 .sound-row.master > .wire { background: var(--edge); }
 /* Its mark is on the name, or a screen check can't tell how a box as short as "EQ" reads: the row holds the boxes. */
 .sound-row.master.selected::after { content: none; }
@@ -449,7 +461,7 @@ html { overscroll-behavior: none; }
 .cut:has(+ .just-changed) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cut + .just-changed { margin-left: 3px; }
 .source.playing .just-changed .mark { fill: var(--dark); stroke: var(--dark); }
-.sound-row.selected::after { content: ""; position: absolute; left: -10px; top: 50%; width: 3px; height: 36px; margin-top: -18px; background: var(--ink); }
+.sound-row.selected::after { content: ""; position: absolute; left: -10px; top: calc(50% - 8px); width: 3px; height: 36px; margin-top: -18px; background: var(--ink); }
 .row-nodes { display: flex; align-items: center; }
 /* A box's name is cut when there isn't room. What it says about itself isn't. `.away`: in “3 more”, but still measured. */
 .row-nodes > div { flex: none; min-width: 0; }
@@ -493,7 +505,6 @@ html { overscroll-behavior: none; }
 .sounds .what .name.own { flex: none; }
 .sounds .what .name.own + .dim { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .patch .no-sound { position: sticky; left: 0; margin: 0; padding: 12px 20px 0; color: var(--dim); }
-.patch .adds { position: sticky; left: 0; margin: 0; padding: 10px 20px 0; }
 /* "+ Add": rows as in Sounds, with what a node does under its name, so why it can't go there is all there. */
 .popover:has(> .modules) { width: 320px; max-width: none; max-height: calc(100% - 12px); overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .modules-top { position: sticky; top: 0; z-index: 1; display: grid; gap: 6px; padding-bottom: 6px; background: var(--raised); }

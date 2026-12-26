@@ -24,6 +24,7 @@ export function Editor({ part, tabs, keeping, track: channel, clip, tab, onTab, 
   // Master is given only to Sound, which asks for no colour: the other tabs say what it hasn't got.
   const track = channel as Track | undefined, main = track?.id === "main";
   const { song, now } = part, lane = useRef<HTMLElement>(null), [most, setMost] = useState(USUAL + 100);
+  const [barEnd, setBarEnd] = useState<Element | null>(null);
   useLayoutEffect(() => {
     const around = lane.current!.parentElement!, measure = () => setMost(Math.max(LEAST + 20, around.clientHeight - ABOVE));
     measure();
@@ -72,7 +73,7 @@ export function Editor({ part, tabs, keeping, track: channel, clip, tab, onTab, 
   const placed = inSong && shown ? track.placed.find((p) => p.clip === shown) : undefined;
   const along = inSong && on.along !== undefined ? { line: inSong.line, at: now.beat } : undefined;
   const p: TabPart = {
-    ...part, track, kept: keeping.of(on.id, track.id), alongSong: !!along, opened: opened?.tab === on.id && opened.track === track.id ? opened : undefined,
+    ...part, track, barEnd, kept: keeping.of(on.id, track.id), alongSong: !!along, opened: opened?.tab === on.id && opened.track === track.id ? opened : undefined,
     addClip: inSong?.addClip ?? (() => void part.act.addClip(track.id)),
     inSong: along ?? { line: near, at: now.beat },
     inClip: shown && (along
@@ -100,6 +101,7 @@ export function Editor({ part, tabs, keeping, track: channel, clip, tab, onTab, 
         {on.ofClip && shown && zoomed && <Button small onPress={() => whole.whole()}>Whole clip</Button>}
         {on.ofClip && clip && <Button onPress={() => void p.act.putInSong(clip.id!, changeBar(song, now.beat(), true).at)}>Put in the song</Button>}
         {inSong && on.ofClip && shown && <CopyToClips {...p} />}
+        <span className="bar-end" ref={setBarEnd} />
         {close}
       </div>
       {main && on.id !== "sound" ? <Blank title={WITHOUT[on.id] ?? "Master has none of these."} />

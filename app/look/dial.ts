@@ -161,7 +161,7 @@ export function useDial(s: Setting, { along, reach }: { along: "up" | "right"; r
       e.stopPropagation();
     },
   };
-  return { props, typing, turning, stopTyping: () => setTyping(false) };
+  return { props, typing, turning, startTyping: () => setTyping(true), stopTyping: () => setTyping(false) };
 }
 
 /** Where a key moves a value to, or undefined when it isn't one of a dial's keys. */
