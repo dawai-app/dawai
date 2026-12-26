@@ -235,7 +235,10 @@ fn a_macro_moves_a_macro_an_lfo_and_a_filter() {
     ] {
         assert_eq!(joined(&plan, from, to), [Goes::Setting(into, by)]);
     }
-    let song = plan.tracks[0].nodes.iter().map(|node| song_id(node.id).unwrap());
+    let song = plan.tracks[0]
+        .nodes
+        .iter()
+        .map(|node| song_id(node.id).unwrap());
     assert_eq!(song.collect::<Vec<_>>(), [energy, dirt]);
 }
 

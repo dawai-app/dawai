@@ -185,13 +185,8 @@ impl OpenSong {
         let mut small = Song::new(self.stage.song().records().nodes().clone());
         let track = self.makes_it_in(&mut small, &of, sample.as_ref())?;
         self.guests.count += 1;
-        let is = Guest::new(
-            small.records(),
-            track,
-            &self.recordings,
-            self.guests.count,
-        )
-        .map_err(|_| "that sound can't be played by itself")?;
+        let is = Guest::new(small.records(), track, &self.recordings, self.guests.count)
+            .map_err(|_| "that sound can't be played by itself")?;
         self.guests.now = Some(Now {
             key: its_key(small.records()).unwrap_or(MIDDLE_C),
             is,
@@ -213,7 +208,9 @@ impl OpenSong {
         sample: Option<&Record>,
     ) -> Result<Id, String> {
         if let TriedSound::Listed(id) = of
-            && SOUNDS.iter().any(|one| one.id == id && one.sort == Sort::Effect)
+            && SOUNDS
+                .iter()
+                .any(|one| one.id == id && one.sort == Sort::Effect)
         {
             return Err("an effect makes no sound by itself".into());
         }
@@ -250,9 +247,10 @@ impl OpenSong {
         let Some(now) = self.guests.now.as_ref().filter(|now| now.is_in) else {
             return;
         };
-        let is_over = self.heard.as_ref().is_none_or(|heard| {
-            heard.given() - now.down_at > STAYS * i64::from(heard.rate)
-        });
+        let is_over = self
+            .heard
+            .as_ref()
+            .is_none_or(|heard| heard.given() - now.down_at > STAYS * i64::from(heard.rate));
         if is_over && !self.guests.is_asked_for || self.guest_has_failed() {
             self.guests.goes();
             self.held.lets_go_of_guests();
@@ -294,3 +292,6 @@ fn its_key(records: &Records) -> Option<u8> {
     let first = rows.min_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
     first.map(|(_, _, note)| note)
 }
+
+#[cfg(test)]
+mod tests;

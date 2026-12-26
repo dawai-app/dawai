@@ -173,7 +173,9 @@ impl OpenSong {
             }
         }
         self.held.all.retain(|note| match heard {
-            Some(heard) if note.is_up && note.waits.is_none() => heard.remote.let_go_of_note(note.number).is_err(),
+            Some(heard) if note.is_up && note.waits.is_none() => {
+                heard.remote.let_go_of_note(note.number).is_err()
+            }
             Some(_) => true,
             None => false,
         });

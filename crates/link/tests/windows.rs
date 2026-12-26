@@ -2615,6 +2615,49 @@ fn a_window_tries_a_note_and_lets_go_of_it() {
     }
 }
 
+/// The same for a sound that isn't in the song: one of the list or a recording, and its pitch may be left out.
+#[test]
+fn a_window_tries_a_sound_and_lets_go_of_it() {
+    let desk = Desk::new();
+    let mut window = desk.window();
+    window.greet(SECRET, None);
+    let mut asks = |what: Value| {
+        let ask = window.asks(what);
+        let mut answer = window.until(ask).pop().unwrap();
+        answer.as_object_mut().unwrap().remove("ask");
+        answer
+    };
+    let held = || desk.does(|dawai| dawai.held_sounds.clone());
+    let done = json!({"is": "answer"});
+    let listed = json!({"is": "try_sound", "sound": "synth", "velocity": 90, "note": 1});
+    let recording =
+        json!({"is": "try_sound", "sample": "s4", "pitch": 0, "velocity": 1, "note": 2});
+    assert_eq!(asks(listed.clone()), done);
+    assert_eq!(asks(recording), done);
+    let all = held();
+    let which: Vec<_> = all.iter().map(|((_, note), what)| (*note, what)).collect();
+    let (synth, sample) = (("synth".into(), None, 90), ("s4".into(), Some(0), 1));
+    assert_eq!(which, [(1, &synth), (2, &sample)]);
+    assert_eq!(asks(json!({"is": "let_go_note", "note": 1})), done);
+    assert_eq!(held().len(), 1);
+
+    for (field, value) in [
+        ("pitch", json!(128)),
+        ("pitch", json!("C3")),
+        ("velocity", json!(0)),
+        ("note", json!(null)),
+        ("sample", json!("s4")), // both
+        ("sound", json!(null)),  // neither
+    ] {
+        let mut bad = listed.clone();
+        bad[field] = value;
+        assert_eq!(asks(bad)["is"], "refused", "{field}");
+    }
+    desk.does(|dawai| dawai.silent = Ok(Some(link::Silent::NotLoaded)));
+    let answer = asks(listed);
+    assert_eq!(answer, json!({"is": "answer", "silent": "not loaded"}));
+}
+
 /// What windows are told of Volume, up to the answer to this.
 fn volume_until(window: &mut Window, ask: u64) -> Vec<Value> {
     let all = window.until(ask).into_iter();

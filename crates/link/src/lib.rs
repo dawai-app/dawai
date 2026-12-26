@@ -169,11 +169,7 @@ pub trait Dawai {
     fn try_note(&mut self, by: (u64, u64), note: TryNote) -> Result<Option<Silent>, String>;
     /// The same through a sound that isn't in the song. It's as loud as once it's added, and goes through Master, whatever is soloed.
     /// One of a recording that isn't loaded yet isn't heard, and a later press is.
-    fn try_sound(
-        &mut self,
-        by: (u64, u64),
-        sound: TrySound,
-    ) -> Result<Option<Silent>, String>;
+    fn try_sound(&mut self, by: (u64, u64), sound: TrySound) -> Result<Option<Silent>, String>;
     /// The key is up. Nothing happens if the note has ended already.
     fn let_go_note(&mut self, by: (u64, u64));
     /// The connection with this number is over, and so all its keys are up.

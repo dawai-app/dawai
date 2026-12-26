@@ -221,9 +221,7 @@ fn a_note_is_heard_through_the_plan_that_was_asked_for_before_it() {
     fill(&mut player, 3_200);
     let (plan, notes) = plan(&[], busy());
     let at = Ticks(0);
-    remote
-        .change_standing(plan, at, When::Now, &[])
-        .unwrap();
+    remote.change_standing(plan, at, When::Now, &[]).unwrap();
     remote.try_note(notes, (60, 127), 1).unwrap();
     let heard = left(&fill(&mut player, 9_600));
     assert!(heard[4_800..].iter().all(|x| (x - 60.0).abs() < 0.01));
