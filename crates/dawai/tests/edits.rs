@@ -751,7 +751,7 @@ fn what_is_refused_says_what_to_do() {
         ),
         (
             json!({"add": "track", "name": "Pad", "sound": "pad"}),
-            "dawai has no ready-made sounds yet. Leave",
+            "There's no sound called \"pad\". dawai comes with",
         ),
         (
             json!({"add": "track", "name": "Pad", "colour": 2}),
@@ -1049,7 +1049,12 @@ fn a_source_without_notes_is_said_to_sound_all_the_time() {
 
 /// What `find` lists, by id.
 fn listed(desk: &Desk) -> Vec<String> {
-    let list = find(desk.records(), json!({"kind": "node"}).as_object().unwrap()).unwrap();
+    let list = find(
+        desk.records(),
+        &[],
+        json!({"kind": "node"}).as_object().unwrap(),
+    )
+    .unwrap();
     let lines = list.lines().filter_map(|line| line.strip_prefix("  "));
     let ids = lines.filter_map(|line| Some(line.split_once(':')?.0.into()));
     ids.collect()

@@ -2,7 +2,7 @@ use super::step::{WORDS, with_article};
 use super::*;
 use crate::look::look;
 use crate::names::Names;
-use crate::test_song::{Small, by, quarters, small, who};
+use crate::test_song::{Made, Small, by, quarters, ready, small, who};
 use crate::{Dawai, Playback, Seen, Someone};
 use serde_json::{Map, json};
 use song::{Kind, Part, Value, Who};
@@ -735,7 +735,7 @@ fn with_id(desk: &mut Pretend, step: &Json) -> Vec<Step> {
     };
     let steps = std::slice::from_ref(step);
     match in_song(&mut call, |song| {
-        put_together(song, steps, &[], ("Juniper", false))
+        put_together(song, steps, &[], &[], ("Juniper", false))
     })
     .unwrap()
     {
@@ -1018,6 +1018,35 @@ fn what_an_agent_says_it_did_goes_in_as_one_line_or_not_at_all() {
     let no = reply.unwrap_err();
     assert!(no.starts_with("`say` has 201 characters"), "{no}");
     assert_eq!(still, title);
+}
+
+#[test]
+fn a_new_track_can_have_a_ready_made_sound() {
+    let mut desk = desk();
+    let stage = std::mem::replace(&mut desk.song.made.stage, Made::new().stage);
+    desk.song.made.stage = stage.with_sounds([ready("Thud")].into());
+    let add = json!([{"add": "track", "sound": "thud"}]);
+    let reply = desk.does(add.clone());
+    assert!(reply.starts_with("Added the track Thud (t"), "{reply}");
+    let names = "). Its notes have names: Thud on D2\n";
+    assert!(reply.contains(names), "{reply}");
+    assert!(reply.contains("Thud has no clip yet"), "{reply}");
+    // A second one is called after it too.
+    let reply = desk.does(add);
+    assert!(reply.starts_with("Added the track Thud 2 (t"), "{reply}");
+    let reply = desk.does(json!([{"add": "track", "name": "Boom", "sound": "Thud"}]));
+    assert!(reply.starts_with("Added the track Boom (t"), "{reply}");
+    let no = desk.refuses(json!([{"add": "track", "sound": "thuds"}]));
+    assert_eq!(
+        no,
+        "There's no sound called \"thuds\". dawai comes with Thud. Nothing was changed."
+    );
+    let no = desk.refuses(json!([{"add": "track", "sound": "Thud", "to": "bass"}]));
+    assert!(no.contains("An \"add\" step has no \"to\""), "{no}");
+    // A try has the sounds as well.
+    let steps = json!([{"add": "track", "sound": "Thud"}]);
+    let tried = desk.call(edit, json!({"try": "more", "steps": steps}));
+    assert!(tried.is_ok(), "{tried:?}");
 }
 
 /// So that whoever adds a step is told to write its page.
