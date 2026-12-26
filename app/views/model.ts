@@ -396,8 +396,12 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   sendTap: (cables: readonly string[], tap: Tap, called: string) => void;
   stopSending: (cable: string, called: string) => void;
   /** A new way from a track to another, to `main`, which is Master, or to a `new` one, made in the same edit. Without `level`,
-   *  Master gets the plain connection. Nothing if nobody knows what became of it: that's been said. */
-  sendOn: (track: string, to: string, level?: number) => Promise<SentOn | void>;
+   *  Master gets the plain connection. `effect`: the new one is named after it and has it, all of its sound through it. Nothing
+   *  if nobody knows what became of it: that's been said. */
+  sendOn: (track: string, to: string, level?: number, effect?: "room" | "echo") => Promise<SentOn | void>;
+  /** The track goes to another, or to a `new` one, in full and no longer straight to Master, in one edit. Its other sends
+   *  stay. Nothing if nobody knows what became of it: that's been said. */
+  moveOn: (track: string, to: string) => Promise<SentOn | void>;
   /** Who else removed a track, and the way to have it back. Nothing if it was you, or nobody knows. */
   whoRemoved: (track: string, name: string) => { who: string; undo?: () => void } | undefined;
   macro: (id: string, value: number) => void;

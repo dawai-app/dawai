@@ -355,6 +355,7 @@
 /* Where a track goes, and what comes in. */
 .goes { display: grid; gap: 10px; width: 244px; }
 .goes > * { justify-self: start; min-width: 0; }
+.goes > .ways { display: flex; flex-wrap: wrap; gap: 8px; }
 .goes > .place, .goes > .refusal { justify-self: stretch; margin: 0; }
 .goes .place { display: grid; gap: 4px; justify-items: start; }
 .goes .place > .top { justify-self: stretch; display: flex; align-items: center; gap: 8px; }

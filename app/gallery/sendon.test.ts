@@ -106,3 +106,43 @@ test("a way round that someone else has just made is refused with it", async () 
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });
+
+test("a new track with Room takes one click, and the keyboard is on its amount", async () => {
+  const { page, faults } = await gallery.open("view=Clips&pretend=sends");
+  await open(page, "Bass: To Master +1", "Bass");
+  for (const name of ["New track", "New track with Room", "New track with Echo"]) assert.equal(await item(page, name).count(), 1, name);
+  assert.deepEqual(await problems(page), []);
+  await page.evaluate((bass) => {
+    const p = (window as unknown as Its).pretend;
+    p.acts = { ids: { "?track": "t900" }, did: [{ made: { id: "t900", kind: "track", name: "Room 2", colour: 3, order: 9 } }, { made: { id: "n900", kind: "node", in: bass, is: "feed", name: "Room 2", on: true, set: { level: -12 } } }, { made: { id: "w900", kind: "cable", from: bass, to: "n900", into: "sound", tap: "after" } }, { made: { id: "w901", kind: "cable", from: "n900", to: "t900", into: "sound" } }] as never };
+  }, ids.bass);
+  await item(page, "New track with Room").click();
+  await answered(page);
+  assert.deepEqual(await steps(page), [[{ do: "add_track", as: "?track", name: "Room" }, { do: "add_node", as: "?effect", is: "room", in: "?track" }, { set: "?effect", field: "set.mix", now: 100 }, { do: "send", from: ids.bass, to: "?track", level: -12 }]]);
+  await page.waitForFunction(() => document.activeElement!.getAttribute("aria-label") === "Bass to Room 2");
+  assert.deepEqual(faults, []);
+});
+
+test("Move it to… takes the track off Master in one step, says so, and the keyboard is on Remove", async () => {
+  const { page, faults } = await gallery.open("view=Clips&pretend=sends");
+  await button(page, "Bass: To Master +1").click();
+  const panel = page.getByRole("dialog", { name: "Where Bass goes" });
+  await panel.getByRole("button", { name: "Move Bass to another track instead of Master", exact: true }).click();
+  await page.getByRole("menu", { name: "Move Bass to" }).waitFor();
+  assert.ok(await item(page, "Room").isEnabled(), "a track it sends to already is offered too");
+  assert.deepEqual(await problems(page), []);
+  const master = await page.evaluate((bass) => {
+    const p = (window as unknown as Its).pretend, id = [...p.song.values()].find((x) => x.kind === "cable" && x.from === bass && x.to === "main")!.id;
+    p.acts = { did: [{ set: id, field: "to", was: "main", now: "t900" }] as never, ids: { "?track": "t900" } };
+    p.acts.did.unshift({ made: { id: "t900", kind: "track", name: "Track 9", colour: 3, order: 9 } } as never);
+    return id;
+  }, ids.bass);
+  await item(page, "New track").click();
+  await answered(page);
+  assert.deepEqual(await steps(page), [[{ do: "add_track", as: "?track" }, { set: master, field: "to", now: "?track" }]]);
+  await page.locator(".notice", { hasText: "Bass now goes to Track 9, not straight to Master." }).waitFor();
+  await page.waitForFunction(() => document.activeElement!.getAttribute("aria-label") === "Stop sending Bass to Track 9");
+  assert.equal(await panel.getByRole("button", { name: "Move Bass to another track instead of Master" }).count(), 0, "it isn't on Master any more");
+  assert.deepEqual(await problems(page), []);
+  assert.deepEqual(faults, []);
+});

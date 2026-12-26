@@ -197,11 +197,11 @@ function Items({ items, close }: { items: MenuItem[]; close: () => void }) {
 const focusFirst = (menu: HTMLElement) => menu.querySelector<HTMLElement>("button:not(:disabled)")?.focus();
 
 /** A menu of things to do, from a button. `heading` starts a new group. */
-export function Actions({ button, label, items, small }: { button: ReactNode; label: string; items: MenuItem[]; small?: boolean }) {
+export function Actions({ button, says, label, items, small }: { button: ReactNode; says?: string; label: string; items: MenuItem[]; small?: boolean }) {
   const id = useId(), ref = useRef<HTMLDivElement>(null);
   return (
     <>
-      <Button small={small} popoverTarget={id}>{button}</Button>
+      <Button small={small} label={says} popoverTarget={id}>{button}</Button>
       <div ref={ref} id={id} className="popover actions" popover="auto" role="menu" aria-label={label} onToggle={(e) => e.newState === "open" && focusFirst(e.currentTarget)}>
         <Items items={items} close={() => ref.current?.hidePopover()} />
       </div>
