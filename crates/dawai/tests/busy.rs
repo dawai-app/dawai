@@ -191,4 +191,6 @@ fn a_track_thats_removed_isnt_named_any_more() {
     open.edit(vec![Step::Remove(track)], person).unwrap();
     let left: Vec<Id> = named.into_iter().filter(|id| *id != track).collect();
     assert_eq!(open.is_busy().unwrap().tracks, left);
+    // Closing it would wait half a second for a device that nobody asks any more.
+    std::mem::forget(open);
 }
