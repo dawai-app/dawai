@@ -10,11 +10,13 @@ use kit::describe::{self, Def, Gives, Input, Moves, Unit};
 use serde_json::{Map, Value as Json, json};
 use song::saving::Sound as Ready;
 use song::saving::text::{put_change, put_record};
-use song::{Change, Fact, Hold, Id, Kind, Nodes, Refusal, Song, Value, Who, Why, name_of_setting};
+use song::{
+    Change, Fact, Hold, Id, Kind, Nodes, Records, Refusal, Song, Value, Who, Why, name_of_setting,
+};
 use stage::{
-    Act, Found, InAFile, IsSet, Item, Keep, LeftOut, Looping, Loops, Mover, Moving, NextBar,
-    NoteTool, OnTrack, PlayerIs, Refused, SettingTaken, StoppedAgents, Taker, TempoBy, TempoTaken,
-    ToolSetting, TrackGiven, TrackPlays, TurnedOn, Waiting, note_tools,
+    Act, Ended, Found, InAFile, IsSet, Item, Keep, LeftOut, LoopPlays, Looping, Loops, Mover,
+    Moving, NextBar, NoteTool, OnTrack, PlayerIs, Refused, SettingTaken, StoppedAgents, Taker,
+    TempoBy, TempoTaken, ToolSetting, TrackGiven, TrackPlays, TurnedOn, Waiting, note_tools,
 };
 use std::collections::{HashMap, HashSet};
 use time::Ticks;
@@ -280,6 +282,7 @@ pub fn whole(
         ("players", &now.players),
         ("keeps", &now.keeps),
         ("exports", &now.exports),
+        ("measuring", &now.measuring),
     ] {
         out.extend(format!(",\"{name}\":").as_bytes());
         put(&mut out, what);
@@ -345,6 +348,7 @@ pub struct Now {
     pub players: Json,
     pub keeps: Json,
     pub exports: Json,
+    pub measuring: Json,
 }
 
 impl Now {
@@ -409,6 +413,7 @@ impl Now {
             ("volume", &self.volume, &before.volume),
             ("next", &self.next, &before.next),
             ("exports", &self.exports, &before.exports),
+            ("measuring", &self.measuring, &before.measuring),
         ];
         let new = all.into_iter().filter(|(_, now, before)| now != before);
         new.map(|(name, now, _)| text(&json!({"is": name, name: now})))
@@ -606,9 +611,16 @@ pub fn given(all: &[TrackGiven]) -> Json {
     each.collect()
 }
 
-/// How each player is. `waiting`: its start is in the list of what's waiting. `by`: who started it, and nobody if it's stopped.
-/// `left_out`: those that a file misses, all of them or only one of the bars its clip is in.
-pub fn players(all: &[(Id, PlayerIs)], waiting: &[Waiting], left_out: &[LeftOut]) -> Json {
+/// How each player that's being heard is. `waiting`: its start is in the list of what's waiting. `by`: who started it, and nobody
+/// if it's stopped. `late`: what it gives was asked for in time and isn't ready, so what's written plays. `why`: what its row says
+/// of how it stopped, with `failed` if its code is at fault. One that's gone from the song while its removal waits has its `name`
+/// and `track`. `left_out`: those that a file misses, all of them or only one of the bars its clip is in.
+pub fn players(
+    all: &[(Id, PlayerIs)],
+    waiting: &[Waiting],
+    left_out: &[LeftOut],
+    [song, sound]: [&Records; 2],
+) -> Json {
     let each = all.iter().map(|(player, is)| {
         let start = Act::StartPlayer { player: *player };
         let line = waiting.iter().find(|one| one.acts.contains(&start));
@@ -622,6 +634,31 @@ pub fn players(all: &[(Id, PlayerIs)], waiting: &[Waiting], left_out: &[LeftOut]
         if let Some(by) = by {
             said["by"] = by.id().into();
         }
+        match is {
+            PlayerIs::Running {
+                in_loop: Some(one), ..
+            } if matches!(one.plays, LoopPlays::Written | LoopPlays::WrittenBehind) => {
+                said["late"] = true.into();
+            }
+            PlayerIs::Ended { how, .. } if state == "stopped" => {
+                if let Some(why) = why_it_stopped(how) {
+                    said["why"] = why.into();
+                }
+                if matches!(how, Ended::Failed { .. }) {
+                    said["failed"] = true.into();
+                }
+            }
+            _ => {}
+        }
+        if song.get(*player).is_none() {
+            let name = |id: Id| sound.name(id).map(str::to_string);
+            said["name"] = name(*player).unwrap_or_default().into();
+            let on = sound.value(*player, "on").and_then(|on| on.id());
+            let track = on.and_then(|on| sound.get(on)?.owner());
+            if let Some(track) = track.and_then(name) {
+                said["track"] = track.into();
+            }
+        }
         if let Some(one) = left_out.iter().find(|one| one.player == *player) {
             said["left_out"] = match one.between {
                 Some((from, to)) => json!({"from": from.quarters(), "to": to.quarters()}),
@@ -631,6 +668,26 @@ pub fn players(all: &[(Id, PlayerIs)], waiting: &[Waiting], left_out: &[LeftOut]
         said
     });
     each.collect()
+}
+
+/// What a stopped player's row says. Nothing if someone stopped it, or another took over.
+fn why_it_stopped(how: &Ended) -> Option<String> {
+    let sentence = |why: &str| format!("{}.", why.trim_end_matches('.'));
+    Some(match how {
+        // The person's own start says why it didn't. An agent is told, and its row only says "Stopped".
+        Ended::DidntStart { busy, by, .. } if by.is_person() && *busy => {
+            "Didn’t start: it took too long. The Mac may be busy.".into()
+        }
+        Ended::DidntStart { why, by, .. } if by.is_person() => {
+            format!("Didn’t start: {}", sentence(why))
+        }
+        Ended::OutOfTime => {
+            "Stopped: it ran out of time three loops in a row. The Mac may be busy.".into()
+        }
+        Ended::Late => "Stopped: it was late three loops in a row.".into(),
+        Ended::Failed { why, .. } => format!("Failed: {}", sentence(why)),
+        Ended::By(_) | Ended::TookOver(_) | Ended::DidntStart { .. } => return None,
+    })
 }
 
 /// The settings that hands hold. Also those of a node that's gone from the song while its removal waits: a window that
@@ -1061,9 +1118,9 @@ impl Answer {
     }
 
     /// `you`: the person at this Mac.
-    pub fn refused(ask: u64, why: &Refused, new: &MadeUp, you: &Who) -> Answer {
+    pub fn refused(ask: u64, why: &Refused, new: &MadeUp, you: &Who, people: &[Someone]) -> Answer {
         let refusal = match why {
-            Refused::Song(refusal) => whole_refusal(ask, refusal, new, you),
+            Refused::Song(refusal) => whole_refusal(ask, refusal, new, you, people),
             Refused::Stage { wrong, fix } => plain(ask, wrong, Some(fix)),
             // A person's own loop always goes before.
             Refused::PersonsLoop { .. } => plain(ask, &why.to_string(), None),
@@ -1090,9 +1147,26 @@ impl Answer {
 
     /// The export that was to be stopped is on no list.
     pub fn no_such_export(ask: u64) -> Answer {
-        let mut refused = plain(ask, "That export isn't there any more", None);
+        Answer::not_there(ask, "That export isn't there any more")
+    }
+
+    /// Another measurement has taken the place of the one that was to be stopped, or another song is open.
+    pub fn no_such_measurement(ask: u64) -> Answer {
+        Answer::not_there(ask, "That measurement isn't there any more")
+    }
+
+    fn not_there(ask: u64, wrong: &str) -> Answer {
+        let mut refused = plain(ask, wrong, None);
         refused["why"] = why(Why::NotThere).into();
         Answer::no(ask, refused)
+    }
+
+    /// The number of the measurement that was begun.
+    pub fn measures(ask: u64, number: u64) -> Answer {
+        Answer::no(
+            ask,
+            json!({"is": "answer", "ask": ask, "measuring": number}),
+        )
     }
 
     /// For what only has one sentence to say.
@@ -1184,22 +1258,82 @@ fn called(id: Id, new: &MadeUp) -> String {
     made_up.map_or(id.to_string(), |(name, _)| name.clone())
 }
 
-/// What to do about it, without what only means something to an agent.
-fn for_a_person(why: Why, fix: &str) -> &str {
-    if why == Why::Loop {
-        // The window shows where it goes round.
-        return "Nothing was changed";
+/// What's wrong and what to do about it, as a person is told: without a change's number, which they never see, and without
+/// what only means something to an agent. Who did it and what it was stay in the `causes`.
+fn for_a_person<'a>(
+    refusal: &'a Refusal,
+    you: &Who,
+    people: &[Someone],
+) -> (String, Option<&'a str>) {
+    let fix = refusal.fix.as_str();
+    if fix == song::TOO_OLD {
+        return ("It's too old to undo".into(), Some(fix));
     }
-    fix.strip_suffix(song::IN_THE_SAME_EDIT).unwrap_or(fix)
+    let has = who_has(refusal, you, people);
+    let since = |did: &str, was_done: String| match &has {
+        Some(who) => format!("{who} {did} since"),
+        None => format!("{was_done} since"),
+    };
+    let wrong = match refusal.why {
+        Why::ChangedSince => since("changed it", "It has been changed".into()),
+        Why::GoneSince => {
+            // Such as the track of the clip that would come back.
+            let other = refusal.causes.first().filter(|one| one.id != refusal.id);
+            match other.and_then(|one| one.name.as_deref()) {
+                Some(name) => since(
+                    &format!("deleted {name}"),
+                    format!("{name} has been deleted"),
+                ),
+                None => since("deleted it", "It has been deleted".into()),
+            }
+        }
+        Why::AddedToSince => since(
+            "added or connected something to it",
+            "Something has been added or connected to it".into(),
+        ),
+        Why::AlreadyUndone => "It's already undone".into(),
+        _ => return (refusal.wrong.clone(), fix_for_a_person(refusal.why, fix)),
+    };
+    (wrong, None)
 }
 
-fn whole_refusal(ask: u64, refusal: &Refusal, new: &MadeUp, you: &Who) -> Json {
+/// What to do about it, without what only means something to an agent, or a change's number.
+fn fix_for_a_person(why: Why, fix: &str) -> Option<&str> {
+    if why == Why::Loop {
+        // The window shows where it goes round.
+        return Some("Nothing was changed");
+    }
+    let fix = Some(fix).filter(|fix| !fix.starts_with(song::UNDO_CHANGE));
+    fix.map(|fix| fix.strip_suffix(song::IN_THE_SAME_EDIT).unwrap_or(fix))
+}
+
+/// "You have" or "Juniper has", if one person the window knows made all that's in the way.
+fn who_has(refusal: &Refusal, you: &Who, people: &[Someone]) -> Option<String> {
+    if refusal.causes_in_all as usize > refusal.causes.len() {
+        return None;
+    }
+    let mut all = { refusal.causes.iter() }.map(|cause| Some(known_as(cause.who.as_ref()?, you)));
+    let first = all.next()??;
+    if !all.all(|one| one.as_ref() == Some(&first)) {
+        return None;
+    }
+    if first == you.id().to_string() {
+        return Some("You have".into());
+    }
+    let one = people.iter().find(|one| one.id == first)?;
+    Some(format!("{} has", one.name))
+}
+
+/// The window only knows the person at this Mac by the id they have now.
+fn known_as(who: &Who, you: &Who) -> String {
+    let own = who.counts_as(you);
+    if own { you } else { who }.id().to_string()
+}
+
+fn whole_refusal(ask: u64, refusal: &Refusal, new: &MadeUp, you: &Who, people: &[Someone]) -> Json {
     let called = |id| called(id, new);
-    let mut refused = plain(
-        ask,
-        &refusal.wrong,
-        Some(for_a_person(refusal.why, &refusal.fix)),
-    );
+    let (wrong, fix) = for_a_person(refusal, you, people);
+    let mut refused = plain(ask, &wrong, fix);
     refused["why"] = why(refusal.why).into();
     let mut put = |name: &str, value: Option<String>| {
         if let Some(value) = value {
@@ -1211,10 +1345,7 @@ fn whole_refusal(ask: u64, refusal: &Refusal, new: &MadeUp, you: &Who) -> Json {
     put("field", refusal.field.clone());
     let causes = refusal.causes.iter().map(|cause| {
         let mut one = json!({});
-        // The window only knows them by the id they have now.
-        let own = |who: &Who| who.counts_as(you);
-        let who = cause.who.as_ref();
-        let who = who.map(|who| if own(who) { you } else { who }.id().to_string());
+        let who = cause.who.as_ref().map(|who| known_as(who, you));
         for (name, value) in [
             ("id", cause.id.map(called)),
             ("name", cause.name.clone()),
@@ -1432,6 +1563,7 @@ fn put(out: &mut Vec<u8>, json: &Json) {
 mod tests {
     use super::*;
     use crate::exports::{self, Apart, Export, ExportIs};
+    use crate::measuring::{self, Broke, Clash, Measured, Measurement, MeasurementIs, ToMeasure};
     use nodes as _;
     use song::saving::text::Reader;
     use song::{
@@ -1563,11 +1695,152 @@ mod tests {
     #[test]
     fn a_person_isnt_told_what_only_an_agent_can_do() {
         let round = "Leave out one of these connections";
-        assert_eq!(for_a_person(Why::Loop, round), "Nothing was changed");
+        assert_eq!(
+            fix_for_a_person(Why::Loop, round),
+            Some("Nothing was changed")
+        );
         let agents = format!("Move it{}", song::IN_THE_SAME_EDIT);
-        assert_eq!(for_a_person(Why::InTheWay, &agents), "Move it");
+        assert_eq!(fix_for_a_person(Why::InTheWay, &agents), Some("Move it"));
         let plain = "Use a whole number";
-        assert_eq!(for_a_person(Why::NotAllowed, plain), plain);
+        assert_eq!(fix_for_a_person(Why::NotAllowed, plain), Some(plain));
+    }
+
+    /// #1411: a person sees no change's number, so a refused undo says who instead. `p1` is at this Mac.
+    #[test]
+    fn a_refused_undo_tells_a_person_who_and_no_number() {
+        let by = |who: &str| By::new(&Who::new(who), 0, 1);
+        let people = [("p1", "Sam"), ("a2", "Juniper"), ("a3", "Pico")].map(|(id, name)| Someone {
+            id: id.into(),
+            name: name.into(),
+            is_person: id == "p1",
+            is: None,
+            has_old_key: false,
+        });
+        let mut song = Song::new(nodes());
+        let (track, steps) = song.new_track("Bass", 1, 1.0);
+        song.edit(steps, by("p1")).unwrap();
+        let clip = |song: &mut Song| {
+            let id = song.new_id(Kind::Clip);
+            let bars = Ticks::from_quarters(8.0);
+            let fields: [(&str, Value); 6] = [
+                ("in", track.into()),
+                ("name", "Reply".into()),
+                ("at", Ticks(0).into()),
+                ("for", bars.into()),
+                ("loop", bars.into()),
+                ("from", Ticks(0).into()),
+            ];
+            (id, Step::make(id, fields))
+        };
+        let (first, step) = clip(&mut song);
+        song.edit(vec![step], by("p1")).unwrap();
+        // Each row starts from here: `p1` does something, others do more, and `p1`'s undo is refused.
+        let start = song;
+        let said = |song: &mut Song, number: u64, people: &[Someone]| {
+            let refusal = song.undo(number, by("p1")).unwrap_err();
+            let refused = Refused::Song(refusal);
+            let answer = Answer::refused(1, &refused, &MadeUp::new(), &Who::new("p1"), people);
+            let words = |field: &str| answer.by_itself[field].as_str().map(str::to_string);
+            (words("wrong").unwrap(), words("fix"))
+        };
+        let only = |wrong: &str| (wrong.to_string(), None);
+        let edit = |song: &mut Song, who: &str, steps: Vec<Step>| {
+            song.edit(steps, by(who)).unwrap().unwrap()
+        };
+        let name = |to: &'static str| Step::set(first, "name", to);
+
+        for (who, has, nameless) in [
+            (
+                "a2",
+                "Juniper has changed it since",
+                "It has been changed since",
+            ),
+            (
+                "p1",
+                "You have changed it since",
+                "You have changed it since",
+            ),
+        ] {
+            let mut song = start.without_history();
+            let mine = edit(&mut song, "p1", vec![name("One")]);
+            edit(&mut song, who, vec![name("Two")]);
+            assert_eq!(said(&mut song, mine, &people), only(has));
+            assert_eq!(said(&mut song, mine, &[]), only(nameless));
+        }
+        // By two people.
+        let mut song = start.without_history();
+        let both = vec![name("One"), Step::set(track, "colour", 2i64)];
+        let mine = edit(&mut song, "p1", both);
+        edit(&mut song, "a2", vec![name("Two")]);
+        edit(&mut song, "a3", vec![Step::set(track, "colour", 3i64)]);
+        assert_eq!(
+            said(&mut song, mine, &people),
+            only("It has been changed since")
+        );
+
+        // Gone, and it's the clip itself, or the track it was in.
+        let mut song = start.without_history();
+        let mine = edit(&mut song, "p1", vec![name("One")]);
+        edit(&mut song, "a2", vec![Step::Remove(first)]);
+        assert_eq!(
+            said(&mut song, mine, &people),
+            only("Juniper has deleted it since")
+        );
+        assert_eq!(
+            said(&mut song, mine, &[]),
+            only("It has been deleted since")
+        );
+        let mut song = start.without_history();
+        let mine = edit(&mut song, "p1", vec![Step::Remove(first)]);
+        edit(&mut song, "a2", vec![Step::Remove(track)]);
+        assert_eq!(
+            said(&mut song, mine, &people),
+            only("Juniper has deleted Bass since")
+        );
+        assert_eq!(
+            said(&mut song, mine, &[]),
+            only("Bass has been deleted since")
+        );
+
+        // Something hangs on what would go.
+        let mut song = start.without_history();
+        let (added, step) = clip(&mut song);
+        let later = Step::set(added, "at", Ticks::from_quarters(16.0));
+        let mine = edit(&mut song, "p1", vec![step, later]);
+        let note = song.new_id(Kind::Note);
+        let fields: [(&str, Value); 5] = [
+            ("in", added.into()),
+            ("at", Ticks(0).into()),
+            ("pitch", 40i64.into()),
+            ("len", Ticks::from_quarters(1.0).into()),
+            ("vel", 100i64.into()),
+        ];
+        edit(&mut song, "a2", vec![Step::make(note, fields)]);
+        let has = "Juniper has added or connected something to it since";
+        assert_eq!(said(&mut song, mine, &people), only(has));
+        let nameless = "Something has been added or connected to it since";
+        assert_eq!(said(&mut song, mine, &[]), only(nameless));
+
+        // Already undone, and too old.
+        let mut song = start.without_history();
+        let mine = edit(&mut song, "p1", vec![name("One")]);
+        song.undo(mine, by("p1")).unwrap();
+        assert_eq!(said(&mut song, mine, &people), only("It's already undone"));
+        let fix = "The history doesn't go back that far. Change it back by hand";
+        let too_old = ("It's too old to undo".to_string(), Some(fix.to_string()));
+        assert_eq!(said(&mut song.without_history(), mine, &people), too_old);
+
+        // A rule refuses it: a clip is where mine would come back. What the song would say to do names a number.
+        let mut song = start.without_history();
+        let mine = edit(&mut song, "p1", vec![Step::Remove(first)]);
+        let (_, step) = clip(&mut song);
+        edit(&mut song, "a2", vec![step]);
+        let asked = song.undo(mine, by("p1")).unwrap_err();
+        assert!(asked.fix.starts_with(song::UNDO_CHANGE), "{}", asked.fix);
+        assert_eq!(
+            said(&mut song, mine, &people),
+            only(&sentence(&asked.wrong))
+        );
     }
 
     /// What it would do to keep these, after 8 bars of a clip with a note in each.
@@ -1790,6 +2063,7 @@ mod tests {
                 "dawai-answer-export",
                 json(Answer::songs(21, &SongsWent::Exports(2)).text()),
             ),
+            ("dawai-answer-measure", json(Answer::measures(24, 3).text())),
             (
                 "dawai-exports",
                 now(Now {
@@ -1845,7 +2119,7 @@ mod tests {
             ),
             (
                 "dawai-refused-plain",
-                json(Answer::refused(5, &refused, &undo, &Who::new("p1")).text()),
+                json(Answer::refused(5, &refused, &undo, &Who::new("p1"), &[]).text()),
             ),
             (
                 "dawai-people",
@@ -1931,8 +2205,24 @@ mod tests {
                     .unwrap(),
                 ),
             ),
-            (
-                "dawai-players",
+            ("dawai-players", {
+                let mut two = Song::new(nodes());
+                // Ids have to have been given out, so these are asked for until they're the example's.
+                let ids = std::iter::repeat_with(|| two.new_id(Kind::Player));
+                let ids: Vec<Id> = ids.skip_while(|id| id.number() < 71).take(2).collect();
+                let steps = ids.into_iter().map(|id| {
+                    let number = id.number();
+                    let fields = [
+                        ("name", format!("Restless {number}").into()),
+                        ("on", Id::SONG.into()),
+                        ("code", "function loop() {}".into()),
+                        ("seed", 1i64.into()),
+                        ("by", "Moss".into()),
+                    ];
+                    Step::make(id, fields)
+                });
+                two.edit(steps.collect(), By::new(&Who::new("p1"), 0, 1))
+                    .unwrap();
                 json(
                     Now {
                         players: players(
@@ -1945,7 +2235,20 @@ mod tests {
                                         too_short: false,
                                     },
                                 ),
-                                (Id::new(Kind::Player, 72), PlayerIs::NotStarted),
+                                (
+                                    Id::new(Kind::Player, 72),
+                                    PlayerIs::Ended {
+                                        how: Ended::Failed {
+                                            n: 3,
+                                            why: "it ran out of memory".into(),
+                                        },
+                                        at: stage::Place {
+                                            running: Ticks(0),
+                                            song: Ticks(0),
+                                            sample: 0,
+                                        },
+                                    },
+                                ),
                             ],
                             &[],
                             &[LeftOut {
@@ -1953,13 +2256,14 @@ mod tests {
                                 track: None,
                                 between: Some((Ticks(0), Ticks::from_quarters(32.0))),
                             }],
+                            [two.records(), two.records()],
                         ),
                         ..Now::default()
                     }
                     .players_since(&Now::default())
                     .unwrap(),
-                ),
-            ),
+                )
+            }),
             (
                 "dawai-bars",
                 now(Now {
@@ -2327,7 +2631,7 @@ mod tests {
         stage.edit(vec![longer], Ask::person(by())).unwrap();
         let refused = stage.edit(vec![over], Ask::person(by())).unwrap_err();
         let made_up = [("?clip".to_string(), new)].into();
-        let written = Answer::refused(1, &refused, &made_up, &Who::new("p1")).by_itself;
+        let written = Answer::refused(1, &refused, &made_up, &Who::new("p1"), &[]).by_itself;
         let example = example("dawai-refused");
         assert_eq!(shape(&written), shape(&example));
         for field in ["ask", "why", "id", "name"] {
@@ -2534,6 +2838,7 @@ mod tests {
             players: example["players"].clone(),
             keeps: example["keeps"].clone(),
             exports: example["exports"].clone(),
+            measuring: example["measuring"].clone(),
         };
         let answers = [
             Answer::done(5, None, &MadeUp::new()),
@@ -2634,6 +2939,90 @@ mod tests {
             how,
         });
         all.collect()
+    }
+
+    #[test]
+    fn a_measurement_is_written_as_in_the_examples() {
+        let id = |id: &str| id.parse::<Id>().unwrap();
+        let quarters = |from, to| (Ticks::from_quarters(from), Ticks::from_quarters(to));
+        let track = |of: &str, silent, notes, on_kick| crate::OfTrack {
+            id: id(of),
+            silent,
+            notes,
+            on_kick,
+            goes_nowhere: of == "t13",
+        };
+        let found = Measured {
+            loudness: Some(-10.84),
+            peak: Some(-1.02),
+            over: 12,
+            balance: [
+                Some(-9.1),
+                Some(-4.2),
+                Some(-11.3),
+                Some(-10.0),
+                Some(-14.4),
+                None,
+            ],
+            tracks: vec![
+                track("t10", None, 16, Some(0)),
+                track("t11", None, 32, None),
+                track("t12", Some("muted"), 0, None),
+                track("t13", None, 4, None),
+            ],
+            clashes: Some(vec![Clash {
+                tracks: [id("t10"), id("t11")],
+                hz: (45.0, 90.5),
+                at: vec![quarters(64.0, 64.5), quarters(66.25, 67.0)],
+            }]),
+        };
+        let one = |how| Measurement {
+            number: 3,
+            what: ToMeasure::WholeSong,
+            bars: (1, 64),
+            after: 416,
+            not_landed: vec![],
+            missing: vec![],
+            how,
+        };
+        let failed = MeasurementIs::Failed {
+            why: "Dust/Grains broke on the way".into(),
+            broke: Some(Broke {
+                node: id("n70"),
+                name: "Dust/Grains".into(),
+                track: Some(id("t12")),
+            }),
+        };
+        let done = Measurement {
+            not_landed: vec![415, 416],
+            missing: vec!["Rain".into()],
+            ..one(MeasurementIs::Done(Box::new(found)))
+        };
+        let going = Measurement {
+            what: ToMeasure::FourBars,
+            bars: (21, 24),
+            ..one(MeasurementIs::Going(0.4049))
+        };
+        for (name, one) in [
+            ("dawai-measuring", Some(done)),
+            ("dawai-measuring-going", Some(going)),
+            ("dawai-measuring-failed", Some(one(failed))),
+            ("dawai-measuring-none", None),
+        ] {
+            let now = Now {
+                measuring: measuring::told(one.as_ref()),
+                ..Now::default()
+            };
+            // Nobody has been told anything yet, so nothing is news too.
+            let before = Now {
+                measuring: "something".into(),
+                ..Now::default()
+            };
+            let [written] = &now.since(&before)[..] else {
+                panic!("it's one message");
+            };
+            assert_eq!(json(written.clone()), example(name));
+        }
     }
 
     #[test]

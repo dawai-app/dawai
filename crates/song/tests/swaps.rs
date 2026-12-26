@@ -464,6 +464,86 @@ fn a_track_without_an_instrument_just_gets_one() {
     }
 }
 
+/// Two boxes with something in each, and a control, as a sound that has a file can be. The desk sees that one undo brings the
+/// song back, record for record.
+#[test]
+fn a_sound_of_several_nodes_goes_where_the_old_one_went() {
+    let several = |track| {
+        move |draft: &mut SongDraft| {
+            for name in ["Low", "High"] {
+                draft.add_node(AddNode {
+                    box_name: format!("{name} box"),
+                    ..node(Place::In(track), "horn", name)
+                })?;
+            }
+            let turn = draft.add_node(node(Place::In(track), "turn", "Turn"))?;
+            Ok::<Id, Refusal>(turn.node)
+        }
+    };
+    let new = |desk: &Desk, name: &str| {
+        let mut all = desk.song.records().of(Kind::Node);
+        let is_it = |(_, node): &(Id, &Record)| node.get("name") == Some(&name.into());
+        all.find(is_it).unwrap().0
+    };
+
+    // In place of one with an effect.
+    let mut desk = Desk::new(nodes());
+    let track = desk.track("Bass");
+    let (horn, _) = desk.does(|draft| draft.add_node(node(Place::In(track), "horn", "Horn")));
+    let tone = desk.adds(Place::In(track), "wide", "Tone");
+    let line = curve(&mut desk, tone, "cut", &[500.0]);
+    let ((turn, went), outcome) = desk.does(|draft| draft.replace_sound(track, several(track)));
+    assert_eq!(went.sources, [horn.around.unwrap()]);
+    assert!(desk.song.records().get(line).is_some());
+    assert!(desk.song.records().get(turn).is_some());
+    assert_eq!((outcome.silent, outcome.unheard), (vec![], vec![]));
+    for name in ["Low box", "High box"] {
+        let ways = desk.ways(new(&desk, name));
+        let start = format!("{name} > Tone > ");
+        assert!(ways.len() == 1 && ways[0].starts_with(&start), "{ways:?}");
+    }
+
+    // In place of two layers.
+    let mut desk = Desk::new(nodes());
+    let (track, [low, high, dirt, _]) = layers(&mut desk);
+    let ((_, went), _) = desk.does(|draft| draft.replace_sound(track, several(track)));
+    assert_eq!((went.sources, went.effects), (vec![low, high], vec![dirt]));
+    for name in ["Low box", "High box"] {
+        let ways = desk.ways(new(&desk, name));
+        let start = format!("{name} > Tone > ");
+        assert!(ways.len() == 1 && ways[0].starts_with(&start), "{ways:?}");
+    }
+
+    // In place of one that went two ways: each of them still does.
+    let mut desk = Desk::new(nodes());
+    let track = desk.track("Bass");
+    let hum = desk.adds(Place::In(track), "hum", "Hum");
+    desk.adds(Place::In(track), "wide", "Tone");
+    let mute = desk.song.records().own_node(track, Part::Mute).unwrap();
+    sound(&mut desk, hum, mute, "sound");
+    let before = desk.ways(hum);
+    assert_eq!(before.len(), 2);
+    desk.does(|draft| draft.replace_sound(track, several(track)));
+    for name in ["Low box", "High box"] {
+        let was: Vec<String> = before.iter().map(|way| way.replace("Hum", name)).collect();
+        assert_eq!(desk.ways(new(&desk, name)), was);
+    }
+}
+
+/// Whoever adds can have reasons of its own not to, once the old sound is gone already.
+#[test]
+fn a_sound_that_is_not_added_after_all_leaves_the_old_one() {
+    let mut desk = Desk::new(nodes());
+    let (track, _) = layers(&mut desk);
+    let no = desk.refuses(|draft| {
+        draft.replace_sound(track, |draft| {
+            draft.add_node(node(Place::In(track), "hum", "New"))?;
+            draft.add_node(node(Place::In(track), "nothing", "Nothing"))
+        })
+    });
+    assert!(no.wrong.contains("no node called"), "{no}");
+}
+
 /// A box can only be in itself in a draft, but nothing may follow it for ever.
 #[test]
 fn a_half_done_draft_does_not_hang_it() {

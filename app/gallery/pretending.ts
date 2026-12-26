@@ -2,6 +2,7 @@
 import type { Page } from "playwright";
 import type { Pretend } from "../link/pretend.ts";
 import type { Dawai } from "../link/dawai.ts";
+import { settled } from "./open.ts";
 
 export type Its = { pretend: Pretend; dawai: Dawai };
 /** Does something with the program that's pretended. */
@@ -9,6 +10,10 @@ export const pretend = <T>(page: Page, f: (p: Pretend) => T) => page.evaluate(`(
 export const knob = (page: Page) => page.getByRole("slider", { name: "Energy" });
 export const says = (page: Page, text: string | RegExp) => page.locator(".notice", { hasText: text }).waitFor();
 export const frames = (page: Page, n = 4) => page.evaluate(async (n) => { for (let i = 0; i < n; i++) await new Promise(requestAnimationFrame); }, n);
+
+/** What was just done has been asked for, answered and drawn. What the window shows at once can come long before that, and
+ *  the keyboard moves only after it. So wait for this before the next step, when that needs either. */
+export const answered = async (page: Page) => { await frames(page); await page.waitForFunction(() => !(window as unknown as Its).pretend.unanswered); await frames(page); await settled(page); };
 
 export async function turn(page: Page, up: number) {
   const b = (await knob(page).boundingBox())!, x = b.x + b.width / 2, y = b.y + b.height / 2;

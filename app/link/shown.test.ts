@@ -61,7 +61,7 @@ test("what's inside a Notes box comes after it, in the order the sound goes, and
   w.cable(lfo, drive, "threshold"); w.cable(lfo, filter, "cutoff", { amount: 7 }); w.cable(energy, filter, "cutoff", { amount: 24 }); w.cable(kick.track, drive, "trigger", { tap: "raw" });
   const { now, did } = shown(w.song), track = () => now().tracks[1]!;
   assert.deepEqual(track().nodes.map((n) => [n.name, n.id, n.holds, n.inside]), [["Notes box", notes, true, undefined], ["Sampler", saw, undefined, notes], ["Filter", filter, undefined, notes], ["Compressor", drive, undefined, undefined]]);
-  assert.deepEqual(track().controls.map((k) => [k.name, k.id, k.moves, k.state, k.inside]), [["LFO", idle, undefined, "Moves nothing yet", notes], ["LFO", lfo, { node: 2, setting: 1 }, undefined, undefined]], "once, under the first thing it moves. One with a cable the patch can't draw isn't called idle");
+  assert.deepEqual(track().controls.map((k) => [k.name, k.id, k.moves, k.state, k.inside]), [["LFO", idle, undefined, "Moves nothing yet", notes], ["LFO", driver, undefined, "Moves Notes box, LFO depth", notes], ["LFO", lfo, { node: 2, setting: 1 }, undefined, undefined]], "once, under the first thing it moves. One that only moves another says so");
   assert.deepEqual(track().nodes.map((n) => n.hears?.from), [undefined, undefined, undefined, [kick.track]]);
   assert.deepEqual([now().macros[0]!.moves, track().nodes[2]!.settings[1]!.movedBy], [[{ track: bass.track, node: 2 }], "Energy"]);
   assert.deepEqual(onLine(track()).map((x) => x.at), [0, 1, 2, 3], "with one Notes box, Sound shows it all");
@@ -366,4 +366,19 @@ test("what a file has otherwise than what's heard: the words for its value, and 
     [{ name: "Bass cutoff" }, { name: "Energy", has: "35 %" }, { name: "Master level", has: "0 dB", master: true }]);
   // A ramp that ended on what's stored can still be given back, and the file sounds the same.
   assert.deepEqual(takes({ ...ramp, set: energy, field: "set.value", back: "song" }), []);
+});
+
+test("a control that moves much is there once, under the first box, and lists all of it", () => {
+  const w = new Writing(), bass = w.track("Bass", 1), filter = plain(w, bass.track, "filter"), comp = plain(w, bass.track, "compressor");
+  const lfo = plain(w, bass.track, "lfo"), wobble = plain(w, bass.track, "lfo", { name: "Wobble" }), fade = plain(w, bass.track, "lfo", { name: "Fade", on: false });
+  w.cable(filter, comp); w.cable(comp, bass.mute);
+  w.cable(lfo, comp, "threshold", { amount: 6 }); w.cable(lfo, filter, "cutoff", { amount: 24 }); w.cable(lfo, wobble, "depth", { amount: 20 }); w.cable(lfo, bass.level, "level", { amount: -3 });
+  w.cable(fade, bass.level, "pan", { amount: 10 });
+  const { now, did } = shown(w.song), controls = () => now().tracks[0]!.controls, of = (id: Id) => controls().find((k) => k.id === id)!;
+  assert.deepEqual(controls().map((k) => k.id).sort(), [lfo, wobble, fade].sort());
+  assert.deepEqual([of(lfo).moves, of(lfo).also], [{ node: 0, setting: 1 }, [1]]);
+  assert.deepEqual(of(lfo).links!.map((l) => [l.says, l.text, l.to]), [["Compressor threshold", "up to +6 dB", comp], ["Filter cutoff", "up to +24 semitones", filter], ["Wobble depth", "up to +20 %", wobble], ["Level", "up to -3 dB", bass.track]]);
+  assert.deepEqual([of(wobble).state, of(fade).state, of(fade).links!.map((l) => l.says)], ["Moves nothing yet", "Off, moves the pan", ["Pan"]]);
+  did({ set: filter, field: "name", was: "filter", now: "Growl" });
+  assert.equal(of(lfo).links![1]!.says, "Growl cutoff");
 });

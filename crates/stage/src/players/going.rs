@@ -451,6 +451,7 @@ impl Stage {
                 self.has_started(player, starts, round, came, turned);
             }
             Err(why) => {
+                let busy = matches!(why, Stopped::OutOfTime { .. } | Stopped::Late(_));
                 let why = why.to_string();
                 let told = Told::PlayerDidntStart {
                     player,
@@ -460,7 +461,8 @@ impl Stage {
                 self.tell(&starts.by, starts.number, told);
                 // One that was running already goes on.
                 if !self.players.runs.contains_key(&player) {
-                    let how = Ended::DidntStart(why);
+                    let by = starts.by;
+                    let how = Ended::DidntStart { why, by, busy };
                     self.players.ended.insert(player, (how, at));
                 }
             }

@@ -1,37 +1,63 @@
 //! What some bars measure, as data: nothing here has words, or is only for agents. `say` and [`Words`](super::Words) put it
-//! in words.
-use super::in_time::{Among, Broken, Cut, Heard};
+//! in words. A person's window gets it as it is.
+use super::asked::last_bar;
+use super::in_time::{self, Among, Broken, Cut, Heard, Stopped};
 use super::kick::Kick;
 use super::silence::{Silence, Why};
-use super::{Round, ToHear, reaches};
+use super::{Round, Sound, ToHear, reaches};
+use crate::about::in_order;
 use crate::look::values::Reading;
 use crate::names::Names;
+use crate::places::Bars;
 use measure::{Clash, Numbers};
-use song::{Id, Records};
+use song::{Id, Kind, Records};
 use std::collections::HashSet;
+use std::time::{Duration, Instant};
 use time::{TICKS_PER_QUARTER, Ticks};
+
+/// Whole bars of the timeline: from the start of the first to the end of the last.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Stretch {
+    pub first: i64,
+    pub last: i64,
+}
+
+impl Stretch {
+    /// What `hear` calls the whole song: up to the bar in which the last clip ends. Nothing for an empty timeline.
+    pub fn whole_song(song: &Records) -> Option<Stretch> {
+        let last = last_bar(song, &Bars::of_song(song))?;
+        Some(Stretch { first: 1, last })
+    }
+
+    /// So many bars, from the start of the one that this place is in.
+    pub fn from_place(song: &Records, at: Ticks, many: i64) -> Stretch {
+        let first = Bars::of_song(song).bar(at);
+        let last = first + many - 1;
+        Stretch { first, last }
+    }
+}
 
 /// All that's needed of the song to measure some bars of it.
 pub struct Measuring {
-    pub to_hear: ToHear,
-    pub cut: Cut,
-    pub among: Among,
-    pub known: Known,
+    pub(super) to_hear: ToHear,
+    pub(super) cut: Cut,
+    pub(super) among: Among,
+    pub(super) known: Known,
 }
 
 /// What's known of the bars before they're heard, once the song has been let go.
 pub struct Known {
-    pub tracks: Vec<Track>,
+    pub(super) tracks: Vec<Track>,
     kick: Kick,
     /// The tracks that are compared for clashes, as places in the list.
     compared: Vec<usize>,
     /// Those that are left out of that, because others go into them.
-    pub fed: Vec<usize>,
+    pub(super) fed: Vec<usize>,
     from: Ticks,
     to: Ticks,
 }
 
-pub struct Track {
+pub(super) struct Track {
     id: Id,
     pub why: Why,
     pub goes_nowhere: bool,
@@ -45,7 +71,7 @@ pub struct Found {
     pub mix: Numbers,
     /// Each by itself, after its level.
     pub tracks: Vec<OfTrack>,
-    /// The worst first. Their tracks are places in `tracks`, and [`Known::at`] says where their beats are. Nothing if there
+    /// The worst first. Their tracks are places in `tracks`, and [`Measuring::at`] says where their beats are. Nothing if there
     /// aren't two tracks to compare that can be heard.
     pub clashes: Option<Vec<Clash>>,
     pub broken: Vec<Broken>,
@@ -61,11 +87,46 @@ pub struct OfTrack {
     pub notes: Option<(usize, i64, i64)>,
     /// How many of those begin with a kick's note. Nothing if the song has no kick, or all it plays is the kick.
     pub on_kick: Option<usize>,
+    /// It reaches neither Master nor another track, so it isn't in the mix, whatever its own numbers are.
+    pub goes_nowhere: bool,
 }
 
 impl Measuring {
+    /// The final mix of these bars, and each track. It takes a moment, so not on the thread that has the song.
+    pub fn bars(song: &Records, Stretch { first, last }: Stretch) -> Result<Measuring, String> {
+        let names = Names::new(song);
+        let start = |bar| names.bars().start_of(bar);
+        let span = start(first).zip(start(last + 1));
+        let span = span.ok_or("those aren't bars of this song")?;
+        let mut tracks = in_order(song, Kind::Track);
+        tracks.retain(|id| *id != Id::MAIN);
+        Ok(Measuring::new(&names, tracks, false, span, None, vec![]))
+    }
+
+    /// What has to be rendered for it.
+    pub fn to_hear(&self) -> &ToHear {
+        &self.to_hear
+    }
+
+    /// Measures it as `hear` does, but takes as long as it takes. If the sound ends early, it's what there was of it.
+    pub fn measure(&self, sound: &mut dyn Sound) -> Result<Found, String> {
+        let (among, now) = (Some(&self.among), Instant::now());
+        let heard = in_time::all(sound, self.cut, among, None, now, Duration::MAX, 1.0);
+        let heard = heard.map_err(|stopped| match stopped {
+            Stopped::CantPlay(why) => why,
+            Stopped::Busy | Stopped::TooLong(_) => unreachable!("it has all the time there is"),
+        })?;
+        let found = self.known.found(&heard);
+        found.ok_or_else(|| "there was no sound to measure".into())
+    }
+
+    /// See [`Known::at`].
+    pub fn at(&self, beat: f64) -> Ticks {
+        self.known.at(beat)
+    }
+
     /// `ends`: where each stretch of the final mix ends, if each is to be measured by itself too.
-    pub fn new(
+    pub(super) fn new(
         names: &Names,
         tracks: Vec<Id>,
         only_these: bool,
@@ -123,7 +184,7 @@ impl Measuring {
 
 impl Known {
     /// Nothing if nothing was rendered.
-    pub fn found(&self, heard: &Heard) -> Option<Found> {
+    pub(super) fn found(&self, heard: &Heard) -> Option<Found> {
         let [mix, each @ ..] = &heard.numbers[..] else {
             return None;
         };
@@ -144,6 +205,7 @@ impl Known {
                 silent: numbers.peak.is_none().then(why),
                 notes: range.map(|(low, high)| (pitches.len(), *low, *high)),
                 on_kick: on_kick.get(&track.id).copied(),
+                goes_nowhere: track.goes_nowhere,
             }
         });
         Some(Found {
@@ -178,11 +240,12 @@ impl Known {
 }
 
 fn why_silent(names: &Names, track: Id, bars: (Ticks, Ticks), round: Option<&Round>) -> Why {
-    let is_grid = round.is_some_and(|round| !round.launched.is_empty());
+    let is_grid = round.is_some_and(|round| round.is_in_grid);
     let why = Why::new(names, track, (!is_grid).then_some(bars));
-    match round.and_then(|round| round.no_notes.as_ref()) {
-        Some((of, says)) if *of == track => why.with_no_notes(says),
-        _ => why,
+    let mut none = round.into_iter().flat_map(|round| &round.no_notes);
+    match none.find(|(of, _)| *of == track) {
+        Some((_, says)) => why.with_no_notes(says),
+        None => why,
     }
 }
 

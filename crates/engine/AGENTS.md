@@ -13,3 +13,5 @@
 - **A block made from several courses:** ask which one each field of `Place` comes from.
 - **`loudest_above_2_khz` skips the first quarter second,** so put silence in front if the start matters. For a 50 Hz tone at 120 bpm use tick 970, not 960.
 - **For slow single blocks on a busy Mac,** time plain arithmetic beside the engine.
+- **For anything new handed to the player,** ask what ten at once do: while a device opens, they pile up and land in its first block.
+- **For a new way to make or begin a player,** ask where settings get their first value (`src/settings.rs`), also inside a Notes box, on Master and in a node that runs late.

@@ -240,12 +240,17 @@ export function lingeringOn(tracks: Track[], known: Pick<Known, "goingClips" | "
 
 /** The list of players. One that waits to start is in what's about to land, not here. */
 function playersOf(all: Known["players"], made: readonly Made[], who: ReadonlyMap<string, Person>): Player[] {
-  return all.flatMap(({ player, state, by }): Player[] => {
-    const one = made.find((m) => m.id === player);
+  return all.flatMap(({ player, state, by, late, why, failed, name, track }): Player[] => {
+    const in_song = made.find((m) => m.id === player);
+    // One that's taken out of the song plays on until that lands, and has to be stoppable.
+    const one = in_song ?? (name === undefined ? undefined : { what: track === undefined ? name : `${name} on ${track}`, when: "until it’s removed", by: "", setting: undefined });
     if (!one || state === "waiting") return [];
+    const running = state === "running" || state === "starting";
     // Whoever started it, and when it's stopped whoever made it. The song has its maker by name, who may not be here now.
-    const whose = by === undefined ? [...who.values()].find((p) => p.name === one.by) ?? { ...SOMEONE, name: one.by } : who.get(by) ?? SOMEONE;
-    return [{ id: player, who: whose, text: one.what, when: state === "starting" ? "starting" : one.when, running: state !== "stopped" }];
+    const whose = by === undefined ? [...who.values()].find((p) => p.name === one.by) ?? { ...SOMEONE, ...(one.by && { name: one.by }) } : who.get(by) ?? SOMEONE;
+    const note = late ? (one.setting ? "Late. Its settings stayed where they were." : "Late. The written notes played.") : why;
+    const when = state === "starting" ? "starting" : running ? one.when : failed ? "" : "Stopped";
+    return [{ id: player, who: whose, text: one.what, when, running, ...(note && { note }), ...(failed && { failed }), ...(!in_song && { gone: true as const }) }];
   });
 }
 
