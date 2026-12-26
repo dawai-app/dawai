@@ -69,8 +69,9 @@ impl Desk {
             "undo" => self.call("Juniper", undo, fields),
             "cue" => self.call("Juniper", cue, fields),
             "find" => {
-                let records = self.records();
-                find(records, fields.as_object().unwrap()).map_err(|no| no.to_string())
+                let stage = self.song.stage();
+                let (records, ready) = (stage.song().records(), stage.ready_sounds());
+                find(records, ready, fields.as_object().unwrap()).map_err(|no| no.to_string())
             }
             "hear" => {
                 let mut call = Call {

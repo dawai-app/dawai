@@ -231,10 +231,10 @@ fn a_window_starts_and_stops_a_player_and_is_told_how_it_is() {
     assert_eq!(answered.last().unwrap()["is"], "answer");
     assert_eq!(all(&answered, "players"), [&says("waiting", Some(&person))]);
     tried.plays_on(600, Some(gives(None)));
-    assert_eq!(
-        all(&tried.told(), "players").last(),
-        Some(&&says("running", Some(&person)))
-    );
+    // And a file with any of its clip's bars leaves it out.
+    let mut running = says("running", Some(&person));
+    running[0]["left_out"] = json!({"from": 0.0, "to": 400.0});
+    assert_eq!(all(&tried.told(), "players").last(), Some(&&running));
     // It stops at once, not on the next bar.
     let ask = tried
         .window

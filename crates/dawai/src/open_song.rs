@@ -220,6 +220,8 @@ pub struct OpenSong {
     knows: HashMap<Who, String>,
     /// Whether there's a window.
     is_seen: bool,
+    /// What the person has chosen in the window that said so last, and since when. It's never written anywhere.
+    pub(crate) chosen: Option<(link::Chosen, Instant)>,
     /// Why the player refuses every plan, for a test: no song that's valid is known to make it do that.
     #[cfg(test)]
     refuses: Option<&'static str>,
@@ -511,6 +513,7 @@ impl OpenSong {
             opened_by: None,
             knows: HashMap::new(),
             is_seen: false,
+            chosen: None,
             #[cfg(test)]
             refuses: None,
         }
@@ -2600,6 +2603,10 @@ impl Heard {
 
 /// What a window needs.
 impl link::Dawai for OpenSong {
+    fn chooses(&mut self, what: Option<link::Chosen>) {
+        self.chosen = what.map(|what| (what, Instant::now()));
+    }
+
     fn takes_file(
         &mut self,
         line: u64,

@@ -312,6 +312,16 @@ impl tools::Dawai for OpenSong {
         self.is_seen()
     }
 
+    fn chosen(&self) -> Option<tools::Chosen> {
+        let (what, since) = self.chosen.as_ref()?;
+        Some(tools::Chosen {
+            ids: what.ids.clone(),
+            bars: what.bars,
+            are_more: what.are_more,
+            ago: since.elapsed(),
+        })
+    }
+
     fn songs(&self, copies: bool) -> Result<Box<dyn Songs>, String> {
         self.songs(copies)
     }

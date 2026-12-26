@@ -9,6 +9,7 @@
 //! It stands on the stage. The rest of what it needs, it asks for in [`Dawai`].
 
 mod actions;
+mod chosen;
 mod door;
 mod edits;
 mod exports;
@@ -23,6 +24,7 @@ mod sounds;
 mod steps;
 mod windows;
 
+pub use chosen::Chosen;
 pub use door::{Door, Heard, open};
 pub use exports::{Apart, Export, ExportIs};
 pub use files::{Cant, NotTaken, TakesFile};
@@ -208,6 +210,9 @@ pub trait Dawai {
     fn saved(&self) -> u64;
     /// Who works on the song, now or before. Windows are told when anyone joins.
     fn people(&self) -> &[Someone];
+    /// What the person has chosen now, in the window that said so last, or nothing any more. It's only there to be told: it's no
+    /// edit, and it's never saved.
+    fn chooses(&mut self, _what: Option<Chosen>) {}
     /// The files being made, of this song or one before, and the last ones that ended.
     fn exports(&self) -> Vec<Export> {
         vec![]
