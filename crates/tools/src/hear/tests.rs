@@ -203,6 +203,52 @@ fn the_whole_mix_and_every_track() {
     assert_eq!((tracks.len(), only_these), (3, false));
 }
 
+/// The same sound as in the two tests around it, but what was measured is asked for without words.
+#[test]
+fn what_was_measured_is_there_without_words() {
+    let dawai = pretend();
+    let (bass, voice) = (dawai.song.bass, dawai.song.voice);
+    let records = dawai.stage().song().records();
+    let mut all = in_order(records, Kind::Track);
+    all.retain(|id| *id != Id::MAIN);
+    let bar = |n: i64| Ticks::from_quarters(4.0 * (n - 1) as f64);
+    let found = |silent: &[usize], broken: &[Id]| {
+        let (names, bars) = (Names::new(records), (bar(2), bar(4)));
+        let it = Measuring::new(&names, all.clone(), false, bars, None, vec![]);
+        let mut sound = Tone {
+            left: LONG,
+            pitches: vec![vec![36, 48, 43], vec![], vec![60]],
+            silent: silent.to_vec(),
+            pieces: vec![],
+            broken: broken.to_vec(),
+            song: records.clone(),
+        };
+        let now = Instant::now();
+        let heard = in_time::all(&mut sound, it.cut, Some(&it.among), None, now, MOST, 1.0);
+        (it.known.found(&heard.unwrap()).unwrap(), it.known)
+    };
+
+    let (loud, known) = found(&[], &[]);
+    let ids: Vec<Id> = loud.tracks.iter().map(|track| track.id).collect();
+    assert_eq!(ids, all);
+    assert_eq!(loud.tracks[0].notes, Some((3, 36, 48)));
+    assert!(loud.tracks.iter().all(|track| track.silent.is_none()));
+    assert!(loud.mix.loudness.is_some() && loud.broken.is_empty());
+    // Bass and Pads, on the first beat of bar 2. The reverb has their sound in it.
+    let clashes = loud.clashes.unwrap();
+    assert_eq!(clashes[0].tracks, [0, 1]);
+    let (from, to) = clashes[0].beats[0];
+    let beats = [known.at(from), known.at(to)];
+    assert_eq!(beats, [bar(2), bar(2) + Ticks::from_quarters(1.0)]);
+
+    let (quiet, _) = found(&[1, 2], &[voice]);
+    let silent: Vec<_> = quiet.tracks.iter().map(|track| track.silent).collect();
+    let why = [Some(Silence::Broke(voice)), Some(Silence::NoClip), None];
+    assert_eq!(silent, why);
+    assert_eq!(quiet.clashes, None, "there's only one left to compare");
+    assert_eq!((quiet.broken[0].node, quiet.broken[0].track), (voice, Some(bass)));
+}
+
 #[test]
 fn a_reverb_doesnt_clash_with_what_goes_into_it() {
     let mut dawai = pretend();
