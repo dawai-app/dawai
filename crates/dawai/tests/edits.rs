@@ -1443,7 +1443,7 @@ fn a_track_gets_another_instrument_and_keeps_its_effects() {
         {"swap": "bass", "is": "notes", "name": "Lead", "set": {"release": "90 ms"}, "inside": [{"is": "saw"}, {"is": "envelope"}]},
         {"set": {"bass/tone.cutoff": "2000 Hz"}}
     ]));
-    let line = "Bass has another instrument: Bass/Lead, a Notes box with Saw and Envelope in it. Gone with the old one: Bass/Voice";
+    let line = "Bass has another instrument: Bass/Lead, a Notes box with Saw and Envelope in it. Gone with the old one: Bass/Voice. It begins low: Bass/Saw.level is -20.5 dB";
     assert_eq!(says.lines().next(), Some(line));
     assert!(
         says.contains("\nBass now:\n  Sound: Lead → Tone → level\n"),
