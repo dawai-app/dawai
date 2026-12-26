@@ -581,11 +581,11 @@ fn each_refusal_says_what_to_do_instead() {
         ),
         (
             json!({"add": "sample", "name": "A", "render": ["bass/voice/saw"], "bars": "1"}),
-            "Bass/Voice/Saw plays inside Bass/Voice, once for each note, so dawai can't record it by itself. Use \"render\": [\"Bass/Voice\"]".into(),
+            "Bass/Saw plays inside Bass/Voice, once for each note, so dawai can't record it by itself. Use \"render\": [\"bass/voice\"]".into(),
         ),
         (
             json!({"add": "sample", "name": "A", "render": ["chords", "bass/voice"], "bars": "1"}),
-            "A node is recorded by itself. Use \"render\": [\"Bass/Voice\"]".into(),
+            "A node is recorded by itself. Use \"render\": [\"bass/voice\"]".into(),
         ),
     ] {
         let says = desk.refuses(json!([step]));

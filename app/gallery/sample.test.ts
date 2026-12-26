@@ -21,10 +21,10 @@ test("beside the note tools it records the clip's bars, and the sample is in Sou
   assert.deepEqual(await asked(page), [{ first: 9, last: 24 }]);
   await page.getByText("Sounds", { exact: true }).click();
   await sample.waitFor();
-  await settled(page);
-  assert.deepEqual(await problems(page), []);
   await page.locator(".notice", { hasText: "Made “Sample" }).getByRole("button", { name: "Undo" }).click();
   await sample.waitFor({ state: "detached" });
+  await answered(page);
+  assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });
 
@@ -44,7 +44,7 @@ test("a box's menu takes the loop, and says what to do without one", async () =>
   assert.deepEqual(await problems(page), []);
   await page.keyboard.press("Escape");
   await menu.waitFor({ state: "detached" });
-  await page.evaluate(() => (window as unknown as Its).pretend.looping({ now: { from: 32, to: 48, on: true } }));
+  await page.evaluate(() => (window as unknown as Its).pretend.looping({ now: { from: 32, to: 48, on: true, by: "p1" } }));
   await settled(page);
   await opens();
   assert.equal(await item.getAttribute("data-cannot"), null);
@@ -52,5 +52,6 @@ test("a box's menu takes the loop, and says what to do without one", async () =>
   await says(page, "Made “Sample of bars 9-12”. It’s in Sounds.");
   await answered(page);
   assert.deepEqual(await asked(page), [{ first: 9, last: 12 }]);
+  assert.deepEqual(await problems(page), []); // it closes the notice, so it's last
   assert.deepEqual(faults, []);
 });
