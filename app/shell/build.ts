@@ -8,7 +8,8 @@ import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync,
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { idOf, NAME, PROGRAM, START, type Start } from "./ours.ts";
+import { TEXTS } from "./about.ts";
+import { idOf, NAME, notOurs, PROGRAM, START, type Start } from "./ours.ts";
 
 const app = fileURLToPath(new URL("..", import.meta.url)), root = resolve(app, ".."), dist = join(app, "dist");
 const run = (program: string, words: string[], cwd = root) => void execFileSync(program, words, { cwd, stdio: "inherit" });
@@ -18,6 +19,8 @@ const [word, folder, ...more] = process.argv.slice(2);
 if ((word !== undefined && (word !== "--try" || !folder)) || more.length) throw new Error("Write: npm run app, or npm run app -- --try <a folder for the try>");
 if (process.platform !== "darwin" || process.arch !== "arm64") throw new Error("dawai.app can only be made on a Mac with Apple's chip");
 const start: Start = { tries: folder === undefined ? null : resolve(folder) };
+if (start.tries !== null && notOurs(start.tries)) throw new Error("That folder belongs to another app. Give another.");
+if (start.tries === null && says("git", ["status", "--porcelain"]).trim()) throw new Error("There are changes here that aren't committed, so nobody could tell later what the owner's app was made from. Commit them, or take them away.");
 
 /** Electron as its makers built it. It's kept in app/dist, and its sum is looked at each time. */
 async function electron(): Promise<string> {
@@ -47,13 +50,15 @@ renameSync(join(work, "Electron.app"), made);
 renameSync(join(inside, "MacOS/Electron"), join(inside, "MacOS", NAME));
 
 const plist = join(inside, "Info.plist"), commit = says("git", ["rev-parse", "HEAD"]).trim();
-const ours = { CFBundleIdentifier: idOf(start), CFBundleName: NAME, CFBundleDisplayName: NAME, CFBundleExecutable: NAME, CFBundleShortVersionString: "0.1", CFBundleVersion: "0.1", LSApplicationCategoryType: "public.app-category.music", DawaiCommit: commit };
+const ours = { CFBundleIdentifier: idOf(start), CFBundleName: NAME, CFBundleDisplayName: NAME, CFBundleExecutable: NAME, CFBundleIconFile: "dawai.icns", CFBundleShortVersionString: "0.1", CFBundleVersion: "0.1", LSApplicationCategoryType: "public.app-category.music", DawaiCommit: commit };
 for (const [key, value] of Object.entries(ours)) run("plutil", ["-replace", key, "-string", value, plist]);
 // Electron says for any app why it wants the microphone, the camera and the like. We use none of them.
 const asks = says("plutil", ["-convert", "xml1", "-o", "-", plist]).matchAll(/<key>(NS\w+UsageDescription)<\/key>/g);
 for (const key of [...[...asks].map(([, key]) => key!), "ElectronAsarIntegrity"]) run("plutil", ["-remove", key, plist]); // the last is about a file that goes
 run("plutil", ["-convert", "xml1", plist]); // swap.ts reads it as text
 
+// What macOS says when dawai first opens a sound file from one of these.
+for (const place of ["DocumentsFolder", "DesktopFolder", "DownloadsFolder", "RemovableVolumes", "NetworkVolumes"]) run("plutil", ["-replace", `NS${place}UsageDescription`, "-string", "dawai reads the sound files you choose.", plist]);
 // Its helpers keep small files in the Mac's own folders under their ids, so those are ours too.
 const frameworks = join(inside, "Frameworks");
 for (const helper of readdirSync(frameworks).filter((name) => name.endsWith(".app"))) run("plutil", ["-replace", "CFBundleIdentifier", "-string", `${idOf(start)}.helper`, join(frameworks, helper, "Contents/Info.plist")]);
@@ -61,17 +66,27 @@ for (const helper of readdirSync(frameworks).filter((name) => name.endsWith(".ap
 const code = join(resources, "app"), program = join(inside, "MacOS", PROGRAM);
 rmSync(join(resources, "default_app.asar"));
 mkdirSync(code);
-writeFileSync(join(code, "package.json"), JSON.stringify({ name: NAME, version: "0.1.0", type: "module", main: "main.js" }));
+writeFileSync(join(code, "package.json"), JSON.stringify({ name: NAME, version: "0.1", commit, type: "module", main: "main.js" }));
 writeFileSync(join(code, START), JSON.stringify(start));
 copyFileSync(join(dist, "shell/main.js"), join(code, "main.js"));
 cpSync(join(dist, "window"), join(code, "window"), { recursive: true });
-copyFileSync(join(root, "LICENSE"), join(resources, "LICENSE"));
-for (const file of ["LICENSE", "LICENSES.chromium.html"]) copyFileSync(join(work, file), join(resources, `Electron ${file}`));
+mkdirSync(join(code, "licences"));
+const [dawais, others, electrons, chromiums] = TEXTS.map(({ address }) => join(code, address));
+copyFileSync(join(root, "LICENSE"), dawais!);
+run("checks/full/licences", ["--to", others!]);
+copyFileSync(join(work, "LICENSE"), electrons!);
+copyFileSync(join(work, "LICENSES.chromium.html"), chromiums!);
+// The icon in every size the Mac asks for.
+const icons = join(work, "dawai.iconset");
+mkdirSync(icons);
+for (const size of [16, 32, 128, 256, 512]) for (const [twice, name] of [[1, ""], [2, "@2x"]] as const) execFileSync("sips", ["-z", String(size * twice), String(size * twice), join(app, "shell/icon.png"), "--out", join(icons, `icon_${size}x${size}${name}.png`)]);
+run("iconutil", ["-c", "icns", icons, "-o", join(resources, "dawai.icns")]);
+rmSync(join(resources, "electron.icns"));
 copyFileSync(join(root, "target/release/dawai"), program);
 
 // Whatever our program loads has to be the Mac's own.
-const others = says("otool", ["-L", program]).split("\n").slice(1).map((line) => line.trim().split(" ")[0]!).filter((file) => file && !/^\/(usr\/lib|System)\//.test(file));
-if (others.length) throw new Error(`Our program needs what other Macs don't have: ${others.join(", ")}`);
+const loads = says("otool", ["-L", program]).split("\n").slice(1).map((line) => line.trim().split(" ")[0]!).filter((file) => file && !/^\/(usr\/lib|System)\//.test(file));
+if (loads.length) throw new Error(`Our program needs what other Macs don't have: ${loads.join(", ")}`);
 
 // Last, because any change after it breaks it. "-" is by this Mac itself, without an account at Apple.
 run("codesign", ["--force", "--sign", "-", program]);

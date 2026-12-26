@@ -17,6 +17,9 @@ export interface Start { tries: string | null }
 /** The id is another one too, so the Mac never takes a try for the owner's app. */
 export const idOf = (start: Start) => (start.tries === null ? ID : `${ID}.try`);
 
+/** The other app's, on the owner's Mac. dawai refuses them too, but only after folders were made there. */
+export const notOurs = (folder: string) => folder.split("/").some((name) => name === ".dawai" || name === "dawai-safe-copies");
+
 export function readStart(text: string): Start {
   const { tries } = JSON.parse(text) as Partial<Start>;
   if (tries !== null && (typeof tries !== "string" || !tries.startsWith("/"))) throw new Error(`${START} doesn't say where dawai's things are`);

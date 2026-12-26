@@ -606,8 +606,8 @@ test("a box that nobody has joined up isn't in Sound's row, and stands after the
   await row.getByRole("button", { name: /^Duck/ }).click();
   await settled(page);
   const says = (at: Locator) => at.locator(".node > [data-item]").evaluateAll((all) => all.map((e) => e.getAttribute("aria-label")!.replace(", moved by a macro", "")));
-  assert.deepEqual(await says(row), ["Bass synth", "Saw", "Filter", "Duck"]);
-  assert.deepEqual(await says(patch), ["Bass synth", "Saw", "Filter", "Inner filter, Not connected", "Duck", "Mixer", "New filter, Not connected", "Squash, Off, not connected"]);
+  assert.deepEqual(await says(row), ["Bass synth", "Saw, No recording", "Filter", "Duck"]);
+  assert.deepEqual(await says(patch), ["Bass synth", "Saw, No recording", "Filter", "Inner filter, Not connected", "Duck", "Mixer", "New filter, Not connected", "Squash, Off, not connected"]);
   assert.equal(await patch.locator(".cable.sound").count(), 4, "synth, Saw, Filter, Duck, Mixer");
   /** Which boxes a cable goes behind, or stops at an end of. */
   const touched = () => patch.locator(".cable.sound").evaluateAll((all) => {
@@ -634,8 +634,8 @@ test("a box that nobody has joined up isn't in Sound's row, and stands after the
   }, added);
   await patch.getByRole("button", { name: "New filter", exact: true }).waitFor();
   await settled(page);
-  assert.deepEqual(await says(patch), ["Bass synth", "Saw", "Filter", "Inner filter, Not connected", "New filter", "Duck", "Mixer", "Squash, Off, not connected"]);
-  assert.deepEqual(await says(row), ["Bass synth", "Saw", "Filter", "New filter", "Duck"]);
+  assert.deepEqual(await says(patch), ["Bass synth", "Saw, No recording", "Filter", "Inner filter, Not connected", "New filter", "Duck", "Mixer", "Squash, Off, not connected"]);
+  assert.deepEqual(await says(row), ["Bass synth", "Saw, No recording", "Filter", "New filter", "Duck"]);
   assert.equal(await page.locator(".sound .cable.control").count(), 3, "and Energy's cable to it");
   assert.ok((await patch.getByRole("button", { name: "Duck", exact: true }).boundingBox())!.x > before!.x + 50, "it has moved along");
   const halfway = await knob.getAttribute("aria-valuetext");
@@ -665,7 +665,7 @@ test("a box that nobody has joined up isn't in Sound's row, and stands after the
 });
 
 test("a setting that holds a recording or words says what's in it, and is nothing to turn", async () => {
-  const { page, faults } = await gallery.open("view=Sound&pretend=recordings"), patch = page.locator(".patch"), box = (at: Locator, name: string) => at.locator(".node", { has: page.getByRole("button", { name, exact: true }) });
+  const { page, faults } = await gallery.open("view=Sound&pretend=recordings"), patch = page.locator(".patch"), box = (at: Locator, name: string) => at.locator(".node", { has: page.getByRole("button", { name: new RegExp(`^${name}(,|$)`) }) });
   await page.getByRole("group", { name: "Vox: sound" }).getByRole("button", { name: "Cloud" }).click();
   await settled(page);
   const has = async (at: Locator) => [await at.getByRole("slider").evaluateAll((all) => all.map((e) => e.getAttribute("aria-label"))), await at.locator(".holds").allInnerTexts().then((all) => all.map((x) => x.replace(/\s*\n\s*/g, ": ")))];
@@ -683,7 +683,9 @@ test("a setting that holds a recording or words says what's in it, and is nothin
   await page.getByRole("group", { name: "Vox: sound" }).getByRole("button", { name: "Cloud" }).press("Enter");
   const panel = page.getByRole("group", { name: "Cloud", exact: true });
   await panel.waitFor();
-  assert.deepEqual(await has(panel), [["Size"], ["Sample: Break 1", "Remark: Slow and wide"]]);
+  // Here the recording is chosen, in place of the words.
+  assert.deepEqual(await has(panel), [["Size"], ["Remark: Slow and wide"]]);
+  assert.equal(await panel.getByRole("combobox", { name: "Plays" }).inputValue(), "Break 1");
   await panel.getByRole("slider", { name: "Size" }).press("ArrowUp");
   await answered(page);
   assert.deepEqual(await page.evaluate(() => [...(window as unknown as Its).pretend.song.values()].filter((x) => x.kind === "node" && x.name === "Cloud").map((x) => { const { set } = x as unknown as { set: Record<string, unknown> }; return [Object.keys(set).sort(), Number(set.size) > 80]; })), [[["remark", "sample", "size"], true]]);

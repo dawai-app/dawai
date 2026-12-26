@@ -55,6 +55,7 @@
       "id": "sampler",
       "name": "Sampler",
       "about": "Plays recordings, whole or chopped into slices, at the pitch of the note.",
+      "add": "Plays a recording",
       "inputs": [],
       "notes": true,
       "gives": "sound",
