@@ -231,7 +231,7 @@ test("a minute after a Copy nobody has come: the steps say what to try, also if 
   await button(page).click();
   await nobody.waitFor();
   assert.deepEqual(await problems(page), []);
-  await comes(page);
+  await pretend(page, (p) => { p.people = [...p.people, { id: "a9", name: "Juno", person: false, is: "here" as const }]; p.say({ is: "people", people: p.people }); });
   await nobody.waitFor({ state: "detached" });
   assert.equal(await wait(61_000), 0, "that was for the one who came");
 });
