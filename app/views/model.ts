@@ -14,7 +14,7 @@ export interface Clip { id?: string; name: string; beats: number; notes: Note[];
 export interface Placed { clip: Clip; from: number; beats: number; into?: number; waiting?: boolean }
 /** `movedBy`: a macro. `moved`: anything moves it, such as an LFO. `words`: it holds a recording or some text, so there's nothing
  *  to turn: only `text` says what's in it. */
-export interface Setting { name: string; value: number; live?: number; at?: () => number | undefined; says?: (at: number) => string; mover?: () => Mover | undefined; text: string; movedBy?: string; moved?: boolean; words?: boolean; fixed?: boolean; back?: WayBack }
+export interface Setting { id?: string; name: string; value: number; live?: number; at?: () => number | undefined; says?: (at: number) => string; mover?: () => Mover | undefined; text: string; movedBy?: string; moved?: boolean; words?: boolean; fixed?: boolean; back?: WayBack }
 /** A setting something has moved, as dawai says it, with the way back. Without `held` its automation is off. With it, it has
  *  none, and `held` is what it was, such as "35 %". `since`: "Moss’s ramp" or "Moss turned it", when someone else turned it off. */
 export interface WayBack { id: string; held?: string; since?: string }
@@ -239,6 +239,7 @@ export interface Song {
   rows?: { id: string; name: string }[]; // of the Clips grid, top first
   master?: Master;
   macros: Macro[];
+  justSet?: ReadonlyMap<string, Changed>; // the settings someone else just changed, by box and setting, such as "n21 cutoff". A macro's is "value"
   shared?: readonly Automates[]; // what every track can show: macros, then Master
   loop?: Looping;
   back?: string; // on "Back to the song" while that waits, such as "Back next bar"

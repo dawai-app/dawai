@@ -64,7 +64,7 @@ export function useConnecting({ song, act, over, open, selected, onList, onNamed
     if (!picking) return;
     if (over) return stop();
     if (source) return void (picking.name = source.name);
-    act.lostMacro(picking.from, picking.name); // says nothing of a control that's gone
+    act.lostMacro(picking.from, picking.name); // for a control too: it's said if someone else removed it
     stop();
   }, [picking, source, over]);
 

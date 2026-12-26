@@ -423,7 +423,7 @@ export class Shown {
   }
 
   #node(n: Of<"node">, was?: Node[], more: Partial<Node> = {}): Node {
-    const hears = this.#hears(n), now = { id: n.id, name: nameOf(n, this.#nodes.get(n.is)), ...(hears && { hears }), settings: this.#settings(n).map(({ id: _, ...s }) => s), ...(n.on ? {} : { state: "Off", off: true }), ...more };
+    const hears = this.#hears(n), now = { id: n.id, name: nameOf(n, this.#nodes.get(n.is)), ...(hears && { hears }), settings: this.#settings(n), ...(n.on ? {} : { state: "Off", off: true }), ...more };
     const before = was?.find((x) => x.id === n.id);
     return before && JSON.stringify(before) === JSON.stringify(now) ? before : now;
   }
