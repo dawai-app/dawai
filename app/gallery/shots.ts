@@ -15,32 +15,40 @@ const wheel = (sel: string, y = 3000): Do => (p) => p.locator(sel).first().evalu
 const shots: [string, string, typeof S, Do?][] = [];
 const both = (n: string, ask: string, d?: Do) => { shots.push([n, ask, S, d], [`${n}-wide`, ask, W, d]); };
 const one = (n: string, ask: string, d?: Do, s = S) => shots.push([n, ask, s, d]);
-for (const v of ["Song", "Clips", "Sound"]) {
-  both(`${v}-full`, `view=${v}&state=full`); both(`${v}-empty`, `view=${v}&state=empty`); both(`${v}-real`, `view=${v}&pretend=large`);
-  one(`${v}-usual`, `view=${v}`); one(`${v}-trouble`, `view=${v}&state=trouble`); one(`${v}-big`, `view=${v}&state=big`); one(`${v}-long`, `view=${v}&state=long`);
-  one(`${v}-off`, `view=${v}&state=off`); one(`${v}-live`, `view=${v}&state=live`); one(`${v}-stopped`, `view=${v}&state=stopped`);
-}
-for (const t of ["notes", "sound", "automation", "fills"]) both(`panel-${t}`, `view=Song&pretend&open=bass&tab=${t}`);
-one("panel-notes-drums", "view=Clips&state=notes&selected=perc&tab=notes"); one("panel-notes-hats", "view=Clips&state=notes&selected=hats&tab=notes");
-one("panel-auto-lanes", "view=Song&state=lanes&open=bass&tab=automation"); one("panel-auto-drawn", "view=Song&pretend=drawn&open=bass&tab=automation"); one("panel-fills-filled", "view=Song&pretend=filled&open=bass&tab=fills");
-one("panel-no-clip", "view=Song&pretend=large", async (p) => { await p.getByRole("button", { name: "Add a track" }).click(); await settled(p); });
-for (const t of ["Sounds", "Master", "About"]) { both(`right-${t}`, "view=Song&pretend", tab(t)); one(`right-${t}-empty`, "view=Song&state=empty", tab(t)); }
-one("right-master-mastered", "view=Sound&pretend=master", tab("Master")); one("right-master-low", "view=Sound&pretend=master", all(tab("Master"), wheel('.side [role="tabpanel"], .side .scrolls')));
-one("right-export", "view=Song&pretend", all(tab("Master"), b("Export WAV…"))); one("right-export-wide", "view=Song&pretend", all(tab("Master"), b("Export WAV…")), W);
-one("right-measured", "view=Song&pretend", all(tab("Master"), b("Measure"))); one("right-master-trouble", "view=Clips&state=trouble", tab("Master"));
-one("right-log", "view=Song&state=log"); one("right-log-wide", "view=Song&state=log", undefined, W); one("right-changed", "view=Song&state=changed"); one("right-refused", "view=Song&state=refused");
-one("right-addplayer", "view=Song&pretend", b("Add player")); one("right-addplayer-open", "view=Song&pretend&open=bass", b("Add player"));
-both("connect-first", "view=Song&pretend&agents=0", b("Connect an agent")); one("connect-another", "view=Song&pretend", (p) => p.locator(".topbar").getByRole("button", { name: /Connect/ }).first().click({ timeout: 4000 }));
-one("songs", "view=Song&pretend", key("Control+o")); one("tempo", "view=Song&pretend", (p) => p.locator(".topbar").getByRole("button", { name: /bpm/ }).first().click({ timeout: 4000 }));
-one("menu-track", "view=Song&pretend", right(".song-track .track-name")); one("menu-clip", "view=Song&pretend", right(".song-track .clip")); one("menu-knob", "view=Song&pretend", right('.bigs [role="slider"]')); one("menu-box", "view=Sound&pretend&open=bass&tab=sound", right(".sound-row [data-box] button")); one("menu-tile", "view=Clips&pretend", right(".tile:not(.empty)"));
-one("menu-section", "view=Song&pretend", right(".sections button, .section")); one("add-list", "view=Sound&pretend&open=bass&tab=sound", key("a")); one("keep", "view=Song", b("Keep what I’m hearing")); one("record", "view=Song&pretend", b("Record moves"));
-one("bar-crowded", "view=Song&state=solo-long&unsaved&loop=on&volume=muted&people=many"); one("bar-loops", "view=Song&pretend=loops"); one("bar-tempo", "view=Song&state=tempo-you&unsaved&soloed=bass&loop=now"); one("bar-agents", "view=Song&pretend=later&agents=5");
-for (const s of ["failing", "damaged", "busy", "failed", "lost", "away", "other", "slow", "fault", "stopped", "silent", "quiet", "refuses", "taken", "going", "goingbox", "goingclip", "coming", "undone", "recordings", "sampled", "samples", "sends", "boxes", "unjoined", "covered"]) one(`p-${s}`, `view=${/box|unjoin|send/.test(s) ? "Sound" : s === "goingclip" ? "Clips" : "Song"}&pretend=${s}`);
-for (const s of ["opening", "newer"]) one(`open-${s}`, `view=Song&state=${s}`);
-one("open-stuck", "view=Song&pretend=damagedsong"); 
-for (const s of ["boxes", "rows", "back-two"]) one(`sound-${s}`, `view=Sound&state=${s}`);
-one("sound-tab-real", "view=Sound&pretend=boxes&open=bass&tab=sound"); one("sevens", "view=Song&state=sevens"); one("keep-moss", "view=Clips&state=keep-moss", b("Keep what I’m hearing"));
-one("song-smallest", "view=Song&pretend=large", undefined, { width: 1080, height: 600 }); one("clips-smallest", "view=Clips&pretend=large", undefined, { width: 1080, height: 600 }); one("very-wide", "view=Song&pretend=large", undefined, { width: 1920, height: 1080 });
+
+const T = { width: 1080, height: 1300 };
+const patch = (name: RegExp): Do => (p) => p.locator(".patch .node").getByRole("button", { name }).first().dblclick({ timeout: 4000 });
+const boxMenu = (name: RegExp): Do => (p) => p.locator(".patch .node").getByRole("button", { name }).first().click({ button: "right", timeout: 4000 });
+const small = "view=Song&pretend&open=bass&tab=sound", boxes = "view=Sound&pretend=boxes&open=bass&tab=sound";
+const sampler: Do = async (p) => {
+  await patch(/^Saw(,|$)/)(p); await p.locator(".box-panel").getByText("No recording", { exact: true }).waitFor();
+  await p.evaluate(() => (window as any).pretend.by("a2", { make: { id: "?s", kind: "sample", name: "rain on tin", file: "0.wav", rate: 48000, frames: 96000, channels: 1, beats: 4 } }));
+  await p.locator(".box-panel").getByRole("button", { name: "+ Add a recording" }).click(); await p.getByRole("menuitem", { name: "rain on tin", exact: true }).click(); await p.waitForTimeout(300);
+};
+const cut = (n: number): Do => async (p) => { await sampler(p); await p.locator(".box-panel").getByRole("button", { name: /^Cut into equal parts/ }).click(); await p.getByRole("menuitem", { name: `${n} parts`, exact: true }).click(); await p.waitForTimeout(400); };
+const onKeys: Do = async (p) => { await cut(4)(p); await p.locator(".box-panel").getByRole("button", { name: "Put on keys" }).click(); await p.waitForTimeout(400); };
+const low = wheel(".box-panel");
+const three = (n: string, ask: string, d?: Do) => { both(n, ask, d); one(`${n}-tall`, ask, d, T); };
+three("patch-small", small); three("patch-boxes", boxes); three("patch-drums", "view=Sound&pretend=boxes&open=drums&tab=sound"); three("patch-large", "view=Sound&pretend=large&tab=sound");
+one("empty-patch", "view=Sound&state=empty"); one("new-track", "view=Sound&pretend&tab=sound", key("Control+t"));
+one("new-track-added", "view=Song&pretend&tab=sound", async (p) => { await p.getByRole("button", { name: "Add a track" }).click(); await settled(p); await p.getByRole("tab", { name: "Sound" }).first().click({ timeout: 3000 }); });
+three("sampler-none", small, patch(/^Saw(,|$)/)); three("sampler-one", small, sampler); three("slices-4", small, cut(4)); three("slices-32", small, cut(32)); one("slices-32-low", small, all(cut(32), low)); three("slices-keys", small, onKeys); one("slices-keys-low", small, all(onKeys, low));
+three("notesbox-panel", boxes, async (p) => { await p.locator(".patch .stack .node").first().getByRole("button").first().dblclick(); });
+one("box-menu-notes", boxes, (p) => p.locator(".patch .node").first().getByRole("button").first().click({ button: "right" }), T);
+one("box-menu-second", boxes, (p) => p.locator(".patch .node").nth(1).getByRole("button").first().click({ button: "right" }), T);
+one("box-menu-720", boxes, (p) => p.locator(".patch .node").nth(1).getByRole("button").first().click({ button: "right" }));
+one("change-to", boxes, async (p) => { await p.locator(".patch .node").nth(1).getByRole("button").first().click({ button: "right" }); await p.getByRole("menuitem", { name: "Change to…" }).click(); });
+one("add", boxes, all((p) => p.locator(".patch .node").first().getByRole("button").first().click(), key("a"))); one("add-tall", boxes, all((p) => p.locator(".patch .node").first().getByRole("button").first().click(), key("a")), T);
+three("panel-second", boxes, (p) => p.locator(".patch .node").nth(1).getByRole("button").first().dblclick());
+one("panel-lfo", boxes, (p) => p.locator('.patch [data-part="control"] .node').first().getByRole("button").first().dblclick(), T); one("panel-lfo-720", boxes, (p) => p.locator('.patch [data-part="control"] .node').first().getByRole("button").first().dblclick());
+one("connecting", boxes, async (p) => { await p.locator('.patch [data-part="control"] .node').first().getByRole("button").first().click({ button: "right" }); await p.getByRole("menuitem", { name: "Connect to…" }).click(); });
+one("sending", boxes, async (p) => { await p.locator(".patch .node").nth(1).getByRole("button").first().click({ button: "right" }); await p.getByRole("menuitem", { name: "Send it to…" }).click(); });
+three("recordings", "view=Sound&pretend=recordings&tab=sound"); three("recordings-panel", "view=Sound&pretend=recordings&tab=sound", (p) => p.locator(".patch .node").first().getByRole("button").first().dblclick());
+for (const s of ["unjoined", "sends", "failed", "samples", "goingbox", "coming", "slow"]) one(`tab-${s}`, `view=Sound&pretend=${s}&open=bass&tab=sound`);
+one("tab-lost", "view=Sound&pretend=lost&open=bass&tab=sound"); one("tab-back-two", "view=Sound&state=back-two&selected=bass&tab=sound", undefined, T);
+for (const s of ["full", "rows", "boxes", "live"]) one(`state-${s}`, `view=Sound&state=${s}&tab=sound`);
+one("gallery-rows", "", async (p) => { await p.locator(".control-row").first().scrollIntoViewIfNeeded(); }, W);
+one("smallest", boxes, undefined, { width: 1080, height: 600 });
 
 const g = await openGallery(), said: string[] = [];
 const work = [...shots];
@@ -51,7 +59,7 @@ await Promise.all([0, 1, 2].map(async () => {
     await page.addInitScript(() => { const idle = () => new Promise<void>((d) => requestAnimationFrame(() => requestIdleCallback(() => d(), { timeout: 3000 }))); Object.assign(window, { settled: async () => { await document.fonts.ready; await idle(); await idle(); } }); });
     page.on("pageerror", (e) => said.push(`${name}: ERROR ${e.message.slice(0, 200)}`));
     try {
-      await page.goto(`${g.url}?still&${ask}`); await page.locator("main").waitFor(); await settled(page); await page.waitForTimeout(ask.includes("pretend=") ? 700 : 150);
+      await page.goto(`${g.url}?still&${ask}`); await page.locator(ask ? "main" : "body").waitFor(); await settled(page); await page.waitForTimeout(ask.includes("pretend=") ? 700 : 150);
       try { await does?.(page); await settled(page); await page.waitForTimeout(150); } catch (e) { said.push(`${name}: ${String(e).slice(0, 160).replace(/\n/g, " ")}`); }
       await page.screenshot({ path: `${out}/${name}.jpg`, type: "jpeg", quality: 82 });
       // Words cut off, small things to press, and lettering that's too small: what the eye misses.
