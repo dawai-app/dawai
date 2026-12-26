@@ -680,6 +680,31 @@ fn moves_a_depth(song: &mut Song, dice: &mut Dice) -> Vec<Step> {
     }
 }
 
+/// Whether what this sets is the same after a moment as it was before it. Everything in a [`Landed`] is on one sample. So a change
+/// isn't heard if its undo follows it there, also if that lands by itself.
+fn stays(landed: &[Fact], fact: &Fact) -> bool {
+    let of = (fact.id(), field_of(fact));
+    let mut on_it = landed.iter().filter(|f| f.id() == fact.id());
+    if of.1.is_none() || !on_it.all(|f| matches!(f, Fact::Set { .. })) {
+        return false;
+    }
+    let its = landed.iter().filter(|f| (f.id(), field_of(f)) == of);
+    let mut its = its.filter_map(|f| match f {
+        Fact::Set { was, now, .. } => Some((was, now)),
+        _ => None,
+    });
+    let first = its.next();
+    let last = its.next_back().or(first);
+    first.map(|(was, _)| was) == last.map(|(_, now)| now)
+}
+
+fn field_of(fact: &Fact) -> Option<String> {
+    match fact {
+        Fact::Set { field, .. } => Some(field.to_string()),
+        _ => None,
+    }
+}
+
 impl Session {
     fn new(seed: u64) -> Session {
         let song = Song::new(common::all_nodes());
@@ -991,7 +1016,8 @@ impl Session {
     }
 
     /// These land, and nothing is heard of those that somebody was told won't happen. One that was brought back since can be.
-    fn keeps_what_was_said(&self, edits: &[u64], counts: &mut Counts) {
+    fn keeps_what_was_said(&self, now: &Landed, counts: &mut Counts) {
+        let edits = &now.edits;
         let mut all = self.landed.clone();
         all.extend(edits);
         for number in edits.iter().filter(|n| self.wont_happen.contains(n)) {
@@ -1011,8 +1037,9 @@ impl Session {
             }
             };
             let mut facts = self.change(*number).facts.iter();
-            let is_settled =
-                facts.all(|fact| is_set_over(fact) || self.is_settled(&all, *number, fact));
+            let is_settled = facts.all(|fact| {
+                is_set_over(fact) || stays(&now.facts, fact) || self.is_settled(&all, *number, fact)
+            });
             assert!(is_settled, "#{number} lands, and was said not to");
             let what = "undone, and landed with nothing to do";
             *counts.entry(what.into()).or_default() += 1;
@@ -1308,7 +1335,7 @@ impl Session {
     fn landed_now(&mut self, landed: Option<&Landed>, counts: &mut Counts) {
         let Some(now) = landed else { return };
         self.note_the_undos(&now.edits);
-        self.keeps_what_was_said(&now.edits, counts);
+        self.keeps_what_was_said(now, counts);
         self.waited_for_their_swaps(&self.landed, &now.edits, counts);
         let mut count = |what: &str| *counts.entry(what.into()).or_default() += 1;
         self.tracks_since.push(tracks_of(self.stage.sound()));
@@ -3192,7 +3219,7 @@ impl Session {
             self.when.extend(now.edits.iter().map(|n| (at, *n)));
             self.waited_for_their_swaps(&self.landed, &now.edits, counts);
             self.note_the_undos(&now.edits);
-            self.keeps_what_was_said(&now.edits, counts);
+            self.keeps_what_was_said(now, counts);
             let edits = now.edits.iter();
             edits.for_each(|n| assert!(self.landed.insert(*n), "it lands once"));
             let mut edits = now.edits.iter();
