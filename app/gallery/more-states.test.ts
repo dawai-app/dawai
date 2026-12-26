@@ -58,6 +58,29 @@ test("the top bar with a solo: who did it, the short words when there's no room,
   assert.equal(await two.locator(".solo-note .who").count(), 0);
 });
 
+test("at 1080 the song’s name and tempo stay while there’s room, and without dawai the bar keeps its buttons", async () => {
+  const at = async (ask: string) => {
+    const { page } = await open(ask);
+    await page.setViewportSize({ width: 1080, height: 720 });
+    await settled(page);
+    return page;
+  };
+  const shown = (page: Page) => Promise.all([".song-name > .button", ".tempo .bpm", ".goto-start button", ".goto-on button", ".stop-agents button", ".keeps button"].map((s) => page.locator(`.topbar ${s}`).isVisible()));
+  const over = (page: Page) => page.locator(".topbar").evaluate((e) => e.scrollWidth > e.clientWidth);
+  for (const ask of ["view=Song&loop=on", "view=Song&soloed=bass", "view=Song&state=lost"]) {
+    const page = await at(ask);
+    assert.deepEqual(await shown(page), [true, true, true, true, true, true], ask);
+    assert.equal(await over(page), false, ask);
+    await gallery.done(page);
+  }
+  // The fullest there is, with a long name: the name has given way, and the moved tempo hasn't.
+  const full = await at("view=Song&state=tempo-agent&unsaved=failing&loop=on&soloed=bass");
+  await full.locator(".song-name .name").evaluate((e) => { e.textContent = "The long evening song about rain on the window"; dispatchEvent(new Event("resize")); });
+  assert.deepEqual((await shown(full)).slice(0, 2), [false, true]);
+  assert.equal(await over(full), false);
+  await gallery.done(full);
+});
+
 /** At every width all the names are there or counted, and nothing in the top bar is over anything else. */
 async function fits(page: Page, state: string, people: number) {
   for (const width of [1080, 1200, 1280, 1440]) {
