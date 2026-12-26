@@ -94,6 +94,8 @@ export function SoundsPanel({ song, selected, act, search: [{ text, only }, setS
     );
   };
   const arriving = importing?.rows ?? [], chooser = useRef<HTMLInputElement>(null), here = useRef<HTMLDivElement>(null);
+  // Why a row's button did nothing stands under it, also when that's the last row in sight.
+  useEffect(() => { if (refused) document.getElementById(`sound-${refused.row}`)?.scrollIntoView({ block: "nearest" }); }, [refused]);
   // New ones are brought into sight, under all that dawai comes with, and so is the whole row of one that's refused.
   // The keyboard stays where it was.
   const had = useRef(0), refusedSeen = useRef(new Set<number>());

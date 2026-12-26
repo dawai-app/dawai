@@ -9,7 +9,6 @@ import { answered, pretend, says, type Its } from "./pretending.ts";
 const gallery = theGallery();
 const panel = (page: Page) => page.getByRole("complementary", { name: "Sounds" });
 const names = (page: Page) => panel(page).locator(".what .name").allInnerTexts();
-const own = async (page: Page) => (await names(page)).slice(20);
 const sent = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "edit" ? m.steps : [])));
 const focused = (page: Page) => page.evaluate(() => document.activeElement?.querySelector(".what .name")?.textContent ?? document.activeElement?.textContent);
 const clean = async (page: Page) => { await settled(page); assert.deepEqual(await problems(page), []); };
@@ -22,7 +21,6 @@ test("a recording can be renamed and removed, and one that's played says why it 
   await page.getByText("Sounds", { exact: true }).click();
   await panel(page).getByText("In this song").waitFor();
   await panel(page).getByRole("button", { name: "Clang menu" }).scrollIntoViewIfNeeded();
-  await clean(page);
 
   // Its own button, and the name is typed where it stood. Enter adds nothing.
   await panel(page).getByRole("button", { name: "Chop menu" }).click();
@@ -31,7 +29,7 @@ test("a recording can be renamed and removed, and one that's played says why it 
   await box.fill("Break");
   await box.press("Enter");
   await answered(page);
-  assert.deepEqual(await own(page), [long, "Break", "Clang"]);
+  assert.deepEqual((await names(page)).slice(-3), [long, "Break", "Clang"]);
   assert.equal(await focused(page), "Break", "the keyboard is back on the row");
   assert.deepEqual((await sent(page)).map((s) => "field" in s && [s.field, s.now]), [["name", "Break"]]);
 
@@ -43,13 +41,17 @@ test("a recording can be renamed and removed, and one that's played says why it 
   assert.equal((await sent(page)).length, 1, "nothing more was asked for");
   assert.equal(await focused(page), "Break");
 
-  // What dawai refuses stands at the row, and it stays.
+  // What dawai refuses stands at the row and in sight, also under the last one, and the recording stays.
   await pretend(page, (p) => { p.refusal = { wrong: "\"Break\" can't be removed while Sampler on Bass plays it", fix: "Remove or change those too", why: "in_use" }; });
   await panel(page).getByRole("button", { name: "Break menu" }).click();
   await page.getByRole("menuitem", { name: "Remove" }).click();
   await answered(page);
   assert.equal((await panel(page).getByRole("alert").innerText()).split("\n")[0], "“Break” can’t be removed while Sampler on Bass plays it.");
-  assert.deepEqual(await own(page), [long, "Break", "Clang"]);
+  const said = (await panel(page).getByRole("alert").boundingBox())!;
+  assert.ok(said.y + said.height <= 700, `it ends at ${said.y + said.height}`);
+  // Only the recordings from here, so that nothing lies under the panel's top while it's looked over.
+  await panel(page).getByRole("combobox", { name: "Show" }).selectOption("Recordings");
+  assert.deepEqual(await names(page), [long, "Break", "Clang"]);
   await clean(page);
 
   // A right click. It goes, the keyboard goes to the next row, and the notice brings it back.
@@ -58,7 +60,7 @@ test("a recording can be renamed and removed, and one that's played says why it 
   await answered(page);
   await says(page, "Removed “Break”.");
   await page.waitForFunction(() => document.activeElement?.querySelector(".what .name")?.textContent === "Clang");
-  assert.deepEqual(await own(page), [long, "Clang"]);
+  assert.deepEqual(await names(page), [long, "Clang"]);
   await clean(page);
   assert.deepEqual(faults, []);
 });

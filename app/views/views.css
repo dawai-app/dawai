@@ -505,6 +505,8 @@ html { overscroll-behavior: none; }
 .sounds .line.flat .top .what { display: flex; flex-wrap: wrap; column-gap: 10px; align-items: baseline; white-space: normal; }
 .sounds .what .name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--weight-strong, 600); }
 .sounds .what .dim { max-width: 100%; }
+.sounds .what .renaming { flex: 1; min-width: 0; }
+.sounds .what .rename { margin-left: 0; } /* the panel would cut its edge off */
 /* A search's row says more, what it is too, so that goes under the name. */
 .sounds .found .line.flat .top .what { flex-direction: column; gap: 0; align-items: flex-start; }
 .sounds .found .what > * { max-width: 100%; }
