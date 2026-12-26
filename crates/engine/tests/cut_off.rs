@@ -135,6 +135,15 @@ fn a_note_that_was_cut_off_stays_silent() {
     // The clip begins after the closed one, so it was never heard.
     let trimmed = [clip(900, 9_000, 900, &hats)];
     compares("trimmed", &two_boxes(0.0), &trimmed, 46.0);
+    // The same after a clip that did play the closed one. A note in another group goes on from there, so that clip is looked at too.
+    let low = note(600, 1_100, 45, 127);
+    let trimmed = [
+        clip(0, 900, 0, &[low, hats[1]]),
+        clip(900, 9_000, 900, &[low, hats[0]]),
+    ];
+    let rows = &[(42.0, 1.0), (45.0, 2.0), (46.0, 1.0)];
+    let one = [(0.0, 127.0, POLY, &rows[..])];
+    compares("trimmed after another", &one, &trimmed, 91.0);
 }
 
 #[test]

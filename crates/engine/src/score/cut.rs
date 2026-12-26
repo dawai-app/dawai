@@ -49,8 +49,8 @@ pub(super) struct Cut<'a> {
     over: Option<Ticks>,
     /// Where the last note that choked each group began to sound, and where it's written.
     chokes: [Option<(Ticks, Ticks)>; 32],
-    /// In Mono, where the last note is written, and its key.
-    last: Option<(Ticks, u8)>,
+    /// In Mono, the same for the last note, and its key.
+    last: Option<((Ticks, Ticks), u8)>,
     /// The groups that a held note is in and whose last choke isn't found yet, and whether Mono's last note is still to be found.
     groups: u32,
     mono: bool,
@@ -115,7 +115,7 @@ impl<'a> Cut<'a> {
     fn finds(&mut self, played: &Played) -> bool {
         let key = played.note.key;
         if self.mono && self.by.is_mono(key) {
-            (self.last, self.mono) = (Some((played.written, key)), false);
+            (self.last, self.mono) = (Some(((played.from, played.written), key)), false);
         }
         let mut found = self.asked[key as usize & 127].unwrap_or(0) & self.groups;
         self.groups &= !found;
@@ -129,22 +129,24 @@ impl<'a> Cut<'a> {
     /// Whether this note, which would begin again, had been cut off. Notes written on the same tick don't choke each other, but in
     /// Mono only the last of them sounds.
     pub fn has(&self, score: &Score, played: &Played) -> bool {
-        if played.written >= self.at || played.from != self.at {
+        let key = played.note.key;
+        let (group, is_mono) = (self.by.group(key), self.by.is_mono(key));
+        let is_held = played.written < self.at && played.from == self.at;
+        if !is_held || group == 0 && !is_mono {
             return false;
         }
-        let key = played.note.key;
-        if self.by.is_mono(key) && self.last.is_some_and(|last| last != (played.written, key)) {
+        let began = (self.sounds_since(score, played), played.written);
+        if is_mono
+            && let Some((last, other)) = self.last
+            && (last > began || last == began && other != key)
+        {
             return true;
         }
-        let group = self.by.group(key);
         let choked = self.chokes[group.trailing_zeros() as usize & 31].filter(|_| group > 0);
-        choked.is_some_and(|began| {
-            let since = self.sounds_since(score, played);
-            began.1 != played.written && began > (since, played.written)
-        })
+        choked.is_some_and(|last| last > began && last.1 != played.written)
     }
 
-    /// One more note or piece is looked at, if it may be.
+    /// One more piece is looked at, if it may be.
     fn looks(&self) -> bool {
         let left = self.left.get();
         self.left.set(left.saturating_sub(1));
@@ -173,7 +175,8 @@ impl<'a> Cut<'a> {
     }
 
     /// Goes through the notes that began before here, in the pattern `i` and those it follows, from the last one back to this tick
-    /// or until all is found. All that's held here since then is of one time round.
+    /// or until all is found. All that's held here since then is of one time round. The rest of a note that a clip was trimmed into
+    /// isn't looked at: that it cuts off one that goes on over the edge, and is over itself, is too rare.
     fn back(&mut self, score: &Score, mut i: usize, since: Ticks) {
         let mut until = self.at;
         while since < until {
@@ -198,37 +201,12 @@ impl<'a> Cut<'a> {
                 if most > first {
                     return;
                 }
-                // Those that the clip was trimmed into begin with it.
-                if pattern.from >= since && !self.back_over_the_rests(score, i) {
-                    return;
-                }
             }
             if pattern.from <= since || !score.follows(i) {
                 return;
             }
             (i, until) = (i - 1, pattern.from);
         }
-    }
-
-    /// Says whether there are others to find, and may be.
-    fn back_over_the_rests(&mut self, score: &Score, i: usize) -> bool {
-        let pattern = &score.patterns[i];
-        let (round, into) = pattern.round_at(pattern.from);
-        for note in before(pattern, into, score.longest[i]).iter().rev() {
-            if !self.looks() {
-                return false;
-            }
-            if !self.matters(note.key) {
-                continue;
-            }
-            let played = Played::new(pattern, round, *note, Some(pattern.from));
-            let is_over = played.ends <= pattern.from;
-            let goes_on = self.over != Some(pattern.from) && score.goes_on_from_before(i, &played);
-            if !is_over && !goes_on && !self.finds(&played) {
-                return false;
-            }
-        }
-        true
     }
 }
 
