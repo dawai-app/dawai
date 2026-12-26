@@ -175,15 +175,17 @@ impl<'a> Cut<'a> {
                 let first = pattern.notes.partition_point(|n| n.at.0 < first);
                 let end = pattern.notes.partition_point(|n| n.at.0 <= into);
                 // As many as may still be looked at.
-                let most = first.max(end.saturating_sub(self.left.get()));
-                self.left.set(self.left.get() - (end - most));
-                for note in pattern.notes[most..end].iter().rev() {
+                let left = self.left.get();
+                let most = first.max(end.saturating_sub(left));
+                for (looked, note) in (1..).zip(pattern.notes[most..end].iter().rev()) {
                     if self.matters(note.key)
                         && !self.finds(&Played::new(pattern, round, *note, None))
                     {
+                        self.left.set(left - looked);
                         return;
                     }
                 }
+                self.left.set(left - (end - most));
                 if most > first {
                     return;
                 }
