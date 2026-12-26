@@ -56,7 +56,12 @@ test("a press that hardly moves is a click, and ↑ ↓ under Now move the tempo
   assert.deepEqual(await asked(page), []);
   assert.equal(await now.evaluate((e) => e === document.activeElement), true);
   await now.press("ArrowUp");
+  // Each step once the last is answered: an answer that comes after a later step takes the box back to it (#1511).
+  await says(page, /: 121 bpm, moved by you/);
+  await frames(page);
   await now.press("Shift+ArrowUp");
+  await says(page, /: 121.1 bpm, moved by you/);
+  await frames(page);
   await now.press("ArrowDown");
   await says(page, /: 120.1 bpm, moved by you/);
   assert.deepEqual(await asked(page), ["turn_tempo 121", "let_go_tempo", "turn_tempo 121.1", "let_go_tempo", "turn_tempo 120.1", "let_go_tempo"]);
