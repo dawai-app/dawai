@@ -517,7 +517,8 @@ pub fn with_file(song: &Records, file: &str) -> Option<Id> {
     its.map(|(id, _)| id)
 }
 
-/// A sound of the list, or a recording, on a track that has none. Without `to` the track is new.
+/// A sound of the list, or a recording, on a track that has none, or with `instead` in place of the one it has. Without `to`
+/// the track is new.
 fn add_sound(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
     let sound = fields.may("sound", |fields, field| fields.text(field))?;
     let sample = fields.may("sample", |fields, field| fields.id(field))?;
@@ -530,7 +531,14 @@ fn add_sound(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
     if to.is_some_and(|to| to.kind() != Kind::Track) {
         return Err(wrong_field("`to` is a track").into());
     }
-    let track = sounds::add_sound(&mut doing.draft, doing.ready, of, to).map_err(not_added)?;
+    let instead = fields.is_on("instead")?;
+    let (draft, ready) = (&mut doing.draft, doing.ready);
+    let track = match (to, instead) {
+        (Some(to), true) => sounds::use_sound(draft, ready, of, to),
+        (None, true) => return Err(wrong_field("`instead` is for a track, in `to`").into()),
+        (to, false) => sounds::add_sound(draft, ready, of, to),
+    };
+    let track = track.map_err(not_added)?;
     Ok(Made::One(track))
 }
 

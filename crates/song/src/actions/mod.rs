@@ -32,7 +32,7 @@ pub use held::{Held, HoldSwitch, Switched};
 pub use joining::{AddNode, Added, Place};
 pub use notes::{MoveNote, MoveRow, NewNote, ReplaceNotes};
 pub use outcome::Outcome;
-pub use swap::{Cleared, Swap, SwapInstrument, Swapped};
+pub use swap::{Cleared, Swap, SwapInstrument, Swapped, Went};
 
 use crate::{
     Fact, Id, Kind, Part, Recording, Records, Refusal, Song, Step, Value, Who, Why, lookup,
@@ -191,6 +191,11 @@ impl SongDraft<'_> {
         &mut self,
         act: impl FnOnce(&mut Self) -> Result<T, Refusal>,
     ) -> Result<T, Refusal> {
+        self.whole_or(act)
+    }
+
+    /// The same for whoever has more reasons than the song to refuse.
+    fn whole_or<T, E>(&mut self, act: impl FnOnce(&mut Self) -> Result<T, E>) -> Result<T, E> {
         let (steps, facts) = (self.steps.len(), self.facts.len());
         let (boxes, cleared) = (self.boxes.len(), self.cleared.len());
         let (copied, left_out) = (self.copied.len(), self.left_out.len());

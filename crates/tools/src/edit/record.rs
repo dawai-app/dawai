@@ -5,7 +5,7 @@ use super::step::{Fields, maybe, only};
 use super::{Found, Making, Wanted, from_draft, gone_by};
 use crate::about::{capital, few, inside, nothing_plays, shown_name};
 use crate::hear::{
-    MOST, MOST_BARS, Pace, Stopped, Why, bar_ends, busy, cant_play, held_up, not_loaded,
+    MOST, MOST_BARS, Pace, Stopped, Why, bar_ends, busy, cant_play, heard_in, held_up, not_loaded,
     numbers_waiting, silent_in, track_for, what_fits, written,
 };
 use crate::look::values::Reading;
@@ -295,6 +295,15 @@ pub(crate) fn record(
     };
     let lacks = not_loaded(&*call.dawai, records, &heard);
     says.extend(silent_in(&lacks, "in it"));
+    // Of one that's on the song nobody knows which tracks it gives something for.
+    let mut left_out = stage.left_out_of_a_file(Some((from, to)), !tracks.is_empty());
+    left_out.retain(|one| {
+        let is_in = |track| tracks.is_empty() || heard_in(records, track, &tracks);
+        one.track.is_none_or(is_in)
+    });
+    let line = crate::players::left_out(&names, &left_out, "recording", "record");
+    // Whoever puts these together ends each.
+    says.extend(line.map(|line| line.trim_end_matches('.').to_string()));
     let what = match tracks.is_empty() {
         true => ToHear::Bars {
             from,

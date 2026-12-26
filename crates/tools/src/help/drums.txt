@@ -8,6 +8,8 @@ Give each drum a Notes box of its own. Then each has its own level, and can move
 {"add": "node", "is": "notes", "name": "Short", "to": "kit", "set": {"lowest": "D2", "highest": "D2", "decay": "80 ms", "sustain": "0 %"}, "inside": [{"is": "noise", "set": {"level": "-18 dB"}}]}
 {"add": "clip", "to": "kit", "name": "Both", "at": "9|1", "loop": "1 bar", "for": "4 bars", "notes": "C2 |X.......X.......|\nD2 |....x.......x...|"}
 
+Some drums are there ready-made, built the same way: see `add track`.
+
 A drum that ends by itself, such as a `kick` or a recording, needs `until` at `The end`. Otherwise a short note cuts it off after about 20 ms, however long the drum itself is set to ring.
 
 `noise`, `saw` and `tone` never end by themselves, so `The end` does nothing for them, or for anything in the same box. A short `decay` with `sustain` at 0 makes them short. Write notes at least as long as that decay. In a grid a hit is as long as its step.

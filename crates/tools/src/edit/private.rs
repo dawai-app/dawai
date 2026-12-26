@@ -223,8 +223,9 @@ fn add_to(
     };
     let mut one = place.map_or_else(new, |n| tries.0[n].clone());
     let by = call.name.to_string();
+    let ready = call.dawai.stage().ready_sounds().clone();
     let (fit, put) = in_song(call, |song| {
-        song.on_top(&one.edits(), |song| put_on_top(song, steps, &by))
+        song.on_top(&one.edits(), |song| put_on_top(song, steps, &ready, &by))
     });
     let Some(put) = put else {
         return Err(not_together(call, &one, &fit));
@@ -323,14 +324,19 @@ fn as_one<T>(
 }
 
 /// The agent's steps put together on a try. What can't be in one is refused.
-fn put_on_top(song: &mut Song, steps: &[Json], by: &str) -> Result<Added, Refusal> {
+fn put_on_top(
+    song: &mut Song,
+    steps: &[Json],
+    ready: &[song::saving::Sound],
+    by: &str,
+) -> Result<Added, Refusal> {
     let all = steps.len();
     if let Some(n) = steps.iter().position(|step| step.get("keep").is_some()) {
         let fix = "Send `keep` in an edit of its own, without `try`";
         let no = Refusal::new("What was heard can't be kept in a try", fix);
         return Err(in_step(n, all, no));
     }
-    let whole = match put_together(song, steps, &[], (by, true))? {
+    let whole = match put_together(song, steps, &[], ready, (by, true))? {
         Put::Whole(whole) => whole,
         Put::Wants(wanted) => {
             let wrong = "That can't be in a try yet, because it takes work of its own first";

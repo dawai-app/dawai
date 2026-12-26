@@ -54,6 +54,8 @@ export function clipBars(song: Pick<Song, "time"> & { tracks?: Song["tracks"] },
 
 /** All of it, for one window. */
 export class Keeping {
+  /** The clip that the editor shows now, as `clipId` has it. */
+  shown: string | undefined;
   readonly #kept = new Map<string, Kept>();
   readonly #clips = new Map<string, ClipLine>();
   #near: { time: Song["time"]; page: number; line: Stretch } | undefined;

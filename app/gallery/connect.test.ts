@@ -33,6 +33,7 @@ test("both buttons open the steps. What's shown has dots, and what's copied is t
       assert.equal(await page.evaluate(() => (window as unknown as { copied: string }).copied), copied, String(i));
     }
     assert.equal((await page.content()).includes(KEY), false, "the key is nowhere on the page");
+    await panel.getByText("Agents see what you’ve selected.", { exact: true }).waitFor();
     assert.deepEqual(await problems(page), []);
     await page.keyboard.press("Escape");
     await gone(page);

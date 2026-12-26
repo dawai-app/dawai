@@ -38,6 +38,7 @@ Agent → edit   as a private try called "answer"
 - **Errors teach.** They say what was wrong and how to fix it. Nothing is ever ignored silently.
 - **Agents can bring any sound file on the Mac into the song.** Sound files only. dawai copies the file into the song and never changes, moves or deletes the original.
 - **Agents undo their own work.** A person can undo anyone's.
+- **An agent is told what the person has selected in the window,** so that "make this darker" works. It only tells: it's never permission to change something, and an agent can't change the selection. It says nothing until the person has selected something themselves, it's never saved or logged, and it goes when the window closes.
 - **Notes are short text,** one line each: `2|3.5 Ab1 .5 v96` is bar 2, beat 3.5, A♭1, half a beat, velocity 96.
 - **`hear` measures, and never judges.** Claude can't take in audio, so it gives numbers and what changed, never "good" or "bad".
 - **An agent with only the MCP address isn't lost,** because `find` answers how-to questions. A skill ships with dawai too, covering how the owner likes to work and general music advice.

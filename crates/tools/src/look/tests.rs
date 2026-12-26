@@ -13,6 +13,7 @@ mod everything;
 mod stays_fast;
 mod still_heard;
 mod too_long;
+mod whats_chosen;
 
 struct Desk {
     song: Small,
@@ -72,6 +73,7 @@ fn read_with(
         while_playing,
         failed: &[],
         not_loaded: &[],
+        chosen: None,
         at: made.stage.now().song,
         heard_up_to: made.stage.now().running,
         unheard: &[],
@@ -357,6 +359,7 @@ fn what_others_changed_comes_before_a_thing_too_after_a_wait() {
             while_playing: true,
             failed: &[],
             not_loaded: &[],
+            chosen: None,
             at: desk.song.made.stage.now().song,
             heard_up_to: desk.song.made.stage.now().running,
             unheard: &[],
@@ -406,6 +409,7 @@ fn many_changes_and_a_long_thing_fit_in_one_reply() {
         while_playing: true,
         failed: &[],
         not_loaded: &[],
+        chosen: None,
         at: made.stage.now().song,
         heard_up_to: made.stage.now().running,
         unheard: &[],
@@ -1061,6 +1065,7 @@ fn it_says_which_nodes_failed_and_why() {
             while_playing: true,
             failed: &failed,
             not_loaded: &[],
+            chosen: None,
             at: desk.song.made.stage.now().song,
             heard_up_to: desk.song.made.stage.now().running,
             unheard: &[],
@@ -1137,6 +1142,7 @@ fn it_says_which_bars_were_played_since_the_agents_last_change() {
         while_playing: true,
         failed: &[],
         not_loaded: &[],
+        chosen: None,
         at: stage.now().song,
         heard_up_to: stage.now().running,
         unheard: &[number],
@@ -1167,6 +1173,7 @@ fn volume_has_a_line_of_its_own_at_the_top() {
             while_playing: true,
             failed: &[],
             not_loaded: &[],
+            chosen: None,
             at: made.stage.now().song,
             heard_up_to: made.stage.now().running,
             unheard: &[],

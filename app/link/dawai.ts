@@ -6,7 +6,7 @@ import { channels } from "../views/model.ts";
 import { bring, cut, type Bringing, type Brought, type FileHere } from "./bring.ts";
 import { heard, justChanged, type Lately, clipsIn } from "./changed.ts";
 import { Held, made, needs, renamed, withField } from "./held.ts";
-import { VERSION, type Answer, type Ask, type AskName, type Asks, type Droppable, type Exporting, type Fault, type Found, type FoundKind, type FromDawai, type ChangeableKeep, type Given, type Kept, type PlayerNow, type Hello, type HelloAgain, type Looping, type Solo, type SongName, type Stopped, type MadeUp, type Moved, type Mover, type NextBar, type NodeInfo, type NoteTool, type NotLoaded, type SoundInfo, type Next, type PlaceNow, type Plays, type Playing, type Playback, type Ref, type Refused, type Saving, type Silent, type Someone, type Step, type Taken, type TempoTaken, type TurnedOn, type Waiting, type WhatItDid, type Whole, type Volume } from "./messages.ts";
+import { VERSION, type Answer, type Ask, type AskName, type Asks, type Chose, type Droppable, type Exporting, type Fault, type Found, type FoundKind, type FromDawai, type ChangeableKeep, type Given, type Kept, type PlayerNow, type Hello, type HelloAgain, type Looping, type Solo, type SongName, type Stopped, type MadeUp, type Moved, type Mover, type NextBar, type NodeInfo, type NoteTool, type NotLoaded, type SoundInfo, type Next, type PlaceNow, type Plays, type Playing, type Playback, type Ref, type Refused, type Saving, type Silent, type Someone, type Step, type Taken, type TempoTaken, type TurnedOn, type Waiting, type WhatItDid, type Whole, type Volume } from "./messages.ts";
 import type { Edit, Id, Past } from "./records.ts";
 import type { More } from "./off.ts";
 import { boxesKeptOf, clipsKeptOf, keptOf, stillGoing, type Gone, type GoneBox, type GoneClip, onTheirWay } from "./going.ts";
@@ -101,6 +101,8 @@ const MOMENT = 50;
 const BLINK = 500, RETRY = 250, SLOWEST = 2000, GIVE_UP = 10_000, TRY = 5000; // milliseconds. TRY: until the whole song is here
 const CATCH_UP = 300, JUMP = 0.25; // milliseconds, and seconds: further off than that, the place jumps
 const KEPT = 200; // of what happened
+const STAYS = 300; // milliseconds. Until something that's chosen is told
+const NOTHING_CHOSEN = JSON.stringify({ is: "chosen", ids: [] } satisfies Chose);
 
 /** One setting, to one number. */
 export type Turn = { set: Id; field: string; now: number };
@@ -162,6 +164,10 @@ export class Dawai {
   #keysUp = 0;
   #retry = RETRY;
   #broken = false; // since the connection broke, until the whole song is here again
+  /** What the person has chosen, as it's said, and what this connection was told. */
+  #chosen = NOTHING_CHOSEN;
+  #toldChosen = NOTHING_CHOSEN;
+  #choosing?: () => void; // calls off telling it
   readonly #cancel = new Set<() => void>(); // what's to happen later
   #from: { place: Playing; since: number; off: number } = { place: { at: 0, running: 0 }, since: 0, off: 0 };
 
@@ -312,6 +318,19 @@ export class Dawai {
     return p.until;
   }
 
+  /** The person has chosen this, and nothing else any more. dawai is told once it has stayed so for a moment. */
+  choose = (what: { ids: readonly string[]; from?: number; to?: number }) => {
+    this.#chosen = JSON.stringify({ is: "chosen", ...what, ids: what.ids as Id[] } satisfies Chose);
+    this.#tellChosen();
+  };
+  #tellChosen() {
+    this.#choosing?.();
+    this.#choosing = this.#clock.later(() => {
+      if (!this.#line || !this.#ready || !this.#known.takes.has("chosen") || this.#chosen === this.#toldChosen) return;
+      this.#line.send((this.#toldChosen = this.#chosen));
+    }, STAYS);
+  }
+
   /** The search agents have. Of those typed while one has no answer, only the newest is sent, and it answers them all. */
   find(text: string, kind?: FoundKind) { return this.ask("find", { for: text, ...(kind && { kind }) }); }
 
@@ -456,6 +475,7 @@ export class Dawai {
 
   #open() {
     this.#ready = this.#greeted = false;
+    this.#toldChosen = NOTHING_CHOSEN; // it went with the last connection
     let over = false;
     const closed = () => {
       if (over) return;
@@ -619,6 +639,7 @@ export class Dawai {
     this.#greeted = true;
     const was = this.#hello, again = was && was.run !== m.run, other = again && was.started === m.started; // `other`: another song, in the dawai that was there all along
     this.#hello = m;
+    if (other) this.#chosen = NOTHING_CHOSEN; // its ids are other things here
     if (other) this.#moved = true; // also if this connection breaks before the song is here
     const all = [...this.#pending, ...this.#plain, ...this.#waitingFor()], sent = all.filter((p) => p.ask !== undefined);
     const over = again ? all.map((p) => [p, { is: "gone" }] as const)
@@ -648,6 +669,7 @@ export class Dawai {
     this.#broken = false;
     this.#retry = RETRY;
     this.#ready = true;
+    if (this.#chosen !== this.#toldChosen) this.#tellChosen();
     // The clocks are stopped, so what only waited for one of them goes now.
     const stays = (g: { number: number }) => m.waiting.some((w) => w.number === g.number);
     this.#gone = this.#gone.filter(stays);
