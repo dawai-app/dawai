@@ -38,11 +38,16 @@ jobs:
     # Main asks for `queue`. A run by hand has another name, so it can't stand for it.
     name: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 'queue' || 'check' }}
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: ${{ inputs.level == 'deep' && 180 || 30 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [where, 208451ee4af0b724c49f2c0f4790f58d2b586f9b,ec623f88dcbc30ca98cf38819851aad19f7b9ea8,172da461784b47f49abba0e94da0a4328f1fab06,9f6f6844ad0d07a132c91d2b38f79465a59c161b,ae87ff5b170c39619ad2584e6cf6ac15ea7726d3,01481ca837bfc22ce1deb2195e61e4ef14c5e2c6]
+    timeout-minutes: 90
     outputs:
       said: ${{ steps.check.outputs.said }}
     env:
       LEVEL: ${{ inputs.level || 'full' }}
+      PART: ${{ matrix.part }}
     steps:
       # All of it, with tags: some checks compare with main, and with the copies of it that songs came from.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
