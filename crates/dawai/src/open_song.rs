@@ -1068,17 +1068,22 @@ impl OpenSong {
             if !is_for_agents(&news.what) || news.to == self.you.who {
                 continue;
             }
+            let is_early = matches!(news.what, Told::HeardEarly { .. });
+            // It's undone, and something else has the same value.
+            if is_early && self.stage.song().undone_by(news.number).is_some() {
+                continue;
+            }
             let all = self.news.entry(news.to).or_default();
             // Each turn and undo of a knob makes the same change heard early again, and what became of it since says more.
-            let is_over = matches!(
-                news.what,
-                Told::HeardEarly { .. } | Told::CameForward { .. } | Told::Cancelled { .. }
-            );
-            if is_over {
-                all.retain(|(number, what)| {
-                    *number != news.number || !matches!(what, Told::HeardEarly { .. })
-                });
-            }
+            let is_over =
+                is_early || matches!(news.what, Told::CameForward { .. } | Told::Cancelled { .. });
+            all.retain(|(number, what)| match what {
+                _ if *number != news.number => true,
+                Told::HeardEarly { .. } => !is_over,
+                // What undid it was undone too.
+                Told::Cancelled { .. } => !is_early,
+                _ => true,
+            });
             all.push((news.number, news.what));
         }
     }

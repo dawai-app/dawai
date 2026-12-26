@@ -282,7 +282,7 @@ pub enum Told {
         needs: Vec<u64>,
         loading: Vec<Arc<str>>,
     },
-    /// Someone else took it back before it landed.
+    /// Someone else took it back before it landed: cancelled it, or undid it and that has landed.
     Cancelled { by: Who },
     /// Everything that agents had waiting or running was ended, and this was theirs. The number is the entry's in the log.
     AgentsStopped { by: Who, yours: Yours },

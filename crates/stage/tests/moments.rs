@@ -759,6 +759,66 @@ fn a_cancelled_removal_leaves_the_note_as_it_was() {
     );
 }
 
+/// Who was told that these won't happen.
+fn cancelled(t: &mut Tried) -> Vec<(String, u64)> {
+    let news = t.stage.take_news().into_iter();
+    let by_the_person =
+        |what: &Told| matches!(what, Told::Cancelled { by: one } if *one == by("person").who);
+    news.filter(|news| by_the_person(&news.what))
+        .map(|news| (news.to.id().to_string(), news.number))
+        .collect()
+}
+
+#[test]
+fn whoever_asked_for_what_a_person_undid_is_told_of_what_still_waited() {
+    let mut t = tried();
+    t.stage.play_to(100);
+    let moves = vec![Step::set(t.notes[0], "at", time(480))];
+    let landed = t.stage.edit(moves, agent(When::Now).in_group("both"));
+    assert!(landed.unwrap().unwrap().landed.is_some());
+    let waits = t.turn(-3.0, agent(When::AtBar(5)).in_group("both"));
+    t.stage.take_news();
+    t.stage.undo(waits.number, person()).unwrap();
+    assert_eq!(cancelled(&mut t), [("agent".to_string(), waits.number)]);
+    // Its bar comes, and it's told only once.
+    t.stage.play_to(5 * SAMPLES);
+    assert_eq!(t.sounding(), Some(0.0.into()));
+    assert!(t.stage.waiting().is_empty());
+    assert_eq!(cancelled(&mut t), []);
+    // Its own undo is no news.
+    let own = t.turn(-3.0, agent(When::AtBar(9)));
+    t.stage.undo(own.number, agent(When::Now)).unwrap();
+    t.stage.play_to(9 * SAMPLES);
+    assert!(t.stage.waiting().is_empty());
+    assert_eq!(cancelled(&mut t), []);
+}
+
+/// The undo lands on bar 6: after the change, with it, and before it.
+#[test]
+fn nobody_is_told_that_a_change_wont_happen_while_it_can_still_be_heard() {
+    for (bar, is_heard) in [(5, true), (6, false), (8, false)] {
+        let mut t = tried();
+        t.stage.play_to(100);
+        let edit = t.turn(-3.0, agent(When::AtBar(bar)));
+        let undo = t.stage.undo(edit.number, person().at(When::AtBar(6)));
+        assert!(undo.unwrap().waiting.is_some());
+        t.stage.play_to(5 * SAMPLES - 100);
+        assert_eq!(cancelled(&mut t), [], "bar {bar}");
+        let sounds = if is_heard { -3.0 } else { 0.0 };
+        assert_eq!(t.sounding(), Some(sounds.into()), "bar {bar}");
+        t.stage.play_to(5 * SAMPLES + 100);
+        assert_eq!(t.sounding(), Some(0.0.into()), "bar {bar}");
+        let told = match is_heard {
+            true => vec![],
+            false => vec![("agent".to_string(), edit.number)],
+        };
+        assert_eq!(cancelled(&mut t), told, "bar {bar}");
+        t.stage.play_to(8 * SAMPLES);
+        assert_eq!(cancelled(&mut t), [], "bar {bar}");
+        assert!(t.stage.waiting().is_empty());
+    }
+}
+
 #[test]
 fn a_person_brings_forward_what_is_in_the_way_and_nothing_else() {
     let mut t = tried();

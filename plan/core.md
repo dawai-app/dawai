@@ -102,6 +102,7 @@ Some bars can go round while people and agents work on them: [#365](https://gith
 - If the same thing was changed again in between, and that was undone, the two land together at the edit's own moment instead.
 - **What waits is in the list, also if it's undone already, and then it says so,** with the number of its undo and whose that is. The undo has a line of its own, as any change. After a redo it's a line like any other. The same goes for a person's list and an agent's `look`, which puts the undone ones last. Nobody works out whether something will still be heard before its undo lands: a person's change can bring it forward, or a new signature can move its bar.
 - **What was cancelled and has left the queue isn't in the list.** **Nor is what has nothing left to do,** although it still lands at its moment. Its values were heard early, such as after a person's Redo, or someone has changed the same things since. If any part is still to come, it's listed.
+- **Undoing someone else's waiting change tells them the same as cancelling it,** once the undo has landed and nothing of the change is still to be heard. Until then they're told nothing.
 
 **Launching a clip that a waiting change is still making** brings that whole change forward to the launch.
 
