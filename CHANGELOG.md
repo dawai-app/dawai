@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-26
 
+- A recording that nothing uses can be removed, and you can rename a recording in the window. ([#1665](https://github.com/dawai-app/dawai/pull/1665))
 - A page lists all the keys. ([#1664](https://github.com/dawai-app/dawai/pull/1664))
 - For building dawai: the screen tests get a computer of their own in the merge queue, so the full check no longer runs over its time limit. ([#1663](https://github.com/dawai-app/dawai/pull/1663))
 - The panel in Clips and Sound shows the first track until you pick one, and when the selected track is removed it shows the next one. ([#1645](https://github.com/dawai-app/dawai/pull/1645))
