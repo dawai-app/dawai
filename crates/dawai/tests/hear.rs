@@ -177,6 +177,7 @@ fn what_plays_is_the_same_whether_or_not_somebody_hears_the_song() {
                     .ends_with(" hasn't landed yet, and is in it.")
             );
             assert_ne!(line(&after, "Bass"), line(&before, "Bass"));
+            desk.hears(json!({}));
         }
         go_on(desk);
         sound
@@ -184,6 +185,46 @@ fn what_plays_is_the_same_whether_or_not_somebody_hears_the_song() {
     let [one, other] = [heard.next().unwrap(), heard.next().unwrap()];
     assert!(one == other);
     assert!(one[30_000..].iter().any(|x| x[0] != 0.0));
+}
+
+/// Test song 1 is two bars long, at 91 beats a minute.
+#[test]
+fn without_bars_it_says_what_plays_now_and_what_has_been_done_to_it() {
+    let mut desk = Desk::new();
+    let paused = desk.hears(json!({}));
+    let first = |said: &str| said.lines().next().unwrap().to_string();
+    assert!(
+        first(&paused).starts_with("What Play would give now: bars 1-4, after #"),
+        "{paused}"
+    );
+    // From the song's start with nothing done to it, that's the song.
+    let written = desk.hears(json!({"bars": "1-4"}));
+    assert!(written.starts_with("Bars 1-4 of the song"), "{written}");
+    for name in ["Together", "Bass", "Tune"] {
+        assert_eq!(line(&paused, name), line(&written, name));
+    }
+
+    desk.song.play().unwrap();
+    desk.song.go_on(30_000, |_| {}).unwrap();
+    let solo = json!({"do": [{"solo": "bass"}], "when": "now"});
+    desk.with_call(solo, tools::cue).unwrap();
+    let said = desk.hears(json!({}));
+    assert!(
+        first(&said).starts_with("What's playing now, for its next four bars: 2-5, after #"),
+        "{said}"
+    );
+    assert!(first(&said).ends_with(" Soloed: Bass."), "{said}");
+    // Only what's heard, unless it's named.
+    assert!(!said.contains("Tune"), "{said}");
+    let tune = desk.hears(json!({"what": ["tune"]}));
+    let unheard = "Nobody hears Tune now, because Bass is soloed. It's measured all the same.";
+    assert_eq!(tune.lines().nth(1), Some(unheard), "{tune}");
+    assert!(line(&tune, "Tune").contains("loudness "), "{tune}");
+    let bars = desk.hears(json!({"bars": "2"}));
+    assert!(
+        bars.contains("To hear what's playing now, leave out `bars`."),
+        "{bars}"
+    );
 }
 
 #[test]

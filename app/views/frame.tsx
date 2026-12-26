@@ -42,38 +42,38 @@ export function TopBar({ song, now, view, act, goto, trouble, none, saved, quit,
       {!none && <Times song={song} now={now} act={act} off={off} />}
       {saved !== "yes" && saved !== "unsaid" && <NotSaved saved={saved} quit={quit} asked={saveAsked} onOpen={onWhyNotSaved} />}
       <Choices tabs label="View" options={["Song", "Clips", "Sound"] as const} keys={["1", "2", "3"]} value={view} onChoose={onView} />
-      {away.length > 0 && !off && <Button waiting={!!song.back} title={upToThree(away)} onPress={() => act.backToSong()}>{song.back ?? "Back to the song"}</Button>}
-      {!off && <LoopButton song={song} now={now} act={act} />}
-      <SoloNote soloed={off ? [] : solo} onClear={act.clearSolo} />
-      {unheard && !off && <NotHeard playing={now.playing} />}
+      {away.length > 0 && <span className="back-to-song" {...switchedOff(off)}><Button waiting={!!song.back} title={upToThree(away)} onPress={() => act.backToSong()}>{song.back ?? "Back to the song"}</Button></span>}
+      <LoopButton song={song} now={now} act={act} off={off} />
+      <SoloNote soloed={solo} off={off} onClear={act.clearSolo} />
+      {unheard && <span className="not-heard" {...switchedOff(off)}><NotHeard playing={now.playing} /></span>}
       <Names people={song.people} about={(who) => <About who={who} onConnect={act.connect && song.people.some((p) => p.oldKey && p.name === who.name) ? () => onConnecting(true) : undefined} />} add={act.connect && <Connect act={act} people={song.people} agents={agents} trouble={trouble} open={connecting} onOpen={onConnecting} />} />
-      {!off && <Button cannot={notYet(act, "stopAgents")} onPress={act.stopAgents}>Stop agents</Button>}
-      {!off && <span ref={keepAt} className="keeps"><Button label="Keep what I’m hearing" cannot={notYet(act, "keep")} onPress={press}><span>Keep<span className="more"> what I’m hearing</span></span></Button></span>}
+      <span className="stop-agents" {...switchedOff(off)}><Button cannot={notYet(act, "stopAgents")} onPress={act.stopAgents}>Stop agents</Button></span>
+      <span ref={keepAt} className="keeps" {...switchedOff(off)}><Button label="Keep what I’m hearing" cannot={notYet(act, "keep")} onPress={press}><span>Keep<span className="more"> what I’m hearing</span></span></Button></span>
       {!off && keeping && keepAt?.current && <KeepBox key={keeping.n} asked={keeping} under={keepAt.current.querySelector("button")!} song={song} act={act} onClose={() => onKeeping()} />}
     </header>
     {/* Beside the bar, not in it: it takes no place there. */}
-    <SoloSaid soloed={off ? [] : solo} />
+    <SoloSaid soloed={solo} />
   </>);
 }
 
-/** With no room for everything, the bar gives way a step at a time, each only if the ones before weren’t enough. `views.css`
- *  says what goes at 1 and 2. At 3 "Keep what I’m hearing" says "Keep" and at 4 "Clear solo" says "Clear"; pointing at a
- *  short one shows all its words. At 5 On goes and the parts move closer, and at 6
- *  the button to the start: their keys still work. A window of 1320 px or less has at least step 1, and of 1200 px or less at least 2. */
+/** While the bar is too wide, and only then, it gives way a step at a time, each only if the ones before weren’t enough.
+ *  Names of agents give way by themselves, before any step. `views.css` says what goes at 1 (the signature, the key and the
+ *  longer words) and 2 (the parts move closer). At 3 "Keep what I’m hearing" says "Keep" and at 4 "Clear solo" says
+ *  "Clear"; pointing at a short one shows all its words. At 5 On goes, at 6 the button to the start (their keys still work),
+ *  at 7 the song’s name, and at 8, last of all, the tempo, unless it’s moved. */
 function useSteps(bar: RefObject<HTMLElement | null>) {
   const fit = () => {
     const top = bar.current;
     if (!top) return;
     let step = 0;
-    const next = () => { top.dataset.step = [1, 2, 3, 4, 5, 6].slice(0, ++step).join(" "); };
+    const next = () => { top.dataset.step = [1, 2, 3, 4, 5, 6, 7, 8].slice(0, ++step).join(" "); };
     delete top.dataset.step;
     // `scrollWidth` doesn't see what only runs into the padding at the right.
     const over = () => {
       const room = top.getBoundingClientRect().right - parseFloat(getComputedStyle(top).paddingRight);
       return top.scrollWidth > top.clientWidth || [...top.children].some((e) => !e.matches("[popover]") && e.getBoundingClientRect().right > room + 0.5);
     };
-    while (step < (innerWidth <= 1200 ? 2 : innerWidth <= 1320 ? 1 : 0)) next();
-    while (step < 6 && over()) next();
+    while (step < 8 && over()) next();
     // A button that gave way with the keyboard on it gives that to Back, which always stays.
     const at = document.activeElement;
     if (at?.closest(".topbar .goto") && !(at as HTMLElement).offsetWidth) top.querySelector<HTMLElement>(".goto-back button")!.focus();
@@ -109,7 +109,7 @@ function SoloSaid({ soloed }: { soloed: Track[] }) {
 }
 
 /** With no room for the whole sentence it says "Only Kick", and only a track's own long name ends in "…". */
-function SoloNote({ soloed, onClear }: { soloed: Track[]; onClear: () => void }) {
+function SoloNote({ soloed, off, onClear }: { soloed: Track[]; off: boolean; onClear: () => void }) {
   const { n, heard, short, agents, only, did } = soloWords(soloed);
   const at = useRef<HTMLElement>(null), [tight, setTight] = useState(false);
   useLayoutEffect(() => {
@@ -127,7 +127,7 @@ function SoloNote({ soloed, onClear }: { soloed: Track[]; onClear: () => void })
     return () => watch.disconnect();
   }, [heard, short, n > 0]);
   return n > 0 && (
-    <span className="solo-note">
+    <span className="solo-note" {...switchedOff(off)}>
       {/* The two `.room`s aren't seen: they're how wide the whole sentence is, and the short one. */}
       <b ref={at} title={heard}><i className="room" aria-hidden>{heard}</i><i className="room least" aria-hidden>{short}</i>{tight ? <><span className="unseen">{heard}</span><span className="words" aria-hidden>{short}</span></> : <span className="words">{heard}</span>}</b>
       {only && <span className="by" title={did}>{agents.length > 1 ? agents.map((a) => <Mark key={a.name} who={a} />) : <Who who={only} />}<span className="unseen">{did}</span></span>}
@@ -142,11 +142,11 @@ const LONG_NAME = 92;
 const upToThree = (names: string[]) => (names.length > 3 ? `${names.slice(0, 3).join(", ")} and ${names.length - 3} more` : names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0]!);
 
 /** There for as long as there's a band. With little room it only says "Looping" or "Loop", and never goes away. */
-function LoopButton({ song, now, act }: { song: Song; now: Now; act: Act }) {
+function LoopButton({ song, now, act, off }: { song: Song; now: Now; act: Act; off: boolean }) {
   const { now: there, waiting } = song.loop ?? {}, band = waiting ?? there;
   if (!band) return null;
   const on = !waiting && !!there?.on, bars = inWords(song, band), who = band.by?.name, title = waiting ? `${who ? `${who} is about` : "About"} to loop ${bars}. Cancel (L)` : on ? `${who ? `${who} is looping` : "Looping"} ${bars}. Stop looping (L)` : `Loop ${bars} (L)`;
-  return <span className="loops"><Button hollow on={on} waiting={!!waiting} label={`Loop ${aloud(song, band)}${waiting ? ", waiting. Cancel" : ""}`} title={title} onPress={() => pressLoop(song, act, now.beat())}>{on ? "Looping" : "Loop"}<span className="which">{"\u00a0"}{inNumbers(song, band)}</span></Button></span>;
+  return <span className="loops" {...switchedOff(off)}><Button hollow on={on} waiting={!!waiting} label={`Loop ${aloud(song, band)}${waiting ? ", waiting. Cancel" : ""}`} title={title} onPress={() => pressLoop(song, act, now.beat())}>{on ? "Looping" : "Loop"}<span className="which">{"\u00a0"}{inNumbers(song, band)}</span></Button></span>;
 }
 
 const NOT_SAVED = "dawai can’t save yet. When dawai stops, everything you and agents did here is gone. Closing this window doesn’t stop it.";

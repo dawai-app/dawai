@@ -34,15 +34,15 @@ pub fn swap(draft: &mut Making, fields: &Fields) -> Result<String, Refusal> {
 }
 
 /// `cutoff 400 Hz`: what can be lost, each with the step that takes it away.
-struct Kept {
-    id: Id,
+pub(super) struct Kept {
+    pub(super) id: Id,
     /// A setting, or nothing if the whole thing goes.
     field: Option<String>,
     says: String,
 }
 
 /// Everything of a node that another in its place may have no room for.
-fn all_it_has(reading: &Reading, node: Id) -> Vec<Kept> {
+pub(super) fn all_it_has(reading: &Reading, node: Id) -> Vec<Kept> {
     let song = reading.song;
     let Some(kind) = info(song, node) else {
         return vec![];
@@ -108,7 +108,7 @@ fn all_it_has(reading: &Reading, node: Id) -> Vec<Kept> {
 }
 
 /// What these steps took away of all that, and nothing put back.
-fn lost(all: Vec<Kept>, steps: &[Step], after: &Reading) -> Vec<String> {
+pub(super) fn lost(all: Vec<Kept>, steps: &[Step], after: &Reading) -> Vec<String> {
     let is_gone = |kept: &Kept| {
         steps.iter().any(|step| match (step, &kept.field) {
             (Step::Remove(id), None) => *id == kept.id,

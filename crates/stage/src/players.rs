@@ -10,6 +10,7 @@
 //! - `going` is what happens: a loop begins, its notes come, a player starts, stops or fails.
 //! - `as_notes` is what "Keep as notes" writes.
 //! - `left_out` is which of them a file misses.
+//! - `repeated` is the loops that play now, again and again, for measuring what's playing.
 //! - `settings` is what loops give for settings, and who's heard on each.
 use crate::log::Ran;
 use crate::taken::setting;
@@ -28,6 +29,7 @@ mod first;
 mod going;
 mod left_out;
 mod line;
+mod repeated;
 mod rounds;
 mod settings;
 mod tracks;

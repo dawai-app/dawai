@@ -85,6 +85,22 @@ fn a_node_is_moved_and_keeps_what_moves_it() {
 }
 
 #[test]
+fn a_node_goes_out_of_its_box_and_back_and_keeps_its_settings() {
+    let mut desk = desk();
+    desk.does(json!([{"set": {"bass/filter.cutoff": "400 Hz"}}]));
+    let before = desk.song.made.song().records().clone();
+    let says = no_ids(&desk.does(json!([{"move": "bass/filter", "after": "voice"}])));
+    has(&says, "Sound: Voice → Filter → level");
+    let says = desk.look("bass/filter");
+    assert!(says.contains("400 Hz"), "{says}");
+    desk.call(crate::undo, json!({})).unwrap();
+    assert!(before == *desk.song.made.song().records(), "{says}");
+    desk.does(json!([{"move": "bass/filter", "after": "voice"}]));
+    let says = no_ids(&desk.does(json!([{"move": "bass/filter", "to": "bass/voice"}])));
+    assert!(says.contains("Saw → Filter"), "{says}");
+}
+
+#[test]
 fn what_cant_be_copied_or_moved_says_what_to_do() {
     let mut desk = desk();
     for (step, says) in [
@@ -95,7 +111,7 @@ fn what_cant_be_copied_or_moved_says_what_to_do() {
         ),
         (
             json!({"move": "bass/filter", "to": "pads"}),
-            "Bass/Filter can't move there: a node stays on its track, or in its box. Copy it there and remove this \
+            "Bass/Filter can't move there: a node stays on its track. Copy it there and remove this \
              one, but what moves it, its triggers and its curves don't come along",
         ),
         (

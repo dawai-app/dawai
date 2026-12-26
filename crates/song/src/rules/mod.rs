@@ -19,7 +19,7 @@ use time::Ticks;
 
 pub(crate) use crate::places::placed_by;
 
-pub(crate) use loops::feeds_back;
+pub(crate) use loops::{feeds_back, goes_round_an_edge};
 
 mod apart;
 mod boxes;
