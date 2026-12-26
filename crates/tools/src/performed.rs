@@ -290,6 +290,8 @@ pub fn moved(
     let lines = taken.iter().filter(|line| {
         let mut about = about.iter();
         about.any(|(node, setting)| (*node, setting) == (line.node, &line.setting))
+            // A hold on a node that a swap replaces with one in another unit isn't on what's set: that's heard.
+            && (line.is_in_the_songs_unit || line.is_in_the_unit_it_went_with)
             && !given_back(line)
     });
     let lines = lines.take(MOST_NAMES).map(|line| {
