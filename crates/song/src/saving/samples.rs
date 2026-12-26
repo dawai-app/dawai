@@ -7,6 +7,7 @@ use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::{self, ErrorKind, Read};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -65,6 +66,36 @@ pub enum Found {
     Missing,
     /// There's something else under its name: a file with something else in it, or no file at all.
     Changed,
+}
+
+/// What stands in a few places on the disk, to see later whether anything there has changed. Taking one opens no file.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Glance(Vec<Result<Stamp, ErrorKind>>);
+
+/// What a file can hardly keep if something else takes its place.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Stamp {
+    size: u64,
+    /// Seconds, and billionths of one.
+    written: (i64, i64),
+    /// Also when it was moved here with its old date, or may be read again.
+    touched: (i64, i64),
+    number: u64,
+}
+
+impl Glance {
+    pub fn at(places: impl IntoIterator<Item = PathBuf>) -> Glance {
+        let look = |path: PathBuf| match fs::metadata(path) {
+            Ok(file) => Ok(Stamp {
+                size: file.len(),
+                written: (file.mtime(), file.mtime_nsec()),
+                touched: (file.ctime(), file.ctime_nsec()),
+                number: file.ino(),
+            }),
+            Err(e) => Err(e.kind()),
+        };
+        Glance(places.into_iter().map(look).collect())
+    }
 }
 
 impl Samples {
@@ -126,6 +157,14 @@ impl Samples {
             found = Found::Changed;
         }
         Ok(found)
+    }
+
+    /// What stands where [`find`](Self::find) would look for this one. It's quick however long the file is, so whoever misses
+    /// one can ask often, and only read again once this gives something else.
+    pub fn glance(&self, file: &str) -> Glance {
+        let its = fingerprint_in(file).into_iter();
+        let names = its.flat_map(|its| Ending::ALL.map(|ending| name(its, ending)));
+        Glance::at(names.map(|name| self.folder.join(name)))
     }
 
     /// Copies every recording that a sample of this song plays into another song's folder. They're on disk once this returns.
