@@ -9,7 +9,7 @@ use crate::{ports, songs};
 use link::Door;
 use mac::Out;
 
-const HOW: &str = "Start it with: dawai --data <folder> --agents-port <port> --window-port <port> --songs <folder>. Port 0 means any free one. It opens the song that was open last, or with --first-song our own first one. To open or make a certain song, give --song <its folder> and not --songs. A web page may only connect as the window if its address is given with --window-page <address>. It starts 24 dB quieter than the song, and Volume in the window turns it up. For tests there's also --stepped, --muted, and --test-song <number> and not --songs.";
+const HOW: &str = "Start it with: dawai --data <folder> --agents-port <port> --window-port <port> --songs <folder>. Port 0 means any free one. It opens the song that was open last, or with --first-song our own first one. To open or make a certain song, give --song <its folder> and not --songs. A web page may only connect as the window if its address is given with --window-page <address>. It starts 24 dB quieter than the song, and Volume in the window turns it up. For tests there's also --stepped, --muted, --test-song <number> and not --songs, and --time-for-sound <part>, from 0 to 1: then it warns that the Mac can't keep up as if only that part of the time were there.";
 const HOW_TO_RENDER: &str = "Write: dawai render --first-song --to <file.wav>. For a small song for tests, put --test-song <number> in place of --first-song.";
 const NOT_BOTH: &str = "--first-song and --test-song don't go together";
 
@@ -34,6 +34,9 @@ pub struct Launch {
     /// The sound device gets nothing but silence, whoever presses Play. Everything else is as usual, and it takes the same
     /// requests on standard input.
     pub muted: bool,
+    /// It warns that the Mac can't keep up as if there were only this part of the time. For trying that warning. Nothing else
+    /// goes by it.
+    pub time_for_sound: Option<f64>,
     /// The first of the words it was given that doesn't do anything any more.
     pub gone: Option<&'static str>,
     pub opens: Opens,
@@ -92,7 +95,7 @@ pub fn read(words: impl IntoIterator<Item = OsString>) -> Result<Launch, String>
     let (mut data, mut agents, mut window, mut test_song) = (None, None, None, None);
     let (mut songs, mut song) = (None, None);
     let (mut stepped, mut muted, mut first, mut pages) = (false, false, false, vec![]);
-    let mut gone = None;
+    let (mut gone, mut part) = (None, None);
     let mut words = words.into_iter();
     while let Some(word) = words.next() {
         let name = word.to_string_lossy().into_owned();
@@ -103,6 +106,7 @@ pub fn read(words: impl IntoIterator<Item = OsString>) -> Result<Launch, String>
             "--songs" => &mut songs,
             "--song" => &mut song,
             "--test-song" => &mut test_song,
+            "--time-for-sound" => &mut part,
             "--window-page" => {
                 let mut page = None;
                 take(&mut page, &name, words.next(), HOW)?;
@@ -145,6 +149,11 @@ pub fn read(words: impl IntoIterator<Item = OsString>) -> Result<Launch, String>
         let why = "--stepped has no sound device, so there's nothing for --muted to keep silent";
         return Err(format!("{why}. {HOW}"));
     }
+    let part = part.map(|part: OsString| {
+        let number = part.to_str().and_then(|part| part.parse::<f64>().ok());
+        let fits = number.filter(|part| *part > 0.0 && *part <= 1.0);
+        fits.ok_or_else(|| format!("--time-for-sound takes a number over 0 and up to 1. {HOW}"))
+    });
     Ok(Launch {
         data,
         agents_port,
@@ -152,6 +161,7 @@ pub fn read(words: impl IntoIterator<Item = OsString>) -> Result<Launch, String>
         window_pages: pages,
         stepped,
         muted,
+        time_for_sound: part.transpose()?,
         gone,
         opens: opens(songs, song, test_song, first)?,
     })
@@ -302,6 +312,7 @@ mod tests {
             ("--songs /b --first-song --first-song", "is there twice"),
             ("--songs /b --songs /c", "is there twice"),
             ("--song", "--song has nothing after it"),
+            ("--songs /b --time-for-sound 0", "over 0 and up to 1"),
         ] {
             let why = refused(&format!("{rest} {words}"));
             assert!(why.contains(says), "{words}: {why}");

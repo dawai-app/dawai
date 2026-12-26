@@ -35,6 +35,9 @@ test("the song has changed since if there's a later change, also an undo, but no
   assert.equal(changed(line(8), line(7)), true);
   assert.equal(changed(line(3, { undone: { by: 9 } })), true);
   assert.equal(changed(line(3, { redone: 9 })), true);
+  const did = (...fields: string[]) => ({ change: { edit: 8, did: fields.map((field) => ({ set: "song", field })) } }) as never;
+  assert.equal(changed(did("about")), false); // it sounds no different
+  assert.equal(changed(did("about", "key")), true);
 });
 
 test("what setting Push did is never rounded to look like the aim", () => {

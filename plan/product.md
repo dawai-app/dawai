@@ -35,6 +35,7 @@ A fairly standard DAW that agents can play as well as a person can.
 **Working together**
 - Several named agents, a log of who changed what, and undo for each person and agent.
 - Undo that survives a restart.
+- A short text about each song, saved in it: what it's going for, what was tried and dropped, what to leave alone, what's next. You and agents both write it, and every agent reads it first.
 
 **The app**
 - Song, Clips and Sound views of one song.
