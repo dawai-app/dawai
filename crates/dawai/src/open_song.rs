@@ -16,7 +16,7 @@ use engine::{CableId, NodeId, Player, Ready, Remote, Start, Why};
 use kit::BLOCK;
 use link::{Saving, Silent, Someone, ToMeasure, TryNote};
 use mac::{Speakers, State};
-use song::saving::{Opened, Samples, Saver};
+use song::saving::{Note, Opened, Samples, Saver, Trouble};
 use song::{AddSample, By, Fact, Id, Kind, People, Records, Song, Step, Value, Who};
 use sound_files::NewWav;
 use stage::{
@@ -25,6 +25,7 @@ use stage::{
 };
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 use time::{BarBeat, Next, Ticks, TimeMap};
@@ -211,7 +212,9 @@ pub struct OpenSong {
     /// How the last save went, once it's closed.
     closed: Option<Saving>,
     /// What was wrong with it when it was opened, for a person.
-    notes: Vec<String>,
+    notes: Vec<Note>,
+    /// It was opened in place of another, and then dawai couldn't write down that it's the last one that was open.
+    not_remembered: Arc<AtomicBool>,
     /// Where agents connect and what makes a new key, or why they can't.
     agents: Result<(link::Address, Arc<Keys>), String>,
     /// How many songs were opened in place of another since dawai started.
@@ -523,6 +526,7 @@ impl OpenSong {
             saver: None,
             closed: None,
             notes: vec![],
+            not_remembered: Arc::default(),
             run: 0,
             shelf: None,
             opened_by: None,
@@ -617,10 +621,11 @@ impl OpenSong {
         let left = self.unnamed();
         let left: Vec<&str> = left.iter().map(Who::id).collect();
         if !left.is_empty() {
-            self.notes.push(format!(
+            let says = format!(
                 "Some changes in this song are by someone whose name dawai doesn't know: {}.",
                 left.join(", ")
-            ));
+            );
+            self.notes.push(Note::new(Trouble::Other, says));
         }
     }
 
@@ -1428,6 +1433,20 @@ impl OpenSong {
             Some(None) => Saving::Yes,
             Some(Some(why)) => Saving::Failing(why),
         }
+    }
+
+    /// What was wrong with it when it was opened, and what is now.
+    pub fn troubles(&self) -> Vec<Trouble> {
+        let mut all: Vec<Trouble> = self.notes.iter().map(|note| note.trouble).collect();
+        if self.not_remembered.load(Ordering::Relaxed) {
+            all.push(Trouble::NotRemembered);
+        }
+        // While the changes can't be saved either, that's told, and this would say that they are.
+        let saves = self.saver.as_ref().map(Saver::state);
+        if saves.is_some_and(|now| now.trouble.is_none() && now.warning.is_some()) {
+            all.push(Trouble::NearlyFull);
+        }
+        all
     }
 
     /// The number of the song's newest change.
@@ -2479,7 +2498,8 @@ impl OpenSong {
             saving: self.saving(),
             notes: {
                 let warning = self.saver.as_ref().and_then(|s| s.state().warning);
-                self.notes.iter().cloned().chain(warning).collect()
+                let notes = self.notes.iter().map(|note| note.says.clone());
+                notes.chain(warning).collect()
             },
             off,
             recordings: self.recordings(),
@@ -2912,6 +2932,10 @@ impl link::Dawai for OpenSong {
 
     fn saving(&self) -> Saving {
         self.saving()
+    }
+
+    fn troubles(&self) -> Vec<Trouble> {
+        self.troubles()
     }
 
     fn saved(&self) -> u64 {

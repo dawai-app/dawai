@@ -3,7 +3,7 @@
 use super::disk::Disk;
 use super::text::{Line, NotRead, Reader, read_person, read_place, read_record};
 use super::write::{Mend, Start, history_starts};
-use super::{Because, CantOpen, HISTORY, NUMBERS, PEOPLE, SONG, VERSION};
+use super::{Because, CantOpen, HISTORY, NUMBERS, Note, PEOPLE, SONG, Trouble, VERSION};
 use crate::aside::Numbers;
 use crate::{Change, Fact, Id, Nodes, People, Records, Song, Who};
 use std::collections::HashSet;
@@ -20,7 +20,7 @@ pub(super) struct Read {
     pub song: Song,
     pub start: Start,
     /// What whoever opened it should know.
-    pub notes: Vec<String>,
+    pub notes: Vec<Note>,
 }
 
 const KEPT: &str = "What was there is kept in the song's folder.";
@@ -63,7 +63,6 @@ pub(super) fn read(disk: &mut impl Disk, nodes: Arc<Nodes>) -> Result<Read, Cant
     }
 
     let fits = history.fits(records, last)?;
-    let mut notes = fits.notes(last);
     let (keep, records) = (fits.keep, fits.records);
     let whole = fits.whole;
     let lines = match &history.lines[keep.clone()] {
@@ -86,11 +85,13 @@ pub(super) fn read(disk: &mut impl Disk, nodes: Arc<Nodes>) -> Result<Read, Cant
         let kept = history.lines.into_iter().skip(keep.start).take(keep.len());
         kept.filter_map(|line| Some(line.read.ok()?.1)).collect()
     };
+    let mut notes = fits.lost.notes(fits.after, last, &changes);
     let people_unread = people_file.filter(|_| people.is_none());
     if people_unread.is_some() {
-        notes.push(format!(
+        let says = format!(
             "The list of who worked on this song can't be read, so it's made again from the song's history. {KEPT}"
-        ));
+        );
+        notes.push(Note::new(Trouble::Other, says));
     }
     let mut people = people.unwrap_or_default();
     let mut everyone: Vec<Who> = everyone.into_iter().collect();
@@ -358,12 +359,16 @@ enum Lost {
     },
 }
 
-impl Fits {
-    fn notes(&self, last: u64) -> Vec<String> {
-        let after = self.after;
-        match self.lost {
-            Lost::All => vec![format!(
-                "The song's history can't be read, so nothing that was done before can be undone. The song is as it was saved after change {last}: anything from the minute after that is missing. {KEPT}"
+impl Lost {
+    /// `after`: the change before the first that's kept. `last`: the last one that's in the song's own file. `kept`: every change
+    /// that was kept.
+    fn notes(&self, after: u64, last: u64, kept: &[Change]) -> Vec<Note> {
+        match *self {
+            Lost::All => vec![Note::new(
+                Trouble::HistoryLost,
+                format!(
+                    "The song's history can't be read, so nothing that was done before can be undone. The song is as it was saved after change {last}: anything from the minute after that is missing. {KEPT}"
+                ),
             )],
             Lost::Some {
                 older,
@@ -371,10 +376,15 @@ impl Fits {
                 newest,
             } => {
                 let older = older.then(|| {
-                    format!("The oldest part of the song's history can't be read, so change {after} and what came before it can't be undone. The song itself is whole. {KEPT}")
+                    let says = format!("The oldest part of the song's history can't be read, so change {after} and what came before it can't be undone. The song itself is whole. {KEPT}");
+                    Note::new(Trouble::OldestLost, says)
                 });
                 let newer = newer.then(|| {
-                    format!("The end of the song's history can't be read, so what was done after change {newest} is missing. {KEPT}")
+                    let says = format!("The end of the song's history can't be read, so what was done after change {newest} is missing. {KEPT}");
+                    let there = kept.last().filter(|change| change.number == newest);
+                    // What dawai made itself, such as a song's first name, has no date.
+                    let after = there.map(|change| change.by.date).filter(|date| *date > 0);
+                    Note::new(Trouble::EndLost { after }, says)
                 });
                 older.into_iter().chain(newer).collect()
             }

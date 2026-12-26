@@ -179,7 +179,8 @@ fn whats_wrong_with_the_other_song_reaches_every_window() {
     let place = Place::new();
     let mut dawai = Dawai::keeps(&place, "data", &SONGS);
     let (window, _, _) = comes(&dawai, &place);
-    let (window, _, _) = goes(window, new("Rain"), &dawai, &place);
+    let (mut window, _, _) = goes(window, new("Rain"), &dawai, &place);
+    writes(&mut window, "Lead");
     let (window, _, _) = goes(window, open("First song"), &dawai, &place);
     // Each time in the file that's there by then: dawai puts a damaged one aside.
     let damages = || {
@@ -188,22 +189,27 @@ fn whats_wrong_with_the_other_song_reaches_every_window() {
         history.write_all(b"nonsense\n").unwrap();
     };
     damages();
-    let (_, hello, _) = goes(window, open("Rain"), &dawai, &place);
-    let says = |hello: &Value| {
-        let notes = hello["notes"].as_array().expect("notes").clone();
-        assert!(
-            notes[0].as_str().unwrap().contains("history can't be read"),
-            "{notes:?}"
-        );
-        notes
+    let (window, hello, song) = goes(window, open("Rain"), &dawai, &place);
+    // The rest of it is there, and it isn't said twice.
+    assert!(has(&song, "Lead"));
+    assert_eq!(hello["notes"], Value::Null);
+    drop(window);
+    let troubles = || {
+        let mut window = Window::at(dawai.window, None).expect("it's let in");
+        let (_, whole) = window.greet(&window_secret(&place.at("data")), None);
+        whole["troubles"].clone()
     };
-    let notes = says(&hello);
-    let (_, hello, _) = comes(&dawai, &place);
-    assert_eq!(says(&hello), notes);
+    let told = troubles();
+    assert_eq!(told[0]["what"], "end_lost", "{told}");
+    assert!(told[0]["after"].as_i64() > Some(0), "{told}");
+    assert_eq!(told.as_array().map(Vec::len), Some(1), "{told}");
+    assert_eq!(troubles(), told);
 
     // The same when dawai starts with such a song.
     dawai.stops("TERM");
     damages();
     let dawai = Dawai::keeps(&place, "data", &SONGS);
-    says(&comes(&dawai, &place).1);
+    let mut window = Window::at(dawai.window, None).expect("it's let in");
+    let (_, whole) = window.greet(&window_secret(&place.at("data")), None);
+    assert_eq!(whole["troubles"][0]["what"], "end_lost");
 }

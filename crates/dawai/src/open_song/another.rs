@@ -7,6 +7,7 @@ use crate::{Exports, Moves, What};
 use link::{Apart, ExportIs, Saving};
 use song::Who;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use time::Ticks;
 use tools::{Closing, Exporter, Exporting, HowItIs, OtherSong, Saved, Songs};
 
@@ -205,6 +206,7 @@ impl OpenSong {
             old.arrived,
         );
         let (came, works) = (std::mem::take(&mut old.came), self.works.clone());
+        let not_remembered = self.not_remembered.clone();
         let is_closing = Arc::new(());
         self.closing = Arc::downgrade(&is_closing);
         Box::new(move || {
@@ -219,6 +221,7 @@ impl OpenSong {
                 )
             });
             let remembered = remembers.map_or(Ok(()), |remembers| remembers());
+            not_remembered.store(remembered.is_err(), Ordering::Relaxed);
             [closed, remembered]
                 .into_iter()
                 .filter_map(Result::err)

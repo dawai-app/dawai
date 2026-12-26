@@ -41,6 +41,7 @@ pub struct Program {
     pub playback: Playback,
     pub people: Vec<Someone>,
     pub saving: Saving,
+    pub troubles: Vec<song::saving::Trouble>,
     pub volume: Volume,
     /// The last change that's on its disk.
     pub saved: u64,
@@ -252,6 +253,9 @@ impl Dawai for Program {
     fn saving(&self) -> Saving {
         self.saving.clone()
     }
+    fn troubles(&self) -> Vec<song::saving::Trouble> {
+        self.troubles.clone()
+    }
     fn saved(&self) -> u64 {
         self.saved
     }
@@ -343,6 +347,7 @@ impl Desk {
                 playback: Playback::default(),
                 people: vec![someone("p1", "Anna", true)],
                 saving: Saving::Yes,
+                troubles: vec![],
                 volume: Volume {
                     db: Some(-24.0),
                     ..Volume::default()

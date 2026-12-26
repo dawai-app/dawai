@@ -22,6 +22,7 @@ import { removedBy } from "./who.ts";
 import { noLongerClips } from "./keep.ts";
 import { savedAs, useSaving } from "./saving.ts";
 import type { Stuck } from "./socket.ts";
+import { useTroubles } from "./troubles.ts";
 import { place } from "./units.ts";
 
 /** Until there's a first song nothing is wrong yet: that takes less than a blink. */
@@ -116,6 +117,7 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
     } }] } : {};
     say({ id: "another song", text, ...(notes.length > 0 && { stays: true }), ...back });
   }, [known.run]);
+  useTroubles(known, setSaid);
   useHeardLater(known, who, say, unsay);
   useSilent(known, silent, say, unsay);
   useStopped(known, who, act, say, unsay);
