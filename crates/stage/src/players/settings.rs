@@ -575,6 +575,7 @@ impl Stage {
     /// A hand took one, or what it did is undone. That counts at once if the edit had still been waiting, and then nothing lands.
     pub(crate) fn settings_moved_by_hand(&mut self, were: &Were) {
         let mut turned = std::mem::take(&mut self.players.by_hand);
+        turned.settings.extend(self.recording_goes_on(&[]));
         self.settings_go_on(were, &mut turned);
         self.players.by_hand = turned;
     }

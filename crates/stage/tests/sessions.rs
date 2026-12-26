@@ -88,6 +88,9 @@ fn many_sessions_go_right_and_try_everything() {
         "agents stopped, with edits waiting",
         "agents stopped, and an edit stayed",
         "agents stopped, and all the rest landed",
+        "a recorded knob was let go",
+        "a recorded knob went back to its line",
+        "a recording was written",
         "a person's brought forward 1",
         "a person's brought forward more",
         "a person's waited for a recording",
@@ -685,6 +688,10 @@ impl Session {
             if turn % 20 == 19 {
                 is_at(turn, "all agents stop");
                 self.all_agents_stop_elsewhere(counts);
+            }
+            if turn % 20 == 9 {
+                is_at(turn, "somebody records");
+                self.records_elsewhere(counts);
             }
             if turn % 10 == 5 {
                 is_at(turn, "what's hidden");
@@ -2958,6 +2965,118 @@ impl Session {
             let what = "ten minutes went by";
             *counts.entry(what.into()).or_default() += 1;
         }
+    }
+
+    /// Recording goes on and off, in a copy of its own, while a hand turns some knobs and others go on with what they do. The throws are
+    /// looked for ahead, so the session stays what it was.
+    fn records_elsewhere(&self, counts: &mut Counts) {
+        let mut stage = Stage::clone(&*self.stage);
+        let mut dice = self.dice.clone();
+        let mut count = |what: &str| *counts.entry(what.into()).or_default() += 1;
+        let by = By::new(&self.people[0], 0, 1);
+        let song = stage.sound();
+        let knobs = song.of(Kind::Node).flat_map(|(node, record)| {
+            let is = record.get("is").and_then(Value::text);
+            let info = is.and_then(|is| song.nodes().get(is));
+            let all = info.map_or(&[][..], |info| &info.settings);
+            let all = all.iter().filter_map(|of| match of.holds {
+                Hold::Number { low, high } => Some((of.id.to_string(), low, high)),
+                _ => None,
+            });
+            all.map(move |(id, low, high)| (node, id, low, high))
+        });
+        let knobs: Vec<(Id, String, f64, f64)> = knobs.collect();
+        stage.play();
+        stage.starts_recording(&by.who);
+        let (mut turned, mut held) = (BTreeSet::new(), None);
+        for _ in 0..30 {
+            match dice.whole(1, 10) {
+                1..=4 => {
+                    let one = held.take().or_else(|| dice.pick(knobs.clone()));
+                    let Some((node, id, low, high)) = one else {
+                        return;
+                    };
+                    let value = low + (high - low) * dice.whole(0, 100) as f64 / 100.0;
+                    if stage.turns(node, &id, value.into(), &by.who) {
+                        turned.insert((node, id.clone()));
+                        held = Some((node, id, low, high));
+                    }
+                }
+                5 | 6 => {
+                    let Some((node, id, ..)) = held.take() else {
+                        continue;
+                    };
+                    let is = stage.are_at(&[(node, id.clone())]);
+                    let went = stage.lets_go_recording(node, &id, &by).unwrap();
+                    if went.is_held {
+                        let here = stage.are_at(&[(node, id)]);
+                        assert_eq!(here, is, "letting go is no jump");
+                        count("a recorded knob was let go");
+                    } else {
+                        stage.holds(node, &id);
+                    }
+                }
+                7 => {
+                    let steps = stage.make_steps(|song| allowed(song, &mut dice));
+                    let agent = By::new(&self.people[1], 0, 1);
+                    let _ = stage.edit(steps, Ask::agent(agent).at(When::Beat));
+                }
+                8 => {
+                    let from = Some(Ticks(dice.whole(0, 40) * 480));
+                    let ask = Ask::person(by.clone()).at(When::Now);
+                    stage.cue("jump", vec![Act::Play { from }], ask).unwrap();
+                }
+                9 => match stage.recording() {
+                    Some(_) => drop(stage.stops_recording(&by).unwrap()),
+                    None => drop(stage.starts_recording(&by.who)),
+                },
+                _ => {
+                    let last = stage.song().since(0).next_back().map(|one| one.number);
+                    if let Some(last) = last.filter(|_| dice.one_in(3)) {
+                        let _ = stage.undo(last, Ask::person(by.clone()));
+                    }
+                }
+            }
+            // It stays where it was left until something says that it's another's.
+            let waits: Vec<(Id, String)> = stage
+                .coming_back()
+                .into_iter()
+                .map(|one| (one.node, one.setting))
+                .collect();
+            let were = stage.are_at(&waits);
+            let to = stage.played() + dice.whole(1, 60_000);
+            let coming = stage.coming(to);
+            let mut came = vec![];
+            while let Some(landed) = stage.play_to_next(to) {
+                came.push(landed);
+            }
+            // What a player will give isn't known before, so only what goes back is compared.
+            let back = |landed: Vec<Landed>| -> Vec<(Ticks, Vec<(Id, String)>)> {
+                let each = landed.into_iter().map(|mut one| {
+                    one.settings.retain(|which| waits.contains(which));
+                    (one.at.running, one.settings)
+                });
+                each.filter(|(_, settings)| !settings.is_empty()).collect()
+            };
+            assert_eq!(back(coming), back(came), "what was coming");
+            let still = stage.coming_back();
+            let is = stage.are_at(&waits);
+            for ((which, was), is) in waits.iter().zip(were).zip(is) {
+                let is_it = |one: &ComesBack| (one.node, &one.setting) == (which.0, &which.1);
+                if still.iter().any(is_it) {
+                    assert_eq!(is, was, "{which:?} waits");
+                } else {
+                    count("a recorded knob went back to its line");
+                }
+            }
+            if stage.has_recorded() {
+                stage.writes_recording(&by).unwrap();
+                count("a recording was written");
+            }
+        }
+        let _ = stage.stops_recording(&by).unwrap();
+        stage.song().records().check().unwrap();
+        stage.sound().check().unwrap();
     }
 
     /// "Stop agents", in a copy of its own, so the session stays what it was.

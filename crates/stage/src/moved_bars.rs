@@ -74,6 +74,12 @@ pub(crate) struct Along {
     bars: Arc<[MovedBars]>,
 }
 
+impl BarsMoved {
+    pub fn bars(&self) -> MovedBars {
+        self.bars
+    }
+}
+
 impl MovedLoops {
     /// A loop that was gone with its bars doesn't come back over what someone has chosen since.
     pub fn another_is_chosen(&mut self) {
@@ -90,12 +96,18 @@ impl MovedLoops {
 }
 
 /// Where the music at this place is now. If it's gone, that's the place where the bars were taken out.
-fn moved(at: Ticks, bars: &MovedBars) -> Ticks {
+pub(crate) fn moved(at: Ticks, bars: &MovedBars) -> Ticks {
     let until = bars.at.0 - bars.by.0.min(0);
     match at.0 {
         at if at >= until => Ticks(at + bars.by.0),
         at => Ticks(at.min(bars.at.0)),
     }
+}
+
+/// The same, and nothing if the music that begins there is gone.
+pub(crate) fn still_there(at: Ticks, bars: &MovedBars) -> Option<Ticks> {
+    let is_gone = (bars.at.0..bars.at.0 - bars.by.0).contains(&at.0);
+    (!is_gone).then(|| moved(at, bars))
 }
 
 /// Where the song goes on from this place. If its music is gone, that's where it is.
