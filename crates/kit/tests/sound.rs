@@ -308,10 +308,10 @@ fn what_is_too_high_to_play_is_taken_out() {
 #[test]
 fn a_recording_is_exact_on_its_own_samples_and_silent_outside_itself() {
     let mut audio = recorded(3100.0, 48_000.0);
-    audio.sound = audio.sound[..1000].into();
+    audio.sound = (0..1000).filter_map(|i| audio.sound.get(i)).collect();
     let reader = Reader::new();
     for i in 0..1000 {
-        assert_eq!(reader.read(&audio, i as f64, 1.0), audio.sound[i]);
+        assert_eq!(Some(reader.read(&audio, i as f64, 1.0)), audio.sound.get(i));
     }
     for outside in [-1.0, -40.5, 1000.0, 1040.5, -1e12, 1e12, 1e300, f64::NAN] {
         assert_eq!(reader.read(&audio, outside, 1.0), [0.0; 2]);
