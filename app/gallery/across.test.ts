@@ -11,18 +11,17 @@ test("a box goes into a Notes box and out again from its menu, and what stops wo
   const { page, faults } = await gallery.open("view=Sound&pretend");
   await page.setViewportSize({ width: 1080, height: 900 });
   await settled(page);
-  // Bass is Saw and Filter. A Notes box beside them, a Reverb, and a Compressor that the Filter triggers.
+  // Bass is Saw and Filter. A Notes box beside them, and a Compressor that the Filter triggers.
   const ids = await page.evaluate(() => {
     const p = (window as unknown as Its).pretend, named = (name: string) => [...p.song.values()].find((t) => t.kind === "node" && t.name === name)!;
     const filter = named("Filter"), track = (filter as unknown as { in: never }).in;
     const node = (id: `?${string}`, is: string, name: string) => ({ make: { id, kind: "node" as const, in: track, is, name, on: true, x: 0, y: 0 } });
-    p.by("a1", node("?v", "notes", "Voice"), node("?r", "reverb", "Reverb"), node("?c", "compressor", "Compressor"));
-    const [voice, reverb, compressor] = ["Voice", "Reverb", "Compressor"].map((name) => named(name).id as never);
+    p.by("a1", node("?v", "notes", "Voice"), node("?c", "compressor", "Compressor"));
+    const [voice, compressor] = ["Voice", "Compressor"].map((name) => named(name).id as never);
     const out = [...p.song.values()].find((t) => t.kind === "cable" && t.from === filter.id)! as unknown as { id: never; to: never };
-    // Filter, Reverb and Compressor in a line, with a Saw in the box beside them.
+    // Filter and Compressor in a line, with a Saw in the box beside them.
     p.by("a1", { make: { id: "?s", kind: "node", in: voice!, is: "saw", name: "Saw 2", on: true, x: 0, y: 0 } });
-    p.by("a1", { set: out.id, field: "to", now: reverb! },
-      { make: { id: "?w1", kind: "cable", from: reverb!, to: compressor!, into: "sound" } },
+    p.by("a1", { set: out.id, field: "to", now: compressor! },
       { make: { id: "?w2", kind: "cable", from: compressor!, to: out.to, into: "sound" } },
       { make: { id: "?w3", kind: "cable", from: named("Saw 2").id as never, to: voice!, into: "out" } },
       { make: { id: "?w4", kind: "cable", from: voice!, to: out.to, into: "sound" } },
@@ -50,7 +49,7 @@ test("a box goes into a Notes box and out again from its menu, and what stops wo
     await settled(page);
     return page.evaluate(() => (window as unknown as Its).pretend.changes.flatMap((m) => ("steps" in m ? m.steps : [])).at(-1));
   };
-  assert.deepEqual(await items("Reverb"), ["Move into Voice (Reverb works on the whole track, so not in a Notes box.)"]);
+  assert.deepEqual(await items("Saw 2"), ["Move out of Voice (It plays the notes, so it stays in a Notes box.)"]);
   assert.deepEqual(await problems(page), []);
   await close();
   assert.deepEqual(await items("Filter"), ["Move into Voice"]);
