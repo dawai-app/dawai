@@ -29,6 +29,7 @@ use crate::{BroughtIn, Call, Refusal, heard, tempo};
 use act::Act;
 pub(crate) use players::refused as code_refused;
 use serde_json::Value as Json;
+use song::saving::Sound as Ready;
 use song::{Fact, Id, Kind, Outcome, Records, Song, SongDraft, Step, Who};
 use stage::{Ask, Refused, When};
 use std::collections::HashSet;
@@ -37,6 +38,7 @@ use time::BarBeat;
 
 mod act;
 mod add;
+pub(crate) use add::{Role, role};
 mod bars;
 mod connect;
 mod copy;
@@ -214,7 +216,8 @@ pub(crate) fn as_if(call: &mut Call) -> Result<Tried, Refusal> {
     }
     let steps = steps_of(call)?;
     let by = call.name.to_string();
-    let whole = in_song(call, |song| only_tried(song, &steps, &by))?;
+    let ready = call.dawai.stage().ready_sounds().clone();
+    let whole = in_song(call, |song| only_tried(song, &steps, &ready, &by))?;
     let song = in_song(call, |song| song.as_if(whole.steps.clone()));
     let song = song.map_err(|no| why_not(call, &whole, steps.len(), &no));
     Ok(Tried {
@@ -226,8 +229,13 @@ pub(crate) fn as_if(call: &mut Call) -> Result<Tried, Refusal> {
 }
 
 /// These steps, for `hear`, which has no time for what takes work of its own.
-fn only_tried(song: &mut Song, steps: &[Json], by: &str) -> Result<Whole, Refusal> {
-    match put_together(song, steps, &[], (by, true))? {
+fn only_tried(
+    song: &mut Song,
+    steps: &[Json],
+    ready: &[Ready],
+    by: &str,
+) -> Result<Whole, Refusal> {
+    match put_together(song, steps, &[], ready, (by, true))? {
         Put::Whole(whole) => Ok(whole),
         Put::Wants(wanted) => {
             let wrong = "hear can't try that yet, because it takes work of its own first";
@@ -290,9 +298,12 @@ fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
             ask = ask.at(When::Now);
             in_song(call, |song| put_a_keep(song, keep))?
         }
-        None => in_song(call, |song| {
-            put_together(song, &steps, &found, (&by, false))
-        })?,
+        None => {
+            let ready = call.dawai.stage().ready_sounds().clone();
+            in_song(call, |song| {
+                put_together(song, &steps, &found, &ready, (&by, false))
+            })?
+        }
     };
     let whole = match put {
         Put::Whole(whole) => whole,
@@ -458,10 +469,12 @@ fn put_together(
     song: &mut Song,
     steps: &[Json],
     found: &[Found],
+    ready: &[Ready],
     (by, is_tried): (&str, bool),
 ) -> Result<Put, Refusal> {
     let mut making = Making {
         is_tried,
+        ready,
         ..Making::new(song, found)
     };
     let (mut acts, mut of, mut numbers) = (vec![], vec![], vec![]);
@@ -565,6 +578,8 @@ pub(crate) struct Making<'a> {
     step: usize,
     /// What was worked out for them.
     found: &'a [Found],
+    /// The sounds that come with dawai, for a new track with one.
+    ready: &'a [Ready],
     /// Nothing will be done: `hear` only wants to know what the song would be.
     is_tried: bool,
     /// The samples that the steps so far have cut.
@@ -585,6 +600,7 @@ impl<'a> Making<'a> {
             step: 0,
             is_tried: false,
             found,
+            ready: &[],
             cut: HashSet::new(),
             bars_cut: None,
             shaped: 0,

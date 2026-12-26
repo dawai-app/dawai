@@ -94,9 +94,10 @@ The first version has `at`, with `waiting` in it, `players`, `bars` and `wait`, 
 | Accepts | |
 |---|---|
 | `for` | A list of searches, in any words. Without it, everything is listed |
-| `kind` | `sound`, `node`, `note tool`, `sample` or `help`. The first version has `node`, `note tool`, `sample` and `help` |
+| `kind` | `sound`, `node`, `note tool`, `sample` or `help`. `sound` is a ready-made one that comes with dawai |
 
 - The exact name of a node gives all its settings, with ranges, starting values and choices.
+- **A ready-made sound** is listed with what it's made of, and its exact name gives the nodes on the track it makes.
 - **Every tool and every kind of step has a help page with an example that works.** A check runs each example. Whoever adds a tool or a step writes its page in the same pull request. When something isn't found, the reply lists what there is.
 
 ## `edit`
@@ -112,13 +113,13 @@ Takes one of `steps`, `apply` or `drop`. The rest is optional.
 | `apply`, `drop` | Put a try into the song as one change, or throw it away |
 | `group` | The agent's edits with the same group undo as one |
 
-The first version has `steps`, `say`, `when`, `try`, `apply` and `drop`, and these steps: `set`, `notes`, `shape`, `connect`, `disconnect`, `add` for a track without `sound`, a node, a macro, a sample with `render`, a row, a clip, a section, a tempo or a signature, `add` and `remove` for bars, `clear`, `copy` for a clip, some bars, a track or a node, `move` for a clip or a node, and `remove` for a track, a node, a macro, a clip, a row, a section, a tempo or a signature. The rest is refused until it comes, and the reply says so.
+The first version has `steps`, `say`, `when`, `try`, `apply` and `drop`, and these steps: `set`, `notes`, `shape`, `connect`, `disconnect`, `add` for a track, a node, a macro, a sample with `render`, a row, a clip, a section, a tempo or a signature, `add` and `remove` for bars, `clear`, `copy` for a clip, some bars, a track or a node, `move` for a clip or a node, and `remove` for a track, a node, a macro, a clip, a row, a section, a tempo or a signature. The rest is refused until it comes, and the reply says so.
 
 **The steps.** What a step is comes from its first word below. `add` and `notes` win over the others, so an `add` can have a `set`, and no step can be read two ways.
 
 | Step | Also takes | |
 |---|---|---|
-| `add: "track"` | `name`, `sound` | `sound` is one from `find`, with its nodes. **It's refused if nothing would come out of it at the end of the edit:** no source reaches its own `out`, and no other track goes into it. A person may make an empty one |
+| `add: "track"` | `name`, `sound` | `sound` is a ready-made one from `find`, by its name: its nodes go on the new track, to be changed like any others, and then `name` can be left out. **It's refused if nothing would come out of it at the end of the edit:** no source reaches its own `out`, and no other track goes into it. A person may make an empty one |
 | `add: "clip"` | `to`, `name`, `loop`, `notes`, and `row` and `signature`, or `at` and `for`, and `over` | `over: true` replaces what's in the way. `row` is a row by its name, or `true` for the track's first empty one, or a new one if it has none. The reply says which. With `"launch": true`, a clip in the grid is launched in the same call, [as below](#edit). A name that isn't there is refused, so that a slip doesn't make a row. Without `signature` its bars are counted in the song's first one |
 | `add: "node"` | `is`, `to`, `name`, `after`, `set`, `inside` | See [how nodes are joined](#how-nodes-are-joined). `is` can also be the name of an effect that comes with dawai and is made of several nodes. The reply lists them |
 | `add: "sample"` | `name`, and `file`, or `render` with `bars` and `tail` | `file` is the whole path of any sound file on the Mac, from `/` or `~/`. dawai only reads it, and plays its own copy. For `render`, see [recording the song](#recording-the-song). The reply comes when it's made, and nothing is in the song before then. One that would take over 50 seconds is refused |

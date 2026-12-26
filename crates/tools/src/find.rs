@@ -1,11 +1,13 @@
 //! `find`: looks up what there is, in any words. The search is the stage's, and this is its text. All it says of a node
 //! comes from what it says about itself, so a new one turns up by itself. The pages of help are in `help.rs`.
 use crate::about::{counted, plain_spaces, slices};
+use crate::edit::{Role, role};
 use crate::look::{full, page, values::Reading};
 use crate::names::Thing;
 use crate::{MOST, Refusal, pages};
 use serde_json::{Map, Value};
-use song::{Id, Part as TrackPart, Records};
+use song::saving::{Sound, SoundSort};
+use song::{Id, Kind, Part as TrackPart, Record, Records, Song};
 use stage::{About, AboutSetting, AboutTool, Added, Found, Is, Item, Sort, Things};
 use std::fmt::Write;
 
@@ -28,7 +30,7 @@ const NAMES_LONG: usize = 500;
 
 /// Every sort of thing there is to find, in the order they're listed: what's above them there, and what one is called.
 /// **A new source needs a line here,** and what [`about`] says of one.
-const HEADINGS: [(Is, &str, &str); 6] = [
+const HEADINGS: [(Is, &str, &str); 7] = [
     (Is::Node(Sort::Source), "Sources:", "a source"),
     (Is::Node(Sort::Effect), "Effects:", "an effect"),
     (
@@ -46,6 +48,11 @@ const HEADINGS: [(Is, &str, &str); 6] = [
         "Help. Each page says how something is done, with examples:",
         "help",
     ),
+    (
+        Is::Sound,
+        "Ready-made sounds. Each is a whole track:",
+        "a ready-made sound",
+    ),
     (Is::Sample, "Samples in this song:", "a sample"),
 ];
 
@@ -60,7 +67,12 @@ struct Part {
     short: String,
 }
 
-pub fn find(song: &Records, fields: &Map<String, Value>) -> Result<String, Refusal> {
+/// `ready` are the sounds that come with dawai.
+pub fn find(
+    song: &Records,
+    ready: &[Sound],
+    fields: &Map<String, Value>,
+) -> Result<String, Refusal> {
     let searches = fields.get("for").and_then(Value::as_array);
     let searches = searches.into_iter().flatten().filter_map(Value::as_str);
     let searches: Vec<&str> = searches.map(str::trim).collect();
@@ -74,6 +86,7 @@ pub fn find(song: &Records, fields: &Map<String, Value>) -> Result<String, Refus
     }
     let mut things = Things::of(song);
     let help = pages().map(|page| Item::help(&page.name, page.about, page.also));
+    things.all.extend(ready.iter().map(Item::sound));
     things.all.extend(help);
     let kind = fields.get("kind").and_then(Value::as_str);
     if let Some(kind) = kind {
@@ -113,9 +126,10 @@ pub fn find(song: &Records, fields: &Map<String, Value>) -> Result<String, Refus
                         .map(|node| in_full(song, node, &holds) + &also_found(asked, &found.also)),
                     (Is::NoteTool, _) => tool().map(tool_in_full),
                     (Is::Help, _) => Some(page_in_full(item)),
-                    (Is::Sample | Is::Sound, None) => None,
+                    (Is::Sound, _) => sound(ready, item).map(|one| sound_in_full(song, one)),
+                    (Is::Sample, None) => None,
                 };
-                let short = line(song, item, true);
+                let short = line(song, ready, item, true);
                 let text = text.unwrap_or_else(|| short.clone());
                 let ask = item.id.clone();
                 let short = short.trim().to_string();
@@ -123,7 +137,7 @@ pub fn find(song: &Records, fields: &Map<String, Value>) -> Result<String, Refus
             }
         } else {
             let ask = quoted(asked);
-            let text = by_words(song, asked, &found.items);
+            let text = by_words(song, ready, asked, &found.items);
             let short = found_in_short(song, asked, &found.items);
             last_by_words = Some(parts.len());
             parts.push(Part { ask, text, short });
@@ -134,7 +148,7 @@ pub fn find(song: &Records, fields: &Map<String, Value>) -> Result<String, Refus
         // Only their names, unless they're what was asked for.
         let pages_in_lines = kind == Some("help");
         let first = format!("{GIVE_A_NAME}\n");
-        let text = list(song, &things, first, ROOM - 100, pages_in_lines);
+        let text = list(song, ready, &things, first, ROOM - 100, pages_in_lines);
         return Ok(text.trim_end().into());
     }
     let all_too = searches.contains(&"");
@@ -142,7 +156,7 @@ pub fn find(song: &Records, fields: &Map<String, Value>) -> Result<String, Refus
     if parts.is_empty() && !not_found.is_empty() && !all_too {
         let first = nothing_found(&not_found, "the list below");
         let first = format!("{first} {GIVE_A_NAME}\n");
-        let text = list(song, &things, first, ROOM - 100, false);
+        let text = list(song, ready, &things, first, ROOM - 100, false);
         return Ok(text.trim_end().into());
     }
     // First, so that it's never cut away.
@@ -270,10 +284,10 @@ fn names_of_all(song: &Records, things: &Things) -> String {
 }
 
 /// The best few, in a line each.
-fn by_words(song: &Records, asked: &str, items: &[&Item]) -> String {
+fn by_words(song: &Records, ready: &[Sound], asked: &str, items: &[&Item]) -> String {
     let mut text = format!("Found for {}:\n", quoted(asked));
     for item in items.iter().take(LINES) {
-        text += line(song, item, true).trim_end();
+        text += line(song, ready, item, true).trim_end();
         let by = item.found_by(asked);
         if !by.is_empty() {
             let by = &by[..by.len().min(SETTINGS)];
@@ -296,19 +310,135 @@ fn name_of(song: &Records, item: &Item) -> String {
     match item.record {
         Some(id) => Reading::of(song).short(id),
         // As an edit has it.
-        None if item.is == Is::NoteTool => item.name.clone(),
+        None if matches!(item.is, Is::NoteTool | Is::Sound) => item.name.clone(),
         None => item.id.clone(),
     }
 }
 
-/// `says_what` is whether it says what sort of thing it is, where no heading does.
-fn line(song: &Records, item: &Item, says_what: bool) -> String {
+/// `says_what` is whether it says what sort of thing it is, where no heading does. A sound always says whether it's a drum
+/// or an instrument.
+fn line(song: &Records, ready: &[Sound], item: &Item, says_what: bool) -> String {
     let name = name_of(song, item);
+    if let Some(one) = sound(ready, item) {
+        let kinds: Vec<&str> = made_of(&on_a_track(song, one));
+        return format!(
+            "  {name}, {}: {} Made of {}, all yours to change\n",
+            sort_of(one),
+            one.about,
+            and(&kinds)
+        );
+    }
     let what = match says_what {
         true => format!(", {}", called(item.is)),
         false => String::new(),
     };
     format!("  {name}{what}: {}\n", about(song, item))
+}
+
+/// The sound that this is about.
+fn sound<'a>(ready: &'a [Sound], item: &Item) -> Option<&'a Sound> {
+    let found = ready.iter().find(|one| one.id == item.id);
+    found.filter(|_| item.is == Is::Sound)
+}
+
+fn sort_of(sound: &Sound) -> &'static str {
+    match sound.sort {
+        SoundSort::Instrument => "an instrument",
+        SoundSort::Drum => "a drum",
+    }
+}
+
+/// A song with one new track that has the sound on it, for reading what it's made of.
+fn on_a_track(song: &Records, sound: &Sound) -> Records {
+    let mut alone = Song::new(song.nodes().clone());
+    let mut draft = alone.draft();
+    let track = draft.add_track(song::AddTrack {
+        name: sound.name.clone(),
+        ..Default::default()
+    });
+    // A new song has taken it already, when it was read.
+    let _ = track.and_then(|track| draft.put_sound(sound, track));
+    draft.records().clone()
+}
+
+/// The nodes that a sound brought: not the track's own.
+fn brought(records: &Records) -> impl Iterator<Item = Id> {
+    let all = records.of(Kind::Node).map(|(id, _)| id);
+    all.filter(|id| {
+        records
+            .get(*id)
+            .is_some_and(|node| node.get("own").is_none())
+    })
+}
+
+/// Each kind of node in it once, by the id that `find` takes: sources, then effects, then controls. The boxes that
+/// hold them aren't said.
+fn made_of(records: &Records) -> Vec<&str> {
+    let kinds = brought(records).filter_map(|id| crate::about::info(records, id));
+    let mut kinds: Vec<_> = kinds.filter(|info| !info.holds_nodes).collect();
+    kinds.sort_by_key(|info| match role(info) {
+        Role::Source => 0,
+        Role::Effect => 1,
+        Role::Control => 2,
+    });
+    let mut said: Vec<&str> = vec![];
+    for info in kinds {
+        if !said.contains(&info.id) {
+            said.push(info.id);
+        }
+    }
+    said
+}
+
+/// `noise, filter and envelope`.
+fn and(all: &[&str]) -> String {
+    match all {
+        [] => "nothing".into(),
+        [one] => (*one).into(),
+        [first @ .., last] => format!("{} and {last}", first.join(", ")),
+    }
+}
+
+/// What it is, how to add it, and what's on the track it makes.
+fn sound_in_full(song: &Records, sound: &Sound) -> String {
+    let records = on_a_track(song, sound);
+    let mut text = format!(
+        "{}, {}. {}\nAdd it with {}, all yours to change. On the track:\n",
+        sound.name,
+        sort_of(sound),
+        sound.about,
+        step_for(sound)
+    );
+    let mut holders: Vec<Id> = brought(&records)
+        .filter(|id| crate::about::info(&records, *id).is_some_and(|info| info.holds_nodes))
+        .collect();
+    holders.sort();
+    let called = |id: Id| {
+        let kind = crate::about::info(&records, id).map_or("", |info| info.id);
+        format!("{} ({kind})", records.name(id).unwrap_or_default())
+    };
+    let outside = brought(&records).filter(|id| {
+        let owner = records.get(*id).and_then(Record::owner);
+        !holders.contains(id) && !owner.is_some_and(|owner| holders.contains(&owner))
+    });
+    let outside: Vec<String> = outside.map(called).collect();
+    for holder in &holders {
+        let held = brought(&records)
+            .filter(|id| records.get(*id).and_then(Record::owner) == Some(*holder));
+        let held: Vec<String> = held.map(called).collect();
+        let _ = writeln!(text, "  {}, holding {}", called(*holder), held.join(", "));
+    }
+    if !outside.is_empty() {
+        let _ = writeln!(text, "  {}", outside.join(", "));
+    }
+    text
+}
+
+fn step_for(sound: &Sound) -> String {
+    format!(
+        "{{\"add\": \"track\", \"sound\": {}}}",
+        Value::from(sound.name.as_str())
+    )
 }
 
 /// Every track has one, and unlike the others it has from the start, anyone can add more.
@@ -455,6 +585,7 @@ fn setting_line(space: &str, setting: &AboutSetting) -> String {
 /// their names, on one line, unless `pages_in_lines`.
 fn list(
     song: &Records,
+    ready: &[Sound],
     things: &Things,
     first: String,
     room: usize,
@@ -470,6 +601,13 @@ fn list(
         if some.is_empty() {
             continue;
         }
+        let mut heading = heading.to_string();
+        // With one of them in the example.
+        if is == Is::Sound
+            && let Some(one) = some.first().and_then(|item| sound(ready, item))
+        {
+            let _ = write!(heading, " {}", step_for(one));
+        }
         let _ = writeln!(text, "{heading}");
         length += heading.chars().count() + 1;
         let lines: Vec<String> = match is == Is::Help && !pages_in_lines {
@@ -477,7 +615,10 @@ fn list(
                 let names: Vec<_> = some.iter().map(|item| item.id.as_str()).collect();
                 vec![format!("  {}\n", names.join(", "))]
             }
-            false => some.iter().map(|item| line(song, item, false)).collect(),
+            false => some
+                .iter()
+                .map(|item| line(song, ready, item, false))
+                .collect(),
         };
         for (n, line) in lines.iter().enumerate() {
             length += line.chars().count();
@@ -515,7 +656,7 @@ mod tests {
     }
 
     fn in_song(song: &Records, fields: Value) -> String {
-        let text = find(song, fields.as_object().unwrap()).unwrap();
+        let text = find(song, &[], fields.as_object().unwrap()).unwrap();
         assert!(text.chars().count() < MOST, "{text}");
         text
     }
@@ -1086,7 +1227,8 @@ Use it in an edit: {\"shape\": \"bass/Line\", \"with\": \"octave up\"}";
         let refused = |names: Vec<String>| {
             let fields = json!({"for": names});
             let made = Made::new();
-            find(made.song().records(), fields.as_object().unwrap()).map_err(|no| no.to_string())
+            find(made.song().records(), &[], fields.as_object().unwrap())
+                .map_err(|no| no.to_string())
         };
         assert!(refused(vec!["saw".into(); SEARCHES]).is_ok());
         assert_eq!(
@@ -1188,5 +1330,29 @@ Use it in an edit: {\"shape\": \"bass/Line\", \"with\": \"octave up\"}";
         let find = tools.iter().find(|tool| tool["name"] == "find").unwrap();
         let kind = &find["inputSchema"]["properties"]["kind"];
         assert_eq!(kind["enum"], json!(kinds));
+    }
+
+    #[test]
+    fn ready_made_sounds_are_listed_found_and_read_in_full() {
+        let ready = [crate::test_song::ready("Thud")];
+        let made = Made::new();
+        let ask = |fields: Value| {
+            find(made.song().records(), &ready, fields.as_object().unwrap()).unwrap()
+        };
+        let line =
+            "Thud, a drum: A low hit. Made of tone, filter and envelope, all yours to change";
+        let heading =
+            "Ready-made sounds. Each is a whole track: {\"add\": \"track\", \"sound\": \"Thud\"}";
+        for all in [ask(json!({})), ask(json!({"kind": "sound"}))] {
+            assert!(all.contains(&format!("{heading}\n  {line}")), "{all}");
+        }
+        let by_words = ask(json!({"for": ["boom"]}));
+        assert!(by_words.contains(line), "{by_words}");
+        let full = ask(json!({"for": ["thud"]}));
+        assert_eq!(
+            full,
+            "Thud, a drum. A low hit.\nAdd it with {\"add\": \"track\", \"sound\": \"Thud\"}, all yours to change. On the track:\n  \
+             Thud (notes), holding Skin (tone), Skin hit (envelope), Low (filter)"
+        );
     }
 }

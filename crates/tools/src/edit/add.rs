@@ -8,8 +8,9 @@ use crate::about::{
 };
 use crate::look::values::Reading;
 use crate::names::{Of, Thing};
-use crate::places::plain;
+use crate::places::{Rows, plain};
 use serde_json::{Map, Value as Json};
+use song::saving::Sound as Ready;
 use song::{AddNode, AddTrack, Id, Kind, NodeInfo, Part, Place, Records};
 use stage::{Found, MACRO};
 
@@ -18,24 +19,60 @@ const NEW_SECTION: &str = "Use {\"add\": \"section\", \"name\": \"Drop\", \"at\"
 
 pub fn track(draft: &mut Making, fields: &Fields) -> Result<String, Refusal> {
     if is_given(fields, "sound") {
-        let wrong = "dawai has no ready-made sounds yet";
-        let fix = "Leave \"sound\" out, and add a Notes box with a source in it";
-        return Err(Refusal::new(wrong, fix));
+        return with_sound(draft, fields);
     }
     only(fields, "add", &["add", "name"])?;
     let Some(name) = maybe(fields, "name")? else {
         let fix = "Use {\"add\": \"track\", \"name\": \"Bass\"}";
         return Err(Refusal::new("A new track needs a name", fix));
     };
-    let reading = draft.reading();
-    reading.names.can_call(None, None, name)?;
+    let track = new_track(draft, name)?;
+    let names = draft.reading().names;
+    Ok(format!("Added the track {}", names.with_id(track)))
+}
+
+fn new_track(draft: &mut Making, name: &str) -> Result<Id, Refusal> {
+    draft.reading().names.can_call(None, None, name)?;
     let add = AddTrack {
         name: name.trim().into(),
         ..AddTrack::default()
     };
-    let track = from_draft(draft, |draft| draft.add_track(add))?;
-    let names = draft.reading().names;
-    Ok(format!("Added the track {}", names.with_id(track)))
+    from_draft(draft, |draft| draft.add_track(add))
+}
+
+/// A new track with one of the sounds that come with dawai on it.
+fn with_sound(draft: &mut Making, fields: &Fields) -> Result<String, Refusal> {
+    only(fields, "add", &["add", "name", "sound"])?;
+    let asked = maybe(fields, "sound")?.unwrap_or_default();
+    let ready = draft.ready;
+    let Some(sound) = ready.iter().find(|one| plain(&one.name) == plain(asked)) else {
+        return Err(no_such_sound(ready, asked));
+    };
+    let name = match maybe(fields, "name")? {
+        Some(name) => name.to_string(),
+        None => draft.reading().names.free_alone(&sound.name),
+    };
+    let track = new_track(draft, &name)?;
+    from_draft(draft, |draft| draft.put_sound(sound, track))?;
+    let reading = draft.reading();
+    let added = format!("Added the track {}", reading.names.with_id(track));
+    let rows = Rows::of_track(reading.song, track).said();
+    Ok(match rows.is_empty() {
+        true => added,
+        false => format!("{added}. Its notes have names: {}", few(&rows)),
+    })
+}
+
+/// There are few enough to name, or else `find` does.
+fn no_such_sound(ready: &[Ready], asked: &str) -> Refusal {
+    let asked: String = asked.chars().take(40).collect();
+    let names: Vec<String> = ready.iter().map(|one| one.name.clone()).collect();
+    let fix = match names.len() {
+        0 => "dawai comes with no ready-made sounds".into(),
+        1..=20 => format!("dawai comes with {}", few(&names)),
+        _ => "`find` lists the ones dawai comes with".into(),
+    };
+    Refusal::new(format!("There's no sound called \"{asked}\""), fix)
 }
 
 /// A row of the grid, after the last one. Clips go in it by themselves, one for each track.

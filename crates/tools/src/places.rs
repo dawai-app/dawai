@@ -356,6 +356,13 @@ impl Rows {
             .collect()
     }
 
+    /// `Hat on F#2`, one for each, for a sentence about what was just added.
+    pub fn said(&self) -> Vec<String> {
+        let all = self.all.iter();
+        all.map(|(name, note)| format!("{name} on {}", self.notes.write(*note)))
+            .collect()
+    }
+
     fn name(&self, pitch: i64) -> Option<&str> {
         let one = self.all.iter().find(|(_, note)| *note == pitch);
         one.map(|(name, _)| name.as_str())
