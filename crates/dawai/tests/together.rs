@@ -7,6 +7,8 @@ use common::{Dawai, Place, until};
 use nodes as _; // so that this test program has them too
 use serde_json::{Value, json};
 
+#[path = "together/about.rs"]
+mod about;
 #[path = "common/agent.rs"]
 mod agent;
 #[path = "together/became.rs"]

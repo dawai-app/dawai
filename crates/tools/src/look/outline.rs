@@ -27,6 +27,8 @@ const FORGOTTEN: &str = "dawai doesn't know what you've seen of this song, so it
                          before now. Look at what you'll change in full before you change it.";
 /// How much of a reply what others changed can take, so that the song is always in it too.
 const FOR_CHANGES: usize = 3_000;
+/// The least of that, when the text about the song needs the room.
+const FEWEST_FOR_CHANGES: usize = 1_000;
 /// The most characters for one change.
 const ONE_CHANGE: usize = 500;
 /// The most things that are waiting it lists.
@@ -79,15 +81,18 @@ impl News {
     }
 }
 
-/// `names` are those of the whole song.
-pub fn news(room: &Room, names: &Names, seen: &Seen, me: &Who) -> News {
+/// `names` are those of the whole song. `about` is what the reply says of the text about it: that's never cut, so what doesn't
+/// fit beside it is in the next look.
+pub fn news(room: &Room, names: &Names, seen: &Seen, me: &Who, about: Option<&str>) -> News {
+    let about = about.map_or(0, |about| about.chars().count());
+    let most = FOR_CHANGES.saturating_sub(about).max(FEWEST_FOR_CHANGES);
     let changes = seen.news(room.stage.song(), me);
     let mut lines: Vec<String> = vec![];
     let (mut length, mut up_to) = (0, None);
     for change in &changes {
         let line = one_change(room, names, change);
         length += line.chars().count() + 1;
-        if length > FOR_CHANGES && !lines.is_empty() {
+        if length > most && !lines.is_empty() {
             break;
         }
         lines.push(line);
@@ -148,13 +153,14 @@ pub fn outline(
     room: &Room,
     reading: &Reading,
     me: &Who,
-    news: &News,
+    (about, news): (Option<String>, &News),
     is_first: bool,
     bars: Option<(Ticks, Ticks)>,
 ) -> String {
     let head = head(room, reading, me).into_iter();
     let head: Vec<String> = head.map(|line| shortened(&line, ONE_LINE)).collect();
     let mut start = vec![head.join("\n")];
+    start.extend(about);
     if let Some(said) = news.said() {
         start.push(said);
     } else if !is_first {

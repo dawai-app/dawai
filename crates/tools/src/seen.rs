@@ -1,5 +1,6 @@
 //! What an agent has seen of what others did, so that it's told of everything once, and never changes something without
 //! knowing that someone else has.
+use crate::look::written::ABOUT;
 use crate::names::Numbered;
 use song::{Change, Fact, Id, Kind, Record, Song, Value, Who};
 use std::collections::HashMap;
@@ -22,6 +23,9 @@ pub struct Seen {
     say_forgotten: bool,
     /// Every change by others up to this number that put bars in or took them out was told. See `moved`.
     moved_told: u64,
+    /// The change that left the text about the song as this agent last read it, or 0 if that's from before the history.
+    /// Nothing before it has read it. Not kept when the song is saved: it may be another session that comes back.
+    about: Option<u64>,
     /// Its own edits and cues that were waiting, and that it hasn't been told the end of. Not kept when the song is saved.
     pub(crate) waiting: std::collections::BTreeSet<u64>,
 }
@@ -141,6 +145,22 @@ impl Seen {
         *shown = number.max(*shown);
     }
 
+    /// Whether this agent has been given the text about the song as it is now. That it changed isn't enough: it would write
+    /// over words it never read.
+    pub(crate) fn knows_about(&self, song: &Song) -> bool {
+        self.about == Some(about_changed(song))
+    }
+
+    /// Whether it has read one in this song, or that there's none.
+    pub(crate) fn has_read_about(&self) -> bool {
+        self.about.is_some()
+    }
+
+    /// A reply had all of it, or this agent wrote it.
+    pub(crate) fn has_read(&mut self, song: &Song) {
+        self.about = Some(about_changed(song));
+    }
+
     /// The newest change to this field, if it's someone else's and this agent hasn't seen it. A field is called as in
     /// [`song::Record`], such as `set.cutoff`.
     pub fn unseen<'a>(&self, song: &'a Song, me: &Who, id: Id, field: &str) -> Option<&'a Change> {
@@ -255,6 +275,9 @@ impl Seen {
     }
 
     fn is_unseen(&self, me: &Who, id: Id, field: &str, change: &Change) -> bool {
+        if (id, field) == (Id::SONG, ABOUT) {
+            return change.by.who != *me && self.about != Some(change.number);
+        }
         let whole = self.shown.get(&id).copied().unwrap_or(0);
         let one = self.fields.get(&(id, field.to_string()));
         let listed = match change.number <= self.forgotten {
@@ -264,6 +287,11 @@ impl Seen {
         let seen = listed.max(whole).max(one.copied().unwrap_or(0));
         change.by.who != *me && change.number > seen
     }
+}
+
+fn about_changed(song: &Song) -> u64 {
+    let last = song.last_changed(Id::SONG, ABOUT);
+    last.map_or(0, |change| change.number)
 }
 
 fn newest(song: &Song) -> u64 {

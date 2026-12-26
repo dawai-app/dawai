@@ -440,6 +440,21 @@ const EXAMPLES: &[(&str, &str)] = &[
          Song loudness target: nothing → -14 LUFS"#,
     ),
     (
+        r#"set song about=A_quiet_one"#,
+        r#"wrote the text about this song
+         wrote the text about this song"#,
+    ),
+    (
+        r#"set song about=A_loud_one"#,
+        r#"changed the text about this song
+         changed the text about this song"#,
+    ),
+    (
+        r#"clear song about"#,
+        r#"took away the text about this song
+         took away the text about this song"#,
+    ),
+    (
         r#"set wob set.speed=300.0
          set bass colour=1
          set hats colour=1
