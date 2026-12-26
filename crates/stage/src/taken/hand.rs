@@ -80,21 +80,22 @@ impl Stage {
         let which = (node, id.to_string());
         let was_on = self.hand_on(node, id).is_some();
         if !self.is_in_the_songs_unit(node, id) {
-            // The edit is for a node that isn't heard yet. What this hand did to the one before it was no edit.
-            self.gives_up(node, id);
-        } else {
-            let stored = self.song.records().value(node, &format!("set.{id}"));
-            self.takes_the_hand_off(node, id, edit, stored);
+            // The edit is for a node that isn't heard yet. What this hand did to the one before it was no edit, and that one stays
+            // there until the swap lands.
+            return self.holds(node, id);
         }
+        let stored = self.song.records().value(node, &format!("set.{id}"));
+        self.takes_the_hand_off(node, id, edit, stored);
         self.notes_the_setting(&which);
         if was_on && edit.is_some() && self.is_over(&which) {
             self.notes_what_a_hand_left(&which);
         }
     }
 
-    /// The hand is off, and there's no edit, because the song can't have what it did: the node is gone from it, or was swapped for
-    /// one that has no such setting, or the edit was refused. The hand keeps the setting where it is. So nothing jumps while the
-    /// removal or the swap waits, nor when that's cancelled or undone.
+    /// The hand is off, and the song can't have what it did to the node that sounds: that's gone from the song, or was swapped for
+    /// one that has no such setting or has it in another unit, or the edit was refused. The hand keeps the setting where it is. So
+    /// nothing jumps while the removal or the swap waits, nor when that's cancelled or undone. A node in another unit never hears
+    /// it.
     pub fn holds(&mut self, node: Id, id: &str) {
         self.takes_the_hand_off(node, id, None, None);
         self.notes_the_setting(&(node, id.to_string()));
@@ -229,19 +230,22 @@ impl Stage {
     }
 
     /// A person's edit has set these. Each is a turn that's over already. It only takes a setting that something else moves or
-    /// has taken: all others are what's stored, as ever.
+    /// has taken, or that the song has at this number already by an edit that still waits: a person's change doesn't wait for that.
+    /// All others are what's stored, as ever.
     pub(crate) fn turned_by_an_edit(&mut self, set: &[(Id, String)], edit: Option<u64>, who: &Who) {
         for (node, id) in set {
             let key = (*node, id.clone());
             let is_taken = self.taken.0.contains_key(&key) && !self.is_over(&key);
             let songs = [self.sound(), self.song.records()];
-            if !is_taken && !songs.iter().any(|song| has_curve(song, *node, id)) {
+            let [heard, stored] = songs.map(|song| song.value(*node, &format!("set.{id}")));
+            let waits = edit.is_none() && heard != stored;
+            if !is_taken && !waits && !songs.iter().any(|song| has_curve(song, *node, id)) {
                 continue;
             }
-            let Some(now) = self.song.records().value(*node, &format!("set.{id}")) else {
+            let Some(now) = stored else {
                 continue;
             };
-            // One that isn't heard, because a swap waits, still ends what a hand did to the node before it.
+            // One that isn't heard, because a swap waits, still takes a hand off the node before it.
             if self.turns(*node, id, now, who) || !self.is_in_the_songs_unit(*node, id) {
                 self.lets_go(*node, id, edit);
             }

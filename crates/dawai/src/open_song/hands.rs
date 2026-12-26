@@ -133,7 +133,8 @@ impl OpenSong {
     }
 
     /// See [`link::Dawai::lets_go`]. If the node was swapped under the hand for one that has the setting in another unit, what the
-    /// hand did before that is left out, and the new node keeps its own value.
+    /// hand did before that is no edit, and the new node keeps its own value. The old one is held where the hand left it for as long
+    /// as it's heard (#1335).
     ///
     /// Letting go never makes a jump by itself (#1206, #1228). So a number outside the range becomes the nearest one inside it: a
     /// node that was swapped in can have a smaller range. If the node is gone from the song, or the new one has no such setting,
@@ -155,7 +156,10 @@ impl OpenSong {
             return Ok(None);
         }
         if is_swapped {
-            self.gives_up_on(node, &setting);
+            // Someone else's hand can still be on the node that sounds, if this one came for the new node only.
+            if let Some(who) = self.stage.hand_on(node, &setting).cloned() {
+                self.holds_still(node, &setting, &who);
+            }
             return Ok(None);
         }
         let holds = about(self.stage.song().records(), node, &setting).map(|of| of.holds);
