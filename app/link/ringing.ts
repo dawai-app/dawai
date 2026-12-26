@@ -1,4 +1,4 @@
-// Says so when something loud goes on after the song has stopped, such as an echo that has run away.
+// Says so when something loud goes on after the song has stopped or a key was let go, such as an echo that has run away.
 import { useEffect, useRef } from "react";
 import { useFrame } from "../look/index.ts";
 import type { Act, Said } from "../views/model.ts";
@@ -15,9 +15,9 @@ export const RINGING = {
 
 /** It goes by Master, because that's what is really heard. */
 export function useRinging(dawai: Dawai, { state, playback, songs }: Known, act: Act, say: (m: Said) => void, unsay: (id: string) => void) {
-  // What's watched since the last stop: whether something goes on, or the notice that it did.
+  // What's watched since the last stop, or since the last key was up while the song stood still: whether something goes on, or the notice that it did.
   const watch = useRef<{ since: number; said: boolean; quiet?: number }>(undefined);
-  const last = useRef({ songs, heard: false }), newest = useRef(act);
+  const last = useRef({ songs, heard: false }), newest = useRef(act), keysUp = useRef(0);
   newest.current = act;
   const there = state === "on", { playing, silent } = playback;
   useEffect(() => {
@@ -28,9 +28,16 @@ export function useRinging(dawai: Dawai, { state, playback, songs }: Known, act:
     else if (!there || playing || before.songs !== songs) { watch.current = undefined; unsay("ringing"); }
   }, [there, playing, silent, songs]);
   useFrame(() => {
+    const now = performance.now(), { down, up } = dawai.keys(), isNew = up !== keysUp.current;
+    keysUp.current = up;
+    // A tried note is meant to sound for as long as its key is down. A notice that's there already stays.
+    if (there && !playing && !watch.current?.said) {
+      if (down && watch.current) watch.current.since = now;
+      else if (!down && isNew) watch.current = { since: now, said: false };
+    }
     const it = watch.current;
     if (!it) return;
-    const now = performance.now(), loud = dawai.loud("main");
+    const loud = dawai.loud("main");
     it.quiet = loud < RINGING.quiet ? (it.quiet ?? now) : undefined;
     if (it.quiet !== undefined && now - it.quiet >= (it.said ? RINGING.gone : RINGING.over)) {
       watch.current = undefined;

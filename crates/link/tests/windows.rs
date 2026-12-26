@@ -1470,7 +1470,7 @@ fn every_example_of_an_action_is_done() {
         assert_eq!(answer["is"], "change", "{}: {answer}", path.display());
         done += 1;
     }
-    assert_eq!(done, 31);
+    assert_eq!(done, 32);
 }
 
 /// The change says which bars were moved, so a window can take its loop along. So does the change that takes it back.
@@ -2566,6 +2566,61 @@ fn a_search_that_is_too_long_or_for_an_unknown_kind_is_refused() {
             json!({"is": "find", "for": "kick", "kind": kind}),
         );
         assert_eq!(refused["is"], "refused", "{kind}");
+    }
+}
+
+/// A key: each note belongs to the window that asked for it, and goes with its connection.
+#[test]
+fn a_window_tries_a_note_and_lets_go_of_it() {
+    let desk = Desk::new();
+    let [mut window, mut other] = [desk.window(), desk.window()];
+    window.greet(SECRET, None);
+    other.greet(SECRET, None);
+    let asks = |window: &mut Window, what: Value| {
+        let ask = window.asks(what);
+        let mut answer = window.until(ask).pop().unwrap();
+        answer.as_object_mut().unwrap().remove("ask");
+        answer
+    };
+    let down = |note: u64| json!({"is": "try_note", "track": "t1", "pitch": 60, "velocity": 100, "note": note});
+    let up = |note: u64| json!({"is": "let_go_note", "note": note});
+    let held = |desk: &Desk| -> Vec<u64> {
+        desk.does(|dawai| dawai.held.iter().map(|((_, note), _)| *note).collect())
+    };
+    let done = json!({"is": "answer"});
+    assert_eq!(asks(&mut window, down(7)), done);
+    assert_eq!(asks(&mut other, down(8)), done);
+    let first = desk.does(|dawai| dawai.held[0].1);
+    assert_eq!((first.pitch, first.velocity), (60, 100));
+    // It has its own numbers.
+    assert_eq!(asks(&mut other, up(7)), done);
+    assert_eq!(held(&desk), [7, 8]);
+    assert_eq!(asks(&mut window, up(7)), done);
+    assert_eq!(held(&desk), [8]);
+
+    desk.does(|dawai| dawai.silent = Ok(Some(link::Silent::NotSoloed)));
+    let answer = asks(&mut window, down(9));
+    assert_eq!(answer, json!({"is": "answer", "silent": "not soloed"}));
+    desk.does(|dawai| dawai.silent = Err("the song plays with its sound off".into()));
+    let answer = asks(&mut window, down(10));
+    let wrong = "The song plays with its sound off";
+    assert_eq!(answer, json!({"is": "refused", "wrong": wrong}));
+    for (field, value) in [
+        ("pitch", json!(128)),
+        ("velocity", json!(0)),
+        ("note", json!(-1)),
+        ("track", json!("bass")),
+    ] {
+        let mut bad = down(11);
+        bad[field] = value;
+        assert_eq!(asks(&mut window, bad)["is"], "refused", "{field}");
+    }
+    assert_eq!(held(&desk), [8, 9]);
+
+    // Whoever goes lets go of its own.
+    other.close();
+    while held(&desk) != [9] {
+        std::thread::sleep(std::time::Duration::from_millis(5));
     }
 }
 

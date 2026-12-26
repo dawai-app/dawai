@@ -135,6 +135,14 @@ impl Speakers {
         self.hands.rest();
     }
 
+    /// The song stands still, and something is about to be heard: see [`Hands::wake`].
+    pub fn wake(&self) {
+        self.hands.wake();
+        if let Some(look) = &self.look {
+            let _ = look.send(()); // as for another player
+        }
+    }
+
     /// See [`Hands::let_go`].
     pub fn let_go(&mut self) -> bool {
         self.hands.let_go()

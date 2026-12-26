@@ -49,6 +49,10 @@ pub struct Program {
     pub levels: Vec<(Id, [f32; 2])>,
     pub clipped: u64,
     pub moving: Vec<stage::Moving>,
+    /// The notes that are held, each by its connection and the window's number for it.
+    pub held: Vec<((u64, u64), link::TryNote)>,
+    /// What's said of a note that's tried.
+    pub silent: Result<Option<link::Silent>, String>,
     pub run: u64,
     /// What windows asked about other songs.
     pub songs: Vec<SongsAsked>,
@@ -113,6 +117,21 @@ impl Dawai for Program {
     }
     fn gives_the_tempo_back(&mut self, who: &Who) -> bool {
         self.stage.gives_the_tempo_back(who)
+    }
+    fn try_note(
+        &mut self,
+        by: (u64, u64),
+        note: link::TryNote,
+    ) -> Result<Option<link::Silent>, String> {
+        let silent = self.silent.clone()?;
+        self.held.push((by, note));
+        Ok(silent)
+    }
+    fn let_go_note(&mut self, by: (u64, u64)) {
+        self.held.retain(|(its, _)| *its != by);
+    }
+    fn lets_go_of_notes(&mut self, line: u64) {
+        self.held.retain(|((its, _), _)| *its != line);
     }
     fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
         self.stage.undo(number, ask)
@@ -288,6 +307,8 @@ impl Desk {
                 levels: vec![],
                 clipped: 0,
                 moving: vec![],
+                held: vec![],
+                silent: Ok(None),
                 run: 0,
                 songs: vec![],
                 exports: vec![],
