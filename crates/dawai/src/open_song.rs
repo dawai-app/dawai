@@ -388,6 +388,34 @@ pub struct Health {
     pub kept: Option<WhatsKept>,
 }
 
+/// Whether an agent is told this. It names every kind, so that whoever adds one has to decide.
+fn is_for_agents(what: &Told) -> bool {
+    match what {
+        // It has left the list of what's waiting, or does something else than what was asked for.
+        Told::CameForward { .. }
+        | Told::HeardEarly { .. }
+        | Told::Cancelled { .. }
+        | Told::AgentsStopped { .. }
+        | Told::PersonFirst
+        | Told::WentBy { .. }
+        | Told::OtherLoop { .. }
+        | Told::PersonsTrack { .. }
+        | Told::ClipIsGone { .. }
+        | Told::PlayerIsGone { .. }
+        | Told::PlayerDidntStart { .. }
+        | Told::PlayerEnded { .. }
+        | Told::KnobTaken { .. }
+        | Told::RampDoesntFit { .. }
+        | Told::RampTaken { .. }
+        | Told::TempoTaken { .. }
+        | Told::TempoRampTaken { .. } => true,
+        // A new tempo moves everything that waits. Only another bar would be worth a line, and that's #1295.
+        Told::Moved { .. } => false,
+        // It's still in the list of what's waiting, with what it needs.
+        Told::Waits { .. } => false,
+    }
+}
+
 impl OpenSong {
     /// A song that nobody saves, such as one for a test: it's gone when dawai stops. No recording is loaded yet.
     pub fn new(song: Song, moves: Moves) -> OpenSong {
@@ -1034,30 +1062,36 @@ impl OpenSong {
         self.keep_the_news();
     }
 
-    /// Keeps what an agent has to be told. Nobody reads the rest yet: the list of what's waiting says where everything is.
+    /// Keeps what an agent has to be told. A person sees it in the window.
     fn keep_the_news(&mut self) {
         for news in self.stage.take_news() {
-            let is_told = matches!(
-                news.what,
-                Told::PersonFirst
-                    | Told::OtherLoop { .. }
-                    | Told::WentBy { .. }
-                    | Told::KnobTaken { .. }
-                    | Told::PersonsTrack { .. }
-                    | Told::RampTaken { .. }
-                    | Told::TempoTaken { .. }
-                    | Told::TempoRampTaken { .. }
-                    | Told::RampDoesntFit { .. }
-                    | Told::PlayerIsGone { .. }
-                    | Told::PlayerDidntStart { .. }
-                    | Told::PlayerEnded { .. }
-                    | Told::AgentsStopped { .. }
-            );
-            if is_told && news.to != self.you.who {
-                let all = self.news.entry(news.to).or_default();
-                all.push((news.number, news.what));
+            if !is_for_agents(&news.what) || news.to == self.you.who {
+                continue;
             }
+            let is_early = matches!(news.what, Told::HeardEarly { .. });
+            // It's undone, and something else has the same value.
+            if is_early && self.stage.song().undone_by(news.number).is_some() {
+                continue;
+            }
+            let all = self.news.entry(news.to).or_default();
+            // Each turn and undo of a knob makes the same change heard early again, and what became of it since says more.
+            let is_over =
+                is_early || matches!(news.what, Told::CameForward { .. } | Told::Cancelled { .. });
+            all.retain(|(number, what)| match what {
+                _ if *number != news.number => true,
+                Told::HeardEarly { .. } => !is_over,
+                // What undid it was undone too.
+                Told::Cancelled { .. } => !is_early,
+                _ => true,
+            });
+            all.push((news.number, news.what));
         }
+    }
+
+    /// Whether there's something to tell this agent.
+    pub(crate) fn has_to_tell(&mut self, who: &Who) -> bool {
+        self.keep_the_news();
+        self.news.contains_key(who)
     }
 
     /// What there is to tell this agent, once.
@@ -2521,6 +2555,10 @@ impl link::Dawai for OpenSong {
 
     fn cancel(&mut self, number: u64, by: By) -> Result<Cancelled, Refused> {
         self.cancel(number, by)
+    }
+
+    fn stop_agents(&mut self, by: By) -> Result<StoppedAgents, Refused> {
+        self.stop_agents(by)
     }
 
     fn would_press(&mut self, press: &KeepPress) -> Result<Keep, CantKeep> {

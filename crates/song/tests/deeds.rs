@@ -149,6 +149,8 @@ fn a_larger_action_is_told_as_what_was_done() {
                     from: bar(4.5),
                     until: bar(6.0),
                     to: bar(20.0),
+                    along: Along::Nothing,
+                    fills: vec![],
                 };
                 draft.copy_bars(copy).map(drop)
             },

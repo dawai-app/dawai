@@ -42,7 +42,10 @@ pub struct Given {
     /// running clock of whoever plays it.
     pub from: Ticks,
     pub long: Ticks,
-    /// Counted from there, and in order.
+    /// Where it's first heard, for one without a clip. Between `from` and there the track is silent, and a note held since then plays
+    /// the rest, as in a clip that begins partway in its loop.
+    pub begins: Ticks,
+    /// Counted from `from`, and in order.
     pub notes: Arc<[Note]>,
 }
 

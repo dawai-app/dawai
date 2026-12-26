@@ -9,18 +9,28 @@ use serde_json::{Value, json};
 
 #[path = "common/agent.rs"]
 mod agent;
+#[path = "together/became.rs"]
+mod became;
 #[path = "together/exports.rs"]
 mod exports;
 #[path = "together/files.rs"]
 mod files;
+#[path = "together/instrument.rs"]
+mod instrument;
 #[path = "together/jam.rs"]
 mod jam;
 #[path = "together/people.rs"]
 mod people;
 #[path = "together/picks.rs"]
 mod picks;
+#[path = "together/players.rs"]
+mod players;
 #[path = "together/ramp.rs"]
 mod ramp;
+#[path = "together/restart.rs"]
+mod restart;
+#[path = "together/rewrites.rs"]
+mod rewrites;
 #[path = "together/songs.rs"]
 mod songs;
 #[path = "together/still_heard.rs"]

@@ -40,16 +40,40 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: ${{ inputs.level == 'deep' && 180 || 30 }}
     outputs:
-      said: ${{ steps.check.outputs.said }}
+      said: ${{ steps.check.outputs.said || steps.code.outputs.said }}
     env:
       LEVEL: ${{ inputs.level || 'full' }}
     steps:
-      # All of it, with tags: some checks compare with main, and with the copies of it that songs came from.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The commit this run is for, with main and the tags: some checks compare with main, and with the copies of it that
+      # songs came from. Not the other branches: they're over 20 times as much. GitHub sometimes stops sending for many
+      # minutes, so each try has a minute and a folder of its own, and only a whole one is used. It takes seconds normally.
+      - id: code
         if: github.event_name != 'pull_request'
-        with:
-          fetch-depth: 0
-          persist-credentials: false
+        env:
+          REPO: ${{ github.server_url }}/${{ github.repository }}
+          GIT_TERMINAL_PROMPT: 0
+        run: |
+          for try in 1 2 3; do
+            new="$RUNNER_TEMP/code-$try"
+            git init -q -b none "$new"
+            git -C "$new" remote add origin "$REPO"
+            began=$SECONDS
+            if timeout -k 5 60 git -C "$new" fetch -q --no-tags origin "$GITHUB_SHA" "+refs/heads/main:refs/remotes/origin/main" "+refs/tags/*:refs/tags/*"; then
+              echo "Fetched the code at try $try, in $((SECONDS - began)) s"
+              mv "$new/.git" .git
+              git checkout -q --detach "$GITHUB_SHA"
+              [ "$(git rev-parse HEAD)" = "$GITHUB_SHA" ]
+              left="$(git status --porcelain)"
+              [ -z "$left" ]
+              exit 0
+            fi
+            echo "Try $try to fetch the code failed after $((SECONDS - began)) s"
+            sleep 5
+          done
+          said="FAILED: GitHub did not send the code in three tries. That says nothing about the change."
+          echo "$said"
+          echo "said=$said" >> "$GITHUB_OUTPUT"
+          exit 1
       # What there is to do: nothing, a changelog line, or everything. In the queue, a change to CHANGELOG.md and to
       # nothing else is a changelog line. When that isn't certain, it's everything.
       - id: what

@@ -13,6 +13,8 @@ use serde_json::Value;
 use song::Id;
 use stage::{Act, Refused, Stage, Told, When};
 
+mod became;
+mod in_step;
 mod launching;
 pub(crate) use launching::nothing_in;
 mod looping;
@@ -273,7 +275,9 @@ fn carries_out(
     settings.extend(tempo.says(call, &acts, &asked));
     let tracks = before.says(call, &acts, &asked);
     let players = ran.says(call, &acts, &asked);
-    for one in tracks.into_iter().chain(settings).chain(players) {
+    let step = in_step::says(call, &acts, &asked);
+    let all = step.into_iter().chain(tracks).chain(settings);
+    for one in all.chain(players) {
         said += &format!(" {one}");
     }
     for one in the_loop.says(call, &acts, &asked) {
@@ -563,6 +567,7 @@ pub fn news(call: &mut Call) -> String {
         .map(|(number, _)| *number)
         .collect();
     says.extend(person_first(&numbers));
+    says.extend(became::told(call, &all));
     says.extend(all.iter().filter_map(|(number, what)| {
         let told = looping::told(call, *number, what);
         let told = told.or_else(|| settings::told(call, *number, what));

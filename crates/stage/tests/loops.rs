@@ -260,6 +260,90 @@ fn if_its_bars_move_away_the_song_goes_there_on_the_next_bar() {
     assert_eq!((now(&paused).0, paused.waiting()), (5.0, vec![]));
 }
 
+/// Bars 5 to 8 should go round, and have moved away from under the song. `also` comes just before they do.
+fn outside(also: impl Fn(&mut Stage)) -> Stage {
+    let mut stage = playing(5);
+    loops(&mut stage, bars(5, 8), person());
+    signature(&mut stage, 7, 8, person());
+    let to = stage.looping().unwrap().to;
+    stage.jump(Ticks(to.0 - 10));
+    also(&mut stage);
+    signature(&mut stage, 4, 4, person());
+    stage
+}
+
+/// The number of the cue that takes the song to them, and whether it does.
+fn goes_there(stage: &Stage) -> Option<u64> {
+    let all = stage.waiting();
+    let mut own = all.iter().filter(|line| line.title == "loop bars 5-8");
+    let number = own.next().map(|line| line.number);
+    assert_eq!(own.next(), None);
+    // The next bar line is a bar away at most.
+    let mut stage = stage.clone();
+    stage.play_to(stage.now().sample + SAMPLES);
+    assert_eq!(number.is_some(), now(&stage).0.floor() == 5.0);
+    number
+}
+
+/// #1162, as sessions 30259 and 3026338 had it. What waits for a later bar changes nothing about where the song goes now.
+#[test]
+fn whatever_waits_for_later_the_song_goes_to_the_bars_that_moved() {
+    let far = |stage: &mut Stage| loops(stage, bars(20, 21), agent(When::AtBar(30)));
+    let off = |stage: &mut Stage| loops(stage, Loops::Off, agent(When::AtBar(30)));
+    // It was waiting before they moved, or is asked for after that.
+    let before = outside(|stage| drop(far(stage)));
+    let mut after = outside(|_| ());
+    far(&mut after);
+    for stage in [&before, &after] {
+        assert!(goes_there(stage).is_some());
+        assert_eq!(stage.waiting().len(), 2);
+        // An "off" for later takes only the later one out.
+        let mut stage = stage.clone();
+        off(&mut stage);
+        assert!(goes_there(&stage).is_some());
+    }
+    let there_already = outside(|stage| drop(off(stage)));
+    assert!(goes_there(&there_already).is_some());
+}
+
+#[test]
+fn only_taking_back_the_cue_for_the_bars_that_moved_turns_the_loop_off() {
+    let mut stage = outside(|_| ());
+    let own = goes_there(&stage).unwrap();
+    // A person's for the same bar line takes its place, and it comes again when that's taken back.
+    let other = loops(&mut stage, bars(20, 21), person().at(When::Bar));
+    assert_eq!(goes_there(&stage), None);
+    stage.cancel(other.number, by("person")).unwrap();
+    let again = goes_there(&stage).unwrap();
+    assert!(again > own && is_on(&stage));
+    // Taken back itself, it doesn't come again, and what waits for later stays.
+    let far = loops(&mut stage, bars(20, 21), agent(When::AtBar(30)));
+    stage.cancel(again, by("person")).unwrap();
+    assert!(!is_on(&stage));
+    let numbers: Vec<u64> = stage.waiting().iter().map(|line| line.number).collect();
+    assert_eq!(numbers, [far.number]);
+    let edited = edit(&mut stage, person());
+    assert!(edited.landed.is_some());
+    assert_eq!(goes_there(&stage), None);
+}
+
+/// In a pause too: another loop was to start by the bar line, and is taken back before the song plays on.
+#[test]
+fn what_is_taken_back_in_a_pause_leaves_the_song_going_to_the_bars_that_moved() {
+    let mut cancelled = outside(|_| ());
+    let other = loops(&mut cancelled, bars(20, 21), person().at(When::Bar));
+    cancelled.pause();
+    cancelled.cancel(other.number, by("person")).unwrap();
+    let mut stopped = outside(|stage| drop(loops(stage, bars(20, 21), agent(When::Bar))));
+    assert_eq!(goes_there(&stopped), None);
+    stopped.pause();
+    stopped.stop_agents(by("person"), false).unwrap();
+    for mut stage in [cancelled, stopped] {
+        stage.play();
+        assert!(goes_there(&stage).is_some() && is_on(&stage));
+    }
+}
+
 /// What would take the song back in goes with the loop, so nothing turns it on again.
 #[test]
 fn once_the_loop_is_off_nothing_takes_the_song_back_to_it() {

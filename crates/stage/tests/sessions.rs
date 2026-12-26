@@ -11,12 +11,14 @@ use players::{Gave, Moves, Note, Point, Setting, Stopped, Then, To};
 use song::random::{Dice, allowed, proposed};
 use song::*;
 use stage::*;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
+use std::io::Write;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::rc::Rc;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::time::{Duration, Instant};
 use time::{BarBeat, Line, Ticks};
 
 mod common;
@@ -30,6 +32,36 @@ const MISSED: &str = "a person's could have landed with a few others";
 /// nobody is told. So these may no longer try what they once found, most of all since #61's actions are among the random edits:
 /// #469 looks at them one by one. What a session finds needs a small test of its own. 4197, 8287 and 16220 have one in moments.rs.
 const FOUND: [u64; 8] = [1_266, 1_520, 7_160, 8_514, 17_631, 573, 100_142, 102_808];
+
+/// An ordinary session takes a tenth of a second, and a few that go on to a far bar take some seconds.
+const TOO_LONG: Duration = Duration::from_secs(120);
+/// The sessions that go on now: since when, and what each does.
+static GOING: Mutex<BTreeMap<u64, (Instant, String)>> = Mutex::new(BTreeMap::new());
+thread_local!(static SEED: Cell<u64> = const { Cell::new(0) });
+
+/// Says where the session of this thread is, for one that doesn't end.
+fn is_at(turn: usize, what: &str) {
+    if let Some((_, at)) = GOING.lock().unwrap().get_mut(&SEED.get()) {
+        *at = format!("turn {turn}, {what}");
+    }
+}
+
+/// A thread can't be stopped from outside, so a session that doesn't end ends all of them, as a failure.
+fn all_end_in_time(left: &AtomicU64) {
+    while left.load(Ordering::Relaxed) > 0 {
+        std::thread::sleep(Duration::from_millis(20));
+        let going = GOING.lock().unwrap();
+        let old = going
+            .iter()
+            .find(|(_, (since, _))| since.elapsed() > TOO_LONG);
+        if let Some((seed, (_, at))) = old {
+            // Not `eprintln!`: the test's own output is only shown once it has ended.
+            let line = format!("session {seed} hasn't ended after {TOO_LONG:?}. It's at {at}");
+            writeln!(std::io::stderr(), "{line}").unwrap();
+            std::process::exit(101);
+        }
+    }
+}
 
 fn from_outside(name: &str, usual: u64) -> u64 {
     let given = std::env::var(name).ok();
@@ -81,6 +113,7 @@ fn many_sessions_go_right_and_try_everything() {
         "landed with the list unfinished",
         "hidden, and not heard",
         "undone, and still waits",
+        "undone, and landed with nothing to do",
         "a cut brought forward what waits",
         "a cut waited for what waits",
         "a group started again",
@@ -245,6 +278,15 @@ fn a_cut_that_missed_its_bar_is_for_the_next_one_after_a_jump_too() {
     assert_eq!(lands(&session), bar(7));
 }
 
+/// Counts its thread out, also when that ends by a panic.
+struct Done<'a>(&'a AtomicU64);
+
+impl Drop for Done<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
 /// As session 100421 once had it. An agent's edit is past its bar and only waits for another agent's. That one comes forward with
 /// a person's, which could land because what held it up was cancelled. So the first lands too, in the middle of a bar.
 #[test]
@@ -356,13 +398,19 @@ fn run(seeds: impl Iterator<Item = u64> + Send) -> Counts {
         going.then(|| seeds.lock().unwrap().next()).flatten()
     };
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(4));
+    let left = AtomicU64::new(threads as u64);
     std::thread::scope(|scope| {
         for _ in 0..threads {
             scope.spawn(|| {
+                let _done = Done(&left);
                 let mut counts = Counts::new();
                 while let Some(seed) = next() {
+                    SEED.set(seed);
+                    GOING.lock().unwrap().insert(seed, (Instant::now(), String::new()));
                     let run = AssertUnwindSafe(|| Session::new(seed).run(&mut counts));
-                    if catch_unwind(run).is_err() {
+                    let went = catch_unwind(run);
+                    GOING.lock().unwrap().remove(&seed);
+                    if went.is_err() {
                         failed.store(true, Ordering::Relaxed); // the others can stop
                         panic!("run it again with: STAGE_SEED={seed} STAGE_SESSIONS=1 cargo test -p stage --test sessions");
                     }
@@ -374,6 +422,7 @@ fn run(seeds: impl Iterator<Item = u64> + Send) -> Counts {
                 }
             });
         }
+        all_end_in_time(&left);
     });
     let (total, sessions) = (total.into_inner().unwrap(), sessions.into_inner());
     for (what, n) in &total {
@@ -443,6 +492,8 @@ struct Session {
     missed_some: bool,
     /// These asked for a bar that went by while their recording loaded.
     missed: BTreeSet<u64>,
+    /// Somebody was told that these won't happen.
+    wont_happen: BTreeSet<u64>,
     /// How many were told since the last count that their bar doesn't come again.
     went_by: u64,
     /// The longest bar there has been, in ticks.
@@ -531,6 +582,7 @@ impl Session {
             known: RefCell::new(None),
             missed_some: false,
             missed: BTreeSet::new(),
+            wont_happen: BTreeSet::new(),
             went_by: 0,
             longest: 0,
             cues: BTreeSet::new(),
@@ -569,6 +621,9 @@ impl Session {
                 self.missed.insert(news.number);
                 self.went_by += 1;
             }
+            if let Told::Cancelled { .. } = news.what {
+                self.wont_happen.insert(news.number);
+            }
         }
         all
     }
@@ -579,6 +634,7 @@ impl Session {
         }
         self.stage.play();
         for turn in 0..120 {
+            is_at(turn, "what somebody does");
             // Something waits for a bar to come round again. Now and then it doesn't.
             let comes_again = |w: &Waiting| self.again.contains(&w.number) && !w.held;
             if self.performs && self.stage.waiting().iter().any(comes_again) && self.dice.one_in(4)
@@ -601,6 +657,7 @@ impl Session {
                 18 => self.launch(),
                 _ => self.play(counts),
             }
+            is_at(turn, "players and bars");
             self.has_players(counts);
             self.moves_bars(counts);
             for news in self.take_news() {
@@ -616,6 +673,7 @@ impl Session {
             }
             self.note_the_longest(&plain(self.stage.sound()));
             self.keeps_to_the_loop(counts);
+            is_at(turn, "the next bars");
             self.the_next_bars_come(counts);
             self.plays_what_it_was_told(counts);
             let person = |w: &Waiting| w.held && w.who == self.people[0];
@@ -624,12 +682,15 @@ impl Session {
                 self.goes_back_both_ways(counts);
             }
             if turn % 20 == 19 {
+                is_at(turn, "all agents stop");
                 self.all_agents_stop_elsewhere(counts);
             }
             if turn % 10 == 5 {
+                is_at(turn, "what's hidden");
                 self.nothing_is_heard_of_what_is_hidden(counts);
                 self.says_what_is_undone(counts);
             }
+            is_at(turn, "what's held");
             if self.asks_again {
                 self.stage.nothing_more_can_land();
             }
@@ -637,6 +698,7 @@ impl Session {
                 self.nothing_waits_for_nothing(counts);
             }
         }
+        is_at(120, "the end");
         self.finish(counts);
     }
 
@@ -782,6 +844,22 @@ impl Session {
             };
             same && other.id() == fact.id()
         })
+    }
+
+    /// These land, and nothing is heard of those that somebody was told won't happen. One that was brought back since can be.
+    fn keeps_what_was_said(&self, edits: &[u64], counts: &mut Counts) {
+        let mut all = self.landed.clone();
+        all.extend(edits);
+        for number in edits.iter().filter(|n| self.wont_happen.contains(n)) {
+            if self.stage.song().undone_by(*number).is_none() {
+                continue;
+            }
+            let mut facts = self.change(*number).facts.iter();
+            let is_settled = facts.all(|fact| self.is_settled(&all, *number, fact));
+            assert!(is_settled, "#{number} lands, and was said not to");
+            let what = "undone, and landed with nothing to do";
+            *counts.entry(what.into()).or_default() += 1;
+        }
     }
 
     /// Whether something of it is still to be heard.
@@ -966,17 +1044,16 @@ impl Session {
             count("goes round");
         } else {
             let waiting = self.stage.waiting();
-            let there = |act: &Act| matches!(act, Act::Loop(loops) if loops.starts());
-            let goes_there = waiting.iter().any(|line| line.acts.iter().any(there));
-            // Or it's turned off by then, which takes the place of going there. Off at a later bar doesn't.
+            // The song goes there by the next bar line, or another loop starts by then, or it's turned off, which takes the place
+            // of going there. What waits for a later bar doesn't count.
             let sound = self.stage.sound();
             let next = self.course().moment(When::Bar, None, sound, &self.launched);
             let next = next.unwrap().unwrap();
-            let off = |act: &Act| matches!(act, Act::Loop(loops) if !loops.starts());
-            let goes_off = waiting.iter().any(|line| {
-                line.lands.is_some_and(|at| at.running <= next) && line.acts.iter().any(off)
+            let loops = |act: &Act| matches!(act, Act::Loop(_));
+            let goes_there = waiting.iter().any(|line| {
+                line.lands.is_some_and(|at| at.running <= next) && line.acts.iter().any(loops)
             });
-            assert!(goes_there || goes_off, "{waiting:?}");
+            assert!(goes_there, "{waiting:?}");
             count("its bars moved away from the song");
         }
     }
@@ -1036,8 +1113,9 @@ impl Session {
 
     /// What should be sounding, and whether it is.
     fn landed_now(&mut self, landed: Option<&Landed>, counts: &mut Counts) {
-        let mut count = |what: &str| *counts.entry(what.into()).or_default() += 1;
         let Some(now) = landed else { return };
+        self.keeps_what_was_said(&now.edits, counts);
+        let mut count = |what: &str| *counts.entry(what.into()).or_default() += 1;
         self.tracks_since.push(tracks_of(self.stage.sound()));
         for cue in &now.cues {
             self.lands_once(*cue);
@@ -2730,6 +2808,7 @@ impl Session {
         for now in landed {
             let at = now.at.sample;
             self.when.extend(now.edits.iter().map(|n| (at, *n)));
+            self.keeps_what_was_said(&now.edits, counts);
             let edits = now.edits.iter();
             edits.for_each(|n| assert!(self.landed.insert(*n), "it lands once"));
             let mut edits = now.edits.iter();
@@ -2972,6 +3051,13 @@ impl Session {
         lands(no_loop.unwrap().landed.as_slice());
         for _ in 0..50 {
             stage.play();
+            // The next can be months away, with every loop of a player in between.
+            for (player, is) in stage.players() {
+                if matches!(is, PlayerIs::Running { .. } | PlayerIs::Starting { .. }) {
+                    let ended = stage.cue("ended", vec![Act::EndPlayer { player }], by());
+                    lands(ended.unwrap().landed.as_slice());
+                }
+            }
             if let Some(file) = stage.waiting().iter().find_map(|w| w.loading.first()) {
                 lands(stage.loaded(&[file]).as_slice());
                 continue;

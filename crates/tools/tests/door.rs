@@ -181,6 +181,33 @@ fn whoever_has_the_key_is_let_in_and_nobody_else() {
     }
 }
 
+/// The instructions are the one thing that needs no key.
+#[test]
+fn the_instructions_are_for_anyone_on_this_mac_but_no_web_page() {
+    let there = open();
+    let asks = |line: &str, host: &str, more: &str| there.sends(&request(line, host, more));
+    for more in ["", "Sec-Fetch-Site: none\r\n"] {
+        // What comes with it, here a whole message, isn't answered.
+        let (got, reply) = asks("GET /SKILL.md", HOST, more);
+        assert_eq!(got, 200, "{more}");
+        let (head, text) = reply.split_once("\r\n\r\n").unwrap();
+        assert!(head.contains("Content-Type: text/plain"), "{head}");
+        assert!(text == tools::SKILL, "it isn't the file, whole");
+    }
+    for (line, host, more, expected) in [
+        ("GET /SKILL.md", HOST, "Origin: null\r\n", 403),
+        ("GET /SKILL.md", HOST, "Sec-Fetch-Site: cross-site\r\n", 403),
+        ("GET /SKILL.md", "Host: evil.example:PORT\r\n", "", 403),
+        // All the rest is as it was.
+        ("POST /SKILL.md", HOST, "", 404),
+        ("GET /skills", HOST, "", 404),
+        ("GET /mcp/KEY/SKILL.md", HOST, "", 410),
+        ("GET /mcp/KEY", HOST, "", 405),
+    ] {
+        assert_eq!(asks(line, host, more).0, expected, "{line} {host} {more}");
+    }
+}
+
 #[test]
 fn what_isnt_a_whole_request_is_refused() {
     let there = open();

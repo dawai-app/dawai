@@ -994,13 +994,14 @@ fn the_address_for_agents_is_only_in_the_answer_to_who_asks_for_it() {
         address: "http://127.0.0.1:7373/mcp/a-key".into(),
         key: "a-key".into(),
         is_new: false,
+        instructions: "Look first.",
     };
     assert!(!format!("{at:?}").contains("a-key"));
     let given = at.clone();
     desk.does(move |dawai| dawai.address = Ok(given));
     let ask = one.asks(json!({"is": "address"}));
     let said = one.until(ask);
-    let answer = json!({"is": "answer", "ask": ask, "address": at.address, "key": at.key});
+    let answer = json!({"is": "answer", "ask": ask, "address": at.address, "key": at.key, "instructions": at.instructions});
     assert_eq!(said, [answer]);
     // The other window hears nothing of it: the next it's told is this.
     let ask = one.asks(adds(16));
@@ -1291,6 +1292,25 @@ fn renamed(json: &mut Value, names: &[(&str, String)]) {
         Value::Object(all) => all.values_mut().for_each(|one| renamed(one, names)),
         _ => {}
     }
+}
+
+/// An agent's edit that waits goes, in the change that the answer is in. With nothing of an agent's there's no change.
+#[test]
+fn a_window_stops_the_agents() {
+    let (desk, mut window) = plays();
+    let waits = agents_tempo(&desk, 100.0, None, 9);
+    let ask = window.asks(json!({"is": "stop_agents"}));
+    let answer = window.until(ask).pop().unwrap();
+    assert_eq!(answer["is"], "change", "{answer}");
+    let stopped = json!({"cancelled": 1, "ramps": 0, "players": 0, "song": false, "stays": []});
+    assert_eq!(answer["answer"]["stopped"], stopped, "{answer}");
+    let undoes = json!([waits]);
+    assert_eq!(answer["change"]["undoes"], undoes);
+
+    let ask = window.asks(json!({"is": "stop_agents"}));
+    let answer = window.until(ask).pop().unwrap();
+    assert_eq!(answer["is"], "answer");
+    assert_eq!(answer["stopped"]["cancelled"], 0);
 }
 
 /// Each example in messages/ that has an action, on a song with something for all of them.

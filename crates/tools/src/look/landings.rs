@@ -4,19 +4,22 @@ use crate::about::listed;
 use crate::heard::place_words;
 use crate::{Call, Seen};
 use song::Who;
-use stage::{Act, Place, Stage};
+use stage::{Act, Place, Stage, Waiting};
 use std::collections::BTreeSet;
 
 pub(crate) type Landings = BTreeSet<u64>;
 
-/// The numbers of the agent's own edits and cues that wait. Not a cue with a ramp: the agent waits for that to arrive.
+/// The numbers of the agent's own edits and cues that wait. Not a cue with a ramp: the agent waits for that to arrive. Nor an edit
+/// that was undone and has nothing left to do: nobody hears it when it lands.
 pub(crate) fn under_way(stage: &Stage, me: &Who) -> Landings {
     let mine = stage.waiting().into_iter().filter(|one| one.who == *me);
     let has_ramp = |acts: &[Act]| {
         acts.iter()
             .any(|act| matches!(act, Act::Ramp { .. } | Act::RampTempo { .. }))
     };
-    mine.filter(|one| !has_ramp(&one.acts))
+    let is_over =
+        |one: &Waiting| one.undone_by.is_some() && !one.is_cue && stage.is_settled(one.number);
+    mine.filter(|one| !has_ramp(&one.acts) && !is_over(one))
         .map(|one| one.number)
         .collect()
 }
@@ -69,8 +72,21 @@ fn gone(stage: &Stage, numbers: &Landings, already: &str) -> Option<String> {
     // Where they landed, in the order they did, and those at one place together.
     let mut landed: Vec<(Option<Place>, Option<String>, Vec<u64>)> = vec![];
     let mut taken_out = vec![];
+    let undoes = |by: &u64, number: u64| {
+        let change = stage.song().change(*by);
+        change.is_some_and(|change| change.undoes.contains(&number))
+    };
+    let mut have_landed: BTreeSet<u64> = BTreeSet::new();
     for noted in stage.log_since(first).filter_map(|entry| entry.noted) {
         let edits = noted.landed.iter().flat_map(|together| &together.edits);
+        have_landed.extend(edits.clone());
+        // Nobody ever heard one that landed with its undo, or after it.
+        let undone = |number: &u64| {
+            let undo = stage.song().undone_by(*number);
+            undo.is_some_and(|undo| have_landed.contains(&undo))
+        };
+        let out = edits.clone().filter(|number| undone(number));
+        taken_out.extend(out.filter(|number| left.remove(number)));
         for number in edits.chain(&noted.cues) {
             if left.remove(number) {
                 let at = place_words(stage, noted.at);
@@ -83,6 +99,17 @@ fn gone(stage: &Stage, numbers: &Landings, already: &str) -> Option<String> {
         let out = noted.took_out.iter().filter(|number| left.remove(number));
         taken_out.extend(out.copied());
     }
+    // One that was cancelled never landed.
+    let out: Landings = { left.iter().copied() }
+        .filter(|number| {
+            stage
+                .song()
+                .since(*number)
+                .any(|by| undoes(&by.number, *number))
+        })
+        .collect();
+    left.retain(|number| !out.contains(number));
+    taken_out.extend(out);
     // The log doesn't have the place any more.
     if !left.is_empty() {
         landed.push((None, None, left.into_iter().collect()));

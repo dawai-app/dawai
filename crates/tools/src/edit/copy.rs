@@ -10,7 +10,7 @@ use crate::about::{few, in_order, time_in, timeline, track_of};
 use crate::look::values::Reading;
 use crate::places::plain;
 use serde_json::Value as Json;
-use song::{ClipAt, CopyBars, CopyTrack, Id, Kind, Outcome, Record, Records, Step};
+use song::{Along, ClipAt, CopyBars, CopyTrack, Id, Kind, Outcome, Record, Records, Step};
 use std::collections::HashSet;
 use time::Ticks;
 
@@ -77,6 +77,30 @@ pub fn clips_on(reading: &Reading, tracks: &[Id]) -> Vec<Was> {
         }
     }
     all
+}
+
+/// The clips on the timeline that bars going in or out cut, and all the others, which only move. `is_cut` is asked where
+/// each starts and ends. `longer` is added to the end of each that's cut, so that its second part is found after the gap.
+pub(super) fn in_the_cut(
+    reading: &Reading,
+    is_cut: impl Fn(Ticks, Ticks) -> bool,
+    longer: Ticks,
+) -> (Vec<Was>, Vec<Id>) {
+    let all = clips_on(reading, &in_order(reading.song, Kind::Track));
+    let (cut, others): (Vec<Was>, Vec<Was>) =
+        all.into_iter().partition(|was| is_cut(was.at, was.end));
+    let cut = cut.into_iter().map(|was| Was {
+        end: Ticks(was.end.0 + longer.0),
+        ..was
+    });
+    (
+        cut.collect(),
+        others.into_iter().map(|was| was.clip).collect(),
+    )
+}
+
+pub(super) fn clips_of(all: &[Was]) -> Vec<Id> {
+    all.iter().map(|was| was.clip).collect()
 }
 
 /// Those that are gone, or start or end somewhere else. Each of them was in the way.
@@ -482,6 +506,8 @@ fn bars(draft: &mut Making, fields: &Fields) -> Result<Vec<Act>, Refusal> {
             from: bars.from,
             until: bars.until,
             to: at,
+            along: Along::Nothing,
+            fills: vec![],
         };
         (sources, says, copy)
     };
@@ -551,7 +577,7 @@ fn has_one_like(records: &Records, clip: Id, curve: &Record) -> bool {
 
 /// What stayed with the first one: its players and connections, and the automation that a clip's `copy` has no place for.
 /// The song says what stayed for the whole edit, and not for which copy.
-fn stayed(
+pub(super) fn stayed(
     reading: &Reading,
     outcome: &Outcome,
     sources: &[Id],

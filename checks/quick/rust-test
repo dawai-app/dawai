@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# affects: crates/**, Cargo.toml, Cargo.lock, .cargo/**, rust-toolchain*, plan/node-files.md, sounds/**, checks/only/*, checks/parts.json, checks/programs.py, checks/quick/rust-test
+# affects: crates/**, Cargo.toml, Cargo.lock, .cargo/**, rust-toolchain*, plan/node-files.md, skills/dawai/SKILL.md, sounds/**, checks/only/*, checks/parts.json, checks/programs.py, checks/quick/rust-test
 """Every Rust test passes.
 
 In `./check quick`, only the tests that the change can reach: those of the crates it changes, and of every crate that uses
