@@ -1098,6 +1098,6 @@ fn volume_is_the_persons_and_no_step_sets_it() {
         json!({"volume": -6}),
     ] {
         let no = desk.refuses(json!([step]));
-        assert!(no.contains("only they can move it. Ask them to"), "{no}");
+        assert!(no.contains("only they can move it. How loud"), "{no}");
     }
 }

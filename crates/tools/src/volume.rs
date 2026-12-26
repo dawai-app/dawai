@@ -43,7 +43,7 @@ pub(crate) fn is_meant(name: &str) -> bool {
 pub(crate) fn cant() -> Refusal {
     Refusal::new(
         "Volume is how loud dawai is on the person's Mac. It isn't in the song, and only they can move it",
-        "Ask them to, at the bottom left of dawai's window. How loud something is in the song is its level, such as bass.level",
+        "How loud something is in the song is its level, such as bass.level. If the person hears too little, ask them to turn Volume up a little at a time, at the bottom left of dawai's window",
     )
 }
 

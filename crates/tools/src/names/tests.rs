@@ -328,7 +328,7 @@ fn what_is_not_there_lists_what_is() {
     );
     // What isn't the song's at all.
     let no = refused(&song.made, " Volume");
-    assert!(no.contains("only they can move it. Ask them to"), "{no}");
+    assert!(no.contains("only they can move it. How loud"), "{no}");
     let no = refused(&song.made, "pads/answer");
     assert!(
         no.starts_with("There's no \"answer\" on Pads. It has Pads/"),
