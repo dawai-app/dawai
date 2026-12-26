@@ -471,7 +471,7 @@ html { overscroll-behavior: none; }
 .sound-rows { position: relative; min-height: 100%; display: flex; flex-direction: column; justify-content: space-between; padding: 6px 4px 6px 26px; }
 /* "To Master" stands under its level and inside its row, so what's centred stands that much higher. Not by padding, or a row
  * with a tall box would grow. */
-.sound-row { position: relative; flex: 1; min-height: 64px; display: flex; align-items: center; gap: 16px; }
+.sound-row { position: relative; flex: 1; min-height: 60px; display: flex; align-items: center; gap: 16px; }
 .sound-row > .wire { position: absolute; z-index: 0; left: 20px; right: 20px; top: calc(50% - 8px); height: 3px; margin-top: -1.5px; background: var(--track); }
 .sound-row.silent > .wire { background: var(--rest); }
 /* Master has no colour. It's last, and stays there while the tracks scroll under it. */
@@ -504,6 +504,7 @@ html { overscroll-behavior: none; }
 .row-nodes .node:has(.renaming) { min-width: 160px; } /* a cut box is too narrow to read a name in */
 .row-nodes .node b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .row-nodes .node .state { white-space: nowrap; }
+.row-nodes .node > button { padding-block: 2px; } /* so that a box with two lines stands clear of a dashed edge of the lowest row */
 .row-nodes > .probe .node > span { display: grid; justify-items: start; padding: 4px 11px; }
 .out { display: grid; position: relative; z-index: 1; flex: none; width: 128px; margin-left: auto; padding: 2px 8px; background: var(--ground); }
 .out.muted { grid-template-columns: auto minmax(0, 1fr); gap: 6px; align-items: center; }
