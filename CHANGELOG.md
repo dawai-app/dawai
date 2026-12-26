@@ -4,6 +4,12 @@ What's new in dawai, newest first.
 
 ## 2026-12-26
 
+- A page lists all the keys. ([#1664](https://github.com/dawai-app/dawai/pull/1664))
+- For building dawai: the screen tests get a computer of their own in the merge queue, so the full check no longer runs over its time limit. ([#1663](https://github.com/dawai-app/dawai/pull/1663))
+- The panel in Clips and Sound shows the first track until you pick one, and when the selected track is removed it shows the next one. ([#1645](https://github.com/dawai-app/dawai/pull/1645))
+- The panel under Notes, Automation and Fills has one row of tools, with the rest under More…. ([#1662](https://github.com/dawai-app/dawai/pull/1662))
+- After Use, the notice says when a track's notes go silent with the new sound, such as "Noise only plays D2, so Bass's notes are silent." ([#1659](https://github.com/dawai-app/dawai/pull/1659))
+- Master, Measurements and About have headings with the same room above and below, and the Limiter sits evenly. ([#1661](https://github.com/dawai-app/dawai/pull/1661))
 - The Sound view and the Sound tab are tidier: To Master sits under its level, and the two places you press no longer overlap. ([#1651](https://github.com/dawai-app/dawai/pull/1651))
 - A clip or a whole row in Clips can be turned into a recording, not only bars of the timeline. ([#1641](https://github.com/dawai-app/dawai/pull/1641))
 - You can copy the song under another name, from Your songs, with Make a copy. ([#1650](https://github.com/dawai-app/dawai/pull/1650))
