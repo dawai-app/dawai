@@ -43,6 +43,10 @@
 .notices { display: grid; gap: 6px; justify-items: center; position: fixed; left: 50%; bottom: 16px; translate: -50% 0; z-index: 5; max-width: min(720px, 90vw); }
 .notice button { white-space: nowrap; min-height: 26px; padding: 0 10px; background: var(--dark); color: var(--ink); }
 .notice button:focus-visible { outline-color: var(--dark); }
+.notice .progress { width: 260px; padding: 2px 8px 6px 0; }
+.notice .progress .well { background: color-mix(in srgb, var(--dark) 22%, transparent); }
+.notice .progress i { background: var(--dark); }
+.notices .aloud { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .blank { display: grid; justify-items: start; gap: 6px; padding: 20px; max-width: 340px; }
 .blank h3 { font-size: 16px; }
 .blank > div { margin-bottom: 6px; }

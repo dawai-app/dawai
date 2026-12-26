@@ -358,6 +358,7 @@ fn values_of<'a>(
         changes.push(Change {
             thing,
             was: values::written(reading, thing),
+            was_there: fields.iter().any(|(field, _)| is(field).is_some()),
             fields,
             same,
             took: None,

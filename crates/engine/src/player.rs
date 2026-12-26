@@ -11,6 +11,7 @@ use crate::score::Scores;
 use crate::settings::blocks_ahead;
 use crate::shift::Shift;
 use crate::spare::Spare;
+use crate::times::Lap;
 use crate::wiring::Comes;
 use kit::engine::mix;
 use kit::{BLOCK, Came, Clock, Io, SampleRate, Sound, Stereo, Which};
@@ -216,6 +217,7 @@ impl Player {
             chokes,
             heard,
             levels,
+            times,
             ..
         } = &mut self.ready;
         let before = self.before.as_ref().map(|before| &before.swap);
@@ -234,7 +236,9 @@ impl Player {
             chokes.next(&self.places[chokes.place], time, rate, outs);
         }
         let mut a_delay_failed = false;
+        let mut lap = Lap::new(times, now);
         for node in nodes.iter_mut() {
+            lap.next(node.track);
             let behind = node.behind.as_mut();
             let round = behind.map(|behind| comes_round(behind, &node.back, outs, gates));
             // Whatever it needs has run already, so that's all before it.
@@ -339,6 +343,7 @@ impl Player {
             }
             out.take(&io, first);
         }
+        lap.ends();
         if a_delay_failed {
             shut_failed(nodes);
         }

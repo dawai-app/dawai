@@ -12,6 +12,7 @@ use super::{Act, Moves, Put, Whole, act, from_song, in_song, in_step, now, playe
 use super::{put_together, short, steps_of, unseen, why_in};
 use crate::about::{counted, dawais_title, listed, shortened};
 use crate::look::values::Reading;
+use crate::look::written;
 use crate::names::Numbered;
 use crate::{Call, Refusal, heard, undo};
 use serde_json::{Value as Json, json};
@@ -396,6 +397,7 @@ fn apply_it(call: &mut Call, tries: &mut Tries, name: &str) -> Result<String, Re
         let first = "It was all like that already, so nothing was changed.";
         return Ok(short(first.into(), &[gone]));
     };
+    written::has_written(call, asked.number);
     let first = heard::first_line(call.dawai, &asked);
     let lines = undo::what_it_did(call, asked.number, vec![gone]);
     Ok(short(first, &lines))

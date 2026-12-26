@@ -1,7 +1,7 @@
 // A track's clips on the timeline.
 import { useMemo, useRef, useState } from "react";
 import { Drawing, attempt, colours, drawGrid, drawNotes, drawPlace, drawPlayhead, drawSelected, fontsLoaded, letters, trackPaint, type Run } from "../look/index.ts";
-import { onRows, pitches, placedAt, type Clip, type Leaving, type Placed } from "./model.ts";
+import { onRows, pitches, placedAt, type Leaving, type Placed } from "./model.ts";
 import { saidLeaving } from "./leaving.tsx";
 import { apart } from "./apart.ts";
 import { drawWrong } from "./label.ts";
@@ -14,9 +14,6 @@ import type { Timeline } from "./timeline.ts";
 const NARROW = 28; // pixels: a clip narrower than this has no name
 const REPEATS = 20; // pixels: closer together than this, repeats have no mark
 
-/** What a clip on the timeline says besides its name, if anything. */
-export const says = (clip: Clip) => clip.problem ?? (clip.loading ? "Loading" : undefined);
-
 /** A track's clips on the timeline, and every drawing over them. They're kept until they change, or another one sounds.
  *  `picked`: what's selected or dragged is drawn over them on every change of it. */
 export function Lane({ part, over, picked }: { part: LanePart; over: Slots["over"]; picked: Picked }) {
@@ -24,13 +21,13 @@ export function Lane({ part, over, picked }: { part: LanePart; over: Slots["over
   const { colour, rows } = t, paint = trackPaint(colour), away = t.launched !== undefined, faded = away || !!t.muted;
   /** Those of the song, and those that are only still heard. */
   const placed: (Placed & { leaving?: Leaving })[] = useMemo(() => [...t.placed, ...(t.lingering ?? []).flatMap(({ clip, from, beats, into, leaving }) => (from === undefined ? [] : [{ clip, from, beats: beats!, into, leaving }]))], [t.placed, t.lingering]);
-  const runs = useMemo(() => placed.map((p): Run => ({ notes: says(p.clip) ? [] : onRows({ rows }, p.clip.notes), from: p.from, until: p.from + p.beats, every: p.clip.beats, into: p.into, pitches: pitches({ rows }, p.clip.notes) })), [placed, rows]);
-  const label = useMemo(() => placed.map((p) => [p.clip.name, says(p.clip), p.waiting && "waiting to land", p.leaving && saidLeaving(p.leaving)].filter(Boolean).join(": ")).join(", ") || "empty", [placed]);
+  const runs = useMemo(() => placed.map((p): Run => ({ notes: t.lack?.all ? [] : onRows({ rows }, p.clip.notes), from: p.from, until: p.from + p.beats, every: p.clip.beats, into: p.into, pitches: pitches({ rows }, p.clip.notes) })), [placed, rows, t.lack?.all]);
+  const label = useMemo(() => placed.map((p) => [p.clip.name, t.lack?.says, p.waiting && "waiting to land", p.leaving && saidLeaving(p.leaving)].filter(Boolean).join(": ")).join(", ") + (t.lack && placed.length ? `. ${t.lack.why}` : "") || "empty", [placed, t.lack]);
   /** Without the notes of those being moved. Each keeps its place in the list, as that says which one is lit. */
   const here = () => { const gone = picked.lifted(t); return gone ? runs.map((r, i) => (gone.has(placed[i]!.clip.id!) ? { ...r, notes: [] } : r)) : runs; };
   const lit = () => { const here = faded || t.hushed || t.silent || t.paused ? undefined : placedAt(t, now.beat()); return here ? t.placed.indexOf(here) : placed.findIndex((p) => p.leaving && !faded && !t.hushed && !t.silent && !t.paused && now.beat() >= p.from && now.beat() < p.from + p.beats); };
   return (
-    <Drawing label={`${t.name} on the timeline: ${label}${drawings.words && `. ${drawings.words}`}`} when={() => [placed, rows, colour, faded, !!t.leaving, picked.lifted(t), line.bars(), lit(), ...line.view, ...drawings.when()]}
+    <Drawing label={`${t.name} on the timeline: ${label}${drawings.words && `. ${drawings.words}`}`} when={() => [placed, rows, t.lack, colour, faded, !!t.leaving, picked.lifted(t), line.bars(), lit(), ...line.view, ...drawings.when()]}
         notes={(w, h) => ({ runs: faded ? [] : here(), area: { x: 0, y: 22, w, h: h - 29 }, view: line.view, edge: 1, note: paint.rest.note, lit: { run: lit(), note: paint.lit.note } })}
         draw={(c, w, h, put) => {
           const on = lit();
@@ -55,11 +52,11 @@ export function Lane({ part, over, picked }: { part: LanePart; over: Slots["over
           });
           put(c);
           for (const { p, l, r, ink } of shown) {
-            const from = Math.max(0, l), wide = Math.min(w, r) - from, words = says(p.clip) ?? p.leaving?.words;
+            const from = Math.max(0, l), wide = Math.min(w, r) - from, words = t.lack?.says ?? p.leaving?.words;
             c.fillStyle = ink;
             if (wide > NARROW) {
               c.fillText(fit(c, p.clip.name, wide - 12), from + 7, 15);
-              if (words && !p.clip.problem && c.measureText(words).width <= wide - 12) c.fillText(words, from + 7, 36); // whole or not at all
+              if (words && !t.lack?.wrong && c.measureText(words).width <= wide - 12) c.fillText(words, from + 7, 36); // whole or not at all
             }
             if (p.clip.beats * line.beat >= REPEATS) drawRepeats(c, p, line, h);
             if (p.waiting || p.leaving || t.leaving) {
@@ -69,11 +66,11 @@ export function Lane({ part, over, picked }: { part: LanePart; over: Slots["over
               c.strokeRect(l + 0.5, 2.5, r - l - 1, h - 5);
               c.setLineDash([]);
             }
-            if (!p.clip.problem) continue;
+            if (!t.lack?.wrong) continue;
             c.save();
             c.globalAlpha = 1; // also where the clips are faded
             const tight = wide < 32; // no room for the space beside it
-            drawWrong(c, p.clip.problem, 22, tight ? { left: from, room: wide } : { left: from + 7, room: wide - 14 });
+            drawWrong(c, t.lack.says, 22, tight ? { left: from, room: wide } : { left: from + 7, room: wide - 14 });
             c.restore();
           }
           c.globalAlpha = 1;
@@ -113,7 +110,7 @@ function drawPicked(c: CanvasRenderingContext2D, w: number, h: number, { track: 
     c.clip();
     c.fillStyle = paint.fill; // it isn't sounding here yet
     c.fillRect(a.x, 0, a.w, h);
-    if (!says(clip)) for (let s = start + Math.max(0, Math.floor((from - start) / clip.beats)) * clip.beats; s < Math.min(to, at + is.beats); s += clip.beats) drawNotes(c, onRows(t, clip.notes).filter((n) => s + n.at > at - 1e-4 && s + n.at < at + is.beats), { x: 0, y: 22, w, h: h - 29 }, [from - s, to - s], pitches(t, clip.notes), paint);
+    if (!t.lack?.all) for (let s = start + Math.max(0, Math.floor((from - start) / clip.beats)) * clip.beats; s < Math.min(to, at + is.beats); s += clip.beats) drawNotes(c, onRows(t, clip.notes).filter((n) => s + n.at > at - 1e-4 && s + n.at < at + is.beats), { x: 0, y: 22, w, h: h - 29 }, [from - s, to - s], pitches(t, clip.notes), paint);
     c.fillStyle = paint.text;
     c.font = `${letters.strong} 12px ${letters.font}`;
     if (wide > NARROW) c.fillText(fit(c, clip.name, wide - 12), left + 7, 15);

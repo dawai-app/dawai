@@ -5,10 +5,12 @@ import type {
   Trouble,
   AboutFile,
   Ask,
+  Busy,
   Chose,
   Does,
   PlayerNow,
   Stopped,
+  NotLoaded,
   Taken,
   TurnedOn,
   Exporting,
@@ -22,6 +24,7 @@ import type {
   HelloAgain,
   HelloFile,
   Looping,
+  Louder,
   MadeUp,
   NextBar,
   NodeInfo,
@@ -48,6 +51,7 @@ export const INSTRUCTIONS = "# Making music in dawai\n\nLook first.\n";
 const TAKES = [
   "loop",
   "edit",
+  "make_sample",
   "turn",
   "undo",
   "cancel",
@@ -152,14 +156,17 @@ export class Pretend {
   #soloTold = JSON.stringify({ tracks: [], unheard: [] } satisfies Solo);
   exports: Exporting[] = [];
   measured: Measuring | null = null;
+  louder: Louder | null = null;
   saving: Whole["saving"] = { saving: "never" };
   troubles: Trouble[] = [];
+  busy: Busy | null = null;
   volume: NonNullable<Whole["volume"]> = { db: -24 };
   next: Whole["next"] = {};
   /** What a hand holds. As it knows no curves, only for as long as that's on it. */
   moved: Whole["moved"] = [];
   taken: Whole["taken"] = [];
   players: PlayerNow[] = [];
+  notLoaded: NotLoaded[] = []; // the samples that can't be heard. Say a new list as `not_loaded`
   tempoTaken: TempoTaken | null = null;
   turnedOn: TurnedOn[] = [];
   happened: Whole["happened"]; // what it says of the changes before. Only what a test gives it
@@ -254,6 +261,8 @@ export class Pretend {
     this.say({ is: "turned_on", turned_on: [one] });
   }
 
+  /** Which box on Master makes it louder. */
+  louderIs(louder: Louder | null) { this.say({ is: "louder", louder: (this.louder = louder) }); }
   /** How the measurement is now. */
   measuring(measured: Measuring | null) { this.say({ is: "measuring", measuring: (this.measured = measured) }); }
   /** How the exports are now. */
@@ -321,6 +330,7 @@ export class Pretend {
       bars,
       saving,
       troubles,
+      busy,
       volume,
       next,
       moved,
@@ -343,6 +353,7 @@ export class Pretend {
       playback,
       saving,
       troubles,
+      busy,
       volume,
       next,
       moved,
@@ -350,7 +361,9 @@ export class Pretend {
       tempo_taken: tempoTaken,
       turned_on: this.turnedOn,
       players: this.players,
+      not_loaded: this.notLoaded,
       exports,
+      louder: this.louder,
       measuring: this.measured,
       ...(happened && { happened, gone: this.gone }),
       answers,
@@ -374,6 +387,13 @@ export class Pretend {
       const id = 1 + Math.max(0, ...this.exports.map((e) => e.export)), name = m.name ?? this.called;
       this.exporting([...this.exports, { export: id, name: m.stems ? `${name} stems` : `${name}.wav`, by: "p1", ...(m.bars && { bars: m.bars }), how: "waiting" }]);
       return this.say(done({ is: "answer", ask: m.ask, export: id }));
+    }
+    if (m.is === "make_sample") {
+      const id = `a${this.#ids++}` as Id, made = { id, kind: "sample", name: `Sample of bars ${m.bars.first}-${m.bars.last}`, file: `${id}.wav`, rate: 48000, frames: 48000, channels: 2 } as Thing;
+      this.#apply({ made });
+      const change = this.#log("p1", [{ made }], "made a sample", []);
+      this.say({ is: "change", change });
+      return this.say(done({ is: "answer", ask: m.ask, number: change.edit, sample: id, ...(this.says && { notes: this.says }) }));
     }
     if (m.is === "measure") { // the same
       const number = 1 + (this.measured?.measuring ?? 0);
@@ -636,6 +656,8 @@ export class Pretend {
     this.acts = { did: [{ made }, ...this.acts!.did], ids: { ...this.acts!.ids, "?sample": id } };
   }
 
+  /** What there is to say of the next samples that are made. */
+  says?: string[];
   /** What a request with an action in it comes to, which the test says: nothing here works that out. */
   acts: { did: Fact[]; ids?: Record<MadeUp, Id>; outcome?: WhatItDid } | undefined;
   #act(ask: number, group?: string, back: Fact[] = []) {

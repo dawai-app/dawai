@@ -209,6 +209,8 @@ impl SongDraft<'_> {
                     // Or it would lie exactly on the first one.
                     (node, "x", None),
                     (node, "y", None),
+                    // Only what's in the song itself can move the tempo.
+                    (node, "tempo", None),
                 ];
                 Ok(draft.copies(&all, &instead)?[&node])
             })?;

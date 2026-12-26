@@ -3,6 +3,7 @@ use super::lists::recording;
 use crate::Refusal;
 use crate::about::time_in;
 use crate::look::values::Reading;
+use crate::look::written;
 use crate::names::{Of, Thing};
 use crate::places::{Bars, plain};
 use serde_json::Value as Json;
@@ -125,6 +126,9 @@ fn of_field(reading: &Reading, id: Id, field: &'static str, text: &str) -> Resul
         let wrong = format!("dawai can't set {} yet", name(reading, thing));
         return Err(Refusal::new(wrong, "Leave it out"));
     };
+    if (id, field) == (Id::SONG, written::ABOUT) {
+        return Ok(vec![(field.into(), written::read(text)?)]);
+    }
     let cant = |fix: &str| cant_be(reading, thing, text, fix);
     let words = plain(text);
     if words == NONE && info.needed == song::Needed::May {

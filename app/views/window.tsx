@@ -7,6 +7,7 @@ import { AgentsPanel, Frame, Macros, Road, SoundTrouble, TopBar, changeRow, goin
 import { Selected, Tools } from "./buttons.tsx";
 import { useChosen, type Choice } from "./chosen.ts";
 import { Export, NO_EXPORT } from "./export.tsx";
+import { Mastering } from "./mastering.tsx";
 import { Measure } from "./measure.tsx";
 import { kept, NOTHING_MEASURED } from "./measured.ts";
 import type { KeepAsked } from "./keep.tsx";
@@ -134,6 +135,15 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   const [addedMacro, setAddedMacro] = useState<NewMacro>(), [showLink, setShowLink] = useState<ShowLink>(), [ramping, setRamping] = useState<AskRamp>();
 
   const lastBeat = useRef(live.now.beat()); // so the position stays put
+  // Most songs have loaded before anyone could read how far it is, so the notice waits half a second.
+  const [long, setLong] = useState(false), loads = !!live.song.loading;
+  useEffect(() => {
+    if (!loads) return;
+    const t = setTimeout(() => setLong(true), 500);
+    return () => { clearTimeout(t); setLong(false); };
+  }, [loads]);
+  const left = long && !trouble && !none ? live.song.loading : undefined;
+  const busy = left && { name: `Loading samples: ${left.done} of ${left.of}`, done: left.done / left.of, aloud: "Loading samples" };
   if (!trouble) lastBeat.current = live.now.beat();
   const silent = live.now.silent !== undefined; // bright means heard, so nothing lights up then
   const paused = !live.now.playing; // nor then, though the playhead stays bright
@@ -377,6 +387,12 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
     return done;
   };
   const inSong = (m: Said) => (trouble || m.show === undefined ? [] : [{ name: "Show it", onPress: () => { onSaid(m.id); toClip(m.show!); } }]);
+  // The sound of a track that a notice is about, in the view that's shown.
+  const toSound = (m: Said) => {
+    const track = trouble || m.track === undefined ? undefined : [...song.tracks, ...(song.master ? [song.master] : [])].find((t) => t.id === m.track);
+    // A long name would leave no room for the words beside it.
+    return track ? [{ ...(track.name.length > 16 ? { name: "Show it", label: `Show it: ${track.name}` } : { name: `Show ${track.name}` }), onPress: () => { openSound(openTab, track.id); intoSight(track.id); } }] : [];
+  };
   // "Hear it" on the notice after a Keep or "Put in the song": Song with those bars in sight, and it plays from the first.
   const hear = (from: number, to: number) => {
     setView("Song");
@@ -419,13 +435,13 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       side={!none && <AgentsPanel openClip={trouble ? undefined : openClip} song={song} playing={live.now.playing} act={act} agents={agents} onConnect={() => connect(true)} onChangeKeep={trouble ? undefined : (of, bars, newest) => openKeep({ of, bars, newest })} />}
       sounds={!none && <SoundsPanel song={song} selected={selected} act={act} search={searched} onBack={back} onAdded={select} onEffect={effectAdded} importing={importing} />}
       notices={<>
-        <Notices onGone={onSaid} messages={said.map((m) => ({ ...m, actions: [...hears(m), ...(m.actions ?? []), ...changes(m), ...shows(m), ...inSong(m), ...inWay(m)] }))} />
+        <Notices busy={busy} onGone={onSaid} messages={said.map((m) => ({ ...m, actions: [...hears(m), ...(m.actions ?? []), ...changes(m), ...shows(m), ...inSong(m), ...toSound(m), ...inWay(m)] }))} />
         <span ref={putAt} className="put-at" />
         {menus}
         {putBox && putAt.current && <PutBox key={putBox.n} put={putBox} under={putAt.current} change={changePut} onClose={() => setPutBox(undefined)} />}
       </>}
       panel={panel}
-      master={!none && song.exports && <Export song={song} act={act} state={exporting} set={setExporting} />}
+      master={!none && <><Mastering song={song} act={act} measured={measured.latest.song} />{song.exports && <Export song={song} act={act} state={exporting} set={setExporting} />}</>}
       measurements={!none && song.measuring && <Measure song={song} act={act} state={measured} set={setMeasured} selected={selected} onShow={showMeasured} />}
       onPanel={setPanel}
       clipped={!none && song.master?.clipped}

@@ -30,6 +30,7 @@ fn note(key: u8, sample: usize, ends: i64) -> Event {
         gone: 0.0,
         since: 0.0,
         seed: 0,
+        cut_off: false,
     })
 }
 

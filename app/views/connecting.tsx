@@ -1,8 +1,8 @@
 // Connecting by hand: "Move this with…" in a knob's menu gives it to a macro. Picking what a macro should move, or an LFO or
-// envelope that moves nothing: "Connect to…" in its box's menu.
+// envelope that moves nothing: "Connect to…" in its box's menu. And where a box's sound should go: "Send it to…".
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { ActionsAt, PickBar, type MenuItem, type Picked } from "../look/index.ts";
-import { channels, notYet, type Act, type MoveTarget, type NewMacro, type Node, type Song } from "./model.ts";
+import { channels, notYet, type Act, type MoveTarget, type NewMacro, type Node, type Song, type SoundTo } from "./model.ts";
 import type { Open } from "./slot.ts";
 import { openAutomation } from "./tabs/automation.tsx";
 import { openSound } from "./tabs/sound.tsx";
@@ -10,17 +10,21 @@ import { openSound } from "./tabs/sound.tsx";
 /** A macro's list to open at this row. `n`: each time counts. */
 export interface ShowLink { macro: string; link: string; n: number }
 export interface Connecting {
-  picking?: string; // the macro or control that something is being picked for
-  takes: (box: string) => boolean; // whether that could move something of this box
+  picking?: string; // the macro, control or box that something is being picked for
+  sending?: true; // it's a box's sound that's being sent
+  takes: (box: string) => boolean; // whether that could be picked: something of this box to move, or the box to send sound into
+  knob: (box: string, name: string) => Picked;
+  mixer: (track: string) => "can" | undefined;
+  send: (box: string, was?: string) => void; // `was`: the cable of the way that's changed
   menu: (target: MoveTarget, fixed?: boolean) => MenuItem[];
   start: (from: string) => void;
 }
-const NOT_HERE: Connecting = { takes: () => false, menu: () => [], start: () => {} };
+const NOT_HERE: Connecting = { takes: () => false, knob: () => "cannot", mixer: () => undefined, send: () => {}, menu: () => [], start: () => {} };
 export const Connects = createContext<Connecting>(NOT_HERE);
 export const useConnects = () => useContext(Connects);
 
 /** What the knobs of a box are while picking. */
-export const pickable = (node: Node, { takes }: Connecting) => (knob: string): Picked => (!takes(node.id) || node.settings.find((s) => s.name === knob)?.fixed ? "cannot" : "can");
+export const pickable = (node: Node, connects: Connecting) => (knob: string): Picked => connects.knob(node.id, knob);
 
 /** A control moves only what's on its own track: the boxes sound goes through, and the other controls. */
 const reaches = (song: Song, from: string, box: string) => {
@@ -32,7 +36,17 @@ const reaches = (song: Song, from: string, box: string) => {
 function movers(song: Song, target: MoveTarget) {
   const to = "box" in target ? target.box : target.track;
   const setting = typeof target.setting === "number" ? nodesOf(song).find((n) => n.id === to)?.settings[target.setting]?.id : target.setting;
-  return [...song.macros, ...channels(song).flatMap((t) => t.controls)].flatMap((by) => (by.links ?? []).flatMap((l) => (l.to === to && l.setting === setting ? [{ id: by.id, name: by.name, link: l.id }] : [])));
+  const sounds = nodesOf(song).map((n) => ({ id: n.id, name: n.name, links: n.ways?.flatMap((w) => w.knob ?? []) }));
+  return [...song.macros, ...channels(song).flatMap((t) => t.controls), ...sounds].flatMap((by) => (by.links ?? []).flatMap((l) => (l.to === to && l.setting === setting ? [{ id: by.id, name: by.name, link: l.id }] : [])));
+}
+
+const ONLY_SLOW = "Only an LFO or envelope can move this.";
+/** Where the sound of a box can go: into boxes in the same Notes box and out of that, or else into the boxes of its track
+ *  that are in none, and the mixer. `near`: it's in the same place, so its fast knobs can be moved too. */
+function places(song: Song, from: string) {
+  const track = channels(song).find((t) => t.nodes.some((n) => n.id === from)), inside = track?.nodes.find((n) => n.id === from)?.inside;
+  const all = track ? [...track.nodes, ...track.controls] : [], near = (id: string) => { const n = all.find((x) => x.id === id); return !!n && n.inside === inside; };
+  return { track, near, into: (id: string) => (id === inside ? true : near(id) && !!all.find((x) => x.id === id)!.takes), mixer: inside === undefined };
 }
 
 const FIXED = "This can be set, but not moved.";
@@ -50,7 +64,19 @@ function trackFor(song: Song, to: MoveTarget, selected?: string) {
   return (at && at.id !== "main" ? at : song.tracks[0])?.id;
 }
 
-type Hit = { target: MoveTarget; fixed?: boolean } | { box: string };
+type Hit = { target: MoveTarget; fixed?: boolean } | { box: string } | { into: string; setting?: number } | { no: string };
+/** What a press on this would pick for a box's sound: the mixer, a box, or a knob of a box. */
+function sendAt(song: Song, from: string, on: Element): Hit | undefined {
+  const { track, near, into, mixer } = places(song, from), knob = on.closest(".knob");
+  if (track && on.closest("[data-mixer]")) return mixer ? { into: track.id } : undefined;
+  const id = on.closest<HTMLElement>("[data-box-id]")?.dataset.boxId, node = nodesOf(song).find((n) => n.id === id);
+  if (!node) return undefined;
+  if (!knob) return on.closest(".node > [data-item]") && into(node.id) ? { into: node.id } : undefined;
+  if (!near(node.id)) return undefined;
+  const name = knob.querySelector(".face")?.getAttribute("aria-label"), setting = node.settings.findIndex((s) => s.name === name), s = node.settings[setting];
+  return s?.fast ? { into: node.id, setting } : { no: !s || s.fixed ? FIXED : ONLY_SLOW };
+}
+
 /** What a press on this would pick: a knob, or a box whose setting is then asked for. */
 function hitAt(song: Song, picking: string, on: Element): Hit | undefined {
   const knob = on.closest(".knob"), macro = on.closest<HTMLElement>("[data-macro]")?.dataset.macro;
@@ -65,7 +91,7 @@ function hitAt(song: Song, picking: string, on: Element): Hit | undefined {
 interface Asked { x: number; y: number; target: MoveTarget }
 /** `onList`: show what was connected. `onNamed`: a new macro's name is to be typed. `over`: nothing can be changed. */
 export function useConnecting({ song, act, over, open, selected, onList, onNamed, onRamp }: { song: Song; act: Act; over: boolean; open: Open; selected?: string; onList: (macro: string, link: string) => void; onNamed: (made: NewMacro) => void; onRamp: (target: MoveTarget) => void }) {
-  const [picking, pick] = useState<{ from: string; name: string }>(), [refused, refuse] = useState<string>();
+  const [picking, pick] = useState<{ from: string; name: string; sound?: { was?: string } }>(), [refused, refuse] = useState<string>();
   const [choosing, choose] = useState<Asked>(), [moving, listMovers] = useState<Asked>(), [boxAt, ask] = useState<{ x: number; y: number; box: string; more: boolean }>();
   const where = useRef({ x: 0, y: 0 }), asks = useRef(0);
   const stop = () => { asks.current++; pick(undefined); refuse(undefined); ask(undefined); };
@@ -90,10 +116,22 @@ export function useConnecting({ song, act, over, open, selected, onList, onNamed
       toList(is.macro, is.link);
     });
   };
-  /** A macro's list, or a control's panel, at that connection. */
+  /** One place picked for a box's sound. Then its panel shows the list, at that way. */
+  const send = (to: SoundTo, more: boolean) => {
+    const { from, sound } = picking!, mine = ++asks.current;
+    refuse(undefined);
+    void Promise.resolve(act.sendSound!(from, to, sound!.was)).then((is) => {
+      if (!is || mine !== asks.current) return;
+      if ("refused" in is) return refuse(is.refused);
+      if (more && sound!.was === undefined) return;
+      stop();
+      toList(from, is.link);
+    });
+  };
+  /** A macro's list, or the panel of a control or a box, at that connection. */
   const toList = (by: string, link: string) => {
     if (song.macros.some((m) => m.id === by)) return onList(by, link);
-    const track = channels(song).find((t) => t.controls.some((k) => k.id === by));
+    const track = channels(song).find((t) => [...t.controls, ...t.nodes].some((k) => k.id === by));
     if (track) openSound(open, track.id, { box: by, panel: true, link });
   };
   const hidePopovers = () => document.querySelectorAll<HTMLElement>(".popover:popover-open").forEach((p) => p.hidePopover());
@@ -108,8 +146,8 @@ export function useConnecting({ song, act, over, open, selected, onList, onNamed
   }, []);
 
   // While picking, no press turns, opens or launches anything. These come before whatever was pressed hears of it.
-  const latest = useRef({ song, connect, stop });
-  latest.current = { song, connect, stop };
+  const latest = useRef({ song, connect, send, stop, sound: !!picking?.sound });
+  latest.current = { song, connect, send, stop, sound: !!picking?.sound };
   const from = picking?.from;
   useEffect(() => {
     if (from === undefined) return;
@@ -139,8 +177,10 @@ export function useConnecting({ song, act, over, open, selected, onList, onNamed
         take();
         if (e.type !== "click") return;
       }
-      const hit = hitAt(latest.current.song, from, on), more = (e as MouseEvent).shiftKey;
+      const hit = (latest.current.sound ? sendAt : hitAt)(latest.current.song, from, on), more = (e as MouseEvent).shiftKey;
       if (!hit) return;
+      if ("no" in hit) return refuse(hit.no);
+      if ("into" in hit) return latest.current.send(hit, more);
       if ("box" in hit) { const r = on.getBoundingClientRect(); return ask({ x: r.left + r.width / 2, y: r.bottom, box: hit.box, more }); }
       if (hit.fixed) return refuse(FIXED);
       latest.current.connect(hit.target, more);
@@ -164,9 +204,25 @@ export function useConnecting({ song, act, over, open, selected, onList, onNamed
     hidePopovers();
     onRamp(target);
   } }]);
+  const to = picking?.sound ? places(song, picking.from) : undefined;
+  const takes = (box: string) => !!picking && (to ? to.into(box) : reaches(song, picking.from, box));
+  const knob = (box: string, name: string): Picked => {
+    const setting = nodesOf(song).find((n) => n.id === box)?.settings.find((s) => s.name === name);
+    return (to ? to.near(box) && setting?.fast : takes(box) && !setting?.fixed) ? "can" : "cannot";
+  };
   const connecting: Connecting = {
     picking: picking?.from,
-    takes: (box) => !!picking && reaches(song, picking.from, box),
+    ...(to && { sending: true as const }),
+    takes,
+    knob,
+    mixer: (track) => (to?.mixer && to.track?.id === track ? "can" : undefined),
+    send: (box, was) => {
+      stop();
+      const track = channels(song).find((t) => t.nodes.some((n) => n.id === box)), node = track?.nodes.find((n) => n.id === box);
+      if (!track || !node) return;
+      pick({ from: box, name: node.name, sound: { was } });
+      openSound(open, track.id, { box });
+    },
     menu: (target, fixed) => [{ name: "Move this with…", cannot: fixed ? FIXED : undefined, onPress: () => choose({ ...where.current, target }) },
       ...(movers(song, target).length ? [{ name: "What moves this", onPress: () => listMovers({ ...where.current, target }) }] : []), ...ramps(target), ...shows(target)],
     start: (id) => { stop(); const is = song.macros.find((m) => m.id === id) ?? nodesOf(song).find((n) => n.id === id); if (is) pick({ from: id, name: is.name }); },
@@ -190,6 +246,6 @@ export function useConnecting({ song, act, over, open, selected, onList, onNamed
         ? box.settings.map((s, i) => ({ name: s.name, cannot: s.fixed ? FIXED : undefined, onPress: () => connect({ box: box.id, setting: i }, boxAt.more) }))
         : [{ name: "Nothing to move here", disabled: true, onPress: () => {} }]} />}
   </>);
-  const bar = source && <PickBar onStop={stop}>Pick what {source.name} should move{refused && <span className="refused">{refused}</span>}</PickBar>;
+  const bar = source && <PickBar onStop={stop}>{picking!.sound ? `Pick where ${source.name}’s sound should go` : `Pick what ${source.name} should move`}{refused && <span className="refused">{refused}</span>}</PickBar>;
   return { connecting, bar, menus };
 }
