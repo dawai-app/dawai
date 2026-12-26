@@ -27,7 +27,7 @@ test("sent to a box and to a knob, changed, removed, and a circle that's refused
   // What it goes to already only shows its row.
   await send(page);
   await clean(page);
-  await page.waitForFunction(() => document.activeElement?.textContent === "Filter");
+  await page.waitForFunction(() => document.activeElement?.textContent === "Filter").catch(async () => assert.fail(`the keyboard is on ${await page.evaluate(() => document.activeElement!.outerHTML.slice(0, 300))}`));
   await page.keyboard.press("Enter");
   await focused(page, "Change: Saw goes to Filter");
   assert.deepEqual(await edits(page), []);

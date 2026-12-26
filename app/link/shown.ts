@@ -364,7 +364,7 @@ export class Shown {
     const here = [...nameAt].map(([id, name]) => ({ id: id as string, name }));
     /** Where a box's sound goes: its cables, in the order they were made. */
     const ways = (n: Of<"node">): { ways: SoundWay[]; sends?: true; moving?: string[] } => {
-      let sends = false;
+      let sends = false as boolean; // set on the way
       const all = [...(from.get(n.id) ?? [])].sort(byAge).flatMap((w): SoundWay[] => {
         if (w.into === "trigger") return [];
         const there = held.is(w.to, "node"), own = parts.has(w.to as Ref);

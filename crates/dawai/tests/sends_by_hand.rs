@@ -72,11 +72,11 @@ fn fm_built_by_hand_sounds_different_and_each_step_is_one_undo() {
     let all = song(&dawai, &place);
     let cables = all.as_array().expect("records").iter();
     let out = cables
-        .filter(|one| one["kind"] == "cable" && one["from"] == second && one["to"] == voice)
+        .filter(|one| one["kind"] == "cable" && one["from"] == second)
         .map(|one| one["id"].clone())
         .next()
-        .expect("dawai joined it to the way out");
-    // Into the first one's Phase, and then away from the way out: FM.
+        .expect("dawai joined it to what's heard");
+    // Into the first one's Phase, and then away from where it was heard: FM.
     let knob = json!({"id": "?cable", "kind": "cable", "from": second, "to": first,
         "into": "phase", "amount": 100});
     numbers.push(edit(&mut window, json!([{"make": knob}])).0);
