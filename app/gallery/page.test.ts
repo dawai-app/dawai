@@ -4,7 +4,7 @@ import { test } from "node:test";
 import type { Page } from "playwright";
 import { settled, theGallery } from "./open.ts";
 import { answered, frames, type Its } from "./pretending.ts";
-import type { Measured } from "../link/messages.ts";
+import type { Measured, Measuring } from "../link/messages.ts";
 import type { Id } from "../link/records.ts";
 
 const gallery = theGallery();
@@ -33,7 +33,7 @@ async function measure(page: Page) {
   await page.getByRole("button", { name: "Measure", exact: true }).click();
   await page.getByRole("progressbar", { name: "Measuring" }).waitFor();
   await page.evaluate(() => {
-    const { pretend } = window as unknown as Its, now = pretend.measured!;
+    const { pretend } = window as unknown as Its, now = pretend.measured as Measuring;
     const all = [...pretend.song.values()].flatMap((t) => (t.kind === "track" && t.id !== "main" ? [t.id as Id] : []));
     const found: Measured = { loudness: -12, peak: -1, over: 0, balance: [-9, -4, -11, -10, -14, null], tracks: all.map((id) => ({ id, notes: 16, on_kick: 12 })),
       clashes: [0, 1, 2].map((i) => ({ tracks: [all[0]!, all[1]!], hz: { from: 45 + i, to: 90 }, at: [{ from: 4, to: 4.5 }] })) };
