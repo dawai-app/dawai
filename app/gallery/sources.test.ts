@@ -50,7 +50,7 @@ test("a second thing is connected, typed, removed and undone from the keyboard, 
 
   // Back in the patch, it still has "Connect to…", and a cable to each of the two.
   await panel.locator(".back button").click();
-  await page.locator(".patch .cable").first().waitFor();
+  await page.waitForFunction(() => document.querySelectorAll(".patch .cable.control").length === 2);
   await lfo.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Connect to…" }).waitFor();
   await page.keyboard.press("Escape");
