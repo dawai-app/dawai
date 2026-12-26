@@ -320,7 +320,8 @@ fn name_of(song: &Records, item: &Item) -> String {
 fn line(song: &Records, ready: &[Sound], item: &Item, says_what: bool) -> String {
     let name = name_of(song, item);
     if let Some(one) = sound(ready, item) {
-        let kinds: Vec<&str> = made_of(&on_a_track(song, one));
+        let alone = on_a_track(song, one);
+        let kinds = made_of(&alone);
         return format!(
             "  {name}, {}: {} Made of {}, all yours to change\n",
             sort_of(one),
