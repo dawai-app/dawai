@@ -46,7 +46,7 @@ fn tries_it() {
         )
     );
     println!("{}", agent.does("look", json!({"at": ["macros"]})));
-    println!("{}", agent.does("find", json!({"for": "macro tempo"})));
+    println!("{}", agent.does("find", json!({"for": ["macro tempo"]})));
     let (_, whole) = agent::person(&dawai, &place);
     let id = whole
         .as_array()
