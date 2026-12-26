@@ -94,8 +94,17 @@ If it's too loud or too quiet by the test below, move all four noises by the sam
 
 `{"add": "track", "sound": "Clap"}`, and `find` lists and finds them. It's in `crates/tools` alone.
 
-- **The words** architect-5 agreed to on 23 December stand, with the Clap for the Deep kick. In `find`, starter sounds come after the nodes, and each says what it's made of: `Clap, a drum: … Made of noise, filter and envelope, all yours to change`.
-- **There's no room for a line in tools.json:** all the words together are within a few characters of their limit. So `find` and the page `add-track` say it, and a line in `edit`'s description needs a cut first. architect-5 settles that, before the builder starts.
+- **What goes in and out of tools.json, and what page `add-track` says,** is in [architect-5's comment](https://github.com/dawai-app/dawai/issues/484#issuecomment-8079971334). Take it word for word. If the room is gone by then, `find` and the page say it alone, and only `"sound"` goes into `find`'s `kind`.
+- **The replies,** agreed with architect-5. The names of the parts come from the file's own nodes, never written by hand:
+
+| When | Line |
+|---|---|
+| Added | `Added the track Clap (t9). Its notes have names: Clap on D#2`, with the names written as `look` writes them. Without names, only the first sentence. The usual lines follow: how the track goes now, and that it has no clip yet. Without a `name`, the track is called after the sound, with the next free number if that's taken |
+| No such sound | `There's no sound called "clapp". dawai comes with Clap, Snare and Hats.` All of them while there are 20 or fewer, and then `Nothing was changed.` as for every `edit` |
+| In `find`'s list, after the nodes and before the song's samples | `Ready-made sounds. Each is a whole track: {"add": "track", "sound": "Clap"}`, and under it a line for each: `Clap, a drum: Three bursts of noise a moment apart, and a longer one behind them. Made of noise, filter and envelope, all yours to change` |
+| Found by words | That sound's line |
+| Found by its exact name | `Clap, a drum.` with its `about`, how to add it, and what's on it. If a node has the same name both come, the node first |
+
 - `dawai has no ready-made sounds yet` in edit/add.rs goes.
 - **Builder: sonnet.** **Yes:** architect-5's for the words, the chief architect's for plan/tools.md.
 
