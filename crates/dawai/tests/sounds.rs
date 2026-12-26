@@ -643,6 +643,79 @@ fn a_sound_used_in_place_of_another_is_about_as_loud_at_most() {
     }
 }
 
+/// How loud one note is, and its peak.
+fn loud_and_peak(open: &mut OpenSong, track: Id, pitch: i64) -> (f64, f64) {
+    let heard = measured(open, track, pitch, Ticks(960));
+    (heard.loudness.unwrap(), heard.peak.unwrap())
+}
+
+/// Every level and every amount of a cable on the track, sorted.
+fn levels_on(open: &OpenSong, track: Id) -> Vec<String> {
+    let records = open.stage().song().records();
+    let nodes = records
+        .of(Kind::Node)
+        .filter(|(id, _)| records.track_of(*id) == Some(track));
+    let mut all = vec![];
+    for (node, _) in nodes {
+        let name = records.name(node).unwrap();
+        if let Some(level) = setting(open, node, "level") {
+            all.push(format!("{name}: {level:?}"));
+        }
+        for cable in records.naming_of(node, Kind::Cable) {
+            if let Some(amount) = records.value(cable, "amount") {
+                all.push(format!("{name}, cable: {amount:?}"));
+            }
+        }
+    }
+    all.sort();
+    all
+}
+
+/// A file's sources have levels of their own, many lifted by envelopes. On a track that was turned down they all come
+/// down, and on one that wasn't they're as on a new track.
+#[test]
+fn a_sound_from_a_file_comes_in_low_on_a_track_that_was_turned_down() {
+    let drums = [("snare", 38), ("clap", 39), ("hats", 42)];
+    for (new, pitch) in drums {
+        let mut open = empty();
+        let (track, _) = gives(&mut open, Of::Sound(new), None);
+        let as_it_is = levels_on(&open, track);
+        let (most, most_peak) = loud_and_peak(&mut open, track, pitch);
+        // Neither another file's sound nor a new plain one is turned down.
+        for old in ["snare", "clap", "hats", "saw", "pluck", "kick", "noise"] {
+            let mut open = empty();
+            let (track, _) = gives(&mut open, Of::Sound(old), None);
+            uses(&mut open, Of::Sound(new), track);
+            assert_eq!(levels_on(&open, track), as_it_is, "{new} for {old}");
+        }
+        let mut open = empty();
+        let (track, _) = gives(&mut open, Of::Sound("saw"), None);
+        let saw = the(&open, track, "saw");
+        turns(&mut open, saw, "set.level", (-30.0).into());
+        let before = levels_on(&open, track);
+        let number = uses(&mut open, Of::Sound(new), track);
+        let (loudness, peak) = loud_and_peak(&mut open, track, pitch);
+        println!("{new} for a saw at -30: {loudness:.1} LUFS, peak {peak:.1} dB");
+        assert!(loudness <= most - 5.0, "{new} is {loudness} LUFS");
+        assert!(peak <= most_peak - 5.0, "{new} peaks at {peak}");
+        open.undo(number, ask()).unwrap();
+        assert_eq!(levels_on(&open, track), before, "one undo");
+    }
+}
+
+/// A Saw in a drum's place comes in low. That isn't taken for turned down by the drum that comes back.
+#[test]
+fn a_file_s_sound_and_a_saw_in_turns_don_t_end_quieter_each_time() {
+    let mut open = empty();
+    let (track, _) = gives(&mut open, Of::Sound("snare"), None);
+    let as_it_is = levels_on(&open, track);
+    for _ in 0..3 {
+        uses(&mut open, Of::Sound("saw"), track);
+        uses(&mut open, Of::Sound("snare"), track);
+        assert_eq!(levels_on(&open, track), as_it_is);
+    }
+}
+
 /// A Saw that dies away is quieter than its number says.
 #[test]
 fn a_saw_for_one_that_dies_away_is_about_as_loud() {

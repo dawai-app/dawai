@@ -474,7 +474,7 @@ impl Before {
 }
 
 /// One of the sounds that come with dawai in place of a track's instrument, as "Use" in the window does it: the file's own
-/// records, at its own levels.
+/// records, at its own levels, or lower where the old one was turned down.
 fn with_sound(draft: &mut Making, fields: &Fields, track: Id) -> Result<String, Refusal> {
     if let Some(other) = ["is", "name", "set", "inside"]
         .into_iter()
@@ -492,9 +492,12 @@ fn with_sound(draft: &mut Making, fields: &Fields, track: Id) -> Result<String, 
         not_on_master(track, &on)?;
         (on, Before::of(&reading, track))
     };
+    // It's asked while the old one is still there.
+    let old = levels::Old::of(draft.records(), track);
     let (_, went): (_, Went) = from_draft(draft, |draft| {
         draft.replace_sound(track, |draft| draft.put_sound(sound, track))
     })?;
+    let lowered = from_draft(draft, |draft| old.turns_down(draft, track))?;
     let reading = draft.reading();
     let mut says = format!("{on} has the sound {} now", sound.name);
     let went = went
@@ -503,6 +506,11 @@ fn with_sound(draft: &mut Making, fields: &Fields, track: Id) -> Result<String, 
         .chain(&went.effects)
         .chain(&went.controls);
     says.push_str(&before.gone(&reading, went));
+    if lowered > 0.0 {
+        says.push_str(&format!(
+            ". It comes {lowered} dB lower than by itself, as the old one was turned down"
+        ));
+    }
     let rows = Rows::of_track(reading.song, track).said();
     if !rows.is_empty() {
         says.push_str(&format!(". Its notes have names: {}", few(&rows)));
