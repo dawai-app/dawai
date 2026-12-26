@@ -592,12 +592,16 @@ fn does(stage: &mut Stage, dice: &mut Dice) {
     if let Some(energy) = energy {
         let to = (dice.whole(0, 8) as f64 * 12.5).into();
         match dice.whole(1, 4) {
-            1 => drop(types(stage, energy, dice.whole(0, 100) as f64)),
+            1 => {
+                types(stage, energy, dice.whole(0, 100) as f64);
+            }
             2 => {
                 let ramp = ramps_it(energy, dice);
                 let _ = stage.cue("macro", vec![ramp], Ask::person(by("p1")).at(When::Now));
             }
-            _ => drop(stage.turns(energy, "value", to, &who)),
+            _ => {
+                stage.turns(energy, "value", to, &who);
+            }
         }
         return;
     }
@@ -993,7 +997,11 @@ fn a_ramp_of_a_macro_and_the_tempo_end_on_the_same_tick() {
     plays_until(&mut stage, BAR + BAR / 2);
     assert!((stage.tempo() - 135.0).abs() < 0.2, "{}", stage.tempo());
     plays_until(&mut stage, 2 * BAR - 20);
-    assert!((149.0..149.95).contains(&stage.tempo()), "{}", stage.tempo());
+    assert!(
+        (149.0..149.95).contains(&stage.tempo()),
+        "{}",
+        stage.tempo()
+    );
     plays_until(&mut stage, 2 * BAR + 1);
     is_near(stage.tempo(), 150.0);
 

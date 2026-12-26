@@ -192,7 +192,7 @@ impl Stage {
         };
         // The amount can be tried by ear while a macro has the tempo. One that has just been connected waits for its turn.
         let has_it = self.a_macro_has_the_tempo();
-        let is_new = |id, by| has_it && last.tempo.get(id).is_some_and(|was| *was != by);
+        let is_new = |id: &Id, by: f64| has_it && last.tempo.get(id).is_some_and(|was| *was != by);
         let mut turned = None;
         let (mut adds, mut until, mut is_down) = (0.0, None, true);
         for (id, by) in &tempo {

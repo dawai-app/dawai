@@ -8,7 +8,7 @@
 //! of 40 parts of the crashes, so that a run of hours can go on where it was stopped. The parts together are the whole, and
 //! every part also has the two crashes that leave an end of a file empty, or only its second half.
 use common::disk::{Failed, Left, Pretend, Says};
-use common::{all_nodes, by, make, nodes_with_a_final_mix, set};
+use common::{all_nodes, by, make, nodes_with_a_final_mix, nodes_with_a_macro, set};
 use song::random::{Dice, allowed};
 use song::saving::Disk;
 use song::saving::testing::{Steps, made_before};
@@ -100,7 +100,7 @@ impl Work {
     fn new(seed: u64) -> Work {
         let song = Song::new(match seed.is_multiple_of(2) {
             true => nodes_with_a_final_mix(),
-            false => all_nodes(),
+            false => nodes_with_a_macro(),
         });
         Work {
             dice: Dice::new(seed.wrapping_mul(0xd1342543de82ef95)),
