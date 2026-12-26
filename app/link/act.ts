@@ -296,7 +296,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     ...sampleActs({ dawai, ask, tell, named, notice, say, unsay }),
     ...keepActs({ dawai, ask, tell, say, unsay }),
     ...(takes.has("export") && exportActs({ dawai, ask, reason: (why) => curly(reason(why)), say: (text) => say({ id: "no cancel", stays: true, text }) })),
-    ...(takes.has("measure") && measureActs({ dawai, ask, reason: (why) => curly(reason(why)), say: (text) => say({ id: "no cancel measure", stays: true, text }) })),
+    ...(takes.has("measure") && measureActs({ dawai, ask, notice: (text, number, stays) => notice("push", text, number, { name: "Push", stays }), tell: (o) => tell(o, { name: "Push", done: "set", doing: "setting" }), reason: (why) => curly(reason(why)), say: (text) => say({ id: "not measured", stays: true, text }) })),
     play: () => {
       if (!here()) return;
       // A press goes by what was last asked, so a second one before the answer takes the first back.
