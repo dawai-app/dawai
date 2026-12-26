@@ -31,7 +31,7 @@ pub use files::{Cant, NotTaken, TakesFile};
 pub use line::Line;
 pub use measuring::{Broke, Clash, Measured, Measurement, MeasurementIs, OfTrack, ToMeasure};
 pub use messages::{Fault, Is, Opened, Someone, node_list};
-pub use songs::{OfSongs, SongsAnswer, SongsAsked, SongsWent, WantsExport};
+pub use songs::{CutInto, OfSongs, SongsAnswer, SongsAsked, SongsWent, WantsExport};
 pub use sounds::{Not, NotAdded, Of, SOUNDS, Sort, Sound, add_node, add_sound, use_sound};
 pub use windows::{Busy, HowBusy, NotHere, Playback, Saving, Volume, Windows};
 

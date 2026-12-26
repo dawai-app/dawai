@@ -81,6 +81,7 @@ const TAKES: &[&str] = &[
     "cancel_export",
     "show_export",
     "make_sample",
+    "cut",
     "measure",
     "cancel_measure",
     "file",
@@ -285,6 +286,7 @@ struct Window {
     showing: Weak<()>,
     /// Is there while a sample is being made for it.
     making: Weak<()>,
+    cutting: Weak<()>,
 }
 
 /// What became of one request.
@@ -596,6 +598,7 @@ impl Windows {
                 exporting: Weak::new(),
                 showing: Weak::new(),
                 making: Weak::new(),
+                cutting: Weak::new(),
             });
             (self.windows.len() - 1, 0)
         });
@@ -1025,6 +1028,10 @@ impl Windows {
             OfSongs::MakeSample { .. } => (
                 &mut self.windows[window].making,
                 "dawai is still making the last sample you asked for. Try again in a moment.",
+            ),
+            OfSongs::Cut { .. } => (
+                &mut self.windows[window].cutting,
+                "dawai is still cutting what you last asked for. Try again in a moment.",
             ),
             OfSongs::NewKey => (
                 &mut self.making_a_key,

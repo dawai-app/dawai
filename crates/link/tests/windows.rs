@@ -1169,6 +1169,29 @@ fn once_a_window_was_told_that_it_took_too_long_nothing_can_come_of_it() {
 }
 
 #[test]
+fn a_sample_is_cut_into_equal_parts_or_at_its_hits() {
+    let desk = Desk::new();
+    let mut window = desk.window();
+    window.greet(SECRET, None);
+    for wrong in [
+        json!({"is": "cut", "sample": "a1"}),
+        json!({"is": "cut", "into": "hits"}),
+        json!({"is": "cut", "sample": "a1", "into": "beats"}),
+        json!({"is": "cut", "sample": "a1", "into": 1}),
+        json!({"is": "cut", "sample": "a1", "into": 65}),
+    ] {
+        let ask = window.asks(wrong.clone());
+        assert_eq!(window.until(ask).pop().unwrap()["is"], "refused", "{wrong}");
+    }
+    window.asks(common::example("window-cut"));
+    let cut = OfSongs::Cut {
+        sample: Id::new(Kind::Sample, 1),
+        into: CutInto::Hits,
+    };
+    assert_eq!(desk.songs().remove(0).wants, cut);
+}
+
+#[test]
 fn a_sample_is_made_of_whole_bars_of_one_thing() {
     let desk = Desk::new();
     let mut window = desk.window();

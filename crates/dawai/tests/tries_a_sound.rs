@@ -270,11 +270,9 @@ fn while_the_song_plays_with_its_sound_off_its_refused() {
     assert!(why.contains("Hear it"), "{why}");
 }
 
-/// A press before it's there never begins late. The next one is heard, and one on a track that plays it says the same.
-#[test]
-fn a_recording_is_heard_once_it_is_loaded() {
-    let mut open = empty();
-    let sample = AddSample {
+/// A recording of three seconds.
+fn rain() -> AddSample {
+    AddSample {
         name: "Rain".into(),
         of: Recording {
             file: "rain.wav".into(),
@@ -286,10 +284,16 @@ fn a_recording_is_heard_once_it_is_loaded() {
         root: None,
         beats: None,
         loops: None,
-    };
+    }
+}
+
+/// A press before it's there never begins late. The next one is heard, and one on a track that plays it says the same.
+#[test]
+fn a_recording_is_heard_once_it_is_loaded() {
+    let mut open = empty();
     let ((sample, track), steps) = open.make_steps(|song| {
         let mut draft = song.draft();
-        let sample = draft.add_sample(sample).unwrap();
+        let sample = draft.add_sample(rain()).unwrap();
         let track = add_sound(&mut draft, ready_sounds(), Of::Recording(sample), None);
         ((sample, track.ok().expect("it's added")), draft.done().0)
     });
@@ -311,6 +315,55 @@ fn a_recording_is_heard_once_it_is_loaded() {
         velocity,
     };
     assert_eq!(Dawai::try_note(&mut open, (1, 3), note), Ok(None));
+}
+
+/// Also after the next cut has moved.
+#[test]
+fn a_slice_is_heard_alone_up_to_the_next_cut() {
+    const HALF: usize = SECOND / 2;
+    let mut open = empty();
+    let (sample, steps) = open.make_steps(|song| {
+        let mut draft = song.draft();
+        let sample = draft.add_sample(rain()).unwrap();
+        let cuts = [0, SECOND, SECOND + HALF].map(|at| at as i64);
+        draft.cut(sample, &cuts).unwrap();
+        (sample, draft.done().0)
+    });
+    open.edit(steps, Ask::person(by())).unwrap();
+    // Silent in the first slice, and loud from the second on to the very end.
+    let sound = (0..3 * SECOND).map(|i| match i < SECOND {
+        true => [0.0; 2],
+        false => [0.5 * (i as f32 * 0.05).sin(); 2],
+    });
+    open.loaded(vec![("rain.wav", RATE, sound.collect::<Vec<_>>())]);
+    let slice_at = |open: &OpenSong, at: usize| {
+        let records = open.stage().song().records();
+        let mut slices = records.naming_of(sample, Kind::Entry);
+        let is_it = |id: &Id| records.value(*id, "set.at") == Some((at as i64).into());
+        slices.find(is_it).expect("it's cut there")
+    };
+    let (slice, next) = (slice_at(&open, SECOND), slice_at(&open, SECOND + HALF));
+    let of = Of::Recording(slice);
+
+    assert_eq!(tries(&mut open, of, 1), Ok(None));
+    assert!(loudest(&plays(&mut open, HALF - 4_800)) > 0.01);
+    plays(&mut open, 9_600);
+    let after = loudest(&plays(&mut open, HALF));
+    assert!(after < 1e-4, "the key is still down: {after}");
+    lets_go(&mut open, 1);
+    plays(&mut open, 4_800);
+
+    let later = vec![Step::set(next, "set.at", 2 * SECOND as i64)];
+    open.edit(later, Ask::person(by())).unwrap();
+    assert_eq!(tries(&mut open, of, 2), Ok(None));
+    plays(&mut open, HALF + 4_800);
+    assert!(loudest(&plays(&mut open, 4_800)) > 0.01);
+    lets_go(&mut open, 2);
+
+    open.edit(vec![Step::Remove(slice)], Ask::person(by()))
+        .unwrap();
+    let why = tries(&mut open, of, 3).unwrap_err();
+    assert!(why.contains("isn't in the song"), "{why}");
 }
 
 /// Whoever adds a sound that delays what it gives has to look here first: with such a guest everything else would come later, and

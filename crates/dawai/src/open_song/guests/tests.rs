@@ -2,7 +2,7 @@
 use super::super::PlayedBy;
 use super::*;
 use link::{Dawai, TryNote};
-use song::{Part, Step};
+use song::Part;
 use stage::{Act, Ask, When};
 
 const SECOND: usize = 48_000;
