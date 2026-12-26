@@ -22,10 +22,14 @@
 .line.single { padding: 6px 0; }
 .line.single .who { margin-right: 3px; vertical-align: bottom; }
 .line:focus-visible { outline-offset: 1px; border-radius: 1px; }
+/* In a panel, the fill and the frame of a row begin 6px before its words. Its thin line begins where they do. */
+:is(.side, .popover) .list > .line { margin-left: -6px; padding-left: 6px; border-bottom: 0; padding-bottom: 8px; background-image: linear-gradient(var(--line), var(--line)); background-position: right bottom; background-size: calc(100% - 6px) 1px; background-repeat: no-repeat; }
+:is(.side, .popover) .list > .line.flat { padding-bottom: 4px; }
+:is(.side, .popover) .list > .line.single { padding-bottom: 7px; }
 /* One to a line, on the plain ground with the thin line under each. Its fill comes when it's pointed at or the keyboard is in it. */
 .line.flat { padding: 3px 8px 3px 0; } /* the last button hangs 8px out */
-.line.flat:is(:hover, :focus-visible, :has(:focus-visible)) { background: var(--raised); }
-.popover .line.flat:is(:hover, :focus-visible, :has(:focus-visible)) { background: var(--lifted); }
+.line.flat:is(:hover, :focus-visible, :has(:focus-visible)) { background-color: var(--raised); }
+.popover .line.flat:is(:hover, :focus-visible, :has(:focus-visible)) { background-color: var(--lifted); }
 .line.flat .top > b:empty { display: none; } /* a row without a title begins at the left edge */
 .line.flat .top > :first-child { flex: none; }
 .line.flat .top { gap: 8px; }

@@ -55,7 +55,7 @@ export function ClipTile({ why, coming, name, track, trackName, notes = NONE, le
       } : undefined} />
       {(waiting || loading || problem || note || silent) && (
         <span className={"state" + (problem ? " problem" : "")}>
-          {waiting ? <><Mark who={waiting.who} /><span>{waiting.text}</span></> : problem ?? (loading ? "Loading" : silent ? unheard[0]!.toUpperCase() + unheard.slice(1) : note)}
+          {waiting ? <><Mark who={waiting.who} /><span>{waiting.text}</span></> : <span>{problem ?? (loading ? "Loading" : silent ? unheard[0]!.toUpperCase() + unheard.slice(1) : note)}</span>}
         </span>
       )}
     </button>

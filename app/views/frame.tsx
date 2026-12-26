@@ -27,10 +27,12 @@ function Position({ song, now }: { song: Song; now: Now }) {
   return <span ref={ref} className={"position" + (now.silent === undefined ? "" : " silent")} aria-label="Position" role="timer" />;
 }
 
-export function TopBar({ song, now, view, act, goto, trouble, none, saved, quit, saveAsked, onWhyNotSaved, unheard, agents, keepAt, keeping, connecting, onView, onKeeping = () => {}, onConnecting }: { song: Song; now: Now; view: View; act: Act; goto?: Goto; trouble?: Trouble; none: boolean; saved: Saved; quit?: string; saveAsked: number; onWhyNotSaved?: () => void; unheard: boolean; agents: boolean; keepAt?: RefObject<HTMLSpanElement | null>; keeping?: KeepAsked; connecting: boolean; onView: (view: View) => void; onKeeping?: (asked?: Omit<KeepAsked, "n">) => void; onConnecting: (on: boolean) => void }) {
+export function TopBar({ song, last, now, view, act, goto, trouble, none, saved, quit, saveAsked, onWhyNotSaved, unheard, agents, keepAt, keeping, connecting, onView, onKeeping = () => {}, onConnecting }: { song: Song; last?: Song; now: Now; view: View; act: Act; goto?: Goto; trouble?: Trouble; none: boolean; saved: Saved; quit?: string; saveAsked: number; onWhyNotSaved?: () => void; unheard: boolean; agents: boolean; keepAt?: RefObject<HTMLSpanElement | null>; keeping?: KeepAsked; connecting: boolean; onView: (view: View) => void; onKeeping?: (asked?: Omit<KeepAsked, "n">) => void; onConnecting: (on: boolean) => void }) {
   // When the song jumped, the press keeps nothing and asks where.
   const press = () => void Promise.resolve(act.keep()).then((no) => { if (no && "place" in no) onKeeping({ bars: no.place, place: true, ...(no.moment !== undefined && { moment: no.moment }) }); });
-  const tracks = drawn(song), solo = tracks.filter((t) => t.soloed), away = tracks.filter((t) => t.launched !== undefined).map((t) => t.name);
+  const tracks = drawn(song), solo = tracks.filter((t) => t.soloed);
+  // While dawai can't be reached nothing is drawn as launched. `last`, the song as it was, keeps the button in its place.
+  const away = (last ? drawn(last) : tracks).filter((t) => t.launched !== undefined).map((t) => t.name);
   const off = !!trouble, bar = useRef<HTMLElement>(null);
   useSteps(bar);
   return (<>
@@ -257,7 +259,8 @@ export function Macros({ song, playing, act, volume, knobs, added, shows, rampin
   const was = useRef(false), held = useRef(-1);
   const moving = () => [...column.current!.parentElement!.querySelectorAll<HTMLElement>(".ramp-box :is(select, input, button), .ramp-fold button, .record button")];
   const measure = () => {
-    const bigs = column.current!, all = bigs.parentElement!, high = (e: Element | null) => (e ? e.getBoundingClientRect().height + 16 : 0);
+    const bigs = column.current!, all = bigs.parentElement!, style = getComputedStyle(all), gap = parseFloat(style.rowGap); // closer in a low window
+    const high = (e: Element | null) => (e ? e.getBoundingClientRect().height + gap : 0);
     const knobs = bigs.querySelectorAll("[data-macro]"), knob = knobs[0]?.getBoundingClientRect().height ?? 0;
     // What all the knobs take: down to the last one's button, not the room it keeps empty below. Its line, if it has one now,
     // isn't counted, so that the box doesn't come and go with what moves a knob.
@@ -265,7 +268,7 @@ export function Macros({ song, playing, act, volume, knobs, added, shows, rampin
     const every = end === undefined ? 0 : end - knobs[0]!.getBoundingClientRect().top - (last!.querySelector(".note")?.getBoundingClientRect().height ?? 0);
     // "+ Macro" stands closer than the rest, so it takes less.
     const add = all.querySelector(".add-macro")!, close = getComputedStyle(add);
-    const room = all.clientHeight - 30 - high(add) - parseFloat(close.marginTop) - parseFloat(close.marginBottom) - high(all.querySelector(".autoback")) - high(all.querySelector(".record")) - high(all.querySelector(".volume"));
+    const room = all.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) - high(add) - parseFloat(close.marginTop) - parseFloat(close.marginBottom) - high(all.querySelector(".autoback")) - high(all.querySelector(".record")) - high(all.querySelector(".volume"));
     // The box is measured also while it's folded. One that has the keyboard as the window gets short stays open.
     const full = all.querySelector(".ramp-box"), isShort = !!full && room - high(full) < every;
     if (isShort !== wasShort.current) {

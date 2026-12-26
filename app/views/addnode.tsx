@@ -95,11 +95,11 @@ export function AddPanel({ under, song, track, act, chosen, onClose, onAdded, ch
     <PanelUnder under={under} label={change ? `Change ${change.name} to` : "Add to the sound"} onClose={onClose}>
       <div className="modules" onKeyDown={keys} ref={top}>
         <div className="modules-top">
-          {act.find && <Field search hideLabel label="Find a module" placeholder="Find a module" value={text} problem={searching ? found.wrong : undefined} onChange={setText} />}
+          {act.find && <Field search hideLabel label="Find a box" placeholder="Find a box" value={text} problem={searching ? found.wrong : undefined} onChange={setText} />}
           {!change && boxes.length > 0 && <p className="goes-in">Goes in <Menu small label="Goes in" options={[...names, WHOLE]} value={at} onChoose={(name) => { setRefused(undefined); setInto(boxes[names.indexOf(name)]); }} /></p>}
         </div>
         {searching && !all.length && !found.wrong ? <Blank title={`Nothing here fits “${found.for.trim()}”.`} /> : (
-          <List label="Modules">
+          <List label="Boxes">
             {GROUPS.flatMap(([kind, heading]) => {
               const here = all.filter((m) => m.kind === kind);
               return here.length ? [<Day key={kind}>{heading}{!change && where[kind] && <span className="where" role="status">{where[kind]}</span>}</Day>, ...here.map(row)] : [];
