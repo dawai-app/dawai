@@ -204,7 +204,7 @@ fn giving_its_setting_back_stops_it_and_so_does_a_launch_with_automation_for_it(
         PlayerIs::Ended { how, .. } => Some(how),
         _ => None,
     };
-    let a1 = Some(Ended::By(Who::new("a1")));
+    let a1 = Some(Ended::TookBack(Who::new("a1")));
     t.cue(vec![start(own), t.starts(0)]);
     plays(&mut t, 0.5, answer);
     assert_eq!(has(&t.stage), Some(own));

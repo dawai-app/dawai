@@ -47,6 +47,8 @@ const EARLY: f64 = 0.5;
 #[derive(Clone, Debug, PartialEq)]
 pub enum Ended {
     By(Who),
+    /// It was on a setting, and this one gave that back.
+    TookBack(Who),
     /// This one was started on the same clip or setting.
     TookOver(Id),
     /// It ran out of its own time in three loops in a row.
@@ -71,7 +73,7 @@ pub enum Ended {
 impl fmt::Display for Ended {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
-            Ended::By(_) => f.write_str("stopped"),
+            Ended::By(_) | Ended::TookBack(_) => f.write_str("stopped"),
             Ended::TookOver(_) => f.write_str("stopped, because another took over"),
             Ended::OutOfTime => {
                 f.write_str("stopped: it ran out of time three loops in a row. The Mac may be busy")

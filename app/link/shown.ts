@@ -490,6 +490,11 @@ export class Shown {
     return info.settings.map((s) => ({ id: s.id, name: s.name, ...this.#reads(s, n.set), ...this.#at(n.id, s), ...(moved.has(s.id) && { movedBy: moved.get(s.id) }), ...(controlled.has(s.id) && { moved: true }), ...(!s.amount && { fixed: true }) })).map((s) => this.#back(n.id, s));
   }
 
+  held(node: Ref, setting: string): string | undefined {
+    const n = this.#held.is(node, "node"), s = n && this.#nodes.get(n.is)?.settings.find((x) => x.id === setting), t = this.#taken.get(`${node} ${setting}`);
+    return n && s && t && !t.curve ? this.#reads(s, n.set).text : undefined;
+  }
+
   /** With the way back, if something has taken it. Without a curve there's "Back to" what the song holds. */
   #back<T extends Setting & { id: string }>(node: Ref, s: T): T {
     const key = `${node} ${s.id}`, t = this.#taken.get(key);

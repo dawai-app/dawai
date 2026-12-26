@@ -171,6 +171,25 @@ impl Stage {
         each.collect()
     }
 
+    /// The tracks that this player's loop gives notes for while another has them, and which one that is. Also if that one is late.
+    pub fn not_heard(&self, player: Id) -> Vec<(Id, Id)> {
+        let runs = self.players.runs.get(&player);
+        let Some(Is::Given { notes, .. }) = runs.and_then(|runs| Some(&runs.now.as_ref()?.is))
+        else {
+            return vec![];
+        };
+        let tracks: Vec<Id> = match notes {
+            Notes::None => vec![],
+            Notes::Clip(_) => self.track_of_player(player).into_iter().collect(),
+            Notes::Tracks(all) => all.keys().copied().collect(),
+        };
+        let each = tracks.into_iter().filter_map(|track| {
+            let other = self.gives_notes(track)?.player;
+            (other != player).then_some((track, other))
+        });
+        each.collect()
+    }
+
     /// The loop that each track plays, of those that a player gives notes for.
     pub(super) fn loops_now(&self) -> Sounding {
         let all = self.tracks_with_players().into_iter();

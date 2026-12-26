@@ -138,11 +138,20 @@ export function keepActs({ dawai, ask, tell, say, unsay }: {
       void ask("undo", { number }).then((u) => {
         tell(u, { name: "Keep", done: "undone", doing: "undoing" });
         const back = u.is === "done" && backSay(kept, names);
-        if (back) say({ id: "kept", text: back });
+        if (back) say({ id: "kept", text: back, actions: [start(kept, names)] });
       });
     };
     say({ id: "kept", text: didSay(kept, asks.bars, names, playing), kept: String(number), bars: { from: kept.from, to: kept.to }, change: number, actions: [{ name: "Undo", onPress: undo }] });
     return o;
+  };
+  /** It works as Start on each of their rows does. */
+  const start = (kept: Kept, names: Names) => {
+    const all = kept.players ?? [], one = all.length === 1 ? all[0] : undefined;
+    return {
+      name: one ? "Start" : "Start them",
+      ...(one && { label: `Start ${names.player(one.id)} on ${names.track(one.track)}` }),
+      onPress: () => all.forEach((p) => void ask("start", { player: p.id as Id }).then((o) => tell(o, { name: names.player(p.id), done: "started", doing: "starting" }))),
+    };
   };
   const wouldKeep = async (what: Keep): Promise<WouldKeep> => {
     // Opened on the newest: what they're called comes with the usual ones, so those are asked about first.

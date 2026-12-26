@@ -151,6 +151,20 @@ fn the_newest_is_heard_and_the_older_one_once_that_stops_but_not_while_its_late(
     assert_eq!(hears(&t), [None, None]);
 }
 
+#[test]
+fn the_older_one_says_which_track_the_newer_one_has() {
+    let mut t = tried(false);
+    let [old, new] = ["Bass 40, Drums 50", "Bass 41"].map(|code| on_the_song(&mut t, code));
+    t.cue(vec![start(old)]);
+    plays(&mut t, 0.5, as_its_code_says);
+    assert_eq!(t.stage.not_heard(old), []);
+    t.cue(vec![start(new)]);
+    plays(&mut t, 1.5, as_its_code_says);
+    assert_eq!(hears(&t), [Some(41), Some(50)]);
+    assert_eq!(t.stage.not_heard(old), [(t.tracks[0], new)]);
+    assert_eq!(t.stage.not_heard(new), []);
+}
+
 /// Where it wasn't the one heard, another goes on.
 #[test]
 fn a_late_one_keeps_only_the_tracks_where_it_was_heard() {

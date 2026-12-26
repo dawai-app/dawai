@@ -2010,7 +2010,7 @@ impl Session {
                 PlayerIs::Ended { how, at } if changed => {
                     assert!(at.running <= now.running);
                     count(match how {
-                        Ended::By(_) => "a player was stopped by someone",
+                        Ended::By(_) | Ended::TookBack(_) => "a player was stopped by someone",
                         Ended::TookOver(_) => "a player took over from another",
                         Ended::Failed { .. } => "a player failed",
                         Ended::DidntStart { .. } => "a player didn't start",

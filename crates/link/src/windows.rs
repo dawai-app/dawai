@@ -627,6 +627,11 @@ impl Windows {
             given: messages::given(&stage.given()),
             players: messages::players(
                 &stage.players(),
+                &stage
+                    .players()
+                    .into_iter()
+                    .map(|(id, _)| (id, stage.not_heard(id), stage.settings_of(id)))
+                    .collect::<Vec<_>>(),
                 &waiting,
                 &stage.players_left_out(),
                 [stage.song().records(), stage.sound()],
