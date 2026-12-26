@@ -15,6 +15,7 @@ use crate::round::Round;
 use crate::score::Score;
 use crate::settings::{Mover, Moving};
 use crate::shift::Shift;
+use crate::times::Times;
 use crate::voices::room_for;
 use crate::wiring::{Comes, Nodes, Wire, Wiring};
 use kit::describe::{Gives, Input, Runs, Setting, Unit};
@@ -47,6 +48,8 @@ pub struct Ready {
     pub(crate) late: usize,
     /// How loud each track is.
     pub(crate) levels: Levels,
+    /// How long each track takes.
+    pub(crate) times: Times,
     /// The cables that can be shut while it plays, in the order of their ids. After the first `asked` of them come those of
     /// cables that are gone, or go elsewhere now, each with its own for as long as it still fades where it was. Nobody can ask
     /// those anything.
@@ -163,6 +166,7 @@ impl Ready {
         } = plan;
         let cables = without_off(&tracks, cables, heard);
         let (mut nodes, mut scores, mut loud) = (vec![], vec![], vec![]);
+        let times = Times::new(&tracks.iter().map(|track| track.loud).collect::<Vec<_>>());
         for track in tracks {
             loud.extend(track.loud);
             nodes.push(track.nodes);
@@ -280,6 +284,7 @@ impl Ready {
         let level = |(id, at): (NodeId, usize)| Level::new(id, made[described.each[at].at].out);
         let ready = Ready {
             levels: loud.into_iter().map(level).collect(),
+            times,
             time,
             rate,
             late,

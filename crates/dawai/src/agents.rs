@@ -274,6 +274,16 @@ impl tools::Dawai for OpenSong {
             .collect()
     }
 
+    fn busy(&self) -> Option<tools::Busy> {
+        let link::Busy { how, tracks } = self.is_busy()?;
+        let how = match how {
+            link::HowBusy::Nearly => tools::HowBusy::Nearly,
+            link::HowBusy::Breaking => tools::HowBusy::Breaking,
+            link::HowBusy::NotTheSong => tools::HowBusy::NotTheSong,
+        };
+        Some(tools::Busy { how, tracks })
+    }
+
     fn works(&mut self, job: Box<dyn FnOnce() + Send>) -> Result<(), String> {
         self.works()?.ask(job);
         Ok(())
