@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-26
 
+- For building dawai: the plan has one browser for sounds, samples, instruments and effect chains, after everything under Building. Words only. ([#1635](https://github.com/dawai-app/dawai/pull/1635))
 - The notices have their own place, under the panel at the right, and a few small things about them are tidier. ([#1625](https://github.com/dawai-app/dawai/pull/1625))
 - A module can be moved into a Notes box and out of one, from its menu. An agent's move does the same. ([#1602](https://github.com/dawai-app/dawai/pull/1602))
 - hear without bars measures what's playing now, so an agent can measure what you are hearing. ([#1628](https://github.com/dawai-app/dawai/pull/1628))
