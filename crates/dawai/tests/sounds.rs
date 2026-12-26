@@ -474,6 +474,7 @@ fn plays(id: &str, pitches: &[i64], times: i64) -> Vec<[f32; 2]> {
         tracks: vec![track],
         only_these: false,
         launched: vec![],
+        given: None,
     });
     let mut rendering = render.begin().unwrap();
     let mut sound = vec![];
