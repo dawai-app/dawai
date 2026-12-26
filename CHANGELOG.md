@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-26
 
+- For building dawai: a new node with a trigger or an ordinary word in its description no longer fails tests about other nodes. Tests only. ([#1675](https://github.com/dawai-app/dawai/pull/1675))
 - A control shows what's heard while an agent's value waits for its bar, and a hand on it begins from what's heard, so the sound no longer jumps ahead of the bar. ([#1670](https://github.com/dawai-app/dawai/pull/1670))
 - A recording that nothing uses can be removed, and you can rename a recording in the window. ([#1665](https://github.com/dawai-app/dawai/pull/1665))
 - A page lists all the keys. ([#1664](https://github.com/dawai-app/dawai/pull/1664))
