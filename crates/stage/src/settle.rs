@@ -166,14 +166,15 @@ impl Stage {
         let due = self.queue.iter();
         let due = due.filter(|(_, item)| item.due && item.cue.is_none());
         let mut edits: BTreeSet<u64> = due.map(|(number, _)| *number).collect();
-        let song = &self.song;
+        // By how the song is now: when an undo is undone, what it undid counts again.
         let undone = edits.iter().flat_map(|undo| {
-            let change = song.change(*undo);
-            let undoes = change.into_iter().flat_map(|change| &change.undoes);
+            let undoes = self.change(*undo).undoes.iter();
             undoes.map(|number| (*number, *undo))
         });
-        let undone_by = |number| song.undone_by(number);
-        let held_too = self.landing.takes_back(undone, undone_by) || held_too;
+        let is_so = |(number, undo): &(u64, u64)| self.song.undone_by(*number) == Some(*undo);
+        let waits = |(number, _): &(u64, u64)| self.queue.contains_key(number);
+        let undone = undone.filter(waits).filter(is_so).collect();
+        let held_too = self.landing.takes_back(undone) || held_too;
         // What's held was looked at before, and nothing simple changes the answer.
         let mut fresh = edits.clone();
         fresh.retain(|number| !self.queue[number].held);

@@ -72,7 +72,7 @@ pub(crate) struct Landing {
     pending: BTreeMap<u64, Pending>,
     /// The second part of each clip that was cut in two.
     parts: HashMap<Id, SecondPart>,
-    /// Those that have been taken back, each with what undid it, once that's due. It only lands together with that, or after it, so
+    /// Those that have been taken back, each with what undid it, while that's due. It only lands together with that, or after it, so
     /// that it's never heard. After it, because it can still wait for its recording.
     only_with: BTreeMap<u64, u64>,
     /// What each held change needs, as far as that has been worked out.
@@ -901,31 +901,18 @@ impl Landing {
         for number in gone.iter().rev() {
             self.never_was(*number);
         }
-        self.only_with
-            .retain(|number, _| self.pending.contains_key(number));
         if !stay.is_empty() {
             self.add(&Change {
                 facts: left,
                 ..undo.clone()
             });
-            let with_it = stay.iter().map(|number| (*number, undo.number));
-            self.only_with.extend(with_it);
         }
         Forgotten { gone, stay }
     }
 
-    /// These are the undos that are due, each with what it undid. `undone_by` is as the song is now: when an undo is undone, what it
-    /// undid counts again and is free. Says whether that's news for something that waits, and then what's held is to be asked again.
-    pub fn takes_back(
-        &mut self,
-        due: impl Iterator<Item = (u64, u64)>,
-        undone_by: impl Fn(u64) -> Option<u64>,
-    ) -> bool {
-        let mut both = self.only_with.clone();
-        both.extend(due);
-        both.retain(|number, undo| {
-            self.pending.contains_key(number) && undone_by(*number) == Some(*undo)
-        });
+    /// These have been taken back by an undo that's due. Says whether that's another answer than before for something that waits,
+    /// and then what's held has to be asked again.
+    pub fn takes_back(&mut self, both: BTreeMap<u64, u64>) -> bool {
         let before = std::mem::replace(&mut self.only_with, both);
         let mut numbers = before.keys().chain(self.only_with.keys());
         let is_news =
