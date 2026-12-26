@@ -1,33 +1,73 @@
-#!/usr/bin/env python3
-"""A branch's first build and its quick checks on GitHub, for when there's no room on the Mac. AGENTS.md says how to start it.
-
-It isn't a check of its own, and never enough to merge: it has no time limits. It tells as much as it can in one run. So one
-crate that doesn't compile doesn't stop the others that can, and one step that fails doesn't stop the next.
-"""
-import os, re, subprocess, sys
-from pathlib import Path
-
-# Everything goes to one stream: GitHub mixes up the order of two.
-os.chdir(Path(__file__).resolve().parent.parent)
-# Everything that the Rust tests build, so nothing is built twice after this.
-built = subprocess.run(["cargo", "build", "--locked", "--workspace", "--tests", "--examples", "--keep-going"], stderr=subprocess.PIPE, text=True)
-if built.returncode:
-    # Without the lines on what went well, and without Cargo's warnings on examples that share a name.
-    dull = r"^ +(Compiling|Downloading|Downloaded|Updating|Fresh|Locking) .*\n|^warning: output filename collision.*\n(  +[|=].*\n)*"
-    print(re.sub(dull, "", built.stderr, flags=re.M), flush=True)
-    broken = re.findall(r"^error: could not compile `(\S+)`", built.stderr, re.M)
-    print(f"FAILED: {', '.join(dict.fromkeys(broken)) or 'the build'} didn't compile, so nothing was tested. What needs one of those hasn't been tried.")
-    sys.exit(1)
-failed = []
-for step in sorted(Path("checks/quick").iterdir()):
-    if not step.is_file() or not os.access(step, os.X_OK):
-        continue
-    ran = subprocess.run([f"./{step}"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
-    print(f"{'failed' if ran.returncode else 'passed'}  {step}", flush=True)
-    if ran.returncode:
-        failed.append(str(step))
-        print(ran.stdout, flush=True)
-if failed:
-    print(f"FAILED: {', '.join(failed)}")
-    sys.exit(1)
-print("PASSED: it compiles, and every quick step passed. Before merging it still needs the full check.")
+#!/bin/bash
+# A throwaway measurement of builder-94: never for main.
+echo "=== $PART"
+python3 - <<'P'
+p='crates/stage/src/landing.rs'; s=open(p).read()
+def one(a,b):
+    global s
+    assert s.count(a)==1,(s.count(a),a); s=s.replace(a,b)
+s+='''
+thread_local! { static SPENT: std::cell::RefCell<std::collections::BTreeMap<&'static str, (u64, f64)>> = const { std::cell::RefCell::new(std::collections::BTreeMap::new()) }; }
+thread_local! { static PHASE: std::cell::Cell<&'static str> = const { std::cell::Cell::new("") }; static SEEN: std::cell::RefCell<std::collections::HashMap<(BTreeSet<u64>, bool), bool>> = std::cell::RefCell::default(); }
+struct Spent(&'static str, std::time::Instant);
+impl Spent { fn on(name: &'static str) -> Spent { if name.starts_with("a ") { PHASE.set(name); } Spent(name, std::time::Instant::now()) } }
+fn leaked(s: String) -> &'static str { static ALL: std::sync::Mutex<BTreeSet<&'static str>> = std::sync::Mutex::new(BTreeSet::new()); let mut all = ALL.lock().unwrap(); if let Some(have) = all.get(s.as_str()) { return have; } let new: &'static str = Box::leak(s.into_boxed_str()); all.insert(new); new }
+impl Drop for Spent { fn drop(&mut self) { let took = self.1.elapsed().as_secs_f64() * 1000.0; SPENT.with(|s| { let mut s = s.borrow_mut(); let one = s.entry(self.0).or_default(); one.0 += 1; one.1 += took; }); } }
+'''
+one("    fn try_land(&mut self, set: &BTreeSet<u64>, unloaded_too: bool) -> Result<Done, Stop> {\n","    fn try_land(&mut self, set: &BTreeSet<u64>, unloaded_too: bool) -> Result<Done, Stop> {\n        let _spent = Spent::on(\"b try\");\n")
+one("        let together = self.together(set)?;\n        let facts = together.facts();\n        let (mut users","        let part = Spent::on(\"c try: together\");\n        let together = self.together(set)?;\n        let facts = together.facts();\n        drop(part);\n        let part = Spent::on(\"c try: loading\");\n        let (mut users")
+one("    fn would(&mut self, set: &BTreeSet<u64>, unloaded_too: bool) -> Result<(), Stop> {\n        let done = self.try_land(set, unloaded_too)?;\n        self.put_back(done);\n        Ok(())\n",
+"""    fn would(&mut self, set: &BTreeSet<u64>, unloaded_too: bool) -> Result<(), Stop> {
+        let key = (set.clone(), unloaded_too);
+        let before = SEEN.with(|s| s.borrow().get(&key).copied());
+        let how = match before { None => "new", Some(true) => "had landed before", Some(false) => "had FAILED before" };
+        let _spent = Spent::on(leaked(format!("d tries in {}: {how}", &PHASE.get()[..PHASE.get().len().min(30)])));
+        let said = self.try_land(set, unloaded_too).map(|done| self.put_back(done));
+        SEEN.with(|s| s.borrow_mut().insert(key, said.is_ok()));
+        said
+""")
+one("        let marks = together.marks;\n        if !facts.is_empty() {\n","        drop(part);\n        let marks = together.marks;\n        let part = Spent::on(\"c try: apply\");\n        if !facts.is_empty() {\n")
+one("        let before = marks.into_iter().map(|(spot, number)| {\n","        drop(part);\n        let before = marks.into_iter().map(|(spot, number)| {\n")
+one("    fn put_back(&mut self, done: Done) {\n","    fn put_back(&mut self, done: Done) {\n        let _spent = Spent::on(\"b put back\");\n")
+one("number: Option<u64>) -> Vec<Vec<u64>> {\n","number: Option<u64>) -> Vec<Vec<u64>> {\n        let _spent = Spent::on(\"b to_leave_out\");\n")
+i=s.index("    pub fn land(\n"); j=s.index("    pub fn is_simple",i); L=s[i:j]
+def l(a,b):
+    global L
+    assert L.count(a)==1,(L.count(a),a); L=L.replace(a,b)
+l("        let (mut left, mut done, mut forward)","        SPENT.with(|s| s.borrow_mut().clear());\n        SEEN.with(|s| s.borrow_mut().clear());\n        let began = std::time::Instant::now();\n        let (mut rounds, mut most_stuck) = (0, 0);\n        let (mut left, mut done, mut forward)")
+l("        while !left.is_empty() {\n","        while !left.is_empty() {\n            rounds += 1;\n")
+l("                let only_loading = out.insert(self.only_loading_helps());","                let part = Spent::on(\"a only_loading_helps\");\n                let only_loading = out.insert(self.only_loading_helps());\n                drop(part);")
+l("            let (alone, stuck)","            let part = Spent::on(\"a each alone\");\n            let (alone, stuck)")
+l("            let search = &mut Search {","            drop(part);\n            most_stuck = most_stuck.max(stuck.len());\n            let part = Spent::on(\"a one search for any\");\n            let search = &mut Search {")
+l("left.clone(), false, search);\n","left.clone(), false, search);\n            drop(part);\n            let part = Spent::on(\"a close_by of the stuck\");\n")
+l("            if found.is_none() {\n                let can_help","            drop(part);\n            let _part = Spent::on(\"a needed, for a person's\");\n            if found.is_none() {\n                let can_help")
+l("            done.push(landed.expect(\"it was just tried\"));\n","            done.push(landed.expect(\"it was just tried\"));\n            SEEN.with(|s| s.borrow_mut().clear());\n")
+l("        (done, forward)\n    }","""        let took = began.elapsed().as_secs_f64() * 1000.0;
+        if took > 60.0 {
+            let facts: usize = due.iter().filter_map(|n| self.pending.get(n)).map(|c| c.facts.len()).sum();
+            println!("=== land {took:7.1} ms: {} due, {} pending, {facts} facts left of those due, {} records, rounds {rounds}, stuck {most_stuck}, groups landed {}", due.len(), self.pending.len(), self.sound.len(), done.len());
+            SPENT.with(|s| for (name, (n, ms)) in s.borrow().iter() { println!("===      {ms:8.1} ms in {n:6}: {name}"); });
+        }
+        (done, forward)
+    }""")
+s=s[:i]+L+s[j:]
+open(p,'w').write(s)
+P
+T="cargo test --release --locked -p stage --test sessions"
+$T --no-run 2>&1 | grep -E "^error" -A12 | head -70 | sed "s/^/=== /"
+STAGE_SEED=$PART STAGE_SESSIONS=1 $T once_every -- --nocapture > /tmp/o 2>&1
+echo "=== landings over 60 ms: $(grep -c '=== land' /tmp/o)"
+python3 - <<'P'
+import re
+o=open('/tmp/o').read().split('=== land ')[1:]
+o=[x for x in o]
+def ms(x): return float(x.split()[0])
+seen=set(); n=0
+for x in sorted(o,key=ms,reverse=True):
+    head=x.split('\n')[0]; k=head.split(':',1)[1]
+    if k in seen: continue
+    seen.add(k); n+=1
+    if n>5: break
+    print('=== land '+'\n'.join(l for l in x.split('\n')[:30] if l.startswith('===  ') or l==head))
+P
+exit 1
