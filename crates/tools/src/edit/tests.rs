@@ -1069,6 +1069,36 @@ fn a_new_track_can_have_a_ready_made_sound() {
     assert!(tried.is_ok(), "{tried:?}");
 }
 
+#[test]
+fn a_track_that_exists_can_be_given_a_ready_made_sound() {
+    let mut desk = desk();
+    let stage = std::mem::replace(&mut desk.song.made.stage, Made::new().stage);
+    desk.song.made.stage = stage.with_sounds([ready("Thud")].into());
+    let bass = desk.song.bass;
+    let count = |desk: &mut Pretend, kind| {
+        let records = desk.song.made.song().records();
+        records.naming_of(bass, kind).count()
+    };
+    let clips = count(&mut desk, Kind::Clip);
+    assert!(clips > 0);
+    let reply = desk.does(json!([{"swap": "bass", "sound": "thud"}]));
+    assert!(
+        reply.contains(" has the sound Thud now. Gone with the old one: "),
+        "{reply}"
+    );
+    assert!(
+        reply.contains(". Its notes have names: Thud on D2"),
+        "{reply}"
+    );
+    assert_eq!(count(&mut desk, Kind::Clip), clips);
+    let no = desk.refuses(json!([{"swap": "bass", "sound": "thuds"}]));
+    assert!(no.starts_with("There's no sound called \"thuds\"."), "{no}");
+    let no = desk.refuses(json!([{"swap": "bass", "sound": "Thud", "is": "tone"}]));
+    assert!(no.contains("can't have \"is\""), "{no}");
+    let no = desk.refuses(json!([{"swap": "main", "sound": "Thud"}]));
+    assert!(no.contains("has no instrument"), "{no}");
+}
+
 /// So that whoever adds a step is told to write its page.
 #[test]
 fn every_step_there_is_has_a_page() {
