@@ -368,7 +368,7 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   removeLoop: () => void;
   launch: (track: string, slot: number | "stop") => void;
   launchRow: (row: number | "stop") => void;
-  backToSong: () => void;
+  backToSong: (track?: string) => void; // without one, every track
   level: (track: string, value: number) => void; // "main" is Master
   pan: (track: string, value: number) => void;
   mute: (track: string) => void;
