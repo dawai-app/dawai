@@ -13,7 +13,7 @@
 //   or refused, not when it's heard. If another one takes long, its answer says that it has begun, so it never holds up the rest.
 //   Only those that wait for the disk are different: `save`, for a second at most, and `songs`, `open_song` and `new_song`, for
 //   30 at most. Later requests are answered before them. A window that comes back can get such an answer again. `export` is one
-//   of these: it looks at the disk.
+//   of these: it looks at the disk. So is `make_sample`, which records first.
 // - When a connection breaks, nothing is sent again by itself. A new one starts from `hello`. Before dawai answers with
 //   `back`, it closes the window's old connection and takes nothing more from it.
 //
@@ -242,6 +242,11 @@ export interface Asks {
    *  answered once Finder has it. Refused if it isn't done, isn't in `exports`, or has been moved or deleted since. One at a
    *  time for each window. */
   show_export: { export: number };
+  /** "Turn into a sample": these bars of a track, or of what comes out of one node on it (`of`), are recorded as agents' `render`
+   *  records them, and become a new sample. It's one edit. The answer comes once the sample is in the song, up to 30 seconds
+   *  later, after its change: `number` is that change, `sample` the sample, and `notes` what there is to say of it, such as that it's almost silent.
+   *  One at a time for each window. */
+  make_sample: { of: Id; bars: Bars };
   /** Measures the song as it's written now, beside whatever plays: what agents' `hear` finds for the same bars. `song`: up to the
    *  bar in which the last clip ends. `4 bars`: from the start of the bar where the song is heard. It takes the place of the one
    *  before, whichever window asked for that. The answer comes at once and has its number, `measuring`. */
@@ -659,10 +664,11 @@ export interface NextNow { is: "next"; next: Next }
  *  then, in milliseconds since 1970, and the same goes for those.
  *  `instructions`: what an agent should read before it works here, to copy. `songs`: by name, and one is `open`.
  *  `stopped`: what `stop_agents` ended. `recorded`: what was recorded, once that goes off. `export`: the number of the one that `export` began, and `measuring` of what `measure` began. `found`: what a search gave, the best first, and `more` how many others there are that were left out. `keep`: what `would_keep` or `keep` found
- *  or did. */
+ *  or did. `sample`: what `make_sample` made, with its `notes`, sentences without a full stop. */
 export interface Answer {
   is: "answer";
   ask: number;
+  notes?: string[];
   number?: number;
   ids?: Record<MadeUp, Id>;
   outcome?: WhatItDid;
@@ -673,6 +679,7 @@ export interface Answer {
   instructions?: string;
   export?: number;
   measuring?: number;
+  sample?: Id;
   songs?: SongName[];
   found?: Found[];
   more?: number;

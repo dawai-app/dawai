@@ -69,6 +69,9 @@ pub enum What {
         to: Ticks,
         tracks: Vec<Id>,
     },
+    /// The same stretch, with everything heard. After the final mix comes what one node gives, before its track's level. It has to
+    /// give sound, and not be in a Notes box.
+    Leaving { from: Ticks, to: Ticks, node: Id },
     /// What each track that sends to Master sends there: after its level, its pan and the send's amount, and before
     /// anything on Master. Without `bars` it begins and ends as [`Song`](What::Song) does. See [`Rendering::run_stems`].
     Stems { bars: Option<(Ticks, Ticks)> },
@@ -200,6 +203,17 @@ impl Render {
                 given: None,
             };
         }
+        if let What::Leaving { from, to, node } = self.what {
+            also = Some(node);
+            self.what = What::Bars {
+                from,
+                to,
+                tracks: vec![],
+                only_these: false,
+                launched: vec![],
+                given: None,
+            };
+        }
         let rate = self.rate;
         let performed = match self.what {
             What::Bars {
@@ -243,7 +257,7 @@ impl Render {
                 let only = if only_these { &tracks[..] } else { &[] };
                 (run_in(from, &time), from, ends, places, only)
             }
-            What::Arriving { .. } | What::Stems { .. } => {
+            What::Arriving { .. } | What::Leaving { .. } | What::Stems { .. } => {
                 unreachable!("it was made into bars above")
             }
             What::Note {
@@ -262,9 +276,11 @@ impl Render {
             }
         };
         let to = match self.what {
-            What::Song | What::Note { .. } | What::Arriving { .. } | What::Stems { .. } => {
-                Ticks(i64::MAX)
-            }
+            What::Song
+            | What::Note { .. }
+            | What::Arriving { .. }
+            | What::Leaving { .. }
+            | What::Stems { .. } => Ticks(i64::MAX),
             What::Bars { to, .. } => to,
         };
         let shut = shut_all_but(&self.song, only);
@@ -282,7 +298,11 @@ impl Render {
                 });
                 each.collect()
             }
-            What::Song | What::Note { .. } | What::Arriving { .. } | What::Stems { .. } => vec![],
+            What::Song
+            | What::Note { .. }
+            | What::Arriving { .. }
+            | What::Leaving { .. }
+            | What::Stems { .. } => vec![],
         };
         let places = tracks.iter().map(|(_, out)| *out).chain(also);
         let mut places: Vec<_> = places.map(node_id).collect();

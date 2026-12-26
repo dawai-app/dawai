@@ -13,9 +13,14 @@ export const Tools = createContext<Slots["tools"]>([]);
 export const Selected = createContext<Picked | undefined>(undefined);
 const never = () => () => {};
 
+/** The bars that are selected in Song, if this track is among them. */
+export function useSelectedBars(track: string) {
+  const picked = useContext(Selected), all = useSyncExternalStore(picked?.watch ?? never, () => picked?.bars), here = all?.tracks.includes(track) ? all : undefined;
+  return useMemo(() => here && ([here.from, here.to] as const), [here?.from, here?.to]);
+}
+
 export function ToolButtons(p: ToolPart) {
-  const picked = useContext(Selected), all = useSyncExternalStore(picked?.watch ?? never, () => picked?.bars), here = all?.tracks.includes(p.track.id) ? all : undefined;
-  const bars = useMemo(() => here && ([here.from, here.to] as const), [here?.from, here?.to]);
+  const bars = useSelectedBars(p.track.id);
   return <Buttons {...p} bars={bars} />;
 }
 const Buttons = (p: ToolPart) => forTrack(useContext(Tools), p.track).map((t) => <Guard key={t.id} small name={t.name}><Some p={p} buttons={t.buttons} /></Guard>);

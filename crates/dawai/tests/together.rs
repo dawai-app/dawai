@@ -21,6 +21,8 @@ mod files;
 mod instrument;
 #[path = "together/jam.rs"]
 mod jam;
+#[path = "together/makes_samples.rs"]
+mod makes_samples;
 #[path = "together/people.rs"]
 mod people;
 #[path = "together/picks.rs"]

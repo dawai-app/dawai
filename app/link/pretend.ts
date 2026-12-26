@@ -48,6 +48,7 @@ export const INSTRUCTIONS = "# Making music in dawai\n\nLook first.\n";
 const TAKES = [
   "loop",
   "edit",
+  "make_sample",
   "turn",
   "undo",
   "cancel",
@@ -375,6 +376,13 @@ export class Pretend {
       this.exporting([...this.exports, { export: id, name: m.stems ? `${name} stems` : `${name}.wav`, by: "p1", ...(m.bars && { bars: m.bars }), how: "waiting" }]);
       return this.say(done({ is: "answer", ask: m.ask, export: id }));
     }
+    if (m.is === "make_sample") {
+      const id = `a${this.#ids++}` as Id, made = { id, kind: "sample", name: `Sample of bars ${m.bars.first}-${m.bars.last}`, file: `${id}.wav`, rate: 48000, frames: 48000, channels: 2 } as Thing;
+      this.#apply({ made });
+      const change = this.#log("p1", [{ made }], "made a sample", []);
+      this.say({ is: "change", change });
+      return this.say(done({ is: "answer", ask: m.ask, number: change.edit, sample: id, ...(this.says && { notes: this.says }) }));
+    }
     if (m.is === "measure") { // the same
       const number = 1 + (this.measured?.measuring ?? 0);
       this.measuring({ measuring: number, what: m.what, bars: { first: 1, last: m.what === "song" ? 8 : 4 }, after: this.number, how: "waiting" });
@@ -636,6 +644,8 @@ export class Pretend {
     this.acts = { did: [{ made }, ...this.acts!.did], ids: { ...this.acts!.ids, "?sample": id } };
   }
 
+  /** What there is to say of the next samples that are made. */
+  says?: string[];
   /** What a request with an action in it comes to, which the test says: nothing here works that out. */
   acts: { did: Fact[]; ids?: Record<MadeUp, Id>; outcome?: WhatItDid } | undefined;
   #act(ask: number, group?: string, back: Fact[] = []) {

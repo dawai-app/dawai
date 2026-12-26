@@ -517,6 +517,7 @@ export function Views() {
         set((o) => { before ??= o; return changeBox(o, id, box, does); });
         if (does === "remove") say({ id: `removed ${box}`, text: "Removed it", actions: [{ name: "Undo", onPress: () => { if (before) set(before); unsay(`removed ${box}`); } }] });
       },
+      sample() {},
       addSection: (at, name) => resect((all) => [...all, { id: `s${at}+${name}`, name, at }]),
       renameSection: (id, name) => resect((all) => all.map((x) => (x.id === id ? { ...x, name } : x))),
       moveSection: (id, at) => resect((all) => all.flatMap((x) => (x.id === id ? [{ ...x, at }] : x.at === at ? [] : [x]))),

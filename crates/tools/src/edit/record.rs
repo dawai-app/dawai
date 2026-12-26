@@ -3,7 +3,7 @@
 use super::act::Act;
 use super::step::{Fields, maybe, only};
 use super::{Found, Making, Wanted, from_draft, gone_by};
-use crate::about::{capital, few, inside, nothing_plays, shown_name};
+use crate::about::{capital, few, info, inside, nothing_plays, shown_name, track_of};
 use crate::hear::{
     MOST, MOST_BARS, Pace, Stopped, Why, bar_ends, busy, cant_play, heard_in, held_up, not_loaded,
     numbers_waiting, silent_in, track_for, what_fits, written,
@@ -28,12 +28,21 @@ const FAINT: f64 = -60.0; // dB
 pub(crate) struct ToRecord {
     pub step: usize,
     name: String,
-    /// None of them is the whole song.
-    tracks: Vec<Id>,
+    what: Heard,
     from: Ticks,
     to: Ticks,
     /// The first and the last bar.
     bars: (i64, i64),
+}
+
+/// Where the sound is taken.
+enum Heard {
+    /// As it leaves Master.
+    Song,
+    /// What arrives at Master of these.
+    Tracks(Vec<Id>),
+    /// What comes out of this one, before its track's level.
+    Node(Id),
 }
 
 /// The recording for one of the steps.
@@ -44,8 +53,14 @@ pub(crate) struct Recorded {
     /// Which bars of what.
     of: String,
     beats: f64,
-    /// What else there is to say of it.
+    /// What only an agent is told, and first.
     says: Vec<String>,
+    /// What else there is to say of it, to anyone.
+    pub notes: Vec<String>,
+    /// The players that run in those bars and aren't in it. An agent has been told in `says`.
+    pub live: Vec<String>,
+    /// How many changes are in it that nobody has heard yet. An agent has been told in `says`.
+    pub unheard: usize,
 }
 
 /// What a step that recorded something says.
@@ -102,9 +117,33 @@ fn read(making: &Making, fields: &Fields) -> Result<ToRecord, Refusal> {
         let fix = "Use \"render\": [\"bass\", \"chords\"], or \"main\" for the whole song";
         Refusal::new("\"render\" takes the names of tracks", fix)
     })?;
+    let whole = |name: &&str| {
+        let thing = names.find_one_of(name, &[Kind::Track]).ok()?;
+        (thing.id.kind() == Kind::Node && thing.part.is_none()).then_some(thing.id)
+    };
+    if let Some(node) = render.iter().find_map(whole) {
+        can_take(names, node)?;
+        if render.len() > 1 {
+            let wrong = "A node is recorded by itself";
+            let fix = format!("Use \"render\": [\"{}\"]", plain(&names.name(node)));
+            return Err(Refusal::new(wrong, fix));
+        }
+        return Ok(ToRecord {
+            step: making.step,
+            name: name.trim().into(),
+            what: Heard::Node(node),
+            from,
+            to,
+            bars: (names.bars().bar(from), names.bars().bar(Ticks(to.0 - 1))),
+        });
+    }
     let mut tracks = vec![];
     for name in &render {
-        let cant = |what: &str| format!("dawai can't record {what} by itself yet");
+        let cant = |what: &str| match what {
+            // A whole one was found above.
+            "a node" => "dawai can't record a setting, only a node or a track".into(),
+            _ => format!("dawai can't record {what} by itself yet"),
+        };
         let track = track_for(names, name, "render", Some(bars), &cant)?;
         if !tracks.contains(&track) {
             tracks.push(track);
@@ -138,11 +177,46 @@ fn read(making: &Making, fields: &Fields) -> Result<ToRecord, Refusal> {
     Ok(ToRecord {
         step: making.step,
         name: name.trim().into(),
-        tracks,
+        what: match tracks.is_empty() {
+            true => Heard::Song,
+            false => Heard::Tracks(tracks),
+        },
         from,
         to,
         bars: (names.bars().bar(from), names.bars().bar(Ticks(to.0 - 1))),
     })
+}
+
+/// Whether what comes out of this node can be recorded: it gives sound, and once, not for each note.
+fn can_take(names: &Names, node: Id) -> Result<(), Refusal> {
+    let records = names.records;
+    let instead = |id: Option<Id>| {
+        let called = match id {
+            None | Some(Id::MAIN) => "main".into(),
+            Some(id) => plain(&names.name(id)),
+        };
+        format!("Use \"render\": [\"{called}\"]")
+    };
+    let record = records.get(node);
+    let owner = record.and_then(song::Record::owner);
+    if let Some(holder) = owner.filter(|owner| owner.kind() == Kind::Node) {
+        let wrong = format!(
+            "{} plays inside {}, once for each note, so dawai can't record it by itself",
+            names.name(node),
+            names.name(holder)
+        );
+        return Err(Refusal::new(wrong, instead(Some(holder))));
+    }
+    let is_own = record.is_some_and(|it| it.get("own").is_some());
+    let gives_sound = info(records, node).is_some_and(|info| info.gives_sound);
+    if is_own || !gives_sound {
+        let wrong = format!(
+            "dawai can't record {}. Only a node on a track that sound comes out of",
+            names.name(node)
+        );
+        return Err(Refusal::new(wrong, instead(track_of(records, node))));
+    }
+    Ok(())
 }
 
 /// What has to be recorded for this step, if it isn't yet.
@@ -178,7 +252,7 @@ pub fn add(making: &mut Making, fields: &Fields) -> Result<Act, Refusal> {
     let sample = from_draft(making, |draft| draft.add_sample(add))?;
     Ok(Act::Recorded(Done {
         sample,
-        says: recorded.says.clone(),
+        says: [&recorded.says[..], &recorded.notes].concat(),
     }))
 }
 
@@ -221,7 +295,7 @@ pub(crate) fn record(
     let ToRecord {
         step,
         name,
-        tracks,
+        what,
         from,
         to,
         bars,
@@ -245,6 +319,20 @@ pub(crate) fn record(
     let stage = call.dawai.stage();
     let records = stage.song().records();
     let names = Names::new(records);
+    let node = match what {
+        Heard::Node(node) => Some(node),
+        Heard::Song | Heard::Tracks(_) => None,
+    };
+    let is_song = matches!(what, Heard::Song);
+    let tracks = match what {
+        Heard::Tracks(tracks) => tracks,
+        Heard::Song | Heard::Node(_) => vec![],
+    };
+    // Where its sound comes from. None of them is all of the song.
+    let sources = match node.and_then(|node| track_of(records, node)) {
+        Some(track) if track != Id::MAIN => vec![track],
+        _ => tracks.clone(),
+    };
     let known: Vec<Track> = tracks
         .iter()
         .map(|&track| {
@@ -259,7 +347,9 @@ pub(crate) fn record(
         })
         .collect();
     let ends = bar_ends(&names, from, bars);
-    let all: Vec<String> = known.iter().map(|track| track.name.clone()).collect();
+    let node_name = node.map(|node| names.name(node));
+    let all = known.iter().map(|track| &track.name).chain(&node_name);
+    let all: Vec<String> = all.cloned().collect();
     let which = match one == last {
         true => format!("bar {one}"),
         false => format!("bars {one}-{last}"),
@@ -274,38 +364,44 @@ pub(crate) fn record(
         _ => format!("{beats} beats"),
     };
     let mut says = vec![format!("Recorded {name}: {of}, {beats} long")];
-    match &numbers_waiting(stage)[..] {
+    let waiting = numbers_waiting(stage);
+    match &waiting[..] {
         [] => {}
         [one] => says.push(format!("{one} hadn't landed yet, and is in it")),
         some => says.push(format!("{} hadn't landed yet, and are in it", few(some))),
     }
-    if tracks.is_empty() && has_effects(records) {
+    let mut notes = vec![];
+    if is_song && has_effects(records) {
         says.push(format!(
             "It has {}'s own effects in it, and goes through them again when it's played. To leave them out, name the \
              tracks",
             names.name(Id::MAIN)
         ));
     }
-    let heard = match tracks.is_empty() {
+    let heard = match sources.is_empty() {
         true => {
             let all = records.of(Kind::Track).map(|(id, _)| id);
             all.collect()
         }
-        false => tracks.clone(),
+        false => sources.clone(),
     };
     let lacks = not_loaded(&*call.dawai, records, &heard);
-    says.extend(silent_in(&lacks, "in it"));
+    notes.extend(silent_in(&lacks, "in it"));
+    let lost = silent_in(&lacks, "there");
     // Of one that's on the song nobody knows which tracks it gives something for.
-    let mut left_out = stage.left_out_of_a_file(Some((from, to)), !tracks.is_empty());
+    let mut left_out = stage.left_out_of_a_file(Some((from, to)), !sources.is_empty());
     left_out.retain(|one| {
-        let is_in = |track| tracks.is_empty() || heard_in(records, track, &tracks);
+        let is_in = |track| sources.is_empty() || heard_in(records, track, &sources);
         one.track.is_none_or(is_in)
     });
+    let live = left_out.iter().map(|one| shown_name(records, one.player));
+    let live: Vec<String> = live.collect();
     let line = crate::players::left_out(&names, &left_out, "recording", "record");
     // Whoever puts these together ends each.
     says.extend(line.map(|line| line.trim_end_matches('.').to_string()));
-    let what = match tracks.is_empty() {
-        true => ToHear::Bars {
+    let what = match node {
+        Some(node) => ToHear::Leaving { from, to, node },
+        None if is_song => ToHear::Bars {
             from,
             to,
             tracks: vec![],
@@ -313,7 +409,7 @@ pub(crate) fn record(
             launched: vec![],
             given: None,
         },
-        false => ToHear::Arriving { from, to, tracks },
+        None => ToHear::Arriving { from, to, tracks },
     };
     let beats = (to.0 - from.0) as f64 / TICKS_PER_QUARTER as f64;
     slow::render(call, found, busy(), what, move |sound, is_wanted| {
@@ -346,23 +442,32 @@ pub(crate) fn record(
             return Err(no(Refusal::new(wrong, fix)));
         }
         if taken.peak == 0.0 {
-            return Err(no(silent(&known, &taken, &which)));
+            return Err(no(match &node_name {
+                Some(node) => Refusal::new(
+                    match &lost {
+                        Some(lost) => format!("Nothing comes out of {node} in {which}. {lost}"),
+                        None => format!("Nothing comes out of {node} in {which}"),
+                    },
+                    "Use bars where something plays through it",
+                ),
+                None => silent(&known, &taken, &which),
+            }));
         }
-        let mut says = says;
+        let mut notes = notes;
         for ((track, sounds), pitches) in known.iter().zip(&taken.each).zip(&taken.pitches) {
             if track.goes_nowhere {
-                says.push(format!("{} goes nowhere, so it isn't in it", track.name));
+                notes.push(format!("{} goes nowhere, so it isn't in it", track.name));
             } else if let Some(why) = why(track, *sounds, pitches) {
-                says.push(format!("Nothing is heard from {} in it. {why}", track.name));
+                notes.push(format!("Nothing is heard from {} in it. {why}", track.name));
             }
         }
         let peak = 20.0 * f64::from(taken.peak).log10();
         if peak < FAINT {
-            says.push(format!("It's almost silent: its peak is {peak:.0} dB"));
+            notes.push(format!("It's almost silent: its peak is {peak:.0} dB"));
         }
         if !taken.broken.is_empty() {
             let broken = few(&taken.broken);
-            says.push(format!(
+            notes.push(format!(
                 "{broken} broke while this was recorded, and is silent in it from there on"
             ));
         }
@@ -377,6 +482,9 @@ pub(crate) fn record(
             of,
             beats,
             says,
+            notes,
+            live,
+            unheard: waiting.len(),
         }))
     })
 }

@@ -1,13 +1,15 @@
 // What can be done with a box in a track's sound: one menu, for its row in Sound and for the Sound tab.
 import { useLayoutEffect, useState, type RefObject } from "react";
 import { failed, type MenuItem } from "../look/index.ts";
-import { notYet, type Act, type Node } from "./model.ts";
+import { useSelectedBars } from "./buttons.tsx";
+import { notYet, type Act, type Node, type Song } from "./model.ts";
+import { barsToTake, type ToTake } from "./totake.ts";
 
 type Does = Parameters<Act["box"]>[2];
 
 /** `control`: it moves a setting and no sound goes through it. `connect`: picks what it should move. `run`: asks for it,
- *  and sees to where the keyboard goes then. */
-export function boxMenu(act: Act, n: Node, { control, open, connect, rename, run }: { control?: boolean; open?: () => void; connect?: () => void; rename: () => void; run: (does: Does) => void }): MenuItem[] {
+ *  and sees to where the keyboard goes then. `take`: which bars become a sample. */
+export function boxMenu(act: Act, n: Node, { control, open, connect, rename, run, take }: { take: ToTake; control?: boolean; open?: () => void; connect?: () => void; rename: () => void; run: (does: Does) => void }): MenuItem[] {
   const move = (name: string, does: "earlier" | "later", why: string): MenuItem => ({ name, cannot: n.order![does] ? undefined : n.order![does] === null ? "Two sounds join there." : why, onPress: () => run(does) });
   return [
     ...(connect ? [{ name: "Connect to…", onPress: connect }] : []),
@@ -16,10 +18,19 @@ export function boxMenu(act: Act, n: Node, { control, open, connect, rename, run
     { name: n.off ? "Switch on" : "Switch off", keys: "0", disabled: failed(n.state), onPress: () => run("switch") },
     { name: "Duplicate", keys: "⌘D", cannot: control ? "A copy would move nothing yet." : notYet(act, "duplicate"), onPress: () => run("duplicate") },
     ...(n.order ? [move("Move earlier", "earlier", "It’s first already."), move("Move later", "later", "It’s last already.")] : []),
-    ...(control ? [] : [{ name: "Turn into a sample…", cannot: notYet(act, "sample"), onPress: () => run("sample") }]),
+    ...(control ? [] : [sampled(act, n, take)]),
     { name: "Remove", keys: "⌫", cannot: notYet(act, "remove"), onPress: () => run("remove") },
   ];
 }
+
+/** What comes out of the box becomes a sample. In a Notes box it plays once for each note, so there's no one sound to take. */
+function sampled(act: Act, n: Node, take: ToTake): MenuItem {
+  const why = n.inside ? "It plays inside a Notes box. Turn that box into a sample." : n.loose ? "It isn’t joined up, so nothing is heard from it." : "why" in take ? take.why : undefined;
+  return { name: "Turn into a sample", cannot: notYet(act, "sample") ?? why, onPress: () => { if ("from" in take) act.sample(n.id, take.from, take.to); } };
+}
+
+/** Which bars of a box become a sample: the selected ones, or else the loop. */
+export const useToTake = (song: Song, track: string) => barsToTake(song, useSelectedBars(track));
 
 /** Asks for what a menu says, and then the keyboard goes where it should: to the copy, to the box before one that was removed,
  *  or back to the one that was moved. Each box in `within` has `data-box-id`. It stays put if the person has gone elsewhere. */

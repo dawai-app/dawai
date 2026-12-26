@@ -3,6 +3,7 @@
 //! it's only read, and nobody waits for more than one thing at a time.
 use crate::Address;
 use serde_json::{Map, Value as Json};
+use song::Id;
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
@@ -20,6 +21,11 @@ pub enum OfSongs {
     Export(WantsExport),
     /// The file or folder that this export made, by its number, shown in Finder.
     ShowExport(u64),
+    /// "Turn into a sample": these bars of a track or a node become a new sample, by the numbers of the first and the last.
+    MakeSample {
+        of: Id,
+        bars: (i64, i64),
+    },
     /// For agents, in place of the one they have. It isn't about a song, but waits for the disk too.
     NewKey,
 }
@@ -76,6 +82,16 @@ impl OfSongs {
                 let wants = WantsExport::read(ask).map(OfSongs::Export);
                 Some(wants.ok_or("it doesn't say what to export"))
             }
+            "make_sample" => {
+                let of = ask.get("of").and_then(Json::as_str);
+                let of = of.and_then(|of| of.parse::<Id>().ok());
+                let bars = ask.get("bars");
+                let bars = bars.and_then(|bars| bars["first"].as_i64().zip(bars["last"].as_i64()));
+                let wants = of
+                    .zip(bars)
+                    .map(|(of, bars)| OfSongs::MakeSample { of, bars });
+                Some(wants.ok_or("it doesn't say what to make a sample of"))
+            }
             "show_export" => {
                 let export = ask.get("export").and_then(Json::as_u64);
                 let wants = export.map(OfSongs::ShowExport);
@@ -93,6 +109,7 @@ impl OfSongs {
             OfSongs::Open(_) => stays,
             OfSongs::Export(_) => "The disk isn't answering, so nothing is exported.".into(),
             OfSongs::ShowExport(_) => "The disk isn't answering, so Finder can't show it.".into(),
+            OfSongs::MakeSample { .. } => "That took too long, so there's no new sample. Try fewer bars.".into(),
             // It may still get there.
             OfSongs::NewKey => "The disk isn't answering, so the old one still works. The new one may still come later: open these steps again to see.".into(),
             // It may just have been made.
@@ -136,6 +153,12 @@ pub enum SongsWent {
     Listed(Vec<(String, bool)>),
     /// The number of the export that was taken on.
     Exports(u64),
+    /// This sample is in the song, made by the change with this number. `notes`: what there is to say of it.
+    Made {
+        sample: Id,
+        number: u64,
+        notes: Vec<String>,
+    },
     /// Finder shows it.
     Shown,
     /// Where agents connect from now on.
