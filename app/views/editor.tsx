@@ -36,7 +36,8 @@ export function Editor({ part, tabs, keeping, track: channel, clip, tab, onTab, 
   const held = track && was !== undefined ? allOf(track).find((c) => clipId(track, c) === was) : undefined;
   // In Song a clip from the grid only shows while it's launched.
   const shown = track && (clip ?? held ?? (inSong && track.placed.find((p) => p.clip.id === inSong.asked)?.clip) ?? ofSong(track, runs(track, now.beat()))
-    ?? (inSong ? nearest(track, now.beat(), [0, Infinity])?.clip : track.clips.find((c) => c)));
+    // With nothing but clips that still wait for their bar, the first of those, which is on the timeline already.
+    ?? (inSong ? (nearest(track, now.beat(), [0, Infinity]) ?? track.placed[0])?.clip : track.clips.find((c) => c)));
   last.current = track && shown && { track: track.id, id: clipId(track, shown) };
   const whole = keeping.clip(song, track, shown), near = keeping.near(song, now.beat());
   const zoomed = useSeen(whole, () => whole.zoomed), keeps = useKeeps(zoomed, () => lane.current!.querySelector<HTMLElement>(".notes .rows") ?? lane.current!);

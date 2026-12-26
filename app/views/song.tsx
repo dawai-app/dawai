@@ -4,7 +4,7 @@ import { Button, trackVars } from "../look/index.ts";
 import { ClipLane, Spoken, useClips, type Lanes } from "./clips.tsx";
 import { Editor } from "./editor.tsx";
 import { saidLeaving } from "./leaving.tsx";
-import { drawn, notYet } from "./model.ts";
+import { drawn, notYet, playedThrough } from "./model.ts";
 import { Head, type HeadOf } from "./head.tsx";
 import { clipAt, roomAt, type Picked } from "./picked.ts";
 import { useReorder } from "./reorder.ts";
@@ -129,7 +129,7 @@ function SongTrack({ slots, lanes, part: p, onSelect, head, moved }: { slots: Sl
         <Head {...head} />
         <div className="lane-of">
           <ClipLane lanes={lanes} part={p} over={slots.over} />
-          {!t.nodes.length && !t.placed.length && <p className="none">No sound yet.</p>}
+          {!t.nodes.length && !t.placed.length && <p className="none">{playedThrough(p.song, t) ?? "No sound yet."}</p>}
         </div>
       </div>
     </section>
