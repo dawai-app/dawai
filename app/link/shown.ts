@@ -12,7 +12,7 @@ import { amountPlace, amountWords, asNumber, atPlace, moving as words, noteNames
 /** What's only about the song itself. The rest of `Song` is about who's here and what's waiting: see now.ts. */
 export type Music = Pick<Song, "name" | "bars" | "time" | "tempos" | "signatures" | "key" | "sections" | "tracks" | "rows" | "master" | "macros" | "shared" | "recordings" | "off" | "apart"> & { made?: readonly Made[] };
 /** A player of the song, for its row in the list: what it is and where, how often it plays, and who made it, by name. */
-export interface Made { id: string; what: string; when: string; by: string }
+export interface Made { id: string; what: string; when: string; by: string; setting?: true }
 /** `since`: whose ramp or player took it, if that was someone else's. `file`: see `Taken`. */
 interface TakenHere { node: Ref; setting: string; curve: boolean; file?: "curve" | "song"; since?: string }
 
@@ -178,7 +178,7 @@ export class Shown {
     const all = this.#held.all("player").sort((a, b) => number(a.id) - number(b.id)).map((p) => {
       const on = p.on as Ref, clip = this.#held.is(on, "clip"), track = clip && this.#held.is(clip.in as Ref, "track")?.name;
       const where = p.setting !== undefined ? this.called(on, p.setting)[0] : clip ? (track ?? "a track") : "the song";
-      return { id: p.id as string, what: `${p.name} on ${where}`, clip: clip?.name, when: clip ? "every loop" : "every 4 bars", by: p.by };
+      return { id: p.id as string, what: `${p.name} on ${where}`, clip: clip?.name, when: clip ? "every loop" : "every 4 bars", by: p.by, ...(p.setting !== undefined && { setting: true as const }) };
     });
     return all.map(({ clip, ...one }, _, made) => (clip && made.filter((o) => o.what === one.what).length > 1 ? { ...one, what: one.what.replace(/ on ([^]*)$/, ` on “${clip}”, $1`) } : one));
   }

@@ -1963,15 +1963,20 @@ impl OpenSong {
     /// Plans are handed over from here too, and what the player has finished with is freed.
     pub fn wake(&mut self) -> bool {
         if !self.moves_by_itself() {
+            let mut news = false;
             if self.runs.is_busy() {
+                // What the windows are told of players.
+                let players = |stage: &Stage| (stage.given(), stage.players());
+                let before = players(&self.stage);
                 self.players_go_on();
+                news = players(&self.stage) != before;
             }
             // What still rings goes on, and what's done with is freed.
             if let Some(heard) = &mut self.heard {
                 heard.follow(&mut self.late);
             }
             self.tells_what_rings_again();
-            return false;
+            return news;
         }
         let (_, mut news) = self.run_ahead(self.piece());
         self.say_how_far_ahead();

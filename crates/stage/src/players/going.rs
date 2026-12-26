@@ -460,7 +460,7 @@ impl Stage {
                 self.tell(&starts.by, starts.number, told);
                 // One that was running already goes on.
                 if !self.players.runs.contains_key(&player) {
-                    let how = Ended::DidntStart(why);
+                    let how = Ended::DidntStart { why, by: starts.by };
                     self.players.ended.insert(player, (how, at));
                 }
             }

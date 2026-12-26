@@ -10,11 +10,13 @@ use kit::describe::{self, Def, Gives, Input, Moves, Unit};
 use serde_json::{Map, Value as Json, json};
 use song::saving::Sound as Ready;
 use song::saving::text::{put_change, put_record};
-use song::{Change, Fact, Hold, Id, Kind, Nodes, Refusal, Song, Value, Who, Why, name_of_setting};
+use song::{
+    Change, Fact, Hold, Id, Kind, Nodes, Records, Refusal, Song, Value, Who, Why, name_of_setting,
+};
 use stage::{
-    Act, InAFile, IsSet, Item, Keep, Looping, Loops, Mover, Moving, NextBar, NoteTool, OnTrack,
-    PlayerIs, Refused, SettingTaken, StoppedAgents, Taker, TempoBy, TempoTaken, ToolSetting,
-    TrackGiven, TrackPlays, TurnedOn, Waiting, note_tools,
+    Act, Ended, InAFile, IsSet, Item, Keep, LoopPlays, Looping, Loops, Mover, Moving, NextBar,
+    NoteTool, OnTrack, PlayerIs, Refused, SettingTaken, StoppedAgents, Taker, TempoBy, TempoTaken,
+    ToolSetting, TrackGiven, TrackPlays, TurnedOn, Waiting, note_tools,
 };
 use std::collections::{HashMap, HashSet};
 use time::Ticks;
@@ -606,8 +608,10 @@ pub fn given(all: &[TrackGiven]) -> Json {
     each.collect()
 }
 
-/// How each player is. `waiting`: its start is in the list of what's waiting. `by`: who started it, and nobody if it's stopped.
-pub fn players(all: &[(Id, PlayerIs)], waiting: &[Waiting]) -> Json {
+/// How each player that's being heard is. `waiting`: its start is in the list of what's waiting. `by`: who started it, and nobody
+/// if it's stopped. `late`: what it gives now isn't ready, so what's written plays. `why`: what its row says of how it stopped,
+/// with `failed` if its code is at fault. One that's gone from the song while its removal waits has its `name` and `track`.
+pub fn players(all: &[(Id, PlayerIs)], waiting: &[Waiting], [song, sound]: [&Records; 2]) -> Json {
     let each = all.iter().map(|(player, is)| {
         let start = Act::StartPlayer { player: *player };
         let line = waiting.iter().find(|one| one.acts.contains(&start));
@@ -621,9 +625,53 @@ pub fn players(all: &[(Id, PlayerIs)], waiting: &[Waiting]) -> Json {
         if let Some(by) = by {
             said["by"] = by.id().into();
         }
+        match is {
+            PlayerIs::Running {
+                in_loop: Some(one), ..
+            } if !matches!(one.plays, LoopPlays::Given(_)) => said["late"] = true.into(),
+            PlayerIs::Ended { how, .. } if state == "stopped" => {
+                if let Some(why) = why_it_stopped(how) {
+                    said["why"] = why.into();
+                }
+                if matches!(how, Ended::Failed { .. }) {
+                    said["failed"] = true.into();
+                }
+            }
+            _ => {}
+        }
+        if song.get(*player).is_none() {
+            let name = |id: Id| sound.name(id).map(str::to_string);
+            said["name"] = name(*player).unwrap_or_default().into();
+            let on = sound.value(*player, "on").and_then(|on| on.id());
+            let track = on.and_then(|on| sound.get(on)?.owner());
+            if let Some(track) = track.and_then(name) {
+                said["track"] = track.into();
+            }
+        }
         said
     });
     each.collect()
+}
+
+/// What a stopped player's row says. Nothing if someone stopped it, or another took over.
+fn why_it_stopped(how: &Ended) -> Option<String> {
+    let sentence = |why: &str| format!("{}.", why.trim_end_matches('.'));
+    Some(match how {
+        // The person's own start says why it didn't. An agent is told, and its row only says "Stopped".
+        Ended::DidntStart { why, by } if by.is_person() => {
+            let mut said = format!("Didn’t start: {}", sentence(why));
+            if why.contains("took too long") {
+                said.push_str(" The Mac may be busy.");
+            }
+            said
+        }
+        Ended::OutOfTime => {
+            "Stopped: it ran out of time three loops in a row. The Mac may be busy.".into()
+        }
+        Ended::Late => "Stopped: it was late three loops in a row.".into(),
+        Ended::Failed { why, .. } => format!("Failed: {}", sentence(why)),
+        Ended::By(_) | Ended::TookOver(_) | Ended::DidntStart { .. } => return None,
+    })
 }
 
 /// The settings that hands hold. Also those of a node that's gone from the song while its removal waits: a window that
@@ -1905,8 +1953,19 @@ mod tests {
                     .unwrap(),
                 ),
             ),
-            (
-                "dawai-players",
+            ("dawai-players", {
+                let mut two = Song::new(nodes());
+                let steps = [71, 72].map(|number| {
+                    let fields = [
+                        ("name", format!("Restless {number}").into()),
+                        ("on", Id::SONG.into()),
+                        ("code", "function loop() {}".into()),
+                        ("seed", 1i64.into()),
+                        ("by", "Moss".into()),
+                    ];
+                    song::Step::make(Id::new(Kind::Player, number), fields)
+                });
+                two.edit(steps.into(), by()).unwrap();
                 json(
                     Now {
                         players: players(
@@ -1919,16 +1978,30 @@ mod tests {
                                         too_short: false,
                                     },
                                 ),
-                                (Id::new(Kind::Player, 72), PlayerIs::NotStarted),
+                                (
+                                    Id::new(Kind::Player, 72),
+                                    PlayerIs::Ended {
+                                        how: Ended::Failed {
+                                            n: 3,
+                                            why: "it ran out of memory".into(),
+                                        },
+                                        at: stage::Place {
+                                            running: Ticks(0),
+                                            song: Ticks(0),
+                                            sample: 0,
+                                        },
+                                    },
+                                ),
                             ],
                             &[],
+                            [two.records(), two.records()],
                         ),
                         ..Now::default()
                     }
                     .players_since(&Now::default())
                     .unwrap(),
-                ),
-            ),
+                )
+            }),
             (
                 "dawai-bars",
                 now(Now {

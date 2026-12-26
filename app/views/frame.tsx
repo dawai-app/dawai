@@ -458,8 +458,10 @@ export function AgentsPanel({ song, playing = true, act, agents, onConnect, onCh
       </section>
       <section>
         <LiveList heading="Players" empty="No players yet." gone={song.playerWaits ? "About to land" : "No longer listed"}>
-          {song.players.map((p) => <Row key={p.id} who={p.who} what={p.text} when={p.running ? p.when : "Stopped"} past={!p.running}
-            actions={[{ name: p.running ? "Stop" : "Start", cannot: notYet(act, "player"), label: `${p.running ? "Stop" : "Start"}: ${p.text}`, onPress: () => act.player(p.id) }]} />)}
+          {song.players.map((p) => <Row key={p.id} who={p.who} when={p.when} past={!p.running && !p.note}
+            what={p.note ? <>{p.text}<br /><span className={p.failed ? "problem" : "dim"}>{p.note}</span></> : p.text}
+            actions={[{ name: p.running ? "Stop" : "Start", cannot: notYet(act, "player"), label: `${p.running ? "Stop" : "Start"}: ${p.text}`, onPress: () => act.player(p.id) },
+              ...(p.running || p.gone ? [] : [{ name: "Remove", label: `Remove: ${p.text}`, onPress: () => act.removePlayer(p.id) }])]} />)}
         </LiveList>
       </section>
       <section>

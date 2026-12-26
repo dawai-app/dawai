@@ -278,7 +278,7 @@ fn its_first_run_decides_whether_it_starts_and_what_ran_goes_on() {
         matches!(
             t.is(1),
             PlayerIs::Ended {
-                how: Ended::DidntStart(_),
+                how: Ended::DidntStart { .. },
                 ..
             }
         ),

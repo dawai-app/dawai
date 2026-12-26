@@ -379,6 +379,11 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
       if (name === undefined) return;
       void ask(stop ? "stop" : "start", { player: id as Id }).then((o) => tell(o, stop ? { name, done: "stopped", doing: "stopping" } : { name, done: "started", doing: "starting" }));
     },
+    // An edit, unlike Stop, so its notice has Undo.
+    removePlayer: (id) => {
+      const name = dawai.song.is(id as Ref, "player")?.name;
+      if (name !== undefined) void edit({ name, done: "removed", doing: "removing" }, [{ remove: id as Ref }]).then((o) => { if (o.is === "done") notice("removed player", `Removed “${name}”.`, o.number); });
+    },
     closeRefusal: (id) => { refuse(`cancel ${id}`); refuse(`undo ${id}`); }, // the same number can be in both lists
     // A press on a soloed track takes it off, whoever put it on. It shows once dawai says so.
     solo: (track) => {

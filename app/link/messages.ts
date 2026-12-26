@@ -443,9 +443,12 @@ export interface Given { track: Id; player: Id; late?: true }
 /** It comes after the changes that go with it, so the player is known by then. Empty when no player gives notes. */
 export interface GivenNow { is: "given"; given: Given[] }
 /** How a player is. `waiting`: its start is in what's waiting. `starting`: it has started, and its first loop isn't ready. `by`:
- *  who started it, and nobody when it's `stopped`. */
-export interface PlayerNow { player: Id; state: "waiting" | "starting" | "running" | "stopped"; by?: string }
-/** Every player of the song. It comes after the changes that go with it, so each is known by then. */
+ *  who started it, and nobody when it's `stopped`. A `state` that isn't known here counts as stopped. `late`: what's written
+ *  plays for now. `why`: dawai's words for how it stopped, and `failed` if its code is at fault. `name` and `track`: only for
+ *  one that's gone from the song and still heard, while its removal waits. */
+export interface PlayerNow { player: Id; state: "waiting" | "starting" | "running" | "stopped"; by?: string; late?: true; why?: string; failed?: true; name?: string; track?: string }
+/** Every player that's being heard: one whose adding still waits isn't in it yet, and one whose removal waits still is. It
+ *  comes after the changes that go with it. */
 export interface PlayersNow { is: "players"; players: PlayerNow[] }
 /** Sent when it differs from what was sent last, after the changes that go with it. */
 export interface KeepsNow { is: "keeps"; keeps: ChangeableKeep[] }
