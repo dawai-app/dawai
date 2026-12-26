@@ -4,6 +4,15 @@ What's new in dawai, newest first.
 
 ## 2026-12-26
 
+- A Sampler outside a Notes box no longer clicks when a note is cut off or picked up partway. ([#1512](https://github.com/dawai-app/dawai/pull/1512))
+- For building dawai: a slice is a part of its recording, not a copy. Part of the work on recordings. ([#1492](https://github.com/dawai-app/dawai/pull/1492))
+- A hold you set on a drive's amount doesn't come back on a third node after a swap. ([#1490](https://github.com/dawai-app/dawai/pull/1490))
+- Add player, beside the Players heading and in a clip's menu, adds a player with Vary the notes and Repeat some notes, and starts it. ([#1506](https://github.com/dawai-app/dawai/pull/1506))
+- look says which notes someone else changed, and what they were, and an edit's refusal says the same. ([#1510](https://github.com/dawai-app/dawai/pull/1510))
+- For building dawai: a test of the merge queue no longer waits behind an older one's check. ([#1507](https://github.com/dawai-app/dawai/pull/1507))
+- For building dawai: the core's part of recording knob moves. Nobody can turn it on yet. ([#1493](https://github.com/dawai-app/dawai/pull/1493))
+- The Master tab ends with Measurements: the whole song or 4 bars, with loudness, highest peak, clipping, silent tracks, and before and after. ([#1478](https://github.com/dawai-app/dawai/pull/1478))
+- The Ramp box is safer on "to", rows name their track, and the box folds in a short window. ([#1501](https://github.com/dawai-app/dawai/pull/1501))
 - For building dawai: the plan has a browser for sounds and folders, placed after everything else. Words only. ([#1509](https://github.com/dawai-app/dawai/pull/1509))
 - After a refused Cmd Z, the next one tries the change before, and a notice says what was undone or why not. ([#1498](https://github.com/dawai-app/dawai/pull/1498))
 - For building dawai: the plan records the owner's decision that features come before rare faults, which wait for later. Words only. ([#1497](https://github.com/dawai-app/dawai/pull/1497))
