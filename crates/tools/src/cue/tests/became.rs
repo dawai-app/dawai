@@ -35,7 +35,7 @@ fn many_causes_are_three_lines_and_one_for_the_rest() {
     let all: Vec<(u64, Told)> = (0..20).map(|n| (901 + n, because(950 + n))).collect();
     let said = told(&mut song, &all);
     assert_eq!(said.len(), 4, "{said:?}");
-    let first = "#901 landed early, because someone's #950 needed it.";
+    let first = "#901 landed early, because someone's #950 needed it. Nothing is wrong with it.";
     assert_eq!(said[0], first);
     let rest = "#904, #905, #906 and 14 more landed early too, because later changes needed them.";
     assert_eq!(said[3], rest);

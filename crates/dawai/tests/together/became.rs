@@ -153,7 +153,9 @@ fn both_agents_are_told_when_one_brings_the_others_change_forward() {
     );
     is_told_once(
         &two.juniper,
-        &format!("#{made} landed early, because Marlow's #{cue} needed it."),
+        &format!(
+            "#{made} landed early, because Marlow's #{cue} needed it. Nothing is wrong with it."
+        ),
     );
 }
 
@@ -181,8 +183,9 @@ fn an_agent_is_told_that_an_undo_made_its_change_heard() {
         turned = does(&mut window, json!({"is": "edit", "steps": steps}));
         does(&mut window, json!({"is": "undo", "number": turned}));
     }
-    let line =
-        format!("#{edit} is heard already, at least in part, because the person undid #{turned}.");
+    let line = format!(
+        "#{edit} is heard already, at least in part, because the person undid #{turned}. It still lands as planned."
+    );
     let said = look(&two.juniper);
     assert_eq!(said.matches("is heard already").count(), 1, "{said}");
     assert!(said.contains(&format!("\n\n{line}\n\n")), "{said}");

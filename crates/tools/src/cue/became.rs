@@ -81,12 +81,16 @@ pub fn told(call: &Call, all: &[(u64, Told)]) -> Vec<String> {
     );
     said.extend(forward.say(
         |because, all| {
-            let whose = by(call, *because).map_or("someone's".into(), |by| whose(call, &by));
-            format!(
-                "{} landed early, because {whose} #{because} needed {}.",
-                together(all),
-                it(all)
-            )
+            let by = by(call, *because);
+            let is_own = by.as_ref() == Some(call.by);
+            let whose = by.map_or("someone's".into(), |by| whose(call, &by));
+            let (all, them) = (together(all), it(all));
+            // Early can sound like a fault, if it's not by its own doing.
+            let fine = match is_own {
+                true => String::new(),
+                false => format!(" Nothing is wrong with {them}."),
+            };
+            format!("{all} landed early, because {whose} #{because} needed {them}.{fine}")
         },
         |all| {
             format!(
@@ -96,14 +100,31 @@ pub fn told(call: &Call, all: &[(u64, Told)]) -> Vec<String> {
             )
         },
     ));
+    let waiting: Vec<u64> = match early.0.is_empty() {
+        true => vec![],
+        false => { call.dawai.stage().waiting().iter() }
+            .map(|one| one.number)
+            .collect(),
+    };
     said.extend(early.say(
         |because, all| {
             let who = by(call, *because).map_or("someone".into(), |by| called(call, &by));
             let change = call.dawai.stage().song().change(*because);
             let undone = change.into_iter().flat_map(|change| &change.undoes);
             let undone: Vec<String> = undone.map(|number| format!("#{number}")).collect();
+            // Or the agent may do it again. By now it can have landed.
+            let waits = |one: &String| {
+                waiting
+                    .iter()
+                    .any(|number| one.ends_with(&format!("#{number}")))
+            };
+            let still = match all.iter().all(waits) {
+                true if all.len() == 1 => " It still lands as planned.",
+                true => " They still land as planned.",
+                false => "",
+            };
             format!(
-                "{} {} heard already, at least in part, because {who} undid {}.",
+                "{} {} heard already, at least in part, because {who} undid {}.{still}",
                 together(all),
                 is(all),
                 together(&undone)
