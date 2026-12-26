@@ -1739,57 +1739,73 @@ fn a_private_try_is_neither_in_the_song_nor_heard_until_it_is_applied() {
     );
 }
 
-/// Somebody puts an effect in the place of the one a try takes away, before it, after it, or nothing at all. Applying the try
-/// is never louder: with the straight way beside it, the bass came out up to twice as loud.
+/// Somebody puts an effect in the place of the one a try takes away, before it, after it, beside it, or nothing at all.
+/// Applying the try is never louder: with the straight way beside theirs, the bass came out up to twice as loud.
 #[test]
 fn a_try_never_goes_past_what_a_person_put_in_its_place() {
     let tone = |name: &str, after: &str| {
         // As good as open, so that what goes past it adds up.
         json!({"add": "node", "is": "filter", "name": name, "to": "bass", "after": after, "set": {"cutoff": "20 kHz"}})
     };
-    let gone = json!({"remove": "bass/tone"});
-    // The same in one edit of the try, and as two in either order.
-    let cut = json!({"disconnect": "bass/voice", "from": "bass/tone"});
-    let join = json!({"connect": "bass/voice", "to": "bass"});
+    let cut = |from: &str, to: &str| json!({"disconnect": from, "from": to});
+    let join = |from: &str, to: &str| json!({"connect": from, "to": to});
+    let (voice, old, dark) = ("bass/voice", "bass/tone", "bass/dark");
+    let gone = json!({"remove": old});
+    // One that removes the effect, and two that go past it and leave one of its connections.
     let tries = [
         vec![gone.clone()],
-        vec![cut.clone(), join.clone()],
-        vec![join, cut],
+        vec![cut(voice, old), join(voice, "bass")],
+        vec![cut(old, "bass"), join(voice, "bass")],
     ];
-    // What Robin does, and whether the try still fits: one that removes the effect, and one that only goes past it.
     let robins = [
-        (vec![], [true, true]),
-        (vec![gone.clone(), tone("Dark", "voice")], [false, false]),
-        (vec![tone("Dark", "voice")], [false, false]),
-        // What only goes past the effect leaves the cable after it alone, so nobody has touched what it takes away.
-        (vec![tone("Dark", "tone")], [false, true]),
+        vec![],
+        vec![gone, tone("Dark", "voice")],
+        vec![tone("Dark", "voice")],
+        vec![tone("Dark", "tone")],
+        // Another way past the old effect, which keeps its way in, or its way out.
+        vec![tone("Dark", "tone"), cut(old, dark), join(voice, dark)],
+        vec![tone("Dark", "voice"), cut(dark, old), join(dark, "bass")],
     ];
-    let all = tries
-        .iter()
-        .flat_map(|tried| robins.iter().map(move |robin| (tried, robin)));
-    for (tried, (robins, fits)) in all {
-        let mut desk = Desk::new();
-        desk.does(bass());
-        desk.does(json!([tone("Tone", "voice")]));
-        for step in tried {
-            let tried = json!({"try": "a", "steps": [step]});
-            desk.call("Juniper", edit, tried).unwrap();
+    for steps in tries {
+        // As one edit, and as two in either order.
+        let mut ways = vec![vec![json!(steps)]];
+        if let [one, two] = &steps[..] {
+            ways.push(vec![json!([one]), json!([two])]);
+            ways.push(vec![json!([two]), json!([one])]);
         }
-        for step in robins {
-            desk.call("Robin", look, json!({})).unwrap();
-            let steps = json!({"steps": [step]});
-            desk.call("Robin", edit, steps).unwrap();
+        let all = ways
+            .iter()
+            .flat_map(|way| robins.iter().map(move |robin| (way, robin)));
+        for (tried, robin) in all {
+            let mut desk = Desk::new();
+            desk.does(bass());
+            desk.does(json!([tone("Tone", "voice")]));
+            for steps in tried {
+                let tried = json!({"try": "a", "steps": steps});
+                desk.call("Juniper", edit, tried).unwrap();
+            }
+            for step in robin {
+                desk.call("Robin", look, json!({})).unwrap();
+                let steps = json!({"steps": [step]});
+                desk.call("Robin", edit, steps).unwrap();
+            }
+            desk.call("Juniper", look, json!({})).unwrap();
+            let before = desk.records().clone();
+            let applied = desk.call("Juniper", edit, json!({"apply": "a"}));
+            if applied.is_err() {
+                assert!(!robin.is_empty(), "{tried:?}: {applied:?}");
+                assert!(before == *desk.records());
+                continue;
+            }
+            // Only what went in can be louder, and rendering takes long.
+            let after = rms(&desk.hears());
+            desk.call("Juniper", undo, json!({})).unwrap();
+            let before = rms(&desk.hears());
+            assert!(before > 0.01);
+            let louder = 20.0 * (after / before).log10();
+            let said = format!("{louder} dB louder, {tried:?}, {robin:?}: {applied:?}");
+            assert!(louder.abs() < 1.0, "{said}");
+            assert!(robin.is_empty(), "{said}");
         }
-        let fits = fits[usize::from(tried.len() == 2)];
-        let before = rms(&desk.hears());
-        assert!(before > 0.01);
-        desk.call("Juniper", look, json!({})).unwrap();
-        let applied = desk.call("Juniper", edit, json!({"apply": "a"}));
-        let louder = 20.0 * (rms(&desk.hears()) / before).log10();
-        assert!(
-            louder.abs() < 1.0,
-            "{louder} dB louder, {tried:?}, {robins:?}: {applied:?}"
-        );
-        assert_eq!(applied.is_ok(), fits, "{tried:?}, {robins:?}: {applied:?}");
     }
 }

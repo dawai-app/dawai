@@ -48,7 +48,7 @@ struct Edit {
     /// What the agent said it does, or else the first thing it did.
     does: String,
     steps: Vec<Step>,
-    /// The connections it takes away. Once somebody has changed those, it doesn't fit a try that makes any.
+    /// The connections round those it takes away or makes. Once somebody has changed one, it doesn't fit a try that does both.
     replaced: Replaced,
     /// The slices it named by a number.
     numbers: Vec<Numbered>,
@@ -215,7 +215,7 @@ fn add_to(
         "It was all like that already, so nothing was added.".to_string()
     } else {
         let does = said.or_else(|| lines.first().cloned()).unwrap_or_default();
-        let replaced = in_song(call, |song| song.replaced_by(&whole.steps));
+        let replaced = in_song(call, |song| song.replaced_by(&one.edits(), &whole.steps));
         one.edits.push(Edit {
             does: shortened(&does, ONE_EDIT),
             steps: whole.steps,

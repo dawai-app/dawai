@@ -4,17 +4,26 @@
 //! They're done as **one** change, because that's how they go into the song in the end. An edit can end by tidying up, so one by
 //! one they could leave another song.
 use crate::{Fact, Id, Kind, Records, Refusal, Song, Step, Value, Why};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 /// What says where a cable goes. Its amount isn't in it: whoever turns that isn't in the way.
 const ENDS: [&str; 4] = ["from", "tap", "to", "into"];
+type Ends = [Option<Value>; ENDS.len()];
 
-/// The cables an edit removes or gives another end, as they were in the song when it was made.
+/// What takes cables with it when it's removed.
+const HAS_CABLES: [Kind; 3] = [Kind::Cable, Kind::Node, Kind::Track];
+
+/// The cables round what an edit does with cables, as they were in the song when it was made. Another way for the same sound
+/// has to leave where a cable of the edit begins, and come in where it ends.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Replaced {
-    cables: BTreeMap<Id, [Option<Value>; ENDS.len()]>,
+    cables: BTreeMap<Id, Ends>,
     /// The nodes and tracks that go. A new cable there is in the way too.
-    ends: Vec<Id>,
+    gone: BTreeSet<Id>,
+    /// Where its cables begin: what comes out there counts.
+    out_of: BTreeSet<Id>,
+    /// The inputs its cables go into, by node: what goes into those counts.
+    into: BTreeMap<Id, Vec<Option<Value>>>,
 }
 
 /// One edit of several.
@@ -25,19 +34,50 @@ pub struct OneEdit<'a> {
     pub replaced: Option<&'a Replaced>,
 }
 
-fn ends(records: &Records, cable: Id) -> Option<[Option<Value>; ENDS.len()]> {
+fn ends(records: &Records, cable: Id) -> Option<Ends> {
     let cable = records.get(cable)?;
     Some(ENDS.map(|end| cable.get(end).cloned()))
 }
 
 impl Replaced {
+    /// Both ends of a cable of the edit. What only the try has made isn't in the song, so there's nothing round it.
+    fn is_beside(&mut self, records: &Records, [from, _, to, into]: &Ends) {
+        let there = |end: &Option<Value>| {
+            let id = end.as_ref()?.id();
+            id.filter(|id| records.get(*id).is_some())
+        };
+        self.out_of.extend(there(from));
+        // Into a track goes whatever anybody adds, such as every new track into Master.
+        if let Some(to) = there(to).filter(|to| to.kind() != Kind::Track) {
+            let inputs = self.into.entry(to).or_default();
+            if !inputs.contains(into) {
+                inputs.push(into.clone());
+            }
+        }
+    }
+
+    /// The cables that are at those places now.
+    fn there<'a>(&'a self, records: &'a Records) -> impl Iterator<Item = Id> + 'a {
+        let cables = move |id: &Id| records.naming_of(*id, Kind::Cable);
+        let is = move |cable: Id, end, id: &Id| records.value(cable, end) == Some((*id).into());
+        let gone = self.gone.iter().flat_map(cables);
+        let out = { self.out_of.iter() }
+            .flat_map(move |id| cables(id).filter(move |cable| is(*cable, "from", id)));
+        let into = self.into.iter().flat_map(move |(id, inputs)| {
+            cables(id).filter(move |cable| {
+                is(*cable, "to", id) && inputs.contains(&records.value(*cable, "into"))
+            })
+        });
+        gone.chain(out).chain(into)
+    }
+
     /// The cables that aren't as they were: gone, going elsewhere, or new.
     fn changed(&self, records: &Records) -> Vec<Id> {
         let cables = self.cables.iter();
         let other = cables.filter(|(id, was)| ends(records, **id).as_ref() != Some(*was));
-        let there = { self.ends.iter() }.flat_map(|id| records.naming_of(*id, Kind::Cable));
-        let new = there.filter(|id| !self.cables.contains_key(id));
-        other.map(|(id, _)| *id).chain(new).collect()
+        let new = { self.there(records) }.filter(|id| !self.cables.contains_key(id));
+        let all: BTreeSet<Id> = other.map(|(id, _)| *id).chain(new).collect();
+        all.into_iter().collect()
     }
 }
 
@@ -99,6 +139,35 @@ impl OneEdit<'_> {
             Step::Remove(_) => false,
         })
     }
+
+    /// Whether it takes something with cables away, or gives a cable another end.
+    fn takes(&self) -> bool {
+        self.steps.iter().any(|step| match step {
+            Step::Make { .. } => false,
+            Step::Set { id, field, .. } => id.kind() == Kind::Cable && ENDS.contains(&&**field),
+            Step::Remove(id) => HAS_CABLES.contains(&id.kind()),
+        })
+    }
+}
+
+/// Follows where the cables of a try go, from step to step.
+fn follow(records: &Records, tried: &mut HashMap<Id, Ends>, step: &Step) {
+    match step {
+        Step::Make { id, fields } if id.kind() == Kind::Cable => {
+            let field = |end: &str| fields.iter().find(|(name, _)| name == end);
+            tried.insert(*id, ENDS.map(|end| Some(field(end)?.1.clone())));
+        }
+        Step::Set { id, field, to } if id.kind() == Kind::Cable => {
+            if let Some(end) = ENDS.iter().position(|end| field == end) {
+                let there = || ends(records, *id).unwrap_or_default();
+                tried.entry(*id).or_insert_with(there)[end] = to.clone();
+            }
+        }
+        Step::Remove(id) => {
+            tried.remove(id);
+        }
+        _ => {}
+    }
 }
 
 impl<'a> From<&'a [Step]> for OneEdit<'a> {
@@ -143,39 +212,55 @@ impl Drop for OnTop<'_> {
 }
 
 impl Song {
-    /// What these steps take away in the song as it is now: the cables they remove or give another end, and those of every
-    /// node and track that goes. What only a try has made isn't in it, since nobody else can touch that.
-    pub fn replaced_by(&self, steps: &[Step]) -> Replaced {
+    /// The cables round what these steps do with cables, in the song as it is now: those they remove or give another end, those
+    /// of every node and track that goes, and what's beside each cable they remove, make or give another end. `before` are
+    /// the edits of the try they go on top of. What only a try has made isn't in it, since nobody else can touch that.
+    pub fn replaced_by(&self, before: &[OneEdit], steps: &[Step]) -> Replaced {
         let records = self.records();
+        let mut tried = HashMap::new();
+        for step in before.iter().flat_map(|edit| edit.steps) {
+            follow(records, &mut tried, step);
+        }
         let mut replaced = Replaced::default();
-        let mut cables: HashSet<Id> = HashSet::new();
+        let (mut cables, mut own) = (BTreeSet::new(), BTreeSet::new());
         for step in steps {
+            follow(records, &mut tried, step);
             match step {
-                Step::Set { id, field, .. } => {
-                    if id.kind() == Kind::Cable && ENDS.contains(&&**field) {
-                        cables.insert(*id);
-                    }
+                Step::Make { id, .. } if id.kind() == Kind::Cable => {
+                    own.insert(*id);
                 }
-                Step::Remove(id) => {
-                    let has_cables = [Kind::Cable, Kind::Node, Kind::Track].contains(&id.kind());
-                    if !has_cables || records.get(*id).is_none() {
-                        continue;
-                    }
-                    for id in records.taken_with(*id) {
-                        match id.kind() {
-                            Kind::Cable => {
-                                cables.insert(id);
-                            }
-                            Kind::Node | Kind::Track => replaced.ends.push(id),
-                            _ => {}
-                        }
-                    }
+                Step::Set { id, field, .. }
+                    if id.kind() == Kind::Cable && ENDS.contains(&&**field) =>
+                {
+                    own.insert(*id);
+                    cables.insert(*id);
                 }
-                Step::Make { .. } => {}
+                Step::Remove(id)
+                    if HAS_CABLES.contains(&id.kind()) && records.get(*id).is_some() =>
+                {
+                    if id.kind() == Kind::Cable {
+                        own.insert(*id);
+                    }
+                    let taken = records.taken_with(*id).into_iter();
+                    let taken = taken.filter(|id| HAS_CABLES.contains(&id.kind()));
+                    let (lost, gone): (Vec<Id>, Vec<Id>) =
+                        taken.partition(|id| id.kind() == Kind::Cable);
+                    cables.extend(lost);
+                    replaced.gone.extend(gone);
+                }
+                _ => {}
             }
         }
-        let there = |id| Some((id, ends(records, id)?));
-        replaced.cables = cables.into_iter().filter_map(there).collect();
+        for id in own {
+            // Where it goes in the song, and where it goes in the try.
+            for ends in [ends(records, id), tried.remove(&id)].iter().flatten() {
+                replaced.is_beside(records, ends);
+            }
+        }
+        cables.extend(replaced.there(records));
+        let cables = cables.into_iter();
+        let cables = cables.filter_map(|id| Some((id, ends(records, id)?)));
+        replaced.cables = cables.collect();
         replaced
     }
 
@@ -238,7 +323,7 @@ impl Song {
     /// Beside what somebody has put there since, a cable that takes the place of another would be a second way for the same
     /// sound, and so louder. One edit can take away and another join, so it's asked of all of them together.
     fn outdated(&self, edits: &[OneEdit]) -> Vec<LeftOut> {
-        if !edits.iter().any(OneEdit::joins) {
+        if !edits.iter().any(OneEdit::joins) || !edits.iter().any(OneEdit::takes) {
             return vec![];
         }
         let edits = edits.iter().enumerate();

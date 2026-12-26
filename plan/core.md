@@ -246,10 +246,12 @@ A try is a list of edits on top of the current song, not a copy. It belongs to w
 - **The stage never hears of a try** until it's applied, so it can't change what plays, what waits or the log. `tools` has the rules, and the open song only holds each agent's tries. They're gone when it closes.
 - **Each edit is kept as the plain steps it became,** with the ids they were given, so it means the same later, whatever anyone has renamed.
 - **It's worked out at every call that uses it, as one change,** because that's how it's applied (`Song::on_top`). Only if that's refused is it gone through edit by edit. One that doesn't fit is left out whole, and so is what hangs on it. It stays in the list, because it can fit again. `apply` is refused until all of them fit.
-- **Taking away what's gone already counts as done.** Setting something that's gone doesn't fit, so applying never brings back what someone deleted. Cables are the exception: **an edit in a try that rewires only fits while the cables it takes the place of are as they were,** or the sound would also go past what someone put there since, and louder.
-  - Added to the try, an edit notes from the song itself the cables it removes or gives another end, and all those of each node or track that it removes: their ends, and not their amount. What only the try has isn't noted.
-  - The notes count once any edit of the try makes a cable or gives one another end, before or after. A try that only removes goes by the rule above.
-  - If one of those cables is gone or goes elsewhere, or there's a new one on such a node, the edit that noted it is left out, with the change that did it.
+- **Taking away what's gone already counts as done.** Setting something that's gone doesn't fit, so applying never brings back what someone deleted. Cables are the exception: **an edit in a try that rewires only fits while the cables round it are as they were,** or the sound would also go past what someone put there since, and louder.
+  - Added to the try, an edit notes cables from the song itself, with their ends and not their amount. For each node or track that it removes, all of its cables. For each cable that it removes, makes or gives another end, what comes out of the same node and what goes into the same input. A second way for the same sound has to leave and come in there. For a cable into a track, such as Master, only what comes out of the same node, or every new track would be in the way.
+  - What only the try has isn't noted, since nobody else can touch it.
+  - The notes count once the try both takes a cable away and makes one, or gives one another end, in whichever edits. A try that only adds fits beside what others add, and one that only removes goes by the rule above.
+  - If one of the noted cables is gone or goes elsewhere, or there's a new one at those places, the edit that noted it is left out, with the change that did it.
+  - Known: a new way isn't noticed if its first and last cable were both there before, and only what's between them is new.
 - **Nothing said about a try counts as [seen](tools.md#look).** What others changed is looked at when it's applied, as for any edit.
 - At most 8 tries for each agent, and 5,000 plain steps in one.
 
