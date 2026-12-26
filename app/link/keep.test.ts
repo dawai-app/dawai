@@ -136,3 +136,20 @@ test("Hear it asks to go back to the song, then to the bar, then to play, and le
   assert.equal(await act.hearIt!(56), undefined);
   assert.deepEqual([asked(), said.at(-1)!.text], [[{ is: "back", all: true }], "“Back to the song” wasn’t done. Not now."]);
 });
+
+test("after Undo the notice has Start for the players that are back", async () => {
+  const { pretend, act, said, kept, bass } = await start();
+  const one = { id: "y1" as Id, track: bass.track }, two = { id: "y2" as Id, track: bass.track };
+  for (const players of [[one], [one, two]]) {
+    pretend.keeping = () => ({ number: 7, keep: kept(8, { players }) });
+    await act.keep();
+    said.at(-1)!.actions![0]!.onPress();
+    await settled();
+    const [button] = said.at(-1)!.actions!;
+    assert.deepEqual([button!.name, button!.label], players.length === 1 ? ["Start", "Start A player on Bass"] : ["Start them", undefined]);
+    pretend.heard.splice(0);
+    button!.onPress();
+    await settled();
+    assert.deepEqual(pretend.heard.map((m) => m.is === "start" && "player" in m && m.player), players.map((p) => p.id));
+  }
+});

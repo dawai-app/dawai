@@ -10,7 +10,7 @@ import { acting, curly, linedUp, noticing, sentence, telling } from "./act.ts";
 import type { Lately } from "./changed.ts";
 import { Imports } from "./imports.ts";
 import type { Dawai, Known } from "./dawai.ts";
-import { aheadOf, begun, comingOf, hereOf, leftOf, loopOf, marksOf, peopleOf, Shapes, handsOf, movedTempoOf, songOf, type More } from "./now.ts";
+import { aheadOf, begun, comingOf, hereOf, leftOf, loopOf, marksOf, peopleOf, Shapes, handsOf, movedTempoOf, songOf, rowNames, type More } from "./now.ts";
 import { rampsOf } from "./ramps.ts";
 import { useRinging } from "./ringing.ts";
 import { exportsOf } from "./exports.ts";
@@ -60,7 +60,7 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
   const loop = useMemo(() => loopOf(known, who), [known.loop, takes, who]);
   const hands = useMemo(() => handsOf(known.moved, who, dawai.hand), [dawai, music, known.moved, who]);
   const allButPeople = useMemo(() => {
-    const all = { ...songOf(known, coming, refused, who, loop, more, marks), hands, exports: exportsOf(known), ...(known.tempoTaken && { tempoMoved: movedTempoOf(known.tempoTaken, who, dawai.running) }) };
+    const all = { ...songOf(known, coming, refused, who, loop, more, marks, rowNames(dawai)), hands, exports: exportsOf(known), ...(known.tempoTaken && { tempoMoved: movedTempoOf(known.tempoTaken, who, dawai.running) }) };
     return all.master ? { ...all, master: { ...all.master, clipped: known.clipped } } : all;
   }, [music, coming, refused, more, who, marks, known.happened, known.looped, known.turnedOn, loop, known.plays, known.going, known.goingClips, known.goingBoxes, known.waiting, known.keeps, known.exports, takes, known.solo, playback.playing, hands, known.clipped, known.tempoTaken, known.players]);
   const here = useMemo(() => hereOf(known, who), [known.people, who]), song = useMemo(() => ({ ...allButPeople, people: here, justSet }), [allButPeople, here, justSet]); // each call of an agent's changes only `people`
