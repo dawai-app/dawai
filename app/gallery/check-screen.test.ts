@@ -39,13 +39,13 @@ test("lettering that's scrolled away is judged where it shows, and the page is p
 
 test("tiny buttons under something that stays put, beside faint words, are judged for their size where they show", async () => {
   // While it's covered, axe lets a button's size pass.
-  await says(`<div id="in" tabindex="0" style="height: 160px; overflow: auto; position: relative; background: #fff"><h2 style="position: sticky; top: 0; z-index: 2; height: 60px; margin: 0; background: #fff">Stays</h2>
-    <p style="height: 60px; margin: 0">Above</p><p style="margin: 0; height: 20px; color: #ccc">Faint words</p>
-    <div style="display: flex">${["A", "B", "C"].map((n) => `<button style="min-width: 0; min-height: 0; width: 20px; height: 20px; padding: 0; border: 0; background: #fff; color: #111">${n}</button>`).join("")}</div><p style="height: 400px">Below</p></div>`);
-  await page.locator("#in").evaluate((e) => e.scrollTo(0, 120)); // the words and the buttons are under the heading now
-  const found = await problems(page);
-  assert.ok(found.some((s) => /contrast.*Faint words/.test(s)), found.join("\n"));
-  assert.ok(found.some((s) => /24px/.test(s)), found.join("\n"));
+  await says(`<div id="in" tabindex="0" style="height: 300px; overflow: auto; position: relative; background: #fff"><h2 style="position: sticky; top: 0; z-index: 2; height: 100px; margin: 0; background: #fff">Stays</h2>
+    <p style="height: 60px; margin: 0">Above</p><p style="height: 20px; margin: 0; color: #ccc">Faint words</p>
+    ${["Freeze", "Answer", "Repeat"].map((name) => `<button style="display: block; min-height: 0; width: 80px; height: 20px; padding: 0; border: 0; background: #fff; color: #111">${name}</button>`).join("")}<p style="height: 600px">Below</p></div>`);
+  await page.locator("#in").evaluate((e) => e.scrollTo(0, 160)); // the words and the buttons are under the heading now
+  const found = (await problems(page)).join("\n");
+  assert.match(found, /contrast.*Faint words/);
+  assert.match(found, />Answer<.*24px/, "by the rule on size, not only by our own");
 });
 
 test("an open panel is judged by itself, and so is what it covers", async () => {
