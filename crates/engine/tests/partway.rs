@@ -217,9 +217,26 @@ fn outside_a_box_it_plays_the_rest_too() {
     let node = sampler(&mut w, false);
     w.plays(once([note(500, 6_000, 57, 127)]));
     let heard = w.hear(tempo(120.0), node, at(1_500), 20_000);
-    for i in [0, 100, 19_000] {
+    for i in [300, 1_000, 19_000] {
         near(place(heard[i]), (25_000 + i) as f32, 3.0);
     }
+    // No box fades it in, so it does so itself, over 5 ms.
+    let step = |heard: &[[f32; 2]]| {
+        let steps = heard.windows(2).map(|w| (w[1][1] - w[0][1]).abs());
+        steps.fold(0.0, f32::max)
+    };
+    assert!(heard[0][1] < 0.01 && step(&heard) < 1.5 / 240.0);
+    // And where a loop over the song goes back into the middle of it, one fades while the other comes in.
+    let mut w = Write::default();
+    let node = sampler(&mut w, false);
+    w.plays(once([note(500, 6_000, 57, 127)]));
+    let start = Start {
+        at: Ticks(1_500),
+        round: Some((Ticks(1_500), Ticks(3_000))),
+    };
+    let heard = w.hear(tempo(120.0), node, start, 60_000);
+    assert!(step(&heard) < 1.5 / 240.0, "{}", step(&heard));
+    near(place(heard[37_500 + 300]), 25_300.0, 3.0);
 }
 
 /// The middle of each eighth of a beat, for two beats, in ticks.
