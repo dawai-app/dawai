@@ -3322,7 +3322,10 @@ mod moved_settings {
     #[ignore = "./check full runs it"]
     fn where_settings_were_is_what_is_kept_in_full() {
         let (kept, moved, compared, tried) = jams(1..=3, LONG);
-        assert!(kept == 3 && moved > 3 && compared > 0 && tried.len() == 5, "{tried:?}");
+        assert!(
+            kept == 3 && moved > 3 && compared > 0 && tried.len() == 5,
+            "{tried:?}"
+        );
     }
 
     #[test]
