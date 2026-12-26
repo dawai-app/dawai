@@ -125,6 +125,9 @@ export interface Asks {
   let_go: Turned & ({ now: number } | { back: true });
   undo: { number: number }; // undoing an undo is a redo
   cancel: { number: number }; // of what's waiting
+  /** Everything that agents have waiting or running ends, at once. It isn't a lock: what they ask for afterwards counts as
+   *  always. The edits that are cancelled go in one change, so one undo brings them all back. */
+  stop_agents: object;
   play: object;
   pause: object; // what still rings goes on
   silence: object; // it pauses if it plays, and cuts what rings. Like `pause`, nothing is heard until the next Play
@@ -265,8 +268,9 @@ export interface NodeList { is: "nodes"; nodes: NodeInfo[]; note_tools: NoteTool
  *  from an earlier time, or an hour has gone by: it has a name in what's happened, and isn't shown as here. */
 export interface Someone { id: string; name: string; person: boolean; is?: "working" | "here" | "quiet" }
 
-/** What's waiting to land, the next one first. What's undone before it lands isn't in it, and nor is the undo: nobody hears
- *  either. `change` says at once that it's undone. Nor is what's heard already, or changed again since. */
+/** What's waiting to land, the next one first. What's undone already is in it until its moment, and says so: it may be heard
+ *  until its undo lands. The undo has a line of its own. What was cancelled isn't in it, and nor is what has nothing left to do,
+ *  because it's heard already or was changed again since. */
 export interface Waiting {
   number: number;
   who: string;
@@ -279,6 +283,7 @@ export interface Waiting {
   held: boolean; // its moment has come, and it lands as soon as what it needs is there
   needs: number[]; // what has to land first
   loading: string[]; // the recordings it waits for
+  undone_by?: { number: number; who: string }; // the change that undid it, which can be out of the list already. Not once that's undone too
   worked_out?: false; // it isn't known yet what it waits for, so `needs` and `loading` don't say. The list comes again soon
   makes?: Id[]; // what will be new once it has landed. The notes of a new clip aren't in it
   does?: Does[]; // only a cue has it: what it will still do to what tracks play, one for each track. `who` asked for all of them
@@ -329,7 +334,7 @@ export interface Whole { is: "whole"; number: number; song: Thing[]; people: Som
  *  `answer`: only for the window that asked for it. `ids`: what its new things are called. `outcome`: what the edit did that
  *  isn't plain from the change. `together`: the words for the whole
  *  group so far, if it was one move, such as a drag: from where it began to where it is now. Its own `title` is only its step. */
-export interface Changed { is: "change"; change: Edit; tracks?: Id[]; together?: string; answer?: { ask: number; ids?: Record<MadeUp, Id>; outcome?: WhatItDid; keep?: Kept } }
+export interface Changed { is: "change"; change: Edit; tracks?: Id[]; together?: string; answer?: { ask: number; ids?: Record<MadeUp, Id>; outcome?: WhatItDid; keep?: Kept; stopped?: Stopped } }
 /** What a Keep did, or would do. `moment`: its press, see `Keeping`. `bars`: fewer than asked for if only that many were
  *  played. `from` and `to`: where they go in the song, in quarter notes. `replaces`: for each track, how many of its clips go or
  *  lose a part. `players`: those that are taken out with a clip that goes, by their names in the song as it was. `notes_stay`:
@@ -445,9 +450,12 @@ export interface NextNow { is: "next"; next: Next }
  *  something that was there already. `address` is where agents connect, whole, and `key` is the
  *  part of it that nobody should see: it's only there to be copied, and never in a log or a message about what's wrong.
  *  `new_key`: the old one was damaged, so agents that knew it have to be told this address. `songs`: by name, and one is `open`.
- *  `export`: the number of the one that `export` began. `found`: what a search gave, the best first, and `more` how many others there are. `keep`: what `would_keep` or `keep` found
+ *  `stopped`: what `stop_agents` ended. `export`: the number of the one that `export` began. `found`: what a search gave, the best first, and `more` how many others there are. `keep`: what `would_keep` or `keep` found
  *  or did. */
-export interface Answer { is: "answer"; ask: number; number?: number; ids?: Record<MadeUp, Id>; outcome?: WhatItDid; address?: string; key?: string; new_key?: true; export?: number; songs?: SongName[]; found?: Found[]; more?: number; keep?: Kept }
+export interface Answer { is: "answer"; ask: number; number?: number; ids?: Record<MadeUp, Id>; outcome?: WhatItDid; address?: string; key?: string; new_key?: true; export?: number; songs?: SongName[]; found?: Found[]; more?: number; keep?: Kept; stopped?: Stopped }
+/** What `stop_agents` ended: how many changes it cancelled, ramps (one on the tempo too) and players, and whether the song
+ *  stopped, because it played with the sound off. `stays`: the changes that still wait, because a person's needs them. */
+export interface Stopped { cancelled: number; ramps: number; players: number; song: boolean; stays: number[] }
 export interface SongName { name: string; open?: true }
 export type Why = "not_allowed" | "not_there" | "in_the_way" | "loop" | "in_use" | "changed_since" | "gone_since" | "added_to_since" | "already_undone";
 /** A request that changed nothing. `wrong` and `fix` are one sentence each, for a person. A new thing goes by its made-up name.

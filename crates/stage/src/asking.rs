@@ -299,7 +299,7 @@ impl Stage {
             self.landing.add(change);
             if self.landing.forget(number, made, self.song.since(number)) {
                 self.queue.remove(&number);
-                self.never_lands([number, made]);
+                self.note_landed([number, made]);
                 self.get_new_moments(late);
             } else {
                 // The same thing was changed again in between, so they land together when it would have.
@@ -334,15 +334,6 @@ impl Stage {
             None => self.notes(None, Some(asked_by), What::TookBack),
         };
         Ok(Cancelled { undo, landed })
-    }
-
-    /// These were cancelled or cancelled others, and aren't in the queue.
-    pub(crate) fn never_lands(&mut self, all: impl IntoIterator<Item = u64> + Clone) {
-        self.note_landed(all.clone());
-        self.never_landed.extend(all);
-        let oldest = self.queue.keys().next().copied();
-        let is_newer = |n: &u64| oldest.is_some_and(|oldest| *n > oldest);
-        self.never_landed.retain(is_newer);
     }
 
     /// The agents' edits that are held, and would land right now if these were taken back. Only a cut can be waiting for

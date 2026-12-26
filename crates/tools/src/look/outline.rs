@@ -404,8 +404,9 @@ pub fn waiting(reading: &Reading) -> Vec<String> {
     // Nothing waits in a song that has no room around it.
     let mut all: Vec<&Waiting> = reading.waiting.iter().collect();
     if let Some(room) = reading.room {
-        let unheard = room.stage.unheard();
-        all.retain(|one| !unheard.is_never_heard(one.number) && !unheard.is_settled(one.number));
+        all.retain(|one| !room.stage.is_settled(one.number));
+        // So one that's undone already never pushes out one that's still coming.
+        all.sort_by_key(|one| one.undone_by.is_some());
     }
     let lines = reading.room.into_iter().flat_map(|room| {
         let some = all.iter().take(MOST_WAITING);
@@ -423,7 +424,7 @@ pub fn waiting(reading: &Reading) -> Vec<String> {
     lines
 }
 
-/// `#415 Juniper: a darker bass, at 33|1, in 1.97 s`
+/// `#415 Juniper: a darker bass, at 33|1, in 1.97 s, undone by #417`
 fn waits(room: &Room, reading: &Reading, one: &Waiting) -> String {
     let when = match one.lands {
         Some(place) => {
@@ -452,7 +453,11 @@ fn waits(room: &Room, reading: &Reading, one: &Waiting) -> String {
     // A cue is waiting too, and isn't a change.
     let title = change.map_or_else(|| one.title.clone(), |change| title_of(song, change));
     let title = shortened(&format!("#{} {who}: {title}", one.number), ONE_TITLE);
-    format!("{title}, {}", shortened(&when, ONE_TITLE))
+    let undo = one.undone_by.as_ref();
+    let undone = undo.map_or(String::new(), |undo| {
+        format!(", undone by #{}", undo.number)
+    });
+    format!("{title}, {}{undone}", shortened(&when, ONE_TITLE))
 }
 
 /// `gaps, a player on Drums/Four: running`, for each of them.

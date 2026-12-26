@@ -5,6 +5,7 @@ import { landsAt, type Ahead, type Change, type Changed, type Event, type Hand, 
 import type { Person } from "../look/index.ts";
 import type { Lately } from "./changed.ts";
 import type { Dawai, Known } from "./dawai.ts";
+import { onTheirWay } from "./going.ts";
 import { backOnLine } from "./off.ts";
 import { backOf, playingOf } from "./plays.ts";
 import { turnedIt } from "./shown.ts";
@@ -44,9 +45,11 @@ export function peopleOf({ people, you }: Pick<Known, "people" | "you">, shapes:
 /** Those that the top bar shows, and what each is doing. `who` doesn't say that, so a call doesn't change it. */
 export const hereOf = ({ people, you }: Pick<Known, "people" | "you">, who: ReadonlyMap<string, Person>): Person[] => people.filter((p) => p.id === you || p.is).map((p) => ({ ...who.get(p.id)!, ...(p.id !== you && p.is && { is: p.is }) }));
 const SOMEONE: Person = { name: "Someone", shape: 1 };
+/** In the middle of a sentence. */
+const by = (p: Person) => (p.shape === 0 ? "you" : p.name);
 
 /** Why there's no telling when something lands, or that it's about to. */
-const later = (w: Waiting) => (w.loading.length ? "once its sound has loaded" : w.needs.length ? "after what it needs" : w.held ? "any moment" : "when it can");
+export const later = (w: Waiting) => (w.loading.length ? "once its sound has loaded" : w.needs.length ? "after what it needs" : w.held ? "any moment" : "when it can");
 
 /** A waiting change in a sentence about another one: “added Rain”, by Pico. */
 export const byName = (w: Waiting, by?: Person) => `“${signs(w.title)}”, by ${!by ? SOMEONE.name : by.shape === 0 ? "you" : by.name}`;
@@ -86,9 +89,12 @@ export function leftOf(ends: number, music: Pick<Music, "time">, beat: number, r
 /** What's waiting, counted in bars from the one the song is in, as they'll be heard: `beat` in it, and `running` in all. The
  *  soonest first, then those nobody can say a bar for, and last those the song doesn't get to. `file`: what a recording is called. */
 export function comingOf(waiting: readonly Waiting[], who: ReadonlyMap<string, Person>, music: Pick<Music, "time">, beat: number, running: number, bars: readonly NextBar[] = [], file: (name: string) => string = (name) => name): Change[] {
+  const coming = new Set(onTheirWay(waiting));
   const all = waiting.map((w): Change => {
-    const waits = waitsFor(w, waiting, who, file);
-    const change = { id: String(w.number), who: who.get(w.who) ?? SOMEONE, text: signs(w.title), ...(w.tracks.length === 1 && { track: w.tracks[0] }), ...(waits && { waits }) };
+    // One that's undone isn't on its way, so nothing says what it waits for.
+    const waits = !w.undone_by && waitsFor(w, waiting, who, file);
+    const undone = w.undone_by && { undone: by(who.get(w.undone_by.who) ?? SOMEONE) };
+    const change = { id: String(w.number), who: who.get(w.who) ?? SOMEONE, text: signs(w.title), ...(w.tracks.length === 1 && { track: w.tracks[0] }), ...(waits && { waits }), ...undone, ...(!undone && !coming.has(w) && { undo: true as const }) };
     if (w.not_while_looping) return { ...change, bar: 0, when: `${w.asked}, not while looping` };
     // Its moment has come and only a recording is missing: it's at the next bar line until that has loaded.
     if (w.held && w.loading.length && !w.needs.length) return { ...change, bar: 1, loading: true };
@@ -110,9 +116,6 @@ export function loopOf({ loop, takes }: Pick<Known, "loop" | "takes">, who: Read
     ...(waiting && { waiting: { from: waiting.from, to: waiting.to, id: String(waiting.number), ...other(waiting.who) } }),
   };
 }
-
-/** In the middle of a sentence. */
-const by = (p: Person) => (p.shape === 0 ? "you" : p.name);
 
 /** What a change did, after the name of whoever did it. */
 const saidOf = (c: Pick<Edit, "called" | "title">, together?: string) => signs(together ?? c.called ?? c.title);

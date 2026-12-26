@@ -2523,6 +2523,10 @@ impl link::Dawai for OpenSong {
         self.cancel(number, by)
     }
 
+    fn stop_agents(&mut self, by: By) -> Result<StoppedAgents, Refused> {
+        self.stop_agents(by)
+    }
+
     fn would_press(&mut self, press: &KeepPress) -> Result<Keep, CantKeep> {
         self.would_press(press)
     }
