@@ -686,6 +686,7 @@ impl Windows {
             self.loading_told = Some(Instant::now());
         }
         now.saving = messages::saving(&dawai.saving());
+        now.troubles = messages::troubles(&dawai.troubles());
         now.volume = messages::volume(&dawai.volume());
         if has_changed || now.next.is_null() {
             now.next = messages::next(stage.song().next_undo(&self.you));
