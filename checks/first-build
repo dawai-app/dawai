@@ -1,24 +1,21 @@
 #!/usr/bin/env python3
-"""Throwaway: how long each test takes, for #1276."""
-import os, re, subprocess, sys, time
+"""Throwaway: how long each test takes, for #1276. Only the crates that a change to the stage reaches."""
+import os, re, sys, time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 os.chdir(Path(__file__).resolve().parent.parent)
 sys.path.insert(0, "checks")
-from programs import built
-programs = built()
-want = {"stage", "dawai", "link", "translator"}
-print("CRATES", sorted({p.crate for p in programs}), flush=True)
-os.environ["RUSTC_BOOTSTRAP"] = "1"
-rows, totals = [], []
+from programs import built, run
+programs = [p for p in built() if p.crate in ("stage", "dawai", "link", "tools")]
 for p in programs:
-    env = {**p.env, "RUSTC_BOOTSTRAP": "1"}
-    b = os.times()
-    r = subprocess.run([*p.start, "--test-threads=1", "-Zunstable-options", "--report-time"], cwd=p.folder, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
-    a = os.times()
-    cpu = a.children_user + a.children_system - b.children_user - b.children_system
-    totals.append((cpu, a.elapsed - b.elapsed, p.name, r.returncode))
-    for n, s in re.findall(r"^test (\S+).*? <([\d.]+)s>", r.stdout, re.M):
-        rows.append((float(s), p.name, n))
-for t in sorted(totals, reverse=True): print("PROG %.2f cpu %.2f clock %s rc=%s" % t)
-for t in sorted(rows, reverse=True)[:150]: print("TEST %.2f %s %s" % t)
+    p.env["RUSTC_BOOTSTRAP"] = "1"
+since = time.monotonic()
+with ThreadPoolExecutor(3) as pool:
+    went = list(pool.map(lambda p: run(p, ["--test-threads=1", "-Zunstable-options", "--report-time"]), programs))
+print(f"ALL {time.monotonic() - since:.1f} s by the clock, {sum(w.processor for w in went):.1f} s of processor time, {len(went)} programs")
+for w in sorted(went, key=lambda w: -w.processor)[:60]:
+    print(f"PROG {w.processor:.2f} cpu {w.took:.2f} clock {w.name} {w.why}")
+rows = [(float(s), w.name, n) for w in went for n, s in re.findall(r"^test (\S+).*? <([\d.]+)s>", w.said, re.M)]
+for row in sorted(rows, reverse=True)[:120]:
+    print("TEST %.2f %s: %s" % row)
 sys.exit(1)
