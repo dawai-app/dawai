@@ -4,6 +4,8 @@ What's new in dawai, newest first.
 
 ## 2026-12-26
 
+- A clip or a whole row in Clips can be turned into a recording, not only bars of the timeline. ([#1641](https://github.com/dawai-app/dawai/pull/1641))
+- You can copy the song under another name, from Your songs, with Make a copy. ([#1650](https://github.com/dawai-app/dawai/pull/1650))
 - Polish when connecting an agent: Copy sits inside the dark box, and Players, Keep and opening a song are tidier. ([#1640](https://github.com/dawai-app/dawai/pull/1640))
 - You can set up a drum kit by hand: a Notes box's panel has a Drums section, one line per row, with name, note, Cuts off and Remove. ([#1648](https://github.com/dawai-app/dawai/pull/1648))
 - An agent can put a ready-made sound, such as Clap, Hats or Snare, on a track that already exists. ([#1646](https://github.com/dawai-app/dawai/pull/1646))
