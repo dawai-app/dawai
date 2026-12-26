@@ -12,8 +12,8 @@ use song::saving::text::{put_change, put_record};
 use song::{Change, Hold, Id, Nodes, Refusal, Song, Value, Who, Why, name_of_setting};
 use stage::{
     Act, IsSet, Item, Keep, Looping, Loops, Mover, Moving, NextBar, NoteTool, OnTrack, Refused,
-    SettingTaken, Taker, TempoBy, TempoTaken, ToolSetting, TrackGiven, TrackPlays, TurnedOn,
-    Waiting, note_tools,
+    SettingTaken, StoppedAgents, Taker, TempoBy, TempoTaken, ToolSetting, TrackGiven, TrackPlays,
+    TurnedOn, Waiting, note_tools,
 };
 use std::collections::HashSet;
 use time::Ticks;
@@ -267,7 +267,7 @@ pub fn change_ends(answer: Option<&Answer>) -> Vec<u8> {
         return b"}".to_vec();
     };
     let mut own = json!({ "ask": answer.ask });
-    for field in ["ids", "outcome", "keep"] {
+    for field in ["ids", "outcome", "keep", "stopped"] {
         if let Some(holds) = answer.by_itself.get(field) {
             own[field] = holds.clone();
         }
@@ -479,6 +479,9 @@ pub fn waiting(all: &[Waiting], goes_round: bool) -> Json {
         }
         if !one.worked_out {
             line["worked_out"] = false.into();
+        }
+        if let Some(undo) = &one.undone_by {
+            line["undone_by"] = json!({"number": undo.number, "who": undo.who.id()});
         }
         if one.is_cue {
             let does = one.acts.iter().filter_map(|act| match act {
@@ -844,6 +847,19 @@ impl Answer {
     pub fn kept(ask: u64, number: Option<u64>, kept: Json) -> Answer {
         let mut answer = Answer::done(ask, number, &MadeUp::new());
         answer.by_itself["keep"] = kept;
+        answer
+    }
+
+    /// What "Stop agents" ended. It made a change in the song if there were edits to take back.
+    pub fn stopped(ask: u64, stopped: &StoppedAgents) -> Answer {
+        let mut answer = Answer::done(ask, stopped.undo, &MadeUp::new());
+        answer.by_itself["stopped"] = json!({
+            "cancelled": stopped.cancelled.len(),
+            "ramps": stopped.ramps,
+            "players": stopped.players.len(),
+            "song": stopped.song,
+            "stays": stopped.stays,
+        });
         answer
     }
 
@@ -1282,7 +1298,7 @@ mod tests {
         Automated, By, Cleared, CurveOf, Kind, NodeInfo, Outcome, Scale, Setting, Step,
         Unautomated, Who, Written,
     };
-    use stage::{Ask, EndedByIt, Place, Stage, Things, ToKeep, When, WhichBars};
+    use stage::{Ask, EndedByIt, Place, Stage, Things, ToKeep, UndoneBy, When, WhichBars};
     use std::collections::BTreeSet;
     use std::sync::Arc;
 
@@ -1569,6 +1585,7 @@ mod tests {
             worked_out: true,
             needs: vec![],
             loading: vec![],
+            undone_by: None,
         };
         let next_bar = |bar, running, goes| NextBar {
             bar,
@@ -1710,6 +1727,18 @@ mod tests {
                         .text(),
                 ),
             ),
+            ("dawai-answer-stopped", {
+                let stopped = StoppedAgents {
+                    undo: Some(431),
+                    cancelled: vec![409, 410, 411],
+                    stays: vec![412],
+                    ramps: 1,
+                    players: vec![id("y1"), id("y2")],
+                    song: true,
+                    ..StoppedAgents::default()
+                };
+                json(Answer::stopped(33, &stopped).text())
+            }),
             ("dawai-refused-keep", {
                 let wrong = "The song jumped while you played, so they have no place of their own.";
                 let mut refused = Answer::not_kept(30, wrong, Some("at"));
@@ -1884,6 +1913,7 @@ mod tests {
             held: false,
             needs: vec![],
             loading: vec![],
+            undone_by: None,
         };
         let first = line(
             412,
@@ -1897,6 +1927,32 @@ mod tests {
             loading: vec!["9f3a.wav".into()],
             ..line(413, "added Rain to Bass", When::Bar, None)
         };
+        let undone = Waiting {
+            undone_by: Some(UndoneBy {
+                number: 416,
+                who: Who::new("p1"),
+            }),
+            ..line(
+                414,
+                "changed Bass Cutoff from 1000 Hz to 400 Hz",
+                When::FourBars,
+                Some((96.0, 136.5)),
+            )
+        };
+        let undo = Waiting {
+            who: Who::new("p1"),
+            ..line(
+                416,
+                "undid: changed Bass Cutoff from 1000 Hz to 400 Hz",
+                When::FourBars,
+                Some((96.0, 136.5)),
+            )
+        };
+        let written = numbers(&waiting(&[undone, undo], false));
+        assert_eq!(
+            written,
+            numbers(&example("dawai-waiting-undone")["waiting"])
+        );
         let not_yet = Waiting {
             worked_out: false,
             ..first.clone()
@@ -1935,6 +1991,7 @@ mod tests {
                 held: false,
                 needs: vec![],
                 loading: vec![],
+                undone_by: None,
             };
         let launches = vec![
             Act::Launch { clip: id("c31") },

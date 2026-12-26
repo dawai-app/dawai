@@ -10,7 +10,7 @@ import { KeepBox, type KeepAsked } from "./keep.tsx";
 import { aloud, inNumbers, inWords, nextBars, pressLoop } from "./loop.ts";
 import { useConnects, type ShowLink } from "./connecting.tsx";
 import { Moves } from "./moves.tsx";
-import { LAST_LOST, LOST, MAYBE, canSilence, closes, drawn, kept, landsAt, notYet, typed, wayBack, type Act, type Change, type Fault, type NewMacro, type NotRamped, type Now, type Saved, type Song, type Track, type Trouble, type View } from "./model.ts";
+import { LAST_LOST, LOST, MAYBE, canSilence, closes, drawn, kept, landsAt, notYet, typed, wayBack, type Act, type Change, type Fault, type NewMacro, type NotRamped, type Now, type Saved, type Song, type Track, type Trouble, type View, marked } from "./model.ts";
 import { Songs } from "./songs.tsx";
 import { Times } from "./times.tsx";
 
@@ -300,12 +300,12 @@ export function Road({ song, now, unused, onOpen }: { song: Song; now: Now; unus
     return () => watch.disconnect();
   }, []);
   // Paused, the end of the second line says that what waits needs Play. It's measured, so labels can make room.
-  const paused = !now.playing && song.coming.some((c) => !running(c) && !c.when), note = useRef<HTMLSpanElement>(null);
+  const paused = !now.playing && song.coming.some((c) => marked(c) && !running(c) && !c.when), note = useRef<HTMLSpanElement>(null);
   const [noteWide, measureNote] = useState(0);
   useLayoutEffect(() => { measureNote(note.current ? note.current.offsetWidth + 14 : 0); });
   // Two lines of labels. A person's own get their places first, then agents' in what's left. What doesn't fit is counted at
   // the end of the second line, which then ends sooner.
-  const first = song.coming.filter((c) => !c.when).sort((a, b) => Number(a.who.shape !== 0) - Number(b.who.shape !== 0) || landsAt(a) - landsAt(b));
+  const first = song.coming.filter((c) => marked(c) && !c.when).sort((a, b) => Number(a.who.shape !== 0) - Number(b.who.shape !== 0) || landsAt(a) - landsAt(b));
   const place = (ends: [number, number]) => {
     const taken: [number, number][][] = [[], []];
     return first.map((c) => {
@@ -385,8 +385,9 @@ export function AgentsPanel({ song, playing = true, act, agents, onConnect, onCh
     <>
       {act.connect && !agents && <ConnectAgent onConnect={onConnect} />}
       <section>
-        <LiveList heading="About to land" count={song.coming.length} empty="Nothing is waiting to land." gone="No longer waiting">
+        <LiveList heading="About to land" count={song.coming.filter((c) => !c.undone).length} empty="Nothing is waiting to land." gone="No longer waiting">
           {song.coming.map((c) => {
+            if (c.undone) return <Row key={c.id} id={changeRow(c.id)} who={c.who} what={c.text} when={`undone by ${c.undone}`} past hint="It may be heard until its undo lands." />;
             const does = running(c) ? "Stop" : "Cancel";
             return <Row key={c.id} id={changeRow(c.id)} who={c.who} what={c.text} refusal={stays(c)} when={when(c)} actions={[{ name: does, cannot: notYet(act, "cancel"), label: `${does}: ${c.text}`, onPress: () => act.cancel(c.id) }]}>
               {c.waits && <span className="waits">Waits for {c.waits}</span>}

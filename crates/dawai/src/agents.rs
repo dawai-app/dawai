@@ -225,6 +225,10 @@ impl tools::Dawai for OpenSong {
         self.told(who)
     }
 
+    fn has_to_tell(&mut self, who: &Who) -> bool {
+        self.has_to_tell(who)
+    }
+
     fn draft(&mut self, make: &mut dyn FnMut(&mut Song)) {
         self.make_steps(make)
     }
