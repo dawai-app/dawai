@@ -598,9 +598,9 @@ export class Shown {
   }
 
   #node(n: Of<"node">, was?: Node[], more: Partial<Node> = {}): Node {
-    const hears = this.#hears(n), recordings = this.#lines(n), settings = this.#settings(n);
+    const hears = this.#hears(n), recordings = this.#lines(n), drums = this.#drums(n), settings = this.#settings(n);
     const silent = recordings?.length === 0 || settings.some((s) => s.recording && !s.recording.id);
-    const now = { id: n.id, name: nameOf(n, this.#nodes.get(n.is)), ...(hears && { hears }), ...(recordings && { recordings }), settings, ...(silent && { state: "No recording" }), ...(n.on ? {} : { state: "Off", off: true }), ...more, ...(n.on && this.#failed.has(n.id) && { state: "Failed, switched off" }) };
+    const now = { id: n.id, name: nameOf(n, this.#nodes.get(n.is)), ...(hears && { hears }), ...(recordings && { recordings }), ...drums, settings, ...(silent && { state: "No recording" }), ...(n.on ? {} : { state: "Off", off: true }), ...more, ...(n.on && this.#failed.has(n.id) && { state: "Failed, switched off" }) };
     const lack = !now.state && this.#lack([n]);
     if (lack) Object.assign(now, { state: lack.says, lack });
     const before = was?.find((x) => x.id === n.id);
@@ -619,6 +619,16 @@ export class Shown {
         settings: list.each.filter((s) => s.unit !== "sample").map((s) => ({ id: s.id, name: LINE_WORDS[s.id] ?? s.name, ...this.#reads(s, set) })),
       };
     });
+  }
+
+  /** The rows of a Notes box, and what it plays. */
+  #drums(n: Of<"node">): Pick<Node, "drums" | "range"> | undefined {
+    if (this.#nodes.get(n.is)?.list?.id !== "rows") return undefined;
+    const lines = this.#held.naming(n.id, "entry").filter((e) => e.list === "rows").sort((a, b) => a.order! - b.order! || (a.id < b.id ? -1 : 1));
+    return {
+      drums: lines.map(({ id, set = {} }) => ({ id: id as string, name: String(set.name ?? ""), note: Number(set.note ?? 36), choke: Number(set.choke ?? 0) })),
+      range: [Number(n.set?.lowest ?? 0), Number(n.set?.highest ?? 127)],
+    };
   }
 
   #hears(n: Of<"node">): Node["hears"] {

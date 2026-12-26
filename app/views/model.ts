@@ -48,7 +48,17 @@ export interface SoundTo { into: string; setting?: number | string }
 /** `ways`: it gives sound, and these are where that goes, without the sends to other tracks, which `sends` says it has.
  *  `takes`: a sound can go into it. `fed`: the boxes whose sound goes into it besides the one that `after` says, by their
  *  ids. `moving`: the boxes whose settings its sound moves. */
-export interface Node { ways?: readonly SoundWay[]; sends?: true; takes?: true; fed?: readonly string[]; moving?: readonly string[]; id: string; name: string; hears?: Hears; settings: Setting[]; state?: string; lack?: Lack; /* `state` says it */ progress?: number; holds?: boolean; inside?: string; apart?: boolean; after?: number; off?: boolean; recordings?: readonly Recording[]; loose?: "out" | "in"; inLoose?: boolean; order?: { earlier?: string | null; later?: string | null } }
+export interface Node { ways?: readonly SoundWay[]; sends?: true; takes?: true; fed?: readonly string[]; moving?: readonly string[]; id: string; name: string; hears?: Hears; settings: Setting[]; state?: string; lack?: Lack; /* `state` says it */ progress?: number; holds?: boolean; inside?: string; apart?: boolean; after?: number; off?: boolean; recordings?: readonly Recording[]; /** A Notes box's rows, and the lowest and highest note it plays. */ drums?: readonly Drum[]; range?: readonly [number, number]; loose?: "out" | "in"; inLoose?: boolean; order?: { earlier?: string | null; later?: string | null } }
+/** One row of a Notes box. `choke`: its group, 0 for none. */
+export interface Drum { id: string; name: string; note: number; choke: number }
+
+/** The note the next drum gets: the first free one the box plays, from C2 up. */
+export function freeNote([low, high]: readonly [number, number], used: readonly number[]): number | undefined {
+  const taken = new Set(used), from = Math.max(low, Math.min(36, high));
+  for (let i = 0; i <= high - low; i++) { const note = low + ((from - low + i) % (high - low + 1)); if (!taken.has(note)) return note; }
+  return undefined;
+}
+
 /** What a box with a trigger listens to: tracks or boxes, by their ids. With none it's its own sound, if sound goes into it
  *  (`sound`), and nothing if not. `tap`: where a track's sound is taken. */
 export interface Hears { from: readonly string[]; tap?: Tap; sound: boolean }
@@ -306,7 +316,7 @@ export interface Song {
   tempoMoved?: MovedTempo;
   happened: Event[];
   players: Player[];
-  playerWaits?: true; // one waits to start, so it's in what's about to land and not in `players`
+  playerWaits?: readonly string[]; // ids of those that wait to start: they're in what's about to land and not in `players`
   people: Here[];
   hands?: ReadonlyMap<string, Hand>; // by `Automates.id`
   noteTools?: readonly NoteTool[]; // as dawai lists them
@@ -514,6 +524,12 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   useRecording?: (line: string, sample: string) => void;
   setRecording?: (line: string, setting: string, at: number) => void;
   removeRecording?: (node: string, line: string) => void | Promise<void>;
+  /** A Notes box's drums. Adding answers with the new row's id, moving one with why it wasn't. `drumRefused` says that. */
+  addDrum?: (box: string, note: number, name: string) => Promise<string | undefined | void>;
+  setDrum?: (row: string, field: "name" | "choke", value: string | number) => void;
+  moveDrum?: (row: string, to: number) => Promise<string | undefined | void>;
+  removeDrum?: (row: string) => void | Promise<void>;
+  drumRefused?: (why: string) => void;
   /** Cuts a recording of the song into so many equal parts, or at its hits. */
   cutSample?: (sample: string, into: number | "hits") => void | Promise<void>;
   /** A new cut in the middle of the longest slice. */
@@ -548,6 +564,8 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   /** Another song in place of this one: one by its name in the list, or a new, empty one. It only comes back if this one stays open. */
   openSong?: (name: string) => Promise<NotOpened | undefined>;
   newSong?: (name: string) => Promise<NotOpened | undefined>;
+  /** A copy of this song under another name, which opens. Without it the panel offers none. */
+  copySong?: (name: string) => Promise<NotOpened | undefined>;
   /** Says so in a notice, for when nothing else is there to say it. */
   notOpened?: (name: string, why: NotOpened) => void;
   /** A new key for agents, or why there's none and the old one goes on. Nothing if dawai doesn't answer: then it may have been made. */

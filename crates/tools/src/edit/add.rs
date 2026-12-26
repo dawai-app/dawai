@@ -44,10 +44,7 @@ fn new_track(draft: &mut Making, name: &str) -> Result<Id, Refusal> {
 fn with_sound(draft: &mut Making, fields: &Fields) -> Result<String, Refusal> {
     only(fields, "add", &["add", "name", "sound"])?;
     let asked = maybe(fields, "sound")?.unwrap_or_default();
-    let ready = draft.ready;
-    let Some(sound) = ready.iter().find(|one| plain(&one.name) == plain(asked)) else {
-        return Err(no_such_sound(ready, asked));
-    };
+    let sound = ready_sound(draft.ready, asked)?;
     let name = match maybe(fields, "name")? {
         Some(name) => name.to_string(),
         None => draft.reading().names.free_alone(&sound.name),
@@ -61,6 +58,12 @@ fn with_sound(draft: &mut Making, fields: &Fields) -> Result<String, Refusal> {
         true => added,
         false => format!("{added}. Its notes have names: {}", few(&rows)),
     })
+}
+
+/// The one that's called that.
+pub(super) fn ready_sound<'a>(ready: &'a [Ready], asked: &str) -> Result<&'a Ready, Refusal> {
+    let found = ready.iter().find(|one| plain(&one.name) == plain(asked));
+    found.ok_or_else(|| no_such_sound(ready, asked))
 }
 
 /// There are few enough to name, or else `find` does.
