@@ -128,15 +128,18 @@ pub fn loading(stage: &Stage, clip: Id) -> Vec<String> {
     files.iter().map(|file| file.to_string()).collect()
 }
 
-/// `the recording "Vocal"`: what the song calls it, or else its file.
+/// `the recording "Vocal"`, as the song calls it. What it has in `file` is a fingerprint, and would tell nobody anything.
 pub fn recording(records: &Records, file: &str) -> String {
     let is_it = |id: &Id| {
         let sample = records.get(*id);
         sample.is_some_and(|sample| sample.get("file").and_then(|it| it.text()) == Some(file))
     };
     let sample = records.of(Kind::Sample).map(|(id, _)| id).find(is_it);
-    let name = sample.map_or_else(|| file.to_string(), |id| shown_name(records, id));
-    format!("the recording \"{name}\"")
+    match sample {
+        Some(id) => format!("the recording \"{}\"", shown_name(records, id)),
+        // Its sample is out of the song already, such as when that was undone and still sounds.
+        None => "a recording".into(),
+    }
 }
 
 /// The clips on the timeline that a change is about and that nobody hears now, because their track plays something else: a

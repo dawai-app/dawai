@@ -184,6 +184,7 @@
 .notes .stays { position: sticky; top: 0; height: 100%; }
 .notes .strip-rows { position: absolute; inset: 0 auto 0 0; width: calc(var(--strip) - 2px); overflow: hidden; }
 .notes .strip-rows > div > div { display: flex; align-items: center; padding: 0 4px 0 7px; background: var(--raised); border: solid var(--well); border-width: 1px 0; font-size: var(--text-small); line-height: 14px; }
+.notes .strip-rows > div > div.down { background: var(--ink); color: var(--dark); }
 .notes .strip-rows span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow: hidden; text-overflow: ellipsis; } /* two lines at most */
 .notes .area { position: absolute; inset: 0 0 0 var(--strip); }
 .editor { position: relative; flex: none; height: 344px; display: flex; flex-direction: column; gap: 8px; padding: 10px 0 12px; margin-top: 10px; border-top: 1px solid var(--line); }
@@ -356,6 +357,7 @@
 /* Where a track goes, and what comes in. */
 .goes { display: grid; gap: 10px; width: 244px; }
 .goes > * { justify-self: start; min-width: 0; }
+.goes > .ways { display: flex; flex-wrap: wrap; gap: 8px; }
 .goes > .place, .goes > .refusal { justify-self: stretch; margin: 0; }
 .goes .place { display: grid; gap: 4px; justify-items: start; }
 .goes .place > .top { justify-self: stretch; display: flex; align-items: center; gap: 8px; }

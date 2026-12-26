@@ -10,6 +10,9 @@ import { near } from "./snap.ts";
 export interface Changed { id: string; at: number; pitch: number; long: number }
 /** What a person does to the notes of a clip. Each answers once dawai has, with nothing if it didn't happen. */
 export interface NoteActs {
+  /** Plays a note through a track, as long as it's held: what comes back lets go of it. It's never in the song. Without
+   *  this, dawai can't. */
+  tryNote?: (track: string, pitch: number, velocity: number) => () => void;
   // The new notes' ids. `pasted`: of so many that were copied. It says so if some, or all, had no room.
   putNotes: (clip: string, notes: readonly Note[], pasted?: number) => Promise<string[] | void> | void;
   changeNotes: (clip: string, to: readonly Changed[]) => Promise<void> | void;

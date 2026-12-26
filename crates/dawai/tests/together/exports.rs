@@ -317,11 +317,12 @@ fn a_recording_that_is_not_loaded_is_said_in_full() {
     fs::remove_dir_all(song.join("samples")).unwrap();
     let dawai = Dawai::keeps(&place, "data", &SONGS);
     let fern = Agent::joins(&place, &dawai);
-    let why = fern.refused("project", json!({"do": "export"}));
-    assert!(
-        why.starts_with("The recording \"Chop\" isn't loaded"),
-        "{why}"
-    );
+    // For a moment it's still looked for.
+    until("it's known to be missing", || {
+        let why = fern.refused("project", json!({"do": "export"}));
+        assert!(why.starts_with("The recording \"Chop\" is "), "{why}");
+        why.starts_with("The recording \"Chop\" is missing, so it would be silent in the file.")
+    });
     assert_eq!(files(&place), Vec::<String>::new());
 }
 

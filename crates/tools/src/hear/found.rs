@@ -1,5 +1,6 @@
 //! What some bars measure, as data: nothing here has words, or is only for agents. `say` and [`Words`](super::Words) put it
 //! in words. A person's window gets it as it is.
+use super::NotLoaded;
 use super::asked::last_bar;
 use super::in_time::{self, Among, Broken, Cut, Heard, Stopped};
 use super::kick::Kick;
@@ -92,15 +93,22 @@ pub struct OfTrack {
 }
 
 impl Measuring {
-    /// The final mix of these bars, and each track. It takes a moment, so not on the thread that has the song.
-    pub fn bars(song: &Records, Stretch { first, last }: Stretch) -> Result<Measuring, String> {
+    /// The final mix of these bars, and each track. It takes a moment, so not on the thread that has the song. `not_loaded`:
+    /// what [`not_loaded`](super::not_loaded) gave when the song was copied, because it can be why a track is silent.
+    pub fn bars(
+        song: &Records,
+        Stretch { first, last }: Stretch,
+        not_loaded: &[NotLoaded],
+    ) -> Result<Measuring, String> {
         let names = Names::new(song);
         let start = |bar| names.bars().start_of(bar);
         let span = start(first).zip(start(last + 1));
         let span = span.ok_or("those aren't bars of this song")?;
         let mut tracks = in_order(song, Kind::Track);
         tracks.retain(|id| *id != Id::MAIN);
-        Ok(Measuring::new(&names, tracks, false, span, None, vec![]))
+        let mut measuring = Measuring::new(&names, tracks, false, span, None, vec![]);
+        measuring.known.lacks(not_loaded);
+        Ok(measuring)
     }
 
     /// What has to be rendered for it.
@@ -183,6 +191,13 @@ impl Measuring {
 }
 
 impl Known {
+    /// These recordings can't be heard, which can be why a track is silent.
+    pub fn lacks(&mut self, not_loaded: &[NotLoaded]) {
+        for track in &mut self.tracks {
+            track.why.lacks(not_loaded);
+        }
+    }
+
     /// Nothing if nothing was rendered.
     pub(super) fn found(&self, heard: &Heard) -> Option<Found> {
         let [mix, each @ ..] = &heard.numbers[..] else {
