@@ -264,7 +264,10 @@ fn node(draft: &mut Making, fields: &Fields, id: Id) -> Result<String, Refusal> 
     let set = fields.get("set").filter(|set| !set.is_null());
     // A source is about as loud as the one that was there. A level the agent gives wins over that, but its curves move all
     // the same, or they'd still play the old one's numbers. It's asked before the swap.
-    let says_level = set.and_then(|set| set.get("level")).is_some();
+    let says_level = set.and_then(|set| set.as_object()).is_some_and(|set| {
+        let is_level = |name: &String| plain(name).replace([' ', '-'], "_") == "level";
+        set.keys().any(is_level)
+    });
     let song = draft.records();
     let was = song.value(id, "is");
     let level = was
