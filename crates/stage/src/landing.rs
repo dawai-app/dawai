@@ -417,7 +417,8 @@ impl<'a> Together<'a> {
     fn is_under(&mut self, number: u64, (id, field): (Id, Field), is: (Option<Value>, u64)) {
         let newer = (id, field, number + 1)..=(id, field, u64::MAX);
         for (_, under) in self.under.range_mut(newer) {
-            if under.mark < number {
+            // The same one again too: the undo of a drag sets it several times, and the last counts.
+            if under.mark <= number {
                 (under.was, under.mark) = is.clone();
             }
         }
