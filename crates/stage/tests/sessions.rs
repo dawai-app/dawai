@@ -3050,7 +3050,15 @@ impl Session {
             while let Some(landed) = stage.play_to_next(to) {
                 came.push(landed);
             }
-            assert_eq!(coming, came, "what was coming");
+            // What a player will give isn't known before, so only what goes back is compared.
+            let back = |landed: Vec<Landed>| -> Vec<(Place, Vec<(Id, String)>)> {
+                let each = landed.into_iter().map(|mut one| {
+                    one.settings.retain(|which| waits.contains(which));
+                    (one.at, one.settings)
+                });
+                each.filter(|(_, settings)| !settings.is_empty()).collect()
+            };
+            assert_eq!(back(coming), back(came), "what was coming");
             let still = stage.coming_back();
             let is = stage.are_at(&waits);
             for ((which, was), is) in waits.iter().zip(were).zip(is) {

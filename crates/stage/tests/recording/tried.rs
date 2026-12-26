@@ -174,7 +174,8 @@ impl Tried {
         }
     }
 
-    /// Plays to a running tick, and that's 25 samples each.
+    /// Plays to a running tick, and that's 25 samples each. What's to happen right on that one happens as it's played, so only after
+    /// this.
     pub fn to(&mut self, at: i64) {
         while self.stage.play_to_next(at * 25).is_some() {
             self.writes();
@@ -191,12 +192,15 @@ impl Tried {
     /// The same with a hand on the knob, that sets it to this at each running tick.
     pub fn hears_with(&mut self, to: i64, turns: impl Fn(i64) -> Option<f64>) {
         while self.now() < to {
-            if let Some(value) = turns(self.now()) {
+            let now = self.now();
+            let at = now - now % STEP;
+            let place = self.stage.now().song.0 - now % STEP;
+            if let Some(value) = turns(at) {
                 self.turns(value);
             }
-            let (place, is) = (self.stage.now().song.0, self.is());
-            self.heard.insert(place, is);
-            self.to((self.now() + STEP).min(to));
+            self.to(now.max(at + 1));
+            self.heard.insert(place, self.is());
+            self.to((at + STEP).min(to));
         }
     }
 

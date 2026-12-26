@@ -21,7 +21,7 @@ fn a_held_knob_goes_on_into_another_line() {
     t.hears_with(2 * BAR + BEAT, |now| Some(sweep((now - 2 * BEAT) / 2)));
     t.lets_go();
     let heard = t.heard.clone();
-    t.to(4 * BAR);
+    t.to(4 * BAR + 1);
     assert!(!t.is_written());
     let held = t.is();
     t.to(5 * BAR + BEAT);
@@ -54,6 +54,7 @@ fn a_typed_value_is_a_turn_that_is_let_go_at_once() {
     assert!(t.is_written());
     assert_eq!(t.comes_back(), Some(Some(3 * BAR)));
     t.hears(3 * BAR);
+    t.to(3 * BAR + 1);
     for (at, is) in &t.heard {
         assert_near(*is, 3_000.0, &format!("at {at}"));
     }
@@ -70,7 +71,7 @@ fn a_typed_value_is_a_turn_that_is_let_go_at_once() {
 fn bars_that_go_in_elsewhere_leave_the_knob_where_it_is() {
     for behind in [true, false] {
         let mut t = tried();
-        t.has_line(&[(0, 700.0)]);
+        t.has_line(&[(0, 700.0), (14 * BAR, 900.0)]);
         if behind {
             t.loops(5, 8);
         }

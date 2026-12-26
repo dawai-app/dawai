@@ -28,7 +28,8 @@ fn two_sweeps_in_a_loop_are_both_there_the_next_time_round() {
     assert_eq!(t.comes_back(), Some(Some(round + first)));
     let held = t.is();
     t.hears(round + first);
-    assert_near(t.heard[&(first - STEP)], held, "until its place");
+    assert_near(t.is(), held, "until its place");
+    t.to(round + first + 1);
     assert!(!t.is_written());
     assert_eq!(t.comes_back(), None);
     t.hears(round + second);
@@ -225,7 +226,7 @@ fn in_a_launched_clip_places_are_the_clips_own() {
     let place = 5 * BAR;
     assert_eq!(t.comes_back(), Some(Some(place)));
     for into in (0..BAR).step_by(STEP as usize) {
-        t.to(place + into);
+        t.to(place + into + 1);
         assert_near(t.is(), sweep(into), &format!("{into} into it"));
     }
     let recorded = t.over();
