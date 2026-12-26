@@ -342,6 +342,8 @@ struct Level {
     to: f64,
     low: f64,
     high: f64,
+    /// Between two of [`SOUNDS`], their own levels there: the old one's and the new one's.
+    own: Option<(f64, f64)>,
 }
 
 impl Level {
@@ -375,21 +377,29 @@ impl Level {
                 .find(|(id, _)| *id == is)
                 .map(|(_, over)| *over)
         };
-        let to = match (in_the_list(was), in_the_list(is)) {
-            (Some(old), Some(new)) => {
-                let by_the_list = there + (new - old);
-                // As loud as the old one was, if that's lower.
-                match (how_loud(was), how_loud(is)) {
-                    (Some(old), Some(new)) => by_the_list.min(there + (old - new)),
-                    _ => by_the_list,
-                }
-            }
+        let how_loud = |is: &str| {
+            HOW_LOUD
+                .iter()
+                .find(|(id, _)| *id == is)
+                .map(|(_, over)| *over)
+        };
+        let own = in_the_list(was).zip(in_the_list(is));
+        let to = match (own, how_loud(was).zip(how_loud(is))) {
+            // As loud as the old one was. But never above its own level, or one that's mostly peak would clip. That limit
+            // doesn't move with the old one's level, so changing back and forth doesn't end quieter each time.
+            (Some((_, limit)), Some((old, new))) => (there + (old - new)).min(limit),
             // Nobody has measured one of the two, so it's never louder than the number that was there.
             _ => there.min(added(is).unwrap_or(start)),
         };
         let to = to.clamp(low, high);
         let by = to - there;
-        Some(Level { by, to, low, high })
+        Some(Level {
+            by,
+            to,
+            low,
+            high,
+            own,
+        })
     }
 
     /// Sets it, and moves the points of the level's curves by as much, or they'd be as far off as the number.
@@ -404,9 +414,15 @@ impl Level {
             .flat_map(|curve| records.naming_of(curve, Kind::Point))
             .filter_map(|point| Some((point, records.value(point, "value")?.number()?)))
             .collect();
-        if self.by != 0.0 {
-            for (point, value) in points {
-                let value = (value + self.by).clamp(self.low, self.high);
+        for (point, was) in points {
+            let mut value = (was + self.by).clamp(self.low, self.high);
+            // Nor does a curve end above the new one's own level, unless it was past the old one's.
+            if let Some((old, new)) = self.own
+                && was <= old
+            {
+                value = value.min(new);
+            }
+            if value != was {
                 draft.step(Step::set(point, "value", value))?;
             }
         }

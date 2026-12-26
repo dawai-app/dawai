@@ -922,25 +922,68 @@ fn swaps(open: &mut OpenSong, node: Id, is: &str) -> u64 {
     number
 }
 
-/// Each begins at a level of its own, so one that kept the number could be 11 dB louder than what was there.
+/// The peak of one added by hand, at its level in the list.
+fn peaks_by_itself(sound: &link::Sound) -> f64 {
+    let mut open = empty();
+    let (track, node) = added_by_hand(&mut open, sound.id);
+    let level = match sound.id {
+        "saw" => levels::SAW,
+        "tone" => levels::TONE,
+        "fm" => levels::FM,
+        "pluck" => levels::PLUCK,
+        "kick" => levels::KICK,
+        "metal_noise" => levels::METAL_NOISE,
+        _ => levels::NOISE,
+    };
+    let set = song::Step::set(node, "set.level", level);
+    does(&mut open, |draft| draft.step(set).unwrap());
+    measured(&mut open, track, 60, Ticks(960)).peak.unwrap()
+}
+
+/// Each begins at a level of its own, so one that kept the number could be 11 dB louder than what was there. And it
+/// doesn't end quieter each time it's changed back and forth.
 #[test]
 fn a_source_put_in_the_place_of_another_is_never_much_louder() {
-    let mut too_loud = vec![];
-    for old in makes_sound() {
-        for new in makes_sound().filter(|new| new.id != old.id) {
+    let mut wrong = vec![];
+    for new in makes_sound() {
+        let most = peaks_by_itself(new);
+        for old in makes_sound().filter(|old| old.id != new.id) {
             let mut open = empty();
             let (track, node) = added_by_hand(&mut open, old.id);
             let was = measured(&mut open, track, 60, Ticks(960)).loudness.unwrap();
             swaps(&mut open, node, new.id);
-            let heard = measured(&mut open, track, 60, Ticks(960)).loudness;
-            let louder = heard.unwrap() - was;
-            println!("{} for {}: {louder:+.1} LU", new.id, old.id);
-            if louder > 6.0 {
-                too_loud.push(format!("{} for {}: {louder:+.1} LU", new.id, old.id));
+            let heard = measured(&mut open, track, 60, Ticks(960));
+            let louder = heard.loudness.unwrap() - was;
+            let higher = heard.peak.unwrap() - most;
+            println!(
+                "{} for {}: {louder:+.1} LU, peak {higher:+.1} dB",
+                new.id, old.id
+            );
+            // Every hit of noise is another one.
+            if louder > 6.0 || higher > 1.0 {
+                wrong.push(format!(
+                    "{} for {}: {louder:+.1} LU, peak {higher:+.1} dB",
+                    new.id, old.id
+                ));
+            }
+            let mut back_and_forth = [0.0; 3];
+            for level in &mut back_and_forth {
+                swaps(&mut open, node, old.id);
+                swaps(&mut open, node, new.id);
+                *level = setting(&open, node, "level")
+                    .and_then(|level| level.number())
+                    .unwrap();
+            }
+            let [first, second, third] = back_and_forth;
+            if (second - first).abs() > 0.001 || (third - first).abs() > 0.001 {
+                wrong.push(format!(
+                    "{} for {} goes on moving: {back_and_forth:?}",
+                    new.id, old.id
+                ));
             }
         }
     }
-    assert_eq!(too_loud, Vec::<String>::new());
+    assert_eq!(wrong, Vec::<String>::new());
 }
 
 /// A line of an envelope or a curve on the level is kept, and the curve moves as far as the level does.
@@ -978,7 +1021,8 @@ fn what_moves_the_level_stays_and_its_curve_moves_with_it() {
         draft.put_points(put).unwrap().unwrap()
     });
     swaps(&mut open, saw, "pluck");
-    let by = levels::PLUCK - levels::SAW;
+    // The saw was at its level by hand, -15 dB, and a Pluck stops at its own.
+    let by = levels::PLUCK - -15.0;
     let records = open.stage().song().records();
     let point = records.naming_of(curve, Kind::Point).next().unwrap();
     let value = records
