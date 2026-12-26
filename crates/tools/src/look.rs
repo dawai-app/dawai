@@ -5,11 +5,12 @@
 //! - `ramps`, `players` and `landings` are for one that waits until something of its own ends or lands.
 //! - `going` is for what's still heard while its removal waits.
 //! - `chosen` is what the person has chosen in the window.
+//! - `written` is the short text about the song.
 //! - `page` cuts a reply that's too long, and says what's missing.
 use crate::about::plain_spaces;
 use crate::edit::private;
 use crate::heard::WHILE_PLAYING;
-use crate::{Call, Failed, NotHere, Refusal, Seen, Shown, Volume};
+use crate::{Busy, Call, Failed, NotHere, Refusal, Seen, Shown, Volume};
 use song::{Id, Song, Who};
 use stage::Stage;
 use time::Ticks;
@@ -29,6 +30,7 @@ pub(crate) mod ramps;
 #[cfg(test)]
 mod tests;
 pub(crate) mod values;
+pub(crate) mod written;
 
 pub use chosen::Chosen;
 use values::Reading;
@@ -62,6 +64,8 @@ pub struct Room<'a> {
     pub failed: &'a [Failed],
     /// The samples whose recording can't be heard now.
     pub not_loaded: &'a [(Id, NotHere)],
+    /// Whether the Mac can keep up with the song. Nothing while it can.
+    pub busy: Option<Busy>,
     /// What the person has chosen in the window.
     pub chosen: Option<Chosen>,
     /// The names of the agents that are here.
@@ -240,6 +244,7 @@ fn read_with(call: &mut Call, seen: &mut Seen, is_first: bool) -> Result<String,
         while_playing: WHILE_PLAYING,
         failed: &failed,
         not_loaded: &call.dawai.not_loaded(),
+        busy: call.dawai.busy(),
         chosen: call.dawai.chosen(),
         here: call.here,
         name_of: &|who| call.name_of(who),
@@ -255,9 +260,11 @@ pub fn read(room: &Room, me: &Who, seen: &mut Seen, asked: &Asked) -> Result<Str
     if asked.at.is_empty() {
         let stretch = bars.map(|bars| reading.names.bars().read_stretch(bars));
         let stretch = stretch.transpose()?;
-        let news = outline::news(room, &reading.names, seen, me);
-        let text = outline::outline(room, &reading, me, &news, asked.is_first, stretch);
+        let about = written::for_look(room, me, seen, asked.is_first, (false, true));
+        let news = outline::news(room, &reading.names, seen, me, about.as_deref());
+        let text = outline::outline(room, &reading, me, (about, &news), asked.is_first, stretch);
         has_listed(&news, song, seen);
+        seen.has_read(song);
         return Ok(plain_spaces(&text));
     }
     if asked.at.len() > MOST {
@@ -273,17 +280,21 @@ pub fn read(room: &Room, me: &Who, seen: &mut Seen, asked: &Asked) -> Result<Str
             }
         }
     }
+    let is_asked = blocks.iter().any(|block| block.shows.contains(&Id::SONG));
+    let about = written::for_look(room, me, seen, asked.is_first, (is_asked, false));
     let news = asked
         .with_news
-        .then(|| outline::news(room, &reading.names, seen, me));
-    let first = news.as_ref().and_then(|news| news.said());
-    let first = first.map_or(String::new(), |said| format!("{said}\n\n"));
+        .then(|| outline::news(room, &reading.names, seen, me, about.as_deref()));
+    let said = news.as_ref().and_then(|news| news.said());
+    let first = about.into_iter().chain(said);
+    let first: String = first.map(|said| said + "\n\n").collect();
     let room_for = page::LONGEST - first.chars().count();
     let (text, shown): (String, Shown) = page::fit_in(&blocks, room_for);
     if let Some(news) = news {
         has_listed(&news, song, seen);
     }
     seen.has_shown(song, shown);
+    seen.has_read(song);
     Ok(plain_spaces(&(first + &text)))
 }
 

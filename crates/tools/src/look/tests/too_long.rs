@@ -320,3 +320,23 @@ fn a_cut_reply_never_asks_for_more_than_look_takes() {
         "{next}"
     );
 }
+
+/// The clips go first, and what others changed gets less room, but the text about the song is all there.
+#[test]
+fn the_text_about_the_song_is_never_cut() {
+    let mut made = large(24, 7, 1);
+    let mut seen = Seen::from_now(made.song());
+    let tracks: Vec<Id> = in_order(made.song().records(), Kind::Track);
+    for (n, id) in tracks.iter().cycle().take(60).enumerate() {
+        let name = format!("{n} {}", "y".repeat(150));
+        made.set(*id, "name", name.as_str(), "Robin");
+    }
+    let text = format!("Begins.\n{}\nEnds.", "x".repeat(1_986));
+    made.set(Id::SONG, "about", text.as_str(), "Robin");
+    let marked = format!("> Begins.\n> {}\n> Ends.\n", "x".repeat(1_986));
+    let says = read_song(&made, &mut seen.clone(), false, &[], None).unwrap();
+    assert!(says.contains(&marked), "{says}");
+    assert!(says.contains("which your next look goes on with"), "{says}");
+    let says = read_song(&made, &mut seen, false, &["song"], None).unwrap();
+    assert!(says.contains(&marked), "{says}");
+}

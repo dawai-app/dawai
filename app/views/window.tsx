@@ -394,6 +394,12 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
     onSaid(m.id);
     if (on) openAutomation(openTab, on.id, id);
   } }]);
+  // The sound of a track that a notice is about, in the view that's shown.
+  const toSound = (m: Said) => {
+    const track = trouble || m.track === undefined ? undefined : [...song.tracks, ...(song.master ? [song.master] : [])].find((t) => t.id === m.track);
+    // A long name would leave no room for the words beside it.
+    return track ? [{ ...(track.name.length > 16 ? { name: "Show it", label: `Show it: ${track.name}` } : { name: `Show ${track.name}` }), onPress: () => { openSound(openTab, track.id); intoSight(track.id); } }] : [];
+  };
   // "Hear it" on the notice after a Keep or "Put in the song": Song with those bars in sight, and it plays from the first.
   const hear = (from: number, to: number) => {
     setView("Song");
@@ -436,7 +442,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       side={!none && <AgentsPanel openClip={trouble ? undefined : openClip} song={song} playing={live.now.playing} act={act} agents={agents} onConnect={() => connect(true)} onChangeKeep={trouble ? undefined : (of, bars, newest) => openKeep({ of, bars, newest })} />}
       sounds={!none && <SoundsPanel song={song} selected={selected} act={act} search={searched} onBack={back} onAdded={select} onEffect={effectAdded} importing={importing} />}
       notices={<>
-        <Notices busy={busy} onGone={onSaid} messages={said.map((m) => ({ ...m, actions: [...hears(m), ...(m.actions ?? []), ...changes(m), ...shows(m), ...inSong(m), ...inLane(m), ...inWay(m)] }))} />
+        <Notices busy={busy} onGone={onSaid} messages={said.map((m) => ({ ...m, actions: [...hears(m), ...(m.actions ?? []), ...changes(m), ...shows(m), ...inSong(m), ...toSound(m), ...inLane(m), ...inWay(m)] }))} />
         <span ref={putAt} className="put-at" />
         {menus}
         {putBox && putAt.current && <PutBox key={putBox.n} put={putBox} under={putAt.current} change={changePut} onClose={() => setPutBox(undefined)} />}

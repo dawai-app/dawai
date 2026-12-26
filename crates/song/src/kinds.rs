@@ -24,6 +24,7 @@ kinds! {
         must("name", NAME),
         may("key", Key),
         may("aim", Number { low: -60.0, high: 0.0 }),
+        may("about", TEXT),
     }
     Tempo "tempo" "b" (one_at_the_start) {
         must("at", TIME),

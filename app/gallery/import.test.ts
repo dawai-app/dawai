@@ -80,6 +80,19 @@ test("30 files: the first goes on the empty track, all are one group and one not
   assert.deepEqual(faults, []);
 });
 
+test("a file that there's no memory for stays out, and its row says what it needs, how much there is, and what to do", async () => {
+  const { page, faults } = await gallery.open("view=Song&pretend=");
+  // As dawai says it: crates/tools/src/edit/from_file.rs.
+  await pretend(page, (p) => { p.aboutFile = { is: "no", why: "memory", wrong: "Long rain needs 350 MB, and there's room for 120 MB more. Recordings can take 4 GB on this Mac", fix: "Use a shorter file" } as never; });
+  await drag(page, BASS, ["Long rain.wav"], true);
+  await panel(page).getByRole("alert").waitFor();
+  assert.match(await panel(page).getByRole("alert").innerText(), /^It needs 350 MB, and there’s room for 120 MB more\. Recordings can take 4 GB on this Mac\. Use a shorter file\./);
+  assert.match(await rows(page).innerText(), /Long rain\.wav/);
+  assert.deepEqual(await edits(page), []);
+  await clean(page);
+  assert.deepEqual(faults, []);
+});
+
 test("Import a file… brings it into the song from the keyboard, and a folder can't come in", async () => {
   const dir = mkdtempSync(join(tmpdir(), "dawai-import-"));
   try {

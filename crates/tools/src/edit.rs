@@ -22,6 +22,7 @@ use crate::about::plain_spaces;
 use crate::look::Room;
 use crate::look::landings;
 use crate::look::values::Reading;
+use crate::look::written;
 use crate::names::{Known, Numbered, Of, Thing};
 use crate::performed::{covered, moved};
 use crate::slow::{self, Turn};
@@ -355,6 +356,9 @@ fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
         no @ Refused::PersonsLoop { .. } => only_a_loop(&no),
     })?;
     unseen::has_cut(call, &whole.cut);
+    if let Some(asked) = &asked {
+        written::has_written(call, asked.number);
+    }
     let first = match &asked {
         Some(asked) => heard::first_line(call.dawai, asked),
         None => "It was all like that already, so nothing was changed.".into(),
@@ -722,6 +726,7 @@ fn with_reading<T>(call: &Call, work: impl FnOnce(&Reading) -> T) -> T {
     let playback = call.dawai.playback();
     let room = Room {
         cant_save: None,
+        busy: None,
         tries: None,
         stage: call.dawai.stage(),
         is_playing: playback.is_playing,
