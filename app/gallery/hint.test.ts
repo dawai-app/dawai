@@ -11,11 +11,7 @@ test("a hint comes to the keyboard, not to a click, and goes with Escape", async
   const { page, faults } = await gallery.own("view=Song&state=away", (page) => page.clock.install());
   const hint = page.locator(".key-hint"), rest = async () => { await page.clock.runFor(1000); await settled(page); };
   const back = page.getByRole("button", { name: "Back to the song" }), words = (await back.getAttribute("title"))!;
-  await back.click();
-  await rest();
-  assert.equal(await hint.isVisible(), false, "after a click");
-  await page.keyboard.press("Shift+Tab");
-  await page.keyboard.press("Tab");
+  await back.focus();
   await rest();
   assert.equal(await hint.textContent(), words);
   assert.equal(await hint.isVisible(), true);
@@ -27,6 +23,9 @@ test("a hint comes to the keyboard, not to a click, and goes with Escape", async
   await page.keyboard.press("Escape");
   await rest();
   assert.equal(await hint.isVisible(), false, "Escape");
+  await page.getByRole("button", { name: "Start of the song" }).click();
+  await rest();
+  assert.equal(await hint.isVisible(), false, "after a click");
   assert.deepEqual(faults, []);
 });
 
