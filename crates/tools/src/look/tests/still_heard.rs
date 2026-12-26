@@ -26,7 +26,7 @@ fn a_track_is_said_to_be_heard_until_its_removal_lands() {
     let mut desk = playing();
     let bass = desk.song.bass;
     let number = desk.is_removed_later(bass);
-    let line = format!("Bass is still heard, until Fern's #{number} removes it at 9|1.");
+    let line = format!("Bass is still there, until Fern's #{number} removes it at 9|1.");
     let outline = desk.look(&[]);
     assert!(outline.lines().any(|one| one == line), "{outline}");
 
@@ -37,20 +37,20 @@ fn a_track_is_said_to_be_heard_until_its_removal_lands() {
     assert_eq!(
         cutoff,
         format!(
-            "Bass/Filter.cutoff is still heard, until Fern's #{number} removes it at 9|1. Until then `cue` still takes its name for `back` or `automation_on`, and for `stop` to end a ramp."
+            "Bass/Filter.cutoff is still there, until Fern's #{number} removes it at 9|1. Until then `cue` still takes its name for `back` or `automation_on`, and for `stop` to end a ramp."
         )
     );
     // It can't be launched, and what was never there isn't heard.
     for name in ["bass/idea", "tuba"] {
         let no = desk.ask(&[name], None).unwrap_err().to_string();
-        assert!(!no.contains("still heard"), "{no}");
+        assert!(!no.contains("still there"), "{no}");
     }
 
     desk.song.made.stage.play_to(48_000 * 20);
     let no = desk.ask(&["bass"], None).unwrap_err().to_string();
     assert!(no.starts_with("There's nothing called \"bass\""), "{no}");
     let outline = desk.look(&[]);
-    assert!(!outline.contains("still heard"), "{outline}");
+    assert!(!outline.contains("still there"), "{outline}");
 }
 
 #[test]
@@ -58,7 +58,7 @@ fn a_node_that_goes_by_itself_is_said_too() {
     let mut desk = playing();
     let filter = desk.song.filter;
     let number = desk.is_removed_later(filter);
-    let line = format!("Bass/Filter is still heard, until Fern's #{number} removes it at 9|1.");
+    let line = format!("Bass/Filter is still there, until Fern's #{number} removes it at 9|1.");
     let outline = desk.look(&[]);
     assert!(outline.lines().any(|one| one == line), "{outline}");
     assert_eq!(
@@ -76,9 +76,9 @@ fn a_new_thing_with_the_name_is_the_one_thats_read() {
     desk.is_removed_later(old);
     desk.song.made.track("Bass", 4.0);
     let read = desk.look(&["bass"]);
-    assert!(!read.contains("still heard"), "{read}");
+    assert!(!read.contains("still there"), "{read}");
     let read = desk.look(&[&old.to_string()]);
-    assert!(read.contains("is still heard, until Fern's #"), "{read}");
+    assert!(read.contains("is still there, until Fern's #"), "{read}");
 }
 
 #[test]
@@ -131,7 +131,7 @@ fn a_node_that_failed_can_still_be_restarted() {
     assert_eq!(
         said,
         format!(
-            "Bass/Filter is still heard, until your #{number} removes it at 9|1. Until then `cue` still takes the names of its settings for `back` and `automation_on`, and for `stop` to end a ramp, and its own name for `restart`."
+            "Bass/Filter is still there, until your #{number} removes it at 9|1. Until then `cue` still takes the names of its settings for `back` and `automation_on`, and for `stop` to end a ramp, and its own name for `restart`."
         )
     );
 }
@@ -153,8 +153,8 @@ fn only_what_goes_itself_is_named() {
     let outline = desk.look(&[]);
     let lines: Vec<&str> = outline
         .lines()
-        .filter(|one| one.contains("still heard"))
+        .filter(|one| one.contains("still there"))
         .collect();
-    let line = format!("Bass is still heard, until Fern's #{number} removes it at 9|1.");
+    let line = format!("Bass is still there, until Fern's #{number} removes it at 9|1.");
     assert_eq!(lines, [line]);
 }

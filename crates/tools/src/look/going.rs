@@ -59,7 +59,7 @@ fn goes_with_another(reading: &Reading, id: Id) -> bool {
     })
 }
 
-/// `Bass is still heard, until Robin's #12 removes it at 20|1.`
+/// `Bass is still there, until Robin's #12 removes it at 20|1.`
 fn sentence(reading: &Reading, names: &[String], change: &Waiting) -> String {
     let (is, it) = match names.len() {
         1 => ("is", "it"),
@@ -77,7 +77,7 @@ fn sentence(reading: &Reading, names: &[String], change: &Waiting) -> String {
         None => format!("{who}'s"),
     };
     format!(
-        "{} {is} still heard, until {whose} #{} removes {it}{at}.",
+        "{} {is} still there, until {whose} #{} removes {it}{at}.",
         together(names),
         change.number
     )
@@ -100,9 +100,9 @@ pub(super) fn lines(reading: &Reading) -> Vec<String> {
         .collect();
     match all.len().saturating_sub(MOST_NAMES) {
         0 => {}
-        1 => lines.push("And 1 more change removes something that's still heard.".into()),
+        1 => lines.push("And 1 more change removes something that's still there.".into()),
         more => lines.push(format!(
-            "And {more} more changes remove something that's still heard."
+            "And {more} more changes remove something that's still there."
         )),
     }
     lines
