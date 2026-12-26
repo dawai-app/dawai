@@ -1,7 +1,7 @@
 //! Which player gives a track its notes. "Performing" in plan/core.md has the rules.
 use super::{Is, Loop, LoopHeard, Notes, Now, On, Runs, Sounding, Turned};
 use crate::{OnTrack, Stage};
-use song::{Id, Kind};
+use song::{Id, Kind, Records};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use time::Ticks;
@@ -271,14 +271,18 @@ impl Stage {
         its.map(|(track, _)| *track).collect()
     }
 
-    /// Which track each name stands for in what sounds. Nobody can give notes for a name that two have.
+    /// Which track each name stands for in what sounds.
     pub(super) fn called(&self) -> BTreeMap<String, Id> {
-        let mut all = BTreeMap::new();
-        let song = self.sound();
-        for (track, _) in song.of(Kind::Track).filter(|(id, _)| *id != Id::MAIN) {
-            let name = song.name(track).unwrap_or_default().to_string();
-            all.insert(name, track);
-        }
-        all
+        called(self.sound())
     }
+}
+
+/// Which track each name stands for. Nobody can give notes for a name that two have.
+pub(super) fn called(song: &Records) -> BTreeMap<String, Id> {
+    let mut all = BTreeMap::new();
+    for (track, _) in song.of(Kind::Track).filter(|(id, _)| *id != Id::MAIN) {
+        let name = song.name(track).unwrap_or_default().to_string();
+        all.insert(name, track);
+    }
+    all
 }

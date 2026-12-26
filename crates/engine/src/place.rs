@@ -261,6 +261,18 @@ impl Place {
     }
 }
 
+impl Place {
+    /// If the song stands still, it does so at this tick: somebody went there. Nothing is played by it, and the running clock
+    /// stays where it is.
+    pub fn stand_at(&mut self, tick: Ticks) {
+        if self.stands {
+            let ticks = |beat: f64| (beat * time::TICKS_PER_QUARTER as f64).round() as i64;
+            self.running += ticks(self.beat) - tick.0;
+            self.beat = tick.0 as f64 / time::TICKS_PER_QUARTER as f64;
+        }
+    }
+}
+
 impl Stretch {
     pub fn spot(&self, tick: Ticks) -> Spot {
         Spot {
@@ -452,6 +464,8 @@ pub(crate) struct Timing {
     /// The song has stopped, and begins again where the course does. That's said and not worked out: right where it stopped, the
     /// course would look like the one before.
     pub begins: bool,
+    /// The song stands still, and from now on at this tick.
+    pub stands_at: Option<Ticks>,
 }
 
 impl Timing {

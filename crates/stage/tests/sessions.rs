@@ -1976,7 +1976,7 @@ impl Session {
                     }
                     let track = sound.get(on).and_then(|clip| clip.owner()).unwrap();
                     let given = performed.players.get(&track);
-                    let given = given.and_then(|by| by.given.as_ref());
+                    let given = given.and_then(|by| by.given.first());
                     match one.plays {
                         LoopPlays::Given(gave) if gave.notes.is_none() => {
                             assert!(given.is_none_or(|given| given.clip.is_none()));
@@ -2055,7 +2055,7 @@ impl Session {
         }
         for one in self.stage.tracks() {
             let given = performed.players.get(&one.track);
-            let given = given.and_then(|by| by.given.as_ref());
+            let given = given.and_then(|by| by.given.first());
             // The engine refuses a whole plan for less, whoever's notes they are.
             let places = given.iter().flat_map(|given| given.notes.iter());
             let places: Vec<i64> = places.map(|note| note.at.0).collect();
