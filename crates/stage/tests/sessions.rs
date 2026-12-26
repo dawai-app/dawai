@@ -3121,7 +3121,8 @@ impl Session {
         }
     }
 
-    /// With nothing more asked, whatever lands by itself and wasn't in a person's list changes nothing, and never comes back into it.
+    /// With nothing more asked, whatever lands by itself and wasn't in a person's list changes nothing. It only comes back
+    /// into it when the song goes elsewhere or its bars move, so that an undo now lands before it (#1678).
     fn nothing_is_heard_of_what_is_hidden(&self, counts: &mut Counts) {
         // It plays on to the last thing that waits. That can be hours away, with every loop of a player in between. So here the
         // players are stopped first, and if one is still to start it isn't looked at.
@@ -3132,7 +3133,7 @@ impl Session {
         }
         let hidden = waiting.iter().map(|w| w.number);
         let hidden = hidden.filter(|n| self.stage.is_settled(*n));
-        let hidden: BTreeSet<u64> = hidden.collect();
+        let mut hidden: BTreeSet<u64> = hidden.collect();
         if hidden.is_empty() || !self.stage.is_playing() {
             return;
         }
@@ -3156,6 +3157,11 @@ impl Session {
             let lands = ahead.waiting().into_iter().filter_map(|w| w.lands);
             lands.map(|at| at.sample).max()
         };
+        let moments = |ahead: &Stage| {
+            let all = ahead.waiting().into_iter();
+            let all = all.map(|w| (w.number, w.lands.map(|at| at.running)));
+            all.collect::<BTreeMap<u64, Option<Ticks>>>()
+        };
         let mut turns = 0;
         while let Some(last) = ends(&ahead) {
             turns += 1;
@@ -3163,6 +3169,7 @@ impl Session {
             if !ahead.is_playing() {
                 ahead.play(); // a cue stopped it
             }
+            let mut moments_were = moments(&ahead);
             while let Some(landed) = ahead.play_to_next(last + 32) {
                 if !landed.edits.is_empty() && landed.edits.iter().all(|n| hidden.contains(n)) {
                     let differs = comes_to(&landed.facts);
@@ -3173,10 +3180,19 @@ impl Session {
                     );
                     *counts.entry("hidden, and not heard".into()).or_default() += 1;
                 }
-                let listed = ahead.waiting().into_iter().map(|w| w.number);
+                let now = moments(&ahead);
+                let listed = now.keys().copied();
                 let listed = listed.filter(|n| hidden.contains(n) && !ahead.is_settled(*n));
                 let back: Vec<u64> = listed.collect();
-                assert!(back.is_empty(), "{back:?} came back by {landed:?}");
+                for back in &back {
+                    let mut newer = now.range(back..);
+                    let moved = newer.any(|(n, at)| moments_were.get(n) != Some(at));
+                    assert!(moved, "{back} came back by {landed:?}");
+                    let what = "hidden, and back after a moment moved";
+                    *counts.entry(what.into()).or_default() += 1;
+                }
+                hidden.retain(|n| !back.contains(n));
+                moments_were = now;
             }
         }
     }
