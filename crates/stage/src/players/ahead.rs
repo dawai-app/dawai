@@ -1,23 +1,18 @@
 //! Which loops begin soon, and what their players are given. The stage looks by playing on a little and taking all of it back, so
 //! what waits to land is in it: a jump, a launch, a start, or new code.
-use super::going::in_ticks;
-use super::{Asked, EARLY, On, Players, Round, Runs, Tracks, is_too_short};
+use super::{Asked, EARLY, On, Players, Round, Runs, Tracks};
 use crate::{Act, OnTrack, Place, Stage};
-use players::{Ask, Gave, Note, To};
+use players::{Ask, Note, To};
 use song::{Id, Kind, Records, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use time::{Line, Ticks};
-use translator::Given;
 
 /// How far it looks, in seconds. It looks again after `AGAIN`, so what counts is always seen more than `EARLY` ahead.
 const LOOKS: f64 = 0.7;
 const AGAIN: f64 = 0.1;
 /// The most loops of one player that are asked for at once. At a fast tempo short ones come in hundreds.
 const MOST_AT_ONCE: usize = 32;
-
-/// So many loops are measured before anybody hears them.
-const MOST_FIRST: i64 = 4;
 
 /// A loop it came across while it looked.
 #[derive(Clone, Debug)]
@@ -241,7 +236,7 @@ impl Stage {
     }
 
     /// The same by any copy of the song. `begins` is where the loop does, by the running clock and in the song, and how long it is.
-    fn ask_in(
+    pub(super) fn ask_in(
         &self,
         song: &Records,
         player: Id,
@@ -332,49 +327,6 @@ impl Stage {
         each.into()
     }
 
-    /// The first loops of a player on a clip, counted from the clip's start, wherever the song is and whether or not it runs. A clip
-    /// of the grid begins at the song's start. On the timeline it's as many whole loops as fit in the clip, or the one that's cut
-    /// off. The other tracks have what's written on the timeline. Nothing if it isn't on a clip, or if the loop is too short.
-    pub fn first_loops(&self, song: &Records, player: Id) -> Option<FirstLoops> {
-        let Some(On::Clip(clip)) = On::of(song, player) else {
-            return None;
-        };
-        let record = song.get(clip).filter(|_| !is_too_short(song, clip))?;
-        let time = |field| record.get(field).and_then(Value::time);
-        let long = time("loop")?;
-        let into = time("from").map_or(0, |from| from.0.rem_euclid(long.0));
-        let from = time("at").unwrap_or(Ticks(0));
-        let first = from.0 - into;
-        let whole = match time("for") {
-            Some(lasts) => (lasts.0 + into) / long.0,
-            None => MOST_FIRST,
-        };
-        let count = whole.clamp(1, MOST_FIRST);
-        let end = first + count * long.0;
-        let to = Ticks(time("for").map_or(end, |lasts| end.min(from.0 + lasts.0)));
-        let map = crate::time_map(song);
-        let asks = (0..count).map(|nth| {
-            // In the grid it can have begun before the song.
-            let at = Ticks((first + nth * long.0).max(0));
-            let tracks = by_track(song, long, |_| Some((translator::Plays::Timeline, at)));
-            let ask = self.ask_in(song, player, nth as u64 + 1, ((at.0, at), long), tracks);
-            Ask {
-                // Its own signatures count, also those that are only tried.
-                bar: map.bar_beat(at).bar,
-                ..ask
-            }
-        });
-        Some(FirstLoops {
-            clip,
-            track: record.owner()?,
-            from,
-            to,
-            asks: asks.collect(),
-            first,
-            long,
-        })
-    }
-
     /// What's written on each track from one place on, by the running clock and in the song, in the song's order.
     fn notes_of_tracks(
         &self,
@@ -395,7 +347,7 @@ impl Stage {
 
 /// What's written on each track for a loop of this length, in the song's order. `plays` says what a track plays and where in
 /// that the loop begins, or that it plays nothing.
-fn by_track(
+pub(super) fn by_track(
     sound: &Records,
     long: Ticks,
     plays: impl Fn(Id) -> Option<(translator::Plays, Ticks)>,
@@ -419,53 +371,6 @@ fn by_track(
     };
     let each = tracks.into_iter();
     Arc::new(each.map(|(_, id, name)| (name, notes(id))).collect())
-}
-
-/// See [`Stage::first_loops`].
-#[derive(Clone, Debug)]
-pub struct FirstLoops {
-    pub clip: Id,
-    pub track: Id,
-    /// Where the clip begins, and where the last of these loops ends.
-    pub from: Ticks,
-    pub to: Ticks,
-    pub asks: Vec<Ask>,
-    /// Where the first loop would begin. That's before the clip if that starts partway in its loop.
-    first: i64,
-    long: Ticks,
-}
-
-impl FirstLoops {
-    /// What its track plays with what these loops gave, one after the other. Before the clip it's silent. A loop that gave no notes
-    /// has what's written. A note ends with its loop, as when a clip goes round.
-    pub fn notes(&self, song: &Records, gave: &[Gave]) -> Given {
-        // From the song's start on, so that nothing before the clip rings into it.
-        let from = self.first.min(0);
-        let mut all = vec![];
-        for (nth, gave) in gave.iter().enumerate() {
-            let began = self.first + nth as i64 * self.long.0;
-            let notes = match &gave.notes {
-                Some(notes) => in_ticks(notes, self.long),
-                None => translator::notes(song, self.clip).map_or(vec![], |notes| notes.to_vec()),
-            };
-            for note in notes {
-                let long = Ticks(note.long.0.min(self.long.0 - note.at.0));
-                let at = began + note.at.0;
-                if at + long.0 > self.from.0 && at < self.to.0 {
-                    let at = Ticks(at - from);
-                    all.push(translator::Note { at, long, ..note });
-                }
-            }
-        }
-        all.sort_by_key(|note| (note.at, note.key));
-        Given {
-            clip: None,
-            from: Ticks(from),
-            long: Ticks(self.to.0 - from),
-            begins: self.from,
-            notes: all.into(),
-        }
-    }
 }
 
 impl Expected {

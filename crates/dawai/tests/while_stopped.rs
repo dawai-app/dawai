@@ -1,6 +1,6 @@
 //! With the song stopped, a person's hand is heard at once on whatever still rings (#1164). It's all judged by the sound itself.
 use dawai::{Moves, OpenSong, test_song};
-use link::Dawai;
+use link::{Dawai, TryNote};
 use song::{By, Id, Kind, Part, Step, Value, Who};
 use stage::{Act, Ask, When};
 use time::Ticks;
@@ -460,5 +460,37 @@ fn a_hand_never_brings_back_what_was_cut() {
         open.lets_go(Step::set(node, field, x), drag(field))
             .unwrap();
         assert_eq!(loudest(&played(&mut open, 48_000)), 0.0);
+    }
+}
+
+/// Somebody goes to where the curve has the track much quieter, presses a key there, and goes back. The player stays the same.
+#[test]
+fn after_a_jump_a_key_is_as_loud_as_the_song_is_there() {
+    const BAR_2: i64 = 3_840;
+    let ([mut open, mut same], _) = with_a_curve(&[(0, 0.0), (BAR_2, -26.0)]);
+    let track = tune(&open);
+    for each in [&mut open, &mut same] {
+        // It repeats once, so each key is over before the next.
+        let once = Step::set(node(each, "echo"), "set.feedback", 0.0);
+        each.edit(vec![once], Ask::person(by())).unwrap();
+    }
+    for (note, (at, quieter)) in [(0, 0.0), (BAR_2, -26.0), (0, 0.0)].into_iter().enumerate() {
+        open.jump(Ticks(at)).unwrap();
+        let by = (1, note as u64);
+        for each in [&mut open, &mut same] {
+            let (pitch, velocity) = (60, 100);
+            let key = TryNote {
+                track,
+                pitch,
+                velocity,
+            };
+            Dawai::try_note(each, by, key).unwrap();
+        }
+        near(louder(&mut open, &mut same), quieter);
+        for each in [&mut open, &mut same] {
+            Dawai::let_go_note(each, by);
+            played(each, 240_000);
+            assert!(loudest(&played(each, 4_800)) < 1e-4);
+        }
     }
 }

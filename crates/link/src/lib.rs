@@ -16,6 +16,7 @@ mod exports;
 mod files;
 mod keeps;
 mod line;
+mod measuring;
 mod messages;
 mod performs;
 mod songs;
@@ -28,10 +29,11 @@ pub use door::{Door, Heard, open};
 pub use exports::{Apart, Export, ExportIs};
 pub use files::{Cant, NotTaken, TakesFile};
 pub use line::Line;
+pub use measuring::{Broke, Clash, Measured, Measurement, MeasurementIs, OfTrack, ToMeasure};
 pub use messages::{Fault, Is, Opened, Someone, node_list};
 pub use songs::{OfSongs, SongsAnswer, SongsAsked, SongsWent, WantsExport};
 pub use sounds::{Not, NotAdded, Of, SOUNDS, Sort, Sound, add_node, add_sound, use_sound};
-pub use windows::{Playback, Saving, Volume, Windows};
+pub use windows::{NotHere, Playback, Saving, Volume, Windows};
 
 use song::{AddSample, Id, Song, Step, Who};
 use stage::{
@@ -69,6 +71,16 @@ pub struct TryNote {
     pub track: Id,
     /// 60 is middle C, and 127 the highest.
     pub pitch: u8,
+    /// From 1 to 127.
+    pub velocity: u8,
+}
+
+/// A sound that somebody tries before it's in the song. An effect can't be tried: by itself it makes no sound.
+#[derive(Clone, Copy)]
+pub struct TrySound<'a> {
+    pub of: Of<'a>,
+    /// Without one it's the note of the sound's first named row, such as a drum's, and middle C if it has none.
+    pub pitch: Option<u8>,
     /// From 1 to 127.
     pub velocity: u8,
 }
@@ -159,6 +171,9 @@ pub trait Dawai {
     /// until that key is up, and for 30 seconds at most. `by` is the number of the window's connection and the window's own number
     /// for the note. With a number that's still held, that one is let go first. If it's known that nobody hears it, it says why.
     fn try_note(&mut self, by: (u64, u64), note: TryNote) -> Result<Option<Silent>, String>;
+    /// The same through a sound that isn't in the song. It's as loud as once it's added, and goes through Master, whatever is soloed.
+    /// One of a recording that isn't loaded yet isn't heard, and a later press is.
+    fn try_sound(&mut self, by: (u64, u64), sound: TrySound) -> Result<Option<Silent>, String>;
     /// The key is up. Nothing happens if the note has ended already.
     fn let_go_note(&mut self, by: (u64, u64));
     /// The connection with this number is over, and so all its keys are up.
@@ -202,6 +217,11 @@ pub trait Dawai {
     fn clipped(&self) -> u64;
     /// See [`Stage::moving`].
     fn moving(&mut self) -> Vec<Moving>;
+    /// Every sample of the song, with all its edits, whose recording can't be heard now, and why. Windows are told when that
+    /// changes.
+    fn not_loaded(&self) -> Vec<(Id, NotHere)> {
+        vec![]
+    }
     /// Whether the song is being saved. Windows are told when that changes.
     fn saving(&self) -> Saving;
     /// The last change that's really on the disk.
@@ -217,6 +237,18 @@ pub trait Dawai {
     }
     /// Stops the export with this number, whoever asked for it. One that has ended stays as it is. Says whether there's one.
     fn cancel_export(&mut self, _number: u64, _by: &Who) -> bool {
+        false
+    }
+    /// What was measured last, or is being measured. Nothing once another song is open.
+    fn measurement(&self) -> Option<Measurement> {
+        None
+    }
+    /// Begins to measure the song as it's written now, in place of the one before, and gives its number. If it can't, it says why.
+    fn measure(&mut self, _what: ToMeasure) -> Result<u64, String> {
+        Err("This dawai can't measure the song".into())
+    }
+    /// Stops the one with this number. One that has ended stays as it is. Says whether it's the one there is.
+    fn cancel_measure(&mut self, _number: u64) -> bool {
         false
     }
     /// Whether an agent that connects can do something to the song. Until then no window offers to connect one.

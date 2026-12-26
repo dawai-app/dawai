@@ -73,20 +73,30 @@ function Panel({ song, act, track: t }: { song: Song; act: Act; track: Track }) 
     else if (way) setNo(`${t.name} can’t go to ${name(to)}. ${by && way.length === 1 && !way[0]!.listens ? `${by} just sent ${name(to)} to ${t.name}` : `${name(to)}: ${waySays(way, name)}`}, and sound can’t go in a circle.`);
     else setNo(sent.text);
   }, [sent, song.tracks]);
-  const send = async (to: string) => {
+  const ask = async (asked: string, answer: () => Promise<SentOn | void>) => {
     setNo(undefined);
-    // On top of what's heard it mustn't jump out. As the only way out it's at the track's own level.
-    const why = await act.sendOn(t.id, to, to === "main" ? undefined : places.length ? -12 : 0);
-    if (why) answered({ ...why, asked: to });
+    const why = await answer();
+    if (why) answered({ ...why, asked });
   };
+  // On top of what's heard it mustn't jump out. As the only way out it's at the track's own level.
+  const send = (to: string, effect?: "room" | "echo") => void ask(to, () => act.sendOn(t.id, to, to === "main" ? undefined : places.length ? -12 : 0, effect));
+  const move = (to: string) => void ask(to, () => act.moveOn(t.id, to));
+  /** The tracks in a list, those that would go round greyed with the way. */
+  const tracks = (not: (o: Track) => boolean, press: (to: string) => void) => song.tracks.filter((o) => o.id !== t.id && !not(o)).map((o, i) => {
+    const way = wayRound(song, o.id, t.id);
+    return { name: way ? `${o.name}: ${waySays(way, (id) => nameOf(song, id))}` : o.name, heading: i ? undefined : "Tracks", disabled: !!way, onPress: () => press(o.id) };
+  });
   const items: MenuItem[] = [
-    ...(places.some((p) => p.to === "main") ? [] : [{ name: "Master", onPress: () => void send("main") }]),
-    { name: "New track", onPress: () => void send("new") },
-    ...song.tracks.filter((o) => o.id !== t.id && !places.some((p) => p.to === o.id)).map((o, i) => {
-      const way = wayRound(song, o.id, t.id);
-      return { name: way ? `${o.name}: ${waySays(way, (id) => nameOf(song, id))}` : o.name, heading: i ? undefined : "Tracks", disabled: !!way, onPress: () => void send(o.id) };
+    ...(places.some((p) => p.to === "main") ? [] : [{ name: "Master", onPress: () => send("main") }]),
+    { name: "New track", onPress: () => send("new") },
+    ...(["room", "echo"] as const).flatMap((effect) => {
+      const sound = song.sounds?.find((s) => s.id === effect);
+      return sound ? [{ name: `New track with ${sound.name}`, onPress: () => send("new", effect) }] : [];
     }),
+    ...tracks((o) => places.some((p) => p.to === o.id), send),
   ];
+  // Only while it goes straight to Master. A track it sends to already is offered too: the send becomes the plain connection.
+  const moves: MenuItem[] | undefined = places.some((p) => p.to === "main" && !p.send) ? [{ name: "New track", onPress: () => move("new") }, ...tracks(() => false, move)] : undefined;
   return (
     <div ref={panel} className="goes" data-read onFocus={() => (had.current = true)}
       onBlur={(e) => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) had.current = false; }}>
@@ -97,7 +107,10 @@ function Panel({ song, act, track: t }: { song: Song; act: Act; track: Track }) 
       {places.map((p) => <Place key={p.id} act={act} from={t.name} to={nameOf(song, p.to)} goes={p}
         onRemove={() => panel.current!.querySelector<HTMLElement>(":scope > [popovertarget]")?.focus()} />)}
       {no && <Refusal text={no} onClose={() => setNo(undefined)} />}
-      <Actions small button="Send it to…" label={`Send ${t.name} to`} items={items} />
+      <div className="ways">
+        <Actions small button="Send it to…" label={`Send ${t.name} to`} items={items} />
+        {moves && <Actions small button="Move it to…" says={`Move ${t.name} to another track instead of Master`} label={`Move ${t.name} to`} items={moves} />}
+      </div>
       {coming.length > 0 && <p className="dim">Coming in: {coming.map((o) => o.name).join(", ")}</p>}
     </div>
   );

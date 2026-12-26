@@ -189,7 +189,7 @@ fn another_plan_only_ends_it_if_its_box_goes() {
         let (second, _) = plan(&[("decay", Set::Still(500.0))], vec![]);
         let gives = |remote: &mut Remote, plan: Plan| match is_playing {
             true => remote.change(plan, When::Now, &[]),
-            false => remote.change_standing(plan, When::Now, &[]),
+            false => remote.change_standing(plan, Ticks(0), When::Now, &[]),
         };
         let (mut player, mut remote) = match is_playing {
             true => Player::new(Ready::new(first, RATE).unwrap(), START).unwrap(),
@@ -220,7 +220,8 @@ fn a_note_is_heard_through_the_plan_that_was_asked_for_before_it() {
     let (mut player, mut remote) = stands(w.plan(tempo(120.0), other));
     fill(&mut player, 3_200);
     let (plan, notes) = plan(&[], busy());
-    remote.change_standing(plan, When::Now, &[]).unwrap();
+    let at = Ticks(0);
+    remote.change_standing(plan, at, When::Now, &[]).unwrap();
     remote.try_note(notes, (60, 127), 1).unwrap();
     let heard = left(&fill(&mut player, 9_600));
     assert!(heard[4_800..].iter().all(|x| (x - 60.0).abs() < 0.01));
@@ -320,6 +321,60 @@ fn a_note_that_was_let_go_before_it_began_never_hangs_however_many_wait() {
         remote.let_go_of_note(100).unwrap();
         let over = left(&fill(&mut player, 4_800));
         assert!(over[RELEASE..].iter().all(|x| *x == 0.0), "{before}");
+    }
+}
+
+/// Somebody goes elsewhere while the song is stopped. The next note has the automation of that place, and the next Play is what it
+/// would have been.
+#[test]
+fn after_a_jump_while_stopped_a_note_is_heard_as_it_is_there() {
+    let plan = || {
+        let mut w = Write::default();
+        // Quiet in the first bar, and at its own level after that.
+        let level = curve(&[(0, -40.0), (1_920, 0.0)], Then::Hold);
+        let notes = w.notes_box(&[]);
+        let key = w.inside(notes, "test_key", &[]);
+        let level = w.node("level", &[("level", level)]);
+        w.chain(&[key, notes]);
+        w.chain(&[notes, level]);
+        w.plays(once(busy()));
+        (w.plan(tempo(120.0), level), notes)
+    };
+    let (first, notes) = plan();
+    let (mut player, mut remote) = stands(first);
+    fill(&mut player, 3_200);
+    remote.try_note(notes, (60, 127), 1).unwrap();
+    let before = left(&fill(&mut player, 9_600));
+    near(before[9_000], 0.6, 0.01);
+    remote.let_go_of_note(1).unwrap();
+    fill(&mut player, 9_600);
+    // To the second bar, and back.
+    for (number, at, heard) in [(2, 2_000, 60.0), (3, 100, 0.6)] {
+        remote
+            .change_standing(plan().0, Ticks(at), When::Now, &[])
+            .unwrap();
+        remote.try_note(notes, (60, 127), number).unwrap();
+        let there = left(&fill(&mut player, 9_600));
+        near(there[9_000], heard, 0.02);
+        let most = there.iter().fold(0.0, |most, x| x.max(most));
+        assert!(most < heard * 1.02, "never louder on the way: {most}");
+        remote.let_go_of_note(number).unwrap();
+        fill(&mut player, 9_600);
+    }
+    let begins = |remote: &mut Remote| {
+        let map = tempo(120.0);
+        let course = Course::begin(Ticks(2_000), None, (60_800, Ticks(0)), &map, RATE as f64);
+        remote.begin_again(plan().0, course, &[]).unwrap();
+    };
+    begins(&mut remote);
+    let with = left(&fill(&mut player, 48_000));
+    let (mut player, mut remote) = stands(plan().0);
+    fill(&mut player, 60_800);
+    begins(&mut remote);
+    let without = left(&fill(&mut player, 48_000));
+    assert!(without.iter().any(|x| *x > 1.0));
+    for (a, b) in with.iter().zip(&without) {
+        near(*a, *b, 0.01);
     }
 }
 

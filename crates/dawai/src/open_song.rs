@@ -2,16 +2,19 @@
 //! that. They're here together, in one struct with a method for each thing that can be asked, and nothing else changes
 //! any of them.
 use crate::bring_in::Importer;
+use crate::exports::STOPS;
 use crate::fresh::Fresh;
 use crate::from_window::{Came, FromWindow, no_more_files};
 use crate::keeping::{Is, Keeping, Player as Started, WhatsKept};
 use crate::keys::Keys;
+use crate::measuring::Measurements;
+use crate::memory::Full;
 use crate::recordings::{self, Arrived, Reader};
 use crate::shelf::Shelf;
 use crate::{Exports, MOST, Render, Renders, What, You};
 use engine::{CableId, NodeId, Player, Ready, Remote, Start, Why};
 use kit::BLOCK;
-use link::{Saving, Silent, Someone, TryNote};
+use link::{Saving, Silent, Someone, ToMeasure, TryNote};
 use mac::{Speakers, State};
 use song::saving::{Opened, Samples, Saver};
 use song::{AddSample, By, Fact, Id, Kind, People, Records, Song, Step, Value, Who};
@@ -29,7 +32,9 @@ use tools::BroughtIn;
 use translator::{Plays, Recordings, Translator, place_in_plan, shut_all_but, song_id};
 
 mod another;
+mod guests;
 mod hands;
+mod measures;
 mod presence;
 mod runs;
 mod tempo;
@@ -125,6 +130,8 @@ pub struct OpenSong {
     works: Option<Renders>,
     /// The files being made. They're the program's, not this song's. Nothing until one is asked for.
     exports: Option<Exports>,
+    /// What the person has measured. Nothing until something is.
+    measurements: Option<Measurements>,
     /// Where its recordings are, if it's in a folder.
     samples: Option<Samples>,
     /// Recordings that come in with an edit. Nothing until one does.
@@ -161,6 +168,8 @@ pub struct OpenSong {
     tries: tries::Tries,
     /// The notes that windows try, and haven't let go of.
     held: tried_notes::Held,
+    /// The sound that somebody tries before it's in the song.
+    guests: guests::Guests,
     /// See [`keep_what_plays`](Self::keep_what_plays).
     keeping: Option<Keeping>,
     /// Is there while the song that was open before is still being closed, which waits for the disk.
@@ -353,6 +362,16 @@ pub struct Off {
     pub why: Why,
 }
 
+impl Off {
+    /// Nothing for a node of a sound that somebody only tries.
+    pub(crate) fn of_the_song(failed: engine::Failed) -> Option<Off> {
+        Some(Off {
+            node: song_id(failed.node)?,
+            why: failed.why,
+        })
+    }
+}
+
 /// Where the song is, and what plays there.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Sounding {
@@ -462,6 +481,7 @@ impl OpenSong {
             renders: None,
             works: None,
             exports: None,
+            measurements: None,
             samples: None,
             fresh: None,
             came: BTreeMap::new(),
@@ -482,6 +502,7 @@ impl OpenSong {
             hands: hands::Hands::default(),
             tries: tries::Tries::default(),
             held: tried_notes::Held::default(),
+            guests: guests::Guests::default(),
             keeping: None,
             closing: Weak::new(),
             seen: HashMap::new(),
@@ -1086,6 +1107,7 @@ impl OpenSong {
         self.stage.pause();
         self.stage.is_ahead_by(0);
         self.paused = Some(Instant::now());
+        self.held.never_begin_late();
         if let Some(heard) = &mut self.heard {
             if heard.stops(at).is_err() {
                 self.lets_go(); // it's silent without a player
@@ -1600,6 +1622,7 @@ impl OpenSong {
                 heard.afresh.clear();
                 heard.anew.clear();
                 self.tries.are_handed_over(number);
+                self.guests.is_handed_over();
                 (heard.goes_round, heard.begins) = (false, false);
                 let goes = std::mem::take(&mut heard.went);
                 if let Some(by_hand) = heard.by_hand.as_mut().filter(|_| goes) {
@@ -1617,6 +1640,11 @@ impl OpenSong {
             }
             // What plays goes on as it was. The next thing that lands tries again.
             Err(why) => {
+                // The song never does without its plan because of a sound that isn't in it.
+                if self.guests.goes() {
+                    self.held.lets_go_of_guests();
+                    return self.hand_over();
+                }
                 (heard.missing, heard.refused) = (None, Some(why));
                 heard.told.is_refused(self.stage.course());
                 // Nothing plays yet, so it can begin with another player.
@@ -1642,6 +1670,7 @@ impl OpenSong {
                 }
             }
         }
+        self.tells_which_keys_are_up();
         true
     }
 
@@ -1814,6 +1843,10 @@ impl OpenSong {
         if !self.stage.is_playing() {
             self.stage.jump(to);
             self.turn += 1;
+            if let Some(heard) = &mut self.heard {
+                // A note that's tried has the automation of where the song is now.
+                heard.behind = true;
+            }
             return Ok(());
         }
         if !self.follows_at_once()
@@ -1982,8 +2015,13 @@ impl OpenSong {
     /// Plans are handed over from here too, and what the player has finished with is freed.
     pub fn wake(&mut self) -> bool {
         if !self.moves_by_itself() {
+            let mut news = false;
             if self.runs.is_busy() {
+                // What the windows are told of players.
+                let players = |stage: &Stage| (stage.given(), stage.players());
+                let before = players(&self.stage);
                 self.players_go_on();
+                news = players(&self.stage) != before;
             }
             // What still rings goes on, and what's done with is freed.
             if let Some(heard) = &mut self.heard {
@@ -1991,7 +2029,7 @@ impl OpenSong {
             }
             self.tells_what_rings_again();
             self.tells_which_keys_are_up();
-            return false;
+            return news;
         }
         self.tells_which_keys_are_up();
         let (_, mut news) = self.run_ahead(self.piece());
@@ -2086,6 +2124,7 @@ impl OpenSong {
 
     /// `stands`: it's for a tried note, so the song stands still in it, and it's heard: the person has just pressed a key.
     fn new_player(&mut self, at: Ticks, running: Ticks, stands: bool) -> Result<(), String> {
+        self.guests.has_another_player();
         let (plan, clips) = (self.plan(running)?, self.clips());
         let time = plan.time.clone();
         let rate = self.rate();
@@ -2144,6 +2183,7 @@ impl OpenSong {
         });
         self.tries.has_another_player();
         self.held.are_gone();
+        self.guests.is_handed_over();
         if stands {
             // Nothing of the song is heard, so there's nothing to note.
             self.paused = Some(Instant::now());
@@ -2217,10 +2257,18 @@ impl OpenSong {
         Ok(exports)
     }
 
-    /// Before dawai ends: what isn't finished leaves no file.
-    pub(crate) fn stop_exports(&mut self) {
+    /// Before dawai ends: what isn't finished leaves no file, and nothing is measured any more. It waits two seconds at most
+    /// for all of it.
+    pub(crate) fn stop_long_work(&mut self) {
+        let latest = Instant::now() + STOPS;
+        if let Some(measurements) = &mut self.measurements {
+            measurements.forget();
+        }
         if let Some(exports) = &self.exports {
             exports.stop();
+        }
+        if let Some(measurements) = &self.measurements {
+            measurements.is_over_by(latest);
         }
     }
 
@@ -2266,9 +2314,14 @@ impl OpenSong {
     }
 
     /// What plays from here on, for a player that began when the stage's running clock said `began`.
+    /// The copy that's sounding, with what's performed, and behind it the sound that somebody tries, if there is one.
     fn plan(&mut self, began: Ticks) -> Result<engine::Plan, String> {
+        self.guest_may_go();
         let performed = self.stage.performed(began);
-        (self.translator).plan(self.stage.sound(), &performed, &self.recordings)
+        let sound = self.stage.sound();
+        let mut plan = (self.translator).plan(sound, &performed, &self.recordings)?;
+        self.guests.put_in(&mut plan, sound)?;
+        Ok(plan)
     }
 
     /// The clips that play, and from where in the song to where. One that was launched plays wherever the song is.
@@ -2507,7 +2560,8 @@ impl Heard {
 
     /// The nodes that failed and are still off. One that begins anew in a plan is no longer in it once that's handed over.
     fn off(&mut self) -> Vec<Off> {
-        self.remote.off().into_iter().map(Off::from).collect()
+        let off = self.remote.off().into_iter();
+        off.filter_map(Off::of_the_song).collect()
     }
 
     /// The first of its samples that a plan made now can be there for, if this many are asked for at once at most.
@@ -2633,6 +2687,25 @@ impl link::Dawai for OpenSong {
         self.edit_with(steps, ask, &new)
     }
 
+    fn not_loaded(&self) -> Vec<(Id, link::NotHere)> {
+        use link::NotHere;
+        use recordings::State;
+        let all = self.recordings().into_iter();
+        let all = all.filter_map(|(id, state)| {
+            let why = match state {
+                State::Loaded => return None,
+                State::Loading => NotHere::Loading,
+                State::Missing => NotHere::Missing,
+                State::CantBeRead(why) => NotHere::CantBeRead(why),
+                State::DoesntFit(Full { needs, used, limit }) => {
+                    NotHere::DoesntFit { needs, used, limit }
+                }
+            };
+            Some((id, why))
+        });
+        all.collect()
+    }
+
     fn stage(&self) -> &Stage {
         &self.stage
     }
@@ -2691,6 +2764,14 @@ impl link::Dawai for OpenSong {
 
     fn try_note(&mut self, by: (u64, u64), note: TryNote) -> Result<Option<Silent>, String> {
         self.tries_a_note(by, note)
+    }
+
+    fn try_sound(
+        &mut self,
+        by: (u64, u64),
+        sound: link::TrySound,
+    ) -> Result<Option<Silent>, String> {
+        self.tries_a_sound(by, sound)
     }
 
     fn let_go_note(&mut self, by: (u64, u64)) {
@@ -2801,7 +2882,7 @@ impl link::Dawai for OpenSong {
         };
         let records = self.stage.sound();
         let levels = heard.remote.levels().into_iter();
-        let track = |node| records.get(song_id(node))?.owner();
+        let track = |node| records.get(song_id(node)?)?.owner();
         let levels: Vec<_> = levels
             .filter_map(|(node, sides)| Some((track(node)?, sides)))
             .collect();
@@ -2840,6 +2921,19 @@ impl link::Dawai for OpenSong {
         OpenSong::cancel_export(self, number, by)
     }
 
+    fn measurement(&self) -> Option<link::Measurement> {
+        self.measurements.as_ref()?.now()
+    }
+
+    fn measure(&mut self, what: ToMeasure) -> Result<u64, String> {
+        self.measures(what)
+    }
+
+    fn cancel_measure(&mut self, number: u64) -> bool {
+        let measurements = self.measurements.as_ref();
+        measurements.is_some_and(|all| all.cancel(number))
+    }
+
     fn agents_can_edit(&self) -> bool {
         tools::has("edit")
     }
@@ -2855,13 +2949,4 @@ fn can_be_heard(fact: &Fact) -> bool {
     let silent = [Kind::Song, Kind::Section, Kind::Row].contains(&fact.id().kind());
     let words = |field: &str| ["name", "colour"].contains(&field);
     !(silent || matches!(fact, Fact::Set { field, .. } if words(&field.to_string())))
-}
-
-impl From<engine::Failed> for Off {
-    fn from(failed: engine::Failed) -> Off {
-        Off {
-            node: song_id(failed.node),
-            why: failed.why,
-        }
-    }
 }

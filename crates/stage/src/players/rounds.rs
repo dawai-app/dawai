@@ -6,7 +6,7 @@ use std::num::NonZeroU32;
 use time::{Line, Ticks};
 
 /// A player on a setting or on the song has a loop for each of the song's fours of bars. They're counted from the last change of signature.
-const FOURS: Line = Line::Bars(NonZeroU32::new(4).unwrap());
+pub(super) const FOURS: Line = Line::Bars(NonZeroU32::new(4).unwrap());
 
 /// One time round of a clip while it plays, or four bars of the song. When the song goes back or elsewhere it's another, also in the same place.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

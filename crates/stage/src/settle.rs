@@ -7,7 +7,7 @@ use crate::moved_bars::BarsMoved;
 use crate::players::Turned;
 use crate::stage::Item;
 use crate::taken::Ramps;
-use crate::{Act, Landed, Place, Restart, Stage, Told, Turn, When, tempo};
+use crate::{Act, Ended, Landed, Place, Restart, Stage, Told, Turn, When, tempo};
 use song::{Fact, Id, MovedBars, Who};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -485,7 +485,7 @@ impl Stage {
             }
             Act::StartPlayer { player } => return self.starts_player(*player, item, number),
             Act::EndPlayer { player } => {
-                return self.stops_player(*player, who, &mut did.players);
+                return self.stops_player(*player, who, Ended::By, &mut did.players);
             }
             // A ramp begins once everything else is done, and so does whatever is done to the tempo. A restart is for whoever
             // plays the song.

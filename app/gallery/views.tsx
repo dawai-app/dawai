@@ -559,6 +559,11 @@ export function Views() {
       sendLevel: (node, value) => set((o) => ({ ...o, tracks: o.tracks.map((t) => ({ ...t, goes: t.goes?.map((g) => (g.send?.node === node ? { ...g, send: { ...g.send, level: { ...g.send.level, value, text: (value * 40 - 34).toFixed(1) + " dB" } } } : g)) })) })),
       sendTap: (cables, tap) => set((o) => ({ ...o, tracks: o.tracks.map((t) => ({ ...t, goes: t.goes?.map((g) => (g.send?.cables[0] === cables[0] ? { ...g, send: { ...g.send!, tap } } : g)) })) })),
       stopSending: (cable) => set((o) => ({ ...o, tracks: o.tracks.map((t) => ({ ...t, goes: t.goes?.filter((g) => g.id !== cable), goesBack: t.goesBack?.filter((g) => g.id !== cable) })) })),
+      moveOn: async (id, to) => {
+        const made = to === "new" ? `new${reached.current++}` : to;
+        set((o) => ({ ...o, tracks: [...o.tracks, ...(to === "new" ? [{ ...o.tracks[0]!, id: made, name: "Track 1", clips: [], placed: [], nodes: [], controls: [], automation: [], goes: [{ id: `${made} main`, to: "main" }] }] : [])].map((t) => (t.id === id ? { ...t, goes: [...(t.goes ?? []).filter((g) => g.to !== "main" && g.to !== made), { id: `${id} ${made}`, to: made }] } : t)) }));
+        return { to: made };
+      },
       sendOn: async (id, to, level) => {
         const made = to === "new" ? `new${reached.current++}` : to, goes = { id: `${id} ${made}`, to: made, ...(level !== undefined && { send: { node: `${id} ${made} feed`, level: { name: "level", value: (level + 34) / 40, text: `${level.toFixed(1)} dB` }, tap: "after" as const, cables: [] } }) };
         set((o) => ({ ...o, tracks: [...o.tracks, ...(to === "new" ? [{ ...o.tracks[0]!, id: made, name: "Track 1", clips: [], placed: [], nodes: [], controls: [], automation: [], goes: [{ id: `${made} main`, to: "main" }] }] : [])].map((t) => (t.id === id ? { ...t, goes: [...(t.goes ?? []), goes] } : t)) }));
@@ -571,6 +576,8 @@ export function Views() {
       closeRefusal: (id) => set((o) => ({ ...o, coming: o.coming.map((c) => (c.id === id ? { ...c, refused: undefined, needs: undefined } : c)) })),
       undo: (id) => set((o) => ({ ...o, happened: o.happened.map((e) => (e.id === id ? { ...e, undone: e.undone ? undefined : "you" } : e)) })),
       player: (id) => set((o) => ({ ...o, players: o.players.map((p) => (p.id === id ? { ...p, running: !p.running } : p)) })),
+      startPlayer: (id) => set((o) => ({ ...o, players: o.players.map((p) => (p.id === id ? { ...p, running: true, still: undefined } : p)) })),
+      removePlayer: (id) => set((o) => ({ ...o, players: o.players.filter((p) => p.id !== id) })),
       moveClips() {}, copyClips() {}, removeClips() {}, newClip() {}, copyBars() {}, clearBars() {}, insertBars() {}, removeBars() {}, takeClips() {}, pasteClips() {}, trimClips() {}, splitClips() {}, renameClip() {}, lostClip() {}, loopClip() {}, putInSong() {}, putRowInSong() {}, changePut() {}, copyToClips() {}, addClip() {}, slotClip() {}, duplicateSlot() {}, removeSlot() {}, pasteSlot() {}, addRow() {}, duplicateRow() {}, moveRow() {}, removeRow() {}, renameRow() {}, putNotes() {}, changeNotes() {}, removeNotes() {}, shape() {}, shaping: () => ({ letGo: async () => ({ is: "done" as const }), back() {}, close() {} }), loudNotes() {},
       stopAgents: () => set((o) => ({ ...o, coming: [], players: o.players.map((p) => ({ ...p, running: false })) })),
     };
