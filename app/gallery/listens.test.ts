@@ -96,7 +96,7 @@ test("a control that listens, a Follow or a Random, has a panel with the same ch
   await pretend(page, (p) => { p.refusal = { wrong: "That goes round in a circle" }; });
   await page.getByRole("group", { name: "Pump" }).getByRole("combobox").selectOption("Drums: Kick");
   await page.getByRole("alert").getByText("That goes round in a circle.").waitFor();
-  await row.getByRole("button", { name: /^Compressor/ }).dblclick();
+  await row.getByRole("button", { name: /^Compressor/ }).press("Enter"); // a click first would show the patch in between
   await page.getByRole("group", { name: "Compressor" }).waitFor();
   assert.equal(await page.getByText("That goes round in a circle.").count(), 0);
   assert.deepEqual(faults, []);
