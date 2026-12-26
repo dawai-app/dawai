@@ -15,7 +15,7 @@ const row = (page: Page) => page.locator(".tools.one-row").evaluate((e) => {
 });
 
 test("at 1080 wide the tools stay one row, and “More…” has the rest under the same words", async () => {
-  const { page, faults } = await gallery.open("view=Clips&tab=notes&pretend");
+  const { page, faults } = await gallery.open("view=Song&open=bass&tab=notes&pretend");
   await page.setViewportSize({ width: 1080, height: 720 });
   await page.locator(".tools.one-row .more.there").waitFor();
   await settled(page);
@@ -27,9 +27,10 @@ test("at 1080 wide the tools stay one row, and “More…” has the rest under 
   assert.deepEqual(await menu.getByRole("menuitem").evaluateAll((all) => all.map((x) => x.querySelectorAll("span")[1]!.textContent)), over);
   await page.keyboard.press("Escape");
   assert.deepEqual(await problems(page), []);
-  // The last one opens what it did in the row.
+  // The last one opens what it did in the row: its own menu.
+  assert.equal(over.at(-1), "Turn into a sample");
   await page.getByRole("button", { name: "More…" }).click();
-  await menu.getByRole("menuitem", { name: over.at(-1)!, exact: true }).click();
+  await menu.getByRole("menuitem", { name: "Turn into a sample", exact: true }).click();
   await page.locator(".tools.one-row > [data-over] .popover:popover-open").waitFor();
   await page.keyboard.press("Escape");
   // With room for all of them there's no "More…".
