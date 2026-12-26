@@ -398,7 +398,7 @@ fn left_out(call: &mut Call, one: &Try, out: &[LeftOut]) -> Vec<String> {
         let edit = &one.edits[out.edit];
         let because = match out.hangs_on {
             Some(first) => format!("it needs something that edit {} makes", first + 1),
-            None if !out.rewired.is_empty() => who_rewired(call, out).unwrap_or(why),
+            None if !out.rewired.is_empty() => who_rewired(call, out),
             None => who_removed(call, &edit.steps).unwrap_or(why),
         };
         lines.push(format!(
@@ -436,14 +436,13 @@ fn who_removed(call: &Call, steps: &[Step]) -> Option<String> {
     )
 }
 
-/// Why an edit that rewires doesn't fit, with the change that got there first.
-fn who_rewired(call: &Call, out: &LeftOut) -> Option<String> {
+/// Why an edit that rewires doesn't fit, with the change that got there first if it's known.
+fn who_rewired(call: &Call, out: &LeftOut) -> String {
     let change = newest(call, |fact| {
         fact.rewires() && out.rewired.contains(&fact.id())
-    })?;
-    Some(format!(
-        "the connections it replaces have changed since, in {change}. Take it back and do it again on the song as it is now"
-    ))
+    });
+    let change = change.map_or(String::new(), |change| format!(", in {change}"));
+    format!("the connections it replaces have changed since{change}")
 }
 
 /// The newest change that did this: `#41 Robin: Removed Answer from Bass`.

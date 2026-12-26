@@ -221,7 +221,7 @@ A node that takes sound is an effect. One that doesn't, such as a saw, a sampler
 - **What takes work of its own first can't be in one yet:** `render`, sound files, cutting at hits, a player's code and `keep`. Nor can `launch`, because nothing in a try plays. The refusal says what to do instead.
 - **`hear` with `try` measures the song with the try in it,** and with `steps` too, those on top. It measures just as it does once it's applied. An edit that no longer fits is named in the first line.
 - **The window doesn't show** that an agent has a try ([#711](https://github.com/dawai-app/dawai/issues/711)).
-- **`apply` is refused like any edit:** if a step no longer fits the song, or someone changed the same thing. The reply says which edit, and the try is kept. If someone changed the same thing, sending it again goes ahead. If an edit doesn't fit, it doesn't.
+- **`apply` is refused like any edit:** if a step no longer fits the song, or someone changed the same thing. The reply says which edit, and the try is kept. If someone changed the same thing, sending it again goes ahead. If an edit doesn't fit, sending it again doesn't help.
 
 ### Keep
 
