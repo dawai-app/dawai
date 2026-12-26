@@ -38,11 +38,16 @@ jobs:
     # Main asks for `queue`. A run by hand has another name, so it can't stand for it.
     name: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 'queue' || 'check' }}
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: ${{ inputs.level == 'deep' && 180 || 30 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [wire, new, timed]
+    timeout-minutes: 90
     outputs:
       said: ${{ steps.check.outputs.said || steps.code.outputs.said }}
     env:
       LEVEL: ${{ inputs.level || 'full' }}
+      PART: ${{ matrix.part }}
     steps:
       # The commit this run is for, with main and the tags: some checks compare with main, and with the copies of it that
       # songs came from. Not the other branches: they're over 20 times as much. GitHub sometimes stops sending for many
