@@ -645,7 +645,7 @@ test("a box that nobody has joined up isn't in Sound's row, and stands after the
   }, added);
   await patch.getByRole("button", { name: "New filter", exact: true }).waitFor();
   await settled(page);
-  assert.deepEqual(await says(patch), ["Bass synth", "Saw, No recording", "Filter", "Inner filter, Not connected", "New filter", "Duck", "Mixer", "Squash, Off, not connected"]);
+  assert.deepEqual(await says(patch), ["Bass synth", "Saw, No recording, in Bass synth", "Filter, in Bass synth", "Inner filter, Not connected, in Bass synth", "New filter", "Duck", "Mixer", "Squash, Off, not connected"]);
   assert.deepEqual(await says(row), ["Bass synth", "Saw, No recording", "Filter", "New filter", "Duck"]);
   assert.equal(await page.locator(".sound .cable.control").count(), 3, "and Energy's cable to it");
   assert.ok((await patch.getByRole("button", { name: "Duck", exact: true }).boundingBox())!.x > before!.x + 50, "it has moved along");
