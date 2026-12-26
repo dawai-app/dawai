@@ -24,6 +24,7 @@ mod memory;
 mod person;
 mod speakers;
 mod voice;
+mod volume;
 
 pub use callback::{Callback, Out};
 #[cfg(target_os = "macos")]

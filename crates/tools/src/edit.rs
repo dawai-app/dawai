@@ -7,6 +7,7 @@
 //! - `copy` is `copy` and `clear`, and what was in the way of a clip.
 //! - `bars` puts whole bars into the song or takes them out.
 //! - `add`, `connect`, `send` and `remove` are the steps on tracks, nodes and what joins them. `ends` is what they connect.
+//! - `node` is `copy` and `move` for a node.
 //! - `values` is one value of anything that has one, read and written. `lists` is a whole list, and `slices` is where a
 //!   sample is cut, with `hits` for finding where.
 //! - `files` brings sound files in as new samples, and `from_file` is what a file's name says.
@@ -47,6 +48,7 @@ mod hits;
 mod keep;
 mod lists;
 mod marks;
+mod node;
 mod notes;
 mod now;
 pub(crate) mod players;

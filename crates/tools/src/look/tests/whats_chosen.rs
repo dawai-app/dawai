@@ -52,6 +52,8 @@ fn each_kind_by_the_names_edit_takes() {
     } = small();
     let says = |made: &Made, chosen: Chosen| says(made, chosen).unwrap();
     assert_eq!(says(&made, chosen(&[bass])), "The person has Bass open.");
+    let line = says(&made, chosen(&[Id::MAIN]));
+    assert_eq!(line, "The person has Master open.");
     let line = says(&made, chosen(&[filter]));
     assert_eq!(line, "The person has Bass/Filter chosen.");
     let line = says(&made, chosen(&[answer, idea]));

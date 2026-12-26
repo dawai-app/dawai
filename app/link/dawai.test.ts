@@ -1014,3 +1014,42 @@ test("what's chosen is told once it stays, and never by a window that has just o
   await time.pass(1000);
   assert.equal(told().length, 2, "one that doesn't know it would end the connection");
 });
+
+test("volume: of a drag only the newest step goes once dawai has answered, and what it says is known", async () => {
+  const { pretend, dawai, asks } = await start({ holding: true });
+  assert.deepEqual(dawai.known().volume, { db: -24 });
+  const steps = [-20, -15, -10, -5].map((to) => dawai.ask("volume", { to }));
+  assert.deepEqual(asks().map((a) => (a as Asks["volume"]).to), [-20]);
+  pretend.answer(1);
+  await settled();
+  pretend.answer(1);
+  assert.deepEqual([await Promise.all(steps.map(outcome)), asks().map((a) => (a as Asks["volume"]).to)], [["done", "done", "done", "done"], [-20, -5]]);
+  assert.deepEqual(dawai.known().volume, { db: -5, moved: true });
+});
+
+test("volume: no step goes later than the hand was there, whenever the connection broke, and then it's what dawai says", async () => {
+  // Cut before the first got there, or after it did, with a newer one waiting. And one asked for in between.
+  for (const deaf of [true, false]) {
+    const { pretend, time, dawai, asks } = await start({ holding: true, deaf }), first = dawai.ask("volume", { to: -12 }), last = dawai.ask("volume", { to: 0 });
+    pretend.cut();
+    await settled();
+    const between = dawai.ask("volume", { to: 0 });
+    assert.deepEqual([await outcome(last), await outcome(between)], ["not made", "not made"]);
+    Object.assign(pretend, { deaf: false, holding: false });
+    await time.pass(3000);
+    pretend.answer(); // the one that got there
+    assert.equal(dawai.known().state, "on");
+    assert.equal(await outcome(first), deaf ? "not made" : "done");
+    assert.ok(!asks().some((a) => (a as Asks["volume"]).to === 0), "nothing louder is sent once it's back");
+    assert.deepEqual(dawai.known().volume, pretend.volume);
+  }
+});
+
+test("volume: connecting, coming back and closing ask for nothing", async () => {
+  const { pretend, time, dawai, asks } = await start();
+  pretend.cut();
+  await time.pass(3000);
+  dawai.close();
+  await time.pass(3000);
+  assert.deepEqual(asks(), []);
+});

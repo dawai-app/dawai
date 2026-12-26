@@ -2,7 +2,7 @@
 // picks by itself doesn't count: the track it opens with, or what's new after an edit.
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { clipId, type Kept, type Keeping } from "./kept.ts";
-import type { Song, View } from "./model.ts";
+import { channels, type Song, type Track, type View } from "./model.ts";
 import { kept } from "./notes.ts";
 import type { Picked } from "./picked.ts";
 import type { AtBox } from "./tabs/sound.tsx";
@@ -84,7 +84,7 @@ export function useChosen(shown: Shown, tell?: (what: Choice) => void) {
 }
 
 function sources({ song, selected, slot, picked, keeping }: Shown, onTile: boolean): Record<Kind, Choice> {
-  const track = song.tracks.find((t) => t.id === selected), some = (ids: Iterable<string | undefined>): Choice => ({ ids: [...ids].filter((id) => id !== undefined && !id.startsWith("?")).slice(0, MOST) as string[] });
+  const track = channels(song).find((t) => t.id === selected) as Track | undefined, some = (ids: Iterable<string | undefined>): Choice => ({ ids: [...ids].filter((id) => id !== undefined && !id.startsWith("?")).slice(0, MOST) as string[] });
   const bars = picked.bars, clips = picked.clips.size ? some(picked.clips) : bars ? { ids: bars.tracks, from: bars.from, to: bars.to } : NOTHING;
   if (!track) return { notes: NOTHING, picked: clips, tile: NOTHING, box: NOTHING, track: NOTHING };
   const chosen = kept(keeping.of("notes", track.id));

@@ -2,10 +2,10 @@
 //! own action for each. What's here is what an agent can write, what it's told, and what was in the way: the clips that
 //! were there before a step are compared with how they are after it.
 use super::act::{Act, added_from};
-use super::remove;
 use super::step::{Fields, THERE_IS, maybe, needed, only, row_of, with_article};
 use super::{Making, from_draft};
 use super::{bars::fills, unseen::Read};
+use super::{node, remove};
 use crate::Refusal;
 use crate::about::{few, in_order, time_in, timeline, track_of};
 use crate::look::values::Reading;
@@ -249,10 +249,7 @@ pub fn copy(draft: &mut Making, fields: &Fields) -> Result<Vec<Act>, Refusal> {
     match id.kind() {
         Kind::Clip => clip(draft, fields, id),
         Kind::Track => track(draft, fields, id),
-        Kind::Node => Err(Refusal::new(
-            "dawai can't copy a node yet",
-            "Add another one like it",
-        )),
+        Kind::Node => node::copy(draft, fields, id).map(|says| vec![Act::Said(says)]),
         kind => {
             let what = with_article(kind.info().name);
             Err(Refusal::new(

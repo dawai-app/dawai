@@ -5,7 +5,7 @@ import { clipBars, clipId, type Keeping } from "./kept.ts";
 import { changeBar } from "./bars.ts";
 import { cancelItem } from "./leaving.tsx";
 import { playedOf } from "./notes.ts";
-import { nearest, placedAt, runs, sounding, unheard, whyLeaving, type Clip, type Tall, type Track } from "./model.ts";
+import { nearest, placedAt, runs, sounding, unheard, whyLeaving, type Channel, type Clip, type Tall, type Track } from "./model.ts";
 import { Guard, LaneRow } from "./row.tsx";
 import { useKeeps } from "./ruler.tsx";
 import { PAUSE, useScrolling, zoomKey } from "./scroll.ts";
@@ -20,7 +20,9 @@ const USUAL = 344, LEAST = 180, ABOVE = 230; // pixels. ABOVE: what the view abo
 export interface InSong { line: Timeline; asked?: string; onClose: () => void; addClip: () => void }
 
 /** In Clips it edits the clip that's open, in Sound whatever is playing, and in Song the clip that was asked for, or else that. */
-export function Editor({ part, tabs, keeping, track, clip, tab, onTab, opened, tall, inSong }: { part: Omit<Part, "track" | "kept">; tabs: Slots["tabs"]; keeping: Keeping; track?: Track; clip?: Clip; tab: string; onTab: (tab: string) => void; opened?: Opened; tall: Tall; inSong?: InSong }) {
+export function Editor({ part, tabs, keeping, track: channel, clip, tab, onTab, opened, tall, inSong }: { part: Omit<Part, "track" | "kept">; tabs: Slots["tabs"]; keeping: Keeping; track?: Channel; clip?: Clip; tab: string; onTab: (tab: string) => void; opened?: Opened; tall: Tall; inSong?: InSong }) {
+  // Master is given only to Sound, which asks for no colour: the other tabs say what it hasn't got.
+  const track = channel as Track | undefined, main = track?.id === "main";
   const { song, now } = part, lane = useRef<HTMLElement>(null), [most, setMost] = useState(USUAL + 100);
   useLayoutEffect(() => {
     const around = lane.current!.parentElement!, measure = () => setMost(Math.max(LEAST + 20, around.clientHeight - ABOVE));
@@ -81,7 +83,7 @@ export function Editor({ part, tabs, keeping, track, clip, tab, onTab, opened, t
   };
   const name = on.name(track);
   return (
-    <section ref={lane} className="editor" aria-label={`${track.name} editor`} style={{ ...trackVars(track.colour), height: high }}
+    <section ref={lane} className="editor" aria-label={`${track.name} editor`} style={{ ...(!main && trackVars(track.colour)), height: high }}
       onKeyDown={(e) => {
         if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || !on.ofClip || !shown || (e.target as HTMLElement).matches("input, textarea, select")) return;
         if (zoomKey(e.key, whole)) e.preventDefault();
@@ -98,7 +100,8 @@ export function Editor({ part, tabs, keeping, track, clip, tab, onTab, opened, t
         {inSong && on.ofClip && shown && <CopyToClips {...p} />}
         {close}
       </div>
-      {along ? (
+      {main && on.id !== "sound" ? <Blank title={WITHOUT[on.id] ?? "Master has none of these."} />
+      : along ? (
         <AlongSong key={`${on.id} ${track.id}`} id={on.id} line={along.line}>
           {on.Rows ? <Guard name={name}><on.Rows {...p} /></Guard>
             : <LaneRow name={on.along!} head={<><h3>{on.along}</h3>{on.Tools && <Guard small name="Tools"><on.Tools {...p} /></Guard>}</>}><on.Show {...p} /></LaneRow>}
@@ -110,6 +113,9 @@ export function Editor({ part, tabs, keeping, track, clip, tab, onTab, opened, t
     </section>
   );
 }
+
+/** What the other tabs say while it's Master that's selected. */
+const WITHOUT: Record<string, string> = { notes: "Master has no notes.", fills: "Master has no fills.", automation: "Master’s automation is in Song, under “Shared by the whole song”." };
 
 /** What runs along the song, below Song: as wide as the lanes above, and scrolled and zoomed with them. */
 function AlongSong({ id, line, children }: { id: string; line: Timeline; children: ReactNode }) {

@@ -4,6 +4,7 @@ import { test } from "node:test";
 import type { Page } from "playwright";
 import { theGallery } from "./open.ts";
 import { pretend, type Its } from "./pretending.ts";
+import { mastered } from "../link/songs.ts";
 
 const gallery = theGallery();
 /** Waits until this is what was said last. */
@@ -53,5 +54,14 @@ test("each kind that's chosen by hand is told, and nothing that the window picks
   await pretend(page, (p) => { p.acts = { did: [{ made: { id: "t900", kind: "track", name: "New", colour: 1, order: 99 } } as never], ids: { "?track": "t900" } as never }; });
   await page.keyboard.press("ControlOrMeta+t");
   await says(page, { ids: [] });
+  assert.deepEqual(faults, []);
+});
+
+test("Master is told like a track, and so is a box on it", async () => {
+  const { page, faults } = await gallery.open("view=Clips&pretend=master");
+  await page.getByRole("button", { name: "Master: show its sound" }).click();
+  await says(page, { ids: ["main"] });
+  await page.locator(`.editor .patch [data-box-id="${mastered().limiter}"] b`).first().click();
+  await says(page, { ids: [mastered().limiter] });
   assert.deepEqual(faults, []);
 });

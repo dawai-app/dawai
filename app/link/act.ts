@@ -1,7 +1,7 @@
 // What a person does in the views, as requests to dawai, and what to say when one didn't happen.
 import { exportActs } from "./exports.ts";
 import { barAt, startOf } from "../views/bars.ts";
-import type { Act, Said, Song } from "../views/model.ts";
+import { channels, type Act, type Said, type Song } from "../views/model.ts";
 import { fillActs } from "./fills.ts";
 import { backOnNotice } from "./off.ts";
 import { madeByOther, removedBy } from "./who.ts";
@@ -102,8 +102,10 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
   const nodeOf = (id: string) => song.is(id as Ref, "node") ?? dawai.known().going.find((g) => g.strip?.id === id)?.strip;
   /** A removal that was waited for has happened, so what's refused about that track needn't be said: it's off the screen. */
   const left = (track: string, o: Outcome) => o.is === "refused" && !song.is(track as Ref, "track") && !dawai.known().waiting.some((w) => w.tracks.includes(track as Id));
+  /** Every track's sound as it's shown, and Master's. */
+  const sounds = () => { const { music } = dawai.known(); return music ? channels(music) : []; };
   /** What a box is called on screen. */
-  const named = (id: string) => { const n = song.is(id as Ref, "node"), t = dawai.known().music?.tracks.flatMap((x) => [...x.nodes, ...x.controls]).find((x) => x.id === id); return t?.name ?? (n ? nameOf(n, dawai.known().nodes.find((x) => x.id === n.is)) : song.is(id as Ref, "track")?.name); };
+  const named = (id: string) => { const n = song.is(id as Ref, "node"), t = sounds().flatMap((x) => [...x.nodes, ...x.controls]).find((x) => x.id === id); return t?.name ?? (n ? nameOf(n, dawai.known().nodes.find((x) => x.id === n.is)) : song.is(id as Ref, "track")?.name); };
   let turning: string | undefined; // the last drag
   /** Turns a knob, by the setting's own name or its place among the node's. */
   const turn = (id: string, which: string | number, at: number, called?: string): Promise<Outcome> | undefined => {
@@ -299,7 +301,12 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
       const r = dawai.song.all("row").sort(byOrder)[row]; // as the grid has them
       if (r) void ask("launch", { row: r.id as Id }).then((o) => tell(o, { name: r.name, done: "launched", doing: "launching" }));
     },
-    backToSong: () => void ask("back", { all: true }).then((o) => tell(o, { name: "Back to the song", done: "done", doing: "doing" })),
+    backToSong: (track) => {
+      if (track === undefined) return void ask("back", { all: true }).then((o) => tell(o, { name: "Back to the song", done: "done", doing: "doing" }));
+      // One that's only still heard can be given back too.
+      const t = dawai.known().music?.tracks.find((x) => x.id === track) ?? dawai.known().going.find((g) => g.track.id === track)?.track;
+      if (t) void ask("back", { track: t.id as Id }).then((o) => { if (!left(t.id, o)) tell(o, { name: t.name, done: "given back to the song", doing: "giving back to the song" }); });
+    },
     seek: (beat) => void ask("jump", { at: Math.max(0, Math.round(beat * 1000) / 1000) }),
     level: (track, value) => strip(track, "level", value),
     pan: (track, value) => strip(track, "pan", value),
@@ -307,11 +314,12 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
       const n = own(track, "mute");
       if (!n) return;
       const muted = n.set?.mute !== true;
+      if (muted && track === "main") return; // Master is never muted from here, only let be heard again
       void edit(changed(`${song.is(track as Ref, "track")?.name} mute`), [{ set: n.id, field: "set.mute", now: muted }]);
     },
     macro: (id, value) => turn(id, "value", value, song.is(id as Ref, "node")?.name),
     setting: (track, node, setting, value, control) => {
-      const t = dawai.known().music?.tracks.find((x) => x.id === track), n = t?.[control ? "controls" : "nodes"][node];
+      const t = sounds().find((x) => x.id === track), n = t?.[control ? "controls" : "nodes"][node];
       if (n) turn(n.id, setting, value);
     },
     renameMacro: rename,
@@ -375,6 +383,8 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     turnTempo: (bpm) => { if (here()) void ask("turn_tempo", { now: bpm }); },
     letGoTempo: () => { if (here()) void ask("let_go_tempo", {}); },
     giveTempoBack: () => { if (here()) void ask("give_tempo_back", {}).then((o) => tell(o, { name: "The tempo", done: "given back", doing: "giving back" })); },
+    // Nothing is said when it can't be sent: the window says that the connection broke, and the slider goes back to what dawai has.
+    volume: (to) => dawai.ask("volume", { to }),
     clearSolo: () => void ask("unsolo", { all: true }).then((o) => tell(o, { name: "Solo", done: "cleared", doing: "clearing" })),
     // An emergency stop, like `silence`. A dawai that can't has its button off, so only the key gets here then.
     stopAgents: () => {
