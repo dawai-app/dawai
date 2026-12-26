@@ -250,7 +250,14 @@ A song is a folder, `Name.dawai`:
 
 The person's name starts as the Mac account's, and they can change it. It's one name for all of dawai, kept with dawai's own files and written into each song as it's opened.
 
-**A saved sound is a piece of a song:** some nodes, cables, entries and samples in the same format. Adding one copies it in with new ids and no link back. Those that come with dawai are one file each in `sounds/`, with their recordings beside them and a line saying where each came from.
+**A saved sound is a piece of a song:** some nodes, cables, entries and samples in the same format. Adding one copies it in with new ids and no link back. Those that come with dawai are one file each in `sounds/`, and nothing else names them: a new file is a new sound.
+
+- **It's only nodes, settings and cables that anyone could have put there.** Once it's on a track it's no different from one built by hand. Changing a file never changes a song.
+- The first line says what it is: `{"dawai":"sound","version":1,"name":"Clap","sort":"drum","short":…,"about":…,"words":[…]}`. `sort` is `instrument` or `drum`, `short` a few words for a list, `about` one sentence, and `words` more to find it by. The file's name is its id, and never one that a node has.
+- Then come its records, one a line. **`t1` stands for whichever track it goes on,** and isn't in the file, and nor are the track's own nodes. A cable to `t1` has no `into`: the sound goes where a new source would go, through the effects that are there.
+- So far a file has nodes, entries and cables. Recordings beside it, each with a line saying where it came from, come when a sound needs one.
+- **A file is right if a new song takes it.** If not, dawai says which line is wrong. It writes down every setting that matters to the sound, also one at its starting value.
+- `crates/dawai/tests/sounds.rs` plays every file, and holds them all to how loud the first press may be.
 
 ## What was tried
 

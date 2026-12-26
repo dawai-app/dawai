@@ -3,19 +3,19 @@
 use song::saving::Sound;
 use std::sync::{Arc, LazyLock};
 
-/// What each file is called, and its text.
-const FILES: &[(&str, &str)] = &include!(concat!(env!("OUT_DIR"), "/sounds.rs"));
+/// What each file is called, and its text. By those names.
+pub const SOUND_FILES: &[(&str, &str)] = &include!(concat!(env!("OUT_DIR"), "/sounds.rs"));
 
 static ALL: LazyLock<Arc<[Sound]>> = LazyLock::new(|| {
     let nodes = translator::nodes();
-    let read = FILES.iter().map(|(id, text)| {
+    let read = SOUND_FILES.iter().map(|(id, text)| {
         // Every test that opens a song fails if one can't be read, so none like that ever gets into dawai.
         Sound::read(id, text, &nodes).unwrap_or_else(|why| panic!("sounds/{id}.jsonl, {why}"))
     });
     read.collect()
 });
 
-/// By their ids.
+/// All of them, in the same order.
 pub fn ready_sounds() -> &'static Arc<[Sound]> {
     &ALL
 }

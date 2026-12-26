@@ -164,7 +164,7 @@ test("what's searched for is what dawai found that can be added here, narrowed b
   await field(page).fill("");
   await menu.selectOption("Instruments");
   await settled(page);
-  assert.equal((await names(page)).length, 7);
+  assert.equal((await names(page)).length, 8);
   assert.equal(await list.locator(".day").count(), 0);
   // dawai's refusal stands under the field.
   await pretend(page, (p) => { p.refusal = { wrong: "A search can't be longer than 200 characters", fix: "Use a few words" }; });
@@ -172,6 +172,24 @@ test("what's searched for is what dawai found that can be added here, narrowed b
   await answered(page);
   await panel(page).getByText("A search can’t be longer than 200 characters. Use a few words.").waitFor();
   await clean(page);
+  assert.deepEqual(faults, []);
+});
+
+test("a sound made of several nodes stands after the plain ones, and is found and added like them", async () => {
+  const { page, faults } = await open();
+  await page.keyboard.press("/");
+  await inTheField(page);
+  assert.deepEqual((await names(page)).slice(6, 9), ["Noise", "Clap", "Filter"]);
+  await page.keyboard.type("clap");
+  await answered(page);
+  assert.deepEqual(await names(page), ["Clap"]);
+  assert.match(await panel(page).locator("li", { hasText: "Clap" }).innerText(), /Drum · Three hands, one room/);
+  await clean(page);
+  await panel(page).getByRole("button", { name: "Add Clap" }).click();
+  await answered(page);
+  await page.locator(".notice", { hasText: "Added the track Clap." }).waitFor();
+  const [step] = await added(page);
+  assert.ok(step && "sound" in step && step.sound === "clap");
   assert.deepEqual(faults, []);
 });
 

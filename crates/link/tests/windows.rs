@@ -3,6 +3,7 @@ use common::{Desk, SECRET, Window, agent};
 use link::{OfSongs, SongsWent, WantsExport};
 use nodes as _;
 use serde_json::{Value, json};
+use song::saving::Sound;
 use song::{
     AddNode, AddTrack, By, ClipAt, CurveOf, HoldSwitch, Id, Kind, NewClip, NewNote, Place,
     PutPoints, Records, RowAt, Song, Step, Timed, Who,
@@ -2442,7 +2443,9 @@ fn a_window_finds_a_sound_and_adds_it() {
         let track = records.of(Kind::Track).map(|(id, _)| id);
         let track = track.max().unwrap();
         let on_it = records.naming_of(track, Kind::Node);
-        let hand = on_it.filter_map(|id| records.name(id)).any(|name| name == "Hand");
+        let hand = on_it
+            .filter_map(|id| records.name(id))
+            .any(|name| name == "Hand");
         (records.name(track).unwrap().to_string(), hand)
     });
     assert_eq!(names, ("Hands".into(), true));

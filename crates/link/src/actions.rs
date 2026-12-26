@@ -519,10 +519,11 @@ fn add_sound(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
     if to.is_some_and(|to| to.kind() != Kind::Track) {
         return Err(wrong_field("`to` is a track").into());
     }
-    let track = sounds::add_sound(&mut doing.draft, doing.ready, of, to).map_err(|no| match no {
-        NotAdded::Song(refusal) => No::Song(refusal),
-        NotAdded::Here(not) => No::Here(not),
-    })?;
+    let track =
+        sounds::add_sound(&mut doing.draft, doing.ready, of, to).map_err(|no| match no {
+            NotAdded::Song(refusal) => No::Song(refusal),
+            NotAdded::Here(not) => No::Here(not),
+        })?;
     Ok(Made::One(track))
 }
 

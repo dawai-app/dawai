@@ -986,7 +986,13 @@ impl Windows {
                     if let Some(steps) = steps.take() {
                         let first = group.as_ref().and_then(|name| song.group(&by.who, name));
                         let into = edits::InGroup { first, again };
-                        edit = Some(edits::put_together(song, steps, into, brought.take(), &ready));
+                        edit = Some(edits::put_together(
+                            song,
+                            steps,
+                            into,
+                            brought.take(),
+                            &ready,
+                        ));
                     }
                 });
                 let mut edit = match edit.expect("a draft is made at once") {

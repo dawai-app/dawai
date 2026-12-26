@@ -1,14 +1,17 @@
-//! The sounds and effects a window can give a track, with the real nodes. What they are is in crates/link/src/sounds.rs.
+//! The sounds and effects a window can give a track, with the real nodes. Those that are one node are in
+//! crates/link/src/sounds.rs. The others are files in `sounds`, and every one of those is tried here, so a new one needs no test.
 mod common;
 
 use common::{Dawai, Place, window_secret};
-use dawai::{Moves, OpenSong, RATE, What};
+use dawai::{Moves, OpenSong, RATE, SOUND_FILES, What, ready_sounds};
 use link::{NotAdded, Of, SOUNDS, Sort, add_sound};
 use measure::{Meter, Numbers};
 use nodes as _; // so that this test program has them too
 use serde_json::{Value as Json, json};
+use song::saving::{Sound as Ready, SoundSort};
 use song::{
-    AddNode, AddSample, AddSend, By, Id, Kind, Place as Where, Recording, Song, SongDraft, Who, Why,
+    AddNode, AddSample, AddSend, By, ClipAt, Id, Kind, NewClip, NewNote, Place as Where, Recording,
+    Song, SongDraft, Who, Why,
 };
 use stage::Ask;
 use time::Ticks;
@@ -40,7 +43,9 @@ fn does<T>(open: &mut OpenSong, make: impl FnOnce(&mut SongDraft) -> T) -> (T, u
 
 fn gives(open: &mut OpenSong, of: Of, to: Option<Id>) -> (Id, u64) {
     does(open, |draft| {
-        add_sound(draft, of, to).ok().expect("it's added")
+        add_sound(draft, ready_sounds(), of, to)
+            .ok()
+            .expect("it's added")
     })
 }
 
@@ -116,7 +121,7 @@ fn makes_sound() -> impl Iterator<Item = &'static link::Sound> {
 fn refused(open: &mut OpenSong, to: Id) -> (Why, String) {
     let before = open.stage().song().records().clone();
     let (why, _) = does(open, |draft| {
-        match add_sound(draft, Of::Sound("saw"), Some(to)) {
+        match add_sound(draft, ready_sounds(), Of::Sound("saw"), Some(to)) {
             Err(NotAdded::Here(not)) => (not.why, not.wrong),
             _ => panic!("it isn't refused"),
         }
@@ -284,7 +289,7 @@ fn an_effect_goes_last_on_any_track_and_one_undo_takes_it_out() {
             assert!(*open.stage().song().records() == before, "{}", sound.id);
         }
         let ((why, wrong), _) = does(&mut open, |draft| {
-            match add_sound(draft, Of::Sound(sound.id), None) {
+            match add_sound(draft, ready_sounds(), Of::Sound(sound.id), None) {
                 Err(NotAdded::Here(not)) => (not.why, not.wrong),
                 _ => panic!("it isn't refused"),
             }
@@ -306,7 +311,10 @@ fn a_window_adds_a_sound_and_takes_it_back() {
     window.say(&json!({"is": "hello", "version": 1, "secret": secret}));
     window.hears("hello");
     let list = window.hears("nodes");
-    assert_eq!(list["sounds"].as_array().map(Vec::len), Some(SOUNDS.len()));
+    let list = list["sounds"].as_array().unwrap();
+    let ids = SOUNDS.iter().map(|sound| sound.id);
+    let ids: Vec<&str> = ids.chain(SOUND_FILES.iter().map(|(id, _)| *id)).collect();
+    assert!(list.iter().map(|sound| &sound["id"]).eq(&ids));
     let whole = window.hears("whole");
     let bass = whole["song"].as_array().unwrap().iter();
     let bass = bass
@@ -338,6 +346,20 @@ fn a_window_adds_a_sound_and_takes_it_back() {
     let ask = window.asks(json!({"is": "undo", "number": number}));
     let undone = window.until(ask).pop().unwrap();
     assert_eq!(undone["is"], "change", "{undone}");
+
+    // And those that have a file, which a search finds.
+    for sound in ready_sounds().iter() {
+        let ask = window.asks(json!({"is": "find", "for": sound.name}));
+        let answer = window.until(ask).pop().unwrap();
+        let found = answer["found"].as_array().unwrap();
+        let is_it = |one: &&Json| one["is"] == "sound" && one["id"] == *sound.id;
+        let it = found.iter().find(is_it).expect(&sound.id);
+        assert_eq!(it["about"], *sound.about);
+        let steps = json!([{"do": "add_sound", "sound": sound.id}]);
+        let ask = window.asks(json!({"is": "edit", "steps": steps}));
+        let answer = window.until(ask).pop().unwrap();
+        assert_eq!(answer["is"], "change", "{answer}");
+    }
 }
 
 /// One note of half a second, as hard as can be: middle C, or the drum's own note.
@@ -359,6 +381,10 @@ fn measured(open: &mut OpenSong, track: Id, pitch: i64, long: Ticks) -> Numbers 
     while let Some([_, track]) = rendering.next() {
         sound.extend_from_slice(track);
     }
+    numbers(sound)
+}
+
+fn numbers(mut sound: Vec<[f32; 2]>) -> Numbers {
     // Loudness takes 0.4 s at least.
     sound.resize(sound.len().max(RATE as usize / 2), [0.0; 2]);
     let mut meter = Meter::new(RATE).unwrap();
@@ -395,6 +421,150 @@ fn no_sound_is_loud_at_the_first_press_and_they_are_about_as_loud() {
         }
         assert!(peak <= most, "{id} peaks at {peak}");
         assert!((loudness - was).abs() <= 3.0, "{id} is {loudness} LUFS");
+    }
+}
+
+/// The notes a file is tried with: those of its rows, or middle C.
+fn keys(sound: &Ready) -> Vec<i64> {
+    let mut open = empty();
+    let (track, _) = gives(&mut open, Of::Sound(&sound.id), None);
+    let records = open.stage().song().records();
+    let rows = records.of(Kind::Entry).filter(|(id, row)| {
+        let is_a_row = row.get("list") == Some(&"rows".into());
+        is_a_row && records.track_of(*id) == Some(track)
+    });
+    let rows = rows.filter_map(|(id, _)| records.value(id, "set.note")?.whole());
+    let rows: Vec<i64> = rows.collect();
+    match sound.sort {
+        SoundSort::Drum => rows,
+        SoundSort::Instrument => vec![60],
+    }
+}
+
+/// The track with these pitches together, half a second long and as hard as can be, every second for so many `times`, and then
+/// nothing for ten seconds.
+fn plays(id: &str, pitches: &[i64], times: i64) -> Vec<[f32; 2]> {
+    let second = 2 * 960;
+    let mut open = empty();
+    let (track, _) = gives(&mut open, Of::Sound(id), None);
+    let note = |(time, pitch): (i64, &i64)| NewNote {
+        at: Ticks(time * second),
+        pitch: *pitch,
+        len: Ticks(second / 2),
+        vel: 127,
+    };
+    let notes = (0..times).flat_map(|time| pitches.iter().map(move |pitch| (time, pitch)));
+    let clip = NewClip {
+        name: "Hits".into(),
+        repeats: Ticks(times * second),
+        from: Ticks(0),
+        notes: notes.map(note).collect(),
+        curves: vec![],
+        signature: None,
+        to: ClipAt::Song {
+            track,
+            at: Ticks(0),
+            long: None,
+        },
+    };
+    does(&mut open, |draft| draft.put_clip(clip).unwrap());
+    let render = open.to_hear(What::Bars {
+        from: Ticks(0),
+        to: Ticks((times + 10) * second),
+        tracks: vec![track],
+        only_these: false,
+        launched: vec![],
+    });
+    let mut rendering = render.begin().unwrap();
+    let mut sound = vec![];
+    while let Some([_, track]) = rendering.next() {
+        sound.extend_from_slice(track);
+    }
+    sound
+}
+
+fn peak(sound: &[[f32; 2]]) -> f64 {
+    let most = sound
+        .iter()
+        .flatten()
+        .fold(0.0f32, |most, x| most.max(x.abs()));
+    20.0 * f64::from(most).log10()
+}
+
+#[test]
+fn each_file_is_written_as_it_would_be_and_has_a_name_of_its_own() {
+    let mut names: Vec<&str> = SOUNDS.iter().map(|sound| sound.name).collect();
+    for ((id, text), sound) in SOUND_FILES.iter().zip(ready_sounds().iter()) {
+        assert_eq!(sound.written(), *text, "sounds/{id}.jsonl");
+        assert!(!names.contains(&&*sound.name), "two are {}", sound.name);
+        names.push(&sound.name);
+        let taken = SOUNDS.iter().any(|one| one.id == *id);
+        assert!(!taken && kit::describe::find(id).is_none(), "{id} is taken");
+    }
+    assert!(!SOUND_FILES.is_empty());
+}
+
+#[test]
+fn each_file_goes_where_a_plain_sound_goes() {
+    for sound in ready_sounds().iter() {
+        let of = Of::Sound(&sound.id);
+        let mut open = empty();
+        let (new, _) = gives(&mut open, of, None);
+        let empty = new_track(&mut open, "Mine");
+        new_node(&mut open, empty, "echo");
+        let before = open.stage().song().records().clone();
+        let (_, number) = gives(&mut open, of, Some(empty));
+        assert_eq!(on(&open, empty).len(), on(&open, new).len() + 1);
+        assert_eq!(refused(&mut open, empty).0, Why::InTheWay);
+        open.undo(number, ask()).unwrap();
+        assert!(*open.stage().song().records() == before);
+        let (next, _) = gives(&mut open, of, None);
+        let names = [new, next].map(|track| name(&open, track));
+        assert_eq!(names, [sound.name.clone(), format!("{} 2", sound.name)]);
+        let (why, _) = does(&mut open, |draft| {
+            match add_sound(draft, ready_sounds(), of, Some(new)) {
+                Err(NotAdded::Here(not)) => not.why,
+                _ => panic!("it isn't refused"),
+            }
+        });
+        assert_eq!(why, Why::InTheWay);
+    }
+}
+
+/// How loud each is isn't judged: that's printed beside the plain ones', for whoever listens.
+#[test]
+fn each_file_is_heard_ends_and_isnt_loud_at_the_first_press() {
+    for (id, pitch) in [("kick", 36), ("noise", 38), ("saw", 60)] {
+        let heard = hears(id, pitch);
+        println!("{id}: {:?} LUFS, peak {:?} dB", heard.loudness, heard.peak);
+    }
+    for sound in ready_sounds().iter() {
+        let id = &*sound.id;
+        let keys = keys(sound);
+        assert!(!keys.is_empty(), "{id} has no rows");
+        let is_drum = sound.sort == SoundSort::Drum;
+        for key in keys {
+            let heard = hears(id, key);
+            println!(
+                "{id} {key}: {:?} LUFS, peak {:?} dB",
+                heard.loudness, heard.peak
+            );
+            // Every hit of noise is another one.
+            let (times, most) = if is_drum { (64, -6.0) } else { (1, -13.0) };
+            let sound = plays(id, &[key], times);
+            let loudest = peak(&sound);
+            println!("{id} {key}: {loudest:.1} dB at the loudest of {times}");
+            assert!(loudest > -40.0, "{id} {key} isn't heard");
+            assert!(loudest <= most, "{id} {key} peaks at {loudest}");
+            let end = peak(&sound[sound.len() - RATE as usize / 10..]);
+            assert!(end < -80.0, "{id} {key} never ends: {end}");
+        }
+        if !is_drum {
+            let sound = plays(id, &[60, 64, 67], 1);
+            assert!(peak(&sound) > -40.0, "a chord of {id} isn't heard");
+            let end = peak(&sound[sound.len() - RATE as usize / 10..]);
+            assert!(end < -80.0, "a chord of {id} never ends: {end}");
+        }
     }
 }
 

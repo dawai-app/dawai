@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# affects: crates/**, Cargo.toml, Cargo.lock, .cargo/**, rust-toolchain*, plan/node-files.md, checks/only/*, checks/parts.json, checks/programs.py, checks/quick/rust-test
+# affects: crates/**, Cargo.toml, Cargo.lock, .cargo/**, rust-toolchain*, plan/node-files.md, sounds/**, checks/only/*, checks/parts.json, checks/programs.py, checks/quick/rust-test
 """Every Rust test passes.
 
 In `./check quick`, only the tests that the change can reach: those of the crates it changes, and of every crate that uses
@@ -34,7 +34,8 @@ def reached(changed):
         return None
     packages = json.loads(read.stdout)["packages"]
     folders = {os.path.relpath(Path(p["manifest_path"]).parent): p["name"] for p in packages}
-    # What a crate reads outside its own folder. checks/quick/rust-reads finds any that aren't said there.
+    # What a crate reads outside its own folder: a file, or with a / at the end a folder. checks/quick/rust-reads finds any
+    # that aren't said there.
     readers = {}
     for name, rule in json.loads(Path("checks/parts.json").read_text())["crates"].items():
         for file in rule.get("reads", []):
@@ -44,7 +45,7 @@ def reached(changed):
         if not concerns(file):
             continue
         inside = [name for folder, name in folders.items() if file.startswith(folder + "/")]
-        reading = readers.get(file, set())
+        reading = {name for read, names in readers.items() if file == read or read.endswith("/") and file.startswith(read) for name in names}
         # A Cargo.toml can change what outside packages are built with.
         if len(inside) > 1 or file.endswith("/Cargo.toml") or not (inside or reading):
             return None

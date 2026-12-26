@@ -45,7 +45,7 @@ pub use open_song::{Health, Late, Loudness, Moves, Off, OpenSong, RATE, Sounding
 pub use owner::Owner;
 pub use render::{Render, Rendered, Rendering, Renders, What};
 pub use shelf::Shelf;
-pub use sounds::ready_sounds;
+pub use sounds::{SOUND_FILES, ready_sounds};
 pub use test_song::test_song;
 pub use tools::{Exported, Find, HowItIs, Push, Reach};
 pub use you::{PERSON, You};
