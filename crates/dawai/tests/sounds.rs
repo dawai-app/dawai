@@ -622,9 +622,9 @@ fn a_sound_used_in_place_of_another_is_about_as_loud_at_most() {
         let (track, _) = gives(&mut open, Of::Sound(old), None);
         if let Some(level) = turned {
             let node = the(&open, track, old);
-            turns(&mut open, node, "set.level", level);
+            turns(&mut open, node, "set.level", level.into());
         }
-        let key = |id| {
+        let key = |id: &str| {
             if id == "metal_noise" {
                 42
             } else if id == "noise" {
@@ -649,8 +649,8 @@ fn a_saw_for_one_that_dies_away_is_about_as_loud() {
     let mut open = empty();
     let (track, _) = gives(&mut open, Of::Sound("saw"), None);
     let around = the(&open, track, "notes");
-    turns(&mut open, around, "set.sustain", 0.0);
-    turns(&mut open, around, "set.decay", 150.0);
+    turns(&mut open, around, "set.sustain", 0.0.into());
+    turns(&mut open, around, "set.decay", 150.0.into());
     let was = measured(&mut open, track, 60, Ticks(960));
     uses(&mut open, Of::Sound("saw"), track);
     let now = measured(&mut open, track, 60, Ticks(960));
@@ -662,11 +662,14 @@ fn a_saw_for_one_that_dies_away_is_about_as_loud() {
 /// Or a new sound in place of a silent one would be silent too, and look broken.
 #[test]
 fn what_cant_be_heard_doesnt_make_the_new_one_quiet() {
-    for (setting, to) in [("set.level", -60.0.into()), ("on", false.into())] {
+    for (setting, to) in [
+        ("set.level", song::Value::from(-60.0)),
+        ("on", false.into()),
+    ] {
         let mut open = empty();
         let (track, _) = gives(&mut open, Of::Sound("saw"), None);
         let node = the(&open, track, "saw");
-        turns::<song::Value>(&mut open, node, setting, to);
+        turns(&mut open, node, setting, to);
         uses(&mut open, Of::Sound("tone"), track);
         let level = setting_of_level(&open, the(&open, track, "tone"));
         assert_eq!(level, levels::instead("tone"), "{setting}");
@@ -690,7 +693,7 @@ fn changing_back_and_forth_doesnt_end_quieter_each_time() {
     assert_eq!(ends[..2], ends[4..]);
 }
 
-fn turns<T: Into<song::Value>>(open: &mut OpenSong, node: Id, field: &str, to: T) {
+fn turns(open: &mut OpenSong, node: Id, field: &'static str, to: song::Value) {
     let step = Step::set(node, field, to);
     does(open, |draft| draft.step(step).unwrap());
 }

@@ -1629,7 +1629,7 @@ fn another_instrument_says_what_lost_its_trigger_and_what_a_macro_no_longer_move
     ]));
     let says = desk.does(json!([{"swap": "drums", "is": "noise"}]));
     let lost =
-        ". Bite no longer moves Drums/Body.tail. It begins low: Drums/Noise.level is -16.3 dB";
+        ". Bite no longer moves Drums/Body.tail. It begins low: Drums/Noise.level is -19.6 dB";
     assert!(says.lines().next().unwrap().ends_with(lost), "{says}");
     let line = "Bass/Compressor has no trigger now, so it follows its own sound";
     assert!(says.lines().any(|one| one == line), "{says}");

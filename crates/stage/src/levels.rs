@@ -195,7 +195,8 @@ impl Old {
             // Nobody has measured one of the two, so only their numbers can be compared.
             None => self.number.unwrap_or(most),
         };
-        let begins = as_loud.min(most);
+        // In whole tenths, because agents are shown it. Down, so it's never louder, but one that's a hair under a tenth is that tenth.
+        let begins = (as_loud.min(most) * 10.0 + 1e-6).floor() / 10.0;
         level_of(records, is).map_or(begins, |(_, low, high)| begins.clamp(low, high))
     }
 }
