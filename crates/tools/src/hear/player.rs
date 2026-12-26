@@ -49,7 +49,7 @@ pub(super) fn hear(
         return Err(Refusal::new(wrong, fix));
     };
     let first = match &bars {
-        Some(bars) => line_with_all(stage, &names, (&name, &on), &loops, bars.bars),
+        Some(bars) => line_with_all(stage, (&name, &on), &loops, bars.bars),
         None => first_line(stage, &names, &name, &on, &loops),
     };
     let first = first + &song.tried;
@@ -73,7 +73,7 @@ pub(super) fn hear(
     Ok(Halfway::Again(Box::new(move |goes_on| {
         let went = waits(&told, called, goes_on, busy)?;
         let gave = all_right(&song.records, player, &name, went, is_tried)?;
-        let first = first + &about(&song.records, player, &loops, &gave) + &chances + &beside;
+        let first = first + &about(&song.records, &loops, &gave) + &chances + &beside;
         Ok(Box::new(move |call: &mut Call| {
             let round = round(&song.records, player, (first, &name), &loops, &gave);
             let asked = bars.unwrap_or_else(|| {
@@ -103,7 +103,6 @@ fn which(loops: &FirstLoops) -> String {
 /// `restless, loops 1-2 on the song, bars 17-24, after #12. Everything else plays as written.`
 fn line_with_all(
     stage: &Stage,
-    names: &Names,
     (name, on): (&str, &str),
     loops: &FirstLoops,
     (first, last): (i64, i64),
@@ -182,7 +181,7 @@ fn all_right(
 }
 
 /// What else is in the sound, and what isn't as the player gave it, a line for each.
-fn about(records: &Records, player: Id, loops: &FirstLoops, all: &[(Gave, SetsTried)]) -> String {
+fn about(records: &Records, loops: &FirstLoops, all: &[(Gave, SetsTried)]) -> String {
     let names = Names::new(records);
     let mut says = String::new();
     // For one on a setting the first line has said it.

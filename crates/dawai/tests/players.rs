@@ -444,8 +444,9 @@ fn long_song(on: impl Fn(Id) -> (Id, Option<&'static str>), code: &str) -> (Open
         track.and_then(|track| records.name(track)) == Some("Bass")
     };
     let is_filter = |id: &Id| records.value(*id, "is") == Some("filter".into());
-    let mut nodes = records.of(Kind::Node).map(|(id, _)| id);
-    let filter = nodes.find(|id| is_filter(id) && bass(id)).unwrap();
+    let nodes = records.of(Kind::Node).map(|(id, _)| id);
+    let filters: Vec<Id> = nodes.filter(|id| is_filter(id) && bass(id)).collect();
+    let filter = filters[0];
     let player = song.new_id(Kind::Player);
     let (on, setting) = on(filter);
     let fields: [(&str, Value); 5] = [
