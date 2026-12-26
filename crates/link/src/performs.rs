@@ -52,8 +52,8 @@ fn a_setting<'a, 'j>(
 /// A setting as a ramp's title has it: a macro's name, or "Bass cutoff".
 fn called(records: &Records, node: Id, setting: &str) -> String {
     let name = |id: Id| records.name(id).unwrap_or_default().to_string();
-    let value = records.value(node, "is");
-    if value.and_then(|is| is.text()) == Some("macro") {
+    let is = records.value(node, "is");
+    if is.as_ref().and_then(|is| is.text()) == Some("macro") {
         return name(node);
     }
     match records.track_of(node) {
@@ -68,8 +68,9 @@ fn ramp_title(records: &Records, node: Id, setting: &str, to: f64, bars: u32) ->
     let is = records.value(node, "is");
     let info = is.and_then(|is| records.nodes().get(is.text()?));
     let of = info.and_then(|info| info.setting(setting));
-    let key = records.value(Id::SONG, "key").and_then(|key| key.text());
-    let to = of.map_or_else(|| to.to_string(), |of| of.write(to, NoteNames::of(key)));
+    let key = records.value(Id::SONG, "key");
+    let notes = NoteNames::of(key.as_ref().and_then(|key| key.text()));
+    let to = of.map_or_else(|| to.to_string(), |of| of.write(to, notes));
     let s = if bars == 1 { "" } else { "s" };
     let name = called(records, node, setting);
     format!("Ramp {name} to {to} over {bars} bar{s}")
