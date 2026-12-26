@@ -17,7 +17,7 @@ use song::{AddSample, By, Fact, Id, Kind, People, Records, Song, Step, Value, Wh
 use sound_files::NewWav;
 use stage::{
     Act, Ask, Asked, Cancelled, CantKeep, First, Keep, KeepPress, Landed, NotKept, Press, Refused,
-    Stage, Told, Turn, When,
+    Stage, StoppedAgents, Told, Turn, When,
 };
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
@@ -1051,6 +1051,7 @@ impl OpenSong {
                     | Told::PlayerIsGone { .. }
                     | Told::PlayerDidntStart { .. }
                     | Told::PlayerEnded { .. }
+                    | Told::AgentsStopped { .. }
             );
             if is_told && news.to != self.you.who {
                 let all = self.news.entry(news.to).or_default();
@@ -1071,6 +1072,15 @@ impl OpenSong {
         self.has_landed(cancelled.landed.as_ref());
         self.hand_over();
         Ok(cancelled)
+    }
+
+    /// Ends everything that agents have waiting or running: see [`Stage::stop_agents`]. If the song plays and nobody has asked to
+    /// hear it, only an agent can have started it, so that ends too.
+    pub fn stop_agents(&mut self, by: By) -> Result<StoppedAgents, Refused> {
+        let stopped = self.stage.stop_agents(by, !self.is_wanted())?;
+        self.has_landed(stopped.landed.as_ref());
+        self.hand_over();
+        Ok(stopped)
     }
 
     /// These recordings can be heard from now on: what each one's sample has in `file`, its rate, and its sound, left and

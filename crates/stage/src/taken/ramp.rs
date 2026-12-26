@@ -174,4 +174,42 @@ impl Stage {
             _ => false,
         }
     }
+
+    /// Ends every ramp of these that's still on its way, right where it is. Also one that's out of sight, because its node was
+    /// swapped for one with another unit or is gone: it would be back, still moving, once that's undone. Gives the settings, each
+    /// with whose ramp it was.
+    pub(crate) fn ends_ramps_of(
+        &mut self,
+        is_one: impl Fn(&Who) -> bool,
+    ) -> Vec<((Id, String), Who)> {
+        let now = self.now().running;
+        let ramps = self.taken.0.iter().filter(|(_, line)| {
+            matches!(line.by, Taker::Ramp { .. }) && line.is_moving(now) && is_one(&line.who)
+        });
+        let all: Vec<_> = ramps
+            .map(|(which, line)| (which.clone(), line.who.clone()))
+            .collect();
+        for (which, _) in &all {
+            if self.ends_ramp(which.0, &which.1) {
+                continue;
+            }
+            if let Some(line) = self.taken.0.get_mut(which)
+                && let Taker::Ramp { from, to, .. } = &mut line.by
+            {
+                let is = between(line.scale, *from, *to, now);
+                (*from, *to) = ((now, is), (now, is));
+            }
+        }
+        all
+    }
+}
+
+/// Where a ramp has got to, for a setting that nothing sounds with just now. Otherwise the sound says where it is.
+fn between(scale: Scale, from: (Ticks, f64), to: (Ticks, f64), now: Ticks) -> f64 {
+    let long = (to.0.0 - from.0.0).max(1) as f64;
+    let part = ((now.0 - from.0.0) as f64 / long).clamp(0.0, 1.0);
+    match scale {
+        Scale::ByTimes => from.1 * (to.1 / from.1).powf(part),
+        Scale::Evenly | Scale::Never => from.1 + (to.1 - from.1) * part,
+    }
 }

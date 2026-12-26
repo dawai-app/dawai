@@ -72,6 +72,9 @@ pub(crate) struct Landing {
     pending: BTreeMap<u64, Pending>,
     /// The second part of each clip that was cut in two.
     parts: HashMap<Id, SecondPart>,
+    /// Those that were cancelled together and couldn't be forgotten, each with what undid it. It only lands together with that, or
+    /// after it, so that it's never heard.
+    only_with: BTreeMap<u64, u64>,
     /// What each held change needs, as far as that has been worked out.
     looks: HashMap<u64, Look>,
     /// The recordings that are ready to be heard, by file.
@@ -119,6 +122,56 @@ struct Search {
 }
 
 pub(crate) struct Looks(HashMap<u64, Look>);
+
+/// What became of changes that were cancelled together.
+#[derive(Debug)]
+pub(crate) struct Forgotten {
+    /// As if they had never been.
+    pub gone: BTreeSet<u64>,
+    /// These land together with what undid them, so that nothing is heard of either.
+    pub stay: BTreeSet<u64>,
+}
+
+/// What some changes have touched, to see whether another did anything to the same.
+#[derive(Default)]
+struct Touched {
+    any: HashSet<Id>,
+    whole: HashSet<Id>,
+    fields: HashSet<(Id, Field)>,
+    /// The nodes that were given a setting.
+    set: HashSet<Id>,
+}
+
+impl Touched {
+    fn adds(&mut self, facts: &[Fact]) {
+        for fact in facts {
+            let id = fact.id();
+            self.any.insert(id);
+            match fact {
+                Fact::Set { field, .. } => drop(self.fields.insert((id, *field))),
+                _ => drop(self.whole.insert(id)),
+            }
+            if gives_a_setting(fact) {
+                self.set.insert(id);
+            }
+        }
+    }
+
+    /// Whether they're about something that any of these is about. A node that got another type counts for its settings too.
+    fn are_in(&self, facts: &[Fact]) -> bool {
+        facts.iter().any(|fact| {
+            let id = fact.id();
+            match fact {
+                Fact::Set { field, .. } => {
+                    self.whole.contains(&id)
+                        || self.fields.contains(&(id, *field))
+                        || gives_a_type(fact).is_some() && self.set.contains(&id)
+                }
+                _ => self.any.contains(&id),
+            }
+        })
+    }
+}
 
 /// Why some changes can't land together now.
 #[derive(Clone, Debug, PartialEq)]
@@ -210,7 +263,7 @@ impl<'a> Together<'a> {
             }
             // Rule 3 too: a clip that was cut in two waits for what was waiting on it.
             let newest = |id| self.mark((id, None));
-            let waits = self.landing.cut_waits_for(number, fact, newest);
+            let waits = self.landing.cut_waits_for(number, fact, newest, set);
             if let Some(on) = waits.into_iter().find(|n| !set.contains(n)) {
                 return Err(Stop::Needs { by: number, on, id });
             }
@@ -440,6 +493,7 @@ impl Landing {
             is: HashMap::new(),
             pending: BTreeMap::new(),
             parts: HashMap::new(),
+            only_with: BTreeMap::new(),
             looks: HashMap::new(),
             loaded: HashSet::new(),
             #[cfg(test)]
@@ -535,45 +589,80 @@ impl Landing {
 
     /// The changes that have to be heard before this fact of a change, because of a cut: making the second part waits for what
     /// was waiting on the clip. And removing a clip waits as long as a second part that was cut from it does, or the bars up to
-    /// then would be silent. Not if the same change removes that part too.
-    /// `newest`: what made or removed a record last, of what has landed or is about to.
-    fn cut_waits_for(&self, number: u64, fact: &Fact, newest: impl Fn(Id) -> u64) -> Vec<u64> {
-        match fact {
-            Fact::Made(part, _) => self.waits_for(*part).collect(),
-            Fact::Gone(clip, _) if clip.kind() == Kind::Clip => {
-                let goes_too = &self.pending[&number].clips_gone;
-                let cut = { self.parts.iter() }
-                    .filter(|(id, part)| part.of == *clip && !goes_too.contains(id));
-                let mut waits = vec![];
-                for (id, _) in cut {
-                    let on: Vec<u64> = self.waits_for(*id).collect();
-                    // It was cut after all that it waits for, and before this removal.
-                    let Some(last) = on.last() else { continue };
-                    let from = newest(*id).max(last + 1);
-                    let older = self.pending.range(..number).rev().map(|(n, _)| *n);
-                    let mut older = older.take_while(|n| *n >= from);
-                    if let Some(cut) = older.find(|n| self.makes(*n, *id)) {
-                        waits.extend(on);
-                        // A person's removal brings that forward as well.
-                        waits.push(cut);
-                    }
-                }
-                waits
+    /// then would be silent. Not if the same change removes that part too. Bringing back a clip that still sounds waits in the
+    /// same way, because it comes back without those bars. Not if all that the second part waits for is settled by then: it's
+    /// heard right after.
+    /// `newest`: what made or removed a record last, of what has landed or is about to. `set`: what's about to.
+    fn cut_waits_for(
+        &self,
+        number: u64,
+        fact: &Fact,
+        newest: impl Fn(Id) -> u64,
+        set: &BTreeSet<u64>,
+    ) -> Vec<u64> {
+        let (clip, comes_back) = match fact {
+            Fact::Made(id, _) if id.kind() != Kind::Clip => return vec![],
+            Fact::Made(clip, _) => (*clip, true),
+            Fact::Gone(clip, _) if clip.kind() == Kind::Clip => (*clip, false),
+            _ => return vec![],
+        };
+        let mut waits = vec![];
+        if comes_back {
+            waits.extend(self.waits_for(clip));
+            if self.sound.get(clip).is_none() {
+                return waits;
             }
-            _ => vec![],
         }
+        let goes_too = &self.pending[&number].clips_gone;
+        let cut =
+            { self.parts.iter() }.filter(|(id, part)| part.of == clip && !goes_too.contains(id));
+        for (id, _) in cut {
+            let mut on: Vec<u64> = self.waits_for(*id).collect();
+            // It was cut after all that it waits for, and before this.
+            let Some(last) = on.last() else { continue };
+            let from = newest(*id).max(last + 1);
+            let older = self.pending.range(..number).rev().map(|(n, _)| *n);
+            let mut older = older.take_while(|n| *n >= from);
+            if let Some(cut) = older.find(|n| self.makes(*n, *id)) {
+                if comes_back {
+                    on.retain(|n| !self.is_settled_by(*n, set));
+                }
+                if !on.is_empty() {
+                    waits.extend(on);
+                    // A person's brings that forward as well.
+                    waits.push(cut);
+                }
+            }
+        }
+        waits
+    }
+
+    /// Whether nothing is left of this one to hear once these have landed.
+    fn is_settled_by(&self, number: u64, set: &BTreeSet<u64>) -> bool {
+        let later = set.range(number + 1..);
+        let later = later.flat_map(|later| &self.pending[later].facts);
+        let spots: HashSet<Spot> = later
+            .map(|fact| match fact {
+                Fact::Set { id, field, .. } => (*id, Some(*field)),
+                fact => (fact.id(), None),
+            })
+            .collect();
+        self.still_to_do(number).all(|fact| {
+            spots.contains(&(fact.id(), None))
+                || matches!(fact, Fact::Set { id, field, .. } if spots.contains(&(*id, Some(*field))))
+        })
     }
 
     /// The same as things are now.
     fn cut_waits_now(&self, number: u64, fact: &Fact) -> Vec<u64> {
-        let newest = |id| self.landed.get(&(id, None)).copied().unwrap_or(0);
-        self.cut_waits_for(number, fact, newest)
+        self.cut_waits_for(number, fact, |id| self.newest_now(id), &[number].into())
     }
 
-    /// Whether this one waits for `on` because of a cut.
-    pub fn is_cut_that_waits(&self, number: u64, on: u64) -> bool {
-        let mut facts = self.still_to_do(number);
-        facts.any(|fact| self.cut_waits_now(number, fact).contains(&on))
+    /// Whether this one waits for any of these because of a cut.
+    pub fn is_cut_that_waits(&self, number: u64, on: &BTreeSet<u64>) -> bool {
+        let facts = self.still_to_do(number);
+        let mut waits = facts.flat_map(|fact| self.cut_waits_now(number, fact));
+        waits.any(|number| on.contains(&number))
     }
 
     /// What a change that's still to land would do, less what later ones that landed first have settled. That's what
@@ -737,8 +826,16 @@ impl Landing {
             return false;
         }
         self.pass();
-        let change = self.pending.remove(&number).expect("it was looked up");
+        self.never_was(number);
         self.pending.remove(&undo);
+        true
+    }
+
+    /// It's gone, and what's made from here on is made on what there was before it.
+    fn never_was(&mut self, number: u64) {
+        let Some(change) = self.pending.remove(&number) else {
+            return;
+        };
         for (fact, on) in change.facts.iter().zip(&change.on).rev() {
             let sets = matches!(fact, Fact::Set { .. });
             if !sets {
@@ -751,20 +848,94 @@ impl Landing {
                 };
             }
         }
-        true
     }
 
-    fn together(&self, set: &BTreeSet<u64>) -> Result<Together<'_>, Stop> {
-        let mut together = Together::new(self);
-        // The newest to make or remove something decides, so what those before it did to that doesn't matter.
+    /// The same as [`Landing::forget`] for many that the newest change undid together, and that change is still to be added.
+    /// Those that something else has touched since stay, with the part of the undo that's about them. `since` is every change
+    /// after the first of them, and `facts_of` how many facts one has in the song.
+    pub fn forget_all<'a>(
+        &mut self,
+        numbers: &BTreeSet<u64>,
+        undo: &Change,
+        facts_of: impl Fn(u64) -> usize,
+        since: impl Iterator<Item = &'a Change>,
+    ) -> Forgotten {
+        let mut gone = numbers.clone();
+        gone.retain(|number| self.pending.contains_key(number));
+        let is_others = |c: &&Change| c.number != undo.number && !numbers.contains(&c.number);
+        let mut others: Vec<&Change> = since.filter(is_others).collect();
+        // The newest first: only what came after one counts for it. One that stays has touched things too.
+        let (mut touched, mut stay) = (Touched::default(), BTreeSet::new());
+        for number in gone.iter().rev() {
+            while let Some(newer) = others.pop_if(|other| other.number > *number) {
+                touched.adds(&newer.facts);
+            }
+            let facts = &self.pending[number].facts;
+            if touched.are_in(facts) {
+                touched.adds(facts);
+                stay.insert(*number);
+            }
+        }
+        gone.retain(|number| !stay.contains(number));
+        // An undo has the facts of each, one change after the other.
+        let mut facts = undo.facts.iter();
+        let mut left = vec![];
+        for undone in &undo.undoes {
+            let own = facts.by_ref().take(facts_of(*undone));
+            left.extend(own.filter(|_| stay.contains(undone)).cloned());
+        }
+        self.pass();
+        for number in gone.iter().rev() {
+            self.never_was(*number);
+        }
+        self.only_with
+            .retain(|number, _| self.pending.contains_key(number));
+        if !stay.is_empty() {
+            self.add(&Change {
+                facts: left,
+                ..undo.clone()
+            });
+            let with_it = stay.iter().map(|number| (*number, undo.number));
+            self.only_with.extend(with_it);
+        }
+        Forgotten { gone, stay }
+    }
+
+    /// What undid this one, if that has to land with it and isn't in the set.
+    fn lacks_its_undo(&self, number: u64, set: &BTreeSet<u64>) -> Option<Stop> {
+        let on = self.only_with.get(&number).copied();
+        let on = on.filter(|on| self.pending.contains_key(on) && !set.contains(on))?;
+        let id = self.pending[&number].facts.first()?.id();
+        Some(Stop::Needs { by: number, on, id })
+    }
+
+    /// What makes or removes each record last if these land now, for the records where that's one of these.
+    fn newest_of(&self, set: &BTreeSet<u64>) -> HashMap<Id, u64> {
+        let mut newest = HashMap::new();
         for number in set {
             for fact in &self.pending[number].facts {
-                let spot = (fact.id(), None);
-                if !matches!(fact, Fact::Set { .. }) && together.mark(spot) < *number {
-                    together.marks.insert(spot, *number);
+                let id = fact.id();
+                if !matches!(fact, Fact::Set { .. }) && self.newest_now(id) < *number {
+                    newest.insert(id, *number);
                 }
             }
         }
+        newest
+    }
+
+    /// What made or removed it last, of what has landed.
+    fn newest_now(&self, id: Id) -> u64 {
+        self.landed.get(&(id, None)).copied().unwrap_or(0)
+    }
+
+    fn together(&self, set: &BTreeSet<u64>) -> Result<Together<'_>, Stop> {
+        if let Some(stop) = { set.iter() }.find_map(|number| self.lacks_its_undo(*number, set)) {
+            return Err(stop);
+        }
+        let mut together = Together::new(self);
+        // The newest to make or remove something decides, so what those before it did to that doesn't matter.
+        let newest = self.newest_of(set).into_iter();
+        together.marks = newest.map(|(id, number)| ((id, None), number)).collect();
         for number in set {
             together.add(*number, &self.pending[number], set)?;
         }
@@ -1008,17 +1179,23 @@ impl Landing {
         match stop {
             // Whatever else was made on that same copy of the record can't land either.
             Stop::Needs { by, on, id } => {
-                let same = |(fact, of): (&Fact, &On)| {
-                    matches!(fact, Fact::Set { .. }) && fact.id() == *id && of.is_on(*on)
+                let of_set = self.newest_of(set);
+                let newest = |id| {
+                    of_set
+                        .get(&id)
+                        .copied()
+                        .unwrap_or_else(|| self.newest_now(id))
                 };
                 let too = |n: &u64| {
-                    let change = &self.pending[n];
+                    // As in `Together::add`: what a later one of the set settles isn't done, so it needs nothing. A clip that's
+                    // removed and brought back can stay in, or its undo would have nothing to undo.
+                    let mut left =
+                        { self.still_to_do_on(*n) }.filter(|(f, _)| newest(f.id()) <= *n);
                     n == by
-                        || change.facts.iter().zip(&change.on).any(same)
-                        || change
-                            .facts
-                            .iter()
-                            .any(|fact| self.cut_waits_now(*n, fact).contains(on))
+                        || left.any(|(fact, of)| {
+                            matches!(fact, Fact::Set { .. }) && fact.id() == *id && of.is_on(*on)
+                                || self.cut_waits_for(*n, fact, newest, set).contains(on)
+                        })
                 };
                 let all: Vec<u64> = others().filter(too).collect();
                 if Some(*by) == number {
@@ -1236,8 +1413,23 @@ impl Landing {
     pub fn is_simple(&mut self, number: u64) -> bool {
         let mut facts = self.pending[&number].facts.iter();
         facts.all(changes_no_more_than_a_number)
+            && !self.lets_a_swap_land(number)
             && !self.lets_a_cut_land(number)
             && self.would(&[number].into(), false).is_ok()
+    }
+
+    /// Whether it takes away a setting of a node that another change is still to make another type. That one may have no place for
+    /// the setting, and wait until it's gone.
+    fn lets_a_swap_land(&self, number: u64) -> bool {
+        let facts = self.pending[&number].facts.iter();
+        let mut cleared = facts.filter_map(|fact| match fact {
+            Fact::Set { id, now: None, .. } if gives_a_setting(fact) => Some(*id),
+            _ => None,
+        });
+        cleared.any(|node| {
+            let mut waiting = self.pending.values().flat_map(|change| &change.facts);
+            waiting.any(|fact| fact.id() == node && gives_a_type(fact).is_some())
+        })
     }
 
     /// Whether the second part of a clip that was cut waits for this one, or for an older one that this one settles.
@@ -1279,6 +1471,13 @@ impl Landing {
             passed: false,
         };
         self.looks.insert(number, look);
+    }
+
+    /// Forgets all that was worked out of what's held, so that it's worked out again, by the same changes as before.
+    pub fn forget_what_was_found(&mut self) {
+        for look in self.looks.values_mut() {
+            (look.found, look.passed, look.old) = (None, false, false);
+        }
     }
 
     pub fn has_found(&self, number: u64) -> bool {
@@ -1373,9 +1572,11 @@ impl Landing {
         files
     }
 
-    /// Changes that are still to land, from before this one, that these facts gave the value they were made for.
+    /// Changes that are still to land, from before this one, that these facts gave the value they were made for. Or that
+    /// they made or removed the same thing as.
     pub fn heard_early(&self, facts: &[Fact], before: u64) -> Vec<u64> {
         let mut now: HashMap<Spot, &Value> = HashMap::new();
+        let (mut made, mut gone) = (HashSet::new(), HashSet::new());
         for fact in facts {
             match fact {
                 Fact::Set {
@@ -1387,9 +1588,11 @@ impl Landing {
                     now.insert((*id, Some(*field)), value);
                 }
                 Fact::Made(id, record) => {
+                    made.insert(*id);
                     now.extend(record.fields().map(|(f, value)| ((*id, Some(f)), value)));
                 }
-                _ => {}
+                Fact::Gone(id, _) => drop(gone.insert(*id)),
+                Fact::Set { .. } => {}
             }
         }
         let gives = |fact: &Fact| match fact {
@@ -1399,7 +1602,9 @@ impl Landing {
                 now: Some(value),
                 ..
             } => now.get(&(*id, Some(*field))) == Some(&value),
-            _ => false,
+            Fact::Set { .. } => false,
+            Fact::Made(id, _) => made.contains(id),
+            Fact::Gone(id, _) => gone.contains(id),
         };
         let early = self.pending.range(..before);
         let early = early.filter(|(_, change)| change.facts.iter().any(gives));

@@ -157,6 +157,8 @@ pub enum What {
     },
     /// A cue that was still waiting was taken back.
     TookBack,
+    /// Everything that agents had waiting or running was ended. What it cancelled in the song is a change with the same number.
+    StoppedAgents,
     Press(Press),
     /// Something's moment came, or its recording.
     Landing,

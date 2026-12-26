@@ -342,6 +342,65 @@ fn undone(edits: usize, in_a_group: bool) {
     assert_eq!(list, []);
 }
 
+/// "Stop agents" with this many of their edits waiting, each on another note or all on 20 of them. One in the middle also makes a
+/// note that a person's waiting edit needs, if `needed`.
+fn stopping(edits: usize, on_the_same: bool, needed: bool) {
+    let (mut stage, _, notes) = playing();
+    let much_later = When::AtBar(1_000);
+    let clip = stage.song().records().get(notes[0]).unwrap().owner();
+    for n in 0..edits {
+        let note = notes[if on_the_same { n % 20 } else { n }];
+        let at = time(n as i64 % 200 * 240 + 1 + (n / 20) as i64);
+        let mut steps = vec![Step::set(note, "at", at)];
+        let mine = stage.make_steps(|song| song.new_id(Kind::Note));
+        if needed && n == edits / 2 {
+            let fields = [
+                ("in", clip.unwrap().into()),
+                ("at", time(7)),
+                ("pitch", 90i64.into()),
+                ("len", time(120)),
+                ("vel", 100i64.into()),
+            ];
+            steps.push(Step::make(mine, fields));
+        }
+        let who = by(["agent", "other"][n % 2]);
+        stage.edit(steps, Ask::agent(who).at(much_later)).unwrap();
+        if needed && n == edits / 2 {
+            let louder = vec![Step::set(mine, "vel", 120i64)];
+            let ask = Ask::person(by("person")).at(much_later);
+            stage.edit(louder, ask).unwrap();
+        }
+    }
+    let mut times: Vec<f64> = (0..21)
+        .map(|_| {
+            let mut stage = stage.clone();
+            let started = Instant::now();
+            let stopped = stage.stop_agents(by("person"), false).unwrap();
+            let took = started.elapsed().as_secs_f64() * 1e3;
+            // Where all are on the same notes, those before the one that stays can still go or not. Without it, all do.
+            assert!(needed || stopped.cancelled.len() == edits, "{stopped:?}");
+            assert!(!needed || !stopped.stays.is_empty());
+            took
+        })
+        .collect();
+    times.sort_by(f64::total_cmp);
+    let on = if on_the_same {
+        "on 20 notes"
+    } else {
+        "each on its own note"
+    };
+    let and = if needed {
+        ", and a person's needs one"
+    } else {
+        ""
+    };
+    let what = format!("agents stopped with {edits} edits, {on}{and}");
+    println!(
+        "{what:70} usually {:.3} ms, at most {:.3} ms",
+        times[10], times[20]
+    );
+}
+
 /// A bar cleared on 200 tracks waits for a paste of 50,000 notes in the clips it cuts. What a knob costs meanwhile.
 fn cleared() {
     const BAR: i64 = 3_840;
@@ -429,6 +488,11 @@ fn took(what: &str, work: impl FnOnce()) {
 }
 
 fn main() {
+    for on_the_same in [false, true] {
+        for needed in [false, true] {
+            stopping(1_000, on_the_same, needed);
+        }
+    }
     println!("Cleared on many tracks:");
     cleared();
     println!();

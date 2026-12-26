@@ -100,6 +100,37 @@ impl Stage {
         has
     }
 
+    /// Ends every player that one of these started, also one that hasn't begun yet. If somebody else is starting it again, or had
+    /// started it before, that's theirs and goes on. Gives each player with everyone of these who had it.
+    pub(crate) fn ends_players_of(
+        &mut self,
+        is_one: impl Fn(&Who) -> bool,
+        by: &Who,
+        turned: &mut Turned,
+    ) -> BTreeSet<(Id, Who)> {
+        let players = &self.players;
+        let all = players.runs.keys().chain(players.starting.keys());
+        let all: BTreeSet<Id> = all.copied().collect();
+        let mut ended = BTreeSet::new();
+        for player in all {
+            let runs = self.players.runs.get(&player).map(|runs| runs.by.clone());
+            let starts = self.players.starting.remove(&player);
+            let is_run = runs.as_ref().is_some_and(&is_one);
+            let is_start = starts.as_ref().is_some_and(|starts| is_one(&starts.by));
+            // Nothing of a person's is left of it, or it runs for them already.
+            if is_run || is_start && runs.is_none() {
+                self.ends(player, Ended::By(by.clone()), turned);
+            }
+            ended.extend(runs.filter(|_| is_run).map(|who| (player, who)));
+            match starts {
+                Some(starts) if is_start => drop(ended.insert((player, starts.by))),
+                Some(starts) => drop(self.players.starting.insert(player, starts)),
+                None => {}
+            }
+        }
+        ended
+    }
+
     /// It doesn't run any more. What it has sounding is let go, and what's written there plays the rest.
     fn ends(&mut self, player: Id, how: Ended, turned: &mut Turned) {
         let track = self.track_of_player(player);

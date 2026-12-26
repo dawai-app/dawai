@@ -233,7 +233,6 @@ impl History {
                 fact,
             });
             undone.extend(places);
-            self.undone_by.insert(*undoes, number);
         }
         let mut links = Vec::with_capacity(change.facts.len());
         for (n, fact) in change.facts.iter().enumerate() {
@@ -251,7 +250,10 @@ impl History {
                 fact: n,
             };
         }
+        // The newest first, as they were undone: one can be the undo of another that's undone here too, and that one's own undoing
+        // is what counts in the end.
         for undoes in &change.undoes {
+            self.undone_by.insert(*undoes, number);
             self.no_longer_counts(*undoes);
         }
         if let Some(group) = &change.group {
@@ -295,12 +297,7 @@ impl History {
     /// Undoes these changes, except any that are undone already. Refuses if someone has changed the
     /// same thing since. Returns the ones it undid, newest first.
     pub fn undo(&self, draft: &mut Draft, targets: &[u64]) -> Result<Vec<u64>, Refusal> {
-        let mut undoing = Undoing {
-            history: self,
-            newest: HashMap::new(),
-            there: HashMap::new(),
-        };
-        let (mut undoes, mut facts, mut clashes) = (vec![], vec![], vec![]);
+        let (mut undoes, mut standing) = (vec![], Standing::new(self));
         let mut looked_at = None;
         for number in targets.iter().rev() {
             let logged = self.logged(*number).ok_or_else(|| self.missing(*number))?;
@@ -314,19 +311,10 @@ impl History {
                     return Err(Refusal::new(wrong, TOO_OLD).why(Why::NotThere));
                 }
             }
-            if self.undone_by.contains_key(number) {
-                continue;
+            if standing.has(*number) {
+                standing.is_undone(*number);
+                undoes.push(*number);
             }
-            for (n, fact) in logged.change.facts.iter().enumerate().rev() {
-                let place = Place {
-                    change: *number,
-                    fact: n,
-                };
-                clashes.extend(undoing.clash(draft.records, place, fact));
-                undoing.step_back(fact, logged.links[n].before);
-                facts.push((place, fact));
-            }
-            undoes.push(*number);
         }
         if undoes.is_empty() {
             let number = targets.last().copied().unwrap_or(0);
@@ -337,13 +325,78 @@ impl History {
             let refusal = Refusal::new(wrong, fix).why(Why::AlreadyUndone);
             return Err(refusal.caused_by(vec![cause]));
         }
+        self.turns_back(draft, &mut Undoing::new(self), &undoes)?;
+        Ok(undoes)
+    }
+
+    /// Turns round all that these changes did. They come newest first, and none is undone.
+    fn turns_back(
+        &self,
+        draft: &mut Draft,
+        undoing: &mut Undoing,
+        undoes: &[u64],
+    ) -> Result<(), Refusal> {
+        let (mut facts, mut clashes) = (vec![], vec![]);
+        for number in undoes {
+            let logged = self.logged(*number).ok_or_else(|| self.missing(*number))?;
+            for (n, fact) in logged.change.facts.iter().enumerate().rev() {
+                let place = Place {
+                    change: *number,
+                    fact: n,
+                };
+                clashes.extend(undoing.clash(draft.records, place, fact));
+                undoing.step_back(fact, logged.links[n].before);
+                facts.push((place, fact));
+            }
+        }
         self.refuse(draft.records, clashes)?;
         for (_, fact) in &facts {
             draft.put((*fact).clone().reversed())?;
         }
         self.refuse(draft.records, undoing.left_behind(draft.records, &facts))?;
-        self.refuse(draft.records, undoing.needs(draft.records, &facts))?;
-        Ok(undoes)
+        self.refuse(draft.records, undoing.needs(draft.records, &facts))
+    }
+
+    /// Those of these changes that aren't undone, if the newest is undone first. One that's undone by another of them counts
+    /// too, because it's back once that is.
+    pub fn standing(&self, targets: &[u64]) -> Vec<u64> {
+        let mut standing = Standing::new(self);
+        let mut all: Vec<u64> = { targets.iter().rev().copied() }
+            .filter(|number| {
+                let stands = standing.has(*number);
+                if stands {
+                    standing.is_undone(*number);
+                }
+                stands
+            })
+            .collect();
+        all.reverse();
+        all
+    }
+
+    /// Which of these can be undone, if each that can't is left as it is: the newest first, each on top of those before. So
+    /// whatever one that stays stands on stays too. The records are as they were afterwards.
+    pub fn those_that_can(&self, records: &mut Records, targets: &[u64]) -> Vec<u64> {
+        let (mut undoing, mut standing) = (Undoing::new(self), Standing::new(self));
+        let (mut can, mut done) = (vec![], vec![]);
+        for number in targets.iter().rev() {
+            let Some(change) = self.change(*number).filter(|_| standing.has(*number)) else {
+                continue;
+            };
+            let before = undoing.known_of(&change.facts);
+            let went = records.change(|draft| self.turns_back(draft, &mut undoing, &[*number]));
+            match went {
+                Ok(facts) => {
+                    done.extend(facts);
+                    standing.is_undone(*number);
+                    can.push(*number);
+                }
+                Err(_) => undoing.knows_again(before),
+            }
+        }
+        records.put_back(done);
+        can.reverse();
+        can
     }
 
     fn missing(&self, number: u64) -> Refusal {
@@ -449,6 +502,43 @@ impl Trace {
     }
 }
 
+/// Which changes aren't undone, partway through undoing some.
+struct Standing<'a> {
+    history: &'a History,
+    /// Only those that are different by now.
+    now: HashMap<u64, bool>,
+}
+
+impl Standing<'_> {
+    fn new(history: &History) -> Standing<'_> {
+        Standing {
+            history,
+            now: HashMap::new(),
+        }
+    }
+
+    fn has(&self, number: u64) -> bool {
+        let was = || !self.history.undone_by.contains_key(&number);
+        self.now.get(&number).copied().unwrap_or_else(was)
+    }
+
+    /// If it was an undo, what that undid is back, and so on.
+    fn is_undone(&mut self, number: u64) {
+        let mut next = vec![(number, false)];
+        while let Some((number, stands)) = next.pop() {
+            self.now.insert(number, stands);
+            let undid = self.history.change(number).map_or(&[][..], |c| &c.undoes);
+            next.extend(undid.iter().map(|undid| (*undid, !stands)));
+        }
+    }
+}
+
+/// What an undo partway through knew of some things.
+struct Known {
+    newest: Vec<((Id, Option<Field>), Option<Place>)>,
+    there: Vec<(Id, Option<bool>)>,
+}
+
 /// An undo partway through.
 struct Undoing<'a> {
     history: &'a History,
@@ -460,6 +550,45 @@ struct Undoing<'a> {
 }
 
 impl Undoing<'_> {
+    fn new(history: &History) -> Undoing<'_> {
+        Undoing {
+            history,
+            newest: HashMap::new(),
+            there: HashMap::new(),
+        }
+    }
+
+    /// What it knows of all that these facts are about, to go back to if they can't be undone.
+    fn known_of(&self, facts: &[Fact]) -> Known {
+        let about = facts.iter().map(|fact| match fact {
+            Fact::Set { id, field, .. } => (*id, Some(*field)),
+            fact => (fact.id(), None),
+        });
+        Known {
+            newest: about
+                .map(|about| (about, self.newest.get(&about).copied()))
+                .collect(),
+            there: { facts.iter().map(Fact::id) }
+                .map(|id| (id, self.there.get(&id).copied()))
+                .collect(),
+        }
+    }
+
+    fn knows_again(&mut self, known: Known) {
+        for (about, place) in known.newest {
+            match place {
+                Some(place) => self.newest.insert(about, place),
+                None => self.newest.remove(&about),
+            };
+        }
+        for (id, there) in known.there {
+            match there {
+                Some(there) => self.there.insert(id, there),
+                None => self.there.remove(&id),
+            };
+        }
+    }
+
     fn newest(&self, id: Id, field: Option<Field>) -> Place {
         let known = self.newest.get(&(id, field)).copied();
         known.unwrap_or_else(|| {
