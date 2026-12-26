@@ -132,7 +132,7 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
   if (stuck) return <><NoDrops /><CouldNotStart why={sentence(stuck.wrong).trim()} first={stuck.first ? onFirst : undefined} again={ABOUT_A_SONG.test(stuck.wrong) ? undefined : again} /></>;
   if (known.state === "opening") return <><NoDrops /><NotYet there={known.there} quit={quit} /></>;
   // By `key`: it keeps what's selected and open by ids, so it begins afresh with another song.
-  return <Movers value={names}><Window key={known.songs} none={!music} fault={fault} quit={quit} song={song} now={now} act={act} trouble={troubleOf(known)} saved={savedAs(known.saving)} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} volume={volume} unheard={playback.unheard} said={said} onSaid={unsay} importing={importing} first={known.songs ? undefined : first} /></Movers>;
+  return <Movers value={names}><Window key={known.songs} none={!music} fault={fault} quit={quit} song={song} now={now} act={act} trouble={troubleOf(known)} saved={savedAs(known.saving)} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} volume={volume} unheard={playback.unheard} said={said} onSaid={unsay} importing={importing} onChosen={dawai.choose} first={known.songs ? undefined : first} /></Movers>;
 }
 
 /** Where there's no window to take it, what's dropped does nothing. Without this the browser would leave dawai and open the

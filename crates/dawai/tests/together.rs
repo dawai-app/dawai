@@ -11,6 +11,8 @@ use serde_json::{Value, json};
 mod agent;
 #[path = "together/became.rs"]
 mod became;
+#[path = "together/chosen.rs"]
+mod chosen;
 #[path = "together/exports.rs"]
 mod exports;
 #[path = "together/files.rs"]
