@@ -284,16 +284,14 @@ impl Desk {
         let me = fields.get("me").and_then(Value::as_str);
         let people = self.on_the_song(|dawai| dawai.people());
         let asker = me.zip(people.ok());
-        let asker = asker.and_then(|(me, people)| {
-            self.agents.known(me, &people, Instant::now()).ok()
-        });
+        let asker =
+            asker.and_then(|(me, people)| self.agents.known(me, &people, Instant::now()).ok());
         let Some(asker) = asker else {
             return String::new();
         };
         let song = self.on_the_song(|dawai| dawai.run());
-        let line = song.and_then(|song| {
-            self.calls(&asker, song, false, fields, crate::moved::line)
-        });
+        let line =
+            song.and_then(|song| self.calls(&asker, song, false, fields, crate::moved::line));
         line.unwrap_or_default()
     }
 
