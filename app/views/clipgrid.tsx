@@ -19,7 +19,7 @@ const given = (name: string | undefined) => (name === undefined || /^Row \d+$/.t
 /** The number of the open slot's row, from 0. It goes with its row when rows move, or one above goes. */
 export function useOpenSlot(rows: Song["rows"]) {
   const [slot, setSlot] = useState(0), [seen, see] = useState<{ slot: number; row?: string }>({ slot });
-  const row = rows?.[slot]?.id, moved = seen.slot === slot && seen.row !== undefined && seen.row !== row ? rows!.findIndex((r) => r.id === seen.row) : -1;
+  const row = rows?.[slot]?.id, moved = seen.slot === slot && seen.row !== undefined && seen.row !== row ? (rows?.findIndex((r) => r.id === seen.row) ?? -1) : -1;
   if (moved >= 0) setSlot(moved);
   else if (seen.slot !== slot || seen.row !== row) see({ slot, row });
   return [slot, setSlot] as const;
