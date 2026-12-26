@@ -174,15 +174,18 @@ impl<'a> Cut<'a> {
                 let first = into + 1 - (until.0 - since.max(pattern.from).0);
                 let first = pattern.notes.partition_point(|n| n.at.0 < first);
                 let end = pattern.notes.partition_point(|n| n.at.0 <= into);
-                for note in pattern.notes[first..end].iter().rev() {
-                    if !self.looks() {
-                        return;
-                    }
+                // As many as may still be looked at.
+                let most = first.max(end.saturating_sub(self.left.get()));
+                self.left.set(self.left.get() - (end - most));
+                for note in pattern.notes[most..end].iter().rev() {
                     if self.matters(note.key)
                         && !self.finds(&Played::new(pattern, round, *note, None))
                     {
                         return;
                     }
+                }
+                if most > first {
+                    return;
                 }
                 // Those that the clip was trimmed into begin with it.
                 if pattern.from >= since && !self.back_over_the_rests(score, i) {
