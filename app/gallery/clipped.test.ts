@@ -63,7 +63,7 @@ test("in Song and Sound the Master tab says it has clipped, and Clear there or C
   await marked.focus(); // the screen check takes the keyboard away
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
-  await page.getByText("Mastering isn’t built yet.").waitFor();
+  await page.getByRole("heading", { name: "Loudness" }).waitFor();
   assert.equal(await marked.count(), 0);
   assert.equal(await plain.evaluate((e) => e === document.activeElement), true, "the keyboard is on its tab");
   // It comes back with the next clip, in Sound too, and Clipped in Clips takes it away.
