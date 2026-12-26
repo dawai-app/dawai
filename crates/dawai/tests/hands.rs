@@ -1,5 +1,6 @@
-//! A person's hand on a fader whose track another one removes at a later bar (#1206). Until then it's heard, so it hears the hand.
-//! And when the hand lets go, nothing gets louder: not then, nor when the removal lands, is cancelled or is undone.
+//! A person's hand on something that an agent changes at a later bar: a fader whose track is removed (#1206), or a knob whose node is
+//! swapped (#1228). Until then it's heard, so it hears the hand. And when the hand lets go, nothing gets louder: not then, nor when
+//! what waits lands, is cancelled or is undone.
 use dawai::{Moves, OpenSong, test_song};
 use link::Dawai;
 use nodes as _; // so that this test program has them too
@@ -295,4 +296,123 @@ fn a_number_for_a_swap_that_waits_never_goes_to_what_sounds() {
         assert!(loudest < 1.1 * full, "{loudest}, of {full}");
         assert_eq!(fader.open.stage().settings(), []);
     }
+}
+
+/// The filter of the tune, which is what all of it goes through.
+fn filter(open: &OpenSong) -> Id {
+    let records = open.stage().song().records();
+    let is_it = |(id, node): &(Id, &Record)| {
+        let track = records.track_of(*id).and_then(|track| records.name(track));
+        node.get("is") == Some(&"filter".into()) && track == Some("Tune")
+    };
+    records.of(Kind::Node).find(is_it).unwrap().0
+}
+
+/// Another node takes this one's place, with every setting where it starts.
+fn swaps(open: &mut OpenSong, node: Id, is: &str, when: When) -> u64 {
+    let was = open.stage().song().records().get(node).unwrap();
+    let stored = was.fields().map(|(field, _)| field.to_string());
+    let stored = stored.filter(|field| field.starts_with("set."));
+    let mut steps: Vec<Step> = stored.map(|field| Step::clear(node, field)).collect();
+    steps.push(Step::set(node, "is", is));
+    open.edit(steps, agent(when)).unwrap().unwrap().number
+}
+
+/// The tune goes through a multiply that a hand has turned down, and a filter waits to take its place. That has no such setting.
+#[test]
+fn a_swap_for_a_node_without_that_setting_comes_under_a_hand() {
+    for is_cancelled in [true, false] {
+        let mut node = None;
+        let mut fader = fader(|open| {
+            let filter = filter(open);
+            swaps(open, filter, "multiply", When::Now);
+            node = Some(filter);
+        });
+        let hand = Step::set(node.unwrap(), "set.amount", 1.0);
+        let ask = || person().in_group("drag");
+        fader.open.turns(hand.clone(), ask()).unwrap();
+        fader.plays(BAR / 8);
+        fader.is_quiet();
+        let swap = swaps(&mut fader.open, node.unwrap(), "filter", When::AtBar(12));
+        assert_eq!(fader.open.lets_go(hand, ask()), Ok(None));
+        fader.is_quiet();
+        if is_cancelled {
+            fader.open.cancel(swap, by("a1")).unwrap();
+        } else {
+            // It lands, and there's nothing to hold. Undone, there is again.
+            fader.plays(10 * BAR);
+            assert_eq!(fader.open.stage().settings(), []);
+            assert!(fader.plays(2 * BAR) > fader.full / 10.0);
+            fader.open.undo(swap, agent(When::Now)).unwrap();
+            fader.plays(BAR / 8);
+        }
+        fader.is_quiet();
+        assert_eq!(fader.open.stage().settings().len(), 1);
+    }
+}
+
+/// How bright it is: all the steps from one sample to the next.
+fn brightness(open: &mut OpenSong, samples: usize) -> f32 {
+    let (mut last, mut all) = (0.0f32, 0.0);
+    let played = open.go_on(samples, |piece| {
+        for [left, _] in piece {
+            all += (left - last).abs();
+            last = *left;
+        }
+    });
+    played.unwrap();
+    all
+}
+
+/// The hand has a drive's tone at 200 Hz, and a room's goes down to 500. So that's where it goes, and not back up to 20 kHz.
+#[test]
+fn a_swap_for_a_node_with_a_smaller_range_comes_under_a_hand() {
+    let mut node = None;
+    let mut fader = fader(|open| {
+        let filter = filter(open);
+        swaps(open, filter, "drive", When::Now);
+        node = Some(filter);
+    });
+    let (node, open) = (node.unwrap(), &mut fader.open);
+    let bright = brightness(open, 2 * BAR);
+    let to = |hz: f64| Step::set(node, "set.tone", hz);
+    let ask = || person().in_group("drag");
+    open.turns(to(200.0), ask()).unwrap();
+    brightness(open, BAR / 8);
+    let dull = brightness(open, 2 * BAR);
+    assert!(dull < bright / 4.0, "{dull}, of {bright}");
+    swaps(open, node, "room", When::AtBar(30));
+    // An agent is told that it's wrong.
+    assert!(open.edit(vec![to(200.0)], agent(When::Now)).is_err());
+    assert!(open.lets_go(to(200.0), ask()).unwrap().is_some());
+    brightness(open, BAR / 8);
+    let after = brightness(open, 2 * BAR);
+    assert!(after < bright / 2.0, "{after}, of {bright}");
+    let records = open.stage().song().records();
+    assert_eq!(records.value(node, "set.tone"), Some(Value::Number(500.0)));
+}
+
+#[test]
+fn a_number_past_the_end_of_the_range_becomes_that_end() {
+    let mut fader = fader(|_| ());
+    fader.turns(-500.0);
+    fader.is_quiet();
+    assert!(fader.lets_go(-500.0));
+    fader.is_quiet();
+    let stored = fader.stored().and_then(|value| value.number());
+    assert!(stored.unwrap() < -40.0, "{stored:?}");
+}
+
+/// No window sends this. It stands for whatever nobody has thought of.
+#[test]
+fn an_edit_thats_refused_leaves_it_where_the_hand_was() {
+    let mut fader = fader(|_| ());
+    fader.turns(-40.0);
+    let nonsense = fader.to(f64::NAN);
+    let went = fader.open.lets_go(nonsense, person().in_group("drag"));
+    assert!(went.is_err());
+    fader.is_quiet();
+    assert!(fader.is_held());
+    assert_eq!(fader.stored(), Some(Value::Number(0.0)));
+    fader.is_loud_once_given_back();
 }

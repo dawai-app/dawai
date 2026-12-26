@@ -69,27 +69,33 @@ impl Stage {
 
     /// The hand is off, and this is the edit it made, if anything in the song is different by it. It keeps the setting if
     /// something else would move it. If not, what's stored is what's heard, once that has landed.
-    ///
-    /// If the node is gone from the song there's no edit, and the hand keeps the setting where it is. So nothing jumps while the
-    /// removal waits, nor when it's cancelled or undone.
     pub fn lets_go(&mut self, node: Id, id: &str, edit: Option<u64>) {
         let which = (node, id.to_string());
         let was_on = self.hand_on(node, id).is_some();
-        self.takes_the_hand_off(node, id, edit);
+        if !self.is_in_the_songs_unit(node, id) {
+            // The edit is for a node that isn't heard yet. What this hand did to the one before it was no edit.
+            self.gives_up(node, id);
+        } else {
+            let stored = self.song.records().value(node, &format!("set.{id}"));
+            self.takes_the_hand_off(node, id, edit, stored);
+        }
         self.notes_the_setting(&which);
         if was_on && edit.is_some() && self.is_over(&which) {
             self.notes_what_a_hand_left(&which);
         }
     }
 
-    fn takes_the_hand_off(&mut self, node: Id, id: &str, edit: Option<u64>) {
+    /// The hand is off, and there's no edit, because the song can't have what it did: the node is gone from it, or was swapped for
+    /// one that has no such setting, or the edit was refused. The hand keeps the setting where it is. So nothing jumps while the
+    /// removal or the swap waits, nor when that's cancelled or undone.
+    pub fn holds(&mut self, node: Id, id: &str) {
+        self.takes_the_hand_off(node, id, None, None);
+        self.notes_the_setting(&(node, id.to_string()));
+    }
+
+    /// `stored` is what the song has by its edit. Nothing if the hand holds it without one.
+    fn takes_the_hand_off(&mut self, node: Id, id: &str, edit: Option<u64>, stored: Option<Value>) {
         let key = (node, id.to_string());
-        let is_gone = self.is_gone(node);
-        if !is_gone && !self.is_in_the_songs_unit(node, id) {
-            // The edit is for a node that isn't heard yet. What this hand did to the one before it was no edit.
-            return self.gives_up(node, id);
-        }
-        let stored = self.song.records().value(node, &format!("set.{id}"));
         let holds = [self.sound(), self.song.records()].map(|song| has_curve(song, node, id));
         let has_player = self.player_for(&key).is_some();
         let Some(mut line) = self.taken.0.remove(&key) else {
@@ -104,7 +110,8 @@ impl Stage {
             return;
         };
         let held = !edits.is_empty() && !line.until_landed;
-        let holds = holds.contains(&true) || before.is_some() || has_player || held || is_gone;
+        let holds =
+            holds.contains(&true) || before.is_some() || has_player || held || stored.is_none();
         // As the song keeps it, so that the same value is the same.
         let last = stored.unwrap_or(last);
         let newest = edits.iter().rev().find(|(edit, _)| self.counts(*edit));
