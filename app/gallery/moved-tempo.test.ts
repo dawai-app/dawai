@@ -12,7 +12,7 @@ const panel = (page: Page) => page.getByRole("dialog", { name: "Tempo, signature
 const back = (page: Page) => page.getByRole("button", { name: "Back to 120" });
 /** What has been asked about the tempo, such as "turn_tempo 90". */
 const asked = (page: Page) => pretend(page, (p) => p.heard.flatMap((m) => (m.is === "turn_tempo" ? [`${m.is} ${m.now}`] : m.is === "let_go_tempo" || m.is === "give_tempo_back" || m.is === "edit" ? [m.is] : [])));
-const says = (page: Page, what: RegExp) => button(page).and(page.locator(`[title*="${what.source}"]`)).waitFor();
+const says = (page: Page, what: RegExp) => button(page).and(page.locator(`[title^="${what.source}"]`)).waitFor();
 /** So far up from the middle of the button. The button stays down. */
 async function drag(page: Page, up: number) {
   const box = (await button(page).boundingBox())!, x = box.x + 20, y = box.y + box.height / 2;
@@ -30,7 +30,7 @@ const open = async () => {
 test("a drag on the button moves the tempo without an edit, lets go, and opens nothing", async () => {
   const { page, faults } = await open();
   await drag(page, -40);
-  await says(page, /: 100 bpm, moved by you. The song’s tempo is 120./);
+  await says(page, /100 bpm, moved by you. The song’s tempo is 120./);
   assert.equal((await asked(page)).includes("let_go_tempo"), false, "the hand is still on it");
   await page.mouse.up();
   await frames(page);
@@ -40,7 +40,7 @@ test("a drag on the button moves the tempo without an edit, lets go, and opens n
   assert.deepEqual(await problems(page), []);
 
   await back(page).click();
-  await says(page, /: 120 bpm 4/);
+  await says(page, /120 bpm 4/);
   await back(page).waitFor({ state: "detached" });
   assert.equal((await asked(page)).at(-1), "give_tempo_back");
   assert.deepEqual(faults, []);
@@ -57,19 +57,19 @@ test("a press that hardly moves is a click, and ↑ ↓ under Now move the tempo
   assert.equal(await now.evaluate((e) => e === document.activeElement), true);
   await now.press("ArrowUp");
   // Each step once the last is answered: an answer that comes after a later step takes the box back to it (#1511).
-  await says(page, /: 121 bpm, moved by you/);
+  await says(page, /121 bpm, moved by you/);
   await frames(page);
   await now.press("Shift+ArrowUp");
-  await says(page, /: 121.1 bpm, moved by you/);
+  await says(page, /121.1 bpm, moved by you/);
   await frames(page);
   await now.press("ArrowDown");
-  await says(page, /: 120.1 bpm, moved by you/);
+  await says(page, /120.1 bpm, moved by you/);
   assert.deepEqual(await asked(page), ["turn_tempo 121", "let_go_tempo", "turn_tempo 121.1", "let_go_tempo", "turn_tempo 120.1", "let_go_tempo"]);
   assert.deepEqual(await problems(page), []);
 
   await now.fill("90");
   await now.press("Enter");
-  await says(page, /: 90 bpm, moved by you/);
+  await says(page, /90 bpm, moved by you/);
   assert.equal(await panel(page).getByRole("textbox", { name: "In the song" }).inputValue(), "120");
   await panel(page).getByRole("button", { name: "Make this the song’s tempo" }).click();
   // Not `back`: as soon as the edit is in, that says "Back to 90", and the tempo isn't given back yet.
@@ -161,7 +161,7 @@ test("a macro is given the tempo by picking it, and from the panel, and its row 
   assert.deepEqual(await problems(page), []);
   await page.keyboard.press("Escape");
   await page.locator(".pickbar").waitFor({ state: "detached" });
-  await says(page, /: 120 bpm 4/);
+  await says(page, /120 bpm 4/);
   // By keyboard: it connects, and opens no panel.
   await pick();
   await picks.focus();

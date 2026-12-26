@@ -70,7 +70,7 @@ test("a macro's list: each amount is dragged or typed, each connection removed, 
   await amount.nth(29).waitFor({ state: "detached" });
   assert.equal(await focused(page), "Remove: Energy moves Dirt", "the keyboard goes to the next one");
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Dirt: moves nothing yet" }).click();
+  await page.getByRole("button", { name: "Moves nothing yet: Dirt" }).click();
   const dirt = page.getByRole("dialog", { name: "What Dirt moves" });
   await dirt.getByRole("slider", { name: "How far Energy moves Dirt" }).waitFor();
   await settled(page);

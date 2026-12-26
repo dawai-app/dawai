@@ -146,7 +146,7 @@ test("picking: in the Sound view, the Sound tab and a full panel, refused, and w
   await page.getByRole("textbox", { name: /^Name of/ }).waitFor();
   await page.keyboard.press("Enter");
   await answered(page);
-  await page.getByRole("button", { name: "Macro 1: moves 1 thing" }).click();
+  await page.getByRole("button", { name: "Moves 1 thing: Macro 1" }).click();
   await page.getByRole("button", { name: "+ Move something else…" }).click();
   await page.locator(".macro .knob[data-pick=can]").first().waitFor();
   await settled(page);
