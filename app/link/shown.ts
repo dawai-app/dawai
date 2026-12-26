@@ -10,7 +10,7 @@ import type { Kind, Settings } from "./records.ts";
 import { amountPlace, amountWords, asNumber, atPlace, moving as words, noteNames, place, written } from "./units.ts";
 
 /** What's only about the song itself. The rest of `Song` is about who's here and what's waiting: see now.ts. */
-export type Music = Pick<Song, "name" | "bars" | "time" | "tempos" | "signatures" | "key" | "sections" | "tracks" | "rows" | "master" | "macros" | "shared" | "recordings" | "off" | "apart"> & { made?: readonly Made[] };
+export type Music = Pick<Song, "name" | "bars" | "time" | "tempos" | "signatures" | "key" | "aim" | "sections" | "tracks" | "rows" | "master" | "macros" | "shared" | "recordings" | "off" | "apart"> & { made?: readonly Made[] };
 /** A player of the song, for its row in the list: what it is and where, how often it plays, and who made it, by name. `master`:
  *  it has a setting of Master's. */
 export interface Made { id: string; name: string; master?: true; what: string; when: string; by: string; setting?: true; onClip?: true }
@@ -164,7 +164,7 @@ export class Shown {
     const tempos = timed ? this.#held.all("tempo").sort(byTime).map(({ id, at, bpm, then }) => ({ id, at, bpm, glides: then === "line" })) : was!.tempos;
     const signatures = timed ? this.#held.all("signature").sort(byTime).map(({ id, at, top, bottom }) => ({ id, at, top, bottom })) : was!.signatures;
     return (this.#song = {
-      name: song?.name ?? "", ...(song?.key && { key: song.key }), tempos, signatures,
+      name: song?.name ?? "", ...(song?.key && { key: song.key }), ...(song?.aim !== undefined && { aim: song.aim }), tempos, signatures,
       off: same(was?.off, [...this.#taken.values()].filter((t) => t.curve && this.#held.is(t.node, "node")).map((t) => this.named(t.node, t.setting))),
       apart: same(was?.apart, this.#apart()),
       bars, time, tracks, made: same(was?.made, this.#made()), rows: kept(was?.rows, rows.map((r) => was?.rows?.find((o) => o.id === r.id && o.name === r.name) ?? { id: r.id as string, name: r.name })), recordings, master: everyone || stale.has("main") ? same(was?.master, this.#master(was?.master)) : was!.master,
@@ -262,7 +262,9 @@ export class Shown {
     this.#tracks.set(t.id, now); // what a macro moves of it is found as on a track
     const { colour: _, free: __, noNotes: ___, goes: ____, unreached: _____, ...master } = now;
     const after = master.late === undefined ? [] : master.nodes.slice(master.late);
-    return { ...master, ...(after.some((n) => this.#held.is(n.id as Ref, "node")?.is === "limiter") && { limited: true as const }) };
+    const out = this.#held.naming("main", "node").find((n) => n.in === "main" && n.own && n.is === "out");
+    const [last, other] = out ? this.#held.naming(out.id, "cable").filter((c) => c.to === out.id && (c.into ?? "sound") === "sound") : [];
+    return { ...master, ...(last && !other && { end: last.from as string }), ...(after.some((n) => this.#held.is(n.id as Ref, "node")?.is === "limiter") && { limited: true as const }) };
   }
 
   #curved(n: Of<"node"> | undefined, setting: string) {
