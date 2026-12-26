@@ -11,7 +11,7 @@ use serde_json::{Value as Json, json};
 use song::saving::{Sound as Ready, SoundSort};
 use song::{
     AddNode, AddSample, AddSend, By, ClipAt, Id, Kind, NewClip, NewNote, Place as Where, Recording,
-    Song, SongDraft, Who, Why,
+    Song, SongDraft, Step, Who, Why,
 };
 use stage::Ask;
 use time::Ticks;
@@ -804,7 +804,10 @@ fn what_is_added_by_hand_is_not_much_louder_than_the_saw_was_and_is_undone_in_on
     ] {
         assert!(all.iter().any(|one| one == is), "{is} can't be added");
     }
-    for is in ["sampler", "grains", "feed", "macro", "in", "out", "mute"] {
+    for is in ["sampler", "grains"] {
+        assert!(all.iter().any(|one| one == is), "{is} can't be added");
+    }
+    for is in ["feed", "macro", "in", "out", "mute"] {
         assert!(all.iter().all(|one| one != is), "{is} can be added");
     }
     let saw = || {
@@ -857,6 +860,54 @@ fn what_is_added_by_hand_is_not_much_louder_than_the_saw_was_and_is_undone_in_on
         assert!(goes > 0, "{is} can go nowhere");
     }
     assert!(too_loud.is_empty(), "{too_loud:#?}");
+}
+
+#[test]
+fn a_sampler_and_grains_added_by_hand_are_silent_until_they_have_a_recording() {
+    for is in ["sampler", "grains"] {
+        let mut open = empty();
+        let track = new_track(&mut open, "Vox");
+        let rain = AddSample {
+            name: "Rain".into(),
+            of: Recording {
+                file: "rain.wav".into(),
+                rate: i64::from(RATE),
+                frames: i64::from(RATE),
+                channels: 2,
+                source: None,
+            },
+            root: None,
+            beats: None,
+            loops: None,
+        };
+        let rain = does(&mut open, |draft| draft.add_sample(rain).unwrap()).0;
+        open.loaded(vec![("rain.wav", RATE, vec![[0.25; 2]; RATE as usize])]);
+        assert!(adds(&mut open, is, Where::In(track)).is_some(), "{is}");
+        let node = the(&open, track, is);
+        let peak = |open: &mut OpenSong| measured(open, track, 60, Ticks(960)).peak;
+        assert_eq!(peak(&mut open), None, "{is} with none chosen");
+        // What the window's menu asks for.
+        let chosen = does(&mut open, |draft| {
+            let step = match is {
+                "grains" => Step::set(node, "set.sample", rain),
+                _ => {
+                    let line = draft.new_id(Kind::Entry);
+                    let fields: [(&str, song::Value); 4] = [
+                        ("in", node.into()),
+                        ("list", "samples".into()),
+                        ("order", 1.0.into()),
+                        ("set.sample", rain.into()),
+                    ];
+                    Step::make(line, fields)
+                }
+            };
+            draft.step(step).unwrap();
+        })
+        .1;
+        assert!(peak(&mut open).is_some_and(|peak| peak < 0.0), "{is}");
+        open.undo(chosen, ask()).unwrap();
+        assert_eq!(peak(&mut open), None, "{is} after Undo");
+    }
 }
 
 /// It never ends by itself, so it comes in a Notes box, also where the track has nothing else.

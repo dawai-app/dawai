@@ -472,7 +472,9 @@ export class Shown {
   }
 
   #node(n: Of<"node">, was?: Node[], more: Partial<Node> = {}): Node {
-    const hears = this.#hears(n), recordings = this.#lines(n), now = { id: n.id, name: nameOf(n, this.#nodes.get(n.is)), ...(hears && { hears }), ...(recordings && { recordings }), settings: this.#settings(n), ...(n.on ? {} : { state: "Off", off: true }), ...more };
+    const hears = this.#hears(n), recordings = this.#lines(n), settings = this.#settings(n);
+    const silent = recordings?.length === 0 || settings.some((s) => s.recording && !s.recording.id);
+    const now = { id: n.id, name: nameOf(n, this.#nodes.get(n.is)), ...(hears && { hears }), ...(recordings && { recordings }), settings, ...(silent && { state: "No recording" }), ...(n.on ? {} : { state: "Off", off: true }), ...more };
     const before = was?.find((x) => x.id === n.id);
     return before && JSON.stringify(before) === JSON.stringify(now) ? before : now;
   }
@@ -520,7 +522,10 @@ export class Shown {
 
   #reads(s: SettingInfo, set: Settings = {}) {
     const value = set[s.id] ?? s.start;
-    if (s.unit === "sample") return { value: 0, words: true, text: value && typeof value === "object" && "id" in value ? this.#recording(value.id) : "Nothing" };
+    if (s.unit === "sample") {
+      const id = value && typeof value === "object" && "id" in value ? value.id : undefined;
+      return { value: 0, words: true, recording: { ...(id && { id: id as string }) }, text: id ? this.#recording(id) : "Nothing" };
+    }
     if (s.unit === "text") return { value: 0, words: true, text: (typeof value === "string" && value.trim()) || "Nothing" };
     const x = asNumber(s, value) ?? 0;
     return { value: place(s, x), text: written(s, x, this.#names) };

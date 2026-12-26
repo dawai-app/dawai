@@ -8,7 +8,7 @@ import { useKept, useOpened, type Kept } from "../kept.ts";
 import { boxMenu, useBoxActs } from "../boxmenu.ts";
 import { channels, closes, heardAt, listeners, wayBack, whyLoose, withGone, type Act, type Channel, type Control, type Node, type Song } from "../model.ts";
 import { GoesBox } from "../leaving.tsx";
-import { Recordings } from "../recordings.tsx";
+import { Plays, Recordings } from "../recordings.tsx";
 import { Listens, Taken } from "../listens.tsx";
 import { tab, type Open, type TabPart } from "../slot.ts";
 
@@ -24,6 +24,7 @@ export default tab({ order: 20, name: () => "Sound", Show: Sound });
 
 function Sound(p: TabPart) {
   const { song, track, act } = p, [{ box, panel }, choose] = useBox(p.kept), moves = useRef(false); // whether the keyboard goes along to what's shown next. Not when it's only back after being away
+  const chooses = useRef(false); // the panel was opened by Add, to choose its recording
   const takes = useRef(false), shows = useRef(0); // how often a box was chosen from outside, such as in Sound
   const asked = useRef<{ link: string; n: number }>(undefined);
   useOpened<AtBox>(p, ({ keys, link, ...at }) => { shows.current++; moves.current = !!at.panel; takes.current = !!keys; asked.current = link === undefined ? undefined : { link, n: shows.current }; choose(at); });
@@ -43,22 +44,24 @@ function Sound(p: TabPart) {
     lost.current = false;
     if (document.activeElement === document.body) shown.current?.querySelector<HTMLElement>("[data-item]")?.focus();
   });
-  if (node) return <BoxPanel song={song} track={track} node={node} act={act} take={moves.current} first={asked.current} onClose={() => { moves.current = true; asked.current = undefined; choose({ box }); }} />;
-  return <div ref={shown} style={{ display: "contents" }}><Patch song={song} track={track} act={act} box={box} back={moves.current} shows={shows.current} take={takes} onBox={(box, panel) => { moves.current = !!panel; asked.current = undefined; choose({ box, panel }); }} /></div>;
+  if (node) return <BoxPanel song={song} track={track} node={node} act={act} take={moves.current} chooses={chooses.current} first={asked.current} onClose={() => { moves.current = true; asked.current = undefined; choose({ box }); }} />;
+  return <div ref={shown} style={{ display: "contents" }}><Patch song={song} track={track} act={act} box={box} back={moves.current} shows={shows.current} take={takes} onBox={(box, panel, choosing) => { chooses.current = !!choosing; moves.current = !!panel; asked.current = undefined; choose({ box, panel }); }} /></div>;
 }
 
 /** Everything one box has, in place of the patch. Escape goes back. `take`: the keyboard. */
-function BoxPanel({ song, track, node, act, take, first, onClose }: { song: Song; track: Channel; node: Node; act: Act; take: boolean; first?: { link: string; n: number }; onClose: () => void }) {
+function BoxPanel({ song, track, node, act, take, chooses, first, onClose }: { song: Song; track: Channel; node: Node; act: Act; take: boolean; chooses: boolean; first?: { link: string; n: number }; onClose: () => void }) {
   const at = useRef<HTMLDivElement>(null), chained = track.nodes.indexOf(node), control = chained < 0, connects = useConnects();
   const n = control ? track.controls.findIndex((k) => k.id === node.id) : chained;
-  useEffect(() => { if (take && !first) at.current!.querySelector("button")!.focus({ preventScroll: true }); }, [node.id, take]);
+  useEffect(() => {
+    if (take && !first) (at.current!.querySelector<HTMLElement>(chooses ? ".plays select, .plays button, .recordings button" : "button") ?? at.current!.querySelector("button")!).focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+  }, [node.id, take]);
   const listens = node.hears && <div className="hears"><Listens key={node.id} song={song} track={track} node={node} act={act} /><Taken song={song} node={node} act={act} /></div>;
   return (
     <div ref={at} className="lane box-panel" data-box-id={node.id} role="group" aria-label={node.name} onKeyDown={(e) => { if (e.key === "Escape" && !e.defaultPrevented) { e.preventDefault(); onClose(); } }}>
       <div className="back"><Button small kind="quiet" keys="Esc" onPress={onClose}>{`‹ ${track.name}’s sound`}</Button></div>
       <Heading>{node.name}</Heading>
       {node.state && <p className={failed(node.state) ? "bad" : "dim"}>{node.state}</p>}
-      {node.settings.length ? <PickIn value={connects.picking === undefined ? undefined : pickable(node, connects)}><div className="all">{node.settings.map((s, i) => s.words ? <Holds key={s.name} name={s.name} text={s.text} /> : <Knob key={s.name} name={s.name} value={s.value} at={s.at} says={s.says} mover={s.mover} live={s.live} text={s.text} movedBy={s.movedBy} changed={song.justSet?.get(`${node.id} ${s.id}`)} menu={connects.menu({ box: node.id, setting: i }, s.fixed)} back={wayBack(act, s.back)} onTurn={(v) => act.setting(track.id, n, i, v, control)} />)}</div></PickIn> : !listens && <p className="dim">Nothing to set here.</p>}
+      {node.settings.length ? <PickIn value={connects.picking === undefined ? undefined : pickable(node, connects)}><div className="all">{node.settings.map((s, i) => s.recording ? <Plays key={s.name} song={song} node={node} setting={s} act={act} /> : s.words ? <Holds key={s.name} name={s.name} text={s.text} /> : <Knob key={s.name} name={s.name} value={s.value} at={s.at} says={s.says} mover={s.mover} live={s.live} text={s.text} movedBy={s.movedBy} changed={song.justSet?.get(`${node.id} ${s.id}`)} menu={connects.menu({ box: node.id, setting: i }, s.fixed)} back={wayBack(act, s.back)} onTurn={(v) => act.setting(track.id, n, i, v, control)} />)}</div></PickIn> : !listens && <p className="dim">Nothing to set here.</p>}
       {node.recordings && <Recordings key={node.id} song={song} node={node} act={act} />}
       {listens}
       {control && <Moves key={node.id} source={node as Control} movers={[...song.macros, ...channels(song).flatMap((x) => x.controls)]} act={act} first={first} onPick={() => { onClose(); connects.start(node.id); }} />}
@@ -88,7 +91,7 @@ function useUnheld<T>(now: T): [T, (e: PointerEvent) => void] {
 /** The patch: sound goes left to right, and what controls it sits underneath. A Notes box has only the knobs that something moves, as
  *  it has so many. The rest are in its panel. `back`: from a box's panel, so the keyboard goes back to the box.
  *  `shows`: another number each time the box was chosen from outside, so it may be out of sight. */
-function Patch({ song, track, act, box: chosen, back, shows, take, onBox }: { song: Song; track: Channel; act: Act; box?: string; back: boolean; shows: number; take: { current: boolean }; onBox: (box: string, panel?: boolean) => void }) {
+function Patch({ song, track, act, box: chosen, back, shows, take, onBox }: { song: Song; track: Channel; act: Act; box?: string; back: boolean; shows: number; take: { current: boolean }; onBox: (box: string, panel?: boolean, choosing?: boolean) => void }) {
   const connects = useConnects();
   const box = useRef<HTMLDivElement>(null), run = useBoxActs(act, track.id, box), [renaming, rename] = useState<string>(), [cables, setCables] = useState<Wire[]>([]), [spots, setSpots] = useState<Record<string, { left: number; top: number }>>({}), [pointed, point] = useState<string>();
   // What isn't joined up stands after the mixer. `place`: where one of the nodes is in the row, with the mixer among them.
@@ -157,8 +160,11 @@ function Patch({ song, track, act, box: chosen, back, shows, take, onBox }: { so
   // Not on Master: its effects are added from the Sounds tab.
   const adds = track.id !== "main" && !!act.addNode && !!song.modules?.length, add = () => setAdding(plus.current!.querySelector("button")!);
   useEffect(() => {
-    if (!added || ![...track.nodes, ...track.controls].some((n) => n.id === added.id)) return;
+    const made = added && [...track.nodes, ...track.controls].find((n) => n.id === added.id);
+    if (!added || !made) return;
     setAdded(undefined);
+    // One that's silent until it has a recording opens where that's chosen.
+    if (made.recordings || made.settings.some((s) => s.recording)) return onBox(made.id, true, true);
     onBox(added.id);
     const at = box.current!.querySelector<HTMLElement>(`[data-box-id="${CSS.escape(added.id)}"] [aria-pressed]`);
     at?.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
