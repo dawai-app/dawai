@@ -445,7 +445,7 @@ fn kept_it_rings_on_and_nothing_new_begins() {
     // Bar 5 begins where the note of bar 1 plays again, and that isn't in what rings after bar 4.
     desk.does(tail("Four", "keep", "4"));
     let four = desk.in_the_file("Four");
-    assert!(peak(&four[cut.len() + 12_000..cut.len() + 20_000]) < 0.5 * peak(&cut));
+    assert!(peak(&four[cut.len() + 1_000..cut.len() + 10_000]) < 0.5 * peak(&cut));
 
     // A node by itself has a tail too, and a track with nothing on it says that nothing rings.
     let node = desk.does(json!([{"add": "sample", "name": "Wet", "render": ["bass/echo"], "bars": "1", "tail": "wrap"}]));
