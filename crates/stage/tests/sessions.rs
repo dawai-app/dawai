@@ -2567,7 +2567,7 @@ impl Session {
         self.note_new_moments(&waiting, &news, &course, &sound);
         self.landed_now(landed.as_ref(), counts);
         for news in self.take_news() {
-            if let Told::Moved { from: None, to } = news.what {
+            if let Told::Moved { from: None, to, .. } = news.what {
                 let lines = self.stage.waiting();
                 let line = lines.iter().find(|w| w.number == news.number);
                 let line = line.filter(|line| self.asked.contains(&line.number));

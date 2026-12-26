@@ -520,13 +520,15 @@ impl Stage {
             let (moment, missed) = self.work_out_late(item.asked);
             let next_time = !missed && self.has_gone_by(item.asked);
             let (from, to) = (None, moment.map(|at| self.clock.place(at)));
+            let is = to.map(|at| self.clock.map().bar_beat(at.song));
             let who = item.who.clone();
             let item = self.queue.get_mut(&number).expect("it's in the queue");
             (item.moment, item.missed, item.next_time) = (moment, missed, next_time);
             item.due = moment.is_some_and(|at| at <= now);
             (item.held, item.lacks) = (false, Lacks::default());
             self.unlisted.remove(&number);
-            self.tell(&who, number, Told::Moved { from, to });
+            let was = None;
+            self.tell(&who, number, Told::Moved { from, to, was, is });
         }
     }
 
