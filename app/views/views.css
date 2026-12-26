@@ -424,7 +424,7 @@
 .modules .field input { width: 100%; }
 .modules .goes-in { display: flex; gap: 8px; align-items: center; margin: 0; color: var(--dim); }
 .modules .day .where { display: block; }
-.modules .line.flat .top .what { flex-direction: column; gap: 0; align-items: flex-start; min-width: 0; }
+.modules .line.flat .top .what { display: flex; flex-direction: column; gap: 0; align-items: flex-start; min-width: 0; }
 .modules .what .name { font-weight: var(--weight-strong, 600); }
 /* While picking: what can't be moved has its dial faded, and its words stay readable. Why a pick was refused stands under
    what's asked. */
