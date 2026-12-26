@@ -1,6 +1,6 @@
 //! `find`: looks up what there is, in any words. The search is the stage's, and this is its text. All it says of a node
 //! comes from what it says about itself, so a new one turns up by itself. The pages of help are in `help.rs`.
-use crate::about::{counted, plain_spaces, slices};
+use crate::about::{counted, plain_spaces, slices, track_of};
 use crate::edit::{Role, role};
 use crate::look::{full, page, values::Reading};
 use crate::names::Thing;
@@ -320,8 +320,8 @@ fn name_of(song: &Records, item: &Item) -> String {
 fn line(song: &Records, ready: &[Sound], item: &Item, says_what: bool) -> String {
     let name = name_of(song, item);
     if let Some(one) = sound(ready, item) {
-        let alone = on_a_track(song, one);
-        let kinds = made_of(&alone);
+        let (alone, track) = on_a_track(song, one);
+        let kinds = made_of(&alone, track);
         return format!(
             "  {name}, {}: {} Made of {}, all yours to change\n",
             sort_of(one),
@@ -349,33 +349,35 @@ fn sort_of(sound: &Sound) -> &'static str {
     }
 }
 
-/// A song with one new track that has the sound on it, for reading what it's made of.
-fn on_a_track(song: &Records, sound: &Sound) -> Records {
+/// A song with one new track that has the sound on it, and that track, for reading what it's made of.
+fn on_a_track(song: &Records, sound: &Sound) -> (Records, Id) {
     let mut alone = Song::new(song.nodes().clone());
     let mut draft = alone.draft();
     let track = draft.add_track(song::AddTrack {
         name: sound.name.clone(),
         ..Default::default()
     });
+    let track = track.expect("a new song takes a track");
     // A new song has taken it already, when it was read.
-    let _ = track.and_then(|track| draft.put_sound(sound, track));
-    draft.records().clone()
+    let _ = draft.put_sound(sound, track);
+    (draft.records().clone(), track)
 }
 
-/// The nodes that a sound brought: not the track's own.
-fn brought(records: &Records) -> impl Iterator<Item = Id> {
+/// The nodes that a sound brought: on that track, in its boxes too, and not the track's own.
+fn brought(records: &Records, track: Id) -> impl Iterator<Item = Id> {
     let all = records.of(Kind::Node).map(|(id, _)| id);
-    all.filter(|id| {
-        records
+    all.filter(move |id| {
+        let is_own = records
             .get(*id)
-            .is_some_and(|node| node.get("own").is_none())
+            .is_some_and(|node| node.get("own").is_some());
+        !is_own && track_of(records, *id) == Some(track)
     })
 }
 
 /// Each kind of node in it once, by the id that `find` takes: sources, then effects, then controls. The boxes that
 /// hold them aren't said.
-fn made_of(records: &Records) -> Vec<&str> {
-    let kinds = brought(records).filter_map(|id| crate::about::info(records, id));
+fn made_of(records: &Records, track: Id) -> Vec<&str> {
+    let kinds = brought(records, track).filter_map(|id| crate::about::info(records, id));
     let mut kinds: Vec<_> = kinds.filter(|info| !info.holds_nodes).collect();
     kinds.sort_by_key(|info| match role(info) {
         Role::Source => 0,
@@ -402,7 +404,7 @@ fn and(all: &[&str]) -> String {
 
 /// What it is, how to add it, and what's on the track it makes.
 fn sound_in_full(song: &Records, sound: &Sound) -> String {
-    let records = on_a_track(song, sound);
+    let (records, track) = on_a_track(song, sound);
     let mut text = format!(
         "{}, {}. {}\nAdd it with {}, all yours to change. On the track:\n",
         sound.name,
@@ -410,7 +412,7 @@ fn sound_in_full(song: &Records, sound: &Sound) -> String {
         sound.about,
         step_for(sound)
     );
-    let mut holders: Vec<Id> = brought(&records)
+    let mut holders: Vec<Id> = brought(&records, track)
         .filter(|id| crate::about::info(&records, *id).is_some_and(|info| info.holds_nodes))
         .collect();
     holders.sort();
@@ -418,13 +420,13 @@ fn sound_in_full(song: &Records, sound: &Sound) -> String {
         let kind = crate::about::info(&records, id).map_or("", |info| info.id);
         format!("{} ({kind})", records.name(id).unwrap_or_default())
     };
-    let outside = brought(&records).filter(|id| {
+    let outside = brought(&records, track).filter(|id| {
         let owner = records.get(*id).and_then(Record::owner);
         !holders.contains(id) && !owner.is_some_and(|owner| holders.contains(&owner))
     });
     let outside: Vec<String> = outside.map(called).collect();
     for holder in &holders {
-        let held = brought(&records)
+        let held = brought(&records, track)
             .filter(|id| records.get(*id).and_then(Record::owner) == Some(*holder));
         let held: Vec<String> = held.map(called).collect();
         let _ = writeln!(text, "  {}, holding {}", called(*holder), held.join(", "));
