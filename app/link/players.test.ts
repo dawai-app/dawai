@@ -26,11 +26,12 @@ async function start() {
   await settled();
   const act = acting(dawai, { say: () => {}, unsay: () => {}, refuse: () => {}, gesture: () => 1, letGo: () => undefined, elsewhere: () => false, before: () => false });
   const rows = () => songOf(dawai.known(), [], new Map(), peopleOf(dawai.known(), new Shapes())).players.map((p) => [p.who.name, p.text, p.when, p.running]);
-  return { pretend, act, rows };
+  return { pretend, act, rows, waits: () => songOf(dawai.known(), [], new Map(), new Map()).playerWaits };
 }
 
 test("each player has who, what and where, and one that waits to start isn't listed", async () => {
-  const { rows } = await start();
+  const { rows, waits } = await start();
+  assert.equal(waits(), true);
   assert.deepEqual(rows(), [
     ["You", "Hat variations on “Offbeat”, Hats", "every loop", true],
     ["Moss", "Hat variations on “Fill”, Hats", "every loop", false],

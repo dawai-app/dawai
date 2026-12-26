@@ -212,7 +212,7 @@ export function songOf(known: Known, coming: Change[], refused: ReadonlyMap<stri
   const lingering = (tracks: Track[]) => lingeringOn(tracks, known, coming, who, music);
   const going = lingering(playingOf(goingOf(known, coming, who, music), known, coming, who, changed));
   return {
-    ...music, ...(going.length && { going }), tracks: lingering(playingOf(music.tracks, known, coming, who, changed)), people: hereOf(known, who), players: playersOf(known.players, music.made ?? [], who), noteTools: known.noteTools, sounds: known.sounds, happened: happenedOf(known.happened, who, refused, known.looped, known.music, known.keeps, known.turnedOn), ...(loop && { loop }), ...(back && { back }),
+    ...music, ...(going.length && { going }), tracks: lingering(playingOf(music.tracks, known, coming, who, changed)), people: hereOf(known, who), players: playersOf(known.players, music.made ?? [], who), ...(known.players.some((p) => p.state === "waiting") && { playerWaits: true as const }), noteTools: known.noteTools, sounds: known.sounds, happened: happenedOf(known.happened, who, refused, known.looped, known.music, known.keeps, known.turnedOn), ...(loop && { loop }), ...(back && { back }),
     coming: coming.map((c) => (refused.has(`cancel ${c.id}`) ? { ...c, refused: refused.get(`cancel ${c.id}`), needs: needed.get(`cancel ${c.id}`) } : c)),
   };
 }
