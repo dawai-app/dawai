@@ -4,6 +4,8 @@ What's new in dawai, newest first.
 
 ## 2026-12-26
 
+- dawai is an app you can open without a Terminal: it has its icon, says by itself what's wrong, and quits as decided. A song that can't be opened says why, with Try again. ([#1589](https://github.com/dawai-app/dawai/pull/1589))
+- You can choose which recording Grains plays, and add Grains and Sampler by hand from + Add. ([#1584](https://github.com/dawai-app/dawai/pull/1584))
 - When a box fails while the song plays, the window says "Failed, switched off" in red, and you can start the box again. ([#1587](https://github.com/dawai-app/dawai/pull/1587))
 - An agent's swap of a sound doesn't make it suddenly louder: the level is set by the same rule as Change to…, and the reply says so. ([#1591](https://github.com/dawai-app/dawai/pull/1591))
 - The panel has an About tab, where you read and type the song's text. ([#1581](https://github.com/dawai-app/dawai/pull/1581))
