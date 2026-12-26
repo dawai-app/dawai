@@ -1,13 +1,13 @@
 // Stands in for dawai, in tests and the gallery only. It says what it's told to, in the order it's told, and knows no music: an
 // edit is done as it was asked, without looking whether it may be.
 import type { Connect, Hears, Line } from "./dawai.ts";
-import type { AboutFile, Ask, Chose, Does, Stopped, Taken, TurnedOn, Exporting, Fault, Found, FoundKind, FromDawai, TempoTaken, FromWindow, HelloAgain, HelloFile, Looping, MadeUp, NextBar, NodeInfo, NoteTool, Place, PlaceNow, Playback, Refused, Solo, Someone, Step, WhatItDid, WindowHello, Whole } from "./messages.ts";
+import type { AboutFile, Ask, Chose, Does, PlayerNow, Stopped, Taken, TurnedOn, Exporting, Fault, Found, FoundKind, FromDawai, TempoTaken, FromWindow, HelloAgain, HelloFile, Looping, MadeUp, NextBar, NodeInfo, NoteTool, Place, PlaceNow, Playback, Refused, Solo, Someone, Step, WhatItDid, WindowHello, Whole } from "./messages.ts";
 import type { Edit, Fact, Id, Kind, Thing } from "./records.ts";
 import { NOTE_TOOLS, SOUNDS } from "./songs.ts";
 
 /** What it gives for agents to read. */
 export const INSTRUCTIONS = "# Making music in dawai\n\nLook first.\n";
-const TAKES = ["loop", "edit", "turn", "undo", "cancel", "stop_agents", "play", "pause", "silence", "jump", "save", "address", "new_key", "launch", "stop", "back", "solo", "unsolo", "give_back", "ramp", "stop_ramp", "turn_tempo", "let_go_tempo", "give_tempo_back", "volume", "songs", "open_song", "new_song", "export", "cancel_export", "find", "would_keep", "keep", "file", "chosen"];
+const TAKES = ["loop", "edit", "turn", "undo", "cancel", "stop_agents", "play", "pause", "silence", "jump", "save", "address", "new_key", "launch", "stop", "back", "solo", "unsolo", "give_back", "ramp", "stop_ramp", "start", "turn_tempo", "let_go_tempo", "give_tempo_back", "volume", "songs", "open_song", "new_song", "export", "cancel_export", "find", "would_keep", "keep", "file", "chosen"];
 const LETTERS: Partial<Record<Kind, string>> = { note: "x", clip: "c", track: "t", node: "n", cable: "w", tempo: "b", signature: "g", section: "s" };
 
 export class Pretend {
@@ -71,6 +71,7 @@ export class Pretend {
   /** What a hand holds. As it knows no curves, only for as long as that's on it. */
   moved: Whole["moved"] = [];
   taken: Whole["taken"] = [];
+  players: PlayerNow[] = [];
   tempoTaken: TempoTaken | null = null;
   turnedOn: TurnedOn[] = [];
   happened: Whole["happened"]; // what it says of the changes before. Only what a test gives it
@@ -183,7 +184,7 @@ export class Pretend {
     this.secret += "+";
     this.#past.length = 0;
     this.song = new Map(song.map((x) => [x.id, x]));
-    this.#waits = []; this.#sent = []; this.#until = 0; this.moved = []; this.taken = []; this.turnedOn = [];
+    this.#waits = []; this.#sent = []; this.#until = 0; this.moved = []; this.taken = []; this.players = []; this.turnedOn = [];
     this.cut();
   }
 
@@ -220,7 +221,7 @@ export class Pretend {
   whole(answers: Whole["answers"] = []) {
     const { number, playback, people, waiting, plays, loop, solo, bars, saving, volume, next, moved, taken, tempoTaken, happened, exports } = this;
     this.#soloTold = JSON.stringify(solo);
-    this.say({ is: "whole", number, song: [...this.song.values()], people, waiting, plays, loop, solo, bars, playback, saving, volume, next, moved, taken, tempo_taken: tempoTaken, turned_on: this.turnedOn, exports, ...(happened && { happened, gone: this.gone }), answers });
+    this.say({ is: "whole", number, song: [...this.song.values()], people, waiting, plays, loop, solo, bars, playback, saving, volume, next, moved, taken, tempo_taken: tempoTaken, turned_on: this.turnedOn, players: this.players, exports, ...(happened && { happened, gone: this.gone }), answers });
   }
 
   /** The requests that change the song. A drag is one: where a hand is before it lets go is no change yet. */
@@ -282,6 +283,12 @@ export class Pretend {
       this.playback = { playing: m.is === "jump" ? this.playback.playing : m.is === "play", turn: this.playback.turn + 1, place: m.is === "jump" ? { ...place, at: m.at } : place, unheard: m.is === "play" ? false : unheard, ...(m.is === "jump" && { silent, by, would_be_heard, stopped_by }) };
       this.say({ is: "playback", playback: this.playback });
     }
+    // A player: at once, whether it starts or stops.
+    if (m.is === "start" || (m.is === "stop" && "player" in m)) {
+      const is: PlayerNow = m.is === "start" ? { player: m.player, state: "running", by: "p1" } : { player: (m as { player: Id }).player, state: "stopped" };
+      this.say({ is: "players", players: (this.players = this.players.map((p) => (p.player === is.player ? is : p))) });
+      return this.say(done({ is: "answer", ask: m.ask }));
+    }
     if (m.is === "launch" || m.is === "stop" || m.is === "back") return void this.say(done({ is: "answer", ask: m.ask, number: this.#cue(m) }));
     if (m.is === "ramp") return void this.say(done({ is: "answer", ask: m.ask, number: this.#ramp(m) }));
     if (m.is === "stop_ramp") { // where it is, and it stays there
@@ -340,7 +347,7 @@ export class Pretend {
 
   /** Launch, stop and "Back to the song": at once while nothing plays, where a launch starts the music. Otherwise it waits
    *  until the test says `land`. */
-  #cue(m: Extract<Ask, { is: "launch" | "stop" | "back" }>) {
+  #cue(m: Exclude<Extract<Ask, { is: "launch" | "stop" | "back" }>, { player: Id }>) {
     const all = [...this.song.values()], number = ++this.number;
     const does: Does[] = m.is === "launch" ? ("clip" in m ? [{ launch: m.clip }] : all.flatMap((x) => (x.kind === "clip" && x.row === m.row ? [{ launch: x.id as Id }] : [])))
       : m.is === "stop" ? ("all" in m ? all.flatMap((x) => (x.kind === "track" && x.id !== "main" ? [{ stop: x.id as Id }] : [])) : [{ stop: m.track }]) : [{ back: "all" in m ? "all" : m.track }];
