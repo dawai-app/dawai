@@ -67,10 +67,10 @@ fn check_with(
     for step in steps {
         match step {
             Step::Make { .. } => {}
-            Step::Set { id, field, value } => {
+            Step::Set { id, field, to } => {
                 // Where it is, or nothing that changes at all, of what only moves.
                 if moves.contains(&(*id, field.to_string()))
-                    && (field == "at" || song.records().value(*id, field) == *value)
+                    && (field == "at" || song.records().value(*id, field) == *to)
                 {
                     continue;
                 }

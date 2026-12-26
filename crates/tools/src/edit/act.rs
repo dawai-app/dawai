@@ -2,6 +2,7 @@
 use super::copy;
 use super::curve;
 use super::files;
+use super::bars;
 use super::from_song;
 use super::marks;
 use super::notes::Diff;
