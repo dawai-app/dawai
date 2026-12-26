@@ -518,7 +518,7 @@ const PANELS = ["Agents", "Sounds", "Master"] as const;
 export type Panel = (typeof PANELS)[number];
 
 /** Puts the parts in their places. */
-export function Frame({ top, macros, road, side, sounds, master, notices, bar, panel, onPanel, clipped, onSeen, off, children }: { top: ReactNode; macros: ReactNode; road: ReactNode; side: ReactNode; sounds?: ReactNode; master?: ReactNode; notices?: ReactNode; bar?: ReactNode; panel: Panel; onPanel: (panel: Panel) => void; clipped?: boolean; onSeen?: () => void; off?: boolean; children: ReactNode }) {
+export function Frame({ top, macros, road, side, sounds, master, measurements, notices, bar, panel, onPanel, clipped, onSeen, off, children }: { top: ReactNode; macros: ReactNode; road: ReactNode; side: ReactNode; sounds?: ReactNode; master?: ReactNode; measurements?: ReactNode; notices?: ReactNode; bar?: ReactNode; panel: Panel; onPanel: (panel: Panel) => void; clipped?: boolean; onSeen?: () => void; off?: boolean; children: ReactNode }) {
   return (
     <div className={"frame" + (bar ? " picking" : "")}>
       {top}
@@ -527,7 +527,7 @@ export function Frame({ top, macros, road, side, sounds, master, notices, bar, p
       <main className="view" {...switchedOff(off)}>{bar}{children}</main>
       <aside className="side" aria-label={panel}>
         <Choices tabs label="Panel" options={PANELS} value={panel} after={clipped ? { Master: <span className="clipped-word">clipped</span> } : undefined} onChoose={onPanel} />
-        <div className="scrolls" {...switchedOff(off)}>{panel === "Agents" ? side : panel === "Sounds" ? sounds : <>{clipped ? <Clipped onSeen={onSeen} /> : null}{master}{!clipped && <p className="none">Mastering isn’t built yet.</p>}</>}</div>
+        <div className="scrolls" {...switchedOff(off)}>{panel === "Agents" ? side : panel === "Sounds" ? sounds : <>{clipped ? <Clipped onSeen={onSeen} /> : null}{master}{!clipped && <p className="none">Mastering isn’t built yet.</p>}{measurements}</>}</div>
       </aside>
       {notices}
     </div>

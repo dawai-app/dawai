@@ -1,4 +1,4 @@
-// The Master tab: loudness and the limiter, export, and measurements.
+// The Master tab: loudness and the limiter, and export. Measurements is built: views/measure.tsx.
 import { useState } from "react";
 import { Blank, Button, Choices, Field, Heading, Knob, List, Menu, Progress, Reading, Refusal, Row } from "../../look/index.ts";
 import { is, nothing, signed } from "./state.ts";
@@ -62,40 +62,4 @@ function Export() {
   );
 }
 
-const BANDS = [["Sub", -9, -7, "20–60 Hz"], ["Bass", -4, -5, "60–250 Hz"], ["Low mids", -11, -9, "250–500 Hz"], ["Mids", -10, -10, "500 Hz–2 kHz"], ["High mids", -14, -15, "2–6 kHz"], ["Highs", -19, -18, "above 6 kHz"]] as const;
-const Line = ({ name, value, was }: { name: string; value: string; was: string }) => <div className="number"><span>{name}</span><b>{value}</b>{!is("first") && <span className="dim">was {was}</span>}</div>;
-
-function Measurements() {
-  const [what, setWhat] = useState("Whole song");
-  return (
-    <section className="stack">
-      <Heading>Measurements</Heading>
-      <div className="measure"><Menu label="What to measure" options={["Whole song", "Playing now, 4 bars"]} value={what} onChoose={setWhat} /><Button disabled={is("measuring")}>Measure</Button></div>
-      {is("measuring") && <Progress name="Measuring" done={0.4} text="bar 26 of 64" onCancel={nothing} />}
-      {is("measure-failed") && <Refusal text="Couldn’t measure. Grains, on Dust, has failed. Start it again, then measure." actions={[{ name: "Show Dust", onPress: nothing }]} onClose={nothing} />}
-      {!known && !is("measuring", "measure-failed") && <p className="none">Loudness, balance and clashes, in numbers. Agents get the same ones.</p>}
-      {known && <>
-        {is("stale") && <p><b>The song has changed since.</b></p>}
-        <div>
-          <Line name="Loudness" value={is("short") ? "−9.8 LUFS" : "−10.8 LUFS"} was="−12.1" /><Line name="Highest peak" value="−1.0 dB" was="−2.3" /><Line name="Clipping" value="None" was="none" />
-          <Line name="Silent tracks" value="None" was="Dust" /><Line name="Bass notes on a kick" value="0 of 16" was="12" />
-        </div>
-        <div className="bands">
-          <h3>Balance, against the whole mix</h3>
-          {BANDS.map(([name, now, was, hz]) => <Reading key={name} name={`${name}, ${hz}`} text={`−${-now} dB`} value={(now + 24) / 24} was={is("first") ? undefined : { at: (was + 24) / 24, text: `−${-was}` }} />)}
-        </div>
-        <div>
-          <h3>Worst clashes</h3>
-          <List label="Worst clashes" empty="No two tracks clash.">
-            <Row title="Kick and Bass" what="45–90 Hz, on beats 1, 2.5 and 4" actions={[{ name: "Show", label: "Show Kick and Bass", onPress: nothing }]} />
-            <Row title="Chords and Lead" what="400–900 Hz, on beat 3" actions={[{ name: "Show", label: "Show Chords and Lead", onPress: nothing }]} />
-          </List>
-        </div>
-        <span><Button>Compare with this from now on</Button></span>
-        <p className="dim">Agents also get each track’s brightness, width and timing.</p>
-      </>}
-    </section>
-  );
-}
-
-export const MasterTab = () => (is("empty") ? <Blank title="Nothing to master yet">Add a track first.</Blank> : <><Loudness /><Export /><Measurements /></>);
+export const MasterTab = () => (is("empty") ? <Blank title="Nothing to master yet">Add a track first.</Blank> : <><Loudness /><Export /></>);

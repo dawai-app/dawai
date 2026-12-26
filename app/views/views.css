@@ -462,6 +462,15 @@
 .export .back-on { margin-left: -11px; }
 .export .line .what { display: block; -webkit-line-clamp: none; } /* all of it: where the file went is at the end */
 
+.measurements, .measurements .bands { display: grid; gap: 8px; }
+.measurements h3 { font-size: var(--text-body); color: var(--dim); }
+.measurements .refusal { margin: 0; }
+.measurements .ask { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+.measurements .number { display: flex; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.measurements .number > :first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.measurements .number > b { text-align: right; }
+.measurements .line .what { display: block; -webkit-line-clamp: none; }
+
 /* A track that's removed but still heard keeps its fill, with a dashed edge and the bar it goes at. */
 .song-track.leaving, .sound-row.leaving, .strip.leaving, .clips .names button.leaving:not(:focus-visible) { outline: 1.5px dashed var(--ink); outline-offset: -1.5px; }
 .song-track.leaving :is(.track-name, .goes-words), .clips .names button.leaving { padding-left: 6px; } /* clear of the edge */
