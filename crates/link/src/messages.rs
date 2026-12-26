@@ -1965,7 +1965,8 @@ mod tests {
                     ];
                     song::Step::make(Id::new(Kind::Player, number), fields)
                 });
-                two.edit(steps.into(), by()).unwrap();
+                two.edit(steps.into(), By::new(&Who::new("p1"), 0, 1))
+                    .unwrap();
                 json(
                     Now {
                         players: players(
