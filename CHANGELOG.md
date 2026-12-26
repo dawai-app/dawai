@@ -4,6 +4,8 @@ What's new in dawai, newest first.
 
 ## 2026-12-26
 
+- The panel has an About tab, where you read and type the song's text. ([#1581](https://github.com/dawai-app/dawai/pull/1581))
+- For building dawai: the deep check on saving prints how long each group of quick songs took. Only the printing changes. ([#1583](https://github.com/dawai-app/dawai/pull/1583))
 - A box's menu has Change to…, which swaps the module for another of the same sort in its place, and one Undo brings the old one back. ([#1585](https://github.com/dawai-app/dawai/pull/1585))
 - Only the panels scroll, so the top bar never goes out of view. ([#1574](https://github.com/dawai-app/dawai/pull/1574))
 - The warning that the Mac can hardly keep up comes before the sound breaks up, and stops soon after Pause. ([#1579](https://github.com/dawai-app/dawai/pull/1579))
