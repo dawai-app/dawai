@@ -40,10 +40,10 @@ mod says {
             State
         }
         fn run(&mut self, set: &Settings<V>, io: &mut Io<V>) {
-            for i in 0..BLOCK {
+            let one = |i: usize| {
                 let loud = io.note.velocity + 0.5;
                 let level = (io.note.pitch.at(i) * loud + set.more.at(i) * 0.004) * 1e-6;
-                io.sound[i] = match set.right.at(i) {
+                match set.right.at(i) {
                     true => Stereo {
                         left: Wide::ZERO,
                         right: level,
@@ -52,8 +52,19 @@ mod says {
                         left: level,
                         right: Wide::ZERO,
                     },
-                };
-            }
+                }
+            };
+            // Tests aren't optimised, and with 32 sums a block this took most of their time. The pitch and the setting go in a
+            // straight line and the switch changes once, so if both ends are the same, all of it is.
+            let last = BLOCK - 1;
+            let is_steady = io.note.pitch.at(0) == io.note.pitch.at(last)
+                && set.more.at(0) == set.more.at(last)
+                && set.right.at(0) == set.right.at(last);
+            io.sound = if is_steady {
+                [one(0); BLOCK]
+            } else {
+                std::array::from_fn(one)
+            };
         }
     }
 }

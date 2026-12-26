@@ -245,6 +245,16 @@ pub struct Waiting {
     pub needs: Vec<u64>,
     /// The recordings that have to be loaded first.
     pub loading: Vec<Arc<str>>,
+    /// What undid it, if it's undone already. It's still in the list, because it can be heard until its undo lands. If that's
+    /// undone too, this is empty again.
+    pub undone_by: Option<UndoneBy>,
+}
+
+/// The change that undid another one, and whose it is. It can be out of the list already.
+#[derive(Clone, Debug, PartialEq)]
+pub struct UndoneBy {
+    pub number: u64,
+    pub who: Who,
 }
 
 /// Something to tell someone about a change or a cue.
@@ -272,7 +282,7 @@ pub enum Told {
         needs: Vec<u64>,
         loading: Vec<Arc<str>>,
     },
-    /// Someone else took it back before it landed.
+    /// Someone else took it back before it landed: cancelled it, or undid it and that has landed.
     Cancelled { by: Who },
     /// Everything that agents had waiting or running was ended, and this was theirs. The number is the entry's in the log.
     AgentsStopped { by: Who, yours: Yours },

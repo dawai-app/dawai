@@ -20,10 +20,13 @@
 .knob.holds .reads { white-space: normal; }
 .knob .rename { margin: 0; text-align: center; }
 .knob.large .name { font-size: var(--text-name); font-weight: var(--weight-strong); }
-.knob .note { font-size: var(--text-small); font-stretch: var(--width-narrow); text-wrap: balance; overflow-wrap: anywhere; }
+.knob .note { font-size: var(--text-small); font-stretch: var(--width-narrow); text-wrap: balance; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.knob:not(.large) .note.moved { min-height: 2lh; }
 .knob .by { position: absolute; right: -9px; top: -6px; display: grid; padding: 4px; background: var(--ground); border-radius: 10px; }
 .knob .by .mark { width: 10px; height: 10px; }
 .knob .by.waiting { outline: 1.5px dashed var(--ink); outline-offset: -1.5px; }
+/* Just changed: in place of whatever else is at that corner, which shows again while something moves it. */
+.knob:not([data-changed]) .by.changed, .knob[data-changed] .by.changed ~ * { display: none; }
 .off-mark, .wave { box-sizing: border-box; display: grid; place-content: center; width: 16px; height: 16px; border: 1px solid var(--edge); border-radius: 4px; background: var(--ground); color: var(--ink); font-size: var(--text-small); font-weight: var(--weight-strong); line-height: 1; }
 .knob :is(.off-mark, .wave) { position: absolute; right: -9px; top: -6px; }
 /* On a level lying down and a pan it's beside the quiet end, so it never hides a quiet meter. */

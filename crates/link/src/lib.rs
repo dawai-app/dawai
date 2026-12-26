@@ -33,7 +33,8 @@ pub use windows::{Playback, Saving, Windows};
 
 use song::{AddSample, Id, Song, Step, Who};
 use stage::{
-    Act, Ask, Asked, Cancelled, CantKeep, Keep, KeepPress, Moving, NotKept, Refused, Stage, When,
+    Act, Ask, Asked, Cancelled, CantKeep, Keep, KeepPress, Moving, NotKept, Refused, Stage,
+    StoppedAgents, When,
 };
 use time::Ticks;
 
@@ -48,6 +49,8 @@ pub struct Address {
     pub key: String,
     /// The key was damaged, so it's another one since dawai started. Agents that knew the old one can't come in with it.
     pub is_new: bool,
+    /// What an agent should read before it works here, for a person to give it.
+    pub instructions: &'static str,
 }
 
 impl std::fmt::Debug for Address {
@@ -103,6 +106,7 @@ pub trait Dawai {
     /// another one has the setting, this one takes it.
     fn turns(&mut self, to: Step, ask: Ask) -> Result<(), Refused>;
     /// The hand is off, and what it did becomes one edit. If another drag has taken the setting since, nothing happens.
+    /// A number outside the range becomes the nearest one inside it. If it's refused, the setting is held where the hand left it.
     fn lets_go(&mut self, to: Step, ask: Ask) -> Result<Option<Asked>, Refused>;
     /// The hand is off, and it's to be as if this drag had never been.
     fn gives_up(&mut self, node: Id, field: &str, ask: Ask);
@@ -114,6 +118,8 @@ pub trait Dawai {
     fn gives_the_tempo_back(&mut self, who: &Who) -> bool;
     fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused>;
     fn cancel(&mut self, number: u64, by: song::By) -> Result<Cancelled, Refused>;
+    /// Ends everything that agents have waiting or running: see [`Stage::stop_agents`].
+    fn stop_agents(&mut self, by: song::By) -> Result<StoppedAgents, Refused>;
     /// What pressing Keep or Change would do now, as [`Stage::would_press`]. Nothing changes.
     fn would_press(&mut self, press: &KeepPress) -> Result<Keep, CantKeep>;
     /// Makes clips of what was heard, and gives what it did.

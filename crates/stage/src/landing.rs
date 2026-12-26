@@ -10,9 +10,6 @@ mod tests;
 /// One thing that can change: a field, or without one, whether the record is there.
 type Spot = (Id, Option<Field>);
 
-/// The changes that are still to land on each record.
-pub(crate) type ByRecord = HashMap<Id, BTreeSet<u64>>;
-
 /// A change that's still to land.
 #[derive(Clone, Debug)]
 struct Pending {
@@ -428,15 +425,6 @@ fn can_use_a_recording(fact: &Fact) -> bool {
     names_one || fact.id().kind() == Kind::Sample
 }
 
-/// No rule can refuse these, whatever else there is.
-fn always_fits(fact: &Fact) -> bool {
-    changes_no_more_than_a_number(fact)
-        || matches!(fact, Fact::Set { id, field, .. } if matches!(
-            (id.kind(), field.to_string().as_str()),
-            (Kind::Tempo, "bpm") | (Kind::Note, "vel")
-        ))
-}
-
 /// The field that says what a node is, if this makes it another type.
 fn gives_a_type(fact: &Fact) -> Option<Field> {
     match fact {
@@ -592,6 +580,10 @@ impl Landing {
     /// then would be silent. Not if the same change removes that part too. Bringing back a clip that still sounds waits in the
     /// same way, because it comes back without those bars. Not if all that the second part waits for is settled by then: it's
     /// heard right after.
+    ///
+    /// #1290: when nothing waits on the clip and the cut is only for a later bar, a clip that's brought back doesn't wait for it, so
+    /// those bars are silent until then. That's rare, and waiting for the cut would hold back edits that are to be heard.
+    ///
     /// `newest`: what made or removed a record last, of what has landed or is about to. `set`: what's about to.
     fn cut_waits_for(
         &self,
@@ -687,105 +679,9 @@ impl Landing {
         self.pending.contains_key(&number) && self.still_to_do(number).next().is_none()
     }
 
-    /// Whether nothing would sound different if this one and those of `with` landed together with those of `beside`,
-    /// instead of only `beside`.
-    pub fn would_add_nothing(
-        &self,
-        number: u64,
-        with: &BTreeSet<u64>,
-        beside: &BTreeSet<u64>,
-    ) -> bool {
-        let facts = |set: BTreeSet<u64>| Some(self.together(&set).ok()?.facts());
-        let pending = |n: &u64| self.pending.contains_key(n);
-        let all = with.union(beside).copied().filter(pending);
-        let all = facts(all.chain([number]).collect());
-        all.is_some() && all == facts(beside.clone())
-    }
-
-    /// For each record, the changes still to land that make it, set something on it or remove it. The oldest comes first.
-    pub fn by_record(&self) -> ByRecord {
-        let mut all = ByRecord::new();
-        for (number, change) in &self.pending {
-            for fact in &change.facts {
-                all.entry(fact.id()).or_default().insert(*number);
-            }
-        }
-        all
-    }
-
     fn makes(&self, number: u64, id: Id) -> bool {
         let mut facts = self.pending[&number].facts.iter();
         facts.any(|fact| matches!(fact, Fact::Made(made, _) if *made == id))
-    }
-
-    /// The older changes that this one can't land before: those that make what it sets something on or names, those that make
-    /// a node the type its setting is for, and those that remove what it makes again.
-    pub fn comes_after(&self, number: u64, all: &ByRecord) -> BTreeSet<u64> {
-        let mut after = BTreeSet::new();
-        for (fact, on) in self.still_to_do_on(number) {
-            let needs_it = match fact {
-                Fact::Set { .. } => true,
-                Fact::Made(id, _) => self.sound.get(*id).is_some(),
-                Fact::Gone(..) => false,
-            };
-            after.extend((needs_it && self.pending.contains_key(&on.copy)).then_some(on.copy));
-            after.extend(self.cut_waits_now(number, fact));
-            // Unless it's become yet another type since: that has cleared what it has no place for.
-            let not_yet = on.needs_type().filter(|(is, by)| {
-                let landed = self.landed.get(&(fact.id(), Some(*is)));
-                landed.is_none_or(|landed| landed < by) && self.pending.contains_key(by)
-            });
-            after.extend(not_yet.map(|(_, by)| by));
-            let names: Vec<Id> = match fact {
-                Fact::Set { now, .. } => now.iter().filter_map(Value::id).collect(),
-                Fact::Made(_, record) => record.fields().filter_map(|(_, v)| v.id()).collect(),
-                Fact::Gone(..) => vec![],
-            };
-            for id in names.into_iter().filter(|id| self.sound.get(*id).is_none()) {
-                let older = all.get(&id).into_iter();
-                let mut newest_first = older.flat_map(|all| all.range(..=number).rev().copied());
-                after.extend(newest_first.find(|older| self.makes(*older, id)));
-            }
-        }
-        after.remove(&number);
-        after
-    }
-
-    /// Whether an older one that isn't in `but` is still to change something a rule could refuse this one for.
-    fn is_still_changed_before(&self, number: u64, but: &BTreeSet<u64>, all: &ByRecord) -> bool {
-        let (mut spots, mut ids, mut whole) = (HashSet::new(), HashSet::new(), HashSet::new());
-        for fact in self.still_to_do(number).filter(|fact| !always_fits(fact)) {
-            ids.insert(fact.id());
-            match fact {
-                Fact::Set { id, field, .. } => drop(spots.insert((*id, *field))),
-                fact => drop(whole.insert(fact.id())),
-            }
-        }
-        let is_the_same = |fact: &Fact| match fact {
-            Fact::Set { id, field, .. } => whole.contains(id) || spots.contains(&(*id, *field)),
-            fact => ids.contains(&fact.id()),
-        };
-        let older = ids.iter().filter_map(|id| all.get(id));
-        let older = older.flat_map(|all| all.range(..number).copied());
-        let mut others = older.filter(|older| !but.contains(older));
-        others.any(|older| self.still_to_do(older).any(is_the_same))
-    }
-
-    /// Whether a rule could refuse this undo, now or by the time it's due, together with those of `with` that are
-    /// pending: it would change more than numbers and names, or an older one is still to change the same things. Then
-    /// something else may hold it back. If it can't be tried yet, because something it needs isn't there, it could be
-    /// refused unless all it has to do is numbers and names.
-    pub fn could_be_refused(&self, number: u64, with: &BTreeSet<u64>, all: &ByRecord) -> bool {
-        if self.is_still_changed_before(number, with, all) {
-            return true;
-        }
-        let pending = with.iter().copied();
-        let set = pending.filter(|n| self.pending.contains_key(n));
-        let set = set.chain([number]).collect();
-        match self.together(&set) {
-            Ok(together) => !together.facts().iter().all(always_fits),
-            Err(_) => !self.still_to_do(number).all(always_fits),
-        }
     }
 
     /// A change that's still to land and the newest one, which undid it, are as if they had never been. Only if

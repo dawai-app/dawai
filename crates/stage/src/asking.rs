@@ -112,6 +112,7 @@ impl Stage {
         };
         let number = self.song.new_number();
         let asked = self.put_in_queue(number, item);
+        self.goes_there_soon();
         let title = title.into();
         self.notes(Some(number), Some(ask.by), What::Cue { title, acts });
         Ok(asked)
@@ -287,7 +288,9 @@ impl Stage {
         let asked_by = by.clone();
         if item.cue.is_some() {
             self.queue.remove(&number);
-            landed = self.stays_outside();
+            if item.own {
+                landed = self.stays_outside();
+            }
         } else {
             let late = self.late_without(&BTreeSet::from([number]));
             let made = self.song.cancel(number, by)?;
@@ -296,7 +299,7 @@ impl Stage {
             self.landing.add(change);
             if self.landing.forget(number, made, self.song.since(number)) {
                 self.queue.remove(&number);
-                self.never_lands([number, made]);
+                self.note_landed([number, made]);
                 self.get_new_moments(late);
             } else {
                 // The same thing was changed again in between, so they land together when it would have.
@@ -307,6 +310,7 @@ impl Stage {
                     // Whoever took it back is told what this waits for.
                     held: false,
                     lacks: Lacks::default(),
+                    tells: false,
                     ..item.clone()
                 };
                 self.queue.insert(made, undo);
@@ -325,20 +329,12 @@ impl Stage {
             (landed, settled) => landed.or(settled),
         };
         self.settings_moved_by_hand(&were);
+        self.goes_there_soon();
         match undo {
             Some(_) => self.notes(undo, None, What::Edit),
             None => self.notes(None, Some(asked_by), What::TookBack),
         };
         Ok(Cancelled { undo, landed })
-    }
-
-    /// These were cancelled or cancelled others, and aren't in the queue.
-    pub(crate) fn never_lands(&mut self, all: impl IntoIterator<Item = u64> + Clone) {
-        self.note_landed(all.clone());
-        self.never_landed.extend(all);
-        let oldest = self.queue.keys().next().copied();
-        let is_newer = |n: &u64| oldest.is_some_and(|oldest| *n > oldest);
-        self.never_landed.retain(is_newer);
     }
 
     /// The agents' edits that are held, and would land right now if these were taken back. Only a cut can be waiting for
@@ -396,6 +392,7 @@ impl Stage {
             tracks: about.tracks(),
             moment: if due { Some(now) } else { moment },
             due,
+            tells: !change.undoes.is_empty(),
             ..Item::new(ask.by.who.clone())
         };
         self.landing.cuts(self.song.records(), &ask.cuts);

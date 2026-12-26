@@ -152,6 +152,7 @@ impl Render {
                 tracks: vec![],
                 only_these: false,
                 launched: vec![],
+                given: None,
             },
             ref other => other.clone(),
         };

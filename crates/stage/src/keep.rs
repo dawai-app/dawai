@@ -13,7 +13,9 @@ mod bars;
 mod change;
 mod heard;
 mod moves;
+mod nodes;
 mod round;
+mod sways;
 mod write;
 use bars::Bars;
 pub use change::{First, Stays};
@@ -101,6 +103,9 @@ pub struct Keep {
     /// The settings that were moved and that it writes automation for, in the arrangement or in the clips. With each whether it
     /// stays where it is now, so that this isn't heard until someone gives it back.
     pub moved: BTreeMap<(Id, String), bool>,
+    /// Each track of it with a node that goes by the song's time and will be at another point there than where it was heard, such as
+    /// a slow LFO. So it can sound different.
+    pub sways: Vec<(Id, Id)>,
     moves: Vec<Move>,
     /// For each track that's written: from and until.
     over: BTreeMap<Id, Vec<(Ticks, Ticks)>>,
@@ -313,6 +318,7 @@ impl Stage {
             replaces: vec![],
             left_out: vec![],
             moved: BTreeMap::new(),
+            sways: vec![],
             moves: vec![],
             over: BTreeMap::new(),
             puts: vec![],
@@ -328,11 +334,15 @@ impl Stage {
                 false => self.course().goes_round(),
             },
         };
+        let further = heard.passes(from, to).into_iter();
+        let further = further.map(|pass| at.0 - (from - pass.apart)).collect();
         let mut in_clips = BTreeMap::new();
+        let nodes = heard.nodes;
         for (track, spans) in heard.tracks {
             let moved = moved.on.get(&Some(track)).map_or(&[][..], Vec::as_slice);
             let written = &heard.written[&track];
             let heard = (&spans[..], &written[..], moved);
+            let song = (song, &nodes);
             keep.writes(track, heard, is_elsewhere, song, &mut in_clips);
         }
         keep.writes_moves(song, &moved, &in_clips);
@@ -340,8 +350,10 @@ impl Stage {
             *stays = self.is_to_stay(which);
         }
         for (node, setting) in lost {
-            let track = song.track_of(node);
-            keep.left_out.push((track, node, setting));
+            let left = (song.track_of(node), node, setting);
+            if !keep.left_out.contains(&left) {
+                keep.left_out.push(left);
+            }
         }
         if keep.over.is_empty() && keep.moves.is_empty() {
             let left_out = keep.left_out;
@@ -354,6 +366,7 @@ impl Stage {
             let bars = keep.fits(&in_song.collect::<Vec<_>>(), from_the_end);
             return Err(CantKeep::TooMuch { bars });
         }
+        keep.sways = sways::differ(song, &keep.tracks().collect(), &further);
         keep.says_what_it_replaces(song);
         Ok(keep)
     }

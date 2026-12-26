@@ -56,14 +56,17 @@ export function asNumber(s: Scale, value: Value | undefined): number | undefined
 /** And what a song keeps for that number, exactly. */
 export const asValue = (s: Scale, x: number): Value => (s.unit === "choice" ? s.choices![x]! : s.unit === "switch" ? x > 0 : x);
 
-/** Such as "1.2 kHz", "off" or "Sine". `names`: of the notes. Without them a note is as dawai writes it. */
-export function written(s: Scale, x: number, names: readonly string[] = NOTES): string {
+/** Such as "1.2 kHz", "off" or "Sine". `names`: of the notes. Without them a note is as dawai writes it. `figures`: of a
+ *  number in Hz or ms. A screen has room for three, and dawai writes six. */
+export function written(s: Scale, x: number, names: readonly string[] = NOTES, figures = 3): string {
   const n = digits(x);
+  /** Rounded before the unit is picked, so it's never "1000 Hz". */
+  const big = (unit: string, thousands: string) => { const m = digits(n, figures); return m >= 1000 ? `${digits(m / 1000, figures)} ${thousands}` : `${m} ${unit}`; };
   switch (s.unit) {
     case "level": if (x <= ends(s)[0]) return "off"; // it goes on to dB
     case "db": return `${n} dB`;
-    case "hz": return n >= 1000 ? `${digits(n / 1000)} kHz` : `${n} Hz`;
-    case "ms": return n >= 1000 ? `${digits(n / 1000)} s` : `${n} ms`;
+    case "hz": return big("Hz", "kHz");
+    case "ms": return big("ms", "s");
     case "semitones": return `${signed(x)} st`;
     case "percent": return `${n} %`;
     case "beats": return n === 1 ? "1 beat" : `${n} beats`;

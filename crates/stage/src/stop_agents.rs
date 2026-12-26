@@ -90,12 +90,13 @@ impl Stage {
         for number in &cues {
             self.queue.remove(number);
         }
-        let outside = self.stays_outside();
         if let Some(undo) = undo {
             self.take_out(&cancelled, undo, &who);
         }
         self.lands_what_does_nothing(whose.keys().copied());
         let settled = self.settle_what_is_due(true);
+        // One of theirs can have been about to start.
+        self.goes_there_soon();
         self.settings_moved_by_hand(&were);
 
         let were = self.settings_were();
@@ -109,17 +110,14 @@ impl Stage {
             self.stops();
         }
         let mut landed = self.sounds_since(settled, turned, &ramps);
-        if outside.is_some() || song {
+        if song {
             let at = self.now();
             let landed = landed.get_or_insert_with(|| Landed::nothing(at));
-            landed.goes_round |= outside.is_some();
-            if song {
-                landed.turn = Some(Turn {
-                    is_playing: false,
-                    at: at.song,
-                });
-                landed.stopped_by = Some(who.clone());
-            }
+            landed.turn = Some(Turn {
+                is_playing: false,
+                at: at.song,
+            });
+            landed.stopped_by = Some(who.clone());
         }
 
         let cancelled: BTreeSet<u64> = cancelled.into_iter().collect();
@@ -228,9 +226,9 @@ impl Stage {
         for number in &went.gone {
             self.queue.remove(number);
         }
-        self.never_lands(went.gone.iter().copied());
+        self.note_landed(went.gone.iter().copied());
         if went.stay.is_empty() {
-            self.never_lands([undo]);
+            self.note_landed([undo]);
         } else {
             self.lands_with(&went.stay, undo, who);
         }

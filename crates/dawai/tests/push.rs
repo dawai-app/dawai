@@ -44,6 +44,7 @@ fn bar(number: i64) -> What {
         tracks: vec![],
         only_these: false,
         launched: vec![],
+        given: None,
     }
 }
 
@@ -55,6 +56,7 @@ fn short() -> What {
         tracks: vec![],
         only_these: false,
         launched: vec![],
+        given: None,
     }
 }
 

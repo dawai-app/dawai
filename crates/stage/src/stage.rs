@@ -7,7 +7,7 @@ use crate::played::Sounds;
 use crate::players::{Expected, Players, Turned, Were};
 use crate::taken::Taken;
 use crate::turned_on::AllTurnedOn;
-use crate::{Act, Keep, Landed, News, Place, Told, Waiting, When};
+use crate::{Act, Keep, Landed, News, Place, Told, UndoneBy, Waiting, When};
 use song::{Change, Id, Records, Song, Who};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
@@ -45,9 +45,6 @@ pub struct Stage {
     pub(crate) landing: Landing,
     pub(crate) clock: Clock,
     pub(crate) queue: BTreeMap<u64, Item>,
-    /// Edits that were cancelled and what cancelled them: they left the queue, and neither ever landed. Kept while
-    /// anything older is waiting.
-    pub(crate) never_landed: BTreeSet<u64>,
     pub(crate) on_tracks: OnTracks,
     /// The tracks that are soloed, and who did it. One that's gone from the song stays in here, for when it's back.
     pub(crate) soloed: BTreeMap<Id, Who>,
@@ -98,6 +95,8 @@ pub(crate) struct Item {
     pub held: bool,
     /// What it lacked when the list was last worked out.
     pub lacks: Lacks,
+    /// It undoes changes, and nobody has told those who asked for them yet. That waits until it lands: until then they can be heard.
+    pub tells: bool,
 }
 
 /// What a cue is called, and what it does, in this order and all at its moment. An edit has its title in the song.
@@ -132,6 +131,7 @@ impl Item {
             due: false,
             held: false,
             lacks: Lacks::default(),
+            tells: false,
         }
     }
 
@@ -162,16 +162,6 @@ impl Item {
         acts.any(|act| *act == Act::StartPlayer { player })
     }
 
-    /// Whether it changes what a track plays, and so when the longest comes back to its start.
-    pub fn changes_loops(&self) -> bool {
-        self.acts().any(|act| {
-            matches!(
-                act,
-                Act::Launch { .. } | Act::Silence { .. } | Act::Back { .. }
-            )
-        })
-    }
-
     /// Whether the song can be somewhere else after it than it would be: by a jump, or by what goes round.
     pub fn jumps(&self) -> bool {
         let jumps = |act: &Act| matches!(act, Act::Play { from: Some(_) } | Act::Loop(_));
@@ -193,7 +183,6 @@ impl Stage {
             clock: Clock::new(song.records(), samples_a_second),
             song,
             queue: BTreeMap::new(),
-            never_landed: BTreeSet::new(),
             on_tracks: OnTracks::default(),
             soloed: BTreeMap::new(),
             taken: Taken::default(),
@@ -586,6 +575,12 @@ impl Stage {
         all
     }
 
+    /// Whether this waiting edit has nothing left to do when it lands. It was heard early, such as when a person brought it
+    /// back, or someone has changed the same things since. Then nobody has to be told that it's waiting.
+    pub fn is_settled(&self, number: u64) -> bool {
+        self.landing.is_settled(number)
+    }
+
     /// Whether they have an edit or a cue waiting. It costs next to nothing, unlike the whole list.
     pub fn has_waiting(&self, who: &Who) -> bool {
         self.queue.values().any(|item| item.who == *who)
@@ -603,6 +598,10 @@ impl Stage {
         let needs = needs.filter(|n| self.queue.contains_key(n));
         let needs: Vec<u64> = needs.copied().collect();
         let loading: Vec<Arc<str>> = loading.collect();
+        let undone_by = self.song.undone_by(number).map(|undo| UndoneBy {
+            number: undo,
+            who: self.change(undo).by.who.clone(),
+        });
         Waiting {
             number,
             who: item.who.clone(),
@@ -617,6 +616,7 @@ impl Stage {
             worked_out: !item.due || !needs.is_empty() || !loading.is_empty(),
             needs,
             loading,
+            undone_by,
         }
     }
 

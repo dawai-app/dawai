@@ -71,7 +71,7 @@ pub enum Taker {
 pub struct Line {
     pub by: Taker,
     pub who: Who,
-    /// Where the song was when it was taken.
+    /// Where the song was when it was taken. A hand's moves after that don't change it, nor does letting go.
     pub told_at: Ticks,
     /// What it was then.
     pub(crate) means: Means,
@@ -80,6 +80,9 @@ pub struct Line {
     /// A hand that let go, of a setting that nothing else moves. It's only here until its edit has landed, and then what's stored
     /// is the same.
     until_landed: bool,
+    /// A hand that let go at a number the song has already, by an edit that still waits. It holds the setting until what sounds has
+    /// that number too, so it stays if that edit is cancelled.
+    until_heard: bool,
     /// If there are any, it's only here because of these keeps: they wrote automation for a setting that had none and that a hand had
     /// turned. It goes once all of them are undone.
     kept: Vec<u64>,
@@ -502,6 +505,7 @@ impl Stage {
             means,
             scale,
             until_landed: false,
+            until_heard: false,
             kept: vec![],
         };
         let which = (node, id.to_string());
@@ -526,6 +530,7 @@ impl Stage {
             means,
             scale: Scale::Evenly,
             until_landed: false,
+            until_heard: false,
             kept: vec![],
         };
         let has_ended = { self.taken.0.get(which) }.is_some_and(|line| self.has_ended(line));

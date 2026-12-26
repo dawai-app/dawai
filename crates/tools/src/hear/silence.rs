@@ -32,6 +32,14 @@ impl Why {
         }
     }
 
+    /// What to say in the place of there being no notes, for a player that gives none.
+    pub fn with_no_notes(mut self, says: &str) -> Why {
+        if self.each[0] == NO_NOTES {
+            self.each[0] = says.into();
+        }
+        self
+    }
+
     /// The reason alone, without what only helps whoever asked `hear`.
     pub fn reason(&self, pitches: &[i64]) -> String {
         self.says(pitches).replace(&format!(". {MAY_RING}"), "")
@@ -50,6 +58,8 @@ impl Why {
         outside.or_else(none).unwrap_or_else(|| with.clone())
     }
 }
+
+const NO_NOTES: &str = "silent. Its clips have no notes in these bars";
 
 /// `silent. It's muted`, without a full stop. `notes` is how many the track plays in those bars.
 fn why(names: &Names, track: Id, stretch: Option<(Ticks, Ticks)>, notes: usize) -> String {
@@ -71,7 +81,7 @@ fn why(names: &Names, track: Id, stretch: Option<(Ticks, Ticks)>, notes: usize) 
     if has_box && notes == 0 {
         // Of the grid, only tracks with a clip there have a box that could play.
         let Some((from, to)) = stretch else {
-            return "silent. Its clips have no notes in these bars".into();
+            return NO_NOTES.into();
         };
         let plays = |clip: &Id| {
             let time = |field| time_in(records, *clip, field);
@@ -82,7 +92,7 @@ fn why(names: &Names, track: Id, stretch: Option<(Ticks, Ticks)>, notes: usize) 
             at < to && at.0 + long.0 > from.0
         };
         return match timeline(records, track).iter().any(plays) {
-            true => "silent. Its clips have no notes in these bars".into(),
+            true => NO_NOTES.into(),
             false if stops_before(records, track, (from, to)) => {
                 format!("silent. It has no clip in these bars. {MAY_RING}")
             }

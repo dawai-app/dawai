@@ -326,7 +326,10 @@ export class Shown {
         const node = heard.findIndex((h) => h.id === w.to), setting = node < 0 ? -1 : (info(heard[node]!)?.settings.findIndex((s) => s.id === w.into) ?? -1);
         return setting < 0 ? [] : [{ node, setting }];
       }).sort((a, b) => a.node - b.node || a.setting - b.setting);
-      return moves ? [{ ...this.#node(n), moves }] : []; // the Sound view can't draw one that moves nothing in a box yet
+      if (moves) return [{ ...this.#node(n), moves }];
+      // One with a cable that the patch can't draw, such as into another control, moves something: it stays out.
+      if (from.get(n.id)?.length) return [];
+      return [this.#node(n, undefined, { state: n.on ? "Moves nothing yet" : "Off, moves nothing yet", ...(boxOf.has(n.id) && { inside: boxOf.get(n.id)! }) })];
     });
     // One that this window doesn't know may play notes, for all it can tell.
     return { nodes, mixes, reached, goesBack: goesBack.length ? same(was?.goesBack, goesBack) : undefined, controls: same(was?.controls, controls), plays: top.some((n) => { const i = info(n); return !i || i.notes || i.holds; }) };
@@ -420,7 +423,7 @@ export class Shown {
   }
 
   #node(n: Of<"node">, was?: Node[], more: Partial<Node> = {}): Node {
-    const hears = this.#hears(n), now = { id: n.id, name: nameOf(n, this.#nodes.get(n.is)), ...(hears && { hears }), settings: this.#settings(n).map(({ id: _, ...s }) => s), ...(n.on ? {} : { state: "Off", off: true }), ...more };
+    const hears = this.#hears(n), now = { id: n.id, name: nameOf(n, this.#nodes.get(n.is)), ...(hears && { hears }), settings: this.#settings(n), ...(n.on ? {} : { state: "Off", off: true }), ...more };
     const before = was?.find((x) => x.id === n.id);
     return before && JSON.stringify(before) === JSON.stringify(now) ? before : now;
   }

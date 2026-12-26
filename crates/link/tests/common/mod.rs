@@ -6,7 +6,8 @@ use link::{
 };
 use song::{By, Id, Song, Step, Who};
 use stage::{
-    Act, Ask, Asked, Cancelled, CantKeep, First, Keep, KeepPress, NotKept, Refused, Stage, When,
+    Act, Ask, Asked, Cancelled, CantKeep, First, Keep, KeepPress, NotKept, Refused, Stage,
+    StoppedAgents, When,
 };
 use std::net::{Ipv4Addr, TcpListener};
 use std::sync::mpsc::{Sender, channel};
@@ -115,6 +116,9 @@ impl Dawai for Program {
     }
     fn cancel(&mut self, number: u64, by: By) -> Result<Cancelled, Refused> {
         self.stage.cancel(number, by)
+    }
+    fn stop_agents(&mut self, by: By) -> Result<StoppedAgents, Refused> {
+        self.stage.stop_agents(by, false)
     }
     fn would_press(&mut self, press: &KeepPress) -> Result<Keep, CantKeep> {
         self.stage.would_press(press)

@@ -1,8 +1,13 @@
 //! Settings that a hand, a ramp or a player has taken from the song, with the program's own nodes. At 120 beats a minute in 4/4, a
 //! bar is 3,840 ticks and 96,000 samples.
 use nodes as _;
-use song::{By, ClipAt, Id, Kind, NewClip, NewCurve, RowAt, Song, Step, Timed, Value, Who};
-use stage::{Act, Ask, Asked, IsSet, Long, Loops, Mover, Stage, Taker, Told, When};
+use song::{
+    By, ClipAt, Id, Kind, NewClip, NewCurve, NewNote, RowAt, Song, Step, Swap, Timed, Value, Who,
+};
+use stage::{
+    Act, Ask, Asked, CantKeep, IsSet, Keep, Long, Loops, Mover, Stage, Taker, ToKeep, Told, When,
+    WhichBars,
+};
 use time::{BarBeat, Ticks};
 use translator::Translator;
 
@@ -231,10 +236,20 @@ fn a_hand_that_lets_go_while_a_swap_waits_is_off() {
     let same = vec![Step::set(node, "set.amount", 6.0)];
     let went = stage.edit(same, Ask::person(by("p1"))).unwrap();
     assert!(went.is_none());
-    assert_eq!(list(&stage), []);
+    // What still sounds stays where the hand left it, and no window says so of the new node.
+    let is_held = |stage: &Stage| {
+        assert_eq!(stage.hand_on(node, "amount"), None);
+        assert_eq!(list(stage), still("amount", 10.0));
+        assert!(!stage.settings()[0].is_moving);
+    };
+    is_held(&stage);
+    assert!(!stage.settings()[0].is_in_the_songs_unit);
+    let mut landed = stage.clone();
+    landed.play_to(SAMPLES + 100);
+    assert_eq!(list(&landed), []);
     stage.undo(swap.number, Ask::person(by("p1"))).unwrap();
     stage.play_to(SAMPLES + 100);
-    assert_eq!(list(&stage), []);
+    is_held(&stage);
 }
 
 #[test]
@@ -313,6 +328,31 @@ fn a_hand_holds_what_a_curve_was_moving_and_undoing_it_gives_it_back() {
     stage.undo(first, Ask::person(by("p1"))).unwrap();
     assert_eq!(cutoff(&stage, filter), 200.0);
     assert_eq!(list(&stage), []);
+}
+
+#[test]
+fn a_hand_took_a_setting_where_it_began_however_long_it_holds_it() {
+    let (mut stage, filter) = with_a_curve();
+    let turn = |stage: &mut Stage, x: f64, who: &Who| {
+        assert!(stage.turns(filter, "cutoff", x.into(), who));
+    };
+    let bar = |stage: &Stage| stage.settings()[0].line.told_at.0 / BAR;
+    stage.play_to(2 * SAMPLES + 100);
+    turn(&mut stage, 300.0, &hand());
+    stage.play_to(5 * SAMPLES + 100);
+    turn(&mut stage, 500.0, &hand());
+    assert_eq!(bar(&stage), 2);
+    does(&mut stage, Step::set(filter, "set.cutoff", 600.0));
+    assert!(!stage.settings()[0].is_moving);
+    assert_eq!(bar(&stage), 2);
+    // Once it was off, it takes it anew.
+    stage.play_to(7 * SAMPLES + 100);
+    turn(&mut stage, 700.0, &hand());
+    assert_eq!(bar(&stage), 7);
+    // So does another's hand.
+    stage.play_to(8 * SAMPLES + 100);
+    turn(&mut stage, 800.0, &Who::new("p2"));
+    assert_eq!(bar(&stage), 8);
 }
 
 /// An undo takes back what the hand did and no more: a track that was faded out mustn't jump up to what the song has.
@@ -733,15 +773,19 @@ fn ends(stage: &Stage) -> [(Ticks, f64); 2] {
 
 /// A clip in the grid that has a curve for the cutoff, and the steps that make it.
 fn a_clip(stage: &mut Stage, filter: Id) -> (Id, Vec<Step>) {
-    let track = stage.sound().track_of(filter).unwrap();
+    a_clip_on(stage, filter, ("cutoff", 500.0))
+}
+
+fn a_clip_on(stage: &mut Stage, node: Id, (setting, value): (&str, f64)) -> (Id, Vec<Step>) {
+    let track = stage.sound().track_of(node).unwrap();
     let points = vec![Timed {
         at: Ticks(0),
-        value: 500.0.into(),
+        value: value.into(),
         line: false,
     }];
     let curve = NewCurve {
-        node: filter,
-        setting: "cutoff".into(),
+        node,
+        setting: setting.into(),
         points,
     };
     let row = RowAt::New("Row 1".into());
@@ -1238,16 +1282,132 @@ fn a_turn_isnt_kept_for_a_setting_in_another_unit() {
         stage.play_to(3 * SAMPLES);
         does(&mut stage, Step::set(node, "is", "drive"));
         stage.play_to(4 * SAMPLES);
-        let wish = stage::ToKeep {
-            bars: stage::WhichBars::Last(3),
-            moment: stage.now().running,
-            at: None,
-        };
-        let left_out = match stage.would_keep(&wish) {
-            Err(stage::CantKeep::NothingNew { left_out, .. }) => left_out,
-            other => panic!("{samples}: {other:?}"),
-        };
-        let left_out: Vec<_> = left_out.iter().map(|(_, on, id)| (*on, &id[..])).collect();
-        assert_eq!(left_out, [(node, "amount")], "{samples}");
+        leaves_out(&stage, 3, (node, "amount"));
     }
+}
+
+fn keep(stage: &Stage, bars: usize) -> Result<Keep, CantKeep> {
+    stage.would_keep(&ToKeep {
+        bars: WhichBars::Last(bars),
+        moment: stage.now().running,
+        at: None,
+    })
+}
+
+/// A keep of these bars writes nothing, and names this setting.
+#[track_caller]
+fn leaves_out(stage: &Stage, bars: usize, (node, setting): (Id, &str)) {
+    let left_out = match keep(stage, bars) {
+        Err(CantKeep::NothingNew { left_out, .. }) => left_out,
+        other => panic!("{other:?}"),
+    };
+    let left_out: Vec<_> = left_out.iter().map(|(_, on, id)| (*on, &id[..])).collect();
+    assert_eq!(left_out, [(node, setting)]);
+}
+
+/// As the window and agents swap a Multiply for a Drive. Its amount in % goes, and the one in dB is where it starts.
+fn becomes_a_drive(stage: &mut Stage, node: Id, ask: Ask) {
+    let ((), steps) = stage.make_steps(|song| {
+        let mut draft = song.draft();
+        let swap = Swap {
+            node,
+            is: "drive".into(),
+            name: None,
+            box_name: "Notes".into(),
+            set: vec![],
+        };
+        draft.swap(swap).unwrap();
+        ((), draft.steps().to_vec())
+    });
+    stage.edit(steps, ask).unwrap();
+}
+
+/// Nobody turned it before the swap, so what it was at then is only in the song's history. The bars after the swap can be kept.
+#[test]
+fn what_a_setting_was_before_a_swap_isnt_kept_in_another_unit() {
+    let (mut stage, node) = tried("multiply");
+    does(&mut stage, Step::set(node, "set.amount", 10.0));
+    // A note that's held from before the swap, so Keep looks that far back for any bars.
+    let track = stage.sound().track_of(node).unwrap();
+    let ((), steps) = stage.make_steps(|song| {
+        let note = NewNote {
+            at: Ticks(0),
+            pitch: 60,
+            len: Ticks(8 * BAR),
+            vel: 100,
+        };
+        let clip = NewClip {
+            name: "Held".into(),
+            repeats: Ticks(8 * BAR),
+            from: Ticks(0),
+            notes: vec![note],
+            curves: vec![],
+            signature: None,
+            to: ClipAt::Song {
+                track,
+                at: Ticks(0),
+                long: None,
+            },
+        };
+        let mut draft = song.draft();
+        draft.put_clip(clip).unwrap();
+        ((), draft.steps().to_vec())
+    });
+    stage.edit(steps, Ask::person(by("p1"))).unwrap();
+    stage.play_to(SAMPLES + 100);
+    becomes_a_drive(&mut stage, node, Ask::person(by("p1")));
+    stage.play_to(2 * SAMPLES + 100);
+    stage.turns(node, "amount", 6.0.into(), &hand());
+    let edit = does(&mut stage, Step::set(node, "set.amount", 6.0));
+    stage.lets_go(node, "amount", Some(edit));
+    stage.play_to(4 * SAMPLES);
+    leaves_out(&stage, 3, (node, "amount"));
+    let keep = keep(&stage, 2).unwrap();
+    assert_eq!((keep.moved.len(), keep.left_out.len()), (1, 0));
+}
+
+/// Its automation went with the swap, and what was heard still has it. Nobody turned anything.
+#[test]
+fn a_clips_automation_isnt_kept_in_another_unit() {
+    let person = Ask::person(by("p1"));
+    let agent = Ask::agent(by("a1")).at(When::AtBar(9));
+    for (swap, bars) in [(None, 3), (Some(person), 3), (Some(agent), 2)] {
+        let (mut stage, node) = tried("multiply");
+        let (clip, steps) = a_clip_on(&mut stage, node, ("amount", 10.0));
+        stage.edit(steps, Ask::person(by("p1"))).unwrap();
+        stage.play_to(100);
+        cue(&mut stage, vec![Act::Launch { clip }]);
+        stage.play_to(3 * SAMPLES + 100);
+        let is_swapped = swap.is_some();
+        if let Some(ask) = swap {
+            becomes_a_drive(&mut stage, node, ask);
+        }
+        stage.play_to(4 * SAMPLES);
+        if is_swapped {
+            leaves_out(&stage, bars, (node, "amount"));
+        } else {
+            assert_eq!(keep(&stage, bars).unwrap().left_out, []);
+        }
+    }
+}
+
+/// Keep says when a slow movement will be elsewhere, and knows one by its `cycle` or `every`: see `keep/sways.rs`. If this fails for a
+/// new node, ask whether it goes by the song's time, and add it there if so.
+#[test]
+fn keep_knows_every_node_that_goes_by_the_songs_beats() {
+    let nodes = translator::nodes();
+    let all = nodes.all().iter().flat_map(|node| {
+        let beats = node.settings.iter().filter(|of| of.unit == "beats");
+        beats.map(|of| (node.id, of.id))
+    });
+    let mut all: Vec<_> = all.collect();
+    all.sort_unstable();
+    let these = [
+        ("chorus", "cycle"),
+        ("echo", "time"),
+        ("lfo", "cycle"),
+        ("random", "every"),
+        ("stutter", "slice"),
+    ];
+    assert_eq!(all, these);
 }

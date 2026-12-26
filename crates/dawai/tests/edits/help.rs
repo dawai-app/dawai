@@ -116,6 +116,13 @@ fn every_example_works(has_calls: bool, listens: bool) {
             {"add": "row", "name": "Loops"},
             {"add": "clip", "to": "bass", "name": "Idea", "row": "Loops", "loop": "1 bar", "notes": "1|1 C2 1 v100"}
         ]));
+        // The page `add bars` speaks of bar 17, so there's something there to move.
+        if page.name == "add bars" {
+            desk.does(
+                json!([{"add": "clip", "to": "bass", "name": "Late", "at": "17|1", "for": "8 bars",
+                              "loop": "1 bar", "notes": "1|1 C2 1 v100"}]),
+            );
+        }
         for example in page.examples() {
             if !listens && matches!(example, Example::Call { tool: "hear", .. }) {
                 continue;
@@ -167,6 +174,46 @@ fn every_call_in_the_help_works() {
 #[ignore = "takes seconds: checks/full/tests-in-full runs it"]
 fn every_call_in_the_help_works_in_full() {
     every_example_works(true, true);
+}
+
+/// The instructions that ship with dawai. Each block of theirs that's a call is sent as it is (#45).
+#[test]
+fn every_example_in_the_instructions_works() {
+    let text = include_str!("../../../../skills/dawai/SKILL.md");
+    let mut desk = Desk::new();
+    // What the examples name: a bass with a clip called Verse.
+    desk.does(json!([
+        {"add": "track", "name": "Bass"},
+        {"add": "node", "is": "notes", "name": "Voice", "to": "bass", "inside": [{"is": "saw"}]},
+        {"add": "clip", "to": "bass", "name": "Verse", "at": "1|1", "loop": "2 bars", "for": "8 bars",
+         "notes": "1|1 C2 1 v100"}
+    ]));
+    let blocks: Vec<&str> = text.split("```json\n").skip(1).collect();
+    assert!(blocks.len() >= 2);
+    for block in blocks {
+        let (fields, _) = block.split_once("```").expect("an end");
+        let call = read(fields).unwrap_or_else(|no| panic!("{no}:\n{fields}"));
+        let has = |name: &str| call.get(name).is_some();
+        // Which tool it's for shows in what it gives.
+        let tool = match () {
+            _ if has("note") || has("what") || has("bars") => "hear",
+            _ if has("do") => "cue",
+            _ if has("for") => "find",
+            _ if has("steps") || has("apply") || has("drop") => "edit",
+            _ => "look",
+        };
+        let example = Example::Call {
+            tool,
+            fields: fields.into(),
+        };
+        let said = desk
+            .tries(&example)
+            .unwrap_or_else(|no| panic!("{no}:\n{fields}"));
+        assert!(
+            !said.starts_with("It was all like that already"),
+            "{fields}"
+        );
+    }
 }
 
 /// What agents put in the grid is there when the song is opened again.

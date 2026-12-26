@@ -88,6 +88,7 @@ pub fn open(folder: &Folder, listener: TcpListener, owner: Owner) -> Result<Vec<
         address: format!("http://127.0.0.1:{port}/mcp/{}", key.secret()),
         key: key.secret().into(),
         is_new,
+        instructions: tools::instructions(),
     };
     let song = owner.clone();
     let bell = owner.bell();
@@ -224,6 +225,10 @@ impl tools::Dawai for OpenSong {
         self.told(who)
     }
 
+    fn has_to_tell(&mut self, who: &Who) -> bool {
+        self.has_to_tell(who)
+    }
+
     fn draft(&mut self, make: &mut dyn FnMut(&mut Song)) {
         self.make_steps(make)
     }
@@ -285,12 +290,14 @@ impl tools::Dawai for OpenSong {
                 tracks,
                 only_these,
                 launched,
+                given,
             } => What::Bars {
                 from,
                 to,
                 tracks,
                 only_these,
                 launched,
+                given,
             },
             ToHear::Arriving { from, to, tracks } => What::Arriving { from, to, tracks },
             ToHear::Note {
