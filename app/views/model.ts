@@ -91,7 +91,8 @@ export interface Hand { who: Person; on: boolean; value: number; text: string; o
 /** What has a sound of its own: a track, or Master, which has no colour. */
 export type Channel = Omit<Track, "colour"> & { colour?: number };
 /** Master, the track "main". It isn't among the song's `tracks`: it has no clips, and it can't be removed, muted, soloed or sent anywhere. */
-export type Master = Channel & { clipped?: boolean }; // it has been over 0 dB, and stays said until it's cleared
+/** `limited`: a limiter comes after the place where an effect is added. */
+export type Master = Channel & { clipped?: boolean; limited?: boolean }; // it has been over 0 dB, and stays said until it's cleared
 /** Every track, and then Master: for what goes by a box or by a track's sound. */
 export const channels = ({ tracks, master }: Pick<Song, "tracks" | "master">): readonly Channel[] => (master ? [...tracks, master] : tracks);
 
@@ -268,6 +269,7 @@ export interface Song {
   tempoMoved?: MovedTempo;
   happened: Event[];
   players: Player[];
+  playerWaits?: true; // one waits to start, so it's in what's about to land and not in `players`
   people: Here[];
   hands?: ReadonlyMap<string, Hand>; // by `Automates.id`
   noteTools?: readonly NoteTool[]; // as dawai lists them

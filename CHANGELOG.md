@@ -4,6 +4,13 @@ What's new in dawai, newest first.
 
 ## 2026-12-26
 
+- With Master selected in the window, you can add an effect from the Sounds tab, move it, and remove it. ([#1435](https://github.com/dawai-app/dawai/pull/1435))
+- Agents can read Volume, though they can't move it. ([#1425](https://github.com/dawai-app/dawai/pull/1425))
+- Agents can move a clip in one step, to a bar, row or name, with the same words as copy. ([#1437](https://github.com/dawai-app/dawai/pull/1437))
+- For building dawai: the Volume screen test waits for dawai's answer before another window moves Volume. ([#1428](https://github.com/dawai-app/dawai/pull/1428))
+- For building dawai: the screen tests are about a tenth shorter on GitHub, and judge as much as before. ([#1429](https://github.com/dawai-app/dawai/pull/1429))
+- When an undo can't be done, the window says why, and Show it goes to what's in the way. ([#1413](https://github.com/dawai-app/dawai/pull/1413))
+- For building dawai: hear's numbers are separated from its words. Nothing an agent reads changes. ([#1423](https://github.com/dawai-app/dawai/pull/1423))
 - A track's menu in Song has Back to the song, which gives only that track back to the song, on the next bar line or at once while paused. ([#1420](https://github.com/dawai-app/dawai/pull/1420))
 - A volume slider at the foot of the window's left column sets how loud dawai is on this Mac, from Off to Full. It starts at −24 dB each time and never changes the song. ([#1409](https://github.com/dawai-app/dawai/pull/1409))
 - An agent can copy a node to another track or beside itself, and move one, so effects can be reordered without building them again. ([#1416](https://github.com/dawai-app/dawai/pull/1416))

@@ -133,7 +133,7 @@ function Patch({ song, track, act, box: chosen, back, shows, take, onBox }: { so
   }, [track, song.tracks, goesBack]);
   // "+ Add" and what it made. That's chosen once it's here, the keyboard goes to it, and for a control, picking starts.
   const [adding, setAdding] = useState<HTMLElement>(), [added, setAdded] = useState<{ id: string; control: boolean }>(), plus = useRef<HTMLSpanElement>(null);
-  // Not on Master yet: adding to it is part 2 of #1377.
+  // Not on Master: its effects are added from the Sounds tab.
   const adds = track.id !== "main" && !!act.addNode && !!song.modules?.length, add = () => setAdding(plus.current!.querySelector("button")!);
   useEffect(() => {
     if (!added || ![...track.nodes, ...track.controls].some((n) => n.id === added.id)) return;
