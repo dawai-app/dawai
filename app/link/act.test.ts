@@ -360,7 +360,7 @@ test("looping is asked for in dawai's own words, and a refusal says why", async 
 
 test("a Cancel that's refused names what needs it, and one that's too late says where it landed", async () => {
   const { asked, pretend, said, dawai, here } = await start(), rows = new Map<string, [string?, string[]?]>();
-  const acts = acting(dawai, { say: (m) => said.push(m), unsay: () => {}, refuse: (row, why, needs) => rows.set(row, [why, needs]), gesture: () => here.gesture, letGo: () => undefined, elsewhere: () => false, before: () => false });
+  const acts = acting(dawai, { say: (m) => said.push(m), unsay: () => {}, refuse: (row, why, more) => rows.set(row, [why, more?.needs]), gesture: () => here.gesture, letGo: () => undefined, elsewhere: () => false, before: () => false });
   const waiting = (number: number, title: string): Waiting => ({ number, who: "a2", title, tracks: [], cue: false, asked: "bar", held: false, needs: [], loading: [], lands: { at: 8, running: 0 } });
   const list = async (...all: Waiting[]) => { pretend.say({ is: "waiting", waiting: (pretend.waiting = all) }); await settled(); };
   pretend.say({ is: "people", people: [...pretend.people, { id: "a2", name: "Moss", person: false }] });
