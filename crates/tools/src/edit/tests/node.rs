@@ -23,7 +23,7 @@ fn an_effect_is_copied_to_another_track_or_beside_itself() {
     let says = no_ids(&desk.does(json!([{"copy": "bass/filter", "to": "pads"}])));
     has(
         &says,
-        "Added Pads/Filter 2, a copy of Bass/Filter. What moves it, its triggers and its curves stay with Bass/Filter",
+        "Added Pads/Filter 2, a copy of Bass/Filter. Its connections, triggers and curves stay with Bass/Filter",
     );
     desk.call(crate::undo, json!({})).unwrap();
     assert!(before == *desk.song.made.song().records(), "{says}");
@@ -50,7 +50,7 @@ fn a_box_is_copied_with_names_of_its_own() {
     let says = no_ids(&desk.does(json!([{"copy": "bass/voice"}])));
     has(
         &says,
-        "Added Bass/Voice 2, a copy of Bass/Voice. What moves it, its triggers and its curves stay with Bass/Voice",
+        "Added Bass/Voice 2, a copy of Bass/Voice. Its connections, triggers and curves stay with Bass/Voice",
     );
     let records = desk.song.made.song().records();
     let copy = records

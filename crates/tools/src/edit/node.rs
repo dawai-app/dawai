@@ -115,7 +115,7 @@ pub fn copy(draft: &mut Making, fields: &Fields, source: Id) -> Result<String, R
         None => format!("{},", names.with_id(added.node)),
     };
     let stays = match stays {
-        true => format!(". What moves it, its triggers and its curves stay with {from}"),
+        true => format!(". Its connections, triggers and curves stay with {from}"),
         false => String::new(),
     };
     Ok(format!("Added {new} a copy of {from}{stays}"))

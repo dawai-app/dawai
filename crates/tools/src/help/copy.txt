@@ -33,7 +33,7 @@ A node again, with its settings. `to` puts it on another track, and `after` says
 
 {"copy": "bass/filter", "to": "drums"}
 
-What moves the first one, its triggers and its curves stay with that. A copied source or Notes box plays the same notes too, so together they're louder.
+What's connected to the first one, its triggers and its curves stay with that. A copied source or Notes box plays the same notes too, so together they're louder.
 
 To change the order of the effects, move one. All that's connected to it comes along. Here a compressor is added after a limiter, and then goes in front of it:
 

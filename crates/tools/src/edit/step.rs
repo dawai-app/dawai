@@ -168,7 +168,7 @@ fn moves_a_node(reading: &Reading, fields: &Fields) -> Option<Id> {
 
 /// What isn't there yet, but can be had another way.
 fn way_round(reading: &Reading, fields: &Fields) -> Refusal {
-    let wrong = "dawai can't move yet";
+    let wrong = "dawai can only move a node so far";
     let thing = maybe(fields, "move").ok().flatten();
     let id = thing.and_then(|name| reading.names.find(name).ok());
     let id = id.map(|thing| thing.id);

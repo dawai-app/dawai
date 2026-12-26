@@ -996,7 +996,7 @@ fn what_is_refused_says_what_to_do() {
         ),
         (
             json!({"move": "bass/line", "at": "9|1"}),
-            "dawai can't move yet. Set where it starts: {\"set\": {\"bass/Line.at\": \"25|1\"}}",
+            "dawai can only move a node so far. Set where it starts: {\"set\": {\"bass/Line.at\": \"25|1\"}}",
         ),
         (
             json!({"move": "bass/filter"}),
