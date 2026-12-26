@@ -71,6 +71,7 @@ fn it_goes_with_its_player() {
     plays(&mut open, 4_800);
     assert!(open.guests.plays().is_some());
     open.silence();
+    plays(&mut open, 480); // it fades in 5 ms
     assert_eq!(plays(&mut open, 4_800), 0.0);
     open.play_aloud().unwrap();
     assert!(open.guests.plays().is_none());
