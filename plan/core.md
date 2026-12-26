@@ -96,7 +96,7 @@ Some bars can go round while people and agents work on them: [#365](https://gith
 
 **Undo can bring an agent's change forward too.** An agent's value for a knob is waiting, a person turns the same knob, and then undoes that. Undo gives back what the song had, which is the agent's value, so it's heard before its moment. Both are told, with the number of the agent's change.
 
-**Cancelling a waiting edit is undoing it,** recorded as done by whoever cancelled. It takes back that one edit, even if it's in a group, so nothing already heard changes. Once both are due, the edit only lands with its undo or after it, so that it's never heard. If a later waiting edit needs it, cancelling is refused, and says which. Cancelling a cue just removes it.
+**Cancelling a waiting edit is undoing it,** recorded as done by whoever cancelled. It takes back that one edit, even if it's in a group, so nothing already heard changes. Once both were due, the edit only lands with its undo or after it, so that it's never heard. That also holds if the undo gets a later moment, such as when its recording comes late. If a later waiting edit needs it, cancelling is refused, and says which. Cancelling a cue just removes it.
 
 - The edit and its undo both leave the queue, and neither ever lands. So the copy that's sounding is still the right one for later changes: remove a note, cancel that, and the note can be moved.
 - If the same thing was changed again in between, and that was undone, the two land together at the edit's own moment instead.

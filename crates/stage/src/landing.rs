@@ -72,8 +72,8 @@ pub(crate) struct Landing {
     pending: BTreeMap<u64, Pending>,
     /// The second part of each clip that was cut in two.
     parts: HashMap<Id, SecondPart>,
-    /// Those that have been taken back, each with what undid it, while that's due. It only lands together with that, or after it, so
-    /// that it's never heard. After it, because it can still wait for its recording.
+    /// Those that have been taken back, each with what undid it, once both were due. It only lands together with that, or
+    /// after it, so that it's never heard. After it, because it can still wait for its recording.
     only_with: BTreeMap<u64, u64>,
     /// What each held change needs, as far as that has been worked out.
     looks: HashMap<u64, Look>,
@@ -910,7 +910,7 @@ impl Landing {
         Forgotten { gone, stay }
     }
 
-    /// These have been taken back by an undo that's due. Says whether that's another answer than before for something that waits,
+    /// These are taken back by an undo that they can't land before. Says whether that's another answer than before for something that waits,
     /// and then what's held has to be asked again.
     pub fn takes_back(&mut self, both: BTreeMap<u64, u64>) -> bool {
         let before = std::mem::replace(&mut self.only_with, both);
@@ -921,6 +921,10 @@ impl Landing {
             self.pass();
         }
         is_news
+    }
+
+    pub fn tied(&self) -> impl Iterator<Item = (u64, u64)> {
+        self.only_with.iter().map(|(number, undo)| (*number, *undo))
     }
 
     /// What undid this one, if that has to land with it and isn't in the set.

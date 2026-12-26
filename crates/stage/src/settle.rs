@@ -166,14 +166,19 @@ impl Stage {
         let due = self.queue.iter();
         let due = due.filter(|(_, item)| item.due && item.cue.is_none());
         let mut edits: BTreeSet<u64> = due.map(|(number, _)| *number).collect();
-        // By how the song is now: when an undo is undone, what it undid counts again.
+        // Once it's due, what an undo takes back can't land before it any more. Not even if the undo gets a later moment, such as when
+        // its recording comes late. Without any moment it holds nothing up, and when it's undone itself, what it undid counts again.
         let undone = edits.iter().flat_map(|undo| {
             let undoes = self.change(*undo).undoes.iter();
             undoes.map(|number| (*number, *undo))
         });
         let is_so = |(number, undo): &(u64, u64)| self.song.undone_by(*number) == Some(*undo);
-        let waits = |(number, _): &(u64, u64)| self.queue.contains_key(number);
-        let undone = undone.filter(waits).filter(is_so).collect();
+        let will = |item: &Item| item.due || item.moment.is_some();
+        let waits = |(number, undo): &(u64, u64)| {
+            self.queue.contains_key(number) && self.queue.get(undo).is_some_and(will)
+        };
+        let all = undone.chain(self.landing.tied());
+        let undone = all.filter(waits).filter(is_so).collect();
         let held_too = self.landing.takes_back(undone) || held_too;
         // What's held was looked at before, and nothing simple changes the answer.
         let mut fresh = edits.clone();

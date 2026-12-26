@@ -319,7 +319,7 @@ struct Known {
     landed: BTreeSet<u64>,
     made_on: BTreeMap<u64, Vec<On>>,
     sounding: Result<Plain, String>,
-    /// What was undone, with its undo, for each undo that's due and waits.
+    /// What was undone, with its undo, for each undo that waits and was due once.
     taken_back: BTreeMap<u64, u64>,
 }
 
@@ -389,7 +389,7 @@ struct Session {
     cut_from: BTreeMap<Id, Id>,
     /// The edits that were asked for right now: they get no new moment.
     now: BTreeSet<u64>,
-    /// The edits that were due and still waited when that was last looked at.
+    /// The edits that were due once and still waited when that was last looked at.
     was_held: BTreeSet<u64>,
     /// How many samples had been played when each change landed or was cancelled.
     when: Vec<(i64, u64)>,
@@ -1182,9 +1182,14 @@ impl Session {
             return known.clone();
         }
         let undone_by = |n: u64| self.stage.song().undone_by(n);
-        let held = self.stage.waiting().into_iter();
-        let held = held.filter(|w| w.held && !w.is_cue).map(|w| w.number);
-        let taken_back = held.flat_map(|undo| {
+        // Also one that has got another moment since it was due. Without any it holds nothing up.
+        let was_due =
+            |w: &Waiting| w.held || w.lands.is_some() && self.was_held.contains(&w.number);
+        let waiting = self.stage.waiting().into_iter();
+        let undos = waiting
+            .filter(|w| was_due(w) && !w.is_cue)
+            .map(|w| w.number);
+        let taken_back = undos.flat_map(|undo| {
             let undoes = self.change(undo).undoes.iter().map(move |n| (*n, undo));
             undoes.filter(|(n, undo)| undone_by(*n) == Some(*undo))
         });
@@ -2698,7 +2703,9 @@ impl Session {
     fn nothing_waits_for_nothing(&mut self, counts: &mut Counts) {
         let waiting = self.stage.waiting();
         let held = waiting.iter().filter(|w| w.held && !w.is_cue);
-        self.was_held = held.map(|w| w.number).collect();
+        self.was_held.extend(held.map(|w| w.number));
+        self.was_held
+            .retain(|n| waiting.iter().any(|w| w.number == *n));
         let mut dice = Dice::new(self.played as u64);
         let mut held = vec![];
         for line in waiting.iter().filter(|w| w.lands.is_none()) {
