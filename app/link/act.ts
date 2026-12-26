@@ -422,6 +422,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     ...(takes.has("find") && {
       find: (text, kind) => ask("find", { for: text, ...(kind && { kind }) }).then((o) => (o.is === "done" ? { found: o.found ?? [], more: o.more ?? 0 } : o.is === "refused" ? { wrong: curly(reason(o.why)) } : undefined)),
     }),
+    ...(takes.has("new_key") && { newKey: () => ask("new_key", {}).then((o) => (o.is === "done" ? o.address : o.is === "refused" ? { wrong: curly(reason(o.why)) } : undefined)) }),
     ...(takes.has("address") && { connect: () => ask("address", {}).then((o) => (o.is === "done" ? o.address : o.is === "refused" ? { wrong: curly(reason(o.why)) } : undefined)) }),
   };
 }

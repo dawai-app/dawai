@@ -979,7 +979,9 @@ fn the_address_for_agents_is_only_in_the_answer_to_who_asks_for_it() {
         desk.does(move |dawai| dawai.agents_can_edit = can_edit);
         let (hello, _) = desk.window().greet(SECRET, None);
         let takes = hello["takes"].as_array().unwrap();
-        assert_eq!(takes.contains(&json!("address")), can_edit);
+        for one in ["address", "new_key"] {
+            assert_eq!(takes.contains(&json!(one)), can_edit);
+        }
     }
     let (mut one, mut two) = (desk.window(), desk.window());
     one.greet(SECRET, None);
@@ -993,7 +995,8 @@ fn the_address_for_agents_is_only_in_the_answer_to_who_asks_for_it() {
     let at = link::Address {
         address: "http://127.0.0.1:7373/mcp/a-key".into(),
         key: "a-key".into(),
-        is_new: false,
+        was_damaged: false,
+        made: None,
         instructions: "Look first.",
     };
     assert!(!format!("{at:?}").contains("a-key"));
@@ -1003,6 +1006,18 @@ fn the_address_for_agents_is_only_in_the_answer_to_who_asks_for_it() {
     let said = one.until(ask);
     let answer = json!({"is": "answer", "ask": ask, "address": at.address, "key": at.key, "instructions": at.instructions});
     assert_eq!(said, [answer]);
+    // A new key is made elsewhere, one at a time for all windows. It too is only in the answer.
+    let new = one.asks(json!({"is": "new_key"}));
+    let ask = one.asks(json!({"is": "new_key"}));
+    let wrong = one.until(ask).remove(0)["wrong"].to_string();
+    assert!(wrong.contains("being made already"), "{wrong}");
+    let made = link::Address {
+        made: Some(5),
+        ..at
+    };
+    desk.answers(desk.songs().remove(0), SongsWent::NewKey(made));
+    let said = one.until(new).remove(0);
+    assert_eq!((&said["key"], &said["made"]), (&json!("a-key"), &json!(5)));
     // The other window hears nothing of it: the next it's told is this.
     let ask = one.asks(adds(16));
     one.until(ask);

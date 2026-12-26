@@ -563,7 +563,7 @@ export function Views() {
       closeRefusal: (id) => set((o) => ({ ...o, coming: o.coming.map((c) => (c.id === id ? { ...c, refused: undefined, needs: undefined } : c)) })),
       undo: (id) => set((o) => ({ ...o, happened: o.happened.map((e) => (e.id === id ? { ...e, undone: e.undone ? undefined : "you" } : e)) })),
       player: (id) => set((o) => ({ ...o, players: o.players.map((p) => (p.id === id ? { ...p, running: !p.running } : p)) })),
-      moveClips() {}, copyClips() {}, removeClips() {}, newClip() {}, copyBars() {}, clearBars() {}, insertBars() {}, removeBars() {}, takeClips() {}, pasteClips() {}, trimClips() {}, splitClips() {}, renameClip() {}, lostClip() {}, loopClip() {}, putInSong() {}, changePut() {}, copyToClips() {}, addClip() {}, slotClip() {}, duplicateSlot() {}, removeSlot() {}, pasteSlot() {}, addRow() {}, renameRow() {}, putNotes() {}, changeNotes() {}, removeNotes() {}, shape() {}, shaping: () => ({ letGo: async () => ({ is: "done" as const }), back() {}, close() {} }), loudNotes() {},
+      moveClips() {}, copyClips() {}, removeClips() {}, newClip() {}, copyBars() {}, clearBars() {}, insertBars() {}, removeBars() {}, takeClips() {}, pasteClips() {}, trimClips() {}, splitClips() {}, renameClip() {}, lostClip() {}, loopClip() {}, putInSong() {}, putRowInSong() {}, changePut() {}, copyToClips() {}, addClip() {}, slotClip() {}, duplicateSlot() {}, removeSlot() {}, pasteSlot() {}, addRow() {}, renameRow() {}, putNotes() {}, changeNotes() {}, removeNotes() {}, shape() {}, shaping: () => ({ letGo: async () => ({ is: "done" as const }), back() {}, close() {} }), loudNotes() {},
       stopAgents: () => set((o) => ({ ...o, coming: [], players: o.players.map((p) => ({ ...p, running: false })) })),
     };
   }, []);
@@ -572,6 +572,7 @@ export function Views() {
   // For the tests: lose the sound partway through something, see what still reaches the song, and be an agent.
   Object.assign(window, { cutSound: (to?: (typeof TROUBLE)[number]) => setTrouble(to), reached: () => reached.current, say, unsay, seek: act.seek, agent: (f: (song: Song) => Partial<Song>) => set((o) => ({ ...o, ...f(o) })) });
   if (ask.has("connect")) act.connect = async () => ({ address: "http://127.0.0.1:7373/mcp/a-key", key: "a-key", instructions: "# Making music in dawai" });
+  if (ask.has("connect")) act.newKey = async () => ({ address: "http://127.0.0.1:7373/mcp/another-key", key: "another-key", made: Date.now(), instructions: "# Making music in dawai" });
   act.startSound = () => { setTrouble("starting"); if (!still) setTimeout(() => setTrouble(undefined), 1500); };
   if (state === "opening") return <Opening name="Rain song" done={0.6} text="12 of 20" />;
   if (state === "newer") return <CouldNotOpen name="Rain song" why="It was made with a newer dawai than this one. Update dawai to open it. The song hasn’t been changed." actions={[{ name: "Open another song", onPress() {} }, { name: "Show it in Finder", onPress() {} }]} />;

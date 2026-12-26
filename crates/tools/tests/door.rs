@@ -8,7 +8,7 @@ use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use time::Ticks;
-use tools::{Agents, Bell, Dawai, Door, Job, Key, Playback, Seen, Someone, Within};
+use tools::{Agents, Bell, Dawai, Door, Job, Key, Lock, Playback, Seen, Someone, Within};
 
 struct Stand(Stage);
 
@@ -73,6 +73,7 @@ impl Dawai for Stand {
 struct There {
     port: u16,
     key: Key,
+    lock: Lock,
 }
 
 fn open() -> There {
@@ -83,6 +84,7 @@ fn waits(within: Within) -> There {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
     let port = listener.local_addr().unwrap().port();
     let key = Key::new().unwrap();
+    let lock = Lock::new(key.clone());
     let song = Mutex::new(Stand(Stage::new(
         Song::new(Arc::new(Nodes::default())),
         48_000.0,
@@ -92,14 +94,14 @@ fn waits(within: Within) -> There {
         Ok(())
     };
     let door = Door {
-        key: key.clone(),
+        lock: lock.clone(),
         agents: Agents::new(None, |_| Ok(())).unwrap(),
         ask: Box::new(ask),
         bell: Bell::default(),
         within,
     };
     tools::open(listener, door).unwrap();
-    There { port, key }
+    There { port, key, lock }
 }
 
 impl There {
@@ -179,6 +181,39 @@ fn whoever_has_the_key_is_let_in_and_nobody_else() {
         let (got, _) = there.sends(&request(line, host, more));
         assert_eq!(got, expected, "{line} {host} {more}");
     }
+}
+
+/// Also on a connection that was let in with the old one.
+#[test]
+fn a_new_key_is_the_only_one_from_the_moment_the_lock_has_it() {
+    let mut there = open();
+    let body = ping();
+    let length = body.len();
+    let old = there.key.secret().to_string();
+    let again = format!(
+        "POST /mcp/{old} HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nContent-Length: {length}\r\n\r\n{body}",
+        there.port
+    );
+    let mut stream = there.connect();
+    stream.write_all(again.as_bytes()).unwrap();
+    let mut piece = [0; 4096];
+    let many = stream.read(&mut piece).unwrap();
+    assert_eq!(status(&String::from_utf8_lossy(&piece[..many])), 200);
+
+    let new = Key::new().unwrap();
+    there.lock.takes(new.clone());
+    stream.write_all(again.as_bytes()).unwrap();
+    let mut reply = String::new();
+    stream.read_to_string(&mut reply).unwrap();
+    assert_eq!(status(&reply), 410);
+    assert!(
+        !reply.contains(&old) && !reply.contains(new.secret()),
+        "a key is in what it answered"
+    );
+    assert!(reply.contains("Ask the person for the new one"), "{reply}");
+    assert_eq!(there.sends(&request(LINE, HOST, "")).0, 410);
+    there.key = new;
+    assert_eq!(there.sends(&request(LINE, HOST, "")).0, 200);
 }
 
 /// The instructions are the one thing that needs no key.

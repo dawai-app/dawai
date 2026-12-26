@@ -47,8 +47,10 @@ pub struct Address {
     pub address: String,
     /// The part of it that nobody should see.
     pub key: String,
-    /// The key was damaged, so it's another one since dawai started. Agents that knew the old one can't come in with it.
-    pub is_new: bool,
+    /// The old key was damaged, so this is another one. Agents that knew the old one can't come in with it.
+    pub was_damaged: bool,
+    /// When the person last made a new key, in milliseconds since 1970, if this is that one. The same goes for those agents.
+    pub made: Option<i64>,
     /// What an agent should read before it works here, for a person to give it.
     pub instructions: &'static str,
 }

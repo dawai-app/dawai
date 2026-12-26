@@ -131,3 +131,24 @@ fn whoever_has_an_edit_waiting_or_a_ramp_that_runs_is_here() {
     assert!(at.later(SECOND));
     assert_eq!(at.is("a1"), None);
 }
+
+#[test]
+fn after_a_new_key_an_agent_has_the_old_one_until_it_calls_and_is_shown_as_before() {
+    let mut at = At::new();
+    let old = |at: &At| {
+        let all = link::Dawai::people(&at.open);
+        let old = all.iter().filter(|one| one.has_old_key);
+        old.map(|one| one.name.clone()).collect::<Vec<_>>()
+    };
+    at.calls("a1");
+    at.open.nobody_knows_the_key();
+    // Fern hasn't called since dawai started, so nobody sees its name.
+    assert_eq!(old(&at), ["Moss"]);
+    assert_eq!(at.is("a1"), Some(Here));
+    at.later(11 * MINUTE);
+    assert_eq!((old(&at).len(), at.is("a1")), (1, Some(Quiet)));
+    at.calls("a2");
+    assert_eq!(old(&at), ["Moss"]);
+    at.calls("a1");
+    assert_eq!(old(&at).len(), 0);
+}
