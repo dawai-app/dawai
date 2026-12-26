@@ -41,16 +41,23 @@ export function pointActs({ dawai, change, tell, notice }: With): PointActs {
   };
   const points = (ids: readonly string[]) => ids.flatMap((id) => song.is(id as Ref, "point") ?? []);
   const names = () => noteNames(song.is("song", "song")?.key ?? "No key");
+  /** An edit's answer doesn't name the points it made: they're found by where they are. */
+  const madeAt = (line: LineOf, node: string, setting: string, ats: readonly { at: number }[]) => {
+    const curve = song.naming(node as Ref, "curve").find((c) => c.node === node && c.setting === setting && c.in === line.clip);
+    const there = curve ? song.naming(curve.id, "point").filter((p) => p.in === curve.id) : [];
+    return ats.flatMap((p) => there.find((x) => Math.abs(x.at - p.at) < TICK / 2)?.id ?? []);
+  };
 
   return {
     putPoints: async (line, put, jump) => {
       const at = own(line.id);
       if (!at) return;
       const { n, setting: s } = at, stored = n.set?.[s.id] ?? s.start!;
-      await does(line, [{
+      const done = await does(line, [{
         do: "put_points", node: at.node, setting: s.id, ...(line.clip && { in: line.clip as Ref }), ...(jump && { jump: true as const }),
         points: put.map(({ at, value, then }) => ({ at, value: value === undefined ? stored : atPlace(s, value), then })),
       }]);
+      if (done) return madeAt(line, at.node, s.id, put);
     },
     movePoints: async (line, to, jump) => {
       const s = own(line.id)?.setting;
@@ -90,10 +97,8 @@ export function pointActs({ dawai, change, tell, notice }: With): PointActs {
       const done = await does(line, [put.length === 1 ? { do: "put_points", ...where, points: put }
         : { do: "replace_stretch", ...where, from: put[0]!.at, until: near(put.at(-1)!.at + TICK), points: put }]);
       if (!done) return;
-      // The answer doesn't name them: they're found by where they are. The core has put some of its own beside them.
-      const curve = song.naming(to.node as Ref, "curve").find((c) => c.node === to.node && c.setting === s.id && c.in === line.clip);
-      const there = curve ? song.naming(curve.id, "point").filter((p) => p.in === curve.id) : [];
-      return put.flatMap((p) => there.find((x) => Math.abs(x.at - p.at) < TICK / 2)?.id ?? []);
+      // The core has put some of its own beside them.
+      return madeAt(line, to.node, s.id, put);
     },
     setThen: async (line, ids, then) => {
       const steps = points(ids).filter((p) => p.then !== then).map((p): Step => ({ set: p.id as Id, field: "then", now: then }));

@@ -80,7 +80,7 @@ export interface CopiedPoints { node: string; setting: string; points: readonly 
 /** What a person does to the points of a line. Heights are a knob's, 0 to 1. Without one, a point goes where the knob is.
  *  `jump`: one put where another is makes a jump with it. */
 export interface PointActs {
-  putPoints: (line: LineOf, points: { at: number; value?: number; then: Point["then"] }[], jump?: boolean) => Promise<unknown>;
+  putPoints: (line: LineOf, points: { at: number; value?: number; then: Point["then"] }[], jump?: boolean) => Promise<string[] | void>; // the new ones' ids
   movePoints: (line: LineOf, moves: { id: string; at: number; value: number }[], jump?: boolean) => Promise<unknown>;
   removePoints: (line: LineOf, ids: readonly string[]) => Promise<unknown>;
   takePoints: (line: LineOf, ids: readonly string[]) => CopiedPoints | void; // to paste. It asks for nothing

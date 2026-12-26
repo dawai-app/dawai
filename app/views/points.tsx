@@ -1,13 +1,13 @@
 // Pressing and dragging the points of a line of automation: selecting, adding, moving and removing them, a box with Shift,
-// drawing with Option, and the keys, with cut, copy, paste and duplicate among them.
+// drawing with Option, and the keys, with adding, cut, copy, paste and duplicate among them.
 // A selected point's value can be typed too, in a panel at the point.
 //
 // While something is dragged, the window shows a draft and asks for nothing. Letting go asks once. The draft stays until the
 // answer, as in the note editor.
-import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type PointerEvent as Press, type RefObject } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type PointerEvent as Press, type RefObject } from "react";
 import { ActionsAt, PanelUnder, keyName, type MenuItem } from "../look/index.ts";
 import { TICKS_PER_QUARTER, TimeMap } from "../time/map.ts";
-import { PAD, inLoop, onto, partner, places, room, stroked, under, type Repeats } from "./automation.ts";
+import { PAD, inLoop, onto, partner, places, room, stroked, under, valueAt, type Repeats } from "./automation.ts";
 import { barAt, position, startOf } from "./bars.ts";
 import { follow } from "./drag.ts";
 import { stepOf } from "./grid.tsx";
@@ -103,6 +103,11 @@ export function usePoints(given: Given) {
   /** Pixels to a beat, as `where` has it: below Clips the lane is its own width. */
   const perBeat = () => { const { part, line, box } = latest.current, [from, to] = line.view; return part.alongSong ? line.beat : box.current!.clientWidth / (to - from); };
   const jumps = (at: number, value: number | undefined, not: string) => onto(points(), at, value, not);
+  /** The time a new point gets for a beat of what's drawn. `origin`: where its loop begins there. */
+  const newAt = (beat: number, origin: number, per: number, free: boolean) => {
+    const { clip } = latest.current, on = near(snapped(beat, per, free) - origin);
+    return Math.max(0, clip ? Math.min(on, near(clip.every - TICK)) : on);
+  };
 
   /** Follows the pointer for one drag, which `move` turns into the draft. */
   function follows(e: Press<HTMLElement>, move: (m: PointerEvent) => Draft, over: (how: "done" | "dropped" | "click", shown: Draft | undefined) => void) {
@@ -127,7 +132,7 @@ export function usePoints(given: Given) {
     if (clip && (start.beat < clip.from || start.beat >= clip.until)) return;
     const origin = clip ? start.beat - inLoop(start.beat, clip) : 0;
     const made = (m: { clientX: number; clientY: number; metaKey: boolean }) => {
-      const w = where(m), on = near(snapped(w.beat, w.per, m.metaKey) - origin), at = Math.max(0, clip ? Math.min(on, near(clip.every - TICK)) : on);
+      const w = where(m), at = newAt(w.beat, origin, w.per, m.metaKey);
       return { id: NEW, text: "", at, value: rounded(heightAt(w.y, w.h)), then: points().findLast((p) => p.at <= at)?.then ?? ("line" as const) };
     };
     const first = made(e);
@@ -299,6 +304,25 @@ export function usePoints(given: Given) {
     const shown: Draft = { moved: new Map([...(draft()?.moved ?? []), ...moves.map((m) => [m.id, { at: m.at, value: m.value }] as const)]) };
     void land(shown, () => latest.current.part.act.movePoints(of, moves, jump));
   }
+  /** A new point at the playhead, on the line as it is there, or the one that's there already. Where the playhead isn't in the
+   *  lane, at the start of what's in sight. */
+  function addHere() {
+    const { a, clip, part, line } = latest.current, now = (clip ? part.inClip : part.inSong)!.at();
+    const [first, last] = line.view, from = clip ? Math.max(first, clip.from) : first, until = clip ? Math.min(last, clip.until) : last;
+    if (asking.current || until <= from) return;
+    const beat = now >= from && now < until ? now : from, at = newAt(beat, clip ? beat - inLoop(beat, clip) : 0, perBeat(), false);
+    const all = seen(), there = all.find((p) => Math.abs(p.at - at) < TICK / 2);
+    reveal(at);
+    if (there) return pick([there.id]);
+    // An empty lane: what the setting has now. That's the song's line, if it has one, and otherwise the knob.
+    const level = all.length ? valueAt(all, at, a.steps) : a.song?.length ? valueAt(a.song, part.inSong.at(), a.steps) : undefined;
+    const value = level === undefined ? undefined : rounded(level), then = all.findLast((p) => p.at <= at)?.then ?? "line";
+    void land(value === undefined ? undefined : { moved: new Map(), added: { id: NEW, text: "", at, value, then } }, async () => {
+      const made = await latest.current.part.act.putPoints(of, [{ at, then, ...(value !== undefined && { value }) }]);
+      if (made) pick(made);
+    });
+  }
+
   /* ---- Cut, copy and paste ---- */
 
   /** The selected ones, as they're shown. */
@@ -369,6 +393,7 @@ export function usePoints(given: Given) {
       else return;
     } else if (name === "⌫") { if (!stop.current && !e.repeat) remove([...picked()]); }
     else if (name === "↩" && picked().size === 1) write([...picked()][0]!);
+    else if (name === "↩" && !picked().size) once(addHere);
     else if (name === "ESCAPE" && picked().size) pick([]);
     else return;
     e.preventDefault();
@@ -388,6 +413,7 @@ export function usePoints(given: Given) {
     const [p] = all, timed = part.alongSong || !clip ? part.song : ownBars(part.song, clip.of);
     return `${p!.text}, ${position(timed, (part.alongSong && clip ? clip.from - clip.into : 0) + p!.at)}, selected`;
   });
+  const hint = useId();
   const typed = typing && points().find((p) => p.id === typing.id), value = typed && given.part.act.pointValue(a.id, typed.id);
   const panel = typing && typed && value !== undefined && <>
     <div key={`${typing.x} ${typing.y}`} ref={setAnchor} className="point-under" style={{ left: typing.x, top: typing.y }} />
@@ -400,11 +426,12 @@ export function usePoints(given: Given) {
   </>;
   return {
     draft, picked, boxed,
-    on: { onPointerDown: press, onPointerMove: hover, onDoubleClick: twice, onContextMenu: context, onKeyDown: keys },
+    on: { onPointerDown: press, onPointerMove: hover, onDoubleClick: twice, onContextMenu: context, onKeyDown: keys, "aria-describedby": said ? undefined : hint },
     menu: <>
       {menu && chosen.length > 0 && <ActionsAt at={menu} label="Point" items={items} onClose={() => open(undefined)} />}
       {panel}
       <span className="spoken" role="status">{said}</span>
+      <span id={hint} hidden>Return adds a point at the playhead.</span>
     </>,
   };
 }
