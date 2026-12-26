@@ -793,7 +793,7 @@ test("Keep, then Hear it: Song shows, every track is back on the song, and it pl
   await page.mouse.up();
   await answered(page);
   await page.keyboard.press("2");
-  await page.getByRole("button", { name: "Launch Reply" }).click();
+  await page.getByRole("button", { name: "Launch row 1" }).click();
   await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
   await page.keyboard.press("Space"); // paused, so "back" is at once
   await page.getByRole("button", { name: "Keep what I’m hearing" }).click();
