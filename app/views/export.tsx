@@ -102,6 +102,15 @@ export function Export({ song, act, state, set }: { song: Song; act: Act; state:
     const there = new Set(all.map((e) => e.export));
     if ([...closed, ...asked.keys()].some((id) => !there.has(id))) set((was) => ({ ...was, closed: new Set([...was.closed].filter((id) => there.has(id))), asked: new Map([...was.asked].filter(([id]) => there.has(id))) }));
   }, [song.exports]);
+  const [unshown, setUnshown] = useState<{ id: number; why: string }>(), showing = useRef(false);
+  const show = async (id: number) => {
+    if (showing.current) return; // a double click
+    showing.current = true;
+    setUnshown(undefined);
+    const why = await act.showExport?.(id);
+    showing.current = false;
+    if (why) setUnshown({ id, why });
+  };
   // Said once, when one ends while this is shown.
   const [said, say] = useState(""), differs = useId(), before = useRef(new Map(all.map((e) => [e.export, e.how])));
   useEffect(() => {
@@ -190,7 +199,11 @@ export function Export({ song, act, state, set }: { song: Song; act: Act; state:
           actions={asked.has(e.export) ? [{ name: "Try again", onPress: () => { close(e.export); void send(asked.get(e.export)!, false); } }] : []} />
       </div>)}
       {shown.some((e) => e.how === "done") && <List label="Exported">
-        {[...shown].reverse().map((e) => e.how === "done" && <Row key={e.export} title={named(e)} when="Done" what={doneWords(e)} actions={[{ name: "Close", label: `Close: ${named(e)}`, onPress: () => close(e.export) }]} />)}
+        {[...shown].reverse().map((e) => e.how === "done" && <Row key={e.export} title={named(e)} when="Done" what={doneWords(e)}
+          refusal={unshown?.id === e.export ? { text: unshown.why, onClose: () => setUnshown(undefined) } : undefined}>
+          {act.showExport && <Button small label={`Show in Finder: ${named(e)}`} onPress={() => void show(e.export)}>Show in Finder</Button>}
+          <Button small kind="quiet" label={`Close: ${named(e)}`} onPress={() => close(e.export)}>Close</Button>
+        </Row>)}
       </List>}
       <p className="unseen" role="status">{said}</p>
     </section>

@@ -255,6 +255,8 @@ Each says who did it. If a player did, it also says who started that player, so 
 
 **Exporting plays the song,** without launched clips or players, until they're kept. So a setting that was moved can sound different from the file: the file has its automation, or the song's own value. `Stage::apart_from_a_file` alone says which those are, for agents and windows. One that's back at the song's own value isn't among them, nor, with stems, is Master's. `Stage::left_out_of_a_file` says the same of players: each one that runs, if its clip is in the file's bars or was launched, or if it's on the whole song or has its setting. It can run on after a Keep, so what's said has to be true then too. A sample that records bars goes by the same rule.
 
+**“Show in Finder” names an export by its number.** The window never gives or gets a path. dawai looks up where it put that file or folder, and shows it only if it's still there, in `Exports`, and no link has taken its place. Agents can't ask for it.
+
 ## Private tries
 
 A try is a list of edits on top of the current song, not a copy. It belongs to whoever made it. When the song moves on, the try is worked out again on the new one, and any edit that no longer fits is reported. Applying it is one change, and one undo.
