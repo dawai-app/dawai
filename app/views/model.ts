@@ -247,8 +247,8 @@ export interface Ahead { bar: number; goes?: boolean; waits?: boolean }
  *  it is, or `macro`: what that's called. `ramp`: where it goes, and whether it has got there. */
 export interface MovedTempo { who?: Person; macro?: string; ramp?: { to: number; over: () => boolean } }
 /** `note`: a second line, on why it isn't heard or has stopped. `failed`: it's red. `gone`: it's still heard, but no longer in
- *  the song. */
-export interface Player { id: string; who: Person; text: string; when: string; running: boolean; note?: string; unheard?: string; still?: { text: string; names?: string; again?: true }; failed?: true; gone?: true }
+ *  the song. `onClip`: it runs on a clip, so what it plays there can be kept as notes. */
+export interface Player { id: string; who: Person; text: string; when: string; running: boolean; note?: string; unheard?: string; still?: { text: string; names?: string; again?: true }; failed?: true; gone?: true; onClip?: true }
 
 export interface Song {
   name: string;
@@ -432,6 +432,7 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   closeRefusal?: (row: string) => void; // of a change or an event
   player: (id: string) => void;
   removePlayer: (id: string) => void;
+  keepNotes: (id: string) => void; // of its last full loop, in its clip, and it stops
   addPlayer: (clip: string, which: "vary" | "repeat") => void; // and starts it
   startPlayer: (id: string) => void; // also one that runs, which then has every setting again
   stopAgents: () => void;

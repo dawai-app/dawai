@@ -10,6 +10,7 @@ use crate::look::values::Reading;
 use crate::names::Thing;
 use crate::places::plain;
 use song::{Id, Kind, NodeInfo, Record, Step, Swap, SwapInstrument, Value};
+use stage::levels;
 use std::collections::BTreeSet;
 
 const SWAP: &str = "Use {\"swap\": \"bass/filter\", \"is\": \"stutter\"}";
@@ -316,6 +317,24 @@ fn what_moves(reading: &Reading, nodes: &[(Id, String)]) -> Vec<Moved> {
     moved.collect()
 }
 
+/// A source without a level of its own begins low, as with Use in the window: its node's own is made for one note by itself, and
+/// the song may be playing. Gives the setting and its level, if so.
+fn begins_low(draft: &mut Making, node: Id) -> Result<Option<String>, Refusal> {
+    const LEVEL: &str = "set.level";
+    let song = draft.records();
+    let Some(kind) = info(song, node) else {
+        return Ok(None);
+    };
+    let is_given = song.get(node).is_some_and(|node| node.get(LEVEL).is_some());
+    if role(kind) != Role::Source || kind.setting("level").is_none() || is_given {
+        return Ok(None);
+    }
+    let level = levels::instead(kind.id);
+    from_draft(draft, |draft| draft.step(Step::set(node, LEVEL, level)))?;
+    let name = draft.reading().names.setting(node, "level");
+    Ok(Some(format!("{name} is {level} dB")))
+}
+
 fn instrument(draft: &mut Making, fields: &Fields, track: Id) -> Result<String, Refusal> {
     let (swap, on, inside, before, moved, movers) = {
         let reading = draft.reading();
@@ -374,6 +393,10 @@ fn instrument(draft: &mut Making, fields: &Fields, track: Id) -> Result<String, 
         settings(draft, node, set)?;
     }
     let inside = fill(draft, node, &inside)?;
+    let mut low = vec![];
+    for id in std::iter::once(&node).chain(&inside) {
+        low.extend(begins_low(draft, *id)?);
+    }
     let reading = draft.reading();
     let mut says = format!(
         "{on} has another instrument: {}",
@@ -412,6 +435,9 @@ fn instrument(draft: &mut Making, fields: &Fields, track: Id) -> Result<String, 
     let lost: Vec<String> = lost.map(|one| one.says).collect();
     if !lost.is_empty() {
         says.push_str(&format!(". {}", few(&lost)));
+    }
+    if !low.is_empty() {
+        says.push_str(&format!(". It begins low: {}", few(&low)));
     }
     Ok(says)
 }
