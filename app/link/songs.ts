@@ -16,7 +16,7 @@ export const NODES: NodeInfo[] = [
   node("limiter", [setting("push", "db", "evenly", { low: -12, high: 24, start: 0 }), setting("ceiling", "db", "evenly", { low: -24, high: 0, start: -1 })]),
   node("feed", [setting("level", "level", "evenly", { low: -60, high: 6, start: 0 })]),
   node("stutter", [setting("hold", "switch", "never", { start: false }), setting("slice", "beats", "evenly", { low: 0.03125, high: 4, start: 0.25 })]),
-  node("filter", [setting("kind", "choice", "never", { choices: ["Low", "Band", "High"], start: "Low" }), setting("cutoff", "hz", "semitones", { low: 20, high: 20000, start: 1000 })], { add: "Darker or thinner" }),
+  node("filter", [setting("kind", "choice", "never", { choices: ["Low", "Band", "High"], start: "Low" }), setting("cutoff", "hz", "semitones", { low: 20, high: 20000, start: 1000, fast: true })], { add: "Darker or thinner" }),
   node("compressor", [setting("threshold", "db", "evenly", { low: -60, high: 0, start: -18 })], { inputs: ["sound", "trigger"], add: "Evens loudness" }),
   node("sampler", [setting("tune", "semitones", "evenly", { low: -48, high: 48, start: 0 })], { inputs: [], notes: true }),
   // The words are only here: no real node has any yet.

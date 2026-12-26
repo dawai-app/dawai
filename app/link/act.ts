@@ -411,6 +411,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     removeMark: (id) => removeMarks([id]),
     moveMarks, removeMarks,
     setKey: (key) => mark(changed("Key"), [{ set: "song", field: "key", ...(key && { now: key }) }]),
+    setAim: (aim) => mark(changed("Aim"), [{ set: "song", field: "aim", now: aim }]),
     ...boxActs({ dawai, change, tell, named, notice }),
     addNode: async (is, name, place, where) => {
       const o = await change([{ do: "add_node", as: "?node", is, ...("in" in place ? { in: place.in as Ref } : { after: place.after as Ref }) }]);

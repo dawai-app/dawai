@@ -44,7 +44,7 @@ test("a control that moves nothing stands by itself, says so, and is connected t
   await page.getByText("Wobble moves Compressor threshold.").waitFor();
   // Its panel opens at what it moves now. Back in the patch it stands with the others.
   await page.locator(".box-panel").getByRole("slider", { name: "How far Wobble moves Compressor threshold" }).waitFor();
-  await page.locator(".box-panel > .back button").click();
+  await page.locator(".box-panel .back button").click();
   await alone.nth(1).waitFor({ state: "detached" });
   assert.equal(await patch.getByRole("button", { name: "Wobble", exact: true }).count(), 1);
   assert.equal(await page.getByText("Pick what").count(), 0);

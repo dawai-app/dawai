@@ -292,6 +292,7 @@ pub fn whole(
         ("exports", &now.exports),
         ("not_loaded", &now.not_loaded),
         ("measuring", &now.measuring),
+        ("louder", &now.louder),
     ] {
         out.extend(format!(",\"{name}\":").as_bytes());
         put(&mut out, what);
@@ -361,6 +362,7 @@ pub struct Now {
     pub exports: Json,
     pub not_loaded: Json,
     pub measuring: Json,
+    pub louder: Json,
 }
 
 impl Now {
@@ -406,6 +408,12 @@ impl Now {
         new.then(|| text(&json!({"is": "given", "given": self.given})))
     }
 
+    /// The box and setting on Master that make it louder, if that's news. After the changes, so a window knows the box.
+    pub fn louder_since(&self, before: &Now) -> Option<Vec<u8>> {
+        let new = self.louder != before.louder;
+        new.then(|| text(&json!({"is": "louder", "louder": self.louder})))
+    }
+
     /// Which samples can't be heard, if that's news. It comes after the changes, so a window knows the sample.
     pub fn not_loaded_since(&self, before: &Now) -> Option<Vec<u8>> {
         let new = self.not_loaded != before.not_loaded;
@@ -449,6 +457,17 @@ impl Now {
     pub fn solo_since(&self, before: &Now) -> Option<Vec<u8>> {
         let new = self.solo != before.solo;
         new.then(|| text(&json!({"is": "solo", "solo": self.solo})))
+    }
+}
+
+/// Which box on Master makes it louder, such as its limiter, and by which setting: what
+/// [`Records::final_mix_louder`](song::Records::final_mix_louder) gives.
+pub fn louder(found: Option<(Id, &str)>) -> Json {
+    match found {
+        Some((node, setting)) => {
+            json!({"set": node.to_string(), "field": format!("set.{setting}")})
+        }
+        None => Json::Null,
     }
 }
 
@@ -2456,6 +2475,17 @@ mod tests {
                 ),
             ),
             (
+                "dawai-louder",
+                json(
+                    Now {
+                        louder: louder(Some((Id::new(Kind::Node, 9), "push"))),
+                        ..Now::default()
+                    }
+                    .louder_since(&Now::default())
+                    .unwrap(),
+                ),
+            ),
+            (
                 "dawai-given",
                 json(
                     Now {
@@ -3194,6 +3224,7 @@ mod tests {
             exports: example["exports"].clone(),
             not_loaded: example["not_loaded"].clone(),
             measuring: example["measuring"].clone(),
+            louder: example["louder"].clone(),
         };
         let answers = [
             Answer::done(5, None, &MadeUp::new()),

@@ -23,6 +23,7 @@ import type {
   HelloAgain,
   HelloFile,
   Looping,
+  Louder,
   MadeUp,
   NextBar,
   NodeInfo,
@@ -153,6 +154,7 @@ export class Pretend {
   #soloTold = JSON.stringify({ tracks: [], unheard: [] } satisfies Solo);
   exports: Exporting[] = [];
   measured: Measuring | null = null;
+  louder: Louder | null = null;
   saving: Whole["saving"] = { saving: "never" };
   troubles: Trouble[] = [];
   volume: NonNullable<Whole["volume"]> = { db: -24 };
@@ -256,6 +258,8 @@ export class Pretend {
     this.say({ is: "turned_on", turned_on: [one] });
   }
 
+  /** Which box on Master makes it louder. */
+  louderIs(louder: Louder | null) { this.say({ is: "louder", louder: (this.louder = louder) }); }
   /** How the measurement is now. */
   measuring(measured: Measuring | null) { this.say({ is: "measuring", measuring: (this.measured = measured) }); }
   /** How the exports are now. */
@@ -354,6 +358,7 @@ export class Pretend {
       players: this.players,
       not_loaded: this.notLoaded,
       exports,
+      louder: this.louder,
       measuring: this.measured,
       ...(happened && { happened, gone: this.gone }),
       answers,

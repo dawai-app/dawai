@@ -451,6 +451,7 @@ export interface Whole {
   keeps?: ChangeableKeep[];
   exports?: Exporting[];
   not_loaded?: NotLoaded[];
+  louder?: Louder | null;
   measuring?: Measuring | null;
   happened?: { change: Past; tracks?: Id[]; together?: string }[];
   gone?: Partial<Record<Id, string>>;
@@ -604,6 +605,9 @@ export type Exporting = { export: number; name: string; by: string; by_name?: st
   | { how: "done"; seconds: number; over: number; silent?: Bars[]; files?: number; still_sounding?: true; broke?: string[] }
   | { how: "failed"; why: string }
   | { how: "cancelled" });
+/** The box on Master that makes it louder, such as its limiter, and by which setting, such as `set.push`. null: there's none. */
+export interface Louder { set: Id; field: string }
+export interface LouderNow { is: "louder"; louder: Louder | null }
 /** Those that aren't done, and the newest that have ended, oldest first. They go on when another song is opened. It's sent
  *  when anything in it differs from what was sent last, `done` in whole hundredths. */
 export interface ExportsNow { is: "exports"; exports: Exporting[] }
@@ -732,6 +736,7 @@ export type FromDawai =
   | PlayersNow
   | KeepsNow
   | ExportsNow
+  | LouderNow
   | MeasuringNow
   | Answer
   | Refused
