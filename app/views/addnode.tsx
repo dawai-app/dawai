@@ -2,13 +2,13 @@
 // works out how it's joined up, and does the searching.
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Blank, Day, Field, List, Menu, PanelUnder, Row } from "../look/index.ts";
-import type { Act, Module, Node, PlaceFor, Song, Track } from "./model.ts";
+import type { Act, Channel, Module, Node, PlaceFor, Song } from "./model.ts";
 
 const WHOLE = "The whole track";
 const GROUPS = [["source", "Makes sound"], ["effect", "Changes sound"], ["control", "Moves settings"]] as const;
 
 /** `chosen`: the box that's chosen. `onAdded`: what's new, and whether it moves settings. */
-export function AddPanel({ under, song, track, act, chosen, onClose, onAdded }: { under: HTMLElement; song: Song; track: Track; act: Act; chosen?: string; onClose: () => void; onAdded: (id: string, control: boolean) => void }) {
+export function AddPanel({ under, song, track, act, chosen, onClose, onAdded }: { under: HTMLElement; song: Song; track: Channel; act: Act; chosen?: string; onClose: () => void; onAdded: (id: string, control: boolean) => void }) {
   const notes = track.nodes.filter((n) => n.holds);
   /** The Notes box that a box is or is in. A control that moves something is where what it moves is. */
   const boxOf = (n?: Node & { moves?: { node: number } }) => (n?.holds ? n.id : (n?.inside ?? (n?.moves && track.nodes[n.moves.node]?.inside)));

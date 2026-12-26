@@ -99,6 +99,17 @@ test("an Envelope is added and given the filter's cutoff, from the keyboard alon
   assert.deepEqual(faults, []);
 });
 
+test("Master has no + Add yet, and A does nothing there", async () => {
+  const { page, faults } = await gallery.open("view=Sound&pretend=master");
+  await page.getByRole("button", { name: "Master: show its sound" }).click();
+  await page.locator(".editor .patch").getByRole("button", { name: "Limiter", exact: true }).focus();
+  await page.keyboard.press("a");
+  await settled(page);
+  assert.equal(await plus(page).count(), 0);
+  assert.equal(await panel(page).count(), 0);
+  assert.deepEqual(faults, []);
+});
+
 test("A is left alone while it's typed, and Escape closes", async () => {
   const { page, faults } = await gallery.open("view=Song&pretend&open=bass&tab=sound");
   await plus(page).focus();
