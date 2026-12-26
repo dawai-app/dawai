@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-26
 
+- An agent can copy bars with their automation and fills, by saying so in `copy`, instead of writing each line again. ([#1386](https://github.com/dawai-app/dawai/pull/1386))
 - Each line of What's happened and About to land names its track, and a line of What's happened opens. ([#1371](https://github.com/dawai-app/dawai/pull/1371))
 - A pause no longer waits up to half a second when many of your changes are held at once. ([#1368](https://github.com/dawai-app/dawai/pull/1368))
 - An agent is told when its waiting change comes at another bar, such as after a jump. ([#1365](https://github.com/dawai-app/dawai/pull/1365))

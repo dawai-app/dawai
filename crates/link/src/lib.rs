@@ -23,7 +23,7 @@ mod steps;
 mod windows;
 
 pub use door::{Door, Heard, open};
-pub use exports::{Export, ExportIs};
+pub use exports::{Apart, Export, ExportIs};
 pub use files::{Cant, NotTaken, TakesFile};
 pub use line::Line;
 pub use messages::{Fault, Is, Opened, Someone, node_list};
