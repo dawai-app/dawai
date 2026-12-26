@@ -127,15 +127,12 @@ impl<'a> Reading<'a> {
             self.value(Some(setting), value.as_ref())
         };
         let is = read(self.song, setting);
-        if !self.while_playing() {
+        // Something new isn't heard at all yet, and whoever lists it says so.
+        if !self.while_playing() || self.sound.get(id).is_none() {
             return is;
         }
-        // Something new isn't heard at all yet, and whoever lists it says so. So is a setting that only the node that a swap
-        // brings has.
-        let Some(heard) = self.heard(id, setting.id) else {
-            return is;
-        };
         // While a swap waits, the old node is heard, which can have the number in another unit.
+        let heard = self.heard(id, setting.id).unwrap_or(setting);
         let was = read(self.sound, heard);
         if was == is {
             return is;
