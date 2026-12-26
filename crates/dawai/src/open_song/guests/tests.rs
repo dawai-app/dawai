@@ -75,6 +75,12 @@ fn it_goes_with_its_player() {
     assert_eq!(plays(&mut open, 4_800), 0.0);
     open.play_aloud().unwrap();
     assert!(open.guests.plays().is_none());
+    // Also if there's another at once, as when an agent plays after a key.
+    press(&mut open, 2).unwrap();
+    assert!(open.guests.plays().is_some());
+    let now = open.stage.now();
+    open.new_player(now.song, now.running, false).unwrap();
+    assert!(open.guests.plays().is_none());
 }
 
 /// Which player there is. Another one is made before this one goes, so it's never in the same place.
