@@ -104,7 +104,6 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
     setSaid([]);
     setRefused(new Map());
     setMore(new Map());
-    about.another();
   }, [known.songs]);
   // Once for each time a song opens, and not again when the connection breaks and comes back. What was wrong with it is for
   // everyone, also when dawai has just started with it.
@@ -147,7 +146,7 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
   if (stuck) return <><NoDrops /><CouldNotStart why={sentence(stuck.wrong).trim()} first={stuck.first ? onFirst : undefined} again={ABOUT_A_SONG.test(stuck.wrong) ? undefined : again} /></>;
   if (known.state === "opening") return <><NoDrops /><NotYet there={known.there} quit={quit} /></>;
   // By `key`: it keeps what's selected and open by ids, so it begins afresh with another song.
-  return <Movers value={names}><Window key={known.songs} about={about} none={!music} fault={fault} quit={quit} song={song} now={now} act={act} trouble={troubleOf(known)} saved={savedAs(known.saving)} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} volume={volume} unheard={playback.unheard} said={inTurn(said)} onSaid={unsay} importing={importing} onChosen={dawai.choose} first={known.songs ? undefined : first} /></Movers>;
+  return <Movers value={names}><Window key={known.songs} songs={known.songs} about={about} none={!music} fault={fault} quit={quit} song={song} now={now} act={act} trouble={troubleOf(known)} saved={savedAs(known.saving)} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} volume={volume} unheard={playback.unheard} said={inTurn(said)} onSaid={unsay} importing={importing} onChosen={dawai.choose} first={known.songs ? undefined : first} /></Movers>;
 }
 
 /** Who last changed the text about the song, or took such a change back, of what this window saw happen. */

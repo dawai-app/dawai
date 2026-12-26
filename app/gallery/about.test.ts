@@ -84,8 +84,10 @@ test("too long is kept and not sent, and another song says what wasn't saved", a
   await page.getByText("120 characters too long. Not saved until it’s shorter.").waitFor();
   assert.deepEqual(await problems(page), []);
   assert.equal(await box.inputValue(), "y".repeat(2120));
+  const was = await page.evaluate(() => (window as unknown as Its).dawai.known().music!.name);
   await page.evaluate(() => (window as unknown as Its).pretend.opens("Slow river", "Moss"));
-  await says(page, "was closed, so what you typed in About wasn’t saved.");
+  // It names the song that was closed, not the one that's open now.
+  await says(page, `“${was}” was closed, so what you typed in About wasn’t saved.`);
   await page.getByRole("button", { name: "Copy it" }).waitFor();
   assert.equal((await sent(page)).length, 1);
   assert.deepEqual(faults, []);

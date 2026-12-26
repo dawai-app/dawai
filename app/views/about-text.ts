@@ -24,6 +24,7 @@ export class AboutText {
   #epoch = 0; // another for each song
   #send: Send = () => undefined;
   #song = "";
+  #of: number | undefined; // which song that is: another number for each that's opened
   #watching = new Set<() => void>();
   #n = 0;
   /** Someone else's text, which came while something was typed and not saved. */
@@ -42,8 +43,11 @@ export class AboutText {
   /** Unsaved, and nothing is about to save it. */
   get stuck() { return this.unsaved && !this.#timer && this.#sent !== asKept(this.#draft!); }
 
-  /** The song's text now. `by`: who last changed it. */
-  see(song: string, name: string, by: Person | undefined, send: Send) {
+  /** The song's text now. `by`: who last changed it. `of`: another for another song, whose text must not meet what was typed
+   *  in the one before. */
+  see(of: number, song: string, name: string, by: Person | undefined, send: Send) {
+    if (this.#of !== undefined && of !== this.#of) this.#another();
+    this.#of = of;
     this.#send = send;
     this.#song = name;
     // Our own on its way. It may yet be refused, so it isn't the song's until it's answered.
@@ -118,7 +122,7 @@ export class AboutText {
   hush() { this.hushed = true; this.#tell(); }
 
   /** Another song is here. */
-  another() {
+  #another() {
     if (this.unsaved) this.lost = { song: this.#song, text: this.#draft! };
     this.#stop();
     this.#epoch++;

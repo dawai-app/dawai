@@ -43,7 +43,7 @@ const filesOf = (data: DataTransfer) => [...data.items].flatMap((item) => {
   return file ? [{ file, ...(folder && { folder }) }] : [];
 });
 
-export function Window({ trouble, none = false, fault, quit, saved = "yes", saveAsked = 0, onWhyNotSaved, volume, unheard = false, said = [], onSaid = NOTHING, onDrop, importing, onChosen, slots = ours, first = {}, about: given, ...live }: {
+export function Window({ trouble, none = false, fault, quit, saved = "yes", saveAsked = 0, onWhyNotSaved, volume, unheard = false, said = [], onSaid = NOTHING, onDrop, importing, onChosen, slots = ours, first = {}, about: given, songs = 0, ...live }: {
   song: Song;
   now: Now;
   act: Act;
@@ -61,6 +61,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   onDrop?: (e: DragEvent) => void; // something was dropped, and what's under it didn't take it, nor is it a file to import
   importing?: Importing; // only from a dawai that takes sound files from a window
   about?: AboutText; // what's typed in About, kept by whoever also sees another song open
+  songs?: number; // and another number for each song that's opened
   onChosen?: (what: Choice) => void; // the person has chosen something else, for agents to know what "this" is
   slots?: Slots; // the lanes, tabs, drawings and note tools. A test adds its own
   first?: { view?: View; selected?: string; tab?: string; open?: string; line?: Timeline }; // where it starts. `line`: to zoom and scroll Song from outside
@@ -137,7 +138,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   useSyncExternalStore(about.watch, about.version);
   const songAbout = live.song.about ?? "";
   // Also while another tab is shown, so a change by someone else is never sent over.
-  useLayoutEffect(() => about.see(songAbout, live.song.name, live.song.aboutBy, (text, group) => (trouble ? undefined : live.act.setAbout?.(text, group))));
+  useLayoutEffect(() => about.see(songs, songAbout, live.song.name, live.song.aboutBy, (text, group) => (trouble ? undefined : live.act.setAbout?.(text, group))));
   useEffect(() => { if (!trouble) about.save(); }, [!!trouble]); // what couldn't be asked for during it
   const macros = useRef(new Map<string, HTMLElement | null>());
   const macroAt = useCallback((id: string) => macros.current.get(id), []);
