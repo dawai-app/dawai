@@ -35,15 +35,17 @@ jobs:
     name: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 'queue' || 'check' }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: ${{ inputs.level == 'deep' && 180 || 30 }}
+    strategy: {fail-fast: false, matrix: {part: [real, tests, old, speed, faults]}}
     # A new run for a branch stops the one of the same kind before it. Only its check: if this were for the whole run, the
     # new one would wait for the old one's `tell`, which waits for the queue.
     concurrency:
-      group: ${{ github.event_name }} ${{ inputs.level }} ${{ github.ref }}
+      group: ${{ github.event_name }} ${{ inputs.level }} ${{ github.ref }} ${{ matrix.part }}
       cancel-in-progress: true
     outputs:
       said: ${{ steps.check.outputs.said || steps.code.outputs.said }}
     env:
       LEVEL: ${{ inputs.level || 'full' }}
+      PART: ${{ matrix.part }}
     steps:
       # The commit this run is for, with main and the tags: some checks compare with main, and with the copies of it that
       # songs came from. Not the other branches: they're over 20 times as much. GitHub sometimes stops sending for many

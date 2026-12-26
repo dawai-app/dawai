@@ -1,33 +1,39 @@
-#!/usr/bin/env python3
-"""A branch's first build and its quick checks on GitHub, for when there's no room on the Mac. AGENTS.md says how to start it.
-
-It isn't a check of its own, and never enough to merge: it has no time limits. It tells as much as it can in one run. So one
-crate that doesn't compile doesn't stop the others that can, and one step that fails doesn't stop the next.
-"""
-import os, re, subprocess, sys
-from pathlib import Path
-
-# Everything goes to one stream: GitHub mixes up the order of two.
-os.chdir(Path(__file__).resolve().parent.parent)
-# Everything that the Rust tests build, so nothing is built twice after this.
-built = subprocess.run(["cargo", "build", "--locked", "--workspace", "--tests", "--examples", "--keep-going"], stderr=subprocess.PIPE, text=True)
-if built.returncode:
-    # Without the lines on what went well, and without Cargo's warnings on examples that share a name.
-    dull = r"^ +(Compiling|Downloading|Downloaded|Updating|Fresh|Locking) .*\n|^warning: output filename collision.*\n(  +[|=].*\n)*"
-    print(re.sub(dull, "", built.stderr, flags=re.M), flush=True)
-    broken = re.findall(r"^error: could not compile `(\S+)`", built.stderr, re.M)
-    print(f"FAILED: {', '.join(dict.fromkeys(broken)) or 'the build'} didn't compile, so nothing was tested. What needs one of those hasn't been tried.")
-    sys.exit(1)
-failed = []
-for step in sorted(Path("checks/quick").iterdir()):
-    if not step.is_file() or not os.access(step, os.X_OK):
-        continue
-    ran = subprocess.run([f"./{step}"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
-    print(f"{'failed' if ran.returncode else 'passed'}  {step}", flush=True)
-    if ran.returncode:
-        failed.append(str(step))
-        print(ran.stdout, flush=True)
-if failed:
-    print(f"FAILED: {', '.join(failed)}")
-    sys.exit(1)
-print("PASSED: it compiles, and every quick step passed. Before merging it still needs the full check.")
+#!/bin/bash
+# Throwaway, for #353.
+set -o pipefail
+old() { git checkout -q origin/main -- crates/engine/src && git rm -qf --cached crates/engine/src/score/cut.rs && rm -f crates/engine/src/score/cut.rs; }
+case "$PART" in
+  real) python3 checks/first-build-real ;;
+  tests)
+    cargo test --locked -p engine --no-fail-fast 2>&1 | grep -vE "^test .* ok$" | tail -n 150
+    a=$?
+    cargo test --locked -p engine --test random_loops --test random_changes -- --ignored 2>&1 | tail -n 40 && [ $a = 0 ] ;;
+  old)
+    old
+    cargo test --locked -p engine --test cut_off --test random_loops --no-fail-fast 2>&1 | cut -c1-600 | tail -n 100
+    # Each line of the table by itself, on main.
+    perl -0pi -e 's/assert!\(\(x - pitch\)\.abs\(\) < 1e-3, "\{what\}: \{x\} at \{tick\}"\);/println!("ROW {} {what}: {x} for {pitch} at {tick}", if (x - pitch).abs() < 1e-3 { "right" } else { "WRONG" });/' crates/engine/tests/cut_off.rs
+    cargo test --locked -p engine --test cut_off -- --nocapture 2>&1 | grep -o "ROW.*" | grep "at 1200" | sort ;;
+  speed)
+    # Only the lines on the block where it goes round.
+    perl -0pi -e 's/    let \[still, moved\] = moves\(30\)\?;/    if true { return Ok(()); }\n    let [still, moved] = moves(30)?;/' crates/engine/examples/engine_speed.rs
+    cargo build --release --locked -p engine --example engine_speed 2>&1 | tail -n 30; cp target/release/examples/engine_speed /tmp/new
+    old
+    cargo build --release --locked -p engine --example engine_speed 2>&1 | tail -n 5; cp target/release/examples/engine_speed /tmp/old
+    for i in 1 2 3 4 5; do for w in old new; do echo "== $w"; /tmp/$w; done; done ;;
+  faults)
+    c=crates/engine/src/score/cut.rs
+    try() {
+      cp $c /tmp/c.rs
+      [ "$(grep -cF -- "$2" $c)" = 1 ] || echo "NOT ONCE: $1"
+      A="$2" B="$3" perl -pi -e 's/\Q$ENV{A}\E/$ENV{B}/' $c
+      echo "== $1"; cargo test --locked -p engine --test cut_off --test random_loops --no-fail-fast 2>&1 | grep -E "^error|FAILED|test result" | sort | uniq -c
+      cp /tmp/c.rs $c
+    }
+    try "no fault" "since = pattern.from;" "since = pattern.from;"
+    try "cut by anything written later" "began.1 != played.written && began > (since, played.written)" "since == since && began.1 > played.written"
+    try "what a clip was trimmed into cuts nothing" "        let end = pattern.notes.partition_point(|n| n.at.0 < into);" "        let end = first; let _ = into;"
+    try "nothing goes on from before" "        self.follows(i) && self.same(i - 1, last(), played).is_some()" "        self.follows(i) && self.same(i - 1, last(), played).is_some() && false"
+    try "a chord in Mono plays on" "last != (played.written, key)" "last.0 != played.written" ;;
+esac
+exit 1
