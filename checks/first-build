@@ -42,9 +42,28 @@ for name in ("keep", "edits", "sounds", "together", "hear", "plays", "launches",
     say(f"SELF {name}\n" + sh(f"perf report -i /tmp/{name} --sort symbol --percent-limit 2.5 --stdio 2>/dev/null | grep -v '^#' | cut -c1-200 | head -14"))
 os.chdir(Path(__file__).resolve().parent.parent)
 f = Path("crates/dawai/tests/keep.rs"); text = f.read_text()
-new = "            io.sound = if is_steady {"
+new = "                std::array::from_fn(one)\n            };\n"
 assert text.count(new) == 1
-f.write_text(text.replace(new, "            if is_steady {\n                STEADY.fetch_add(1, std::sync::atomic::Ordering::Relaxed);\n                for i in 0..BLOCK {\n                    let bits = |s: Stereo<V>| [s.left.0.map(f32::to_bits), s.right.0.map(f32::to_bits)];\n                    assert_eq!(bits(one(i)), bits(one(0)), \"NOT THE SAME\");\n                }\n            } else {\n                MOVES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);\n            }\n" + new)
+old_way = """            let was: Sound<V> = {
+                let mut sound = [Stereo::SILENCE; BLOCK];
+                for i in 0..BLOCK {
+                    let loud = io.note.velocity + 0.5;
+                    let level = (io.note.pitch.at(i) * loud + set.more.at(i) * 0.004) * 1e-6;
+                    sound[i] = match set.right.at(i) {
+                        true => Stereo { left: Wide::ZERO, right: level },
+                        false => Stereo { left: level, right: Wide::ZERO },
+                    };
+                }
+                sound
+            };
+            let counts = if is_steady { &STEADY } else { &MOVES };
+            counts.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let bits = |s: Stereo<V>| [s.left.0.map(f32::to_bits), s.right.0.map(f32::to_bits)];
+            for i in 0..BLOCK {
+                assert_eq!(bits(was[i]), bits(io.sound[i]), "NOT THE SAME");
+            }
+"""
+f.write_text(text.replace(new, new + old_way)
     .replace("    pub struct State<const V: usize>;", "    pub static STEADY: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);\n    pub static MOVES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);\n    pub struct State<const V: usize>;", 1)
     + "\n#[test]\nfn zz_counts() {\n    std::thread::sleep(std::time::Duration::from_secs(25));\n    println!(\"STEADY {:?} MOVES {:?}\", says::STEADY, says::MOVES);\n}\n")
 programs = timed("with both ways held against each other", built)
