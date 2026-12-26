@@ -853,11 +853,13 @@ test("a setting that an edit will change later shows what's heard until then, an
 });
 
 test("how far a cable moves a setting shows what's heard too, until an edit lands", async () => {
-  const { pretend, dawai } = await start(), w = SONG.find((x) => x.kind === "cable" && x.amount !== undefined && dawai.known().music!.macros.some((m) => m.id === x.from))!, text = () => dawai.known().music!.macros.flatMap((m) => m.links).find((l) => l.id === w.id)!.text, was = text();
-  pretend.by("a2", { set: w.id, field: "amount", now: 1 });
+  const filter = SONG.find((x) => x.kind === "node" && x.is === "filter")!.id as Id, macro = "n900" as Id, w = "w901" as Id;
+  const { pretend, dawai } = await start({}, [...SONG, { id: macro, kind: "node", in: "main", is: "macro", name: "Energy", on: true }, { id: w, kind: "cable", from: macro, to: filter, into: "cutoff", amount: 12 }] as Whole["song"]);
+  const text = () => dawai.known().music!.macros.flatMap((m) => m.links).find((l) => l.id === w)!.text, was = text();
+  pretend.by("a2", { set: w, field: "amount", now: 1 });
   const later = text();
   assert.notEqual(later, was);
-  pretend.place(9, 9, undefined, {}, { [w.id]: { amount: (w as { amount: number }).amount } }, { [w.id]: { amount: { does: "waits", change: 415 } } });
+  pretend.place(9, 9, undefined, {}, { [w]: { amount: 12 } }, { [w]: { amount: { does: "waits", change: 415 } } });
   assert.equal(text(), was);
   pretend.place(9);
   assert.equal(text(), later, "it has landed");
