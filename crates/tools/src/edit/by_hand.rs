@@ -94,7 +94,14 @@ fn turn(call: &mut Call, mut step: Json, found: Vec<Found>) -> Result<Turn, Refu
     let notes = recorded.flat_map(|one| {
         let live = (!one.live.is_empty())
             .then(|| format!("What {} plays live isn't in it", few(&one.live)));
-        one.notes.iter().cloned().chain(live)
+        let unheard = match one.unheard {
+            0 => None,
+            1 => Some("A change that hasn't been heard yet is in it".into()),
+            many => Some(format!(
+                "{many} changes that haven't been heard yet are in it"
+            )),
+        };
+        one.notes.iter().cloned().chain(live).chain(unheard)
     });
     let notes = notes.collect();
     match asked.zip(sample) {

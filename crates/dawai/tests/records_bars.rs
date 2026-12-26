@@ -388,6 +388,22 @@ fn a_refused_edit_leaves_what_a_sample_in_the_song_names() {
 }
 
 #[test]
+fn a_node_that_is_silent_without_its_recording_says_so() {
+    let mut desk = Desk::new();
+    desk.does(json!([
+        chop(),
+        {"add": "track", "name": "Slab"},
+        {"add": "node", "is": "notes", "name": "Box", "to": "slab", "inside": [{"is": "sampler", "set": {"samples": [{"sample": "chop"}]}}]},
+        {"add": "clip", "to": "slab", "name": "All", "at": "1|1", "for": "2 bars", "notes": "1|1 C4 8 v127"}
+    ]));
+    let mut desk = desk.without_its_recordings();
+    let step = json!([{"add": "sample", "name": "A", "render": ["slab/box"], "bars": "1"}]);
+    let says = desk.refuses(step);
+    let why = "Nothing comes out of Slab/Box in bar 1. The recording \"Chop\" is missing, so it's silent there. ";
+    assert!(says.starts_with(why), "{says}");
+}
+
+#[test]
 fn what_does_not_fit_in_memory_is_refused_before_it_is_made() {
     let mut desk = Desk::with_room(1_000_000);
     let says = desk.refuses(json!([chop()]));

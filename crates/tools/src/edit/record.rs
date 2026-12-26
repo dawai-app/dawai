@@ -59,6 +59,8 @@ pub(crate) struct Recorded {
     pub notes: Vec<String>,
     /// The players that run in those bars and aren't in it. An agent has been told in `says`.
     pub live: Vec<String>,
+    /// How many changes are in it that nobody has heard yet. An agent has been told in `says`.
+    pub unheard: usize,
 }
 
 /// What a step that recorded something says.
@@ -362,7 +364,8 @@ pub(crate) fn record(
         _ => format!("{beats} beats"),
     };
     let mut says = vec![format!("Recorded {name}: {of}, {beats} long")];
-    match &numbers_waiting(stage)[..] {
+    let waiting = numbers_waiting(stage);
+    match &waiting[..] {
         [] => {}
         [one] => says.push(format!("{one} hadn't landed yet, and is in it")),
         some => says.push(format!("{} hadn't landed yet, and are in it", few(some))),
@@ -384,6 +387,7 @@ pub(crate) fn record(
     };
     let lacks = not_loaded(&*call.dawai, records, &heard);
     notes.extend(silent_in(&lacks, "in it"));
+    let lost = silent_in(&lacks, "there");
     // Of one that's on the song nobody knows which tracks it gives something for.
     let mut left_out = stage.left_out_of_a_file(Some((from, to)), !sources.is_empty());
     left_out.retain(|one| {
@@ -440,7 +444,10 @@ pub(crate) fn record(
         if taken.peak == 0.0 {
             return Err(no(match &node_name {
                 Some(node) => Refusal::new(
-                    format!("Nothing comes out of {node} in {which}"),
+                    match &lost {
+                        Some(lost) => format!("Nothing comes out of {node} in {which}. {lost}"),
+                        None => format!("Nothing comes out of {node} in {which}"),
+                    },
                     "Use bars where something plays through it",
                 ),
                 None => silent(&known, &taken, &which),
@@ -477,6 +484,7 @@ pub(crate) fn record(
             says,
             notes,
             live,
+            unheard: waiting.len(),
         }))
     })
 }

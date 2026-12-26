@@ -22,7 +22,7 @@ fn all(dawai: &Dawai, place: &Place, kind: &str) -> Vec<Value> {
 #[test]
 fn a_person_turns_a_track_and_a_box_into_samples() {
     let place = Place::new();
-    let dawai = Dawai::keeps(&place, "data", &["--songs", "songs"]);
+    let mut dawai = Dawai::keeps(&place, "data", &["--songs", "songs", "--stepped"]);
     let fern = Agent::joins(&place, &dawai);
     fern.does("project", json!({"do": "new", "name": "Line"}));
     fern.does("look", json!({}));
@@ -71,4 +71,12 @@ fn a_person_turns_a_track_and_a_box_into_samples() {
     let left = all(&dawai, &place, "sample");
     assert_eq!(left.len(), 1);
     assert_eq!(left[0]["id"], made["sample"]);
+
+    // What an agent changed for later is in it, and the person is told.
+    dawai.does(r#"{"do":"play"}"#);
+    let later = json!({"steps": [{"set": {"lead.level": "-6 dB"}}], "when": "bar 9"});
+    fern.does("edit", later);
+    let (_, early) = asks(&mut window, bars(&lead, 1, 1));
+    let unheard = json!(["A change that hasn't been heard yet is in it"]);
+    assert_eq!(early["notes"], unheard, "{early}");
 }
