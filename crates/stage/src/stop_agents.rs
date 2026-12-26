@@ -220,6 +220,14 @@ impl Stage {
             return;
         };
         let late = self.late_without(&all);
+        // One undo brings all of them back, so all wait for the last.
+        let waits = { all.iter() }.filter_map(|number| self.queue.get(number));
+        let last = waits
+            .filter(|item| !item.due)
+            .max_by_key(|item| item.moment);
+        if let Some(last) = last.cloned() {
+            self.keeps_the_moment_of(&last, undo);
+        }
         let change = self.song.change(undo).expect("it was just made");
         let facts_of = |number| self.song.change(number).map_or(0, |c| c.facts.len());
         let since = self.song.since(oldest);

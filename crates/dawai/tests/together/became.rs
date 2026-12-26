@@ -283,6 +283,21 @@ fn an_agent_whose_change_was_undone_and_brought_back_only_reads_that_it_waits_ag
     assert!(!said.contains("won't happen"), "{said}");
 }
 
+/// The same once it was cancelled. Then it's what brings it back that waits.
+#[test]
+fn an_agent_whose_change_was_cancelled_and_brought_back_reads_its_new_number() {
+    let two = Two::playing();
+    let edit = off(&two.juniper, "bar 9");
+    let (mut window, _) = two.person();
+    let undo = does(&mut window, json!({"is": "cancel", "number": edit}));
+    let back = does(&mut window, json!({"is": "undo", "number": undo}));
+    let line =
+        format!("#{edit} waits to land again as #{back}, because the person brought it back.");
+    let said = look(&two.juniper);
+    assert!(said.contains(&format!("\n\n{line}\n\n")), "{said}");
+    assert!(!said.contains("won't happen"), "{said}");
+}
+
 /// It lands on the fourth bar line from here: bar 5, half a bar into the song.
 fn in_four_bars(agent: &Agent) -> u64 {
     let steps = json!([{"set": {"bass/filter.cutoff": 900}}]);

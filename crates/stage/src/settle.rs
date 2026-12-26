@@ -211,7 +211,9 @@ impl Stage {
         self.note_landed(landed.iter().copied());
         self.tell_whose_was_undone(&landed);
         for undo in &landed {
-            self.tell_whose_waits_again(*undo, |n| landed.contains(&n) || early_now.contains(&n));
+            self.tell_whose_waits_again(*undo, |stage, n| {
+                !landed.contains(&n) && !early_now.contains(&n) && stage.is_still_to_come(n)
+            });
         }
         for number in &landed {
             self.queue.remove(number);
@@ -253,23 +255,31 @@ impl Stage {
         }
     }
 
-    /// Whoever asked for a change that this one brings back is told that it waits again: they may have read that it won't happen.
-    /// `is_heard`: those that land with this one or are heard by it.
-    pub(crate) fn tell_whose_waits_again(&mut self, because: u64, is_heard: impl Fn(u64) -> bool) {
-        let change = self.change(because);
-        let who = change.by.who.clone();
-        let undos = { change.undoes.iter() }.filter_map(|undo| self.song.change(*undo));
+    /// Whether it waits, with something left to do.
+    pub(crate) fn is_still_to_come(&self, number: u64) -> bool {
+        self.queue.contains_key(&number) && !self.landing.is_settled(number)
+    }
+
+    /// The changes that this one brings back, with whoever asked for them.
+    pub(crate) fn brought_back_by(&self, number: u64) -> Vec<(Who, u64)> {
+        let undos = self.change(number).undoes.iter();
+        let undos = undos.filter_map(|undo| self.song.change(*undo));
         let back = undos.flat_map(|undo| &undo.undoes).copied();
-        let back = back.filter(|number| {
-            self.song.undone_by(*number).is_none()
-                && !is_heard(*number)
-                && self.queue.contains_key(number)
-                && !self.landing.is_settled(*number)
-        });
-        let told: Vec<(Who, u64)> = back
-            .map(|number| (self.queue[&number].who.clone(), number))
-            .filter(|(theirs, _)| *theirs != who)
-            .collect();
+        let back = back.filter(|number| self.song.undone_by(*number).is_none());
+        back.map(|number| (self.change(number).by.who.clone(), number))
+            .collect()
+    }
+
+    /// Whoever asked for a change that this one brings back is told that it waits again: they may have read that it won't happen.
+    /// `waits`: whether one does.
+    pub(crate) fn tell_whose_waits_again(
+        &mut self,
+        because: u64,
+        waits: impl Fn(&Stage, u64) -> bool,
+    ) {
+        let who = self.change(because).by.who.clone();
+        let mut told = self.brought_back_by(because);
+        told.retain(|(theirs, number)| *theirs != who && waits(self, *number));
         for (to, number) in told {
             self.tell(&to, number, Told::WaitsAgain { because });
         }

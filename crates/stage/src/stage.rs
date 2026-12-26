@@ -47,6 +47,9 @@ pub struct Stage {
     pub(crate) landing: Landing,
     pub(crate) clock: Clock,
     pub(crate) queue: BTreeMap<u64, Item>,
+    /// By the number of what cancelled it: an edit that still waited then. Of several, the one that was to land last. Its moment is
+    /// kept as that of anything that waits, so that it waits for that again if it's brought back before.
+    pub(crate) taken_back: BTreeMap<u64, Item>,
     pub(crate) on_tracks: OnTracks,
     /// The tracks that are soloed, and who did it. One that's gone from the song stays in here, for when it's back.
     pub(crate) soloed: BTreeMap<Id, Who>,
@@ -102,6 +105,8 @@ pub(crate) struct Item {
     pub lacks: Lacks,
     /// It undoes changes, and nobody has told those who asked for them yet. That waits until it lands: until then they can be heard.
     pub tells: bool,
+    /// It brings back what was cancelled, and waits for the moment that had.
+    pub back: bool,
 }
 
 /// What a cue is called, and what it does, in this order and all at its moment. An edit has its title in the song.
@@ -137,6 +142,7 @@ impl Item {
             held: false,
             lacks: Lacks::default(),
             tells: false,
+            back: false,
         }
     }
 
@@ -188,6 +194,7 @@ impl Stage {
             clock: Clock::new(song.records(), samples_a_second),
             song,
             queue: BTreeMap::new(),
+            taken_back: BTreeMap::new(),
             on_tracks: OnTracks::default(),
             soloed: BTreeMap::new(),
             taken: Taken::default(),
@@ -404,7 +411,7 @@ impl Stage {
     fn looks(&mut self, sample: i64, from_here: bool) -> (Vec<Landed>, Vec<Expected>) {
         let players = self.players.clone();
         self.players.begins_to_look();
-        let queue = self.queue.clone();
+        let (queue, taken_back) = (self.queue.clone(), self.taken_back.clone());
         let (clock, recent) = (self.clock.clone(), self.recent.clone());
         let news = std::mem::take(&mut self.news);
         let (looks, unlisted) = (self.landing.looks(), self.unlisted.clone());
@@ -429,7 +436,7 @@ impl Stage {
         for done in done.into_iter().rev() {
             self.landing.take_back(done);
         }
-        (self.queue, self.clock) = (queue, clock);
+        (self.queue, self.taken_back, self.clock) = (queue, taken_back, clock);
         (self.on_tracks, self.taken) = (on_tracks, taken);
         (self.soloed, self.recorder) = (soloed, recorder);
         (self.recent, self.news) = (recent, news);

@@ -57,7 +57,7 @@ impl Stage {
         if ask.moment() == When::Now && self.goes_unheard(number) {
             let cancelled = self.cancel(number, ask.by)?;
             let undo = cancelled.undo.expect("it's an edit");
-            self.tell_whose_waits_again(undo, |_| false);
+            self.tell_whose_waits_again(undo, |stage, number| stage.is_still_to_come(number));
             return Ok(Asked {
                 number: undo,
                 landed: cancelled.landed,
@@ -67,26 +67,55 @@ impl Stage {
         self.step_begins();
         let were = self.settings_were();
         let undo = self.song.undo(number, ask.by.clone())?;
-        let asked = self.add_edit(undo, &ask, moment);
+        let asked = match self.waited_for(number, moment) {
+            Some(item) => {
+                let item = Item {
+                    who: ask.by.who.clone(),
+                    // Bringing back an agent's doesn't bring anything forward.
+                    person: item.person && ask.person,
+                    back: true,
+                    ..item
+                };
+                let asked = self.add_item(undo, item);
+                if asked.waiting.is_some() {
+                    self.tell_whose_waits_again(undo, |_, _| true);
+                }
+                asked
+            }
+            None => self.add_edit(undo, &ask, moment),
+        };
+        self.taken_back.remove(&number);
         self.settings_moved_by_hand(&were);
         self.macros_move_the_tempo(&ask.by.who);
         self.notes(Some(undo), None, What::Edit);
         Ok(asked)
     }
 
+    /// What this change cancelled, if its moment is still to come and is later than the one that's asked for now. Bringing it back waits
+    /// for that, or it would be heard before its moment. All of it does, as an edit is never heard in halves.
+    fn waited_for(&self, number: u64, asked: Option<Ticks>) -> Option<Item> {
+        let item = self.taken_back.get(&number)?;
+        let asked = asked?;
+        let now = self.now().running;
+        let is_later = |at: Ticks| at > now && at > asked;
+        item.moment.is_none_or(is_later).then(|| item.clone())
+    }
+
     /// Whether this one still waits, over an older one that waits to set the same knob, and nobody has touched its things since. An
     /// undo then only takes it out, as a cancel does. Otherwise the older one's value would be heard before its moment. If this one is
-    /// an undo itself, what it undid waits again, unless that does something else too: then a redo is heard at once, all of it.
+    /// an undo itself, what it undid waits again, unless that does something else too: then a redo is heard at once, all of it. The same
+    /// goes for one that brought back what was cancelled, whatever that does: undone and brought back once more, it waits once more.
     fn goes_unheard(&self, number: u64) -> bool {
         let is_edit = |number| self.queue.get(&number).is_some_and(|i| i.cue.is_none());
         let change = self.song.change(number).filter(|c| c.group.is_none());
         let Some(change) = change.filter(|_| is_edit(number)) else {
             return false;
         };
-        if !self.landing.is_over_another(number) || self.song.undone_by(number).is_some() {
+        if self.song.undone_by(number).is_some() {
             return false;
         }
-        if !change.undoes.is_empty() && !self.landing.only_gives_values(number) {
+        let fits = || change.undoes.is_empty() || self.landing.only_gives_values(number);
+        if !self.queue[&number].back && !(self.landing.is_over_another(number) && fits()) {
             return false;
         }
         let ids: BTreeSet<Id> = change.facts.iter().map(Fact::id).collect();
@@ -328,8 +357,19 @@ impl Stage {
             }
         } else {
             let late = self.late_without(&BTreeSet::from([number]));
+            let brought_back = if item.back {
+                self.brought_back_by(number)
+            } else {
+                vec![]
+            };
             let made = self.song.cancel(number, by)?;
             undo = Some(made);
+            self.keeps_the_moment_of(&item, made);
+            for (to, number) in brought_back {
+                if ![&who, &item.who].contains(&&to) {
+                    self.tell(&to, number, Told::Cancelled { by: who.clone() });
+                }
+            }
             let change = self.song.change(made).expect("it was just made");
             self.landing.add(self.song.records(), change);
             let bars = change.moved_bars.clone();
@@ -375,6 +415,13 @@ impl Stage {
         Ok(Cancelled { undo, landed })
     }
 
+    /// This change has cancelled an edit that waits.
+    pub(crate) fn keeps_the_moment_of(&mut self, item: &Item, undo: u64) {
+        if !item.due {
+            self.taken_back.insert(undo, item.clone());
+        }
+    }
+
     /// The agents' edits that are held, and would land right now if these were taken back. Only a cut can be waiting for
     /// something that may be taken back, and others wait for it through that cut. Mostly there's none, and that's quick to see.
     pub(crate) fn late_without(&mut self, gone: &BTreeSet<u64>) -> Vec<u64> {
@@ -406,7 +453,20 @@ impl Stage {
     }
 
     fn add_edit(&mut self, number: u64, ask: &Ask, moment: Option<Ticks>) -> Asked {
-        let now = self.now().running;
+        let item = Item {
+            person: ask.person,
+            asked: ask.moment(),
+            next_time: self.has_gone_by(ask.moment()),
+            moment,
+            ..Item::new(ask.by.who.clone())
+        };
+        self.landing.cuts(self.song.records(), &ask.cuts);
+        self.add_item(number, item)
+    }
+
+    /// `item` has whose it is and its moment.
+    fn add_item(&mut self, number: u64, item: Item) -> Asked {
+        let (now, moment) = (self.now().running, item.moment);
         let change = self.song.change(number).expect("it was just made");
         let about = About::new(self.song.records(), self.landing.sound(), &change.facts);
         let launched = |clip| {
@@ -424,16 +484,12 @@ impl Stage {
         // What nobody can hear before its moment doesn't have to wait for it.
         let due = moment.is_some_and(|at| at <= now) || !about.heard(&before);
         let item = Item {
-            person: ask.person,
-            asked: ask.moment(),
-            next_time: self.has_gone_by(ask.moment()),
             tracks: about.tracks(),
             moment: if due { Some(now) } else { moment },
             due,
             tells: !change.undoes.is_empty(),
-            ..Item::new(ask.by.who.clone())
+            ..item
         };
-        self.landing.cuts(self.song.records(), &ask.cuts);
         self.landing.add(self.song.records(), change);
         let bars = change.moved_bars.clone();
         self.recorded_goes_along(&bars);

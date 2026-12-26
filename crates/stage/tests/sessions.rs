@@ -498,6 +498,8 @@ struct Session {
     beside: BTreeSet<u64>,
     /// Undos that landed before what they undid.
     early: BTreeSet<u64>,
+    /// What cancelled an edit that waited.
+    taken_back: BTreeSet<u64>,
     /// For each undo that landed, the changes before it that hadn't.
     waited: BTreeMap<u64, BTreeSet<u64>>,
     /// The stage didn't find that a few others together would let a person's land.
@@ -692,6 +694,7 @@ impl Session {
             gone: BTreeSet::new(),
             beside: BTreeSet::new(),
             early: BTreeSet::new(),
+            taken_back: BTreeSet::new(),
             waited: BTreeMap::new(),
             known: RefCell::new(None),
             missed_some: false,
@@ -2345,6 +2348,16 @@ impl Session {
             return;
         };
         let mut landed = asked.landed.iter().flat_map(|l| &l.edits);
+        let is_back = self.taken_back.remove(&number);
+        if is_back && asked.waiting.is_some() {
+            // `comes_back_elsewhere` looks at the moment.
+            assert!(*self.stage.sound() == before || asked.landed.is_some());
+            self.beside.insert(asked.number);
+            *counts
+                .entry("cancelled, and brought back to wait".into())
+                .or_default() += 1;
+            return self.landed_now(asked.landed.as_ref(), counts);
+        }
         if asked.waiting.is_some() || landed.any(|n| *n == asked.number) {
             return self.check_asked(&asked, &ask, counts);
         }
@@ -2354,6 +2367,7 @@ impl Session {
         assert!(*self.stage.sound() == before || asked.landed.is_some());
         let news = self.stage.clone().take_news();
         self.note_new_moments(&held, &news, &course, &before);
+        self.taken_back.insert(asked.number);
         self.gone.extend([number, asked.number]);
         self.when.push((self.played, asked.number));
         self.when.push((self.played, number));
@@ -2361,6 +2375,39 @@ impl Session {
             .entry("undone before it was heard".into())
             .or_default() += 1;
         self.landed_now(asked.landed.as_ref(), counts);
+    }
+
+    /// It was cancelled, and a person brings it back at once. From there on everything is as if it had never been cancelled. In a copy
+    /// of its own, and without dice, so the session stays what it was.
+    fn comes_back_elsewhere(
+        &self,
+        uncancelled: &Stage,
+        was: &Waiting,
+        undo: u64,
+        counts: &mut Counts,
+    ) {
+        let mut stage = Stage::clone(&*self.stage);
+        // What waited only for the one that was cancelled lands without it.
+        if was.held || *stage.sound() != *uncancelled.sound() {
+            return;
+        }
+        let ask = Ask::person(By::new(&self.people[0], 0, 1));
+        let asked = stage.undo(undo, ask).unwrap();
+        let mut count = |what: &str| *counts.entry(what.into()).or_default() += 1;
+        let Some(line) = &asked.waiting else {
+            return count("cancelled, and nobody would hear it come back");
+        };
+        assert!(*stage.sound() == *uncancelled.sound(), "it's heard early");
+        assert_eq!((line.lands, line.asked), (was.lands, was.asked));
+        count("cancelled, and it comes back at its own moment");
+        let mut other = uncancelled.clone();
+        for stage in [&mut stage, &mut other] {
+            stage.play();
+            stage.play_to(self.played + 8 * 96_000);
+        }
+        let is_there = |stage: &Stage, number| stage.waiting().iter().any(|w| w.number == number);
+        let waits = is_there(&stage, asked.number);
+        assert_eq!(waits, is_there(&other, was.number), "{was:?}");
     }
 
     /// Whether a change is later than another, or was undone and brought back later.
@@ -2385,6 +2432,7 @@ impl Session {
         held.retain(|w| w.held);
         let mut count = |what: &str| *counts.entry(what.into()).or_default() += 1;
         let (before, course) = (self.stage.sound().clone(), self.course());
+        let uncancelled = Stage::clone(&*self.stage);
         let result = self.stage.cancel(waiting.number, by.clone());
         let still = |stage: &Stage| stage.waiting().iter().any(|w| w.number == waiting.number);
         let cancelled = match result {
@@ -2407,6 +2455,9 @@ impl Session {
         };
         assert_eq!(self.change(undo).undoes, [waiting.number]);
         assert_eq!(self.change(undo).by, by);
+        self.taken_back.insert(undo);
+        self.comes_back_elsewhere(&uncancelled, &waiting, undo, counts);
+        let mut count = |what: &str| *counts.entry(what.into()).or_default() += 1;
         // A cut that waited for it can have a new moment.
         let news = self.stage.clone().take_news();
         self.note_new_moments(&held, &news, &course, &before);

@@ -126,6 +126,12 @@ impl Stage {
                 self.tell(&who, number, what);
             }
         }
+        let mut taken_back = std::mem::take(&mut self.taken_back);
+        taken_back.retain(|_, item| item.moment.is_none_or(|at| at > running));
+        for item in taken_back.values_mut() {
+            (item.moment, item.missed) = self.moment_again(item, before, &self.clock, running);
+        }
+        self.taken_back = taken_back;
     }
 
     /// The moment of one that's waiting by another course than before, both as they are at this running tick. And whether the

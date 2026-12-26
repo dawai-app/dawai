@@ -955,6 +955,26 @@ fn undo_gives_back_what_was_heard_while_an_agents_level_waits() {
     }
 }
 
+/// An agent's level waits for bar 20 and is cancelled. Undo brings it back, and it's heard at bar 20 and not before.
+#[test]
+fn a_level_that_is_cancelled_and_brought_back_is_heard_at_its_bar() {
+    for (is, waits) in [(-30.0, 0.0), (0.0, -20.0)] {
+        let mut fader = fader(|_| ());
+        let to = [fader.to(is), fader.to(waits)];
+        let [first, later] = to;
+        fader.open.edit(vec![first], person()).unwrap();
+        let asked = fader.open.edit(vec![later], agent(When::AtBar(20)));
+        let number = asked.unwrap().unwrap().number;
+        let cancelled = fader.open.cancel(number, by("person")).unwrap();
+        fader.open.undo(cancelled.undo.unwrap(), person()).unwrap();
+        for (bars, db) in [(0, is), (10, is), (10, waits)] {
+            fader.plays(bars * BAR);
+            let heard = f64::from(heard(&mut fader));
+            assert!((heard - db).abs() < 0.1, "{heard} dB, and not {db}");
+        }
+    }
+}
+
 /// The same for how far a macro moves a level.
 #[test]
 fn undo_gives_back_what_was_heard_while_a_cables_amount_waits() {
