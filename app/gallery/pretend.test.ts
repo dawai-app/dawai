@@ -618,7 +618,7 @@ test("a box that nobody has joined up isn't in Sound's row, and stands after the
   await settled(page);
   const says = (at: Locator) => at.locator(".node > [data-item]").evaluateAll((all) => all.map((e) => e.getAttribute("aria-label")!.replace(", moved by a macro", "")));
   assert.deepEqual(await says(row), ["Bass synth", "Saw, No recording", "Filter", "Duck"]);
-  assert.deepEqual(await says(patch), ["Bass synth", "Saw, No recording", "Filter", "Inner filter, Not connected", "Duck", "Mixer", "New filter, Not connected", "Squash, Off, not connected"]);
+  assert.deepEqual(await says(patch), ["Bass synth", "Saw, No recording, in Bass synth", "Filter, in Bass synth", "Inner filter, Not connected, in Bass synth", "Duck", "Mixer", "New filter, Not connected", "Squash, Off, not connected"]);
   assert.equal(await patch.locator(".cable.sound").count(), 4, "synth, Saw, Filter, Duck, Mixer");
   /** Which boxes a cable goes behind, or stops at an end of. */
   const touched = () => patch.locator(".cable.sound").evaluateAll((all) => {
@@ -645,7 +645,7 @@ test("a box that nobody has joined up isn't in Sound's row, and stands after the
   }, added);
   await patch.getByRole("button", { name: "New filter", exact: true }).waitFor();
   await settled(page);
-  assert.deepEqual(await says(patch), ["Bass synth", "Saw, No recording", "Filter", "Inner filter, Not connected", "New filter", "Duck", "Mixer", "Squash, Off, not connected"]);
+  assert.deepEqual(await says(patch), ["Bass synth", "Saw, No recording, in Bass synth", "Filter, in Bass synth", "Inner filter, Not connected, in Bass synth", "New filter", "Duck", "Mixer", "Squash, Off, not connected"]);
   assert.deepEqual(await says(row), ["Bass synth", "Saw, No recording", "Filter", "New filter", "Duck"]);
   assert.equal(await page.locator(".sound .cable.control").count(), 3, "and Energy's cable to it");
   assert.ok((await patch.getByRole("button", { name: "Duck", exact: true }).boundingBox())!.x > before!.x + 50, "it has moved along");
