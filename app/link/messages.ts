@@ -224,6 +224,10 @@ export interface Asks {
   would_keep: Keeping;
   /** Makes clips of the bars that were heard. It's one edit, answered like one. */
   keep: Keeping;
+  /** "Keep as notes": what this player gave for its last full loop becomes the notes of the clip it's on, and it stops at the same
+   *  moment. It's one edit, answered like one, and undoing it doesn't start the player again. Without a `number` the clip had
+   *  those notes already, and it only stopped. Refused if it isn't on a clip, or hasn't finished a loop. */
+  keep_notes: { player: Id };
   /** A WAV file of the song, or a folder with a file for each track (`stems`), made as agents' `export` makes it: into
    *  `Exports` in the songs folder, never over anything that's there: if its name is taken it gets a number. `bars`: by their
    *  numbers, all of the last one too, and without it the whole song. Without `name` it's called after the song. The answer

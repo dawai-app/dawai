@@ -552,6 +552,7 @@ impl Stage {
             by: starts.by,
             number: starts.number,
             start: starts.start,
+            since: at.running,
             // While its clip doesn't play, its first loop is still to come.
             n: u64::from(now.is_some()),
             now,

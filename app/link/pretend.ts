@@ -85,6 +85,7 @@ const TAKES = [
   "find",
   "would_keep",
   "keep",
+  "keep_notes",
   "file",
   "chosen",
   "here",

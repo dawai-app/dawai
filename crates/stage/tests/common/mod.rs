@@ -191,15 +191,76 @@ pub struct On {
     pub copy: u64,
     /// For a setting: the last change before it to make that copy of the node another type. 0 if none did.
     pub of_type: u64,
+    /// For a cable with an amount, a curve, its points, a player or another swap: the node that it's for, and the last change
+    /// before it to make that another type.
+    pub node: Option<(Id, u64)>,
+}
+
+/// The node that a cable with an amount, a curve, a point or a player is for.
+fn node_of(song: &Plain, id: Id) -> Option<Id> {
+    let record = song.get(&id)?;
+    let named = |field: &str| record.get(field)?.id();
+    let node = match id.kind() {
+        Kind::Cable if record.contains_key("amount") => named("to"),
+        Kind::Curve => named("node"),
+        Kind::Point => node_of(song, named("in")?),
+        Kind::Player => named("on"),
+        _ => None,
+    };
+    node.filter(|id| id.kind() == Kind::Node)
 }
 
 /// For each fact of each change, what it was made on. What was cancelled never was, so `gone` is left out.
-pub fn made_on(song: &Song, gone: &BTreeSet<u64>) -> BTreeMap<u64, Vec<On>> {
+pub fn made_on(start: &Records, song: &Song, gone: &BTreeSet<u64>) -> BTreeMap<u64, Vec<On>> {
+    // What each change found, and the last one to say what each node is. Bringing a node back says that too.
+    let (mut whole, mut said) = (plain(start), BTreeMap::<Id, u64>::new());
     let mut copies: BTreeMap<Id, u64> = BTreeMap::new();
     let mut types: BTreeMap<Id, u64> = BTreeMap::new();
-    let changes = song.since(0).filter(|c| !gone.contains(&c.number));
-    let each = changes.map(|change| {
-        let on = change.facts.iter().map(|fact| {
+    let each = song.since(0).filter_map(|change| {
+        for fact in &change.facts {
+            match fact {
+                Fact::Set { id, field, now, .. } => {
+                    let record = whole.get_mut(id).expect("it's there");
+                    match now {
+                        Some(now) => record.insert(field.to_string(), now.clone()),
+                        None => record.remove(&field.to_string()),
+                    };
+                }
+                Fact::Made(id, record) => {
+                    let fields = record.fields().map(|(f, v)| (f.to_string(), v.clone()));
+                    whole.insert(*id, fields.collect());
+                }
+                Fact::Gone(id, _) => drop(whole.remove(id)),
+            }
+        }
+        if gone.contains(&change.number) {
+            return None;
+        }
+        let is_swap = |fact: &Fact| {
+            let of_node = fact.id().kind() == Kind::Node;
+            matches!(fact, Fact::Set { field, .. } if of_node && field.to_string() == "is")
+        };
+        let nodes: Vec<_> = { change.facts.iter() }
+            .map(|fact| {
+                let is_name = |field: &song::Field| field.to_string() == "name";
+                let node = match fact {
+                    Fact::Gone(..) => None,
+                    fact if is_swap(fact) => change.undoes.is_empty().then_some(fact.id()),
+                    Fact::Set { id, field, .. } if id.kind() == Kind::Player && is_name(field) => {
+                        None
+                    }
+                    fact => node_of(&whole, fact.id()),
+                }?;
+                Some((node, *said.get(&node)?))
+            })
+            .collect();
+        for fact in &change.facts {
+            let was_said = said.contains_key(&fact.id());
+            if is_swap(fact) || was_said && !matches!(fact, Fact::Set { .. }) {
+                said.insert(fact.id(), change.number);
+            }
+        }
+        let on = change.facts.iter().zip(nodes).map(|(fact, node)| {
             let last = |of: &BTreeMap<Id, u64>| of.get(&fact.id()).copied().unwrap_or(0);
             let copy = last(&copies);
             let mut of_type = 0;
@@ -217,9 +278,13 @@ pub fn made_on(song: &Song, gone: &BTreeSet<u64>) -> BTreeMap<u64, Vec<On>> {
                     types.remove(id);
                 }
             }
-            On { copy, of_type }
+            On {
+                copy,
+                of_type,
+                node,
+            }
         });
-        (change.number, on.collect())
+        Some((change.number, on.collect()))
     });
     each.collect()
 }

@@ -31,7 +31,7 @@ async function start() {
   const rows = () => songOf(dawai.known(), [], new Map(), peopleOf(dawai.known(), new Shapes())).players.map((p) => [p.who.name, p.text, p.when, p.running]);
   const notes = () => songOf(dawai.known(), [], new Map(), peopleOf(dawai.known(), new Shapes())).players.map((p) => p.note);
   const lines = () => songOf(dawai.known(), [], new Map(), peopleOf(dawai.known(), new Shapes()), undefined, new Map(), undefined, rowNames(dawai)).players.map((p) => [p.note, p.unheard, p.still?.text, p.still?.again]);
-  return { pretend, act, rows, notes, said, lines, filter, hats: hats.track, waits: () => songOf(dawai.known(), [], new Map(), new Map()).playerWaits };
+  return { dawai, pretend, act, rows, notes, said, lines, filter, hats: hats.track, waits: () => songOf(dawai.known(), [], new Map(), new Map()).playerWaits };
 }
 
 test("each player has who, what and where, and one that waits to start isn't listed", async () => {
@@ -115,4 +115,18 @@ test("a row on its way out has no Start again, since it couldn't be started", as
   pretend.say({ is: "players", players: [{ player: "y9" as Id, state: "running", by: "a2", name: "Fills", track: "Hats", not_moving: [{ set: filter as Id, field: "set.cutoff", by: "p1" }] }] });
   await settled();
   assert.deepEqual(lines(), [[undefined, undefined, "Not moving Hats: Cutoff. You took it back.", undefined]]);
+});
+
+test("Keep as notes is only for one that runs on a clip, and says what it did, with Undo", async () => {
+  const { pretend, act, said, dawai } = await start();
+  const on = songOf(dawai.known(), [], new Map(), peopleOf(dawai.known(), new Shapes())).players.map((p) => p.onClip);
+  assert.deepEqual(on, [true, undefined, undefined, undefined]);
+  act.keepNotes("y1");
+  await settled();
+  assert.deepEqual(pretend.heard.flatMap((m) => (m.is === "keep_notes" ? [m.player] : [])), ["y1"]);
+  assert.equal(said.at(-1)!.text, "Kept as notes in “Offbeat”. Hat variations has stopped.");
+  pretend.refusal = { wrong: "It hasn’t finished a loop yet." };
+  act.keepNotes("y1");
+  await settled();
+  assert.equal(said.at(-1)!.text, "It hasn’t finished a loop yet.");
 });
