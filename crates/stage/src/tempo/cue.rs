@@ -112,10 +112,10 @@ impl Stage {
             }
             !cue.acts.is_empty()
         });
-        self.ends_a_ramp_of_anothers(who);
         for (asked, number, what) in told {
             self.tell(&asked, number, what);
         }
+        self.ends_a_ramp_of_anothers(who);
     }
 
     /// This one takes the tempo now. Whoever had a ramp on its way is told how far that got.
