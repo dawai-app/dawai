@@ -1,7 +1,14 @@
 Measure how some bars or one note sound
-also: why listen loud quiet loudness bright brightness wide clash silent silence balance sweep moves wobble lfo pulse tremolo beating try steps alone solo part grid row launch jam slice sample late missing timing delay shape sections whole song along player gaps first loops
+also: why listen loud quiet loudness bright brightness wide clash silent silence balance sweep moves wobble lfo pulse tremolo beating try steps alone solo part grid row launch jam slice sample late missing timing delay shape sections whole song along player gaps first loops now live playing
 
 `what` picks tracks. Without it you get all of them, and the whole mix. What's playing goes on undisturbed.
+
+Without `bars` it's what's playing now, for its next four bars, with what's launched, soloed, moved by hand or on a ramp. Paused, it's what Play would give. With `bars` it's always the song as it's written.
+
+hear {"me": "your name"}
+hear {"me": "your name", "what": ["bass"]}
+
+What plays moves on, so two of these can be of different bars. To compare a change, measure the same `bars` before and after.
 
 A row of the grid, or some of its clips, are played once round, without `bars`:
 

@@ -8,6 +8,7 @@ use ends::{Ends, HeldBack};
 use engine::{NodeId, Note, Ready, Start};
 use song::{Id, Kind, Part, Record, Records, Step, Value};
 use sound_files::NewWav;
+use stage::{PlayingNow, RUN_IN};
 use std::collections::BTreeSet;
 use std::ops::ControlFlow;
 use std::path::Path;
@@ -19,11 +20,8 @@ use time::{BarBeat, Seconds, Ticks, TimeMap};
 use translator::{Performed, Plays, Recordings, Translator, comes_from, node_id, shut_all_but};
 
 mod ends;
+mod now;
 mod push;
-
-/// Some bars are played from the last bar line that's at least this long before them, and that part is thrown away. So
-/// echoes and held notes from before are in them.
-const RUN_IN: f64 = 4.0; // seconds
 
 /// How long what never goes quiet is listened to after the last clip of a song, and after a note.
 const SONG_RINGS: usize = 30; // seconds
@@ -72,6 +70,15 @@ pub enum What {
     /// The same stretch, with everything heard. After the final mix comes what one node gives, before its track's level. It has to
     /// give sound, and not be in a Notes box.
     Leaving { from: Ticks, to: Ticks, node: Id },
+    /// What's playing now, for its next four bars, with all that's performed.
+    Now {
+        playing: Arc<PlayingNow>,
+        /// Each of these is handed over by itself too, after its level.
+        tracks: Vec<Id>,
+        /// Only these are in the final mix, as with bars. If there are none, it's everything. Whether a track is soloed is for
+        /// whoever asks to say here.
+        only: Vec<Id>,
+    },
     /// What each track that sends to Master sends there: after its level, its pan and the send's amount, and before
     /// anything on Master. Without `bars` it begins and ends as [`Song`](What::Song) does. See [`Rendering::run_stems`].
     Stems { bars: Option<(Ticks, Ticks)> },
@@ -166,6 +173,21 @@ impl Render {
 
     /// Works out all that's needed to play it. This takes a while: do it away from the song.
     pub fn begin(mut self) -> Result<Rendering, String> {
+        if let What::Now {
+            playing,
+            tracks,
+            only,
+        } = self.what
+        {
+            return now::begin(
+                self.song,
+                &self.recordings,
+                self.rate,
+                &playing,
+                &tracks,
+                &only,
+            );
+        }
         if let What::Note {
             track,
             pitch,
@@ -257,8 +279,11 @@ impl Render {
                 let only = if only_these { &tracks[..] } else { &[] };
                 (run_in(from, &time), from, ends, places, only)
             }
-            What::Arriving { .. } | What::Leaving { .. } | What::Stems { .. } => {
-                unreachable!("it was made into bars above")
+            What::Arriving { .. }
+            | What::Leaving { .. }
+            | What::Stems { .. }
+            | What::Now { .. } => {
+                unreachable!("it was made into bars above, or has begun already")
             }
             What::Note {
                 ref track, long, ..
@@ -280,7 +305,8 @@ impl Render {
             | What::Note { .. }
             | What::Arriving { .. }
             | What::Leaving { .. }
-            | What::Stems { .. } => Ticks(i64::MAX),
+            | What::Stems { .. }
+            | What::Now { .. } => Ticks(i64::MAX),
             What::Bars { to, .. } => to,
         };
         let shut = shut_all_but(&self.song, only);
@@ -302,7 +328,8 @@ impl Render {
             | What::Note { .. }
             | What::Arriving { .. }
             | What::Leaving { .. }
-            | What::Stems { .. } => vec![],
+            | What::Stems { .. }
+            | What::Now { .. } => vec![],
         };
         let places = tracks.iter().map(|(_, out)| *out).chain(also);
         let mut places: Vec<_> = places.map(node_id).collect();
