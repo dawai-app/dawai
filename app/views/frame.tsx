@@ -10,7 +10,7 @@ import { KeepBox, type KeepAsked } from "./keep.tsx";
 import { aloud, inNumbers, inWords, nextBars, pressLoop } from "./loop.ts";
 import { useConnects, type ShowLink } from "./connecting.tsx";
 import { Moves } from "./moves.tsx";
-import { LAST_LOST, LOST, MAYBE, canSilence, closes, drawn, kept, landsAt, notYet, typed, wayBack, type Act, type Change, type Fault, type NewMacro, type NotRamped, type Now, type Saved, type Song, type Track, type Trouble, type View, marked } from "./model.ts";
+import { type Event as Line, LAST_LOST, LOST, MAYBE, canSilence, closes, drawn, kept, landsAt, notYet, wayBack, type Act, type Change, type Fault, type MoveTarget, type NewMacro, type NotRamped, type Now, type Saved, type Song, type Track, type Trouble, type View, marked } from "./model.ts";
 import { Songs } from "./songs.tsx";
 import { Times } from "./times.tsx";
 
@@ -174,16 +174,34 @@ function About({ who }: { who: Person }) {
 }
 
 /** `added`: a macro was just made elsewhere, so its name is ready to type. `shows`: the list to open. */
-export function Macros({ song, act, knobs, added, shows }: { song: Song; act: Act; knobs: (id: string, element: HTMLElement | null) => void; added?: NewMacro; shows?: ShowLink }) {
-  const [ramp, set] = useState({ macro: song.macros[0]?.id ?? "", to: "90", over: "4" }), [recording, record] = useState(false), [renaming, rename] = useState<{ id: string; group?: string }>();
+/** A setting that "Ramp…" was chosen for. `n`: each time counts. */
+export interface AskRamp { target: MoveTarget; n: number }
+
+export function Macros({ song, act, knobs, added, shows, ramping }: { song: Song; act: Act; knobs: (id: string, element: HTMLElement | null) => void; added?: NewMacro; shows?: ShowLink; ramping?: AskRamp }) {
+  const [ramp, set] = useState<{ target?: MoveTarget; to: string; over: string }>({ to: "90", over: "4" }), [recording, record] = useState(false), [renaming, rename] = useState<{ id: string; group?: string }>();
   const connects = useConnects();
   useEffect(() => { if (added) rename(added); }, [added]);
-  const box = useRef<HTMLDivElement>(null), [asked, ask] = useState(0), off = notYet(act, "ramp");
+  const box = useRef<HTMLDivElement>(null), off = notYet(act, "ramp");
+  // A refusal stays until something is typed or another setting is chosen. The first macro is there until one is.
+  const [no, refuse] = useState<Exclude<NotRamped, void>>(), edits = useRef(0);
+  const macro = (id: string): MoveTarget => ({ box: id, setting: "value" });
+  const chosen = (ramp.target && act.rampOf?.(ramp.target)) || (song.macros[0] && act.rampOf?.(macro(song.macros[0].id)));
+  // The picked one stays listed after the macros, also while a macro is chosen.
+  const [picked, pick] = useState<MoveTarget>(), other = picked && act.rampOf?.(picked);
+  const options = [...song.macros.map((m) => ({ name: m.name, target: macro(m.id) })), ...(other && !("box" in picked! && song.macros.some((m) => m.id === picked!.box)) ? [{ name: other.name, target: picked! }] : [])];
+  const choose = (target: MoveTarget) => { const is = act.rampOf?.(target); if (is) change({ target, to: is.percent ? "90" : is.text }); };
+  // "to" is selected in an effect of its own: by then the box shows what was asked for.
+  const heard = useRef(0), [asked, ask] = useState(0);
   useEffect(() => {
-    if (asked) box.current!.querySelector<HTMLInputElement>("input")!.select(); // "to", after "Ramp…" in a knob's menu
+    if (!ramping || heard.current === ramping.n) return;
+    heard.current = ramping.n;
+    pick(ramping.target);
+    choose(ramping.target);
+    ask(ramping.n);
+  }, [ramping]);
+  useEffect(() => {
+    if (asked) box.current?.querySelector<HTMLInputElement>("input")?.select(); // "to"
   }, [asked]);
-  // A refusal stays until something is typed or another macro is chosen.
-  const [no, refuse] = useState<Exclude<NotRamped, void>>(), edits = useRef(0), chosen = song.macros.find((m) => m.id === ramp.macro) ?? song.macros[0];
   const change = (by: Partial<typeof ramp>) => { edits.current++; refuse(undefined); set({ ...ramp, ...by }); };
   // A macro whose list is open and that someone else removes is told of. After Delete the keyboard goes to the next one.
   const opened = useRef<{ id: string; name: string }>(undefined), next = useRef<{ gone: string; to?: string }>(undefined);
@@ -213,7 +231,7 @@ export function Macros({ song, act, knobs, added, shows }: { song: Song; act: Ac
   useEffect(() => { if (no) box.current!.scrollIntoView({ block: "nearest" }); }, [no]);
   const start = () => {
     const at = edits.current;
-    void Promise.resolve(act.ramp?.(chosen!.id, typed(ramp.to), typed(ramp.over))).then((no) => { if (at === edits.current) refuse(no || undefined); });
+    void Promise.resolve(act.ramp?.(chosen!.id, ramp.to, ramp.over)).then((no) => { if (at === edits.current) refuse(no || undefined); });
   };
   // Only the big knobs scroll. But where not even one of them would fit, the ramp and "Record moves" scroll with them.
   const column = useRef<HTMLDivElement>(null), [tight, setTight] = useState(false);
@@ -237,15 +255,15 @@ export function Macros({ song, act, knobs, added, shows }: { song: Song; act: Ac
     return () => watch.disconnect();
   }, []);
   // Neither is there until it works: most of what's in the box would look as if it did.
-  const rest = !off && (<>
-    {chosen && <div className="ramp-box" ref={box}>
+  const rest = (<>
+    {!off && chosen && <div className="ramp-box" ref={box}>
       <Heading>Ramp</Heading>
-      <Menu label="What to ramp" options={song.macros.map((m) => m.name)} value={chosen.name} onChoose={(name) => change({ macro: song.macros.find((m) => m.name === name)!.id })} />
-      <div aria-live="polite"><Field label="to" unit="%" value={ramp.to} problem={no?.field === "to" ? no.refused : undefined} onChange={(to) => change({ to })} onEnter={start} /></div>
+      <Menu label="What to ramp" options={options.map((o) => o.name)} value={chosen.name} onChoose={(name) => choose(options.find((o) => o.name === name)!.target)} />
+      <div aria-live="polite"><Field label="to" unit={chosen.percent ? "%" : undefined} value={ramp.to} problem={no?.field === "to" ? no.refused : undefined} onChange={(to) => change({ to })} onEnter={start} /></div>
       <div aria-live="polite"><Field label="over" unit="bars" value={ramp.over} problem={no?.field === "over" ? no.refused : undefined} onChange={(over) => change({ over })} onEnter={start} /></div>
       <Button onPress={start}>Start</Button>
     </div>}
-    <span className="record"><Button kind="alarm" on={recording} onPress={() => record(!recording)}>{recording ? "Recording" : "Record moves"}</Button></span>
+    {!notYet(act, "record") && <span className="record"><Button kind="alarm" on={recording} onPress={() => record(!recording)}>{recording ? "Recording" : "Record moves"}</Button></span>}
   </>);
   return (
     <>
@@ -257,7 +275,7 @@ export function Macros({ song, act, knobs, added, shows }: { song: Song; act: Ac
           <Knob name={m.name} size="large" value={m.value} at={m.at} says={m.says} mover={m.mover} live={m.live} text={m.text} movedBy={m.movedBy} changed={song.justSet?.get(`${m.id} value`)} ramp={m.ramp} start={0} onTurn={(v) => act.macro(m.id, v)}
             back={wayBack(act, m.back)} pick={connects.picking !== undefined && connects.picking !== m.id ? (connects.takes(m.id) ? "can" : "cannot") : undefined}
             onRename={renaming?.id === m.id ? (name) => closes(name && name !== m.name ? act.renameMacro(m.id, name, renaming.group) : undefined, () => rename(undefined)) : undefined}
-            menu={[{ name: "Rename", keys: "⌘R", onPress: () => rename({ id: m.id }) }, ...connects.menu({ box: m.id, setting: "value" }), { name: "Ramp…", cannot: off, onPress: () => { change({ macro: m.id }); ask((n) => n + 1); } },
+            menu={[{ name: "Rename", keys: "⌘R", onPress: () => rename({ id: m.id }) }, ...connects.menu({ box: m.id, setting: "value" }),
               { name: "What it moves", onPress: () => column.current!.querySelector<HTMLElement>(`[data-macro="${CSS.escape(m.id)}"] [popovertarget]`)!.click() }, { name: "Delete", onPress: () => remove(m.id) }]} />
           <Popover kind="quiet" small button={moves} hint={`${m.name}: ${moves.toLowerCase()}`} label={`What ${m.name} moves`}>
             <Moves macro={m} macros={song.macros} act={act} first={shows?.macro === m.id ? shows.link : undefined} onPick={() => connects.start(m.id)} onDelete={() => remove(m.id)} onOpen={(open) => { opened.current = open ? { id: m.id, name: m.name } : undefined; }} />
@@ -389,15 +407,23 @@ export function AgentsPanel({ song, playing = true, act, agents, onConnect, onCh
     if (!said || !causes?.length) return said;
     return causes.length > 1 ? { ...said, causes } : { ...said, actions: [{ name: "Show it", label: `Show it: ${causes[0]!.text}`, onPress: causes[0]!.onShow }] };
   };
+  // What opening a line shows: what it did, in dawai's words, and the way there.
+  const details = ({ text, lines, show }: Line) => {
+    const way = show && act.showInSong;
+    return (lines || way) && <>
+      {lines?.map((line, i) => <p key={i}>{line}</p>)}
+      {way && <Button small label={`Show in the song: ${text}`} onPress={() => way(show)}>Show in the song</Button>}
+    </>;
+  };
   return (
     <>
       {act.connect && !agents && <ConnectAgent onConnect={onConnect} />}
       <section>
         <LiveList heading="About to land" count={song.coming.filter((c) => !c.undone).length} empty="Nothing is waiting to land." gone="No longer waiting">
           {song.coming.map((c) => {
-            if (c.undone) return <Row key={c.id} id={changeRow(c.id)} who={c.who} what={c.text} when={`undone by ${c.undone}`} past hint="It may be heard until its undo lands." />;
+            if (c.undone) return <Row key={c.id} id={changeRow(c.id)} who={c.who} on={c.on} what={c.text} when={`undone by ${c.undone}`} past hint="It may be heard until its undo lands." />;
             const does = running(c) ? "Stop" : "Cancel";
-            return <Row key={c.id} id={changeRow(c.id)} who={c.who} what={c.text} refusal={stays(c)} when={when(c)} actions={[{ name: does, cannot: notYet(act, "cancel"), label: `${does}: ${c.text}`, onPress: () => act.cancel(c.id) }]}>
+            return <Row key={c.id} id={changeRow(c.id)} who={c.who} on={c.on} what={c.text} refusal={stays(c)} when={when(c)} actions={[{ name: does, cannot: notYet(act, "cancel"), label: `${does}: ${c.text}`, onPress: () => act.cancel(c.id) }]}>
               {c.waits && <span className="waits">Waits for {c.waits}</span>}
             </Row>;
           })}
@@ -412,7 +438,7 @@ export function AgentsPanel({ song, playing = true, act, agents, onConnect, onCh
       <section>
         <LiveList heading="What’s happened" empty="Changes to the song show up here, and any of them can be undone." gone="No longer listed">
           {byDay(song.happened).flatMap(({ day, line: e }) => [day && <Day key={day.key}>{day.name}</Day>, e.edit
-            ? <Row key={e.id} who={e.who} what={e.text} when={e.undone ? `undone by ${e.undone}` : e.when} past={!!e.undone} refusal={refusal(e.id, e.refused)} actions={[{ name: e.undone ? "Redo" : "Undo", cannot: notYet(act, "undo"), label: `${e.undone ? "Redo" : "Undo"}: ${e.text}`, onPress: () => act.undo(e.id) },
+            ? <Row key={e.id} who={e.who} on={e.on} details={details(e)} what={e.text} when={e.undone ? `undone by ${e.undone}` : e.when} past={!!e.undone} refusal={refusal(e.id, e.refused)} actions={[{ name: e.undone ? "Redo" : "Undo", cannot: notYet(act, "undo"), label: `${e.undone ? "Redo" : "Undo"}: ${e.text}`, onPress: () => act.undo(e.id) },
               ...(onChangeKeep && e.keep !== undefined && !e.undone && !notYet(act, "keep") ? [{ name: "Change", label: `Change: ${e.text}`, onPress: () => onChangeKeep(e.id, e.keep!, e.newest) }] : [])]} />
             : <PastLine key={e.id} who={e.who}>{e.text}</PastLine>])}
         </LiveList>

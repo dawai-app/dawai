@@ -3,6 +3,7 @@ use common::{Desk, SECRET, Window, agent};
 use link::{OfSongs, SongsWent, WantsExport};
 use nodes as _;
 use serde_json::{Value, json};
+use song::saving::Sound;
 use song::{
     AddNode, AddTrack, By, ClipAt, CurveOf, HoldSwitch, Id, Kind, NewClip, NewNote, Place,
     PutPoints, Records, RowAt, Song, Step, Timed, Who,
@@ -1153,6 +1154,7 @@ fn an_export_is_read_whole_or_refused_and_can_be_cancelled() {
         by: Who::new("a1"),
         by_name: "Moss".into(),
         bars: Some((17, 32)),
+        apart: Default::default(),
         how: link::ExportIs::Going(0.0),
     };
     desk.does(move |program| program.exports.push(going));
@@ -2321,7 +2323,7 @@ fn a_window_is_told_what_was_taken_from_the_song_and_can_give_it_back() {
     };
     assert_eq!(
         of("set.depth"),
-        json!({"set": node, "field": "set.depth", "by": "p1", "does": "hand", "on": false, "back": "curve"})
+        json!({"set": node, "field": "set.depth", "by": "p1", "does": "hand", "on": false, "back": "curve", "file": "curve"})
     );
     let ramp = of("set.speed");
     assert_eq!((&ramp["does"], &ramp["by"]), (&json!("ramp"), &json!("a2")));
@@ -2447,6 +2449,41 @@ fn found_in_full(window: &mut Window, words: &str) -> Vec<Value> {
     answer["found"].as_array().unwrap().clone()
 }
 
+/// One that has a file, of this crate's made-up nodes.
+#[test]
+fn a_window_finds_a_sound_and_adds_it() {
+    let hands = r#"{"dawai":"sound","version":1,"name":"Hands","sort":"drum","short":"Two","about":"A wobbly noise.","words":["snap"]}
+{"id":"n1","kind":"node","in":"t1","is":"wobbler","name":"Hand","on":true}
+{"id":"w1","kind":"cable","from":"n1","to":"t1"}"#;
+    let nodes = common::song_tests::all_nodes();
+    let desk = Desk::with(Song::new(nodes.clone()));
+    let hands = Sound::read("hands", hands, &nodes).unwrap();
+    desk.does(move |dawai| dawai.stage = dawai.stage.clone().with_sounds([hands].into()));
+    let mut window = desk.window();
+    window.greet(SECRET, None);
+    let hands = || ("sound".to_string(), "hands".to_string());
+    for words in ["Hands", "snap", "drum"] {
+        let all = found(&mut window, json!({"is": "find", "for": words}));
+        assert!(all.contains(&hands()), "{words}: {all:?}");
+    }
+    let only = json!({"is": "find", "for": "wobbly", "kind": "sound"});
+    assert_eq!(found(&mut window, only), [hands()]);
+    let step = json!({"do": "add_sound", "sound": "hands", "as": "?t"});
+    let answer = answer(&mut window, json!({"is": "edit", "steps": [step]}));
+    assert_eq!(answer["is"], "change", "{answer}");
+    let names = desk.does(|dawai| {
+        let records = dawai.stage.song().records();
+        let track = records.of(Kind::Track).map(|(id, _)| id);
+        let track = track.max().unwrap();
+        let on_it = records.naming_of(track, Kind::Node);
+        let hand = on_it
+            .filter_map(|id| records.name(id))
+            .any(|name| name == "Hand");
+        (records.name(track).unwrap().to_string(), hand)
+    });
+    assert_eq!(names, ("Hands".into(), true));
+}
+
 #[test]
 fn an_exact_name_comes_first_and_hides_nothing() {
     let (desk, mut window) = with_samples(&["Kick 1", "Kick 2"]);
@@ -2499,11 +2536,70 @@ fn a_search_that_is_too_long_or_for_an_unknown_kind_is_refused() {
     assert_eq!(refused["fix"], "Use a few words");
     let fits = answer(&mut window, json!({"is": "find", "for": "é".repeat(80)}));
     assert_eq!((&fits["found"], &fits["more"]), (&json!([]), &json!(0)));
-    for kind in [json!("help"), json!("sound"), json!(1), json!(null)] {
+    for kind in [json!("help"), json!("effect"), json!(1), json!(null)] {
         let refused = answer(
             &mut window,
             json!({"is": "find", "for": "kick", "kind": kind}),
         );
         assert_eq!(refused["is"], "refused", "{kind}");
     }
+}
+
+/// Each becomes the cue an agent's would be, and one that can't be done says why.
+#[test]
+fn a_window_ramps_a_setting_and_stops_it() {
+    let (desk, mut window) = plays();
+    let node = desk.does(|dawai| {
+        let mut made = None;
+        let steps = dawai.stage.make_steps(|song| {
+            let mut draft = song.draft();
+            let track = AddTrack {
+                name: "Bass".into(),
+                ..AddTrack::default()
+            };
+            let add = AddNode {
+                place: Place::In(draft.add_track(track).unwrap()),
+                is: "wobbler".into(),
+                name: "It".into(),
+                box_name: String::new(),
+                set: vec![],
+            };
+            made = Some(draft.add_node(add).unwrap().node);
+            draft.done().0
+        });
+        let person = Ask::person(By::new(&Who::new("p1"), 0, 1));
+        dawai.stage.edit(steps, person).unwrap();
+        made.unwrap().to_string()
+    });
+    let ramp = |to: f64, bars: Value| json!({"is": "ramp", "set": node, "field": "set.depth", "to": to, "bars": bars});
+    for (asks, says) in [
+        (ramp(200.0, json!(4)), "range"),
+        (ramp(90.0, json!(0)), "whole bars"),
+        (ramp(90.0, json!(1.5)), "whole bars"),
+        (ramp(90.0, json!(4_000_000_000u32)), "longer than a song"),
+    ] {
+        let refused = answer(&mut window, asks);
+        assert_eq!(refused["is"], "refused", "{refused}");
+        assert!(refused.to_string().contains(says), "{refused}");
+    }
+
+    // At the very start the next bar line is now, so nothing would wait.
+    let ask = window.asks(json!({"is": "jump", "at": 1}));
+    window.until(ask);
+    let ask = window.asks(ramp(90.0, json!(4)));
+    let all = window.until(ask);
+    let waiting = all.iter().rfind(|m| m["is"] == "waiting").unwrap();
+    let line = &waiting["waiting"][0];
+    let title = line["title"].as_str().unwrap();
+    assert!(title.starts_with("Ramp Bass depth to "), "{title}");
+    assert!(title.ends_with(" over 4 bars"), "{title}");
+    let at = |value: &Value| value.as_f64().unwrap();
+    assert_eq!(at(&line["ramp_ends"]), at(&line["lands"]["running"]) + 16.0);
+
+    // With nothing under way it's no refusal.
+    let stop = json!({"is": "stop_ramp", "set": node, "field": "set.depth"});
+    let done = answer(&mut window, stop);
+    assert_eq!(done["is"], "answer", "{done}");
+    let done = answer(&mut window, json!({"is": "stop_ramp", "tempo": true}));
+    assert_eq!(done["is"], "answer", "{done}");
 }

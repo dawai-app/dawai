@@ -336,6 +336,86 @@ fn what_lands_because_something_was_cancelled_is_told_too() {
     nothing_was_missed(&mut open, "cancelling");
 }
 
+/// With many edits held, one landing doesn't get to all of them. dawai looks on by itself, and what plays has to hear of what
+/// lands then. #1354
+#[test]
+fn what_lands_by_looking_on_is_told() {
+    let mut open = OpenSong::new(crate::test_song(1).unwrap(), Moves::Steps);
+    let track = open
+        .stage
+        .song()
+        .records()
+        .of(Kind::Track)
+        .next()
+        .unwrap()
+        .0;
+    let louder = two_notes(&open)[0];
+    let person = |open: &mut OpenSong, step| {
+        let asked = open.edit(vec![step], Ask::person(by())).unwrap();
+        asked.expect("it changes something")
+    };
+    let sample = |open: &mut OpenSong, file: &str| {
+        let id = open.make_steps(|song| song.new_id(Kind::Sample));
+        let fields: [(&str, Value); 5] = [
+            ("name", "Take".into()),
+            ("file", file.into()),
+            ("rate", 48_000i64.into()),
+            ("frames", 100i64.into()),
+            ("channels", 1i64.into()),
+        ];
+        assert_eq!(person(open, Step::make(id, fields)).landed, None);
+        id
+    };
+    let there = sample(&mut open, "there.wav");
+    open.loaded(vec![("there.wav", RATE, vec![[0.5; 2]; 100])]);
+    open.play().unwrap();
+    open.go_on(100, |_| {}).unwrap();
+
+    // Each could be helped by more than its recording, because its node has been given another name since. So each takes long.
+    let mut held = vec![];
+    for n in 0..40 {
+        let take = sample(&mut open, &format!("{n}.wav"));
+        let node = open.make_steps(|song| song.new_id(Kind::Node));
+        let fields: [(&str, Value); 5] = [
+            ("in", track.into()),
+            ("is", "grains".into()),
+            ("name", "Grains".into()),
+            ("on", true.into()),
+            ("set.sample", take.into()),
+        ];
+        let asked = person(&mut open, Step::make(node, fields));
+        assert_eq!(asked.landed, None, "its recording isn't loaded");
+        person(&mut open, Step::set(node, "name", "Other"));
+        held.push((node, asked.number));
+    }
+    let rests = |open: &mut OpenSong| {
+        let rounds = (0..10_000).take_while(|_| open.work_on_the_list());
+        assert!(rounds.count() < 10_000, "it never rests");
+        assert!(!open.stage.is_behind());
+    };
+    rests(&mut open);
+
+    // The last of them can land with an agent's edit, that makes a note louder too.
+    let (node, number) = held[39];
+    let steps = vec![
+        Step::set(node, "set.sample", there),
+        Step::set(louder, "vel", 3),
+    ];
+    let helps = open.edit(steps, Ask::agent(by())).unwrap().unwrap();
+    let waits = |open: &OpenSong, number| {
+        open.stage
+            .waiting()
+            .iter()
+            .any(|line| line.number == number)
+    };
+    assert!(open.stage.is_behind() && waits(&open, number) && waits(&open, helps.number));
+    rests(&mut open);
+    assert!(!waits(&open, number) && !waits(&open, helps.number));
+    let vel = open.stage.sound().get(louder).unwrap().get("vel").unwrap();
+    assert_eq!(vel.whole(), Some(3));
+    nothing_was_missed(&mut open, "looking on");
+}
+
 /// An agent only hears of what became of its loop or its bar with its next call, so it's kept until then. The person sees it.
 #[test]
 fn what_became_of_an_agents_loop_and_bar_is_kept_for_it_and_told_once() {
@@ -374,6 +454,26 @@ fn what_became_of_an_agents_loop_and_bar_is_kept_for_it_and_told_once() {
         (told("a1"), told("a2"), told(Who::ANY_PERSON)),
         (vec![], vec![], vec![])
     );
+}
+
+/// The line on a bar that went by says where it lands too, so there's no second one.
+#[test]
+fn a_move_after_its_bar_went_by_is_told_in_that_line() {
+    let place = |bar: i64| stage::Place {
+        running: Ticks(bar),
+        song: Ticks(bar),
+        sample: bar,
+    };
+    let to = |bar| Some(place(bar));
+    let mut all = vec![(5, Told::WentBy { bar: 1, to: to(7) })];
+    let moved = Told::Moved {
+        from: to(7),
+        to: to(20),
+        was: Some(time::BarBeat { bar: 7, beat: 1.0 }),
+        is: Some(time::BarBeat { bar: 20, beat: 1.0 }),
+    };
+    keep_the_move(&mut all, 5, moved);
+    assert_eq!(all, [(5, Told::WentBy { bar: 1, to: to(20) })]);
 }
 
 /// No song that's valid is known to do this, so here it's only said that the player refused one.
@@ -786,6 +886,37 @@ fn a_level_that_is_taken_or_given_back_never_jumps() {
     assert!(told > 50_000, "{told}");
     // All the way in 5 ms is 0.0042 a sample.
     assert!(steepest < 0.02, "{steepest} in one sample");
+}
+
+/// The song stands right on a bar line, and still nothing begins until it plays.
+#[test]
+fn a_persons_ramp_while_paused_waits_for_play_and_its_end_doesnt() {
+    let mut open = OpenSong::new(crate::test_song(1).unwrap(), Moves::Steps);
+    let level = open.stage.sound().own_node(Id::MAIN, song::Part::Level);
+    let (node, setting) = (level.unwrap(), "level".to_string());
+    let ramp = Act::Ramp {
+        node,
+        setting: setting.clone(),
+        to: -20.0,
+        over: stage::Long::Bars(4),
+    };
+    let asked = open.performs("Ramp", vec![ramp], None, by()).unwrap();
+    assert_eq!(asked.landed, None);
+    let waiting = open.stage.waiting();
+    assert_eq!(waiting.len(), 1);
+    assert!(waiting[0].number == asked.number && !waiting[0].held);
+    assert_eq!(open.stage.settings(), []);
+
+    open.play().unwrap();
+    plays(&mut open, 9_600);
+    assert_eq!(open.stage.waiting(), []);
+    let taken = open.stage.settings();
+    assert!(taken.len() == 1 && taken[0].node == node && taken[0].is_moving);
+
+    open.pause().unwrap();
+    let end = Act::EndRamp { node, setting };
+    let asked = open.performs("Stop it", vec![end], None, by()).unwrap();
+    assert!(asked.landed.is_some());
 }
 
 /// What the player had to say goes with it when another takes its place.

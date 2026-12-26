@@ -236,7 +236,8 @@ A song is a folder, `Name.dawai`:
 - **What a crash left isn't trusted to be on disk.** It can be read, and even be called synced, and still be gone after a power cut. So if the history has edits that `song.jsonl` hasn't got yet, opening writes the history anew and swaps it in, before anything counts as saved.
 - **Each edit in the history gives the one before it,** so a missing piece is noticed. Opening also goes back through the history from the song as it was saved. What doesn't fit isn't this song's history. Tidying writes these anew.
 - If the history can't be read, the song still opens, and says so. The newest part that fits is kept, and what's older is too old to undo. Edits that `song.jsonl` hasn't got yet are done first. The file as it was found stays beside the new one, as `history-unread-1.jsonl`, and is never written over.
-- **Which bars a change moved is in its line, as `moved_bars`,** and only if it moved any. When a group becomes one entry, the lists of its edits are joined in order. An older dawai doesn't know it. It can't undo such a change or anything before it, and may refuse the song after a crash.
+- **Which bars a change moved is in its line, as `moved_bars`,** and only if it moved any. When a group becomes one entry, the lists of its edits are joined in order. An older dawai doesn't know it. It can't undo such a change or anything before it. A copy from before #1375 refuses the song if such a change was the last one saved, also after a proper stop. Any edit after it, and it opens.
+- **Something new in an edit is a field of its own in its line,** which is only there when it's needed. A dawai that doesn't know it opens the song if `song.jsonl` has that edit already, and refuses it if not.
 - **An undo's line says which group it ended,** because cancelling a group's only edit doesn't end it.
 - A song from a newer dawai is refused with a message, never half-opened. So is one with a node, a kind or a setting that this dawai doesn't know, also if that's only in edits that `song.jsonl` hasn't got yet.
 - **A missing recording that turns up again** goes back by itself if its contents are the same, with no edit. A different one in its place is an edit, after asking.
@@ -251,7 +252,14 @@ A song is a folder, `Name.dawai`:
 
 The person's name starts as the Mac account's, and they can change it. It's one name for all of dawai, kept with dawai's own files and written into each song as it's opened.
 
-**A saved sound is a piece of a song:** some nodes, cables, entries and samples in the same format. Adding one copies it in with new ids and no link back. Those that come with dawai are one file each in `sounds/`, with their recordings beside them and a line saying where each came from.
+**A saved sound is a piece of a song:** some nodes, cables, entries and samples in the same format. Adding one copies it in with new ids and no link back. Those that come with dawai are one file each in `sounds/`, and nothing else names them: a new file is a new sound.
+
+- **It's only nodes, settings and cables that anyone could have put there.** Once it's on a track it's no different from one built by hand. Changing a file never changes a song.
+- The first line says what it is: `{"dawai":"sound","version":1,"name":"Clap","sort":"drum","short":…,"about":…,"words":[…]}`. `sort` is `instrument` or `drum`, `short` a few words for a list, `about` one sentence, and `words` more to find it by. The file's name is its id, and never one that a node has.
+- Then come its records, one a line. **`t1` stands for whichever track it goes on,** and isn't in the file, and nor are the track's own nodes. A cable to `t1` has no `into`: the sound goes where a new source would go, through the effects that are there.
+- So far a file has nodes, entries and cables. Recordings beside it, each with a line saying where it came from, come when a sound needs one.
+- **A file is right if a new song takes it.** If not, dawai says which line is wrong. It writes down every setting that matters to the sound, also one at its starting value.
+- `crates/dawai/tests/sounds.rs` plays every file, and holds them all to how loud the first press may be.
 
 ## What was tried
 

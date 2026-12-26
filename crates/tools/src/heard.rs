@@ -5,6 +5,7 @@ use crate::{Call, Dawai, Refusal, tempo};
 use song::{By, Fact, Id, Record, Records};
 use stage::{Ask, Asked, Place, Stage, When, bars_in_words};
 use std::time::{SystemTime, UNIX_EPOCH};
+use time::BarBeat;
 
 #[cfg(test)]
 mod tests;
@@ -135,7 +136,10 @@ pub fn landing(dawai: &dyn Dawai, asked: &Asked) -> String {
 
 /// `bar 9`, or `9|3` in the middle of one.
 pub(crate) fn place_words(stage: &Stage, place: Place) -> String {
-    let at = stage.time_map().bar_beat(place.song);
+    bar_words(stage.time_map().bar_beat(place.song))
+}
+
+pub(crate) fn bar_words(at: BarBeat) -> String {
     match at.beat {
         1.0 => format!("bar {}", at.bar),
         beat => format!("{}|{}", at.bar, (beat * 1000.0).round() / 1000.0),

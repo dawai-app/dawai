@@ -374,6 +374,13 @@ impl Reader {
     }
 }
 
+/// The number of the change before this line's, and its own. That's all that's read, so a line that has something newer in
+/// it says them too. Only for those: what a damaged line says can't be trusted.
+pub(super) fn read_place(line: &[u8]) -> Option<(u64, u64)> {
+    let mut json = Line::read(line).ok()?;
+    Some((json.number("after").ok()?, json.number("edit").ok()?))
+}
+
 /// What this dawai has never heard of is most likely from one that came later.
 fn unknown(what: &str) -> NotRead {
     NotRead::Newer(format!(
@@ -397,7 +404,7 @@ fn read_id(text: &str) -> Result<Id, NotRead> {
     })
 }
 
-fn as_text(json: Json) -> Result<String, String> {
+pub(super) fn as_text(json: Json) -> Result<String, String> {
     match json {
         Json::String(text) => Ok(text),
         json => Err(format!("{json} isn't text")),

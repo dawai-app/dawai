@@ -1,6 +1,7 @@
 //! The files that are being made of songs, as windows are told of them.
 use serde_json::{Value as Json, json};
-use song::Who;
+use song::{Id, Kind, Records, Who, name_of_setting};
+use stage::{InAFile, SettingTaken};
 
 /// One that's asked for, by anyone.
 #[derive(Clone, Debug, PartialEq)]
@@ -14,7 +15,55 @@ pub struct Export {
     pub by_name: String,
     /// The first bar and the last, if only some were asked for.
     pub bars: Option<(i64, i64)>,
+    pub apart: Apart,
     pub how: ExportIs,
+}
+
+/// The settings that sounded different from the file when it was asked for, as a window calls them: `Bass cutoff`. The song
+/// they're in can be gone since.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Apart {
+    /// Their automation was off, and the file follows it.
+    pub off: Vec<String>,
+    /// Something had moved them, and the file has what the song has.
+    pub moved: Vec<String>,
+}
+
+impl Apart {
+    pub fn new(all: &[SettingTaken], song: &Records) -> Apart {
+        let named = |is| {
+            let these = all.iter().filter(|one| one.in_a_file == Some(is));
+            these.map(|one| called(song, one)).collect()
+        };
+        Apart {
+            off: named(InAFile::Curve),
+            moved: named(InAFile::Stored),
+        }
+    }
+}
+
+/// The same words as `named` in app/link/shown.ts.
+fn called(song: &Records, one: &SettingTaken) -> String {
+    let of = |id| song.name(id).unwrap_or_default();
+    let is = song.get(one.node).and_then(|node| node.get("is")?.text());
+    if is == Some("macro") {
+        return of(one.node).into();
+    }
+    let track = song.track_of(one.node).map(of).unwrap_or("Track");
+    if is == Some("feed") {
+        let mut cables = song.naming_of(one.node, Kind::Cable);
+        let to = cables.find_map(|cable| {
+            let cable = song.get(cable)?;
+            let id = |end| cable.get(end)?.id();
+            (id("from")? == one.node).then(|| id("to"))?
+        });
+        let to = to.filter(|to: &Id| to.kind() == Kind::Track).map(of);
+        return to.map_or_else(
+            || format!("{track} send"),
+            |to| format!("{track} {to} send"),
+        );
+    }
+    format!("{track} {}", name_of_setting(&one.setting).to_lowercase())
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -52,6 +101,11 @@ fn line(one: &Export, you: &Who) -> Json {
     }
     if let Some(some) = &one.bars {
         line["bars"] = bars(some);
+    }
+    for (field, names) in [("off", &one.apart.off), ("moved", &one.apart.moved)] {
+        if !names.is_empty() {
+            line[field] = names.clone().into();
+        }
     }
     let how = match &one.how {
         ExportIs::Waiting => "waiting",

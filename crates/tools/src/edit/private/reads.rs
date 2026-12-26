@@ -1,5 +1,5 @@
 //! `hear` and `look` with a private try. They read the song as the try would leave it, and none of that counts as seen.
-use super::super::{Tried, only_tried, short, steps_of};
+use super::super::{LONGEST as LONGEST_LIST, Tried, only_tried, short_of, steps_of};
 use super::{Refusal, Try, as_one, in_song, left_out, not_together, with_tries};
 use crate::Call;
 use crate::look::page::{Block, LONGEST, fit_in};
@@ -79,7 +79,12 @@ pub(crate) fn look(call: &mut Call, name: &str) -> Result<String, Refusal> {
             let edits = edits.map(|(n, edit)| format!("{}. {}", n + 1, edit.does));
             // What doesn't fit comes first, because a long reply is cut at its end.
             let lines: Vec<String> = missing.into_iter().chain(edits).collect();
-            return Ok(short(first_line(one), &lines));
+            return Ok(short_of(
+                first_line(one),
+                &lines,
+                LONGEST_LIST,
+                "later edits",
+            ));
         }
         let mut head = vec![format!("As it is in your try {}:", json!(one.name))];
         if !missing.is_empty() {

@@ -194,6 +194,7 @@
     {"id": "width", "name": "Width", "about": "Narrower or wider", "sort": "effect"},
     {"id": "gate", "name": "Gate", "about": "Cuts what’s quiet", "sort": "effect"},
     {"id": "stutter", "name": "Stutter", "about": "Repeats while on", "sort": "effect"},
-    {"id": "limiter", "name": "Limiter", "about": "Holds a ceiling", "sort": "effect"}
+    {"id": "limiter", "name": "Limiter", "about": "Holds a ceiling", "sort": "effect"},
+    {"id": "clap", "name": "Clap", "about": "Three hands, one room", "sort": "drum"}
   ]
 }

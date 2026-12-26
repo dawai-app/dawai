@@ -2,7 +2,7 @@
 use crate::{Ended, Loops, Place, When, Yours};
 use song::{By, Deed, Fact, Id, MovedBars, Who};
 use std::sync::Arc;
-use time::Ticks;
+use time::{BarBeat, Ticks};
 
 /// Who asks for something, and when it should land.
 #[derive(Clone, Debug)]
@@ -236,6 +236,9 @@ pub struct Waiting {
     /// When it lands. Nothing if its moment has come and it needs something else first, or if the song is going round
     /// a stretch that never gets there.
     pub lands: Option<Place>,
+    /// Where its ramp ends, by the running clock as [`lands`](Self::lands) is, as things are now. Of several it's the last end.
+    /// Nothing if it has no ramp, or if it isn't known when it lands.
+    pub ramp_ends: Option<Ticks>,
     /// Its moment has come, and it lands as soon as what it needs is there.
     pub held: bool,
     /// Whether what it needs is known. For one that's held it isn't for a moment, until
@@ -267,10 +270,13 @@ pub struct News {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Told {
-    /// Its moment was worked out again.
+    /// Its moment was worked out again, or its bar has another number. `was` and `is` say each place in bars: the old one by the
+    /// signatures from before that, which nobody can look up later. One that was held for something has no old place.
     Moved {
         from: Option<Place>,
         to: Option<Place>,
+        was: Option<BarBeat>,
+        is: Option<BarBeat>,
     },
     /// It landed early, because this change of a person's needed it, or this cue launched a clip that it makes. Both are
     /// told.
