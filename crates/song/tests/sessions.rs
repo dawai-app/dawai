@@ -686,7 +686,11 @@ impl Session {
                             let nothing_new = undid.iter().all(|n| Some(n) > undone.first());
                             assert!(undid.is_empty() || !nothing_new, "{change}: {refusal}");
                         }
-                        self.names_what_helps(&refusal, &undone, self.song.change(number).unwrap().by.clone());
+                        self.names_what_helps(
+                            &refusal,
+                            &undone,
+                            self.song.change(number).unwrap().by.clone(),
+                        );
                         "it wouldn't be valid"
                     }
                 };
@@ -731,11 +735,16 @@ impl Session {
         // Something else may have to be undone before it.
         if copy.cancel(first, by).is_ok() {
             let differs = |id: &Id| copy.records().get(*id) != self.song.records().get(*id);
-            if !(its.is_empty() || its.iter().any(differs)) {
-                eprintln!("@@NOTHING {first} {refusal:?} {undone:?} {:#?}", self.song.change(first));
-            }
+            // An undo of several can move something there and back. Without it, the one that put it there can be undone.
+            let and_back = |id: &Id| {
+                let state = |n: u64| self.states[n as usize].get(*id);
+                state(first - 1) == state(first)
+            };
+            assert!(
+                its.iter().any(|id| differs(id) || and_back(id)),
+                "undoing {first} does nothing about {its:?}: {refusal}"
+            );
         }
-        eprintln!("@@{}", if its.is_empty() {"UNLISTED"} else {"LISTED"});
     }
 
     /// Whether a change counts: nothing that counts has undone it. Worked out from nothing.
