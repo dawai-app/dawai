@@ -6,7 +6,7 @@ use super::{Found, Making, Wanted, from_draft, gone_by};
 use crate::about::{capital, few, inside, nothing_plays, shown_name};
 use crate::hear::{
     MOST, MOST_BARS, Pace, Stopped, Why, bar_ends, busy, cant_play, held_up, not_loaded,
-    numbers_waiting, track_for, what_fits, written,
+    numbers_waiting, silent_in, track_for, what_fits, written,
 };
 use crate::look::values::Reading;
 use crate::names::Names;
@@ -247,11 +247,15 @@ pub(crate) fn record(
     let names = Names::new(records);
     let known: Vec<Track> = tracks
         .iter()
-        .map(|&track| Track {
-            name: names.name(track),
-            why: Why::new(&names, track, Some((from, to))),
-            goes_nowhere: records.goes_nowhere(track),
-            held_up: held_up(&names, track),
+        .map(|&track| {
+            let mut why = Why::new(&names, track, Some((from, to)));
+            why.lacks(&not_loaded(&*call.dawai, records, &[track]));
+            Track {
+                name: names.name(track),
+                why,
+                goes_nowhere: records.goes_nowhere(track),
+                held_up: held_up(&names, track),
+            }
         })
         .collect();
     let ends = bar_ends(&names, from, bars);
@@ -289,16 +293,8 @@ pub(crate) fn record(
         }
         false => tracks.clone(),
     };
-    match &not_loaded(&*call.dawai, records, &heard)[..] {
-        [] => {}
-        [one] => says.push(format!(
-            "The recording \"{one}\" isn't loaded, so it's silent in it"
-        )),
-        some => says.push(format!(
-            "The recordings {} aren't loaded, so they're silent in it",
-            few(some)
-        )),
-    }
+    let lacks = not_loaded(&*call.dawai, records, &heard);
+    says.extend(silent_in(&lacks, "in it"));
     let what = match tracks.is_empty() {
         true => ToHear::Bars {
             from,

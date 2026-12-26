@@ -8,8 +8,8 @@
 use crate::about::plain_spaces;
 use crate::edit::private;
 use crate::heard::WHILE_PLAYING;
-use crate::{Call, Failed, Refusal, Seen, Shown, Volume};
-use song::{Song, Who};
+use crate::{Call, Failed, NotHere, Refusal, Seen, Shown, Volume};
+use song::{Id, Song, Who};
 use stage::Stage;
 use time::Ticks;
 
@@ -56,6 +56,8 @@ pub struct Room<'a> {
     pub while_playing: bool,
     /// The nodes that are switched off because they failed.
     pub failed: &'a [Failed],
+    /// The samples whose recording can't be heard now.
+    pub not_loaded: &'a [(Id, NotHere)],
     /// The names of the agents that are here.
     pub here: &'a [String],
     pub name_of: &'a dyn Fn(&Who) -> String,
@@ -231,6 +233,7 @@ fn read_with(call: &mut Call, seen: &mut Seen, is_first: bool) -> Result<String,
         unheard: &unheard,
         while_playing: WHILE_PLAYING,
         failed: &failed,
+        not_loaded: &call.dawai.not_loaded(),
         here: call.here,
         name_of: &|who| call.name_of(who),
     };

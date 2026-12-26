@@ -71,6 +71,7 @@ fn read_with(
         would_be_heard: false,
         while_playing,
         failed: &[],
+        not_loaded: &[],
         at: made.stage.now().song,
         heard_up_to: made.stage.now().running,
         unheard: &[],
@@ -355,6 +356,7 @@ fn what_others_changed_comes_before_a_thing_too_after_a_wait() {
             would_be_heard: false,
             while_playing: true,
             failed: &[],
+            not_loaded: &[],
             at: desk.song.made.stage.now().song,
             heard_up_to: desk.song.made.stage.now().running,
             unheard: &[],
@@ -403,6 +405,7 @@ fn many_changes_and_a_long_thing_fit_in_one_reply() {
         would_be_heard: false,
         while_playing: true,
         failed: &[],
+        not_loaded: &[],
         at: made.stage.now().song,
         heard_up_to: made.stage.now().running,
         unheard: &[],
@@ -560,9 +563,91 @@ fn what_waits_for_a_recording_is_listed_though_it_is_undone_for_later() {
     let text = desk.look(&["waiting"]);
     let is_held = |line: &str| {
         line.starts_with(&format!("#{edit} "))
-            && line.contains(", waiting for b.wav to load, undone by #")
+            && line.contains(", waiting for a recording to load, undone by #")
     };
     assert!(text.lines().any(is_held), "{text}");
+}
+
+/// One for each reason, each at the top and in full.
+#[test]
+fn samples_that_cant_be_heard_say_why() {
+    use crate::NotHere::*;
+    let mut desk = desk();
+    let made = &mut desk.song.made;
+    let names = ["break", "pad", "vocal", "long"];
+    let ids = names.map(|name| {
+        let fields = [
+            ("name", name.into()),
+            ("file", format!("{name}.wav").as_str().into()),
+            ("rate", 48_000i64.into()),
+            ("frames", 96_000i64.into()),
+            ("channels", 2i64.into()),
+        ];
+        made.make(Kind::Sample, fields)
+    });
+    let full = DoesntFit {
+        needs: 90_000_000,
+        used: 3_949_999_999,
+        limit: 4_000_000_000,
+    };
+    let all = [
+        (ids[0], Missing),
+        (ids[1], CantBeRead("This file is damaged.".into())),
+        (ids[2], Loading),
+        (ids[3], full),
+    ];
+    let mut look = |not_loaded: &[(Id, crate::NotHere)], at: &[&str]| {
+        let stage = &desk.song.made.stage;
+        let room = Room {
+            cant_save: None,
+            tries: None,
+            stage,
+            is_playing: false,
+            is_silent: false,
+            volume: None,
+            would_be_heard: false,
+            while_playing: true,
+            failed: &[],
+            not_loaded,
+            at: stage.now().song,
+            heard_up_to: stage.now().running,
+            unheard: &[],
+            here: &[],
+            name_of: &name_of,
+        };
+        let asked = Asked {
+            at: at.iter().map(|name| name.to_string()).collect(),
+            ..Asked::default()
+        };
+        read(&room, &who("me"), &mut desk.seen, &asked).unwrap()
+    };
+    let ask =
+        " Ask the person where the file is, and bring it in again: see \"sound file\" in find.\n";
+    let some = "\nThese recordings can't be heard: break (missing), pad (can't be read) and long (doesn't fit in memory).";
+    let text = look(&all, &[]);
+    assert!(
+        text.contains(&format!("{some}{ask}Still loading: vocal.\n")),
+        "{text}"
+    );
+    let text = look(&all[..1], &[]);
+    let one = "\nThe recording break can't be heard: it's missing.";
+    assert!(text.contains(&format!("{one}{ask}")), "{text}");
+    let text = look(&all[1..2], &[]);
+    let one = "\nThe recording pad can't be heard: it can't be read.\n";
+    assert!(text.contains(one), "{text}");
+    let text = look(&[], &[]);
+    assert!(!text.contains("can't be heard") && !text.contains("loading"));
+
+    for (name, ends) in names.into_iter().zip([
+        "2 channels. It's missing, so what plays it is silent",
+        "2 channels. It can't be read: this file is damaged. What plays it is silent",
+        "2 channels. It's still loading, so what plays it is silent until then",
+        "2 channels. It doesn't fit in memory: it needs 90 MB, and the other recordings use 3950 of 4000 MB. What plays it is silent",
+    ]) {
+        let text = look(&all, &[name]);
+        assert!(text.ends_with(ends), "{text}");
+        assert!(look(&[], &[name]).ends_with("2 channels"));
+    }
 }
 
 #[test]
@@ -975,6 +1060,7 @@ fn it_says_which_nodes_failed_and_why() {
             would_be_heard: false,
             while_playing: true,
             failed: &failed,
+            not_loaded: &[],
             at: desk.song.made.stage.now().song,
             heard_up_to: desk.song.made.stage.now().running,
             unheard: &[],
@@ -1050,6 +1136,7 @@ fn it_says_which_bars_were_played_since_the_agents_last_change() {
         would_be_heard: false,
         while_playing: true,
         failed: &[],
+        not_loaded: &[],
         at: stage.now().song,
         heard_up_to: stage.now().running,
         unheard: &[number],
@@ -1079,6 +1166,7 @@ fn volume_has_a_line_of_its_own_at_the_top() {
             would_be_heard: false,
             while_playing: true,
             failed: &[],
+            not_loaded: &[],
             at: made.stage.now().song,
             heard_up_to: made.stage.now().running,
             unheard: &[],

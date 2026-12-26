@@ -18,7 +18,7 @@ use crate::look::values::Reading;
 use crate::names::Names;
 use crate::performed::{MOST_NAMES, away, together};
 use crate::places::Bars;
-use crate::{Call, Dawai, GoesOn, Later, Refusal};
+use crate::{Call, Dawai, GoesOn, Later, NotHere, Refusal};
 use asked::Asked;
 pub(crate) use asked::{track_for, written};
 use found::{Found, Known, Measuring};
@@ -32,7 +32,7 @@ use silence::Silence;
 pub(crate) use silence::{Why, held_up, is_muted};
 use song::{Hold, Id, Kind, NoteNames, Records, Song, Value};
 use stage::{OnTrack, Stage};
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::time::{Duration, Instant};
@@ -50,6 +50,7 @@ mod recordings;
 mod sample;
 mod say;
 pub(crate) mod silence;
+pub(crate) use say::silent_in;
 
 /// What of a song.
 #[derive(Clone, Debug, PartialEq)]
@@ -376,7 +377,8 @@ fn some_bars(
         round.as_ref(),
         stretches.ends(),
     );
-    let known = measuring.known;
+    let mut known = measuring.known;
+    known.lacks(&not_loaded);
     let words = Words {
         first,
         master,
@@ -570,7 +572,7 @@ struct Words {
     /// Only two tracks were asked for, so there's no closer look to offer.
     only_two: bool,
     stretches: along::Stretches,
-    not_loaded: Vec<String>,
+    not_loaded: Vec<NotLoaded>,
     /// What the tracks play besides what's in these bars.
     besides: String,
 }
@@ -601,11 +603,12 @@ fn one_note(
     first += &waiting(stage);
     first += &song.tried;
     let master = names.name(Id::MAIN);
-    let why = Why::new(&names, track, Some((Ticks(0), note.length)));
+    let not_loaded = not_loaded(dawai, records, &[track]);
+    let mut why = Why::new(&names, track, Some((Ticks(0), note.length)));
+    why.lacks(&not_loaded);
     let why_silent = why.says(&[note.pitch]);
     let is_automated = recordings::is_automated(&names, track);
     let goes_nowhere = records.goes_nowhere(track);
-    let not_loaded = not_loaded(dawai, records, &[track]);
     let ends = stage::time_map(records).seconds(note.length).0;
     let to_hear = ToHear::Note {
         track,
@@ -824,8 +827,25 @@ pub(crate) fn what_fits(
     (what, can, bars)
 }
 
+/// A sample whose recording dawai hasn't got ready.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct NotLoaded {
+    pub id: Id,
+    pub name: String,
+    /// Not known for one that isn't in the song, such as in a private try.
+    pub why: Option<NotHere>,
+}
+
+impl NotLoaded {
+    /// `is missing`
+    pub fn is(&self) -> String {
+        let why = self.why.as_ref();
+        why.map_or("isn't loaded".into(), NotHere::is)
+    }
+}
+
 /// The recordings these tracks use that dawai hasn't got ready. They're silent, and nothing in the song is wrong.
-pub(crate) fn not_loaded(dawai: &dyn Dawai, records: &Records, tracks: &[Id]) -> Vec<String> {
+pub(crate) fn not_loaded(dawai: &dyn Dawai, records: &Records, tracks: &[Id]) -> Vec<NotLoaded> {
     let mut nodes = vec![];
     let mut holders = tracks.to_vec();
     while let Some(holder) = holders.pop() {
@@ -833,7 +853,7 @@ pub(crate) fn not_loaded(dawai: &dyn Dawai, records: &Records, tracks: &[Id]) ->
         holders.extend(&more);
         nodes.extend(more);
     }
-    let mut names = vec![];
+    let mut samples = BTreeSet::new();
     for node in nodes {
         let Some(info) = info(records, node) else {
             continue;
@@ -860,14 +880,25 @@ pub(crate) fn not_loaded(dawai: &dyn Dawai, records: &Records, tracks: &[Id]) ->
                     _ => records.get(used).and_then(|slice| slice.owner()),
                 };
                 if let Some(sample) = sample.filter(|sample| !dawai.is_loaded(*sample)) {
-                    names.push(shown_name(records, sample));
+                    samples.insert(sample);
                 }
             }
         }
     }
-    names.sort();
-    names.dedup();
-    names
+    if samples.is_empty() {
+        return vec![];
+    }
+    let known = dawai.not_loaded();
+    let all = samples.into_iter().map(|id| NotLoaded {
+        id,
+        name: shown_name(records, id),
+        why: { known.iter() }
+            .find(|(sample, _)| *sample == id)
+            .map(|(_, why)| why.clone()),
+    });
+    let mut all: Vec<NotLoaded> = all.collect();
+    all.sort_by(|a, b| a.name.cmp(&b.name));
+    all
 }
 
 /// `Bars 17-24 of the song after #417. #415 and #417 haven't landed yet, and are in it.`

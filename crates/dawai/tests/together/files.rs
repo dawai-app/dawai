@@ -1,5 +1,5 @@
 //! Sound files from the Mac, in a real dawai with a made-up home folder.
-use super::agent::{Agent, song};
+use super::agent::{Agent, number, opens, song};
 use super::common::{Dawai, Place, until};
 use super::has;
 use serde_json::{Value, json};
@@ -61,10 +61,87 @@ fn a_file_is_cut_and_played_and_still_there_after_a_restart() {
     fern.does("look", json!({}));
     // It's read again on the way.
     until("the recording is there", || {
-        !heard(&fern).contains("isn't loaded")
+        !heard(&fern).contains("is still loading")
     });
     assert_eq!(heard(&fern), sounds);
     assert!(before == is_now());
+}
+
+/// It says which one everywhere an agent looks and to the window, and the same file brought in again is heard where it was.
+#[test]
+#[ignore = "it starts dawai twice"]
+fn a_missing_recording_is_named_and_comes_back_with_its_file() {
+    let place = Place::new();
+    fs::create_dir(place.at("Music")).unwrap();
+    fs::write(place.at("Music/break.wav"), break_wav()).unwrap();
+    let mut other = break_wav();
+    let last = other.len() - 4;
+    other[last..].copy_from_slice(&0.5f32.to_le_bytes());
+    fs::write(place.at("Music/other.wav"), other).unwrap();
+
+    let mut dawai = Dawai::keeps(&place, "data", &SONGS);
+    let fern = Agent::joins(&place, &dawai);
+    let bring = |name: &str, file: &str| json!({"add": "sample", "name": name, "file": file});
+    fern.does("edit", json!({"steps": [
+        bring("Break", "~/Music/break.wav"),
+        bring("Spare", "~/Music/other.wav"),
+        {"add": "track", "name": "Chops"},
+        {"add": "node", "is": "notes", "name": "Kit", "to": "chops", "inside": [
+            {"is": "sampler", "set": {"samples": [{"sample": "break"}]}}
+        ]},
+        {"add": "clip", "to": "chops", "name": "Cut", "at": "1|1", "for": "1 bar", "notes": "1|1 C4 1"}
+    ]}));
+    let bar = || json!({"what": ["chops"], "bars": "1"});
+    let sounds = fern.does("hear", bar());
+    assert!(sounds.contains("LUFS"), "{sounds}");
+    let gone = number(&fern.does("edit", json!({"steps": [{"remove": "spare"}]})));
+
+    // All but the one that's removed.
+    let samples = dawai.song().join("samples");
+    dawai.stops("TERM");
+    let spare = fs::read(place.at("Music/other.wav")).unwrap();
+    for file in fs::read_dir(&samples).unwrap() {
+        let path = file.unwrap().path();
+        if fs::read(&path).unwrap() != spare {
+            fs::remove_file(path).unwrap();
+        }
+    }
+    let dawai = Dawai::keeps(&place, "data", &SONGS);
+    let fern = Agent::again(&place, &dawai, &fern.name);
+    let missing = "\nThe recording Break can't be heard: it's missing. Ask the person where the file is, and bring it in again: see \"sound file\" in find.\n";
+    let look = || fern.does("look", json!({}));
+    until("it's known to be missing", || look().contains(missing));
+    let sample = fern.does("look", json!({"at": ["break"]}));
+    let end = "2 channels. It's missing, so what plays it is silent";
+    assert!(sample.contains(end), "{sample}");
+    let silent = fern.does("hear", bar());
+    for says in [
+        "Chops: silent. The recording \"Break\", which its notes play, is missing",
+        "\n\nThe recording \"Break\" is missing, so it's silent here.",
+    ] {
+        assert!(silent.contains(says), "{silent}");
+    }
+    let (mut window, whole) = opens(&dawai, &place);
+    let [one] = &whole["not_loaded"].as_array().unwrap()[..] else {
+        panic!("{}", whole["not_loaded"]);
+    };
+    assert_eq!(one["how"], "missing");
+
+    // Nobody has read this one yet, so its undo has to wait for it.
+    let waits = fern.does("undo", json!({"change": gone}));
+    let says = " waits for the recording \"Spare\" to load.";
+    assert!(waits.lines().next().unwrap().ends_with(says), "{waits}");
+
+    fern.does(
+        "edit",
+        json!({"steps": [bring("Again", "~/Music/break.wav")]}),
+    );
+    assert_eq!(
+        fern.does("hear", bar()).lines().last(),
+        sounds.lines().last()
+    );
+    assert!(!look().contains("can't be heard"));
+    while window.hears("not_loaded")["not_loaded"] != json!([]) {}
 }
 
 #[test]

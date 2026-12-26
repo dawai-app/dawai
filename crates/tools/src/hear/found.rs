@@ -1,5 +1,6 @@
 //! What some bars measure, as data: nothing here has words, or is only for agents. `say` and [`Words`](super::Words) put it
 //! in words.
+use super::NotLoaded;
 use super::in_time::{Among, Broken, Cut, Heard};
 use super::kick::Kick;
 use super::silence::{Silence, Why};
@@ -122,6 +123,13 @@ impl Measuring {
 }
 
 impl Known {
+    /// These recordings can't be heard, which can be why a track is silent.
+    pub fn lacks(&mut self, not_loaded: &[NotLoaded]) {
+        for track in &mut self.tracks {
+            track.why.lacks(not_loaded);
+        }
+    }
+
     /// Nothing if nothing was rendered.
     pub fn found(&self, heard: &Heard) -> Option<Found> {
         let [mix, each @ ..] = &heard.numbers[..] else {

@@ -29,7 +29,7 @@ pub use line::Line;
 pub use messages::{Fault, Is, Opened, Someone, node_list};
 pub use songs::{OfSongs, SongsAnswer, SongsAsked, SongsWent, WantsExport};
 pub use sounds::{Not, NotAdded, Of, SOUNDS, Sort, Sound, add_sound};
-pub use windows::{Playback, Saving, Volume, Windows};
+pub use windows::{NotHere, Playback, Saving, Volume, Windows};
 
 use song::{AddSample, Id, Song, Step, Who};
 use stage::{
@@ -157,6 +157,11 @@ pub trait Dawai {
     fn clipped(&self) -> u64;
     /// See [`Stage::moving`].
     fn moving(&mut self) -> Vec<Moving>;
+    /// Every sample of the song, with all its edits, whose recording can't be heard now, and why. Windows are told when that
+    /// changes.
+    fn not_loaded(&self) -> Vec<(Id, NotHere)> {
+        vec![]
+    }
     /// Whether the song is being saved. Windows are told when that changes.
     fn saving(&self) -> Saving;
     /// The last change that's really on the disk.

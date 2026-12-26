@@ -6,6 +6,7 @@ use crate::fresh::Fresh;
 use crate::from_window::{Came, FromWindow, no_more_files};
 use crate::keeping::{Is, Keeping, Player as Started, WhatsKept};
 use crate::keys::Keys;
+use crate::memory::Full;
 use crate::recordings::{self, Arrived, Reader};
 use crate::shelf::Shelf;
 use crate::{Exports, MOST, Render, Renders, What, You};
@@ -2587,6 +2588,25 @@ impl link::Dawai for OpenSong {
         let one = came.as_ref().and_then(|came| came.one.get());
         let new: Vec<&BroughtIn> = one.map(|one| &one.new).into_iter().collect();
         self.edit_with(steps, ask, &new)
+    }
+
+    fn not_loaded(&self) -> Vec<(Id, link::NotHere)> {
+        use link::NotHere;
+        use recordings::State;
+        let all = self.recordings().into_iter();
+        let all = all.filter_map(|(id, state)| {
+            let why = match state {
+                State::Loaded => return None,
+                State::Loading => NotHere::Loading,
+                State::Missing => NotHere::Missing,
+                State::CantBeRead(why) => NotHere::CantBeRead(why),
+                State::DoesntFit(Full { needs, used, limit }) => {
+                    NotHere::DoesntFit { needs, used, limit }
+                }
+            };
+            Some((id, why))
+        });
+        all.collect()
     }
 
     fn stage(&self) -> &Stage {

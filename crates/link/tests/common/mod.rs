@@ -53,6 +53,7 @@ pub struct Program {
     /// What windows asked about other songs.
     pub songs: Vec<SongsAsked>,
     pub exports: Vec<link::Export>,
+    pub not_loaded: Vec<(Id, link::NotHere)>,
     /// What takes in the next file that a window brings.
     pub takes: Option<Box<dyn link::TakesFile>>,
     /// How many of those are over.
@@ -221,6 +222,9 @@ impl Dawai for Program {
         let one = self.exports.iter_mut().find(|one| one.number == number);
         one.map(|one| one.how = link::ExportIs::Cancelled).is_some()
     }
+    fn not_loaded(&self) -> Vec<(Id, link::NotHere)> {
+        self.not_loaded.clone()
+    }
     fn takes_file(&mut self, _: u64, _: &str) -> Result<Box<dyn link::TakesFile>, link::NotTaken> {
         let no = || link::NotTaken::new(link::Cant::NoFolder, "It can't", "Don't");
         self.takes.take().ok_or_else(no)
@@ -287,6 +291,7 @@ impl Desk {
                 run: 0,
                 songs: vec![],
                 exports: vec![],
+                not_loaded: vec![],
                 takes: None,
                 over: 0,
             };
@@ -309,6 +314,7 @@ impl Desk {
                 }
                 if is_right {
                     windows.look(&program);
+                    windows.tell_loading(&program);
                     windows.tell_who_waits(&program);
                     program.songs.extend(windows.wants_songs());
                 }

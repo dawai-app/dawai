@@ -76,6 +76,8 @@ The first version has `at`, with `waiting` in it, `players`, `bars` and `wait`, 
 4. Macros, sections, rows and samples.
 5. Each track: its nodes in the order sound goes through them, what moves what, which settings have a curve, where it sends to, what triggers it, its level, and whether it's following the timeline, playing from the grid, or stopped. Then its clips.
 
+**Recordings that can't be heard have a line near the top,** for as long as that's so: "These recordings can't be heard: break (missing) and pad (can't be read)." It names five at most. If one is missing, it says to ask the person where the file is and to bring it in again: the same file is heard again wherever the missing one was used. Those that are still loading have a line of their own. `look` at a sample says what's wrong with it, with the reader's reason or how much memory it needs, and that what plays it is silent.
+
 **A value is shown as it is now.** If that isn't what the song has stored, both are given: `57 % now (held by Robin; 35 % in the song)`.
 
 - A setting that several things move shows the total, and names them: `44 % now (moved by Energy; 20 % in the song)`.
@@ -321,7 +323,7 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
 - A note is late if it begins 10 ms or more after where it's written, and notes less than 30 ms apart count as one. When in doubt it's only said that it isn't clear. A track with nothing wrong gets no line, and one that others go into isn't looked at.
 - What's held, ramped, launched and soloed counts when it's what's playing now. With `bars` it's the song alone. **So far it's always the song alone,** and the reply says so while something is launched, stopped or soloed.
 - **Every number comes from `measure`.** A new measurement is a new line, never a new field. The words agents are told describe the finished tool: until then, `hear`'s description names only what it has.
-- **Silence says why:** no clip or no notes in those bars, muted, its level is off, or no Notes box. A reason is only given when it's true all through those bars. A recording that dawai hasn't loaded is named. If all a track plays is recordings, and it has none for these notes, that's said too, with the notes it has some for.
+- **Silence says why:** no clip or no notes in those bars, muted, its level is off, or no Notes box. A reason is only given when it's true all through those bars. A recording that dawai hasn't loaded is named, and the reply says whether it's missing, still loading, can't be read or doesn't fit in memory. If those are all that a track's notes play, that's the reason in its own line. Exporting and recording bars say the same. If all a track plays is recordings, and it has none for these notes, that's said too, with the notes it has some for.
 - **A note is played alone,** through its whole track and Master. Every setting is as it's set: automation belongs to the timeline, so it's left out. It's heard until it has rung out, at most 10 seconds after it ends.
 - **With `steps` it plays the song as that edit would leave it.** Nothing changes: no number, no line in the log, no sound for anyone. What `edit` would refuse is refused in the same words, but for what others changed since: nothing of theirs is written over. That still doesn't count as seen. Something that's only tried is called by its name and never by an id.
 - **It plays on a copy of the song,** on a thread that gives way to what people hear, and one at a time for all agents. The song is only needed for a moment.

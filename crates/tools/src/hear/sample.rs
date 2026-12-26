@@ -150,11 +150,11 @@ fn not_here(name: &str, why: NotHere) -> Refusal {
             format!("The file of {name} is missing, {cant}"),
             "Ask the person where it is",
         ),
-        NotHere::CantBeRead => (
+        NotHere::CantBeRead(_) => (
             format!("{name} can't be read, {cant}"),
             "Ask the person to look at the file",
         ),
-        NotHere::DoesntFit => (
+        NotHere::DoesntFit { .. } => (
             format!("There isn't enough memory to read {name}, {cant}"),
             "Use a shorter recording",
         ),

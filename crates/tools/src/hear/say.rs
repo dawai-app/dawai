@@ -1,8 +1,9 @@
 //! What was measured, in words. It never says whether that's good.
+use super::NotLoaded;
 use super::in_time::{Broken, Shape};
 use super::push::{Aimed, Push, Reach};
-use crate::MOST;
 use crate::about::{IN_TUNE, counted, few};
+use crate::{MOST, NotHere};
 use measure::{Clash, Note, Numbers, Swing};
 use song::NoteNames;
 
@@ -297,16 +298,30 @@ pub fn broken(broken: &[Broken]) -> String {
 }
 
 /// The recordings that dawai hasn't loaded, or nothing.
-pub fn missing(not_loaded: &[String]) -> String {
-    match not_loaded {
-        [] => String::new(),
-        [one] => format!("\n\nThe recording \"{one}\" isn't loaded, so it's silent here."),
-        some => {
-            let quoted: Vec<String> = some.iter().map(|name| format!("\"{name}\"")).collect();
-            let names = few(&quoted);
-            format!("\n\nThe recordings {names} aren't loaded, so they're silent here.")
-        }
-    }
+pub fn missing(not_loaded: &[NotLoaded]) -> String {
+    silent_in(not_loaded, "here").map_or(String::new(), |says| format!("\n\n{says}."))
+}
+
+/// `The recording "break" is missing, so it's silent here`
+pub(crate) fn silent_in(not_loaded: &[NotLoaded], here: &str) -> Option<String> {
+    Some(match not_loaded {
+        [] => return None,
+        [one] => format!(
+            "The recording \"{}\" {}, so it's silent {here}",
+            one.name,
+            one.is()
+        ),
+        some => format!("These recordings are silent {here}: {}", with_why(some)),
+    })
+}
+
+/// `"break" (missing) and "my kick" (still loading)`
+pub fn with_why(not_loaded: &[NotLoaded]) -> String {
+    let each = not_loaded.iter().map(|one| {
+        let why = one.why.as_ref().map_or("not loaded", NotHere::word);
+        format!("\"{}\" ({why})", one.name)
+    });
+    few(&each.collect::<Vec<_>>())
 }
 
 /// `Together, as it leaves Master: loudness -14.2 LUFS, …`
@@ -1019,7 +1034,7 @@ mod tests {
             &many,
             "",
             "",
-            &missing(&["break".into()]),
+            &missing(&[lacks("break", NotHere::Missing)]),
         );
         assert!(said.chars().count() < MOST && said.ends_with(&means_for_bars(&many)));
         let shown = said.matches("\nTrack number ").count();
@@ -1030,13 +1045,22 @@ mod tests {
             shown + 1
         );
         assert!(said.contains(&next), "{said}");
-        assert!(
-            said.contains("\n\nThe recording \"break\" isn't loaded, so it's silent here.\n\n")
-        );
-        let two = ["break".into(), "my kick".into()];
+        assert!(said.contains("\n\nThe recording \"break\" is missing, so it's silent here.\n\n"));
+        let two = [
+            lacks("break", NotHere::CantBeRead("This file is damaged.".into())),
+            lacks("my kick", NotHere::Loading),
+        ];
         let said = reply(first, "Master", &DRUMS, &some, "", "", &missing(&two));
-        let says = "\n\nThe recordings \"break\" and \"my kick\" aren't loaded, so they're silent here.\n\n";
+        let says = "\n\nThese recordings are silent here: \"break\" (can't be read) and \"my kick\" (still loading).\n\n";
         assert!(said.contains(says), "{said}");
+    }
+
+    fn lacks(name: &str, why: NotHere) -> NotLoaded {
+        NotLoaded {
+            id: song::Id::new(song::Kind::Sample, 1),
+            name: name.into(),
+            why: Some(why),
+        }
     }
 
     #[test]
