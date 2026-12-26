@@ -15,7 +15,7 @@ const add = async (page: Page) => { await panel(page).getByRole("button", { name
 const last = (page: Page) => page.evaluate(() => { const m = (window as unknown as Its).pretend.changes.at(-1)!; return m.is === "edit" ? m.steps : undefined; });
 
 test("a person adds a drum, names it, moves it, puts it in a group and removes it", async () => {
-  const { page, faults } = await gallery.open(`view=Song&pretend=boxes&selected=${ids.drums}&tab=sound`);
+  const { page, faults } = await gallery.open(`view=Clips&pretend=boxes&selected=${ids.drums}&tab=sound`);
   await page.locator(".editor .patch").getByRole("button", { name: /^Kick(,|$)/ }).first().dblclick();
   await panel(page).getByText("Add a row for each drum to get a step grid.").waitFor();
   assert.deepEqual(await problems(page), []);
