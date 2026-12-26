@@ -6,7 +6,7 @@ use crate::heard::{bar_words, while_looping};
 use crate::look::landings::has_landed;
 use crate::performed::together;
 use song::{Fact, Id, Song, Who};
-use stage::{Told, Waiting};
+use stage::{Told, Waiting, When};
 use time::BarBeat;
 
 /// How many causes of one kind have a line of their own. What the others did is one line together.
@@ -189,7 +189,7 @@ pub fn told(call: &Call, all: &[(u64, Told)]) -> Vec<String> {
     said
 }
 
-/// Nothing if the agent needn't know: it was taken back, or lands in the bar it knew after all.
+/// Nothing if the agent needn't know: it was taken back, or lands in the bar it knew or asked for after all.
 fn moved_to(
     call: &Call,
     waiting: &[Waiting],
@@ -205,7 +205,14 @@ fn moved_to(
         // Its moment has come, and the list says what it still needs.
         Some(one) if one.held => return None,
         Some(one) => match one.lands {
-            Some(place) => (Now::Lands, Some(stage.time_map().bar_beat(place.song))),
+            Some(place) => {
+                let at = stage.time_map().bar_beat(place.song);
+                // Such as once a loop is off that never got there.
+                if was.is_none() && one.asked == When::AtBar(at.bar) {
+                    return None;
+                }
+                (Now::Lands, Some(at))
+            }
             None => (Now::Never, None),
         },
         // A `look` that waits says where each one landed.

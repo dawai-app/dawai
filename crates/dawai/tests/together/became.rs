@@ -331,7 +331,7 @@ fn jumps_that_end_where_they_began_tell_nobody_anything() {
 fn an_agent_is_told_where_its_change_landed_when_a_jump_went_past_its_bar() {
     let two = Two::playing();
     let edit = cutoff(&two.juniper, 900);
-    let theirs = cutoff(&two.marlow, 1_000);
+    let theirs = waits(&two.marlow, json!([{"set": {"bass.level": "-9 dB"}}]));
     let (mut window, _) = two.person();
     jump(&mut window, 44);
     let line = format!("#{edit} landed at bar 12 instead of bar 9.");
@@ -355,6 +355,11 @@ fn an_agent_is_told_when_the_song_goes_round_and_never_gets_to_its_bar() {
         edits[0], edits[1]
     );
     is_told_once(&two.juniper, &line);
+    // Then they land where it asked for, so there's nothing to tell.
+    let cue = json!({"do": [{"loop": "off"}], "when": "now"});
+    two.marlow.does("cue", cue);
+    let said = look(&two.juniper);
+    assert!(!said.contains(&format!("#{}", edits[0])), "{said}");
 }
 
 /// It would end one after another while a person looks for a place in the song.
