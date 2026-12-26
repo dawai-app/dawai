@@ -350,6 +350,13 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     moveMarks, removeMarks,
     setKey: (key) => mark(changed("Key"), [{ set: "song", field: "key", ...(key && { now: key }) }]),
     ...boxActs({ dawai, change, tell, named, notice }),
+    addNode: async (is, name, place, where) => {
+      const o = await change([{ do: "add_node", as: "?node", is, ...("in" in place ? { in: place.in as Ref } : { after: place.after as Ref }) }]);
+      if (o.is === "refused") return { wrong: curly(reason(o.why)) };
+      if (o.is !== "done") return void tell(o, { name, done: "added", doing: "adding" });
+      notice("added box", curly(`Added ${name} to ${where}.`), o.number, { name });
+      return { id: o.ids?.["?node"] };
+    },
     ...macroActs({ dawai, change, tell, notice, window: { gesture } }),
     cancel: (id) => void cancel(id),
     undo: (id) => {
@@ -409,7 +416,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
       notOpened: (name, { wrong }) => say({ id: "not opened", stays: true, text: `“${name}” wasn’t opened. ${wrong}` }),
     }),
     ...(takes.has("find") && {
-      find: (text) => ask("find", { for: text }).then((o) => (o.is === "done" ? { found: o.found ?? [], more: o.more ?? 0 } : o.is === "refused" ? { wrong: curly(reason(o.why)) } : undefined)),
+      find: (text, kind) => ask("find", { for: text, ...(kind && { kind }) }).then((o) => (o.is === "done" ? { found: o.found ?? [], more: o.more ?? 0 } : o.is === "refused" ? { wrong: curly(reason(o.why)) } : undefined)),
     }),
     ...(takes.has("address") && { connect: () => ask("address", {}).then((o) => (o.is === "done" ? o.address : o.is === "refused" ? { wrong: curly(reason(o.why)) } : undefined)) }),
   };
