@@ -47,4 +47,8 @@ To change the order of the effects, move one. All that's connected to it comes a
 {"add": "node", "is": "compressor", "to": "bass"}
 {"move": "bass/compressor", "after": "voice"}
 
-With `"to": "bass"` instead, it goes last. It stays on its track, or in its box.
+With `"to": "bass"` instead, it goes last. It stays on its track, but can go into a Notes box or out of one:
+
+{"move": "bass/compressor", "to": "bass/voice"}
+
+Now each note goes through it on its own. Other sounds on the track don't go through it any more, so they can be louder. `"after": "voice"` takes it out again, right after that box. Its settings and curves stay. What moves or triggers it goes if that can't work there, and the reply says what went.

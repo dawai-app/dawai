@@ -334,8 +334,8 @@ export type Given = { sound: string } | { sample: string };
 export interface NoteTool { id: string; name: string; about: string; pitch: boolean; grid?: string; settings: readonly SettingInfo[] }
 
 /** A sound file on its way in. `waits`: for those before it. `done`: how much dawai has of it, from 0 to 1. `landing`: the
- *  edit that puts it in the song is on its way, so it can't be cancelled. `refused`: why it didn't come in. */
-export interface Arriving { id: number; name: string; done?: number; waits?: boolean; landing?: boolean; refused?: string }
+ *  edit that puts it in the song is on its way, so it can't be cancelled. `refused`: why it didn't come in. `unsure`: the connection broke, so nobody knows whether it did. */
+export interface Arriving { id: number; name: string; done?: number; waits?: boolean; landing?: boolean; refused?: string; unsure?: boolean }
 /** Bringing sound files into the song. `to`: the track with no sound that they were dropped on. `folder`: it's a folder, which
  *  can't come in. */
 export interface Importing { rows: readonly Arriving[]; add: (files: readonly { file: File; folder?: boolean }[], to?: string) => void; cancel: (id: number) => void; close: (id: number) => void }
@@ -392,7 +392,7 @@ export interface TrackActs {
   addNode?: (is: string, name: string, place: PlaceFor, where: string) => Promise<{ id?: string; wrong?: string } | void>;
   /** What a box in a track's sound is, and whether it makes sound, changes it or moves settings. Nothing for one that
    *  nothing can take the place of, such as a Notes box. */
-  boxIs?: (box: string) => { is: string; kind: Module["kind"] } | undefined;
+  boxIs?: (box: string) => { is: string; kind: Module["kind"]; inside?: string /* the Notes box it's in */ } | undefined;
   /** Another node in a box's place, keeping what fits. Nothing: it didn't happen, and a notice says why. */
   swapNode?: (box: string, is: string) => Promise<{ wrong?: string } | void>;
   renameTrack: (id: string, name: string, group?: string) => Wrong | Promise<Wrong>;
@@ -505,7 +505,7 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   setKey: (key?: string) => Wrong | Promise<Wrong>; // none for no key
   setAim: (aim: number) => Wrong | Promise<Wrong>;
   sample: (of: string, from: number, to: number) => void; // a new sample of these bars, by where they start and end. `of`: a track, or a box in its sound
-  box: (track: string, box: string, does: "switch" | "restart" | "duplicate" | "remove" | "earlier" | "later") => void | Promise<string | void>; // a box in a track's sound. It answers once it's done, with a copy's id
+  box: (track: string, box: string, does: "switch" | "restart" | "duplicate" | "remove" | "earlier" | "later" | "out" | `into ${string}`) => void | Promise<string | void>; // a box in a track's sound. It answers once it's done, with a copy's id
   renameBox: (track: string, box: string, name: string) => Wrong | Promise<Wrong>;
   /** A Sampler's recordings, and Grains', where `line` is the node. Adding answers with the new line's id, and `setRecording` takes where a knob is. */
   addRecording?: (node: string, sample: string) => Promise<string | undefined | void>;

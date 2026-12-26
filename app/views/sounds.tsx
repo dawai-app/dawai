@@ -79,7 +79,7 @@ export function SoundsPanel({ song, selected, act, search: [{ text, only }, setS
   };
   const coming = (r: Arriving) => (
     <li key={`in ${r.id}`} className="line arriving" data-item data-arriving={r.id} tabIndex={-1}>
-      {r.refused ? <><div className="what"><span className="name" title={r.name}>{r.name}</span></div><Refusal text={r.refused} onClose={() => goes(() => importing!.close(r.id))} /></>
+      {r.refused ? <><div className="what"><span className="name" title={r.name}>{r.name}</span></div><Refusal failed={r.unsure ? undefined : "Not imported."} text={r.refused} onClose={() => goes(() => importing!.close(r.id))} /></>
         : <Progress name={r.name} done={r.waits ? 0 : r.done === 1 ? undefined : r.done} text={r.waits ? "Waiting" : r.done === 1 ? "Reading" : `${Math.round((r.done ?? 0) * 100)} %`} onCancel={r.landing ? undefined : () => goes(() => importing!.cancel(r.id))} />}
     </li>
   );
