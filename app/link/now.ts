@@ -204,14 +204,29 @@ export function movedTempoOf(taken: TempoTaken, who: ReadonlyMap<string, Person>
   return { who: who.get(taken.by) ?? SOMEONE, ...(macro !== undefined && { macro }), ...(taken.does === "ramp" && { ramp: { to: taken.to, over: () => running() >= taken.ends } }) };
 }
 
-/** All of it. */
-/** The words for when what's removed goes: its bar, or what the list says where nobody can say one. */
+/** When a change lands: "bar 25", or what the list says where nobody can say one. */
+function whenOf(w: Waiting, coming: readonly Change[], music: Pick<Music, "time">): string {
+  const c = coming.find((x) => x.id === String(w.number));
+  return c?.loading ? "when loaded" : w.lands && !w.held && !w.not_while_looping ? `bar ${barAt(music, w.lands.at)}` : c?.when ?? "soon";
+}
+
+/** Each track with what's new on it and can't be heard yet. One without anything new stays the same object. */
+export function withNew(tracks: Track[], waiting: readonly Waiting[], coming: readonly Change[], who: ReadonlyMap<string, Person>, music: Pick<Music, "time">): Track[] {
+  const made = new Map(onTheirWay(waiting).flatMap((w) => w.makes?.map((id) => [id as string, w] as const) ?? []));
+  if (!made.size) return tracks;
+  return tracks.map((t) => {
+    const whole = made.has(t.id), clips = new Set(t.clips.flatMap((c) => (c?.id !== undefined && (whole || made.has(c.id)) ? [c.id] : [])));
+    const boxes = new Map([...t.nodes, ...t.controls].flatMap((n) => { const w = made.get(n.id); return w ? [[n.id, { who: who.get(w.who) ?? SOMEONE, text: whenOf(w, coming, music) }] as const] : []; }));
+    if (!whole && !clips.size && !boxes.size) return t;
+    return { ...t, coming: { ...(whole && { whole }), clips, boxes }, ...(whole && { placed: t.placed.map((p) => ({ ...p, waiting: true })) }) };
+  });
+}
+
+/** The words for when what's removed goes. */
 function leavingOf({ number, asked, more }: { number: number; asked: Waiting; more: boolean }, waiting: readonly Waiting[], coming: readonly Change[], who: ReadonlyMap<string, Person>, music: Pick<Music, "time">): Leaving {
   // Just off the list, it still says what it said: see `#going` in dawai.ts.
-  const w = waiting.find((x) => x.number === number) ?? asked, c = coming.find((x) => x.id === String(number));
-  const at = w.lands && !w.held && !w.not_while_looping ? `at bar ${barAt(music, w.lands.at)}` : undefined;
-  const words = c?.loading ? "when loaded" : at ?? (c?.when?.startsWith("bar ") ? `at ${c.when}` : c?.when) ?? "soon";
-  return { words: `Goes ${words}`, who: who.get(w.who) ?? SOMEONE, change: String(number), more };
+  const w = waiting.find((x) => x.number === number) ?? asked, words = whenOf(w, coming, music);
+  return { words: `Goes ${words.startsWith("bar ") ? "at " : ""}${words}`, who: who.get(w.who) ?? SOMEONE, change: String(number), more };
 }
 
 /** The tracks that are still heard. */
@@ -309,7 +324,7 @@ function leftOutOf(all: Known["players"], made: readonly Made[]): LeftOut[] {
 
 export function songOf(known: Known, coming: Change[], refused: ReadonlyMap<string, string>, who: ReadonlyMap<string, Person>, loop?: Looping, more: ReadonlyMap<string, More> = new Map(), changed?: ReadonlyMap<string, Changed>, names: RowNames = { setting: () => "a setting", track: () => "a track", held: () => undefined }): Song {
   const music = known.music ?? NO_MUSIC, back = backOf(known, coming);
-  const lingering = (tracks: Track[]) => lingeringOn(tracks, known, coming, who, music);
+  const lingering = (tracks: Track[]) => lingeringOn(withNew(tracks, known.waiting, coming, who, music), known, coming, who, music);
   const going = lingering(playingOf(goingOf(known, coming, who, music), known, coming, who, changed));
   return {
     ...music, ...(going.length && { going }), ...(music.master && { master: lingering([music.master as Track])[0] }), tracks: lingering(playingOf(music.tracks, known, coming, who, changed)), people: hereOf(known, who), players: playersOf(known.players, music.made ?? [], who, { ...names, you: known.people.find((p) => p.id === known.you)?.name }), leftOut: leftOutOf(known.players, music.made ?? []), ...(known.players.some((p) => p.state === "waiting") && { playerWaits: true as const }), noteTools: known.noteTools, sounds: known.sounds, modules: modulesOf(known.nodes), happened: happenedOf(known.happened, who, refused, known.looped, known.music, known.keeps, known.turnedOn, known.gone, more), ...(loop && { loop }), ...(back && { back }), ...(known.recording && { recording: true as const }),
