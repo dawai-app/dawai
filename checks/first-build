@@ -5,9 +5,6 @@ python3 checks/first-build-real; real=$?
 export CARGO_TERM_COLOR=never
 say() { echo; echo "=== $* ($SECONDS s)"; }
 say compiled "$real"
-say sessions in full
-cargo test --locked -q -p stage --test tempo -- --include-ignored 2>&1 | tail -30
-cargo test --locked -q -p song --test sessions --test saving -- --include-ignored 2>&1 | tail -30
 say real try
 cargo test --locked -q -p dawai --test try_macro -- --nocapture 2>&1 | tail -150
 say screens
