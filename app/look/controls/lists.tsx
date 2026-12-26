@@ -178,12 +178,16 @@ export function Notice({ children, actions = [], onPress }: NoticeProps) {
 
 export interface Message { id: string; text: string; actions?: Action[]; stays?: boolean } // `stays`: something failed or is wrong, so it waits to be closed, or taken away
 
+/** Something dawai is doing that takes a while, above the notices: it goes by itself, and nothing closes it. It's read aloud
+ *  once, as `aloud`, when it comes, and not at every step. */
+export interface Busy { name: string; done: number; aloud: string }
+
 /** Where notices go: bottom middle. Give it all there are, oldest first, and take one away when `onGone` names it, or when
  *  it's over. The newest takes the place of the others. It goes after 10 seconds, but not while it's pointed at or has the
  *  keyboard, and never takes the keyboard's place. Pressed, it goes at once, so it's never in the way of what's under it.
  *  So does it with Escape, when nothing else uses that: a field, a menu, a panel, a drag or a mode.
  *  Those that stay do, with the newest under them. */
-export function Notices({ messages, onGone }: { messages: Message[]; onGone: (id: string) => void }) {
+export function Notices({ messages, onGone, busy: work }: { messages: Message[]; onGone: (id: string) => void; busy?: Busy }) {
   const [busy, setBusy] = useState(false), gone = useRef(onGone), place = useRef<HTMLDivElement>(null), before = useRef<HTMLElement | null>(null); // what had the keyboard before
   gone.current = onGone;
   const passing = messages.filter((m) => !m.stays), newest = passing.at(-1), shown = [...messages.filter((m) => m.stays).slice(-3), ...(newest ? [newest] : [])];
@@ -215,6 +219,8 @@ export function Notices({ messages, onGone }: { messages: Message[]; onGone: (id
     <div ref={place} className="notices" aria-live="polite" onPointerEnter={() => setBusy(true)} onPointerLeave={() => setBusy(inside())}
       onFocus={(e) => { if (!place.current?.contains(e.relatedTarget)) before.current = e.relatedTarget as HTMLElement | null; setBusy(true); }}
       onBlur={(e) => { const was = e.target; setTimeout(() => { setBusy(inside()); if (was.isConnected && !place.current?.contains(document.activeElement)) before.current = null; }); }}>
+      {/* The words that are read stay as they are, and what counts up beside them says nothing. */}
+      {work && <><span className="aloud">{work.aloud}</span><div className="notice" aria-live="off"><Progress name={work.name} done={work.done} /></div></>}
       {shown.map((m) => <Notice key={m.id} onPress={m.stays ? undefined : () => onGone(m.id)} actions={[...(m.actions ?? []), ...(m.stays ? [{ name: "Close", onPress: () => onGone(m.id) }] : [])]}>{m.text}</Notice>)}
     </div>
   );
