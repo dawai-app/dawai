@@ -117,6 +117,32 @@ test("while something moves a send, its number beside the place runs, and the li
   assert.deepEqual(faults, []);
 });
 
+test("a send's amount is connected to a macro from its menu, a new one and one there is, and nothing jumps", async () => {
+  const { page, faults } = await gallery.open("view=Clips&pretend=sends");
+  const cables = () => page.evaluate((feed) => [...(window as unknown as Its).pretend.song.values()].flatMap((x) => (x.kind === "cable" && x.to === feed ? [[x.into, "amount" in x && x.amount]] : [])).filter(([into]) => into === "level"), ids.second.feed);
+  const move = async (from: string) => {
+    await button(page, "Perc: To Room +1").click();
+    await slider(page, "Perc to Echo").click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Move this with…" }).click();
+    await page.getByRole("menuitem", { name: from }).click();
+  };
+  await move("A new macro");
+  await page.getByRole("textbox", { name: "Name of Macro 1" }).waitFor();
+  await answered(page);
+  assert.deepEqual(await cables(), [["level", 6]], "a level by 6 dB at most");
+  await page.keyboard.press("Enter");
+  await answered(page);
+  await page.keyboard.press("Meta+z"); // the macro and its connection, as one
+  await answered(page);
+  assert.deepEqual(await cables(), []);
+  await move("Energy");
+  await page.getByRole("dialog", { name: "What Energy moves" }).getByRole("slider", { name: /Echo/ }).waitFor();
+  await answered(page);
+  assert.deepEqual(await cables(), [["level", 6]]);
+  assert.deepEqual(await problems(page), []);
+  assert.deepEqual(faults, []);
+});
+
 test("in Sound's rows a plain send has no box, unless it's off or a macro moves it", async () => {
   const { page, faults } = await gallery.open("view=Sound&pretend=sends");
   const feeds = (track: string) => page.getByRole("group", { name: `${track}: sound` }).locator("[data-box]", { hasText: "Feed" });
