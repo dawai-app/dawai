@@ -216,7 +216,7 @@ pub fn value_now(stage: &Stage, line: &SettingTaken) -> Option<Value> {
     }
 }
 
-/// Who moved it: `Robin moved it by hand at bar 13`, or `Juniper's ramp is taking it to 90 %, since bar 23`.
+/// Who moved it, and the bar they took it at: `Robin moved it by hand at bar 13`, or `Juniper's ramp is taking it to 90 %, since bar 23`.
 pub fn moved_by(
     line: &SettingTaken,
     setting: &Setting,
@@ -226,7 +226,7 @@ pub fn moved_by(
     let who = name_of(&line.line.who);
     let bar = names.bars().bar(line.line.told_at);
     match &line.line.by {
-        Taker::Hand { on: Some(_), .. } => format!("{who} has a hand on it"),
+        Taker::Hand { on: Some(_), .. } => format!("{who} has a hand on it, since bar {bar}"),
         Taker::Hand { on: None, .. } => format!("{who} moved it by hand at bar {bar}"),
         Taker::Ramp { to, .. } if line.is_moving => {
             let to = setting.write(to.1, names.notes);

@@ -1,5 +1,5 @@
 Measure how some bars or one note sound
-also: why listen loud quiet loudness bright brightness wide clash silent silence balance sweep moves wobble lfo pulse tremolo beating try steps alone solo part grid row launch jam slice sample late missing timing delay shape sections whole song along
+also: why listen loud quiet loudness bright brightness wide clash silent silence balance sweep moves wobble lfo pulse tremolo beating try steps alone solo part grid row launch jam slice sample late missing timing delay shape sections whole song along player gaps first loops
 
 `what` picks tracks. Without it you get all of them, and the whole mix. What's playing goes on undisturbed.
 
@@ -8,6 +8,8 @@ A row of the grid, or some of its clips, are played once round, without `bars`:
 hear {"me": "your name", "what": ["Loops"]}
 
 It's played as if it were launched at the start of the song, so the timeline's automation there is in it. If a track fades in over the song's first bars, it's quiet here too, and nothing is wrong with the clip. To measure it without that, take those points away in `steps`: `"steps": [{"curve": "bass.level", "are": ""}]`.
+
+A player is measured by its name, without `bars`: `"what": ["gaps"]`. You get its first four loops, whether it's running or not, and nobody hears them. New code for one can be measured first too, in `steps`. Everything else has the notes that are written, not what a player gives.
 
 hear {"me": "your name", "bars": "1-2"}
 hear {"me": "your name", "what": ["bass"], "bars": "1-2"}

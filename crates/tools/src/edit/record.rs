@@ -306,6 +306,7 @@ pub(crate) fn record(
             tracks: vec![],
             only_these: false,
             launched: vec![],
+            given: None,
         },
         false => ToHear::Arriving { from, to, tracks },
     };

@@ -411,6 +411,7 @@ fn what_a_player_gives_a_whole_track_is_heard_between_the_clips_around_it() {
     let given = Given {
         clip: None,
         from: beats(4.0),
+        begins: beats(4.0),
         long: beats(16.0),
         notes: [note(1.0), note(12.0)].into(),
     };

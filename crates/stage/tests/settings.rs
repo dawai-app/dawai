@@ -236,10 +236,20 @@ fn a_hand_that_lets_go_while_a_swap_waits_is_off() {
     let same = vec![Step::set(node, "set.amount", 6.0)];
     let went = stage.edit(same, Ask::person(by("p1"))).unwrap();
     assert!(went.is_none());
-    assert_eq!(list(&stage), []);
+    // What still sounds stays where the hand left it, and no window says so of the new node.
+    let is_held = |stage: &Stage| {
+        assert_eq!(stage.hand_on(node, "amount"), None);
+        assert_eq!(list(stage), still("amount", 10.0));
+        assert!(!stage.settings()[0].is_moving);
+    };
+    is_held(&stage);
+    assert!(!stage.settings()[0].is_in_the_songs_unit);
+    let mut landed = stage.clone();
+    landed.play_to(SAMPLES + 100);
+    assert_eq!(list(&landed), []);
     stage.undo(swap.number, Ask::person(by("p1"))).unwrap();
     stage.play_to(SAMPLES + 100);
-    assert_eq!(list(&stage), []);
+    is_held(&stage);
 }
 
 #[test]
@@ -318,6 +328,31 @@ fn a_hand_holds_what_a_curve_was_moving_and_undoing_it_gives_it_back() {
     stage.undo(first, Ask::person(by("p1"))).unwrap();
     assert_eq!(cutoff(&stage, filter), 200.0);
     assert_eq!(list(&stage), []);
+}
+
+#[test]
+fn a_hand_took_a_setting_where_it_began_however_long_it_holds_it() {
+    let (mut stage, filter) = with_a_curve();
+    let turn = |stage: &mut Stage, x: f64, who: &Who| {
+        assert!(stage.turns(filter, "cutoff", x.into(), who));
+    };
+    let bar = |stage: &Stage| stage.settings()[0].line.told_at.0 / BAR;
+    stage.play_to(2 * SAMPLES + 100);
+    turn(&mut stage, 300.0, &hand());
+    stage.play_to(5 * SAMPLES + 100);
+    turn(&mut stage, 500.0, &hand());
+    assert_eq!(bar(&stage), 2);
+    does(&mut stage, Step::set(filter, "set.cutoff", 600.0));
+    assert!(!stage.settings()[0].is_moving);
+    assert_eq!(bar(&stage), 2);
+    // Once it was off, it takes it anew.
+    stage.play_to(7 * SAMPLES + 100);
+    turn(&mut stage, 700.0, &hand());
+    assert_eq!(bar(&stage), 7);
+    // So does another's hand.
+    stage.play_to(8 * SAMPLES + 100);
+    turn(&mut stage, 800.0, &Who::new("p2"));
+    assert_eq!(bar(&stage), 8);
 }
 
 /// An undo takes back what the hand did and no more: a track that was faded out mustn't jump up to what the song has.
@@ -1354,4 +1389,25 @@ fn a_clips_automation_isnt_kept_in_another_unit() {
             assert_eq!(keep(&stage, bars).unwrap().left_out, []);
         }
     }
+}
+
+/// Keep says when a slow movement will be elsewhere, and knows one by its `cycle` or `every`: see `keep/sways.rs`. If this fails for a
+/// new node, ask whether it goes by the song's time, and add it there if so.
+#[test]
+fn keep_knows_every_node_that_goes_by_the_songs_beats() {
+    let nodes = translator::nodes();
+    let all = nodes.all().iter().flat_map(|node| {
+        let beats = node.settings.iter().filter(|of| of.unit == "beats");
+        beats.map(|of| (node.id, of.id))
+    });
+    let mut all: Vec<_> = all.collect();
+    all.sort_unstable();
+    let these = [
+        ("chorus", "cycle"),
+        ("echo", "time"),
+        ("lfo", "cycle"),
+        ("random", "every"),
+        ("stutter", "slice"),
+    ];
+    assert_eq!(all, these);
 }

@@ -8,6 +8,7 @@ use time::Ticks;
 
 mod adding;
 mod became;
+mod in_step;
 mod looping;
 mod players;
 mod soloing;

@@ -168,6 +168,8 @@ fn only_what_was_asked_for_plays_differently() {
                     from: Ticks(from),
                     until: Ticks(until),
                     to: Ticks(to),
+                    along: Along::Nothing,
+                    fills: vec![],
                 };
                 draft.copy_bars(copy).unwrap();
                 for on in &mut should {
@@ -317,6 +319,8 @@ fn the_songs_automation_stays_when_bars_are_copied_or_cleared() {
         from: Ticks(0),
         until: Ticks(30),
         to: Ticks(60),
+        along: Along::Nothing,
+        fills: vec![],
     };
     desk.does(|draft| draft.copy_bars(copy));
     assert_eq!(curves(&desk), before);

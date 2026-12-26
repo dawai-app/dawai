@@ -3,10 +3,12 @@
 //!
 //! A call goes through these, in this order:
 //! - `door` listens on this Mac, and lets in whoever has the key. Each connection has a thread.
+//! - `skill` is what the door gives without a key: the instructions for agents.
 //! - `mcp` reads and writes the messages of the Model Context Protocol.
 //! - `words` has what agents are told, from tools.json, and refuses fields that aren't there.
 //! - [`Agents`] knows who's asking.
 //! - `bell` wakes a `look` that waits for something to change.
+//! - `moved` tells an agent that others put bars in or took them out, before it goes by old bar numbers.
 //! - A tool then does it, on the thread that has the song. Each has a file of its own.
 //!
 //! **To add a tool:** its words and fields in tools.json, a function that takes a [`Call`], and a line in `TOOLS`.
@@ -26,6 +28,7 @@ mod help;
 mod key;
 mod look;
 mod mcp;
+mod moved;
 mod names;
 mod performed;
 mod places;
@@ -34,6 +37,7 @@ mod project;
 mod random;
 mod refusal;
 mod seen;
+mod skill;
 mod slow;
 mod songs;
 mod tempo;
@@ -60,6 +64,7 @@ pub use project::{NoExport, OtherSong, WantsExport, begin_export};
 pub use random::random;
 pub use refusal::Refusal;
 pub use seen::{Seen, Shown};
+pub use skill::{SKILL, instructions};
 pub use songs::{
     Asks, Cant, Closing, Listed, No, Other, Saved, Songs, Went, Which, check_name, list_songs,
     open_another,
@@ -581,6 +586,8 @@ enum Tool {
     TakesLong(fn(&mut Call) -> Result<Later, Refusal>),
     /// The same, and it can need something slow before it changes the song. It's handed what was found so far.
     InTurns(fn(&mut Call, Vec<edit::Found>) -> Result<Turn, Refusal>),
+    /// As `TakesLong`, and it can need the song once more after something slow.
+    Halfway(fn(&mut Call) -> Result<hear::Halfway, Refusal>),
     /// Goes to and fro between the song and the disk, on the agent's own thread. It has the song for each turn it asks for.
     Between(fn(&mcp::Turns) -> Result<String, Refusal>),
     /// Works without knowing who's asking, and only reads the song. It's handed the fields, without `me`.
@@ -603,7 +610,7 @@ const TOOLS: [(&str, Tool); 7] = [
     ("cue", Tool::TakesLong(cue::in_time)),
     ("undo", Tool::WithSong(undo::undo)),
     ("find", Tool::ForAnyone(find::find)),
-    ("hear", Tool::TakesLong(hear::hear)),
+    ("hear", Tool::Halfway(hear::in_turns)),
     ("project", Tool::Between(project::project)),
 ];
 

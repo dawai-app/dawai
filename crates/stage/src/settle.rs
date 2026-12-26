@@ -103,7 +103,8 @@ impl Stage {
                 Went::No => {}
                 Went::Round => did.goes_round = true,
                 Went::Elsewhere => did.turned = true,
-                Went::Outside if self.is_playing() => self.goes_there_soon(),
+                // `goes_there_soon` takes it there, once everything has its moment by the new bars.
+                Went::Outside if self.is_playing() => {}
                 Went::Outside => did.turned |= self.clock.goes_there(),
             }
             self.work_out_again(&before, at.running);
@@ -125,6 +126,8 @@ impl Stage {
             let same = self.clock.clone();
             self.work_out_again(&same, at.running);
         }
+        // Before the entry in the log gets its number, or looking ahead would give this cue another one.
+        self.goes_there_soon();
         let each = done.iter();
         let each = each.map(|done| (done.numbers().collect(), done.facts.as_slice()));
         self.note_what_landed(each.collect(), &cues);
@@ -190,6 +193,9 @@ impl Stage {
         self.tell_whose_was_undone(&landed);
         for number in &landed {
             self.queue.remove(number);
+        }
+        if !landed.is_empty() {
+            self.ends_what_is_heard_now();
         }
         let held: Vec<u64> = edits.into_iter().filter(|n| !landed.contains(n)).collect();
         let begins_again = |n: &u64| self.unlisted.contains(n) && self.landing.has_passed(*n);

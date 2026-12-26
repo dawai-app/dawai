@@ -2,6 +2,7 @@
 //!
 //! - `asked` reads what an agent wants to hear.
 //! - `in_time` measures the sound while it's rendered, and gives up early if it takes too long.
+//! - `player` has a player's first loops run, and hears those.
 //! - `along` cuts some bars into their sections, and says how loud each is.
 //! - `silence` knows why a track is silent, with `recordings` for one that only plays those, and `say` puts it all in words.
 //!
@@ -39,6 +40,7 @@ mod asked;
 mod boxes;
 mod in_time;
 mod kick;
+mod player;
 mod push;
 mod recordings;
 mod sample;
@@ -59,6 +61,9 @@ pub enum ToHear {
         /// Clips of the grid. If there are any, each plays as if launched at the song's start, `from` is 0, and no other
         /// track plays anything. If there are none, it's the timeline.
         launched: Vec<Id>,
+        /// The notes that a player gives a track in the place of what's written, for all of this. Then no other track plays
+        /// anything. If its clip is in the grid, that's launched too.
+        given: Option<(Id, stage::NotesGiven)>,
     },
     /// The same stretch with only these tracks heard. After each of them comes what arrives at Master, before anything on it.
     Arriving {
@@ -125,7 +130,24 @@ struct Track {
     spelled: NoteNames,
 }
 
+/// Where `hear` is once it has had the song.
+pub(crate) enum Halfway {
+    Answer(Later),
+    /// It waits for a player's code, without the song. Then it needs the song again.
+    Again(Box<dyn FnOnce(GoesOn) -> Result<Again, Refusal> + Send>),
+}
+
+type Again = Box<dyn FnOnce(&mut Call) -> Result<Later, Refusal> + Send>;
+
+/// All of it at once, for whoever has the song to themselves, such as a test.
 pub fn hear(call: &mut Call) -> Result<Later, Refusal> {
+    match in_turns(call)? {
+        Halfway::Answer(later) => Ok(later),
+        Halfway::Again(waits) => waits(&|| Ok(()))?(call),
+    }
+}
+
+pub(crate) fn in_turns(call: &mut Call) -> Result<Halfway, Refusal> {
     let called = Instant::now();
     let tried = match ["steps", "try"]
         .iter()
@@ -138,12 +160,28 @@ pub fn hear(call: &mut Call) -> Result<Later, Refusal> {
         false => None,
     };
     let song = Played::new(call.dawai, tried);
-    match asked::read(&Names::new(&song.records), call.fields)? {
+    let asked = asked::read(&Names::new(&song.records), call.fields)?;
+    let later = match asked {
+        Asked::Player(player) => return player::hear(call, song, player, called),
         Asked::Bars(asked) => some_bars(call.dawai, song, asked, None, called),
         Asked::Grid(asked) => once_round(call.dawai, song, asked, called),
         Asked::Note(asked) => one_note(call.dawai, song, asked, called),
         Asked::Sample(asked) => sample::hear(call.dawai, song, asked, called),
-    }
+    };
+    later.map(Halfway::Answer)
+}
+
+/// What goes round by itself: clips of the grid, or a player's loops.
+struct Round {
+    /// What the reply begins with.
+    first: String,
+    too_long: Refusal,
+    launched: Vec<Id>,
+    given: Option<(Id, stage::NotesGiven)>,
+    /// A player gives this track nothing, and what to say of it then.
+    no_notes: Option<(Id, String)>,
+    /// What to say of the timeline's automation. A clip there has its own place in it, so nothing.
+    automated: Option<fn(&Names, &[Track], i64) -> String>,
 }
 
 /// The song that's played: a copy, with every edit in it, also those that wait to land.
@@ -215,18 +253,11 @@ fn once_round(
         .iter()
         .filter_map(|&clip| time_in(records, clip, "loop"));
     let to = loops.max().unwrap_or_default();
-    let mut heard: HashSet<Id> = grid
-        .clips
-        .iter()
-        .filter_map(|&clip| records.get(clip)?.owner())
-        .collect();
-    // What they go into is heard too, such as a group or a shared reverb.
-    let reading = Reading::of(records);
-    for track in heard.clone() {
-        heard.extend(reaches(records, &reading, track));
-    }
-    let mut tracks = in_order(records, Kind::Track);
-    tracks.retain(|id| *id != Id::MAIN && heard.contains(id));
+    let clips = grid.clips.iter();
+    let tracks = heard_with(
+        records,
+        clips.filter_map(|&clip| records.get(clip)?.owner()),
+    );
     let asked = asked::Bars {
         from: Ticks(0),
         to,
@@ -234,21 +265,43 @@ fn once_round(
         tracks,
         aim: None,
     };
-    some_bars(dawai, song, asked, Some(grid), called)
+    let stage = dawai.stage();
+    let first = grid_line(stage, &grid, &names.bars().beats(to), to, &names) + &song.tried;
+    let round = Round {
+        first: first + &player::not_in_it(stage, &names, |clip| grid.clips.contains(&clip)),
+        too_long: too_long_round(&grid, &names),
+        launched: grid.clips,
+        given: None,
+        no_notes: None,
+        automated: Some(automated_by_the_timeline),
+    };
+    some_bars(dawai, song, asked, Some(round), called)
+}
+
+/// These tracks and what they go into, such as a group or a shared reverb, in the song's order.
+fn heard_with(records: &Records, tracks: impl IntoIterator<Item = Id>) -> Vec<Id> {
+    let mut heard: HashSet<Id> = tracks.into_iter().collect();
+    let reading = Reading::of(records);
+    for track in heard.clone() {
+        heard.extend(reaches(records, &reading, track));
+    }
+    let mut tracks = in_order(records, Kind::Track);
+    tracks.retain(|id| *id != Id::MAIN && heard.contains(id));
+    tracks
 }
 
 fn some_bars(
     dawai: &mut dyn Dawai,
     song: Played,
     asked: asked::Bars,
-    grid: Option<asked::Grid>,
+    round: Option<Round>,
     called: Instant,
 ) -> Result<Later, Refusal> {
     let stage = dawai.stage();
     let records = &song.records;
     let names = Names::new(records);
-    let only_these = grid.is_none() && !asked.tracks.is_empty();
-    let listed_already = grid.is_some() || only_these;
+    let only_these = round.is_none() && !asked.tracks.is_empty();
+    let listed_already = round.is_some() || only_these;
     let tracks = match listed_already {
         true => asked.tracks,
         false => {
@@ -265,7 +318,7 @@ fn some_bars(
         .map(|&track| Track {
             id: track,
             name: song.name(&names, stage, track),
-            why: Why::new(&names, track, grid.is_none().then_some((from, to))),
+            why: why_silent(&names, track, (from, to), round.as_ref()),
             goes_nowhere: records.goes_nowhere(track),
             is_fed: reading.arrives(track),
             spelled: names.notes,
@@ -275,14 +328,22 @@ fn some_bars(
         true => known.iter().map(|track| track.name.clone()).collect(),
         false => vec![],
     };
-    let mut first = match &grid {
-        Some(grid) => {
-            let long = names.bars().beats(to);
-            grid_line(stage, grid, &long, to, &names) + &song.tried
-        }
+    let mut first = match &round {
+        Some(round) => round.first.clone(),
         None => {
             let mut first = first_line(stage, bars, &heard) + &song.tried;
             first += &elsewhere(stage, &names);
+            // One that only goes into what's asked for is in it too.
+            let is_heard = |track: Id| {
+                let into = || reaches(records, &reading, track);
+                !only_these
+                    || tracks.contains(&track)
+                    || into().iter().any(|to| tracks.contains(to))
+            };
+            first += &player::not_in_it(stage, &names, |clip| {
+                let owner = records.get(clip).and_then(|clip| clip.owner());
+                player::is_between(records, clip, (from, to)) && owner.is_some_and(is_heard)
+            });
             first
         }
     };
@@ -295,8 +356,8 @@ fn some_bars(
     let ends = bar_ends(&names, from, bars);
     let (one, last) = bars;
     // Before a list of all its beats is made, which for millions of bars takes hundreds of megabytes.
-    if let Some(grid) = grid.as_ref().filter(|_| last - one >= MOST_BARS) {
-        return Err(too_long_round(grid, &names));
+    if let Some(round) = round.as_ref().filter(|_| last - one >= MOST_BARS) {
+        return Err(round.too_long.clone());
     }
     if last - one >= MOST_BARS {
         let some = written(one, one + 7);
@@ -317,8 +378,8 @@ fn some_bars(
         bars: names.bars().clone(),
         only_two: only_these && tracks.len() == 2,
     };
-    // Only for bars of the timeline: clips of the grid go round, and have no sections.
-    let stretches = match grid {
+    // Only for bars of the timeline: what goes round has no sections.
+    let stretches = match round {
         Some(_) => along::Stretches::default(),
         None => {
             let listened: Vec<(Id, &str)> =
@@ -348,20 +409,24 @@ fn some_bars(
         to,
         tracks,
         only_these,
-        launched: grid
+        launched: round
             .as_ref()
-            .map_or_else(Vec::new, |grid| grid.clips.clone()),
+            .map_or_else(Vec::new, |round| round.launched.clone()),
+        given: round.as_ref().and_then(|round| round.given.clone()),
     };
-    let round = grid.as_ref().map(|grid| too_long_round(grid, &names));
     // What the tracks play besides what's in these bars.
-    let besides = match grid {
-        Some(_) => automated(&names, &known, bars.1),
+    let besides = match &round {
+        Some(round) => {
+            let says = round.automated;
+            says.map_or_else(String::new, |says| says(&names, &known, bars.1))
+        }
         None => {
             let heard: Vec<Id> = known.iter().map(|one| one.id).collect();
             let starts = stage::time_map(records).seconds(from).0;
             feeds_back::heard_from_later(records, &heard, starts, bars.0, !only_these)
         }
     };
+    let round_too_long = round.map(|round| round.too_long);
     let aim = aimed.as_ref().map(|aimed| (aimed.limiter, aimed.aim));
     let measured = measured(
         dawai,
@@ -376,7 +441,7 @@ fn some_bars(
     Ok(Box::new(move |goes_on| {
         let aims = aimed.is_some();
         let heard = measured(goes_on, &|fits| {
-            round
+            round_too_long
                 .clone()
                 .unwrap_or_else(|| too_long(bars, &ends, fits, aims))
         })?;
@@ -396,6 +461,15 @@ fn some_bars(
             &besides,
         ))
     }))
+}
+
+fn why_silent(names: &Names, track: Id, bars: (Ticks, Ticks), round: Option<&Round>) -> Why {
+    let is_grid = round.is_some_and(|round| !round.launched.is_empty());
+    let why = Why::new(names, track, (!is_grid).then_some(bars));
+    match round.and_then(|round| round.no_notes.as_ref()) {
+        Some((of, says)) if *of == track => why.with_no_notes(says),
+        _ => why,
+    }
 }
 
 /// `Row 1, once round from silence: 4 bars, after #417. Only its clips play.`
@@ -434,7 +508,7 @@ fn too_long_round(grid: &asked::Grid, names: &Names) -> Refusal {
 }
 
 /// For clips of the grid, when a curve of the timeline moves a setting of a track that's heard, or of Master.
-fn automated(names: &Names, heard: &[Track], last: i64) -> String {
+fn automated_by_the_timeline(names: &Names, heard: &[Track], last: i64) -> String {
     let records = names.records;
     let mut settings = vec![];
     for (id, curve) in records.of(Kind::Curve) {

@@ -1,9 +1,10 @@
 //! Where agents' apps connect: `http://127.0.0.1:<port>/mcp/<key>`. It only listens on this Mac, lets in whoever has the
 //! key, and refuses web pages: a page that's open in a browser on this Mac can reach it too.
+//! Only `GET /SKILL.md`, the instructions, needs no key: they're public, and say nothing about this Mac or the song.
 //!
 //! It's as much of HTTP as that needs: one request after another on a connection, each with its length given.
 use crate::mcp::{Answer, Desk, Head};
-use crate::{Agents, Ask, Bell, Key};
+use crate::{Agents, Ask, Bell, Key, SKILL};
 use std::io::{self, ErrorKind, Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
 use std::sync::Arc;
@@ -146,7 +147,18 @@ impl Room {
     /// Reads one request and works out the reply, and whether the connection ends after that.
     fn next(&self, reads: &mut Reads) -> Result<(Reply, bool), Stopped> {
         let request = reads.head()?;
-        self.may_come_in(&request)?;
+        self.is_from_this_mac(&request)?;
+        if request.method == "GET" && request.path == "/SKILL.md" {
+            request.isnt_for_a_page()?;
+            let reply = Reply {
+                status: 200,
+                is_json: false,
+                text: SKILL.into(),
+            };
+            // The last, so nothing that came with it is taken for another request.
+            return Ok((reply, true));
+        }
+        self.has_the_key(&request)?;
         if request.method != "POST" {
             // A `GET` would be for messages from dawai, and it has none.
             return Err(refused(405, "Only POST is answered here."));
@@ -180,7 +192,7 @@ impl Room {
     }
 
     /// Before anything it asks is read.
-    fn may_come_in(&self, request: &Request) -> Result<(), Stopped> {
+    fn is_from_this_mac(&self, request: &Request) -> Result<(), Stopped> {
         // A browser says which page a request is from. No agent's app has a page.
         if request.all("origin").next().is_some() {
             return Err(refused(403, "dawai doesn't answer web pages."));
@@ -194,6 +206,10 @@ impl Room {
                 "dawai only answers at 127.0.0.1, with its own port.",
             ));
         }
+        Ok(())
+    }
+
+    fn has_the_key(&self, request: &Request) -> Result<(), Stopped> {
         let Some(key) = request.path.strip_prefix("/mcp/") else {
             return Err(refused(
                 404,
@@ -248,6 +264,15 @@ impl Request {
             .iter()
             .filter(move |(is, _)| is == name)
             .map(|(_, value)| value.as_str())
+    }
+
+    /// A page can ask for a picture or a script without an `Origin`. Browsers still say that a page wants it. `none` is a person
+    /// who typed the address.
+    fn isnt_for_a_page(&self) -> Result<(), Stopped> {
+        match self.all("sec-fetch-site").all(|site| site == "none") {
+            true => Ok(()),
+            false => Err(refused(403, "dawai doesn't answer web pages.")),
+        }
     }
 
     /// Two that differ could mean one thing here and another elsewhere.

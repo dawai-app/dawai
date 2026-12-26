@@ -167,8 +167,8 @@ test("a section's menu and ⌘A select its bars on every track, and a click does
     await page.keyboard.press("Meta+d");
     await answered(page);
     const steps = await page.evaluate((from) => (window as unknown as Its).pretend.changes.slice(from).flatMap((m) => (m.is === "edit" ? m.steps : [])), before);
-    const [step] = steps as unknown as { do: string; tracks: string[]; from: number; until: number; to: number }[];
-    assert.deepEqual([steps.length, step?.do, step?.from, step?.until, step?.to], [1, "copy_bars", 32, 96, 96]);
+    const [step] = steps as unknown as { do: string; tracks: string[]; from: number; until: number; to: number; along: string }[];
+    assert.deepEqual([steps.length, step?.do, step?.from, step?.until, step?.to, step?.along], [1, "copy_bars", 32, 96, 96, "song"]);
     assert.deepEqual(step!.tracks.toSorted(), tracks.toSorted());
   };
 

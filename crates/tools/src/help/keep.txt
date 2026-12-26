@@ -15,6 +15,8 @@ To choose the bars yourself, name them. This takes bars of the song, the last ti
 
 What was in that place before goes, and the reply names it. `undo` brings it back. If the song jumped or went round while those bars were heard, there's no one place for them, and it needs `at`.
 
+In another place, something slow can sound different: an LFO over four bars goes by the song's time, and is at another point there. The reply names it. A whole number of its cycles further on, it sounds the same.
+
 It has to be the only step in its edit, and `when` can't be used. It lands at once, unless it cuts a clip that a change still waits on, or shortens one that a change has still to make. Then it lands with that change, and the reply says so. If the song is just then playing the part after the cut, on the timeline, it needn't wait, unless bars go round over the part before the cut or a jump waits. It reaches back ten minutes of playing. If fewer bars were heard than you ask for, it keeps those, and says so. It writes 2,500 notes, clips and automation points at most. A keep of more is refused, and says how many bars fit.
 
 It keeps clips with their notes and automation, silence, and settings that a hand, a ramp or a player moved. Those become automation, of the clip if it moves that setting itself, and otherwise of the song. Solo and a moved tempo are never in it.

@@ -112,7 +112,7 @@ Takes one of `steps`, `apply` or `drop`. The rest is optional.
 | `apply`, `drop` | Put a try into the song as one change, or throw it away |
 | `group` | The agent's edits with the same group undo as one |
 
-The first version has `steps`, `say`, `when`, `try`, `apply` and `drop`, and these steps: `set`, `notes`, `shape`, `connect`, `disconnect`, `add` for a track without `sound`, a node, a macro, a sample with `render`, a row, a clip, a section, a tempo or a signature, `clear`, `copy` for a clip, some bars or a track, and `remove` for a track, a node, a macro, a clip, a row, a section, a tempo or a signature. The rest is refused until it comes, and the reply says so.
+The first version has `steps`, `say`, `when`, `try`, `apply` and `drop`, and these steps: `set`, `notes`, `shape`, `connect`, `disconnect`, `add` for a track without `sound`, a node, a macro, a sample with `render`, a row, a clip, a section, a tempo or a signature, `add` and `remove` for bars, `clear`, `copy` for a clip, some bars or a track, and `remove` for a track, a node, a macro, a clip, a row, a section, a tempo or a signature. The rest is refused until it comes, and the reply says so.
 
 **The steps.** What a step is comes from its first word below. `add` and `notes` win over the others, so an `add` can have a `set`, and no step can be read two ways.
 
@@ -130,6 +130,7 @@ The first version has `steps`, `say`, `when`, `try`, `apply` and `drop`, and the
 | `curve` | `are`, `in`, `bars` | Points, one a line: `17\|1 400 Hz line`, or `hold`. With neither word it's `line`, or `hold` for a switch or a choice. `are` replaces them, in those bars or the whole curve. With `bars`, [nothing outside them changes](song-format.md#one-kind-of-change), and a point can also be exactly at their end. `in` is for a clip's curve. Empty takes them away |
 | `connect` | `to`, `by`, `tap` | See [connections](#connections) |
 | `clear` | `bars`, always | A list of tracks, or `true` for every track. Takes away the clips on their timelines in those bars, and trims or splits ones that cross the edges. Automation stays, and the reply says so if there is any |
+| `add: "bars"`, `remove: "bars"` | `at` and `for`, or `bars` | Puts empty bars in, or takes bars out, in the whole song, and everything after them moves. Later steps go by the new bar numbers. The others are told in their next reply, and a call that goes by bar numbers and was sent before that is refused once. `find` has the page `add bars` |
 | `disconnect` | `from` | The same names as `connect` took |
 | `copy` | `to`, `at` or `row`, `for`, `name`, `over` | A clip. A copied timeline clip keeps its length unless you say `for`. One from the grid plays its loop once. It keeps its name without `name`. `move` for a clip comes later |
 | `copy` | `bars`, `at`, `over` | A list of tracks, or `true` for every track. The clips in those bars, again from `at`. Of one that crosses an edge, only the part inside. The song's automation isn't copied, and the reply says so if there is any |
@@ -217,17 +218,18 @@ A node that takes sound is an effect. One that doesn't, such as a saw, a sampler
 - **A try is seen only by the agent that made it.** Two agents can use the same name for theirs. The outline lists the agent's own. It lasts until it's applied, dropped, or dawai closes.
 - Nothing in it lands, so `when` with `try` is refused. The reply says how to hear it, and gives the call that applies it.
 - `undo` with `try` takes back its last edit. After the first one the try is gone.
-- **An edit that no longer fits is left out,** and the reply to the next one says which and why, such as who deleted what it was about.
-- **What takes work of its own first can't be in one yet:** `render`, sound files, cutting at hits, a player's code and `keep`. Nor can `launch`, because nothing in a try plays. The refusal says what to do instead.
+- **An edit that no longer fits is left out,** and the reply to the next one says which and why, such as who deleted what it was about, or who has changed the connections around it.
+- **What takes work of its own first can't be in one yet:** `render`, sound files, cutting at hits, a player's code and `keep`. Nor can `launch`, because nothing in a try plays. Nor can `add` and `remove` for bars yet: the try would put back what someone moved in the song meanwhile ([#1310](https://github.com/dawai-app/dawai/issues/1310)). The refusal says what to do instead.
 - **`hear` with `try` measures the song with the try in it,** and with `steps` too, those on top. It measures just as it does once it's applied. An edit that no longer fits is named in the first line.
 - **The window doesn't show** that an agent has a try ([#711](https://github.com/dawai-app/dawai/issues/711)).
-- **`apply` is refused like any edit:** if a step no longer fits the song, or someone changed the same thing. The reply says which edit, and the try is kept. If someone changed the same thing, sending it again goes ahead.
+- **`apply` is refused like any edit:** if a step no longer fits the song, or someone changed the same thing. The reply says which edit, and the try is kept. If someone changed the same thing, sending it again goes ahead. If an edit doesn't fit, sending it again doesn't help.
 
 ### Keep
 
 - It takes whole bars. **`last 8 bars` are the latest eight that begin where a round begins,** so they can be looped: the round of the longest thing going round that fits in them, a launched clip or the bars that loop. If nothing that short goes round, none began long enough ago, or only the newest bars can be kept, they end at the last bar line. The reply says which bars it took, and if it left out newer ones.
 - `bars 17-24` is the last time those bars were heard. If they weren't all heard, it's refused.
 - **Without `at` it goes where it was heard.** If the song jumped or went round during those bars, there's no such place, and it asks for `at`.
+- **Put somewhere else, it can sound different,** because a slow LFO goes by the song's time and is at another point there. The reply names the tracks and what moves them. It looks at an LFO or Chorus with a cycle of more than a beat, if the new place isn't a whole number of cycles away, and at a Random on the beat. In a Notes box they begin with each note, so there it's the same anywhere. Nothing is moved for it.
 - It replaces what's there, and says what. It also says if the grid is still covering the song.
 - It reaches back ten minutes of playing. Further back than that, it's refused. If fewer bars were played than `last` asks for, it keeps what there is and says so.
 - **One keep writes 2,500 notes, clips and automation points at most,** so that doing it doesn't hold up the song for long. A larger one is refused before anything changes, and says how many bars fit. The notes in a clip that it cuts aren't counted, so cutting very full clips can still take a quarter of a second ([#931](https://github.com/dawai-app/dawai/issues/931)).
@@ -269,6 +271,7 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
 - **The reply to a `loop` says whether the song jumps,** by where it is when it lands. It also says if other bars go round until then, and whose waiting loop it took the place of. A jump to a place outside says that the bars stop looping with it. If someone else's loop takes the place of an agent's, that agent is told in its next reply. `look` has a line on the loop right after where the song is.
 - **While some bars go round,** what waits for a bar outside them says that the song doesn't get there, and what's for one that has gone by says "the next time round".
 - **A launch or a ramp while nothing plays waits for Play,** and the reply says so. `play` in the same call starts both.
+- **The reply to a launch says if a clip will stay shifted** against the others: what still goes round after it, the looping bars and launched clips on other tracks, the longest first, as for `loop`. It's shifted if the time since their round began isn't a whole number of its own loops. The line says that `"when": "loop"` brings it in at the top, or for a clip longer than their round, to stop it first and launch it once the stop has landed, because `loop` would go by that clip itself. It goes by what's known when the agent asks, and nothing is refused.
 - **A clip whose recording is still loading** waits for it, and gets a new moment by its own `when`. In a row, only that track waits.
 - **A restart is one try, and changes nothing in the song.** A node that hasn't failed is refused, or its sound would be cut. The reply to one that lands at once waits up to a second, to say whether the node runs or has failed again, and why. If that isn't known yet, or it's for a later moment, the agent's next reply says it. If the node fails again after that, they're told once. If somebody else has started it by the time a restart lands, it does nothing and says so. While nothing plays there's nothing to do, because the next Play gives every failed node another try.
 - **`cancel` happens at once,** so it's refused together with `when` or another action. Someone else's is refused too, and the reply says whose it is.
@@ -289,7 +292,7 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
 
 | Accepts | |
 |---|---|
-| `what` | Tracks, clips, a row, or a node for the sound coming out of it, heard together. Without it, the whole mix |
+| `what` | Tracks, clips, a row, a player, or a node for the sound coming out of it, heard together. Without it, the whole mix |
 | `bars` | Of the timeline for tracks, of the clip for a clip. Without it, what's playing now for its next four bars, or a clip's whole loop. Tracks and clips together with `bars` are refused |
 | `note` | One note through one track: `C2 2 v100` |
 | `aim` | A loudness, such as `-9 LUFS`, or `song` for `song.aim`. One more line gives the Push on Master's limiter that reaches it. The song isn't changed. For the whole mix only, with `bars` |
@@ -298,10 +301,12 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
 
 **It returns numbers with names, one a line, and never a judgement.** The first line says what was heard: these bars, a clip once round, or what's playing now. **To compare before and after,** ask twice, once with `steps`: the lines and their order are the same.
 
-**So far it takes `bars`, `note`, or `what` with a row or clips of the grid or a sample.** One of the three has to be given, and `steps` or `try` can go with it. With `bars` or `note`, `what` takes whole tracks. What's playing now, clips on the timeline and nodes come later.
+**So far it takes `bars`, `note`, or `what` with a row or clips of the grid, a sample or a player.** One of the three has to be given, and `steps` or `try` can go with it. With `bars` or `note`, `what` takes whole tracks. What's playing now, clips on the timeline and nodes come later.
 
 - **A row or clips of the grid are played once round,** from silence, as if they had been launched at the song's start, for as long as the longest loop. No other track plays. Without `bars` a name means a row or a clip first, because tracks need bars.
 - **A sample by itself is measured slice by slice,** straight from its recording: where each starts, its peak and its brightness. Nothing is played. Without `bars` a name means a row or a clip first, then a sample, because tracks need bars.
+- **A player on a clip is measured by itself, before anybody hears it:** its first four loops, from silence, whether it runs or not, so that before and after can be compared. Fewer if fewer fit in a clip of the timeline. That one plays at its own bars, with the timeline's automation there. Only its track plays. With `steps`, new code or a new player can be measured too. What it sets isn't in it yet, and the reply says so. Players on a setting or on the song come later.
+- **Everything else has the notes that are written.** The reply names each running player on a clip that it plays, and how to measure that. Without `bars` a name means a row or a clip first, then a sample, then a player.
 
 | | The first version | Added later |
 |---|---|---|

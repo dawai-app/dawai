@@ -29,8 +29,11 @@ export interface CopiedClip {
   top?: number; bottom?: number; // a grid clip's own signature, for when it goes back into the grid
   there?: { top: number; bottom: number }; // a timeline clip's: the song's signature where it starts
 }
-/** `song`: which one it's from. In another, the same ids are other nodes, so the clips go there without their curves. */
-export interface Copied { song: number; long: number; clips: readonly CopiedClip[] }
+/** What there is of the song's own in some bars, beside the clips. */
+export interface Own { automation: boolean; fills: boolean }
+/** `song`: which one it's from. In another, the same ids are other nodes, so the clips go there without their curves. `bars`: the
+ *  bars it was, if it was bars, and `own` what else was in them. */
+export interface Copied { song: number; long: number; clips: readonly CopiedClip[]; bars?: Bars; own?: Own }
 
 /** A copy that "Put in the song" made, so that "Change" can put it elsewhere. `of`: the clip in the grid. `id`: the copy, on the
  *  same `track`. `long`: its length in beats,
@@ -49,8 +52,8 @@ export interface ClipActs {
   insertBars: (at: number, long: number) => Promise<{ from: number; to: number } | void> | void;
   removeBars: (from: number, until: number) => Promise<boolean> | void;
   takeClips: (what: readonly string[] | Bars) => Copied | void; // to paste. It asks for nothing
-  // `from`: the `song` they're from. `left`: what there was no track for
-  pasteClips: (all: readonly { clip: CopiedClip; track: string; at: number }[], from: number, left?: { of: number; below: string }) => Promise<string[] | void> | void;
+  // `copied`: what they're from. If it's bars, their automation comes along when it can. `left`: what there was no track for
+  pasteClips: (all: readonly { clip: CopiedClip; track: string; at: number }[], copied: Copied, left?: { of: number; below: string }) => Promise<string[] | void> | void;
   trimClips: (to: readonly Edges[]) => Promise<boolean> | void;
   splitClips: (ids: readonly string[], at: number) => Promise<string[] | void> | void; // the second parts
   renameClip: (id: string, name: string) => Promise<string | void> | string | void; // what's wrong, as `renameMacro` answers

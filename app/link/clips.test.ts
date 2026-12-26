@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Said } from "../views/model.ts";
-import { clipsOf, landing, pasting, roomAt, stretched, trimmed } from "../views/picked.ts";
+import { clipsOf, landing, pasting, roomAt, stretched, trimmed, type Copied } from "../views/picked.ts";
 import { nextLine, snapTo } from "../views/snap.ts";
 import { TimeMap } from "../time/map.ts";
 import { acting } from "./act.ts";
@@ -55,13 +55,48 @@ test("bars that are copied have the part of a clip that's in them, also once it'
   assert.deepEqual(asked().at(-1), { is: "edit", steps: [{ remove: clip }] });
   const all = pasting(copied, tracks().map((t) => t.id), undefined, 40), paste = async (from: number) => {
     pretend.acts = { did: [], ids: { "?clip0": "c9000" } };
-    const made = await act.pasteClips(all, from), last = asked().at(-1) as Extract<Ask, { is: "edit" }>;
+    const made = await act.pasteClips(all, { ...copied, song: from }), last = asked().at(-1) as Extract<Ask, { is: "edit" }>;
     return { made, step: last.steps[0] as Record<string, unknown> };
   };
   const { made, step } = await paste(dawai.songs);
   assert.deepEqual([made, step.do, step.name, step.loop, step.from, step.to], [["c9000"], "put_clip", "Rolling", 8, 2, { in: bass, at: 40, for: 8 }]);
   assert.deepEqual((step.curves as { node: string }[]).map((c) => c.node), [filter]);
   assert.equal((await paste(dawai.songs - 1)).step.curves, undefined);
+});
+
+test("bars that are duplicated bring their automation and fills. What's on no track comes only with every track", async () => {
+  const { act, asked, bass, lead, stutter, pretend } = await start(), fills = [{ node: stutter, switch: "hold", with: ["slice"] }];
+  const copy = async (tracks: string[]) => { pretend.acts = { did: [] }; assert.equal(await act.copyBars({ tracks, from: 0, to: 16 }, 16), true); return (asked().at(-1) as Extract<Ask, { is: "edit" }>).steps; };
+  assert.deepEqual(await copy([bass]), [{ do: "copy_bars", tracks: [bass], from: 0, until: 16, to: 16, along: "tracks", fills }]);
+  assert.deepEqual(await copy([bass, lead]), [{ do: "copy_bars", tracks: [bass, lead], from: 0, until: 16, to: 16, along: "song", fills }]);
+});
+
+test("bars that are pasted bring theirs while their clips are as they were, on the same tracks. If not, only the clips come, and a notice says so", async () => {
+  const { act, said, asked, bass, lead, clip, dawai, pretend, tracks, stutter } = await start(), ids = tracks().map((t) => t.id);
+  const paste = async (copied: Copied, to = 40, on?: string) => {
+    said.length = 0;
+    pretend.acts = { did: [], ids: { "?clip0": "c9000", "?clip1": "c9001" }, outcome: { copied: [{ id: clip as never, copy: "c9002" }] } };
+    const made = await act.pasteClips(pasting(copied, ids, on === undefined ? undefined : { track: on, at: to }, to), copied);
+    return { made, step: (asked().at(-1) as Extract<Ask, { is: "edit" }>).steps[0] as { do: string }, says: said.map((m) => m.text) };
+  };
+  const take = (on: string[], from: number, to: number) => act.takeClips({ tracks: on, from, to }) as Copied;
+  // Its first clip begins at 4, so the bars begin at 40 and not the clip.
+  const both = take([bass, lead], 0, 40), first = take([bass], 0, 8), nothing = take([bass], 8, 16), fill = take([lead], 32, 40), late = take([bass], 32, 40);
+  assert.deepEqual(await paste(first), { made: ["c9002"], step: { do: "copy_bars", tracks: [bass], from: 0, until: 8, to: 40, along: "tracks", fills: [{ node: stutter, switch: "hold", with: ["slice"] }] }, says: [] });
+  // On another track.
+  const moved = await paste(late, 40, lead);
+  assert.deepEqual([moved.made, moved.step.do, moved.says], [["c9000"], "put_clip", ["Pasted the clips. The automation in those bars wasn’t copied."]]);
+  assert.deepEqual((await paste({ ...fill, song: dawai.songs - 1 })).says, ["Pasted the clips. The fills in those bars weren’t copied."]);
+  pretend.by("a2", { set: clip as never, field: "name", now: "Else" });
+  await settled();
+  const changed = await paste(both);
+  assert.deepEqual([changed.step.do, changed.says], ["put_clip", ["Pasted the clips. The automation and fills in those bars weren’t copied."]]);
+  assert.equal(said[0]!.actions![0]!.name, "Undo");
+  // The line from bar 1 to bar 9 goes across these, without a point in them.
+  assert.deepEqual((await paste(nothing)).says, ["Pasted the clips. The automation in those bars wasn’t copied."]);
+  // After the last point there's nothing of the song's own.
+  const alone = take([bass], 36, 40);
+  assert.deepEqual((await paste({ ...alone, song: dawai.songs - 1 })).says, []);
 });
 
 test("deleting bars says what of the song's own stays there, and only what there is", async () => {
@@ -308,7 +343,7 @@ test("a paste with fewer tracks says what was left out, a lost trim says who, an
   const { act, said, pretend, bass, lead, clip, other } = await start(), copied = act.takeClips([clip, other])!;
   const all = pasting(copied, [bass], undefined, 40);
   pretend.acts = { did: [], ids: { "?clip0": "c9000" } };
-  await act.pasteClips(all, copied.song, { of: 2, below: "Bass" });
+  await act.pasteClips(all, copied, { of: 2, below: "Bass" });
   assert.deepEqual(said.map((m) => m.text), ["Pasted 1 of 2 clips. There’s no track below “Bass” for the rest."]);
   assert.equal(said[0]!.actions![0]!.name, "Undo");
   said.length = 0;

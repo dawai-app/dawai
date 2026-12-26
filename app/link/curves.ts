@@ -79,7 +79,7 @@ export class Curves {
     add(t.id);
     const byId = new Map(all.map((n) => [n.id as string, n]));
     // A box's controls come right after it.
-    const order = shown.nodes.flatMap((n, i) => [n.id, ...shown.controls.filter((k) => k.moves.node === i).map((k) => k.id)]);
+    const order = shown.nodes.flatMap((n, i) => [n.id, ...shown.controls.filter((k) => k.moves?.node === i).map((k) => k.id)]);
     const boxes = [...new Set([...order, ...byId.keys()])].flatMap((id) => byId.get(id) ?? []);
     const called = new Map([...shown.nodes, ...shown.controls].map((n) => [n.id, n.name]));
     const own = ["level", "mute"].flatMap((is) => boxes.filter((n) => n.own && n.is === is));

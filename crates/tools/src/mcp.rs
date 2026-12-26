@@ -5,6 +5,7 @@
 //! Neither needs a session here: who's asking is in each call. So nothing is kept between requests.
 use crate::agents::{Asker, Came};
 use crate::bell::Woken;
+use crate::hear::Halfway;
 use crate::look::{self, News};
 use crate::project;
 use crate::slow::{self, Turn};
@@ -270,11 +271,29 @@ impl Desk {
         is_there: IsThere,
     ) -> Result<String, Refusal> {
         let mut saving = None;
-        let done = self.runs(tool, fields, is_there, &mut saving);
+        let done = self.runs(tool, fields.clone(), is_there, &mut saving);
+        let done = done.map(|says| self.bars_line(&fields) + &says);
         if let Some((who, failing)) = saving.filter(|_| done.is_ok()) {
             self.agents.told_about_saving(&who, failing);
         }
         done
+    }
+
+    /// What every reply begins with once others have put bars in or taken them out. It's asked for when the reply is there,
+    /// so one that's refused leaves it for the next.
+    fn bars_line(&self, fields: &Map<String, Value>) -> String {
+        let me = fields.get("me").and_then(Value::as_str);
+        let people = self.on_the_song(|dawai| dawai.people());
+        let asker = me.zip(people.ok());
+        let asker =
+            asker.and_then(|(me, people)| self.agents.known(me, &people, Instant::now()).ok());
+        let Some(asker) = asker else {
+            return String::new();
+        };
+        let song = self.on_the_song(|dawai| dawai.run());
+        let line =
+            song.and_then(|song| self.calls(&asker, song, false, fields, crate::moved::line));
+        line.unwrap_or_default()
     }
 
     fn runs(
@@ -293,6 +312,7 @@ impl Desk {
             with_song @ (Tool::WithSong(_)
             | Tool::TakesLong(_)
             | Tool::InTurns(_)
+            | Tool::Halfway(_)
             | Tool::Between(_)) => with_song,
             Tool::ForAnyone(run) => {
                 // It counts as here all the same. If the name isn't known, that's for another tool to say.
@@ -377,6 +397,9 @@ impl Desk {
             let mut found = vec![];
             loop {
                 let turn = self.calls(&asker, song, is_new, &fields, move |call| {
+                    if found.is_empty() {
+                        crate::moved::hold(tool, call)?;
+                    }
                     run(call, found).map(|turn| match turn {
                         Turn::Done(says) => Turn::Done(crate::cue::news(call) + &says),
                         waits => waits,
@@ -388,8 +411,24 @@ impl Desk {
                 }
             }
         }
+        if let Tool::Halfway(run) = run {
+            let goes_on = || self.goes_on(is_there);
+            let first = move |call: &mut Call| {
+                crate::moved::hold(tool, call)?;
+                run(call)
+            };
+            let answer = match self.calls(&asker, song, is_new, &fields, first)?? {
+                Halfway::Answer(answer) => answer,
+                Halfway::Again(waits) => {
+                    let again = waits(&goes_on)?;
+                    self.calls(&asker, song, is_new, &fields, move |call| again(call))??
+                }
+            };
+            return Ok(begins + &waited + &answer(&goes_on)?);
+        }
         // What takes long comes back as work still to do, and is done here: the song's thread has been let go by then.
         let answer = self.calls(&asker, song, is_new, &fields, move |call| match run {
+            Tool::TakesLong(_) if let Err(no) = crate::moved::hold(tool, call) => Err(no),
             // Only with an answer. After a refusal it's still to be told, and what takes long leaves it for the next one.
             Tool::WithSong(run) => run(call).map(|said| {
                 let said = crate::cue::news(call) + &said;
@@ -398,7 +437,9 @@ impl Desk {
             Tool::TakesLong(run) => run(call),
             Tool::ForAnyone(run) => run(call.dawai.stage().song().records(), call.fields)
                 .map(|said| Box::new(|_: GoesOn| Ok(said)) as Later),
-            Tool::InTurns(_) | Tool::Between(_) => unreachable!("it was done above"),
+            Tool::InTurns(_) | Tool::Halfway(_) | Tool::Between(_) => {
+                unreachable!("it was done above")
+            }
         })??;
         Ok(begins + &waited + &answer(&|| self.goes_on(is_there))?)
     }
