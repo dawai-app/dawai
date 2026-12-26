@@ -336,13 +336,16 @@ fn a_refused_undo_of_a_persons_own_says_which_is_before_it() {
     });
     let agents = agents_tempo(&desk, 90.0, None, 5);
     let ask = window.asks(json!({"is": "undo", "number": second}));
-    let refused = window.hears("refused");
-    assert_eq!((&refused["ask"], &refused["before"]), (&json!(ask), &first));
+    let refused = window.until(ask).pop().unwrap();
+    assert_eq!(
+        (&refused["is"], &refused["before"]),
+        (&json!("refused"), &first)
+    );
     // Now an agent's own undo is in the way of redoing the agent's change: that's no step of the person's.
     let again = agent_undoes(&desk, agents, 5);
     let ask = window.asks(json!({"is": "undo", "number": agents}));
-    let refused = window.hears("refused");
-    assert_eq!(refused["ask"], ask);
+    let refused = window.until(ask).pop().unwrap();
+    assert_eq!(refused["is"], "refused");
     assert_eq!(refused["causes"][0]["number"], again);
     assert_eq!(refused.get("before"), None);
 }

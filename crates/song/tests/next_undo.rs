@@ -220,6 +220,11 @@ fn before_a_change_is_the_persons_own_one_before_it() {
     assert_eq!(song.undo_before(&p1, agents), None);
     assert_eq!(song.undo_before(&p1, back), None);
     assert_eq!(song.undo_before(&p1, 99), None);
+    // Undone and done again, it's one step: its redo.
+    let undone = song.undo(last, by("p1")).unwrap();
+    let last = song.undo(undone, by("p1")).unwrap();
+    assert_eq!(song.next_undo(&p1).0, Some(last));
+    assert_eq!(song.undo_before(&p1, last), Some(dragged));
     // Somebody took it back meanwhile: still the one before it.
     song.undo(last, by("a1")).unwrap();
     assert_eq!(song.undo_before(&p1, last), Some(dragged));

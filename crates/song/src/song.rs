@@ -747,17 +747,28 @@ impl Song {
         let own = (self.since(0).rev()).filter(|c| c.by.who.counts_as(who));
         let mut counts = own
             .filter(|c| self.undone_by(c.number).is_none() && self.course(c, who) != Course::Back);
-        // A group is undone whole, by its newest change, so its older ones are no step of their own.
-        let mut groups = HashSet::new();
+        // A group is undone whole, by its newest change. And what was redone is undone by its redo. So the older ones are no
+        // steps of their own.
+        let mut steps = HashSet::new();
         let before = counts.find(|c| {
-            let is_newest = c.group.as_ref().is_none_or(|g| groups.insert(g.first));
-            is_newest && c.number < number
+            let (did, _) = self.went_back_to(c, who);
+            let step = did.group.as_ref().map_or(did.number, |g| g.first);
+            steps.insert(step) && c.number < number
         });
         before.map(|c| c.number)
     }
 
     /// What one of `who`'s own changes was to them.
-    fn course<'a>(&'a self, mut change: &'a Change, who: &Who) -> Course {
+    fn course(&self, change: &Change, who: &Who) -> Course {
+        match self.went_back_to(change, who).1 {
+            0 => Course::New,
+            n if n % 2 == 1 => Course::Back,
+            _ => Course::Again,
+        }
+    }
+
+    /// The new thing that one of `who`'s own changes goes back to, by undoing their own, and over how many undos.
+    fn went_back_to<'a>(&'a self, mut change: &'a Change, who: &Who) -> (&'a Change, usize) {
         let mut back = 0;
         while let Some(undone) = change.undoes.first().and_then(|n| self.change(*n))
             && undone.by.who.counts_as(who)
@@ -765,11 +776,7 @@ impl Song {
             back += 1;
             change = undone;
         }
-        match back {
-            0 => Course::New,
-            n if n % 2 == 1 => Course::Back,
-            _ => Course::Again,
-        }
+        (change, back)
     }
 
     /// The change that undid this one, if it's undone now.
