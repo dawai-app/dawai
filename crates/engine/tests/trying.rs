@@ -276,3 +276,46 @@ fn a_box_plays_eight_at_once_and_one_in_mono() {
         near(heard[19_000], 60.0 * most as f32, 0.01);
     }
 }
+
+/// A device that's being opened asks for nothing for a while, and whoever hears nothing presses again.
+#[test]
+fn many_taps_before_the_first_block_are_no_louder_than_one() {
+    let mut w = Write::default();
+    let notes = w.notes_box(&[("until", Set::Still(1.0))]);
+    let ends_later = w.inside(notes, "test_ends", &[("blocks", Set::Still(512.0))]);
+    w.chain(&[ends_later, notes]);
+    let plan = w.plan(tempo(120.0), notes);
+    let loudest = |taps: u64, held: u64| {
+        let (mut player, mut remote) = stands(plan.clone());
+        for number in 1..=taps {
+            remote.try_note(notes, (60, 127), number).unwrap();
+            remote.let_go_of_note(number).unwrap();
+        }
+        for number in taps + 1..=taps + held {
+            remote.try_note(notes, (60, 127), number).unwrap();
+        }
+        let heard = left(&fill(&mut player, 9_600));
+        heard.into_iter().fold(0.0, f32::max)
+    };
+    near(loudest(1, 0), 1.0, 0.01);
+    near(loudest(8, 0), 1.0, 0.01);
+    // Keys that are still down are all heard, and only they.
+    near(loudest(8, 2), 2.0, 0.01);
+}
+
+#[test]
+fn a_note_that_was_let_go_before_it_began_never_hangs_however_many_there_are() {
+    let (plan, notes) = plan(&[], vec![]);
+    let (mut player, mut remote) = stands(plan);
+    // One stays down, so what waits is never only pairs.
+    remote.try_note(notes, (60, 127), 1).unwrap();
+    for number in 2..=101 {
+        remote.try_note(notes, (61, 127), number).unwrap();
+        remote.let_go_of_note(number).unwrap();
+    }
+    let held = left(&fill(&mut player, 9_600));
+    assert!(held[RELEASE..].iter().all(|x| (x - 60.0).abs() < 0.01));
+    remote.let_go_of_note(1).unwrap();
+    let over = left(&fill(&mut player, 9_600));
+    assert!(over[RELEASE..].iter().all(|x| *x == 0.0));
+}
