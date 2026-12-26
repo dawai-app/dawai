@@ -11,15 +11,18 @@ use std::time::{Duration, Instant};
 const SECOND: Duration = Duration::from_secs(1);
 /// So long after a device was opened nothing counts: sound comes late there on a Mac that has plenty of time (#318).
 const OPENS: Duration = Duration::from_secs(2);
-/// It's nearly all the time there is from this part of it on, for so many seconds in a row.
+/// A second is hard from this part of the time on, or with so many slow callbacks. Single ones run out of time long before the
+/// average does, but one alone can come from anything on the Mac.
 const HARD: f64 = 0.8;
-const HARD_FOR: usize = 2;
+const SLOW: u64 = 2;
+/// It's nearly all the time there is if so many of the last seconds that are kept were hard.
+const HARD_IN: usize = 2;
 /// Below this it's easy again.
 const EASY: f64 = 0.65;
 /// It breaks up if sound came late in so many of the last seconds that are kept. It's over once all of those were easy.
 const LATE_IN: usize = 2;
 const KEPT: usize = 5;
-/// If the song used less than this on average, something else is to blame.
+/// If the song used less than this on average, something else is to blame, and nothing is said before it breaks up.
 const BLAMED: f64 = 0.5;
 /// So many tracks are named.
 const NAMED: usize = 3;
@@ -31,6 +34,24 @@ struct Went {
     used: f64,
     /// Sound didn't come in time.
     late: bool,
+    /// How many callbacks nearly took too long.
+    slow: u64,
+    /// The song gave no sound, so nobody could hear it break up.
+    silent: bool,
+}
+
+impl Went {
+    fn is_late(&self) -> bool {
+        self.late && !self.silent
+    }
+
+    fn is_hard(&self) -> bool {
+        !self.silent && (self.used >= HARD || self.slow >= SLOW)
+    }
+
+    fn is_easy(&self) -> bool {
+        self.silent || self.used < EASY && !self.late && self.slow < SLOW
+    }
 }
 
 #[derive(Debug, Default)]
@@ -47,23 +68,18 @@ impl Rule {
             self.last.pop_front();
         }
         let last = &self.last;
-        let breaks = last.iter().filter(|went| went.late).count() >= LATE_IN;
+        let breaks = last.iter().filter(|went| went.is_late()).count() >= LATE_IN;
         let is_blamed =
             last.iter().map(|went| went.used).sum::<f64>() >= BLAMED * last.len() as f64;
-        let is_hard = last.len() >= HARD_FOR
-            && last
-                .iter()
-                .rev()
-                .take(HARD_FOR)
-                .all(|went| went.used >= HARD);
-        let is_easy = last.len() == KEPT && last.iter().all(|went| went.used < EASY && !went.late);
+        let is_hard = last.iter().filter(|went| went.is_hard()).count() >= HARD_IN;
+        let is_easy = last.len() == KEPT && last.iter().all(Went::is_easy);
         // It only ever goes from the weaker to the stronger until it's over, so the words don't go back and forth.
         self.now = match self.now {
             Some(_) if is_easy => None,
             None | Some(HowBusy::Nearly) if breaks && !is_blamed => Some(HowBusy::NotTheSong),
             Some(HowBusy::Breaking) => Some(HowBusy::Breaking),
             _ if breaks && is_blamed => Some(HowBusy::Breaking),
-            None if is_hard => Some(HowBusy::Nearly),
+            None if is_hard && is_blamed => Some(HowBusy::Nearly),
             now => now,
         };
     }
@@ -72,10 +88,10 @@ impl Rule {
     fn may_blame(&self) -> bool {
         match self.now {
             Some(how) => how != HowBusy::NotTheSong,
-            None => {
-                let was_hard = self.last.back().is_some_and(|went| went.used >= HARD);
-                was_hard || self.last.iter().any(|went| went.late)
-            }
+            None => self
+                .last
+                .iter()
+                .any(|went| went.is_hard() || went.is_late()),
         }
     }
 }
@@ -115,6 +131,8 @@ impl OpenSong {
             self.busy.rule.next(Went {
                 used: took.as_secs_f64() / allowed.as_secs_f64() / numbers.part,
                 late: late(&numbers) > late(&before),
+                slow: numbers.slow.saturating_sub(before.slow),
+                silent: numbers.sounds == before.sounds,
             });
         }
         self.finds_the_most();
@@ -193,14 +211,18 @@ mod tests {
     use super::*;
     use HowBusy::{Breaking, Nearly, NotTheSong};
 
-    /// What it says after each of these seconds: how much was used, in percent, and `!` if sound came late.
+    /// What it says after each of these seconds: how much was used, in percent, `+2` if two callbacks were slow, `!` if sound came
+    /// late, and `_` if the song was silent.
     fn says(seconds: &str) -> Vec<Option<HowBusy>> {
         let mut rule = Rule::default();
         let each = seconds.split(' ').map(|second| {
-            let used = second.trim_end_matches('!').parse::<f64>().unwrap() / 100.0;
+            let (used, slow) = second.split_once('+').unwrap_or((second, "0"));
+            let number = |text: &str| text.trim_end_matches(['!', '_']).parse::<u32>().unwrap();
             rule.next(Went {
-                used,
-                late: second.ends_with('!'),
+                used: f64::from(number(used)) / 100.0,
+                late: second.contains('!'),
+                slow: number(slow).into(),
+                silent: second.contains('_'),
             });
             rule.now
         });
@@ -219,9 +241,26 @@ mod tests {
     fn it_warns_after_a_while_and_stops_once_its_easy() {
         let (no, nearly, breaks, other) = (None, Some(Nearly), Some(Breaking), Some(NotTheSong));
         for (seconds, wanted) in [
-            // Two in a row, and in between it stays as it is.
-            ("79 80 79 80 80", vec![no, no, no, no, nearly]),
-            ("79 79 79 79 79", vec![no; 5]),
+            // Two of the last five, and in between it stays as it is.
+            ("79 80 79 80 79", vec![no, no, no, nearly, nearly]),
+            ("80 79 79 79 79 80", vec![no; 6]),
+            // Slow callbacks count too, but not one alone, and not if the song has little to do with it.
+            (
+                "60+2 60 60 60 60+2 60",
+                [vec![no; 4], vec![nearly; 2]].concat(),
+            ),
+            ("60+1 60+1 60+1 60+1 60+1", vec![no; 5]),
+            ("40+9 40+9 40+9 40+9 40+9", vec![no; 5]),
+            (
+                "60+2 60+2 60+1 60+1 60+1 60+2 60+1 60+1 60+1 60+1 60+1",
+                [vec![no], vec![nearly; 9], vec![no]].concat(),
+            ),
+            // Nobody hears silence break up. Something that rings can, also after Pause.
+            ("90!_ 90!_ 90!_", vec![no; 3]),
+            (
+                "90! 90! 90 90_ 90_ 90_ 90_ 90_",
+                [vec![no], vec![breaks; 6], vec![no]].concat(),
+            ),
             (
                 "90 90 70 64 64 64 64 65 64 64 64 64 64 90",
                 [vec![no], vec![nearly; 11], vec![no; 2]].concat(),
