@@ -63,6 +63,15 @@ test("every example dawai can say is taken in", async () => {
   assert.equal(known(), was, "what it doesn't know, it leaves alone");
 });
 
+test("which samples can't be heard is known as dawai says it", async () => {
+  const { pretend, dawai } = await start(), said = example<Extract<FromDawai, { is: "not_loaded" }>>("dawai-not_loaded");
+  assert.deepEqual(dawai.known().notLoaded, [], "also from a dawai that doesn't say it");
+  pretend.say(said);
+  assert.deepEqual(dawai.known().notLoaded, said.not_loaded);
+  pretend.say({ is: "not_loaded", not_loaded: [] });
+  assert.deepEqual(dawai.known().notLoaded, []);
+});
+
 test("which player gives a track its notes is known until the song is gone, and a player that moves a setting has no words yet", async () => {
   const { pretend, dawai } = await start(), given = example<Extract<FromDawai, { is: "given" }>>("dawai-given"), n = SONG.find((x) => x.kind === "node" && x.is === "filter")!.id as Id;
   assert.deepEqual(dawai.known().given, [], "also from a dawai that doesn't say it");

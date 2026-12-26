@@ -1,6 +1,6 @@
 //! When a change is heard, for every tool that makes one: what an agent asks for, and the first line it reads back.
 use crate::names::{Names, grid_clip};
-use crate::performed::{covered, is_or_will_be, moved};
+use crate::performed::{covered, is_or_will_be, moved, recording};
 use crate::{Call, Dawai, Refusal, tempo};
 use song::{By, Fact, Id, Record, Records};
 use stage::{Ask, Asked, Place, Stage, When, bars_in_words};
@@ -129,7 +129,8 @@ pub fn landing(dawai: &dyn Dawai, asked: &Asked) -> String {
     }
     let changes = waiting.needs.iter().map(|number| format!("#{number}"));
     let files = waiting.loading.iter();
-    let files = files.map(|file| format!("the recording {file} to load"));
+    let records = dawai.stage().song().records();
+    let files = files.map(|file| format!("{} to load", recording(records, file)));
     let all: Vec<String> = changes.chain(files).collect();
     format!("#{number} waits for {}.", all.join(" and "))
 }

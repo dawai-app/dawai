@@ -5,7 +5,7 @@ use crate::files::NotTaken;
 use crate::songs::SongsWent;
 use crate::sounds::{self, SOUNDS, Sort, Sound};
 use crate::steps::{MadeUp, Wrong};
-use crate::{Address, Playback, Saving, Silent, VERSION, Volume};
+use crate::{Address, NotHere, Playback, Saving, Silent, VERSION, Volume};
 use kit::describe::{self, Def, Gives, Input, Moves, Unit};
 use serde_json::{Map, Value as Json, json};
 use song::saving::Sound as Ready;
@@ -15,8 +15,9 @@ use song::{
 };
 use stage::{
     Act, Ended, Found, InAFile, IsSet, Item, Keep, LeftOut, LoopPlays, Looping, Loops, Mover,
-    Moving, NextBar, NoteTool, OnTrack, PlayerIs, Refused, SettingTaken, StoppedAgents, Taker,
-    TempoBy, TempoTaken, ToolSetting, TrackGiven, TrackPlays, TurnedOn, Waiting, note_tools,
+    Moving, NextBar, NoteTool, OnTrack, PlayerIs, PlayersSetting, Refused, SettingTaken,
+    StoppedAgents, Taker, TempoBy, TempoTaken, ToolSetting, TrackGiven, TrackPlays, TurnedOn,
+    Waiting, note_tools,
 };
 use std::collections::{HashMap, HashSet};
 use time::Ticks;
@@ -282,6 +283,7 @@ pub fn whole(
         ("players", &now.players),
         ("keeps", &now.keeps),
         ("exports", &now.exports),
+        ("not_loaded", &now.not_loaded),
         ("measuring", &now.measuring),
     ] {
         out.extend(format!(",\"{name}\":").as_bytes());
@@ -348,6 +350,7 @@ pub struct Now {
     pub players: Json,
     pub keeps: Json,
     pub exports: Json,
+    pub not_loaded: Json,
     pub measuring: Json,
 }
 
@@ -388,6 +391,12 @@ impl Now {
         new.then(|| text(&json!({"is": "given", "given": self.given})))
     }
 
+    /// Which samples can't be heard, if that's news. It comes after the changes, so a window knows the sample.
+    pub fn not_loaded_since(&self, before: &Now) -> Option<Vec<u8>> {
+        let new = self.not_loaded != before.not_loaded;
+        new.then(|| text(&json!({"is": "not_loaded", "not_loaded": self.not_loaded})))
+    }
+
     /// How every player is, if that's news. After the changes too, so a window knows a player before it's named here.
     pub fn players_since(&self, before: &Now) -> Option<Vec<u8>> {
         let new = self.players != before.players;
@@ -425,6 +434,46 @@ impl Now {
         let new = self.solo != before.solo;
         new.then(|| text(&json!({"is": "solo", "solo": self.solo})))
     }
+}
+
+/// The samples whose recording can't be heard now. What's needed and used is in bytes.
+pub fn not_loaded(all: &[(Id, NotHere)]) -> Json {
+    let each = all.iter().map(|(sample, why)| {
+        let mut said = json!({ "sample": sample.to_string() });
+        said["how"] = match why {
+            NotHere::Loading => LOADING,
+            NotHere::Missing => "missing",
+            NotHere::CantBeRead(_) => "cant_be_read",
+            NotHere::DoesntFit { .. } => "doesnt_fit",
+        }
+        .into();
+        match why {
+            NotHere::Loading | NotHere::Missing => {}
+            NotHere::CantBeRead(why) => said["why"] = why.as_str().into(),
+            NotHere::DoesntFit { needs, used, limit } => {
+                for (name, bytes) in [("needs", needs), ("used", used), ("limit", limit)] {
+                    said[name] = (*bytes).into();
+                }
+            }
+        }
+        said
+    });
+    each.collect()
+}
+
+const LOADING: &str = "loading";
+
+/// Whether all that's different is that some of those that were loading aren't any more.
+pub fn only_loaded_on(before: &Json, now: &Json) -> bool {
+    let all = |list: &Json| list.as_array().cloned().unwrap_or_default();
+    let before = all(before);
+    let before: HashMap<&str, &Json> = { before.iter() }
+        .filter_map(|one| Some((one["sample"].as_str()?, one)))
+        .collect();
+    all(now).iter().all(|one| {
+        let was = one["sample"].as_str().and_then(|id| before.get(id));
+        was.is_some_and(|was| *was == one || was["how"] == LOADING)
+    })
 }
 
 /// Each change that was a keep and can still be changed, how many bars it kept, and whether they were asked for as the newest.
@@ -611,12 +660,19 @@ pub fn given(all: &[TrackGiven]) -> Json {
     each.collect()
 }
 
+/// What of a player isn't heard: each track with the player that's heard there instead, and each setting it gives a value for with
+/// how it is there.
+pub type Unheard = (Id, Vec<(Id, Id)>, Vec<(Id, String, PlayersSetting)>);
+
 /// How each player that's being heard is. `waiting`: its start is in the list of what's waiting. `by`: who started it, and nobody
 /// if it's stopped. `late`: what it gives was asked for in time and isn't ready, so what's written plays. `why`: what its row says
 /// of how it stopped, with `failed` if its code is at fault. One that's gone from the song while its removal waits has its `name`
-/// and `track`. `left_out`: those that a file misses, all of them or only one of the bars its clip is in.
+/// and `track`. `left_out`: those that a file misses, all of them or only one of the bars its clip is in. `not_heard`: the tracks
+/// and settings that another player is heard on `instead`. `not_moving`: the settings somebody gave back from it, or that a hand or
+/// a ramp has (`held`), and whose that was. `took_back`: who stopped a setting's own player by giving its setting back.
 pub fn players(
     all: &[(Id, PlayerIs)],
+    unheard: &[Unheard],
     waiting: &[Waiting],
     left_out: &[LeftOut],
     [song, sound]: [&Records; 2],
@@ -647,6 +703,9 @@ pub fn players(
                 if matches!(how, Ended::Failed { .. }) {
                     said["failed"] = true.into();
                 }
+                if let Ended::TookBack(who) = how {
+                    said["took_back"] = who.id().into();
+                }
             }
             _ => {}
         }
@@ -657,6 +716,39 @@ pub fn players(
             let track = on.and_then(|on| sound.get(on)?.owner());
             if let Some(track) = track.and_then(name) {
                 said["track"] = track.into();
+            }
+        }
+        if let Some((_, tracks, settings)) = unheard.iter().find(|(id, ..)| id == player) {
+            let set = |node: Id, setting: &str| json!({"set": node.to_string(), "field": format!("set.{setting}")});
+            let mut not_heard: Vec<Json> = tracks
+                .iter()
+                .map(|(track, other)| json!({"track": track.to_string(), "instead": other.to_string()}))
+                .collect();
+            let mut not_moving = vec![];
+            for (node, setting, is) in settings {
+                let mut one = set(*node, setting);
+                match is {
+                    PlayersSetting::Other(other) => {
+                        one["instead"] = other.to_string().into();
+                        not_heard.push(one);
+                    }
+                    PlayersSetting::GivenBack { by } => {
+                        one["by"] = by.id().into();
+                        not_moving.push(one);
+                    }
+                    PlayersSetting::Held { by } => {
+                        one["by"] = by.id().into();
+                        one["held"] = true.into();
+                        not_moving.push(one);
+                    }
+                    PlayersSetting::Heard | PlayersSetting::IsGone => {}
+                }
+            }
+            if !not_heard.is_empty() {
+                said["not_heard"] = not_heard.into();
+            }
+            if !not_moving.is_empty() {
+                said["not_moving"] = not_moving.into();
             }
         }
         if let Some(one) = left_out.iter().find(|one| one.player == *player) {
@@ -686,7 +778,9 @@ fn why_it_stopped(how: &Ended) -> Option<String> {
         }
         Ended::Late => "Stopped: it was late three loops in a row.".into(),
         Ended::Failed { why, .. } => format!("Failed: {}", sentence(why)),
-        Ended::By(_) | Ended::TookOver(_) | Ended::DidntStart { .. } => return None,
+        Ended::By(_) | Ended::TookBack(_) | Ended::TookOver(_) | Ended::DidntStart { .. } => {
+            return None;
+        }
     })
 }
 
@@ -2205,6 +2299,32 @@ mod tests {
                     .unwrap(),
                 ),
             ),
+            (
+                "dawai-not_loaded",
+                json(
+                    Now {
+                        not_loaded: not_loaded(&[
+                            (Id::new(Kind::Sample, 3), NotHere::Loading),
+                            (Id::new(Kind::Sample, 4), NotHere::Missing),
+                            (
+                                Id::new(Kind::Sample, 5),
+                                NotHere::CantBeRead("This file is damaged.".into()),
+                            ),
+                            (
+                                Id::new(Kind::Sample, 6),
+                                NotHere::DoesntFit {
+                                    needs: 90_000_000,
+                                    used: 3_950_000_000,
+                                    limit: 4_000_000_000,
+                                },
+                            ),
+                        ]),
+                        ..Now::default()
+                    }
+                    .not_loaded_since(&Now::default())
+                    .unwrap(),
+                ),
+            ),
             ("dawai-players", {
                 let mut two = Song::new(nodes());
                 // Ids have to have been given out, so these are asked for until they're the example's.
@@ -2250,6 +2370,15 @@ mod tests {
                                     },
                                 ),
                             ],
+                            &[(
+                                Id::new(Kind::Player, 71),
+                                vec![(Id::new(Kind::Track, 3), Id::new(Kind::Player, 72))],
+                                vec![(
+                                    Id::new(Kind::Node, 9),
+                                    "cutoff".into(),
+                                    PlayersSetting::GivenBack { by: Who::new("p1") },
+                                )],
+                            )],
                             &[],
                             &[LeftOut {
                                 player: Id::new(Kind::Player, 71),
@@ -2838,6 +2967,7 @@ mod tests {
             players: example["players"].clone(),
             keeps: example["keeps"].clone(),
             exports: example["exports"].clone(),
+            not_loaded: example["not_loaded"].clone(),
             measuring: example["measuring"].clone(),
         };
         let answers = [

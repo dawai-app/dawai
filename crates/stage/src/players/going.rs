@@ -81,8 +81,14 @@ impl Stage {
         true
     }
 
-    /// A cue stops it. Says whether there was anything to stop.
-    pub(crate) fn stops_player(&mut self, player: Id, by: &Who, turned: &mut Turned) -> bool {
+    /// A cue stops it, or gives back the setting it's on: `how` is which. Says whether there was anything to stop.
+    pub(crate) fn stops_player(
+        &mut self,
+        player: Id,
+        by: &Who,
+        how: fn(Who) -> Ended,
+        turned: &mut Turned,
+    ) -> bool {
         let has = self.players.has(player);
         if has {
             let runs = self.players.runs.get(&player);
@@ -92,10 +98,10 @@ impl Stage {
             // Whoever started it, and whoever is starting it again, once each.
             let all: BTreeMap<Who, u64> = runs.into_iter().chain(starts).collect();
             for (who, number) in all.into_iter().filter(|(who, _)| who != by) {
-                let how = Ended::By(by.clone());
+                let how = how(by.clone());
                 self.tell(&who, number, Told::PlayerEnded { player, how });
             }
-            self.ends(player, Ended::By(by.clone()), turned);
+            self.ends(player, how(by.clone()), turned);
         }
         has
     }

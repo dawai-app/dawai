@@ -2,8 +2,9 @@
 //!
 //! The song's thread only reads what's asked, looks whether it can be done, and hands over a copy of the song. Everything
 //! else is done on the agent's own thread, and the file is made on another one that goes on by itself.
+use crate::NotHere;
 use crate::about::{few, info};
-use crate::hear::{self, MOST_BARS, bar_ends, not_loaded};
+use crate::hear::{self, MOST_BARS, NotLoaded, bar_ends, not_loaded};
 use crate::look::values::Reading;
 use crate::mcp::Turns;
 use crate::names::Names;
@@ -249,10 +250,18 @@ fn ready(
         .into());
     };
     let tracks: Vec<Id> = records.of(Kind::Track).map(|(id, _)| id).collect();
-    if let [one, ..] = &not_loaded(&*call.dawai, &records, &tracks)[..] {
+    let lacks = not_loaded(&*call.dawai, &records, &tracks);
+    // One that won't come by itself goes first: waiting doesn't help there.
+    let is_coming = |one: &&NotLoaded| matches!(one.why, None | Some(NotHere::Loading));
+    if let Some(one) = lacks.iter().find(|one| !is_coming(one)).or(lacks.first()) {
+        let (name, is) = (&one.name, one.is());
+        let fix = match is_coming(&one) {
+            true => "Try again in a moment",
+            false => "Ask the person to look at it",
+        };
         return Err(Refusal::new(
-            format!("The recording \"{one}\" isn't loaded, so it would be silent in the file"),
-            "Try again in a moment, or ask the person to look at it",
+            format!("The recording \"{name}\" {is}, so it would be silent in the file"),
+            fix,
         )
         .into());
     }

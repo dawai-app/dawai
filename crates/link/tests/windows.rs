@@ -2818,3 +2818,43 @@ fn a_window_ramps_a_setting_and_stops_it() {
     let done = answer(&mut window, json!({"is": "stop_ramp", "tempo": true}));
     assert_eq!(done["is"], "answer", "{done}");
 }
+
+/// Many recordings arrive one by one while a song opens. Each makes another list, so windows get one now and then, and the last.
+#[test]
+fn a_window_hears_how_loading_goes_now_and_then_and_always_how_it_ended() {
+    const MANY: u64 = 300;
+    let desk = Desk::new();
+    let sample = |n: u64| Id::new(Kind::Sample, n);
+    desk.does(move |program| {
+        let all = (1..=MANY).map(|n| (sample(n), link::NotHere::Loading));
+        program.not_loaded = all.collect();
+    });
+    let mut window = desk.window();
+    let (_, whole) = window.greet(SECRET, None);
+    assert_eq!(whole["not_loaded"].as_array().unwrap().len(), MANY as usize);
+    let since = Instant::now();
+    for _ in 1..MANY {
+        desk.does(|program| program.not_loaded.remove(0));
+    }
+    desk.does(|program| program.not_loaded[0].1 = link::NotHere::Missing);
+    let left = json!([{"sample": sample(MANY).to_string(), "how": "missing"}]);
+    let mut told = 0;
+    // Nobody does anything after the last, and still it's told.
+    loop {
+        told += 1;
+        if window.hears("not_loaded")["not_loaded"] == left {
+            break;
+        }
+    }
+    let most = since.elapsed().as_millis() as usize / 100 + 2;
+    assert!(told <= most, "{told} lists, and {most} at most");
+    // One that can't be heard any more is told at once: that isn't loading on.
+    desk.does(move |program| program.not_loaded.push((sample(1), link::NotHere::Missing)));
+    assert_eq!(
+        window.hears("not_loaded")["not_loaded"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+}
