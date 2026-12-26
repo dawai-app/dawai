@@ -665,7 +665,7 @@ test("a box that nobody has joined up isn't in Sound's row, and stands after the
 });
 
 test("a setting that holds a recording or words says what's in it, and is nothing to turn", async () => {
-  const { page, faults } = await gallery.open("view=Sound&pretend=recordings"), patch = page.locator(".patch"), box = (at: Locator, name: string) => at.locator(".node", { has: page.getByRole("button", { name, exact: true }) });
+  const { page, faults } = await gallery.open("view=Sound&pretend=recordings"), patch = page.locator(".patch"), box = (at: Locator, name: string) => at.locator(".node", { has: page.getByRole("button", { name: new RegExp(`^${name}(,|$)`) }) });
   await page.getByRole("group", { name: "Vox: sound" }).getByRole("button", { name: "Cloud" }).click();
   await settled(page);
   const has = async (at: Locator) => [await at.getByRole("slider").evaluateAll((all) => all.map((e) => e.getAttribute("aria-label"))), await at.locator(".holds").allInnerTexts().then((all) => all.map((x) => x.replace(/\s*\n\s*/g, ": ")))];

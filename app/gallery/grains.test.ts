@@ -26,6 +26,8 @@ test("Grains is added, and its recording chosen from the keyboard", async () => 
   await panel(page).getByText("No recording", { exact: true }).waitFor();
   await page.waitForFunction(() => document.activeElement?.textContent === "Find a sound");
   await clean(page);
+  await page.locator(".editor .patch").getByRole("button", { name: /^Grains(,|$)/ }).dblclick();
+  await panel(page).waitFor();
 
   const long = "A very long recording of rain on a tin roof, the second take, with the window left open";
   await bring(page, [long, ...Array.from({ length: 50 }, (_, i) => `Take ${i + 1}`)]);
