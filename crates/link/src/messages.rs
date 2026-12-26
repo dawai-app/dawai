@@ -5,7 +5,7 @@ use crate::files::NotTaken;
 use crate::songs::SongsWent;
 use crate::sounds::{self, SOUNDS, Sort, Sound};
 use crate::steps::{MadeUp, Wrong};
-use crate::{Address, NotHere, Playback, Saving, Silent, VERSION, Volume};
+use crate::{Address, Busy, NotHere, Playback, Saving, Silent, VERSION, Volume};
 use kit::describe::{self, Def, Gives, Input, Moves, Unit};
 use serde_json::{Map, Value as Json, json};
 use song::saving::text::{put_change, put_record};
@@ -279,6 +279,7 @@ pub fn whole(
         ("playback", &now.playback),
         ("saving", &now.saving),
         ("troubles", &now.troubles),
+        ("busy", &now.busy),
         ("volume", &now.volume),
         ("next", &now.next),
         ("moved", &now.moved),
@@ -349,6 +350,7 @@ pub struct Now {
     pub playback: Json,
     pub saving: Json,
     pub troubles: Json,
+    pub busy: Json,
     pub volume: Json,
     pub next: Json,
     pub moved: Json,
@@ -443,6 +445,7 @@ impl Now {
             ("playback", &self.playback, &before.playback),
             ("saving", &self.saving, &before.saving),
             ("troubles", &self.troubles, &before.troubles),
+            ("busy", &self.busy, &before.busy),
             ("volume", &self.volume, &before.volume),
             ("next", &self.next, &before.next),
             ("exports", &self.exports, &before.exports),
@@ -1023,6 +1026,14 @@ pub fn troubles(all: &[Trouble]) -> Json {
     each.collect()
 }
 
+/// Whether the Mac can hardly keep up with the song. Null while it can.
+pub fn busy(now: Option<&Busy>) -> Json {
+    now.map_or(
+        Json::Null,
+        |now| json!({ "how": now.how.word(), "tracks": ids(&now.tracks) }),
+    )
+}
+
 pub fn volume(now: &Volume) -> Json {
     // In hundredths, as an f32 would have a long tail of digits.
     let db = now.db.map(|db| (f64::from(db) * 100.0).round() / 100.0);
@@ -1305,6 +1316,17 @@ impl Answer {
             }
             SongsWent::Exports(number) => {
                 json!({"is": "answer", "ask": ask, "export": number})
+            }
+            SongsWent::Made {
+                sample,
+                number,
+                notes,
+            } => {
+                let mut made = json!({"is": "answer", "ask": ask, "number": number, "sample": sample.to_string()});
+                if !notes.is_empty() {
+                    made["notes"] = notes.clone().into();
+                }
+                made
             }
             SongsWent::Shown => json!({"is": "answer", "ask": ask}),
             SongsWent::NewKey(at) => return Answer::address(ask, at),
@@ -1776,6 +1798,7 @@ fn put(out: &mut Vec<u8>, json: &Json) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::HowBusy;
     use crate::exports::{self, Apart, Export, ExportIs};
     use crate::measuring::{self, Broke, Clash, Measured, Measurement, MeasurementIs, ToMeasure};
     use nodes as _;
@@ -2252,6 +2275,11 @@ mod tests {
             wrong: "There's already a song called “Rain 2”.".into(),
             field: Some("name"),
         };
+        let made_sample = SongsWent::Made {
+            sample: Id::new(Kind::Sample, 9),
+            number: 431,
+            notes: vec!["It's almost silent: its peak is -64 dB".into()],
+        };
         // A node that a word of its settings finds, a sample, which says nothing of itself, and a sound that has a file.
         let mut sounds = Stage::new(Song::new(nodes()), 48_000.0);
         let sample = sounds.make_steps(|song| song.new_id(Kind::Sample));
@@ -2285,6 +2313,10 @@ mod tests {
             (
                 "dawai-answer-export",
                 json(Answer::songs(21, &SongsWent::Exports(2)).text()),
+            ),
+            (
+                "dawai-answer-made",
+                json(Answer::songs(25, &made_sample).text()),
             ),
             ("dawai-answer-measure", json(Answer::measures(24, 3).text())),
             (
@@ -2629,6 +2661,16 @@ mod tests {
                         Trouble::NearlyFull,
                         Trouble::NotRemembered,
                     ]),
+                    ..Now::default()
+                }),
+            ),
+            (
+                "dawai-busy",
+                now(Now {
+                    busy: busy(Some(&Busy {
+                        how: HowBusy::Nearly,
+                        tracks: vec![Id::new(Kind::Track, 3), Id::MAIN],
+                    })),
                     ..Now::default()
                 }),
             ),
@@ -3214,6 +3256,7 @@ mod tests {
             playback: example["playback"].clone(),
             saving: example["saving"].clone(),
             troubles: example["troubles"].clone(),
+            busy: example["busy"].clone(),
             volume: example["volume"].clone(),
             next: example["next"].clone(),
             moved: example["moved"].clone(),

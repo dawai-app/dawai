@@ -80,6 +80,7 @@ const TAKES: &[&str] = &[
     "export",
     "cancel_export",
     "show_export",
+    "make_sample",
     "measure",
     "cancel_measure",
     "file",
@@ -134,6 +135,35 @@ pub struct Volume {
     pub is_muted: bool,
     /// This dawai has nothing to play on, and never will.
     pub has_no_sound: bool,
+}
+
+/// How the Mac doesn't keep up with the song.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Busy {
+    pub how: HowBusy,
+    /// The tracks that use the most, the largest first. None if the song isn't the reason, or as long as nobody knows.
+    pub tracks: Vec<Id>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HowBusy {
+    /// It takes nearly all the time there is.
+    Nearly,
+    /// Sound keeps coming too late.
+    Breaking,
+    /// That too, but the song leaves more than half of the time.
+    NotTheSong,
+}
+
+impl HowBusy {
+    /// As a window is told.
+    pub fn word(self) -> &'static str {
+        match self {
+            HowBusy::Nearly => "nearly",
+            HowBusy::Breaking => "breaking",
+            HowBusy::NotTheSong => "not_the_song",
+        }
+    }
 }
 
 /// Why the recording of a sample can't be heard.
@@ -253,6 +283,8 @@ struct Window {
     exporting: Weak<()>,
     /// Is there while Finder is asked to show an export for it.
     showing: Weak<()>,
+    /// Is there while a sample is being made for it.
+    making: Weak<()>,
 }
 
 /// What became of one request.
@@ -563,6 +595,7 @@ impl Windows {
                 listing: Weak::new(),
                 exporting: Weak::new(),
                 showing: Weak::new(),
+                making: Weak::new(),
             });
             (self.windows.len() - 1, 0)
         });
@@ -689,6 +722,7 @@ impl Windows {
         }
         now.saving = messages::saving(&dawai.saving());
         now.troubles = messages::troubles(&dawai.troubles());
+        now.busy = messages::busy(dawai.busy().as_ref());
         now.volume = messages::volume(&dawai.volume());
         if has_changed || now.next.is_null() {
             now.next = messages::next(stage.song().next_undo(&self.you));
@@ -987,6 +1021,10 @@ impl Windows {
             OfSongs::ShowExport(_) => (
                 &mut self.windows[window].showing,
                 "dawai is still waiting for Finder. Try again in a moment.",
+            ),
+            OfSongs::MakeSample { .. } => (
+                &mut self.windows[window].making,
+                "dawai is still making the last sample you asked for. Try again in a moment.",
             ),
             OfSongs::NewKey => (
                 &mut self.making_a_key,

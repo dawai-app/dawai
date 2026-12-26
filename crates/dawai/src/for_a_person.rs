@@ -1,5 +1,5 @@
 //! What the person asks for in a window about their songs: which there are, a new one, another one, or a file of
-//! this one. The rules are in `tools`, the same as for agents. But nobody asks a person whether they really want it.
+//! this one, or a new sample of some of its bars. The rules are in `tools`, the same as for agents. But nobody asks a person whether they really want it.
 //! And what only a person can ask for: a new key for agents, and to see in Finder where an exported file is.
 //!
 //! Each request has a thread, which waits for the disk and takes turns on the song's. `link` sees to it that there are few.
@@ -8,11 +8,14 @@ use crate::bring_in::reason;
 use crate::owner::Back;
 use link::{OfSongs, SongsAsked, SongsWent, WantsExport};
 use serde_json::Map;
-use song::Who;
+use song::{Id, Who};
 use std::io::Write;
 use std::thread;
 use std::time::{Duration, Instant};
-use tools::{Asks, Call, Cant, Depth, No, Refusal, Which, begin_export, list_songs, open_another};
+use tools::{
+    Asks, Call, Cant, Depth, No, Refusal, Which, begin_export, list_songs, make_sample,
+    open_another,
+};
 
 /// How long it goes on at most, where it isn't the disk that hangs. By then the window has been told.
 const MOST: Duration = Duration::from_secs(30);
@@ -63,6 +66,7 @@ fn does(
         OfSongs::Open(name) => opens(person, Which::Open, name),
         OfSongs::New(name) => opens(person, Which::New, name),
         OfSongs::Export(wants) => return Some(exports(person, wants)),
+        OfSongs::MakeSample { of, bars } => return Some(makes_a_sample(person, *of, *bars)),
         OfSongs::ShowExport(number) => return Some(shows(person, *number)),
         OfSongs::NewKey => return Some(new_key(&person.back)),
     };
@@ -117,6 +121,26 @@ fn exports(
         export.cancel(None);
     }
     SongsWent::Exports(export.number())
+}
+
+fn makes_a_sample(person: &impl Asks, of: Id, bars: (i64, i64)) -> SongsWent {
+    match make_sample(person, of, bars) {
+        Ok(made) => SongsWent::Made {
+            sample: made.sample,
+            number: made.number,
+            notes: made.notes,
+        },
+        Err(Refusal { wrong, fix }) => {
+            // Such as why it's silent. What an agent would write is no help here, nor to be sent to oneself.
+            let is_for_agents =
+                fix.is_empty() || fix.contains(['"', '{']) || fix.contains("the person");
+            let wrong = match is_for_agents {
+                true => format!("{wrong}."),
+                false => format!("{wrong}. {fix}."),
+            };
+            SongsWent::Refused { wrong, field: None }
+        }
+    }
 }
 
 /// The window only has its number, so nothing but what dawai exported can be shown. It may be of a song that was open before.

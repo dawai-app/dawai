@@ -11,7 +11,7 @@
 //! - `values` is one value of anything that has one, read and written. `lists` is a whole list, and `slices` is where a
 //!   sample is cut, with `hits` for finding where.
 //! - `files` brings sound files in as new samples, and `from_file` is what a file's name says.
-//! - `record` turns some bars of the song into a new sample.
+//! - `record` turns some bars of the song into a new sample. `by_hand` is that for a person.
 //! - `notes` is the notes of a clip as text, and what has to change for them to be like that.
 //! - `shape` uses a note tool on the notes of a clip.
 //! - `act` is what's read of a step, and what the reply says about it.
@@ -22,6 +22,7 @@ use crate::about::plain_spaces;
 use crate::look::Room;
 use crate::look::landings;
 use crate::look::values::Reading;
+use crate::look::written;
 use crate::names::{Known, Numbered, Of, Thing};
 use crate::performed::{covered, moved};
 use crate::slow::{self, Turn};
@@ -40,6 +41,7 @@ mod act;
 mod add;
 pub(crate) use add::{Role, role};
 mod bars;
+pub(crate) mod by_hand;
 mod connect;
 mod copy;
 mod curve;
@@ -354,6 +356,9 @@ fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
         no @ Refused::PersonsLoop { .. } => only_a_loop(&no),
     })?;
     unseen::has_cut(call, &whole.cut);
+    if let Some(asked) = &asked {
+        written::has_written(call, asked.number);
+    }
     let first = match &asked {
         Some(asked) => heard::first_line(call.dawai, asked),
         None => "It was all like that already, so nothing was changed.".into(),
@@ -721,6 +726,7 @@ fn with_reading<T>(call: &Call, work: impl FnOnce(&Reading) -> T) -> T {
     let playback = call.dawai.playback();
     let room = Room {
         cant_save: None,
+        busy: None,
         tries: None,
         stage: call.dawai.stage(),
         is_playing: playback.is_playing,

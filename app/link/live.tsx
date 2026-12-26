@@ -22,6 +22,7 @@ import { removedBy } from "./who.ts";
 import { noLongerClips } from "./keep.ts";
 import { savedAs, useSaving } from "./saving.ts";
 import type { Ended, Stuck } from "./socket.ts";
+import { useBusy } from "./busy.ts";
 import { inTurn, useTroubles } from "./troubles.ts";
 import { place } from "./units.ts";
 
@@ -116,6 +117,7 @@ export function Live({ dawai, quit, stuck: ended, onAgain, onFirst, first }: { d
     say({ id: "another song", text, ...(notes.length > 0 && { stays: true }), ...back });
   }, [known.run]);
   useTroubles(known, setSaid);
+  useBusy(known, setSaid);
   useHeardLater(known, who, say, unsay);
   useSilent(known, silent, say, unsay);
   useStopped(known, who, act, say, unsay);

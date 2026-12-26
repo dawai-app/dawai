@@ -6,7 +6,7 @@ import { channels } from "../views/model.ts";
 import { bring, cut, type Bringing, type Brought, type FileHere } from "./bring.ts";
 import { heard, justChanged, type Lately, clipsIn } from "./changed.ts";
 import { Held, made, needs, renamed, withField } from "./held.ts";
-import { VERSION, type Answer, type Ask, type AskName, type Asks, type Chose, type Droppable, type Exporting, type Measuring, type Louder, type Fault, type Found, type FoundKind, type FromDawai, type ChangeableKeep, type Given, type Kept, type PlayerNow, type Hello, type HelloAgain, type Here, type Looping, type Solo, type SongName, type Stopped, type MadeUp, type Moved, type Mover, type NextBar, type NodeInfo, type NoteTool, type NotLoaded, type SoundInfo, type Next, type PlaceNow, type Plays, type Playing, type Playback, type Ref, type Refused, type Saving, type Silent, type Someone, type Step, type Taken, type TempoTaken, type TurnedOn, type Waiting, type WhatItDid, type Whole, type Volume, type Trouble } from "./messages.ts";
+import { VERSION, type Answer, type Ask, type Busy, type AskName, type Asks, type Chose, type Droppable, type Exporting, type Measuring, type Louder, type Fault, type Found, type FoundKind, type FromDawai, type ChangeableKeep, type Given, type Kept, type PlayerNow, type Hello, type HelloAgain, type Here, type Looping, type Solo, type SongName, type Stopped, type MadeUp, type Moved, type Mover, type NextBar, type NodeInfo, type NoteTool, type NotLoaded, type SoundInfo, type Next, type PlaceNow, type Plays, type Playing, type Playback, type Ref, type Refused, type Saving, type Silent, type Someone, type Step, type Taken, type TempoTaken, type TurnedOn, type Waiting, type WhatItDid, type Whole, type Volume, type Trouble } from "./messages.ts";
 import type { Edit, Id, Past } from "./records.ts";
 import type { More } from "./off.ts";
 import { boxesKeptOf, clipsKeptOf, keptOf, stillGoing, type Gone, type GoneBox, type GoneClip, onTheirWay } from "./going.ts";
@@ -32,7 +32,7 @@ export interface Address { address: string; key: string; isNew?: boolean; made?:
 /** What became of a request. `not made`: the connection broke before it got there. `unknown`: it broke, and nobody can say.
  *  `along`: how many later ones went with it, because they were about something new in it. `number`: the change it made. `ids` and
  *  `outcome`: of an edit, what its new things are called now, and what it did beside its facts. `tried`: the change that a refused `back` was about. */
-export type Outcome = { is: "done"; address?: Address; songs?: readonly SongName[]; found?: readonly Found[]; more?: number; number?: number; ids?: Record<MadeUp, Id>; outcome?: WhatItDid; keep?: Kept; export?: number; stopped?: Stopped; silent?: Silent } | { is: "nothing" } | { is: "refused"; why: Refused; along: number; tried?: number } | { is: "not made" } | { is: "unknown" } | { is: "went along" } | { is: "gone" };
+export type Outcome = { is: "done"; address?: Address; songs?: readonly SongName[]; found?: readonly Found[]; more?: number; number?: number; ids?: Record<MadeUp, Id>; outcome?: WhatItDid; keep?: Kept; export?: number; stopped?: Stopped; sample?: Id; notes?: string[]; silent?: Silent } | { is: "nothing" } | { is: "refused"; why: Refused; along: number; tried?: number } | { is: "not made" } | { is: "unknown" } | { is: "went along" } | { is: "gone" };
 /** `tracks`: what it's about. `clips`: those it changed, known only of a change this window was there for. `redone`: the change that brought it back. To undo it again is to undo that one. `together`: the words for its whole group. */
 export interface Happened { change: Edit | Past; tracks?: readonly Id[]; clips?: readonly Id[]; together?: string; undone?: { by: number; who: string }; redone?: number }
 
@@ -83,6 +83,7 @@ export interface Known {
   playback: Playback;
   volume?: Volume; // nothing from a dawai that has none
   saving?: Saving; // nothing until this dawai has said it
+  busy?: Busy; // the Mac can hardly keep up with the song, or not at all
   troubles: readonly Trouble[]; // what's wrong with the song although it's open
   next: Next;
   happened: readonly Happened[]; // newest first, also from before this window opened
@@ -459,14 +460,14 @@ export class Dawai {
   }
 
   /** An answer: what was asked is in the song by now, or was refused. The song itself has been told already. */
-  #settle(ask: number, refused?: Refused, { ids = {}, outcome, number, songs, found, more, keep, export: begun, stopped, silent }: Pick<Answer, "ids" | "outcome" | "number" | "songs" | "found" | "more" | "keep" | "export" | "stopped" | "silent"> = {}, address?: Address) {
+  #settle(ask: number, refused?: Refused, { ids = {}, outcome, number, songs, found, more, keep, export: begun, stopped, sample, notes, silent }: Pick<Answer, "ids" | "outcome" | "number" | "songs" | "found" | "more" | "keep" | "export" | "stopped" | "sample" | "notes" | "silent"> = {}, address?: Address) {
     this.#answered = Math.max(this.#answered, ask); // a save can be answered after what was asked later
     const p = [...this.#pending, ...this.#plain].find((o) => o.ask === ask);
     if (!p) return;
     if (!refused) {
       const named = Object.keys(ids).length > 0;
       if (named) for (const o of this.#pending) if (o !== p && o.steps) o.steps = o.steps.map((s) => renamed(s, ids));
-      this.#finish(p, { is: "done", ...(address && { address }), ...(songs && { songs }), ...(found && { found: found.filter(isKnown), more }), ...(number !== undefined && { number }), ...(named && { ids }), ...(outcome && { outcome }), ...(keep && { keep }), ...(begun !== undefined && { export: begun }), ...(stopped && { stopped }), ...(silent && { silent }) });
+      this.#finish(p, { is: "done", ...(address && { address }), ...(songs && { songs }), ...(found && { found: found.filter(isKnown), more }), ...(number !== undefined && { number }), ...(named && { ids }), ...(outcome && { outcome }), ...(keep && { keep }), ...(begun !== undefined && { export: begun }), ...(stopped && { stopped }), ...(sample && { sample, notes }), ...(silent && { silent }) });
     } else {
       // What was still to be sent about its new things can't be done either.
       if (p.mine === "undo") this.#below = refused.before;
@@ -616,6 +617,7 @@ export class Dawai {
       case "playback": this.#at(m.playback.place, m.playback.playing && this.#known.playback.playing && m.playback.turn === this.#known.playback.turn); return this.#tell({ playback: m.playback });
       case "volume": return this.#tell({ volume: m.volume });
       case "saving": return this.#tell({ saving: m.saving });
+      case "busy": return this.#tell({ busy: m.busy ?? undefined });
       case "troubles": return this.#tell({ troubles: m.troubles });
       case "moved": this.#held.moves(m.moved); return this.#tell({ moved: m.moved });
       case "next": return this.#tell({ next: m.next });
@@ -710,7 +712,7 @@ export class Dawai {
     const { songs } = this;
     this.#moved = false;
     this.#takes(m.taken, m.people);
-    this.#tell({ state: "on", fault: undefined, taken: m.taken, tempoTaken: m.tempo_taken ?? undefined, turnedOn: this.#turnedOn(m.turned_on ?? []), given: m.given ?? [], notLoaded: m.not_loaded ?? [], players: m.players ?? [], keeps: m.keeps ?? [], exports: m.exports ?? [], measuring: m.measuring ?? undefined, louder: m.louder ?? undefined, people: this.#people(m.people), waiting: m.waiting, lately: missed ? [] : this.#heard(m.waiting), plays: m.plays, moved: m.moved, loop: m.loop, solo: m.solo, bars: m.bars ?? [], playback: m.playback, saving: m.saving, troubles: m.troubles ?? [], volume: m.volume, next: m.next, songs, openedBy: this.#hello?.opened_by, songBefore: this.#hello?.before, notes: this.#hello?.notes, run: this.#hello?.run, ...(m.happened && { happened: this.#before(m.happened), gone: { ...this.#known.gone, ...m.gone } }), ...lost });
+    this.#tell({ state: "on", fault: undefined, taken: m.taken, tempoTaken: m.tempo_taken ?? undefined, busy: m.busy ?? undefined, turnedOn: this.#turnedOn(m.turned_on ?? []), given: m.given ?? [], notLoaded: m.not_loaded ?? [], players: m.players ?? [], keeps: m.keeps ?? [], exports: m.exports ?? [], measuring: m.measuring ?? undefined, louder: m.louder ?? undefined, people: this.#people(m.people), waiting: m.waiting, lately: missed ? [] : this.#heard(m.waiting), plays: m.plays, moved: m.moved, loop: m.loop, solo: m.solo, bars: m.bars ?? [], playback: m.playback, saving: m.saving, troubles: m.troubles ?? [], volume: m.volume, next: m.next, songs, openedBy: this.#hello?.opened_by, songBefore: this.#hello?.before, notes: this.#hello?.notes, run: this.#hello?.run, ...(m.happened && { happened: this.#before(m.happened), gone: { ...this.#known.gone, ...m.gone } }), ...lost });
     if (!this.#places) this.#watchPlace();
     if (this.isAttended()) this.here();
     for (const p of this.#plain) if (p.ask === undefined) this.#put(p, { ...p.plain!, ask: ++this.#asks });
@@ -870,6 +872,7 @@ export class Dawai {
 
   #tell(what: Partial<Known>) {
     if (what.playback?.playing && !this.#known.playback.playing) { this.#highest.clear(); what = { ...what, peaks: {} }; }
+    this.#shown?.lacks(what.notLoaded ?? this.#known.notLoaded);
     const music = "music" in what ? undefined : this.#shown && this.#known.state !== "other" && (this.#ready || this.#known.music) ? this.#shown.music(new Set(onTheirWay(what.waiting ?? this.#known.waiting).flatMap((w) => w.makes ?? []))) : undefined, now = { ...this.#known, ...what, ...this.#going(what.waiting ?? this.#known.waiting, what.moved ?? this.#known.moved), music };
     if (music && this.#known.music && music.time !== this.#known.music.time) this.#from = { place: this.#place(), since: this.#clock.now(), off: 0 }; // from here on it goes by the new tempo
     if ((Object.keys(now) as (keyof Known)[]).every((k) => now[k] === this.#known[k])) return;

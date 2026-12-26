@@ -31,6 +31,14 @@ pub struct Counts {
     tells: AtomicBool,
     overloads: AtomicU64,
     over_time: AtomicU64,
+    /// The same of all callbacks with a song to play, in billionths of a second: see [`Numbers::took`].
+    took: AtomicU64,
+    allowed: AtomicU64,
+    /// How much sound was asked for since the device was opened, in billionths of a second.
+    open: AtomicU64,
+    /// The bits of an f64: see [`Counts::warns_as_if`]. 0 stands for all of it.
+    part: AtomicU64,
+    over_part: AtomicU64,
     /// How long it took, and how long it could have, in billionths of a second. Both in one, so they belong together.
     longest: AtomicU64,
     memory: AtomicU64,
@@ -65,6 +73,16 @@ pub struct Numbers {
     /// How many callbacks took longer than the sound they gave lasts.
     pub over_time: u64,
     pub longest: Option<Longest>,
+    /// How long all callbacks took in which there was a song to play, also one that stands still and only rings, and how long they
+    /// could have. Together they say how much of the time there is a song uses.
+    pub took: Duration,
+    pub allowed: Duration,
+    /// How long the device has been open, by the sound it asked for.
+    pub open: Duration,
+    /// For trying a warning without a busy Mac: the part of the time that it goes by, which is 1 if nobody asked for another, and how
+    /// many callbacks with a song to play took longer than that. Nothing else here goes by it.
+    pub part: f64,
+    pub over_part: u64,
     /// How often a callback reserved or freed memory. Nothing if this program isn't built to count that, with
     /// `kit::CountMemory`.
     pub memory: Option<u64>,
@@ -93,6 +111,8 @@ pub(crate) struct Done {
     pub dropout: bool,
     /// The song hadn't begun when it came.
     pub early: bool,
+    /// There's a song to play.
+    pub plays: bool,
     pub memory: u64,
     pub song: f32,
     pub would: f32,
@@ -112,6 +132,18 @@ impl Counts {
         self.overloads.fetch_add(1, Relaxed);
     }
 
+    /// Whoever warns of too little time goes by this part of it. It changes no other number, and no sound.
+    pub fn warns_as_if(&self, part: f64) {
+        self.part.store(part.to_bits(), Relaxed);
+    }
+
+    fn part(&self) -> f64 {
+        match self.part.load(Relaxed) {
+            0 => 1.0,
+            bits => f64::from_bits(bits),
+        }
+    }
+
     pub(crate) fn overloads(&self) -> u64 {
         self.overloads.load(Relaxed)
     }
@@ -124,6 +156,7 @@ impl Counts {
     pub(crate) fn waits(&self) {
         self.waiting.store(true, Relaxed);
         self.most.store(0, Relaxed);
+        self.open.store(0, Relaxed);
         self.plays.store(false, Relaxed);
         self.heard_now();
     }
@@ -164,6 +197,13 @@ impl Counts {
         self.early_dropouts.fetch_add(early as u64, Relaxed);
         let over = done.took > done.allowed;
         self.over_time.fetch_add(over as u64, Relaxed);
+        self.open.fetch_add(billionths(done.allowed), Relaxed);
+        if done.plays {
+            self.took.fetch_add(billionths(done.took), Relaxed);
+            self.allowed.fetch_add(billionths(done.allowed), Relaxed);
+            let over = done.took.as_secs_f64() > done.allowed.as_secs_f64() * self.part();
+            self.over_part.fetch_add(over as u64, Relaxed);
+        }
         self.memory.fetch_add(done.memory, Relaxed);
         if done.song > SILENT {
             self.heard_now();
@@ -216,6 +256,11 @@ impl Counts {
                 took: Duration::from_nanos(took as u64),
                 allowed: Duration::from_nanos(allowed as u64),
             }),
+            took: Duration::from_nanos(self.took.load(Relaxed)),
+            allowed: Duration::from_nanos(self.allowed.load(Relaxed)),
+            open: Duration::from_nanos(self.open.load(Relaxed)),
+            part: self.part(),
+            over_part: self.over_part.load(Relaxed),
             memory: counts_memory().then(|| self.memory.load(Relaxed)),
             song: loud(&self.song),
             would: loud(&self.would),
@@ -262,6 +307,7 @@ mod tests {
             allowed: Duration::from_micros(allowed),
             dropout: false,
             early: false,
+            plays: true,
             memory: 0,
             song: 0.0,
             would: 0.0,

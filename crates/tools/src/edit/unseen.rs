@@ -6,6 +6,7 @@ use crate::look::full::in_full;
 use crate::look::notes_changed;
 use crate::look::page::fit_in;
 use crate::look::values::Reading;
+use crate::look::written::{self, ABOUT};
 use crate::names::{Numbered, Of, Thing};
 use crate::seen::SLICES;
 use crate::{Call, Refusal, Seen, Shown};
@@ -19,6 +20,8 @@ pub type Read = (Id, String);
 const MOST_CHANGES: usize = 10;
 /// The most characters for the things as they are now.
 const FOR_THE_THINGS: usize = 5_500;
+/// The least of that, after the text about the song.
+const FEWEST_FOR_THINGS: usize = 1_500;
 /// The most slices named one by one.
 const MOST_NUMBERS: usize = 3;
 /// The most characters for one change.
@@ -127,6 +130,14 @@ fn check_with(
     });
     let heads: Vec<String> = heads.collect();
 
+    // It goes first and whole, or the agent would write over words it never read.
+    let is_about = |(id, field): &(Id, String)| *id == Id::SONG && field == ABOUT;
+    let about = all.iter().any(|(field, _)| is_about(field));
+    let about = about.then(|| written::now(song, &|who| call.name_of(who)));
+    let about = about.flatten().map(|about| about + "\n\n");
+    let for_things = FOR_THE_THINGS
+        .saturating_sub(about.as_ref().map_or(0, |about| about.chars().count()))
+        .max(FEWEST_FOR_THINGS);
     let (lines, (things, shown)) = with_reading(call, |reading| {
         let mut lines = vec![];
         let mut for_notes = FOR_THE_NOTES;
@@ -153,7 +164,7 @@ fn check_with(
             .iter()
             .filter_map(|thing| in_full(reading, *thing, None).ok());
         let blocks: Vec<_> = blocks.flatten().collect();
-        (lines, fit_in(&blocks, FOR_THE_THINGS))
+        (lines, fit_in(&blocks, for_things))
     });
     let another = (!others.is_empty()).then(|| with_reading(call, |r| means_another(r, &others)));
     let replaces = replaces.map(|whose| {
@@ -163,6 +174,10 @@ fn check_with(
     });
     let fix: Vec<String> = another.into_iter().chain(replaces).collect();
     seen.has_shown(song, shown);
+    if about.is_some() {
+        seen.has_read(song);
+    }
+    let about = about.unwrap_or_default();
     // What the list names is known now too, even if the thing itself is too long to be shown whole.
     let told = all
         .into_iter()
@@ -176,7 +191,7 @@ fn check_with(
     );
     Err(Refusal::new(
         format!(
-            "Someone else changed this, and you hadn't seen it yet:\n{}\nHow it is now:\n{things}",
+            "Someone else changed this, and you hadn't seen it yet:\n{}\nHow it is now:\n{about}{things}",
             lines.join("\n")
         ),
         fix.join(". "),

@@ -8,6 +8,7 @@ use crate::player::tries::Try;
 use crate::ready::Ready;
 use crate::settings::blocks_ahead;
 use crate::spare::Spare;
+use crate::times::Times;
 use crate::voices::tried::Tried;
 use kit::describe::Def;
 use kit::{BLOCK, SampleRate};
@@ -124,6 +125,8 @@ pub struct Remote {
     levels: VecDeque<(u64, Levels)>,
     /// And were in those it has handed back.
     levels_before: Kept,
+    /// How long the tracks of the last plan take.
+    times: Times,
     away: usize,
     /// How many plans there have been after the first.
     count: u64,
@@ -226,6 +229,7 @@ pub(crate) fn connect(ready: &mut Ready, start: Start) -> (Line, Remote) {
         plans: VecDeque::from([(0, knobs(&described))]),
         levels: VecDeque::from([(0, ready.levels.clone())]),
         levels_before: vec![],
+        times: ready.times.clone(),
         described,
         away: 0,
         count: 0,
@@ -455,6 +459,8 @@ impl Remote {
         let room = |_: &usize| vec![Place::NOWHERE; ahead].into_boxed_slice();
         let (number, time, late) = (self.count + 1, ready.time.clone(), ready.late);
         let levels = ready.levels.clone();
+        ready.times.wanted = self.times.wanted.clone();
+        let times = ready.times.clone();
         let swap = Swap {
             number,
             at: match when {
@@ -480,6 +486,7 @@ impl Remote {
         self.away += 1;
         self.plans.push_back((number, knobs(&described)));
         self.levels.push_back((number, levels));
+        self.times = times;
         self.described = described;
         Ok(number)
     }
@@ -674,6 +681,18 @@ impl Remote {
     pub fn levels(&mut self) -> Vec<(NodeId, [f32; 2])> {
         let plans = self.levels.iter().map(|(_, levels)| levels);
         taken(plans, &mut self.levels_before)
+    }
+
+    /// Whether to measure how long each track takes, from the next block on. It costs a little, so not for longer than needed.
+    pub fn time_tracks(&self, wanted: bool) {
+        self.times.wanted.store(wanted, Relaxed);
+    }
+
+    /// How long the nodes of each track of the last plan took since this was last asked, in billionths of a second and only in some
+    /// blocks, so they can only be compared with each other. Each is known by its [`loud`](crate::Track::loud) node. What was
+    /// measured in a plan before is left out.
+    pub fn track_times(&self) -> Vec<(NodeId, u64)> {
+        self.times.take()
     }
 
     /// The next node that failed since this was last asked.

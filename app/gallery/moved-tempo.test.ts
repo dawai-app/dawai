@@ -111,14 +111,15 @@ test("with “Not saved”, a loop and a solo too, “Keep” and then “Clear�
     assert.deepEqual(await said(), ["Keep what I’m hearing", "Clear solo", null], state);
     await page.setViewportSize({ width: 1080, height: 700 });
     await settled(page);
-    assert.deepEqual(await said(), ["Keep", "Clear solo", "Keep what I’m hearing"], state);
+    assert.deepEqual(await said(), ["Keep", "Clear", "Keep what I’m hearing"], state);
     await fits();
     assert.deepEqual(await problems(page), [], state);
-    // Something more in the bar, as a long list of bars would be: now the second one gives way too.
+    // Something more in the bar, as a long list of bars would be: it still fits, and Back is still there.
     await page.locator(".topbar .people").evaluate((e) => e.insertAdjacentHTML("afterend", '<i style="flex: none; width: 30px"></i>'));
     await page.evaluate(() => dispatchEvent(new Event("resize")));
     assert.deepEqual(await said(), ["Keep", "Clear", "Keep what I’m hearing"], state);
     await fits();
+    assert.equal(await page.getByRole("button", { name: "Back", exact: true }).isVisible(), true, state);
     assert.equal(await clear.getAttribute("title"), "Clear solo");
     assert.deepEqual(faults, [], state);
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -129,7 +130,7 @@ test("at no width does the top bar run over, and it gives way no more than it di
   for (const state of ["tempo-changes&soloed=bass&unsaved", "tempo-ramp&soloed=bass&unsaved=failing", "solo-two", "full"]) {
     const { page, faults } = await gallery.open(`view=Song&state=${state}&loop=on`), steps: number[] = [];
     // Either side of the two widths that always take a step, and the widths the longer words didn't fit at.
-    for (const width of [1500, 1440, 1380, 1321, 1320, 1260, 1201, 1200, 1140, 1080]) {
+    for (const width of [1600, 1440, 1380, 1321, 1320, 1260, 1201, 1200, 1140, 1080]) {
       await page.setViewportSize({ width, height: 700 });
       await settled(page);
       const { over, step } = await page.locator(".topbar").evaluate((e) => ({ over: e.scrollWidth - e.clientWidth, step: Number(e.dataset.step?.split(" ").at(-1) ?? 0) }));
