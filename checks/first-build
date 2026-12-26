@@ -33,4 +33,19 @@ say(sh(f"timeout 100 perf record -F 199 -g -o /tmp/p {keep.start[0]} 2>&1 | tail
 say("SELF\n" + sh("perf report -i /tmp/p --no-children -g none --percent-limit 0.8 --stdio 2>/dev/null | grep -v '^#' | cut -c1-170 | head -60"))
 say("WITH WHAT THEY CALL\n" + sh("perf report -i /tmp/p --children -g none --percent-limit 2 --stdio 2>/dev/null | grep -v '^#' | cut -c1-190 | head -90"))
 os.chdir(Path(__file__).resolve().parent.parent)
+def each(what, start):
+    went = run(type(keep)(keep.name, keep.crate, keep.folder, keep.main, start, {**keep.env, "RUSTC_BOOTSTRAP": "1"}), ["--test-threads=1", "-Zunstable-options", "--report-time"])
+    say(f"KEEP {what}: {went.processor:.1f} s of processor time, {went.count('passed')} passed {went.why}")
+    return {n: float(t) for n, t in re.findall(r"^test (\S+).*? <([\d.]+)s>", went.said, re.M)}
+now = each("now", keep.start)
+import json
+def released():
+    out = subprocess.run("cargo test --release --locked -p dawai --test keep --no-run --message-format=json-render-diagnostics", shell=True, stdout=subprocess.PIPE, text=True).stdout
+    return [m["executable"] for m in map(json.loads, out.splitlines()) if m.get("executable") and m["target"]["name"] == "keep"][0]
+fast = timed("the same test in release", released)
+quick = each("in release", [fast])
+for n in sorted(now, key=lambda n: -now[n])[:30]: say(f"TEST {now[n]:.2f} now, {quick.get(n, -1):.2f} in release  {n}")
+os.chdir(keep.folder)
+say(sh(f"timeout 60 perf record -F 199 -g -o /tmp/r {fast} 2>&1 | tail -2"))
+say("SELF IN RELEASE\n" + sh("perf report -i /tmp/r --no-children -g none --percent-limit 1.5 --stdio 2>/dev/null | grep -v '^#' | cut -c1-170 | head -40"))
 sys.exit(1)
