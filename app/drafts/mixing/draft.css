@@ -2,7 +2,6 @@
 .draft { height: 100vh; display: grid; grid-template-columns: minmax(0, 1fr) 284px; }
 .draft > main { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 18px; padding: 14px; overflow: auto; }
 .draft > .side { grid-area: auto; }
-.draft h3 { font-size: var(--text-body); color: var(--dim); }
 
 .strip-row { display: flex; gap: 6px; padding-bottom: 4px; } /* room for the ring round a level the keyboard is on */
 .strip-row .column { flex: 1 0 104px; min-width: 0; display: grid; gap: 6px; }
@@ -22,12 +21,8 @@
 .pair { display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: center; gap: 8px; }
 .halves { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .halves .menu select { padding-right: 20px; }
-.measure { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
 .knobs { display: grid; grid-template-columns: 64px 64px minmax(0, 1fr); gap: 6px; align-items: center; }
 .knobs .reading { min-width: 0; }
-.bands { display: grid; gap: 7px; }
-.number { display: flex; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--line); }
-.number > :first-child { flex: 1; }
 
 /* Agreed with the chief designer for the shared Level and Amount: #176 builds it there. A level with no meter is a plain line, not a dark box, which means silent. */
 .no-meter .level:not(.muted) .well { background: var(--line); }

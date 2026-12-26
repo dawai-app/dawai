@@ -1283,6 +1283,14 @@ impl Answer {
         Answer::no(ask, refusal)
     }
 
+    /// The change that the person's next undo tries, when this one of theirs couldn't be undone.
+    pub fn before(mut self, before: Option<u64>) -> Answer {
+        if let Some(before) = before {
+            self.by_itself["before"] = before.into();
+        }
+        self
+    }
+
     /// Like a refusal of the song's, for what it would take.
     pub fn not_here(ask: u64, not: &sounds::Not, new: &MadeUp) -> Answer {
         let mut refused = plain(ask, &not.wrong, Some(not.fix));
@@ -2910,6 +2918,20 @@ mod tests {
         let example = example("dawai-refused");
         assert_eq!(shape(&written), shape(&example));
         for field in ["ask", "why", "id", "name"] {
+            assert_eq!(written[field], example[field], "{field}");
+        }
+
+        // And of an undo, with the change that the next one tries.
+        let longer = |quarters| Step::set(clips, "for", Ticks::from_quarters(quarters));
+        let mut edit = |step| stage.edit(vec![step], Ask::person(by())).unwrap().unwrap();
+        let mine = edit(longer(16.0)).number;
+        edit(longer(20.0));
+        let refused = stage.undo(mine, Ask::person(by())).unwrap_err();
+        let answer = Answer::refused(5, &refused, &MadeUp::new(), &Who::new("p1"), &[]);
+        let written = answer.before(Some(409)).by_itself;
+        let example = self::example("dawai-refused-undo");
+        assert_eq!(shape(&written), shape(&example));
+        for field in ["wrong", "why", "before"] {
             assert_eq!(written[field], example[field], "{field}");
         }
     }

@@ -7,6 +7,8 @@ import { AgentsPanel, Frame, Macros, Road, SoundTrouble, TopBar, changeRow, goin
 import { Selected, Tools } from "./buttons.tsx";
 import { useChosen, type Choice } from "./chosen.ts";
 import { Export, NO_EXPORT } from "./export.tsx";
+import { Measure } from "./measure.tsx";
+import { kept, NOTHING_MEASURED } from "./measured.ts";
 import type { KeepAsked } from "./keep.tsx";
 import { SoundsPanel, type Search } from "./sounds.tsx";
 import { openSound, type AtBox } from "./tabs/sound.tsx";
@@ -121,6 +123,8 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   // The form under "Change" after "Put in the song". It takes that notice's place, at the bottom.
   const [putBox, setPutBox] = useState<Put & { n: number }>(), putAt = useRef<HTMLSpanElement>(null);
   const [exporting, setExporting] = useState(NO_EXPORT); // the Master tab's form, also while another tab is shown
+  const [measured, setMeasured] = useState(NOTHING_MEASURED); // the same, and earlier measurements for "was"
+  if (kept(measured, live.song.measuring) !== measured) setMeasured(kept(measured, live.song.measuring));
   const [waited, wait] = useState(false); // something has been in the next 8 bars since the window opened
   if (!waited && live.song.coming.some((c) => !c.when)) wait(true);
   useEffect(() => { if (trouble) { setKeepBox(undefined); setPutBox(undefined); } }, [trouble]); // nothing can be changed, and Keep's button is gone
@@ -351,6 +355,15 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
     setOpen(true);
     intoSight(track);
   };
+  /** "Show" in Measurements: that track, and while nothing plays, the song goes to that beat. */
+  const showMeasured = (track: string, beat?: number) => {
+    pick(track);
+    intoSight(track);
+    if (beat === undefined || now.playing || act.cannot?.has("seek")) return;
+    act.seek(beat);
+    line.reveal(beat);
+    if (!line.shows(beat)) line.following = false;
+  };
   /** A copy has another id each time, and what was picked goes over to it. */
   const changePut = async (put: Put, from: number, bars: number) => {
     const old = put.copies.map((c) => c.id), had = old.map((id) => picked.clips.has(id)), done = (await act.changePut(put, from, bars)) || undefined;
@@ -407,6 +420,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       </>}
       panel={panel}
       master={!none && song.exports && <Export song={song} act={act} state={exporting} set={setExporting} />}
+      measurements={!none && song.measuring && <Measure song={song} act={act} state={measured} set={setMeasured} selected={selected} onShow={showMeasured} />}
       onPanel={setPanel}
       clipped={!none && song.master?.clipped}
       onSeen={act.clearClipped}

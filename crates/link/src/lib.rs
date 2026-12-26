@@ -198,6 +198,9 @@ pub trait Dawai {
     fn jump(&mut self, to: Ticks, by: song::By) -> Result<(), String>;
     /// How loud a person hears it here. Windows are told when that changes.
     fn volume(&self) -> Volume;
+    /// The person is at a window: it got the focus, or they pressed something in it. It's no press of theirs on anything here, and
+    /// lets nothing be heard. It's only so that Play is instant, and must not wait for a sound device.
+    fn a_person_is_here(&mut self);
     /// A person's hand has Volume here, in dB from the song's own level, or off. It's no edit, and only a window asks for it.
     fn turns_the_volume(&mut self, to: Option<f32>);
     /// A person launches clips, stops tracks or gives them back to the song. Without `when` it's on the next bar line while

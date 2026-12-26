@@ -37,6 +37,8 @@ mod rewrites;
 mod songs;
 #[path = "together/still_heard.rs"]
 mod still_heard;
+#[path = "together/swapped.rs"]
+mod swapped;
 #[path = "../../link/tests/common/window.rs"]
 mod window;
 use agent::{Agent, number, opens, person, song};

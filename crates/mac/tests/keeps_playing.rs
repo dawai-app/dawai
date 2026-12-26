@@ -196,6 +196,23 @@ fn a_device_that_cant_be_opened_is_tried_again_and_says_why() {
     goes_on(0.0, hear(&device, 0.1).0);
 }
 
+/// Somebody works in the window all the while.
+#[test]
+fn whoever_is_there_doesnt_make_it_try_a_device_that_refuses_more_often() {
+    let device = Pretend::with(1, 48_000);
+    device.world().refuses = Some("It's busy.");
+    let (mut keeper, hands) = Keeper::new(device.clone(), ALOUD, Arc::default());
+    keeper.look();
+    let waits = between_tries(&device, || {
+        for _ in 0..3 {
+            hands.wake();
+            keeper.look_early();
+        }
+        keeper.look();
+    });
+    assert_eq!(waits, [10, 20, 40, 80, 80, 80]);
+}
+
 #[test]
 fn a_rate_the_engine_cant_play_is_said_and_the_next_one_plays() {
     let device = Pretend::with(1, 768_000);

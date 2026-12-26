@@ -170,7 +170,7 @@ export interface Asks {
    *  as an agent's ramp is: a waiting one is cancelled with `cancel`, and a hand on the setting ends it. */
   ramp: { set: Id; field: string; to: number; bars: number; when?: Moment };
   /** A ramp that's under way ends where it is, at once, whoever started it: a setting's, or the tempo's. With none under way
-   *  nothing changes, and that's no refusal. */
+   *  nothing changes, and that's no refusal, unless someone else's hand is on the setting. */
   stop_ramp: { set: Id; field: string } | { tempo: true };
   /** A person's hand has the tempo here now, in quarter notes a minute: one for every step of a drag, which dawai glides
    *  between. It's never an edit. While the song is stopped, what still rings follows. */
@@ -261,9 +261,14 @@ export type Ask = { [A in AskName]: { is: A; ask: number } & Asks[A] }[AskName];
 /** What the person has chosen in this window, by ids of one kind: notes, clips, tracks or a node. With `from` and `to` it's these
  *  bars of the tracks. With no ids nothing is chosen. It's for agents to be told, so that they know what "this" is, and nothing else
  *  comes of it: it isn't saved, and no other window hears of it. dawai has what a window said last, until that one's connection
- *  ends. It's the only thing with no `ask`, as nothing is answered: an id that dawai doesn't know is left out. Only for a dawai
+ *  ends. It has no `ask`, as nothing is answered: an id that dawai doesn't know is left out. Only for a dawai
  *  that has `chosen` in `takes`. */
 export interface Chose { is: "chosen"; ids: Id[]; from?: number; to?: number }
+
+/** The person is at this window: it has the focus as it connects, or gets it, or they press something in it. Not again within 30
+ *  seconds. While the song stands still dawai then has the sound device open, on silence, so that Play is heard at once. It's no
+ *  press, and lets nothing be heard. It has no `ask`, as nothing is answered. Only for a dawai that has `here` in `takes`. */
+export interface Here { is: "here" }
 
 // dawai to the window.
 
@@ -596,8 +601,9 @@ export type Why = "not_allowed" | "not_there" | "in_the_way" | "loop" | "in_use"
 /** A request that changed nothing. `wrong` and `fix` are one sentence each, for a person. A new thing goes by its made-up name.
  *  `step`: which of an edit's steps it's about, counted from 0, if that's known. For
  *  `would_keep` and `keep`: `field` is "bars" or "at" if it's about one of them, `needs_place`: it has to be said where the bars
- *  go, and `moment`: the press, in every refusal of one that came without `of`. */
-export interface Refused { is: "refused"; ask: number; wrong: string; fix?: string; step?: number; why?: Why; id?: Ref; name?: string; field?: string; causes?: Cause[]; causes_in_all?: number; needs_place?: true; moment?: number }
+ *  go, and `moment`: the press, in every refusal of one that came without `of`. For an `undo` of the person's own change:
+ *  `before`, the number their undo would have if that change weren't there, so that the next one can try it. */
+export interface Refused { is: "refused"; ask: number; wrong: string; fix?: string; step?: number; why?: Why; id?: Ref; name?: string; field?: string; causes?: Cause[]; causes_in_all?: number; needs_place?: true; moment?: number; before?: number }
 export interface Cause { id?: Ref; name?: string; field?: string; number?: number; who?: string }
 
 /** The song has stopped for good because of a fault in dawai. The sound may go on. It answers all that was still open: nobody
