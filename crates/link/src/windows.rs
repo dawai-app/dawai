@@ -21,7 +21,7 @@ use crate::steps::{self, MadeUp};
 use crate::{Dawai, Heard, Line};
 use serde_json::{Map, Value as Json, json};
 use song::{AddSample, By, Id, Step, Who};
-use stage::{Act, Ask, Item, Loops, Refused, Stage, Things};
+use stage::{Act, Ask, Is, Item, Loops, Refused, Sort, Stage, Things};
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -80,8 +80,8 @@ const BARS: usize = 8;
 /// How long what's searched for can be, and what kinds of thing can be asked for alone. `tools` has the same for agents.
 const LONGEST: usize = 80;
 const KINDS: [&str; 4] = ["node", "note tool", "sample", "sound"];
-/// How many of what's found a window is told.
-const MOST_FOUND: usize = 50;
+/// How many of what's found a window is told, of each sort that its menu can show alone.
+const MOST_OF_A_SORT: usize = 50;
 /// And this too, once an agent has something to come for.
 const ADDRESS: &str = "address";
 const NEW_KEY: &str = "new_key";
@@ -1358,8 +1358,19 @@ impl Windows {
     }
 }
 
+/// What a window's menu shows it under: instruments, effects, recordings, or none of them.
+fn sort_shown(is: Is) -> usize {
+    match is {
+        Is::Node(Sort::Source) | Is::Sound => 0,
+        Is::Node(Sort::Effect) => 1,
+        Is::Sample => 2,
+        Is::Node(Sort::Control) | Is::NoteTool | Is::Help => 3,
+    }
+}
+
 /// The search agents have, for a window. It gets everything that fits: after what has exactly the name that was asked for
-/// comes what has the words, so a sample "Kick 1" is still there once "kick" is typed out.
+/// comes what has the words, so a sample "Kick 1" is still there once "kick" is typed out. Each sort is cut off by
+/// itself, so a thousand samples don't push out the instruments that a window then asks to see alone.
 fn find(number: u64, ask: &Map<String, Json>, stage: &Stage, you: &Who) -> Answer {
     let refused = |wrong: String, fix: &str| {
         let fix = fix.into();
@@ -1398,6 +1409,14 @@ fn find(number: u64, ask: &Map<String, Json>, stage: &Stage, you: &Who) -> Answe
     }
     let rest = things.search(asked).items;
     let in_all = first.len() + rest.len();
-    let shown: Vec<&Item> = first.iter().chain(rest).take(MOST_FOUND).collect();
+    let mut of_each = [0; 4];
+    let all = first.iter().chain(rest);
+    let shown: Vec<&Item> = all
+        .filter(|item| {
+            let so_far = &mut of_each[sort_shown(item.is)];
+            *so_far += 1;
+            *so_far <= MOST_OF_A_SORT
+        })
+        .collect();
     Answer::found(number, asked, &shown, in_all - shown.len())
 }

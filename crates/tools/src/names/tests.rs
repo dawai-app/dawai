@@ -317,7 +317,7 @@ fn slices_go_by_their_number() {
 
 #[test]
 fn what_is_not_there_lists_what_is() {
-    let song = small();
+    let mut song = small();
     assert_eq!(
         refused(&song.made, "drums"),
         "There's nothing called \"drums\". The tracks are Bass, Pads, Reverb and Master."
@@ -326,6 +326,16 @@ fn what_is_not_there_lists_what_is() {
         refused(&song.made, "filter"),
         "There's nothing called \"filter\". On a track there's Bass/Filter and Pads/Filter."
     );
+    // What isn't the song's at all.
+    let no = refused(&song.made, " Volume");
+    assert!(no.contains("only they can move it. How loud"), "{no}");
+    // But what's called that in the song comes first.
+    song.made.node(song.bass, "filter", "Volume");
+    let no = refused(&song.made, "volume");
+    assert!(no.contains("On a track there's Bass/Volume"), "{no}");
+    let row = [("name", "Volume".into()), ("order", 2.0.into())];
+    let row = song.made.make(Kind::Row, row);
+    assert_eq!(found(&song.made, "volume"), row);
     let no = refused(&song.made, "pads/answer");
     assert!(
         no.starts_with("There's no \"answer\" on Pads. It has Pads/"),

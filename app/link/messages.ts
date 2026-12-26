@@ -187,7 +187,8 @@ export interface Asks {
   /** Another key for agents, answered like `address` once it's saved and counts. From then on the old one lets nobody in, but what
    *  agents have waiting or running carries on. If it's refused, the old one still counts. One at a time for all windows. */
   new_key: object;
-  /** The search agents have. `for` is what was typed, 80 characters at most. Without `kind` it's for everything. */
+  /** The search agents have. `for` is what was typed, 80 characters at most. Without `kind` it's for everything. The answer
+   *  has at most 50 instruments (`sound`s among them), 50 effects, 50 samples and 50 of the rest. */
   find: { for: string; kind?: FoundKind };
   /** What a Keep would do. Nothing changes, and no number is used. */
   would_keep: Keeping;
@@ -515,7 +516,7 @@ export interface NextNow { is: "next"; next: Next }
  *  `new_key`: the old one was damaged, so agents that knew it have to be told this address. `made`: the person last made a new one
  *  then, in milliseconds since 1970, and the same goes for those.
  *  `instructions`: what an agent should read before it works here, to copy. `songs`: by name, and one is `open`.
- *  `stopped`: what `stop_agents` ended. `export`: the number of the one that `export` began, and `measuring` of what `measure` began. `found`: what a search gave, the best first, and `more` how many others there are. `keep`: what `would_keep` or `keep` found
+ *  `stopped`: what `stop_agents` ended. `export`: the number of the one that `export` began, and `measuring` of what `measure` began. `found`: what a search gave, the best first, and `more` how many others there are that were left out. `keep`: what `would_keep` or `keep` found
  *  or did. */
 export interface Answer { is: "answer"; ask: number; number?: number; ids?: Record<MadeUp, Id>; outcome?: WhatItDid; address?: string; key?: string; new_key?: true; made?: number; instructions?: string; export?: number; measuring?: number; songs?: SongName[]; found?: Found[]; more?: number; keep?: Kept; stopped?: Stopped }
 /** What `stop_agents` ended: how many changes it cancelled, ramps (one on the tempo too) and players, and whether the song

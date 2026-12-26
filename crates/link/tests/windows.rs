@@ -2560,15 +2560,24 @@ fn an_exact_name_comes_first_and_hides_nothing() {
 }
 
 #[test]
-fn a_window_is_told_only_the_best_and_how_many_others_there_are() {
-    let names: Vec<String> = (1..=60).map(|n| format!("Tom {n}")).collect();
+fn a_window_is_told_only_the_best_of_each_sort_and_how_many_others_there_are() {
+    let names: Vec<String> = (1..=60).map(|n| format!("Effect {n}")).collect();
     let names: Vec<&str> = names.iter().map(String::as_str).collect();
     let (desk, mut window) = with_samples(&names);
-    let theirs = searched(&desk, "tom");
-    let answer = answer(&mut window, json!({"is": "find", "for": "tom"}));
-    assert_eq!(answer["more"], theirs.len() - 50);
-    let mine = found(&mut window, json!({"is": "find", "for": "tom"}));
-    assert_eq!(mine, theirs[..50]);
+    // The samples have the word in their names, so all of them are better than any effect.
+    let theirs = searched(&desk, "effect");
+    let samples: Vec<_> = theirs.iter().filter(|one| one.0 == "sample").collect();
+    assert_eq!(samples.len(), 60);
+    assert_eq!(theirs[..60].iter().collect::<Vec<_>>(), samples);
+    let others = theirs.len() - 60;
+    assert!((1..=50).contains(&others), "{theirs:?}");
+
+    let answer = answer(&mut window, json!({"is": "find", "for": "effect"}));
+    let mine = found(&mut window, json!({"is": "find", "for": "effect"}));
+    // Ten samples too many. No effect is pushed out by them.
+    assert_eq!(answer["more"], 10);
+    let kept = theirs.iter().filter(|one| !samples[50..].contains(one));
+    assert_eq!(mine, kept.cloned().collect::<Vec<_>>());
 }
 
 #[test]
