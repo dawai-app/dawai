@@ -1,7 +1,7 @@
 // What a box with a trigger listens to: a small box under it in the patch, and in its panel.
 import { useEffect, useRef, useState } from "react";
 import { Choices, Menu } from "../look/index.ts";
-import { heardAt, type Act, type Node, type Song, type Tap, type Track } from "./model.ts";
+import { heardAt, type Act, type Node, type Song, type Tap, type Channel } from "./model.ts";
 
 /** "Kick", or "Kick and Snare" when an agent has connected both. */
 export const heardSays = (song: Pick<Song, "tracks">, from: readonly string[]) => {
@@ -10,7 +10,7 @@ export const heardSays = (song: Pick<Song, "tracks">, from: readonly string[]) =
 };
 
 /** What can be chosen: every other track, and the Notes boxes of one that has several. Not the whole of its own. */
-function choices(song: Song, own: Track): { name: string; from: string }[] {
+function choices(song: Song, own: Channel): { name: string; from: string }[] {
   const taken = new Map<string, number>();
   return song.tracks.flatMap((t) => {
     const boxes = t.nodes.filter((n) => n.holds && !n.inside);
@@ -23,7 +23,7 @@ function choices(song: Song, own: Track): { name: string; from: string }[] {
   });
 }
 
-export function Listens({ song, track, node, act }: { song: Song; track: Track; node: Node; act: Act }) {
+export function Listens({ song, track, node, act }: { song: Song; track: Channel; node: Node; act: Act }) {
   const { from, sound } = node.hears!, all = choices(song, track), own = sound ? "Its own sound" : "Nothing";
   // Why the last choice wasn't made, for as long as it still listens to what it did then.
   const [no, setNo] = useState<{ why: string; at: string }>();
