@@ -1256,6 +1256,16 @@ impl Session {
         self.landed_now(asked.landed.as_ref(), counts);
     }
 
+    /// What landed at the same moment as this one, but after it.
+    fn landed_after(&self, number: u64) -> BTreeSet<u64> {
+        let noted = self.stage.log_since(0).filter_map(|entry| entry.noted);
+        let mut parts = noted.map(|noted| &noted.landed);
+        let has = |part: &Together| part.edits.contains(&number);
+        let parts = parts.find(|parts| parts.iter().any(has));
+        let after = { parts.into_iter().flatten() }.skip_while(|part| !has(part));
+        after.skip(1).flat_map(|part| part.edits.clone()).collect()
+    }
+
     /// What should be sounding, and whether it is.
     fn landed_now(&mut self, landed: Option<&Landed>, counts: &mut Counts) {
         let Some(now) = landed else { return };
@@ -1275,15 +1285,19 @@ impl Session {
         }
         let earlier = self.landed.clone();
         for number in &now.edits {
-            let mut undone = self.change(*number).undoes.iter();
-            if undone.any(|n| !earlier.contains(n) && !now.edits.contains(n)) {
-                self.early.insert(*number);
-            }
-            if let Some(oldest) = self.change(*number).undoes.iter().min().copied() {
+            let undoes = &self.change(*number).undoes;
+            if let Some(oldest) = undoes.iter().min().copied() {
+                // At one moment some can land after others, and the log has them in that order.
+                let after = self.landed_after(*number);
+                let is_there =
+                    |n: &u64| earlier.contains(n) || (now.edits.contains(n) && !after.contains(n));
+                let is_early = undoes.iter().any(|n| !is_there(n));
                 let since = { self.stage.song().since(oldest) }.map(|c| c.number);
                 let since = since.take_while(|n| n < number);
-                let waited = since.filter(|n| !earlier.contains(n) && !now.edits.contains(n));
-                let waited = waited.collect();
+                let waited = since.filter(|n| !is_there(n)).collect();
+                if is_early {
+                    self.early.insert(*number);
+                }
                 self.waited.insert(*number, waited);
             }
             assert!(self.landed.insert(*number), "it lands once");
