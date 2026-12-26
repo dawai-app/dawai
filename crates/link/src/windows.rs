@@ -39,7 +39,7 @@ const SLOW: &str =
     "the disk is slow, so the last changes aren't on it yet. dawai is still saving them";
 
 /// What can always be asked for. `file` is to bring a sound file, over a connection of its own.
-const TAKES: [&str; 34] = [
+const TAKES: [&str; 35] = [
     "edit",
     "turn",
     "undo",
@@ -51,6 +51,7 @@ const TAKES: [&str; 34] = [
     "jump",
     "loop",
     "launch",
+    "start",
     "stop",
     "back",
     "solo",
@@ -613,6 +614,7 @@ impl Windows {
             tempo_taken: messages::tempo_taken(stage.tempo_taken()),
             turned_on: messages::turned_on(stage.turned_on()),
             given: messages::given(&stage.given()),
+            players: messages::players(&stage.players(), &waiting),
             keeps: messages::keeps(stage.changeable()),
             exports: exports::told(&dawai.exports(), &self.you),
             measuring: measuring::told(dawai.measurement().as_ref()),
@@ -646,6 +648,7 @@ impl Windows {
         let tempo_taken = now.tempo_taken_since(&self.now);
         let turned_on = now.turned_on_since(&self.now);
         let given = now.given_since(&self.now);
+        let players = now.players_since(&self.now);
         let keeps = now.keeps_since(&self.now);
         all.extend(new.into_iter().map(|text| (None, Text::new(text.into()))));
         self.now = now;
@@ -669,6 +672,7 @@ impl Windows {
         all.extend(tempo_taken.map(|text| (None, Text::new(text.into()))));
         all.extend(turned_on.map(|text| (None, Text::new(text.into()))));
         all.extend(given.map(|text| (None, Text::new(text.into()))));
+        all.extend(players.map(|text| (None, Text::new(text.into()))));
         all.extend(keeps.map(|text| (None, Text::new(text.into()))));
         // And so a window still has a track as soloed when it's told that it was removed, and can say so.
         all.extend(soloed.map(|text| (None, Text::new(text.into()))));
@@ -1206,7 +1210,8 @@ impl Windows {
                 }
             }
             (
-                "launch" | "stop" | "back" | "solo" | "unsolo" | "give_back" | "ramp" | "stop_ramp",
+                "launch" | "start" | "stop" | "back" | "solo" | "unsolo" | "give_back" | "ramp"
+                | "stop_ramp",
                 _,
             ) => {
                 let (records, sound) = (dawai.stage().song().records(), dawai.stage().sound());

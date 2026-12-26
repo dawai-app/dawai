@@ -13,8 +13,8 @@ use song::saving::text::{put_change, put_record};
 use song::{Change, Fact, Hold, Id, Kind, Nodes, Refusal, Song, Value, Who, Why, name_of_setting};
 use stage::{
     Act, InAFile, IsSet, Item, Keep, Looping, Loops, Mover, Moving, NextBar, NoteTool, OnTrack,
-    Refused, SettingTaken, StoppedAgents, Taker, TempoBy, TempoTaken, ToolSetting, TrackGiven,
-    TrackPlays, TurnedOn, Waiting, note_tools,
+    PlayerIs, Refused, SettingTaken, StoppedAgents, Taker, TempoBy, TempoTaken, ToolSetting,
+    TrackGiven, TrackPlays, TurnedOn, Waiting, note_tools,
 };
 use std::collections::{HashMap, HashSet};
 use time::Ticks;
@@ -277,6 +277,7 @@ pub fn whole(
         ("tempo_taken", &now.tempo_taken),
         ("turned_on", &now.turned_on),
         ("given", &now.given),
+        ("players", &now.players),
         ("keeps", &now.keeps),
         ("exports", &now.exports),
         ("measuring", &now.measuring),
@@ -342,6 +343,7 @@ pub struct Now {
     pub tempo_taken: Json,
     pub turned_on: Json,
     pub given: Json,
+    pub players: Json,
     pub keeps: Json,
     pub exports: Json,
     pub measuring: Json,
@@ -382,6 +384,12 @@ impl Now {
     pub fn given_since(&self, before: &Now) -> Option<Vec<u8>> {
         let new = self.given != before.given;
         new.then(|| text(&json!({"is": "given", "given": self.given})))
+    }
+
+    /// How every player is, if that's news. After the changes too, so a window knows a player before it's named here.
+    pub fn players_since(&self, before: &Now) -> Option<Vec<u8>> {
+        let new = self.players != before.players;
+        new.then(|| text(&json!({"is": "players", "players": self.players})))
     }
 
     /// Which keeps can still be changed, if that's news. It comes after the changes, so a window knows the line.
@@ -595,6 +603,26 @@ pub fn given(all: &[TrackGiven]) -> Json {
         let mut said = json!({"track": one.track.to_string(), "player": one.player.to_string()});
         if one.is_late {
             said["late"] = true.into();
+        }
+        said
+    });
+    each.collect()
+}
+
+/// How each player is. `waiting`: its start is in the list of what's waiting. `by`: who started it, and nobody if it's stopped.
+pub fn players(all: &[(Id, PlayerIs)], waiting: &[Waiting]) -> Json {
+    let each = all.iter().map(|(player, is)| {
+        let start = Act::StartPlayer { player: *player };
+        let line = waiting.iter().find(|one| one.acts.contains(&start));
+        let (state, by) = match is {
+            PlayerIs::Running { by, .. } => ("running", Some(by)),
+            _ if line.is_some() => ("waiting", line.map(|one| &one.who)),
+            PlayerIs::Starting { by } => ("starting", Some(by)),
+            PlayerIs::NotStarted | PlayerIs::Ended { .. } => ("stopped", None),
+        };
+        let mut said = json!({"player": player.to_string(), "state": state});
+        if let Some(by) = by {
+            said["by"] = by.id().into();
         }
         said
     });
@@ -1900,6 +1928,30 @@ mod tests {
                 ),
             ),
             (
+                "dawai-players",
+                json(
+                    Now {
+                        players: players(
+                            &[
+                                (
+                                    Id::new(Kind::Player, 71),
+                                    PlayerIs::Running {
+                                        by: Who::new("a1"),
+                                        in_loop: None,
+                                        too_short: false,
+                                    },
+                                ),
+                                (Id::new(Kind::Player, 72), PlayerIs::NotStarted),
+                            ],
+                            &[],
+                        ),
+                        ..Now::default()
+                    }
+                    .players_since(&Now::default())
+                    .unwrap(),
+                ),
+            ),
+            (
                 "dawai-bars",
                 now(Now {
                     bars: bars(&[next_bar(20, 132.5, false), next_bar(17, 136.5, true)]),
@@ -2470,6 +2522,7 @@ mod tests {
             tempo_taken: example["tempo_taken"].clone(),
             turned_on: example["turned_on"].clone(),
             given: example["given"].clone(),
+            players: example["players"].clone(),
             keeps: example["keeps"].clone(),
             exports: example["exports"].clone(),
             measuring: example["measuring"].clone(),
