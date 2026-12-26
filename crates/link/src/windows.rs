@@ -267,6 +267,9 @@ pub struct Windows {
     clipped: u64,
     /// Something was done since, so those may be elsewhere, also while it's paused.
     owes: bool,
+    /// The song has another change, or others wait. Until they're told where each setting is, a window shows one that waits as if
+    /// it were heard, and a hand would begin there.
+    owes_at_once: bool,
     /// Another one listens, which hasn't been told where they are.
     is_new: bool,
     names: u64,
@@ -372,6 +375,7 @@ impl Windows {
             moving: SettingsNow::default(),
             clipped: 0,
             owes: false,
+            owes_at_once: false,
             is_new: false,
             heard: None,
             keeps_looked: None,
@@ -759,6 +763,7 @@ impl Windows {
         // Everything else that a request caused comes before its answer, which can be inside a change. But for what has to
         // come after the changes: see below.
         let mut all = vec![];
+        self.owes_at_once |= has_changed || now.waiting != self.now.waiting;
         let moved = now.moved_since(&self.now);
         let new = now.since(&self.now);
         let soloed = now.solo_since(&self.now);
@@ -911,6 +916,11 @@ impl Windows {
         self.want_places() && self.owes
     }
 
+    /// Whether they have to be told now, and not when it's time again.
+    pub fn owes_places_at_once(&self) -> bool {
+        self.want_places() && self.owes_at_once
+    }
+
     /// Where it's heard now, how loud each track is, and where the settings are that something moves. When it begins or stops,
     /// [`Windows::look`] says exactly where. After a pause it only says anything if something is heard, once each time it falls
     /// silent, and if such a setting is elsewhere than they know, such as after a jump, or something else has it. And if Master has
@@ -937,6 +947,7 @@ impl Windows {
         if now.is_playing
             && !(sounds || has_clipped)
             && is_between
+            && !self.owes_at_once
             && self.told.as_ref() == Some(&now)
         {
             return;
@@ -946,7 +957,7 @@ impl Windows {
             self.heard = Some(Instant::now());
         }
         let before = std::mem::replace(&mut self.sounds, sounds);
-        self.owes = false;
+        (self.owes, self.owes_at_once) = (false, false);
         // With 200 tracks this takes some 0.4 ms, so it can go along each time.
         let moving = SettingsNow::new(&dawai.moving(), dawai.people());
         let has_news = !moving.moving.is_empty() || clipped > 0;

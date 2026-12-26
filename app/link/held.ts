@@ -1,5 +1,5 @@
 // The song as this window has it: the records dawai last said, over them the settings that something else than the song sets
-// just now, and over those the person's own requests that have no answer yet. So what a person does shows at once, and a refusal, or the whole song again, needs nothing to be put back by hand.
+// just now or that isn't heard yet, and over those the person's own requests that have no answer yet. So what a person does shows at once, and a refusal, or the whole song again, needs nothing to be put back by hand.
 import type { Action, MadeUp, Moved, Ref, Step } from "./messages.ts";
 import type { Edit, Fact, Id, Kind, Settings, Thing, Value } from "./records.ts";
 
@@ -14,6 +14,7 @@ export class Held {
   readonly #laid = new Set<Ref>(); // where the two may differ
   #asked: Asked[] = [];
   #moved: readonly Moved[] = [];
+  #still: readonly Heard[] = [];
   #changed = new Map<Ref, Any | undefined>(); // as each was when `changes` was last asked
 
   /** Never change what this gives: anything that's changed gets a new one. */
@@ -23,7 +24,7 @@ export class Held {
   said<K extends Kind>(id: Ref, kind: K) { const x = this.#said.get(id); return x?.kind === kind ? (x as Of<K>) : undefined; }
   /** This record with what lies over its settings: where a hand has them. */
   over<K extends Kind>(x: Of<K>): Of<K> {
-    for (const step of [...this.#moved, ...this.#asked.flatMap((a) => plain(a.steps))]) if ("set" in step && step.set === x.id) x = withField(x, step.field, step.now) as Of<K>;
+    for (const step of this.#over()) if ("set" in step && step.set === x.id) x = withField(x, step.field, step.now) as Of<K>;
     return x;
   }
   /** Everything of a kind that names this, such as the notes of a clip. In no order. */
@@ -65,8 +66,19 @@ export class Held {
   /** Every setting that's moved or held, and at what. */
   moves(moved: readonly Moved[]) { this.#lay(() => { this.#moved = moved; }); }
 
-  /** Whether something lies over what the song has there: where a hand has it, or a request that shows. */
-  isSet(id: Ref, field: string) { return [...this.#moved, ...this.#asked.flatMap((a) => plain(a.steps))].some((s) => "set" in s && s.set === id && s.field === field); }
+  /** The settings that are heard as they were, because the edit that sets them waits. They show what's heard, and so a hand begins
+   *  there. Says whether any is different. */
+  waits(still: readonly Heard[]) {
+    if (JSON.stringify(still) === JSON.stringify(this.#still)) return false;
+    this.#lay(() => { this.#still = still; });
+    return true;
+  }
+
+  /** What lies over the song, the last on top. */
+  #over() { return [...this.#still, ...this.#moved, ...this.#asked.flatMap((a) => plain(a.steps))]; }
+
+  /** Whether something lies over what the song has there: where a hand has it, what's heard until an edit lands, or a request that shows. */
+  isSet(id: Ref, field: string) { return this.#over().some((s) => "set" in s && s.set === id && s.field === field); }
 
   /** Lays a request over the song. The same number again takes the place of what it asked before. One with an action in it
    *  doesn't show before its answer: only dawai knows what that comes to. */
@@ -99,7 +111,7 @@ export class Held {
     this.#laid.clear();
     for (const id of under) this.#show(id, this.#said.get(id));
     change();
-    for (const { set, field, now } of this.#moved) this.#try({ set, field, now });
+    for (const { set, field, now } of [...this.#still, ...this.#moved]) this.#try({ set, field, now });
     for (const { steps } of this.#asked) for (const step of plain(steps)) this.#try(step);
   }
 
@@ -137,6 +149,9 @@ export class Held {
     if (now) this.#shown.set(id, now); else this.#shown.delete(id);
   }
 }
+
+/** What a setting still is, in its own unit. */
+export type Heard = Pick<Moved, "set" | "field" | "now">;
 
 /** A request that got its answer, and what its new things are called now. */
 export interface Answered { ask: number; ids?: Record<MadeUp, Id> }

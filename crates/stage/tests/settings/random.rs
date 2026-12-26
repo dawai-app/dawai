@@ -175,7 +175,7 @@ impl Session {
             Some(way) => Some(way.at(now.running)),
             None if self.is_launched => Some(500.0),
             None if self.has_steps => Some(Session::step((now.song.0 / BEAT).min(BEATS - 1))),
-            None => None,
+            None => Some(self.stored()),
         };
         let stored = self.stage.song().records().value(self.filter, "set.cutoff");
         let stored = stored.unwrap().number().unwrap();
@@ -184,10 +184,8 @@ impl Session {
         let is = all.first().map(|one| f64::from(one.is));
         let is_right = match (is, should) {
             (Some(is), Some(should)) => near(is, should),
-            // Then it's where the window has it already. A curve can also be on what's heard while a newer value waits.
-            (None, Some(should)) => {
-                near(should, stored) || self.way.is_none() && near(should, self.stored())
-            }
+            // Then it's where the window has it already.
+            (None, Some(should)) => near(should, stored),
             (is, None) => is.is_none(),
         };
         assert!(is_right, "after {after}: {all:?}, not {should:?}");
@@ -195,7 +193,7 @@ impl Session {
         if let Some(one) = all.first() {
             let on_its_way = self.way.map(|way| now.running < way.to.0);
             let says = match &one.by {
-                Some(Mover::Curve) => None,
+                Some(Mover::Curve | Mover::Waits { .. }) => None,
                 Some(Mover::Ramp { on_its_way, .. }) => Some(on_its_way.is_some()),
                 Some(Mover::Player { .. }) | None => panic!("after {after}: {all:?}"),
             };
