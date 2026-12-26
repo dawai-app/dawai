@@ -413,7 +413,11 @@ impl Desk {
         }
         if let Tool::Halfway(run) = run {
             let goes_on = || self.goes_on(is_there);
-            let answer = match self.calls(&asker, song, is_new, &fields, run)?? {
+            let first = move |call: &mut Call| {
+                crate::moved::hold(tool, call)?;
+                run(call)
+            };
+            let answer = match self.calls(&asker, song, is_new, &fields, first)?? {
                 Halfway::Answer(answer) => answer,
                 Halfway::Again(waits) => {
                     let again = waits(&goes_on)?;
