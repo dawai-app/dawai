@@ -30,7 +30,7 @@ export const keys: Record<string, Key[]> = {
     { keys: "Shift Arrows", does: "A fine step. Shift does the same while dragging" },
     { keys: "Page Up, Page Down", does: "A large step" },
     { keys: "Home, End", does: "All the way down, all the way up" },
-    { keys: "Enter", does: "Type a value, on an amount under “What moves this”" },
+    { keys: "Enter", does: "Type a value, on an amount under “What moves this” or where a slice starts" },
     { keys: "Delete", does: "Back to where it started. Double-click does the same" },
     { keys: "Cmd Enter", does: "Its menu. Right-click does the same" },
   ],
