@@ -4,6 +4,7 @@ use crate::Failed;
 use crate::about::{few, info, note_at, shown_name, time_in};
 use crate::names::{Known, Names};
 use crate::performed::{Playing, moved_by, value_now};
+use crate::tempo;
 use song::{Hold, Id, Kind, Record, Records, Setting, Value};
 use stage::{ComesBack, SettingTaken, Waiting};
 use std::cell::OnceCell;
@@ -287,7 +288,12 @@ impl<'a> Reading<'a> {
             let (setting, x) = setting.zip(cable.get("amount").and_then(Value::number))?;
             Some(format!("{name} {}", setting.amount_written.write(x)))
         });
-        moved.collect()
+        let tempo = self
+            .song
+            .get(from)
+            .and_then(|node| node.get("tempo")?.number());
+        let tempo = tempo.map(|by| format!("{} {}", tempo::NAME, tempo::adds(by)));
+        moved.chain(tempo).collect()
     }
 
     /// `Bass/Compressor`, for each node that something triggers.

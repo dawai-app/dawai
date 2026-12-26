@@ -188,6 +188,7 @@ A node that takes sound is an effect. One that doesn't, such as a saw, a sampler
 | `connect` | `to` | `by` | Makes |
 |---|---|---|---|
 | a macro, LFO or envelope | a setting | how far: `+12 st`, `x2`, `+20 %` | A control. Connecting it again changes how far |
+| a macro | `song.tempo` | how far: `-20 bpm` | Its turns move the tempo that's heard, never the song's own. Only a macro can: an LFO, an envelope or a sound is refused, and the reply says what to use. It's no cable but `tempo` on the macro, and `disconnect` clears that. If the macro has automation or a player, the reply says those don't move the tempo. `look` has it after the settings it moves: `moves Bass/Filter.cutoff +12 st, song.tempo -20 bpm` |
 | a sound marked fast | a setting marked fast | the same | The sound moves the setting. If it's also heard by itself, the reply says so, and how to stop that |
 | a track, or a node on any track | `bass/compressor.trigger` | – | A trigger |
 | a track | a track | a level: `-12 dB` | A send |

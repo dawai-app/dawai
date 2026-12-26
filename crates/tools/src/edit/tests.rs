@@ -20,6 +20,7 @@ mod move_clip;
 mod node;
 mod sections;
 mod shape;
+mod tempo;
 
 /// Robin made the song, `me` is an agent called Juniper that has looked at it, and Fern is another.
 struct Pretend {

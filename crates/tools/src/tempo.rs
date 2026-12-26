@@ -8,6 +8,14 @@ use time::Ticks;
 /// What an agent sends to give the song its own tempos again.
 pub(crate) const BACK: &str = r#"{"back": "song.tempo"}"#;
 
+/// What an agent calls it.
+pub(crate) const NAME: &str = "song.tempo";
+
+/// `-20 bpm`: how far a macro moves it when it's all the way up.
+pub(crate) fn adds(bpm: f64) -> String {
+    format!("{bpm:+} bpm")
+}
+
 /// One decimal says enough of a tempo on its way.
 pub(crate) fn written(bpm: f64) -> String {
     ((bpm * 10.0).round() / 10.0).to_string()
@@ -91,7 +99,7 @@ pub(crate) fn was_moved(stage: &Stage, (from, until): (Ticks, Ticks)) -> bool {
 /// Whether this means the tempo, and nothing in the song has that name.
 pub(crate) fn is_called(name: &str, names: &crate::names::Names) -> bool {
     match plain(name).as_str() {
-        "song.tempo" => true,
+        NAME => true,
         "tempo" => {
             let kinds = [Kind::Track, Kind::Node, Kind::Player];
             names.find_one_of(name, &kinds).is_err()

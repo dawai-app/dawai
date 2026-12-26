@@ -6,7 +6,8 @@
 //! - `step` reads what an agent wrote and does it to the draft.
 //! - `copy` is `copy` and `clear`, and what was in the way of a clip.
 //! - `bars` puts whole bars into the song or takes them out.
-//! - `add`, `connect`, `send` and `remove` are the steps on tracks, nodes and what joins them. `ends` is what they connect.
+//! - `add`, `connect`, `send` and `remove` are the steps on tracks, nodes and what joins them. `ends` is what they connect,
+//!   and `connect_tempo` is a macro on the tempo.
 //! - `node` is `copy` and `move` for a node.
 //! - `values` is one value of anything that has one, read and written. `lists` is a whole list, and `slices` is where a
 //!   sample is cut, with `hits` for finding where.
@@ -41,6 +42,7 @@ mod add;
 pub(crate) use add::{Role, role};
 mod bars;
 mod connect;
+mod connect_tempo;
 mod copy;
 mod curve;
 mod ends;

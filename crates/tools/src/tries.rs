@@ -622,6 +622,9 @@ fn building(hand: &mut Hand, records: &Records) -> Vec<Value> {
         if let Some(filter) = hand.dice.pick(nodes("filter")) {
             let knob = format!("{name} {number}");
             steps.push(json!({"connect": knob, "to": format!("{filter}.cutoff"), "by": "+9 st"}));
+            if number % 2 == 0 {
+                steps.push(json!({"connect": knob, "to": "song.tempo", "by": "-20 bpm"}));
+            }
             steps.push(json!({"set": {knob: "40 %"}}));
         }
         return steps;

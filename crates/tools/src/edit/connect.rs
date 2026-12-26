@@ -4,7 +4,7 @@ use super::ends::{
     End, TRIGGER, cables, can_move, end, feed, goes_to, into_sound, is_control, owner, start,
 };
 use super::step::{Fields, maybe, only};
-use super::{Making, from_draft, send};
+use super::{Making, connect_tempo, from_draft, send};
 use crate::Refusal;
 use crate::about::{few, listed, shown_name, track_of};
 use crate::look::values::Reading;
@@ -52,6 +52,7 @@ pub fn connect(draft: &mut Making, fields: &Fields) -> Result<String, Refusal> {
                 send::send(&reading, from, to, by, tap)?
             }
             End::Whole(to) => sound(&reading, from, to, by, tap)?,
+            End::Tempo => connect_tempo::connect(&reading, from, by, tap)?,
         }
     };
     match work {
@@ -390,7 +391,12 @@ pub fn disconnect(draft: &mut Making, fields: &Fields) -> Result<String, Refusal
         let (start_name, end_name) = (reading.names.name(start), end.name(&reading));
         let is_track = start.kind() == Kind::Track;
         let mut says = format!("Disconnected {start_name} from {end_name}");
-        let gone = match end {
+        let gone: Vec<Id> = match end {
+            // It's no cable, but `tempo` on the macro.
+            End::Tempo if connect_tempo::is_on(&reading, start).is_some() => {
+                vec![start]
+            }
+            End::Tempo => vec![],
             End::Setting(node, setting) => cables(&reading, start, node, Some(setting.id)),
             End::Trigger(node) => cables(&reading, start, node, Some(TRIGGER)),
             End::Whole(to) if is_track => {
@@ -422,8 +428,12 @@ pub fn disconnect(draft: &mut Making, fields: &Fields) -> Result<String, Refusal
         (gone, says)
     };
     from_draft(draft, |draft| {
-        let mut gone = gone.iter();
-        gone.try_for_each(|id| draft.step(Step::Remove(*id)))
+        gone.into_iter().try_for_each(|id| {
+            draft.step(match id.kind() {
+                Kind::Cable => Step::Remove(id),
+                _ => Step::clear(id, connect_tempo::FIELD),
+            })
+        })
     })?;
     Ok(says)
 }
