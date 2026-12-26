@@ -19,7 +19,7 @@ const starts = async (page: Page) => Promise.all((await slices(page).getByRole("
 /** The panel of the bass's Sampler, with one recording of 4 beats in its list. */
 async function open() {
   const { page, faults } = await gallery.open("view=Song&pretend&open=bass&tab=sound");
-  await page.locator(".editor .patch").getByRole("button", { name: "Saw", exact: true }).dblclick();
+  await page.locator(".editor .patch").getByRole("button", { name: /^Saw(,|$)/ }).dblclick();
   await panel(page).getByText("No recording", { exact: true }).waitFor();
   await page.evaluate(() => (window as unknown as Its).pretend.by("a2", { make: { id: "?s", kind: "sample", name: "rain on tin", file: "0.wav", rate: 48000, frames: 96000, channels: 1, beats: 4 } }));
   await panel(page).getByRole("button", { name: "+ Add a recording" }).click();
