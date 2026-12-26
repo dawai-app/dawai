@@ -451,8 +451,8 @@ export interface Whole {
   keeps?: ChangeableKeep[];
   exports?: Exporting[];
   not_loaded?: NotLoaded[];
-  measuring?: Measuring | null;
   louder?: Louder | null;
+  measuring?: Measuring | null;
   happened?: { change: Past; tracks?: Id[]; together?: string }[];
   gone?: Partial<Record<Id, string>>;
   answers: (Answer | Refused)[];
