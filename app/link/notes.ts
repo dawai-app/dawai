@@ -1,11 +1,11 @@
 // What a person does to a clip's notes, as requests to dawai. dawai works out which note gives way.
 import type { LetGo, NoteActs, On } from "../views/notes.ts";
-import { curly, type Notice, type telling } from "./act.ts";
+import { curly, reason, type Notice, type telling } from "./act.ts";
 import type { Dawai } from "./dawai.ts";
-import type { Cause, Ref, Step } from "./messages.ts";
+import type { Cause, Ref, Silent, Step } from "./messages.ts";
 import type { Id } from "./records.ts";
 
-interface With { dawai: Dawai; ask: Dawai["ask"]; change: Dawai["edit"]; tell: ReturnType<typeof telling>; say: (m: { id: string; text: string }) => void; notice: Notice }
+interface With { dawai: Dawai; ask: Dawai["ask"]; change: Dawai["edit"]; tell: ReturnType<typeof telling>; say: (m: { id: string; text: string }) => void; unsay?: (id: string) => void; notice: Notice }
 
 /** How the notice about notes that went starts, by tool. */
 const DID: Readonly<Record<string, string>> = { snap: "Snapped", swing: "Swung", humanise: "Humanised", transpose: "Transposed", octave_up: "Moved", octave_down: "Moved", reverse: "Reversed" };
@@ -24,10 +24,27 @@ export const keptText = (c: Changers, tool: string) => curly(`${changedThem(c)},
 export const removedText = (c: Changers, tool: string) =>
   curly(`${c.names.length ? `${whoDid(c)} removed these notes` : c.you ? "You removed these notes somewhere else" : "These notes were removed meanwhile"}, so ${tool} was closed.`);
 
-let panels = 0;
+/** What's said when nobody hears a note that was tried, by why. */
+const UNHEARD: Readonly<Record<Silent, (track: string) => string>> = {
+  "muted": (t) => `“${t}” is muted, so you don’t hear it.`,
+  "not soloed": (t) => `Another track is soloed, so you don’t hear “${t}”.`,
+  "no instrument": (t) => `“${t}” has nothing that plays notes.`,
+  "not loaded": (t) => `“${t}” is still loading, so you don’t hear it yet.`,
+};
 
-export function noteActs({ dawai, ask, change, tell, say, notice }: With): NoteActs {
+let panels = 0, tried = 0; // `tried`: the last number a tried note got
+
+export function noteActs({ dawai, ask, change, tell, say, unsay, notice }: With): NoteActs {
   const { song } = dawai;
+  const tryNote: NoteActs["tryNote"] = (track, pitch, velocity) => {
+    const note = ++tried;
+    void ask("try_note", { track: track as Id, pitch, velocity, note }).then((o) => {
+      if (o.is === "refused") say({ id: "tried", text: `You didn’t hear it. ${reason(o.why)}` });
+      else if (o.is === "done" && o.silent) say({ id: "tried", text: UNHEARD[o.silent](song.is(track as Ref, "track")?.name ?? "Track") });
+      else if (o.is === "done") unsay?.("tried");
+    });
+    return () => void ask("let_go_note", { note });
+  };
   /** Asks for it, and says so if it didn't happen. */
   const does = async (clip: string, steps: Step[]) => {
     const name = song.is(clip as Ref, "clip")?.name ?? "Clip", o = await change(steps);
@@ -116,6 +133,7 @@ export function noteActs({ dawai, ask, change, tell, say, notice }: With): NoteA
   };
 
   return {
+    ...(dawai.known().takes.has("try_note") && { tryNote }),
     shaping,
     putNotes: async (clip, notes, pasted) => {
       if (pasted !== undefined && !notes.length) return void say({ id: "nothing pasted", text: curly("Nothing was pasted. The notes would be past the clip's end.") });

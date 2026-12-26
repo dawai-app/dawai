@@ -1,7 +1,7 @@
 // Stands in for dawai, in tests and the gallery only. It says what it's told to, in the order it's told, and knows no music: an
 // edit is done as it was asked, without looking whether it may be.
 import type { Connect, Hears, Line } from "./dawai.ts";
-import type { AboutFile, Ask, Chose, Does, PlayerNow, Stopped, Taken, TurnedOn, Exporting, Fault, Found, FoundKind, FromDawai, TempoTaken, FromWindow, HelloAgain, HelloFile, Looping, MadeUp, NextBar, NodeInfo, NoteTool, Place, PlaceNow, Playback, Refused, Solo, Someone, Step, WhatItDid, WindowHello, Whole } from "./messages.ts";
+import type { AboutFile, Ask, Chose, Does, PlayerNow, Stopped, Taken, TurnedOn, Exporting, Fault, Found, FoundKind, FromDawai, TempoTaken, FromWindow, HelloAgain, HelloFile, Looping, MadeUp, NextBar, NodeInfo, NoteTool, Place, PlaceNow, Playback, Refused, Solo, Someone, Step, WhatItDid, WindowHello, Whole, Silent } from "./messages.ts";
 import type { Edit, Fact, Id, Kind, Thing } from "./records.ts";
 import { NOTE_TOOLS, SOUNDS } from "./songs.ts";
 
@@ -52,6 +52,8 @@ export class Pretend {
   keeping: ((m: Ask) => object) | undefined;
   /** What it answers `stop_agents` with. It ends nothing by itself. */
   stopping: Stopped = { cancelled: 0, ramps: 0, players: 0, song: false, stays: [] };
+  /** Why nobody hears a note that's tried, if so. */
+  unheard: Silent | undefined;
   /** After a fault: what it says once it's silenced. */
   quiet: Fault | undefined;
   number = 500;
@@ -308,6 +310,7 @@ export class Pretend {
       if (moved.length < this.moved.length) this.say({ is: "moved", moved: (this.moved = moved) });
       if (off.length) this.turnsOn({ by: "p1", ended, left: held.map(of) });
     }
+    if (m.is === "try_note") return this.say(done({ is: "answer", ask: m.ask, ...(this.unheard && { silent: this.unheard }) }));
     if (m.is === "volume") this.say({ is: "volume", volume: (this.volume = { ...this.volume, db: m.to, moved: true }) });
     // It knows no tempo map and glides nothing: the number is heard at once.
     if (m.is === "turn_tempo") this.#tempo({ by: "p1", does: "hand", on: true }, m.now);

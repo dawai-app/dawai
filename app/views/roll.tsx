@@ -1,10 +1,12 @@
 // A clip's notes in the note editor: a piano roll, or steps on drums. The tab in tabs/notes.tsx shows it.
-import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as Press } from "react";
 import { Drawing, colours, drawGrid, drawNotes, drawPlace, drawPlayhead, drawSelected, heard, letters, trackPaint, useFrame, type Note, type Run } from "../look/index.ts";
 import { boxOf, stepOf } from "./grid.tsx";
 import { barFoot, barHigh, barsOf, chosenIn, ownBars, pitchName, reached, repeatsIn, shown, type Loop } from "./notes.ts";
 import { position } from "./bars.ts";
 import { usePencil } from "./pencil.tsx";
+import { follow } from "./drag.ts";
+import { useTried } from "./tried.ts";
 import { onRows } from "./model.ts";
 import { boxUnder } from "./steps.ts";
 import { OTHER, boxes, firstTop, many, repeats, rowHigh, rowsOf } from "./rows.ts";
@@ -49,7 +51,23 @@ export function Roll(part: TabPart & { inClip: NonNullable<TabPart["inClip"]> })
     if (e && e.style.transform !== to) e.style.transform = to;
   });
 
-  const pencil = usePencil({ part, box, area, rows: () => ({ high, row, top: top.current }) });
+  const tried = useTried(track.id, () => part.act), down = tried.down;
+  const pencil = usePencil({ part, box, area, tried, rows: () => ({ high, row, top: top.current }) });
+  /** A press on a key or a drum's name, and a drag along them. */
+  function pressKey(e: Press<HTMLElement>) {
+    if (e.button || e.ctrlKey) return;
+    const from = e.currentTarget.getBoundingClientRect().top;
+    /** The note of the row there. "Other notes" has none of its own. */
+    const at = (m: { clientY: number }) => {
+      const index = Math.floor((m.clientY - from + top.current) / row);
+      return track.rows ? track.rows[index]?.note : Math.max(0, Math.min(127, high - index));
+    };
+    const pitch = at(e);
+    e.preventDefault(); // nothing is marked as text on the way
+    if (pitch === undefined) return;
+    tried.press(e.pointerId, pitch, 96, true);
+    follow(e, { move: (m) => { const to = at(m); if (to !== undefined) tried.to(to); }, over: tried.stop });
+  }
   /** What's chosen and being dragged here. */
   const chosen = () => chosenIn(kept, id);
   // What's selected, or where the place is, for a screen reader.
@@ -105,9 +123,9 @@ export function Roll(part: TabPart & { inClip: NonNullable<TabPart["inClip"]> })
     <div className={"lane notes" + (names ? " drums" : "")} style={strip}>
       <div ref={box} className="rows" role="group" tabIndex={0} aria-label={`${clip.name}, ${names ? "steps" : "notes"}`} onKeyDown={pencil.key} onScroll={(e) => { top.current = e.currentTarget.scrollTop; kept.put(place, top.current); }}>
         <div className="stays">
-          <div className="strip-rows">
-            {names ? <div ref={list}>{names.map((name, i) => <div key={i} style={{ height: row }}><span title={name}>{name}</span></div>)}</div>
-              : <Drawing moves={() => [top.current]} draw={(c, w, h) => drawKeys(c, w, h, top.current, high, row)} />}
+          <div className="strip-rows" onPointerDown={pressKey}>
+            {names ? <div ref={list}>{names.map((name, i) => <div key={i} className={down !== undefined && track.rows![i]?.note === down ? "down" : undefined} style={{ height: row }}><span title={name}>{name}</span></div>)}</div>
+              : <Drawing moves={() => [top.current, down]} draw={(c, w, h) => drawKeys(c, w, h, top.current, high, row, down)} />}
           </div>
           <div ref={area} className="area" onPointerDown={pencil.press} onDoubleClick={pencil.twice} onPointerMove={(e) => { pencil.point(e); says(e); }}>
             <Drawing label={`${clip.name}: ${clip.notes.length} notes`} when={() => [runs(), played?.join(), paint.editor.note, row, top.current, step(), line.bars(), ...line.view]}
@@ -228,14 +246,14 @@ export function Roll(part: TabPart & { inClip: NonNullable<TabPart["inClip"]> })
 }
 
 /** The keys that show, with each C named. */
-function drawKeys(c: CanvasRenderingContext2D, w: number, h: number, top: number, high: number, row: number) {
+function drawKeys(c: CanvasRenderingContext2D, w: number, h: number, top: number, high: number, row: number, down?: number) {
   c.font = `${letters.normal} 12px ${letters.font}`;
   for (let i = Math.floor(top / row); i <= high && i * row - top < h; i++) {
     const pitch = high - i, y = i * row - top;
-    c.fillStyle = black(pitch) ? colours.ground : colours.raised;
+    c.fillStyle = pitch === down ? colours.ink : black(pitch) ? colours.ground : colours.raised;
     c.fillRect(0, y + 0.5, black(pitch) ? w - 12 : w, row - 1);
     if (pitch % 12 || y < 0 || y + row > h) continue; // a name shows whole or not at all
-    c.fillStyle = colours.ink;
+    c.fillStyle = pitch === down ? colours.dark : colours.ink;
     c.fillText(`C${pitch / 12 - 1}`, 5, y + 10.5);
   }
 }
