@@ -78,6 +78,9 @@ export type Action =
   // it's refused. Without `to`, on a new track at the end. `as` is the track either way. An effect's id goes last on `to`,
   // which has to be there, whatever that track has, and `as` is the new node.
   | { do: "add_sound"; as?: MadeUp; sound?: string; sample?: Ref; to?: Ref }
+  // One node, by what it has in `is`, added by hand: `in` a track or a Notes box, or `after` a node. A source on a track,
+  // not in a box, gets a Notes box round it, and starts as loud as its sound in the list does. `as` is the node.
+  | ({ do: "add_node"; as?: MadeUp; is: string } & ({ in: Ref; after?: never } | { after: Ref; in?: never }))
   // The sound file that this window has just brought, as a recording of the song's. `file` is what `read` gave, and its connection
   // has to be open still. dawai knows the rest. If the song has that recording already, `as` is the sample that's there.
   | { do: "add_sample"; as?: MadeUp; file: string }
@@ -252,6 +255,7 @@ export interface NodeInfo {
   holds: boolean; // others go in it
   settings: SettingInfo[];
   list?: { id: string; help: string; each: SettingInfo[] };
+  add?: string; // `add_node` takes it, and these are the words for its row
 }
 /** What `shape` can use. A setting starts at its `start` each time a panel opens. */
 export interface NoteTool {

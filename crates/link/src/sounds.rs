@@ -1,8 +1,13 @@
 //! The sounds a track can be given and the effects that can be put on one, and what each one is made of. A window only gets the list, and asks for one by its id:
 //! what it comes to is worked out here. Each of these is one node with a level. The sounds that are made of several are files,
 //! which [`Stage`](stage::Stage) has, and come after these in the same list.
+//!
+//! And what a window adds by hand: any one node, to a track or a box.
 use song::saving::Sound as Ready;
-use song::{AddNode, AddTrack, Id, Kind, Place, Refusal, SongDraft, Step, Value, Why};
+use song::{
+    AddNode, AddTrack, Hold, Id, Kind, NodeInfo, Place, Refusal, SongDraft, Step, Value, Why,
+};
+use stage::{About, Added, Found, Sort as NodeSort};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Sort {
@@ -120,6 +125,89 @@ pub const SOUNDS: [Sound; 19] = [
     effect("stutter", "Stutter", "Repeats while on"),
     effect("limiter", "Limiter", "Holds a ceiling"),
 ];
+
+/// The words for the nodes that aren't in [`SOUNDS`], in the list of what a window adds by hand. A node in neither is told
+/// by what it says of itself.
+const WORDS: [(&str, &str); 10] = [
+    ("notes", "An empty one, for a layer"),
+    ("multiply", "One sound times another"),
+    ("delay", "Only the later sound"),
+    ("level", "Louder or quieter"),
+    ("envelope", "Rises and falls with each note"),
+    ("lfo", "Back and forth, in time"),
+    ("free_lfo", "Back and forth, in Hz"),
+    ("touch", "How hard a note is played"),
+    ("follow", "How loud another sound is"),
+    ("random", "A new value each time"),
+];
+
+/// The words on a node's row, if a window can add it by hand. Not one that only comes with its track, the song or a send,
+/// and not one that's silent without a recording, which a window can't give it yet.
+pub(crate) fn add_words(node: &NodeInfo, about: &About) -> Option<&'static str> {
+    let values = node.lists.iter().flat_map(|list| &list.values);
+    let mut settings = node.settings.iter().chain(values);
+    let needs_a_recording = settings.any(|setting| matches!(setting.holds, Hold::Recording));
+    if about.added != Added::ByAnyone || needs_a_recording {
+        return None;
+    }
+    let sound = SOUNDS.iter().find(|sound| sound.id == about.id);
+    let words = WORDS.iter().find(|(id, _)| *id == about.id);
+    let words = words.map(|(_, words)| *words);
+    Some(
+        sound
+            .map(|sound| sound.about)
+            .or(words)
+            .unwrap_or(about.about),
+    )
+}
+
+/// One node, added by hand. A source that's put on a track, not in a box, gets a box round it, also one that plays no
+/// notes, which would otherwise never stop. It begins as loud as it does in [`SOUNDS`], because the song may be playing.
+/// Gives the node.
+pub fn add_node(draft: &mut SongDraft, is: &str, place: Place) -> Result<Id, NotAdded> {
+    let (on, holder) = match place {
+        Place::In(holder) => (holder, Some(holder)),
+        Place::After(node) => (
+            node,
+            draft.records().get(node).and_then(|node| node.owner()),
+        ),
+    };
+    let all = Found::every_node();
+    let about = all.iter().find(|node| node.id == is);
+    if about.is_some_and(|node| node.added != Added::ByAnyone) {
+        return Err(NotAdded::Here(Not {
+            why: Why::NotAllowed,
+            id: Some(on),
+            name: draft.records().name(on).map(String::from),
+            wrong: "that isn't added by hand".into(),
+            fix: "Choose another from the list",
+        }));
+    }
+    let is_source = about.is_some_and(|node| node.sort == NodeSort::Source && !node.holds_nodes);
+    let called = about.map_or(is, |node| node.name);
+    let add = |draft: &mut SongDraft, place, is: &str, name: &str, set| {
+        let name = draft.records().free_name(on, name);
+        let add = AddNode {
+            place,
+            is: is.into(),
+            name,
+            box_name: String::new(),
+            set,
+        };
+        draft.add_node(add).map(|added| added.node)
+    };
+    let mut place = place;
+    if is_source
+        && holder.is_some_and(|holder| holder.kind() == Kind::Track)
+        && let Some(around) = all.iter().find(|node| node.holds_nodes)
+    {
+        place = Place::In(add(draft, place, around.id, "Notes", vec![])?);
+    }
+    let sound = SOUNDS.iter().find(|sound| sound.source == is);
+    let level = sound.filter(|sound| sound.sort != Sort::Effect);
+    let set = level.map(|sound| ("level".to_string(), Value::from(sound.level)));
+    Ok(add(draft, place, is, called, set.into_iter().collect())?)
+}
 
 /// Of a recording's `sampler`.
 const RECORDING_LEVEL: f64 = -9.0;

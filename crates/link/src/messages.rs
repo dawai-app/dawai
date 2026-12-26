@@ -12,9 +12,9 @@ use song::saving::Sound as Ready;
 use song::saving::text::{put_change, put_record};
 use song::{Change, Fact, Hold, Id, Kind, Nodes, Refusal, Song, Value, Who, Why, name_of_setting};
 use stage::{
-    Act, IsSet, Item, Keep, Looping, Loops, Mover, Moving, NextBar, NoteTool, OnTrack, Refused,
-    SettingTaken, StoppedAgents, Taker, TempoBy, TempoTaken, ToolSetting, TrackGiven, TrackPlays,
-    TurnedOn, Waiting, note_tools,
+    Act, Found, IsSet, Item, Keep, Looping, Loops, Mover, Moving, NextBar, NoteTool, OnTrack,
+    Refused, SettingTaken, StoppedAgents, Taker, TempoBy, TempoTaken, ToolSetting, TrackGiven,
+    TrackPlays, TurnedOn, Waiting, note_tools,
 };
 use std::collections::{HashMap, HashSet};
 use time::Ticks;
@@ -1170,9 +1170,15 @@ fn why(why: Why) -> &'static str {
 /// Every node the song can have, with its words from the node itself and its ranges as the song keeps them. And every note
 /// tool, all of it from the tool itself. After the sounds that are one node come those that have a file, `ready`.
 pub fn node_list(nodes: &Nodes, ready: &[Ready]) -> Vec<u8> {
+    let said = Found::every_node();
     let all = nodes.all().iter().filter_map(|node| {
         let def = describe::find(node.id)?;
-        Some(about_node(node, def))
+        let mut about = about_node(node, def);
+        let said = said.iter().find(|said| said.id == node.id);
+        if let Some(words) = said.and_then(|said| sounds::add_words(node, said)) {
+            about["add"] = words.into();
+        }
+        Some(about)
     });
     let tools = note_tools().iter().map(about_tool);
     let sounds = SOUNDS.iter().map(about_sound);
