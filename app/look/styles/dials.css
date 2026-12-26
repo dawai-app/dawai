@@ -50,7 +50,8 @@
 .heard-number[data-moving] { color: var(--ink); }
 .typing { display: grid; justify-items: center; }
 .typing input { width: 68px; height: 24px; margin: -2px 0; text-align: center; font-size: var(--text-small); background: var(--well); outline: 1.5px solid var(--ink); user-select: text; }
-.knob .typing input { margin: 2px 0 -6px; } /* clear of the name over it, and nothing under it moves */
+.knob .typing { margin: 1px 0 -5px; } /* as tall as the number it stands for, so nothing moves, and clear of the name */
+.knob .typing input { position: relative; }
 
 /* levels */
 .level { position: relative; display: inline-grid; justify-items: center; }
