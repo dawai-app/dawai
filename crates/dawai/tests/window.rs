@@ -248,7 +248,7 @@ fn a_window_is_told_what_is_heard_while_an_agents_level_waits() {
             .map(|(node, _)| place["moving"][node]["level"].clone())
     };
     let mut told = (0..100).map(|_| places.hears("place"));
-    assert_eq!(told.find_map(|place| level(&place)), Some(json!(-30)));
+    assert_eq!(told.find_map(|place| level(&place)), Some(json!(-30.0)));
     let ask = window.asks(json!({"is": "play"}));
     window.plays(ask);
     dawai.does(r#"{"do":"go on","samples":1000000}"#);
