@@ -2397,6 +2397,10 @@ impl Session {
         let Some(line) = &asked.waiting else {
             return count("cancelled, and nobody would hear it come back");
         };
+        // Nobody would hear it, so it could land right now, and it still needs another.
+        if line.held {
+            return count("cancelled, and it comes back and is held");
+        }
         assert!(*stage.sound() == *uncancelled.sound(), "it's heard early");
         assert_eq!((line.lands, line.asked), (was.lands, was.asked));
         count("cancelled, and it comes back at its own moment");
