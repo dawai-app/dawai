@@ -1210,9 +1210,15 @@ impl OpenSong {
         each.collect()
     }
 
-    /// One piece of working out what everything that's held waits for, as [`Stage::work_on_the_list`]. Nothing lands by it.
-    /// Says whether there's more.
+    /// One piece of working out what everything that's held waits for, as [`Stage::work_on_the_list`]. Before that, it looks on for
+    /// what a person's held changes need, as [`Stage::looks_on`], and lands what it finds. Says whether there's more.
     pub fn work_on_the_list(&mut self) -> bool {
+        if self.stage.is_behind() {
+            let landed = self.stage.looks_on();
+            self.has_landed(landed.as_ref());
+            self.hand_over();
+            return true;
+        }
         self.stage.work_on_the_list()
     }
 

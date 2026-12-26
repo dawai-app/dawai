@@ -653,6 +653,7 @@ impl Session {
             is_at(turn, "players and bars");
             self.has_players(counts);
             self.moves_bars(counts);
+            self.looks_on(counts);
             for news in self.take_news() {
                 if let Told::Moved { from: Some(_), .. } = news.what {
                     *counts.entry("moved".into()).or_default() += 1;
@@ -3010,7 +3011,11 @@ impl Session {
                 continue;
             };
             lands(asked.landed.as_slice());
-            if let Some(waiting) = &asked.waiting {
+            while stage.is_behind() {
+                lands(stage.looks_on().as_slice());
+            }
+            let still = |w: &&Waiting| stage.waiting().iter().any(|line| line.number == w.number);
+            if let Some(waiting) = asked.waiting.as_ref().filter(still) {
                 assert!(
                     !waiting.loading.is_empty(),
                     "rule 1: {waiting:?} after {stopped:?}"
@@ -3026,6 +3031,9 @@ impl Session {
         lands(no_loop.unwrap().landed.as_slice());
         for _ in 0..50 {
             stage.play();
+            while stage.is_behind() {
+                lands(stage.looks_on().as_slice());
+            }
             // The next can be months away, with every loop of a player in between.
             for (player, is) in stage.players() {
                 if matches!(is, PlayerIs::Running { .. } | PlayerIs::Starting { .. }) {
@@ -3050,12 +3058,30 @@ impl Session {
         }
     }
 
+    /// What one landing didn't get to. After that nobody's change is held that could land: `nothing_more_can_land` sees to that.
+    fn looks_on(&mut self, counts: &mut Counts) {
+        let mut rounds = 0;
+        while self.stage.is_behind() {
+            rounds += 1;
+            assert!(rounds < 1000, "it looks on for ever");
+            let landed = self.stage.looks_on();
+            if landed.is_some() {
+                *counts.entry("landed by looking on".into()).or_default() += 1;
+            }
+            self.landed_now(landed.as_ref(), counts);
+        }
+        if rounds > 0 {
+            *counts.entry("looked on".into()).or_default() += 1;
+        }
+    }
+
     /// Loads every recording that the list says is loading.
     fn loads_all(&mut self, counts: &mut Counts) {
         while let Some(file) = self.stage.waiting().iter().find_map(|w| w.loading.first()) {
             self.loaded.insert(file.to_string());
             let landed = self.stage.loaded(&[file]);
             self.landed_now(landed.as_ref(), counts);
+            self.looks_on(counts);
         }
     }
 
@@ -3089,6 +3115,7 @@ impl Session {
             self.played = first.unwrap_or(last).sample + 32;
             let landed = self.stage.play_to(self.played);
             self.all_landed(&landed, &mut Counts::new());
+            self.looks_on(&mut Counts::new());
             // What lands can make another one need a recording.
             self.loads_all(&mut Counts::new());
         }

@@ -232,3 +232,60 @@ fn large_edits_that_pile_up_dont_take_ever_longer_and_all_land() {
     let clip = { stage.song().change(last).unwrap().facts.iter() }.find(|fact| made(fact));
     assert!(stage.sound().get(clip.unwrap().id()).is_some());
 }
+
+/// Each search takes long here, because a tape that has been given another name since could be helped by more than its recording. So
+/// one landing doesn't get to all of them. #1354
+#[test]
+fn what_one_landing_did_not_get_to_lands_soon_after_that() {
+    let mut stage = stage_with_tapes();
+    let ((first, _), (second, _)) = (add_tape(&mut stage, None), add_tape(&mut stage, None));
+    let cable = add_cable(&mut stage, first, second).number;
+    let cable = stage.song().change(cable).unwrap().facts[0].id();
+    stage.play();
+    stage.play_to(100);
+    for n in 0..40 {
+        let sample = add_sample(&mut stage, n);
+        let (tape, _) = add_tape(&mut stage, Some(sample));
+        assert!(
+            edit(&mut stage, Step::set(tape, "name", "Other"))
+                .landed
+                .is_none()
+        );
+    }
+    let looks_on = |stage: &mut Stage| {
+        let before = stage.landing.facts;
+        let landed = stage.looks_on();
+        // The last search can go over it, by what it may have itself.
+        let facts = stage.landing.facts - before;
+        assert!(facts < 4 * MOST_FACTS, "{facts}");
+        landed
+    };
+    let mut rounds = 0;
+    while stage.is_behind() {
+        assert_eq!(looks_on(&mut stage), None);
+        rounds += 1;
+        assert!(rounds < 100, "it rests once it has looked at all of them");
+    }
+    assert!(rounds > 1, "one landing got to all of them");
+
+    // This one can land, if the agent's comes forward. The others were there before it.
+    let remove = stage
+        .edit(vec![Step::Remove(cable)], agent())
+        .unwrap();
+    assert!(remove.unwrap().landed.is_none(), "it's for the next bar");
+    let mut back = stage.clone();
+    let asked = add_cable(&mut stage, second, first);
+    assert!(asked.landed.is_none() && stage.is_behind());
+    let landed = looks_on(&mut stage).expect("new ones go first");
+    assert!(landed.edits.contains(&asked.number));
+    assert_eq!(landed.edits.len(), 2);
+
+    // Once nothing is due any more, there's nothing to look on for.
+    let asked = add_cable(&mut back, second, first);
+    let all: Vec<u64> = back.waiting().iter().map(|line| line.number).collect();
+    assert!(back.is_behind() && all.contains(&asked.number));
+    for number in all.into_iter().rev() {
+        let _ = back.cancel(number, By::new(&Who::new("p1"), 0, 1));
+    }
+    assert!(!back.is_behind());
+}
