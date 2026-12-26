@@ -37,7 +37,7 @@ pub use songs::{OfSongs, SongsAnswer, SongsAsked, SongsWent, WantsExport};
 pub use sounds::{
     Not, NotAdded, Of, SOUNDS, Sort, Sound, add_node, add_sound, swap_node, use_sound,
 };
-pub use windows::{Busy, HowBusy, NotHere, Playback, Saving, Volume, Windows};
+pub use windows::{Busy, Failed, HowBusy, NotHere, Playback, Saving, Volume, Windows};
 
 use song::saving::Trouble;
 use song::{AddSample, Id, Song, Step, Who};
@@ -238,6 +238,11 @@ pub trait Dawai {
     /// What's wrong with the song although it's open: what was when it was opened, and what is now. Windows are told when that
     /// changes.
     fn troubles(&self) -> Vec<Trouble> {
+        vec![]
+    }
+    /// The nodes that failed while they played, and are still switched off because of it. For one that dawai had added by itself it's
+    /// the track. Windows are told all of them whenever that changes.
+    fn failed(&self) -> Vec<Failed> {
         vec![]
     }
     /// Whether the Mac can hardly keep up with the song, or not at all. Nothing while it can. Windows are told when that changes.

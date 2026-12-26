@@ -30,7 +30,9 @@ echo "Note: part $part of $parts"
 # The quick songs, as first song:how many. They're only picked for that: one that gets long is taken out.
 if [ -z "$given" ]; then
     for r in 4:2 7:3 12:2 16:1 20:6 32:2 36:2 40:1; do
+        began=$(date +%s)
         (export SAVING_SEED="${r%:*}" SAVING_SESSIONS="${r#*:}" SAVING_EVERY=97 SAVING_ENDS=1; run in_full 2) || exit 1
+        echo "Note: quick songs from seed ${r%:*}, ${r#*:} of them: $(($(date +%s) - began)) s"
     done
 fi
 # And each step of the disk fails in turn.
