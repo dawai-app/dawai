@@ -4,6 +4,8 @@ use common::{Dawai, Place};
 use serde_json::json;
 #[path = "common/agent.rs"]
 mod agent;
+#[path = "../../link/tests/common/window.rs"]
+mod window;
 use agent::Agent;
 
 #[test]
