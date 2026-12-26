@@ -265,8 +265,9 @@ export interface NodeList { is: "nodes"; nodes: NodeInfo[]; note_tools: NoteTool
  *  from an earlier time, or an hour has gone by: it has a name in what's happened, and isn't shown as here. */
 export interface Someone { id: string; name: string; person: boolean; is?: "working" | "here" | "quiet" }
 
-/** What's waiting to land, the next one first. What's undone before it lands isn't in it, and nor is the undo: nobody hears
- *  either. `change` says at once that it's undone. Nor is what's heard already, or changed again since. */
+/** What's waiting to land, the next one first. What's undone already is in it until its moment, and says so: it may be heard
+ *  until its undo lands. The undo has a line of its own. What was cancelled isn't in it, and nor is what has nothing left to do,
+ *  because it's heard already or was changed again since. */
 export interface Waiting {
   number: number;
   who: string;
@@ -279,6 +280,7 @@ export interface Waiting {
   held: boolean; // its moment has come, and it lands as soon as what it needs is there
   needs: number[]; // what has to land first
   loading: string[]; // the recordings it waits for
+  undone_by?: { number: number; who: string }; // the change that undid it, which can be out of the list already. Not once that's undone too
   worked_out?: false; // it isn't known yet what it waits for, so `needs` and `loading` don't say. The list comes again soon
   makes?: Id[]; // what will be new once it has landed. The notes of a new clip aren't in it
   does?: Does[]; // only a cue has it: what it will still do to what tracks play, one for each track. `who` asked for all of them

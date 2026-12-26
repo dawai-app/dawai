@@ -20,6 +20,7 @@ One colour stands outside them: **red**, for recording, clipping and failure. A 
 ## Everything else
 
 - **Who just changed a track:** their shape shows right after its name in Song, Clips and Sound, once the change is heard, and goes when 4 bars have been played since. Paused, it stays. It's filled, in the plain text colour, or dark on a playing track in Sound. It never moves the name, and a long name gives way to it. The latest change shows, never your own, and an undone one goes at once. Pointed at, it says what was done: "Moss: made the filter darker, bar 21". Read aloud, the name is "Bass, just changed by Moss".
+- **Who just changed a knob:** by the same rule, the shape stands at the top right of the knob whose setting they set, and of no other. A new sound, a cable and drawn automation mark none. While something moves the knob, or a hand is on it, that mark or wave stays and this one isn’t shown, and "To come" goes before it too. An "A" gives way for those 4 bars: pointing at the knob still says it. Pointed at, the shape says what was done, and the knob is read aloud as "Cutoff, just changed by Moss". Nothing moves or interrupts. Level and pan have none: the track’s mark is beside them.
 - **Ground:** dark bottle green, with clips like printed labels: flat, square, no shine or shadow. Only things that float have a shadow.
 - **Tracks** get 12 colours. A new track or a copy takes the first colour no other track has, and when all are used they repeat in turn. The first eight are the easiest to tell apart.
 - **Lettering:** Archivo, which comes with the app. 13 for most things, 12 for values and notes, 14 and wide for track names, 22 for the song's position. Nothing is smaller than 12.
@@ -86,6 +87,7 @@ Made with those controls in [app/views](../app/views/window.tsx), with made-up s
 - **The next 8 bars say what they're for** until something has waited there since the window opened: "What's about to change shows up here, in the bar where it lands." It's dim and stands still, and the bars move on behind it.
 - **A ramp in the next 8 bars** is as long as it takes. When it goes on past them, its end is open.
 - **A waiting change in a track's lane** is a dashed line with who asked for it, or how many when several land together.
+- **A waiting change that's undone** stays in About to land until its moment, dim, with "undone by Moss" in place of the bar and without Cancel. Neither it nor its undo has a mark in a lane or in the next 8 bars while both wait.
 - **Stop** under a track says "Stops next bar" with a dashed edge until it does, then "Stopped".
 - **Opening a clip without launching it:** Option-click, Option Enter, or its menu.
 - **"Keep what I'm hearing"** is one press. The notice says which bars, with Undo and Change.
