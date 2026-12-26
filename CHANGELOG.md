@@ -4,6 +4,16 @@ What's new in dawai, newest first.
 
 ## 2026-12-26
 
+- Agents can put bars into the whole song, or take bars out of it. ([#1309](https://github.com/dawai-app/dawai/pull/1309))
+- The sound search hint reads "Find a sound". Hz, ms, s and kHz show three figures, such as "3.82 ms". A refused file's name shows once. ([#1325](https://github.com/dawai-app/dawai/pull/1325))
+- For building dawai: an agent's reply names three soloed or muted tracks and counts the rest, rather than listing every one. ([#1321](https://github.com/dawai-app/dawai/pull/1321))
+- An export that's there is never reported as failed, and no empty folder is left behind when one fails. ([#1319](https://github.com/dawai-app/dawai/pull/1319))
+- For building dawai: AGENTS.md says a first-build that passed counts as the quick check, and how to see the merge queue. ([#1315](https://github.com/dawai-app/dawai/pull/1315))
+- Letting go of a knob never makes it jump back, also when the edit under it is refused. ([#1334](https://github.com/dawai-app/dawai/pull/1334))
+- Agents are told when a waiting change was cancelled, came early, or lost its clip. ([#1300](https://github.com/dawai-app/dawai/pull/1300))
+- Stop agents in the window: the button and Cmd+. stop everything agents have waiting or running, and a notice says what ended. ([#1308](https://github.com/dawai-app/dawai/pull/1308))
+- Keep no longer writes a setting's old value in another device's unit, which could come out suddenly loud. ([#1306](https://github.com/dawai-app/dawai/pull/1306))
+- What's waiting to land stays in the list when it's undone, and says who undid it. ([#1302](https://github.com/dawai-app/dawai/pull/1302))
 - When someone else sets a knob, their shape shows at its top right for 4 bars. ([#1307](https://github.com/dawai-app/dawai/pull/1307))
 - For building dawai: the random tests of the stage no longer stop at a late agent edit that is in fact allowed to land. ([#1299](https://github.com/dawai-app/dawai/pull/1299))
 - A Follow or a Random can listen to a muted track or to the level after it, chosen in its panel. ([#1304](https://github.com/dawai-app/dawai/pull/1304))
