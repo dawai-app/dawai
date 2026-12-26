@@ -561,5 +561,55 @@ test("a line goes to its clip if that's on the timeline, to its track if not, an
   const change = { edit: 5, who: "a2", date: 0, bar: 1, title: "moved 1 note", lines: ["Bass/A: 1 note moved"], undoes: [] };
   const lines = (group?: { first: number }, together?: string) => happenedOf([{ change: { ...change, group }, together }], new Map(), new Map())[0]!.lines;
   assert.deepEqual([lines(), lines({ first: 5 }), lines({ first: 4 }), lines({ first: 4 }, "moved 3 notes")], [["Bass/A: 1 note moved"], ["Bass/A: 1 note moved"], undefined, undefined]);
+  // Under a group's or a player's own words stands dawai's title, unless a line begins with it.
+  const under = (lines: string[]) => happenedOf([{ change: { ...change, title: "added a clip", called: "a reply", lines } }], new Map(), new Map())[0]!.lines;
+  assert.deepEqual([under(["added a clip to Bass, with 2 notes"]), under(["Bass: a clip"])], [["added a clip to Bass, with 2 notes"], ["added a clip", "Bass: a clip"]]);
   assert.deepEqual(clipsIn([{ set: "x1" as never, field: "at" }, { made: { id: "c2", kind: "clip", in: "t1" } as never }, { set: "n1" as never, field: "set.cutoff" }], (id) => ({ x1: { kind: "note", in: "c1" }, c1: { kind: "clip" }, n1: { kind: "node", in: "t1" } } as Record<string, { kind: string; in?: string }>)[id]), ["c1", "c2"]);
+});
+
+const CHANGED = (number: number) => ({ wrong: `change ${number} has changed it since`, fix: `Undo change ${number} first`, why: "changed_since" as const });
+
+test("a refused undo says why without dawai's numbers, and has one way to each change in the way", async () => {
+  const w = new Writing(), bass = w.track("Bass", 1), filter = w.node(bass.track, "filter"), answer = w.clip(bass.track, "Answer", { at: 0, for: 16 });
+  const pretend = new Pretend(w.song, NODES), dawai = new Dawai(pretend.connect);
+  await settled();
+  const said: Said[] = [], refused = new Map<string, unknown>(), group = { gesture: 1 };
+  const act = acting(dawai, { say: (m) => said.push(m), unsay: () => {}, refuse: (row, why, more) => (why ? refused.set(row, [why, more?.ways]) : refused.delete(row)), gesture: () => group.gesture, letGo: () => undefined, elsewhere: () => false, before: () => false });
+  const newest = () => dawai.known().happened[0]!.change.edit;
+  // Mine, then two of an agent's. Then two of mine that are one group: the older of them has no line of its own.
+  act.mute(bass.track); await settled();
+  const mine = newest();
+  pretend.by("a2", { set: filter, field: "set.cutoff", now: 400 }); const first = newest();
+  pretend.by("a2", { set: answer.clip, field: "name", now: "Reply" }); const second = newest();
+  void dawai.edit([{ set: filter, field: "set.cutoff", now: 500 }], "g"); await settled();
+  const older = newest();
+  void dawai.edit([{ set: filter, field: "set.cutoff", now: 600 }], "g"); await settled();
+  const group2 = newest();
+  const undo = async (refusal: NonNullable<Pretend["refusal"]>) => {
+    pretend.refusal = refusal;
+    act.undo(String(mine));
+    await settled();
+    return refused.get(`undo ${mine}`);
+  };
+  const cause = (number: number, name: string, who = "a2") => ({ id: filter, name, number, who });
+
+  assert.deepEqual(await undo({ ...CHANGED(first), causes: [cause(first, "Bass Cutoff")] }),
+    [`Not undone. Change ${first} has changed it since.`, [{ text: "Bass Cutoff, by Moss", line: String(first) }]]);
+  // Several with one number are one, and each number has its own.
+  assert.deepEqual(await undo({ ...CHANGED(second), causes: [cause(second, "\"Reply\" on Bass"), cause(second, "Bass Cutoff"), cause(first, "Bass Cutoff")] }),
+    [`Not undone. Change ${second} has changed it since.`, [{ text: "\"Reply\" on Bass, by Moss", line: String(second) }, { text: "Bass Cutoff, by Moss", line: String(first) }]]);
+  assert.deepEqual(await undo({ ...CHANGED(older), causes: [cause(older, "Bass Cutoff", "p1")] }),
+    [`Not undone. Change ${older} has changed it since.`, [{ text: "Bass Cutoff, by you", line: String(group2) }]]);
+  // Something in the song and no change: a clip, or else its track. And what's gone has no way.
+  assert.deepEqual(await undo({ wrong: "there's a clip there", fix: "Move it", why: "in_the_way", causes: [{ id: answer.clip, name: "Answer", who: "a2" }, { id: filter, name: "Bass Filter" }, { id: "c999", name: "Gone" }] }),
+    ["Not undone. There’s a clip there. Move it.", [{ text: "Answer, by Moss", at: { track: bass.track, clip: answer.clip } }, { text: "Bass Filter", at: { track: bass.track } }]]);
+  assert.deepEqual(await undo({ ...CHANGED(5000), causes: [cause(5000, "Bass Cutoff")] }), ["Not undone. Change 5000 has changed it since.", []]);
+  assert.deepEqual(await undo({ wrong: "change 1 is too old to undo", fix: "Change it back by hand", why: "not_there" }),
+    ["Not undone. Change 1 is too old to undo. Change it back by hand.", []]);
+
+  // A notice has room for one: the first.
+  pretend.refusal = { ...CHANGED(second), causes: [cause(second, "Reply"), cause(first, "Bass Cutoff")] };
+  act.back!("undo");
+  await settled();
+  assert.deepEqual([said.at(-1)!.text, said.at(-1)!.way], [`“Your last change” wasn’t undone. Change ${second} has changed it since.`, { text: "Reply, by Moss", line: String(second) }]);
 });

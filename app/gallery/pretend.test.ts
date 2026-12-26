@@ -773,3 +773,28 @@ test("turning automation back on: the notice counts what ended, and its line in 
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });
+
+test("a refused undo says why, and each Show it goes to the line of its change", async () => {
+  const { page, faults } = await open(), happened = page.getByRole("list", { name: "What’s happened" });
+  await turn(page, 20); await page.mouse.up(); // yours
+  await answered(page);
+  await pretend(page, (p) => {
+    const track = [...p.song.values()].find((x) => x.kind === "track")!.id, mine = p.number;
+    for (const name of ["Low end", "Sub"]) p.by("a2", { set: track, field: "name", now: name });
+    p.refusal = { wrong: "it has changed since", fix: `Undo change ${mine + 2} first`, why: "changed_since", causes: [{ name: "Bass name", number: mine + 1, who: "a2" }, { name: "Bass name", number: mine + 2, who: "a2" }] };
+  });
+  const mine = happened.getByRole("listitem").nth(2);
+  await mine.getByRole("button", { name: /^Undo/ }).click();
+  const said = mine.getByRole("alert");
+  await said.getByText("Not undone. It has changed since.").waitFor();
+  assert.ok(!(await said.textContent())!.includes("Undo change"), "no numbers");
+  for (const i of [1, 0]) {
+    await said.getByRole("button", { name: "Show it: Bass name, by Moss" }).nth(i).click();
+    await settled(page);
+    assert.ok(await happened.getByRole("listitem").nth(1 - i).evaluate((e) => e === document.activeElement), "it goes to that line");
+  }
+  assert.deepEqual(await problems(page), []);
+  await said.getByRole("button", { name: "Close" }).click();
+  await said.waitFor({ state: "detached" });
+  assert.deepEqual(faults, []);
+});

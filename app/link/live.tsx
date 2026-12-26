@@ -10,7 +10,7 @@ import { acting, curly, linedUp, noticing, sentence, telling } from "./act.ts";
 import type { Lately } from "./changed.ts";
 import { Imports } from "./imports.ts";
 import type { Dawai, Known } from "./dawai.ts";
-import { aheadOf, begun, comingOf, hereOf, leftOf, loopOf, marksOf, peopleOf, Shapes, handsOf, movedTempoOf, songOf } from "./now.ts";
+import { aheadOf, begun, comingOf, hereOf, leftOf, loopOf, marksOf, peopleOf, Shapes, handsOf, movedTempoOf, songOf, type More } from "./now.ts";
 import { useRinging } from "./ringing.ts";
 import { exportsOf } from "./exports.ts";
 import { launchedAt } from "./plays.ts";
@@ -29,7 +29,7 @@ const ABOUT_A_SONG = /“.+”/;
 export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Dawai; quit?: string; stuck?: Stuck; again?: string; onFirst?: () => void; first?: Parameters<typeof Window>[0]["first"] }) {
   const known = useSyncExternalStore(dawai.watch, dawai.known), { playback, music, takes } = known;
   const [said, setSaid] = useState<Said[]>([]), [refused, setRefused] = useState<ReadonlyMap<string, string>>(new Map());
-  const [needed, setNeeded] = useState<ReadonlyMap<string, string[]>>(new Map()); // the waiting changes that a refused Cancel is about
+  const [more, setMore] = useState<ReadonlyMap<string, More>>(new Map()); // what a refused Cancel or Undo is about
   // The newest is last, but what rings goes above "stopped the music".
   const say = useCallback((m: Said) => setSaid((all) => {
     const rest = all.filter((o) => o.id !== m.id), at = m.id === "ringing" ? rest.findIndex((o) => o.id === "stopped") : -1;
@@ -44,9 +44,9 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
   const act = useMemo(() => acting(dawai, {
     say, unsay, quit, ...gesture, elsewhere: () => { const at = document.activeElement; return !!at && at !== document.body && !at.matches("input.rename"); },
     panelOpen: () => !!document.querySelector(".times-panel:popover-open, :popover-open > .times-panel"),
-    refuse: (row, why, needs) => {
+    refuse: (row, why, about) => {
       setRefused((all) => { const next = new Map(all); if (why) next.set(row, why); else next.delete(row); return next; });
-      setNeeded((all) => { const next = new Map(all); if (needs) next.set(row, needs); else next.delete(row); return next; });
+      setMore((all) => { const next = new Map(all); if (about) next.set(row, about); else next.delete(row); return next; });
     },
   }), [dawai, known.songs, takes, say, unsay, quit, gesture]);
 
@@ -58,9 +58,9 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
   const loop = useMemo(() => loopOf(known, who), [known.loop, takes, who]);
   const hands = useMemo(() => handsOf(known.moved, who, dawai.hand), [dawai, music, known.moved, who]);
   const allButPeople = useMemo(() => {
-    const all = { ...songOf(known, coming, refused, who, loop, needed, marks), hands, exports: exportsOf(known), ...(known.tempoTaken && { tempoMoved: movedTempoOf(known.tempoTaken, who, dawai.running) }) };
+    const all = { ...songOf(known, coming, refused, who, loop, more, marks), hands, exports: exportsOf(known), ...(known.tempoTaken && { tempoMoved: movedTempoOf(known.tempoTaken, who, dawai.running) }) };
     return all.master ? { ...all, master: { ...all.master, clipped: known.clipped } } : all;
-  }, [music, coming, refused, needed, who, marks, known.happened, known.looped, known.turnedOn, loop, known.plays, known.going, known.goingClips, known.goingBoxes, known.waiting, known.keeps, known.exports, takes, known.solo, playback.playing, hands, known.clipped, known.tempoTaken]);
+  }, [music, coming, refused, more, who, marks, known.happened, known.looped, known.turnedOn, loop, known.plays, known.going, known.goingClips, known.goingBoxes, known.waiting, known.keeps, known.exports, takes, known.solo, playback.playing, hands, known.clipped, known.tempoTaken]);
   const here = useMemo(() => hereOf(known, who), [known.people, who]), song = useMemo(() => ({ ...allButPeople, people: here, justSet }), [allButPeople, here, justSet]); // each call of an agent's changes only `people`
   const silent = playback.playing && playback.silent ? who.get(playback.by ?? "")?.name ?? "An agent" : undefined;
   const level = useMemo(() => known.nodes.find((n) => n.id === "level")?.settings.find((s) => s.id === "level"), [known.nodes]);
@@ -91,7 +91,7 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
     if (!known.songs) return;
     setSaid([]);
     setRefused(new Map());
-    setNeeded(new Map());
+    setMore(new Map());
   }, [known.songs]);
   // Once for each time a song opens, and not again when the connection breaks and comes back. What was wrong with it is for
   // everyone, also when dawai has just started with it.
@@ -152,7 +152,7 @@ function NoDrops() {
 function useImports(dawai: Dawai, known: Known, say: (m: Said) => void, unsay: (id: string) => void) {
   const [imports] = useState(() => {
     let n = 0;
-    return new Imports(dawai, (text, number) => noticing(dawai, (is, more) => dawai.ask(is, more), telling(say), { say, unsay })(`imported ${++n}`, text, number, { name: "The import" }));
+    return new Imports(dawai, (text, number) => noticing(dawai, (is, more) => dawai.ask(is, more), telling(say, dawai), { say, unsay })(`imported ${++n}`, text, number, { name: "The import" }));
   });
   const rows = useSyncExternalStore(imports.watch, imports.rows), takes = known.takes.has("file");
   // After the notices about the last song are taken away, which is before this.
@@ -218,7 +218,7 @@ function useLostSolo(dawai: Dawai, { lostSolo }: Known, say: (m: Said) => void, 
       if (!by || by.who === you) continue;
       const rest = still.length > 1 ? `${still.length} tracks are still soloed.` : still.length ? `${still[0]!.name} is still soloed.` : "It was soloed, so the other tracks are heard again.";
       // The same id as the notice about any track that was open, so there's only ever one.
-      const notice = noticing(dawai, (is, more) => dawai.ask(is, more), telling(say), { say, unsay });
+      const notice = noticing(dawai, (is, more) => dawai.ask(is, more), telling(say, dawai), { say, unsay });
       notice("lost track", curly(`${people.find((p) => p.id === by.who)?.name ?? "Someone"} removed “${name}”. ${rest}`), by.number, { back: "Undo theirs" });
     }
   }, [lostSolo]);
