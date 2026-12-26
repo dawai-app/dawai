@@ -177,6 +177,9 @@ export interface Asks {
   /** A ramp that's under way ends where it is, at once, whoever started it: a setting's, or the tempo's. With none under way
    *  nothing changes, and that's no refusal, unless someone else's hand is on the setting. */
   stop_ramp: { set: Id; field: string } | { tempo: true };
+  /** One that's in `failed` gets one more try, at once and from nothing. For a track, everything on it that failed. While nothing
+   *  plays this does nothing: the next Play tries them all. One that isn't failed any more, or is gone, is no refusal. How it goes, `failed` says. */
+  restart: { node: Id };
   /** A person's hand has the tempo here now, in quarter notes a minute: one for every step of a drag, which dawai glides
    *  between. It's never an edit. While the song is stopped, what still rings follows. */
   turn_tempo: { now: number };
@@ -468,6 +471,7 @@ export interface Whole {
   keeps?: ChangeableKeep[];
   exports?: Exporting[];
   not_loaded?: NotLoaded[];
+  failed?: Failed[];
   louder?: Louder | null;
   measuring?: Measuring | FindingPush | null;
   happened?: { change: Past; tracks?: Id[]; together?: string }[];
@@ -587,6 +591,11 @@ export type NotLoaded = { sample: Id } & ({ how: "loading" | "missing" } | { how
 /** It comes after the changes that go with it, so the sample is known by then. While many load it comes ten times a second at most,
  *  and the last always comes. Empty when all are loaded. */
 export interface NotLoadedNow { is: "not_loaded"; not_loaded: NotLoaded[] }
+/** The nodes that failed while they played and are still switched off because of it, all of them. For one that dawai had added to a
+ *  track by itself it's the track. One that's removed can be in it for as long as it would still be heard. `nth`: a number one higher for each
+ *  failure while this song is open, so it's another one if it was started again and failed again. */
+export interface Failed { node: Id; nth: number }
+export interface FailedNow { is: "failed"; failed: Failed[] }
 /** How a player is. `waiting`: its start is in what's waiting. `starting`: it has started, and its first loop isn't ready. `by`:
  *  who started it, and nobody when it's `stopped`. A `state` that isn't known here counts as stopped. `late`: it was asked for
  *  in time and wasn't ready, so what's written plays for now. `why`: dawai's words for how it stopped, and `failed` if its code
@@ -766,6 +775,7 @@ export type FromDawai =
   | TurnedOnNow
   | GivenNow
   | NotLoadedNow
+  | FailedNow
   | PlayersNow
   | KeepsNow
   | ExportsNow

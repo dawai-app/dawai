@@ -1,14 +1,15 @@
 // What a person does to the boxes in a track's sound, as requests to dawai, and what the notices say of it. dawai works out the
 // cables and what a copy is called.
-import { channels, type Act } from "../views/model.ts";
+import { channels, type Act, type Said } from "../views/model.ts";
 import { curly, sentence, type Notice, type telling } from "./act.ts";
 import type { Dawai } from "./dawai.ts";
+import { brokeOf, withPlay } from "./failed.ts";
 import type { Ref, Step } from "./messages.ts";
 import type { Of } from "./held.ts";
 import type { Id } from "./records.ts";
 import { firstAmount } from "./units.ts";
 
-interface With { dawai: Dawai; change: Dawai["edit"]; tell: ReturnType<typeof telling>; named: (id: string) => string | undefined; notice: Notice }
+interface With { dawai: Dawai; ask: Dawai["ask"]; say: (m: Said) => void; change: Dawai["edit"]; tell: ReturnType<typeof telling>; named: (id: string) => string | undefined; notice: Notice }
 
 const and = (names: readonly string[]) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0] ?? "");
 
@@ -29,7 +30,7 @@ export const changed = (name: string, is: string, gone: readonly string[], moved
     : gone.length ? ` ${moved.length ? `${gone.join(", ")} and what moved ${moved.length < gone.length ? and(moved) : gone.length > 1 ? "them" : "it"}` : and(gone)} ${gone.length > 1 || moved.length ? "are" : "is"} gone.` : "")
   + (more ? " Some of what was connected is gone." : "");
 
-export function boxActs({ dawai, change, tell, named, notice }: With): Pick<Act, "box" | "sendSound" | "boxIs" | "swapNode"> {
+export function boxActs({ dawai, ask, change, tell, named, notice, say }: With): Pick<Act, "box" | "sendSound" | "boxIs" | "swapNode"> {
   const { song } = dawai;
   const inside = (box: string): number => song.naming(box as Ref, "node").filter((n) => n.in === box).reduce((sum, n) => sum + 1 + inside(n.id), 0);
   /** The track a box is in, however deep. */
@@ -133,6 +134,13 @@ export function boxActs({ dawai, change, tell, named, notice }: With): Pick<Act,
       return {};
     },
     box: async (track, box, does) => {
+      if (does === "restart") {
+        const broke = brokeOf(dawai, box as Id), { playing } = dawai.known().playback;
+        if (!broke) return;
+        // When it works, the notice goes and the box looks as ever. If it fails again, both say so.
+        const o = await ask("restart", { node: broke.id });
+        return o.is === "done" ? void (!playing && say(withPlay(broke.name))) : tell(o, { name: broke.name, done: "started again", doing: "starting" });
+      }
       const n = song.is(box as Ref, "node"), name = named(box);
       if (!n || name === undefined) return;
       const id = n.id as Id;
