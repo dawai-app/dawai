@@ -208,27 +208,30 @@ fn a_press_right_before_a_stop_is_never_heard_later() {
     let to_the_stop = || {
         let mut open = open();
         open.play_aloud().unwrap();
+        plays(&mut open, 1_000); // right at the start of a bar, that bar would count
         let ask = Ask::agent(By::new(&Who::new("a1"), 0, 1)).at(When::Bar);
         open.cue("stop", vec![Act::Stop], ask).unwrap();
         open
     };
-    // The stage is ahead of what's heard, so the stop is a little before the bar.
+    // The stage is ahead of what's heard, so the stop is a little before the bar: as far as what's asked for at once is long.
     let mut open = to_the_stop();
     let stops = (1..20_000).find(|_| {
         plays(&mut open, 10);
         !open.stage.is_playing()
     });
-    let stops = stops.expect("it stops") * 10;
+    let stops = stops.expect("it stops");
     let hear = |open: &mut OpenSong, samples: usize| {
         let mut sound = vec![];
         open.go_on(samples, |piece| sound.extend_from_slice(piece))
             .unwrap();
         sound.into_flattened()
     };
-    for before in [400, 200, 100, 40] {
+    for before in [40, 20, 10, 4, 1] {
         let next = [true, false].map(|is_pressed| {
             let mut open = to_the_stop();
-            plays(&mut open, stops - before);
+            (before..stops).for_each(|_| {
+                plays(&mut open, 10);
+            });
             assert!(open.stage.is_playing());
             if is_pressed {
                 press(&mut open, 1).unwrap();
@@ -236,13 +239,13 @@ fn a_press_right_before_a_stop_is_never_heard_later() {
             }
             plays(&mut open, 3 * SECOND);
             assert!(!open.stage.is_playing());
-            assert!(!open.owes_a_key(), "{before} before the stop");
+            assert!(!open.owes_a_key(), "{before}0 before the stop");
             open.jump(time::Ticks(0)).unwrap();
             open.play_aloud().unwrap();
             hear(&mut open, SECOND)
         });
         let pairs = next[0].iter().zip(&next[1]);
         let apart = pairs.fold(0f32, |most, (a, b)| most.max((a - b).abs()));
-        assert!(apart < 1e-4, "{before} before the stop: {apart}");
+        assert!(apart < 1e-4, "{before}0 before the stop: {apart}");
     }
 }
