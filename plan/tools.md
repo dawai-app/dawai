@@ -233,9 +233,13 @@ A node that takes sound is an effect. One that doesn't, such as a saw, a sampler
 - **If someone changes those bars while they're recorded,** the recording is of how they were when it was asked for. Only what the edit itself changes is looked at again.
 - **Players aren't in it,** but for what was kept, and the reply names those that run in those bars.
 - **Silence is refused,** with the reason. Something very faint is recorded, and the reply says how faint. If only some of the named tracks give nothing, the reply says which.
-- **A person has the same,** as "Turn into a sample" beside the note tools and in a box's menu. The window sends a track or a node and the bars, and dawai makes the step above and does it as the person's own edit. The new sample is named after what was recorded and its bars.
-- `tail` is `cut`, `keep` to let it ring on, or `wrap` to fold it onto the start, for a loop. Without it, `cut`.
-- **So far** it records tracks, a node and `main`, with `cut` only. Not there yet: `tail`, clips and rows, and recording in a private try, which then hears the try and not the song. Until then they're refused.
+- **A person has the same,** as "Turn into a sample" beside the note tools and in a box's menu. A small menu asks how it should end: "Cut at the last bar", "Let it ring out" or "Loop, keeping the ring". The window sends a track or a node, the bars and that, and dawai makes the step above and does it as the person's own edit. The new sample is named after what was recorded and its bars.
+- **`tail`** says what becomes of what still rings after the last bar. Without it, it's `cut` there.
+  - **`keep`** lets it ring on, and the recording is longer than its bars. Its length in beats grows with it, so beat 5 of the bars is still at beat 5.
+  - **`wrap`** folds it onto the start, round and round, for a loop that keeps its echo. The recording is exactly as long as its bars. It begins from silence, because what rang before the bars comes from the fold.
+  - With both, nothing new begins after the last bar on any track, what's held there ends, and automation goes on. It ends once it's quiet. What still sounds after 30 seconds, such as Noise straight on a track, fades out there with `keep`, and the reply says so. With `wrap` it's refused, because so much of it on top of itself would be far louder than the track.
+  - **A fold can be louder than the track was,** also over 0 dB. It's kept as it is, and the reply gives its peak. Over 0 dB a person is told too. After a compressor or a distortion it's close and not exact: there the end and the start went through one after the other.
+- **So far** it records tracks, a node and `main`. Not there yet: clips and rows, and recording in a private try, which then hears the try and not the song. Until then they're refused.
 
 ### Private tries
 

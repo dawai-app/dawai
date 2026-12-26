@@ -7,7 +7,8 @@ import { Moves } from "../moves.tsx";
 import { Ways } from "../ways.tsx";
 import { pickable, useConnects } from "../connecting.tsx";
 import { useKept, useOpened, type Kept } from "../kept.ts";
-import { acrossBoxes, boxMenu, useBoxActs, useToTake } from "../boxmenu.ts";
+import { acrossBoxes, boxMenu, useBoxActs } from "../boxmenu.ts";
+import { useTaking } from "../taking.tsx";
 import { useChangeTo } from "../changeto.tsx";
 import { channels, closes, heardAt, listeners, wayBack, whyLoose, withGone, type Act, type Channel, type Control, type Node, type Song } from "../model.ts";
 import { GoesBox } from "../leaving.tsx";
@@ -98,7 +99,7 @@ function useUnheld<T>(now: T): [T, (e: PointerEvent) => void] {
  *  it has so many. The rest are in its panel. `back`: from a box's panel, so the keyboard goes back to the box.
  *  `shows`: another number each time the box was chosen from outside, so it may be out of sight. */
 function Patch({ song, track, act, box: chosen, back, shows, take, onBox, barEnd }: { barEnd?: Element | null; song: Song; track: Channel; act: Act; box?: string; back: boolean; shows: number; take: { current: boolean }; onBox: (box: string, panel?: boolean, choosing?: boolean) => void }) {
-  const connects = useConnects(), sampled = useToTake(song, track.id);
+  const connects = useConnects();
   const box = useRef<HTMLDivElement>(null), run = useBoxActs(act, track.id, box), [renaming, rename] = useState<string>(), [cables, setCables] = useState<Wire[]>([]), [spots, setSpots] = useState<Record<string, { left: number; top: number }>>({}), [pointed, point] = useState<string>(), [grounds, setGrounds] = useState<{ id: string; left: number; top: number; width: number; height: number }[]>([]);
   // What isn't joined up stands after the mixer. `place`: where one of the nodes is in the row, with the mixer among them.
   const first = track.nodes.findIndex((n) => n.loose && !n.inside), mixer = track.late ?? (first < 0 ? track.nodes.length : first), place = (i: number) => (i < mixer ? i : i + 1), mixes = track.mixes ?? mixer - 1;
@@ -220,10 +221,10 @@ function Patch({ song, track, act, box: chosen, back, shows, take, onBox, barEnd
   const knobs = (n: number, control: boolean) => { const node = (control ? track.controls : track.nodes)[n]!, { id, settings, holds } = node; return settings.flatMap((s, i) => (holds && !s.moved ? [] : [
     s.words ? <Holds key={s.name} size="small" name={s.name} text={s.text} /> : <Knob key={s.name} size="small" name={s.name} value={s.value} at={s.at} says={s.says} mover={s.mover} live={s.live} text={s.text} changed={song.justSet?.get(`${id} ${s.id}`)} menu={connects.menu({ box: id, setting: i }, s.fixed)} back={wayBack(act, s.back)} onTurn={(v) => act.setting(track.id, n, i, v, control)} />])); };
   const marked = (node: Node, control: boolean, here: ReturnType<typeof knobs>) => here.length > 0 && <PickIn value={connects.picking === undefined ? undefined : pickable(node, connects)}>{here}</PickIn>;
-  const swaps = useChangeTo(song, track, act, box, (id) => onBox(id));
+  const swaps = useChangeTo(song, track, act, box, (id) => onBox(id)), taking = useTaking(song, track.id, act, box);
   /** A node's menu, and its name's field while that's being typed. */
   const does = (n: Node, more: { control?: boolean; open?: () => void; connect?: () => void }) => ({
-    menu: boxMenu(act, n, { ...more, take: sampled, across: acrossBoxes(act, song, track, n, (what) => run(n.id, what)), ...(n.ways && act.sendSound && { send: () => connects.send(n.id) }), change: swaps.of(n), rename: () => rename(n.id), run: (what) => run(n.id, what) }),
+    menu: boxMenu(act, n, { ...more, take: taking.take, across: acrossBoxes(act, song, track, n, (what) => run(n.id, what)), ...(n.ways && act.sendSound && { send: () => connects.send(n.id) }), change: swaps.of(n), rename: () => rename(n.id), run: (what) => run(n.id, what) }),
     onRename: renaming === n.id ? (name: string | undefined) => closes(name && name !== n.name ? act.renameBox(track.id, n.id, name) : undefined, () => rename(undefined)) : undefined,
   });
   /** The name of the Notes box that a box is in. */
@@ -254,6 +255,7 @@ function Patch({ song, track, act, box: chosen, back, shows, take, onBox, barEnd
     <div className={"lane patch" + (connects.sending ? " sending" : "")} onKeyDown={plusKey}>
       {track.free ? <p className="no-sound">This track has no sound yet. <Button small onPress={act.findSound}>Find a sound</Button> {plusButton}</p> : plusButton && barEnd && createPortal(plusButton, barEnd)}
       {swaps.panel}
+      {taking.menu}
       {adding && <AddPanel under={adding} song={song} track={track} act={act} chosen={chosen} onClose={() => setAdding(undefined)} onAdded={(id, control) => { setAdding(undefined); setAdded({ id, control }); }} />}
       <div className="inner" ref={box} onPointerDownCapture={hold} style={rounds.length ? { paddingTop: 16 + LINE * rounds.length } : undefined}>
         {grounds.map(({ id, ...at }) => <i key={id} className="notes-ground" data-ground={id} style={at} aria-hidden />)}

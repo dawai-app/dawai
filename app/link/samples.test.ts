@@ -38,6 +38,10 @@ test("it asks for whole bars, says so while it's made, and what was made can be 
   said[1]!.actions!.find((a) => a.name === "Undo")!.onPress();
   await settled();
   assert.equal([...pretend.song.values()].filter((t) => t.kind === "sample").length, 0);
+  act.sample(bass, 32, 48, "wrap");
+  await settled();
+  const wrapped = pretend.heard.at(-1)!;
+  assert.equal("tail" in wrapped && wrapped.tail, "wrap");
 
   gone.length = 0;
   pretend.refusal = { wrong: "Nothing comes out of Bass in bar 1. Use bars where something plays through it." };

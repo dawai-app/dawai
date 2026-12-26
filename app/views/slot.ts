@@ -7,6 +7,7 @@
 // dragged things to the window, and in Song, scrolling to the page or the timeline. There you only hear of a scroll that began
 // on you. A box that scrolls by itself needs nothing. Listen for `wheel` with `passive: false`, not with `onWheel`.
 import type { ReactNode } from "react";
+import type { MenuItem } from "../look/index.ts";
 import type { Snap } from "./grid.tsx";
 import type { Kept } from "./kept.ts";
 import type { Act, Clip, Now, Song, Track } from "./model.ts";
@@ -101,6 +102,8 @@ export interface ToolButton {
   cannot?: string; // the same, for what dawai can't do yet: `notYet` in model.ts
   /** What it does at once. */
   press?: () => void;
+  /** Or a menu it opens. */
+  items?: MenuItem[];
   /** Or a small form it opens. It stays as it is while the song changes. Work that goes on after it's closed isn't kept in it. */
   Form?: (p: ToolPart & { close: () => void }) => ReactNode;
 }
