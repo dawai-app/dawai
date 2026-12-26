@@ -174,7 +174,13 @@ impl Session {
                     let Err(refusal) = result else {
                         panic!("nothing wrong with {wrong:?}");
                     };
-                    assert_eq!(refusal.id, Some(wrong.id), "{refusal}\n{wrong:?}");
+                    let id = refusal.id.unwrap();
+                    // Good steps before it can be half of the circle. Then it's as true of what they moved.
+                    let as_true = wrong.how == "a node inside itself"
+                        && self
+                            .moved_into_a_circle(&wrong.steps, wrong.id)
+                            .contains(&id);
+                    assert!(id == wrong.id || as_true, "{refusal}\n{wrong:?}");
                     if wrong.field.is_some() {
                         assert_eq!(refusal.field, wrong.field, "{refusal}\n{wrong:?}");
                     }
@@ -697,6 +703,31 @@ impl Session {
                 format!("undo refused: {why}")
             }
         }
+    }
+
+    /// What these steps moved, of the nodes that this one would be inside with them, up to itself.
+    fn moved_into_a_circle(&self, steps: &[Step], id: Id) -> BTreeSet<Id> {
+        let mut into: BTreeMap<Id, Option<Id>> = BTreeMap::new();
+        for step in steps {
+            match step {
+                Step::Set { id, field, to } if field == "in" => {
+                    into.insert(*id, to.as_ref().and_then(Value::id));
+                }
+                Step::Make { id, fields } => {
+                    let holder = fields.iter().find(|(field, _)| field == "in");
+                    into.insert(*id, holder.and_then(|(_, to)| to.id()));
+                }
+                _ => {}
+            }
+        }
+        let was = |id: Id| self.song.records().get(id)?.get("in")?.id();
+        let (mut circle, mut next) = (BTreeSet::new(), Some(id));
+        while let Some(one) = next.filter(|one| circle.insert(*one)) {
+            next = into.get(&one).copied().unwrap_or_else(|| was(one));
+        }
+        assert_eq!(next, Some(id), "it isn't inside itself: {steps:?}");
+        circle.retain(|one| into.contains_key(one));
+        circle
     }
 
     /// Each change that's named made the thing in the way what it is now, and undoing the first one does something about it.
