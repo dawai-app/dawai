@@ -38,7 +38,7 @@ export function TopBar({ song, now, view, act, goto, trouble, none, saved, quit,
       <Button kind="main" disabled={off} cannot={notYet(act, "play")} onPress={act.play} {...(now.silent !== undefined && { label: `Hear it. ${now.silent} is playing with the sound off.`, title: `${now.silent} is playing with the sound off.` })} {...(now.agentsHeard && { title: "Agents can start it too, and you’ll hear it." })} {...(now.playing && now.silent === undefined && !notYet(act, "silence") && { title: "Pause (Space). Shift Space also silences what rings." })}>{now.silent !== undefined ? "Hear it" : now.playing ? "Pause" : "Play"}</Button>
       {!none && goto && <GotoButtons song={song} now={now} act={act} trouble={trouble} goto={goto} />}
       {!none && <Position song={song} now={now} />}
-      {!none && trouble !== "fault" && act.songs && <Songs song={song} now={now} act={act} off={off} />}
+      {!none && trouble !== "fault" && act.songs && <Songs song={song} now={now} act={act} off={off} saved={saved} />}
       {!none && <Times song={song} now={now} act={act} off={off} />}
       {saved !== "yes" && saved !== "unsaid" && <NotSaved saved={saved} quit={quit} asked={saveAsked} onOpen={onWhyNotSaved} />}
       <Choices tabs label="View" options={["Song", "Clips", "Sound"] as const} keys={["1", "2", "3"]} value={view} onChoose={onView} />
@@ -520,7 +520,7 @@ export function AgentsPanel({ song, playing = true, act, agents, onConnect, onCh
         </LiveList>
       </section>
       <section>
-        <LiveList heading="Players" action={openClip && <AddPlayer act={act} openClip={openClip} />} empty="No players yet." gone={song.playerWaits ? "About to land" : "No longer listed"}>
+        <LiveList heading="Players" action={openClip && <AddPlayer act={act} openClip={openClip} />} empty="No players yet." gone={(id) => (song.playerWaits?.includes(id) ? "About to land" : "No longer listed")}>
           {song.players.map((p) => <Row key={p.id} who={p.who} when={p.when} past={!p.running && !p.note}
             what={p.text}
             actions={[...(p.gone && !p.running ? [] : [{ name: p.running ? "Stop" : "Start", cannot: notYet(act, "player"), label: `${p.running ? "Stop" : "Start"}: ${p.text}`, onPress: () => act.player(p.id) }]),

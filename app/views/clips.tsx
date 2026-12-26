@@ -16,6 +16,7 @@ import { cancelItem } from "./leaving.tsx";
 import { board, clipAt, clipsOf, landing, pasting, roomAt, span, stayed, stretched, trimmed, type Bars, type Draft, type Picked, type Place, type There } from "./picked.ts";
 import type { LanePart, Part, Slots } from "./slot.ts";
 import { near, nextLine, snapTo } from "./snap.ts";
+import { useEndings } from "./taking.tsx";
 import { useSeen, type Timeline } from "./timeline.ts";
 
 const STILL = 6; // pixels. A clip that's dragged up or down moves less than this to the side, and then not at all
@@ -34,7 +35,7 @@ interface Dragged { held?: There; all: There[]; doing: "moved" | "copied" | "tri
 
 /** What all lanes share. `menu` goes anywhere beside them. */
 export function useClips(given: Given) {
-  const latest = useRef(given), drag = useRef<Dragged>(undefined), asking = useRef(0), [menu, setMenu] = useState<{ x: number; y: number; bars?: true; goes?: Leaving }>(), [renaming, setRenaming] = useState<string>();
+  const latest = useRef(given), drag = useRef<Dragged>(undefined), asking = useRef(0), [menu, setMenu] = useState<{ x: number; y: number; bars?: true; goes?: Leaving }>(), [renaming, setRenaming] = useState<string>(), { ask: askEnd, menu: asksEnd } = useEndings();
   latest.current = given;
   const { page, line, picked } = given, { song } = given.part;
   const tracks = () => latest.current.part.song.tracks, ids = () => tracks().map((t) => t.id), trackOf = (id: string) => tracks().find((t) => t.id === id);
@@ -249,7 +250,9 @@ export function useClips(given: Given) {
     picked.choose(made, place && { track: place.track, at: place.at + copied.long }); // so the next goes after it
     line.reveal(Math.min(...all.map((c) => c.at)));
   };
-  const lines = () => { const all = chosen(); return all.length ? clipMenu({ view: "Song", act: act(), id: all.length === 1 ? all[0]!.id : undefined, open: () => latest.current.onOpen(all[0]!.track, all[0]!.is.from), rename, duplicate, split: () => void split(), copy, toClips: () => void ask(() => act().copyToClips(all.map((c) => c.id))), remove: () => remove() }) : []; };
+  /** Where the menu was opened is where it asks what becomes of the ring. With a key there's no menu, and no line of this either. */
+  const sampled = ([one, more]: There[]) => (one?.id === undefined || more ? undefined : { empty: !one.is.clip.notes.length, ask: () => askEnd(menu, (tail) => act().sample(one.track, one.is.from, one.is.from + one.is.beats, tail)) });
+  const lines = () => { const all = chosen(); return all.length ? clipMenu({ view: "Song", act: act(), id: all.length === 1 ? all[0]!.id : undefined, open: () => latest.current.onOpen(all[0]!.track, all[0]!.is.from), rename, duplicate, split: () => void split(), copy, toClips: () => void ask(() => act().copyToClips(all.map((c) => c.id))), sample: sampled(all), remove: () => remove() }) : []; };
 
   const barLines = (): MenuItem[] => {
     const { bars } = picked, { song, now, act } = latest.current.part;
@@ -358,7 +361,8 @@ export function useClips(given: Given) {
     e.preventDefault();
   }
 
-  const shown: ReactNode = menu && <ActionsAt at={menu} label={menu.bars ? "Selected bars" : "Clip"} items={menu.goes ? [cancelItem(act(), menu.goes)] : menu.bars ? barLines() : lines()} onClose={() => setMenu(undefined)} />;
+  // Side by side: in each other's place, the second would be taken for the first, which is closed.
+  const shown: ReactNode = <>{menu && <ActionsAt at={menu} label={menu.bars ? "Selected bars" : "Clip"} items={menu.goes ? [cancelItem(act(), menu.goes)] : menu.bars ? barLines() : lines()} onClose={() => setMenu(undefined)} />}{asksEnd}</>;
   /** The pointer says where an edge can be taken. */
   const point = (e: Press<HTMLElement>, track: string) => {
     if (drag.current) return;

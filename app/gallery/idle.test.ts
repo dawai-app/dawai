@@ -25,7 +25,7 @@ test("a control that moves nothing stands by itself, says so, and is connected t
   });
   await alone.nth(1).waitFor();
   await settled(page);
-  assert.deepEqual(await alone.locator("button[data-item]").evaluateAll((all) => all.map((b) => b.getAttribute("aria-label"))), ["LFO, Moves nothing yet", "Wobble, Moves nothing yet"]);
+  assert.deepEqual(await alone.locator("button[data-item]").evaluateAll((all) => all.map((b) => b.getAttribute("aria-label"))), ["LFO, Moves nothing yet, in Notes box", "Wobble, Moves nothing yet"]);
   // The one in the Notes box stands before what comes after it, and the track's at the end. Both are below every box in the row.
   const where = await patch.locator(".chain").evaluate((row) => [...row.children].map((c) => c.querySelector("b")!.textContent));
   assert.deepEqual(where, ["Notes box", "Sampler", "Filter", "LFO", "Compressor", "Mixer", "Wobble"]);

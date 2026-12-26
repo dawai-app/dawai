@@ -61,6 +61,8 @@ export interface TabPart extends Part {
   alongSong: boolean; // it's drawn along the song's own timeline, in Song
   /** Makes a clip to look at, on a track that has none. */
   addClip: () => void;
+  /** At the right of the editor's top line, before "Close": a tab's button can go there, with `createPortal`. */
+  barEnd?: Element | null;
   /** What it was opened at, once: use `useOpened`. */
   opened?: Opened;
 }

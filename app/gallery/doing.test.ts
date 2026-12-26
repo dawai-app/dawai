@@ -402,8 +402,8 @@ test("several Notes boxes: Sound has each once, and the tab has what's inside th
   assert.deepEqual(await says(row), ["Clap, 1 failed", "Tom, moved by a macro", "Shaker", "Room, moved by a macro"]);
   await row.getByRole("button", { name: "Tom" }).click();
   const patch = page.locator(".patch");
-  assert.equal(await patch.getByRole("button", { name: "Tom" }).getAttribute("aria-pressed"), "true");
-  assert.deepEqual(await says(patch), ["Clap", "Sampler, Sample missing", "Filter", "Envelope", "Tom", "Sampler", "Filter, Off", "Shaker", "Sampler", "Room", "Mixer"]);
+  assert.equal(await patch.getByRole("button", { name: "Tom", exact: true }).getAttribute("aria-pressed"), "true");
+  assert.deepEqual(await says(patch), ["Clap", "Sampler, Sample missing, in Clap", "Filter, in Clap", "Envelope, in Clap", "Tom", "Sampler, in Tom", "Filter, Off, in Tom", "Shaker", "Sampler, in Shaker", "Room", "Mixer"]);
   await settled(page);
   assert.equal(await patch.locator(".cable").count(), 7 + 1, "none from one Notes box into the next, and one from the envelope");
   await patch.getByRole("slider", { name: "Mix" }).press("ArrowUp");

@@ -33,7 +33,7 @@ test("a person cuts a recording, hears a slice, puts them on keys and takes a cu
   const { page, faults } = await open();
   assert.deepEqual(await problems(page), []);
 
-  await panel(page).getByRole("button", { name: "Cut into equal parts ▾" }).click();
+  await panel(page).getByRole("button", { name: "Cut into equal parts" }).click();
   await page.getByRole("menuitem", { name: "4 parts", exact: true }).click();
   await says(page, "Cut rain on tin into 4 slices.");
   await slices(page).nth(3).waitFor();
@@ -59,6 +59,30 @@ test("a person cuts a recording, hears a slice, puts them on keys and takes a cu
   await page.keyboard.press("End");
   await answered(page);
   assert.equal((await starts(page))[1], "2 beats");
+
+  // A digit opens it for typing, and so does a click. Up drags it later, and Escape in the middle of that puts it back.
+  await page.keyboard.press("1");
+  await page.keyboard.type(".5");
+  await page.keyboard.press("Enter");
+  await answered(page);
+  assert.equal((await starts(page))[1], "1.5 beats");
+  await second.click();
+  await panel(page).getByRole("textbox", { name: "Slice 2, type a value" }).waitFor();
+  await page.keyboard.press("Escape");
+  const at = (await second.boundingBox())!, x = at.x + at.width / 2, y = at.y + at.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y - 20, { steps: 4 });
+  await page.mouse.up();
+  await answered(page);
+  assert.equal((await starts(page))[1], "1.7 beats");
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y - 20, { steps: 4 });
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await answered(page);
+  assert.equal((await starts(page))[1], "1.7 beats");
 
   await press(page, "Put on keys");
   await says(page, "4 slices of rain on tin play from C2 to E♭2.");
