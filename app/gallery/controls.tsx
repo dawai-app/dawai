@@ -177,7 +177,7 @@ function Changing() {
 const Refused = () => {
   const [on, set] = useState(true), cause = (text: string) => ({ text, onShow: nothing });
   return <Item wide says="Several things stand in the way">
-    <List label="Several causes"><Row who={you} what="deleted the Bass" when="bar 9" actions={[{ name: "Undo", label: "Undo: deleted the Bass", onPress: () => set(true) }]}
+    <List label="Several causes"><Row who={you} what="removed the Bass" when="bar 9" actions={[{ name: "Undo", label: "Undo: removed the Bass", onPress: () => set(true) }]}
       refusal={on ? { text: "Not undone. These came after it:", causes: [cause("Moss moved the Bass clip “Answer”"), cause("Pico drew automation on its filter"), cause("You renamed it"), cause("a"), cause("b"), cause("c")], onClose: () => set(false) } : undefined} /></List>
   </Item>;
 };

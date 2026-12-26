@@ -1536,10 +1536,10 @@ fn for_a_person<'a>(
             let other = refusal.causes.first().filter(|one| one.id != refusal.id);
             match other.and_then(|one| one.name.as_deref()) {
                 Some(name) => since(
-                    &format!("deleted {name}"),
-                    format!("{name} has been deleted"),
+                    &format!("removed {name}"),
+                    format!("{name} has been removed"),
                 ),
-                None => since("deleted it", "It has been deleted".into()),
+                None => since("removed it", "It has been removed".into()),
             }
         }
         Why::AddedToSince => since(
@@ -2044,22 +2044,22 @@ mod tests {
         edit(&mut song, "a2", vec![Step::Remove(first)]);
         assert_eq!(
             said(&mut song, mine, &people),
-            only("Juniper has deleted it since")
+            only("Juniper has removed it since")
         );
         assert_eq!(
             said(&mut song, mine, &[]),
-            only("It has been deleted since")
+            only("It has been removed since")
         );
         let mut song = start.without_history();
         let mine = edit(&mut song, "p1", vec![Step::Remove(first)]);
         edit(&mut song, "a2", vec![Step::Remove(track)]);
         assert_eq!(
             said(&mut song, mine, &people),
-            only("Juniper has deleted Bass since")
+            only("Juniper has removed Bass since")
         );
         assert_eq!(
             said(&mut song, mine, &[]),
-            only("Bass has been deleted since")
+            only("Bass has been removed since")
         );
 
         // Something hangs on what would go.

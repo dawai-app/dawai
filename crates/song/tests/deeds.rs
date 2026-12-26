@@ -235,7 +235,7 @@ fn a_mark_that_takes_anothers_place_is_told_as_moved() {
 #[test]
 fn a_title_never_says_less_than_its_only_line() {
     let (title, lines) = told(&|draft, desk| draft.clear(&[desk.chord], bar(5.0), bar(13.0)));
-    assert_eq!(title, r#"deleted the clip "Held" from Chord"#);
+    assert_eq!(title, r#"removed the clip "Held" from Chord"#);
     assert_eq!(lines.len(), 1);
 }
 

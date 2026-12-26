@@ -869,7 +869,7 @@ fn only_a_track_that_went_somewhere_now_goes_nowhere() {
     );
     // It was going nowhere already.
     let change = does(&mut song, &["-n60"]);
-    assert_eq!(did(&song, change), ["deleted Echo from Bass, with 1 cable"]);
+    assert_eq!(did(&song, change), ["removed Echo from Bass, with 1 cable"]);
 
     // Its cable is turned to somewhere on the track, or its only way out goes to another track.
     let silent = |song: &Song, change| {
