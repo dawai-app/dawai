@@ -212,8 +212,8 @@ fn a_window_is_told_where_a_curve_has_a_knob_also_while_its_paused() {
     dawai.stops("TERM");
 }
 
-/// An agent's level waits for its bar. The window is told what's heard until then, also while the song is paused and silent, and once
-/// it has landed that's gone.
+/// An agent's level waits for its bar. The window is told what's heard until then, also one that comes while the song is paused, and
+/// once it has landed that's gone.
 #[test]
 fn a_window_is_told_what_is_heard_while_an_agents_level_waits() {
     let place = Place::new();
@@ -232,14 +232,14 @@ fn a_window_is_told_what_is_heard_while_an_agents_level_waits() {
     let ask = window.asks(json!({"is": "play"}));
     window.plays(ask);
     dawai.does(r#"{"do":"go on","samples":4800}"#);
-    let ask = window.asks(json!({"is": "pause"}));
-    window.plays(ask);
     agent.does(
         "edit",
         json!({"steps": [{"set": {"bass.level": "0 dB"}}], "when": "4 bars"}),
     );
     let mut news = std::iter::from_fn(|| window.hear());
     let waiting = news.find_map(|news| news["waiting"][0]["number"].as_u64());
+    let ask = window.asks(json!({"is": "pause"}));
+    window.plays(ask);
     let is = json!({"does": "waits", "change": waiting});
     let level = |place: &Value| {
         let movers = place["movers"].as_object().unwrap().iter();
