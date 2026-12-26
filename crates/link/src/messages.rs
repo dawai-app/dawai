@@ -1955,7 +1955,11 @@ mod tests {
             ),
             ("dawai-players", {
                 let mut two = Song::new(nodes());
-                let steps = [71, 72].map(|number| {
+                // Ids have to have been given out, so these are asked for until they're the example's.
+                let ids = std::iter::repeat_with(|| two.new_id(Kind::Player));
+                let ids: Vec<Id> = ids.skip_while(|id| id.number() < 71).take(2).collect();
+                let steps = ids.into_iter().map(|id| {
+                    let number = id.number();
                     let fields = [
                         ("name", format!("Restless {number}").into()),
                         ("on", Id::SONG.into()),
@@ -1963,9 +1967,9 @@ mod tests {
                         ("seed", 1i64.into()),
                         ("by", "Moss".into()),
                     ];
-                    song::Step::make(Id::new(Kind::Player, number), fields)
+                    Step::make(id, fields)
                 });
-                two.edit(steps.into(), By::new(&Who::new("p1"), 0, 1))
+                two.edit(steps.collect(), By::new(&Who::new("p1"), 0, 1))
                     .unwrap();
                 json(
                     Now {
