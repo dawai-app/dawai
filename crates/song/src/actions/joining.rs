@@ -177,7 +177,7 @@ impl<'a> Flow<'a> {
     }
 
     /// Where a new source goes: into the first node that everything here goes through already.
-    fn for_a_source(&self) -> Id {
+    pub fn for_a_source(&self) -> Id {
         let end = self.end(Part::Mute);
         let arrives = self.records.own_node(self.holder, Part::In);
         let arrives = arrives.filter(|id| self.reaches(*id, end, None));
@@ -469,8 +469,13 @@ impl SongDraft<'_> {
     }
 
     pub(super) fn cable(&mut self, from: Id, to: Id, holder: Id) -> Result<(), Refusal> {
-        let input = Flow::new(self.records(), holder).input(to);
         let id = self.new_id(Kind::Cable);
+        self.cable_as(id, from, to, holder)
+    }
+
+    /// The same, with an id that was given out before.
+    pub(super) fn cable_as(&mut self, id: Id, from: Id, to: Id, holder: Id) -> Result<(), Refusal> {
+        let input = Flow::new(self.records(), holder).input(to);
         let ends = [("from", Value::Id(from)), ("to", to.into())];
         let into = input.map(|input| ("into", Value::from(input)));
         self.step(Step::make(id, ends.into_iter().chain(into)))

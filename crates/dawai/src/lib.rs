@@ -33,6 +33,7 @@ pub mod recordings;
 mod render;
 mod shelf;
 pub mod songs;
+mod sounds;
 mod test_song;
 mod you;
 
@@ -44,6 +45,7 @@ pub use open_song::{Health, Late, Loudness, Moves, Off, OpenSong, RATE, Sounding
 pub use owner::Owner;
 pub use render::{Render, Rendered, Rendering, Renders, What};
 pub use shelf::Shelf;
+pub use sounds::{SOUND_FILES, ready_sounds};
 pub use test_song::test_song;
 pub use tools::{Exported, Find, HowItIs, Push, Reach};
 pub use you::{PERSON, You};
@@ -51,5 +53,6 @@ pub use you::{PERSON, You};
 /// What's known of the app's windows, with none there yet. `run` is new each time dawai starts, and `you` is the person who
 /// has them.
 pub fn windows(run: String, you: &You) -> link::Windows {
-    link::Windows::new(run, you.who.clone(), link::node_list(&translator::nodes()))
+    let nodes = link::node_list(&translator::nodes(), ready_sounds());
+    link::Windows::new(run, you.who.clone(), nodes)
 }

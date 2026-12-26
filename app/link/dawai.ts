@@ -103,7 +103,7 @@ type Turning = "on" | "off" | "back";
 type Latest = "jump" | "find" | "would_keep";
 const isLatest = (is: string): is is Latest => is === "jump" || is === "find" || is === "would_keep";
 /** A newer dawai may find kinds of thing that this window can't show. */
-const isKnown = ({ is }: Found) => is === "node" || is === "note tool" || is === "sample";
+const isKnown = ({ is }: Found) => is === "node" || is === "note tool" || is === "sample" || is === "sound";
 
 /** Something asked for that has no answer yet. `ask` is its number once it's sent. `letGo`: when the hand that does it lets go. */
 interface Pending { key: number; ask?: number; steps?: Step[]; turn?: Turning; mine?: "undo" | "redo"; group?: string; again?: boolean; letGo?: Promise<unknown>; plain?: Ask; done: (what: Outcome) => void; until: Promise<Outcome> }
@@ -166,6 +166,8 @@ export class Dawai {
   #takes(taken: readonly Taken[] = this.#known.taken, people = this.#known.people) {
     this.#shown?.takes(taken, this.#known.you, (who) => people.find((p) => p.id === who)?.name ?? "Someone");
   }
+  /** Whether it's this setting's own player, which giving the setting back stops. One on a clip or the song goes on. */
+  ownPlayer(id: Id, set: Id, field: string) { const player = this.#held.is(id, "player"); return !!player && player.on === set && `set.${player.setting}` === field; }
   /** A setting that's moved or held, as a lane says it. */
   hand = (moved: Moved) => this.#shown?.hand(moved);
 
@@ -756,7 +758,7 @@ export class Dawai {
   /** The kept tracks and clips whose removal still waits, or is being cancelled by this window: the change that brings one back comes
    *  before that's answered, so it never blinks. When someone else takes it back, the list comes first and then the change,
    *  so one that's off the list stays a moment. One that's back in the song isn't shown: the song wins. */
-  #going(waiting: readonly Waiting[]): { going?: Known["going"]; goingClips?: Known["goingClips"]; goingBoxes?: Known["goingBoxes"] } {
+  #going(waiting: readonly Waiting[], moved: readonly Moved[]): { going?: Known["going"]; goingClips?: Known["goingClips"]; goingBoxes?: Known["goingBoxes"] } {
     if (![this.#gone, this.#known.going, this.#clipsGone, this.#known.goingClips, this.#boxesGone, this.#known.goingBoxes].some((all) => all.length)) return {};
     const cancels = new Set(this.#plain.flatMap((p) => (p.plain!.is === "cancel" ? [(p.plain as { number: number }).number] : [])));
     const listed = new Map(waiting.map((w) => [w.number, w]));
@@ -777,10 +779,17 @@ export class Dawai {
     const tracks = this.#gone.length ? this.#held.all("track").filter((t) => t.id !== "main").sort(byOrder) : [];
     const going = this.#gone.filter((g) => !this.#held.get(g.track.id as Id)).sort((a, b) => a.order - b.order).map((g) => {
       const before = tracks.find((t) => t.order > g.order)?.id, was = this.#known.going.find((o) => o.number === g.number && o.track.id === g.track.id), asked = listed.get(g.number) ?? g.asked;
-      const is = g.strip && this.#shown ? this.#shown.turned(g.strip) : g.track; // a hand can still move it
+      // A hand can still move it, in this window or in another, which dawai says by `moved`.
+      const is = g.strip && this.#shown ? this.#shown.turned(this.#held.over(g.strip)) : g.track;
+      // Where a hand has it, what shows is what's heard, so it can be turned whatever had it before.
+      const has = (field: string) => moved.some((m) => m.set === g.strip?.id && m.field === field);
+      const levelStill = g.track.levelStill && !has("set.level") ? (true as const) : undefined, panStill = g.track.panStill && !has("set.pan") ? (true as const) : undefined;
       g.asked = asked;
-      const same = was && was.before === before && was.asked === asked && was.track.level === is.level && was.track.pan === is.pan;
-      return same ? was : { ...g, track: { ...g.track, level: is.level, levelText: is.levelText, pan: is.pan, panText: is.panText }, ...(before && { before }) };
+      // Nor does automation move it then.
+      const { levelStill: _, panStill: __, levelBy, panBy, ...track } = g.track;
+      const by = { ...(levelBy && !(levelBy === "automation" && has("set.level")) && { levelBy }), ...(panBy && !(panBy === "automation" && has("set.pan")) && { panBy }) };
+      const same = was && was.before === before && was.asked === asked && was.track.level === is.level && was.track.pan === is.pan && was.track.levelStill === levelStill && was.track.panStill === panStill && was.track.levelBy === by.levelBy && was.track.panBy === by.panBy;
+      return same ? was : { ...g, track: { ...track, ...by, level: is.level, levelText: is.levelText, pan: is.pan, panText: is.panText, ...(levelStill && { levelStill }), ...(panStill && { panStill }) }, ...(before && { before }) };
     });
     const same = going.length === this.#known.going.length && going.every((g, i) => g === this.#known.going[i]);
     return { ...(!same && { going }), ...(!sameClips && { goingClips: clips }), ...(!sameBoxes && { goingBoxes: boxes }) };
@@ -788,7 +797,7 @@ export class Dawai {
 
   #tell(what: Partial<Known>) {
     if (what.playback?.playing && !this.#known.playback.playing) { this.#highest.clear(); what = { ...what, peaks: {} }; }
-    const music = "music" in what ? undefined : this.#shown && this.#known.state !== "other" && (this.#ready || this.#known.music) ? this.#shown.music(new Set(onTheirWay(what.waiting ?? this.#known.waiting).flatMap((w) => w.makes ?? []))) : undefined, now = { ...this.#known, ...what, ...this.#going(what.waiting ?? this.#known.waiting), music };
+    const music = "music" in what ? undefined : this.#shown && this.#known.state !== "other" && (this.#ready || this.#known.music) ? this.#shown.music(new Set(onTheirWay(what.waiting ?? this.#known.waiting).flatMap((w) => w.makes ?? []))) : undefined, now = { ...this.#known, ...what, ...this.#going(what.waiting ?? this.#known.waiting, what.moved ?? this.#known.moved), music };
     if (music && this.#known.music && music.time !== this.#known.music.time) this.#from = { place: this.#place(), since: this.#clock.now(), off: 0 }; // from here on it goes by the new tempo
     if ((Object.keys(now) as (keyof Known)[]).every((k) => now[k] === this.#known[k])) return;
     this.#known = now;

@@ -187,8 +187,6 @@ struct Whole {
     moves: Moves,
     /// What it was worked out from and doesn't write. That someone else changed it is a reason to refuse too.
     reads: Vec<unseen::Read>,
-    /// The first of the agent's steps that puts bars in or takes them out.
-    bars: Option<usize>,
 }
 
 /// Fields that are only set because what has them moves.
@@ -383,7 +381,7 @@ fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
     let says = match launch {
         Some(launch) => {
             let room = LONGEST.saturating_sub(launch.chars().count() + 1);
-            format!("{}\n{launch}", short_of(first, &lines, room))
+            format!("{}\n{launch}", short_of(first, &lines, room, MORE))
         }
         None => short(first, &lines),
     };
@@ -450,7 +448,6 @@ fn put_a_keep(song: &mut Song, asked: &keep::Asked) -> Result<Put, Refusal> {
         cut: HashSet::new(),
         moves: Moves::new(),
         reads: vec![],
-        bars: None,
     }))
 }
 
@@ -468,7 +465,6 @@ fn put_together(
     let (mut acts, mut of, mut numbers) = (vec![], vec![], vec![]);
     let all = steps.len();
     let (mut moves, mut changes) = (Moves::new(), Moves::new());
-    let mut bars = None;
     // Each new track, what it's called and which step made it.
     let mut tracks: Vec<(Id, String, usize)> = vec![];
     for (n, step) in steps.iter().enumerate() {
@@ -496,9 +492,6 @@ fn put_together(
             }
         }
         let bars_cut = making.bars_cut.take();
-        if bars_cut.is_some() {
-            bars = bars.or(Some(n));
-        }
         for one in &making.draft.steps()[of.len()..] {
             if let Step::Set { id, field, .. } = one {
                 let of_bars = bars_cut.as_ref().is_some_and(|cut| !cut.contains(id));
@@ -532,7 +525,6 @@ fn put_together(
         cut,
         moves,
         reads,
-        bars,
     }))
 }
 
@@ -739,18 +731,21 @@ fn from_song(no: &song::Refusal) -> Refusal {
     Refusal::new(&no.wrong, &no.fix)
 }
 
+/// After how many lines there was no room for.
+const MORE: &str = "more, which `look` shows";
+
 /// As many lines as fit.
 pub(crate) fn short(text: String, lines: &[String]) -> String {
-    short_of(text, lines, LONGEST)
+    short_of(text, lines, LONGEST, MORE)
 }
 
-fn short_of(mut text: String, lines: &[String], most: usize) -> String {
+fn short_of(mut text: String, lines: &[String], most: usize, more: &str) -> String {
     let mut length = text.chars().count();
     for (n, line) in lines.iter().enumerate() {
         length += line.chars().count() + 1;
         if length > most {
             let left = lines.len() - n;
-            text.push_str(&format!("\nand {left} more, which `look` shows"));
+            text.push_str(&format!("\nand {left} {more}"));
             break;
         }
         text.push('\n');

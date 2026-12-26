@@ -12,13 +12,16 @@ const ENDS: Record<string, Ended> = {
 const off = (id: string, more: Partial<WayBack> = {}): WayBack => ({ id, ...more });
 const settings = (all: Setting[], f: (s: Setting) => Setting) => all.map(f);
 
+/** A ramp on its way, as the real window has it: where it is, and what has it there. */
+const ramping = { levelAt: () => 0.6, levelSays: () => "−4.0 dB", levelMover: () => ({ does: "ramp" as const, on: true, to: "0 dB", ends: 1e9 }) };
+
 /** One of every place at once. Energy was moved by a hand, Space's ramp is done, and a player still moves Dirt. */
 export function turnedOff(song: Song): Song {
   const by: Record<string, Partial<Track>> = {
-    bass: { levelBack: off("bass level"), levelBy: "your ramp" },
-    hats: { panBack: off("hats pan"), pan: 0.3, panText: "40 left" },
+    bass: { levelBack: off("bass level"), levelBy: "Energy", ...ramping },
+    hats: { panBack: off("hats pan"), pan: 0.3, panText: "40 left", panBy: "Energy" },
     kick: { muteBack: off("kick mute") },
-    lead: { levelBack: off("lead level") },
+    lead: { levelBack: off("lead level"), levelBy: "Energy" },
     chords: { levelBack: off("chords level", { held: "−6.0 dB" }) },
   };
   return {
@@ -56,7 +59,7 @@ function given(song: Song, ids: ReadonlySet<string>): Song {
     macros: song.macros.map((m) => (has(m.back) ? { ...m, back: undefined, ramp: undefined, movedBy: undefined, ...(m.back!.held === "35 %" && { value: 0.35 }) } : m)),
     tracks: song.tracks.map((t) => ({
       ...t,
-      ...(has(t.levelBack) && { levelBack: undefined, levelBy: undefined }),
+      ...(has(t.levelBack) && { levelBack: undefined, levelBy: undefined, levelAt: undefined, levelMover: undefined }),
       ...(has(t.panBack) && { panBack: undefined }),
       ...(has(t.muteBack) && { muteBack: undefined }),
       nodes: t.nodes.map((n) => ({ ...n, settings: settings(n.settings, setting) })),

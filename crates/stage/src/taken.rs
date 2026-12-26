@@ -158,6 +158,8 @@ pub struct SettingTaken {
     /// The node in the song has it in the same unit. If not, a swap of it waits, and the number means nothing to a window, which
     /// shows the new one.
     pub is_in_the_songs_unit: bool,
+    /// The node is gone from the song but still heard, because its removal waits, and has it in the unit the song had last.
+    pub is_in_the_unit_it_went_with: bool,
     /// It has a curve in the arrangement or in any clip, so its automation is off. Without one, it would go back to what's
     /// stored.
     pub has_curve: bool,
@@ -262,6 +264,8 @@ impl Stage {
                 is: self.is_set((*node, setting), line)?,
                 is_moving: line.is_moving(now),
                 is_in_the_songs_unit: self.is_in_the_songs_unit(*node, setting),
+                is_in_the_unit_it_went_with: self.is_gone(*node)
+                    && self.is_in_the_unit_it_went_with(*node, setting),
                 has_curve: has_curve(self.sound(), *node, setting),
                 line: line.clone(),
             })

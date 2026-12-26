@@ -6,6 +6,9 @@
 use crate::{Fact, Id, Kind, Records, Refusal, Song, Step, Value, Why};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
+mod timeline;
+pub use timeline::MadeFor;
+
 /// What says where a cable goes. Its amount isn't in it: whoever turns that isn't in the way.
 const ENDS: [&str; 4] = ["from", "tap", "to", "into"];
 type Ends = [Option<Value>; ENDS.len()];
@@ -32,6 +35,8 @@ pub struct OneEdit<'a> {
     pub steps: &'a [Step],
     /// From [`Song::replaced_by`]. `None` for steps made on the song as it is now.
     pub replaced: Option<&'a Replaced>,
+    /// `None` for steps made on the song as it is now.
+    pub made_for: Option<MadeFor<'a>>,
 }
 
 fn ends(records: &Records, cable: Id) -> Option<Ends> {
@@ -115,17 +120,19 @@ pub struct LeftOut {
     pub hangs_on: Option<usize>,
     /// The cables it takes the place of that aren't as they were, if that's why.
     pub rewired: Vec<Id>,
+    /// The newest change to the timeline, or in a clip it cuts, if that's why.
+    pub changed: Option<u64>,
 }
 
 impl LeftOut {
-    fn rewired(edit: usize, cables: &[Id]) -> LeftOut {
-        let wrong = "the cables it takes the place of aren't as they were";
+    fn outdated(edit: usize, wrong: &str) -> LeftOut {
         let fix = "Take it back, and do it again on the song as it is";
         LeftOut {
             edit,
             why: Refusal::new(wrong, fix).why(Why::ChangedSince),
             hangs_on: None,
-            rewired: cables.to_vec(),
+            rewired: vec![],
+            changed: None,
         }
     }
 }
@@ -175,6 +182,7 @@ impl<'a> From<&'a [Step]> for OneEdit<'a> {
         OneEdit {
             steps,
             replaced: None,
+            made_for: None,
         }
     }
 }
@@ -321,18 +329,27 @@ impl Song {
     /// Those made for a song that's different now, whatever their steps would still do.
     ///
     /// Beside what somebody has put there since, a cable that takes the place of another would be a second way for the same
-    /// sound, and so louder. One edit can take away and another join, so it's asked of all of them together.
+    /// sound, and so louder. One edit can take away and another join, so it's asked of all of them together. What
+    /// else has changed since is asked of each edit by itself.
     fn outdated(&self, edits: &[OneEdit]) -> Vec<LeftOut> {
-        if !edits.iter().any(OneEdit::joins) || !edits.iter().any(OneEdit::takes) {
-            return vec![];
-        }
-        let edits = edits.iter().enumerate();
-        let changed =
-            edits.filter_map(|(n, edit)| Some((n, edit.replaced?.changed(self.records()))));
-        let changed = changed.filter(|(_, cables)| !cables.is_empty());
-        changed
-            .map(|(n, cables)| LeftOut::rewired(n, &cables))
-            .collect()
+        let rewires = edits.iter().any(OneEdit::joins) && edits.iter().any(OneEdit::takes);
+        let outdated = edits.iter().enumerate().filter_map(|(n, edit)| {
+            let replaced = edit.replaced.filter(|_| rewires);
+            let rewired = replaced.map_or(vec![], |replaced| replaced.changed(self.records()));
+            if !rewired.is_empty() {
+                let wrong = "the cables it takes the place of aren't as they were";
+                return Some(LeftOut {
+                    rewired,
+                    ..LeftOut::outdated(n, wrong)
+                });
+            }
+            let (change, wrong) = self.changed_since_made(edit.made_for?)?;
+            Some(LeftOut {
+                changed: Some(change),
+                ..LeftOut::outdated(n, wrong)
+            })
+        });
+        outdated.collect()
     }
 
     /// Those that don't fit, when each is done after the ones before it that do.
@@ -359,6 +376,7 @@ impl Song {
                         why,
                         hangs_on,
                         rewired: vec![],
+                        changed: None,
                     });
                 }
             }

@@ -195,7 +195,8 @@ export interface Asks {
  *  only in the same `run`, since the running clock begins again with dawai. `newest`: `bars` counts back from the last bar
  *  line, also if something goes round. */
 export type Keeping = { bars: number; at?: number; newest?: true } & ({ of?: number; moment?: never } | { of?: never; moment?: number });
-export type FoundKind = "node" | "note tool" | "sample";
+/** `sound`: one that comes with dawai and is made of several nodes. Its id is in the list of `sounds`. */
+export type FoundKind = "node" | "note tool" | "sample" | "sound";
 /** Something a search found. `about` is what it does, which a sample doesn't say. `by`: the settings it was found by. */
 export interface Found { is: FoundKind; id: string; name: string; about?: string; by?: string[] }
 /** When a launch, a stop, a way back or a solo happens, counted from when it's asked. `loop`: when the longest thing that goes round
@@ -262,7 +263,7 @@ export interface NoteTool {
   main?: string; // the id of its main setting, if it has one
   grid?: string; // the id of the one that's filled in from the Grid menu
 }
-/** One that `add_sound` takes, in the order a window lists them. */
+/** One that `add_sound` takes, in the order a window lists them. First those that are one node, with its id, then those made of several. */
 export interface SoundInfo { id: string; name: string; about: string; sort: "instrument" | "drum" | "effect" }
 export interface NodeList { is: "nodes"; nodes: NodeInfo[]; note_tools: NoteTool[]; sounds: SoundInfo[] }
 
