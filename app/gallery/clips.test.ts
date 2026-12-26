@@ -4,7 +4,7 @@ import { test } from "node:test";
 import type { Page } from "playwright";
 import { problems } from "../look/check-screen.ts";
 import { settled, theGallery } from "./open.ts";
-import { frames, pretend, says, type Its } from "./pretending.ts";
+import { answered, frames, pretend, says, type Its } from "./pretending.ts";
 
 const gallery = theGallery();
 const lane = (page: Page, name: string) => page.getByRole("group", { name: `${name}, clips` });
@@ -169,10 +169,9 @@ test("the menu on selected bars duplicates, copies and deletes them, by mouse an
   await page.mouse.up();
   await saying(page, "bars 3 to 6 selected on 2 tracks");
   const menu = page.getByRole("menu", { name: "Selected bars" });
-  const answered = () => page.waitForFunction(() => !(window as unknown as Its).pretend.unanswered);
   // Only once the last edit is answered: its answer would take the next one's `acts` with it.
   const acts = async () => {
-    await answered();
+    await answered(page);
     await pretend(page, (p) => { p.acts = { did: [] }; });
   };
   const choose = async (name: string) => { await menu.getByRole("menuitem", { name, exact: true }).click(); await menu.waitFor({ state: "detached" }); };
@@ -200,7 +199,7 @@ test("the menu on selected bars duplicates, copies and deletes them, by mouse an
   await page.waitForFunction(() => (window as unknown as Its).pretend.heard.filter((m) => m.is === "edit").length === 3);
   // The stand-in took nothing away, so the clips are as they were when they were copied.
   assert.deepEqual(noFills(await asked(page)).at(-1), [{ do: "copy_bars", tracks, from: 24, until: 40, to: 24, along: "tracks" }]);
-  await answered(); // so a fault in it is in `faults` by now
+  await answered(page); // so a fault in it is in `faults` by now
   assert.deepEqual(faults, []);
   await gallery.done(page);
 });
@@ -253,6 +252,7 @@ test("Copy to Clips from a clip's menu, then Show it. And a double-click on an e
   await putsInGrid(page, ids.chords, "?clip");
   await page.getByRole("button", { name: "Empty slot on Chords" }).first().dblclick();
   await openTile(page, /^Clip, Chords/);
+  await answered(page); // the empty slot had the keyboard already, and the window gives it to the clip once more
   assert.deepEqual((await asked(page)).map((steps) => steps.map((s) => ("do" in s ? s.do : s))), [["copy_clips"], ["put_clip"]]);
   assert.equal(await page.evaluate(() => (window as unknown as Its).pretend.heard.some((m) => (m.is as string) === "launch")), false);
   assert.deepEqual(await problems(page), []);
