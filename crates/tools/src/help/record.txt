@@ -19,6 +19,10 @@ The same for another cut, without making it:
 
 hear {"me": "your name", "what": ["chop"], "steps": [{"set": {"chop.slices": "16 equal"}}]}
 
+A clip of the grid or a whole row is recorded once round, without `bars`:
+
+{"add": "sample", "name": "Whole row", "render": ["loops"], "tail": "wrap"}
+
 A track is recorded with its effects, and with its part of an effect it's sent to.
 
 What still rings after the last bar isn't in it, unless you give a `tail`. `"wrap"` folds it onto the start, so that a loop keeps its echo. `"keep"` lets it ring on after the bars, 30 seconds at most.
