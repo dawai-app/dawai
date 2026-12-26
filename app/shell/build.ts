@@ -4,7 +4,7 @@
 // ports and is always muted. So a double-click on it can't reach the owner's songs.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -47,12 +47,16 @@ renameSync(join(work, "Electron.app"), made);
 renameSync(join(inside, "MacOS/Electron"), join(inside, "MacOS", NAME));
 
 const plist = join(inside, "Info.plist"), commit = says("git", ["rev-parse", "HEAD"]).trim();
-const ours = { CFBundleIdentifier: idOf(start), CFBundleName: NAME, CFBundleDisplayName: NAME, CFBundleExecutable: NAME, CFBundleShortVersionString: "0.1", CFBundleVersion: "0.1", DawaiCommit: commit };
+const ours = { CFBundleIdentifier: idOf(start), CFBundleName: NAME, CFBundleDisplayName: NAME, CFBundleExecutable: NAME, CFBundleShortVersionString: "0.1", CFBundleVersion: "0.1", LSApplicationCategoryType: "public.app-category.music", DawaiCommit: commit };
 for (const [key, value] of Object.entries(ours)) run("plutil", ["-replace", key, "-string", value, plist]);
 // Electron says for any app why it wants the microphone, the camera and the like. We use none of them.
 const asks = says("plutil", ["-convert", "xml1", "-o", "-", plist]).matchAll(/<key>(NS\w+UsageDescription)<\/key>/g);
-for (const [, key] of asks) run("plutil", ["-remove", key!, plist]);
+for (const key of [...[...asks].map(([, key]) => key!), "ElectronAsarIntegrity"]) run("plutil", ["-remove", key, plist]); // the last is about a file that goes
 run("plutil", ["-convert", "xml1", plist]); // swap.ts reads it as text
+
+// Its helpers keep small files in the Mac's own folders under their ids, so those are ours too.
+const frameworks = join(inside, "Frameworks");
+for (const helper of readdirSync(frameworks).filter((name) => name.endsWith(".app"))) run("plutil", ["-replace", "CFBundleIdentifier", "-string", `${idOf(start)}.helper`, join(frameworks, helper, "Contents/Info.plist")]);
 
 const code = join(resources, "app"), program = join(inside, "MacOS", PROGRAM);
 rmSync(join(resources, "default_app.asar"));

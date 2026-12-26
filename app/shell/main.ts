@@ -1,6 +1,6 @@
 // dawai as an app: it starts our program, shows the window, and stops the program when it's quit. Closing the window doesn't.
 // Everything else is in the page and in the program, so this stays thin.
-import { app, BrowserWindow, dialog, Menu, net, protocol, session } from "electron";
+import { app, BrowserWindow, dialog, Menu, nativeTheme, net, protocol, session } from "electron";
 import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -80,6 +80,7 @@ else {
     const may = (what: string) => what === "clipboard-sanitized-write";
     session.defaultSession.setPermissionRequestHandler((_, what, say) => say(may(what)));
     session.defaultSession.setPermissionCheckHandler((_, what) => may(what));
+    nativeTheme.themeSource = "dark"; // the bar above the page too
     protocol.handle("dawai", answer);
     void program.start();
     show();
