@@ -481,7 +481,7 @@ fn waits_for_bar_3(desk: &mut Desk) -> u64 {
 fn what_is_undone_and_still_waits_says_so_and_comes_last() {
     let mut desk = desk();
     let number = waits_for_bar_3(&mut desk);
-    let mut undo = |desk: &mut Desk, number, bar| {
+    let undo = |desk: &mut Desk, number, bar| {
         let ask = Ask::agent(by("me")).at(When::AtBar(bar));
         let undone = desk.song.made.stage.undo(number, ask);
         undone.unwrap().number

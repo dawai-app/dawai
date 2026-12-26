@@ -13,7 +13,7 @@ use song::{Change, Hold, Id, Nodes, Refusal, Song, Value, Who, Why, name_of_sett
 use stage::{
     Act, IsSet, Item, Keep, Looping, Loops, Mover, Moving, NextBar, NoteTool, OnTrack, Refused,
     SettingTaken, Taker, TempoBy, TempoTaken, ToolSetting, TrackGiven, TrackPlays, TurnedOn,
-    UndoneBy, Waiting, note_tools,
+    Waiting, note_tools,
 };
 use std::collections::HashSet;
 use time::Ticks;
@@ -1286,7 +1286,7 @@ mod tests {
         Automated, By, Cleared, CurveOf, Kind, NodeInfo, Outcome, Scale, Setting, Step,
         Unautomated, Who, Written,
     };
-    use stage::{Ask, EndedByIt, Place, Stage, Things, ToKeep, When, WhichBars};
+    use stage::{Ask, EndedByIt, Place, Stage, Things, ToKeep, UndoneBy, When, WhichBars};
     use std::collections::BTreeSet;
     use std::sync::Arc;
 

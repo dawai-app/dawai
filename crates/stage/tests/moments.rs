@@ -1248,7 +1248,8 @@ fn an_undo_of_something_heard_early_is_heard() {
     t.stage.undo(turned, person()).unwrap();
     assert_eq!(t.sounding(), Some((-3.0).into()));
     let undo = t.stage.undo(edit, agent(When::Bar)).unwrap().number;
-    assert_eq!(listed(&t), [(edit, Some(undo)), (undo, None)]);
+    // The edit has nothing left to do.
+    assert_eq!(listed(&t), [(undo, None)]);
     t.stage.play_to(SAMPLES + 100);
     assert_eq!(t.sounding(), Some(0.0.into()));
 }
