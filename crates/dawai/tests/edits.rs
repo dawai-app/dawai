@@ -1738,3 +1738,41 @@ fn a_private_try_is_neither_in_the_song_nor_heard_until_it_is_applied() {
         Some("Reply")
     );
 }
+
+/// Somebody puts an effect in the place of the one a try takes away, before it, after it, or nothing at all. Applying the try
+/// is never louder: with the straight way beside it, the bass came out up to twice as loud.
+#[test]
+fn a_try_never_goes_past_what_a_person_put_in_its_place() {
+    let tone = |name: &str, after: &str| {
+        // As good as open, so that what goes past it adds up.
+        json!({"add": "node", "is": "filter", "name": name, "to": "bass", "after": after, "set": {"cutoff": "20 kHz"}})
+    };
+    let gone = json!({"remove": "bass/tone"});
+    for (robins, fits) in [
+        (vec![], true),
+        (vec![gone.clone(), tone("Dark", "voice")], false),
+        (vec![tone("Dark", "voice")], false),
+        (vec![tone("Dark", "tone")], false),
+    ] {
+        let mut desk = Desk::new();
+        desk.does(bass());
+        desk.does(json!([tone("Tone", "voice")]));
+        let tried = json!({"try": "a", "steps": [gone]});
+        desk.call("Juniper", edit, tried).unwrap();
+        for step in &robins {
+            desk.call("Robin", look, json!({})).unwrap();
+            let steps = json!({"steps": [step]});
+            desk.call("Robin", edit, steps).unwrap();
+        }
+        let before = rms(&desk.hears());
+        assert!(before > 0.01);
+        desk.call("Juniper", look, json!({})).unwrap();
+        let applied = desk.call("Juniper", edit, json!({"apply": "a"}));
+        let louder = 20.0 * (rms(&desk.hears()) / before).log10();
+        assert!(
+            louder.abs() < 1.0,
+            "{louder} dB louder, {robins:?}: {applied:?}"
+        );
+        assert_eq!(applied.is_ok(), fits, "{robins:?}: {applied:?}");
+    }
+}

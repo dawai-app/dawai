@@ -1117,7 +1117,7 @@ fn says_tries(what: &str, song: &Song) -> Result<(), String> {
     }
     drop(draft);
     let mut times: Vec<f64> = (0..15)
-        .map(|_| took(|| twin.on_top(&[&steps], |_| ())))
+        .map(|_| took(|| twin.on_top(&[steps[..].into()], |_| ())))
         .map(|((fit, _), time)| {
             if fit.left_out.is_empty() {
                 time

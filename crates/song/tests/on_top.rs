@@ -9,8 +9,61 @@ fn by(who: &str) -> By {
     By::new(&Who::new(who), 0, 1)
 }
 
-fn slices(edits: &[Vec<Step>]) -> Vec<&[Step]> {
-    edits.iter().map(|steps| &steps[..]).collect()
+fn slices(edits: &[Vec<Step>]) -> Vec<OneEdit<'_>> {
+    edits.iter().map(|steps| steps[..].into()).collect()
+}
+
+/// An edit as a try keeps it, with the song as it was when it was added.
+struct Kept {
+    steps: Vec<Step>,
+    replaced: Replaced,
+    song: Records,
+}
+
+impl Kept {
+    fn new(song: &Song, steps: Vec<Step>) -> Kept {
+        Kept {
+            replaced: song.replaced_by(&steps),
+            steps,
+            song: song.records().clone(),
+        }
+    }
+}
+
+fn kept(edits: &[Kept]) -> Vec<OneEdit<'_>> {
+    let edits = edits.iter().map(|edit| OneEdit {
+        steps: &edit.steps,
+        replaced: Some(&edit.replaced),
+    });
+    edits.collect()
+}
+
+const ENDS: [&str; 4] = ["from", "tap", "to", "into"];
+
+/// Every cable an edit that rewires removes, moves, or takes along with a node, with its ends. Found by reading all cables, and
+/// so in another way than the song does it. `None` if it doesn't rewire.
+fn replaces(records: &Records, steps: &[Step]) -> Option<Vec<(Id, [Option<Value>; 4])>> {
+    let is_moved = |id: Id| {
+        let mut steps = steps.iter();
+        steps.any(|step| matches!(step, Step::Set { id: set, field, .. } if *set == id && ENDS.contains(&&**field)))
+    };
+    let is_gone = |id: Id| steps.contains(&Step::Remove(id));
+    let is_cable = |id: &Id| id.kind() == Kind::Cable;
+    let named = || steps.iter().flat_map(Step::names);
+    let is_any_moved = named().any(|id| is_cable(&id) && is_moved(id));
+    let makes = |step: &Step| matches!(step, Step::Make { id, .. } if is_cable(id));
+    let has_cables = |id: &Id| [Kind::Cable, Kind::Node, Kind::Track].contains(&id.kind());
+    let is_any_gone = named().any(|id| has_cables(&id) && is_gone(id));
+    if !is_any_moved && !(is_any_gone && steps.iter().any(makes)) {
+        return None;
+    }
+    let all = records.of(Kind::Cable).filter(|(id, cable)| {
+        let ends = ["from", "to"].iter();
+        let mut ends = ends.filter_map(|end| cable.get(end)?.id());
+        is_moved(*id) || is_gone(*id) || ends.any(is_gone)
+    });
+    let all = all.map(|(id, cable)| (id, ENDS.map(|end| cable.get(end).cloned())));
+    Some(all.collect())
 }
 
 fn row(song: &mut Song, name: &str) -> (Id, Step) {
@@ -29,6 +82,8 @@ struct Counts {
     left_out: usize,
     already_gone: usize,
     not_as_one: usize,
+    rewired: usize,
+    still_as_it_was: usize,
 }
 
 /// An agent puts edits in a try while others work on the song. Nothing of the try is in the song until all of it is made, and
@@ -40,7 +95,7 @@ fn session(seed: u64, counts: &mut Counts) {
         let steps = allowed(&mut song, &mut dice);
         song.edit(steps, by("person")).unwrap();
     }
-    let mut edits: Vec<Vec<Step>> = vec![];
+    let mut edits: Vec<Kept> = vec![];
     let mut gone: BTreeSet<Id> = BTreeSet::new();
     for turn in 0..12 {
         let said = format!("seed {seed}, turn {turn}");
@@ -53,17 +108,17 @@ fn session(seed: u64, counts: &mut Counts) {
         }
         let was = song.records().clone();
         let newest = song.next_number();
-        let (fit, new) = song.on_top(&slices(&edits), |song| allowed(song, &mut dice));
+        let (fit, new) = song.on_top(&kept(&edits), |song| allowed(song, &mut dice));
         assert!(was == *song.records(), "{said}");
         if let Some(new) = new {
             let all = [fit.steps, new.clone()].concat();
-            let (together, _) = song.on_top(&[&all], |_| ());
+            let (together, _) = song.on_top(&[all[..].into()], |_| ());
             match together.left_out.is_empty() {
-                true => edits.push(new),
+                true => edits.push(Kept::new(&song, new)),
                 false => counts.not_as_one += 1,
             }
         }
-        let (fit, then) = song.on_top(&slices(&edits), |song| song.records().clone());
+        let (fit, then) = song.on_top(&kept(&edits), |song| song.records().clone());
         assert!(was == *song.records(), "{said}");
         assert!(song.records().lookups_are_right(), "{said}");
         assert_eq!(song.next_number(), newest, "{said}: a try takes no number");
@@ -75,12 +130,28 @@ fn session(seed: u64, counts: &mut Counts) {
         let back = gone.iter().find(|id| then.get(**id).is_some());
         assert_eq!(back, None, "{said}: it came back");
         counts.left_out += fit.left_out.len();
-        let given: usize = edits.iter().map(Vec::len).sum();
+        let rewired = fit.left_out.iter().filter(|out| !out.rewired.is_empty());
+        counts.rewired += rewired.count();
+        // What rewires and is in it takes the place of just what it did when it was added.
+        for (n, edit) in edits.iter().enumerate() {
+            if fit.left_out.iter().any(|out| out.edit == n) {
+                continue;
+            }
+            if let Some(cables) = replaces(&edit.song, &edit.steps) {
+                assert_eq!(
+                    Some(&cables),
+                    replaces(&was, &edit.steps).as_ref(),
+                    "{said}, edit {n}"
+                );
+                counts.still_as_it_was += usize::from(!cables.is_empty());
+            }
+        }
+        let given: usize = edits.iter().map(|edit| edit.steps.len()).sum();
         if fit.left_out.is_empty() {
             counts.already_gone += given - fit.steps.len();
             // The same as making the steps, by hand and with the song's own edit.
-            let steps = edits.concat().into_iter();
-            let made: BTreeSet<Id> = { edits.iter().flatten() }
+            let steps = edits.iter().flat_map(|edit| edit.steps.clone());
+            let made: BTreeSet<Id> = { edits.iter().flat_map(|edit| &edit.steps) }
                 .filter_map(|step| match step {
                     Step::Make { id, .. } => Some(*id),
                     _ => None,
@@ -94,7 +165,7 @@ fn session(seed: u64, counts: &mut Counts) {
             assert!(then == *copy.records(), "{said}");
         }
     }
-    let (fit, _) = song.on_top(&slices(&edits), |_| ());
+    let (fit, _) = song.on_top(&kept(&edits), |_| ());
     if fit.left_out.is_empty() && fit.not_together.is_none() && !fit.is_nothing {
         let before = song.records().clone();
         let number = song.edit(fit.steps, by("agent")).unwrap().unwrap();
@@ -114,10 +185,13 @@ fn sessions(count: u64) {
         applied,
         left_out,
         already_gone,
+        rewired,
+        still_as_it_was,
         ..
     } = counts;
     assert!(applied > 0 && left_out > 0, "{counts:?}");
-    assert!(count < 500 || already_gone > 0, "{counts:?}");
+    let rare = [already_gone, rewired, still_as_it_was];
+    assert!(count < 500 || !rare.contains(&0), "{counts:?}");
 }
 
 #[test]
@@ -191,7 +265,9 @@ fn the_song_is_put_back_even_if_the_work_on_top_goes_wrong() {
     let mut song = Song::new(common::nodes());
     let (_, make) = row(&mut song, "One");
     let before = song.records().clone();
-    let work = std::panic::AssertUnwindSafe(|| song.on_top(&[&[make]], |_| panic!("on purpose")));
+    let work = std::panic::AssertUnwindSafe(|| {
+        song.on_top(&[[make][..].into()], |_| panic!("on purpose"))
+    });
     assert!(std::panic::catch_unwind(work).is_err());
     assert!(before == *song.records());
 }
@@ -226,4 +302,219 @@ fn edits_are_worked_out_as_one_change() {
     let (fit, there) = song.on_top(&slices(&edits), there);
     assert!(fit.left_out.is_empty(), "{:?}", fit.left_out);
     assert_eq!(there, Some(true));
+}
+
+/// Three nodes in a row on a track, with a filter after the first: `first > filter > second > third`.
+struct Wired {
+    song: Song,
+    track: Id,
+    first: Id,
+    filter: Id,
+    second: Id,
+    third: Id,
+}
+
+impl Wired {
+    fn new() -> Wired {
+        let mut song = Song::new(common::nodes());
+        let (track, make) = song.new_track("Bass", 1, 1.0);
+        song.edit(make, by("person")).unwrap();
+        let [first, filter, second, third] = [(); 4].map(|()| song.new_id(Kind::Node));
+        let mut wired = Wired {
+            song,
+            track,
+            first,
+            filter,
+            second,
+            third,
+        };
+        let all = [first, filter, second, third];
+        let mut steps: Vec<Step> = all.map(|id| wired.node(id)).into();
+        for ends in all.windows(2) {
+            steps.push(wired.cable(ends[0], ends[1]));
+        }
+        wired.person(steps);
+        wired
+    }
+
+    fn person(&mut self, steps: Vec<Step>) {
+        self.song.edit(steps, by("person")).unwrap();
+    }
+
+    fn node(&self, id: Id) -> Step {
+        let fields = [
+            ("in", self.track.into()),
+            ("is", "wobbler".into()),
+            ("name", id.to_string().into()),
+            ("on", true.into()),
+        ];
+        Step::make(id, fields)
+    }
+
+    fn cable(&mut self, from: Id, to: Id) -> Step {
+        let ends = [
+            ("from", from.into()),
+            ("to", to.into()),
+            ("into", "sound".into()),
+        ];
+        Step::make(self.song.new_id(Kind::Cable), ends)
+    }
+
+    fn joining(&self, from: Id, to: Id) -> Id {
+        let records = self.song.records();
+        let is = |id: Id, end, node: Id| records.value(id, end) == Some(node.into());
+        let mut cables = records.naming_of(from, Kind::Cable);
+        let found = cables.find(|id| is(*id, "from", from) && is(*id, "to", to));
+        found.expect("they're joined")
+    }
+
+    /// A new node in the place of the cable between these two.
+    fn between(&mut self, from: Id, to: Id) -> (Id, Vec<Step>) {
+        let id = self.song.new_id(Kind::Node);
+        let old = Step::Remove(self.joining(from, to));
+        let steps = [old, self.node(id), self.cable(from, id), self.cable(id, to)];
+        (id, steps.into())
+    }
+
+    /// The filter goes, and its ends are joined.
+    fn without_the_filter(&mut self) -> Vec<Step> {
+        let joined = self.cable(self.first, self.second);
+        vec![joined, Step::Remove(self.filter)]
+    }
+}
+
+/// Whether the edit a try has of `tried` still fits after what the person does then. If not, it has to say so by the cables.
+#[track_caller]
+fn still_fits(
+    tried: impl FnOnce(&mut Wired) -> Vec<Step>,
+    person: impl FnOnce(&mut Wired),
+) -> bool {
+    let mut wired = Wired::new();
+    let steps = tried(&mut wired);
+    let edits = [Kept::new(&wired.song, steps)];
+    let fit = |wired: &mut Wired| wired.song.on_top(&kept(&edits), |_| ()).0;
+    assert!(
+        fit(&mut wired).left_out.is_empty(),
+        "nobody has crossed it yet"
+    );
+    let first = wired.song.next_number();
+    person(&mut wired);
+    let now = fit(&mut wired);
+    assert!(now.not_together.is_none());
+    let [out] = &now.left_out[..] else {
+        return true;
+    };
+    assert!(now.steps.is_empty() && !out.rewired.is_empty(), "{out:?}");
+    // Once that's undone, it fits again.
+    for number in (first..wired.song.next_number()).rev() {
+        wired.song.undo(number, by("person")).unwrap();
+    }
+    assert!(fit(&mut wired).left_out.is_empty());
+    false
+}
+
+#[test]
+fn an_edit_that_rewires_does_not_fit_once_somebody_rewired_the_same_place() {
+    let another = |wired: &mut Wired, from: Id, to: Id| {
+        let (_, steps) = wired.between(from, to);
+        wired.person(steps);
+    };
+    // Another effect in the place of the one it removes.
+    let fits = still_fits(Wired::without_the_filter, |wired| {
+        let gone = wired.without_the_filter();
+        wired.person(gone);
+        another(wired, wired.first, wired.second);
+    });
+    assert!(!fits);
+    // Another one right before it, or right after it.
+    let fits = still_fits(Wired::without_the_filter, |wired| {
+        another(wired, wired.first, wired.filter);
+    });
+    assert!(!fits);
+    let fits = still_fits(Wired::without_the_filter, |wired| {
+        another(wired, wired.filter, wired.second);
+    });
+    assert!(!fits);
+    // Both put one in the same place.
+    let fits = still_fits(
+        |wired| wired.between(wired.second, wired.third).1,
+        |wired| another(wired, wired.second, wired.third),
+    );
+    assert!(!fits);
+    // It only gives a cable another end.
+    let fits = still_fits(
+        |wired| {
+            let cable = wired.joining(wired.first, wired.filter);
+            vec![Step::set(cable, "to", wired.second)]
+        },
+        |wired| another(wired, wired.first, wired.filter),
+    );
+    assert!(!fits);
+}
+
+/// Otherwise the track would be heard through the other group and past it.
+#[test]
+fn an_edit_that_takes_a_track_out_of_the_way_does_not_fit_once_that_is_rewired() {
+    let mut song = Song::new(common::nodes());
+    let tracks = [("Bass", 1.0), ("Group", 2.0), ("Other", 3.0)];
+    let [bass, group, other] = tracks.map(|(name, order)| {
+        let (id, steps) = song.new_track(name, 1, order);
+        song.edit(steps, by("person")).unwrap();
+        id
+    });
+    let cable = song.records().naming_of(bass, Kind::Cable).next().unwrap();
+    let to = |track: Id| vec![Step::set(cable, "to", track)];
+    song.edit(to(group), by("person")).unwrap();
+    let ends = [
+        ("from", bass.into()),
+        ("tap", "after".into()),
+        ("to", Id::MAIN.into()),
+    ];
+    let joined = Step::make(song.new_id(Kind::Cable), ends);
+    let edits = [Kept::new(&song, vec![Step::Remove(group), joined])];
+    assert!(song.on_top(&kept(&edits), |_| ()).0.left_out.is_empty());
+    song.edit(to(other), by("person")).unwrap();
+    let (fit, _) = song.on_top(&kept(&edits), |_| ());
+    assert_eq!(fit.left_out[0].rewired, [cable]);
+}
+
+#[test]
+fn an_edit_that_rewires_fits_as_long_as_its_cables_are_as_they_were() {
+    let fits = still_fits(Wired::without_the_filter, |wired| {
+        let (_, elsewhere) = wired.between(wired.second, wired.third);
+        wired.person(elsewhere);
+        let set = |field, to: Value| Step::set(wired.filter, field, to);
+        wired.person(vec![
+            set("set.speed", 500.0.into()),
+            set("name", "Darker".into()),
+        ]);
+    });
+    assert!(fits);
+    // One that only removes is done if that's gone.
+    let gone = |wired: &mut Wired| vec![Step::Remove(wired.filter)];
+    assert!(still_fits(gone, |wired| {
+        let steps = gone(wired);
+        wired.person(steps);
+    }));
+}
+
+/// The second edit is about what the first one made. Nobody else can touch that, so it only falls with the first.
+#[test]
+fn what_hangs_on_an_edit_that_somebody_crossed_is_left_out_too() {
+    let mut wired = Wired::new();
+    let (new, first) = wired.between(wired.first, wired.filter);
+    let second = vec![Step::Remove(new), wired.cable(wired.first, wired.filter)];
+    let (_, other) = row(&mut wired.song, "One");
+    let edits = [first, second, vec![other]].map(|steps| Kept::new(&wired.song, steps));
+    assert_eq!(edits[1].replaced, Replaced::default());
+    let fit = |wired: &mut Wired| wired.song.on_top(&kept(&edits), |_| ()).0;
+    assert!(fit(&mut wired).left_out.is_empty());
+    let (_, another) = wired.between(wired.first, wired.filter);
+    wired.person(another);
+    let now = fit(&mut wired);
+    let left: Vec<_> = { now.left_out.iter() }
+        .map(|out| (out.edit, out.hangs_on, out.rewired.is_empty()))
+        .collect();
+    assert_eq!(left, [(0, None, false), (1, Some(0), true)]);
+    assert_eq!(now.steps.len(), 1);
 }

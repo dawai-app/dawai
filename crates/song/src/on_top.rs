@@ -3,8 +3,54 @@
 //!
 //! They're done as **one** change, because that's how they go into the song in the end. An edit can end by tidying up, so one by
 //! one they could leave another song.
-use crate::{Fact, Id, Refusal, Song, Step, Value};
-use std::collections::HashSet;
+use crate::{Fact, Id, Kind, Records, Refusal, Song, Step, Value, Why};
+use std::collections::{BTreeMap, HashSet};
+
+/// What says where a cable goes. Its amount isn't in it: whoever turns that isn't in the way.
+const ENDS: [&str; 4] = ["from", "tap", "to", "into"];
+
+/// The cables an edit takes the place of, as they were in the song when it was made. It's empty for one that doesn't rewire.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Replaced {
+    cables: BTreeMap<Id, [Option<Value>; ENDS.len()]>,
+    /// What goes with it that has cables. Another one there is in the way too.
+    ends: Vec<Id>,
+}
+
+/// One edit of several.
+#[derive(Clone, Copy, Debug)]
+pub struct OneEdit<'a> {
+    pub steps: &'a [Step],
+    /// From [`Song::replaced_by`]. `None` for steps made on the song as it is now.
+    pub replaced: Option<&'a Replaced>,
+}
+
+fn ends(records: &Records, cable: Id) -> Option<[Option<Value>; ENDS.len()]> {
+    let cable = records.get(cable)?;
+    Some(ENDS.map(|end| cable.get(end).cloned()))
+}
+
+impl Replaced {
+    /// The cables that aren't as they were: gone, going elsewhere, or new.
+    fn changed(&self, records: &Records) -> Vec<Id> {
+        let cables = self.cables.iter();
+        let other = cables.filter(|(id, was)| ends(records, **id).as_ref() != Some(*was));
+        let there = { self.ends.iter() }.flat_map(|id| records.naming_of(*id, Kind::Cable));
+        let new = there.filter(|id| !self.cables.contains_key(id));
+        other.map(|(id, _)| *id).chain(new).collect()
+    }
+}
+
+impl Fact {
+    /// Whether it made or removed a cable, or gave one another end.
+    pub fn rewires(&self) -> bool {
+        self.id().kind() == Kind::Cable
+            && match self {
+                Fact::Set { field, .. } => ENDS.iter().any(|end| field.is(end)),
+                Fact::Made(..) | Fact::Gone(..) => true,
+            }
+    }
+}
 
 /// How several edits fit the song, as one change.
 #[derive(Clone, Debug)]
@@ -27,6 +73,30 @@ pub struct LeftOut {
     pub why: Refusal,
     /// The first edit before it that's left out too, and that makes something this one is about.
     pub hangs_on: Option<usize>,
+    /// The cables it takes the place of that aren't as they were, if that's why.
+    pub rewired: Vec<Id>,
+}
+
+impl LeftOut {
+    fn rewired(edit: usize, cables: &[Id]) -> LeftOut {
+        let wrong = "the cables it takes the place of aren't as they were";
+        let fix = "Take it back, and do it again on the song as it is";
+        LeftOut {
+            edit,
+            why: Refusal::new(wrong, fix).why(Why::ChangedSince),
+            hangs_on: None,
+            rewired: cables.to_vec(),
+        }
+    }
+}
+
+impl<'a> From<&'a [Step]> for OneEdit<'a> {
+    fn from(steps: &'a [Step]) -> OneEdit<'a> {
+        OneEdit {
+            steps,
+            replaced: None,
+        }
+    }
 }
 
 impl Step {
@@ -62,37 +132,97 @@ impl Drop for OnTop<'_> {
 }
 
 impl Song {
+    /// What an edit that rewires takes the place of in the song as it is now: the cables it removes or gives another end, and
+    /// those of every node and track that goes. What only a try has made isn't in it, since nobody else can touch that.
+    pub fn replaced_by(&self, steps: &[Step]) -> Replaced {
+        let records = self.records();
+        let (mut joins, mut takes) = (false, false);
+        let mut replaced = Replaced::default();
+        let mut cables: HashSet<Id> = HashSet::new();
+        for step in steps {
+            match step {
+                Step::Make { id, .. } => joins |= id.kind() == Kind::Cable,
+                Step::Set { id, field, .. } => {
+                    if id.kind() == Kind::Cable && ENDS.contains(&&**field) {
+                        (joins, takes) = (true, true);
+                        cables.insert(*id);
+                    }
+                }
+                Step::Remove(id) => {
+                    if ![Kind::Cable, Kind::Node, Kind::Track].contains(&id.kind()) {
+                        continue;
+                    }
+                    takes = true;
+                    if records.get(*id).is_none() {
+                        continue;
+                    }
+                    for id in records.taken_with(*id) {
+                        match id.kind() {
+                            Kind::Cable => {
+                                cables.insert(id);
+                            }
+                            Kind::Node | Kind::Track => replaced.ends.push(id),
+                            _ => {}
+                        }
+                    }
+                }
+            }
+        }
+        if !joins || !takes {
+            return Replaced::default();
+        }
+        let there = |id| Some((id, ends(records, id)?));
+        replaced.cables = cables.into_iter().filter_map(there).collect();
+        replaced
+    }
+
     /// Does these edits as one change, lets `work` look at the song or draft something on it, and puts everything back. An
     /// edit that no longer fits is left out whole. `None` if there's no song to look at: see [`Fit::not_together`].
     pub fn on_top<T>(
         &mut self,
-        edits: &[&[Step]],
+        edits: &[OneEdit],
         work: impl FnOnce(&mut Song) -> T,
     ) -> (Fit, Option<T>) {
-        let made: HashSet<Id> = edits.iter().flat_map(|steps| made_by(steps)).collect();
+        // Before anything else, and against the song itself: beside what somebody has put there since, a cable that takes the
+        // place of another would be a second way for the same sound, and so louder.
+        let changed = edits.iter().map(|edit| {
+            let replaced = edit.replaced.into_iter();
+            replaced.flat_map(|it| it.changed(self.records())).collect()
+        });
+        let rewired: Vec<Vec<Id>> = changed.collect();
+        let made: HashSet<Id> = edits.iter().flat_map(|edit| made_by(edit.steps)).collect();
         // Gone by someone else's doing, so what the step wants is so already.
         let is_done = |step: &Step| match step {
             Step::Remove(id) => self.records().get(*id).is_none() && !made.contains(id),
             _ => false,
         };
-        let edits = edits.iter().map(|steps| {
-            let left = steps.iter().filter(|step| !is_done(step));
+        let edits = edits.iter().map(|edit| {
+            let left = edit.steps.iter().filter(|step| !is_done(step));
             left.cloned().collect()
         });
         let edits: Vec<Vec<Step>> = edits.collect();
+        let without = |left_out: &[LeftOut]| -> Vec<Step> {
+            let is_out = |n: usize| left_out.iter().any(|out| out.edit == n);
+            let fits = edits.iter().enumerate().filter(|(n, _)| !is_out(*n));
+            fits.flat_map(|(_, steps)| steps.clone()).collect()
+        };
+        let crossed = rewired.iter().enumerate();
+        let crossed = crossed.filter(|(_, cables)| !cables.is_empty());
+        let left_out: Vec<LeftOut> = crossed
+            .map(|(edit, cables)| LeftOut::rewired(edit, cables))
+            .collect();
         let mut fit = Fit {
-            steps: edits.concat(),
-            left_out: vec![],
+            steps: without(&left_out),
+            left_out,
             not_together: None,
             is_nothing: false,
         };
         let mut done = self.done(fit.steps.clone());
         if done.is_err() {
-            fit.left_out = self.left_out(&edits);
-            if !fit.left_out.is_empty() {
-                let is_out = |n: usize| fit.left_out.iter().any(|out| out.edit == n);
-                let fits = edits.iter().enumerate().filter(|(n, _)| !is_out(*n));
-                fit.steps = fits.flat_map(|(_, steps)| steps.clone()).collect();
+            let left_out = self.left_out(&edits, &rewired);
+            if left_out.len() > fit.left_out.len() {
+                fit.steps = without(&left_out);
+                fit.left_out = left_out;
                 done = self.done(fit.steps.clone());
             }
         }
@@ -111,13 +241,17 @@ impl Song {
     }
 
     /// Those that don't fit, when each is done after the ones before it that do.
-    fn left_out(&mut self, edits: &[Vec<Step>]) -> Vec<LeftOut> {
+    fn left_out(&mut self, edits: &[Vec<Step>], rewired: &[Vec<Id>]) -> Vec<LeftOut> {
         let mut out: Vec<LeftOut> = vec![];
         let mut on_top = OnTop {
             song: self,
             facts: vec![],
         };
         for (edit, steps) in edits.iter().enumerate() {
+            if !rewired[edit].is_empty() {
+                out.push(LeftOut::rewired(edit, &rewired[edit]));
+                continue;
+            }
             match on_top.song.done(steps.clone()) {
                 Ok(facts) => on_top.facts.extend(facts),
                 Err(why) => {
@@ -129,6 +263,7 @@ impl Song {
                         edit,
                         why,
                         hangs_on,
+                        rewired: vec![],
                     });
                 }
             }

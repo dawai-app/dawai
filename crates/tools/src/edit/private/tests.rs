@@ -396,3 +396,40 @@ fn a_look_at_a_try_shows_what_is_in_it_and_counts_as_having_seen_nothing() {
     );
     assert!(no.contains("nothing"), "{no}");
 }
+
+/// Both ways side by side would be up to twice as loud.
+#[test]
+fn an_edit_that_rewires_what_a_person_has_rewired_since_is_left_out() {
+    let mut desk = desk();
+    let filter = desk.song.filter;
+    desk.does(json!({"try": "a", "steps": [{"remove": "bass/filter"}]}));
+    desk.does(json!({"try": "a", "steps": set("pads.level", "-3 dB")}));
+    // Turning it isn't in the way.
+    desk.robin(Step::set(filter, "set.cutoff", 500.0));
+    let said = desk.does(json!({"try": "a", "steps": set("pads.pan", "20 %")}));
+    assert!(!said.contains("doesn't fit"), "{said}");
+
+    let place = |desk: &mut Desk, steps: Json| {
+        desk.call("Robin", look, json!({})).unwrap();
+        desk.call("Robin", edit, json!({"steps": steps})).unwrap();
+        desk.newest()
+    };
+    let number = place(&mut desk, json!([{"remove": "bass/filter"}]));
+    let another = json!([{"add": "node", "is": "filter", "name": "Dark", "to": "bass/voice"}]);
+    place(&mut desk, another);
+    desk.call("Fern", look, json!({})).unwrap();
+    // Sending it again doesn't help.
+    for _ in 0..2 {
+        let no = desk.refuses(edit, json!({"apply": "a"}));
+        let why = format!(
+            "doesn't fit the song now: the connections it replaces have changed since, in #{number} Robin: "
+        );
+        assert!(no.contains(&why) && no.contains("Edit 1 of \"a\""), "{no}");
+        assert!(!no.contains("Edit 2") && !no.contains("Edit 3"), "{no}");
+    }
+    for _ in 0..3 {
+        desk.call("Fern", undo, json!({"try": "a"})).unwrap();
+    }
+    desk.does(json!({"try": "a", "steps": [{"remove": "bass/dark"}]}));
+    desk.does(json!({"apply": "a"}));
+}
