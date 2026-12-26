@@ -36,7 +36,7 @@ test("levels, mute, knobs and macros become edits, in real units", async () => {
     edit(ids.level, "set.level", -27, `turn 1 ${ids.level} level`), edit(ids.mute, "set.mute", true),
     edit(ids.filter, "set.cutoff", 632, `turn 2 ${ids.filter} cutoff`), edit(ids.filter, "set.kind", "High", `turn 2 ${ids.filter} kind`), edit(ids.lfo, "set.depth", 25, `turn 2 ${ids.lfo} depth`), edit(ids.macro, "set.value", 35, `turn 2 ${ids.macro} value`),
   ]);
-  assert.deepEqual([track().levelText, track().muted, track().nodes[1]!.settings.map((s) => s.text)], ["-27 dB", true, ["High", "632 Hz"]]);
+  assert.deepEqual([track().levelText, track().muted, track().nodes[1]!.settings.map((s) => s.text)], ["−27 dB", true, ["High", "632 Hz"]]);
   act.mute(ids.track);
   assert.equal(track().muted, false);
   act.box(ids.track, ids.filter, "switch");
@@ -247,8 +247,8 @@ test("who's here, what's waiting and what has happened, for the views", async ()
   assert.deepEqual([cued(["t1", "t2"]), cued(["t1"])], [undefined, ["t1"]]);
   const change = { edit: 5, after: 4, who: "a3", date: 0, bar: 12, title: "added a clip", called: "a reply for the bass", lines: [], undoes: [], did: [] };
   assert.deepEqual(happenedOf([{ change, undone: { by: 6, who: "p1" } }], who, new Map([["undo 5", "No."], ["cancel 5", "Not this one."]])), [{ lines: ["added a clip"], id: "5", who: who.get("a3"), text: "a reply for the bass", when: "bar 12", edit: true, date: 0, undone: "you", refused: "No." }]);
-  const [whole, other] = happenedOf([{ change, together: "changed Level from 0 to -6 dB" }, { change, undone: { by: 6, who: "a2" } }], who, new Map());
-  assert.deepEqual([whole!.text, other!.undone], ["changed Level from 0 to -6 dB", "Moss"], "a drag in the words for all of it");
+  const [whole, other] = happenedOf([{ change, together: "changed Level from 0 to −6 dB" }, { change, undone: { by: 6, who: "a2" } }], who, new Map());
+  assert.deepEqual([whole!.text, other!.undone], ["changed Level from 0 to −6 dB", "Moss"], "a drag in the words for all of it");
 });
 
 test("someone else who worked on the song has a name, and isn't here", async () => {
@@ -377,7 +377,7 @@ test("a Cancel that's refused names what needs it, and one that's too late says 
   const waiting = (number: number, title: string): Waiting => ({ number, who: "a2", title, tracks: [], cue: false, asked: "bar", held: false, needs: [], loading: [], lands: { at: 8, running: 0 } });
   const list = async (...all: Waiting[]) => { pretend.say({ is: "waiting", waiting: (pretend.waiting = all) }); await settled(); };
   pretend.say({ is: "people", people: [...pretend.people, { id: "a2", name: "Moss", person: false }] });
-  await list(waiting(1, "added Rain"), waiting(2, "Echo on Rain"), waiting(3, "Rain to -6 dB"));
+  await list(waiting(1, "added Rain"), waiting(2, "Echo on Rain"), waiting(3, "Rain to −6 dB"));
   const refuse = (causes: number[], all = causes.length) => { pretend.refusal = { wrong: "no", why: "added_to_since", causes: causes.map((number) => ({ number })), causes_in_all: all }; };
   refuse([2]);
   acts.cancel("1");

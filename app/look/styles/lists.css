@@ -22,6 +22,8 @@
 .line.single { padding: 6px 0; }
 .line.single .who { margin-right: 3px; vertical-align: bottom; }
 .line:focus-visible { outline-offset: 1px; border-radius: 1px; }
+/* In a panel, the fill and the frame of a row begin 6px before its words. Its thin line begins where they do. */
+:is(.side, .popover) .list > .line { margin-left: -6px; padding-left: 6px; border-image: linear-gradient(to right, transparent 6px, var(--line) 6px) 1; }
 /* One to a line, on the plain ground with the thin line under each. Its fill comes when it's pointed at or the keyboard is in it. */
 .line.flat { padding: 3px 8px 3px 0; } /* the last button hangs 8px out */
 .line.flat:is(:hover, :focus-visible, :has(:focus-visible)) { background: var(--raised); }

@@ -18,13 +18,13 @@ const reads = (page: Page, name: string) => slider(page, name).getAttribute("ari
 const focused = (page: Page) => page.evaluate(() => document.activeElement!.getAttribute("aria-label") ?? document.activeElement!.textContent);
 
 test("by keyboard: it opens on the first control, an amount changes its own send, and Escape goes back to the button", async () => {
-  const { page, faults } = await gallery.open("view=Clips&pretend=sends"), bass = button(page, "Bass: To Master +1");
-  await button(page, "Hats: To nowhere").waitFor();
-  await button(page, "Perc: To Room +1").waitFor();
+  const { page, faults } = await gallery.open("view=Clips&pretend=sends"), bass = button(page, "To Master +1: Bass");
+  await button(page, "To nowhere: Hats").waitFor();
+  await button(page, "To Room +1: Perc").waitFor();
   await bass.focus();
   await page.keyboard.press("Enter");
   await panel(page, "Bass").waitFor();
-  await page.waitForFunction(() => document.activeElement!.getAttribute("aria-label") === "Stop sending Bass to Master"); // the first control
+  await page.waitForFunction(() => document.activeElement!.getAttribute("aria-label") === "Remove: stop sending Bass to Master"); // the first control
   assert.equal(await panel(page, "Bass").getByRole("slider").count(), 1, "a plain connection has no amount");
   assert.deepEqual(await problems(page), []);
   await slider(page, "Bass to Room").focus();
@@ -37,22 +37,22 @@ test("by keyboard: it opens on the first control, an amount changes its own send
   assert.ok((all[0]![2] as number) > -20 && all[1]![2] === "after", String(all));
   await page.keyboard.press("Escape");
   await panel(page, "Bass").waitFor({ state: "hidden" });
-  assert.equal(await focused(page), "Bass: To Master +1");
-  await button(page, "Room: To Master").click();
+  assert.equal(await focused(page), "To Master +1: Bass");
+  await button(page, "To Master: Room").click();
   await panel(page, "Room").getByText("Coming in: Bass, Perc").waitFor();
   assert.deepEqual(faults, []);
 });
 
 test("Remove takes that one cable, and Undo brings back the same amount", async () => {
   const { page, faults } = await gallery.open("view=Sound&pretend=sends");
-  await button(page, "Perc: To Room +1").click();
+  await button(page, "To Room +1: Perc").click();
   const was = await reads(page, "Perc to Echo");
-  await button(page, "Stop sending Perc to Echo").click();
-  await button(page, "Perc: To Room").waitFor();
+  await button(page, "Remove: stop sending Perc to Echo").click();
+  await button(page, "To Room: Perc").waitFor();
   assert.deepEqual(await changed(page), [[ids.second.out, "removed"]]);
   assert.ok(await panel(page, "Perc").evaluate((e) => e.contains(document.activeElement)), "the keyboard stays in the panel");
   await page.keyboard.press("Control+z");
-  await button(page, "Perc: To Room +1").waitFor();
+  await button(page, "To Room +1: Perc").waitFor();
   assert.equal(await reads(page, "Perc to Echo"), was);
   assert.match((await reads(page, "Perc to Room"))!, /moved by Energy/);
   await panel(page, "Perc").getByText("Moved by Energy", { exact: true }).waitFor();
@@ -62,7 +62,7 @@ test("Remove takes that one cable, and Undo brings back the same amount", async 
 
 test("an agent removes a send that's being dragged: nothing else changes", async () => {
   const { page, faults } = await gallery.open("view=Clips&pretend=sends");
-  await button(page, "Perc: To Room +1").click();
+  await button(page, "To Room +1: Perc").click();
   const other = await reads(page, "Perc to Echo"), box = (await slider(page, "Perc to Room").boundingBox())!, y = box.y + box.height / 2;
   await page.mouse.move(box.x + box.width / 2, y);
   await page.mouse.down();
@@ -80,11 +80,11 @@ test("an agent removes a send that's being dragged: nothing else changes", async
 
 test("an agent deletes a track it goes to: the panel says who, with Undo", async () => {
   const { page, faults } = await gallery.open("view=Clips&pretend=sends");
-  await button(page, "Bass: To Master +1").click();
+  await button(page, "To Master +1: Bass").click();
   await slider(page, "Bass to Room").waitFor();
   await page.evaluate(({ room, low }) => (window as unknown as Its).pretend.by("a2", { remove: low.out }, { remove: low.in }, { remove: low.feed }, { remove: room }), ids);
   const said = panel(page, "Bass").getByRole("alert");
-  await said.getByText("Moss deleted Room, so Bass doesn’t go there any more.").waitFor();
+  await said.getByText("Moss removed Room, so Bass doesn’t go there any more.").waitFor();
   await settled(page);
   assert.deepEqual(await problems(page), []);
   await said.getByRole("button", { name: "Undo" }).click();
@@ -95,7 +95,7 @@ test("an agent deletes a track it goes to: the panel says who, with Undo", async
 
 test("while something moves a send, its number beside the place runs, and the line under it says where it was left", async () => {
   const { page, faults } = await gallery.open("view=Clips&pretend=sends");
-  await button(page, "Perc: To Room +1").click();
+  await button(page, "To Room +1: Perc").click();
   await slider(page, "Perc to Echo").waitFor();
   const places = panel(page, "Perc").locator(".place"), room = places.first(), echo = places.last();
   const shows = (number: string, line: string) => page.waitForFunction(([number, line]) => {
@@ -105,11 +105,11 @@ test("while something moves a send, its number beside the place runs, and the li
   const move = (to?: { room: number; echo: number }) => page.evaluate(({ to, first, second }) => (window as unknown as Its).pretend.place(0, 0, undefined, {}, to && { [first]: { level: to.room }, [second]: { level: to.echo } }), { to, first: ids.first.feed, second: ids.second.feed });
   const stored = (await echo.locator(".heard-number").textContent())!;
   await move({ room: -3, echo: -20 });
-  await shows("-20 dB", `Moved by automation, left at ${stored}`);
-  assert.equal(await room.locator(".heard-number").textContent(), "-3 dB");
-  await room.getByText("Moved by Energy, left at -12 dB", { exact: true }).waitFor();
+  await shows("−20 dB", `Moved by automation, left at ${stored}`);
+  assert.equal(await room.locator(".heard-number").textContent(), "−3 dB");
+  await room.getByText("Moved by Energy, left at −12 dB", { exact: true }).waitFor();
   await move({ room: -3, echo: -30 });
-  await shows("-30 dB", `Moved by automation, left at ${stored}`);
+  await shows("−30 dB", `Moved by automation, left at ${stored}`);
   assert.deepEqual(await problems(page), []);
   await move();
   await shows(stored, "Moved by automation");
@@ -121,7 +121,7 @@ test("a send's amount is connected to a macro from its menu, a new one and one t
   const { page, faults } = await gallery.open("view=Clips&pretend=sends");
   const cables = () => page.evaluate((feed) => [...(window as unknown as Its).pretend.song.values()].flatMap((x) => (x.kind === "cable" && x.to === feed ? [[x.into, "amount" in x && x.amount]] : [])).filter(([into]) => into === "level"), ids.second.feed);
   const move = async (from: string) => {
-    await button(page, "Perc: To Room +1").click();
+    await button(page, "To Room +1: Perc").click();
     await slider(page, "Perc to Echo").click({ button: "right" });
     await page.getByRole("menuitem", { name: "Move this with…" }).click();
     await page.getByRole("menuitem", { name: from }).click();
@@ -146,7 +146,7 @@ test("a send's amount is connected to a macro from its menu, a new one and one t
 test("in Sound's rows a plain send has no box, unless it's off or a macro moves it", async () => {
   const { page, faults } = await gallery.open("view=Sound&pretend=sends");
   const feeds = (track: string) => page.getByRole("group", { name: `${track}: sound` }).locator("[data-box]", { hasText: "Feed" });
-  await button(page, "Perc: To Room +1").waitFor();
+  await button(page, "To Room +1: Perc").waitFor();
   await feeds("Perc").first().waitFor();
   assert.equal(await feeds("Perc").count(), 1, "Energy moves the one to Room");
   assert.equal(await feeds("Bass").count(), 0);
@@ -159,13 +159,13 @@ test("in Sound's rows a plain send has no box, unless it's off or a macro moves 
 
 test("nowhere says so, and thirty tracks fit", async () => {
   const { page, faults } = await gallery.open("view=Clips&pretend=sends");
-  await button(page, "Hats: To nowhere").click();
+  await button(page, "To nowhere: Hats").click();
   await panel(page, "Hats").getByText("Nowhere, so nobody hears it. Other tracks can still listen to it.").waitFor();
   assert.deepEqual(await problems(page), []);
   for (const view of ["Clips", "Sound"]) {
     const full = await gallery.open(`view=${view}&state=full`);
     await full.page.setViewportSize({ width: 1080, height: 720 });
-    await button(full.page, "Hats: To Master +2").click();
+    await button(full.page, "To Master +2: Hats").click();
     await settled(full.page);
     assert.deepEqual(await problems(full.page), []);
     assert.deepEqual(full.faults, []);

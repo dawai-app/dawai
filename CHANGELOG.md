@@ -4,6 +4,13 @@ What's new in dawai, newest first.
 
 ## 2026-12-26
 
+- For building dawai: the install step puts dawai in the main Applications folder, keeps only one copy there, and swaps in a new copy only after checking it. ([#1687](https://github.com/dawai-app/dawai/pull/1687))
+- Menus and buttons say "Remove" where they said "Delete", minus signs read "−", and "box" replaces "module" and "node" wherever a person reads them. ([#1681](https://github.com/dawai-app/dawai/pull/1681))
+- You can add an automation point from the keyboard: with an automation lane selected and no point selected, Return adds one at the playhead, or selects the point already there. ([#1669](https://github.com/dawai-app/dawai/pull/1669))
+- For building dawai: a test that says hello for a file again waits while dawai is still busy with the last one, so it no longer fails on a timing race. Tests only. ([#1676](https://github.com/dawai-app/dawai/pull/1676))
+- For building dawai: the plan now says which steps of edit and which actions of cue are there. Plan only. ([#1674](https://github.com/dawai-app/dawai/pull/1674))
+- For building dawai: a new node with a trigger or an ordinary word in its description no longer fails tests about other nodes. Tests only. ([#1675](https://github.com/dawai-app/dawai/pull/1675))
+- A control shows what's heard while an agent's value waits for its bar, and a hand on it begins from what's heard, so the sound no longer jumps ahead of the bar. ([#1670](https://github.com/dawai-app/dawai/pull/1670))
 - A recording that nothing uses can be removed, and you can rename a recording in the window. ([#1665](https://github.com/dawai-app/dawai/pull/1665))
 - A page lists all the keys. ([#1664](https://github.com/dawai-app/dawai/pull/1664))
 - For building dawai: the screen tests get a computer of their own in the merge queue, so the full check no longer runs over its time limit. ([#1663](https://github.com/dawai-app/dawai/pull/1663))

@@ -59,13 +59,13 @@ function RowHead({ r, row, rows, empty, act, naming, onNaming }: { r: number; ro
       { name: "Move down", keys: "⌥↓", disabled: r >= rows.length - 1, onPress: () => void Promise.resolve(act.moveRow(row.id, called, false)).then(() => toRow(row.id)) },
       { name: "Turn into a sample…", cannot: notYet(act, "sampleRound") ?? (empty ? "This row has no clips." : undefined), onPress: () => ask(document.querySelector(`.clips [data-row="${CSS.escape(row.id)}"]`), (tail) => act.sampleRound(row.id, called, tail)) },
       // The keyboard goes to the row that takes its place, or the one above.
-      { name: "Delete", keys: "⌫", onPress: () => void Promise.resolve(act.removeRow(row.id, called)).then(() => { const next = rows[r + 1] ?? rows[r - 1]; if (next) toRow(next.id); }) },
+      { name: "Remove", keys: "⌫", onPress: () => void Promise.resolve(act.removeRow(row.id, called)).then(() => { const next = rows[r + 1] ?? rows[r - 1]; if (next) toRow(next.id); }) },
     ] : []),
   ]);
   return (
     <div className="row-launch" data-row={row?.id}>
       {/* The menu's keys are the button's alone: Enter in the name field doesn't launch. */}
-      <div {...props}><Button label={`Launch row ${r + 1}${name ? `, ${name}` : ""}`} title={name} cannot={cannot} onPress={launch}><span>{name ?? r + 1}</span></Button></div>
+      <div {...props}><Button label={name ? `${name}: launch row ${r + 1}` : `Launch row ${r + 1}`} title={name} cannot={cannot} onPress={launch}><span>{name ?? r + 1}</span></Button></div>
       {menu}
       {asks}
       {naming && row && (

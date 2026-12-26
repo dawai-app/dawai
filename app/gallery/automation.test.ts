@@ -444,7 +444,7 @@ test("a setting no line can move hasn't got it, and a send's amount has", async 
   assert.equal(await page.getByRole("menuitem", { name: "Show its automation" }).count(), 0);
 
   const song = await gallery.open("view=Clips&pretend=sends");
-  await song.page.getByRole("button", { name: /^Perc: To / }).click();
+  await song.page.getByRole("button", { name: /^To .*: Perc$/ }).click();
   await song.page.getByRole("slider", { name: "Perc to Echo", exact: true }).click({ button: "right" });
   assert.deepEqual(await song.page.getByRole("menuitem").allTextContents(), ["Move this with…", "Ramp…", "Show its automation"]);
   await choose(song.page, "Show its automation");
@@ -453,4 +453,51 @@ test("a setting no line can move hasn't got it, and a send's amount has", async 
   assert.equal(await song.page.locator(".goes").isVisible(), false, "the list it was in is out of the way");
   assert.equal(await pretend(song.page, (p) => p.changes.length), 0);
   assert.deepEqual([...faults, ...song.faults], []);
+});
+
+test("Return adds a point at the playhead: two on an empty lane, one moved, each undone in one step", async () => {
+  const { page, faults, asked, answered } = await drawing();
+  await page.getByRole("button", { name: "Add a lane" }).click();
+  await choose(page, "Level");
+  const level = page.getByRole("application", { name: "Level line" });
+  await level.focus();
+  assert.equal(await level.evaluate((e) => document.getElementById(e.getAttribute("aria-describedby")!)!.textContent), "Return adds a point at the playhead.");
+  const node = await page.evaluate(() => {
+    const all = [...(window as unknown as Its).pretend.song.values()], bass = all.find((t) => t.kind === "track" && t.name === "Bass")!;
+    return all.find((t) => t.kind === "node" && t.is === "level" && t.in === bass.id)!.id as string;
+  });
+  /** What the next request comes to, which the test says: the program knows no curves. */
+  const will = (did: unknown[]) => page.evaluate((did) => { (window as unknown as Its).pretend.acts = { did: did as never }; }, did);
+  const made = (id: string, curve: string, at: number) => ({ made: { id, kind: "point", in: curve, at, value: 0, then: "line" } });
+  const line = () => page.evaluate(() => [...(window as unknown as Its).pretend.song.values()].flatMap((t) => (t.kind === "point" && t.in === "v9" ? [[t.id, t.at]] : [])).sort());
+  const press = async (key: string) => { await page.keyboard.press(key); await answered(); };
+  const selected = (where: string) => page.getByRole("status").filter({ hasText: `${where}, selected` }).waitFor({ state: "attached" });
+
+  await will([{ made: { id: "v9", kind: "curve", node, setting: "level" } }, made("p8", "v9", 40)]);
+  await press("Enter"); // the playhead is at beat 40.5, and the grid is a bar
+  await selected("11.1");
+  assert.equal(await level.getAttribute("aria-describedby"), null);
+  await will([{ set: "p8", field: "at", was: 40, now: 44 }]);
+  await press("Alt+ArrowRight");
+  await press("Escape");
+  await will([made("p9", "v9", 40)]);
+  await press("Enter");
+  await selected("11.1");
+  await press("Escape");
+  await press("Enter"); // one's there already: it's selected, and nothing is asked
+  await selected("11.1");
+  const sent = (await asked()) as { do: string; points?: { at: number }[] }[][];
+  assert.deepEqual(sent.map((s) => [s[0]!.do, s[0]!.points?.map((p) => p.at)]), [["put_points", [40]], ["move_points", undefined], ["put_points", [40]]]);
+  for (const left of [[["p8", 44]], [["p8", 40]], []]) {
+    await press("Control+z");
+    assert.deepEqual(await line(), left);
+  }
+
+  // On a line, it's where the line is there.
+  await page.getByRole("application", { name: "Filter: Cutoff line" }).focus();
+  await will([made("p7", "v1", 40)]);
+  await press("Enter");
+  assert.deepEqual((await asked()).at(-1), [{ do: "put_points", node: await page.evaluate(() => [...(window as unknown as Its).pretend.song.values()].find((t) => t.kind === "node" && t.is === "filter")!.id), setting: "cutoff", points: [{ at: 40, value: 2000, then: "line" }] }]);
+  assert.deepEqual(await problems(page), []);
+  assert.deepEqual(faults, []);
 });

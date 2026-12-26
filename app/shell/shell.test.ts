@@ -1,12 +1,12 @@
 // How the Mac app starts our program and stops it, with a stand-in for that, and how a new app takes the old one's place.
 import assert from "node:assert/strict";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { licence } from "./about.ts";
-import { ID, idOf, notOurs, places, readStart, type Places } from "./ours.ts";
+import { ID, idOf, notOurs, otherApplications, places, readStart, type Places } from "./ours.ts";
 import { LOG, Program } from "./program.ts";
 import { appId, swap } from "./swap.ts";
 
@@ -167,7 +167,8 @@ test("after a crash of our program its old line leads nowhere, so it's started",
 
 test("a try has everything in its own folder, and is muted. Without a word on whose it is, the app doesn't start", () => {
   const { data, songs, app, muted } = places({ tries: "/a try" }, "/home");
-  assert.ok([data, songs, app].every((at) => at.startsWith("/a try/")) && muted);
+  assert.ok([data, songs, app, otherApplications({ tries: "/a try" }, "/home")].every((at) => at.startsWith("/a try/")) && muted);
+  assert.deepEqual([places({ tries: null }, "/home").app, otherApplications({ tries: null }, "/home")], ["/Applications/dawai.app", "/home/Applications"]);
   assert.notEqual(idOf({ tries: "/a try" }), idOf({ tries: null }));
   assert.deepEqual(["/x/.dawai", "/x/.dawai/y", "/x/dawai-safe-copies/y", "/x/my.dawai/y", "/x/dawai"].map(notOurs), [true, true, true, false, false]);
   for (const text of ["{}", '{"tries":"here"}', '{"tries":""}']) assert.throws(() => readStart(text), text);
@@ -190,7 +191,7 @@ function anApp(at: string, id: string, version: string) {
   return at;
 }
 const version = (app: string) => readFileSync(join(app, "Contents/version"), "utf8");
-const usual = { id: ID, running: (): string[] => [], whole: () => {} };
+const usual = { id: ID, other: folder(), running: (): string[] => [], whole: () => {} };
 
 test("a new app takes the old one's place whole, and leaves nothing beside it", () => {
   const place = join(folder(), "Applications"), to = join(place, "dawai.app");
@@ -217,4 +218,91 @@ test("it changes nothing if another app is there, if dawai runs, or if the copy 
   assert.throws(() => swap({ ...usual, from, to: link }), /isn't this app/);
   assert.throws(() => swap({ ...usual, from, to: join(folder(), "dawai.app"), id: `${ID}.try` }), /isn't this app/);
   assert.equal(appId(folder()), undefined);
+});
+
+/** A place with version 1 in it, and version 2 to put there. */
+function places1and2() {
+  const place = folder(), to = anApp(join(place, "dawai.app"), ID, "1"), from = anApp(join(folder(), "dawai.app"), ID, "2");
+  return { place, to, from, set: { ...usual, from, to } };
+}
+const asBefore = (place: string, to: string) => assert.deepEqual([version(to), readdirSync(place)], ["1", ["dawai.app"]]);
+
+test("dawai runs from any folder: it stops. A program that only has dawai in its path doesn't count", () => {
+  const elsewhere = anApp(join(folder(), "dawai 2.app"), ID, "1"), others = anApp(join(folder(), "dawai.app"), "com.another.dawai", "1");
+  for (const program of [`${elsewhere}/Contents/MacOS/dawai`, `${elsewhere}/Contents/MacOS/dawai-program`, "/gone since/dawai.app/Contents/MacOS/dawai-program"]) {
+    const { place, to, set } = places1and2();
+    assert.throws(() => swap({ ...set, running: () => [program] }), /dawai is running, from .*Quit it first/);
+    asBefore(place, to);
+  }
+  const { to, set } = places1and2();
+  swap({ ...set, running: () => ["/code/dawai/node_modules/.bin/editor", "/code/dawai/target/release/dawai", `${others}/Contents/MacOS/dawai`, `${elsewhere}/Contents/Frameworks/Helper`] });
+  assert.equal(version(to), "2");
+});
+
+test("one of ours in the other folder, or beside the place under another name: it says where, and stops", () => {
+  for (const [where, name] of [["other", "dawai.app"], ["other", "old dawai.app"], ["place", "dawai copy.app"]] as const) {
+    const { place, to, set } = places1and2(), other = folder(), second = anApp(join(where === "other" ? other : place, name), ID, "0");
+    assert.throws(() => swap({ ...set, other }), (e: Error) => e.message.startsWith(`There's a dawai at ${second},`));
+    assert.equal(version(to), "1");
+  }
+  // Another maker's app there is no business of ours.
+  const { to, set } = places1and2(), other = folder();
+  anApp(join(other, "dawai.app"), "com.another.dawai", "0");
+  swap({ ...set, other });
+  assert.equal(version(to), "2");
+});
+
+test("a file that's wrong after the swap, or a signature that is: the old one goes back", () => {
+  const wrongs: [(to: string) => void, RegExp][] = [
+    [(to) => writeFileSync(join(to, "Contents/version"), "?"), /Contents\/version isn't as it is in/],
+    [(to) => chmodSync(join(to, "Contents/version"), 0o700), /Contents\/version isn't/],
+    [(to) => unlinkSync(join(to, "Contents/Frameworks/Current")), /Contents\/Frameworks isn't/],
+    [(to) => writeFileSync(join(to, "Contents/more"), ""), /Contents isn't/],
+    [() => { throw new Error("not signed"); }, /not signed/],
+  ];
+  for (const [wrong, why] of wrongs) {
+    const { place, to, set } = places1and2();
+    assert.throws(() => swap({ ...set, whole: (app) => { if (app === to) wrong(to); } }), why);
+    asBefore(place, to);
+    // With nothing there before, nothing is left there.
+    rmSync(to, { recursive: true });
+    assert.throws(() => swap({ ...set, whole: (app) => { if (app === to) wrong(to); } }), why);
+    assert.deepEqual(readdirSync(place), []);
+  }
+});
+
+test("a folder that can't be written to: it says that macOS said no, and the old one stays", () => {
+  const { place, to, set } = places1and2();
+  chmodSync(place, 0o555);
+  try {
+    assert.throws(() => swap(set), /macOS didn't allow it[\s\S]*never asks[\s\S]*as it was/);
+    asBefore(place, to);
+  } finally {
+    chmodSync(place, 0o755);
+  }
+});
+
+test("the old one can't be put back: it says where it lies, and the next run tidies up", () => {
+  const { place, to, set } = places1and2();
+  try {
+    assert.throws(() => swap({ ...set, whole: (app) => { if (app === to) { chmodSync(place, 0o555); throw new Error("not signed"); } } }), /not signed\nThe old dawai couldn't be put back\. It lies at .*\.dawai-old-\d+\.app/);
+  } finally {
+    chmodSync(place, 0o755);
+  }
+  swap(set);
+  assert.deepEqual([version(to), readdirSync(place)], ["2", ["dawai.app"]]);
+});
+
+test("a run that stopped partway: the next one puts the old one back first, and takes away what was left", () => {
+  // Between the two renames: the old one is aside, the new one not yet in its place.
+  const { place, to, set } = places1and2(), old = join(place, ".dawai-old-5.app");
+  renameSync(to, old);
+  anApp(join(place, ".dawai-new-5.app"), ID, "half");
+  // It goes back also if its own signature isn't right any more.
+  assert.throws(() => swap({ ...set, whole: () => { throw new Error("not whole"); } }), /not whole/);
+  asBefore(place, to);
+  // After the swap: both are there.
+  anApp(old, ID, "0");
+  swap(set);
+  assert.deepEqual([version(to), readdirSync(place)], ["2", ["dawai.app"]]);
 });

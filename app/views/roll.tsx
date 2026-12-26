@@ -178,7 +178,7 @@ export function Roll(part: TabPart & { inClip: NonNullable<TabPart["inClip"]> })
       <div className="velocity">
         {rowName && <span title={rowName}>{rowName}</span>}
         <div className="bars" role="slider" tabIndex={0} aria-label={rowName ? `Velocity, ${rowName}` : "Velocity"} aria-valuemin={1} aria-valuemax={127} aria-valuenow={loud || 1} aria-valuetext={loud ? String(loud) : "No note selected"} onPointerDown={pencil.louder} onPointerMove={says} onKeyDown={pencil.loudKey}>
-          <Drawing moves={() => [kept.changes, own, track.rows, from, until, every, into, played?.join(), paint.editor.note, ...line.moves()]} draw={drawVelocities} />
+          <Drawing moves={() => [kept.changes, own, track.rows, from, until, every, into, waiting, played?.join(), paint.editor.note, ...line.moves()]} draw={drawVelocities} />
         </div>
       </div>
     </div>
@@ -194,8 +194,10 @@ export function Roll(part: TabPart & { inClip: NonNullable<TabPart["inClip"]> })
       const beat = origin + n.at;
       if (beat < from || beat >= until || beat < left - 1 || beat > right) continue;
       c.fillStyle = ids.has(n.id!) ? colours.ink : paint.editor.note;
+      c.globalAlpha = !ids.has(n.id!) && coming?.has(n.id!) ? 0.35 : 1; // pale while it waits, as the note above is
       c.fillRect(Math.round(line.x(beat)), barFoot - barHigh(n.loud), 3, barHigh(n.loud));
     }
+    c.globalAlpha = 1;
     if (played) dim(c, w, h);
   }
   /** Notes that wait for their bar, as a new clip in Song: a pale fill and a dashed edge in the track's colour. */

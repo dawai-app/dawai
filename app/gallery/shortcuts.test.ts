@@ -13,6 +13,8 @@ test("\"?\" opens it and shuts it again, so do Escape and Close, and only Space 
   const { page, faults } = await gallery.open("view=Song&pretend"), sheet = page.getByRole("dialog", { name: "Keyboard shortcuts" });
   await page.setViewportSize({ width: 1080, height: 720 });
   const songs = page.getByRole("tab", { name: /Song/ }), close = sheet.getByRole("button", { name: "Close" });
+  // Out of the page, not only hidden: the window hears that it's shut a moment later, and a "?" before then does nothing.
+  const gone = () => page.locator("dialog.shortcuts").waitFor({ state: "detached" });
   await songs.focus();
   await page.keyboard.press("?");
   await sheet.waitFor();
@@ -32,14 +34,14 @@ test("\"?\" opens it and shuts it again, so do Escape and Close, and only Space 
   await page.keyboard.press("End"); // it scrolls, by keyboard
   await page.waitForFunction(() => document.querySelector("dialog.shortcuts")!.scrollTop > 0);
   await page.keyboard.press("?");
-  await sheet.waitFor({ state: "detached" });
+  await gone();
   assert.equal(await songs.evaluate((e) => e === document.activeElement), true, "the keyboard is back where it was");
 
   for (const shuts of ["Escape", "Enter"]) {
     await page.keyboard.press("?");
     await close.waitFor();
     await page.keyboard.press(shuts);
-    await sheet.waitFor({ state: "detached" });
+    await gone();
     assert.equal(await songs.evaluate((e) => e === document.activeElement), true, shuts);
   }
   assert.deepEqual(faults, []);
@@ -56,7 +58,7 @@ test("it reads well, not while typing, and the Mac's menu opens it, with patches
   assert.equal(await page.evaluate(() => !window.dispatchEvent(new Event("dawai-shortcuts", { cancelable: true }))), true);
   await sheet.waitFor();
   await settled(page);
-  assert.equal((await sheet.locator("h3").allInnerTexts())[1], "Patches");
+  assert.equal((await sheet.locator("h3").allInnerTexts())[1], "Boxes, in the Sound tab");
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });

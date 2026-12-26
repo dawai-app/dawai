@@ -1,6 +1,7 @@
 // dawai's look and shared controls. Import from here. See ../AGENTS.md.
 import "@fontsource-variable/archivo/wdth.css";
 import "./look.css";
+import { hints } from "./hint.ts";
 import { cssVariables } from "./tokens.ts";
 
 if (!document.getElementById("look")) {
@@ -8,6 +9,7 @@ if (!document.getElementById("look")) {
   style.id = "look";
   style.textContent = cssVariables();
   document.head.prepend(style);
+  hints();
 }
 
 export * from "./clock.ts";
