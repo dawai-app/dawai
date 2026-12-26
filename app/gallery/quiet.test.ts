@@ -38,7 +38,7 @@ test("a track whose only clip still waits for its bar shows that clip in the pan
     const had = new Set(p.song.keys());
     p.by("a2", { make: { id: "?c", kind: "clip", in: bass, name: "Soon", loop: 16, from: 0, at: 80, for: 16 } });
     const made = [...p.song.keys()].filter((id) => !had.has(id));
-    p.say({ is: "waiting", waiting: (p.waiting = [{ number: p.number, who: "a2", title: "added Soon", tracks: [bass], makes: made, cue: false, asked: "bar", lands: { at: 76, running: p.playback.place.running + 35.5 }, held: false, needs: [], loading: [] }]) });
+    p.say({ is: "waiting", waiting: (p.waiting = [{ number: p.number, who: "a2", title: "added Soon", tracks: [bass], makes: made as never, cue: false, asked: "bar", lands: { at: 76, running: p.playback.place.running + 35.5 }, held: false, needs: [], loading: [] }]) });
   });
   await page.getByRole("img", { name: /^Bass on the timeline: Soon: waiting to land/ }).waitFor();
   await page.locator(".song-track .track-name", { hasText: /^Bass$/ }).click();
