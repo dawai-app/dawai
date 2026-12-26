@@ -15,6 +15,7 @@ use super::values::{self, Fields};
 use crate::Refusal;
 use crate::about::{capital, counted, few, info, time_in};
 use crate::look::values::Reading;
+use crate::look::written;
 use crate::names::{Names, Of, Thing, grid_clip};
 use crate::performed::is_or_will_be;
 use crate::places::{Bars, Note};
@@ -56,6 +57,8 @@ pub struct Change {
     pub thing: Thing,
     pub fields: Fields,
     pub was: String,
+    /// Whether it had a value before.
+    pub was_there: bool,
     /// Whether it was like that already.
     pub same: bool,
     /// What it takes the place of, if it moves a section, a tempo or a signature to where another starts.
@@ -482,6 +485,9 @@ fn set_line(reading: &Reading, change: &Change) -> String {
     }
     if thing.part == Some(Of::Field("code")) && !change.same {
         return players::new_code(reading, thing.id);
+    }
+    if (thing.id, thing.part) == (Id::SONG, Some(Of::Field(written::ABOUT))) {
+        return written::says(reading.song, change.was_there, change.same);
     }
     let name = values::name(reading, thing);
     let mut line = match change.same {

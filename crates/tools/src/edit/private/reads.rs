@@ -3,9 +3,9 @@ use super::super::{LONGEST as LONGEST_LIST, Tried, only_tried, short_of, steps_o
 use super::{Refusal, Try, as_one, in_song, left_out, not_together, with_tries};
 use crate::Call;
 use crate::look::page::{Block, LONGEST, fit_in};
-use crate::look::{MOST, full, values::Reading};
+use crate::look::{MOST, full, values::Reading, written};
 use serde_json::{Value as Json, json};
-use song::Song;
+use song::{Id, Song};
 
 /// Said once after the edits that don't fit, or "your try is in it" sounds as if they were in it all the same.
 pub(crate) const NOT_IN_THIS: &str = "What doesn't fit isn't in this.";
@@ -68,7 +68,12 @@ pub(crate) fn look(call: &mut Call, name: &str) -> Result<String, Refusal> {
         let one = &tries.0[tries.find(name)?];
         let (fit, blocks) = in_song(call, |song| {
             song.on_top(&one.edits(), |song| {
-                all_of(&Reading::of(song.records()), &at, bars.as_deref())
+                let records = song.records();
+                let blocks = all_of(&Reading::of(records), &at, bars.as_deref())?;
+                let is_asked = blocks.iter().any(|block| block.shows.contains(&Id::SONG));
+                // Who wrote it isn't said: it can be the try's own.
+                let about = is_asked.then(|| written::whole(records, None)).flatten();
+                Ok::<_, Refusal>((blocks, about))
             })
         });
         let Some(blocks) = blocks else {
@@ -92,9 +97,11 @@ pub(crate) fn look(call: &mut Call, name: &str) -> Result<String, Refusal> {
             head.extend(missing);
             head.push(NOT_IN_THIS.to_string());
         }
-        let head = head.join("\n") + "\n\n";
+        let (blocks, about) = blocks?;
+        let mut head = head.join("\n") + "\n\n";
+        head.extend(about.map(|about| about + "\n\n"));
         let room = LONGEST.saturating_sub(head.chars().count());
-        Ok(head + &fit_in(&blocks?, room).0)
+        Ok(head + &fit_in(&blocks, room).0)
     })
 }
 

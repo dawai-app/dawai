@@ -97,10 +97,11 @@ pub fn from_to_lines(now: &Records, change: &Change) -> Vec<FromTo> {
     all.collect()
 }
 
-/// Whether the line about a field has both values. The numbers behind an order say nothing, and code is too long.
+/// Whether the line about a field has both values. The numbers behind an order say nothing, and code and the text about the
+/// song are too long.
 fn says_from_to(id: Id, field: Field) -> bool {
     let glides = id.kind() == Kind::Tempo && field.is("then");
-    !glides && (field.setting || !["name", "order", "code"].contains(&field.name))
+    !glides && (field.setting || !["name", "order", "code", "about"].contains(&field.name))
 }
 
 /// What a person calls something that's behind a refusal: `Bass Cutoff`, or `"Answer" on Bass`. If it's
@@ -245,6 +246,14 @@ impl Items<'_> {
             (_, "colour") => return format!("changed the colour of {}", subject()),
             (Kind::Tempo, "then") => return self.tempo_moves(id),
             (_, "code") => return format!("changed the code of {}", subject()),
+            (Kind::Song, "about") => {
+                let did = match (&was, &is) {
+                    (None, _) => "wrote",
+                    (_, None) => "took away",
+                    _ => "changed",
+                };
+                return format!("{did} the text about this song");
+            }
             (Kind::Tempo, "bpm") | (Kind::Signature, _) => subject(),
             (Kind::Cable, "amount") => {
                 let [from, to] = sides.ends(After, id);
