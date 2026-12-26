@@ -45,6 +45,7 @@ mod connect;
 mod connect_tempo;
 mod copy;
 mod curve;
+mod double;
 mod ends;
 pub(crate) mod files;
 mod from_file;

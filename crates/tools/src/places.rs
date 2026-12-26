@@ -142,6 +142,12 @@ impl Bars {
         format!("{count} {unit}{many}")
     }
 
+    /// How many bars it is, if it's whole bars.
+    pub fn whole_bars(&self, length: Ticks) -> Option<i64> {
+        let bar = self.top * self.beat_length();
+        (length.0 > 0 && length.0 % bar == 0).then(|| length.0 / bar)
+    }
+
     /// How often something comes round, after "every": `bar`, `4 bars` or `beat`.
     pub fn round(&self, length: Ticks) -> String {
         let long = self.length(length);

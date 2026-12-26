@@ -9,11 +9,12 @@ use dawai::songs::{self, Asked, Couldnt, LAST};
 use dawai::{FIRST, Moves, OpenSong, Owner, test_song};
 use link::{Door, Saving};
 use serde_json::{Value, json};
-use song::saving::{self, testing::open_slowly};
+use song::saving::{self, testing::open_nearly_full, testing::open_slowly};
 use song::{By, Id, Kind, Step, Who};
 use stage::{Ask, When};
 use std::fs;
 use std::net::{Ipv4Addr, TcpListener};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -102,15 +103,8 @@ fn saving_at_the_end(window: &mut Window) -> Value {
     }
 }
 
-/// Nothing gets on the disk for a while. What's asked for after Cmd S is answered all the same, an edit for the next bar lands on
-/// it, and nobody hears that it's saved.
-#[test]
-fn a_slow_disk_doesnt_hold_up_the_song() {
-    let place = Place::new();
-    let folder = place.at("Song.dawai");
-    drop(saving::make_from(&folder, test_song(1).expect("a song")).expect("it's made"));
-    let holds = Arc::new(Mutex::new(()));
-    let opened = open_slowly(&folder, translator::nodes(), holds.clone()).expect("it opens");
+/// The song on its thread, and a window that has been told all of it.
+fn with_a_window(opened: saving::Opened) -> (Owner, Window) {
     let make = || OpenSong::opened(opened, Moves::Steps, dawai::You::nobody());
     let owner =
         Owner::start(dawai::windows("run".into(), &dawai::You::nobody()), make).expect("it starts");
@@ -124,6 +118,47 @@ fn a_slow_disk_doesnt_hold_up_the_song() {
     .expect("it opens");
     let mut window = Window::at(port, None).expect("it's let in");
     window.greet("secret", None);
+    (owner, window)
+}
+
+/// Every change still fits, so the window hears that the disk is nearly full, and never that saving fails. Once there's room it
+/// hears that it's over.
+#[test]
+fn a_window_hears_that_the_disk_is_nearly_full() {
+    let place = Place::new();
+    let folder = place.at("Song.dawai");
+    drop(saving::make_from(&folder, test_song(1).expect("a song")).expect("it's made"));
+    let full = Arc::new(AtomicBool::new(false));
+    let opened = open_nearly_full(&folder, translator::nodes(), full.clone()).expect("it opens");
+    let (owner, mut window) = with_a_window(opened);
+    full.store(true, Ordering::SeqCst);
+    // So many ids that more have to be set aside, which there's no room for.
+    let many = |song: &mut OpenSong| {
+        link::Dawai::draft(song, &mut |song| {
+            for _ in 0..60_000 {
+                song.new_id(Kind::Note);
+            }
+        });
+    };
+    owner.ask(many).expect("it's there");
+    let said = window.hears("troubles");
+    assert_eq!(said["troubles"], json!([{"what": "nearly_full"}]));
+    let how = owner.ask(|song| song.saving()).expect("it's there");
+    assert_eq!(how, Saving::Yes);
+    full.store(false, Ordering::SeqCst);
+    assert_eq!(window.hears("troubles")["troubles"], json!([]));
+}
+
+/// Nothing gets on the disk for a while. What's asked for after Cmd S is answered all the same, an edit for the next bar lands on
+/// it, and nobody hears that it's saved.
+#[test]
+fn a_slow_disk_doesnt_hold_up_the_song() {
+    let place = Place::new();
+    let folder = place.at("Song.dawai");
+    drop(saving::make_from(&folder, test_song(1).expect("a song")).expect("it's made"));
+    let holds = Arc::new(Mutex::new(()));
+    let opened = open_slowly(&folder, translator::nodes(), holds.clone()).expect("it opens");
+    let (owner, mut window) = with_a_window(opened);
 
     let held = holds.lock().expect("nobody has it");
     names(&mut window, "One");
