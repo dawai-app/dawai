@@ -220,6 +220,8 @@ fn a_window_starts_and_stops_a_player_and_is_told_how_it_is() {
     let (_, whole) = tried.desk.window().greet(SECRET, None);
     assert_eq!(whole["players"], says("stopped", None));
     let person = whole["people"][0]["id"].as_str().unwrap().to_string();
+    // Off the bar line, so that the start has one to wait for.
+    tried.plays_on(50, None);
     let ask = tried
         .window
         .asks(json!({"is": "start", "player": player.to_string()}));
