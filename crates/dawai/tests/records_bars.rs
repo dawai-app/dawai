@@ -459,6 +459,78 @@ fn kept_it_rings_on_and_nothing_new_begins() {
     assert_eq!(desk.in_the_file("Wet").len(), cut.len());
 }
 
+/// A row whose clips last one bar and two. It's what the same clips give on the timeline, for the longer of them, and the track
+/// that has none in the row isn't in it. Nothing is launched by it.
+#[test]
+fn a_row_is_recorded_once_round_for_its_longest_loop() {
+    let mut desk = echoes("-12 dB");
+    let fm = json!([{"is": "fm"}]);
+    let high = "1|2 C4 .5 v90\n2|3 E4 1 v80";
+    desk.does(json!([
+        {"add": "track", "name": "Lead"},
+        {"add": "node", "is": "notes", "name": "Keys", "to": "lead", "inside": fm},
+        {"set": {"lead.level": "-12 dB"}},
+        {"add": "clip", "to": "lead", "name": "Tune", "at": "1|1", "for": "16 bars", "loop": "2 bars", "notes": high},
+        {"add": "track", "name": "Other"},
+        {"add": "node", "is": "notes", "name": "More", "to": "other", "inside": fm},
+        {"add": "clip", "to": "other", "name": "Not me", "at": "1|1", "for": "16 bars", "loop": "1 bar", "notes": "1|1 C5 4 v127"},
+        {"add": "row", "name": "Loops"},
+        {"add": "clip", "to": "bass", "name": "Short", "row": "Loops", "loop": "1 bar", "notes": "1|1 C2 .5 v100\n1|3.5 G2 .25 v90"},
+        {"add": "clip", "to": "lead", "name": "Long", "row": "Loops", "loop": "2 bars", "notes": high}
+    ]));
+    let timeline = |desk: &Desk, names: &[&str], bars: i64| {
+        desk.hears(What::Arriving {
+            from: Ticks(0),
+            to: Ticks(bars * BAR),
+            tracks: names
+                .iter()
+                .map(|name| desk.id(Kind::Track, name))
+                .collect(),
+            launched: vec![],
+        })
+    };
+    let round = |name: &str, render: &str, tail: &str| json!([{"add": "sample", "name": name, "render": [render], "tail": tail}]);
+
+    let says = desk.does(round("Cut", "loops", "cut"));
+    assert!(says.contains("once round, 8 beats long"), "{says}");
+    let (cut, both) = (
+        desk.in_the_file("Cut"),
+        timeline(&desk, &["Bass", "Lead"], 2),
+    );
+    let most = differ(&cut, &both);
+    assert!(
+        most < 1e-4 && peak(&both) > 0.02,
+        "it differs by {most}: {says}"
+    );
+
+    // Wrapped it's as long, and it's what they sound like once they've gone round for a while.
+    let says = desk.does(round("Wrap", "loops", "wrap"));
+    assert!(says.contains("is folded onto the start"), "{says}");
+    let whole = timeline(&desk, &["Bass", "Lead"], 12);
+    let most = differ(&desk.in_the_file("Wrap"), &whole[whole.len() / 12 * 10..]);
+    assert!(most < 0.001, "it differs by {most}: {says}");
+
+    let says = desk.does(round("Keep", "loops", "keep"));
+    let keep = desk.in_the_file("Keep");
+    assert!(
+        keep.len() > cut.len() && says.contains("It rings on for"),
+        "{says}"
+    );
+    assert!(differ(&keep[..cut.len()], &cut) < 1e-4);
+
+    // One clip of it, by itself.
+    let says = desk.does(round("One", "bass/short", "cut"));
+    assert!(says.contains("once round, 4 beats long"), "{says}");
+    let most = differ(&desk.in_the_file("One"), &timeline(&desk, &["Bass"], 1));
+    assert!(most < 1e-4, "it differs by {most}: {says}");
+
+    let no =
+        desk.refuses(json!([{"add": "sample", "name": "No", "render": ["loops"], "bars": "1-2"}]));
+    assert!(no.contains("takes no \"bars\""), "{no}");
+    let no = desk.refuses(json!([{"add": "sample", "name": "No", "render": ["loops", "other"]}]));
+    assert!(no.contains("isn't a row or a clip of the grid"), "{no}");
+}
+
 #[test]
 fn it_is_cut_at_its_hits_in_the_same_edit() {
     let mut desk = Desk::new();
