@@ -12,7 +12,7 @@ fn told(song: &mut Pretend, all: &[(u64, Told)]) -> Vec<String> {
         here: &[],
         dawai: song,
     };
-    became::told(&call, all)
+    crate::cue::became::told(&call, all)
 }
 
 #[test]

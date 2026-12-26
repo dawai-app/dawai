@@ -29,8 +29,7 @@ impl Two {
         let place = Place::new();
         let dawai = Dawai::stepped(&place, "data", 1);
         let juniper = Agent::joins(&place, &dawai);
-        let row = json!({"add": "row", "name": "Row 1"});
-        let steps = json!([{"set": {"song.tempo": 300}}, row, clip("High")]);
+        let steps = json!([{"set": {"song.tempo": 300}}, clip("High")]);
         juniper.does("edit", json!({"steps": steps}));
         let marlow = Agent::joins(&place, &dawai);
         Two {
@@ -56,7 +55,7 @@ impl Two {
 }
 
 fn clip(name: &str) -> Value {
-    json!({"add": "clip", "to": "bass", "name": name, "row": "Row 1", "loop": "1 bar", "notes": "1|1 G2 1"})
+    json!({"add": "clip", "to": "bass", "name": name, "row": true, "loop": "1 bar", "notes": "1|1 G2 1"})
 }
 
 /// An edit of its own that waits for bar 9.

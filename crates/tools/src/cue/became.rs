@@ -102,7 +102,7 @@ pub fn told(call: &Call, all: &[(u64, Told)]) -> Vec<String> {
     ));
     let waiting: Vec<u64> = match early.0.is_empty() {
         true => vec![],
-        false => { call.dawai.stage().waiting().iter() }
+        false => { call.dawai.stage().waiting().into_iter() }
             .map(|one| one.number)
             .collect(),
     };
