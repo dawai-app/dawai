@@ -25,27 +25,31 @@ def touched(what):
     got = timed(f"after a change to the stage, {what}", built)
     f.write_text(text)
     return got
-programs = timed("first", built)
-keep = next(p for p in programs if p.name == "dawai, tests/keep.rs")
-say(sh("sudo sysctl -w kernel.perf_event_paranoid=-1 kernel.kptr_restrict=0; sudo apt-get update -qq >/dev/null; sudo apt-get install -y -qq linux-tools-common linux-tools-$(uname -r) 2>&1 | tail -2; which perf"))
-os.chdir(keep.folder)
-say(sh(f"timeout 100 perf record -F 199 -g -o /tmp/p {keep.start[0]} 2>&1 | tail -3"))
-say("SELF\n" + sh("perf report -i /tmp/p --no-children -g none --percent-limit 0.8 --stdio 2>/dev/null | grep -v '^#' | cut -c1-170 | head -60"))
-say("WITH WHAT THEY CALL\n" + sh("perf report -i /tmp/p --children -g none --percent-limit 2 --stdio 2>/dev/null | grep -v '^#' | cut -c1-190 | head -90"))
+programs = timed("with the change", built)
+pick = lambda name: next(p for p in programs if p.name == name)
+def keeps(what, *words):
+    keep = pick("dawai, tests/keep.rs")
+    went = run(keep, [*words])
+    say(f"KEEP {what}: {went.processor:.1f} s of processor time, {went.took:.1f} by the clock, {went.count('passed')} passed {went.why}")
+    if went.why: say(went.said[-3000:])
+keeps("quick"); keeps("long", "--ignored", "in_full")
+all_of("with the change", programs)
+say(sh("sudo sysctl -w kernel.perf_event_paranoid=-1 kernel.kptr_restrict=0; sudo apt-get update -qq >/dev/null; sudo apt-get install -y -qq linux-tools-common linux-tools-$(uname -r) 2>&1 | tail -1; which perf"))
+for name in ("keep", "edits", "sounds", "together", "hear", "plays", "launches", "exports", "hands"):
+    p = pick(f"dawai, tests/{name}.rs")
+    os.chdir(p.folder)
+    sh(f"timeout 60 perf record -F 199 -o /tmp/{name} {p.start[0]}")
+    say(f"SELF {name}\n" + sh(f"perf report -i /tmp/{name} --sort symbol --percent-limit 2.5 --stdio 2>/dev/null | grep -v '^#' | cut -c1-200 | head -14"))
 os.chdir(Path(__file__).resolve().parent.parent)
-def each(what, start):
-    went = run(type(keep)(keep.name, keep.crate, keep.folder, keep.main, start, {**keep.env, "RUSTC_BOOTSTRAP": "1"}), ["--test-threads=1", "-Zunstable-options", "--report-time"])
-    say(f"KEEP {what}: {went.processor:.1f} s of processor time, {went.count('passed')} passed {went.why}")
-    return {n: float(t) for n, t in re.findall(r"^test (\S+).*? <([\d.]+)s>", went.said, re.M)}
-now = each("now", keep.start)
-import json
-def released():
-    out = subprocess.run("cargo test --release --locked -p dawai --test keep --no-run --message-format=json-render-diagnostics", shell=True, stdout=subprocess.PIPE, text=True).stdout
-    return [m["executable"] for m in map(json.loads, out.splitlines()) if m.get("executable") and m["target"]["name"] == "keep"][0]
-fast = timed("the same test in release", released)
-quick = each("in release", [fast])
-for n in sorted(now, key=lambda n: -now[n])[:30]: say(f"TEST {now[n]:.2f} now, {quick.get(n, -1):.2f} in release  {n}")
-os.chdir(keep.folder)
-say(sh(f"timeout 60 perf record -F 199 -g -o /tmp/r {fast} 2>&1 | tail -2"))
-say("SELF IN RELEASE\n" + sh("perf report -i /tmp/r --no-children -g none --percent-limit 1.5 --stdio 2>/dev/null | grep -v '^#' | cut -c1-170 | head -40"))
+f = Path("crates/dawai/tests/keep.rs"); text = f.read_text()
+new = "            io.sound = if is_steady {"
+assert text.count(new) == 1
+f.write_text(text.replace(new, "            if is_steady {\n                STEADY.fetch_add(1, std::sync::atomic::Ordering::Relaxed);\n                for i in 0..BLOCK {\n                    let bits = |s: Stereo<V>| [s.left.0.map(f32::to_bits), s.right.0.map(f32::to_bits)];\n                    assert_eq!(bits(one(i)), bits(one(0)), \"NOT THE SAME\");\n                }\n            } else {\n                MOVES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);\n            }\n" + new)
+    .replace("    pub struct State<const V: usize>;", "    pub static STEADY: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);\n    pub static MOVES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);\n    pub struct State<const V: usize>;", 1)
+    + "\n#[test]\nfn zz_counts() {\n    std::thread::sleep(std::time::Duration::from_secs(25));\n    println!(\"STEADY {:?} MOVES {:?}\", says::STEADY, says::MOVES);\n}\n")
+programs = timed("with both ways held against each other", built)
+p = pick("dawai, tests/keep.rs")
+went = run(p, ["--nocapture"])
+say(f"BOTH WAYS: {went.count('passed')} passed {went.why}; not the same: {went.said.count('NOT THE SAME')}", *re.findall(r"STEADY.*", went.said))
+if went.why: say(went.said[-3000:])
 sys.exit(1)
