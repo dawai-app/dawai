@@ -38,7 +38,7 @@ html { overscroll-behavior: none; }
 .times-panel:not(.marks-panel) section > :is(.buttons, .side-by-side, .until) { margin-left: 74px; }
 .times-panel:not(.marks-panel) .buttons { display: flex; flex-wrap: wrap; gap: 4px; }
 .times-panel:not(.marks-panel) .typed.shown .field { grid-template-columns: 68px auto; }
-.times-panel .typed input { min-height: var(--size-control); }
+.times-panel .typed.shown .box input { min-height: var(--size-control); }
 .song-name { flex: none; }
 .song-name > .button { max-width: 160px; padding: 0 8px; margin: 0 0 0 -8px; }
 .song-name > .button > .name, .songs-panel .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
