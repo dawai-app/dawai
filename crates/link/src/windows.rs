@@ -10,10 +10,10 @@ use crate::actions::with_file;
 use crate::door::wants_quiet;
 use crate::edits::{self, Not};
 use crate::exports;
-use crate::measuring::{self, ToMeasure};
 use crate::files::{Cant, NotTaken, TakesFile};
 use crate::keeps;
 use crate::line::Text;
+use crate::measuring::{self, ToMeasure};
 use crate::messages::{self, Answer, Fault, Now, Opened, SettingsNow};
 use crate::performs;
 use crate::songs::{self, OfSongs, SongsAnswer, SongsAsked, SongsWent};
@@ -685,7 +685,8 @@ impl Windows {
     /// [`tell_far`](Self::tell_far) again after [`WATCHES`](Self::WATCHES).
     pub fn watch_far(&self) -> bool {
         let now = &self.now;
-        self.is_anyone_there() && (exports::go_on(&now.exports) || measuring::goes_on(&now.measuring))
+        self.is_anyone_there()
+            && (exports::go_on(&now.exports) || measuring::goes_on(&now.measuring))
     }
 
     /// Tells how far those are. They go on by themselves, on threads of their own, so nothing else says that there's news.

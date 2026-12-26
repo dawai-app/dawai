@@ -1188,7 +1188,10 @@ fn a_measurement_is_begun_replaced_and_cancelled() {
         let ask = window.asks(ask);
         assert_eq!(window.until(ask).pop().unwrap()["is"], "refused", "{wrong}");
     }
-    for (name, what) in [("window-measure", "song"), ("window-measure-bars", "4 bars")] {
+    for (name, what) in [
+        ("window-measure", "song"),
+        ("window-measure-bars", "4 bars"),
+    ] {
         let ask = window.asks(common::example(name));
         let said = window.until(ask);
         // The answer comes after the message that has it.

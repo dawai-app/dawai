@@ -4,11 +4,11 @@
 //! It stands still while someone waits for a render, as `hear` does. It never waits for an export, nor an export for it.
 use crate::render::{Render, Rendering, Renders};
 use link::{Broke, Clash, Measured, Measurement, MeasurementIs, OfTrack, ToMeasure};
-use song::{Id, Kind, Records};
+use song::{Id, Records};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 use time::Ticks;
 use tools::{Found, Measuring, Silence, Sound, Stretch};
 
@@ -150,6 +150,7 @@ fn measure(one: &One, mut render: Render, bars: Stretch, first: &Renders) -> Mea
         rendering,
         one,
         first,
+        has_begun: false,
     };
     let found = measuring.measure(&mut listened);
     if !one.goes_on() {
@@ -225,6 +226,8 @@ struct Listened<'a> {
     rendering: Rendering,
     one: &'a One,
     first: &'a Renders,
+    /// It has given some sound. What broke is only told with that, so a break before it doesn't end it yet.
+    has_begun: bool,
 }
 
 impl Sound for Listened<'_> {
@@ -237,9 +240,11 @@ impl Sound for Listened<'_> {
     }
 
     fn piece(&mut self) -> Option<&[Vec<[f32; 2]>]> {
-        if !waits(self.one, self.first) || !self.rendering.off().is_empty() {
+        let broke = self.has_begun && !self.rendering.off().is_empty();
+        if broke || !waits(self.one, self.first) {
             return None;
         }
+        self.has_begun = true;
         let (done, of) = self.rendering.how_far();
         let far = MeasurementIs::Going(done as f64 / of.max(1) as f64);
         self.one.becomes(far);

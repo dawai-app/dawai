@@ -1034,7 +1034,10 @@ impl Answer {
 
     /// The number of the measurement that was begun.
     pub fn measures(ask: u64, number: u64) -> Answer {
-        Answer::no(ask, json!({"is": "answer", "ask": ask, "measuring": number}))
+        Answer::no(
+            ask,
+            json!({"is": "answer", "ask": ask, "measuring": number}),
+        )
     }
 
     /// For what only has one sentence to say.
@@ -2510,7 +2513,14 @@ mod tests {
             loudness: Some(-10.84),
             peak: Some(-1.02),
             over: 12,
-            balance: [Some(-9.1), Some(-4.2), Some(-11.3), Some(-10.0), Some(-14.4), None],
+            balance: [
+                Some(-9.1),
+                Some(-4.2),
+                Some(-11.3),
+                Some(-10.0),
+                Some(-14.4),
+                None,
+            ],
             tracks: vec![
                 track("t10", None, 16, Some(0)),
                 track("t11", None, 32, None),

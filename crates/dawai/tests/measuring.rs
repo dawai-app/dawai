@@ -116,7 +116,10 @@ fn is_what_hear_says(open: &OpenSong, found: &Measured, said: &str) {
         // `hear` writes the first of them as a place: bar|beat.
         let quarters = clash.at[0].0.quarters();
         let (bar, beat) = ((quarters / 4.0).floor() + 1.0, quarters % 4.0 + 1.0);
-        assert!(said.contains(&format!(" dB, at {bar}|{beat} to ")), "{said}");
+        assert!(
+            said.contains(&format!(" dB, at {bar}|{beat} to ")),
+            "{said}"
+        );
     }
 }
 
@@ -128,7 +131,10 @@ fn the_numbers_are_those_that_hear_gives() {
     let is = open.measurement().unwrap();
     assert_eq!((is.number, is.bars), (number, (1, 2)));
     let newest = open.stage().song().since(0).next_back().unwrap().number;
-    assert_eq!((is.after, is.not_landed, is.missing), (newest, vec![], vec![]));
+    assert_eq!(
+        (is.after, is.not_landed, is.missing),
+        (newest, vec![], vec![])
+    );
     let said = hears(&mut open, "1-2");
     is_what_hear_says(&open, &found, &said);
 
@@ -148,7 +154,10 @@ fn the_numbers_are_those_that_hear_gives() {
     assert_eq!(found.clashes, None, "only one is heard");
     let said = hears(&mut open, "2-5");
     let tenths = rounded(found.loudness.unwrap(), 10.0);
-    assert!(said.contains(&format!("Master: loudness {tenths} LUFS")), "{said}");
+    assert!(
+        said.contains(&format!("Master: loudness {tenths} LUFS")),
+        "{said}"
+    );
 }
 
 #[test]
@@ -190,7 +199,10 @@ fn an_agent_is_answered_meanwhile_and_cancelling_is_quick() {
     until("it's under way", || is_going(&open));
     let said = hears(&mut open, "1");
     assert!(said.contains("Together, as it leaves Master: loudness "));
-    assert!(is_going(&open), "it was over already, so this shows nothing");
+    assert!(
+        is_going(&open),
+        "it was over already, so this shows nothing"
+    );
 
     // Another takes its place at once, and nothing that comes of the first is ever seen.
     let second = open.measure(ToMeasure::FourBars).unwrap();
@@ -280,13 +292,21 @@ fn a_window_asks_for_it_and_another_song_ends_it() {
     let told = loop {
         let next = window.hear().expect("it goes on");
         let told = &next["measuring"];
-        if next["is"] == "measuring" && !["waiting", "going"].contains(&told["how"].as_str().unwrap()) {
+        if next["is"] == "measuring"
+            && !["waiting", "going"].contains(&told["how"].as_str().unwrap())
+        {
             break told.clone();
         }
     };
-    assert_eq!((&told["how"], &told["measuring"]), (&"done".into(), &number.into()));
+    assert_eq!(
+        (&told["how"], &told["measuring"]),
+        (&"done".into(), &number.into())
+    );
     assert_eq!(told["bars"], json!({"first": 1, "last": 4}));
-    assert!(told["found"]["loudness"].as_f64().is_some_and(|x| x < 0.0), "{told}");
+    assert!(
+        told["found"]["loudness"].as_f64().is_some_and(|x| x < 0.0),
+        "{told}"
+    );
     // Somebody who comes later is told as well.
     assert_eq!(greets().1["measuring"], told);
 
@@ -299,7 +319,10 @@ fn a_window_asks_for_it_and_another_song_ends_it() {
     let ask = window.asks(json!({"is": "measure", "what": "song"}));
     let refused = window.until(ask).pop().unwrap();
     let why = "There's nothing on the timeline, so there's nothing to measure";
-    assert_eq!((&refused["is"], &refused["wrong"]), (&"refused".into(), &why.into()));
+    assert_eq!(
+        (&refused["is"], &refused["wrong"]),
+        (&"refused".into(), &why.into())
+    );
 }
 
 /// So many tracks, each with notes that go round for this many beats at 120.
@@ -327,8 +350,16 @@ fn large(tracks: usize, beats: f64) -> Song {
         };
         let voices = node(track, "notes");
         let (saw, filter) = (node(voices, "saw"), node(voices, "filter"));
-        for (from, to, into) in [(saw, filter, "sound"), (filter, voices, "out"), (voices, mute, "sound")] {
-            let ends = vec![("from", from.into()), ("to", to.into()), ("into", into.into())];
+        for (from, to, into) in [
+            (saw, filter, "sound"),
+            (filter, voices, "out"),
+            (voices, mute, "sound"),
+        ] {
+            let ends = vec![
+                ("from", from.into()),
+                ("to", to.into()),
+                ("into", into.into()),
+            ];
             make(Kind::Cable, ends);
         }
         let quarters = |n: f64| Value::from(Ticks::from_quarters(n));
@@ -373,13 +404,19 @@ fn all_of_a_long_song_fits_in_memory() {
     let mut open = OpenSong::new(large(30, 600.0), Moves::Steps);
     let (before, since) = (most_memory(), Instant::now());
     open.measure(ToMeasure::WholeSong).unwrap();
-    while matches!(open.measurement().unwrap().how, MeasurementIs::Waiting | MeasurementIs::Going(_)) {
+    while matches!(
+        open.measurement().unwrap().how,
+        MeasurementIs::Waiting | MeasurementIs::Going(_)
+    ) {
         assert!(since.elapsed().as_secs() < 600, "it takes too long");
         std::thread::sleep(std::time::Duration::from_millis(100));
     }
     let found = done(&open);
     assert!(found.loudness.is_some() && found.tracks.len() == 30);
     let more = before.zip(most_memory()).map(|(before, now)| now - before);
-    println!("30 tracks, 5 minutes: {:?}, {more:?} MB more", since.elapsed());
+    println!(
+        "30 tracks, 5 minutes: {:?}, {more:?} MB more",
+        since.elapsed()
+    );
     assert!(more.is_none_or(|more| more < 500), "{more:?} MB");
 }

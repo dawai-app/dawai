@@ -11,7 +11,8 @@ impl OpenSong {
     pub(super) fn measures(&mut self, what: ToMeasure) -> Result<u64, String> {
         let song = self.stage.song().records().clone();
         let whole = Stretch::whole_song(&song);
-        let whole = whole.ok_or("There's nothing on the timeline, so there's nothing to measure")?;
+        let whole =
+            whole.ok_or("There's nothing on the timeline, so there's nothing to measure")?;
         let bars = match what {
             ToMeasure::WholeSong => whole,
             // Where it's heard: the stage is ahead of that.
