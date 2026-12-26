@@ -219,10 +219,10 @@ fn a_random_song_from_partway_sounds_as_it_does_from_its_beginning() {
                 Start::at(Ticks(at)),
                 50_000 - first,
             );
-            // Once it has come in, and what was cut off just before has faded. A voice lets go and fades from its own block's edge, so
-            // only where nothing begins, ends or fades.
+            // Once it has come in, and what was cut off just before has faded. A voice lets go, slides and fades from its
+            // own block's edge, up to 31 samples late, so only where nothing begins, ends or fades.
             let calm = |i: &usize| {
-                let mut near = whole[first + i - 300..].iter().take(340).step_by(20);
+                let mut near = whole[first + i - 300..].iter().take(361).step_by(20);
                 near.all(|x| x[0] == whole[first + i][0])
             };
             for i in (300..heard.len()).step_by(25).filter(calm) {

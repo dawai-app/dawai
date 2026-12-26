@@ -56,6 +56,8 @@ pub(super) struct Cut<'a> {
     mono: bool,
     /// What each key chokes, once that has been asked.
     asked: [Option<u32>; 128],
+    /// The keys that can't matter any more, because less and less is still to be found.
+    done: [bool; 128],
     /// How many notes and pieces may still be looked at.
     left: Cell<usize>,
 }
@@ -71,6 +73,7 @@ impl<'a> Cut<'a> {
             groups: 0,
             mono: false,
             asked: [None; 128],
+            done: [false; 128],
             left: Cell::new(MOST * BOXES / by.boxes.max(BOXES)),
         };
         let i = (score.patterns).partition_point(|pattern| pattern.to_or_never() <= at);
@@ -95,10 +98,16 @@ impl<'a> Cut<'a> {
     }
 
     /// Whether it still matters that this key was played.
+    #[inline]
     fn matters(&mut self, key: u8) -> bool {
-        let by = self.by;
-        let chokes = self.asked[key as usize & 127].get_or_insert_with(|| (by.chokes)(key));
-        *chokes & self.groups > 0 || self.mono && by.is_mono(key)
+        let (by, at) = (self.by, key as usize & 127);
+        if self.done[at] {
+            return false;
+        }
+        let chokes = *self.asked[at].get_or_insert_with(|| (by.chokes)(key));
+        let matters = chokes & self.groups > 0 || self.mono && by.is_mono(key);
+        self.done[at] = !matters;
+        matters
     }
 
     /// The last note that's still to be found for its key. Says whether there are others to find. Only the last one that chokes a
