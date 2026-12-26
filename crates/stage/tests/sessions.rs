@@ -2376,6 +2376,10 @@ impl Session {
         let (Some(number), ask) = (self.some_change(), self.ask()) else {
             return;
         };
+        self.undoes(number, ask, counts);
+    }
+
+    fn undoes(&mut self, number: u64, ask: Ask, counts: &mut Counts) {
         let mut held = self.stage.waiting();
         held.retain(|w| w.held);
         let (before, course) = (self.stage.sound().clone(), self.course());
@@ -2623,9 +2627,7 @@ impl Session {
             return;
         };
         let ask = Ask::person(person);
-        if let Ok(asked) = self.stage.undo(turned, ask.clone()) {
-            self.check_asked(&asked, &ask, counts);
-        }
+        self.undoes(turned, ask, counts);
     }
 
     fn cue(&mut self) {
