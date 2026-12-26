@@ -133,7 +133,7 @@ test("the ramp box: Start and Enter ask, and the longest refusal is read in full
   const { page: held } = await open("view=Song&state=ramp-held");
   await held.getByText("Ana has hold of Energy.").waitFor();
   await held.setViewportSize({ width: 1080, height: 600 });
-  await settled(held); // the box is made anew where it now fits, and a key pressed meanwhile is lost
+  await held.locator(".bigs .ramp-box").waitFor(); // in a low window it scrolls with the knobs: made anew there, so what was selected in it isn't any more
   await held.locator(".ramp-box input").first().fill("80");
   await held.locator(".ramp-box input").first().press("Enter");
   await held.getByText("Ana has hold of Energy.").waitFor();
