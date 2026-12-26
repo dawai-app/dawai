@@ -456,7 +456,9 @@ impl Now {
 /// [`Records::final_mix_louder`](song::Records::final_mix_louder) gives.
 pub fn louder(found: Option<(Id, &str)>) -> Json {
     match found {
-        Some((node, setting)) => json!({"set": node.to_string(), "field": setting}),
+        Some((node, setting)) => {
+            json!({"set": node.to_string(), "field": format!("set.{setting}")})
+        }
         None => Json::Null,
     }
 }

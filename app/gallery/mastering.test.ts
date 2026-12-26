@@ -83,7 +83,7 @@ test("with no limiter it says so, and Add a limiter puts one after Master's leve
   await page.evaluate(() => {
     const { pretend } = window as unknown as Its;
     const made = [...pretend.song.values()].find((t) => t.kind === "node" && t.in === "main" && t.is === "limiter")!;
-    pretend.louderIs({ set: made.id as never, field: "push" });
+    pretend.louderIs({ set: made.id as never, field: "set.push" });
   });
   await part.getByRole("slider", { name: "Push" }).waitFor();
   assert.equal(await part.getByRole("button", { name: "Add a limiter" }).count(), 0);

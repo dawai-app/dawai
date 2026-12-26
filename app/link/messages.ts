@@ -545,11 +545,11 @@ export type Exporting = { export: number; name: string; by: string; by_name?: st
   | { how: "done"; seconds: number; over: number; silent?: Bars[]; files?: number; still_sounding?: true; broke?: string[] }
   | { how: "failed"; why: string }
   | { how: "cancelled" });
-/** Those that aren't done, and the newest that have ended, oldest first. They go on when another song is opened. It's sent
- *  when anything in it differs from what was sent last, `done` in whole hundredths. */
-/** The box on Master that makes it louder, such as its limiter, and by which setting. null: there's none. */
+/** The box on Master that makes it louder, such as its limiter, and by which setting, such as `set.push`. null: there's none. */
 export interface Louder { set: Id; field: string }
 export interface LouderNow { is: "louder"; louder: Louder | null }
+/** Those that aren't done, and the newest that have ended, oldest first. They go on when another song is opened. It's sent
+ *  when anything in it differs from what was sent last, `done` in whole hundredths. */
 export interface ExportsNow { is: "exports"; exports: Exporting[] }
 /** What's being measured, or was last. There's only one, and none once another song is open. `measuring` is its number, never used
  *  again while dawai runs. `bars`: which they are, also for the whole song. `after`: the song's newest change when it was asked for,
