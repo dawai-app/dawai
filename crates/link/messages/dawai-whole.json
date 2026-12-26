@@ -69,7 +69,7 @@
   "next": {"undo": 409},
   "moved": [], "tempo_taken": null, "taken": [], "recording": null, "turned_on": [], "keeps": [{"number": 410, "bars": 8}],
   "exports": [],
-  "measuring": null,
+  "louder": null, "measuring": null,
   "given": [],
   "not_loaded": [],
   "players": [],

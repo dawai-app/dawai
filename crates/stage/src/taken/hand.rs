@@ -74,6 +74,7 @@ impl Stage {
         }
         if is_there {
             self.is_recorded_from_here(&key, was_on);
+            self.macros_move_the_tempo(who);
         }
         is_there
     }
@@ -82,7 +83,7 @@ impl Stage {
     /// something else would move it. If not, what's stored is what's heard, once that has landed.
     pub fn lets_go(&mut self, node: Id, id: &str, edit: Option<u64>) {
         let which = (node, id.to_string());
-        let was_on = self.hand_on(node, id).is_some();
+        let hand = self.hand_on(node, id).cloned();
         if !self.is_in_the_songs_unit(node, id) {
             // The edit is for a node that isn't heard yet. What this hand did to the one before it was no edit, and that one stays
             // there until the swap lands.
@@ -91,8 +92,11 @@ impl Stage {
         let stored = self.song.records().value(node, &format!("set.{id}"));
         self.takes_the_hand_off(node, id, edit, stored);
         self.notes_the_setting(&which);
-        if was_on && edit.is_some() && self.is_over(&which) {
+        if hand.is_some() && edit.is_some() && self.is_over(&which) {
             self.notes_what_a_hand_left(&which);
+        }
+        if let Some(who) = hand {
+            self.macros_move_the_tempo(&who);
         }
     }
 
@@ -101,8 +105,12 @@ impl Stage {
     /// nothing jumps while the removal or the swap waits, nor when that's cancelled or undone. A node in another unit never hears
     /// it.
     pub fn holds(&mut self, node: Id, id: &str) {
+        let hand = self.hand_on(node, id).cloned();
         self.takes_the_hand_off(node, id, None, None);
         self.notes_the_setting(&(node, id.to_string()));
+        if let Some(who) = hand {
+            self.macros_move_the_tempo(&who);
+        }
     }
 
     /// `stored` is what the song has by its edit. Nothing if the hand holds it without one.
@@ -221,6 +229,7 @@ impl Stage {
         let Some(mut line) = self.taken.0.remove(&key) else {
             return;
         };
+        let who = line.who.clone();
         let before = match &mut line.by {
             Taker::Hand { before, edits, .. } if edits.is_empty() => {
                 // It was for the same node as the hand, so a swap that put that one out of use did this too.
@@ -242,6 +251,7 @@ impl Stage {
         // A player that had it moves it again.
         self.settings_moved_by_hand(&were);
         self.notes_the_setting(&key);
+        self.macros_move_the_tempo(&who);
     }
 
     /// A person's edit has set these. Each is a turn that's over already. It only takes a setting that something else moves or
