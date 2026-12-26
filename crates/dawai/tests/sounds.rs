@@ -925,6 +925,7 @@ fn swaps(open: &mut OpenSong, node: Id, is: &str) -> u64 {
 /// Each begins at a level of its own, so one that kept the number could be 11 dB louder than what was there.
 #[test]
 fn a_source_put_in_the_place_of_another_is_never_much_louder() {
+    let mut too_loud = vec![];
     for old in makes_sound() {
         for new in makes_sound().filter(|new| new.id != old.id) {
             let mut open = empty();
@@ -934,14 +935,12 @@ fn a_source_put_in_the_place_of_another_is_never_much_louder() {
             let heard = measured(&mut open, track, 60, Ticks(960)).loudness;
             let louder = heard.unwrap() - was;
             println!("{} for {}: {louder:+.1} LU", new.id, old.id);
-            assert!(
-                louder <= 6.0,
-                "{} for {} is {louder} LU louder",
-                new.id,
-                old.id
-            );
+            if louder > 6.0 {
+                too_loud.push(format!("{} for {}: {louder:+.1} LU", new.id, old.id));
+            }
         }
     }
+    assert_eq!(too_loud, Vec::<String>::new());
 }
 
 /// A line of an envelope or a curve on the level is kept, and the curve moves as far as the level does.

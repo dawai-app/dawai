@@ -1,5 +1,5 @@
 {
   "is": "edit",
   "ask": 1,
-  "steps": [{"do": "swap_node", "id": "n1", "is": "wobbler"}]
+  "steps": [{"do": "swap_node", "id": "n1", "is": "pause"}]
 }

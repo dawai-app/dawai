@@ -347,17 +347,27 @@ impl Level {
         let set = records.value(node, "set.level");
         let set = set.and_then(|level| level.number());
         let there = set.or_else(|| level_of(was).map(|(start, ..)| start))?;
+        // Where it begins when it's added by hand.
+        let added = |is: &str| {
+            let own = BY_HAND.iter().find(|one| one.id == is);
+            let by_hand = own.and_then(|one| {
+                let level = one.begins.iter().find(|(setting, _)| *setting == "level");
+                level.map(|(_, level)| *level)
+            });
+            by_hand.or_else(|| in_the_list(is))
+        };
         let to = match (in_the_list(was), in_the_list(is)) {
-            (Some(old), Some(new)) => there + (new - old),
-            // Nobody has measured one of the two, so it's never louder than the number that was there.
-            (_, listed) => {
-                let own = BY_HAND.iter().find(|one| one.id == is);
-                let by_hand = own.and_then(|one| {
-                    let level = one.begins.iter().find(|(setting, _)| *setting == "level");
-                    level.map(|(_, level)| *level)
-                });
-                there.min(by_hand.or(listed).unwrap_or(start))
+            (Some(old), Some(new)) => {
+                let to = there + (new - old);
+                match (is, added(was), added(is)) {
+                    // Noise never ends by itself. Its level in the list is for a box that makes it fall, and in another one
+                    // it's much louder, so it also goes by what the two begin at when they're added by hand.
+                    ("noise", Some(old), Some(new)) => to.min(there + (new - old)),
+                    _ => to,
+                }
             }
+            // Nobody has measured one of the two, so it's never louder than the number that was there.
+            _ => there.min(added(is).unwrap_or(start)),
         };
         let to = to.clamp(low, high);
         let by = to - there;
