@@ -347,6 +347,6 @@ test("Master has its boxes as a track does, what's after its level comes after t
   assert.deepEqual(["colour", "free", "noNotes", "goes", "unreached", "automation"].filter((k) => k in master()), []);
   const bass = now().tracks[1];
   did({ set: limiter, field: "set.push", now: 6 });
-  assert.equal(master().nodes[1]!.settings[0]!.text, "+6 dB");
+  assert.equal(master().nodes[1]!.settings[0]!.text, "6 dB");
   assert.equal(now().tracks[1], bass, "no track is made again for it");
 });
