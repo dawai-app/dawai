@@ -38,9 +38,12 @@ impl Stage {
                 self.stays_for(which, number);
             }
         }
-        let asked = number.map(|number| self.add_edit(number, &ask, moment));
+        let mut asked = number.map(|number| self.add_edit(number, &ask, moment));
         self.turned_by_an_edit(&set, number, &ask.by.who);
         self.settings_moved_by_hand(&were);
+        if let (Some(player), Some(asked)) = (ask.ends, &mut asked) {
+            asked.landed = self.ends_with_an_edit(player, asked.landed.take(), &ask.by.who);
+        }
         if number.is_some() {
             self.notes(number, None, What::Edit);
         }
@@ -296,7 +299,7 @@ impl Stage {
             let made = self.song.cancel(number, by)?;
             undo = Some(made);
             let change = self.song.change(made).expect("it was just made");
-            self.landing.add(change);
+            self.landing.add(self.song.records(), change);
             let bars = change.moved_bars.clone();
             self.recorded_goes_along(&bars);
             if self.landing.forget(number, made, self.song.since(number)) {
@@ -398,7 +401,7 @@ impl Stage {
             ..Item::new(ask.by.who.clone())
         };
         self.landing.cuts(self.song.records(), &ask.cuts);
-        self.landing.add(change);
+        self.landing.add(self.song.records(), change);
         let bars = change.moved_bars.clone();
         self.recorded_goes_along(&bars);
         self.put_in_queue(number, item)

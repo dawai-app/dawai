@@ -21,7 +21,7 @@ use crate::songs::{self, OfSongs, SongsAnswer, SongsAsked, SongsWent};
 use crate::steps::{self, MadeUp};
 use crate::{Dawai, Heard, Line, Of, TryNote, TrySound};
 use serde_json::{Map, Value as Json, json};
-use song::{AddSample, By, Id, Step, Who};
+use song::{AddSample, By, Id, Kind, Step, Who};
 use stage::{Act, Ask, Is, Item, Loops, Refused, Sort, Stage, Things};
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Weak};
@@ -75,6 +75,7 @@ const TAKES: &[&str] = &[
     "find",
     "would_keep",
     "keep",
+    "keep_notes",
     "export",
     "cancel_export",
     "show_export",
@@ -1423,6 +1424,12 @@ impl Windows {
             ("would_keep" | "keep", _) => {
                 let does = what == "keep";
                 keeps::carry_out(number, does, &ask, by, &self.you, dawai)
+            }
+            ("keep_notes", _) => {
+                let player = ask.get("player").and_then(Json::as_str);
+                let player = player.and_then(|id| id.parse::<Id>().ok());
+                let player = player.filter(|id| id.kind() == Kind::Player);
+                keeps::keep_notes(number, player, by, &self.you, dawai)
             }
             ("find", _) => find(number, &ask, dawai.stage(), &self.you),
             (ADDRESS, _) => match dawai.address() {

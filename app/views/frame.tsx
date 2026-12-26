@@ -503,6 +503,7 @@ export function AgentsPanel({ song, playing = true, act, agents, onConnect, onCh
             {/* At the end of its own line, next to what it puts right, so that Stop never moves. */}
             {p.still && <span className="dim" title={p.still.names}>{p.still.text}{p.still.names && <span className="spoken"> {p.still.names}</span>}
               {p.still.again && <> <Button label={`Start again: ${p.text}`} cannot={notYet(act, "player")} onPress={() => act.startPlayer(p.id)}>Start again</Button></>}</span>}
+            {p.onClip && <Button small label={`Keep as notes: ${p.text}`} cannot={notYet(act, "keepNotes")} onPress={() => act.keepNotes(p.id)}>Keep as notes</Button>}
           </Row>)}
         </LiveList>
       </section>

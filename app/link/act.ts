@@ -282,7 +282,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     : o.is !== "gone" ? { wrong: "The connection to dawai broke, so that may not have happened." }
     : dawai.songs === songs ? { wrong: "dawai stopped and started again, so that may not have happened." } : undefined));
   const cannot = new Set(NOT_YET);
-  for (const [one, does] of [["loop", ["loop"]], ["undo", ["undo", "back"]], ["cancel", ["cancel"]], ["stop_agents", ["stopAgents"]], ["jump", ["seek"]], ["play", ["play"]], ["pause", ["play"]], ["silence", ["silence"]], ["launch", ["launch", "launchRow"]], ["stop", ["launch", "launchRow"]], ["back", ["backToSong"]], ["solo", ["solo", "clearSolo"]], ["unsolo", ["solo", "clearSolo"]], ["give_back", ["giveBack", "allBack"]], ["keep", ["keep"]], ["turn_tempo", ["turnTempo"]], ["give_tempo_back", ["giveTempoBack"]], ["ramp", ["ramp"]], ["stop_ramp", ["stopRamp"]], ["record", ["record"]], ["start", ["player", "startPlayer", "addPlayer"]]] as const) if (!takes.has(one)) for (const d of does) cannot.add(d);
+  for (const [one, does] of [["loop", ["loop"]], ["undo", ["undo", "back"]], ["cancel", ["cancel"]], ["stop_agents", ["stopAgents"]], ["jump", ["seek"]], ["play", ["play"]], ["pause", ["play"]], ["silence", ["silence"]], ["launch", ["launch", "launchRow"]], ["stop", ["launch", "launchRow"]], ["back", ["backToSong"]], ["solo", ["solo", "clearSolo"]], ["unsolo", ["solo", "clearSolo"]], ["give_back", ["giveBack", "allBack"]], ["keep", ["keep"]], ["keep_notes", ["keepNotes"]], ["turn_tempo", ["turnTempo"]], ["give_tempo_back", ["giveTempoBack"]], ["ramp", ["ramp"]], ["stop_ramp", ["stopRamp"]], ["record", ["record"]], ["start", ["player", "startPlayer", "addPlayer"]]] as const) if (!takes.has(one)) for (const d of does) cannot.add(d);
   const { stopRamp, ...ramps } = rampActs({ dawai, ask, tell });
   return {
     cannot,
@@ -470,6 +470,17 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     removePlayer: (id) => {
       const name = dawai.song.is(id as Ref, "player")?.name;
       if (name !== undefined) void edit({ name, done: "removed", doing: "removing" }, [{ remove: id as Ref }]).then((o) => { if (o.is === "done") notice("removed player", `Removed “${name}”.`, o.number); });
+    },
+    // One edit, which Undo takes back. The player stays stopped then.
+    keepNotes: (id) => {
+      const player = song.is(id as Ref, "player"), clip = player && song.is(player.on as Ref, "clip");
+      if (!player || !clip) return;
+      const { name } = player, text = `Kept as notes in “${clip.name}”. ${name} has stopped.`;
+      void ask("keep_notes", { player: id as Id }).then((o) => {
+        if (o.is === "refused") return say({ id: "kept notes", text: reason(o.why) });
+        tell(o, { name, done: "kept as notes", doing: "keeping as notes" });
+        if (o.is === "done") notice("kept notes", text, o.number, { name: "Keep as notes" });
+      });
     },
     closeRefusal: (id) => { refuse(`cancel ${id}`); refuse(`undo ${id}`); }, // the same number can be in both lists
     // A press on a soloed track takes it off, whoever put it on. It shows once dawai says so.

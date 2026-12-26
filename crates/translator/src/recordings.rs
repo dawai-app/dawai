@@ -34,9 +34,17 @@ impl Recordings {
         Some((loaded.rate as u32, loaded.sound.clone()))
     }
 
-    /// Plans that already have it keep it.
-    pub fn remove(&mut self, file: &str) {
+    /// The file of each.
+    pub fn files(&self) -> impl Iterator<Item = &str> {
+        self.0.keys().map(String::as_str)
+    }
+
+    /// Gives what it had, as [`sound`](Self::sound). Plans that already have it keep it, and a translator until it's told by
+    /// [`forgets_recordings`](crate::Translator::forgets_recordings).
+    pub fn remove(&mut self, file: &str) -> Option<(u32, Arc<[[f32; 2]]>)> {
+        let had = self.sound(file);
         self.0.remove(file);
+        had
     }
 }
 
@@ -83,6 +91,13 @@ pub(crate) struct Made {
 }
 
 impl Made {
+    /// Lets go of what's made of recordings that aren't in here any more.
+    pub fn forgets(&mut self, all: &Recordings) {
+        let is_there = |of: &Arc<Loaded>| all.0.values().any(|one| Arc::ptr_eq(one, of));
+        self.now.retain(|_, (cut, _)| is_there(&cut.of));
+        self.before.retain(|_, (cut, _)| is_there(&cut.of));
+    }
+
     /// Begins a new plan. What isn't asked for in this one is forgotten at the next.
     pub fn begin(&mut self) {
         self.before = std::mem::take(&mut self.now);

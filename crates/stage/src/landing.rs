@@ -28,22 +28,11 @@ struct On {
     /// The change that had last made or removed that record. Something set on a copy of it that was removed and brought
     /// back isn't set on the one before.
     copy: u64,
-    /// The change that had last made this copy another type of node, if one had, and the field that says so.
+    /// The node whose type decides what this means, if that had been changed: the field that says so, and the change that did it.
+    /// That has to come first, because another type can have a setting of the same name in another unit.
+    needs: Option<(Id, Field, u64)>,
+    /// What there was in [`Landing::is`] for this record.
     is: Option<(Field, u64)>,
-    /// It only gives the node a setting. That's meant for the type it was then: another can have one of the same name in another
-    /// unit.
-    is_setting: bool,
-}
-
-impl On {
-    /// The change that has to come first because it made the node what this is for.
-    fn needs_type(&self) -> Option<(Field, u64)> {
-        self.is.filter(|_| self.is_setting)
-    }
-
-    fn is_on(&self, change: u64) -> bool {
-        self.copy == change || self.needs_type().is_some_and(|(_, by)| by == change)
-    }
 }
 
 /// The second part of a clip that was cut in two.
@@ -64,7 +53,8 @@ pub(crate) struct Landing {
     landed: HashMap<Spot, u64>,
     /// The newest change in the song to make or remove each record.
     there: HashMap<Id, u64>,
-    /// The newest change in the song to make a node another type, on the copy that's there.
+    /// The newest change in the song to make a node another type. If the node was removed or brought back since, that one: it
+    /// comes back as what it was then.
     is: HashMap<Id, (Field, u64)>,
     pending: BTreeMap<u64, Pending>,
     /// The second part of each clip that was cut in two.
@@ -179,8 +169,6 @@ struct Touched {
     any: HashSet<Id>,
     whole: HashSet<Id>,
     fields: HashSet<(Id, Field)>,
-    /// The nodes that were given a setting.
-    set: HashSet<Id>,
 }
 
 impl Touched {
@@ -192,21 +180,16 @@ impl Touched {
                 Fact::Set { field, .. } => drop(self.fields.insert((id, *field))),
                 _ => drop(self.whole.insert(id)),
             }
-            if gives_a_setting(fact) {
-                self.set.insert(id);
-            }
         }
     }
 
-    /// Whether they're about something that any of these is about. A node that got another type counts for its settings too.
+    /// Whether they're about something that any of these is about.
     fn are_in(&self, facts: &[Fact]) -> bool {
         facts.iter().any(|fact| {
             let id = fact.id();
             match fact {
                 Fact::Set { field, .. } => {
-                    self.whole.contains(&id)
-                        || self.fields.contains(&(id, *field))
-                        || gives_a_type(fact).is_some() && self.set.contains(&id)
+                    self.whole.contains(&id) || self.fields.contains(&(id, *field))
                 }
                 _ => self.any.contains(&id),
             }
@@ -308,25 +291,26 @@ impl<'a> Together<'a> {
             if let Some(on) = waits.into_iter().find(|n| !set.contains(n)) {
                 return Err(Stop::Needs { by: number, on, id });
             }
+            if matches!(fact, Fact::Set { field, .. } if self.mark((id, Some(*field))) > number) {
+                continue;
+            }
+            // Rule 3: it's for what a node was then.
+            if let Some((node, is, by)) = on.needs
+                && self.mark((node, Some(is))).max(self.mark((node, None))) < by
+            {
+                return Err(Stop::Needs {
+                    by: number,
+                    on: by,
+                    id: node,
+                });
+            }
             match fact {
                 Fact::Set { field, now, .. } => {
-                    if self.mark((id, Some(*field))) > number {
-                        continue;
-                    }
                     // Rule 3: it's for this copy of the record, and no other.
                     if self.mark((id, None)) != on.copy || !self.net(id).there() {
                         return Err(Stop::Needs {
                             by: number,
                             on: on.copy,
-                            id,
-                        });
-                    }
-                    if let Some((is, by)) = on.needs_type()
-                        && self.mark((id, Some(is))) < by
-                    {
-                        return Err(Stop::Needs {
-                            by: number,
-                            on: by,
                             id,
                         });
                     }
@@ -483,6 +467,25 @@ fn gives_a_setting(fact: &Fact) -> bool {
     matches!(fact, Fact::Set { id, field, .. } if id.kind() == Kind::Node && field.to_string().starts_with("set."))
 }
 
+/// The node whose type decides what this fact means: the one that has the setting, or that a cable, a curve with its points or a
+/// player is for. `song` is with the whole change. What's removed means the same for any.
+fn is_for(song: &Records, fact: &Fact) -> Option<Id> {
+    let id = fact.id();
+    let named = |id: Id, field: &str| song.get(id)?.get(field)?.id();
+    let node = match (id.kind(), fact) {
+        (_, Fact::Gone(..)) => None,
+        (Kind::Node, _) => gives_a_setting(fact).then_some(id),
+        // Without an amount it brings sound or a trigger.
+        (Kind::Cable, _) => song.get(id)?.get("amount").and_then(|_| named(id, "to")),
+        (Kind::Curve, _) => named(id, "node"),
+        (Kind::Point, _) => named(named(id, "in")?, "node"),
+        (Kind::Player, Fact::Set { field, .. }) if field.to_string() == "name" => None,
+        (Kind::Player, _) => named(id, "on"),
+        _ => None,
+    };
+    node.filter(|node| node.kind() == Kind::Node)
+}
+
 /// A number of a node, a name or a colour.
 fn changes_no_more_than_a_number(fact: &Fact) -> bool {
     match fact {
@@ -561,28 +564,40 @@ impl Landing {
         self.changes();
     }
 
-    /// A change the song has just made. They come in the order they were made.
-    pub fn add(&mut self, change: &Change) {
+    /// A change the song has just made. They come in the order they were made. `song` is with it.
+    pub fn add(&mut self, song: &Records, change: &Change) {
         self.changes();
         let settles = change.facts.iter().enumerate();
         let settles = settles.filter(|(_, fact)| !matches!(fact, Fact::Set { .. }));
         let last: HashMap<Id, usize> = settles.map(|(n, fact)| (fact.id(), n)).collect();
-        // What the change itself makes another type gets settings for that one, whichever comes first in it: an undo of a swap
-        // puts the settings back before the type.
+        // For what the change itself makes another type, the rest of it is for that one, whichever comes first in it: an undo of a
+        // swap puts the settings back before the type.
         let types = change.facts.iter().filter(|f| gives_a_type(f).is_some());
         let own_types: HashSet<Id> = types.map(Fact::id).collect();
         let (mut facts, mut on) = (vec![], vec![]);
         for (n, fact) in change.facts.iter().enumerate() {
             let id = fact.id();
+            // A swap clears what the node before it had, so it's for that one. An undo puts back what there was.
+            let swaps = gives_a_type(fact).is_some() && change.undoes.is_empty();
+            let node = match swaps {
+                true => Some(id),
+                false => is_for(song, fact).filter(|node| !own_types.contains(node)),
+            };
+            let needs = node.and_then(|node| {
+                let (is, by) = self.is.get(&node).copied()?;
+                (by != change.number).then_some((node, is, by))
+            });
             let made_on = On {
                 copy: self.there.get(&id).copied().unwrap_or(0),
+                needs,
                 is: self.is.get(&id).copied(),
-                is_setting: gives_a_setting(fact) && !own_types.contains(&id),
             };
             let sets = matches!(fact, Fact::Set { .. });
             if !sets {
                 self.there.insert(id, change.number);
-                self.is.remove(&id);
+                if let Some((_, by)) = self.is.get_mut(&id) {
+                    *by = change.number;
+                }
             }
             if let Some(field) = gives_a_type(fact) {
                 self.is.insert(id, (field, change.number));
@@ -771,12 +786,9 @@ impl Landing {
             }
         }
         let of_fields: HashSet<Id> = fields.iter().map(|(id, _)| *id).collect();
-        let types = change.facts.iter().filter(|f| gives_a_type(f).is_some());
-        let types: HashSet<Id> = types.map(Fact::id).collect();
         let touches = |fact: &Fact| {
             let id = fact.id();
             whole.contains(&id)
-                || types.contains(&id) && gives_a_setting(fact)
                 || match fact {
                     Fact::Set { field, .. } => fields.contains(&(id, *field)),
                     _ => of_fields.contains(&id),
@@ -785,13 +797,20 @@ impl Landing {
         let mut facts = since
             .filter(|change| change.number != undo)
             .flat_map(|c| &c.facts);
-        if facts.any(touches) {
+        let mut others = self.pending.keys().filter(|other| **other != undo);
+        if facts.any(touches) || others.any(|other| self.needs_of(*other).any(|by| by == number)) {
             return false;
         }
         self.pass();
         self.never_was(number);
         self.pending.remove(&undo);
         true
+    }
+
+    /// The changes this one waits for because they made a node what it's for.
+    fn needs_of(&self, number: u64) -> impl Iterator<Item = u64> {
+        let on = self.pending[&number].on.iter();
+        on.filter_map(|on| on.needs).map(|(_, _, by)| by)
     }
 
     /// It's gone, and what's made from here on is made on what there was before it.
@@ -815,9 +834,10 @@ impl Landing {
 
     /// The same as [`Landing::forget`] for many that the newest change undid together, and that change is still to be added.
     /// Those that something else has touched since stay, with the part of the undo that's about them. `since` is every change
-    /// after the first of them, and `facts_of` how many facts one has in the song.
+    /// after the first of them, `facts_of` how many facts one has in the song, and `song` is with the undo.
     pub fn forget_all<'a>(
         &mut self,
+        song: &Records,
         numbers: &BTreeSet<u64>,
         undo: &Change,
         facts_of: impl Fn(u64) -> usize,
@@ -829,13 +849,16 @@ impl Landing {
         let mut others: Vec<&Change> = since.filter(is_others).collect();
         // The newest first: only what came after one counts for it. One that stays has touched things too.
         let (mut touched, mut stay) = (Touched::default(), BTreeSet::new());
+        let stays = self.pending.keys().filter(|number| !gone.contains(number));
+        let mut needed: HashSet<u64> = stays.flat_map(|number| self.needs_of(*number)).collect();
         for number in gone.iter().rev() {
             while let Some(newer) = others.pop_if(|other| other.number > *number) {
                 touched.adds(&newer.facts);
             }
             let facts = &self.pending[number].facts;
-            if touched.are_in(facts) {
+            if needed.contains(number) || touched.are_in(facts) {
                 touched.adds(facts);
+                needed.extend(self.needs_of(*number));
                 stay.insert(*number);
             }
         }
@@ -854,10 +877,11 @@ impl Landing {
         self.only_with
             .retain(|number, _| self.pending.contains_key(number));
         if !stay.is_empty() {
-            self.add(&Change {
+            let undo = Change {
                 facts: left,
                 ..undo.clone()
-            });
+            };
+            self.add(song, &undo);
             let with_it = stay.iter().map(|number| (*number, undo.number));
             self.only_with.extend(with_it);
         }
@@ -1157,7 +1181,7 @@ impl Landing {
             touching.map(|n| vec![n]).collect()
         };
         match stop {
-            // Whatever else was made on that same copy of the record can't land either.
+            // Whatever else was made on that same copy of the record, or for what that made a node, can't land either.
             Stop::Needs { by, on, id } => {
                 let of_set = self.newest_of(set);
                 let newest = |id| {
@@ -1173,7 +1197,10 @@ impl Landing {
                         { self.still_to_do_on(*n) }.filter(|(f, _)| newest(f.id()) <= *n);
                     n == by
                         || left.any(|(fact, of)| {
-                            matches!(fact, Fact::Set { .. }) && fact.id() == *id && of.is_on(*on)
+                            of.needs.is_some_and(|(_, _, by)| by == *on)
+                                || matches!(fact, Fact::Set { .. })
+                                    && fact.id() == *id
+                                    && of.copy == *on
                                 || self.cut_waits_for(*n, fact, newest, set).contains(on)
                         })
                 };

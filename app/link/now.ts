@@ -294,7 +294,7 @@ function playersOf(all: Known["players"], made: readonly Made[], who: ReadonlyMa
     const note = late ? (one.setting ? "Late. Its settings stayed where they were." : "Late. The written notes played.")
       : took ? `Stopped: ${took.shape === 0 ? "you" : took.name} took its setting back.` : why;
     const when = state === "starting" ? "starting" : running ? one.when : failed ? "" : "Stopped";
-    return [{ id: player, who: whose, text: one.what, when, running, ...(note && { note }), ...(not_heard && { unheard: notHeard(not_heard, made, all, names) }), ...(not_moving && { still: notMoving(not_moving, who, names, !in_song) }), ...(failed && { failed }), ...(!in_song && { gone: true as const }) }];
+    return [{ id: player, who: whose, text: one.what, when, running, ...(note && { note }), ...(not_heard && { unheard: notHeard(not_heard, made, all, names) }), ...(not_moving && { still: notMoving(not_moving, who, names, !in_song) }), ...(failed && { failed }), ...(!in_song && { gone: true as const }), ...(running && in_song?.onClip && { onClip: true as const }) }];
   });
 }
 
