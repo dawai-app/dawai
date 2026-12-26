@@ -1313,6 +1313,10 @@ fn outcome(told: &Told) -> Map<String, Json> {
     let copied = copied.map(|(id, copy)| json!({"id": text(id), "copy": text(copy)}));
     put("copied", copied.collect());
     put("left_out", ids(&outcome.left_out));
+    let past_end = outcome.past_end.iter();
+    let past_end = past_end
+        .map(|one| json!({"id": text(&one.clip), "notes": one.notes, "points": one.points}));
+    put("past_end", past_end.collect());
     for (field, all) in [("no_place", no_place), ("came_back", came_back)] {
         let all = all.iter();
         let all = all.map(|(node, setting)| json!({"node": text(node), "setting": setting}));
@@ -1669,7 +1673,7 @@ mod tests {
     use nodes as _;
     use song::saving::text::Reader;
     use song::{
-        Automated, By, Cleared, CurveOf, Kind, NodeInfo, Outcome, Scale, Setting, Step,
+        Automated, By, Cleared, CurveOf, Kind, NodeInfo, Outcome, PastEnd, Scale, Setting, Step,
         Unautomated, Who, Written,
     };
     use stage::{Ask, EndedByIt, Place, Stage, Things, ToKeep, UndoneBy, When, WhichBars};
@@ -2818,6 +2822,11 @@ mod tests {
             copied: vec![(id("t10"), id("t70"))],
             cut: vec![],
             left_out: vec![id("w15")],
+            past_end: vec![PastEnd {
+                clip: id("c31"),
+                notes: 3,
+                points: 1,
+            }],
             moved_bars: vec![],
             automated: vec![
                 Automated {

@@ -113,7 +113,7 @@ impl Span {
 }
 
 /// Only a step of the same edit can leave a clip like that.
-fn unfinished<T>(clip: Id) -> Result<T, Refusal> {
+pub(super) fn unfinished<T>(clip: Id) -> Result<T, Refusal> {
     refuse(
         "that clip has no `from`, `loop` or track yet",
         "Give a clip all it needs before you change where it plays",
@@ -398,7 +398,7 @@ impl SongDraft<'_> {
         refuse(wrong, "Name a track that's there", Why::NotThere, track)
     }
 
-    fn repeats(&self, clip: Id) -> Result<Ticks, Refusal> {
+    pub(super) fn repeats(&self, clip: Id) -> Result<Ticks, Refusal> {
         let there = self.records().get(clip);
         let there = there.filter(|_| clip.kind() == Kind::Clip);
         match there.and_then(|clip| clip.get("loop")?.time()) {
