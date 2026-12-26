@@ -5,7 +5,7 @@ import { barAt, startOf } from "../views/bars.ts";
 import { bring, cut, type Bringing, type Brought, type FileHere } from "./bring.ts";
 import { heard, justChanged, type Lately } from "./changed.ts";
 import { Held, made, needs, renamed, withField } from "./held.ts";
-import { VERSION, type Answer, type Ask, type AskName, type Asks, type Droppable, type Exporting, type Fault, type Found, type FoundKind, type FromDawai, type ChangeableKeep, type Given, type Kept, type Hello, type HelloAgain, type Looping, type Solo, type SongName, type MadeUp, type Moved, type Mover, type NextBar, type NodeInfo, type NoteTool, type SoundInfo, type Next, type PlaceNow, type Plays, type Playing, type Playback, type Ref, type Refused, type Saving, type Someone, type Step, type Taken, type TempoTaken, type TurnedOn, type Waiting, type WhatItDid, type Whole } from "./messages.ts";
+import { VERSION, type Answer, type Ask, type AskName, type Asks, type Droppable, type Exporting, type Fault, type Found, type FoundKind, type FromDawai, type ChangeableKeep, type Given, type Kept, type Hello, type HelloAgain, type Looping, type Solo, type SongName, type Stopped, type MadeUp, type Moved, type Mover, type NextBar, type NodeInfo, type NoteTool, type SoundInfo, type Next, type PlaceNow, type Plays, type Playing, type Playback, type Ref, type Refused, type Saving, type Someone, type Step, type Taken, type TempoTaken, type TurnedOn, type Waiting, type WhatItDid, type Whole } from "./messages.ts";
 import type { Edit, Id, Past } from "./records.ts";
 import type { More } from "./off.ts";
 import { boxesKeptOf, clipsKeptOf, keptOf, stillGoing, type Gone, type GoneBox, type GoneClip, onTheirWay } from "./going.ts";
@@ -30,7 +30,7 @@ export interface Address { address: string; key: string; isNew?: boolean }
 /** What became of a request. `not made`: the connection broke before it got there. `unknown`: it broke, and nobody can say.
  *  `along`: how many later ones went with it, because they were about something new in it. `number`: the change it made. `ids` and
  *  `outcome`: of an edit, what its new things are called now, and what it did beside its facts. */
-export type Outcome = { is: "done"; address?: Address; songs?: readonly SongName[]; found?: readonly Found[]; more?: number; number?: number; ids?: Record<MadeUp, Id>; outcome?: WhatItDid; keep?: Kept; export?: number } | { is: "nothing" } | { is: "refused"; why: Refused; along: number } | { is: "not made" } | { is: "unknown" } | { is: "went along" } | { is: "gone" };
+export type Outcome = { is: "done"; address?: Address; songs?: readonly SongName[]; found?: readonly Found[]; more?: number; number?: number; ids?: Record<MadeUp, Id>; outcome?: WhatItDid; keep?: Kept; export?: number; stopped?: Stopped } | { is: "nothing" } | { is: "refused"; why: Refused; along: number } | { is: "not made" } | { is: "unknown" } | { is: "went along" } | { is: "gone" };
 /** `redone`: the change that brought it back. To undo it again is to undo that one. `together`: the words for its whole group. */
 export interface Happened { change: Edit | Past; together?: string; undone?: { by: number; who: string }; redone?: number }
 
@@ -404,14 +404,14 @@ export class Dawai {
   }
 
   /** An answer: what was asked is in the song by now, or was refused. The song itself has been told already. */
-  #settle(ask: number, refused?: Refused, { ids = {}, outcome, number, songs, found, more, keep, export: begun }: Pick<Answer, "ids" | "outcome" | "number" | "songs" | "found" | "more" | "keep" | "export"> = {}, address?: Address) {
+  #settle(ask: number, refused?: Refused, { ids = {}, outcome, number, songs, found, more, keep, export: begun, stopped }: Pick<Answer, "ids" | "outcome" | "number" | "songs" | "found" | "more" | "keep" | "export" | "stopped"> = {}, address?: Address) {
     this.#answered = Math.max(this.#answered, ask); // a save can be answered after what was asked later
     const p = [...this.#pending, ...this.#plain].find((o) => o.ask === ask);
     if (!p) return;
     if (!refused) {
       const named = Object.keys(ids).length > 0;
       if (named) for (const o of this.#pending) if (o !== p && o.steps) o.steps = o.steps.map((s) => renamed(s, ids));
-      this.#finish(p, { is: "done", ...(address && { address }), ...(songs && { songs }), ...(found && { found: found.filter(isKnown), more }), ...(number !== undefined && { number }), ...(named && { ids }), ...(outcome && { outcome }), ...(keep && { keep }), ...(begun !== undefined && { export: begun }) });
+      this.#finish(p, { is: "done", ...(address && { address }), ...(songs && { songs }), ...(found && { found: found.filter(isKnown), more }), ...(number !== undefined && { number }), ...(named && { ids }), ...(outcome && { outcome }), ...(keep && { keep }), ...(begun !== undefined && { export: begun }), ...(stopped && { stopped }) });
     } else {
       // What was still to be sent about its new things can't be done either.
       const lost = new Set(made(p.steps)), along: Pending[] = [];

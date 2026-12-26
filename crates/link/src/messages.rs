@@ -12,8 +12,8 @@ use song::saving::text::{put_change, put_record};
 use song::{Change, Hold, Id, Nodes, Refusal, Song, Value, Who, Why, name_of_setting};
 use stage::{
     Act, IsSet, Item, Keep, Looping, Loops, Mover, Moving, NextBar, NoteTool, OnTrack, Refused,
-    SettingTaken, Taker, TempoBy, TempoTaken, ToolSetting, TrackGiven, TrackPlays, TurnedOn,
-    Waiting, note_tools,
+    SettingTaken, StoppedAgents, Taker, TempoBy, TempoTaken, ToolSetting, TrackGiven, TrackPlays,
+    TurnedOn, Waiting, note_tools,
 };
 use std::collections::HashSet;
 use time::Ticks;
@@ -267,7 +267,7 @@ pub fn change_ends(answer: Option<&Answer>) -> Vec<u8> {
         return b"}".to_vec();
     };
     let mut own = json!({ "ask": answer.ask });
-    for field in ["ids", "outcome", "keep"] {
+    for field in ["ids", "outcome", "keep", "stopped"] {
         if let Some(holds) = answer.by_itself.get(field) {
             own[field] = holds.clone();
         }
@@ -847,6 +847,19 @@ impl Answer {
     pub fn kept(ask: u64, number: Option<u64>, kept: Json) -> Answer {
         let mut answer = Answer::done(ask, number, &MadeUp::new());
         answer.by_itself["keep"] = kept;
+        answer
+    }
+
+    /// What "Stop agents" ended. It made a change in the song if there were edits to take back.
+    pub fn stopped(ask: u64, stopped: &StoppedAgents) -> Answer {
+        let mut answer = Answer::done(ask, stopped.undo, &MadeUp::new());
+        answer.by_itself["stopped"] = json!({
+            "cancelled": stopped.cancelled.len(),
+            "ramps": stopped.ramps,
+            "players": stopped.players.len(),
+            "song": stopped.song,
+            "stays": stopped.stays,
+        });
         answer
     }
 
@@ -1714,6 +1727,18 @@ mod tests {
                         .text(),
                 ),
             ),
+            ("dawai-answer-stopped", {
+                let stopped = StoppedAgents {
+                    undo: Some(431),
+                    cancelled: vec![409, 410, 411],
+                    stays: vec![412],
+                    ramps: 1,
+                    players: vec![id("y1"), id("y2")],
+                    song: true,
+                    ..StoppedAgents::default()
+                };
+                json(Answer::stopped(33, &stopped).text())
+            }),
             ("dawai-refused-keep", {
                 let wrong = "The song jumped while you played, so they have no place of their own.";
                 let mut refused = Answer::not_kept(30, wrong, Some("at"));

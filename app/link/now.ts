@@ -49,7 +49,7 @@ const SOMEONE: Person = { name: "Someone", shape: 1 };
 const by = (p: Person) => (p.shape === 0 ? "you" : p.name);
 
 /** Why there's no telling when something lands, or that it's about to. */
-const later = (w: Waiting) => (w.loading.length ? "once its sound has loaded" : w.needs.length ? "after what it needs" : w.held ? "any moment" : "when it can");
+export const later = (w: Waiting) => (w.loading.length ? "once its sound has loaded" : w.needs.length ? "after what it needs" : w.held ? "any moment" : "when it can");
 
 /** A waiting change in a sentence about another one: “added Rain”, by Pico. */
 export const byName = (w: Waiting, by?: Person) => `“${signs(w.title)}”, by ${!by ? SOMEONE.name : by.shape === 0 ? "you" : by.name}`;
