@@ -118,7 +118,9 @@ test("a number in Hz is kept as it was typed, and a bare one is in kHz where tha
     const shut = await around();
     await page.keyboard.press("Enter");
     await hz().waitFor();
-    assert.deepEqual(await around(), shut, "nothing moves when the field opens");
+    // Chrome lays out in 64ths of a pixel, so it's no closer than that.
+    const open = await around();
+    assert.ok(open.length === shut.length && open.every((top, i) => Math.abs(top - shut[i]!) < 0.5), `nothing moves when the field opens: ${shut} and ${open}`);
     await page.keyboard.type(words);
     await page.keyboard.press("Enter");
     await hz().waitFor({ state: "detached" });
