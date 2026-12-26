@@ -401,3 +401,239 @@ fn a_reply_shows_two_such_steps_and_counts_the_rest() {
         "{says}"
     );
 }
+
+const CUTOFF: &str = "bass/filter.cutoff";
+
+fn curve(of: &str, are: &str) -> Json {
+    json!({"curve": of, "are": are})
+}
+
+fn with_automation(what: Json, bars: &str, at: &str) -> Json {
+    json!({"copy": what, "bars": bars, "at": at, "automation": true})
+}
+
+/// The points of the song's own curve for a setting, as quarter notes and what's there.
+fn points(desk: &Pretend, setting: &str) -> Vec<(f64, Value)> {
+    let records = desk.song.made.song().records();
+    let mut all = vec![];
+    for (curve, record) in records.of(Kind::Curve) {
+        if record.owner().is_some()
+            || record.get("setting").and_then(|setting| setting.text()) != Some(setting)
+        {
+            continue;
+        }
+        for point in records.naming_of(curve, Kind::Point) {
+            let at = crate::about::time_in(records, point, "at").unwrap();
+            all.push((at.quarters(), records.value(point, "value").unwrap()));
+        }
+    }
+    all.sort_by(|a, b| a.0.total_cmp(&b.0));
+    all
+}
+
+#[test]
+fn bars_bring_their_automation_only_when_the_copy_says_so() {
+    let mut desk = desk();
+    desk.does(json!([curve(CUTOFF, "1|1 400 Hz\n4|1 2000 Hz")]));
+    let before = points(&desk, "cutoff");
+
+    let says = no_ids(&undoes(
+        &mut desk,
+        json!([{"copy": ["bass"], "bars": "1-4", "at": "17|1"}]),
+    ));
+    assert_eq!(
+        says,
+        "Copied bars 1-4 of Bass to bar 17: Bass@17\nThe automation of Bass/Filter.cutoff in those bars isn't copied. \
+         To have it too, undo this and copy again with \"automation\": true"
+    );
+    // Said to be false, it's as if it weren't there.
+    let step = json!({"copy": ["bass"], "bars": "1-4", "at": "17|1", "automation": false});
+    assert_eq!(no_ids(&undoes(&mut desk, json!([step]))), says);
+
+    let says = no_ids(&undoes(
+        &mut desk,
+        json!([with_automation(json!(["bass"]), "1-4", "17|1")]),
+    ));
+    assert_eq!(
+        says,
+        "Copied bars 1-4 of Bass to bar 17: Bass@17\nThe automation of Bass/Filter.cutoff in those bars is copied too"
+    );
+    assert_eq!(points(&desk, "cutoff"), before);
+    desk.does(json!([with_automation(json!(["bass"]), "1-4", "17|1")]));
+    let copied: Vec<(f64, Value)> = points(&desk, "cutoff")
+        .into_iter()
+        .filter(|(at, _)| (64.0..80.0).contains(at))
+        .collect();
+    assert_eq!(copied.first(), Some(&(64.0, 400.0.into())));
+    assert!(copied.contains(&(76.0, 2000.0.into())), "{copied:?}");
+}
+
+#[test]
+fn bars_with_no_clip_are_copied_for_their_automation() {
+    let mut desk = desk();
+    desk.does(json!([curve(
+        "pads/filter.cutoff",
+        "17|1 400 Hz\n18|1 2000 Hz"
+    )]));
+    let step = json!({"copy": ["pads"], "bars": "17-18", "at": "25|1"});
+    let no = desk.refuses(json!([step]));
+    assert!(
+        no.starts_with(
+            "There's no clip in bars 17-18 of Pads. To copy only the automation there, add \"automation\": true"
+        ),
+        "{no}"
+    );
+    let says = undoes(
+        &mut desk,
+        json!([with_automation(json!(["pads"]), "17-18", "25|1")]),
+    );
+    assert_eq!(
+        says,
+        "Copied bars 17-18 of Pads to bar 25\nThe automation of Pads/Filter.cutoff in those bars is copied too"
+    );
+    let no = desk.refuses(json!([with_automation(json!(["bass"]), "17-18", "25|1")]));
+    assert!(
+        no.starts_with(
+            "There's no clip and no automation in bars 17-18 of Bass. Look at those tracks"
+        ),
+        "{no}"
+    );
+}
+
+#[test]
+fn a_copy_with_automation_says_when_there_is_none() {
+    let mut desk = desk();
+    let says = no_ids(&desk.does(json!([with_automation(json!(["bass"]), "1-4", "17|1")])));
+    assert_eq!(
+        says,
+        "Copied bars 1-4 of Bass to bar 17: Bass@17\nThere's no automation in those bars"
+    );
+}
+
+#[test]
+fn points_in_the_way_of_automation_take_over() {
+    let mut desk = desk();
+    desk.does(json!([curve(
+        CUTOFF,
+        "1|1 400 Hz\n3|1 2000 Hz\n10|1 900 Hz\n11|1 300 Hz"
+    )]));
+    let step = with_automation(json!(["bass"]), "1-4", "9|1");
+    // The clips are in the way of this one too, and are said first.
+    let no = desk.refuses(json!([step.clone()]));
+    assert!(no.contains("Bass/Answer is in the way"), "{no}");
+    desk.does(json!([{"clear": ["bass"], "bars": "9-12"}]));
+    let no = desk.refuses(json!([with_automation(json!(["bass"]), "1-2", "9|1")]));
+    assert!(
+        no.starts_with(
+            "There's automation of Bass/Filter.cutoff in the way, in bars 9-10. Choose another place, or say \
+             \"over\": true to replace it"
+        ),
+        "{no}"
+    );
+    let mut step = with_automation(json!(["bass"]), "1-4", "9|1");
+    step["over"] = json!(true);
+    let says = no_ids(&undoes(&mut desk, json!([step])));
+    assert!(
+        says.ends_with(
+            "\nThe automation of Bass/Filter.cutoff in those bars is copied too\n\
+             What was there before is replaced: the automation of Bass/Filter.cutoff"
+        ),
+        "{says}"
+    );
+}
+
+#[test]
+fn every_track_brings_the_automation_of_macros_and_the_final_mix() {
+    let mut desk = desk();
+    desk.does(json!([
+        curve("energy", "1|1 0 %\n3|1 100 %"),
+        curve("main.level", "1|1 -6 dB\n3|1 0 dB")
+    ]));
+    let says = desk.does(json!([with_automation(json!(["bass"]), "1-2", "17|1")]));
+    assert!(
+        says.ends_with("There's no automation in those bars"),
+        "{says}"
+    );
+    let says = desk.does(json!([with_automation(json!(true), "1-2", "25|1")]));
+    let line = says
+        .lines()
+        .find(|line| line.ends_with("is copied too"))
+        .unwrap();
+    assert!(
+        line.contains("Energy") && line.contains("Main.level"),
+        "{says}"
+    );
+}
+
+/// What someone else made of the new place isn't lost without the agent seeing it, with a point there or only across it.
+#[test]
+fn automation_that_someone_else_changed_is_not_copied_over_unseen() {
+    for (there, over) in [("10|1", true), ("14|1", false), ("14|1", true)] {
+        let mut desk = desk();
+        desk.does(json!([curve(
+            CUTOFF,
+            &format!("1|1 400 Hz\n3|1 2000 Hz\n{there} 900 Hz")
+        )]));
+        desk.does(json!([{"clear": ["bass"], "bars": "9-12"}]));
+        let records = desk.song.made.song().records();
+        let last = records
+            .of(Kind::Point)
+            .map(|(id, _)| id)
+            .max_by_key(|id| crate::about::time_in(records, *id, "at"))
+            .unwrap();
+        desk.song
+            .made
+            .edit(vec![Step::set(last, "value", 5000.0)], "Robin");
+        let mut step = with_automation(json!(["bass"]), "1-4", "9|1");
+        step["over"] = json!(over);
+        let no = desk.refuses(json!([step.clone()]));
+        assert!(no.contains("Someone else changed this"), "{there}: {no}");
+        // Now it's been told.
+        desk.does(json!([step]));
+    }
+}
+
+#[test]
+fn a_try_with_such_a_copy_is_not_applied_over_what_came_since() {
+    let mut desk = desk();
+    desk.does(json!([curve(
+        CUTOFF,
+        "1|1 400 Hz\n3|1 2000 Hz\n14|1 900 Hz"
+    )]));
+    desk.does(json!([{"clear": ["bass"], "bars": "9-12"}]));
+    let step = with_automation(json!(["bass"]), "1-4", "9|1");
+    desk.call(edit, json!({"try": "again", "steps": [step]}))
+        .unwrap();
+    let records = desk.song.made.song().records();
+    let last = records
+        .of(Kind::Point)
+        .map(|(id, _)| id)
+        .max_by_key(|id| crate::about::time_in(records, *id, "at"))
+        .unwrap();
+    desk.song
+        .made
+        .edit(vec![Step::set(last, "value", 5000.0)], "Robin");
+    let no = desk.call(edit, json!({"apply": "again"})).unwrap_err();
+    assert!(no.contains("Someone else changed this"), "{no}");
+}
+
+#[test]
+fn the_word_is_only_for_bars() {
+    let mut desk = desk();
+    for step in [
+        json!({"copy": "bass/answer", "at": "17|1", "automation": true}),
+        json!({"copy": "bass", "automation": true}),
+    ] {
+        let no = desk.refuses(json!([step]));
+        assert!(
+            no.starts_with(
+                "\"automation\" is for copying bars. Leave it out: a clip and a track take their own automation along"
+            ),
+            "{no}"
+        );
+    }
+    desk.does(json!([{"copy": "bass/answer", "at": "17|1", "automation": false}]));
+    let no =
+        desk.refuses(json!([{"copy": ["bass"], "bars": "1", "at": "25|1", "automation": "yes"}]));
+    assert!(no.starts_with("\"automation\" is true or false"), "{no}");
+}
