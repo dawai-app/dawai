@@ -26,6 +26,10 @@ export const NoTracks = ({ act }: { act: Act }) => (
 
 /* ---- Clips ---- */
 
+/** What the grid needs for one row whole and half of the next: the names, those rows, "Stop all" and the mixer, as
+ *  `.clips` in views.css has them, and a little for a scroll bar. */
+const ROW_AND_A_HALF = 34 + 64 + 6 + 32 + 30 + 112 + 10;
+
 export function ClipsView(p: ViewProps & WithEditor & { openSlot: number; onSlot: (slot: number) => void }) {
   const { part: { song, now, act }, selected, onSelect, openSlot } = p;
   const connects = useConnects();
@@ -52,7 +56,7 @@ export function ClipsView(p: ViewProps & WithEditor & { openSlot: number; onSlot
         <div className="corner foot">{song.master && <><button type="button" className="master-name" aria-pressed={selected === "main"} aria-label="Master: show its sound" onClick={showMaster}>Master</button><Level name="Master level" value={song.master.level} at={song.master.levelAt} says={song.master.levelSays} mover={song.master.levelMover} text={song.master.levelText} movedBy={song.master.levelBy} back={wayBack(act, song.master.levelBack)} meter={now.meter?.("main")} clipped={song.master.clipped} onSeen={act.clearClipped} onTurn={(v) => act.level("main", v)} menu={connects.menu({ track: "main", setting: "level" })} /></>}</div>
         <div className="strips">{tracks.map((t) => <Strip key={t.id} {...{ song, now, act }} track={t} onListens={(box) => showTrigger(t, box)} />)}</div>
       </div>
-      <Editor {...p} track={track} clip={track?.clips[openSlot]} />
+      <Editor {...p} track={track} clip={track?.clips[openSlot]} keeps={ROW_AND_A_HALF} />
     </>
   );
 }

@@ -213,6 +213,17 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
 
   const { connecting: connects, bar, menus } = useConnecting({ song, act, over: !!trouble, open: openTab, selected, onNamed: setAddedMacro, onRamp: (target) => setRamping((was) => ({ target, n: (was?.n ?? 0) + 1 })), onList: (macro, link) => setShowLink((was) => ({ macro, link, n: (was?.n ?? 0) + 1 })) });
 
+  // The panel below shows a track also before the person has selected one: the first, and when the selected one is removed,
+  // the one after it, or the one before. The window picks it, so agents aren't told of it. A new track that's selected
+  // before the song has it is waited for.
+  const listed = drawn(song).map((t) => t.id), [order, setOrder] = useState<string[]>([]);
+  if (selected && listed.includes(selected)) {
+    if (order.join() !== listed.join()) setOrder(listed);
+  } else if ((view !== "Song" || open) && listed.length && (!selected || order.includes(selected))) {
+    const at = order.indexOf(selected ?? ""), stays = (id: string) => listed.includes(id);
+    select(order.slice(at + 1).find(stays) ?? order.slice(0, Math.max(0, at)).reverse().find(stays) ?? listed[0]);
+  }
+
   // The selected track goes while the panel below shows it. Of one that was still heard it's been said all along.
   const watched = view !== "Song" || open ? selected : undefined, there = drawn(song).find((t) => t.id === watched), had = useRef<{ id: string; name: string; leaving: boolean }>(undefined);
   /** The clip that the editor shows, for "Add player". Read when it's asked for, since the editor alone knows which. */
@@ -222,11 +233,9 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
     return t && clip?.id !== undefined ? { id: clip.id, name: clip.name, track: t.name } : undefined;
   };
   useEffect(() => {
-    if (there) return void (had.current = { id: there.id, name: there.name, leaving: !!there.leaving });
     const was = had.current;
-    had.current = undefined;
-    if (!was || was.id !== watched || was.leaving) return;
-    act.lostTrack(was.id, was.name);
+    had.current = there && { id: there.id, name: there.name, leaving: !!there.leaving };
+    if (was && !was.leaving && !drawn(song).some((t) => t.id === was.id)) act.lostTrack(was.id, was.name);
   }, [there, watched]);
 
   // Switching a part off takes the keyboard out of it, and so does a button of the top bar going away. It goes back when the
