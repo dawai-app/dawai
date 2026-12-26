@@ -85,7 +85,8 @@ export function swap({ from, to, other, id, running, whole }: { from: string; to
     mkdirSync(folder, { recursive: true });
     // A run that stopped between its two renames left the place empty. The old one goes back before anything else.
     if (!there(to)) {
-      const was = beside("old").find((app) => appId(app) === id && isWhole(app));
+      // A whole one if there's one. Else what was there, which may have run all the same.
+      const olds = beside("old").filter((app) => appId(app) === id), was = olds.find(isWhole) ?? olds[0];
       if (was) renameSync(was, to);
     }
     // Half-made copies were never anybody's dawai, and they're big.

@@ -298,7 +298,8 @@ test("a run that stopped partway: the next one puts the old one back first, and 
   const { place, to, set } = places1and2(), old = join(place, ".dawai-old-5.app");
   renameSync(to, old);
   anApp(join(place, ".dawai-new-5.app"), ID, "half");
-  assert.throws(() => swap({ ...set, whole: (app) => { if (app !== old && app !== to) throw new Error("not whole"); } }), /not whole/);
+  // It goes back also if its own signature isn't right any more.
+  assert.throws(() => swap({ ...set, whole: () => { throw new Error("not whole"); } }), /not whole/);
   asBefore(place, to);
   // After the swap: both are there.
   anApp(old, ID, "0");
