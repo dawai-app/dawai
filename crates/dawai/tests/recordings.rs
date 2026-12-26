@@ -303,17 +303,18 @@ fn everyone_who_asks_for_a_recording_is_told_the_same() {
             assert_eq!(tools::Dawai::is_loaded(open, id), why.is_none(), "{file}");
             assert_eq!(tools::Dawai::recording(open, file).err(), why, "{file}");
         }
-        not_loaded.into_iter().map(|(_, why)| why)
+        let left = not_loaded.into_iter().map(|(_, why)| why);
+        left.collect::<Vec<_>>()
     };
-    assert_eq!(agree(&open).count(), 3);
+    assert_eq!(agree(&open).len(), 3);
     open.read_soon();
     let since = Instant::now();
     while open.is_reading() {
         assert!(since.elapsed() < Duration::from_secs(20), "it never ends");
         open.take_what_was_read(false);
-        agree(&open);
+        let _ = agree(&open);
     }
-    let left: Vec<tools::NotHere> = agree(&open).collect();
+    let left = agree(&open);
     assert!(
         matches!(
             left[..],
