@@ -1,21 +1,41 @@
 #!/usr/bin/env python3
-"""Throwaway: how long each test takes, for #1276. Only the crates that a change to the stage reaches."""
-import os, re, sys, time
+"""Throwaway: where Keep's tests spend their time, and what optimising dawai a little costs and gives. For #1276."""
+import os, re, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 os.chdir(Path(__file__).resolve().parent.parent)
 sys.path.insert(0, "checks")
 from programs import built, run
-programs = [p for p in built() if p.crate in ("stage", "dawai", "link", "tools")]
-for p in programs:
-    p.env["RUSTC_BOOTSTRAP"] = "1"
-since = time.monotonic()
-with ThreadPoolExecutor(3) as pool:
-    went = list(pool.map(lambda p: run(p, ["--test-threads=1", "-Zunstable-options", "--report-time"]), programs))
-print(f"ALL {time.monotonic() - since:.1f} s by the clock, {sum(w.processor for w in went):.1f} s of processor time, {len(went)} programs")
-for w in sorted(went, key=lambda w: -w.processor)[:60]:
-    print(f"PROG {w.processor:.2f} cpu {w.took:.2f} clock {w.name} {w.why}")
-rows = [(float(s), w.name, n) for w in went for n, s in re.findall(r"^test (\S+).*? <([\d.]+)s>", w.said, re.M)]
-for row in sorted(rows, reverse=True)[:120]:
-    print("TEST %.2f %s: %s" % row)
+sh = lambda c: subprocess.run(c, shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True).stdout
+def say(*a): print(*a, flush=True)
+def timed(what, f):
+    b = os.times(); got = f(); a = os.times()
+    say(f"BUILD {what}: {a.elapsed-b.elapsed:.1f} s by the clock, {a.children_user+a.children_system-b.children_user-b.children_system:.1f} s of processor time")
+    return got
+def all_of(what, programs):
+    since = time.monotonic()
+    mine = [p for p in programs if p.crate in ("stage", "dawai", "link", "tools")]
+    with ThreadPoolExecutor(3) as pool: went = list(pool.map(lambda p: run(p, []), mine))
+    say(f"ALL {what}: {time.monotonic()-since:.1f} s clock, {sum(w.processor for w in went):.1f} s processor")
+    for w in sorted(went, key=lambda w: -w.processor)[:12]: say(f"PROG {what}: {w.processor:.1f} {w.name} {w.why}")
+def touched(what):
+    # A real change to the stage, in a function's body.
+    f = Path("crates/stage/src/stage.rs"); text = f.read_text()
+    f.write_text(text + f"\n#[doc(hidden)]\npub fn throwaway_{what}() -> usize {{ {len(what)} }}\n")
+    got = timed(f"after a change to the stage, {what}", built)
+    f.write_text(text)
+    return got
+timed("first", built)
+programs = touched("now")
+all_of("now", programs)
+keep = next(p for p in programs if p.name == "dawai, tests/keep.rs")
+say(sh("sudo sysctl -w kernel.perf_event_paranoid=-1 kernel.kptr_restrict=0; sudo apt-get update -qq >/dev/null; sudo apt-get install -y -qq linux-tools-common linux-tools-$(uname -r) 2>&1 | tail -2; which perf"))
+os.chdir(keep.folder)
+say(sh(f"perf record -F 199 -g -o /tmp/p {keep.start[0]} 2>&1 | tail -3"))
+say("SELF\n" + sh("perf report -i /tmp/p --no-children -g none --percent-limit 0.8 --stdio 2>/dev/null | grep -v '^#' | cut -c1-170 | head -60"))
+say("WITH WHAT THEY CALL\n" + sh("perf report -i /tmp/p --children -g none --percent-limit 2 --stdio 2>/dev/null | grep -v '^#' | cut -c1-190 | head -90"))
+os.chdir(Path(__file__).resolve().parent.parent)
+with open("Cargo.toml", "a") as f: f.write("\n[profile.dev.package.dawai]\nopt-level = 1\n")
+timed("first, dawai at 1", built)
+all_of("at_1", touched("at_1"))
 sys.exit(1)
