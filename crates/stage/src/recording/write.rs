@@ -143,6 +143,16 @@ fn through(part: Part, bars: &MovedBars) -> Vec<Part> {
 }
 
 impl Stage {
+    /// Whether this clip can have a line for a node, or the arrangement. A clip that's heard can be gone from the song, or the node on
+    /// another track.
+    pub(super) fn can_have_a_line(&self, node: Id, clip: Option<Id>) -> bool {
+        let song = self.song.records();
+        clip.is_none_or(|clip| {
+            let track = song.get(clip).and_then(|clip| clip.owner());
+            track.is_some() && track == song.track_of(node)
+        })
+    }
+
     /// What a piece puts into its line, by the song as it is with every edit: bars that still wait to be heard are in that already.
     pub(super) fn strokes(&self, piece: &Piece) -> Vec<Stroke> {
         let song = self.song.records();
@@ -150,10 +160,7 @@ impl Stage {
         let Some(of) = setting(song, *node, id).filter(|of| of.can_be_automated()) else {
             return vec![];
         };
-        // The clip that's heard can be gone from the song, or the node on another track. No clip has a line for that.
-        let owner = |clip: Id| song.get(clip).and_then(|clip| clip.owner());
-        let clip = piece.line.owner();
-        if clip.is_some_and(|clip| owner(clip).is_none() || owner(clip) != song.track_of(*node)) {
+        if !self.can_have_a_line(*node, piece.line.owner()) {
             return vec![];
         }
         let mut bars: Vec<&MovedBars> = vec![];

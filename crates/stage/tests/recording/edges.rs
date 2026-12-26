@@ -47,7 +47,7 @@ fn a_typed_value_is_a_turn_that_is_let_go_at_once() {
     t.records();
     t.to(BAR);
     let asked = t.stage.records_an_edit(&typed, &by("p1")).unwrap();
-    let number = asked.unwrap().unwrap().number;
+    let number = asked.unwrap().number;
     let mut facts = t.stage.song().change(number).unwrap().facts.iter();
     assert!(facts.any(|fact| fact.id().kind() == Kind::Point));
     // It isn't over on its own tick.
@@ -213,6 +213,9 @@ fn a_clip_on_its_way_out_takes_no_other_knob_with_it() {
     assert!(removed.unwrap().unwrap().waiting.is_some());
     let went = t.stage.lets_go_recording(t.filter, "cutoff", &by("p1"));
     assert_eq!((went.unwrap().is_held, t.is()), (false, 300.0));
+    // A typed value would be nowhere, so it's an ordinary edit.
+    let typed = [Step::set(t.filter, "set.cutoff", 3_000.0)];
+    assert!(t.stage.records_an_edit(&typed, &by("p1")).is_none());
     let level = t.stage.lets_go_recording(level, "level", &by("p1"));
     assert!(level.unwrap().is_held);
     let recorded = t.over();

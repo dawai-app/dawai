@@ -14,10 +14,10 @@ use song::{
     Change, Fact, Hold, Id, Kind, Nodes, Records, Refusal, Song, Value, Who, Why, name_of_setting,
 };
 use stage::{
-    Act, Ended, Found, InAFile, IsSet, Item, Keep, LeftOut, LoopPlays, Looping, Loops, Mover,
-    Moving, NextBar, NoteTool, OnTrack, PlayerIs, PlayersSetting, Refused, SettingTaken,
-    StoppedAgents, Taker, TempoBy, TempoTaken, ToolSetting, TrackGiven, TrackPlays, TurnedOn,
-    Waiting, note_tools,
+    Act, ComesBack, Ended, Found, InAFile, IsSet, Item, Keep, LeftOut, LoopPlays, Looping, Loops,
+    Mover, Moving, NextBar, NoteTool, OnTrack, PlayerIs, PlayersSetting, Recording, RecordingOver,
+    Refused, SettingTaken, StoppedAgents, Taker, TempoBy, TempoTaken, ToolSetting, TrackGiven,
+    TrackPlays, TurnedOn, Waiting, note_tools,
 };
 use std::collections::{HashMap, HashSet};
 use time::Ticks;
@@ -277,6 +277,7 @@ pub fn whole(
         ("next", &now.next),
         ("moved", &now.moved),
         ("taken", &now.taken),
+        ("recording", &now.recording),
         ("tempo_taken", &now.tempo_taken),
         ("turned_on", &now.turned_on),
         ("given", &now.given),
@@ -321,7 +322,7 @@ pub fn change_ends(answer: Option<&Answer>) -> Vec<u8> {
         return b"}".to_vec();
     };
     let mut own = json!({ "ask": answer.ask });
-    for field in ["ids", "outcome", "keep", "stopped"] {
+    for field in ["ids", "outcome", "keep", "stopped", "recorded"] {
         if let Some(holds) = answer.by_itself.get(field) {
             own[field] = holds.clone();
         }
@@ -344,6 +345,7 @@ pub struct Now {
     pub next: Json,
     pub moved: Json,
     pub taken: Json,
+    pub recording: Json,
     pub tempo_taken: Json,
     pub turned_on: Json,
     pub given: Json,
@@ -366,6 +368,12 @@ impl Now {
     pub fn taken_since(&self, before: &Now) -> Option<Vec<u8>> {
         let new = self.taken != before.taken;
         new.then(|| text(&json!({"is": "taken", "taken": self.taken})))
+    }
+
+    /// What's being recorded, if that's news. After the changes too, so a window knows the clip.
+    pub fn recording_since(&self, before: &Now) -> Option<Vec<u8>> {
+        let new = self.recording != before.recording;
+        new.then(|| text(&json!({"is": "recording", "recording": self.recording})))
     }
 
     /// What has the tempo, if that's news. After the changes too.
@@ -814,8 +822,9 @@ pub fn moved(all: &[SettingTaken]) -> Json {
 }
 
 /// The settings that a hand, a ramp or a player has taken from the song and that have a way back: to their automation, or
-/// without any to what the song holds. A hand's turn of one without automation is in the song, so it has none.
-pub fn taken(all: &[SettingTaken]) -> Json {
+/// without any to what the song holds. A hand's turn of one without automation is in the song, so it has none. `coming`: those that go
+/// back to their automation by themselves.
+pub fn taken(all: &[SettingTaken], coming: &[ComesBack]) -> Json {
     let shown = all.iter().filter(|one| one.is_in_the_songs_unit);
     let each = shown.filter_map(|one| {
         let mut said = json!({
@@ -830,6 +839,13 @@ pub fn taken(all: &[SettingTaken]) -> Json {
                 InAFile::Stored => "song",
             }
             .into();
+        }
+        let mut coming = coming.iter();
+        if let Some(it) = coming.find(|it| (it.node, &it.setting) == (one.node, &one.setting)) {
+            said["comes_back"] = match it.at {
+                Some(at) => json!({"at": at.song.quarters()}),
+                None => json!({}),
+            };
         }
         match &one.line.by {
             Taker::Hand { on, .. } => {
@@ -854,6 +870,26 @@ pub fn taken(all: &[SettingTaken]) -> Json {
         Some(said)
     });
     each.collect()
+}
+
+/// Whether knob moves are recorded, whose they are, and which settings are written now. Nothing while it's off.
+pub fn recording(now: Option<&Recording>) -> Json {
+    let Some(now) = now else {
+        return Json::Null;
+    };
+    let writing = now.writing.iter().map(|one| {
+        let mut said = json!({
+            "set": one.node.to_string(),
+            "field": format!("set.{}", one.setting),
+            "from": one.from.quarters(),
+            "on": one.is_held,
+        });
+        if let Some(clip) = one.clip {
+            said["in"] = clip.to_string().into();
+        }
+        said
+    });
+    json!({"by": now.who.id(), "writing": writing.collect::<Vec<_>>()})
 }
 
 /// So many things that one time of turning automation back on ended are named, and as many that it left alone.
@@ -1123,6 +1159,31 @@ impl Answer {
         if let Some(silent) = silent {
             answer.by_itself["silent"] = silent.word().into();
         }
+        answer
+    }
+
+    /// What was recorded, once it's off. It made a change in the song if something was left to write.
+    pub fn recorded(ask: u64, over: &RecordingOver) -> Answer {
+        let number = over.asked.as_ref().map(|asked| asked.number);
+        let mut answer = Answer::done(ask, number, &MadeUp::new());
+        let each = over.recorded.iter().map(|one| {
+            let parts = one.stretches.iter();
+            let parts = parts
+                .map(|(from, until)| json!({"from": from.quarters(), "until": until.quarters()}));
+            let mut said = json!({
+                "set": one.node.to_string(),
+                "field": format!("set.{}", one.setting),
+                "parts": parts.collect::<Vec<_>>(),
+            });
+            if let Some(clip) = one.clip {
+                said["in"] = clip.to_string().into();
+            }
+            if one.is_first {
+                said["first"] = true.into();
+            }
+            said
+        });
+        answer.by_itself["recorded"] = each.collect();
         answer
     }
 
@@ -2252,6 +2313,64 @@ mod tests {
                 "dawai-answer-tried",
                 json(Answer::tried(35, Some(Silent::Muted)).text()),
             ),
+            ("dawai-answer-recorded", {
+                let stretch =
+                    |from, until| (Ticks::from_quarters(from), Ticks::from_quarters(until));
+                let one = |setting: &str, clip, stretches, is_first| Recorded {
+                    node: id("n21"),
+                    setting: setting.into(),
+                    clip,
+                    stretches,
+                    is_first,
+                };
+                let recorded = vec![
+                    one(
+                        "cutoff",
+                        None,
+                        vec![stretch(64.0, 70.5), stretch(72.0, 80.0)],
+                        false,
+                    ),
+                    one("resonance", Some(id("c4")), vec![stretch(0.0, 2.25)], true),
+                ];
+                let mut written = Answer::recorded(
+                    36,
+                    &RecordingOver {
+                        asked: None,
+                        recorded,
+                    },
+                );
+                written.by_itself["number"] = 433.into();
+                json(written.text())
+            }),
+            (
+                "dawai-recording",
+                json(
+                    Now {
+                        recording: recording(Some(&Recording {
+                            who: Who::new("p1"),
+                            writing: vec![
+                                Writing {
+                                    node: id("n21"),
+                                    setting: "cutoff".into(),
+                                    clip: None,
+                                    from: Ticks::from_quarters(64.0),
+                                    is_held: true,
+                                },
+                                Writing {
+                                    node: id("n21"),
+                                    setting: "resonance".into(),
+                                    clip: Some(id("c4")),
+                                    from: Ticks::from_quarters(1.5),
+                                    is_held: false,
+                                },
+                            ],
+                        })),
+                        ..Now::default()
+                    }
+                    .recording_since(&Now::default())
+                    .unwrap(),
+                ),
+            ),
             ("dawai-answer-stopped", {
                 let stopped = StoppedAgents {
                     undo: Some(431),
@@ -2538,12 +2657,24 @@ mod tests {
         written["moved"][0]["set"] = "n21".into();
         assert_eq!(numbers(&written), numbers(&example("dawai-moved")));
         let now = Now {
-            taken: taken(&stage.settings()),
+            taken: taken(&stage.settings(), &[]),
             ..Now::default()
         };
         let mut written = json(now.taken_since(&Now::default()).unwrap());
         written["taken"][0]["set"] = "n21".into();
         assert_eq!(numbers(&written), numbers(&example("dawai-taken")));
+        let coming = ComesBack {
+            node,
+            setting: "cutoff".into(),
+            at: Some(Place {
+                song: Ticks::from_quarters(64.0),
+                running: Ticks::from_quarters(96.0),
+                sample: 0,
+            }),
+        };
+        let written = taken(&stage.settings(), &[coming]);
+        let example = example("dawai-taken-back");
+        assert_eq!(written[0]["comes_back"], example["taken"][0]["comes_back"]);
     }
 
     #[test]
@@ -2961,6 +3092,7 @@ mod tests {
             next: example["next"].clone(),
             moved: example["moved"].clone(),
             taken: example["taken"].clone(),
+            recording: example["recording"].clone(),
             tempo_taken: example["tempo_taken"].clone(),
             turned_on: example["turned_on"].clone(),
             given: example["given"].clone(),

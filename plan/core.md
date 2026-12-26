@@ -191,7 +191,7 @@ Each says who did it. If a player did, it also says who started that player, so 
   - If a hand, a ramp or a newly started player has taken the setting since, the curve stays off, as always.
   - A knob nobody takes while recording stays as it was, off or on.
 - **While recording and playing, a person's typed value or switch is a turn too,** taken and let go at once. Any edit that does more than set such settings stays an edit.
-- **When bars are put in or taken out,** what's recorded so far is written first, and the places where knobs were taken go along with their music, as the loop does. It's a jump only if other music is under the song afterwards.
+- **When bars are put in or taken out,** what's being recorded and the places where knobs were taken go along with their music, as the loop does. It's a jump only if other music is under the song afterwards.
 - **Recording goes off by itself** when the last window goes, another song is opened, or what was recorded is undone.
 - **Keep doesn't turn anything on.** Settings it writes automation for stay where they are until they're given back. That goes for one that had no curve too, if a hand, a ramp or a player set it last: it's held from then on. Undoing the keep takes away the automation and that hold.
 

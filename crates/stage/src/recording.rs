@@ -252,12 +252,17 @@ impl Stage {
         self.writes(by)
     }
 
+    /// Whether what the hand on this does is recorded, so that letting go is for [`Stage::lets_go_recording`].
+    pub fn records_the_hand_on(&self, node: Id, id: &str) -> bool {
+        let knob = self.recorder.knobs.get(&(node, id.to_string()));
+        self.hand_on(node, id).is_some() && knob.is_some_and(|knob| knob.is_turned)
+    }
+
     /// The hand is off a knob. If it was recorded, that goes into the song now, and the setting stays where it is until its line comes
-    /// to it. What's stored doesn't change.
+    /// to it. What's stored doesn't change. If the edit is refused, the hand is still on.
     pub fn lets_go_recording(&mut self, node: Id, id: &str, by: &By) -> Result<LetGo, Refused> {
         let which = (node, id.to_string());
-        let knob = self.recorder.knobs.get(&which);
-        if self.hand_on(node, id).is_none() || !knob.is_some_and(|knob| knob.is_turned) {
+        if !self.records_the_hand_on(node, id) {
             return Ok(LetGo::default());
         }
         self.is_over_here(&which);
@@ -267,13 +272,9 @@ impl Stage {
     }
 
     /// A person's edit that only sets settings, such as a typed value, an arrow key or a switch, is a turn that's let go at once. Nothing
-    /// if it isn't one, or nothing is recorded now: then it's an edit like any other. As with [`Stage::edit`], there's no number if
-    /// the line has just these values already.
-    pub fn records_an_edit(
-        &mut self,
-        steps: &[Step],
-        by: &By,
-    ) -> Option<Result<Option<Asked>, Refused>> {
+    /// if it isn't one, nothing is recorded now, or it can't be written: then it's an edit like any other. As with [`Stage::edit`],
+    /// there's no number if the line has just these values already.
+    pub fn records_an_edit(&mut self, steps: &[Step], by: &By) -> Option<Option<Asked>> {
         if self.recorder.on.is_none() || !self.is_playing() || steps.is_empty() {
             return None;
         }
@@ -292,7 +293,8 @@ impl Stage {
             let to = as_kept(of, to);
             let can = of.can_be_automated() && can_be(of, &to);
             let is_heard = self.is_in_the_songs_unit(which.0, &which.1);
-            let has_line = self.line_now(&which).is_some();
+            let line = self.line_now(&which);
+            let has_line = line.is_some_and(|line| self.can_have_a_line(which.0, line.owner()));
             (can && is_heard && has_line).then_some((which, to))
         };
         let all: Vec<(Which, Value)> = steps.iter().map(read).collect::<Option<_>>()?;
@@ -301,12 +303,14 @@ impl Stage {
             self.is_over_here(which);
         }
         let went = self.writes(by);
+        let mut is_held = went.is_ok();
         for (which, _) in &all {
             if !self.holds_for_its_line(which, &by.who) {
                 self.holds(which.0, &which.1);
+                is_held = false;
             }
         }
-        Some(went)
+        went.ok().filter(|asked| is_held || asked.is_some())
     }
 }
 
