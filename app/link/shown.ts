@@ -13,7 +13,7 @@ import { amountPlace, amountWords, asNumber, atPlace, moving as words, noteNames
 export type Music = Pick<Song, "name" | "bars" | "time" | "tempos" | "signatures" | "key" | "sections" | "tracks" | "rows" | "master" | "macros" | "shared" | "recordings" | "off" | "apart"> & { made?: readonly Made[] };
 /** A player of the song, for its row in the list: what it is and where, how often it plays, and who made it, by name. `master`:
  *  it has a setting of Master's. */
-export interface Made { id: string; name: string; master?: true; what: string; when: string; by: string; setting?: true }
+export interface Made { id: string; name: string; master?: true; what: string; when: string; by: string; setting?: true; onClip?: true }
 /** `since`: whose ramp or player took it, if that was someone else's. `file`: see `Taken`. */
 interface TakenHere { node: Ref; setting: string; curve: boolean; file?: "curve" | "song"; since?: string }
 
@@ -180,7 +180,7 @@ export class Shown {
       const on = p.on as Ref, clip = this.#held.is(on, "clip"), track = clip && this.#held.is(clip.in as Ref, "track")?.name;
       const where = p.setting !== undefined ? this.called(on, p.setting)[0] : clip ? (track ?? "a track") : "the song";
       const node = this.#held.is(on, "node");
-      return { id: p.id as string, name: p.name, ...(node && this.#trackOf(node) === "main" && { master: true as const }), what: `${p.name} on ${where}`, clip: clip?.name, when: clip ? "every loop" : "every 4 bars", by: p.by, ...(p.setting !== undefined && { setting: true as const }) };
+      return { id: p.id as string, name: p.name, ...(node && this.#trackOf(node) === "main" && { master: true as const }), what: `${p.name} on ${where}`, clip: clip?.name, when: clip ? "every loop" : "every 4 bars", by: p.by, ...(p.setting !== undefined && { setting: true as const }), ...(clip && { onClip: true as const }) };
     });
     return all.map(({ clip, ...one }, _, made) => (clip && made.filter((o) => o.what === one.what).length > 1 ? { ...one, what: one.what.replace(/ on ([^]*)$/, ` on “${clip}”, $1`) } : one));
   }
@@ -526,9 +526,10 @@ export class Shown {
       says: (at: number) => words(s, asNumber(s, atPlace(s, at)) ?? 0, this.#names),
       mover: () => {
         const m = this.#mover?.(node, s.id);
-        if (!m || m.does === "player") return undefined; // the window has no words for a player yet (#141)
-        if (m.does !== "ramp") return { does: m.does, on: true };
+        if (!m) return undefined;
+        if (m.does === "curve") return { does: m.does, on: true };
         const by = m.by !== undefined && { by: m.by };
+        if (m.does === "player") return { does: m.does, on: true, ...by };
         return m.on ? { does: m.does, on: true, ...by, to: written(s, m.to, this.#names), ends: m.ends } : { does: m.does, on: false, ...by, curved: this.#automated(node, s.id) };
       },
     };

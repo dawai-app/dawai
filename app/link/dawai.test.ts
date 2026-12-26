@@ -72,7 +72,7 @@ test("which samples can't be heard is known as dawai says it", async () => {
   assert.deepEqual(dawai.known().notLoaded, []);
 });
 
-test("which player gives a track its notes is known until the song is gone, and a player that moves a setting has no words yet", async () => {
+test("which player gives a track its notes is known until the song is gone, and a player that moves a setting is named", async () => {
   const { pretend, dawai } = await start(), given = example<Extract<FromDawai, { is: "given" }>>("dawai-given"), n = SONG.find((x) => x.kind === "node" && x.is === "filter")!.id as Id;
   assert.deepEqual(dawai.known().given, [], "also from a dawai that doesn't say it");
   pretend.say(given);
@@ -81,7 +81,7 @@ test("which player gives a track its notes is known until the song is gone, and 
   pretend.place(9, 9, undefined, {}, { [n]: { cutoff: 812.3 } }, { [n]: { cutoff: player } });
   assert.deepEqual(dawai.mover(n, "cutoff"), player);
   const cutoff = dawai.known().music!.tracks.flatMap((t) => t.nodes).flatMap((b) => b.settings).find((x) => x.at?.() !== undefined)!;
-  assert.equal(cutoff.mover!(), undefined, "so nobody says that a curve or a ramp does it");
+  assert.deepEqual(cutoff.mover!(), { does: "player", on: true, by: "a2" });
   pretend.place(9, 9, undefined, {}, { [n]: { cutoff: 812.3 } }, { [n]: { cutoff: { does: "curve" } } });
   assert.deepEqual(cutoff.mover!(), { does: "curve", on: true });
 });

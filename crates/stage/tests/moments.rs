@@ -1926,6 +1926,142 @@ fn a_setting_waits_for_the_swap_it_was_made_after() {
     assert_eq!(sounding(&t.stage), Some(20.0.into()));
 }
 
+/// What moves or sets the depth of a node, and what says how much, as asked for after a swap of that node. It could mean something
+/// else there.
+#[test]
+fn what_is_for_a_swapped_node_waits_for_the_swap() {
+    type Makes = fn(&mut Song, Id, Id) -> Vec<Step>;
+    let cable: Makes = |song, node, hand| {
+        let fields = [
+            ("from", hand.into()),
+            ("to", node.into()),
+            ("into", "depth".into()),
+            ("amount", 90.0.into()),
+        ];
+        vec![Step::make(song.new_id(Kind::Cable), fields)]
+    };
+    let curve: Makes = |song, node, _| {
+        let curve = song.new_id(Kind::Curve);
+        let of_point = [
+            ("in", curve.into()),
+            ("at", time(0)),
+            ("value", 90.0.into()),
+            ("then", "hold".into()),
+        ];
+        let of_curve = [("node", node.into()), ("setting", "depth".into())];
+        let point = Step::make(song.new_id(Kind::Point), of_point);
+        vec![Step::make(curve, of_curve), point]
+    };
+    let player: Makes = |song, node, _| {
+        let fields = [
+            ("name", "Mover".into()),
+            ("on", node.into()),
+            ("setting", "depth".into()),
+            ("code", "// 90".into()),
+            ("seed", 7i64.into()),
+            ("by", "Agent".into()),
+        ];
+        vec![Step::make(song.new_id(Kind::Player), fields)]
+    };
+    // Each is made, or was there before the swap and is changed: the thing itself, and the point for a curve.
+    let all = [
+        (cable, "amount", Value::from(20.0)),
+        (curve, "value", 20.0.into()),
+        (player, "code", "// 20".into()),
+    ];
+    for (makes, field, to) in all {
+        for was_there in [false, true] {
+            let (mut t, node, _) = swapped();
+            let hand = t.stage.make_steps(|song| song.new_id(Kind::Node));
+            let of_hand = [
+                ("in", t.track.into()),
+                ("is", "hand".into()),
+                ("name", "Hand".into()),
+                ("on", true.into()),
+            ];
+            t.stage
+                .edit(vec![Step::make(hand, of_hand)], person())
+                .unwrap();
+            let makes = t.stage.make_steps(|song| makes(song, node, hand));
+            let mut steps = makes;
+            let Some(Step::Make { id: last, .. }) = steps.last().cloned() else {
+                unreachable!()
+            };
+            if was_there {
+                let there = t.stage.edit(steps, person()).unwrap().unwrap();
+                assert!(there.waiting.is_none());
+                steps = vec![Step::set(last, field, to.clone())];
+            }
+            let swap = vec![Step::set(node, "is", "wobbler")];
+            let swap = t.stage.edit(swap, agent(When::AtBar(3))).unwrap().unwrap();
+            let before = plain(t.stage.sound());
+
+            // A person's never waits, so the swap comes with it.
+            let mut now = t.stage.clone();
+            let persons = now.edit(steps.clone(), person()).unwrap().unwrap();
+            let landed = persons.landed.expect("a person's lands").edits;
+            assert_eq!(landed, [swap.number, persons.number], "{field} {was_there}");
+
+            let after = agent(When::Now);
+            let after = t.stage.edit(steps, after).unwrap().unwrap();
+            assert_eq!(
+                t.waiting(&after).needs,
+                [swap.number],
+                "{field} {was_there}"
+            );
+            t.stage.play_to(SAMPLES + 32);
+            assert_eq!(plain(t.stage.sound()), before, "{field} {was_there}");
+
+            // Taken back, the swap is still never heard, and what was for it isn't left waiting for ever.
+            let mut without = t.stage.clone();
+            without.cancel(swap.number, by("agent")).unwrap();
+            without.play_to(2 * SAMPLES + 32);
+            assert_eq!(without.waiting(), []);
+            assert!(without.sound() == without.song().records());
+
+            let landed = t.stage.play_to(2 * SAMPLES + 32);
+            assert_eq!(landed[0].edits, [swap.number, after.number]);
+            assert!(t.stage.sound() == t.stage.song().records());
+        }
+    }
+}
+
+/// The first swap clears a depth that the third node would have, and it still waits.
+#[test]
+fn a_second_swap_brings_the_first_with_it() {
+    let (mut t, node, depth) = swapped();
+    t.stage.edit(depth(10.0), person()).unwrap();
+    // `knob` has no depth.
+    let knob = vec![
+        Step::set(node, "is", "knob"),
+        Step::clear(node, "set.depth"),
+    ];
+    let knob = t.stage.edit(knob, agent(When::Bar)).unwrap().unwrap();
+    let swap = vec![Step::set(node, "is", "wobbler")];
+    let swap = t.stage.edit(swap, person()).unwrap().unwrap();
+    assert_eq!(swap.landed.unwrap().edits, [knob.number, swap.number]);
+    assert_eq!(t.stage.sound().value(node, "set.depth"), Some(20.0.into()));
+    assert!(t.stage.sound() == t.stage.song().records());
+}
+
+/// Both the removal and its undo still wait, so what sounds is the node as it was before the swap. It comes back as the new one.
+#[test]
+fn a_node_that_comes_back_is_still_what_the_swap_made_it() {
+    let (mut t, node, _) = swapped();
+    let later = || agent(When::AtBar(3));
+    let swap = vec![Step::set(node, "is", "wobbler")];
+    t.stage.edit(swap, later()).unwrap();
+    let gone = t.stage.edit(vec![Step::Remove(node)], later());
+    let gone = gone.unwrap().unwrap();
+    t.stage.undo(gone.number, later()).unwrap();
+    let curve = t.stage.make_steps(|song| song.new_id(Kind::Curve));
+    let fields = [("node", node.into()), ("setting", "depth".into())];
+    let curve = vec![Step::make(curve, fields)];
+    let curve = t.stage.edit(curve, person()).unwrap().unwrap();
+    assert!(curve.waiting.is_none());
+    assert_eq!(t.stage.sound().value(node, "is"), Some("wobbler".into()));
+}
+
 /// As session 3043360 found (#1146). Taking a setting away looks like any other number, and those let nothing else land.
 #[test]
 fn a_swap_lands_with_what_takes_away_the_setting_in_its_way() {

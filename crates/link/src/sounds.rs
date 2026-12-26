@@ -7,7 +7,7 @@ use song::saving::Sound as Ready;
 use song::{
     AddNode, AddTrack, Hold, Id, Kind, NodeInfo, Place, Refusal, SongDraft, Step, Value, Why,
 };
-use stage::{About, Added, Found, Sort as NodeSort};
+use stage::{About, Added, Found, Sort as NodeSort, levels};
 use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -103,15 +103,21 @@ const fn effect(id: &'static str, name: &'static str, about: &'static str) -> So
 
 /// In the order a window lists them.
 pub const SOUNDS: [Sound; 19] = [
-    instrument("saw", "Saw", "Bright and buzzing", -14.5),
-    instrument("tone", "Tone", "Plain and smooth", -16.0),
-    instrument("fm", "FM pair", "Bells to metal", -17.0),
-    instrument("pluck", "Pluck", "A plucked string", -3.5),
-    drum("kick", "Kick", "Drum", -6.0, 36),
-    drum("metal_noise", "Metal noise", "Hi-hat", -1.6, 42),
+    instrument("saw", "Saw", "Bright and buzzing", levels::SAW),
+    instrument("tone", "Tone", "Plain and smooth", levels::TONE),
+    instrument("fm", "FM pair", "Bells to metal", levels::FM),
+    instrument("pluck", "Pluck", "A plucked string", levels::PLUCK),
+    drum("kick", "Kick", "Drum", levels::KICK, 36),
+    drum(
+        "metal_noise",
+        "Metal noise",
+        "Hi-hat",
+        levels::METAL_NOISE,
+        42,
+    ),
     Sound {
         of_the_box: A_HISS_HIT,
-        ..drum("noise", "Noise", "Hiss hit", -10.3, 38)
+        ..drum("noise", "Noise", "Hiss hit", levels::NOISE, 38)
     },
     effect("filter", "Filter", "Darker or thinner"),
     effect("echo", "Echo", "Repeats in time"),
@@ -252,8 +258,6 @@ pub fn add_node(draft: &mut SongDraft, is: &str, place: Place) -> Result<Id, Not
     Ok(add(draft, place, is, called, set.collect())?)
 }
 
-/// Of a recording's `sampler`.
-const RECORDING_LEVEL: f64 = -9.0;
 /// A recording shorter than this many seconds is a hit, which plays to its end.
 const A_HIT: f64 = 2.0;
 
@@ -314,7 +318,7 @@ pub fn add_sound(
 /// What went only with the old sound is what [`SongDraft::replace_sound`] says.
 ///
 /// A drum plays its own note alone here, as those with files always do: a kick on every note of a hi-hat's clip is suddenly
-/// much louder than what was there.
+/// much louder than what was there. And one that's a single node begins lower than on a new track, by [`levels::instead`].
 pub fn use_sound(
     draft: &mut SongDraft,
     ready: &[Ready],
@@ -350,8 +354,8 @@ fn with_a_file<'a>(ready: &'a [Ready], of: Of) -> Option<&'a Ready> {
     ready.next().filter(|_| !is_plain)
 }
 
-/// On a track that has no sound. `own_note`: a drum plays no other.
-fn put(draft: &mut SongDraft, what: &What, track: Id, own_note: bool) -> Result<(), Refusal> {
+/// On a track that has no sound. `instead`: it had one until now, so a drum plays no note but its own, and it begins lower.
+fn put(draft: &mut SongDraft, what: &What, track: Id, instead: bool) -> Result<(), Refusal> {
     let add = |draft: &mut SongDraft, holder, is: &str, name: &str, set| {
         // Everything on a track shares its names, so the box and the node in it can't have the same one.
         let name = draft.records().free_name(track, name);
@@ -366,7 +370,7 @@ fn put(draft: &mut SongDraft, what: &What, track: Id, own_note: bool) -> Result<
     };
     let set = what.of_the_box.iter();
     let set = set.map(|(name, to)| ((*name).into(), (*to).into()));
-    let note = what.note.filter(|_| own_note);
+    let note = what.note.filter(|_| instead);
     let range = note.map(|note| ["lowest", "highest"].map(|end| (end.into(), note.into())));
     let set: Vec<(String, Value)> = set.chain(range.into_iter().flatten()).collect();
     let around = add(draft, track, "notes", &what.name, set)?;
@@ -380,7 +384,11 @@ fn put(draft: &mut SongDraft, what: &What, track: Id, own_note: bool) -> Result<
         true => format!("{kind} source"),
         false => kind.into(),
     };
-    let set = vec![("level".into(), what.level.into())];
+    let level = match instead {
+        true => levels::instead(what.source),
+        false => what.level,
+    };
+    let set = vec![("level".into(), level.into())];
     let source = add(draft, around, what.source, &kind, set)?;
     if let Some(sample) = what.sample {
         line(draft, source, "samples", [("sample", sample.into())])?;
@@ -504,7 +512,7 @@ impl What {
                 Ok(What {
                     name: name.into(),
                     source: "sampler",
-                    level: RECORDING_LEVEL,
+                    level: levels::RECORDING,
                     // Without it a recording that begins on its hit loses its edge.
                     of_the_box: match is_hit {
                         true => &[AT_ONCE, TO_THE_END],

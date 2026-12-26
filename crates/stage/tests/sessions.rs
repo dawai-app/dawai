@@ -138,6 +138,11 @@ fn many_sessions_go_right_and_try_everything() {
         "a player on the song is heard on a track",
         "a late player on the song keeps a track",
         "bars moved with a loop on",
+        "landed with the swap it's for: Node",
+        "landed with the swap it's for: Cable",
+        "landed with the swap it's for: Curve",
+        "landed with the swap it's for: Point",
+        "landed with the swap it's for: Player",
     ] {
         assert!(
             total.get(what).is_some_and(|n| *n > 0),
@@ -514,6 +519,8 @@ struct Session {
     players: Option<Dice>,
     /// And for bars that go into the whole song or out of it.
     bars: Option<Dice>,
+    /// And for nodes that are swapped, and what's then made for them before that lands.
+    swaps: Option<Dice>,
     /// Some have, so the loop can be another than the one that was chosen.
     bars_moved: bool,
     /// The loops that players were asked for and that haven't come.
@@ -569,6 +576,104 @@ fn tracks_of(song: &Records) -> Tracks {
         .collect()
 }
 
+/// The nodes of these types.
+fn of_types(song: &Song, types: &[&str]) -> Vec<Id> {
+    let is = |id: Id| song.records().value(id, "is");
+    let nodes = song.records().of(Kind::Node).map(|(id, _)| id);
+    nodes
+        .filter(|id| types.iter().any(|t| is(*id) == Some((*t).into())))
+        .collect()
+}
+
+fn a_node(song: &mut Song, is: &str) -> (Id, Step) {
+    let id = song.new_id(Kind::Node);
+    let fields = [
+        ("in", Id::MAIN.into()),
+        ("is", is.into()),
+        ("name", "Swapped".into()),
+        ("on", true.into()),
+    ];
+    (id, Step::make(id, fields))
+}
+
+fn to_another_type(song: &mut Song, dice: &mut Dice) -> Vec<Step> {
+    let types = ["sway", "wobbler", "knob"];
+    let nodes = of_types(song, &types);
+    let Some(node) = dice.pick(nodes) else {
+        return vec![a_node(song, "sway").1];
+    };
+    let to = dice.pick(types).unwrap();
+    let mut steps = vec![Step::set(node, "is", to)];
+    let depth = song.records().get(node).and_then(|n| n.get("set.depth"));
+    if to == "knob" && depth.is_some() {
+        steps.push(Step::clear(node, "set.depth"));
+    }
+    steps
+}
+
+/// A cable, a curve or a player for a node's depth. If there's one already, how far it moves it or what it says is changed.
+fn moves_a_depth(song: &mut Song, dice: &mut Dice) -> Vec<Step> {
+    let nodes = of_types(song, &["sway", "wobbler"]);
+    let Some(node) = dice.pick(nodes) else {
+        return vec![a_node(song, "sway").1];
+    };
+    let to = dice.whole(1, 100) as f64;
+    let kind = dice.pick([Kind::Cable, Kind::Curve, Kind::Player]).unwrap();
+    let of_depth = |id: &Id| {
+        let names = |field| song.records().value(*id, field) == Some("depth".into());
+        names("into") || names("setting")
+    };
+    let there: Vec<Id> = { song.records().naming_of(node, kind) }
+        .filter(of_depth)
+        .collect();
+    if let Some(id) = dice.pick(there) {
+        return match kind {
+            Kind::Cable => vec![Step::set(id, "amount", to)],
+            Kind::Player => vec![Step::set(id, "code", format!("// {to}").as_str())],
+            _ => {
+                let points: Vec<Id> = song.records().naming_of(id, Kind::Point).collect();
+                let points = dice.pick(points).into_iter();
+                points.map(|p| Step::set(p, "value", to)).collect()
+            }
+        };
+    }
+    let id = song.new_id(kind);
+    match kind {
+        Kind::Cable => {
+            let (hand, makes) = a_node(song, "hand");
+            let fields = [
+                ("from", hand.into()),
+                ("to", node.into()),
+                ("into", "depth".into()),
+                ("amount", to.into()),
+            ];
+            vec![makes, Step::make(id, fields)]
+        }
+        Kind::Player => {
+            let fields = [
+                ("name", "Mover".into()),
+                ("on", node.into()),
+                ("setting", "depth".into()),
+                ("code", format!("// {to}").as_str().into()),
+                ("seed", 7i64.into()),
+                ("by", "Agent".into()),
+            ];
+            vec![Step::make(id, fields)]
+        }
+        _ => {
+            let of_curve = [("node", node.into()), ("setting", "depth".into())];
+            let of_point = [
+                ("in", id.into()),
+                ("at", Value::Time(Ticks(0))),
+                ("value", to.into()),
+                ("then", "hold".into()),
+            ];
+            let point = song.new_id(Kind::Point);
+            vec![Step::make(id, of_curve), Step::make(point, of_point)]
+        }
+    }
+}
+
 impl Session {
     fn new(seed: u64) -> Session {
         let song = Song::new(common::all_nodes());
@@ -595,6 +700,7 @@ impl Session {
             rivals: (seed % 4 == 0 && !FOUND.contains(&seed)).then(|| Dice::new(seed + 1)),
             players: (seed % 5 == 2 && !FOUND.contains(&seed)).then(|| Dice::new(seed + 2)),
             bars: (seed % 5 == 3 && !FOUND.contains(&seed)).then(|| Dice::new(seed + 3)),
+            swaps: (seed % 5 == 4 && !FOUND.contains(&seed)).then(|| Dice::new(seed + 4)),
             bars_moved: false,
             to_come: vec![],
             gave: BTreeSet::new(),
@@ -663,6 +769,7 @@ impl Session {
             is_at(turn, "players and bars");
             self.has_players(counts);
             self.moves_bars(counts);
+            self.swaps_nodes(counts);
             self.looks_on(counts);
             for news in self.take_news() {
                 if let Told::Moved { from: Some(_), .. } = news.what {
@@ -688,6 +795,7 @@ impl Session {
             if turn % 20 == 19 {
                 is_at(turn, "all agents stop");
                 self.all_agents_stop_elsewhere(counts);
+                self.keeps_as_notes_elsewhere(counts);
             }
             if turn % 20 == 9 {
                 is_at(turn, "somebody records");
@@ -1127,6 +1235,7 @@ impl Session {
     fn landed_now(&mut self, landed: Option<&Landed>, counts: &mut Counts) {
         let Some(now) = landed else { return };
         self.keeps_what_was_said(&now.edits, counts);
+        self.waited_for_their_swaps(&self.landed, &now.edits, counts);
         let mut count = |what: &str| *counts.entry(what.into()).or_default() += 1;
         self.tracks_since.push(tracks_of(self.stage.sound()));
         for cue in &now.cues {
@@ -1202,6 +1311,27 @@ impl Session {
             }
         }
         self.told_what_was_heard_early(now, &news, counts);
+    }
+
+    /// Nothing that lands is for what a node isn't yet.
+    fn waited_for_their_swaps(&self, landed: &BTreeSet<u64>, edits: &[u64], counts: &mut Counts) {
+        let all: BTreeSet<u64> = landed.iter().chain(edits).copied().collect();
+        for number in edits {
+            let on = &self.known(landed).made_on[number];
+            // They needn't have landed as one: another swap can have gone first.
+            let is_early = self.is_for_another(on, &all, &all, *number);
+            assert!(!is_early, "#{number} is for a swap that's still to land");
+            let kinds = { self.change(*number).facts.iter().zip(on) }
+                .filter(|(_, on)| {
+                    on.node
+                        .is_some_and(|(_, by)| edits.contains(&by) && by != *number)
+                })
+                .map(|(fact, _)| fact.id().kind());
+            for kind in kinds.collect::<BTreeSet<_>>() {
+                let what = format!("landed with the swap it's for: {kind:?}");
+                *counts.entry(what).or_default() += 1;
+            }
+        }
     }
 
     /// And not after it was taken back, or another took its place. Nobody asked for one that the stage makes itself.
@@ -1357,7 +1487,7 @@ impl Session {
             changes,
             gone: self.gone.len(),
             landed: landed.clone(),
-            made_on: made_on(self.stage.song(), &self.gone),
+            made_on: made_on(&self.start, self.stage.song(), &self.gone),
             sounding: self.sounding(landed),
         });
         *self.known.borrow_mut() = Some(known.clone());
@@ -1393,7 +1523,11 @@ impl Session {
                 self.goes_before_its_part(landed, &all, *number, fact)
                     && !self.is_settled(&all, *number, fact)
             });
-            if twice || too_soon || silent {
+            if twice
+                || too_soon
+                || silent
+                || self.is_for_another(&made_on[number], landed, &all, *number)
+            {
                 return None;
             }
         }
@@ -1401,6 +1535,45 @@ impl Session {
         let changes = changes.filter(|c| all.contains(&c.number));
         let song = replay(&self.start, changes, made_on).ok()?;
         check(&song, &self.start).is_ok().then_some(song)
+    }
+
+    /// Whether any of it is for what a swap makes a node, and that swap hasn't landed. A setting is looked at in `replay`.
+    /// `all`: `landed`, and what lands with this. `made_on`: what each of its facts was made on.
+    fn is_for_another(
+        &self,
+        made_on: &[On],
+        landed: &BTreeSet<u64>,
+        all: &BTreeSet<u64>,
+        number: u64,
+    ) -> bool {
+        let decides = |n: u64, node: Id| {
+            let mut facts = self.change(n).facts.iter().filter(|f| f.id() == node);
+            facts.any(|f| match f {
+                Fact::Set { field, .. } => field.to_string() == "is",
+                _ => true,
+            })
+        };
+        let mut facts = self.change(number).facts.iter().zip(made_on);
+        facts.any(|(fact, on)| {
+            let Some((node, by)) = on.node else {
+                return false;
+            };
+            // Any since will do, also its own: it knows what the node is. But a later swap that only lands with this one may need
+            // this itself. Whatever makes or removes the same thing decides, whichever way it lands.
+            let own = if fact.id() == node {
+                number
+            } else {
+                number + 1
+            };
+            let knows = all.range(by..own).any(|n| decides(*n, node));
+            let later = landed.range(number + 1..).any(|n| decides(*n, node));
+            let is_whole = |id: Id| {
+                let mut facts = all.range(number + 1..).flat_map(|n| &self.change(*n).facts);
+                facts.any(|f| f.id() == id && !matches!(f, Fact::Set { .. }))
+            };
+            let gone = is_whole(node) || is_whole(fact.id());
+            !knows && !later && !gone && !self.is_settled(landed, number, fact)
+        })
     }
 
     /// Whether this removes a clip, or brings back one that sounds, and not a second part that was cut from it before, which is still to be made and has something
@@ -1465,7 +1638,11 @@ impl Session {
     fn sounding(&self, landed: &BTreeSet<u64>) -> Result<Plain, String> {
         let song = self.stage.song();
         let changes = song.since(0).filter(|c| landed.contains(&c.number));
-        replay(&self.start, changes, &made_on(song, &self.gone))
+        replay(
+            &self.start,
+            changes,
+            &made_on(&self.start, song, &self.gone),
+        )
     }
 
     fn sounds_right(&self) {
@@ -1561,7 +1738,30 @@ impl Session {
         each.filter(|one| !is_theirs(one)).collect()
     }
 
-    /// Someone makes, starts or stops a player now and then, and the song plays on a little at a time, as dawai has it.
+    /// Makes a node another type for later, and then what moves its depth, or changes that. All of these types but `knob` have a
+    /// depth.
+    fn swaps_nodes(&mut self, counts: &mut Counts) {
+        let Some(mut dice) = self.swaps.take() else {
+            return;
+        };
+        if dice.one_in(2) {
+            let who = dice.whole(0, 2) as usize;
+            let by = By::new(&self.people[who], 0, 1);
+            let swaps = dice.one_in(3);
+            let ask = match who {
+                0 => Ask::person(by),
+                _ if swaps => Ask::agent(by).at(When::FourBars),
+                _ => Ask::agent(by).at(dice.pick([When::Now, When::Bar]).unwrap()),
+            };
+            let steps = self.stage.make_steps(|song| match swaps {
+                true => to_another_type(song, &mut dice),
+                false => moves_a_depth(song, &mut dice),
+            });
+            self.asks(steps, ask, counts);
+        }
+        self.swaps = Some(dice);
+    }
+
     /// Puts bars into the whole song or takes some out, sometimes.
     fn moves_bars(&mut self, counts: &mut Counts) {
         let Some(mut dice) = self.bars.take() else {
@@ -1619,6 +1819,7 @@ impl Session {
         self.chosen = None;
     }
 
+    /// Someone makes, starts or stops a player now and then, and the song plays on a little at a time, as dawai has it.
     fn has_players(&mut self, counts: &mut Counts) {
         let Some(mut dice) = self.players.take() else {
             return;
@@ -2820,6 +3021,7 @@ impl Session {
         for now in landed {
             let at = now.at.sample;
             self.when.extend(now.edits.iter().map(|n| (at, *n)));
+            self.waited_for_their_swaps(&self.landed, &now.edits, counts);
             self.keeps_what_was_said(&now.edits, counts);
             let edits = now.edits.iter();
             edits.for_each(|n| assert!(self.landed.insert(*n), "it lands once"));
@@ -3077,6 +3279,37 @@ impl Session {
         let _ = stage.stops_recording(&by).unwrap();
         stage.song().records().check().unwrap();
         stage.sound().check().unwrap();
+    }
+
+    /// "Keep as notes" for each player that has a full loop, in copies of their own.
+    fn keeps_as_notes_elsewhere(&self, counts: &mut Counts) {
+        for (player, _) in self.stage.players() {
+            let Ok(kept) = self.stage.notes_to_keep(player) else {
+                continue;
+            };
+            let mut stage = Stage::clone(&*self.stage);
+            let steps = stage.make_steps(|song| {
+                let mut draft = song.draft();
+                draft.replace_notes(kept.clone()).unwrap();
+                draft.done().0
+            });
+            let ask = Ask::person(By::new(&self.people[0], 0, 1)).at(When::Now);
+            let Some(made) = stage.edit(steps, ask.ending(player)).unwrap() else {
+                continue; // they're there already
+            };
+            let count = counts.entry("a player's notes were kept".into());
+            *count.or_default() += 1;
+            assert!(matches!(stage.player(player), PlayerIs::Ended { .. }));
+            stage.song().records().check().unwrap();
+            stage.sound().check().unwrap();
+            let sounds = |note: &NewNote| (note.at, note.pitch, note.len, note.vel);
+            let mut gave: Vec<_> = kept.notes.iter().map(sounds).collect();
+            gave.sort_unstable();
+            gave.dedup_by_key(|(at, pitch, ..)| (*at, *pitch));
+            let song = stage.song().records();
+            let written = translator::notes(song, kept.clip).unwrap();
+            assert_eq!(written.len(), gave.len(), "{made:?}");
+        }
     }
 
     /// "Stop agents", in a copy of its own, so the session stays what it was.

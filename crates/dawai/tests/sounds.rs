@@ -3,7 +3,7 @@
 mod common;
 
 use common::{Dawai, Place, window_secret};
-use dawai::{Moves, OpenSong, RATE, SOUND_FILES, What, ready_sounds};
+use dawai::{FIRST, Moves, OpenSong, RATE, SOUND_FILES, What, first_song, ready_sounds};
 use link::{NotAdded, Of, SOUNDS, Sort, add_sound, use_sound};
 use measure::{Meter, Numbers};
 use nodes as _; // so that this test program has them too
@@ -515,9 +515,9 @@ fn keys(sound: &Ready) -> Vec<i64> {
     }
 }
 
-/// Nothing of the old sound is left, and the new one isn't sent twice.
+/// Nothing of the old sound is left, and the new one isn't sent twice. One that's a single node begins 6 dB lower.
 #[test]
-fn each_sound_in_the_place_of_another_is_as_loud_as_on_a_new_track() {
+fn each_sound_in_the_place_of_another_is_never_louder_than_on_a_new_track() {
     let plain = makes_sound().map(|sound| match sound.id {
         "kick" => ("kick", 36),
         "metal_noise" => ("metal_noise", 42),
@@ -530,6 +530,8 @@ fn each_sound_in_the_place_of_another_is_as_loud_as_on_a_new_track() {
         .collect();
     for (id, pitch) in &all {
         let alone = hears(id, *pitch);
+        let is_plain = SOUNDS.iter().any(|sound| sound.id == *id);
+        let lower = if is_plain { 6.0 } else { 0.0 };
         for (old, _) in &all {
             let mut open = empty();
             let (track, _) = gives(&mut open, Of::Sound(old), None);
@@ -539,9 +541,56 @@ fn each_sound_in_the_place_of_another_is_as_loud_as_on_a_new_track() {
             let higher = heard.peak.unwrap() - alone.peak.unwrap();
             println!("{id} for {old}: {louder:+.1} LU, peak {higher:+.1} dB");
             // Every hit of noise is another one.
-            assert!(louder.abs() <= 3.0, "{id} for {old} is {louder} LU louder");
-            assert!(higher <= 5.0, "{id} for {old} peaks {higher} dB higher");
+            let off = louder + lower;
+            assert!(off.abs() <= 3.0, "{id} for {old} is {louder} LU louder");
+            assert!(
+                higher + lower <= 5.0,
+                "{id} for {old} peaks {higher} dB higher"
+            );
         }
+    }
+}
+
+/// Two bars of this track of First song by itself, from bar 17.
+fn in_first_song(open: &mut OpenSong, track: Id) -> Numbers {
+    let bar = 4 * 960;
+    let render = open.to_hear(What::Bars {
+        from: Ticks(16 * bar),
+        to: Ticks(18 * bar),
+        tracks: vec![track],
+        only_these: false,
+        launched: vec![],
+        given: None,
+    });
+    let mut rendering = render.begin().unwrap();
+    let mut sound = vec![];
+    while let Some([_, track]) = rendering.next() {
+        sound.extend_from_slice(track);
+    }
+    numbers(sound)
+}
+
+fn track_called(open: &OpenSong, name: &str) -> Id {
+    let records = open.stage().song().records();
+    let mut tracks = records.of(Kind::Track);
+    let found = tracks.find(|(track, _)| records.name(*track) == Some(name));
+    found.unwrap().0
+}
+
+/// These two tracks had the largest steps: 8 to 9 LU with the level of a new track.
+#[test]
+fn a_sound_used_in_first_song_is_no_big_step_louder() {
+    for (on, id) in [("Metal", "saw"), ("Drums", "saw")] {
+        let mut song = Song::new(translator::nodes());
+        first_song(&mut song, FIRST).unwrap();
+        let mut open = OpenSong::new(song, Moves::Steps);
+        let track = track_called(&open, on);
+        let old = in_first_song(&mut open, track);
+        uses(&mut open, Of::Sound(id), track);
+        let new = in_first_song(&mut open, track);
+        let louder = new.loudness.unwrap() - old.loudness.unwrap();
+        println!("{id} on {on}: {louder:+.1} LU");
+        assert!(louder <= 6.0, "{id} on {on} is {louder} LU louder");
     }
 }
 
