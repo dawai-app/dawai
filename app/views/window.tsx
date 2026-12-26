@@ -25,6 +25,7 @@ import { Picked, type Put } from "./picked.ts";
 import { PutBox } from "./put.tsx";
 import { zoomKey } from "./scroll.ts";
 import type { Open, Opened, Slots } from "./slot.ts";
+import { Shortcuts } from "./shortcuts.tsx";
 import { slots as ours } from "./slots.ts";
 import { SongView } from "./song.tsx";
 import { Timeline } from "./timeline.ts";
@@ -120,6 +121,13 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
     if (wanted?.line !== undefined) toHappened(wanted.line);
   }, [wanted]);
   const [connecting, connect] = useState(false); // the steps for an agent are open
+  const [listing, list] = useState(false); // "Keyboard shortcuts" is open
+  useEffect(() => {
+    // Help, "Keyboard shortcuts" in the Mac's menu. Taking the event says that it's been heard.
+    const asked = (e: Event) => { e.preventDefault(); list(true); };
+    addEventListener("dawai-shortcuts", asked);
+    return () => removeEventListener("dawai-shortcuts", asked);
+  }, []);
   const agents = live.song.people.some((p) => p.shape !== 0);
   // The box under "Keep what I'm hearing". The keyboard goes to that button first, so it's there once the box is closed.
   const [keepBox, setKeepBox] = useState<KeepAsked>(), keepAt = useRef<HTMLSpanElement>(null), boxes = useRef(0);
@@ -277,6 +285,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       const key = e.key.toLowerCase(), to = ({ 1: "Song", 2: "Clips", 3: "Sound" } as Record<string, View>)[key]; // caps lock may be on
       if (to) setView(to);
       else if (view === "Song" && zoomKey(key, line)) {}
+      else if (key === "?") list(true);
       else if (trouble) return; // the rest changes something
       else if (e.repeat && [" ", "m", "s", "l"].includes(key)) {} // held down: once is enough
       // Shift with the comma key gives another sign on some keyboards, so it goes by the key too.
@@ -502,6 +511,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       {!none && view === "Clips" && <ClipsView {...shared} {...editor} openSlot={slot} onSlot={(to) => { chose("track", "tile"); setSlot(to); }} />}
       {!none && view === "Sound" && <SoundView {...shared} {...editor} macroAt={macroAt} />}
     </Frame>
+      {listing && <Shortcuts view={view} soundTab={tab === "sound" && (view !== "Song" || open)} onClose={() => list(false)} />}
       {held && <div className={"drop-over" + (held.box ? " on-track" : "")} style={held.box}><DropHere text={held.text} /></div>}
     </Connects></Tools></Selected>
   );

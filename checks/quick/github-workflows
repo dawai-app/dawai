@@ -20,13 +20,22 @@ STARTS = {
 IFS = {
     "        if: github.event_name != 'pull_request'",
     "        if: steps.what.outputs.todo == 'everything'",
-    "        if: github.ref == 'refs/heads/main' && env.LEVEL == 'full' && steps.kept.outputs.cache-hit != 'true'",
+    "        if: github.ref == 'refs/heads/main' && env.LEVEL == 'full' && matrix.part == 'rest' && steps.kept.outputs.cache-hit != 'true'",
 }
-TELLS = "    if: always() && github.event_name == 'merge_group' && needs.check.result != 'success'"
-NAME = "    name: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 'queue' || 'check' }}"
+TELLS = "    if: always() && github.event_name == 'merge_group' && needs.queue.result != 'success'"
+NAME = "    name: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 'queue' || 'result' }}"
+# The two parts of a full check, and what each said. The job `queue` always runs, and passes only when both did.
+PARTS = ["      fail-fast: false", "      matrix:", "        part: ${{ fromJSON((inputs.level || 'full') == 'full' && '[\"rest\", \"screens\"]' || '[\"all\"]') }}"]
+ASKS = [
+    "          LEVEL: ${{ inputs.level || 'full' }}",
+    "          RESULT: ${{ needs.check.result }}",
+    "          REST: ${{ needs.check.outputs.rest || 'nothing' }}",
+    "          SCREENS: ${{ needs.check.outputs.screens || 'nothing' }}",
+]
+ALWAYS = "    if: always()"
 # What the jobs of the merge queue say, without comments. The rules below don't read commands: without `set -o pipefail`, say,
 # every change would pass unchecked. So whatever changes there changes this line too, and then somebody reads it.
-JOBS = "4b6a0595b26d7912c4d2be04bd98c19b40f3dcddbd9dc6784ada307373d6bf95"
+JOBS = "cdcb50d5e0d3d896a900d69216f9b2e3ad3e2f17be321f5318f83230ea62cc98"
 wrong = []
 
 
@@ -86,8 +95,8 @@ def look(file):
         words = re.sub("|".join(known), "", "\n".join(tell))
         if re.search(r"\buses\b|\bsecrets\b|\benvironment:|\bgit\b|\beval\b|toJSON", words):
             no("the job `tell` takes in nothing of the change: no `uses`, `eval`, secrets or environment, and `git` only as it's written in checks/quick/github-workflows")
-        if [line for line in tell if re.match(r"    (if|needs):", line)] != ["    needs: check", TELLS]:
-            no("the job `tell` runs after `check`, and only when the queue's check didn't pass")
+        if [line for line in tell if re.match(r"    (if|needs):", line)] != ["    needs: [check, queue]", TELLS]:
+            no("the job `tell` runs after `check` and `queue`, and only when `queue` didn't pass")
     # Beside a `tell` it's only in `check`. For the whole run, one that only waits to tell would hold up the queue's next test.
     stops = block(block(jobs, "check", 2) or [], "concurrency", 4) if tell else block(lines, "concurrency")
     if not any(line.strip() == "cancel-in-progress: true" for line in stops or []) or len(re.findall(r"\bconcurrency\b", "\n".join(lines))) != 1:
@@ -110,19 +119,30 @@ def look(file):
         # Main takes any passed check of that name, so a run by hand must not be able to make one.
         if by_hand and (name == "queue" or any(re.match(r"    [\"']?name\b", line) for line in block(jobs, name, 2) or [])):
             no(f"a file that starts only by hand has no job called `queue`, and no `name:` on a job: `{name}`")
-    # What's skipped passes, for GitHub. So the job `queue`, which main asks for, always runs, and so does its step that checks.
-    for line in [*others, *(line for line in tell if line != TELLS)]:
+    # What's skipped passes, for GitHub. So the job `queue`, which main asks for, always runs, and so do its step and the one that checks.
+    asked = block(jobs, "queue", 2) or []
+    known = [TELLS] * bool(tell) + [ALWAYS] * asked.count(ALWAYS)
+    for line in lines:
+        if line in known:
+            known.remove(line)
+            continue
         if re.search(r"(^|[\s\"'-])if[\"']?\s*:", line) and line not in IFS:
             no(f"an `if` that checks/quick/github-workflows doesn't know: {line.strip()}")
     if "merge_group" in starts or "pull_request" in starts:
         check = block(jobs, "check", 2) or []
-        if [line for line in check if re.match(r"    (name|needs|strategy):", line)] != [NAME]:
-            no("the job `check` is called `queue` for a pull request and in the queue, and `check` otherwise, and waits for no other")
+        if [line for line in check if re.match(r"    [\"']?(name|needs|if)\b", line)] or block(check, "strategy", 4) != PARTS:
+            no("the job `check` has the parts `rest` and `screens` for a full check, no other name, and waits for no other")
+        if [line for line in asked if re.match(r"    [\"']?(name|needs|if)\b", line)] != ["    needs: check", ALWAYS, NAME]:
+            no("the job `queue` always runs, after `check`, and is called `queue` for a pull request and in the queue, and `result` otherwise")
+        if block(asked, "steps", 4) is None or block(asked, "steps", 4)[: len(ASKS) + 2] != ["      - env:", *ASKS, "        run: |"] or sum(line.startswith("      - ") for line in asked) != 1:
+            no("the job `queue` has one step, without an `if`, that asks what GitHub and both parts say of `check`")
+        if [line for line in tell if re.match(r"    [\"']?name\b", line)]:
+            no("only the job `queue` has a `name:`")
         now = hashlib.sha256("\n".join(jobs).encode()).hexdigest()
         if now != JOBS:
             no(f"its jobs changed. They decide what gets into main, so that needs the chief architect's yes. Then JOBS in checks/quick/github-workflows is {now}")
-        if set(names) != {"check", "tell"}:
-            no("there are only the jobs `check` and `tell`")
+        if set(names) != {"check", "queue", "tell"}:
+            no("there are only the jobs `check`, `queue` and `tell`")
         steps = re.split(r"\n(?=      - )", "\n".join(block(check, "steps", 4) or []))
         checks = [step for step in steps if './check "$LEVEL"' in step]
         if len(checks) != 1 or not checks[0].startswith("      - id: check\n") or re.search(r"\n        if:", checks[0]):
