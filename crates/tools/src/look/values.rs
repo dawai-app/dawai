@@ -180,8 +180,11 @@ impl<'a> Reading<'a> {
         let room = self.room?;
         let mut taken = self.taken.iter();
         let line = taken.find(|line| line.node == node && line.setting == setting.id)?;
-        let is = self.value(Some(setting), value_now(room.stage, line).as_ref());
-        let how = moved_by(line, setting, &self.names, room.name_of);
+        // While a swap waits, the number is the old node's, which can have it in another unit.
+        let heard = info(self.sound, node).and_then(|node| node.setting(setting.id));
+        let heard = heard.unwrap_or(setting);
+        let is = self.value(Some(heard), value_now(room.stage, line).as_ref());
+        let how = moved_by(line, heard, &self.names, room.name_of);
         let automated = self.automated_in(node, setting.id);
         let back = match automated.is_empty() {
             true => format!("the song has {}", self.before(node, setting)),
