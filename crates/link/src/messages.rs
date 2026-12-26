@@ -5,7 +5,7 @@ use crate::files::NotTaken;
 use crate::songs::SongsWent;
 use crate::sounds::{self, SOUNDS, Sort, Sound};
 use crate::steps::{MadeUp, Wrong};
-use crate::{Address, Busy, NotHere, Playback, Saving, Silent, VERSION, Volume};
+use crate::{Address, Busy, Failed, NotHere, Playback, Saving, Silent, VERSION, Volume};
 use kit::describe::{self, Def, Gives, Input, Moves, Unit};
 use serde_json::{Map, Value as Json, json};
 use song::saving::text::{put_change, put_record};
@@ -292,6 +292,7 @@ pub fn whole(
         ("keeps", &now.keeps),
         ("exports", &now.exports),
         ("not_loaded", &now.not_loaded),
+        ("failed", &now.failed),
         ("measuring", &now.measuring),
         ("louder", &now.louder),
     ] {
@@ -363,6 +364,7 @@ pub struct Now {
     pub keeps: Json,
     pub exports: Json,
     pub not_loaded: Json,
+    pub failed: Json,
     pub measuring: Json,
     pub louder: Json,
 }
@@ -420,6 +422,12 @@ impl Now {
     pub fn not_loaded_since(&self, before: &Now) -> Option<Vec<u8>> {
         let new = self.not_loaded != before.not_loaded;
         new.then(|| text(&json!({"is": "not_loaded", "not_loaded": self.not_loaded})))
+    }
+
+    /// Which nodes failed and are off, if that's news. After the changes too, so a window knows the node.
+    pub fn failed_since(&self, before: &Now) -> Option<Vec<u8>> {
+        let new = self.failed != before.failed;
+        new.then(|| text(&json!({"is": "failed", "failed": self.failed})))
     }
 
     /// How every player is, if that's news. After the changes too, so a window knows a player before it's named here.
@@ -1026,6 +1034,13 @@ pub fn troubles(all: &[Trouble]) -> Json {
     each.collect()
 }
 
+/// The nodes that failed while they played and are still switched off because of it.
+pub fn failed(all: &[Failed]) -> Json {
+    let each = all.iter();
+    each.map(|one| json!({ "node": one.node.to_string(), "nth": one.nth }))
+        .collect()
+}
+
 /// Whether the Mac can hardly keep up with the song. Null while it can.
 pub fn busy(now: Option<&Busy>) -> Json {
     now.map_or(
@@ -1627,7 +1642,7 @@ pub fn node_list(nodes: &Nodes, ready: &[Ready]) -> Vec<u8> {
         let def = describe::find(node.id)?;
         let mut about = about_node(node, def);
         let said = said.iter().find(|said| said.id == node.id);
-        if let Some(words) = said.and_then(|said| sounds::add_words(node, said)) {
+        if let Some(words) = said.and_then(|said| sounds::add_words(said)) {
             about["add"] = words.into();
         }
         Some(about)
@@ -2565,6 +2580,22 @@ mod tests {
                     .unwrap(),
                 ),
             ),
+            (
+                "dawai-failed",
+                json(
+                    Now {
+                        failed: failed(&[(Kind::Node, 12, 3), (Kind::Track, 3, 4)].map(
+                            |(kind, n, nth)| Failed {
+                                node: Id::new(kind, n),
+                                nth,
+                            },
+                        )),
+                        ..Now::default()
+                    }
+                    .failed_since(&Now::default())
+                    .unwrap(),
+                ),
+            ),
             ("dawai-players", {
                 let mut two = Song::new(nodes());
                 // Ids have to have been given out, so these are asked for until they're the example's.
@@ -3271,6 +3302,7 @@ mod tests {
             keeps: example["keeps"].clone(),
             exports: example["exports"].clone(),
             not_loaded: example["not_loaded"].clone(),
+            failed: example["failed"].clone(),
             measuring: example["measuring"].clone(),
             louder: example["louder"].clone(),
         };

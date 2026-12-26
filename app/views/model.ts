@@ -15,8 +15,9 @@ export interface Clip { id?: string; name: string; beats: number; notes: Note[];
  *  yet, because someone's change that adds it hasn't landed. */
 export interface Placed { clip: Clip; from: number; beats: number; into?: number; waiting?: boolean }
 /** `movedBy`: a macro. `moved`: anything moves it, such as an LFO. `words`: it holds a recording or some text, so there's nothing
- *  to turn: only `text` says what's in it. */
-export interface Setting { id?: string; name: string; value: number; live?: number; at?: () => number | undefined; says?: (at: number) => string; mover?: () => Mover | undefined; text: string; movedBy?: string; moved?: boolean; words?: boolean; fixed?: boolean; back?: WayBack; fast?: true }
+ *  to turn: only `text` says what's in it. `recording`: it's one that a person chooses, such as Grains'. `id`: the one that's
+ *  chosen, which can be a slice. */
+export interface Setting { id?: string; name: string; value: number; live?: number; at?: () => number | undefined; says?: (at: number) => string; mover?: () => Mover | undefined; text: string; movedBy?: string; moved?: boolean; words?: boolean; recording?: { id?: string }; fixed?: boolean; back?: WayBack; fast?: true }
 /** A setting something has moved, as dawai says it, with the way back. Without `held` its automation is off. With it, it has
  *  none, and `held` is what it was, such as "35 %". `since`: "Moss’s ramp" or "Moss turned it", when someone else turned it off.
  *  `again`: its automation has it back by itself, "at bar 17" or "at the next Play". */
@@ -332,9 +333,10 @@ export interface Importing { rows: readonly Arriving[]; add: (files: readonly { 
 
 /** A notice at the bottom of the window. `kept`: it's about a Keep that can be changed, and this is its line in What's
  *  happened. `clip`: it's about a clip that was put in the grid, and can be shown there. `put`: it's about a copy put in the
- *  song, which can be changed. `show`: a clip in the song that it can show. `track`: one whose sound it can show.
+ *  song, which can be changed. `show`: a clip in the song that it can show. `track`: one whose sound it can show,
+ *  and `box`: this box in it, in Sound.
  *  `lane`: a setting's automation that it can show, on `lane.track` if it's on one. */
-export interface Said extends Message { kept?: string; bars?: { from: number; to: number }; clip?: string; put?: Put; show?: string; track?: string; lane?: { id: string; track?: string }; change?: number; way?: Way }
+export interface Said extends Message { kept?: string; bars?: { from: number; to: number }; clip?: string; put?: Put; show?: string; track?: string; box?: string; lane?: { id: string; track?: string }; change?: number; way?: Way }
 
 /** What moves on every frame. Read from here while drawing, never through React. */
 export interface Now {
@@ -496,7 +498,7 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   sample: (of: string, from: number, to: number) => void; // a new sample of these bars, by where they start and end. `of`: a track, or a box in its sound
   box: (track: string, box: string, does: "switch" | "restart" | "duplicate" | "remove" | "earlier" | "later") => void | Promise<string | void>; // a box in a track's sound. It answers once it's done, with a copy's id
   renameBox: (track: string, box: string, name: string) => Wrong | Promise<Wrong>;
-  /** A Sampler's recordings. Adding answers with the new line's id, and `setRecording` takes where a knob is. */
+  /** A Sampler's recordings, and Grains', where `line` is the node. Adding answers with the new line's id, and `setRecording` takes where a knob is. */
   addRecording?: (node: string, sample: string) => Promise<string | undefined | void>;
   useRecording?: (line: string, sample: string) => void;
   setRecording?: (line: string, setting: string, at: number) => void;

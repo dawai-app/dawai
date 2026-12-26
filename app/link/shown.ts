@@ -5,7 +5,7 @@ import type { Apart, Goes, GoesBack, Clip, Control, DrumRow, Lack, Macro, MacroL
 import type { Note } from "../look/index.ts";
 import { Curves } from "./curves.ts";
 import type { Held, Of } from "./held.ts";
-import type { Moved, Mover, NodeInfo, NotLoaded, Ref, SettingInfo, Taken } from "./messages.ts";
+import type { Failed, Moved, Mover, NodeInfo, NotLoaded, Ref, SettingInfo, Taken } from "./messages.ts";
 import type { Kind, Settings } from "./records.ts";
 import { TEMPO_SCALE, amountPlace, amountWords, asNumber, atPlace, moving as words, noteNames, place, written } from "./units.ts";
 
@@ -66,6 +66,7 @@ export class Shown {
   readonly #retaken = new Set<Ref>(); // the nodes to make again because of that
   #told: readonly NotLoaded[] = [];
   #unheard = new Map<Ref, NotLoaded>(); // the same, by sample
+  #failed: ReadonlySet<Ref> = NONE;
   #relacked = false; // that has changed since the song was last made
 
   /** `moving`: where something has a setting now, if that's elsewhere than the song says. `mover`: what that is, if it's known. */
@@ -116,6 +117,14 @@ export class Shown {
     if (!changed.size) return;
     this.#relacked = true;
     for (const x of [...this.#held.all("node"), ...this.#held.all("entry")]) if (this.#samples(x).some((s) => changed.has(s))) this.#retaken.add(x.id);
+  }
+
+  /** The nodes that failed and are off, as dawai last said. */
+  fails(all: readonly Failed[]) {
+    if (!all.length && !this.#failed.size) return;
+    const now = new Set<Ref>(all.map((f) => f.node));
+    for (const id of new Set([...this.#failed, ...now])) if (this.#failed.has(id) !== now.has(id) && this.#held.is(id, "node")) this.#retaken.add(id);
+    this.#failed = now;
   }
 
   /** The samples that a node's or an entry's settings name, also by a slice of one. */
@@ -576,7 +585,9 @@ export class Shown {
   }
 
   #node(n: Of<"node">, was?: Node[], more: Partial<Node> = {}): Node {
-    const hears = this.#hears(n), recordings = this.#lines(n), now = { id: n.id, name: nameOf(n, this.#nodes.get(n.is)), ...(hears && { hears }), ...(recordings && { recordings }), settings: this.#settings(n), ...(n.on ? {} : { state: "Off", off: true }), ...more };
+    const hears = this.#hears(n), recordings = this.#lines(n), settings = this.#settings(n);
+    const silent = recordings?.length === 0 || settings.some((s) => s.recording && !s.recording.id);
+    const now = { id: n.id, name: nameOf(n, this.#nodes.get(n.is)), ...(hears && { hears }), ...(recordings && { recordings }), settings, ...(silent && { state: "No recording" }), ...(n.on ? {} : { state: "Off", off: true }), ...more, ...(n.on && this.#failed.has(n.id) && { state: "Failed, switched off" }) };
     const lack = !now.state && this.#lack([n]);
     if (lack) Object.assign(now, { state: lack.says, lack });
     const before = was?.find((x) => x.id === n.id);
@@ -627,7 +638,10 @@ export class Shown {
 
   #reads(s: SettingInfo, set: Settings = {}) {
     const value = set[s.id] ?? s.start;
-    if (s.unit === "sample") return { value: 0, words: true, text: value && typeof value === "object" && "id" in value ? this.#recording(value.id) : "Nothing" };
+    if (s.unit === "sample") {
+      const id = value && typeof value === "object" && "id" in value ? value.id : undefined;
+      return { value: 0, words: true, recording: { ...(id && { id: id as string }) }, text: id ? this.#recording(id) : "Nothing" };
+    }
     if (s.unit === "text") return { value: 0, words: true, text: (typeof value === "string" && value.trim()) || "Nothing" };
     const x = asNumber(s, value) ?? 0;
     return { value: place(s, x), text: written(s, x, this.#names) };

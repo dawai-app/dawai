@@ -176,7 +176,7 @@ export function Notice({ children, actions = [], onPress, urgent }: NoticeProps)
   );
 }
 
-export interface Message { id: string; text: string; actions?: Action[]; stays?: boolean; urgent?: boolean } // `urgent`: it's read aloud at once, and not at the next pause. `stays`: something failed or is wrong, so it waits to be closed, or taken away
+export interface Message { id: string; failed?: string; text: string; actions?: Action[]; stays?: boolean; urgent?: boolean } // `failed`: what failed, in red before the rest. `urgent`: it's read aloud at once, and not at the next pause. `stays`: something failed or is wrong, so it waits to be closed, or taken away
 
 /** Something dawai is doing that takes a while, above the notices: it goes by itself, and nothing closes it. It's read aloud
  *  once, as `aloud`, when it comes, and not at every step. */
@@ -221,7 +221,7 @@ export function Notices({ messages, onGone, busy: work }: { messages: Message[];
       onBlur={(e) => { const was = e.target; setTimeout(() => { setBusy(inside()); if (was.isConnected && !place.current?.contains(document.activeElement)) before.current = null; }); }}>
       {/* The words that are read stay as they are, and what counts up beside them says nothing. */}
       {work && <><span className="aloud">{work.aloud}</span><div className="notice" aria-live="off"><Progress name={work.name} done={work.done} /></div></>}
-      {shown.map((m) => <Notice key={m.id} urgent={m.urgent} onPress={m.stays ? undefined : () => onGone(m.id)} actions={[...(m.actions ?? []), ...(m.stays ? [{ name: "Close", onPress: () => onGone(m.id) }] : [])]}>{m.text}</Notice>)}
+      {shown.map((m) => <Notice key={m.id} urgent={m.urgent} onPress={m.stays ? undefined : () => onGone(m.id)} actions={[...(m.actions ?? []), ...(m.stays ? [{ name: "Close", onPress: () => onGone(m.id) }] : [])]}>{m.failed && <b className="failed">{m.failed} </b>}{m.text}</Notice>)}
     </div>
   );
 }

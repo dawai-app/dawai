@@ -4,6 +4,8 @@ What's new in dawai, newest first.
 
 ## 2026-12-26
 
+- When a box fails while the song plays, the window says "Failed, switched off" in red, and you can start the box again. ([#1587](https://github.com/dawai-app/dawai/pull/1587))
+- An agent's swap of a sound doesn't make it suddenly louder: the level is set by the same rule as Change to…, and the reply says so. ([#1591](https://github.com/dawai-app/dawai/pull/1591))
 - The panel has an About tab, where you read and type the song's text. ([#1581](https://github.com/dawai-app/dawai/pull/1581))
 - For building dawai: the deep check on saving prints how long each group of quick songs took. Only the printing changes. ([#1583](https://github.com/dawai-app/dawai/pull/1583))
 - A box's menu has Change to…, which swaps the module for another of the same sort in its place, and one Undo brings the old one back. ([#1585](https://github.com/dawai-app/dawai/pull/1585))

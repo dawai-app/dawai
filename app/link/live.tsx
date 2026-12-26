@@ -24,6 +24,7 @@ import { noLongerClips } from "./keep.ts";
 import { savedAs, useSaving } from "./saving.ts";
 import type { Ended, Stuck } from "./socket.ts";
 import { useBusy } from "./busy.ts";
+import { useFailed } from "./failed.ts";
 import { inTurn, useTroubles } from "./troubles.ts";
 import { place } from "./units.ts";
 
@@ -123,6 +124,7 @@ export function Live({ dawai, quit, stuck: ended, onAgain, onFirst, first }: { d
   }, [known.run]);
   useTroubles(known, setSaid);
   useBusy(known, setSaid);
+  const failedClosed = useFailed(dawai, act, setSaid);
   useHeardLater(known, who, say, unsay);
   useSilent(known, silent, say, unsay);
   useStopped(known, who, act, say, unsay);
@@ -146,7 +148,7 @@ export function Live({ dawai, quit, stuck: ended, onAgain, onFirst, first }: { d
   if (ended && known.state === "opening") return <><NoDrops /><Stopped again={onAgain} /></>;
   if (known.state === "opening") return <><NoDrops /><NotYet there={known.there} quit={quit} /></>;
   // By `key`: it keeps what's selected and open by ids, so it begins afresh with another song.
-  return <Movers value={names}><Window key={known.songs} songs={known.songs} about={about} none={!music} fault={fault} quit={quit} song={song} now={now} act={act} trouble={ended && known.state !== "on" && known.state !== "stopped" ? "stopped" : troubleOf(known)} saved={savedAs(known.saving)} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} volume={volume} unheard={playback.unheard} said={inTurn(said)} onSaid={unsay} importing={importing} onChosen={dawai.choose} first={known.songs ? undefined : first} /></Movers>;
+  return <Movers value={names}><Window key={known.songs} songs={known.songs} about={about} none={!music} fault={fault} quit={quit} song={song} now={now} act={act} trouble={ended && known.state !== "on" && known.state !== "stopped" ? "stopped" : troubleOf(known)} saved={savedAs(known.saving)} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} volume={volume} unheard={playback.unheard} said={inTurn(said)} onSaid={(id) => { failedClosed(id); unsay(id); }} importing={importing} onChosen={dawai.choose} first={known.songs ? undefined : first} /></Movers>;
 }
 
 /** Who last changed the text about the song, or took such a change back, of what this window saw happen. */
