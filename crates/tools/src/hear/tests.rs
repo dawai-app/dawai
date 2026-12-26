@@ -609,6 +609,6 @@ fn bars_heard_while_something_is_launched_or_soloed_say_that_neither_is_in_them(
     let said = hears(&mut dawai, json!({"me": "Juniper", "bars": "1-2"})).unwrap();
     let tempo = "\nThe tempo is moved now. This is measured at the song's own.";
     assert!(said.contains(tempo), "{said}");
-    let line = "What's launched or stopped now isn't in it, and it's measured as if nothing were soloed. To hear that:";
+    let line = "What's launched or stopped now isn't in it, and it's measured as if nothing were soloed. To hear what's playing now, leave out `bars`.";
     assert!(said.contains(line), "{said}");
 }

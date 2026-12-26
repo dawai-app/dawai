@@ -39,10 +39,22 @@ impl Render {
     /// where the song starts, and they fit each other. `places` are nodes that give sound and aren't in a Notes box. The
     /// cables in `shut` take no sound to the track they go to, from the very start.
     pub fn new(
+        ready: Ready,
+        start: Start,
+        places: &[NodeId],
+        shut: &[CableId],
+    ) -> Result<Render, String> {
+        Render::goes_by(ready, start, places, shut, None)
+    }
+
+    /// The same with a tempo that somebody has moved, in this course from its first sample on. It begins and goes round as `start`
+    /// does.
+    pub fn goes_by(
         mut ready: Ready,
         start: Start,
         places: &[NodeId],
         shut: &[CableId],
+        course: Option<time::Course>,
     ) -> Result<Render, String> {
         let found = places.iter().map(|&node| ready.gives(node));
         let found: Vec<(usize, usize)> = found.collect::<Result<_, _>>()?;
@@ -55,7 +67,10 @@ impl Render {
             ));
         }
         // The same way a player for the speakers begins.
-        let (player, remote) = Player::new(ready.with_shut(shut), start)?;
+        let (player, mut remote) = Player::new(ready.with_shut(shut), start)?;
+        if let Some(course) = course {
+            remote.goes_by(course);
+        }
         let speakers = (None, player.late());
         let places = found.into_iter().map(|(out, late)| (Some(out), late));
         let places: Vec<_> = [speakers].into_iter().chain(places).collect();

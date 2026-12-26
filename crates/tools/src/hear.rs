@@ -3,6 +3,7 @@
 //! - `asked` reads what an agent wants to hear.
 //! - `in_time` measures the sound while it's rendered, and gives up early if it takes too long.
 //! - `found` says what the song needs for that, and what some bars measured, as data without words.
+//! - `now` hears what's playing now, with all that's performed.
 //! - `player` has a player's first loops run, and hears those.
 //! - `along` cuts some bars into their sections, and says how loud each is.
 //! - `silence` knows why a track is silent, with `recordings` for one that only plays those, and `say` puts it all in words.
@@ -16,7 +17,7 @@ use crate::edit::{self, Tried};
 use crate::feeds_back;
 use crate::look::values::Reading;
 use crate::names::Names;
-use crate::performed::{MOST_NAMES, away, together};
+use crate::performed::{away, together};
 use crate::places::Bars;
 use crate::{Call, Dawai, GoesOn, Later, NotHere, Refusal};
 use asked::Asked;
@@ -32,7 +33,7 @@ use serde_json::json;
 pub use silence::Silence;
 pub(crate) use silence::{Why, held_up, is_muted};
 use song::{Hold, Id, Kind, NoteNames, Records, Song, Value};
-use stage::{OnTrack, Stage};
+use stage::{PlayingNow, Stage};
 use std::collections::{BTreeSet, HashSet};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
@@ -45,6 +46,7 @@ mod boxes;
 mod found;
 mod in_time;
 mod kick;
+mod now;
 mod player;
 mod push;
 mod recordings;
@@ -71,7 +73,15 @@ pub enum ToHear {
         /// track plays, so it doesn't go with `launched`.
         given: Option<stage::Performed>,
     },
-    /// The same stretch with only these tracks heard. After each of them comes what arrives at Master, before anything on it.
+    /// What's playing now, for its next four bars, with all that's performed.
+    Now {
+        playing: Arc<PlayingNow>,
+        /// Each of these is listened to by itself too, after its level.
+        tracks: Vec<Id>,
+        /// Only these are in the final mix, as with bars. If there are none, it's everything.
+        only: Vec<Id>,
+    },
+    /// Some of the timeline with only these tracks heard. After each of them comes what arrives at Master, before anything on it.
     Arriving {
         from: Ticks,
         to: Ticks,
@@ -175,6 +185,7 @@ pub(crate) fn in_turns(call: &mut Call) -> Result<Halfway, Refusal> {
     let later = match asked {
         Asked::Player(player, bars) => return player::hear(call, song, (player, bars), called),
         Asked::Bars(asked) => some_bars(call.dawai, song, asked, None, called),
+        Asked::Now(tracks) => now::hear(call.dawai, song, tracks, called),
         Asked::Grid(asked) => once_round(call.dawai, song, asked, called),
         Asked::Note(asked) => one_note(call.dawai, song, asked, called),
         Asked::Sample(asked) => sample::hear(call.dawai, song, asked, called),
@@ -188,6 +199,8 @@ struct Round {
     first: String,
     /// It goes round by itself. Without this it's bars of the timeline with what a player gives in them, and it's measured as those.
     by_itself: bool,
+    /// Of the tracks that are listened to, nobody hears the others. Those play too.
+    only_these: bool,
     /// What to say if there's no time for it. Without it that's what is said of bars.
     too_long: Option<Refusal>,
     /// Its clips are in the grid.
@@ -198,6 +211,8 @@ struct Round {
     no_notes: Vec<(Id, String)>,
     /// What to say of the timeline's automation. A clip there has its own place in it, so nothing.
     automated: Option<fn(&Names, &[Id], i64) -> String>,
+    /// It's what's playing now, and its ticks are counted by that.
+    now: Option<Arc<PlayingNow>>,
 }
 
 /// The song that's played: a copy, with every edit in it, also those that wait to land.
@@ -286,6 +301,8 @@ fn once_round(
     let round = Round {
         first: first + &player::not_in_it(stage, &names, |clip| grid.clips.contains(&clip)),
         by_itself: true,
+        only_these: false,
+        now: None,
         too_long: Some(too_long_round(&grid, &names)),
         is_in_grid: true,
         launched: grid.clips,
@@ -318,7 +335,10 @@ fn some_bars(
     let stage = dawai.stage();
     let records = &song.records;
     let names = Names::new(records);
-    let only_these = round.is_none() && !asked.tracks.is_empty();
+    let only_these = match &round {
+        None => !asked.tracks.is_empty(),
+        Some(round) => round.only_these,
+    };
     let by_itself = round.as_ref().is_some_and(|round| round.by_itself);
     let listed_already = by_itself || only_these;
     let tracks = match listed_already {
@@ -339,7 +359,7 @@ fn some_bars(
         Some(round) => round.first.clone(),
         None => {
             let mut first = first_line(stage, bars, heard) + &song.tried;
-            first += &elsewhere(stage, &names);
+            first += &elsewhere(stage, "`bars`");
             // One that only goes into what's asked for is in it too.
             let is_heard = |track: Id| {
                 let into = || reaches(records, &reading, track);
@@ -354,7 +374,8 @@ fn some_bars(
             first
         }
     };
-    if stage.tempo_taken().is_some() {
+    let playing = round.as_ref().and_then(|round| round.now.clone());
+    if stage.tempo_taken().is_some() && playing.is_none() {
         first += "\nThe tempo is moved now. This is measured at the song's own.";
     }
     let master = names.name(Id::MAIN);
@@ -387,6 +408,14 @@ fn some_bars(
     };
     // What the tracks play besides what's in these bars.
     let besides = match round.as_ref().filter(|round| round.by_itself) {
+        // From its beginning it's all there.
+        Some(_)
+            if playing
+                .as_ref()
+                .is_some_and(|playing| playing.from > Ticks(0)) =>
+        {
+            feeds_back::heard_from_later(records, &tracks, f64::MAX, bars.0, !only_these)
+        }
         Some(round) => {
             let says = round.automated;
             says.map_or_else(String::new, |says| says(&names, &tracks, bars.1))
@@ -413,6 +442,7 @@ fn some_bars(
         called: track_names,
         spelled: names.notes,
         bars: names.bars().clone(),
+        playing,
         only_two,
         stretches,
         not_loaded,
@@ -523,11 +553,9 @@ fn automated_by_the_timeline(names: &Names, heard: &[Id], last: i64) -> String {
     )
 }
 
-/// For bars of the timeline while something else is what plays, or is heard.
-fn elsewhere(stage: &Stage, names: &Names) -> String {
-    let away = away(stage);
-    let soloed = !stage.soloed().is_empty();
-    let but = match (away.is_empty(), soloed) {
+/// For bars of the timeline while something else is what plays, or is heard. `without`: what to leave out to hear that.
+fn elsewhere(stage: &Stage, without: &str) -> String {
+    let but = match (away(stage).is_empty(), !stage.soloed().is_empty()) {
         (true, false) => return String::new(),
         (true, true) => "It's measured as if nothing were soloed.",
         (false, false) => "What's launched or stopped now isn't in it.",
@@ -535,25 +563,7 @@ fn elsewhere(stage: &Stage, names: &Names) -> String {
             "What's launched or stopped now isn't in it, and it's measured as if nothing were soloed."
         }
     };
-    let mut line = format!("\nThis is the song's timeline. {but}");
-    let clips = away.iter().filter_map(|on| match &on.plays {
-        OnTrack::Clip { clip, .. } if !on.is_gone => Some(json!(names.name(*clip)).to_string()),
-        _ => None,
-    });
-    let mut clips: Vec<String> = clips.collect();
-    if !clips.is_empty() {
-        let more = clips.len().saturating_sub(MOST_NAMES);
-        clips.truncate(MOST_NAMES);
-        let and = match more {
-            0 => String::new(),
-            more => format!(" and {more} more"),
-        };
-        line += &format!(
-            r#" To hear that: "what": [{}]{and}, without "bars"."#,
-            clips.join(", ")
-        );
-    }
-    line
+    format!("\nThis is the song's timeline. {but} To hear what's playing now, leave out {without}.")
 }
 
 /// Where each of the bars ends, in seconds after the first begins: for how many there's time for. By the song with every edit
@@ -602,6 +612,7 @@ struct Words {
     /// How the song's key spells their notes.
     spelled: NoteNames,
     bars: Bars,
+    playing: Option<Arc<PlayingNow>>,
     /// Only two tracks were asked for, so there's no closer look to offer.
     only_two: bool,
     stretches: along::Stretches,
@@ -976,6 +987,13 @@ pub(crate) fn waiting(stage: &Stage) -> String {
 }
 
 impl Words {
+    /// `17|1`: where a tick is in the song.
+    fn place(&self, at: Ticks) -> String {
+        let playing = self.playing.as_ref();
+        self.bars
+            .place(playing.map_or(at, |playing| playing.place(at)))
+    }
+
     fn reply(&self, known: &Known, heard: &Heard, aimed: Option<&Aimed>) -> String {
         let Some(found) = known.found(heard) else {
             return self.first.clone();
@@ -1023,7 +1041,7 @@ impl Words {
         let own = known.fed.iter().filter(has_notes);
         let own: Vec<&str> = own.map(|&at| &self.called[at][..]).collect();
         let names: Vec<&str> = self.called.iter().map(|name| &name[..]).collect();
-        let place = |beat| self.bars.place(known.at(beat));
+        let place = |beat| self.place(known.at(beat));
         let clashes = found.clashes.as_ref().map_or_else(String::new, |worst| {
             say::clashes(worst, &names, &place, self.only_two)
         });
@@ -1039,7 +1057,7 @@ impl Words {
                 return None;
             }
             let begins = in_time::begins(&heard.starts, track.id);
-            let at = |note: usize| begins.get(note).map(|&at| self.bars.place(at));
+            let at = |note: usize| begins.get(note).map(|&at| self.place(at));
             let late = timing.late.iter();
             Some(say::OffTime {
                 name: self.called[*place].clone(),
