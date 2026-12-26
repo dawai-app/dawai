@@ -1834,4 +1834,17 @@ fn a_source_an_agent_puts_in_the_place_of_another_is_no_louder() {
     let says = desk.does(json!([{"swap": "lead/source", "is": "saw", "set": {"level": "-12 dB"}}]));
     assert_eq!(level(&desk), -12.0);
     assert!(!says.contains("no louder than before"), "{says}");
+    // A curve moves all the same, or it would still play the Saw at the Pluck's number.
+    desk.undoes(None);
+    desk.does(json!([{"curve": "lead/source.level", "are": "1|1 -3.5 dB"}]));
+    let says = desk.does(json!([{"swap": "lead/source", "is": "saw", "set": {"level": "-12 dB"}}]));
+    assert_eq!(level(&desk), -12.0);
+    let records = desk.records();
+    let (_, point) = records.of(Kind::Point).next().unwrap();
+    let value = point.get("value").and_then(|value| value.number()).unwrap();
+    assert!((value - -25.1).abs() < 0.01, "{value}");
+    assert!(
+        says.contains("1 point of its level's curves moved too"),
+        "{says}"
+    );
 }

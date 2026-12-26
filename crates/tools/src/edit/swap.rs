@@ -262,14 +262,14 @@ fn node(draft: &mut Making, fields: &Fields, id: Id) -> Result<String, Refusal> 
         (swap, names.name(id), all_it_has(&reading, id))
     };
     let set = fields.get("set").filter(|set| !set.is_null());
-    // A source is about as loud as the one that was there, unless the agent says how loud. It's asked before the swap.
+    // A source is about as loud as the one that was there. A level the agent gives wins over that, but its curves move all
+    // the same, or they'd still play the old one's numbers. It's asked before the swap.
     let says_level = set.and_then(|set| set.get("level")).is_some();
     let song = draft.records();
     let was = song.value(id, "is");
     let level = was
         .as_ref()
         .and_then(Value::text)
-        .filter(|_| !says_level)
         .and_then(|was| levels::Level::of(song, id, was, &swap.is));
     let before = draft.draft.steps().len();
     let added = from_draft(draft, |draft| draft.swap(swap))?;
@@ -299,13 +299,21 @@ fn node(draft: &mut Making, fields: &Fields, id: Id) -> Result<String, Refusal> 
     if let Some(points) = new_level
         && let Some(level) = info(reading.song, id).and_then(|kind| kind.setting("level"))
     {
-        let name = names.setting(id, "level");
-        let now = reading.before(id, level);
-        says.push_str(&format!(". {name} is {now} now, so it's no louder than before"));
-        if points > 0 {
-            let curve = if points == 1 { "point" } else { "points" };
+        let curve = if points == 1 { "point" } else { "points" };
+        if !says_level {
+            let name = names.setting(id, "level");
+            let now = reading.before(id, level);
             says.push_str(&format!(
-                ", and {points} {curve} of its curves moved with it"
+                ". {name} is {now} now, so it's no louder than before"
+            ));
+            if points > 0 {
+                says.push_str(&format!(
+                    ", and {points} {curve} of its curves moved with it"
+                ));
+            }
+        } else if points > 0 {
+            says.push_str(&format!(
+                ". {points} {curve} of its level's curves moved too, so it's no louder than before"
             ));
         }
     }
