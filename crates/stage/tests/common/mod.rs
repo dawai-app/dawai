@@ -141,6 +141,36 @@ pub fn replay<'a>(
 /// for what the record had when it was made.
 pub type GivesBack = BTreeMap<(u64, Id, String), u64>;
 
+fn gives_a_value(fact: &Fact) -> bool {
+    let Fact::Set {
+        id,
+        field,
+        was,
+        now,
+    } = fact
+    else {
+        return false;
+    };
+    let field = field.to_string();
+    let names_none = [was, now].into_iter().flatten().all(|v| v.id().is_none());
+    names_none
+        && match id.kind() {
+            Kind::Node => field.starts_with("set."),
+            Kind::Cable => field == "amount",
+            _ => false,
+        }
+}
+
+/// Whether they do something to the same thing that isn't a value.
+fn both_do_more(undo: &Change, other: &Change) -> bool {
+    let spot = |fact: &Fact| match fact {
+        Fact::Set { id, field, .. } => (*id, Some(*field)),
+        fact => (fact.id(), None),
+    };
+    let mut more = undo.facts.iter().filter(|fact| !gives_a_value(fact));
+    more.any(|fact| other.facts.iter().any(|its| spot(its) == spot(fact)))
+}
+
 /// Which undos do that, once exactly these have landed. `all` is the song's changes but for those that left the queue unheard, and
 /// `early` the undos that landed before what they undid.
 ///
@@ -152,6 +182,8 @@ pub fn gives_back(
     made_on: &BTreeMap<u64, Vec<On>>,
 ) -> GivesBack {
     let mut gives = GivesBack::new();
+    // For each of those, the older change that waits.
+    let mut waits = BTreeMap::<(u64, Id, String), u64>::new();
     // Every fact that sets a value, by the setting: whose, what it undoes and what it was made on.
     let mut of = BTreeMap::<(Id, String), Vec<(u64, Option<u64>, On)>>::new();
     let by_number: BTreeMap<u64, &Change> = all.iter().map(|c| (c.number, *c)).collect();
@@ -163,23 +195,11 @@ pub fn gives_back(
         let undone = undone.map(Some).chain(std::iter::repeat(None));
         let facts = change.facts.iter().zip(&made_on[&change.number]);
         for ((fact, on), undone) in facts.zip(undone) {
-            let Fact::Set {
-                id,
-                field,
-                was,
-                now,
-            } = fact
-            else {
+            let Fact::Set { id, field, .. } = fact else {
                 continue;
             };
             let field = field.to_string();
-            let names_none = [was, now].into_iter().flatten().all(|v| v.id().is_none());
-            let is_value = match id.kind() {
-                Kind::Node => field.starts_with("set."),
-                Kind::Cable => field == "amount",
-                _ => false,
-            };
-            if !is_value || !names_none {
+            if !gives_a_value(fact) {
                 continue;
             }
             let spot = (*id, field);
@@ -193,16 +213,21 @@ pub fn gives_back(
                 // itself, what waited then may still wait.
                 let older = { before.iter().rev() }.find(|(n, ..)| *n < undone);
                 let gave = |n: u64| gives.get(&(n, spot.0, spot.1.clone())).copied();
-                let still_waits = older.is_some_and(|(n, _, made_on)| {
-                    made_on == on && (!landed.contains(n) || gave(*n).is_some())
+                let waiting = older.filter(|(_, _, made_on)| made_on == on);
+                let waiting = waiting.and_then(|(n, ..)| match landed.contains(n) {
+                    true => waits.get(&(*n, spot.0, spot.1.clone())).copied(),
+                    false => Some(*n),
                 });
+                // An edit is never heard in halves.
+                let waiting = waiting.filter(|n| !both_do_more(change, by_number[n]));
                 let undone_on = { before.iter() }.find(|(n, ..)| *n == undone);
                 let is_same = undone_on.is_some_and(|(_, _, made_on)| made_on == on);
-                if still_waits && is_same {
+                if let Some(waiting) = waiting.filter(|_| is_same) {
                     let heard =
                         { before.iter().rev() }.find(|(n, ..)| *n < undone && landed.contains(n));
                     let by = heard.map_or(0, |(n, ..)| gave(*n).unwrap_or(*n));
                     gives.insert((change.number, spot.0, spot.1.clone()), by);
+                    waits.insert((change.number, spot.0, spot.1.clone()), waiting);
                 } else {
                     // Of a group, the oldest counts.
                     gives.remove(&(change.number, spot.0, spot.1.clone()));

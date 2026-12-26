@@ -74,7 +74,8 @@ impl Stage {
     }
 
     /// Whether this one still waits, over an older one that waits to set the same knob, and nobody has touched its things since. An
-    /// undo then only takes it out, as a cancel does. Otherwise the older one's value would be heard before its moment.
+    /// undo then only takes it out, as a cancel does. Otherwise the older one's value would be heard before its moment. If this one is
+    /// an undo itself, what it undid waits again, unless that does something else too: then a redo is heard at once, all of it.
     fn goes_unheard(&self, number: u64) -> bool {
         let is_edit = |number| self.queue.get(&number).is_some_and(|i| i.cue.is_none());
         let change = self.song.change(number).filter(|c| c.group.is_none());
@@ -82,6 +83,9 @@ impl Stage {
             return false;
         };
         if !self.landing.is_over_another(number) || self.song.undone_by(number).is_some() {
+            return false;
+        }
+        if !change.undoes.is_empty() && !self.landing.only_gives_values(number) {
             return false;
         }
         let ids: BTreeSet<Id> = change.facts.iter().map(Fact::id).collect();

@@ -1,8 +1,9 @@
 //! Undo of a knob while an older change still waits to set it. It gives back what was heard, and what waits goes on waiting (#1653).
 //! At 120 beats a minute in 4/4 a bar is 96,000 samples.
 use common::{all_nodes, by};
-use song::{Id, Part, Song, Step};
+use song::{Id, Kind, Part, Song, Step, Value};
 use stage::{Ask, Asked, Stage, Told, When};
+use time::Ticks;
 
 mod common;
 
@@ -34,6 +35,35 @@ impl Tried {
     fn turn(&mut self, to: f64, ask: Ask) -> u64 {
         let steps = vec![Step::set(self.level, "set.level", to)];
         self.stage.edit(steps, ask).unwrap().unwrap().number
+    }
+
+    /// In a clip that plays from the start.
+    fn note(&mut self) -> Id {
+        let time = |ticks| Value::Time(Ticks(ticks));
+        let of = |song: &mut Song| {
+            let (track, mut steps) = song.new_track("Bass", 1, 1.0);
+            let [clip, note] = [Kind::Clip, Kind::Note].map(|kind| song.new_id(kind));
+            let fields = [
+                ("in", track.into()),
+                ("name", "Line".into()),
+                ("loop", time(3_840)),
+                ("from", time(0)),
+                ("at", time(0)),
+                ("for", time(10 * 3_840)),
+            ];
+            let its = [
+                ("in", clip.into()),
+                ("at", time(0)),
+                ("pitch", 60i64.into()),
+                ("len", time(240)),
+                ("vel", 100i64.into()),
+            ];
+            steps.extend([Step::make(clip, fields), Step::make(note, its)]);
+            (steps, note)
+        };
+        let (steps, note) = self.stage.make_steps(of);
+        self.stage.edit(steps, person()).unwrap().unwrap();
+        note
     }
 
     fn undo(&mut self, number: u64, ask: Ask) -> Asked {
@@ -150,5 +180,37 @@ fn undoing_one_that_waits_brings_no_other_forward() {
         assert_eq!(t.in_bar(4), 0.0);
         assert_eq!(t.waiting(), [first]);
         assert_eq!(t.in_bar(5), -3.0);
+    }
+}
+
+/// An agent takes back its own edit, that has landed or not, and a person brings the edit back before its bar. A value waits again. With
+/// a note's velocity in the same edit, all of it is heard at once: never the one without the other.
+#[test]
+fn what_is_brought_back_before_its_bar_is_never_heard_in_halves() {
+    for with_a_note in [false, true] {
+        for lands_first in [false, true] {
+            let mut t = tried();
+            let note = t.note();
+            let mut steps = vec![Step::set(t.level, "set.level", -3.0)];
+            steps.extend(with_a_note.then(|| Step::set(note, "vel", 120i64)));
+            let edit = t.stage.edit(steps, agent(When::AtBar(5)));
+            let edit = edit.unwrap().unwrap().number;
+            let undo = t.undo(edit, agent(When::Bar)).number;
+            if lands_first {
+                assert_eq!(t.in_bar(2), 0.0);
+            }
+            t.undo(undo, person());
+            let heard = |t: &Tried| (t.level(), t.stage.sound().value(note, "vel"));
+            let [before, after] = [(0.0, 100i64), (-3.0, 120)].map(|(db, v)| (db, Some(v.into())));
+            let about = format!("with a note: {with_a_note}, lands first: {lands_first}");
+            if with_a_note {
+                assert_eq!(heard(&t), after, "{about}");
+            } else {
+                assert_eq!(heard(&t), before, "{about}");
+                assert_eq!(t.waiting(), [edit], "{about}");
+                assert_eq!(t.in_bar(4), 0.0, "{about}");
+                assert_eq!(t.in_bar(5), -3.0, "{about}");
+            }
+        }
     }
 }

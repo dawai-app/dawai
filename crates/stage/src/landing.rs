@@ -24,6 +24,21 @@ struct Pending {
     clips_gone: HashSet<Id>,
 }
 
+impl Pending {
+    /// Whether this undo and the other change do something to the same thing that isn't a value.
+    fn brings_more_of(&self, other: &Pending) -> bool {
+        let mut more = self.facts.iter().filter(|fact| !gives_a_value(fact));
+        more.any(|fact| other.facts.iter().any(|its| spot(its) == spot(fact)))
+    }
+}
+
+fn spot(fact: &Fact) -> Spot {
+    match fact {
+        Fact::Set { id, field, .. } => (*id, Some(*field)),
+        fact => (fact.id(), None),
+    }
+}
+
 /// What a fact was made on.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct On {
@@ -335,7 +350,7 @@ impl<'a> Together<'a> {
                             id,
                         });
                     }
-                    let before = self.heard_before(&change.undoes, fact, on, set);
+                    let before = self.heard_before(change, fact, on, set);
                     if before.is_none() {
                         self.is_under(number, fact);
                         self.remembers(number, fact, on, set);
@@ -407,10 +422,11 @@ impl<'a> Together<'a> {
     }
 
     /// What an undo gives back if the song's own value is one that an older change still waits to set: what was heard before, with
-    /// the change that had set that. By that mark the older one has something to do again.
+    /// the change that had set that. By that mark the older one has something to do again. Not if the undo also brings back something
+    /// else that the older one does: an edit is never heard in halves.
     fn heard_before(
         &self,
-        undoes: &[u64],
+        undo: &Pending,
         fact: &Fact,
         on: &On,
         set: &BTreeSet<u64>,
@@ -418,13 +434,13 @@ impl<'a> Together<'a> {
         let Fact::Set { id, field, now, .. } = fact else {
             return None;
         };
-        if undoes.is_empty() {
+        if undo.undoes.is_empty() {
             return None;
         }
         let all = (*id, *field, 0)..=(*id, *field, u64::MAX);
         let mut all = self.under.range(all);
         all.find_map(|((_, _, undone), under)| {
-            if !undoes.contains(undone) || under.on != *on {
+            if !undo.undoes.contains(undone) || under.on != *on {
                 return None;
             }
             let older = self.landing.pending.range(under.mark + 1..*undone);
@@ -434,7 +450,8 @@ impl<'a> Together<'a> {
                 its.map(|its| (number, its))
             })?;
             let is_the_songs = matches!(fact, Fact::Set { now: its, .. } if its == now);
-            (is_the_songs && of == on && !set.contains(older))
+            let is_whole = || !undo.brings_more_of(&self.landing.pending[older]);
+            (is_the_songs && of == on && !set.contains(older) && is_whole())
                 .then(|| (under.was.clone(), under.mark))
         })
     }
@@ -935,6 +952,11 @@ impl Landing {
         self.never_was(number);
         self.pending.remove(&undo);
         true
+    }
+
+    /// Whether it does nothing but give settings and cables' amounts a value.
+    pub fn only_gives_values(&self, number: u64) -> bool {
+        self.pending[&number].facts.iter().all(gives_a_value)
     }
 
     /// Whether it still has to set what an older change waits to set too. Undone before either is heard, the song has the older one's
