@@ -20,8 +20,8 @@ use song::saving::{Opened, Samples, Saver};
 use song::{AddSample, By, Fact, Id, Kind, People, Records, Song, Step, Value, Who};
 use sound_files::NewWav;
 use stage::{
-    Act, Ask, Asked, Cancelled, CantKeep, First, Keep, KeepPress, Landed, NotKept, Press, Refused,
-    Stage, StoppedAgents, Told, Turn, When,
+    Act, Ask, Asked, Cancelled, CantKeep, First, Keep, KeepPress, Landed, NotKept, Press,
+    RecordingOver, Refused, Stage, StoppedAgents, Told, Turn, When,
 };
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
@@ -36,6 +36,7 @@ mod guests;
 mod hands;
 mod measures;
 mod presence;
+mod recording;
 mod runs;
 mod tempo;
 #[cfg(test)]
@@ -2715,7 +2716,7 @@ impl link::Dawai for OpenSong {
     }
 
     fn edit(&mut self, steps: Vec<Step>, ask: Ask) -> Result<Option<Asked>, Refused> {
-        self.edit(steps, ask)
+        self.edit_in_a_window(steps, ask)
     }
 
     fn turns(&mut self, to: Step, ask: Ask) -> Result<(), Refused> {
@@ -2740,6 +2741,10 @@ impl link::Dawai for OpenSong {
 
     fn gives_the_tempo_back(&mut self, who: &Who) -> bool {
         self.gives_the_tempo_back(who)
+    }
+
+    fn records(&mut self, on: bool, by: By) -> Result<RecordingOver, Refused> {
+        self.records(on, by)
     }
 
     fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {

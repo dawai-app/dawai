@@ -28,6 +28,9 @@ impl OpenSong {
 
     pub fn has_window(&mut self, is_seen: bool) {
         self.is_seen = is_seen;
+        if !is_seen {
+            self.records_no_more();
+        }
         self.may_be_silent_again();
     }
 

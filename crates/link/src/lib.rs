@@ -37,8 +37,8 @@ pub use windows::{NotHere, Playback, Saving, Volume, Windows};
 
 use song::{AddSample, Id, Song, Step, Who};
 use stage::{
-    Act, Ask, Asked, Cancelled, CantKeep, Keep, KeepPress, Moving, NotKept, Refused, Stage,
-    StoppedAgents, When,
+    Act, Ask, Asked, Cancelled, CantKeep, Keep, KeepPress, Moving, NotKept, RecordingOver, Refused,
+    Stage, StoppedAgents, When,
 };
 use time::Ticks;
 
@@ -178,6 +178,9 @@ pub trait Dawai {
     fn let_go_note(&mut self, by: (u64, u64));
     /// The connection with this number is over, and so all its keys are up.
     fn lets_go_of_notes(&mut self, line: u64);
+    /// Turns recording of knob moves on or off. What was recorded is said once it goes off, and that can be nothing. Turning it on or
+    /// off again changes nothing.
+    fn records(&mut self, on: bool, by: song::By) -> Result<RecordingOver, Refused>;
     fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused>;
     fn cancel(&mut self, number: u64, by: song::By) -> Result<Cancelled, Refused>;
     /// Ends everything that agents have waiting or running: see [`Stage::stop_agents`].
