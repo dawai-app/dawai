@@ -18,7 +18,7 @@ use time::Ticks;
 /// What there is, for refusing what there isn't.
 pub const THERE_IS: &str = "An edit can set, write notes, use a note tool, draw a curve, connect, \
 disconnect, swap, add or remove a track, a node, a macro, a clip, a row, a section, a tempo or a signature, add a sample or a player, \
-copy a clip, bars, a track or a node, move a node, clear bars, add bars or take them out, and keep what was heard";
+copy a clip, bars, a track or a node, move a clip or a node, clear bars, add bars or take them out, and keep what was heard";
 /// The first of these in a step says what it is. An `add`, a `shape` or a `swap` can have a `set`, so that comes after them.
 pub(crate) const WORDS: [&str; 13] = [
     "add",
@@ -162,32 +162,16 @@ fn moves(draft: &mut Making, fields: &Fields) -> Result<Vec<Act>, Refusal> {
         Some(name) => Some(draft.reading().names.find(name)?.id),
         None => None,
     };
-    match id.filter(|id| id.kind() == Kind::Node) {
-        Some(id) => node::move_it(draft, fields, id).map(|says| vec![Act::Said(says)]),
-        None => Err(way_round(&draft.reading(), fields)),
-    }
-}
-
-/// What isn't there yet, but can be had another way.
-fn way_round(reading: &Reading, fields: &Fields) -> Refusal {
-    let wrong = "dawai can only move a node so far";
-    let thing = maybe(fields, "move").ok().flatten();
-    let id = thing.and_then(|name| reading.names.find(name).ok());
-    let id = id.map(|thing| thing.id);
-    let fix = match id {
-        Some(id) if id.kind() == Kind::Clip => {
-            let name = reading.names.name(id);
-            let name = name.split_once('/').map_or(name.clone(), |(track, clip)| {
-                format!("{}/{clip}", plain(track))
-            });
-            format!(
-                "Set where it starts: {{\"set\": {{\"{name}.at\": \"25|1\"}}}}. To put it on another track or in the \
-                 grid, copy it there and remove the first"
-            )
+    match id.map(|id| (id.kind(), id)) {
+        Some((Kind::Node, id)) => {
+            node::move_it(draft, fields, id).map(|says| vec![Act::Said(says)])
         }
-        _ => THERE_IS.into(),
-    };
-    Refusal::new(wrong, fix)
+        Some((Kind::Clip, id)) => copy::move_clip(draft, fields, id),
+        _ => Err(Refusal::new(
+            "dawai can only move a clip or a node",
+            THERE_IS,
+        )),
+    }
 }
 
 fn not_yet(what: &str) -> Refusal {
@@ -615,10 +599,15 @@ fn in_the_grid(reading: &Reading, fields: &Fields, track: Id) -> Result<NewPlace
 }
 
 /// The row that `"row"` says.
-pub fn row_of(reading: &Reading, fields: &Fields, track: Id) -> Result<RowAt, Refusal> {
+pub fn row_of(
+    reading: &Reading,
+    fields: &Fields,
+    track: Id,
+    moved: Option<Id>,
+) -> Result<RowAt, Refusal> {
     match &fields["row"] {
         Json::Bool(true) => Ok(RowAt::Free(reading.names.free_row())),
-        Json::String(name) => Ok(RowAt::In(row_called(reading, track, name)?)),
+        Json::String(name) => Ok(RowAt::In(row_called(reading, track, name, moved)?)),
         _ => {
             let wrong = "\"row\" takes the name of a row, or true";
             let fix = "Use \"row\": \"Row 1\", or \"row\": true for the first one that's free";
@@ -628,7 +617,7 @@ pub fn row_of(reading: &Reading, fields: &Fields, track: Id) -> Result<RowAt, Re
 }
 
 /// The row of this name, if the track has no clip there. One that isn't there isn't made, or a slip would make another.
-fn row_called(reading: &Reading, track: Id, name: &str) -> Result<Id, Refusal> {
+fn row_called(reading: &Reading, track: Id, name: &str, moved: Option<Id>) -> Result<Id, Refusal> {
     let names = &reading.names;
     let found = match names.row_called(name) {
         Some(row) => Ok(Thing {
@@ -670,12 +659,24 @@ fn row_called(reading: &Reading, track: Id, name: &str) -> Result<Id, Refusal> {
             ));
         }
     };
+    row_is_free(reading, track, row, moved)?;
+    Ok(row)
+}
+
+/// Refused if the track has a clip there, other than one that's being moved.
+pub fn row_is_free(
+    reading: &Reading,
+    track: Id,
+    row: Id,
+    moved: Option<Id>,
+) -> Result<(), Refusal> {
+    let names = &reading.names;
     let clips = inside(reading.song, track, Kind::Clip);
     let is_there =
         |clip: &Id| reading.song.value(*clip, "row").and_then(|row| row.id()) == Some(row);
     let there = clips.into_iter().find(is_there);
-    match there {
-        None => Ok(row),
+    match there.filter(|clip| Some(*clip) != moved) {
+        None => Ok(()),
         Some(clip) => Err(Refusal::new(
             format!(
                 "{} already has a clip in {}: {}",

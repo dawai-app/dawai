@@ -2,7 +2,7 @@
 //! own action for each. What's here is what an agent can write, what it's told, and what was in the way: the clips that
 //! were there before a step are compared with how they are after it.
 use super::act::{Act, added_from};
-use super::step::{Fields, THERE_IS, maybe, needed, only, row_of, with_article};
+use super::step::{Fields, THERE_IS, maybe, needed, only, row_is_free, row_of, with_article};
 use super::{Making, from_draft};
 use super::{bars::fills, unseen::Read};
 use super::{node, remove};
@@ -11,11 +11,14 @@ use crate::about::{few, in_order, time_in, timeline, track_of};
 use crate::look::values::Reading;
 use crate::places::plain;
 use serde_json::Value as Json;
-use song::{Along, ClipAt, CopyBars, CopyTrack, Id, Kind, Outcome, Record, Records, Step, Value};
+use song::{
+    Along, ClipAt, CopyBars, CopyTrack, Id, Kind, Outcome, Record, Records, RowAt, Step, Value,
+};
 use std::collections::HashSet;
 use time::Ticks;
 
 const COPY: &str = "Use {\"copy\": \"bass/Answer\", \"at\": \"17|1\"}";
+const MOVE: &str = "Use {\"move\": \"bass/Answer\", \"at\": \"25|1\"}";
 const SOME_BARS: &str =
     "Use {\"copy\": [\"drums\", \"bass\"], \"bars\": \"1-8\", \"at\": \"17|1\"}";
 const CLEAR: &str = "Use {\"clear\": [\"bass\"], \"bars\": \"17-24\"}";
@@ -43,6 +46,14 @@ pub enum Done {
         from: String,
         source: Id,
         copy: Id,
+    },
+    Moved {
+        /// What the clip was called before.
+        from: String,
+        clip: Id,
+        in_a_new_row: bool,
+        /// The automation that had no place on the other track: what it moved, and the setting.
+        gone: Vec<(Id, String)>,
     },
 }
 
@@ -305,7 +316,7 @@ fn clip(draft: &mut Making, fields: &Fields, source: Id) -> Result<Vec<Act>, Ref
                 if over {
                     return Err(not_in_the_grid());
                 }
-                let row = row_of(&reading, fields, track)?;
+                let row = row_of(&reading, fields, track, None)?;
                 ClipAt::Grid { track, row }
             }
             (false, false) => {
@@ -313,11 +324,7 @@ fn clip(draft: &mut Making, fields: &Fields, source: Id) -> Result<Vec<Act>, Ref
                     "Use \"at\": \"17|1\" for the timeline, or \"row\": \"Row 1\" for the grid";
                 return Err(Refusal::new("A copy needs a place", fix));
             }
-            _ => {
-                let wrong = "A clip is either on the timeline or in the grid";
-                let fix = "Use \"at\" and \"for\", or only \"row\"";
-                return Err(Refusal::new(wrong, fix));
-            }
+            _ => return Err(one_of_the_two()),
         };
         let before = clips_on(&reading, &[track]);
         (to, name, names.with_id(source), before)
@@ -343,6 +350,155 @@ fn clip(draft: &mut Making, fields: &Fields, source: Id) -> Result<Vec<Act>, Ref
     let mut acts = vec![Act::Copied(done)];
     acts.extend(cut.map(Act::Said));
     Ok(acts)
+}
+
+/// A `move` of a clip: the same words as a `copy` of one, but it's the clip itself that goes there.
+pub(super) fn move_clip(
+    draft: &mut Making,
+    fields: &Fields,
+    clip: Id,
+) -> Result<Vec<Act>, Refusal> {
+    only(
+        fields,
+        "move",
+        &["move", "to", "at", "row", "for", "name", "over"],
+    )?;
+    let over = over(fields)?;
+    let is_given = |name: &str| fields.get(name).is_some_and(|value| !value.is_null());
+    let (to, name, from, before, curves) = {
+        let reading = draft.reading();
+        let names = &reading.names;
+        let record = reading.song.get(clip);
+        let own = record.and_then(Record::owner);
+        let track = match maybe(fields, "to")? {
+            Some(to) => names.find_one_of(to, &[Kind::Track])?.id,
+            None => own.unwrap_or(clip),
+        };
+        if track.kind() != Kind::Track {
+            let wrong = format!(
+                "{} isn't a track, so it can't have clips",
+                names.name(track)
+            );
+            return Err(Refusal::new(wrong, "Use the name of a track for \"to\""));
+        }
+        let name = match maybe(fields, "name")? {
+            Some(name) => {
+                names.can_call(Some(clip), Some(track), name)?;
+                Some(name.trim().to_string())
+            }
+            None => None,
+        };
+        // Where it is now: a place on the timeline, or a row.
+        let is_at = time_in(reading.song, clip, "at");
+        let is_in = reading.song.value(clip, "row").and_then(|row| row.id());
+        let long = |at: Ticks| {
+            let bars = crate::places::Bars::of_clip_at(reading.song, at);
+            let long = maybe(fields, "for")?.map(|long| bars.read_length(long));
+            long.transpose()
+        };
+        let to = match (is_given("at"), is_given("row")) {
+            (true, false) => {
+                let at = names.bars().read_place(needed(fields, "at", MOVE)?)?;
+                let long = long(at)?;
+                ClipAt::Song { track, at, long }
+            }
+            (false, true) if !is_given("for") => {
+                if over {
+                    return Err(not_in_the_grid());
+                }
+                let moved = Some(clip).filter(|_| own == Some(track));
+                let row = row_of(&reading, fields, track, moved)?;
+                ClipAt::Grid { track, row }
+            }
+            (false, false) if is_given("to") => match (is_at, is_in) {
+                (Some(at), _) => ClipAt::Song {
+                    track,
+                    at,
+                    long: long(at)?,
+                },
+                (None, Some(row)) if !is_given("for") => {
+                    if over {
+                        return Err(not_in_the_grid());
+                    }
+                    row_is_free(&reading, track, row, Some(clip))?;
+                    ClipAt::Grid {
+                        track,
+                        row: RowAt::In(row),
+                    }
+                }
+                _ => return Err(one_of_the_two()),
+            },
+            (false, false) => {
+                let fix = "Use \"at\": \"17|1\" for the timeline, \"row\": \"Row 1\" for the grid, or \"to\" for another \
+                           track";
+                return Err(Refusal::new("A move needs a place", fix));
+            }
+            _ => return Err(one_of_the_two()),
+        };
+        let stays = own == Some(track)
+            && name
+                .as_deref()
+                .is_none_or(|name| reading.song.name(clip) == Some(name))
+            && match &to {
+                ClipAt::Song { at, long, .. } => {
+                    is_at == Some(*at)
+                        && long.is_none_or(|long| time_in(reading.song, clip, "for") == Some(long))
+                }
+                ClipAt::Grid { row, .. } => is_in.is_some_and(|is_in| *row == RowAt::In(is_in)),
+            };
+        if stays {
+            let said = format!("{} is there already", names.name(clip));
+            return Ok(vec![Act::Said(said)]);
+        }
+        let mut before = clips_on(&reading, &[track]);
+        before.retain(|was| was.clip != clip);
+        let curves = reading.song.naming_of(clip, Kind::Curve);
+        let curves = curves.filter_map(|curve| {
+            let record = reading.song.get(curve)?;
+            let node = record.get("node").and_then(Value::id)?;
+            let setting = record.get("setting").and_then(Value::text)?;
+            Some((curve, node, setting.to_string()))
+        });
+        let curves: Vec<(Id, Id, String)> = curves.collect();
+        (to, name, names.name(clip), before, curves)
+    };
+    // Where it was counts as read, also what the step leaves as it is.
+    let place = ["in", "at", "for", "row"];
+    draft
+        .reads
+        .extend(place.map(|field| (clip, field.to_string())));
+    let rows = draft.records().of(Kind::Row).count();
+    from_draft(draft, |draft| {
+        draft.move_clips(&[(clip, to)])?;
+        if let Some(name) = name {
+            draft.step(Step::set(clip, "name", name.as_str()))?;
+        }
+        Ok(())
+    })?;
+    if !over {
+        nothing_was_cut(draft, &before, "a shorter \"for\"")?;
+    }
+    let cut = what_was_cut(&draft.reading(), &before, &[clip]);
+    let gone = curves
+        .into_iter()
+        .filter(|(curve, ..)| draft.records().get(*curve).is_none())
+        .map(|(_, node, setting)| (node, setting))
+        .collect();
+    let done = Done::Moved {
+        from,
+        clip,
+        in_a_new_row: draft.records().of(Kind::Row).count() > rows,
+        gone,
+    };
+    let mut acts = vec![Act::Copied(done)];
+    acts.extend(cut.map(Act::Said));
+    Ok(acts)
+}
+
+fn one_of_the_two() -> Refusal {
+    let wrong = "A clip is either on the timeline or in the grid";
+    let fix = "Use \"at\" and \"for\", or only \"row\"";
+    Refusal::new(wrong, fix)
 }
 
 fn track(draft: &mut Making, fields: &Fields, source: Id) -> Result<Vec<Act>, Refusal> {
@@ -840,6 +996,54 @@ impl Done {
                 }
                 let mut lines = vec![line];
                 lines.extend(stayed(reading, outcome, &[*source], Some(*copy)));
+                lines
+            }
+            Done::Moved {
+                from,
+                clip,
+                in_a_new_row,
+                gone,
+            } => {
+                // A later step can have taken it out again.
+                if song.get(*clip).is_none() {
+                    return vec![];
+                }
+                let said = names.name(*clip);
+                let is = match said == *from {
+                    true => said,
+                    false => format!("{from} to {said}"),
+                };
+                // Where it went: a row has only its name, and a place on the timeline the rest as for a new clip.
+                let line = match song.value(*clip, "row") {
+                    Some(_) => {
+                        let place = names.clip_place(*clip);
+                        let row = place.strip_prefix("in ").unwrap_or(&place);
+                        let is_new = if *in_a_new_row { ", which is new" } else { "" };
+                        match is == *from {
+                            true => format!("Moved {from} ({clip}) to {row}{is_new}{unheard}"),
+                            false => format!("Moved {is} ({clip}), in {row}{is_new}{unheard}"),
+                        }
+                    }
+                    None => {
+                        let tail = added_from(reading, *clip, *in_a_new_row);
+                        match is == *from {
+                            true => {
+                                let tail = tail.strip_prefix("at ").unwrap_or(&tail);
+                                format!("Moved {from} ({clip}) to {tail}")
+                            }
+                            false => format!("Moved {is} ({clip}), {tail}"),
+                        }
+                    }
+                };
+                let mut lines = vec![line];
+                let on = track_of(song, *clip).unwrap_or(*clip);
+                lines.extend(gone.iter().map(|(node, setting)| {
+                    format!(
+                        "Its automation of {} is gone: {} has nothing like that. Undo brings it back",
+                        names.setting(*node, setting),
+                        names.name(on)
+                    )
+                }));
                 lines
             }
             Done::Bars {
