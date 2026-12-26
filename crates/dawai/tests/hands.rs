@@ -409,12 +409,12 @@ fn each_piece(open: &mut OpenSong, bars: usize) -> Vec<f32> {
 /// Never as bright as it would be from another tone, not even for a moment. `right` had 500 Hz from the start.
 #[track_caller]
 fn never_jumps(is: &[f32], right: &[f32], bright: &[f32]) {
-    let most = |all: &[f32]| all.iter().fold(0.0f32, |most, x| x.max(most));
     let told = format!("{is:?}\n{right:?}\n{bright:?}");
-    assert!(most(bright) > 1.5 * most(right), "nothing to hear: {told}");
-    let near = 0.05 * most(right);
+    let all = |of: &[f32]| of.iter().sum::<f32>();
+    assert!(all(bright) > 1.2 * all(right), "nothing to hear: {told}");
+    let near = 0.01 * right.iter().fold(0.0f32, |most, x| x.max(most));
     for (is, right) in is.iter().zip(right) {
-        assert!(*is < 1.1 * right + near, "{told}");
+        assert!(*is < 1.05 * right + near, "{told}");
     }
 }
 
