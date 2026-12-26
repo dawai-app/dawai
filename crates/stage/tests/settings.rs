@@ -665,7 +665,7 @@ fn a_setting_that_something_moves_is_told_with_where_it_is() {
     let value = 700.0.into();
     stage.takes(filter, "cutoff", Taker::Left { value }, &Who::new("a1"));
     assert_eq!(moving(&stage), at(700.0));
-    // An agent's edit waits for the bar, and is what the window shows already.
+    // An agent's edit waits for the bar. The song has its number already, and what's heard is still the filter's own.
     stage.takes(
         filter,
         "cutoff",
@@ -680,6 +680,8 @@ fn a_setting_that_something_moves_is_told_with_where_it_is() {
     let step = Step::set(filter, "set.cutoff", 250.0);
     let asked = stage.edit(vec![step], Ask::agent(by("a1")));
     assert!(asked.unwrap().unwrap().waiting.is_some());
+    assert_eq!(moving(&stage), at(1_000.0));
+    stage.play_to(5 * SAMPLES + 100);
     assert_eq!(moving(&stage), []);
 }
 

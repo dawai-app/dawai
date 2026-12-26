@@ -17,5 +17,6 @@ test("another sound on a track: what it goes through, what went, and what isn't 
   assert.equal(used("Bass", "Saw", plain), "Bass now plays Saw.");
   assert.equal(used("Bass", "Saw", { ...plain, effects: 1 }), "Bass now plays Saw, through the effect it had.");
   assert.equal(used("Bass", "Saw", { ...plain, effects: 2, lost: ["Pad's Compressor"] }), "Bass now plays Saw, through the effects it had. Pad's Compressor lost its trigger.");
-  assert.equal(used("Bass", "Clap", { ...plain, went: ["Dirt", "Wobble"], only: ["D♯2"] }), "Bass now plays Clap. Dirt and Wobble went with the old sound. It only plays D♯2, and Bass has other notes.");
+  assert.equal(used("Bass", "Clap", { ...plain, went: ["Dirt", "Wobble"], only: ["D♯2"] }), "Bass now plays Clap. Dirt and Wobble went with the old sound. Clap only plays D♯2, so some of Bass’s notes are silent.");
+  assert.equal(used("Bass", "Noise", { ...plain, only: ["D2"], all: true }), "Bass now plays Noise. Noise only plays D2, so Bass’s notes are silent.");
 });

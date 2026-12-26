@@ -24,7 +24,7 @@ test("open lanes are chosen from the menu, added and closed, and are the same af
   await page.getByRole("button", { name: "Hide Energy" }).click();
   await settled(page);
   assert.deepEqual(await lanes(page), ["Filter: Cutoff", "Level"]);
-  await menu(page, "Add lane");
+  await menu(page, "Add a lane");
   await choose(page, "Master limiter: Push");
   assert.deepEqual(await lanes(page), ["Filter: Cutoff", "Level", "Master limiter: Push"]);
   // Bass's clip has a line of its own, so it starts on that one.
@@ -53,7 +53,7 @@ test("Escape just after a menu is opened closes the menu and leaves the editor o
   const { page, faults } = await gallery.open("view=Song&state=lanes&open=bass&tab=automation");
   const shown = await lanes(page);
   assert.equal(shown.length, 3);
-  const button = page.getByRole("button", { name: "Add lane", exact: true });
+  const button = page.getByRole("button", { name: "Add a lane", exact: true });
   await button.click();
   const popover = page.getByRole("menu", { name: "Add a lane" });
   await popover.locator(":focus").waitFor();
@@ -72,7 +72,7 @@ test("nothing wrong with no lane, three lanes, a long name and a long menu, whic
   const { page, faults } = await gallery.open("view=Song&state=lanes&open=bass&tab=automation");
   assert.deepEqual(await lanes(page), ["Level", "Box 1: Amount", "Filter with the long name someone gave it: Cutoff"]);
   assert.deepEqual(await problems(page), []);
-  await menu(page, "Add lane");
+  await menu(page, "Add a lane");
   const popover = page.getByRole("menu", { name: "Add a lane" });
   assert.ok(await popover.evaluate((e) => e.scrollHeight > e.clientHeight + 100 && getComputedStyle(e).overflowY === "auto"));
   await page.keyboard.press("Escape");
@@ -146,7 +146,7 @@ test("a jump's upright goes sideways with both its ends, and a point dropped on 
 
 test("a first click puts a point where the knob is, a point's menu makes it hold, and Delete removes it", async () => {
   const { page, faults, x, hz, asked, answered, ready } = await drawing();
-  await page.getByRole("button", { name: "Add lane" }).click();
+  await page.getByRole("button", { name: "Add a lane" }).click();
   await choose(page, "Level");
   const level = page.getByRole("application", { name: "Level line" });
   await level.scrollIntoViewIfNeeded();
@@ -401,9 +401,9 @@ test("a level's menu in Song opens the panel with its lane in sight, and asks da
   assert.deepEqual(await lanes(page), ["Filter: Cutoff", "Level"]);
   assert.ok(await inSight(page, "Level"));
   // More lanes than there's height for: the one that's asked for is scrolled to, open already or not.
-  await menu(page, "Add lane");
+  await menu(page, "Add a lane");
   await choose(page, "Pan");
-  await menu(page, "Add lane");
+  await menu(page, "Add a lane");
   await choose(page, "Saw: Tune");
   await show(page, page.getByRole("slider", { name: "Chords level", exact: true }));
   await show(page, page.getByRole("slider", { name: "Bass level", exact: true }));
@@ -420,9 +420,9 @@ test("a level's menu in Song opens the panel with its lane in sight, and asks da
   assert.deepEqual(faults, []);
 });
 
-test("a knob's menu in Sound, and a big knob's with nothing selected, show the lane below", async () => {
+test("a knob’s menu in Sound, and a big knob’s before anything’s selected, show the lane below", async () => {
   const { page, faults } = await gallery.open("view=Sound&pretend=drawn&selected=");
-  await page.getByText("Nothing selected").waitFor();
+  await page.getByRole("region", { name: "Drums editor" }).waitFor(); // the first track, unasked
   await show(page, page.getByRole("slider", { name: "Energy", exact: true })); // on no track: the first one shows it
   assert.deepEqual(await lanes(page), ["Energy"]);
   await page.getByRole("region", { name: "Drums editor" }).waitFor();

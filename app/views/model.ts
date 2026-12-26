@@ -25,7 +25,7 @@ export interface WayBack { id: string; held?: string; since?: string; again?: st
 /** One line of a Sampler's list. `plays`: the recording's name. `sample`: its id, or a slice's. `low` and `high` are keys.
  *  `loops`: its Loop is On, so "Loop from" counts. */
 /** A recording of the song. `cuts`: where its slices start, in order. `users`: the modules that play it or a slice of it. */
-export interface Sample { id: string; name: string; frames?: number; cuts?: readonly Cut[]; users?: readonly { id: string; name: string }[] }
+export interface Sample { id: string; name: string; frames?: number; long?: number; unit?: "beat" | "second"; /* how long it is, in what its cuts are written in */ cuts?: readonly Cut[]; users?: readonly { id: string; name: string }[] }
 /** `at` is in frames, and `text` says it in beats, if the recording has a length in beats, or else in seconds. */
 export interface Cut { id: string; at: number; text: string }
 export interface Recording { id: string; sample?: string; plays: string; low: number; high: number; loops: boolean; settings: Setting[] }
@@ -162,7 +162,7 @@ export interface LingeringBox { node: Node; before: readonly string[]; after: re
 
 /** What of a track is new and can't be heard yet. `whole`: the track itself is, and so all of it. `clips`: those of the grid, by
  *  their ids, since one on the timeline says it itself. `boxes`: each with who adds it and when, such as "bar 25". */
-export interface Coming { whole?: true; clips: ReadonlySet<string>; boxes: ReadonlyMap<string, { who: Person; text: string }> }
+export interface Coming { whole?: true; clips: ReadonlySet<string>; notes: ReadonlySet<string>; boxes: ReadonlyMap<string, { who: Person; text: string }> }
 
 export interface Track {
   id: string;
@@ -547,6 +547,10 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   moveSection: (id: string, at: number) => void;
   removeSection: (id: string) => void;
   findSound: () => void;
+  /** Gives a recording of the song another name. It answers as `renameMacro` does. */
+  renameSample?: (id: string, name: string) => Wrong | Promise<Wrong>;
+  /** Takes a recording out of the song. `wrong`: why it stays, such as what plays it. `gone`: it's out. */
+  removeSample?: (id: string) => Promise<{ wrong?: string; gone?: boolean } | void>;
   giveBack: (id: string) => void; // one setting, by its `WayBack.id`
   /** A hand has the tempo here now. It's heard, and nothing of the song changes. Then `letGoTempo`. */
   turnTempo: (bpm: number) => void;

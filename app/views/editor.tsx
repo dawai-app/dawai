@@ -15,17 +15,23 @@ import { useSeen, useWide, type Timeline } from "./timeline.ts";
 import { DoubleLoop, LoopLength } from "./typed.tsx";
 
 const USUAL = 344, LEAST = 180, ABOVE = 230; // pixels. ABOVE: what the view above it always keeps, with the space round it
+const AROUND = 20; // the view's padding above, and the margin above the editor
 
 /** What's different in Song. `line`: the timeline above. `asked`: the clip on this track that was last selected there. */
 export interface InSong { line: Timeline; asked?: string; onClose: () => void; addClip: () => void }
 
 /** In Clips it edits the clip that's open, in Sound whatever is playing, and in Song the clip that was asked for, or else that. */
-export function Editor({ part, tabs, keeping, track: channel, clip, tab, onTab, opened, tall, inSong }: { part: Omit<Part, "track" | "kept">; tabs: Slots["tabs"]; keeping: Keeping; track?: Channel; clip?: Clip; tab: string; onTab: (tab: string) => void; opened?: Opened; tall: Tall; inSong?: InSong }) {
+export function Editor({ part, tabs, keeping, track: channel, clip, tab, onTab, opened, tall, inSong, keeps: wants = 0 }: { part: Omit<Part, "track" | "kept">; tabs: Slots["tabs"]; keeping: Keeping; track?: Channel; clip?: Clip; tab: string; onTab: (tab: string) => void; opened?: Opened; tall: Tall; inSong?: InSong;
+  keeps?: number }) { // what the view above wants to be whole. In a low window the editor begins lower for it
   // Master is given only to Sound, which asks for no colour: the other tabs say what it hasn't got.
   const track = channel as Track | undefined, main = track?.id === "main";
-  const { song, now } = part, lane = useRef<HTMLElement>(null), [most, setMost] = useState(USUAL + 100);
+  const { song, now } = part, lane = useRef<HTMLElement>(null), [most, setMost] = useState(USUAL + 100), [usual, setUsual] = useState(USUAL);
+  const [barEnd, setBarEnd] = useState<Element | null>(null);
   useLayoutEffect(() => {
-    const around = lane.current!.parentElement!, measure = () => setMost(Math.max(LEAST + 20, around.clientHeight - ABOVE));
+    const around = lane.current!.parentElement!, measure = () => {
+      setMost(Math.max(LEAST + 20, around.clientHeight - ABOVE));
+      if (wants) setUsual(Math.max(LEAST, Math.min(USUAL, around.clientHeight - AROUND - wants)));
+    };
     measure();
     const watch = new ResizeObserver(measure);
     watch.observe(around);
@@ -40,15 +46,15 @@ export function Editor({ part, tabs, keeping, track: channel, clip, tab, onTab, 
     ?? (inSong ? (nearest(track, now.beat(), [0, Infinity]) ?? track.placed[0])?.clip : track.clips.find((c) => c)));
   last.current = track && shown && { track: track.id, id: clipId(track, shown) };
   const whole = keeping.clip(song, track, shown), near = keeping.near(song, now.beat());
-  const zoomed = useSeen(whole, () => whole.zoomed), keeps = useKeeps(zoomed, () => lane.current!.querySelector<HTMLElement>(".notes .rows") ?? lane.current!);
+  const zoomed = useSeen(whole, () => whole.zoomed), stays = useKeeps(zoomed, () => lane.current!.querySelector<HTMLElement>(".notes .rows") ?? lane.current!);
   useLayoutEffect(() => { whole.clip = clipBars(song, shown); keeping.shown = track && shown && clipId(track, shown); });
   const step = () => { keeping.step(song, now.beat()); if (track && shown) whole.step(now.clipAt(track, shown) * shown.beats, now.playing && runs(track, now.beat()) === shown); };
   useLayoutEffect(step, []); // the playhead may have gone on while this was away
   useFrame(step);
   useWide(lane, near);
   const end = useSeen(inSong?.line ?? whole, () => inSong?.line.end ?? 0);
-  const high = Math.min(most, Math.max(LEAST, tall.tall ?? USUAL)), share = (px: number) => (Math.min(most, px) - LEAST) / (most - LEAST);
-  const edge = <Edge name="Height of the editor" value={share(high)} start={share(USUAL)} text={`${Math.round(share(high) * 100)} %`} reach={most - LEAST} onTurn={(v) => tall.onTall(v === share(USUAL) ? undefined : Math.round(LEAST + v * (most - LEAST)))} />;
+  const high = Math.min(most, Math.max(LEAST, tall.tall ?? usual)), share = (px: number) => (Math.min(most, px) - LEAST) / (most - LEAST);
+  const edge = <Edge name="Height of the editor" value={share(high)} start={share(usual)} text={`${Math.round(share(high) * 100)} %`} reach={most - LEAST} onTurn={(v) => tall.onTall(v === share(usual) ? undefined : Math.round(LEAST + v * (most - LEAST)))} />;
   const close = inSong && <Button small onPress={inSong.onClose}>Close</Button>;
   if (!track) {
     return (
@@ -72,7 +78,7 @@ export function Editor({ part, tabs, keeping, track: channel, clip, tab, onTab, 
   const placed = inSong && shown ? track.placed.find((p) => p.clip === shown) : undefined;
   const along = inSong && on.along !== undefined ? { line: inSong.line, at: now.beat } : undefined;
   const p: TabPart = {
-    ...part, track, kept: keeping.of(on.id, track.id), alongSong: !!along, opened: opened?.tab === on.id && opened.track === track.id ? opened : undefined,
+    ...part, track, barEnd, kept: keeping.of(on.id, track.id), alongSong: !!along, opened: opened?.tab === on.id && opened.track === track.id ? opened : undefined,
     addClip: inSong?.addClip ?? (() => void part.act.addClip(track.id)),
     inSong: along ?? { line: near, at: now.beat },
     inClip: shown && (along
@@ -90,16 +96,17 @@ export function Editor({ part, tabs, keeping, track: channel, clip, tab, onTab, 
         if (zoomKey(e.key, whole)) e.preventDefault();
       }}>
       {edge}
-      <div className="bar" {...keeps}>
+      <div className="bar" {...stays}>
         <b className="track-name">{track.name}</b>
         <Choices tabs label="What to edit" options={names} value={name} onChoose={(name) => onTab(mine[names.indexOf(name)]!.id)} />
-        {on.ofClip && shown && <span className="clip-name" title={shown.name}>{shown.name}</span>}
+        {on.ofClip && shown && <ClipName name={shown.name} />}
         {on.ofClip && shown && <LoopLength key={clipId(track, shown)} song={song} clip={shown} at={placed?.from} act={p.act} />}
         {on.ofClip && shown && <DoubleLoop song={song} clip={shown} at={placed?.from} act={p.act} />}
         <span className="gap" />
         {on.ofClip && shown && zoomed && <Button small onPress={() => whole.whole()}>Whole clip</Button>}
         {on.ofClip && clip && <Button onPress={() => void p.act.putInSong(clip.id!, changeBar(song, now.beat(), true).at)}>Put in the song</Button>}
         {inSong && on.ofClip && shown && <CopyToClips {...p} />}
+        <span className="bar-end" ref={setBarEnd} />
         {close}
       </div>
       {main && on.id !== "sound" ? <Blank title={WITHOUT[on.id] ?? "Master has none of these."} />
@@ -114,6 +121,19 @@ export function Editor({ part, tabs, keeping, track: channel, clip, tab, onTab, 
       </>)}
     </section>
   );
+}
+
+/** With room for less than about four letters of it, it isn't shown at all. */
+function ClipName({ name }: { name: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const e = ref.current!, look = () => { e.style.visibility = e.scrollWidth > e.clientWidth && e.clientWidth < 4 * parseFloat(getComputedStyle(e).fontSize) * 0.6 ? "hidden" : ""; };
+    const watch = new ResizeObserver(look);
+    watch.observe(e);
+    look();
+    return () => watch.disconnect();
+  }, [name]);
+  return <span ref={ref} className="clip-name" title={name}>{name}</span>;
 }
 
 /** What the other tabs say while it's Master that's selected. */

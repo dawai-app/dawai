@@ -41,8 +41,8 @@ class Check(unittest.TestCase):
         path.write_text(text)
         path.chmod(0o755)
 
-    def check(self):
-        p = subprocess.run(["./check", "full"], cwd=self.work, env=self.env, capture_output=True, text=True)
+    def check(self, *more):
+        p = subprocess.run(["./check", "full", *more], cwd=self.work, env=self.env, capture_output=True, text=True)
         return p.returncode, p.stdout + p.stderr
 
     def test_it_passes_when_every_step_does(self):
@@ -97,6 +97,42 @@ class Check(unittest.TestCase):
         code, said = self.check()
         self.assertEqual(code, 1)
         self.assertIn("over its limit", said)
+
+    def test_the_two_parts_are_every_step_once(self):
+        # A step nobody has heard of is in one of them, and each builds only what its own steps need.
+        for name in ("quick/one", "full/look", "full/new"):
+            self.step(name, "#!/bin/sh\nexit 0\n")
+            self.step(f"build/{name}", "#!/bin/sh\nexit 0\n")
+        ran = {}
+        for part in (None, "rest", "screens"):
+            code, said = self.check(*(["--part", part] if part else []))
+            self.assertEqual(code, 0, said)
+            ran[part] = re.findall(r"^passed .* s  (checks/\S+?),?(?: a first build)?$", said, re.M)
+            self.assertIn(f"PASSED: full{' ' + part if part else ''}, ", said)
+        self.assertEqual(ran["screens"], ["checks/build/full/look", "checks/full/look"])
+        self.assertEqual(len(ran[None]), 7)
+        self.assertEqual(sorted(ran["rest"] + ran["screens"]), sorted(ran[None]))
+
+    def test_a_part_with_nothing_in_it_or_that_nobody_knows_fails(self):
+        for part, why in (("screens", "nothing was checked"), ("sounds", "invalid choice"), ("", "invalid choice")):
+            code, said = self.check("--part", part)
+            self.assertNotEqual(code, 0, said)
+            self.assertIn(why, said)
+        self.step("full/look", "#!/bin/sh\necho no good\nexit 1\n")
+        self.assertIn("FAILED: checks/full/look", self.check("--part", "screens")[1])
+        self.assertEqual(self.check("--part", "rest")[0], 0)
+
+    def test_each_part_has_a_limit_of_its_own_on_github(self):
+        limits = {k: {"seconds": 1, "reason": "test"} for k in ("quick", "full", "deep", "build")}
+        (self.work / "checks/limits.json").write_text(json.dumps(limits | {"on GitHub": {"full rest": {"seconds": 4, "reason": "test"}, "full screens": {"seconds": 3, "reason": "test"}}}))
+        self.pretend(full__look=(2, 2), full__fine=(3.5, 3.5))
+        self.env["GITHUB_ACTIONS"] = "true"
+        self.assertIn("counts 2.0 s of 3 s", self.check("--part", "screens")[1])
+        self.assertIn("counts 3.5 s of 4 s", self.check("--part", "rest")[1])
+        self.pretend(full__look=(3.5, 3.5))
+        self.assertIn("FAILED: full screens took over its limit of 3 s", self.check("--part", "screens")[1])
+        self.env["GITHUB_ACTIONS"] = ""
+        self.assertIn("over its limit of 1 s", self.check("--part", "rest")[1])
 
     # What's built before the steps. Its limit is 1 s here too.
 

@@ -8,6 +8,7 @@
 //! - [`own`]: the nodes every track has.
 use crate::lookup::*;
 use crate::refusal::IN_THE_SAME_EDIT;
+use crate::sentence::{After, Before, Sides};
 use crate::value::Field;
 use crate::words::{may_be, one_of};
 use crate::{
@@ -142,12 +143,66 @@ fn check_gone(records: &Records, facts: &[Fact], id: Id) -> Result<(), Refusal> 
     if users.is_empty() {
         return Ok(());
     }
-    let more = if users.len() > 3 { " and others" } else { "" };
-    let first: Vec<_> = users.iter().take(3).map(|u| u.0.to_string()).collect();
-    let wrong = format!("it can't go while it's used by {}{more}", first.join(", "));
+    let wrong = if id.kind() == Kind::Sample {
+        still_played(records, facts, id, users.iter().map(|(user, _)| *user))
+    } else {
+        let more = if users.len() > 3 { " and others" } else { "" };
+        let first: Vec<_> = users.iter().take(3).map(|u| u.0.to_string()).collect();
+        format!("it can't go while it's used by {}{more}", first.join(", "))
+    };
     let fix = format!("Remove or change those too{IN_THE_SAME_EDIT}");
     let refusal = Refusal::new(wrong, fix).on(id).why(Why::InUse);
     Err(refusal.about(records, users))
+}
+
+/// `"Chop" can't be removed while Sampler on Bass and Grains on Pad play it`. Everything is called what it was
+/// before the refused edit, because that's what it's still called.
+fn still_played(
+    records: &Records,
+    facts: &[Fact],
+    sample: Id,
+    users: impl Iterator<Item = Id>,
+) -> String {
+    const MOST: usize = 3;
+    let sides = Sides::new(records, facts);
+    // A line of a list goes by its node. A slice that's still in the sample isn't on any, so it has none.
+    let place = |user: Id| match user.kind() {
+        Kind::Entry => {
+            let owner = records.get(user).and_then(Record::owner);
+            owner.filter(|of| of.kind() == Kind::Node)
+        }
+        _ => Some(user),
+    };
+    let mut seen = HashSet::new();
+    let places: Vec<Option<Id>> = users.map(place).filter(|at| seen.insert(*at)).collect();
+    let called = |at: &Option<Id>| {
+        let Some(node) = *at else {
+            return "a slice of it".to_string();
+        };
+        let was_there = sides.get(Before, node).is_some();
+        let side = if was_there { Before } else { After };
+        let name = sides.name(side, node);
+        match sides.track(side, node) {
+            Some(track) => format!("{name} on {}", sides.name(side, track)),
+            None => name,
+        }
+    };
+    let mut names: Vec<String> = places.iter().take(MOST).map(called).collect();
+    if places.len() > MOST {
+        names.push(format!("{} more", places.len() - MOST));
+    }
+    let all = match &names[..] {
+        [first @ .., last] if !first.is_empty() => format!("{} and {last}", first.join(", ")),
+        _ => names.concat(),
+    };
+    let does = match (places.contains(&None), places.len()) {
+        (false, 1) => "plays",
+        (false, _) => "play",
+        (true, 1) => "needs",
+        (true, _) => "need",
+    };
+    let sample = sides.name(Before, sample);
+    format!("\"{sample}\" can't be removed while {all} {does} it")
 }
 
 /// Whether this record is allowed as it is now, looking at nothing but itself and what it names.
