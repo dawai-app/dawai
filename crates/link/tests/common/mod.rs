@@ -287,6 +287,7 @@ impl Dawai for Program {
         self.measurement = Some(link::Measurement {
             number,
             what,
+            aim: None,
             bars: (1, 4),
             after: 0,
             not_landed: vec![],

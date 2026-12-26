@@ -1,5 +1,5 @@
 import { useLayoutEffect, useEffect, useId, useRef, useState, type ReactNode, type KeyboardEvent, type MouseEvent } from "react";
-import { backLine, isOff, type Back } from "../dial.ts";
+import { backLine, isOff, offWords, type Back } from "../dial.ts";
 import { useArrows } from "./arrows.ts";
 
 /** Spread it on a part of the window that can be read but not used for now. Say why nearby. */
@@ -38,7 +38,7 @@ export function Button({ kind = "plain", small, on, hollow, waiting, keys, disab
 
 /** Mute goes hollow and says "Muted". Solo fills. So they differ in more than their word. */
 export function Mute({ track, on, back, cannot, onPress }: { track: string; on: boolean; back?: Back; cannot?: string; onPress: () => void }) {
-  const said = `Mute ${track}` + (isOff({ back }) ? `, automation off${back!.since ? ` since ${back!.since}` : ""}` : "");
+  const said = `Mute ${track}` + (isOff({ back }) ? `, ${offWords(back!)}` : "");
   const { props, menu } = useBackMenu(`Mute ${track}`, undefined, back);
   return <><button type="button" className="button small mute hollow" aria-pressed={on} aria-label={said} title={isOff({ back }) ? said : undefined} {...cannotYet(cannot, onPress)} {...props}>{on ? "Muted" : "Mute"}</button>{menu}</>;
 }

@@ -30,7 +30,7 @@ const measure = async (page: Page, end: (now: Measuring) => object) => {
   await button(page, "Measure").click();
   await page.getByRole("progressbar", { name: "Measuring" }).waitFor();
   assert.equal((await asked(page)).length, before + 1);
-  const now = await page.evaluate(() => (window as unknown as Its).pretend.measured!);
+  const now = await page.evaluate(() => (window as unknown as Its).pretend.measured as Measuring);
   await page.evaluate((said) => (window as unknown as Its).pretend.measuring(said), { ...now, ...end(now) } as Measuring);
 };
 
