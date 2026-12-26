@@ -39,6 +39,7 @@ test("it asks for whole bars, says so while it's made, and what was made can be 
   await settled();
   assert.equal([...pretend.song.values()].filter((t) => t.kind === "sample").length, 0);
 
+  gone.length = 0;
   pretend.refusal = { wrong: "Nothing comes out of Bass in bar 1. Use bars where something plays through it." };
   act.sample(bass, 0, 4);
   assert.equal(said.at(-1)!.text, "Recording bar 1 of Bass…");
