@@ -69,11 +69,12 @@ pub enum What {
         given: Option<Performed>,
     },
     /// The same stretch, with only these tracks heard. After each of them it also hands over what arrives at Master, before
-    /// anything on it: what's recorded from there can go back into the song, and then passes Master once.
+    /// anything on it: what's recorded from there can go back into the song, and then passes Master once. `launched` as in `Bars`.
     Arriving {
         from: Ticks,
         to: Ticks,
         tracks: Vec<Id>,
+        launched: Vec<Id>,
     },
     /// The same stretch, with everything heard. After the final mix comes what one node gives, before its track's level. It has to
     /// give sound, and not be in a Notes box.
@@ -232,7 +233,13 @@ impl Render {
             };
         }
         let mut also = None;
-        if let What::Arriving { from, to, tracks } = self.what {
+        if let What::Arriving {
+            from,
+            to,
+            tracks,
+            launched,
+        } = self.what
+        {
             let arrives = self.song.own_node(Id::MAIN, Part::In);
             also = Some(arrives.ok_or("nothing can arrive at Master in this song")?);
             self.what = What::Bars {
@@ -240,7 +247,7 @@ impl Render {
                 to,
                 tracks,
                 only_these: true,
-                launched: vec![],
+                launched,
                 given: None,
             };
         }

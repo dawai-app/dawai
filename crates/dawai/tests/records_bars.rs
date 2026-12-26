@@ -160,6 +160,7 @@ impl Desk {
             from: Ticks(0),
             to: Ticks(2 * BAR),
             tracks,
+            launched: vec![],
         })
     }
 
@@ -324,6 +325,7 @@ fn a_node_is_recorded_by_itself() {
         from: Ticks(0),
         to: Ticks(2 * BAR),
         tracks: vec![bass],
+        launched: vec![],
     });
     let most = differ(&track, &was);
     assert!(most < 1e-4, "it differs by {most}, and its peak is {loud}");
@@ -367,6 +369,7 @@ fn a_wrapped_loop_sounds_as_the_track_does_while_it_goes_round() {
             from: Ticks(0),
             to: Ticks(12 * BAR),
             tracks,
+            launched: vec![],
         });
         let bar = whole.len() / 12;
         let (first, later) = (&whole[..bar], &whole[11 * bar..]);
@@ -419,6 +422,7 @@ fn kept_it_rings_on_and_nothing_new_begins() {
         from: Ticks(0),
         to: Ticks(BAR),
         tracks: vec![bass],
+        launched: vec![],
     };
     assert!(cut == desk.hears(one), "cut is what it always was");
     let most = differ(&cut, &rings[..cut.len()]);
@@ -752,6 +756,7 @@ fn recording_does_not_hold_up_the_song() {
         from: Ticks(0),
         to: Ticks(BAR),
         tracks: vec![desk.id(Kind::Track, "Bass")],
+        launched: vec![],
     };
     let listens: Listens = Box::new(move |sound| {
         assert!(sound.is_ok());

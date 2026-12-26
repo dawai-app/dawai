@@ -394,7 +394,17 @@ impl From<ToHear> for What {
                 launched,
                 given,
             },
-            ToHear::Arriving { from, to, tracks } => What::Arriving { from, to, tracks },
+            ToHear::Arriving {
+                from,
+                to,
+                tracks,
+                launched,
+            } => What::Arriving {
+                from,
+                to,
+                tracks,
+                launched,
+            },
             ToHear::Leaving { from, to, node } => What::Leaving { from, to, node },
             ToHear::Tailed { what, tail } => What::Tailed {
                 what: Box::new((*what).into()),
