@@ -171,9 +171,10 @@ fn a_recording_that_is_put_back_is_heard_again_in_full() {
         {"add": "node", "is": "notes", "name": "Kit", "to": "chops", "inside": [
             {"is": "sampler", "set": {"samples": [{"sample": "break"}]}}
         ]},
-        {"add": "clip", "to": "chops", "name": "Cut", "at": "1|1", "loop": "1 bar", "for": "8 bars", "notes": "1|1 C4 1"}
+        {"add": "clip", "to": "chops", "name": "Cut", "at": "65|1", "loop": "1 bar", "for": "8 bars", "notes": "1|1 C4 1"}
     ]}));
-    let bar = || json!({"what": ["chops"], "bars": "1"});
+    // First song is over by then, so nothing else plays.
+    let bar = || json!({"what": ["chops"], "bars": "65"});
     let sounds = fern.does("hear", bar());
     let samples = dawai.song().join("samples");
     dawai.stops("TERM");
@@ -191,6 +192,8 @@ fn a_recording_that_is_put_back_is_heard_again_in_full() {
     let says = |what: &str| until(what, || look().contains(what));
     says("The recording Break can't be heard: it's missing.");
     let (mut window, whole) = opens(&dawai, &place);
+    let ask = window.asks(json!({"is": "jump", "at": 64 * 4}));
+    window.until(ask);
     let mut hears = |how: Option<&str>| {
         loop {
             let next = window.hear().expect("it's still connected");
@@ -202,8 +205,8 @@ fn a_recording_that_is_put_back_is_heard_again_in_full() {
     };
     assert_eq!(whole["not_loaded"][0]["how"], "missing");
     let newest = whole["number"].clone();
-    // Two seconds, so a whole bar.
-    let a_bar = r#"{"do":"go on","samples":96000}"#;
+    // More than a bar.
+    let a_bar = r#"{"do":"go on","samples":144000}"#;
     dawai.does(r#"{"do":"play"}"#);
     assert_eq!(dawai.does(a_bar)["loudest"], 0.0);
 
