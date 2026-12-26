@@ -81,6 +81,8 @@ test("a low window: only the big knobs scroll, and the button stays in sight", a
 
 test("the keyboard stays in the ramp's field when the window gets so low that the ramp scrolls, and back", async () => {
   const { page } = await gallery.open("view=Song&state=off"), field = page.locator(".ramp-box input").last();
+  // With "Turn automation back on" there too, this window is too short for the knobs and the box, so it's folded.
+  await page.getByRole("button", { name: "Ramp…", exact: true }).click();
   await field.focus();
   const here = () => field.evaluate((e) => e === document.activeElement && !!e.closest(".bigs"));
   assert.equal(await here(), false);

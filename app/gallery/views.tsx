@@ -219,6 +219,9 @@ const DOES: Record<string, ([press: string] | [field: string, words: string])[]>
 async function does(steps: (typeof DOES)[string]) {
   for (const [what, words] of steps) {
     await new Promise((done) => setTimeout(done, 30));
+    // In a low window the Ramp box is folded to a button.
+    const fold = document.querySelector<HTMLElement>(".ramp-fold button");
+    if (fold) { fold.click(); await new Promise((done) => setTimeout(done, 30)); }
     const within = document.querySelector(".keep-box") ?? document.querySelector(".ramp-box")!;
     if (words === undefined) {
       const named = (b: Element) => { const name = b.getAttribute("aria-label") ?? b.textContent!; return what.endsWith(" ") ? name.startsWith(what) : name === what; };
