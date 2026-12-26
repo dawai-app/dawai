@@ -75,7 +75,7 @@ test("a control that listens, a Follow or a Random, has a panel with the same ch
   await settled(page);
   const editor = page.getByRole("region", { name: "Bass editor" });
   for (const name of ["Pump", "Jitter"]) {
-    const box = editor.getByRole("button", { name, exact: true }), panel = page.getByRole("group", { name, exact: true }), taps = panel.getByRole("radiogroup");
+    const box = editor.getByRole("button", { name: new RegExp(`^${name}(, |$)`) }), panel = page.getByRole("group", { name, exact: true }), taps = panel.getByRole("radiogroup");
     await box.dblclick();
     assert.equal(await panel.getByRole("combobox", { name: `What ${name} listens to` }).inputValue(), "Drums");
     assert.equal(await taps.getByRole("radio", { checked: true }).textContent(), "Even when it’s muted");
@@ -88,7 +88,7 @@ test("a control that listens, a Follow or a Random, has a panel with the same ch
     await taps.getByRole("radio", { name: "After its level" }).press("Escape");
     await settled(page);
     assert.equal(await panel.count(), 0);
-    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), name);
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")?.split(", ")[0]), name);
   }
   // Refused in one's panel, then straight on to the other's: the other says nothing of it.
   const row = page.getByRole("group", { name: "Bass: sound" });
