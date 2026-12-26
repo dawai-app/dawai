@@ -212,6 +212,51 @@ fn a_window_is_told_where_a_curve_has_a_knob_also_while_its_paused() {
     dawai.stops("TERM");
 }
 
+/// An agent's level waits for its bar. The window is told what's heard until then, also one that comes while the song is paused, and
+/// once it has landed that's gone.
+#[test]
+fn a_window_is_told_what_is_heard_while_an_agents_level_waits() {
+    let place = Place::new();
+    let mut dawai = Dawai::stepped(&place, "data", 1);
+    let secret = secret(&place);
+    let mut window = Window::at(dawai.window, None).expect("it's let in");
+    let (hello, _) = window.greet(&secret, None);
+    let agent = Agent::joins(&place, &dawai);
+    let mut places = Window::at(dawai.window, None).expect("it's let in");
+    let name = &hello["window"];
+    places.say(&json!({"is": "hello", "version": 1, "secret": secret, "window": name}));
+    agent.does(
+        "edit",
+        json!({"steps": [{"set": {"bass.level": "-30 dB"}}]}),
+    );
+    let ask = window.asks(json!({"is": "play"}));
+    window.plays(ask);
+    dawai.does(r#"{"do":"go on","samples":4800}"#);
+    agent.does(
+        "edit",
+        json!({"steps": [{"set": {"bass.level": "0 dB"}}], "when": "4 bars"}),
+    );
+    let mut news = std::iter::from_fn(|| window.hear());
+    let waiting = news.find_map(|news| news["waiting"][0]["number"].as_u64());
+    let ask = window.asks(json!({"is": "pause"}));
+    window.plays(ask);
+    let is = json!({"does": "waits", "change": waiting});
+    let level = |place: &Value| {
+        let movers = place["movers"].as_object().unwrap().iter();
+        let mut its = movers.filter(|(_, all)| all["level"] == is);
+        its.next()
+            .map(|(node, _)| place["moving"][node]["level"].clone())
+    };
+    let mut told = (0..100).map(|_| places.hears("place"));
+    assert_eq!(told.find_map(|place| level(&place)), Some(json!(-30.0)));
+    let ask = window.asks(json!({"is": "play"}));
+    window.plays(ask);
+    dawai.does(r#"{"do":"go on","samples":1000000}"#);
+    let mut told = (0..100).map(|_| places.hears("place"));
+    assert!(told.any(|place| level(&place).is_none()));
+    dawai.stops("TERM");
+}
+
 /// A second window still shows a track that's going, so it's told where the first one's hand has its level and pan.
 #[test]
 fn a_window_sees_another_ones_hand_on_a_track_that_goes() {

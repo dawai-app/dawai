@@ -403,8 +403,22 @@ impl From<ToHear> for What {
                 tracks,
                 only,
             },
-            ToHear::Arriving { from, to, tracks } => What::Arriving { from, to, tracks },
+            ToHear::Arriving {
+                from,
+                to,
+                tracks,
+                launched,
+            } => What::Arriving {
+                from,
+                to,
+                tracks,
+                launched,
+            },
             ToHear::Leaving { from, to, node } => What::Leaving { from, to, node },
+            ToHear::Tailed { what, tail } => What::Tailed {
+                what: Box::new((*what).into()),
+                tail,
+            },
             ToHear::Note {
                 track,
                 pitch,
@@ -443,6 +457,10 @@ impl Sound for Heard {
         Sound::still_sounding(&self.rendering)
     }
 
+    fn rings(&self) -> Option<(usize, usize)> {
+        self.rendering.rings()
+    }
+
     fn broken(&mut self) -> Vec<Id> {
         self.rendering.broken()
     }
@@ -479,6 +497,10 @@ impl Sound for Rendering {
 
     fn still_sounding(&self) -> bool {
         self.still_sounding()
+    }
+
+    fn rings(&self) -> Option<(usize, usize)> {
+        self.rings()
     }
 
     fn broken(&mut self) -> Vec<Id> {

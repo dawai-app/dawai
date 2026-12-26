@@ -106,10 +106,10 @@ test("deleting bars says what of the song's own stays there, and only what there
     await act.clearBars({ tracks, from: (bar - 1) * 4, to: bar * 4 }, cut);
     return said.map((m) => m.text);
   };
-  assert.deepEqual(await clear([bass, lead], 9), ["Deleted the clips in bar 9 on 2 tracks. The song’s automation and fills there stay."]);
+  assert.deepEqual(await clear([bass, lead], 9), ["Removed the clips in bar 9 on 2 tracks. The song’s automation and fills there stay."]);
   assert.deepEqual(asked().at(-1), { is: "edit", steps: [{ do: "clear", tracks: [bass, lead], from: 32, until: 36 }] });
   assert.deepEqual(await clear([bass], 9, true), ["Cut the clips in bar 9 on Bass. The song’s automation there stays."]);
-  assert.deepEqual(await clear([lead], 9), ["Deleted the clips in bar 9 on Lead. The fills there stay."]);
+  assert.deepEqual(await clear([lead], 9), ["Removed the clips in bar 9 on Lead. The fills there stay."]);
   assert.deepEqual(await clear([bass], 3), []);
 });
 
@@ -468,5 +468,5 @@ test("a row is duplicated, moved and deleted as one edit each, and a delete says
   pretend.acts = { did: [] };
   await act.removeRow(verse, "Verse");
   assert.deepEqual(sent(), [{ remove: verse }]);
-  assert.deepEqual([said.at(-1)!.text, said.at(-1)!.actions![0]!.name], ["Deleted “Verse” and its 2 clips.", "Undo"]);
+  assert.deepEqual([said.at(-1)!.text, said.at(-1)!.actions![0]!.name], ["Removed “Verse” and its 2 clips.", "Undo"]);
 });

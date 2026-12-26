@@ -18,7 +18,7 @@ use time::Ticks;
 
 /// What there is, for refusing what there isn't.
 pub const THERE_IS: &str = "An edit can set, write notes, use a note tool, draw a curve, connect, \
-disconnect, swap, add or remove a track, a node, a macro, a clip, a row, a section, a tempo or a signature, add a sample or a player, \
+disconnect, swap, add or remove a track, a node, a macro, a clip, a row, a section, a tempo, a signature, a sample or a player, \
 double a clip's loop, copy a clip, bars, a track or a node, move a clip or a node, clear bars, add bars or take them out, and keep what was heard";
 /// The first of these in a step says what it is. An `add`, a `shape` or a `swap` can have a `set`, so that comes after them.
 pub(crate) const WORDS: [&str; 14] = [

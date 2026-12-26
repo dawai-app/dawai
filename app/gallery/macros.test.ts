@@ -20,7 +20,7 @@ test("from the keyboard alone: a macro is added, named, connected to a knob, and
   await name.waitFor();
   await page.keyboard.type("Dirt");
   await page.keyboard.press("Enter");
-  await press(page, "Dirt: moves nothing yet");
+  await press(page, "Moves nothing yet: Dirt");
   await press(page, "+ Move something else…");
   await bar(page).getByText("Pick what Dirt should move").waitFor();
   // A box in Sound asks which of its settings.
@@ -42,7 +42,7 @@ test("from the keyboard alone: a macro is added, named, connected to a knob, and
   const macro = page.locator(".macro", { hasText: "Dirt" });
   await page.keyboard.press("Meta+z");
   await answered(page);
-  await page.getByRole("button", { name: "Dirt: moves nothing yet" }).waitFor();
+  await page.getByRole("button", { name: "Moves nothing yet: Dirt" }).waitFor();
   await page.keyboard.press("Meta+z"); // the macro and its name, as one
   await answered(page);
   assert.equal(await macro.count(), 0);
@@ -53,7 +53,7 @@ test("from the keyboard alone: a macro is added, named, connected to a knob, and
 test("picking: in the Sound view, the Sound tab and a full panel, refused, and with no tracks", async () => {
   const { page, faults } = await gallery.open("view=Sound&pretend");
   const start = async () => {
-    await page.getByRole("button", { name: /^Energy: moves/ }).click();
+    await page.getByRole("button", { name: /^Moves .*: Energy$/ }).click();
     await page.getByRole("button", { name: "+ Move something else…" }).click();
     await bar(page).waitFor();
   };
@@ -146,7 +146,7 @@ test("picking: in the Sound view, the Sound tab and a full panel, refused, and w
   await page.getByRole("textbox", { name: /^Name of/ }).waitFor();
   await page.keyboard.press("Enter");
   await answered(page);
-  await page.getByRole("button", { name: "Macro 1: moves 1 thing" }).click();
+  await page.getByRole("button", { name: "Moves 1 thing: Macro 1" }).click();
   await page.getByRole("button", { name: "+ Move something else…" }).click();
   await page.locator(".macro .knob[data-pick=can]").first().waitFor();
   await settled(page);

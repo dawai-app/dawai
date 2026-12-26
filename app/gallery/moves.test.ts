@@ -22,7 +22,7 @@ const agentAdds = (page: Page, more: number) => page.evaluate((more) => {
 test("a macro's list: each amount is dragged or typed, each connection removed, and the macro deleted", async () => {
   const { page, faults } = await gallery.open("view=Song&pretend");
   const list = page.getByRole("dialog", { name: "What Energy moves" }), amount = list.getByRole("slider");
-  await page.getByRole("button", { name: "Energy: moves 1 thing" }).click();
+  await page.getByRole("button", { name: "Moves 1 thing: Energy" }).click();
   await amount.waitFor();
   assert.equal(await focused(page), "How far Energy moves Bass: Filter cutoff", "the keyboard goes to the amount, not to Delete");
   await list.getByText("up to +24 semitones").waitFor();
@@ -63,14 +63,14 @@ test("a macro's list: each amount is dragged or typed, each connection removed, 
   // Thirty things, one of them another macro, which says what moves it.
   await page.keyboard.press("Escape");
   await agentAdds(page, 28);
-  await page.getByRole("button", { name: "Energy: moves 30 things" }).click();
+  await page.getByRole("button", { name: "Moves 30 things: Energy" }).click();
   await amount.nth(29).waitFor();
   assert.deepEqual(await problems(page), []);
   await list.getByRole("button", { name: "Remove: Energy moves Bass: Filter cutoff" }).first().click();
   await amount.nth(29).waitFor({ state: "detached" });
   assert.equal(await focused(page), "Remove: Energy moves Dirt", "the keyboard goes to the next one");
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Dirt: moves nothing yet" }).click();
+  await page.getByRole("button", { name: "Moves nothing yet: Dirt" }).click();
   const dirt = page.getByRole("dialog", { name: "What Dirt moves" });
   await dirt.getByRole("slider", { name: "How far Energy moves Dirt" }).waitFor();
   await settled(page);
@@ -101,11 +101,11 @@ test("a macro's list: each amount is dragged or typed, each connection removed, 
   await page.getByRole("button", { name: "What it moves" }).or(page.getByRole("menuitem", { name: "What it moves" })).click();
   await amount.first().waitFor();
   assert.match((await focused(page))!, /^How far Energy moves/);
-  await list.getByRole("button", { name: "Delete Energy" }).click();
-  await says(page, /Deleted Energy\. It moved \d+ things\./);
+  await list.getByRole("button", { name: "Remove Energy" }).click();
+  await says(page, /Removed Energy\. It moved \d+ things\./);
   await answered(page);
   assert.equal(await focused(page), "Dirt");
-  assert.equal(await page.locator(".notice", { hasText: "Deleted Energy" }).getByRole("button", { name: "Undo" }).count(), 1);
+  assert.equal(await page.locator(".notice", { hasText: "Removed Energy" }).getByRole("button", { name: "Undo" }).count(), 1);
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });

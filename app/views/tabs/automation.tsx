@@ -39,7 +39,7 @@ function useLanes(p: TabPart) {
 }
 
 /** What a place without a lane says. */
-const without = (all: readonly Automates[]) => (all.some(hasLine) ? "No lane is open." : "Nothing is automated yet.");
+const without = (all: readonly Automates[]) => (all.some(hasLine) ? "No lane is open." : "Nothing is automated yet. Add a lane to draw how a knob moves.");
 
 /** "Has automation" first, then the track, each box, the sends and what's shared. */
 function menu(all: readonly Automates[], now: string | undefined, choose: (id: string) => void): MenuItem[] {
@@ -80,7 +80,7 @@ function Several(p: TabPart) {
       {(!lanes.length || left.length > 0) && (
         <div className="pair-row">
           <div className="row-head lane-head">
-            {left.length > 0 && <Actions small button="Add lane" label="Add a lane" items={menu(left, undefined, (id) => choose([...open, id]))} />}
+            {left.length > 0 && <Actions small button="Add a lane" label="Add a lane" items={menu(left, undefined, (id) => choose([...open, id]))} />}
           </div>
           {lanes.length ? <span /> : <div className="lane auto"><p className="none inside">{without(all)}</p></div>}
         </div>
@@ -96,7 +96,7 @@ function One(p: TabPart) {
     <div className="pair-row auto-one">
       <div className="row-head lane-head">
         {a ? <Head p={p} a={a} items={menu(all, a.id, (id) => choose(swapped(open, 0, id)))} />
-          : all.length > 0 && <Actions small button="Add lane" label="Add a lane" items={menu(all, undefined, (id) => choose([id]))} />}
+          : all.length > 0 && <Actions small button="Add a lane" label="Add a lane" items={menu(all, undefined, (id) => choose([id]))} />}
       </div>
       {a ? <Lane key={a.id} p={p} a={a} onEdit={pin} /> : <div className="lane auto"><p className="none inside">{without(all)}</p></div>}
     </div>

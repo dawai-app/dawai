@@ -23,13 +23,15 @@ export function LiveList({ heading, count, action, label, empty, gone, children 
   action?: ReactNode; // a small Menu or button
   label?: string; // when the heading isn't enough by itself
   empty: string;
-  gone: string; // "No longer waiting"
+  gone: string | ((key: string) => string); // "No longer waiting". A function: when not all rows go the same way
   children?: ReactNode;
 }) {
   const now = Children.toArray(children).filter((e): e is ReactElement<Record<string, unknown>> => isValidElement(e));
   const [held, hold] = useState(false), [, again] = useState(0), kept = useRef(now), timer = useRef(0), part = useRef<HTMLDivElement>(null);
   const still = held && kept.current.length > 0, here = new Map(now.map((e) => [e.key, e])), fresh = still ? now.filter((e) => e.type !== Day && !kept.current.some((k) => k.key === e.key)).length : 0;
-  const shown = still ? kept.current.map((k) => here.get(k.key) ?? (k.type === Day ? k : cloneElement(k, k.type === PastLine ? { gone } : { past: true, when: gone, actions: [], details: undefined, children: undefined, refusal: undefined, hint: undefined }))) : now;
+  // `Children.toArray` puts its own letters in front of a row's key.
+  const says = (e: ReactElement) => (typeof gone === "string" ? gone : gone(e.key!.slice(e.key!.lastIndexOf("$") + 1)));
+  const shown = still ? kept.current.map((k) => here.get(k.key) ?? (k.type === Day ? k : cloneElement(k, k.type === PastLine ? { gone: says(k) } : { past: true, when: says(k), actions: [], details: undefined, children: undefined, refusal: undefined, hint: undefined }))) : now;
   useLayoutEffect(() => { kept.current = still ? kept.current.map((k) => here.get(k.key) ?? k) : now; });
   // "3 new" goes when it's pressed. The keyboard then goes on to the first of them.
   const to = useRef<number>(undefined);
@@ -166,12 +168,12 @@ const only = (press: ReactPointerEvent) => {
   addEventListener("pointercancel", over, true);
 };
 
-/** A short message at the bottom of the window, with room for one or two buttons. */
+/** A short message, with room for one or two buttons. */
 export function Notice({ children, actions = [], onPress, urgent }: NoticeProps) {
   return (
     <div className="notice" role={urgent ? "alert" : "status"} data-key={onPress && "Escape"} onPointerDown={onPress && ((e) => { if (!(e.target as Element).closest("button")) { only(e); onPress(); } })}>
-      <span>{children}</span>
-      {actions.map((a) => <button key={a.name} type="button" aria-label={a.label} onClick={a.onPress}>{a.name}</button>)}
+      <span className="says">{children}</span>
+      {actions.length > 0 && <span className="does">{actions.map((a) => <button key={a.name} type="button" aria-label={a.label} onClick={a.onPress}>{a.name}</button>)}</span>}
     </div>
   );
 }
@@ -182,7 +184,7 @@ export interface Message { id: string; failed?: string; text: string; actions?: 
  *  once, as `aloud`, when it comes, and not at every step. */
 export interface Busy { name: string; done: number; aloud: string }
 
-/** Where notices go: bottom middle. Give it all there are, oldest first, and take one away when `onGone` names it, or when
+/** The notices, one above the other, as wide as what holds them: the window puts them under the panel at the right. Give it all there are, oldest first, and take one away when `onGone` names it, or when
  *  it's over. The newest takes the place of the others. It goes after 10 seconds, but not while it's pointed at or has the
  *  keyboard, and never takes the keyboard's place. Pressed, it goes at once, so it's never in the way of what's under it.
  *  So does it with Escape, when nothing else uses that: a field, a menu, a panel, a drag or a mode.

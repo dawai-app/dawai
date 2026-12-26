@@ -27,7 +27,7 @@ test("at the smallest window the box folds to a button, and it and a knob's menu
   await page.setViewportSize({ width: 1080, height: 720 });
   await fold.waitFor();
   assert.equal(await box.isVisible(), false);
-  // With "Record moves" under them the knobs scroll here, and the keyboard brings the last one into sight.
+  // The last one is in sight, or the keyboard brings it there.
   await third.focus();
   assert.equal(await thirdSeen(), true);
   await page.locator(".bigs").evaluate((e) => { e.scrollTop = 0; });

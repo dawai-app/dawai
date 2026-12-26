@@ -125,7 +125,7 @@ test("Shift Space silences, playing or not, whatever has the keyboard, and never
   await press("a control that keeps its keys");
   await page.getByRole("button", { name: "Play", exact: true }).focus();
   await press("the Play button");
-  await page.getByRole("button", { name: /^Tempo, signature and key/ }).click();
+  await page.getByRole("button", { name: /: tempo, signature and key$/ }).click();
   // The panel takes the keyboard to its first field a moment after it's open. Before that, it would take it back from here.
   await page.locator(":popover-open input:focus").waitFor();
   await page.locator(":popover-open").getByRole("button").first().focus();
@@ -145,7 +145,7 @@ test("Shift Space silences, playing or not, whatever has the keyboard, and never
   await page.keyboard.up("Space"); await page.keyboard.up("Shift");
   await frames(page);
   assert.deepEqual((await asked(page)).slice(n), ["silence"]);
-  await page.getByRole("button", { name: /^Tempo, signature and key/ }).click();
+  await page.getByRole("button", { name: /: tempo, signature and key$/ }).click();
   const field = page.locator(":popover-open input").first();
   await field.fill("9");
   await field.press("Shift+Space");

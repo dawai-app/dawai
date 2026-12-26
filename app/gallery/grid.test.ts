@@ -30,7 +30,7 @@ test("by keyboard: a clip is renamed, duplicated and deleted, and Undo brings it
   const { page, faults, i, track, id, name } = await open();
   await slot(page, i, 0).focus();
   await page.keyboard.press("Meta+Enter");
-  assert.deepEqual(await page.getByRole("menuitem").evaluateAll((all) => all.map((e) => e.querySelectorAll("span")[1]!.textContent)), ["Launch", "Open without launching", "Rename", "Duplicate", "Cut", "Copy", "Delete", "Vary the notes", "Repeat some notes"]);
+  assert.deepEqual(await page.getByRole("menuitem").evaluateAll((all) => all.map((e) => e.querySelectorAll("span")[1]!.textContent)), ["Launch", "Open without launching", "Rename", "Duplicate", "Cut", "Copy", "Turn into a sample…", "Remove", "Vary the notes", "Repeat some notes"]);
   assert.deepEqual(await problems(page), []);
   await page.keyboard.press("Escape");
   await slot(page, i, 0).focus();
@@ -52,11 +52,11 @@ test("by keyboard: a clip is renamed, duplicated and deleted, and Undo brings it
   assert.deepEqual([duplicated.do, duplicated.copies[0]!.id, duplicated.copies[0]!.to.in], ["copy_clips", id, track]);
   await slot(page, i, 0).focus();
   await page.keyboard.press("Backspace");
-  await says(page, "Deleted “Verse”.");
+  await says(page, "Removed “Verse”.");
   await focusOn(page, `${i}:0`);
   assert.match((await slot(page, i, 0).getAttribute("class"))!, /empty/);
   assert.deepEqual((await asked(page)).at(-1), [{ remove: id }]);
-  await page.locator(".notice", { hasText: "Deleted" }).getByRole("button", { name: "Undo" }).click();
+  await page.locator(".notice", { hasText: "Removed" }).getByRole("button", { name: "Undo" }).click();
   await tile(page, "Verse").waitFor();
   assert.notEqual(name, "Verse");
   assert.deepEqual(faults, []);
@@ -89,7 +89,7 @@ test("a clip goes to another slot by ⌥ and an arrow or by a drag, which says w
   await page.getByRole("button", { name: "Add a row" }).click();
   await page.getByRole("textbox", { name: "Row name" }).fill("Chorus");
   await page.keyboard.press("Enter");
-  await page.getByRole("button", { name: /Launch row \d+, Chorus/ }).waitFor();
+  await page.getByRole("button", { name: /^Chorus: launch row \d+$/ }).waitFor();
   const [made] = (await asked(page))[1] as unknown as [{ make: { kind: string } }], [named] = (await asked(page))[2] as unknown as [{ field: string; now: string }];
   assert.deepEqual([made.make.kind, named.field, named.now], ["row", "name", "Chorus"]);
   assert.deepEqual(await problems(page), []);
@@ -144,10 +144,10 @@ test("the open clip goes with its row when the row moves, and a row is deleted w
   }, before);
   await heads.nth(1).locator("button").focus();
   await page.keyboard.press("Backspace");
-  await says(page, "Deleted “");
+  await says(page, "Removed “");
   await page.waitForFunction((row) => !document.querySelector(`[data-row="${row}"]`), before.row);
   assert.deepEqual((await asked(page)).at(-1), [{ remove: before.row }]);
-  await page.locator(".notice", { hasText: "Deleted “" }).getByRole("button", { name: "Undo" }).click();
+  await page.locator(".notice", { hasText: "Removed “" }).getByRole("button", { name: "Undo" }).click();
   await page.locator(`[data-row="${before.row}"]`).waitFor();
   assert.equal(await heads.count(), count);
   await tile(page, name).waitFor();

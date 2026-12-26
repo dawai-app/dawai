@@ -11,7 +11,7 @@ export const saidLeaving = ({ words, who }: Leaving) => `${words[0]!.toLowerCase
 export function Goes({ track, act }: { track: Track; act: Act }) {
   const { who, words, change } = track.leaving!;
   return (
-    <button type="button" className="goes-words" title={words} aria-label={`${track.name} ${saidLeaving(track.leaving!)}. Show it in About to land`} onClick={() => act.showChange?.(change)}>
+    <button type="button" className="goes-words" title={words} aria-label={`${words}: ${track.name}, asked for by ${who.name}. Show it in About to land`} onClick={() => act.showChange?.(change)}>
       <Mark who={who} />
       <span>{words}</span>
     </button>

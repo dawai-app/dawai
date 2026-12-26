@@ -7,6 +7,7 @@ import { clipMenu } from "./clipmenu.ts";
 import { follow } from "./drag.ts";
 import { closes, drawn, notYet, onRows, pitches, unheard, whyLeaving, type Act, type Now, type Song } from "./model.ts";
 import { board } from "./picked.ts";
+import { useEndings } from "./taking.tsx";
 
 export const gridRows = (song: Song) => Math.max(1, song.rows?.length ?? 0, ...drawn(song).map((t) => t.clips.length), ...drawn(song).flatMap((t) => t.lingering?.map((l) => (l.slot ?? -1) + 1) ?? []));
 
@@ -47,7 +48,7 @@ export function RowHeads({ song, act }: { song: Song; act: Act }) {
 
 function RowHead({ r, row, rows, empty, act, naming, onNaming }: { r: number; row?: { id: string; name: string }; rows: readonly { id: string }[]; empty: boolean; act: Act; naming: boolean; onNaming: (on: boolean) => void }) {
   const name = given(row?.name), cannot = notYet(act, "launchRow"), launch = () => act.launchRow(r);
-  const called = name ?? `Row ${r + 1}`;
+  const called = name ?? `Row ${r + 1}`, { ask, menu: asks } = useEndings();
   const { props, menu } = useMenu(called, [
     { name: "Launch", keys: "↩", cannot, onPress: launch },
     { name: "Put in the song", cannot: empty ? "This row is empty." : undefined, onPress: () => row && act.putRowInSong(row.id, called) },
@@ -56,15 +57,17 @@ function RowHead({ r, row, rows, empty, act, naming, onNaming }: { r: number; ro
       { name: "Duplicate", keys: "⌘D", onPress: () => void Promise.resolve(act.duplicateRow(row.id, called)).then((made) => made && toRow(made)) },
       { name: "Move up", keys: "⌥↑", disabled: r === 0, onPress: () => void Promise.resolve(act.moveRow(row.id, called, true)).then(() => toRow(row.id)) },
       { name: "Move down", keys: "⌥↓", disabled: r >= rows.length - 1, onPress: () => void Promise.resolve(act.moveRow(row.id, called, false)).then(() => toRow(row.id)) },
+      { name: "Turn into a sample…", cannot: notYet(act, "sampleRound") ?? (empty ? "This row has no clips." : undefined), onPress: () => ask(document.querySelector(`.clips [data-row="${CSS.escape(row.id)}"]`), (tail) => act.sampleRound(row.id, called, tail)) },
       // The keyboard goes to the row that takes its place, or the one above.
-      { name: "Delete", keys: "⌫", onPress: () => void Promise.resolve(act.removeRow(row.id, called)).then(() => { const next = rows[r + 1] ?? rows[r - 1]; if (next) toRow(next.id); }) },
+      { name: "Remove", keys: "⌫", onPress: () => void Promise.resolve(act.removeRow(row.id, called)).then(() => { const next = rows[r + 1] ?? rows[r - 1]; if (next) toRow(next.id); }) },
     ] : []),
   ]);
   return (
     <div className="row-launch" data-row={row?.id}>
       {/* The menu's keys are the button's alone: Enter in the name field doesn't launch. */}
-      <div {...props}><Button label={`Launch row ${r + 1}${name ? `, ${name}` : ""}`} title={name} cannot={cannot} onPress={launch}><span>{name ?? r + 1}</span></Button></div>
+      <div {...props}><Button label={name ? `${name}: launch row ${r + 1}` : `Launch row ${r + 1}`} title={name} cannot={cannot} onPress={launch}><span>{name ?? r + 1}</span></Button></div>
       {menu}
+      {asks}
       {naming && row && (
         <div className="renaming">
           <Rename label="Row name" name={name ?? ""} onDone={(to) => closes(to && to !== row.name ? act.renameRow(row.id, to) : undefined, () => onNaming(false))} />
@@ -83,7 +86,7 @@ interface Drag { id: string; from: string; to?: string; copy: boolean }
 
 export function ClipGrid({ song, now, act, selected, openSlot, onSelect, onSlot }: { song: Song; now: Now; act: Act; selected?: string; openSlot: number; onSelect: (track: string) => void; onSlot: (slot: number) => void }) {
   const rows = gridRows(song), tracks = drawn(song), arrows = useArrows<HTMLDivElement>({ columns: tracks.length });
-  const [renaming, setRenaming] = useState<string>(), [drag, setDrag] = useState<Drag>(), [, copied] = useState(0);
+  const [renaming, setRenaming] = useState<string>(), [drag, setDrag] = useState<Drag>(), [, copied] = useState(0), { ask, menu: asks } = useEndings();
   const latest = useRef({ song, act }), stop = useRef<() => void>(undefined), dragged = useRef(false);
   latest.current = { song, act };
   useEffect(() => () => stop.current?.(), []);
@@ -123,6 +126,7 @@ export function ClipGrid({ song, now, act, selected, openSlot, onSelect, onSlot 
         const remove = (cut?: boolean) => void Promise.resolve(act.removeSlot(id!, cut)).then(() => toSlot([i, r]));
         const menu = goes ? [cancelItem(act, goes.leaving)] : c && !why ? clipMenu({
           view: "Clips", act, id: c.id, open: show, launch: () => { show(); act.launch(t.id, r); }, rename: () => setRenaming(id), copy, paste, remove: () => remove(),
+          sample: { empty: !c.notes.length, ask: () => ask(document.querySelector(`.clips [data-slot="${at}"]`), (tail) => act.sampleRound(c.id!, c.name, tail)) },
           cut: () => { if (copy()) remove(true); },
           duplicate: () => void Promise.resolve(act.duplicateSlot(id!)).then((made) => made && toSlot([i, made.slot])),
         }) : undefined;
@@ -160,6 +164,7 @@ export function ClipGrid({ song, now, act, selected, openSlot, onSelect, onSlot 
           </Cell>
         );
       }))}
+      {asks}
     </div>
   );
 }

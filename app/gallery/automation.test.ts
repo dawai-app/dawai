@@ -24,7 +24,7 @@ test("open lanes are chosen from the menu, added and closed, and are the same af
   await page.getByRole("button", { name: "Hide Energy" }).click();
   await settled(page);
   assert.deepEqual(await lanes(page), ["Filter: Cutoff", "Level"]);
-  await menu(page, "Add lane");
+  await menu(page, "Add a lane");
   await choose(page, "Master limiter: Push");
   assert.deepEqual(await lanes(page), ["Filter: Cutoff", "Level", "Master limiter: Push"]);
   // Bass's clip has a line of its own, so it starts on that one.
@@ -53,7 +53,7 @@ test("Escape just after a menu is opened closes the menu and leaves the editor o
   const { page, faults } = await gallery.open("view=Song&state=lanes&open=bass&tab=automation");
   const shown = await lanes(page);
   assert.equal(shown.length, 3);
-  const button = page.getByRole("button", { name: "Add lane", exact: true });
+  const button = page.getByRole("button", { name: "Add a lane", exact: true });
   await button.click();
   const popover = page.getByRole("menu", { name: "Add a lane" });
   await popover.locator(":focus").waitFor();
@@ -72,7 +72,7 @@ test("nothing wrong with no lane, three lanes, a long name and a long menu, whic
   const { page, faults } = await gallery.open("view=Song&state=lanes&open=bass&tab=automation");
   assert.deepEqual(await lanes(page), ["Level", "Box 1: Amount", "Filter with the long name someone gave it: Cutoff"]);
   assert.deepEqual(await problems(page), []);
-  await menu(page, "Add lane");
+  await menu(page, "Add a lane");
   const popover = page.getByRole("menu", { name: "Add a lane" });
   assert.ok(await popover.evaluate((e) => e.scrollHeight > e.clientHeight + 100 && getComputedStyle(e).overflowY === "auto"));
   await page.keyboard.press("Escape");
@@ -146,7 +146,7 @@ test("a jump's upright goes sideways with both its ends, and a point dropped on 
 
 test("a first click puts a point where the knob is, a point's menu makes it hold, and Delete removes it", async () => {
   const { page, faults, x, hz, asked, answered, ready } = await drawing();
-  await page.getByRole("button", { name: "Add lane" }).click();
+  await page.getByRole("button", { name: "Add a lane" }).click();
   await choose(page, "Level");
   const level = page.getByRole("application", { name: "Level line" });
   await level.scrollIntoViewIfNeeded();
@@ -401,9 +401,9 @@ test("a level's menu in Song opens the panel with its lane in sight, and asks da
   assert.deepEqual(await lanes(page), ["Filter: Cutoff", "Level"]);
   assert.ok(await inSight(page, "Level"));
   // More lanes than there's height for: the one that's asked for is scrolled to, open already or not.
-  await menu(page, "Add lane");
+  await menu(page, "Add a lane");
   await choose(page, "Pan");
-  await menu(page, "Add lane");
+  await menu(page, "Add a lane");
   await choose(page, "Saw: Tune");
   await show(page, page.getByRole("slider", { name: "Chords level", exact: true }));
   await show(page, page.getByRole("slider", { name: "Bass level", exact: true }));
@@ -420,9 +420,9 @@ test("a level's menu in Song opens the panel with its lane in sight, and asks da
   assert.deepEqual(faults, []);
 });
 
-test("a knob's menu in Sound, and a big knob's with nothing selected, show the lane below", async () => {
+test("a knob’s menu in Sound, and a big knob’s before anything’s selected, show the lane below", async () => {
   const { page, faults } = await gallery.open("view=Sound&pretend=drawn&selected=");
-  await page.getByText("Nothing selected").waitFor();
+  await page.getByRole("region", { name: "Drums editor" }).waitFor(); // the first track, unasked
   await show(page, page.getByRole("slider", { name: "Energy", exact: true })); // on no track: the first one shows it
   assert.deepEqual(await lanes(page), ["Energy"]);
   await page.getByRole("region", { name: "Drums editor" }).waitFor();
@@ -444,7 +444,7 @@ test("a setting no line can move hasn't got it, and a send's amount has", async 
   assert.equal(await page.getByRole("menuitem", { name: "Show its automation" }).count(), 0);
 
   const song = await gallery.open("view=Clips&pretend=sends");
-  await song.page.getByRole("button", { name: /^Perc: To / }).click();
+  await song.page.getByRole("button", { name: /^To .*: Perc$/ }).click();
   await song.page.getByRole("slider", { name: "Perc to Echo", exact: true }).click({ button: "right" });
   assert.deepEqual(await song.page.getByRole("menuitem").allTextContents(), ["Move this with…", "Ramp…", "Show its automation"]);
   await choose(song.page, "Show its automation");
@@ -453,4 +453,51 @@ test("a setting no line can move hasn't got it, and a send's amount has", async 
   assert.equal(await song.page.locator(".goes").isVisible(), false, "the list it was in is out of the way");
   assert.equal(await pretend(song.page, (p) => p.changes.length), 0);
   assert.deepEqual([...faults, ...song.faults], []);
+});
+
+test("Return adds a point at the playhead: two on an empty lane, one moved, each undone in one step", async () => {
+  const { page, faults, asked, answered } = await drawing();
+  await page.getByRole("button", { name: "Add a lane" }).click();
+  await choose(page, "Level");
+  const level = page.getByRole("application", { name: "Level line" });
+  await level.focus();
+  assert.equal(await level.evaluate((e) => document.getElementById(e.getAttribute("aria-describedby")!)!.textContent), "Return adds a point at the playhead.");
+  const node = await page.evaluate(() => {
+    const all = [...(window as unknown as Its).pretend.song.values()], bass = all.find((t) => t.kind === "track" && t.name === "Bass")!;
+    return all.find((t) => t.kind === "node" && t.is === "level" && t.in === bass.id)!.id as string;
+  });
+  /** What the next request comes to, which the test says: the program knows no curves. */
+  const will = (did: unknown[]) => page.evaluate((did) => { (window as unknown as Its).pretend.acts = { did: did as never }; }, did);
+  const made = (id: string, curve: string, at: number) => ({ made: { id, kind: "point", in: curve, at, value: 0, then: "line" } });
+  const line = () => page.evaluate(() => [...(window as unknown as Its).pretend.song.values()].flatMap((t) => (t.kind === "point" && t.in === "v9" ? [[t.id, t.at]] : [])).sort());
+  const press = async (key: string) => { await page.keyboard.press(key); await answered(); };
+  const selected = (where: string) => page.getByRole("status").filter({ hasText: `${where}, selected` }).waitFor({ state: "attached" });
+
+  await will([{ made: { id: "v9", kind: "curve", node, setting: "level" } }, made("p8", "v9", 40)]);
+  await press("Enter"); // the playhead is at beat 40.5, and the grid is a bar
+  await selected("11.1");
+  assert.equal(await level.getAttribute("aria-describedby"), null);
+  await will([{ set: "p8", field: "at", was: 40, now: 44 }]);
+  await press("Alt+ArrowRight");
+  await press("Escape");
+  await will([made("p9", "v9", 40)]);
+  await press("Enter");
+  await selected("11.1");
+  await press("Escape");
+  await press("Enter"); // one's there already: it's selected, and nothing is asked
+  await selected("11.1");
+  const sent = (await asked()) as { do: string; points?: { at: number }[] }[][];
+  assert.deepEqual(sent.map((s) => [s[0]!.do, s[0]!.points?.map((p) => p.at)]), [["put_points", [40]], ["move_points", undefined], ["put_points", [40]]]);
+  for (const left of [[["p8", 44]], [["p8", 40]], []]) {
+    await press("Control+z");
+    assert.deepEqual(await line(), left);
+  }
+
+  // On a line, it's where the line is there.
+  await page.getByRole("application", { name: "Filter: Cutoff line" }).focus();
+  await will([made("p7", "v1", 40)]);
+  await press("Enter");
+  assert.deepEqual((await asked()).at(-1), [{ do: "put_points", node: await page.evaluate(() => [...(window as unknown as Its).pretend.song.values()].find((t) => t.kind === "node" && t.is === "filter")!.id), setting: "cutoff", points: [{ at: 40, value: 2000, then: "line" }] }]);
+  assert.deepEqual(await problems(page), []);
+  assert.deepEqual(faults, []);
 });

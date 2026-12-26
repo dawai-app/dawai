@@ -1215,7 +1215,8 @@ fn a_sample_is_made_of_whole_bars_of_one_thing() {
     let asked = desk.songs().remove(0);
     let bars = OfSongs::MakeSample {
         of: Id::new(Kind::Track, 3),
-        bars: (5, 8),
+        bars: Some((5, 8)),
+        tail: Some("wrap".into()),
     };
     assert_eq!(asked.wants, bars);
     let made = SongsWent::Made {
@@ -1226,6 +1227,16 @@ fn a_sample_is_made_of_whole_bars_of_one_thing() {
     desk.answers(asked, made);
     let answer = json!({"is": "answer", "ask": ask, "number": 431, "sample": "a9"});
     assert_eq!(window.until(ask).pop().unwrap(), answer);
+    // A row goes round by itself, so it has no bars.
+    window.asks(json!({"is": "make_sample", "of": "r2"}));
+    let later = window.asks(json!({"is": "pause"}));
+    window.until(later);
+    let row = OfSongs::MakeSample {
+        of: Id::new(Kind::Row, 2),
+        bars: None,
+        tail: None,
+    };
+    assert_eq!(desk.songs().remove(0).wants, row);
 }
 
 #[test]

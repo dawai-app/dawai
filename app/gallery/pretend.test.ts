@@ -11,6 +11,17 @@ const gallery = theGallery();
 const open = (scene = "", more = "") => gallery.open(`view=Song&pretend=${scene}${more}`);
 const asked = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "hello" || m.is === "turn" ? [] : [m.is === "edit" || m.is === "let_go" ? { is: "edit", group: m.group } : { is: m.is }])) as { is: string; group?: string }[]);
 
+test("the notice about an undo goes once that's redone, however it is", async () => {
+  const { page, faults } = await open(), notice = page.locator(".notice", { hasText: "Undone" });
+  await turn(page, 20);
+  await page.mouse.up();
+  await page.keyboard.press("Control+z");
+  await notice.waitFor();
+  await page.getByRole("list", { name: "What’s happened" }).getByRole("button", { name: /^Redo/ }).click();
+  await notice.waitFor({ state: "detached" });
+  assert.deepEqual(faults, []);
+});
+
 test("a drag is one group, each drag another, and Cmd Z takes back the last", async () => {
   const { page, faults } = await open(), text = () => knob(page).getAttribute("aria-valuetext");
   for (const up of [20, 10]) { await turn(page, up); await page.mouse.up(); }
@@ -607,7 +618,7 @@ test("a box that nobody has joined up isn't in Sound's row, and stands after the
   await settled(page);
   const says = (at: Locator) => at.locator(".node > [data-item]").evaluateAll((all) => all.map((e) => e.getAttribute("aria-label")!.replace(", moved by a macro", "")));
   assert.deepEqual(await says(row), ["Bass synth", "Saw, No recording", "Filter", "Duck"]);
-  assert.deepEqual(await says(patch), ["Bass synth", "Saw, No recording", "Filter", "Inner filter, Not connected", "Duck", "Mixer", "New filter, Not connected", "Squash, Off, not connected"]);
+  assert.deepEqual(await says(patch), ["Bass synth", "Saw, No recording, in Bass synth", "Filter, in Bass synth", "Inner filter, Not connected, in Bass synth", "Duck", "Mixer", "New filter, Not connected", "Squash, Off, not connected"]);
   assert.equal(await patch.locator(".cable.sound").count(), 4, "synth, Saw, Filter, Duck, Mixer");
   /** Which boxes a cable goes behind, or stops at an end of. */
   const touched = () => patch.locator(".cable.sound").evaluateAll((all) => {
@@ -634,7 +645,7 @@ test("a box that nobody has joined up isn't in Sound's row, and stands after the
   }, added);
   await patch.getByRole("button", { name: "New filter", exact: true }).waitFor();
   await settled(page);
-  assert.deepEqual(await says(patch), ["Bass synth", "Saw, No recording", "Filter", "Inner filter, Not connected", "New filter", "Duck", "Mixer", "Squash, Off, not connected"]);
+  assert.deepEqual(await says(patch), ["Bass synth", "Saw, No recording, in Bass synth", "Filter, in Bass synth", "Inner filter, Not connected, in Bass synth", "New filter", "Duck", "Mixer", "Squash, Off, not connected"]);
   assert.deepEqual(await says(row), ["Bass synth", "Saw, No recording", "Filter", "New filter", "Duck"]);
   assert.equal(await page.locator(".sound .cable.control").count(), 3, "and Energy's cable to it");
   assert.ok((await patch.getByRole("button", { name: "Duck", exact: true }).boundingBox())!.x > before!.x + 50, "it has moved along");
@@ -644,7 +655,7 @@ test("a box that nobody has joined up isn't in Sound's row, and stands after the
   await settled(page);
   const last = await knob.getAttribute("aria-valuetext");
   assert.notEqual(last, halfway, "it's still in the hand");
-  const kept = (last: string) => page.waitForFunction((last) => `${([...(window as unknown as Its).pretend.song.values()].find((x) => x.kind === "node" && x.name === "Duck" && (x as unknown as { set?: { threshold?: number } }).set?.threshold !== undefined) as unknown as { set: { threshold: number } } | undefined)?.set.threshold} dB` === last, last);
+  const kept = (last: string) => page.waitForFunction((last) => `${([...(window as unknown as Its).pretend.song.values()].find((x) => x.kind === "node" && x.name === "Duck" && (x as unknown as { set?: { threshold?: number } }).set?.threshold !== undefined) as unknown as { set: { threshold: number } } | undefined)?.set.threshold} dB`.replace("-", "−") === last, last);
   await kept(last!); // dawai has it too
   await page.mouse.move(x, y - 70, { steps: 3 });
   await settled(page);

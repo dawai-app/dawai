@@ -220,7 +220,7 @@ test("a hand in another window shows on what's kept, and one that's on a level s
   const hand = (field: string, now: number, on: boolean) => ({ set: strip, field, now, by: "p2", does: "hand" as const, on, back: field === "set.level" ? ("curve" as const) : ("song" as const) });
   pretend.say({ is: "moved", moved: [hand("set.level", -20, true), hand("set.pan", -100, true)] });
   assert.ok(kept().level < was[0]! && kept().pan! < was[1]!, `${kept().level}, ${kept().pan}`);
-  assert.deepEqual([kept().levelText, kept().levelStill], ["-20 dB", undefined]);
+  assert.deepEqual([kept().levelText, kept().levelStill], ["−20 dB", undefined]);
   const held = [kept().level, kept().pan];
   pretend.say({ is: "moved", moved: [hand("set.level", -20, false), hand("set.pan", -100, false)] });
   assert.deepEqual([kept().level, kept().pan, kept().levelStill], [...held, undefined], "the hand let go, and dawai holds it there");

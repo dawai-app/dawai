@@ -11,7 +11,7 @@ interface With { dawai: Dawai; change: Dawai["edit"]; tell: ReturnType<typeof te
 
 let made = 0; // for a name of its own for each new macro's group
 
-export const deletedMacro = (name: string, moves: number) => `Deleted ${name}.${moves ? ` It moved ${moves === 1 ? "1 thing" : `${moves} things`}.` : ""}`;
+export const deletedMacro = (name: string, moves: number) => `Removed ${name}.${moves ? ` It moved ${moves === 1 ? "1 thing" : `${moves} things`}.` : ""}`;
 
 export const ONLY_MACROS = "Only a macro can move the tempo.";
 
@@ -96,7 +96,7 @@ export function macroActs({ dawai, change, tell, notice, window: { gesture } }: 
     removeMacro: async (id, name, moves) => {
       if (!song.is(id as Ref, "node")) return;
       const o = await change([{ remove: id as Ref }]);
-      if (o.is !== "done") return tell(o, { name, done: "deleted", doing: "deleting" });
+      if (o.is !== "done") return tell(o, { name, done: "removed", doing: "removing" });
       notice("deleted macro", curly(deletedMacro(name, moves)), o.number, { name });
     },
     lostMacro: (id, name) => {

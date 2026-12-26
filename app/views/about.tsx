@@ -1,5 +1,5 @@
 // The About tab: the song's own text, for the person and every agent that comes to it. Plain text. It saves itself.
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button, TextBox, Who } from "../look/index.ts";
 import { AboutText, LONGEST, length } from "./about-text.ts";
 
@@ -12,6 +12,13 @@ export function AboutPanel({ about }: { about: AboutText }) {
   useEffect(() => () => about.leave(), [about]);
   const other = theirs && (theirs.by && theirs.by.shape !== 0 ? theirs.by : undefined);
   const left = LONGEST - length(text);
+  // Read out when it gets too long and when it fits again, not at every key.
+  const over = left < 0, was = useRef(over), [aloud, say] = useState("");
+  useEffect(() => {
+    if (was.current === over) return;
+    was.current = over;
+    say(over ? "Too long. Not saved until it’s shorter." : "It fits now.");
+  }, [over]);
   /** The button goes, so the keyboard goes to the box. */
   const choose = (does: () => void) => () => { box.current?.focus(); does(); };
   return (<>
@@ -26,6 +33,7 @@ export function AboutPanel({ about }: { about: AboutText }) {
     )}
     <TextBox ref={box} label="About this song" value={text} placeholder={HINT}
       problem={left < 0 ? `${count(-left)} too long. Not saved until it’s shorter.` : undefined}
+      aloud={aloud}
       note={left >= 0 && left <= 200 ? `${count(left)} left` : undefined}
       onChange={(to) => about.type(to)} onFocus={() => about.focus()} onBlur={() => about.leave()}
       onEscape={() => document.querySelector<HTMLElement>('.side [role="tab"][aria-selected="true"]')?.focus()} />

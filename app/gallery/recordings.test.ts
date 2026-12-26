@@ -44,7 +44,7 @@ test("a person adds recordings, changes one and removes it", async () => {
   await rows(page).nth(0).locator("button.pick").focus();
   await page.keyboard.press("ArrowDown");
   await page.waitForFunction(() => document.querySelectorAll(".box-panel .control-row")[1]!.getAttribute("aria-current") === "true");
-  assert.equal(await low.getAttribute("aria-valuetext"), "C-1");
+  assert.equal(await low.getAttribute("aria-valuetext"), "C−1");
   const level = panel(page).getByRole("slider", { name: "Level", exact: true });
   const was = await level.getAttribute("aria-valuetext");
   await level.focus();

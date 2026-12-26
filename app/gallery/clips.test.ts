@@ -177,7 +177,7 @@ test("the menu on selected bars duplicates, copies and deletes them, by mouse an
   const choose = async (name: string) => { await menu.getByRole("menuitem", { name, exact: true }).click(); await menu.waitFor({ state: "detached" }); };
   await page.mouse.click(x(4.5), await y("Bass"), { button: "right" });
   await menu.waitFor();
-  assert.deepEqual(await menu.locator("button").evaluateAll((all) => all.map((e) => [e.querySelectorAll("span")[1]!.textContent, e.querySelector("kbd")?.textContent])), [["Loop these bars", "L"], ["Duplicate", "⌘D"], ["Copy", "⌘C"], ["Delete", "⌫"], ["Insert empty bars before", undefined], ["Delete and close the gap", undefined]]);
+  assert.deepEqual(await menu.locator("button").evaluateAll((all) => all.map((e) => [e.querySelectorAll("span")[1]!.textContent, e.querySelector("kbd")?.textContent])), [["Loop these bars", "L"], ["Duplicate", "⌘D"], ["Copy", "⌘C"], ["Remove", "⌫"], ["Insert empty bars before", undefined], ["Remove and close the gap", undefined]]);
   await settled(page);
   assert.deepEqual(await problems(page), []);
   await acts();
@@ -189,7 +189,7 @@ test("the menu on selected bars duplicates, copies and deletes them, by mouse an
   await saying(page, "bars 7 to 10 selected on 2 tracks"); // copying leaves them selected
   await page.keyboard.press("Meta+Enter"); // the lane has the keyboard again
   await acts();
-  await choose("Delete");
+  await choose("Remove");
   await page.waitForFunction(() => (window as unknown as Its).pretend.heard.filter((m) => m.is === "edit").length === 2);
   const tracks = [ids.bass, ids.chords];
   assert.deepEqual(noFills(await asked(page)), [[{ do: "copy_bars", tracks, from: 8, until: 24, to: 24, along: "tracks" }], [{ do: "clear", tracks, from: 24, until: 40 }]]);
@@ -211,7 +211,7 @@ test("by keyboard: the arrows, the clip's menu, copy, delete and paste where it 
   if (!/Answer/.test((await spoken(page).textContent())!)) await page.keyboard.press("Meta+ArrowLeft");
   await saying(page, "Bass, 9.1, “Answer” selected");
   await page.keyboard.press("Meta+Enter");
-  assert.deepEqual(await page.getByRole("menuitem").evaluateAll((all) => all.map((e) => e.querySelectorAll("span")[1]!.textContent)), ["Open", "Rename", "Duplicate", "Split", "Copy", "Copy to Clips", "Delete", "Vary the notes", "Repeat some notes"]);
+  assert.deepEqual(await page.getByRole("menuitem").evaluateAll((all) => all.map((e) => e.querySelectorAll("span")[1]!.textContent)), ["Open", "Rename", "Duplicate", "Split", "Copy", "Copy to Clips", "Turn into a sample…", "Remove", "Vary the notes", "Repeat some notes"]);
   assert.deepEqual(await problems(page), []);
   await page.getByRole("menuitem", { name: "Copy", exact: true }).click();
   await lane(page, "Bass").focus();
@@ -294,7 +294,7 @@ test("by keyboard, the menu of selected bars puts empty ones before them, which 
   await saying(page, "bars 3 to 4 selected on 2 tracks");
   await settled(page);
   assert.deepEqual(await problems(page), []);
-  await choose("Delete and close the gap");
+  await choose("Remove and close the gap");
   await page.getByText("Removed bars 3–4 on every track.").waitFor();
   await settled(page);
   assert.doesNotMatch((await lane(page, "Bass").getAttribute("aria-label")) + ((await page.locator(".song").textContent()) ?? ""), /selected/);
@@ -342,7 +342,7 @@ test("bars selected: L loops exactly those, and again turns it off. Their menu h
   await page.mouse.click(x(10.5), await y("Bass"), { button: "right" });
   await page.getByRole("menu", { name: "Selected bars" }).waitFor();
   assert.equal(await line.count(), 1);
-  assert.deepEqual(await page.getByRole("menuitem").evaluateAll((all) => all.map((e) => e.querySelectorAll("span")[1]!.textContent)), ["Duplicate", "Copy", "Delete", "Insert empty bars before", "Delete and close the gap"], "not the clip’s");
+  assert.deepEqual(await page.getByRole("menuitem").evaluateAll((all) => all.map((e) => e.querySelectorAll("span")[1]!.textContent)), ["Duplicate", "Copy", "Remove", "Insert empty bars before", "Remove and close the gap"], "not the clip’s");
   assert.deepEqual(faults, []);
   await gallery.done(page);
 });

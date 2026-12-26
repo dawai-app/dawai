@@ -295,7 +295,9 @@ fn keep(
         // After what's new was handed to the disk, and never waiting for it.
         windows.tell_who_waits(song);
         // A clock that's moved by hand only moves when it's asked to, so then every time counts.
-        let is_time = song.moves_by_hand() || told_where.elapsed() >= Windows::EVERY;
+        let is_time = song.moves_by_hand()
+            || windows.owes_places_at_once()
+            || told_where.elapsed() >= Windows::EVERY;
         // After a pause something can still ring, and a jump or an edit can put a setting elsewhere.
         let changes = song.stage().is_playing() || windows.may_ring() || windows.owes_places();
         if is_time && windows.want_places() && changes {

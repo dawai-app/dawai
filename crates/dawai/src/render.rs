@@ -17,7 +17,10 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::Duration;
 use time::{BarBeat, Seconds, Ticks, TimeMap};
-use translator::{Performed, Plays, Recordings, Translator, comes_from, node_id, shut_all_but};
+use tools::Tail;
+use translator::{
+    ByPlayer, Given, Performed, Plays, Recordings, Translator, comes_from, node_id, shut_all_but,
+};
 
 mod ends;
 mod now;
@@ -26,6 +29,9 @@ mod push;
 /// How long what never goes quiet is listened to after the last clip of a song, and after a note.
 const SONG_RINGS: usize = 30; // seconds
 const NOTE_RINGS: usize = 10; // seconds
+
+/// Longer than anything rings after the last bar, and there's room to add to it.
+const LONG_AFTER: Ticks = Ticks(1 << 40);
 
 /// A render that hasn't begun. It has all it needs, so what's done to the song from now on isn't in it.
 #[derive(Clone)]
@@ -61,15 +67,20 @@ pub enum What {
         given: Option<Performed>,
     },
     /// The same stretch, with only these tracks heard. After each of them it also hands over what arrives at Master, before
-    /// anything on it: what's recorded from there can go back into the song, and then passes Master once.
+    /// anything on it: what's recorded from there can go back into the song, and then passes Master once. `launched` as in `Bars`.
     Arriving {
         from: Ticks,
         to: Ticks,
         tracks: Vec<Id>,
+        launched: Vec<Id>,
     },
     /// The same stretch, with everything heard. After the final mix comes what one node gives, before its track's level. It has to
     /// give sound, and not be in a Notes box.
     Leaving { from: Ticks, to: Ticks, node: Id },
+    /// `Bars`, `Arriving` or `Leaving`, and on until what rings in the last of the places has died away, 30 seconds after them at
+    /// most. Nothing new begins there on any track, and what's held ends. To be folded onto its start it begins from silence:
+    /// what rang before it comes from the fold. The folding is done by whoever listens. See [`Rendering::rings`].
+    Tailed { what: Box<What>, tail: Tail },
     /// What's playing now, for its next four bars, with all that's performed.
     Now {
         playing: Arc<PlayingNow>,
@@ -136,6 +147,24 @@ fn played(
     Ok(performed)
 }
 
+/// Nothing new begins on any track from here on, and a note that's held ends.
+fn nothing_from(performed: &mut Performed, song: &Records, to: Ticks) {
+    for (track, _) in song.of(Kind::Track) {
+        let its = performed.players.entry(track);
+        let its = its.or_insert_with(|| ByPlayer {
+            over: Ticks(0),
+            given: vec![],
+        });
+        its.given.push(Given {
+            clip: None,
+            from: to,
+            begins: to,
+            long: LONG_AFTER,
+            notes: Arc::from([]),
+        });
+    }
+}
+
 /// A render that's going on. It's asked for each next piece, so it can wait between two, or be dropped.
 pub struct Rendering {
     song: Records,
@@ -144,6 +173,8 @@ pub struct Rendering {
     /// Those of every track, if it's bars.
     everyone: Vec<(Id, Vec<Note>)>,
     ends: Ends,
+    /// With a tail: how many samples the bars last.
+    bars: Option<usize>,
     done: usize,
     off: Vec<Off>,
     rate: u32,
@@ -197,6 +228,17 @@ impl Render {
         {
             self.song = with_only(self.song, track, [pitch, velocity], long)?;
         }
+        let mut tail = None;
+        if let What::Tailed { what, tail: its } = self.what {
+            if !matches!(
+                *what,
+                What::Bars { .. } | What::Arriving { .. } | What::Leaving { .. }
+            ) {
+                return Err("only bars have a last one that something rings after".into());
+            }
+            self.what = *what;
+            tail = Some(its);
+        }
         let mut stems = vec![];
         if let What::Stems { bars } = self.what {
             stems = to_master(&self.song)?;
@@ -213,7 +255,13 @@ impl Render {
             };
         }
         let mut also = None;
-        if let What::Arriving { from, to, tracks } = self.what {
+        if let What::Arriving {
+            from,
+            to,
+            tracks,
+            launched,
+        } = self.what
+        {
             let arrives = self.song.own_node(Id::MAIN, Part::In);
             also = Some(arrives.ok_or("nothing can arrive at Master in this song")?);
             self.what = What::Bars {
@@ -221,7 +269,7 @@ impl Render {
                 to,
                 tracks,
                 only_these: true,
-                launched: vec![],
+                launched,
                 given: None,
             };
         }
@@ -237,7 +285,7 @@ impl Render {
             };
         }
         let rate = self.rate;
-        let performed = match self.what {
+        let mut performed = match self.what {
             What::Bars {
                 from,
                 ref launched,
@@ -246,6 +294,9 @@ impl Render {
             } => played(&self.song, from, launched, given.as_ref())?,
             _ => Performed::default(),
         };
+        if let (Some(_), &What::Bars { to, .. }) = (tail, &self.what) {
+            nothing_from(&mut performed, &self.song, to);
+        }
         let plan = Translator::default().plan(&self.song, &performed, &self.recordings)?;
         let time = plan.time.clone();
         let sample = |at: Ticks| time.seconds(at).nearest_sample(rate.into());
@@ -273,14 +324,23 @@ impl Render {
                 if from < Ticks(0) || to <= from {
                     return Err("there's nothing between those two places".into());
                 }
-                let ends = Ends::At((sample(to) - sample(from)) as usize);
+                let long = (sample(to) - sample(from)) as usize;
+                let ends = match tail {
+                    None => Ends::At(long),
+                    Some(_) => Ends::once_rung_out(long, SONG_RINGS * rate as usize, rate),
+                };
                 let places = tracks.iter().map(|&track| place(&self.song, track));
                 let places: Vec<_> = places.collect::<Result<_, _>>()?;
                 let only = if only_these { &tracks[..] } else { &[] };
-                (run_in(from, &time), from, ends, places, only)
+                let begins = match tail {
+                    Some(Tail::Wrap) => from,
+                    _ => run_in(from, &time),
+                };
+                (begins, from, ends, places, only)
             }
             What::Arriving { .. }
             | What::Leaving { .. }
+            | What::Tailed { .. }
             | What::Stems { .. }
             | What::Now { .. } => {
                 unreachable!("it was made into bars above, or has begun already")
@@ -305,6 +365,7 @@ impl Render {
             | What::Note { .. }
             | What::Arriving { .. }
             | What::Leaving { .. }
+            | What::Tailed { .. }
             | What::Stems { .. }
             | What::Now { .. } => Ticks(i64::MAX),
             What::Bars { to, .. } => to,
@@ -328,6 +389,7 @@ impl Render {
             | What::Note { .. }
             | What::Arriving { .. }
             | What::Leaving { .. }
+            | What::Tailed { .. }
             | What::Stems { .. }
             | What::Now { .. } => vec![],
         };
@@ -336,11 +398,18 @@ impl Render {
         places.extend(stems.iter().map(|&(_, from)| from));
         let mut engine = engine::Render::new(ready, Start::at(begins), &places, &shut)?;
         engine.skip((sample(from) - sample(begins)) as usize);
+        let bars = match self.what {
+            What::Bars { from, to, .. } if tail.is_some() => {
+                Some((sample(to) - sample(from)) as usize)
+            }
+            _ => None,
+        };
         Ok(Rendering {
             song: self.song,
             engine,
             notes,
             everyone,
+            bars,
             ends,
             done: 0,
             off: vec![],
@@ -413,7 +482,12 @@ impl Rendering {
             return None;
         }
         let pieces = self.engine.next(left);
-        self.ends.hears(self.done, pieces);
+        // The final mix can have other tracks in it, and those may ring for longer.
+        let first = match self.bars {
+            Some(_) => pieces.len() - 1,
+            None => 0,
+        };
+        self.ends.hears(self.done, &mut pieces[first..]);
         self.done += pieces.first().map_or(0, Vec::len);
         Some(pieces)
     }
@@ -457,6 +531,12 @@ impl Rendering {
             }
         }
         Some(self.finish())
+    }
+
+    /// Only for [`What::Tailed`]: how many samples the bars last, and where what rings after them has died away, as far as is
+    /// known now. More is given than that, in case a slow echo comes.
+    pub fn rings(&self) -> Option<(usize, usize)> {
+        self.bars.map(|bars| (bars, self.ends.rung_out()))
     }
 
     /// How many of the samples it has given come after the end, as far as is known now. With bars and a note there are none.

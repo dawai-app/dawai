@@ -1,8 +1,16 @@
 // Which bars "Turn into a sample" records.
-import type { Clip, Song, Track } from "./model.ts";
+import type { MenuItem } from "../look/index.ts";
+import type { Clip, Song, Tail, Track } from "./model.ts";
 
 /** From where to where, in the song's beats, or why there are none. */
 export type ToTake = { from: number; to: number } | { why: string };
+
+/** What can become of the sound that still rings after the last bar. The words are designer-2's (#1605). */
+export const endings = (take: (tail?: Tail) => void): MenuItem[] => [
+  { name: "Cut at the last bar", onPress: () => take() },
+  { name: "Let it ring out", onPress: () => take("keep") },
+  { name: "Loop, keeping the ring", onPress: () => take("wrap") },
+];
 
 /** The bars that are selected in Song. Without those, the ones the clip is on that's being looked at, and else the loop. */
 export function barsToTake(song: Pick<Song, "loop">, picked?: readonly [from: number, to: number], on?: { track: Track; clip?: Clip }): ToTake {

@@ -25,7 +25,7 @@ export interface WayBack { id: string; held?: string; since?: string; again?: st
 /** One line of a Sampler's list. `plays`: the recording's name. `sample`: its id, or a slice's. `low` and `high` are keys.
  *  `loops`: its Loop is On, so "Loop from" counts. */
 /** A recording of the song. `cuts`: where its slices start, in order. `users`: the modules that play it or a slice of it. */
-export interface Sample { id: string; name: string; frames?: number; cuts?: readonly Cut[]; users?: readonly { id: string; name: string }[] }
+export interface Sample { id: string; name: string; frames?: number; long?: number; unit?: "beat" | "second"; /* how long it is, in what its cuts are written in */ cuts?: readonly Cut[]; users?: readonly { id: string; name: string }[] }
 /** `at` is in frames, and `text` says it in beats, if the recording has a length in beats, or else in seconds. */
 export interface Cut { id: string; at: number; text: string }
 export interface Recording { id: string; sample?: string; plays: string; low: number; high: number; loops: boolean; settings: Setting[] }
@@ -48,7 +48,17 @@ export interface SoundTo { into: string; setting?: number | string }
 /** `ways`: it gives sound, and these are where that goes, without the sends to other tracks, which `sends` says it has.
  *  `takes`: a sound can go into it. `fed`: the boxes whose sound goes into it besides the one that `after` says, by their
  *  ids. `moving`: the boxes whose settings its sound moves. */
-export interface Node { ways?: readonly SoundWay[]; sends?: true; takes?: true; fed?: readonly string[]; moving?: readonly string[]; id: string; name: string; hears?: Hears; settings: Setting[]; state?: string; lack?: Lack; /* `state` says it */ progress?: number; holds?: boolean; inside?: string; apart?: boolean; after?: number; off?: boolean; recordings?: readonly Recording[]; loose?: "out" | "in"; inLoose?: boolean; order?: { earlier?: string | null; later?: string | null } }
+export interface Node { ways?: readonly SoundWay[]; sends?: true; takes?: true; fed?: readonly string[]; moving?: readonly string[]; id: string; name: string; hears?: Hears; settings: Setting[]; state?: string; lack?: Lack; /* `state` says it */ progress?: number; holds?: boolean; inside?: string; apart?: boolean; after?: number; off?: boolean; recordings?: readonly Recording[]; /** A Notes box's rows, and the lowest and highest note it plays. */ drums?: readonly Drum[]; range?: readonly [number, number]; loose?: "out" | "in"; inLoose?: boolean; order?: { earlier?: string | null; later?: string | null } }
+/** One row of a Notes box. `choke`: its group, 0 for none. */
+export interface Drum { id: string; name: string; note: number; choke: number }
+
+/** The note the next drum gets: the first free one the box plays, from C2 up. */
+export function freeNote([low, high]: readonly [number, number], used: readonly number[]): number | undefined {
+  const taken = new Set(used), from = Math.max(low, Math.min(36, high));
+  for (let i = 0; i <= high - low; i++) { const note = low + ((from - low + i) % (high - low + 1)); if (!taken.has(note)) return note; }
+  return undefined;
+}
+
 /** What a box with a trigger listens to: tracks or boxes, by their ids. With none it's its own sound, if sound goes into it
  *  (`sound`), and nothing if not. `tap`: where a track's sound is taken. */
 export interface Hears { from: readonly string[]; tap?: Tap; sound: boolean }
@@ -70,7 +80,7 @@ export interface CopiedPoints { node: string; setting: string; points: readonly 
 /** What a person does to the points of a line. Heights are a knob's, 0 to 1. Without one, a point goes where the knob is.
  *  `jump`: one put where another is makes a jump with it. */
 export interface PointActs {
-  putPoints: (line: LineOf, points: { at: number; value?: number; then: Point["then"] }[], jump?: boolean) => Promise<unknown>;
+  putPoints: (line: LineOf, points: { at: number; value?: number; then: Point["then"] }[], jump?: boolean) => Promise<string[] | void>; // the new ones' ids
   movePoints: (line: LineOf, moves: { id: string; at: number; value: number }[], jump?: boolean) => Promise<unknown>;
   removePoints: (line: LineOf, ids: readonly string[]) => Promise<unknown>;
   takePoints: (line: LineOf, ids: readonly string[]) => CopiedPoints | void; // to paste. It asks for nothing
@@ -152,7 +162,7 @@ export interface LingeringBox { node: Node; before: readonly string[]; after: re
 
 /** What of a track is new and can't be heard yet. `whole`: the track itself is, and so all of it. `clips`: those of the grid, by
  *  their ids, since one on the timeline says it itself. `boxes`: each with who adds it and when, such as "bar 25". */
-export interface Coming { whole?: true; clips: ReadonlySet<string>; boxes: ReadonlyMap<string, { who: Person; text: string }> }
+export interface Coming { whole?: true; clips: ReadonlySet<string>; notes: ReadonlySet<string>; boxes: ReadonlyMap<string, { who: Person; text: string }> }
 
 export interface Track {
   id: string;
@@ -306,7 +316,7 @@ export interface Song {
   tempoMoved?: MovedTempo;
   happened: Event[];
   players: Player[];
-  playerWaits?: true; // one waits to start, so it's in what's about to land and not in `players`
+  playerWaits?: readonly string[]; // ids of those that wait to start: they're in what's about to land and not in `players`
   people: Here[];
   hands?: ReadonlyMap<string, Hand>; // by `Automates.id`
   noteTools?: readonly NoteTool[]; // as dawai lists them
@@ -327,6 +337,8 @@ export interface Sound { id: string; name: string; about: string; sort?: "instru
 export interface Module { id: string; name: string; words: string; kind: "source" | "effect" | "control"; once: boolean; notes: boolean; holds: boolean }
 /** Where a node goes: in a track or a Notes box, or right after a node. */
 export type PlaceFor = { in: string } | { after: string };
+/** What becomes of what rings after a new sample's last bar: it rings on, or it's folded onto the start. */
+export type Tail = "keep" | "wrap";
 /** What a track is given: a sound that comes with dawai, or a recording of the song. */
 export type Given = { sound: string } | { sample: string };
 
@@ -334,8 +346,8 @@ export type Given = { sound: string } | { sample: string };
 export interface NoteTool { id: string; name: string; about: string; pitch: boolean; grid?: string; settings: readonly SettingInfo[] }
 
 /** A sound file on its way in. `waits`: for those before it. `done`: how much dawai has of it, from 0 to 1. `landing`: the
- *  edit that puts it in the song is on its way, so it can't be cancelled. `refused`: why it didn't come in. */
-export interface Arriving { id: number; name: string; done?: number; waits?: boolean; landing?: boolean; refused?: string }
+ *  edit that puts it in the song is on its way, so it can't be cancelled. `refused`: why it didn't come in. `unsure`: the connection broke, so nobody knows whether it did. */
+export interface Arriving { id: number; name: string; done?: number; waits?: boolean; landing?: boolean; refused?: string; unsure?: boolean }
 /** Bringing sound files into the song. `to`: the track with no sound that they were dropped on. `folder`: it's a folder, which
  *  can't come in. */
 export interface Importing { rows: readonly Arriving[]; add: (files: readonly { file: File; folder?: boolean }[], to?: string) => void; cancel: (id: number) => void; close: (id: number) => void }
@@ -504,7 +516,8 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   removeMarks: (ids: string[]) => void | Promise<unknown>;
   setKey: (key?: string) => Wrong | Promise<Wrong>; // none for no key
   setAim: (aim: number) => Wrong | Promise<Wrong>;
-  sample: (of: string, from: number, to: number) => void; // a new sample of these bars, by where they start and end. `of`: a track, or a box in its sound
+  sample: (of: string, from: number, to: number, tail?: Tail) => void; // a new sample of these bars, by where they start and end. `of`: a track, or a box in its sound. Without `tail` it's cut at the last bar line
+  sampleRound: (of: string, name: string, tail?: Tail) => void; // the same of a clip in Clips or of a row, once round. `name`: what the notices call it
   box: (track: string, box: string, does: "switch" | "restart" | "duplicate" | "remove" | "earlier" | "later" | "out" | `into ${string}`) => void | Promise<string | void>; // a box in a track's sound. It answers once it's done, with a copy's id
   renameBox: (track: string, box: string, name: string) => Wrong | Promise<Wrong>;
   /** A Sampler's recordings, and Grains', where `line` is the node. Adding answers with the new line's id, and `setRecording` takes where a knob is. */
@@ -512,6 +525,12 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   useRecording?: (line: string, sample: string) => void;
   setRecording?: (line: string, setting: string, at: number) => void;
   removeRecording?: (node: string, line: string) => void | Promise<void>;
+  /** A Notes box's drums. Adding answers with the new row's id, moving one with why it wasn't. `drumRefused` says that. */
+  addDrum?: (box: string, note: number, name: string) => Promise<string | undefined | void>;
+  setDrum?: (row: string, field: "name" | "choke", value: string | number) => void;
+  moveDrum?: (row: string, to: number) => Promise<string | undefined | void>;
+  removeDrum?: (row: string) => void | Promise<void>;
+  drumRefused?: (why: string) => void;
   /** Cuts a recording of the song into so many equal parts, or at its hits. */
   cutSample?: (sample: string, into: number | "hits") => void | Promise<void>;
   /** A new cut in the middle of the longest slice. */
@@ -528,6 +547,10 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   moveSection: (id: string, at: number) => void;
   removeSection: (id: string) => void;
   findSound: () => void;
+  /** Gives a recording of the song another name. It answers as `renameMacro` does. */
+  renameSample?: (id: string, name: string) => Wrong | Promise<Wrong>;
+  /** Takes a recording out of the song. `wrong`: why it stays, such as what plays it. `gone`: it's out. */
+  removeSample?: (id: string) => Promise<{ wrong?: string; gone?: boolean } | void>;
   giveBack: (id: string) => void; // one setting, by its `WayBack.id`
   /** A hand has the tempo here now. It's heard, and nothing of the song changes. Then `letGoTempo`. */
   turnTempo: (bpm: number) => void;
@@ -546,6 +569,8 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   /** Another song in place of this one: one by its name in the list, or a new, empty one. It only comes back if this one stays open. */
   openSong?: (name: string) => Promise<NotOpened | undefined>;
   newSong?: (name: string) => Promise<NotOpened | undefined>;
+  /** A copy of this song under another name, which opens. Without it the panel offers none. */
+  copySong?: (name: string) => Promise<NotOpened | undefined>;
   /** Says so in a notice, for when nothing else is there to say it. */
   notOpened?: (name: string, why: NotOpened) => void;
   /** A new key for agents, or why there's none and the old one goes on. Nothing if dawai doesn't answer: then it may have been made. */

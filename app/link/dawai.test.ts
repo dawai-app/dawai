@@ -781,7 +781,7 @@ test("a lot at once, and one that falls behind gets the whole song in between", 
   }
   assert.deepEqual(await Promise.all(mine.map(outcome)), ["done", "done", "done"]);
   const { tracks } = dawai.known().music!;
-  assert.deepEqual([tracks[0]!.levelText, tracks[0]!.placed[0]!.clip.notes.find((n) => n.id === first.note)!.pitch], ["-59 dB", 63]);
+  assert.deepEqual([tracks[0]!.levelText, tracks[0]!.placed[0]!.clip.notes.find((n) => n.id === first.note)!.pitch], ["−59 dB", 63]);
 });
 
 test("the place: exact when paused, by the song's tempo while it plays, and never back", async () => {
@@ -825,6 +825,31 @@ test("how loud each track is: until the last thing has rung out, and nothing old
   pretend.cut();
   await time.pass(1);
   assert.equal(dawai.loud("t10"), 0);
+});
+
+test("a setting that an edit will change later shows what's heard until then, and a hand begins there", async () => {
+  const { pretend, time, dawai } = await start(), n = SONG.find((x) => x.kind === "node" && x.is === "filter")!.id as Id;
+  const knob = () => dawai.known().music!.tracks.flatMap((t) => t.nodes).find((b) => b.id === n)!.settings.find((s) => s.id === "cutoff")!, reads = () => [knob().text, knob().at!()];
+  const waits = (hz: number) => pretend.place(9, 9, undefined, {}, { [n]: { cutoff: hz } }, { [n]: { cutoff: { does: "waits", change: 415 } } });
+  pretend.by("a2", { set: n, field: "set.cutoff", now: 5000 });
+  const later = knob();
+  waits(300);
+  assert.deepEqual(reads(), ["300 Hz", undefined], "it's as if it had been left there");
+  assert.ok(knob().value < later.value);
+  assert.equal(knob().mover!(), undefined, "nothing moves it");
+  const was = dawai.known().music;
+  waits(300);
+  assert.equal(dawai.known().music, was, "the same again draws nothing");
+  pretend.say({ is: "moved", moved: [{ set: n, field: "set.cutoff", by: "p1", does: "hand", on: true, back: "song", now: 290 }] });
+  waits(300);
+  assert.equal(knob().text, "290 Hz", "what's told on the second connection can be from before the hand came");
+  pretend.say({ is: "moved", moved: [] });
+  pretend.place(9);
+  assert.equal(knob().text, later.text, "it has landed");
+  waits(300);
+  pretend.cut();
+  await time.pass(1);
+  assert.equal(knob().text, later.text, "nobody says any more what's heard");
 });
 
 test("where a ramp or a curve has a setting: a hand's value counts before it, and nothing old after a break", async () => {

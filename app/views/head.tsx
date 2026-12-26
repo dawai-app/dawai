@@ -34,7 +34,7 @@ export function Head(p: HeadOf) {
     { name: "Add a track after", keys: "⌘T", cannot, onPress: () => void act.addTrack(t.id) },
     { name: "Move up", keys: "⌥↑", cannot, disabled: !p.above && !why, onPress: () => p.onMove(true) },
     { name: "Move down", keys: "⌥↓", cannot, disabled: !p.below && !why, onPress: () => p.onMove(false) },
-    { name: "Delete", keys: "⌫", cannot, onPress: p.onRemove },
+    { name: "Remove", keys: "⌫", cannot, onPress: p.onRemove },
   ];
   const { props, menu } = useMenu(t.name, items);
   return (

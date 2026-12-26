@@ -89,6 +89,7 @@ const TAKES = [
   "songs",
   "open_song",
   "new_song",
+  "copy_song",
   "export",
   "cancel_export",
   "show_export",
@@ -416,7 +417,7 @@ export class Pretend {
       return this.say(done({ is: "answer", ask: m.ask, number: change.edit, sample: m.sample, ...(this.says && { notes: this.says }) }));
     }
     if (m.is === "make_sample") {
-      const id = `a${this.#ids++}` as Id, made = { id, kind: "sample", name: `Sample of bars ${m.bars.first}-${m.bars.last}`, file: `${id}.wav`, rate: 48000, frames: 48000, channels: 2 } as Thing;
+      const id = `a${this.#ids++}` as Id, made = { id, kind: "sample", name: m.bars ? `Sample of bars ${m.bars.first}-${m.bars.last}` : "Once round", file: `${id}.wav`, rate: 48000, frames: 48000, channels: 2 } as Thing;
       this.#apply({ made });
       const change = this.#log("p1", [{ made }], "made a sample", []);
       this.say({ is: "change", change });
@@ -453,8 +454,8 @@ export class Pretend {
       return this.say(done({ is: "answer", ask: m.ask, ...(m.set === "off" && { recorded: [], ...this.wrote }) }));
     }
     if (m.is === "find") return this.say(done({ is: "answer", ask: m.ask, found: this.#find(m.for, m.kind), more: 0 }));
-    if (m.is === "new_song" && [...this.others, this.called].some((o) => o.toLowerCase() === m.name.toLowerCase())) return this.say(done({ is: "refused", ask: m.ask, wrong: `There's already a song called “${m.name}”.`, field: "name" }));
-    if (m.is === "new_song" || m.is === "open_song") return this.opens(m.name);
+    if ((m.is === "new_song" || m.is === "copy_song") && [...this.others, this.called].some((o) => o.toLowerCase() === m.name.toLowerCase())) return this.say(done({ is: "refused", ask: m.ask, wrong: `There's already a song called “${m.name}”.`, field: "name" }));
+    if (m.is === "new_song" || m.is === "copy_song" || m.is === "open_song") return this.opens(m.name);
     // As dawai does, it says nothing of where a hand has what's gone from the song.
     if (m.is === "turn" && this.song.has(m.set)) {
       const { set, field, now } = m;

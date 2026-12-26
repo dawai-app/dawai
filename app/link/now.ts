@@ -217,8 +217,10 @@ export function withNew(tracks: Track[], waiting: readonly Waiting[], coming: re
   return tracks.map((t) => {
     const whole = made.has(t.id), clips = new Set(t.clips.flatMap((c) => (c?.id !== undefined && (whole || made.has(c.id)) ? [c.id] : [])));
     const boxes = new Map([...t.nodes, ...t.controls].flatMap((n) => { const w = made.get(n.id); return w ? [[n.id, { who: who.get(w.who) ?? SOMEONE, text: whenOf(w, coming, music) }] as const] : []; }));
-    if (!whole && !clips.size && !boxes.size) return t;
-    return { ...t, coming: { ...(whole && { whole }), clips, boxes }, ...(whole && { placed: t.placed.map((p) => ({ ...p, waiting: true })) }) };
+    // A new clip's notes aren't in the list by themselves: all of them are new.
+    const notes = new Set([...t.clips, ...t.placed.map((p) => p.clip)].flatMap((c) => c ? c.notes.flatMap((n) => (n.id !== undefined && (whole || made.has(n.id) || (c.id !== undefined && made.has(c.id))) ? [n.id] : [])) : []));
+    if (!whole && !clips.size && !notes.size && !boxes.size) return t;
+    return { ...t, coming: { ...(whole && { whole }), clips, notes, boxes }, ...(whole && { placed: t.placed.map((p) => ({ ...p, waiting: true })) }) };
   });
 }
 
@@ -327,7 +329,7 @@ export function songOf(known: Known, coming: Change[], refused: ReadonlyMap<stri
   const lingering = (tracks: Track[]) => lingeringOn(withNew(tracks, known.waiting, coming, who, music), known, coming, who, music);
   const going = lingering(playingOf(goingOf(known, coming, who, music), known, coming, who, changed));
   return {
-    ...music, ...(going.length && { going }), ...(music.master && { master: lingering([music.master as Track])[0] }), tracks: lingering(playingOf(music.tracks, known, coming, who, changed)), people: hereOf(known, who), players: playersOf(known.players, music.made ?? [], who, { ...names, you: known.people.find((p) => p.id === known.you)?.name }), leftOut: leftOutOf(known.players, music.made ?? []), ...(known.players.some((p) => p.state === "waiting") && { playerWaits: true as const }), noteTools: known.noteTools, sounds: known.sounds, modules: modulesOf(known.nodes), happened: happenedOf(known.happened, who, refused, known.looped, known.music, known.keeps, known.turnedOn, known.gone, more), ...(loop && { loop }), ...(back && { back }), ...(known.recording && { recording: true as const }),
+    ...music, ...(going.length && { going }), ...(music.master && { master: lingering([music.master as Track])[0] }), tracks: lingering(playingOf(music.tracks, known, coming, who, changed)), people: hereOf(known, who), players: playersOf(known.players, music.made ?? [], who, { ...names, you: known.people.find((p) => p.id === known.you)?.name }), leftOut: leftOutOf(known.players, music.made ?? []), playerWaits: known.players.flatMap((p) => (p.state === "waiting" ? [p.player] : [])), noteTools: known.noteTools, sounds: known.sounds, modules: modulesOf(known.nodes), happened: happenedOf(known.happened, who, refused, known.looped, known.music, known.keeps, known.turnedOn, known.gone, more), ...(loop && { loop }), ...(back && { back }), ...(known.recording && { recording: true as const }),
     coming: coming.map(({ about, ...c }): Change => { const on = about && onOf(about, music, known.gone); return { ...c, ...(on && { on }) }; }).map((c) => (refused.has(`cancel ${c.id}`) ? { ...c, refused: refused.get(`cancel ${c.id}`), needs: more.get(`cancel ${c.id}`)?.needs } : c)),
   };
 }

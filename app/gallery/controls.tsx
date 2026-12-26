@@ -1,7 +1,7 @@
 import "./gallery.css";
 import { useState, type ReactNode } from "react";
 import {
-  Actions, ActionsAt, Amount, Blank, Box, Button, Cable, Choices, ClipTile, ControlHeads, ControlRow, ControlRows, CopyBox, Day, Drawing, DropHere, Field, Heading, Holds, Knob, Launch, Level, List, LiveList, Mark, Menu, Mute, Names, Notice,
+  Actions, ActionsAt, Amount, Blank, Box, Button, Cable, Choices, ClipTile, ControlHeads, ControlRow, ControlRows, CopyBox, Day, DragNumber, Drawing, DropHere, Field, Heading, Holds, Knob, Launch, Level, List, LiveList, Mark, Menu, Mute, Names, Notice,
   PastLine, PickBar, Popover, Progress, Reading, Rename, Row, SettingRow, Solo, TextBox, Stop, WaitingLabel, Waveform, Who, colours, drawGrid, drawNotes, drawPlace, drawPlayhead, evenBars,
   drawSelected, keys, trackColours, trackPaint, trackVars, useArrows, type KnobProps,
 } from "../look/index.ts";
@@ -193,6 +193,11 @@ function DrumRows() {
       controls={[{ ...heads[0]!, control: <Field label={`${name}: note`} hideLabel value={note!} onChange={(v) => put(i, 1, v)} /> }, { ...heads[1]!, control: <Menu small label={`${name} cuts off`} options={["Nothing", "Group 1", "Group 2"]} value={cuts!} onChoose={(v) => put(i, 2, v)} /> }]} />)}
   </ControlRows></div>;
 }
+function Numbers() {
+  const [at, set] = useState([1.5, 2, 2.5]), said = (x: number) => `${x} beat${x === 1 ? "" : "s"}`;
+  return <div style={{ display: "flex", gap: 12 }}>{at.map((x, i) => <DragNumber key={i} name={`Slice ${i + 1}`} value={x / 4} text={said(x)} disabled={i === 2} onTurn={(v) => set(at.map((y, k) => (k === i ? Math.round(v * 400) / 100 : y)))}
+    onType={(text) => { const n = Number.parseFloat(text); if (!(n >= 0 && n <= 4)) return "Type a number of beats, such as 1.5."; set(at.map((y, k) => (k === i ? n : y))); }} />)}</div>;
+}
 function Recordings() {
   const [chosen, choose] = useState(0), heads = [{ name: "Lowest", wide: 56 }, { name: "Highest", wide: 56 }, { name: "Follow", wide: 58 }, { name: "Trim", wide: 78 }];
   return <div style={{ width: 620 }}><ControlRows label="Recordings" add={<Button small>Add a sample</Button>}>
@@ -359,6 +364,7 @@ export function Controls() {
     <Section name="Lines with controls">
       <Item says="A drum’s rows. Pressing the name changes it"><DrumRows /></Item>
       <Item says="A sampler’s recordings. Pressing the name chooses it"><Recordings /></Item>
+      <Item says="Numbers to drag or type, the last one off. Tab to one for the keyboard’s place, and press it or type a digit to type"><Numbers /></Item>
     </Section>
 
     <Section name="Who">

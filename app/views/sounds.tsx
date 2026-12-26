@@ -1,9 +1,10 @@
 // The Sounds tab: dawai's instruments and effects and the song's recordings, each with Add. An instrument or a
-// recording also has Use, which puts it in place of the chosen track's sound. It says where one will go.
+// recording also has Use, which puts it in place of the chosen track's sound. It says where one will go. A recording of
+// the song has a menu too, with Rename and Remove.
 // dawai does the searching: the window only drops what can't be added here, and what the menu hides.
 import { useEffect, useRef, useState, type Dispatch, type KeyboardEvent, type SetStateAction } from "react";
-import { Blank, Button, Day, Field, List, Menu, Progress, Refusal, Row } from "../look/index.ts";
-import type { Act, Arriving, Given, Importing, Song } from "./model.ts";
+import { ActionsAt, Blank, Button, Day, Field, keyName, List, Menu, Progress, Refusal, Rename, Row, type MenuItem } from "../look/index.ts";
+import { closes, type Act, type Arriving, type Given, type Importing, type Song } from "./model.ts";
 
 const ONLY = ["All", "Instruments", "Effects", "Recordings"] as const;
 export interface Search { text: string; only: (typeof ONLY)[number] }
@@ -40,6 +41,33 @@ export function SoundsPanel({ song, selected, act, search: [{ text, only }, setS
     })();
   }, [asked]);
   const recordings = song.recordings ?? [];
+  // A recording's menu, and the one whose name is being typed.
+  const [menu, setMenu] = useState<{ id: string; x: number; y: number }>(), [renaming, setRenaming] = useState<string>();
+  const hasMenu = (id: string | undefined) => act.removeSample !== undefined && recordings.some((r) => r.id === id);
+  /** The row this is on, if that's a recording's. */
+  const recordingAt = (at: Element) => { const id = at.closest("li[id^='sound-']")?.id.slice("sound-".length); return hasMenu(id) ? id : undefined; };
+  const opens = (id: string, at: Element, x?: number, y?: number) => {
+    const r = at.getBoundingClientRect();
+    // The menu closes onto what had the keyboard, and so does the name field. So it's the row, however it was opened.
+    document.getElementById(`sound-${id}`)!.focus();
+    setMenu({ id, x: x ?? r.left, y: y ?? r.bottom + 4 });
+  };
+  const remove = async (id: string) => {
+    setRefused(undefined);
+    // The keyboard goes to the next row, else the one before, else to Import.
+    const rows = [...here.current!.querySelectorAll<HTMLElement>("[data-item]")], at = rows.findIndex((r) => r.id === `sound-${id}`);
+    const next = rows[at + 1] ?? rows[at - 1];
+    const got = await act.removeSample!(id);
+    if (got?.wrong) setRefused({ row: id, text: got.wrong });
+    else if (got?.gone) requestAnimationFrame(() => {
+      if (document.activeElement !== document.body) return; // it's gone on to something else
+      (next?.isConnected ? next : here.current?.querySelector<HTMLElement>(".import button"))?.focus({ focusVisible: true } as FocusOptions);
+    });
+  };
+  const lines = (id: string): MenuItem[] => [
+    { name: "Rename", onPress: () => setRenaming(id) },
+    { name: "Remove", onPress: () => void remove(id) },
+  ];
   const items: Item[] = [
     ...(song.sounds ?? []).map((s): Item => ({ id: s.id, name: s.name, about: s.about, kind: s.sort === "effect" ? "Effect" : s.sort === "drum" ? "Drum" : "Instrument", group: s.sort === "effect" ? "Effects" : "Instruments", what: { sound: s.id } })),
     ...recordings.map((r): Item => ({ id: r.id, name: r.name, about: "Recording", kind: "Recording", group: "Recordings", what: { sample: r.id } })),
@@ -52,23 +80,35 @@ export function SoundsPanel({ song, selected, act, search: [{ text, only }, setS
   const row = (i: Item) => {
     const effect = i.group === "Effects";
     // What it is, then what it does, unless that only says the same.
-    const about = searching && i.about !== i.kind ? `${i.kind} · ${i.about}` : i.about;
+    // Under "In this song" a recording needn't be called one.
+    const about = !searching && i.group === "Recordings" ? undefined : searching && i.about !== i.kind ? `${i.kind} · ${i.about}` : i.about;
+    const name = renaming === i.id && i.group === "Recordings"
+      ? <Rename label={`Name of ${i.name}`} name={i.name} onDone={(to) => closes(to && to !== i.name ? act.renameSample!(i.id, to) : undefined, () => setRenaming(undefined))} />
+      : <span className="name" title={i.name}>{i.name}</span>;
     return (
-      <Row key={i.id} flat title="" what={<><span className={"sound" in i.what ? "name own" : "name"} title={i.name}>{i.name}</span><span className="dim" title={about}>{about}</span></>}
+      <Row key={i.id} id={`sound-${i.id}`} flat title="" what={<>{name}{about && <span className="dim" title={about}>{about}</span>}</>}
         refusal={refused?.row === i.id ? { text: refused.text, onClose: () => setRefused(undefined) } : undefined}
         actions={[
           { name: "Add", label: `Add ${i.name}`, cannot: effect && !on ? "Select a track first." : undefined, onPress: () => void add(i.id, i.what, effect) },
           ...(has && !effect ? [{ name: "Use", label: `Use ${i.name} on ${has.name}`, hint: `Use ${i.name} on ${has.name}`, onPress: () => void add(i.id, i.what, false, true) }] : []),
+          ...(hasMenu(i.id) ? [{ name: "⋯", label: `${i.name} menu`, onPress: () => opens(i.id, here.current!.querySelector(`#sound-${i.id} .top`)!.lastElementChild!) }] : []),
         ]} />
     );
   };
   const arriving = importing?.rows ?? [], chooser = useRef<HTMLInputElement>(null), here = useRef<HTMLDivElement>(null);
-  // New ones are brought into sight, under all that dawai comes with. The keyboard stays where it was.
-  const had = useRef(0);
+  // Why a row's button did nothing stands under it, also when that's the last row in sight.
+  useEffect(() => { if (refused) document.getElementById(`sound-${refused.row}`)?.scrollIntoView({ block: "nearest" }); }, [refused]);
+  // New ones are brought into sight, under all that dawai comes with, and so is the whole row of one that's refused.
+  // The keyboard stays where it was.
+  const had = useRef(0), refusedSeen = useRef(new Set<number>());
   useEffect(() => {
     const newest = Math.max(0, ...arriving.map((r) => r.id));
     if (newest > had.current) here.current?.querySelector(`[data-arriving="${arriving.find((r) => r.id > had.current)!.id}"]`)?.scrollIntoView({ block: "center" });
     had.current = Math.max(had.current, newest);
+    for (const r of arriving) if (r.refused && !refusedSeen.current.has(r.id)) {
+      refusedSeen.current.add(r.id);
+      here.current?.querySelector(`[data-arriving="${r.id}"]`)?.scrollIntoView({ block: "nearest" });
+    }
   }, [arriving]);
   /** A row's button takes the row away. The keyboard goes to the next one, or to the one before, or else to Import. */
   const goes = (away: () => void) => {
@@ -79,7 +119,7 @@ export function SoundsPanel({ song, selected, act, search: [{ text, only }, setS
   };
   const coming = (r: Arriving) => (
     <li key={`in ${r.id}`} className="line arriving" data-item data-arriving={r.id} tabIndex={-1}>
-      {r.refused ? <><div className="what"><span className="name" title={r.name}>{r.name}</span></div><Refusal text={r.refused} onClose={() => goes(() => importing!.close(r.id))} /></>
+      {r.refused ? <><div className="what"><span className="name" title={r.name}>{r.name}</span></div><Refusal failed={r.unsure ? undefined : "Not imported."} text={r.refused} onClose={() => goes(() => importing!.close(r.id))} /></>
         : <Progress name={r.name} done={r.waits ? 0 : r.done === 1 ? undefined : r.done} text={r.waits ? "Waiting" : r.done === 1 ? "Reading" : `${Math.round((r.done ?? 0) * 100)} %`} onCancel={r.landing ? undefined : () => goes(() => importing!.cancel(r.id))} />}
     </li>
   );
@@ -89,6 +129,12 @@ export function SoundsPanel({ song, selected, act, search: [{ text, only }, setS
   const keys = (e: KeyboardEvent) => {
     const at = e.target as HTMLElement;
     if (e.defaultPrevented) return;
+    const recording = keyName(e) === "⌘↩" ? recordingAt(at) : undefined;
+    if (recording) {
+      e.preventDefault();
+      e.stopPropagation();
+      return opens(recording, at);
+    }
     if (e.key === "Escape") {
       e.preventDefault();
       if (!act.find || !text) return onBack();
@@ -105,7 +151,12 @@ export function SoundsPanel({ song, selected, act, search: [{ text, only }, setS
   const instruments = group("Instruments"), effects = group("Effects"), own = group("Recordings");
   const where = end ? `At ${end}` : "Select a track first.";
   return (
-    <div className="sounds" onKeyDown={keys} ref={here}>
+    <div className="sounds" onKeyDown={keys} ref={here} onContextMenu={(e) => {
+      const at = e.target as Element, id = at.matches("input") ? undefined : recordingAt(at);
+      if (!id) return;
+      e.preventDefault();
+      opens(id, at, e.clientX, e.clientY);
+    }}>
       <div className="sounds-top">
         {act.find && <div className="finds">
           <Field search hideLabel label="Find a sound or effect" placeholder="Find a sound" value={text} problem={searching && "wrong" in answer ? answer.wrong : undefined} onChange={(text) => setSearch({ text, only })} />
@@ -138,6 +189,7 @@ export function SoundsPanel({ song, selected, act, search: [{ text, only }, setS
         </List>
       )}
       {!among && arriving.length > 0 && <List label="Coming into this song"><Day>In this song</Day>{arriving.map(coming)}</List>}
+      {menu && hasMenu(menu.id) && <ActionsAt at={menu} label={recordings.find((r) => r.id === menu.id)!.name} items={lines(menu.id)} onClose={() => setMenu(undefined)} />}
     </div>
   );
 }

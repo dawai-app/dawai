@@ -5,7 +5,7 @@ import { barAt, startOf } from "../views/bars.ts";
 import { channels } from "../views/model.ts";
 import { bring, cut, type Bringing, type Brought, type FileHere } from "./bring.ts";
 import { heard, justChanged, type Lately, clipsIn } from "./changed.ts";
-import { Held, made, needs, renamed, withField } from "./held.ts";
+import { Held, made, needs, renamed, withField, type Heard } from "./held.ts";
 import { VERSION, type Answer, type Ask, type Busy, type AskName, type Asks, type Chose, type Droppable, type Exporting, type Failed, type FindingPush, type Measuring, type Louder, type Fault, type Found, type FoundKind, type FromDawai, type ChangeableKeep, type Given, type Kept, type PlayerNow, type Hello, type HelloAgain, type Here, type Looping, type Solo, type SongName, type Stopped, type MadeUp, type Moved, type Mover, type NextBar, type NodeInfo, type NoteTool, type NotLoaded, type SoundInfo, type Next, type PlaceNow, type Plays, type Playing, type Playback, type Ref, type Refused, type Saving, type Silent, type Someone, type Step, type Taken, type TempoTaken, type TurnedOn, type Waiting, type WhatItDid, type Whole, type Volume, type Trouble, type Recorded, type Recording } from "./messages.ts";
 import type { Edit, Id, Past } from "./records.ts";
 import type { More } from "./off.ts";
@@ -528,7 +528,7 @@ export class Dawai {
     if (louder) { this.#next.delete("volume"); louder.made.done({ is: "not made" }); }
     this.#places?.close();
     this.#places = undefined;
-    this.#levels = this.#moving = this.#movers = {};
+    this.#noPlace();
     if (this.#known.there !== this.#greeted) this.#tell({ there: this.#greeted });
     if (this.#stopping) {
       this.#stopping = false;
@@ -648,7 +648,7 @@ export class Dawai {
     this.#retry = RETRY;
     this.#places?.close();
     this.#places = undefined;
-    this.#levels = this.#moving = this.#movers = {};
+    this.#noPlace();
     this.#nothing("fault", { wrong, fix, ...(quiet && { quiet }) });
   }
   /** There's no song to show, and nothing can be asked but quiet in a fault. */
@@ -680,8 +680,8 @@ export class Dawai {
     this.#held.drop(...over.map(([p]) => p.key));
     over.forEach(([p, what]) => this.#finish(p, what));
     if (again) { this.#next.clear(); this.#noHands(); }
-    // Another run is dawai started again, or another song: what clipped was before.
-    if (again) { this.#clips = this.#cleared = 0; this.#highest.clear(); this.#forget(); }
+    // Another run is dawai started again, or another song: what clipped was before, and what waited.
+    if (again) { this.#noPlace(); this.#clips = this.#cleared = 0; this.#highest.clear(); this.#forget(); }
     for (const [is, { what, made: next }] of this.#next) {
       if (this.#plain.some((p) => p.plain!.is === is)) continue;
       this.#next.delete(is); // the one it waited for never got there
@@ -737,6 +737,11 @@ export class Dawai {
     return heard(lately, waiting, you, running, startOf(music, bar + 1) - startOf(music, bar), more);
   }
 
+  /** Nobody says any more where it is and what's heard. */
+  #noPlace() {
+    this.#levels = this.#moving = this.#movers = {};
+    if (this.#held.waits([])) this.#tell({});
+  }
   #watchPlace() {
     const line = this.#connect.place({
       opened: (secret) => line.send(JSON.stringify({ is: "hello", version: VERSION, secret, window: this.#hello!.window } satisfies HelloAgain)),
@@ -746,6 +751,7 @@ export class Dawai {
         this.#levels = m.levels; // whatever its turn: the last one after a pause can come before `playback` does
         this.#moving = m.moving;
         this.#movers = m.movers;
+        if (this.#held.waits(stillHeard(m))) this.#tell({});
         if (m.turn === turn) {
           if (playing) this.#at(m.place, true);
           // While the song stands still only `playback` says where it is, but a hand can move the tempo.
@@ -756,7 +762,7 @@ export class Dawai {
       closed: () => {
         if (this.#places !== line) return;
         this.#places = undefined;
-        this.#levels = this.#moving = this.#movers = {};
+        this.#noPlace();
         this.#later(SLOWEST, () => { if (this.#ready && !this.#places) this.#watchPlace(); }); // meanwhile the place goes on by itself
       },
     });
@@ -885,6 +891,12 @@ export class Dawai {
     this.#watching.forEach((look) => look());
   }
 }
+
+/** The settings that are as they were until an edit lands. */
+const stillHeard = ({ moving, movers }: PlaceNow): Heard[] => Object.entries(movers).flatMap(([node, all]) => Object.entries(all).flatMap(([setting, by]) => {
+  const now = moving[node]?.[setting];
+  return by.does === "waits" && now !== undefined ? [{ set: node as Id, field: `set.${setting}`, now }] : [];
+}));
 
 /** The request for these steps. */
 function asked({ steps, group, again, turn }: Pending, ask: number): Ask {

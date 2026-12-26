@@ -20,8 +20,7 @@ use crate::names::Names;
 use crate::performed::{away, together};
 use crate::places::Bars;
 use crate::{Call, Dawai, GoesOn, Later, NotHere, Refusal};
-use asked::Asked;
-pub(crate) use asked::{track_for, written};
+pub(crate) use asked::{Asked, grid, is_in_grid, is_track, track_for, written};
 use found::Known;
 pub use found::{Found, Measuring, OfTrack, Stretch};
 pub use in_time::loudness;
@@ -82,13 +81,17 @@ pub enum ToHear {
         only: Vec<Id>,
     },
     /// Some of the timeline with only these tracks heard. After each of them comes what arrives at Master, before anything on it.
+    /// `launched` as in `Bars`.
     Arriving {
         from: Ticks,
         to: Ticks,
         tracks: Vec<Id>,
+        launched: Vec<Id>,
     },
     /// The same stretch with everything heard. After the final mix comes what this node gives, before its track's level.
     Leaving { from: Ticks, to: Ticks, node: Id },
+    /// `Bars`, `Arriving` or `Leaving`, and what still rings after its end.
+    Tailed { what: Box<ToHear>, tail: Tail },
     /// One note through one track, and nothing else, until it has rung out. The track is listened to by itself too.
     Note {
         track: Id,
@@ -96,6 +99,15 @@ pub enum ToHear {
         velocity: i64,
         long: Ticks,
     },
+}
+
+/// What becomes of what still rings after the last bar. Without one of these it's cut there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tail {
+    /// It rings on.
+    Keep,
+    /// It's folded onto the start. So that begins from silence: what rang before it comes from the fold.
+    Wrap,
 }
 
 /// What's rendered, a piece at a time.
@@ -108,6 +120,11 @@ pub trait Sound {
     fn piece(&mut self) -> Option<&[Vec<[f32; 2]>]>;
     /// Whether it was stopped while something could still be heard.
     fn still_sounding(&self) -> bool;
+    /// Only with a [`Tail`]: how many samples the bars last, and where what rings after them has died away, as far as is known
+    /// now. More can be given than that.
+    fn rings(&self) -> Option<(usize, usize)> {
+        None
+    }
     /// The nodes that broke up to now, and were switched off.
     fn broken(&mut self) -> Vec<Id>;
     /// The song it's played from.
@@ -493,7 +510,7 @@ fn too_long_round(grid: &asked::Grid, names: &Names) -> Refusal {
 }
 
 /// For clips of the grid, when a curve of the timeline moves a setting of a track that's heard, or of Master.
-fn automated_by_the_timeline(names: &Names, heard: &[Id], last: i64) -> String {
+pub(crate) fn automated_by_the_timeline(names: &Names, heard: &[Id], last: i64) -> String {
     let records = names.records;
     let mut settings = vec![];
     for (id, curve) in records.of(Kind::Curve) {

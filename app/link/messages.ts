@@ -11,7 +11,7 @@
 //   caused comes before its answer: `playback` before the answer to `play`, `waiting` before the answer to `cancel`.
 // - The requests of one window are answered in the order they were asked, refusals too. An edit is answered when it's accepted
 //   or refused, not when it's heard. If another one takes long, its answer says that it has begun, so it never holds up the rest.
-//   Only those that wait for the disk are different: `save`, for a second at most, and `songs`, `open_song` and `new_song`, for
+//   Only those that wait for the disk are different: `save`, for a second at most, and `songs`, `open_song`, `new_song` and `copy_song`, for
 //   30 at most. Later requests are answered before them. A window that comes back can get such an answer again. `export` is one
 //   of these: it looks at the disk. So is `make_sample`, which records first.
 // - When a connection breaks, nothing is sent again by itself. A new one starts from `hello`. Before dawai answers with
@@ -218,6 +218,9 @@ export interface Asks {
    *  of these is on its way at a time. */
   open_song: { name: string };
   new_song: { name: string };
+  /** A copy of this song under another name, as agents' `copy` makes it, with what's waiting to land and the recordings.
+   *  It opens as the two above do, and nothing from before can be undone in it. This one stays as it is. */
+  copy_song: { name: string };
   address: object; // where agents connect. It has the key in it, so it's only ever in the answer to this and to `new_key`
   /** Another key for agents, answered like `address` once it's saved and counts. From then on the old one lets nobody in, but what
    *  agents have waiting or running carries on. If it's refused, the old one still counts. One at a time for all windows. */
@@ -247,10 +250,10 @@ export interface Asks {
    *  time for each window. */
   show_export: { export: number };
   /** "Turn into a sample": these bars of a track, or of what comes out of one node on it (`of`), are recorded as agents' `render`
-   *  records them, and become a new sample. It's one edit. The answer comes once the sample is in the song, up to 30 seconds
+   *  records them, and become a new sample. A clip or a row of the grid takes no `bars`: it's recorded once round, from silence. It's one edit. The answer comes once the sample is in the song, up to 30 seconds
    *  later, after its change: `number` is that change, `sample` the sample, and `notes` what there is to say of it, such as that it's almost silent.
-   *  One at a time for each window. */
-  make_sample: { of: Id; bars: Bars };
+   *  `tail`: what becomes of what still rings after them. Without it, it's cut there. One at a time for each window. */
+  make_sample: { of: Id; bars?: Bars; tail?: Tail };
   /** Cuts a sample into slices, as agents' `set` of its `slices` does: so many equal parts, 2 to 64, or at its hits. A slice
    *  that's still at the same place stays, and what played one that's gone goes with it. It's one edit of the person's. The answer
    *  comes after its change, as for `make_sample`, with its `number`, `sample` and `notes`, which only says if there were more
@@ -270,6 +273,8 @@ export interface Asks {
    *  isn't the one there is, it's refused with `not_there`. */
   cancel_measure: { measuring: number };
 }
+/** It rings on and the sample is longer, or it's folded onto the start, so that a loop keeps its echo. */
+export type Tail = "keep" | "wrap";
 /** Which bars of what was heard: the last so many. `at`: the bar line of the song where they go, in quarter notes. Without it
  *  it's where they were heard. Then either `of`, to keep these instead of what the keep with that change number did, from its
  *  press, or `moment`: the running time of the press, as an answer gave it. Without both, the press is now. A moment counts
@@ -807,8 +812,8 @@ export interface HelloAgain { is: "hello"; version: number; secret: string; wind
  *  right, where 1 is the most a sound device can play. A track that isn't there is silent.
  *  `clipped`: how many times Master has been over 0 dB since dawai opened this song. It only goes up, so if a message is lost
  *  the next one still says it, and it starts again at 0 only with a new `run`. Count it whatever the `turn`. `moving`:
- *  each number that a ramp, a player or a curve has at another value than the song has stored, and where it is, in its own
- *  unit. One that's just at the stored value isn't there, such as a ramp's in its first moment. Those a hand has are in
+ *  each number that sounds at another value than the song has stored, and where it is, in its own unit: a ramp, a player or a
+ *  curve has it there, or the edit that sets it still waits. One that's just at the stored value isn't there, such as a ramp's in its first moment. Those a hand has are in
  *  `moved` instead. `movers`: what has each of those numbers there. One in `moving` that isn't in `movers` isn't known, and
  *  then nothing may say what moves it. After a pause it only comes while something is heard, once each time that falls
  *  silent, when something in `moving` or `movers` is different from what the window knows, and when `clipped` is. */
@@ -816,8 +821,10 @@ export interface PlaceNow { is: "place"; turn: number; place: Playing; levels: R
 /** `curve`: automation, in the clip that plays or in the arrangement. `ramp`: `by` is whose it is, and is only there if that
  *  one is in `people`. While it's `on` its way, `to` is where it goes, in the setting's own unit, and `ends` when it's there,
  *  by the running clock, as in `lands.running`. Once it has arrived or was stopped it stays where it is, without those two.
- *  `player`: which one moves it, and `by` is who started that. */
-export type Mover = { does: "curve" } | { does: "ramp"; by?: string; on: true; to: number; ends: number } | { does: "ramp"; by?: string; on: false } | { does: "player"; player: Id; by?: string };
+ *  `player`: which one moves it, and `by` is who started that. `waits`: nothing moves it. It's still where it was, until the change
+ *  with that number lands, which is in `waiting`. Of several it's the one that lands first. That's told with the change, or at
+ *  once after it. */
+export type Mover = { does: "curve" } | { does: "waits"; change: number } | { does: "ramp"; by?: string; on: true; to: number; ends: number } | { does: "ramp"; by?: string; on: false } | { does: "player"; player: Id; by?: string };
 export type Droppable = PlaceNow;
 
 // A connection for a sound file, one for each file, and one at a time for each window. dawai only gets what's in the file and its

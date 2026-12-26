@@ -65,6 +65,15 @@ fn a_person_turns_a_track_and_a_box_into_samples() {
         "{wrong}"
     );
 
+    // How it should end goes along, and what came of it is said.
+    let mut rings = bars(&voice, 1, 1);
+    rings["tail"] = "keep".into();
+    let (_, long) = asks(&mut window, rings);
+    let nothing = json!(["Nothing rang on after the bars"]);
+    assert_eq!(long["notes"], nothing, "{long}");
+    let undo = json!({"is": "undo", "number": long["number"]});
+    asks(&mut window, undo);
+
     // It's one change, and the person's own.
     let undo = json!({"is": "undo", "number": dry["number"]});
     let (_, undone) = asks(&mut window, undo);
@@ -81,6 +90,52 @@ fn a_person_turns_a_track_and_a_box_into_samples() {
     let (_, early) = asks(&mut window, bars(&lead, 1, 1));
     let unheard = json!(["A change that hasn't been heard yet is in it"]);
     assert_eq!(early["notes"], unheard, "{early}");
+}
+
+/// A copy in Clips has the name of what it was copied from. A sample of it is still called by that name, not by an id.
+#[test]
+fn a_clip_that_shares_its_name_gives_a_sample_that_can_be_told() {
+    let place = Place::new();
+    let dawai = Dawai::keeps(&place, "data", &["--songs", "songs"]);
+    let fern = Agent::joins(&place, &dawai);
+    fern.does("project", json!({"do": "new", "name": "Line"}));
+    fern.does("look", json!({}));
+    fern.does(
+        "edit",
+        json!({"steps": [
+            {"add": "track", "name": "Lead"},
+            {"add": "node", "is": "notes", "name": "Voice", "to": "lead", "inside": [{"is": "saw"}]},
+            {"add": "row", "name": "Chorus"},
+            {"add": "row", "name": "Again"},
+            {"add": "section", "name": "Chorus", "at": "1|1"},
+            {"add": "clip", "to": "lead", "name": "Hook", "row": "Chorus", "loop": "1 bar", "notes": "1|1 C4 1"}
+        ]}),
+    );
+    let (mut window, _) = person(&dawai, &place);
+    let rows = all(&dawai, &place, "row");
+    let chorus = rows.iter().find(|row| row["name"] == "Chorus").unwrap();
+    let again = rows.iter().find(|row| row["name"] == "Again").unwrap();
+    let hook = &all(&dawai, &place, "clip")[0];
+    // As "Duplicate" asks it.
+    let to = json!({"in": hook["in"], "row": again["id"]});
+    let steps =
+        json!([{"do": "copy_clips", "as": ["?copy0"], "copies": [{"id": hook["id"], "to": to}]}]);
+    let (_, copied) = asks(&mut window, json!({"is": "edit", "steps": steps}));
+    assert_ne!(copied["is"], "refused", "{copied}");
+    let clips = all(&dawai, &place, "clip");
+    assert_eq!(clips.len(), 2);
+    assert!(clips.iter().all(|clip| clip["name"] == "Hook"), "{clips:?}");
+    for of in [&clips[1]["id"], &chorus["id"]] {
+        let (_, made) = asks(&mut window, json!({"is": "make_sample", "of": of}));
+        assert_eq!(made["is"], "answer", "{made}");
+    }
+    let samples = all(&dawai, &place, "sample");
+    let names: Vec<_> = samples
+        .iter()
+        .map(|one| one["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names[0], "Lead Hook");
+    assert!(names[1].starts_with("Chorus"), "{names:?}");
 }
 
 #[test]

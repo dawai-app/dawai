@@ -71,14 +71,14 @@ test("delete says who lost their trigger, the keyboard goes to the next name, an
   }, [drums, bass]);
   await name(page, "Drums").focus();
   await page.keyboard.press("Backspace");
-  await says(page, "Deleted Drums and its 2 clips. Bass lost its trigger. Bass now goes nowhere, so it’s silent.");
+  await says(page, "Removed Drums and its 2 clips. Bass lost its trigger. Bass now goes nowhere, so it’s silent.");
   await answered(page);
   assert.equal(await focused(page), "Bass");
   await page.keyboard.press("Enter"); // opens it
   await page.getByRole("region", { name: "Bass editor" }).waitFor();
   await page.evaluate((bass) => (window as unknown as Its).pretend.by("a2", { remove: bass as never }), bass);
   await says(page, "Moss removed “Bass”.");
-  await page.locator(".editor").getByText("Nothing selected").waitFor();
+  await page.getByRole("region", { name: "Chords editor" }).waitFor(); // the one after it
   await page.locator(".notice", { hasText: "Moss" }).getByRole("button", { name: "Undo theirs" }).click();
   await name(page, "Bass").waitFor();
   assert.deepEqual(faults, []);
@@ -105,7 +105,7 @@ test("the menu, its keys and Option arrows: the keyboard stays on the name that 
   await answered(page);
   assert.deepEqual([await names(page), await focused(page)], [["Drums", "Chords", "Bass"], "Bass"]);
   await name(page, "Bass").click({ button: "right" });
-  await page.getByRole("menuitem", { name: /^Delete/ }).waitFor();
+  await page.getByRole("menuitem", { name: /^Remove/ }).waitFor();
   assert.deepEqual(await problems(page), []);
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Chords menu" }).click();

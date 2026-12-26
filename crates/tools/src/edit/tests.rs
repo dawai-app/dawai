@@ -624,7 +624,7 @@ fn a_long_list_of_changes_can_be_got_past_in_the_end() {
 #[test]
 fn a_refusal_says_what_to_do_instead() {
     let mut desk = desk();
-    let there_is = "An edit can set, write notes, use a note tool, draw a curve, connect, disconnect, swap, add or remove a track, a node, a macro, a clip, a row, a section, a tempo or a signature, add a sample or a player, double a clip's loop, copy a clip, bars, a track or a node, move a clip or a node, clear bars, add bars or take them out, and keep what was heard. Nothing was changed.";
+    let there_is = "An edit can set, write notes, use a note tool, draw a curve, connect, disconnect, swap, add or remove a track, a node, a macro, a clip, a row, a section, a tempo, a signature, a sample or a player, double a clip's loop, copy a clip, bars, a track or a node, move a clip or a node, clear bars, add bars or take them out, and keep what was heard. Nothing was changed.";
     for (step, says) in [
         (json!({"add": "cable"}), format!("dawai can't add a cable yet. {there_is}")),
         (
@@ -1067,6 +1067,36 @@ fn a_new_track_can_have_a_ready_made_sound() {
     let steps = json!([{"add": "track", "sound": "Thud"}]);
     let tried = desk.call(edit, json!({"try": "more", "steps": steps}));
     assert!(tried.is_ok(), "{tried:?}");
+}
+
+#[test]
+fn a_track_that_exists_can_be_given_a_ready_made_sound() {
+    let mut desk = desk();
+    let stage = std::mem::replace(&mut desk.song.made.stage, Made::new().stage);
+    desk.song.made.stage = stage.with_sounds([ready("Thud")].into());
+    let bass = desk.song.bass;
+    let count = |desk: &mut Pretend, kind| {
+        let records = desk.song.made.song().records();
+        records.naming_of(bass, kind).count()
+    };
+    let clips = count(&mut desk, Kind::Clip);
+    assert!(clips > 0);
+    let reply = desk.does(json!([{"swap": "bass", "sound": "thud"}]));
+    assert!(
+        reply.contains(" has the sound Thud now. Gone with the old one: "),
+        "{reply}"
+    );
+    assert!(
+        reply.contains(". Its notes have names: Thud on D2"),
+        "{reply}"
+    );
+    assert_eq!(count(&mut desk, Kind::Clip), clips);
+    let no = desk.refuses(json!([{"swap": "bass", "sound": "thuds"}]));
+    assert!(no.starts_with("There's no sound called \"thuds\"."), "{no}");
+    let no = desk.refuses(json!([{"swap": "bass", "sound": "Thud", "is": "tone"}]));
+    assert!(no.contains("can't have \"is\""), "{no}");
+    let no = desk.refuses(json!([{"swap": "main", "sound": "Thud"}]));
+    assert!(no.contains("has no instrument"), "{no}");
 }
 
 /// So that whoever adds a step is told to write its page.
