@@ -609,8 +609,7 @@ impl Stage {
             let setting = curve.get("setting").and_then(Value::text);
             all.extend(node.zip(setting).map(|one| (one, None)));
         }
-        let waits = self.numbers_that_wait();
-        all.extend(waits.keys().map(|one| (*one, None)));
+        let mut by_hand = BTreeSet::new();
         for ((node, setting), line) in &self.taken.0 {
             let (one, line) = ((*node, setting.as_str()), self.in_force(line));
             if self.is_set(one, line).is_none() {
@@ -618,6 +617,7 @@ impl Stage {
             }
             if matches!(line.by, Taker::Hand { .. }) {
                 all.remove(&one);
+                by_hand.insert(one);
             } else {
                 all.insert(one, Some(line));
             }
@@ -626,20 +626,22 @@ impl Stage {
         let performed = self.performed(Ticks(0));
         let settings = all.keys().copied();
         let values = translator.values_before(sound, &performed, settings, next);
+        let waits = self.numbers_that_wait();
+        let waits_for = |edit: &u64| Mover::Waits { edit: *edit };
+        // The song keeps the ends of a range in six digits.
+        let differ = |is: f32, stored: f32| (is - stored).abs() > stored.abs() * 1e-6;
         let away = all.iter().zip(values).filter_map(|((one, line), is)| {
             let ((node, id), is) = (*one, is?);
-            // The song keeps the ends of a range in six digits.
-            let differs = |stored: f32| (is - stored).abs() > stored.abs() * 1e-6;
             let (new, unit) = stored(self.song.records(), node, id)?;
             let (heard, heard_in) = stored(sound, node, id)?;
-            if unit != heard_in || !differs(new) {
+            if unit != heard_in || !differ(is, new) {
                 return None;
             }
             let by = match (line, waits.get(&(node, id))) {
                 (Some(line), _) => line.mover(self.now().running),
-                (None, _) if differs(heard) => Some(Mover::Curve),
+                (None, _) if differ(is, heard) => Some(Mover::Curve),
                 // No curve has it now, so what's stored in what sounds is heard.
-                (None, Some(edit)) => Some(Mover::Waits { edit: *edit }),
+                (None, Some(edit)) => Some(waits_for(edit)),
                 (None, None) => return None,
             };
             Some(Moving {
@@ -649,7 +651,21 @@ impl Stage {
                 by,
             })
         });
-        away.collect()
+        // Where nothing else can have it, what's stored in what sounds is heard. That's quick to see, and there can be many.
+        let only_wait = waits.iter();
+        let only_wait =
+            only_wait.filter(|(one, _)| !all.contains_key(*one) && !by_hand.contains(*one));
+        let still = only_wait.filter_map(|((node, id), edit)| {
+            let (new, unit) = stored(self.song.records(), *node, id)?;
+            let (is, heard_in) = stored(sound, *node, id)?;
+            (unit == heard_in && differ(is, new)).then(|| Moving {
+                node: *node,
+                setting: id.to_string(),
+                is,
+                by: Some(waits_for(edit)),
+            })
+        });
+        away.chain(still).collect()
     }
 
     /// The settings of what sounds that edits which wait still have to set, each with the one of those that comes first. A node that's
