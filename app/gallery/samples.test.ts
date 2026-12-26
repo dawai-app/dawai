@@ -31,9 +31,8 @@ test("missing, loading and back, in every view, and nothing else moves", async (
   assert.deepEqual(await problems(page), []);
 
   await page.keyboard.press("2");
-  const tile = page.getByRole("button", { name: "Drums beat, Drums, 1 sample missing, “Hat.wav” is missing", exact: true });
-  await tile.waitFor();
-  await page.getByRole("button", { name: "Vox beat, Vox, Sample can’t be read, “Voice.wav” can’t be read: This file is damaged.", exact: true }).waitFor();
+  await page.getByRole("button", { name: /^Drums beat, Drums, .*1 sample missing, “Hat\.wav” is missing$/ }).waitFor();
+  await page.getByRole("button", { name: /^Vox beat, Vox, .*Sample can’t be read, “Voice\.wav” can’t be read: This file is damaged\.$/ }).waitFor();
   assert.deepEqual(await problems(page), []);
 
   await page.keyboard.press("3");

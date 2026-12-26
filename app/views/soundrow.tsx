@@ -59,8 +59,8 @@ export function SoundRow({ song, now, act, track: channel, selected, kept, onSel
 
 /** What “3 more” says when some of what it stands for can't be heard. */
 const wrong = (boxes: Said[]) => {
-  const bad = boxes.filter(isBad), missing = bad.filter((b) => /missing/i.test(b.state!)).length, broke = bad.filter((b) => !b.lack).length;
-  return !bad.length ? undefined : missing === bad.length ? `${missing} missing` : broke === bad.length ? `${broke} failed` : `${bad.length} not working`;
+  const bad = boxes.filter(isBad), missing = bad.filter((b) => /missing/i.test(b.state!)).length, broke = bad.filter((b) => /fail|not working/i.test(b.state!)).length;
+  return !bad.length ? undefined : missing === bad.length ? `${missing} missing` : broke === bad.length && !bad.some((b) => b.lack) ? `${broke} failed` : `${bad.length} not working`;
 };
 type Said = { state?: string; lack?: Lack };
 const isBad = (b: Said) => !!b.lack?.wrong || failed(b.state);
