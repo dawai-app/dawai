@@ -17,6 +17,8 @@ pub enum OfSongs {
     New(String),
     /// A file of the one that's open.
     Export(WantsExport),
+    /// The file or folder that this export made, by its number, shown in Finder.
+    ShowExport(u64),
     /// For agents, in place of the one they have. It isn't about a song, but waits for the disk too.
     NewKey,
 }
@@ -73,6 +75,11 @@ impl OfSongs {
                 let wants = WantsExport::read(ask).map(OfSongs::Export);
                 Some(wants.ok_or("it doesn't say what to export"))
             }
+            "show_export" => {
+                let export = ask.get("export").and_then(Json::as_u64);
+                let wants = export.map(OfSongs::ShowExport);
+                Some(wants.ok_or("it doesn't say which export"))
+            }
             _ => None,
         }
     }
@@ -84,6 +91,7 @@ impl OfSongs {
             OfSongs::List => "The disk isn't answering, so dawai can't list your songs.".into(),
             OfSongs::Open(_) => stays,
             OfSongs::Export(_) => "The disk isn't answering, so nothing is exported.".into(),
+            OfSongs::ShowExport(_) => "The disk isn't answering, so Finder can't show it.".into(),
             // It may still get there.
             OfSongs::NewKey => "The disk isn't answering, so the old one still works. The new one may still come later: open these steps again to see.".into(),
             // It may just have been made.
@@ -127,6 +135,8 @@ pub enum SongsWent {
     Listed(Vec<(String, bool)>),
     /// The number of the export that was taken on.
     Exports(u64),
+    /// Finder shows it.
+    Shown,
     /// Where agents connect from now on.
     NewKey(Address),
     /// In whole sentences, for a person. `field`: what of the request it's about, if it's about one thing.

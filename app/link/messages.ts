@@ -224,6 +224,10 @@ export interface Asks {
   /** Stops one that waits or is going, whoever asked for it, and nothing of it is left. One that has ended stays
    *  as it is, and that's no refusal: `exports` says how it ended. One that isn't in `exports` is refused with `not_there`. */
   cancel_export: { export: number };
+  /** Shows the file, or the folder of stems, in Finder on this Mac. Only by its number: neither side ever says where it is. It's
+   *  answered once Finder has it. Refused if it isn't done, isn't in `exports`, or has been moved or deleted since. One at a
+   *  time for each window. */
+  show_export: { export: number };
   /** Measures the song as it's written now, beside whatever plays: what agents' `hear` finds for the same bars. `song`: up to the
    *  bar in which the last clip ends. `4 bars`: from the start of the bar where the song is heard. It takes the place of the one
    *  before, whichever window asked for that. The answer comes at once and has its number, `measuring`. */

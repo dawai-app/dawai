@@ -76,6 +76,7 @@ const TAKES: &[&str] = &[
     "keep",
     "export",
     "cancel_export",
+    "show_export",
     "measure",
     "cancel_measure",
     "file",
@@ -227,6 +228,8 @@ struct Window {
     listing: Weak<()>,
     /// Is there while an export is being taken on for it.
     exporting: Weak<()>,
+    /// Is there while Finder is asked to show an export for it.
+    showing: Weak<()>,
 }
 
 /// What became of one request.
@@ -534,6 +537,7 @@ impl Windows {
                 hands: BTreeMap::new(),
                 listing: Weak::new(),
                 exporting: Weak::new(),
+                showing: Weak::new(),
             });
             (self.windows.len() - 1, 0)
         });
@@ -908,6 +912,10 @@ impl Windows {
             OfSongs::Export(_) => (
                 &mut self.windows[window].exporting,
                 "dawai is still busy with the last export you asked for. Try again in a moment.",
+            ),
+            OfSongs::ShowExport(_) => (
+                &mut self.windows[window].showing,
+                "dawai is still waiting for Finder. Try again in a moment.",
             ),
             OfSongs::NewKey => (
                 &mut self.making_a_key,

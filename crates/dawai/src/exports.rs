@@ -124,6 +124,28 @@ impl Export {
         self.now().file.clone()
     }
 
+    /// Where it is, to show it to a person. An error is for them too. It looks at the disk, so **never on the song's thread.**
+    pub fn to_show(&self) -> Result<PathBuf, String> {
+        let (file, is_done) = {
+            let now = self.now();
+            (now.file.clone(), matches!(now.how, HowItIs::Done(_)))
+        };
+        let name = file.file_name().unwrap_or_default().to_string_lossy();
+        if !is_done {
+            return Err(format!("“{name}” isn't done."));
+        }
+        // Only what's really in `Exports`: a link may be where that folder was, or where the file was.
+        let in_place = |folder: &Path| folders::ours(folder).is_ok_and(|real| real == folder);
+        let is_there = file.parent().is_some_and(in_place)
+            && fs::symlink_metadata(&file).is_ok_and(|found| !found.is_symlink());
+        if !is_there {
+            return Err(format!(
+                "“{name}” isn't in Exports any more. It may have been moved, renamed or deleted."
+            ));
+        }
+        Ok(file)
+    }
+
     pub fn apart(&self) -> &Apart {
         &self.0.apart
     }

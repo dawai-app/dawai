@@ -6,7 +6,7 @@
 //! waits for one.
 //!
 //! Only `core_audio` touches the Mac's sound, so only that is left out anywhere else. `gives_way` has the one other call to
-//! the Mac. Everything that decides anything knows a sound device as [`Devices`], and the tests hand it a pretend one.
+//! the Mac, and `finder` starts a program of the Mac's. Everything that decides anything knows a sound device as [`Devices`], and the tests hand it a pretend one.
 //!
 //! **Nothing here changes the Mac's settings:** not its volume, its device, nor that device's rate or format. That's why
 //! it isn't built on `cpal`, which sets the device's own format when it opens one, for every other app too.
@@ -17,6 +17,7 @@ mod callback;
 mod core_audio;
 mod counts;
 mod disk;
+mod finder;
 mod gives_way;
 mod keep;
 mod keeper;
@@ -31,6 +32,7 @@ pub use callback::{Callback, Out};
 pub use core_audio::CoreAudio;
 pub use counts::{Counts, Longest, Numbers};
 pub use disk::free_on_disk;
+pub use finder::show_in_finder;
 pub use gives_way::gives_way;
 pub use keep::{Began, Kept, Progress};
 pub use keeper::{Device, Devices, Keeper, State};

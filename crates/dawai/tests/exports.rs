@@ -203,6 +203,30 @@ fn a_file_with_the_name_is_left_as_it_is() {
 }
 
 #[test]
+fn only_what_is_still_in_the_folder_can_be_shown() {
+    let desk = Desk::new();
+    let held = desk.hold();
+    let (export, made) = desk.short("Song");
+    assert_eq!(export.to_show().unwrap_err(), "“Song.wav” isn't done.");
+    drop(held);
+    let file = done(&export, &made).file;
+    assert_eq!(export.to_show().unwrap(), file);
+
+    // A link with its name, whether it's there in place of the file or of the whole folder.
+    let elsewhere = desk.place.at("Elsewhere");
+    fs::rename(desk.folder(), &elsewhere).unwrap();
+    let gone = "“Song.wav” isn't in Exports any more. It may have been moved, renamed or deleted.";
+    assert_eq!(export.to_show().unwrap_err(), gone);
+    symlink(&elsewhere, desk.folder()).unwrap();
+    assert!(file.exists());
+    assert_eq!(export.to_show().unwrap_err(), gone);
+    fs::remove_file(desk.folder()).unwrap();
+    fs::create_dir(desk.folder()).unwrap();
+    symlink(elsewhere.join("Song.wav"), &file).unwrap();
+    assert_eq!(export.to_show().unwrap_err(), gone);
+}
+
+#[test]
 fn two_that_ask_for_one_name_get_one_each() {
     let desk = Desk::new();
     let held = desk.hold();
