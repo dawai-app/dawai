@@ -228,6 +228,13 @@ impl Stage {
             let is_for = |one: &&WasSet| one.means.is_like(Means::of(of));
             let within = (Ticks(from), Ticks(to));
             let mut left = self.left_by_hand(*node, id, within);
+            let is_beside = beside.contains(which);
+            if heard.nodes.had_another(song, which, (from, to)) {
+                if !is_beside {
+                    lost.push(which.clone());
+                }
+                continue;
+            }
             if !sets.iter().all(is_for)
                 || !left.all(|means| means.is_like(Means::of(of)))
                 || !sets.is_empty() && self.set_goes_back_to(*node, id).0 > from
@@ -258,7 +265,6 @@ impl Stage {
             }
             let points = joins.all;
             // A choice or a number that the setting can't have any more.
-            let is_beside = beside.contains(which);
             if points.is_empty() || !points.iter().all(|point| can_be(of, &point.value)) {
                 if !is_beside {
                     lost.push(which.clone());
