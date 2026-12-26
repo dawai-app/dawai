@@ -5,6 +5,7 @@
 use sound_files::NewWav;
 use std::fs::{self, File};
 use std::io::{self, ErrorKind};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 /// The hidden folder. If it's dropped before it has its name, it's removed with what was finished in it. A [`NewWav`] in it
@@ -50,12 +51,13 @@ impl PartFolder {
 
     /// All of it is there, so it gets the first of these names that's free, and this says which. They have to be in the
     /// folder it was made in. It looks whether that's still wanted right before, and if not this gives nothing and all of it
-    /// goes. `rename` is `fs::rename`, and something else only in a test.
+    /// goes. `rename` is `fs::rename` and `remove` is `fs::remove_dir`, and something else only in a test.
     pub fn give(
         mut self,
         names: impl IntoIterator<Item = PathBuf>,
         is_wanted: impl Fn() -> bool,
         rename: impl Fn(&Path, &Path) -> io::Result<()>,
+        remove: impl Fn(&Path) -> io::Result<()>,
     ) -> io::Result<Option<PathBuf>> {
         sync(&self.at);
         for name in names {
@@ -68,8 +70,17 @@ impl PartFolder {
                 Err(e) if e.kind() == ErrorKind::AlreadyExists => continue,
                 made => made?,
             }
+            let ours = which(&name);
             if rename(&self.at, &name).is_err() {
-                match fs::remove_dir(&name) {
+                let mut removed = remove(&name);
+                // A disk can fail at it once, and then an empty folder would stay. Only if it's still the one made above.
+                if removed.as_ref().is_err_and(|e| !is_someones(e))
+                    && ours.is_some()
+                    && which(&name) == ours
+                {
+                    removed = remove(&name);
+                }
+                match removed {
                     // Something turned up in it just now, or in its place. That stays.
                     Err(e) if is_someones(&e) => continue,
                     Err(e) if e.kind() != ErrorKind::NotFound => return Err(e),
@@ -109,6 +120,12 @@ impl Drop for PartFolder {
     }
 }
 
+/// What tells this folder from another one that gets its name later: its disk, and its number there.
+fn which(folder: &Path) -> Option<(u64, u64)> {
+    let found = fs::symlink_metadata(folder).ok()?;
+    Some((found.dev(), found.ino()))
+}
+
 /// Whether a folder wasn't removed because something of someone else's is there.
 fn is_someones(e: &io::Error) -> bool {
     use ErrorKind::{AlreadyExists, DirectoryNotEmpty, NotADirectory};
@@ -123,6 +140,7 @@ fn sync(folder: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::cell::Cell;
     use std::sync::atomic::{AtomicU32, Ordering};
 
     /// A folder for one test, removed afterwards.
@@ -173,6 +191,10 @@ mod tests {
         }
     }
 
+    fn removes(empty: &Path) -> io::Result<()> {
+        fs::remove_dir(empty)
+    }
+
     #[test]
     fn what_turns_up_in_the_new_folder_just_before_stays() {
         let exports = Exports::new();
@@ -185,7 +207,8 @@ mod tests {
         };
         let [first, second, _] = exports.names();
         assert_eq!(
-            part.give(exports.names(), || true, turns_up).unwrap(),
+            part.give(exports.names(), || true, turns_up, removes)
+                .unwrap(),
             Some(second)
         );
         assert_eq!(fs::read(first.join("Notes.txt")).unwrap(), b"someone's");
@@ -207,14 +230,14 @@ mod tests {
         assert_eq!(
             exports
                 .part()
-                .give(exports.names(), || true, refuses)
+                .give(exports.names(), || true, refuses, removes)
                 .unwrap(),
             Some(first)
         );
         assert_eq!(
             exports
                 .part()
-                .give(exports.names(), || true, refuses)
+                .give(exports.names(), || true, refuses, removes)
                 .unwrap(),
             Some(second)
         );
@@ -224,12 +247,52 @@ mod tests {
         );
     }
 
+    /// A disk that can't rename onto a folder, and fails once at removing it.
+    #[test]
+    fn an_empty_folder_that_could_not_be_removed_at_first_does_not_stay() {
+        // Someone's own empty folder may have come in its place meanwhile. That one stays.
+        for is_replaced in [false, true] {
+            let exports = Exports::new();
+            let refuses = |_: &Path, _: &Path| Err(io::Error::from(ErrorKind::PermissionDenied));
+            let tries = Cell::new(0);
+            let fails_once = |empty: &Path| {
+                tries.set(tries.get() + 1);
+                if tries.get() > 1 {
+                    return fs::remove_dir(empty);
+                }
+                if is_replaced {
+                    // Made before the other goes, so that it can't get the same number.
+                    let theirs = exports.0.join("Theirs");
+                    fs::create_dir(&theirs).unwrap();
+                    fs::remove_dir(empty).unwrap();
+                    fs::rename(theirs, empty).unwrap();
+                }
+                Err(io::Error::from(ErrorKind::ResourceBusy))
+            };
+            let given = exports
+                .part()
+                .give(exports.names(), || true, refuses, fails_once);
+            assert!(given.is_err());
+            let (tried, left): (_, &[&str]) = match is_replaced {
+                false => (2, &[]),
+                true => (1, &["Stems"]),
+            };
+            assert_eq!(tries.get(), tried);
+            assert_eq!(exports.all(), left);
+        }
+    }
+
     /// Cancelled when every file was finished already.
     #[test]
     fn one_that_nobody_wants_any_more_gets_no_name() {
         let exports = Exports::new();
         let part = exports.part();
-        let given = part.give(exports.names(), || false, |from, to| fs::rename(from, to));
+        let given = part.give(
+            exports.names(),
+            || false,
+            |from, to| fs::rename(from, to),
+            removes,
+        );
         assert_eq!(given.unwrap(), None);
         assert_eq!(exports.all(), Vec::<String>::new());
     }
@@ -241,7 +304,7 @@ mod tests {
         assert!(
             exports
                 .part()
-                .give(exports.names(), || true, refuses)
+                .give(exports.names(), || true, refuses, removes)
                 .is_err()
         );
         assert_eq!(exports.all(), Vec::<String>::new());
