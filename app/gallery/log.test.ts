@@ -16,8 +16,13 @@ test("at 1080 px a long track name gives way and Undo stays in sight, and by key
   const long = rows.nth(1);
   const name = await long.locator(".on > span").evaluate((e) => ({ cut: e.scrollWidth > e.clientWidth, width: e.getBoundingClientRect().width }));
   assert.ok(name.cut && name.width > 0, "the long name is cut, not left out");
-  const [panel, redo] = await Promise.all([list.boundingBox(), long.getByRole("button", { name: /^Redo/ }).boundingBox()]);
-  assert.ok(redo!.x + redo!.width <= panel!.x + panel!.width + 0.5, "the button stays in sight");
+  // The panel is no wider than it was: nothing is pushed out of it, also not the row's button.
+  const panel = await long.evaluate((row) => {
+    const scrolls = row.closest(".scrolls")!;
+    return { over: scrolls.scrollWidth - scrolls.clientWidth, right: scrolls.getBoundingClientRect().right };
+  });
+  const redo = (await long.getByRole("button", { name: /^Redo/ }).boundingBox())!;
+  assert.ok(panel.over <= 0 && redo.x + redo.width <= panel.right, "the button stays in sight");
   assert.equal(await long.getAttribute("title"), "Pico, on Rain on the kitchen window");
 
   const show = (row: number) => rows.nth(row).getByRole("button", { name: /^Show in the song/ });

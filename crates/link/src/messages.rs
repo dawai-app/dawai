@@ -2280,7 +2280,7 @@ mod tests {
         let you = Who::new("p1");
         let by = || By::new(&you, 1_798_000_000_000, 1);
         let mut song = Song::new(nodes());
-        let [bass, hats, dust] = [101, 102, 103].map(|n| Id::new(Kind::Track, n));
+        let [bass, hats, dust] = [(); 3].map(|()| song.new_id(Kind::Track));
         for (order, (id, name)) in [(bass, "Bass"), (hats, "Hats"), (dust, "Dust")]
             .into_iter()
             .enumerate()
