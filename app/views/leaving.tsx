@@ -24,7 +24,7 @@ export function useLeavingMenu(act: Act, { name, leaving }: Track) {
 }
 
 /** A box that's only still heard: looked at, and cancelled. */
-export function GoesBox({ box: { node, leaving }, track, act }: { box: LingeringBox; track: number; act: Act }) {
+export function GoesBox({ box: { node, leaving }, track, act }: { box: LingeringBox; track?: number; act: Act }) {
   const why = whyLeaving({ name: node.name, leaving });
   return <Box name={node.name} hint={why} track={track} going={{ who: leaving.who, text: leaving.words }} menu={[cancelItem(act, leaving)]} onPress={() => {}} />;
 }

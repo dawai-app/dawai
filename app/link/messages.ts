@@ -177,6 +177,10 @@ export interface Asks {
   try_note: { track: Id; pitch: number; velocity: number; note: number };
   /** The key is up. If the note has ended already, that's fine too. */
   let_go_note: { note: number };
+  /** A person's hand has Volume here now: how loud dawai is on this Mac, in dB from the song's own level, which is 0 and the
+   *  loudest there is. Below -60 is off. It's never an edit, and nobody else can move it. Upward it's heard at 30 dB a second at
+   *  most, and downward at once. A louder number than 0 is refused. */
+  volume: { to: number | "off" };
   save: object; // dawai saves by itself. This is answered once everything is really on the disk
   /** The names of all songs, which are in the answer. It's read from the disk each time. One at a time for each window. */
   songs: object;
@@ -349,10 +353,14 @@ export interface Playback { playing: boolean; turn: number; place: Playing; unhe
 /** `never`: this dawai can't save, so all is gone when it stops. `failing`: it can't right now, and `why` is for a person. */
 export type Saving = { saving: "never" } | { saving: "yes" } | { saving: "failing"; why: string };
 
+/** How loud a person hears it here. `moved`: since dawai started, which is always at -24. `muted`: dawai was started so, and the
+ *  device gets silence whatever this is at. `no_sound`: this dawai has nothing to play on, and won't have. */
+export interface Volume { db: number | "off"; moved?: true; muted?: true; no_sound?: true }
+
 /** Everything, as it was after change `number`. `answers`: those this window hasn't had yet, refusals too. `happened`: the newest
  *  changes until then, oldest first, also from before dawai was started: as many as make 200 lines, and at most 1 MB of them. Of a
  *  group there's only the last, also in `undoes`. A dawai from before it could say so leaves it out. */
-export interface Whole { is: "whole"; number: number; song: Thing[]; people: Someone[]; waiting: Waiting[]; plays: Plays[]; loop?: Looping; solo?: Solo; bars?: NextBar[]; playback: Playback; saving: Saving; next: Next; moved: Moved[]; taken: Taken[]; tempo_taken?: TempoTaken | null; turned_on?: TurnedOn[]; given?: Given[]; keeps?: ChangeableKeep[]; exports?: Exporting[]; happened?: { change: Past; tracks?: Id[]; together?: string }[]; gone?: Partial<Record<Id, string>>; answers: (Answer | Refused)[] }
+export interface Whole { is: "whole"; number: number; song: Thing[]; people: Someone[]; waiting: Waiting[]; plays: Plays[]; loop?: Looping; solo?: Solo; bars?: NextBar[]; playback: Playback; saving: Saving; volume?: Volume; next: Next; moved: Moved[]; taken: Taken[]; tempo_taken?: TempoTaken | null; turned_on?: TurnedOn[]; given?: Given[]; keeps?: ChangeableKeep[]; exports?: Exporting[]; happened?: { change: Past; tracks?: Id[]; together?: string }[]; gone?: Partial<Record<Id, string>>; answers: (Answer | Refused)[] }
 /** `tracks`: what it's about, Master too, whether it has landed or not. A dawai from before it could say so leaves it out.
  *  `answer`: only for the window that asked for it. `ids`: what its new things are called. `outcome`: what the edit did that
  *  isn't plain from the change. `together`: the words for the whole
@@ -470,6 +478,7 @@ export interface SoloNow { is: "solo"; solo: Solo }
 export interface BarsNow { is: "bars"; bars: NextBar[] }
 export interface PlaybackNow { is: "playback"; playback: Playback }
 export interface SavingNow { is: "saving"; saving: Saving }
+export interface VolumeNow { is: "volume"; volume: Volume }
 export interface NextNow { is: "next"; next: Next }
 
 /** A request that was done. By itself, it changed nothing in the song. In `whole` it can also be one that did: `number` is
@@ -505,7 +514,7 @@ export interface Fault { is: "fault"; wrong: string; fix: string; quiet?: true }
 /** dawai is about to stop, on purpose. */
 export interface Stopping { is: "stopping" }
 
-export type FromDawai = Hello | No | NodeList | Whole | Changed | PeopleNow | WaitingNow | PlaysNow | LoopNow | SoloNow | BarsNow | PlaybackNow | SavingNow | NextNow | MovedNow | TakenNow | TempoTakenNow | TurnedOnNow | GivenNow | KeepsNow | ExportsNow | Answer | Refused | Fault | Stopping;
+export type FromDawai = Hello | No | NodeList | Whole | Changed | PeopleNow | WaitingNow | PlaysNow | LoopNow | SoloNow | BarsNow | PlaybackNow | SavingNow | VolumeNow | NextNow | MovedNow | TakenNow | TempoTakenNow | TurnedOnNow | GivenNow | KeepsNow | ExportsNow | Answer | Refused | Fault | Stopping;
 export type FromWindow = WindowHello | Ask;
 
 // The second connection. The window says `hello` there too, with the `window` it was given, and dawai says nothing back.

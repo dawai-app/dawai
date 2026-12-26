@@ -1,6 +1,6 @@
 // What a person does to the boxes in a track's sound, as requests to dawai, and what the notices say of it. dawai works out the
 // cables and what a copy is called.
-import type { Act } from "../views/model.ts";
+import { channels, type Act } from "../views/model.ts";
 import { curly, type Notice, type telling } from "./act.ts";
 import type { Dawai } from "./dawai.ts";
 import type { Ref, Step } from "./messages.ts";
@@ -45,7 +45,7 @@ export function boxActs({ dawai, change, tell, named, notice }: With): Pick<Act,
         notice("duplicated box", curly(effect ? `Duplicated ${name} as ${(copy && named(copy)) ?? ""}.` : `Copied ${name}. Both play, so it’s louder.`), o.number, { name });
         return copy;
       } else if (does === "earlier" || does === "later") {
-        const other = dawai.known().music?.tracks.find((t) => t.id === track)?.nodes.find((x) => x.id === box)?.order?.[does] as Id | undefined;
+        const { music } = dawai.known(), other = (music && channels(music))?.find((t) => t.id === track)?.nodes.find((x) => x.id === box)?.order?.[does] as Id | undefined;
         if (!other) return;
         // Either way the two change places.
         const step: Step = does === "later" ? { do: "move_node", id, after: other } : { do: "move_node", id: other, after: id };

@@ -1,7 +1,7 @@
 // A track or a clip that's removed for later is heard until the removal lands, and so it stays in sight. dawai takes it out of the song
 // at once, so the window keeps it, as it last drew it, beside the song and never in it: whatever asks for the song doesn't get
 // a track that isn't there. Each is kept under its change's number, for as long as that one waits.
-import type { Node, Placed, Track } from "../views/model.ts";
+import type { Channel, Node, Placed, Track } from "../views/model.ts";
 import type { Held, Of } from "./held.ts";
 import type { Waiting } from "./messages.ts";
 import type { Edit, Fact, Id } from "./records.ts";
@@ -85,12 +85,13 @@ export function clipsKeptOf(change: Edit, waiting: readonly Waiting[], drawn: re
   });
 }
 
-/** A box that's kept. `before`, `after`: the track's other boxes on either side of it, by their ids, as they were drawn.
+/** A box that's kept. `before`, `after`: the track's other boxes on either side of it, by their ids, as they were drawn, and
+ *  "mixer" where boxes stand after that too.
  *  `did`: what its removal did to cables. */
 export interface GoneBox { number: number; id: string; track: string; node: Node; before: string[]; after: string[]; did: readonly Fact[]; more: boolean; asked: Waiting }
 
 /** The boxes that this change removes and that are still heard. Those of a track that goes with them are kept with it. */
-export function boxesKeptOf(change: Edit, waiting: readonly Waiting[], drawn: readonly Track[]): GoneBox[] {
+export function boxesKeptOf(change: Edit, waiting: readonly Waiting[], drawn: readonly Channel[]): GoneBox[] {
   const asked = askedFor(change, waiting);
   if (!asked) return [];
   const tracks = new Set(change.did.flatMap((f) => ("gone" in f && f.gone.kind === "track" ? [f.gone.id as string] : [])));
@@ -100,7 +101,9 @@ export function boxesKeptOf(change: Edit, waiting: readonly Waiting[], drawn: re
     if (!("gone" in f) || f.gone.kind !== "node" || f.gone.is === "feed") return []; // a send's box isn't drawn as one
     const id = f.gone.id as string, track = drawn.find((t) => t.nodes.some((n) => n.id === id));
     if (!track || tracks.has(track.id) || isNew(id as Id, change, waiting)) return [];
-    const at = track.nodes.findIndex((n) => n.id === id), ids = track.nodes.map((n) => n.id), { order: _, ...node } = track.nodes[at]!;
+    const { order: _, ...node } = track.nodes.find((n) => n.id === id)!, ids = track.nodes.map((n) => n.id);
+    if (track.late !== undefined) ids.splice(track.late, 0, "mixer"); // Master's limiter goes on being after it
+    const at = ids.indexOf(id);
     return [{ number: change.edit, id, track: track.id, node: { ...node, settings: [] }, before: ids.slice(0, at), after: ids.slice(at + 1), did, more: !alone(rest, id as Id), asked }];
   });
 }

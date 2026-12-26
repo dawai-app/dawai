@@ -12,7 +12,7 @@ import { openSound } from "./tabs/sound.tsx";
 import type { Grid } from "./grid.tsx";
 import { pressLoop } from "./loop.ts";
 import { Keeping } from "./kept.ts";
-import { type InSong, type NewMacro, canSilence, drawn, type Act, type Fault, type Importing, type Now, type Said, type Saved, type Song, type Track, type Trouble, type View } from "./model.ts";
+import { type InSong, type NewMacro, canSilence, drawn, type Act, type Fault, type Importing, type Now, type Said, type Saved, type Song, type Track, type Trouble, type View, type Volume as VolumeNow } from "./model.ts";
 import { Picked, type Put } from "./picked.ts";
 import { PutBox } from "./put.tsx";
 import { zoomKey } from "./scroll.ts";
@@ -35,7 +35,7 @@ const filesOf = (data: DataTransfer) => [...data.items].flatMap((item) => {
   return file ? [{ file, ...(folder && { folder }) }] : [];
 });
 
-export function Window({ trouble, none = false, fault, quit, saved = "yes", saveAsked = 0, onWhyNotSaved, unheard = false, said = [], onSaid = NOTHING, onDrop, importing, slots = ours, first = {}, ...live }: {
+export function Window({ trouble, none = false, fault, quit, saved = "yes", saveAsked = 0, onWhyNotSaved, volume, unheard = false, said = [], onSaid = NOTHING, onDrop, importing, slots = ours, first = {}, ...live }: {
   song: Song;
   now: Now;
   act: Act;
@@ -46,6 +46,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   saved?: Saved; // the song, when dawai stops
   saveAsked?: number; // one more each time "Not saved" is to say why
   onWhyNotSaved?: () => void; // it has said so
+  volume?: VolumeNow; // nothing from a dawai that has none
   unheard?: boolean; // something was changed that's only heard from the next Play
   said?: Said[]; // the notices at the bottom, oldest first
   onSaid?: (id: string) => void; // it's over: take that one away
@@ -219,6 +220,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       else if (trouble) return; // the rest changes something
       else if (e.repeat && [" ", "m", "s", "l"].includes(key)) {} // held down: once is enough
       else if (key === " ") act.play();
+      else if ((key === "m" || key === "s") && selected === "main") {} // Master can't be muted or soloed
       else if (key === "m" && selected) { if (!song.going?.some((t) => t.id === selected)) act.mute(selected); }
       else if (key === "s" && selected) act.solo(selected);
       else if (key === "/") findSound();
@@ -361,7 +363,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
     <Selected value={picked}><Tools value={slots.tools}><Connects value={connects}><Frame
       bar={bar}
       top={<TopBar song={song} now={now} view={view} act={act} trouble={trouble} none={none} saved={saved} quit={quit} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} unheard={unheard} onView={setView} keepAt={keepAt} keeping={keepBox} onKeeping={openKeep} agents={agents} connecting={connecting} onConnecting={connect} />}
-      macros={!none && <Macros song={song} act={act} knobs={(id, e) => macros.current.set(id, e)} added={addedMacro} shows={showLink} ramping={ramping} />}
+      macros={!none && <Macros song={song} act={act} volume={volume} knobs={(id, e) => macros.current.set(id, e)} added={addedMacro} shows={showLink} ramping={ramping} />}
       road={trouble ? <SoundTrouble trouble={trouble} none={none} act={act} saved={saved} fault={fault} quit={quit} /> : <Road song={song} now={now} unused={!waited} onOpen={showChange} />}
       side={!none && <AgentsPanel song={song} playing={live.now.playing} act={act} agents={agents} onConnect={() => connect(true)} onChangeKeep={trouble ? undefined : (of, bars, newest) => openKeep({ of, bars, newest })} />}
       sounds={!none && <SoundsPanel song={song} selected={selected} act={act} search={searched} onBack={back} onAdded={select} onEffect={effectAdded} importing={importing} />}
