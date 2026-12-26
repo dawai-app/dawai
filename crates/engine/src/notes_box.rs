@@ -396,7 +396,7 @@ impl NotesBox {
         let ticks = &mut self.ticks;
         ticks.clear();
         if !beside.is_empty() {
-            scores.block(place, around.time, rate, cutting, |event| {
+            scores.block(place, around.time, rate, None, |event| {
                 if let Event::Begins(begins) = &event {
                     chokes::add(ticks, begins.written.at, by(begins.note.key));
                 }
@@ -419,6 +419,8 @@ impl NotesBox {
                 });
             }
             match &event {
+                // It has still ended those in its groups, above.
+                Event::Begins(begins) if begins.cut_off => {}
                 // Another box plays it. In Mono and Legato it ends what sounds here.
                 Event::Begins(begins) if left || leaves && begins.new => {
                     voices.make_way(begins, &rules)

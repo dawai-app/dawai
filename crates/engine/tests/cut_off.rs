@@ -148,7 +148,13 @@ fn only_what_a_launched_clip_has_played_cuts_others_off() {
     // Launched at tick 400 from its middle on, it hasn't. Nor does it matter what the track played before.
     let clips = launched(vec![clip(400, 9_000, 1_000, &hats)]);
     let before = plan(&boxes, &once([note(100, 9_000, 42, 127)]));
-    let launch = change(8_000, plan(&boxes, &clips), When::At(10_000));
+    let launch: Ask = (
+        8_000,
+        Box::new(|remote: &mut Remote| {
+            let asked = remote.change(plan(&boxes, &clips), When::At(10_000), &[0]);
+            asked.unwrap();
+        }),
+    );
     let heard = play_on(before, Start::at(Ticks(0)), &[launch], 25_000);
     sounds(&heard[10_000..], 1_000, 46.0, "launched");
 }
@@ -213,8 +219,13 @@ fn a_random_song_from_partway_sounds_as_it_does_from_its_beginning() {
                 Start::at(Ticks(at)),
                 50_000 - first,
             );
-            // Once it has come in, and what was cut off just before has faded.
-            for i in (300..heard.len()).step_by(5) {
+            // Once it has come in, and what was cut off just before has faded. A voice's release begins on its own block's edge, so only
+            // where nothing has just begun or ended.
+            let calm = |i: &usize| {
+                let x = |i| whole.get(first + i).map(|x| x[0]);
+                x(i - 300) == x(*i) && x(i + 40) == x(*i)
+            };
+            for i in (300..heard.len()).step_by(5).filter(calm) {
                 let (x, wants) = (heard[i][0], whole[first + i][0]);
                 assert!(
                     (x - wants).abs() < 0.01,
