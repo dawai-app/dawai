@@ -81,3 +81,21 @@ fn a_ramp_on_the_old_node_is_named_in_its_unit() {
         assert!(one.contains("; the song has 6 dB. "), "{one}");
     }
 }
+
+/// Nothing holds it, and the compressor's own 50 is heard until the drive comes.
+#[test]
+fn a_swapped_nodes_stored_number_is_named_in_its_unit() {
+    let mut desk = desk();
+    let voice = desk.song.voice;
+    desk.song.made.node(voice, "compressor", "Squash");
+    desk.seen = Some(Seen::from_now(desk.song.made.song()));
+    desk.song.made.stage.play();
+    desk.song.made.stage.play_to(24_000);
+    let swap = json!({"steps": [{"swap": "bass/squash", "is": "drive"}], "when": "bar 9"});
+    desk.call(edit, swap).unwrap();
+    let one = desk.look("bass/squash.amount");
+    assert!(
+        one.starts_with("Bass/Squash.amount is 50 % now, 6 dB"),
+        "{one}"
+    );
+}
