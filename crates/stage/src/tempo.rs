@@ -1,4 +1,4 @@
-//! A tempo that someone moves while the song plays: a hand, or a ramp. It's beside the song, never in it, and stays until it's
+//! A tempo that someone moves while the song plays: a hand, a ramp, or a macro that's turned (`macros`). It's beside the song, never in it, and stays until it's
 //! given back. While it's moved the song's own tempos count for nothing, wherever the song goes.
 //!
 //! All of it is in the running clock, because that's what it changes: [`Clock`] makes another [`Course`] for each move, and
@@ -7,10 +7,11 @@ use crate::clock::Clock;
 use crate::log::{SetBy, WasSet};
 use crate::taken::Means;
 use crate::{IsSet, Long, Stage};
-use song::{Hold, Who};
+use song::{Hold, Id, Who};
 use time::{Course, Ticks};
 
 pub(crate) mod cue;
+mod macros;
 
 /// The tempos a song can have, in quarter notes a minute. A moved one is kept in them too.
 pub const TEMPOS: (f64, f64) = (20.0, 400.0);
@@ -40,6 +41,9 @@ pub enum TempoBy {
         from: (Ticks, f64),
         to: (Ticks, f64),
     },
+    /// This one was turned, and has `tempo`. The tempo is `to` once it's there: over a beat the first time, with a ramp of the
+    /// macro when that ends, and otherwise as by hand.
+    Macro { node: Id, to: f64 },
 }
 
 /// A tempo that isn't the song's.
@@ -55,8 +59,13 @@ pub struct TempoTaken {
 #[derive(Clone, Copy, Debug)]
 enum Goes {
     By(f64),
-    Over { to: f64, until: Ticks },
+    Over {
+        to: f64,
+        until: Ticks,
+    },
     Back,
+    /// The same, evenly until this running tick.
+    BackBy(Ticks),
 }
 
 /// What the clock knows of a moved tempo, besides its course.
@@ -70,6 +79,8 @@ pub(crate) struct Tempo {
     last: Option<i64>,
     /// The running tick from which on the song's own tempos count again.
     back: Option<Ticks>,
+    /// What the macros were set to when they were last asked for.
+    macros: macros::Macros,
     /// What nobody has taken yet to play by it.
     moves: Vec<Course>,
 }
@@ -152,6 +163,11 @@ impl Clock {
                 let to = there(until);
                 (to, until, Some(until))
             }
+            Goes::BackBy(until) => {
+                let there = |until: Ticks| self.map().bpm(self.place(until).song);
+                let until = until.max(self.glides_until(there(until)));
+                (there(until), until, Some(until))
+            }
         };
         self.tempo.back = back;
         let course = self.course().moves(to, until, played, self.map());
@@ -159,6 +175,10 @@ impl Clock {
     }
 
     fn is_given_back(&mut self) {
+        // A macro went down to 0 on a ramp. Whoever has taken it since still waits for their first move.
+        if self.is_on_the_way_down() && self.tempo.waits.is_none() {
+            self.tempo.has = None;
+        }
         self.tempo.back = None;
         let course = self.course().given_back(self.played(), self.map());
         self.goes_by(course);
@@ -176,9 +196,22 @@ impl Clock {
 
     /// The song or its tempos are elsewhere now, so it goes back to another tempo.
     pub(crate) fn goes_back_from_here(&mut self) {
-        if self.tempo.back.is_some() {
-            self.moves_the_tempo(Goes::Back);
-        }
+        let Some(until) = self.tempo.back else {
+            return;
+        };
+        self.moves_the_tempo(match self.is_on_the_way_down() {
+            true => Goes::BackBy(until),
+            false => Goes::Back,
+        });
+    }
+
+    pub(crate) fn tempo_is_taken(&self) -> bool {
+        self.tempo.has.is_some()
+    }
+
+    fn is_on_the_way_down(&self) -> bool {
+        let has = self.tempo.has.as_ref().map(|taken| taken.by);
+        self.tempo.back.is_some() && matches!(has, Some(TempoBy::Macro { .. }))
     }
 }
 
@@ -291,6 +324,11 @@ impl Stage {
         let (by, is) = match taken.by {
             TempoBy::Hand { to, .. } => (SetBy::Hand, IsSet::Still(to.into())),
             TempoBy::Ramp { from, to, .. } => (SetBy::Ramp, IsSet::Line { from, to }),
+            // Whoever turned it did.
+            TempoBy::Macro { to, .. } => match self.clock.tempo.macros.ramp {
+                Some([from, to]) => (SetBy::Ramp, IsSet::Line { from, to }),
+                None => (SetBy::Hand, IsSet::Still(to.into())),
+            },
         };
         Some(WasSet {
             by,

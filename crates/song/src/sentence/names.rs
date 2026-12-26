@@ -442,6 +442,7 @@ impl<'a> Sides<'a> {
             }
             (_, "pitch", Value::Whole(pitch)) => self.notes.write(*pitch),
             (_, "bpm", value) => joined(&format!("{value} bpm")),
+            (Kind::Node, "tempo", Value::Number(x)) => joined(&format!("{x:+} bpm")),
             (_, "aim", value) => joined(&format!("{value} LUFS")),
             (_, "rate", value) => joined(&format!("{value} Hz")),
             (_, _, value) => self.plain(side, value),

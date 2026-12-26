@@ -972,6 +972,9 @@ pub fn tempo_taken(taken: Option<&TempoTaken>) -> Json {
         TempoBy::Ramp { to: (ends, to), .. } => {
             json!({"by": by, "does": "ramp", "to": short(to), "ends": ends.quarters()})
         }
+        TempoBy::Macro { node, .. } => {
+            json!({"by": by, "does": "macro", "node": node.to_string()})
+        }
     }
 }
 
@@ -1313,6 +1316,17 @@ impl Answer {
             }
             SongsWent::Exports(number) => {
                 json!({"is": "answer", "ask": ask, "export": number})
+            }
+            SongsWent::Made {
+                sample,
+                number,
+                notes,
+            } => {
+                let mut made = json!({"is": "answer", "ask": ask, "number": number, "sample": sample.to_string()});
+                if !notes.is_empty() {
+                    made["notes"] = notes.clone().into();
+                }
+                made
             }
             SongsWent::Shown => json!({"is": "answer", "ask": ask}),
             SongsWent::NewKey(at) => return Answer::address(ask, at),
@@ -2261,6 +2275,11 @@ mod tests {
             wrong: "There's already a song called “Rain 2”.".into(),
             field: Some("name"),
         };
+        let made_sample = SongsWent::Made {
+            sample: Id::new(Kind::Sample, 9),
+            number: 431,
+            notes: vec!["It's almost silent: its peak is -64 dB".into()],
+        };
         // A node that a word of its settings finds, a sample, which says nothing of itself, and a sound that has a file.
         let mut sounds = Stage::new(Song::new(nodes()), 48_000.0);
         let sample = sounds.make_steps(|song| song.new_id(Kind::Sample));
@@ -2294,6 +2313,10 @@ mod tests {
             (
                 "dawai-answer-export",
                 json(Answer::songs(21, &SongsWent::Exports(2)).text()),
+            ),
+            (
+                "dawai-answer-made",
+                json(Answer::songs(25, &made_sample).text()),
             ),
             ("dawai-answer-measure", json(Answer::measures(24, 3).text())),
             (
@@ -3451,6 +3474,24 @@ mod tests {
         };
         let written = json(now.tempo_taken_since(&Now::default()).unwrap());
         assert_eq!(numbers(&written), numbers(&example("dawai-tempo_taken")));
+    }
+
+    #[test]
+    fn a_macro_that_moves_the_tempo_is_written_as_in_the_example() {
+        let taken = TempoTaken {
+            by: TempoBy::Macro {
+                node: "n30".parse().unwrap(),
+                to: 110.0,
+            },
+            who: Who::new("p1"),
+            told_at: Ticks(0),
+        };
+        let now = Now {
+            tempo_taken: tempo_taken(Some(&taken)),
+            ..Now::default()
+        };
+        let written = json(now.tempo_taken_since(&Now::default()).unwrap());
+        assert_eq!(written, example("dawai-tempo_taken-macro"));
     }
 
     #[test]

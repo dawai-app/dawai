@@ -11,7 +11,7 @@
 //! - `values` is one value of anything that has one, read and written. `lists` is a whole list, and `slices` is where a
 //!   sample is cut, with `hits` for finding where.
 //! - `files` brings sound files in as new samples, and `from_file` is what a file's name says.
-//! - `record` turns some bars of the song into a new sample.
+//! - `record` turns some bars of the song into a new sample. `by_hand` is that for a person.
 //! - `notes` is the notes of a clip as text, and what has to change for them to be like that.
 //! - `shape` uses a note tool on the notes of a clip.
 //! - `act` is what's read of a step, and what the reply says about it.
@@ -40,6 +40,7 @@ mod act;
 mod add;
 pub(crate) use add::{Role, role};
 mod bars;
+pub(crate) mod by_hand;
 mod connect;
 mod copy;
 mod curve;

@@ -265,7 +265,7 @@ pub(crate) fn curves_of(records: &Records, node: Id, setting: &str) -> impl Iter
     })
 }
 
-fn has_curve(records: &Records, node: Id, setting: &str) -> bool {
+pub(crate) fn has_curve(records: &Records, node: Id, setting: &str) -> bool {
     curves_of(records, node, setting).next().is_some()
 }
 
