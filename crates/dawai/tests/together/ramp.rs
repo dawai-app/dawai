@@ -91,11 +91,12 @@ fn a_hand_takes(knob: &str, is_automated: bool) {
     }
     marlow.refused("cue", wrong.clone());
     // They go on turning it for three bars. What counts is the bar they took it at (#1203).
+    // Marlow asks, because Juniper's next reply is the one that tells of the ramp, and that's the waiting one.
     goes_on(&mut dawai, 3 * BAR);
     let ask = window.asks(hand("turn", 61));
     window.until(ask);
     says(
-        &at(&juniper, &name),
+        &at(&marlow, &name),
         "61 % now [the person has a hand on it, since bar 10;",
     );
     let ask = window.asks(hand("let_go", 57));
