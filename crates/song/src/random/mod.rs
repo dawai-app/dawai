@@ -381,14 +381,14 @@ fn acted(song: &mut Song, dice: &mut Dice) -> Option<(&'static str, Vec<Step>)> 
                 27 => {
                     let clip = *some.first()?;
                     let time = |field| draft.records().value(clip, field)?.time();
-                    match (time("at"), time("for")) {
-                        (Some(at), Some(long)) => {
-                            let at = Ticks(at.0 + dice.whole(1, long.0.max(1)));
-                            ("split a clip", draft.split_clip(clip, at).map(drop))
-                        }
-                        // One in the grid can't be split. Again and again, it would have thousands of notes.
-                        _ if time("loop")? > Ticks(16 * 960) => return None,
-                        _ => ("double a loop", draft.double_loop(clip)),
+                    // By looking ahead, so the other sessions stay what they were. Again and again, it would have thousands
+                    // of notes.
+                    if dice.clone().one_in(4) && time("loop")? <= Ticks(16 * 960) {
+                        ("double a loop", draft.double_loop(clip))
+                    } else {
+                        let (at, long) = (time("at")?.0, time("for")?.0);
+                        let at = Ticks(at + dice.whole(1, long.max(1)));
+                        ("split a clip", draft.split_clip(clip, at).map(drop))
                     }
                 }
                 28 => (
