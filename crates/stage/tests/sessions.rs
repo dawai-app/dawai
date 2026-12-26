@@ -688,6 +688,7 @@ impl Session {
             if turn % 20 == 19 {
                 is_at(turn, "all agents stop");
                 self.all_agents_stop_elsewhere(counts);
+                self.keeps_as_notes_elsewhere(counts);
             }
             if turn % 20 == 9 {
                 is_at(turn, "somebody records");
@@ -3077,6 +3078,37 @@ impl Session {
         let _ = stage.stops_recording(&by).unwrap();
         stage.song().records().check().unwrap();
         stage.sound().check().unwrap();
+    }
+
+    /// "Keep as notes" for each player that has a full loop, in copies of their own.
+    fn keeps_as_notes_elsewhere(&self, counts: &mut Counts) {
+        for (player, _) in self.stage.players() {
+            let Ok(kept) = self.stage.notes_to_keep(player) else {
+                continue;
+            };
+            let mut stage = Stage::clone(&*self.stage);
+            let steps = stage.make_steps(|song| {
+                let mut draft = song.draft();
+                draft.replace_notes(kept.clone()).unwrap();
+                draft.done().0
+            });
+            let ask = Ask::person(By::new(&self.people[0], 0, 1)).at(When::Now);
+            let Some(made) = stage.edit(steps, ask.ending(player)).unwrap() else {
+                continue; // they're there already
+            };
+            let count = counts.entry("a player's notes were kept".into());
+            *count.or_default() += 1;
+            assert!(matches!(stage.player(player), PlayerIs::Ended { .. }));
+            stage.song().records().check().unwrap();
+            stage.sound().check().unwrap();
+            let sounds = |note: &NewNote| (note.at, note.pitch, note.len, note.vel);
+            let mut gave: Vec<_> = kept.notes.iter().map(sounds).collect();
+            gave.sort_unstable();
+            gave.dedup_by_key(|(at, pitch, ..)| (*at, *pitch));
+            let song = stage.song().records();
+            let written = translator::notes(song, kept.clip).unwrap();
+            assert_eq!(written.len(), gave.len(), "{made:?}");
+        }
     }
 
     /// "Stop agents", in a copy of its own, so the session stays what it was.
