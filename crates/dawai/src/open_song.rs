@@ -2,16 +2,18 @@
 //! that. They're here together, in one struct with a method for each thing that can be asked, and nothing else changes
 //! any of them.
 use crate::bring_in::Importer;
+use crate::exports::STOPS;
 use crate::fresh::Fresh;
 use crate::from_window::{Came, FromWindow, no_more_files};
 use crate::keeping::{Is, Keeping, Player as Started, WhatsKept};
 use crate::keys::Keys;
+use crate::measuring::Measurements;
 use crate::recordings::{self, Arrived, Reader};
 use crate::shelf::Shelf;
 use crate::{Exports, MOST, Render, Renders, What, You};
 use engine::{CableId, NodeId, Player, Ready, Remote, Start, Why};
 use kit::BLOCK;
-use link::{Saving, Silent, Someone, TryNote};
+use link::{Saving, Silent, Someone, ToMeasure, TryNote};
 use mac::{Speakers, State};
 use song::saving::{Opened, Samples, Saver};
 use song::{AddSample, By, Fact, Id, Kind, People, Records, Song, Step, Value, Who};
@@ -31,6 +33,7 @@ use translator::{Plays, Recordings, Translator, place_in_plan, shut_all_but, son
 mod another;
 mod guests;
 mod hands;
+mod measures;
 mod presence;
 mod runs;
 mod tempo;
@@ -126,6 +129,8 @@ pub struct OpenSong {
     works: Option<Renders>,
     /// The files being made. They're the program's, not this song's. Nothing until one is asked for.
     exports: Option<Exports>,
+    /// What the person has measured. Nothing until something is.
+    measurements: Option<Measurements>,
     /// Where its recordings are, if it's in a folder.
     samples: Option<Samples>,
     /// Recordings that come in with an edit. Nothing until one does.
@@ -475,6 +480,7 @@ impl OpenSong {
             renders: None,
             works: None,
             exports: None,
+            measurements: None,
             samples: None,
             fresh: None,
             came: BTreeMap::new(),
@@ -2245,10 +2251,18 @@ impl OpenSong {
         Ok(exports)
     }
 
-    /// Before dawai ends: what isn't finished leaves no file.
-    pub(crate) fn stop_exports(&mut self) {
+    /// Before dawai ends: what isn't finished leaves no file, and nothing is measured any more. It waits two seconds at most
+    /// for all of it.
+    pub(crate) fn stop_long_work(&mut self) {
+        let latest = Instant::now() + STOPS;
+        if let Some(measurements) = &mut self.measurements {
+            measurements.forget();
+        }
         if let Some(exports) = &self.exports {
             exports.stop();
+        }
+        if let Some(measurements) = &self.measurements {
+            measurements.is_over_by(latest);
         }
     }
 
@@ -2880,6 +2894,19 @@ impl link::Dawai for OpenSong {
 
     fn cancel_export(&mut self, number: u64, by: &Who) -> bool {
         OpenSong::cancel_export(self, number, by)
+    }
+
+    fn measurement(&self) -> Option<link::Measurement> {
+        self.measurements.as_ref()?.now()
+    }
+
+    fn measure(&mut self, what: ToMeasure) -> Result<u64, String> {
+        self.measures(what)
+    }
+
+    fn cancel_measure(&mut self, number: u64) -> bool {
+        let measurements = self.measurements.as_ref();
+        measurements.is_some_and(|all| all.cancel(number))
     }
 
     fn agents_can_edit(&self) -> bool {

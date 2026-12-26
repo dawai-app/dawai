@@ -57,7 +57,10 @@ pub use edit::edit;
 pub use edit::files::{not_imported, sample_of};
 pub use edit::private::Tries;
 pub use find::find;
-pub use hear::{Find, Listens, Push, Reach, Sound, ToHear, hear, loudness};
+pub use hear::{
+    Find, Found, Listens, Measuring, OfTrack, Push, Reach, Silence, Sound, Stretch, ToHear, hear,
+    loudness, not_loaded,
+};
 pub use help::{Example, Page, pages};
 pub use key::{Key, Lock};
 pub use look::{Chosen, has_something_going, look};

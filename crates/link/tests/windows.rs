@@ -1191,6 +1191,38 @@ fn an_export_is_read_whole_or_refused_and_can_be_cancelled() {
     assert_eq!(said.last().unwrap()["is"], "answer");
 }
 
+#[test]
+fn a_measurement_is_begun_replaced_and_cancelled() {
+    let desk = Desk::new();
+    let mut window = desk.window();
+    window.greet(SECRET, None);
+    for wrong in [json!({}), json!({"what": "8 bars"}), json!({"what": 4})] {
+        let mut ask = json!({"is": "measure"});
+        let more = wrong.as_object().unwrap().clone();
+        ask.as_object_mut().unwrap().extend(more);
+        let ask = window.asks(ask);
+        assert_eq!(window.until(ask).pop().unwrap()["is"], "refused", "{wrong}");
+    }
+    for (name, what) in [
+        ("window-measure", "song"),
+        ("window-measure-bars", "4 bars"),
+    ] {
+        let ask = window.asks(common::example(name));
+        let said = window.until(ask);
+        // The answer comes after the message that has it.
+        assert_eq!(said[0]["measuring"]["what"], what);
+        assert_eq!(said[0]["measuring"]["how"], "waiting");
+        assert_eq!(said[1]["measuring"], said[0]["measuring"]["measuring"]);
+    }
+    // The first isn't there any more.
+    let ask = window.asks(json!({"is": "cancel_measure", "measuring": 1}));
+    assert_eq!(window.until(ask).pop().unwrap()["why"], "not_there");
+    let ask = window.asks(json!({"is": "cancel_measure", "measuring": 2}));
+    let said = window.until(ask);
+    assert_eq!(said[0]["measuring"]["how"], "cancelled");
+    assert_eq!(said[1]["is"], "answer");
+}
+
 /// A song with two tracks, and an agent's clip of 8 quarters on the first: the desk, the window, both tracks and the clip.
 fn with_a_clip() -> (Desk, Window, [String; 3]) {
     let mut song = Song::new(common::song_tests::all_nodes());

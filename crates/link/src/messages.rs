@@ -280,6 +280,7 @@ pub fn whole(
         ("players", &now.players),
         ("keeps", &now.keeps),
         ("exports", &now.exports),
+        ("measuring", &now.measuring),
     ] {
         out.extend(format!(",\"{name}\":").as_bytes());
         put(&mut out, what);
@@ -345,6 +346,7 @@ pub struct Now {
     pub players: Json,
     pub keeps: Json,
     pub exports: Json,
+    pub measuring: Json,
 }
 
 impl Now {
@@ -409,6 +411,7 @@ impl Now {
             ("volume", &self.volume, &before.volume),
             ("next", &self.next, &before.next),
             ("exports", &self.exports, &before.exports),
+            ("measuring", &self.measuring, &before.measuring),
         ];
         let new = all.into_iter().filter(|(_, now, before)| now != before);
         new.map(|(name, now, _)| text(&json!({"is": name, name: now})))
@@ -1090,9 +1093,26 @@ impl Answer {
 
     /// The export that was to be stopped is on no list.
     pub fn no_such_export(ask: u64) -> Answer {
-        let mut refused = plain(ask, "That export isn't there any more", None);
+        Answer::not_there(ask, "That export isn't there any more")
+    }
+
+    /// Another measurement has taken the place of the one that was to be stopped, or another song is open.
+    pub fn no_such_measurement(ask: u64) -> Answer {
+        Answer::not_there(ask, "That measurement isn't there any more")
+    }
+
+    fn not_there(ask: u64, wrong: &str) -> Answer {
+        let mut refused = plain(ask, wrong, None);
         refused["why"] = why(Why::NotThere).into();
         Answer::no(ask, refused)
+    }
+
+    /// The number of the measurement that was begun.
+    pub fn measures(ask: u64, number: u64) -> Answer {
+        Answer::no(
+            ask,
+            json!({"is": "answer", "ask": ask, "measuring": number}),
+        )
     }
 
     /// For what only has one sentence to say.
@@ -1432,6 +1452,7 @@ fn put(out: &mut Vec<u8>, json: &Json) {
 mod tests {
     use super::*;
     use crate::exports::{self, Apart, Export, ExportIs};
+    use crate::measuring::{self, Broke, Clash, Measured, Measurement, MeasurementIs, ToMeasure};
     use nodes as _;
     use song::saving::text::Reader;
     use song::{
@@ -1790,6 +1811,7 @@ mod tests {
                 "dawai-answer-export",
                 json(Answer::songs(21, &SongsWent::Exports(2)).text()),
             ),
+            ("dawai-answer-measure", json(Answer::measures(24, 3).text())),
             (
                 "dawai-exports",
                 now(Now {
@@ -2534,6 +2556,7 @@ mod tests {
             players: example["players"].clone(),
             keeps: example["keeps"].clone(),
             exports: example["exports"].clone(),
+            measuring: example["measuring"].clone(),
         };
         let answers = [
             Answer::done(5, None, &MadeUp::new()),
@@ -2634,6 +2657,90 @@ mod tests {
             how,
         });
         all.collect()
+    }
+
+    #[test]
+    fn a_measurement_is_written_as_in_the_examples() {
+        let id = |id: &str| id.parse::<Id>().unwrap();
+        let quarters = |from, to| (Ticks::from_quarters(from), Ticks::from_quarters(to));
+        let track = |of: &str, silent, notes, on_kick| crate::OfTrack {
+            id: id(of),
+            silent,
+            notes,
+            on_kick,
+            goes_nowhere: of == "t13",
+        };
+        let found = Measured {
+            loudness: Some(-10.84),
+            peak: Some(-1.02),
+            over: 12,
+            balance: [
+                Some(-9.1),
+                Some(-4.2),
+                Some(-11.3),
+                Some(-10.0),
+                Some(-14.4),
+                None,
+            ],
+            tracks: vec![
+                track("t10", None, 16, Some(0)),
+                track("t11", None, 32, None),
+                track("t12", Some("muted"), 0, None),
+                track("t13", None, 4, None),
+            ],
+            clashes: Some(vec![Clash {
+                tracks: [id("t10"), id("t11")],
+                hz: (45.0, 90.5),
+                at: vec![quarters(64.0, 64.5), quarters(66.25, 67.0)],
+            }]),
+        };
+        let one = |how| Measurement {
+            number: 3,
+            what: ToMeasure::WholeSong,
+            bars: (1, 64),
+            after: 416,
+            not_landed: vec![],
+            missing: vec![],
+            how,
+        };
+        let failed = MeasurementIs::Failed {
+            why: "Dust/Grains broke on the way".into(),
+            broke: Some(Broke {
+                node: id("n70"),
+                name: "Dust/Grains".into(),
+                track: Some(id("t12")),
+            }),
+        };
+        let done = Measurement {
+            not_landed: vec![415, 416],
+            missing: vec!["Rain".into()],
+            ..one(MeasurementIs::Done(Box::new(found)))
+        };
+        let going = Measurement {
+            what: ToMeasure::FourBars,
+            bars: (21, 24),
+            ..one(MeasurementIs::Going(0.4049))
+        };
+        for (name, one) in [
+            ("dawai-measuring", Some(done)),
+            ("dawai-measuring-going", Some(going)),
+            ("dawai-measuring-failed", Some(one(failed))),
+            ("dawai-measuring-none", None),
+        ] {
+            let now = Now {
+                measuring: measuring::told(one.as_ref()),
+                ..Now::default()
+            };
+            // Nobody has been told anything yet, so nothing is news too.
+            let before = Now {
+                measuring: "something".into(),
+                ..Now::default()
+            };
+            let [written] = &now.since(&before)[..] else {
+                panic!("it's one message");
+            };
+            assert_eq!(json(written.clone()), example(name));
+        }
     }
 
     #[test]

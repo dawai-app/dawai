@@ -6,10 +6,9 @@ import type { Page } from "playwright";
 import { problems } from "../look/check-screen.ts";
 import { sending } from "../link/songs.ts";
 import { settled, theGallery } from "./open.ts";
-import { frames, pretend, type Its } from "./pretending.ts";
+import { answered, pretend, type Its } from "./pretending.ts";
 
 const gallery = theGallery(), ids = sending();
-const answered = async (page: Page) => { await frames(page); await page.waitForFunction(() => !(window as unknown as Its).pretend.unanswered); await settled(page); };
 /** What has been asked to change: each step's thing, field and value. */
 const changed = (page: Page) => pretend(page, (p) => p.changes.flatMap((m) => (m.is === "let_go" ? ("now" in m ? [[m.set, m.field, m.now]] : []) : "steps" in m ? m.steps.map((s) => ("remove" in s ? [s.remove, "removed"] : "set" in s ? [s.set, s.field, s.now] : [])) : []))) as Promise<unknown[][]>;
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
@@ -68,6 +67,7 @@ test("an agent removes a send that's being dragged: nothing else changes", async
   await page.mouse.move(box.x + box.width / 2, y);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width / 2 + 20, y, { steps: 3 });
+  await answered(page); // only then does the pretended dawai know which send is held
   await pretend(page, (p) => p.by("a2", ...[...p.song.values()].flatMap((x) => (x.kind === "cable" && x.from !== undefined && p.song.get(x.from)?.kind === "node" && p.moved.some((m) => m.set === x.from) ? [{ remove: x.id }] : []))));
   await slider(page, "Perc to Room").waitFor({ state: "detached" });
   await page.mouse.move(box.x + box.width / 2 + 60, y, { steps: 3 });

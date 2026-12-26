@@ -59,6 +59,7 @@ pub struct Program {
     /// What windows asked about other songs.
     pub songs: Vec<SongsAsked>,
     pub exports: Vec<link::Export>,
+    pub measurement: Option<link::Measurement>,
     /// What takes in the next file that a window brings.
     pub takes: Option<Box<dyn link::TakesFile>>,
     /// How many of those are over.
@@ -258,6 +259,28 @@ impl Dawai for Program {
         let one = self.exports.iter_mut().find(|one| one.number == number);
         one.map(|one| one.how = link::ExportIs::Cancelled).is_some()
     }
+    fn measurement(&self) -> Option<link::Measurement> {
+        self.measurement.clone()
+    }
+    fn measure(&mut self, what: link::ToMeasure) -> Result<u64, String> {
+        let number = self.measurement.as_ref().map_or(1, |one| one.number + 1);
+        self.measurement = Some(link::Measurement {
+            number,
+            what,
+            bars: (1, 4),
+            after: 0,
+            not_landed: vec![],
+            missing: vec![],
+            how: link::MeasurementIs::Waiting,
+        });
+        Ok(number)
+    }
+    fn cancel_measure(&mut self, number: u64) -> bool {
+        let one = self.measurement.as_mut();
+        let one = one.filter(|one| one.number == number);
+        one.map(|one| one.how = link::MeasurementIs::Cancelled)
+            .is_some()
+    }
     fn takes_file(&mut self, _: u64, _: &str) -> Result<Box<dyn link::TakesFile>, link::NotTaken> {
         let no = || link::NotTaken::new(link::Cant::NoFolder, "It can't", "Don't");
         self.takes.take().ok_or_else(no)
@@ -327,6 +350,7 @@ impl Desk {
                 run: 0,
                 songs: vec![],
                 exports: vec![],
+                measurement: None,
                 takes: None,
                 over: 0,
             };
