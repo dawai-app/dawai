@@ -250,10 +250,10 @@ export interface Asks {
    *  time for each window. */
   show_export: { export: number };
   /** "Turn into a sample": these bars of a track, or of what comes out of one node on it (`of`), are recorded as agents' `render`
-   *  records them, and become a new sample. It's one edit. The answer comes once the sample is in the song, up to 30 seconds
+   *  records them, and become a new sample. A clip or a row of the grid takes no `bars`: it's recorded once round, from silence. It's one edit. The answer comes once the sample is in the song, up to 30 seconds
    *  later, after its change: `number` is that change, `sample` the sample, and `notes` what there is to say of it, such as that it's almost silent.
    *  `tail`: what becomes of what still rings after them. Without it, it's cut there. One at a time for each window. */
-  make_sample: { of: Id; bars: Bars; tail?: Tail };
+  make_sample: { of: Id; bars?: Bars; tail?: Tail };
   /** Cuts a sample into slices, as agents' `set` of its `slices` does: so many equal parts, 2 to 64, or at its hits. A slice
    *  that's still at the same place stays, and what played one that's gone goes with it. It's one edit of the person's. The answer
    *  comes after its change, as for `make_sample`, with its `number`, `sample` and `notes`, which only says if there were more
