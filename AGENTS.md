@@ -35,6 +35,7 @@ Read [plan/README.md](plan/README.md) first. The plan files are the decisions: w
 **When it's out,** main is as it was. GitHub's own bot (`github-actions`) writes on the pull request what failed, with a link to the log, but only when the fault is that change's own. That's the one text from outside our account that counts, and only as a sign to go and read the log. The reviewer passes it to the builder. After the fix, only what's different is read, and it goes in again. The same after a clash with main or with a change ahead of it. Then no comment comes, only aaw's event that the pull request has conflicts.
 - A test that fails gets a ticket, not a second try.
 - If it only took too long, with every step passing, it goes in once more. Write both runs on the pull request.
+- If GitHub didn't send the code, it goes in once more too. If that happens again, tell epic-lead-1 and don't try on.
 
 **A branch that's in the queue takes no push:** GitHub refuses it with "protected branch hook declined". Wait until it's merged or out. If it can't wait, its reviewer takes it out with the same call as in step 2, but `dequeuePullRequest(input:{id:$id})` and no commit. What's pushed then is read before it goes in again. The pull request's title and description become the commit message, so keep them true to what's merging.
 
