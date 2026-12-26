@@ -7,6 +7,7 @@
 //!
 //! **Nothing that's said about a try counts as seen,** because it shows things as they are in the try. What others changed is
 //! looked at when it's applied, as for any edit. `reads` is `hear` and `look` with one.
+use super::unseen::Read;
 use super::{Act, Moves, Put, Whole, act, from_song, in_song, in_step, now, players};
 use super::{put_together, short, steps_of, unseen, why_in};
 use crate::about::{counted, dawais_title, listed, shortened};
@@ -59,6 +60,8 @@ struct Edit {
     cut: Vec<(Id, Id)>,
     /// What it only moves along.
     moves: Moves,
+    /// See [`Whole::reads`].
+    reads: Vec<Read>,
     /// See [`song::Outcome::moved_bars`].
     moved_bars: Vec<MovedBars>,
     /// The newest change there was when this was added: its places are as they were counted then.
@@ -265,6 +268,7 @@ fn add_to(
             numbers: whole.numbers,
             cut: whole.outcome.cut,
             moves: whole.moves,
+            reads: whole.reads,
             moved_bars: whole.outcome.moved_bars,
             as_of: newest_change(call),
         });
@@ -368,7 +372,10 @@ fn apply_it(call: &mut Call, tries: &mut Tries, name: &str) -> Result<String, Re
         return Err(Refusal::new(lines.join("\n"), one.ways_out()));
     }
     let numbers = one.edits.iter().flat_map(|edit| edit.numbers.clone());
-    unseen::check(call, &fit.steps, &numbers.collect::<Vec<_>>(), &one.moves())?;
+    let numbers: Vec<Numbered> = numbers.collect();
+    let reads = one.edits.iter().flat_map(|edit| edit.reads.clone());
+    let reads: Vec<Read> = reads.collect();
+    unseen::check(call, &fit.steps, &numbers, &one.moves(), &reads)?;
     let moved = one.edits.iter().flat_map(|edit| edit.moved_bars.clone());
     ask.moved_bars = moved.collect();
     let asked = call.dawai.edit(fit.steps, ask.cutting(&cut));

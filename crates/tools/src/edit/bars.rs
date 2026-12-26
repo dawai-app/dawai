@@ -46,7 +46,7 @@ struct Held {
 }
 
 /// Every Stutter, as the window gives them to the song: what's held for a moment.
-fn fills(records: &Records) -> Vec<Switched> {
+pub(super) fn fills(records: &Records) -> Vec<Switched> {
     let nodes = records.of(Kind::Node);
     let stutters = nodes.filter(|(_, node)| {
         let is = node.get("is").and_then(|is| is.text());
