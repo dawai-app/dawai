@@ -40,6 +40,12 @@ A fairly standard DAW that agents can play as well as a person can.
 - Song, Clips and Sound views of one song.
 - Keyboard control and readable contrast, checked automatically.
 
+## After everything else
+
+**A browser for sounds and folders.** You add folders of your own, and dawai looks through them for sounds. There's a library for the whole app and one for the song, with samples, bounces and so on, and you can listen to a sound before you use it.
+- It's an epic of its own ([#1508](https://github.com/dawai-app/dawai/issues/1508)), and it starts once everything under "Building" is in. It isn't designed yet.
+- Until then, nothing we build may stand in its way.
+
 ## Not building
 
 - No live view or performance screen.
