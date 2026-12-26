@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""A made-up run of the second track sketch, from start to measurements: rehearse-sketch <dawai.tar.gz> <new folder>
+
+It starts one dawai on one processor, makes calls as an agent would, lets the person do their part between them (the long gaps are
+made by turning the log's clock back), then plays the log back and keeps the sound after each message. It needs no sound device
+and no network, so it runs on GitHub too. Everything it made is in the folder."""
+import json, os, subprocess, sys, time
+from pathlib import Path
+
+if len(sys.argv) != 3:
+    sys.exit(__doc__)
+here = Path(__file__).resolve().parent
+packed, out = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
+out.mkdir()
+run_in = out / "run"
+run_in.mkdir()
+subprocess.run(["tar", "-xzf", packed, "-C", run_in], check=True)
+said = (out / "rehearsal.txt").open("w")
+
+
+def run(*command, limit=300):
+    done = subprocess.run(["taskset", "-c", "0", *map(str, command)], capture_output=True, text=True, timeout=limit)
+    return (done.stdout + done.stderr).strip()
+
+
+def write(*words):
+    print(*words, flush=True)
+    print(*words, file=said, flush=True)
+
+
+def call(tool, **fields):
+    reply = run(run_in / "dawai-tools", "call", tool, json.dumps({"me": "Juniper", **fields}))
+    write(">", tool, json.dumps(fields)[:200])
+    write(reply[:1500])
+
+
+def gap():
+    then = time.time() - 125
+    os.utime(run_in / ".state/log", (then, then))
+    write("=== the person writes again")
+
+
+def notes(*lines):
+    return "\n".join(lines)
+
+
+kick = notes(*(f"{b}|{p} C2 .25 v110" for b in (1, 2, 3, 4) for p in (1, 2, 3, 4)))
+hats = notes(*(f"{b}|{p} F#2 .25 v90" for b in (1, 2, 3, 4) for p in ("1.5", "2.5", "3.5", "4.5")))
+bass = notes(*(f"{b}|1 F1 1.5 v100\n{b}|3 Ab1 1.5 v96" for b in (1, 2, 3, 4)))
+tune = notes("1|1 C5 1 v100", "1|3 Ab4 1 v96", "2|1 Bb4 1 v96", "2|3 G4 1 v96", "3|1 C5 1 v100", "4|1 F4 2 v96")
+try:
+    write(run(run_in / "start", "sketch"))
+    write(run(run_in / "dawai-tools", "call", "look", "{}")[:300])
+    call("edit", steps=[{"set": {"song.tempo": 120, "song.key": "F minor"}},
+        {"add": "section", "name": "Intro", "at": "1|1"}, {"add": "section", "name": "Main", "at": "9|1"}, {"add": "section", "name": "Quiet", "at": "17|1"}, {"add": "section", "name": "Main again", "at": "25|1"},
+        {"add": "track", "name": "Drums"}, {"add": "node", "is": "notes", "name": "Kick", "to": "drums", "set": {"lowest": "C2", "highest": "C2", "until": "The end"}, "inside": [{"is": "kick", "name": "Kick tone"}]},
+        {"add": "node", "is": "notes", "name": "Hats", "to": "drums", "set": {"lowest": "F#2", "highest": "F#2", "until": "The end"}, "inside": [{"is": "metal_noise", "name": "Hat"}]},
+        {"add": "track", "name": "Bass"}, {"add": "node", "is": "notes", "name": "Voice", "to": "bass", "inside": [{"is": "saw", "set": {"level": "-14 dB"}}, {"is": "filter", "set": {"cutoff": "400 Hz"}}, {"is": "envelope"}]},
+        {"add": "track", "name": "Tune"}, {"add": "node", "is": "notes", "name": "Lead", "to": "tune", "inside": [{"is": "tone", "set": {"level": "-10 dB"}}]},
+        {"add": "clip", "to": "drums", "name": "Beat", "at": "1|1", "loop": "4 bars", "for": "32 bars", "notes": kick + "\n" + hats},
+        {"add": "clip", "to": "bass", "name": "Line", "at": "1|1", "loop": "4 bars", "for": "32 bars", "notes": bass},
+        {"add": "clip", "to": "tune", "name": "Hook", "at": "9|1", "loop": "4 bars", "for": "8 bars", "notes": tune}])
+    call("edit", steps=[{"copy": "tune/Hook", "at": "25|1"}])
+    call("hear", bars="9-16")
+    gap()
+    call("look", at=["song"])
+    call("look", at=["tune", "bass"])
+    gap()
+    call("edit", steps=[{"add": "bars", "at": "25|1", "for": "4 bars"}])
+    call("find", **{"for": ["add bars", "add player"]})
+    gap()
+    call("edit", steps=[{"add": "player", "name": "hats", "to": "drums/Beat", "code": "function loop({notes, random}) { return notes.filter(x => x.pitch !== 42 || random() > 0.4) }"}])
+    call("cue", do=[{"start": "hats"}], when="loop")
+    call("look", at=["hats"])
+    gap()
+    call("look")
+    (out / "log").write_text((run_in / ".state/log").read_text())
+finally:
+    subprocess.run(["pkill", "-f", str(run_in / ".state/data")])
+
+log = [json.loads(line) for line in (out / "log").read_text().splitlines()]
+marks = [n for n, entry in enumerate(log, 1) if entry["tool"] in ("the person changes something", "the person presses Play", "time passes")]
+for n in marks:
+    write("between messages:", log[n - 1]["tool"], json.dumps(log[n - 1]["fields"])[:600])
+write(run(here / "replay", packed, "sketch", out / "log", out / "replay")[-1500:])
+ends = ",".join(str(n - 1) for n in marks) + f",{len(log)}"
+write(run(here / "measure/sketch", packed, out / "log", out / "measured", ends)[-3000:])
