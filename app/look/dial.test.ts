@@ -13,7 +13,7 @@ test("a ramp that has turned automation off is said once, also when there's a wa
 });
 
 test("a player is named while it moves a setting, and not once it has only left it there", () => {
-  const level = { name: "Level", value: 0.6, text: "-8 dB" }, moss = { name: "Moss", shape: 1 } as Named["who"];
+  const level = { name: "Level", value: 0.6, text: "-8 dB", onTurn: () => {} }, moss = { name: "Moss", shape: 1 } as Named["who"];
   const on: Named = { does: "player", on: true, who: moss }, left: Named = { does: "player", on: false };
   assert.equal(moverLine(on), "Moss’s player");
   assert.equal(heardReads(level, on), "Left at -8 dB. Moss’s player is moving it.");
