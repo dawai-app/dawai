@@ -11,14 +11,18 @@ export async function read(answer: Response): Promise<Where> {
   return { port: port!, secret };
 }
 
-/** dawai ended before it had a song. `first`: it was only the song that was open last, so dawai can begin with First song. */
-export interface Stuck { wrong: string; first: boolean }
+/** dawai ended before it had a song. `first`: it was only the song that was open last, so dawai can begin with First song. `exactly`:
+ *  what's wrong with it, for whoever repairs it. */
+export interface Stuck { wrong: string; first: boolean; exactly?: string }
+/** It ended later than that, by itself. */
+export type Ended = "ended";
 
-/** Whether /where says that, instead of only that dawai isn't there yet. */
-export async function stuckAt(answer: Response): Promise<Stuck | undefined> {
+/** Whether /where says one of those, instead of only that dawai isn't there yet. */
+export async function stuckAt(answer: Response): Promise<Stuck | Ended | undefined> {
   if (answer.ok) return;
-  const { wrong, first_song } = (await answer.json().catch(() => ({})) ?? {}) as { wrong?: unknown; first_song?: unknown };
-  return typeof wrong === "string" && wrong ? { wrong, first: first_song === true } : undefined;
+  const { wrong, first_song, exactly, ended } = (await answer.json().catch(() => ({})) ?? {}) as { wrong?: unknown; first_song?: unknown; exactly?: unknown; ended?: unknown };
+  if (ended === true) return "ended";
+  return typeof wrong === "string" && wrong ? { wrong, first: first_song === true, ...(typeof exactly === "string" && exactly && { exactly }) } : undefined;
 }
 
 /** `where` is asked again for each connection. All go to the same place: dawai tells them apart by their `hello`. */

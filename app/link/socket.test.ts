@@ -82,6 +82,8 @@ test("why dawai couldn't start is only what /where says in words", async () => {
   const at = (body: BodyInit | null, status = 503) => stuckAt(new Response(body, { status }));
   assert.deepEqual(await at('{"wrong":"The disk is full"}'), { wrong: "The disk is full", first: false });
   assert.deepEqual(await at('{"wrong":"It is damaged","first_song":true}'), { wrong: "It is damaged", first: true });
+  assert.deepEqual(await at('{"wrong":"It is damaged","exactly":"Line 4"}'), { wrong: "It is damaged", first: false, exactly: "Line 4" });
+  assert.equal(await at('{"ended":true}'), "ended");
   for (const nothing of [null, "", "not JSON", "null", "{}", '{"wrong":""}', '{"wrong":5}', '{"first_song":true}']) assert.equal(await at(nothing), undefined, String(nothing));
   assert.equal(await at('{"port":5000,"secret":"s","wrong":"Nothing any more"}', 200), undefined);
 });

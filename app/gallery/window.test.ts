@@ -26,13 +26,13 @@ after(async () => {
 });
 
 /** `there`: whether anyone says where dawai is. `port`: where it is, which is another one each time it starts. */
-async function open(set: { there: boolean; wrong?: { wrong: string; first_song?: boolean } } = { there: true }, first?: (p: Pretend) => void) {
+async function open(set: { there: boolean; wrong?: { wrong?: string; first_song?: boolean; ended?: boolean } } = { there: true }, first?: (p: Pretend) => void) {
   const page = await (await browser.newContext()).newPage(), faults: string[] = [], pretend = new Pretend(small().song, NODES), here = { ...set, port: 5001, asked: 0, anew: [] as string[], slow: undefined as Promise<void> | undefined };
   first?.(pretend);
   page.on("pageerror", (e) => faults.push(e.message));
   page.on("console", (m) => { if (m.type() === "error" && !/\b503\b/.test(m.text())) faults.push(m.text()); }); // the browser says that itself
   await page.route("**/where", (r) => { here.asked++; return here.there ? r.fulfill({ json: { port: here.port, secret: pretend.secret } }) : r.fulfill({ status: 503, ...(here.wrong && { json: here.wrong }) }); });
-  await page.route("**/first-song", async (r) => { await here.slow; here.anew.push(r.request().method()); delete here.wrong; return r.fulfill({ status: 204 }); });
+  await page.route(/\/(first-song|start)$/, async (r) => { await here.slow; assert.equal(r.request().method(), "POST"); here.anew.push(new URL(r.request().url()).pathname); delete here.wrong; return r.fulfill({ status: 204 }); });
   await page.routeWebSocket(/^ws:/, (ws: WebSocketRoute) => {
     if (new URL(ws.url()).host !== `127.0.0.1:${here.port}`) return void ws.close();
     let line: Line | undefined;
@@ -102,7 +102,7 @@ test("dawai isn't there, or is slow", { concurrency: 2 }, async (t) => {
     t.test("dawai isn't there: nothing at first, then that it's opening, then that it can't be reached. Once it's there, the song", async () => {
       const { page, here, faults } = await open({ there: false });
       await page.getByRole("alert").getByText("Opening your song…").waitFor();
-      await page.getByRole("alert").getByText("This window keeps trying. If it stays like this, stop dawai and start it again. To quit dawai, press Control C in the Terminal window you started it from.").waitFor({ timeout: 15_000 });
+      await page.getByRole("alert").getByText("This window keeps trying. If it stays like this, quit dawai and open it again. To quit dawai, press Cmd Q.").waitFor({ timeout: 15_000 });
       assert.equal(await page.title(), "dawai");
       here.there = true;
       await page.getByRole("button", { name: "Play", exact: true }).waitFor();
@@ -123,7 +123,7 @@ test("the last song can't be opened: it says why, and First song opens in this w
   await page.getByRole("alert").getByText("“Rain song” is damaged.").waitFor();
   await page.getByRole("button", { name: "Open First song" }).click();
   await page.getByText("Opening your song…").waitFor();
-  assert.deepEqual(here.anew, ["POST"]);
+  assert.deepEqual(here.anew, ["/first-song"]);
   here.there = true;
   await page.getByRole("button", { name: "Play", exact: true }).waitFor();
   assert.deepEqual(faults, []);
@@ -146,7 +146,7 @@ test("First song is asked for once: an older answer doesn't bring the button bac
   begun();
   here.there = true;
   await page.getByRole("button", { name: "Play", exact: true }).waitFor();
-  assert.deepEqual([here.anew, faults], [["POST"], []]);
+  assert.deepEqual([here.anew, faults], [["/first-song"], []]);
 });
 
 test("dawai stops, and then can't start: the window says why", async () => {
@@ -154,8 +154,23 @@ test("dawai stops, and then can't start: the window says why", async () => {
   await page.getByRole("button", { name: "Play", exact: true }).waitFor();
   Object.assign(here, { there: false, wrong: { wrong: "No sound output was found" } });
   pretend.cut();
-  await page.getByRole("alert").getByText("No sound output was found. To try again, start dawai again in Terminal.").waitFor();
+  await page.getByRole("alert").getByText("No sound output was found.").waitFor();
   assert.equal(await page.title(), "dawai");
+  await page.getByRole("button", { name: "Try again" }).click();
+  while (!here.anew.length) await page.waitForTimeout(20);
+  assert.deepEqual(here.anew, ["/start"]);
   here.there = true;
   await page.getByRole("button", { name: "Play", exact: true }).waitFor();
+});
+
+test("dawai ends by itself: the window says so, and starts it again", async () => {
+  const { page, pretend, here } = await open();
+  await page.getByRole("button", { name: "Play", exact: true }).waitFor();
+  Object.assign(here, { there: false, wrong: { ended: true } });
+  pretend.cut();
+  await page.getByRole("button", { name: "Start dawai again" }).click();
+  await page.getByRole("button", { name: "Start dawai again" }).waitFor({ state: "detached" });
+  here.there = true;
+  await page.getByRole("button", { name: "Play", exact: true }).waitFor();
+  assert.deepEqual(here.anew, ["/start"]);
 });
