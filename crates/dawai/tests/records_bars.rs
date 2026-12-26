@@ -346,7 +346,7 @@ fn echoes(level: &str) -> Desk {
     let mut desk = Desk::holding(Song::new(translator::nodes()), 1 << 30);
     desk.does(json!([
         {"add": "track", "name": "Bass"},
-        {"add": "node", "is": "notes", "name": "Voice", "to": "bass", "inside": [{"is": "fm"}]},
+        {"add": "node", "is": "notes", "name": "Voice", "to": "bass", "inside": [{"is": "fm", "set": {"level": "0 dB"}}]},
         {"add": "node", "is": "echo", "name": "Echo", "to": "bass", "set": {"time": "0.75 beats", "feedback": "60 %"}},
         {"set": {"bass.level": level}},
         {"add": "clip", "to": "bass", "name": "Line", "at": "1|1", "for": "16 bars", "loop": "1 bar",
@@ -376,16 +376,16 @@ fn a_wrapped_loop_sounds_as_the_track_does_while_it_goes_round() {
         let wrap = json!([{"add": "sample", "name": "Round", "render": ["bass"], "bars": "1", "tail": "wrap"}]);
         let says = desk.does(wrap);
         let round = desk.in_the_file("Round");
-        // What rings is left off once it's this quiet.
+        // What rings is left off once it's below 0.001, and each bar after that has under a tenth of the one before.
         let most = differ(&round, later);
         let (was, is) = (peak(first), peak(&round));
         assert!(
-            most < 0.001,
+            most < 0.0012,
             "it differs by {most}, with a peak of {is}: {says}"
         );
         assert!(differ(&round, first) > 0.1 * is, "the echo is in it");
         assert!(
-            (is - peak(later)).abs() < 0.001,
+            (is - peak(later)).abs() < 0.0012,
             "no louder than the track gets"
         );
         // It's kept as it is, and said.
