@@ -46,6 +46,8 @@ pub struct Doing<'a> {
     /// What a sample of the file would be that the window has just brought.
     pub brought: Option<AddSample>,
     pub uses_file: bool,
+    /// The sounds that have files.
+    pub ready: &'a [song::saving::Sound],
 }
 
 /// What an action made that a window may want to name.
@@ -517,7 +519,7 @@ fn add_sound(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
     if to.is_some_and(|to| to.kind() != Kind::Track) {
         return Err(wrong_field("`to` is a track").into());
     }
-    let track = sounds::add_sound(&mut doing.draft, of, to).map_err(|no| match no {
+    let track = sounds::add_sound(&mut doing.draft, doing.ready, of, to).map_err(|no| match no {
         NotAdded::Song(refusal) => No::Song(refusal),
         NotAdded::Here(not) => No::Here(not),
     })?;

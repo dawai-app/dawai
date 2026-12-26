@@ -1,0 +1,20 @@
+{"dawai":"sound","version":1,"name":"Clap","sort":"drum","short":"Three hands, one room","about":"Three bursts of noise a moment apart, and a longer one behind them.","words":["hands","snap"]}
+{"id":"n1","kind":"node","in":"t1","is":"notes","name":"Clap","on":true,"set":{"attack":0.1,"decay":177.0,"highest":39,"lowest":39,"release":60.0,"sustain":0.0,"until":"Let go","velocity":60.0}}
+{"id":"i1","kind":"entry","in":"n1","list":"rows","order":1.0,"set":{"name":"Clap","note":39}}
+{"id":"n2","kind":"node","in":"n1","is":"noise","name":"Hand 1","on":true,"set":{"kind":"White","level":-60.0}}
+{"id":"n3","kind":"node","in":"n1","is":"envelope","name":"Hand 1 claps","on":true,"set":{"attack":0.1,"decay":60.0,"release":200.0,"sustain":0.0}}
+{"id":"n4","kind":"node","in":"n1","is":"noise","name":"Hand 2","on":true,"set":{"kind":"White","level":-60.0}}
+{"id":"n5","kind":"node","in":"n1","is":"envelope","name":"Hand 2 claps","on":true,"set":{"attack":11.0,"decay":60.0,"release":200.0,"sustain":0.0}}
+{"id":"n6","kind":"node","in":"n1","is":"noise","name":"Hand 3","on":true,"set":{"kind":"White","level":-60.0}}
+{"id":"n7","kind":"node","in":"n1","is":"envelope","name":"Hand 3 claps","on":true,"set":{"attack":22.0,"decay":60.0,"release":200.0,"sustain":0.0}}
+{"id":"n8","kind":"node","in":"n1","is":"noise","name":"Room","on":true,"set":{"kind":"White","level":-12.0}}
+{"id":"n9","kind":"node","in":"n1","is":"filter","name":"Band","on":true,"set":{"cutoff":1600.0,"kind":"Band","resonance":20.0}}
+{"id":"w1","kind":"cable","from":"n3","to":"n2","into":"level","amount":58.0}
+{"id":"w2","kind":"cable","from":"n5","to":"n4","into":"level","amount":60.0}
+{"id":"w3","kind":"cable","from":"n7","to":"n6","into":"level","amount":62.0}
+{"id":"w4","kind":"cable","from":"n2","to":"n9","into":"sound"}
+{"id":"w5","kind":"cable","from":"n4","to":"n9","into":"sound"}
+{"id":"w6","kind":"cable","from":"n6","to":"n9","into":"sound"}
+{"id":"w7","kind":"cable","from":"n8","to":"n9","into":"sound"}
+{"id":"w8","kind":"cable","from":"n9","to":"n1","into":"out"}
+{"id":"w9","kind":"cable","from":"n1","to":"t1"}

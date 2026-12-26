@@ -244,7 +244,7 @@ fn it_knows_the_pages_it_was_started_with() {
 #[test]
 fn every_node_is_told() {
     let nodes: Value =
-        serde_json::from_slice(&link::node_list(&translator::nodes())).expect("it's JSON");
+        serde_json::from_slice(&link::node_list(&translator::nodes(), &[])).expect("it's JSON");
     let nodes = nodes["nodes"].as_array().unwrap();
     assert_eq!(nodes.len(), kit::describe::nodes().len());
     let example = include_str!("../../link/messages/dawai-nodes.json");
@@ -281,7 +281,7 @@ fn every_node_is_told() {
 #[test]
 fn every_setting_that_can_be_moved_says_how_far() {
     let nodes: Value =
-        serde_json::from_slice(&link::node_list(&translator::nodes())).expect("it's JSON");
+        serde_json::from_slice(&link::node_list(&translator::nodes(), &[])).expect("it's JSON");
     let mut moved = 0;
     for node in nodes["nodes"].as_array().unwrap() {
         for setting in node["settings"].as_array().unwrap() {

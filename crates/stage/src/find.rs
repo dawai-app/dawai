@@ -1,9 +1,10 @@
 //! The one search, for agents and the window: everything there is to find, in any words. So far that's the nodes, the
-//! note tools, the song's samples and, for agents, pages of help. It names none of them, so a new one turns up by itself.
+//! note tools, the song's samples, the sounds that come with dawai and, for agents, pages of help. It names none of them, so a new one turns up by itself.
 //!
 //! **For another source to join:** a line in [`Is`] and its words there, and its items in [`Things::of`].
 //! The matching never asks what an item is. `tools` then has a heading for it, and tools.json its word for `kind`.
 use note_tools::{Setting, Tool, tools};
+use song::saving::Sound;
 use song::{Id, Kind, Records};
 use translator::{About, AboutSetting, Added, Sort, about_nodes};
 
@@ -45,6 +46,8 @@ pub enum Is {
     Node(Sort),
     NoteTool,
     Sample,
+    /// One that comes with dawai, made of several nodes.
+    Sound,
     Help,
 }
 
@@ -205,6 +208,15 @@ impl Item {
         item
     }
 
+    /// A sound that comes with dawai. Whoever can add one puts these with the rest.
+    pub fn sound(sound: &Sound) -> Item {
+        let mut item = Item::new(Is::Sound, &sound.id, &sound.name, &sound.about, []);
+        item.places[1].extend(words(sound.sort.word()));
+        item.places[1].extend(words(&sound.words.join(" ")));
+        item.places[2].extend(words(&sound.short));
+        item
+    }
+
     fn node(node: &About) -> Item {
         let settings = node.settings.iter();
         let says = |one: &AboutSetting| format!("{} {}", one.help, one.choices.join(" "));
@@ -286,6 +298,7 @@ impl Is {
             Is::Node(_) => "node",
             Is::NoteTool => "note tool",
             Is::Sample => "sample",
+            Is::Sound => "sound",
             Is::Help => "help",
         }
     }
@@ -298,6 +311,7 @@ impl Is {
             Is::Node(Sort::Control) => "node control",
             Is::NoteTool => "note tool",
             Is::Sample => "sample",
+            Is::Sound => "sound",
             Is::Help => "help",
         }
     }

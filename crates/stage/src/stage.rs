@@ -8,6 +8,7 @@ use crate::players::{Expected, Players, Turned, Were};
 use crate::taken::Taken;
 use crate::turned_on::AllTurnedOn;
 use crate::{Act, Keep, Landed, News, Place, Told, Waiting, When};
+use song::saving::Sound;
 use song::{Change, Id, Records, Song, Who};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
@@ -72,6 +73,8 @@ pub struct Stage {
     lists: u64,
     /// How many samples it is ahead of what's heard.
     ahead: i64,
+    /// Those that come with dawai.
+    ready_sounds: Arc<[Sound]>,
 }
 
 /// One thing in the queue: an edit or a cue.
@@ -209,7 +212,21 @@ impl Stage {
             begun_again: 0,
             lists: 0,
             ahead: 0,
+            ready_sounds: Arc::default(),
         }
+    }
+
+    /// With the sounds that come with dawai, for whoever adds one by its name.
+    pub fn with_sounds(self, ready_sounds: Arc<[Sound]>) -> Stage {
+        Stage {
+            ready_sounds,
+            ..self
+        }
+    }
+
+    /// The sounds that come with dawai, in the order they're listed.
+    pub fn ready_sounds(&self) -> &Arc<[Sound]> {
+        &self.ready_sounds
     }
 
     /// Every edit so far, landed or not.

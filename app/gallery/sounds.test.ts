@@ -29,7 +29,7 @@ test("Add says where a sound goes: on the chosen track that has none, else on a 
   await page.getByText("Sounds", { exact: true }).click();
   const list = panel(page).getByRole("list", { name: "Sounds" });
   assert.equal(await goes(page), "Adds a new track", "the bass has a sound");
-  assert.equal(await list.getByRole("button", { name: /^Add / }).count(), 19);
+  assert.equal(await list.getByRole("button", { name: /^Add / }).count(), 20);
   // In Song the bass is chosen from the start, so effects say where they would go.
   assert.equal(await list.locator(".day .where").innerText(), "At the end of Bass");
   assert.equal(await list.getByText("In this song").count(), 0, "no recordings");
@@ -57,9 +57,9 @@ test("many recordings with long names come after dawai's own, in the order they 
   await pretend(page, (p) => p.by("a2", ...Array.from({ length: 200 }, (_, i) => ({ make: { id: `?s${i}` as const, kind: "sample" as const, name: `Rain on a tin roof, take ${i + 1}, recorded from the kitchen window`, file: `${i}.wav`, rate: 48000, frames: 48000, channels: 2 } }))));
   await page.keyboard.press("/");
   const names = panel(page).locator(".what .name");
-  assert.equal(await names.count(), 219);
-  assert.match(await names.nth(19).innerText(), /take 1,/);
-  assert.match(await names.nth(218).innerText(), /take 200,/);
+  assert.equal(await names.count(), 220);
+  assert.match(await names.nth(20).innerText(), /take 1,/);
+  assert.match(await names.nth(219).innerText(), /take 200,/);
   await clean(page);
   const sideways = await panel(page).locator(".scrolls").evaluate((e) => e.scrollWidth - e.clientWidth);
   assert.equal(sideways, 0, "a long name is cut, not the panel widened");
@@ -217,7 +217,7 @@ test("an answer to something that isn't typed any more isn't shown", async () =>
   await pretend(page, (p) => p.answer(1)); // for "filter"
   await frames(page);
   await settled(page);
-  assert.equal((await names(page)).length, 19, "the rows from before stay");
+  assert.equal((await names(page)).length, 20, "the rows from before stay");
   await pretend(page, (p) => { p.holding = false; p.answer(); });
   await answered(page);
   assert.deepEqual(await names(page), ["Stutter"]);
