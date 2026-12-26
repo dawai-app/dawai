@@ -1178,6 +1178,21 @@ fn main() -> Result<(), String> {
     if std::env::args().any(|word| word == "tries") {
         return says_tries("200 tracks", &large(200)?);
     }
+    if std::env::args().any(|word| word == "along") {
+        for (what, song) in [("one curve of 100 points on each of 200 tracks", with_curves(&large(200)?)?), ("no curves", large(200)?)] {
+            let tracks: Vec<Id> = song.records().of(Kind::Track).map(|(id, _)| id).collect();
+            for along in [Along::Nothing, Along::Song] {
+                for to in [32.0, 160.0] {
+                    let [a, b, c, d] = windows(&song, 15, |draft, _| {
+                        let copy = CopyBars { tracks: tracks.clone(), from: Ticks::from_quarters(0.0), until: Ticks::from_quarters(32.0), to: Ticks::from_quarters(to), along, fills: vec![] };
+                        draft.copy_bars(copy).map(drop)
+                    })?;
+                    println!("{what}, {along:?}, 8 bars to beat {to}: putting together {a:.1} ms, {b:.1} at worst; the whole edit {c:.1} ms, {d:.1} at worst");
+                }
+            }
+        }
+        return Ok(());
+    }
     if std::env::args().any(|word| word == "bars") {
         says_bars("First song", &first)?;
         return says_bars("200 tracks", &large(200)?);
