@@ -8,7 +8,7 @@ import { TICKS_PER_QUARTER, TimeMap } from "../time/map.ts";
 import { barAt, startOf, through } from "../views/bars.ts";
 import { bandOf } from "../views/loop.ts";
 import type { Person } from "../look/index.ts";
-import type { MacroLink, Act, Ahead, Automates, Change, Clip, Event, Keep, Looping, Node, Now, Point, Said, Song, Track, View } from "../views/model.ts";
+import type { MacroLink, Act, Ahead, Automates, Change, Clip, Event, Keep, Looping, Node, Now, Point, Said, Song, Track, View, Volume } from "../views/model.ts";
 import { placedAt, SHARED, sounding } from "../views/model.ts";
 import { CouldNotOpen, Opening } from "../views/opening.tsx";
 import { Timeline } from "../views/timeline.ts";
@@ -435,6 +435,9 @@ function notKept({ bars, from }: Keep) {
   if (state.startsWith("keep-moss") && from === undefined) return { refused: "Not changed. Moss has edited those bars since. You can keep them somewhere else." };
 }
 
+/** Volume, with `&volume=`. */
+const VOLUMES: Record<string, Volume> = { moved: { db: -10, moved: true }, full: { db: 0, moved: true }, off: { db: "off", moved: true }, muted: { db: -24, muted: true }, none: { db: -24, noSound: true } };
+
 export function Views() {
   const [song, set] = useState(() => heard(tempoMoved(looping(moved(told(make())))))), [playing, play] = useState(!ask.has("paused")), [said, setSaid] = useState<Said[]>(() => [SAID[ask.get("said") ?? ""] ?? []].flat());
   const unsay = useCallback((id: string) => setSaid((all) => all.filter((m) => m.id !== id)), []), say = useCallback((m: Said) => setSaid((all) => [...all.filter((o) => o.id !== m.id), m]), []);
@@ -481,6 +484,7 @@ export function Views() {
     did.current = true;
     void does(DOES[state]);
   }, []);
+  const [volume, setVolume] = useState<Volume>(() => VOLUMES[ask.get("volume") ?? ""] ?? { db: -24 });
   const act = useMemo<Act>(() => {
     const track = (id: string, f: (t: Track) => Partial<Track>) => set((o) => ({ ...o, tracks: o.tracks.map((t) => (t.id === id ? { ...t, ...f(t) } : t)) }));
     const trackMoved: typeof track = (id, f) => set((o) => moved({ ...o, tracks: o.tracks.map((t) => (t.id === id ? { ...t, ...f(t) } : t)) }));
@@ -537,6 +541,7 @@ export function Views() {
       },
       removeMarks: (ids) => retimed((o) => ({ tempos: o.tempos.filter((x) => !ids.includes(x.id)), signatures: o.signatures.filter((x) => !ids.includes(x.id)) })),
       setKey: (key) => set((o) => ({ ...o, key })),
+      volume: (db) => setVolume((v) => ({ ...v, db, moved: true })),
       turnTempo: (bpm) => { tempo.current = bpm; set((o) => ({ ...o, tempoMoved: { who: you } })); },
       letGoTempo() {},
       giveTempoBack: () => { tempo.current = undefined; set((o) => ({ ...o, tempoMoved: undefined })); },
@@ -579,5 +584,5 @@ export function Views() {
   act.startSound = () => { setTrouble("starting"); if (!still) setTimeout(() => setTrouble(undefined), 1500); };
   if (state === "opening") return <Opening name="Rain song" done={0.6} text="12 of 20" />;
   if (state === "newer") return <CouldNotOpen name="Rain song" why="It was made with a newer dawai than this one. Update dawai to open it. The song hasn’t been changed." actions={[{ name: "Open another song", onPress() {} }, { name: "Show it in Finder", onPress() {} }]} />;
-  return <Window slots={ask.has("examples") ? withExamples : undefined} onDrop={(e) => say({ id: "dropped", text: `Dropped on the window: ${[...e.dataTransfer!.files].map((f) => f.name).join(", ")}` })} trouble={trouble} saved={ask.get("unsaved") === "failing" ? { failing: "dawai couldn’t write to the disk." } : ask.has("unsaved") ? "never" : "yes"} said={said} onSaid={unsay} song={shown} now={now} act={act} first={{ view: (ask.get("view") as View) ?? "Song", selected: ask.get("selected") ?? (song.tracks.some((t) => t.id === "bass") ? "bass" : song.tracks[8]?.id), open: ask.get("open") ?? undefined, line, tab: ask.get("tab")?.toLowerCase() }} />;
+  return <Window slots={ask.has("examples") ? withExamples : undefined} onDrop={(e) => say({ id: "dropped", text: `Dropped on the window: ${[...e.dataTransfer!.files].map((f) => f.name).join(", ")}` })} trouble={trouble} saved={ask.get("unsaved") === "failing" ? { failing: "dawai couldn’t write to the disk." } : ask.has("unsaved") ? "never" : "yes"} said={said} onSaid={unsay} song={shown} now={now} act={act} volume={volume} first={{ view: (ask.get("view") as View) ?? "Song", selected: ask.get("selected") ?? (song.tracks.some((t) => t.id === "bass") ? "bass" : song.tracks[8]?.id), open: ask.get("open") ?? undefined, line, tab: ask.get("tab")?.toLowerCase() }} />;
 }
