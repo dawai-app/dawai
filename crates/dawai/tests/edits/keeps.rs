@@ -199,7 +199,10 @@ fn a_sweep_in_a_clip_is_kept_with_the_same_notes() {
     desk.does(json!([{"keep": "last 1 bar", "at": "33|1"}]));
     assert_eq!(curves(&desk), 3);
     let no = desk.refuses(json!([{"keep": "last 1 bar", "at": "33|1"}]));
-    assert!(no.starts_with("Those bars played just"), "{no}");
+    assert!(
+        no.starts_with("What those bars played is just what's at 33|1 already"),
+        "{no}"
+    );
 }
 
 /// The sweep's first note changes while it plays, so what was heard is written out. With `curve_too` its automation changes as well.

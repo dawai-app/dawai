@@ -529,7 +529,7 @@ fn the_refusal_says_which_notes_someone_else_changed() {
     let note = *lowest.iter().min().unwrap();
     desk.song.made.set(note, "vel", 50i64, "Fern");
     let no = desk.refuses(json!([{"remove": "bass/answer"}]));
-    let says = "\n    Notes in Bass/Answer@1, by its own bars: 1|1 C2 .5 v96 → 1|1 C2 .5 v50\nHow it is now:\n";
+    let says = "\n    Notes in Bass/Answer, by its own bars: 1|1 C2 .5 v96 → 1|1 C2 .5 v50\nHow it is now:\n";
     assert!(no.contains(says), "{no}");
 }
 

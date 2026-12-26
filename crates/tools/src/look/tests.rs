@@ -1156,11 +1156,11 @@ fn what_others_did_to_notes_says_which_and_what_they_were() {
     // Changed again since, which the first line says nothing of.
     desk.song.made.set(first, "pitch", 72i64, "Kim");
     let outline = desk.look(&[]);
-    let says = "\n  Notes in Tune@17, by its own bars: 1|1 C4 .5 v96 → 1|1 E4 .5 v96; 1|3 C4 .5 v96 → 1|3 C4 .5 v110; \
+    let says = "\n  Notes in Bass/Tune, by its own bars: 1|1 C4 .5 v96 → 1|1 E4 .5 v96; 1|3 C4 .5 v96 → 1|3 C4 .5 v110; \
                 gone 2|1 G4 1 v90; new 2|2 A4 1 v90\n";
     assert!(outline.contains(says), "{outline}");
     assert!(
-        outline.contains("\n  Notes in Tune@17, by its own bars: 1|1 E4 .5 v96 → 1|1 C5 .5 v96\n"),
+        outline.contains("\n  Notes in Bass/Tune, by its own bars: 1|1 E4 .5 v96 → 1|1 C5 .5 v96\n"),
         "{outline}"
     );
     assert!(outline.contains(&format!("#{number} Robin: ")), "{outline}");
@@ -1179,7 +1179,7 @@ fn an_undo_says_which_notes_came_back() {
     let ask = stage::Ask::person(by("Robin"));
     desk.song.made.stage.undo(number, ask).unwrap();
     let outline = desk.look(&[]);
-    let says = "\n  Notes in Tune@17, by its own bars: new 1|1 C4 .5 v96\n";
+    let says = "\n  Notes in Bass/Tune, by its own bars: new 1|1 C4 .5 v96\n";
     assert!(outline.contains(says), "{outline}");
 }
 
@@ -1211,7 +1211,7 @@ fn a_note_written_anew_in_its_place_is_one_that_changed() {
     ];
     made.edit(steps, "Robin");
     let outline = desk.look(&[]);
-    let says = "\n  Notes in Tune@17, by its own bars: 1|3 C4 .5 v96 → 1|3 C4 .5 v70\n";
+    let says = "\n  Notes in Bass/Tune, by its own bars: 1|3 C4 .5 v96 → 1|3 C4 .5 v70\n";
     assert!(outline.contains(says), "{outline}");
 }
 
@@ -1228,7 +1228,9 @@ fn more_than_twelve_notes_are_only_counted() {
         desk.look(&[])
     };
     let twelve = softer(&mut desk, &notes[..12]);
-    assert_eq!(twelve.matches(" → ").count(), 12, "{twelve}");
+    let line = twelve.lines().find(|line| line.starts_with("  Notes in"));
+    let line = line.unwrap_or_default();
+    assert_eq!(line.matches(" → ").count(), 12, "{twelve}");
     let steps = notes.iter().map(|id| Step::set(*id, "vel", 60i64));
     desk.song.made.edit(steps.collect(), "Robin");
     let thirteen = desk.look(&[]);
