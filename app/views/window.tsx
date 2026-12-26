@@ -12,7 +12,7 @@ import { openSound } from "./tabs/sound.tsx";
 import type { Grid } from "./grid.tsx";
 import { pressLoop } from "./loop.ts";
 import { Keeping } from "./kept.ts";
-import { type NewMacro, canSilence, drawn, type Act, type Fault, type Importing, type Now, type Said, type Saved, type Song, type Track, type Trouble, type View, type Volume as VolumeNow } from "./model.ts";
+import { type InSong, type NewMacro, canSilence, drawn, type Act, type Fault, type Importing, type Now, type Said, type Saved, type Song, type Track, type Trouble, type View, type Volume as VolumeNow } from "./model.ts";
 import { Picked, type Put } from "./picked.ts";
 import { PutBox } from "./put.tsx";
 import { zoomKey } from "./scroll.ts";
@@ -165,7 +165,10 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
 
   // Nothing reaches the song meanwhile, not even from a drag that was already under way.
   const showChange = useCallback((change: string) => { setPanel("Agents"); want({ change }); }, []);
-  const act = useMemo<Act>(() => (trouble ? { ...(Object.fromEntries(Object.keys(live.act).map((k) => [k, NOTHING])) as unknown as Act), startSound: live.act.startSound, silence: live.act.silence, cannot: live.act.cannot, laneOf: live.act.laneOf } : { ...live.act, addTrack, addClip, findSound, showChange }), [live.act, trouble, addTrack, addClip, findSound, showChange]);
+  // "Show in the song", in an opened line. It's read when it's pressed, so it goes by the song as it is then.
+  const shown = useRef<(at: InSong) => void>(undefined);
+  const showInSong = useCallback((at: InSong) => shown.current!(at), []);
+  const act = useMemo<Act>(() => (trouble ? { ...(Object.fromEntries(Object.keys(live.act).map((k) => [k, NOTHING])) as unknown as Act), startSound: live.act.startSound, silence: live.act.silence, cannot: live.act.cannot, laneOf: live.act.laneOf } : { ...live.act, addTrack, addClip, findSound, showChange, showInSong }), [live.act, trouble, addTrack, addClip, findSound, showChange, showInSong]);
 
   const { connecting: connects, bar, menus } = useConnecting({ song, act, over: !!trouble, open: openTab, selected, onNamed: setAddedMacro, onList: (macro, link) => setShowLink((was) => ({ macro, link, n: (was?.n ?? 0) + 1 })) });
 
@@ -329,7 +332,16 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
     picked.choose([id], { track: track.id, at: there.from });
     line.reveal(there.from);
     if (!line.shows(now.beat())) line.following = false;
-    requestAnimationFrame(() => document.querySelector(`[data-track-name="${CSS.escape(track.id)}"]`)?.scrollIntoView({ block: "nearest" }));
+    intoSight(track.id);
+  };
+  const intoSight = (track: string) => requestAnimationFrame(() => document.querySelector(`[data-track-name="${CSS.escape(track)}"]`)?.scrollIntoView({ block: "nearest" }));
+  // A clip on the timeline as above, and otherwise its track, opened as by pressing its name.
+  shown.current = ({ track, clip }) => {
+    if (clip !== undefined) return toClip(clip);
+    setView("Song");
+    select(track);
+    setOpen(true);
+    intoSight(track);
   };
   /** The copy has another id each time, and what was picked goes over to it. */
   const changePut = async (put: Put, from: number, bars: number) => {

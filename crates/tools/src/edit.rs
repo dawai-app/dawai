@@ -185,6 +185,8 @@ struct Whole {
     cut: HashSet<Id>,
     /// What putting bars in or taking them out only moves along. That someone else changed it is no reason to refuse.
     moves: Moves,
+    /// What it was worked out from and doesn't write. That someone else changed it is a reason to refuse too.
+    reads: Vec<unseen::Read>,
 }
 
 /// Fields that are only set because what has them moves.
@@ -302,7 +304,13 @@ fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
             return Ok(Turn::Waits(waits?));
         }
     };
-    unseen::check(call, &whole.steps, &whole.numbers, &whole.moves)?;
+    unseen::check(
+        call,
+        &whole.steps,
+        &whole.numbers,
+        &whole.moves,
+        &whole.reads,
+    )?;
     if let Some(player) = players::to_try(call, &whole, &found, steps.len())? {
         let waits = players::try_it(call, found, player, steps.len());
         return Ok(Turn::Waits(waits?));
@@ -439,6 +447,7 @@ fn put_a_keep(song: &mut Song, asked: &keep::Asked) -> Result<Put, Refusal> {
         numbers: vec![],
         cut: HashSet::new(),
         moves: Moves::new(),
+        reads: vec![],
     }))
 }
 
@@ -494,6 +503,7 @@ fn put_together(
     }
     moves.retain(|one| !changes.contains(one));
     let cut = making.cut;
+    let reads = making.reads;
     let (steps, outcome) = making.draft.done();
     // Whoever makes a track wants to hear it, and only the whole edit shows whether they will.
     let mut silent = tracks.iter().filter(|(id, ..)| outcome.silent.contains(id));
@@ -514,6 +524,7 @@ fn put_together(
         numbers,
         cut,
         moves,
+        reads,
     }))
 }
 
@@ -560,6 +571,8 @@ pub(crate) struct Making<'a> {
     bars_cut: Option<HashSet<Id>>,
     /// How many notes the note tools have been given so far.
     shaped: usize,
+    /// See [`Whole::reads`].
+    reads: Vec<unseen::Read>,
 }
 
 impl<'a> Making<'a> {
@@ -573,6 +586,7 @@ impl<'a> Making<'a> {
             cut: HashSet::new(),
             bars_cut: None,
             shaped: 0,
+            reads: vec![],
         }
     }
 

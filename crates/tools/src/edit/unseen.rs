@@ -11,6 +11,9 @@ use crate::{Call, Refusal, Seen, Shown};
 use song::{Change, Id, Kind, Song, Step};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
+/// A field of a record.
+pub type Read = (Id, String);
+
 /// The most changes a refusal lists.
 const MOST_CHANGES: usize = 10;
 /// The most characters for the things as they are now.
@@ -21,12 +24,13 @@ const MOST_NUMBERS: usize = 3;
 const ONE_CHANGE: usize = 150;
 
 /// `numbers` are the slices it names by their number: someone may have cut the sample again, and then that's another slice.
-/// `moves` are set only because what has them moves along.
+/// `moves` are set only because what has them moves along. `reads` aren't written, but the edit hangs on them.
 pub fn check(
     call: &mut Call,
     steps: &[Step],
     numbers: &[Numbered],
     moves: &Moves,
+    reads: &[Read],
 ) -> Result<(), Refusal> {
     // An agent gets its name from a look. So one that hasn't looked was here before, and what it had seen is lost.
     let mut seen = call.dawai.take_seen(call.by).ok_or_else(|| {
@@ -35,7 +39,7 @@ pub fn check(
             "Look at what you want to change, then send this again",
         )
     })?;
-    let answer = check_with(call, steps, numbers, moves, &mut seen);
+    let answer = check_with(call, steps, numbers, moves, reads, &mut seen);
     call.dawai.keep_seen(call.by, seen);
     answer
 }
@@ -60,6 +64,7 @@ fn check_with(
     steps: &[Step],
     numbers: &[Numbered],
     moves: &Moves,
+    reads: &[Read],
     seen: &mut Seen,
 ) -> Result<(), Refusal> {
     let song = call.dawai.stage().song();
@@ -79,6 +84,10 @@ fn check_with(
             }
             Step::Remove(id) => all.extend(seen.all_unseen_in(song, call.by, *id)),
         }
+    }
+    for (id, field) in reads {
+        let change = seen.unseen(song, call.by, *id, field);
+        all.extend(change.map(|change| ((*id, field.clone()), change)));
     }
     // Where a place in a sample is hangs on these. In old beats a cut would land somewhere else, and nobody would know.
     for sample in samples_cut(song, steps) {

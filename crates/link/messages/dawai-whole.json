@@ -69,5 +69,7 @@
   "moved": [], "tempo_taken": null, "taken": [], "turned_on": [], "keeps": [{"number": 410, "bars": 8}],
   "exports": [],
   "given": [],
+  "happened": [],
+  "gone": {},
   "answers": []
 }

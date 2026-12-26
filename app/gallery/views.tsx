@@ -7,6 +7,7 @@ import { NOTE_TOOLS } from "../link/songs.ts";
 import { TICKS_PER_QUARTER, TimeMap } from "../time/map.ts";
 import { barAt, startOf, through } from "../views/bars.ts";
 import { bandOf } from "../views/loop.ts";
+import type { Person } from "../look/index.ts";
 import type { MacroLink, Act, Ahead, Automates, Change, Clip, Event, Keep, Looping, Node, Now, Point, Said, Song, Track, View, Volume } from "../views/model.ts";
 import { placedAt, SHARED, sounding } from "../views/model.ts";
 import { CouldNotOpen, Opening } from "../views/opening.tsx";
@@ -243,6 +244,20 @@ function stated(): Song {
   if (state === "changed") {
     const by = (who: typeof moss, what: string) => ({ changed: { by: who, what: `${who.name}: ${what}, bar 21` } });
     return { ...base, tracks: change(usual, { hats: by(pico, "added 4 notes to Hats"), bass: by(moss, "made the filter darker"), chords: by(moss, "changed Chords Cutoff from 400 Hz to 900 Hz"), lead: { name: "Rain on the kitchen window", ...by(moss, "added Rain") } }) };
+  }
+  // What rows say of their tracks, and what some of them show when opened: a name with no room for it, several tracks, Master, one
+  // that's gone, and one whose clip is on the timeline.
+  if (state === "log") {
+    const tracks = change(usual, { lead: { name: "Rain on the kitchen window" } }).map((t) => (t.id === "bass" ? { ...t, placed: t.placed.map((p, i) => (i ? p : { ...p, clip: { ...p.clip, id: "answer" } })) } : t));
+    const colour = (id: string) => tracks.find((t) => t.id === id)!.colour, of = (id: string) => ({ name: tracks.find((t) => t.id === id)!.name, colour: colour(id) });
+    const line = (id: string, who: Person, text: string, more: Partial<Event>): Event => ({ id, who, text, when: "bar 9", edit: true, ...more });
+    return { ...base, tracks, coming: [{ id: "c1", who: moss, text: "swap to “Rolling”", on: of("lead"), track: "lead", bar: 2 }], happened: [
+      line("e1", moss, "made the bass answer the kick", { on: of("bass"), lines: ["Bass/Answer: 4 notes → 16"], show: { track: "bass", clip: "answer" } }),
+      line("e2", pico, "added Rain from your recording", { on: of("lead"), undone: "you", lines: ["added the track Rain on the kitchen window"], show: { track: "lead" } }),
+      line("e3", moss, "made the drums quieter", { on: { name: "3 tracks", all: "Kick, Hats, Perc" }, lines: ["Kick level: 0 dB → −3 dB", "Hats level: 0 dB → −3 dB", "Perc level: 0 dB → −3 dB"] }),
+      line("e4", you, "turned Master down", { on: { name: "Master" } }),
+      line("e5", pico, "removed Vinyl", { on: { name: "Vinyl" }, lines: ["removed the track Vinyl"] }),
+    ] };
   }
   if (state === "clips") return { ...base, tracks: change(usual, launched) };
   // Soloed by an agent, by two, and one with a long name, with a launch so there’s "Back to the song" too.

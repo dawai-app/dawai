@@ -1,7 +1,7 @@
 //! Which moment something lands on, and working that out again.
 use crate::clock::Clock;
 use crate::stage::Item;
-use crate::{Refused, Stage, Told, When};
+use crate::{Place, Refused, Stage, Told, When};
 use song::{Id, Kind, Value};
 use std::cmp::Reverse;
 use std::num::NonZeroU32;
@@ -105,11 +105,14 @@ impl Stage {
             let (moment, missed) = self.moment_again(item, before, &self.clock, running);
             let from = item.moment.map(|at| before.place(at));
             let to = moment.map(|at| self.clock.place(at));
+            let bar = |clock: &Clock, at: Option<Place>| at.map(|at| clock.map().bar_beat(at.song));
+            let (was, is) = (bar(before, from), bar(&self.clock, to));
             let went_by = missed && !item.missed;
-            if from != to || went_by {
+            // With a new signature the same place can be in another bar.
+            if from != to || was != is || went_by {
                 let what = match item.asked {
                     When::AtBar(bar) if went_by => Told::WentBy { bar, to },
-                    _ => Told::Moved { from, to },
+                    _ => Told::Moved { from, to, was, is },
                 };
                 moved.push((*number, (moment, missed), what));
             }
@@ -117,8 +120,11 @@ impl Stage {
         for (number, new, what) in moved {
             let item = self.queue.get_mut(&number).expect("it's in the queue");
             (item.moment, item.missed) = new;
-            let who = item.who.clone();
-            self.tell(&who, number, what);
+            // Nobody asked for one that the stage made itself.
+            if !item.own {
+                let who = item.who.clone();
+                self.tell(&who, number, what);
+            }
         }
     }
 
