@@ -4,7 +4,7 @@ import { test } from "node:test";
 import type { Page } from "playwright";
 import { problems } from "../look/check-screen.ts";
 import { settled, theGallery } from "./open.ts";
-import { pretend } from "./pretending.ts";
+import { type Its, pretend } from "./pretending.ts";
 
 const gallery = theGallery();
 const slider = (page: Page) => page.getByRole("slider", { name: "Volume" });
@@ -68,12 +68,14 @@ test("a hand moves it: dawai is asked, it isn't an edit, and a double click goes
   await page.mouse.move(x + box.width, y, { steps: 5 });
   await page.mouse.up();
   await until(page, "Full");
-  await page.waitForFunction(() => (window as unknown as { pretend: { volume: { db: unknown } } }).pretend.volume.db === 0);
+  await page.waitForFunction(() => (window as unknown as Its).pretend.volume.db === 0);
   assert.ok((await asked(page)).every((to) => to === "off" || to <= 0));
   assert.equal(await pretend(page, (p) => p.changes.length), 0);
   await slider(page).dblclick();
   await until(page, "−24 dB");
   assert.equal(await page.getByText("Starts quiet each time").isVisible(), false);
+  // The slider shows that at once, and dawai's answer comes later. Until then the other window's move isn't the last one.
+  await page.waitForFunction(() => { const p = (window as unknown as Its).pretend; return p.volume.db === -24 && !p.unanswered; });
   // With no hand on it, it goes where another window puts it, and asks for nothing.
   await settled(page);
   const before = (await asked(page)).length;
