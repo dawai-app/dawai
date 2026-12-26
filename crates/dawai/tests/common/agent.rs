@@ -13,10 +13,10 @@ use std::time::Duration;
 /// Only a fault takes this long.
 const LONG: Duration = Duration::from_secs(30);
 
-/// The key agents connect with, as dawai keeps it.
+/// The key agents connect with, as dawai keeps it: the first line of its file.
 pub fn key(place: &Place) -> String {
     let key = fs::read_to_string(place.at("data/agents-key")).expect("the key");
-    key.trim().into()
+    key.lines().next().expect("a line").into()
 }
 
 #[derive(Clone)]

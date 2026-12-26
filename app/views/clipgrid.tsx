@@ -26,17 +26,19 @@ export function RowHeads({ song, act }: { song: Song; act: Act }) {
     <div className="rows">
       {Array.from({ length: gridRows(song) }, (_, r) => {
         const row = song.rows?.[r];
-        return <RowHead key={row?.id ?? r} r={r} row={row} act={act} naming={!!row && naming === row.id} onNaming={(on) => setNaming(on ? row?.id : undefined)} />;
+        return <RowHead key={row?.id ?? r} r={r} row={row} empty={!song.tracks.some((t) => t.clips[r])} act={act} naming={!!row && naming === row.id} onNaming={(on) => setNaming(on ? row?.id : undefined)} />;
       })}
       <div className="add-row"><Button small label="Add a row" title="Add a row" onPress={() => void add()}>+</Button></div>
     </div>
   );
 }
 
-function RowHead({ r, row, act, naming, onNaming }: { r: number; row?: { id: string; name: string }; act: Act; naming: boolean; onNaming: (on: boolean) => void }) {
+function RowHead({ r, row, empty, act, naming, onNaming }: { r: number; row?: { id: string; name: string }; empty: boolean; act: Act; naming: boolean; onNaming: (on: boolean) => void }) {
   const name = given(row?.name), cannot = notYet(act, "launchRow"), launch = () => act.launchRow(r);
-  const { props, menu } = useMenu(name ?? `Row ${r + 1}`, [
+  const called = name ?? `Row ${r + 1}`;
+  const { props, menu } = useMenu(called, [
     { name: "Launch", keys: "↩", cannot, onPress: launch },
+    { name: "Put in the song", cannot: empty ? "This row is empty." : undefined, onPress: () => row && act.putRowInSong(row.id, called) },
     ...(row ? [{ name: "Rename", keys: "⌘R", onPress: () => onNaming(true) }] : []),
   ]);
   return (

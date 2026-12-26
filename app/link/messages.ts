@@ -186,7 +186,10 @@ export interface Asks {
    *  of these is on its way at a time. */
   open_song: { name: string };
   new_song: { name: string };
-  address: object; // where agents connect. It has the key in it, so it's only ever in the answer to this
+  address: object; // where agents connect. It has the key in it, so it's only ever in the answer to this and to `new_key`
+  /** Another key for agents, answered like `address` once it's saved and counts. From then on the old one lets nobody in, but what
+   *  agents have waiting or running carries on. If it's refused, the old one still counts. One at a time for all windows. */
+  new_key: object;
   /** The search agents have. `for` is what was typed, 80 characters at most. Without `kind` it's for everything. */
   find: { for: string; kind?: FoundKind };
   /** What a Keep would do. Nothing changes, and no number is used. */
@@ -283,8 +286,9 @@ export interface NodeList { is: "nodes"; nodes: NodeInfo[]; note_tools: NoteTool
 
 /** `is`, of an agent that has used dawai since dawai was started. `working`: a call of its runs, but not a "look" that waits.
  *  `here`: it called in the last ten minutes, or has something waiting or running. `quiet`: neither. Without it, the agent is
- *  from an earlier time, or an hour has gone by: it has a name in what's happened, and isn't shown as here. */
-export interface Someone { id: string; name: string; person: boolean; is?: "working" | "here" | "quiet" }
+ *  from an earlier time, or an hour has gone by: it has a name in what's happened, and isn't shown as here. `old_key`: it has called, but not since the person made a new
+ *  key, so it can't until its app has that. */
+export interface Someone { id: string; name: string; person: boolean; is?: "working" | "here" | "quiet"; old_key?: true }
 
 /** What's waiting to land, the next one first. What's undone already is in it until its moment, and says so: it may be heard
  *  until its undo lands. The undo has a line of its own. What was cancelled isn't in it, and nor is what has nothing left to do,
@@ -472,11 +476,12 @@ export interface NextNow { is: "next"; next: Next }
  *  the change it made, and `ids` and `outcome` are as in `change`. If an edit changed nothing, `ids` can still have a name for
  *  something that was there already. `address` is where agents connect, whole, and `key` is the
  *  part of it that nobody should see: it's only there to be copied, and never in a log or a message about what's wrong.
- *  `new_key`: the old one was damaged, so agents that knew it have to be told this address.
+ *  `new_key`: the old one was damaged, so agents that knew it have to be told this address. `made`: the person last made a new one
+ *  then, in milliseconds since 1970, and the same goes for those.
  *  `instructions`: what an agent should read before it works here, to copy. `songs`: by name, and one is `open`.
  *  `stopped`: what `stop_agents` ended. `export`: the number of the one that `export` began. `found`: what a search gave, the best first, and `more` how many others there are. `keep`: what `would_keep` or `keep` found
  *  or did. */
-export interface Answer { is: "answer"; ask: number; number?: number; ids?: Record<MadeUp, Id>; outcome?: WhatItDid; address?: string; key?: string; new_key?: true; instructions?: string; export?: number; songs?: SongName[]; found?: Found[]; more?: number; keep?: Kept; stopped?: Stopped; silent?: Silent }
+export interface Answer { is: "answer"; ask: number; number?: number; ids?: Record<MadeUp, Id>; outcome?: WhatItDid; address?: string; key?: string; new_key?: true; made?: number; instructions?: string; export?: number; songs?: SongName[]; found?: Found[]; more?: number; keep?: Kept; stopped?: Stopped; silent?: Silent }
 /** Why nobody hears a note that was tried: nothing on its track plays notes, the track or Master is muted, another track is soloed, or none of
  *  the recordings it plays is there yet. */
 export type Silent = "no instrument" | "muted" | "not soloed" | "not loaded";

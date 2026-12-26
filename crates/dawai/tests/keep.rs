@@ -14,7 +14,7 @@ use stage::{
     Act, Ask, CantKeep, First, GoesRound, ItsPlayer, Keep, KeepPress, Long, Loops, NotKept,
     OnTrack, ToKeep, When, WhichBars,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use time::Ticks;
 
 const BAR: i64 = 3_840;
@@ -561,10 +561,16 @@ fn curve_in(song: &mut Song, clip: Id, points: Vec<(i64, f64, bool)>) {
     let says = records.of(Kind::Node).find(|(id, node)| {
         node.get("is") == Some(&"test_says".into()) && records.track_of(*id) == track
     });
+    let says = says.unwrap().0;
+    curve_of(song, says, Some(clip), points);
+}
+
+/// Without a clip it's the arrangement's.
+fn curve_of(song: &mut Song, node: Id, clip: Option<Id>, points: Vec<(i64, f64, bool)>) {
     let of = CurveOf {
-        node: says.unwrap().0,
+        node,
         setting: "more".into(),
-        clip: Some(clip),
+        clip,
     };
     let points = points.into_iter().map(|(at, value, line)| Timed {
         at: Ticks(at),
@@ -3028,5 +3034,304 @@ fn a_knob_that_a_hand_turned_in_no_time_is_kept_too() {
             says.map(|node| is_at(&fresh, node))
         });
         assert_eq!((first, last), ([0.0; 2], [40.0, 60.0]));
+    }
+}
+
+/// Random jams in which settings move: by hand, by ramps and by players, over curves of clips and of the arrangement. Every clip has
+/// one long note and all notes are the same, so what's heard is where each setting is.
+mod moved_settings {
+    use super::*;
+
+    /// What was tried, so that a jam that tries nothing is noticed.
+    type Tried = BTreeMap<&'static str, usize>;
+
+    /// They give what's written, and move a setting: a new place in every loop, a line in each, and only in some loops.
+    const SETS: [&str; 3] = [
+        "function loop({n, notes}) { return {notes, set: {'IT/test_says.more': 7 + 31 * n % 90}} }",
+        "function loop({n, notes}) {
+            const to = {at: 1, value: 90 - 11 * (n % 5), then: 'line'}
+            return {notes, set: {'IT/test_says.more': [{at: 0, value: 10 + n % 9, then: 'line'}, to]}}
+        }",
+        "function loop({n, notes}) { return n % 2 ? {notes} : {notes, set: {'IT/test_says.more': 64}} }",
+    ];
+
+    fn one_note(repeats: i64) -> Vec<NewNote> {
+        notes(&[(0, repeats, 50)])
+    }
+
+    /// Both tracks with clips side by side on the timeline, and two in the grid each. On each track the setting has a curve in about
+    /// half of the clips, or in none, and in the arrangement or not.
+    fn a_song(dice: &mut Dice) -> (Song, [Id; 2], Vec<Id>, Vec<Id>) {
+        let (mut song, tracks) = two_tracks();
+        let (mut grid, mut players) = (vec![], vec![]);
+        for (track, name) in tracks.into_iter().zip(["One", "Two"]) {
+            let has_curves = !dice.one_in(3);
+            let mut clips = vec![];
+            let mut at = 0;
+            while at < 24 * BAR {
+                let (long, repeats) = (960 * dice.whole(2, 16), 960 * dice.whole(1, 8));
+                let to = ClipAt::Song {
+                    track,
+                    at: Ticks(at),
+                    long: Some(Ticks(long)),
+                };
+                clips.push(put(&mut song, to, (repeats, 0), one_note(repeats)));
+                at += long;
+            }
+            for _ in 0..2 {
+                let repeats = 960 * dice.whole(1, 8);
+                let row = RowAt::Free("Row".into());
+                let to = ClipAt::Grid { track, row };
+                let clip = put(&mut song, to, (repeats, 0), one_note(repeats));
+                clips.push(clip);
+                grid.push(clip);
+            }
+            for clip in &clips {
+                if has_curves && dice.one_in(2) {
+                    let points = points(dice, 6, 6);
+                    curve_in(&mut song, *clip, points);
+                }
+            }
+            if dice.one_in(2) {
+                let points = points(dice, 14, 24);
+                let says = says_of(&song, track);
+                curve_of(&mut song, says, None, points);
+            }
+            for _ in 0..3 {
+                let on = dice.pick(clips.iter().copied()).unwrap();
+                let code = SETS[dice.whole(0, 2) as usize].replace("IT", name);
+                players.push(a_player(&mut song, on, &code));
+            }
+        }
+        (song, tracks, grid, players)
+    }
+
+    fn points(dice: &mut Dice, many: i64, apart: i64) -> Vec<(i64, f64, bool)> {
+        let mut at = 120 * dice.whole(0, 4);
+        let all = (0..dice.whole(1, many)).map(|_| {
+            let point = (at, dice.whole(0, 100) as f64, dice.one_in(2));
+            at += 240 * dice.whole(1, apart);
+            point
+        });
+        all.collect()
+    }
+
+    /// A setting that a hand turned: from which running tick to which, and the number the song had for it before.
+    struct Turned {
+        node: Id,
+        during: std::ops::Range<i64>,
+        before: Value,
+    }
+
+    fn number_of(song: &Song, node: Id) -> Value {
+        song.records().value(node, "set.more").unwrap()
+    }
+
+    /// Someone does something to a setting, and it's given back now and then. It tells what a hand turned.
+    fn moves(
+        jam: &mut Jam,
+        dice: &mut Dice,
+        says: [Id; 2],
+        players: &[Id],
+        tried: &mut Tried,
+    ) -> Option<Turned> {
+        let mut turned = None;
+        let node = says[dice.whole(0, 1) as usize];
+        let setting = "more".to_string();
+        let when = [When::Now, When::Beat, When::Bar][dice.whole(0, 2) as usize];
+        let what = match dice.whole(1, 10) {
+            1..=3 => {
+                let (mut at, step) = (dice.whole(0, 100), dice.whole(-3, 3));
+                let turns = (0..dice.whole(1, 24)).map(|_| {
+                    at = (at + step).clamp(0, 100);
+                    at as f64
+                });
+                let turns: Vec<f64> = turns.collect();
+                let (from, before) = (running(&jam.open), number_of(&jam.song(), node));
+                hand(jam, node, turns);
+                turned = Some(Turned {
+                    node,
+                    during: from..running(&jam.open),
+                    before,
+                });
+                "a hand"
+            }
+            4 | 5 => {
+                let over = match dice.one_in(2) {
+                    true => Long::Bars(dice.whole(1, 3) as u32),
+                    false => Long::Ticks(Ticks(120 * dice.whole(0, 20))),
+                };
+                let to = (dice.whole(0, 100) as f64).into();
+                let ramp = Act::Ramp {
+                    node,
+                    setting,
+                    to,
+                    over,
+                };
+                jam.cue(ramp, when);
+                "a ramp"
+            }
+            6..=8 => {
+                starts_or_stops(jam, dice, players);
+                "a player"
+            }
+            9 => {
+                jam.cue(Act::GiveBack { node, setting }, when);
+                "one is given back"
+            }
+            _ => {
+                jam.cue(Act::AutomationOn { track: None }, when);
+                "all are given back"
+            }
+        };
+        *tried.entry(what).or_default() += 1;
+        turned
+    }
+
+    fn a_jam(
+        seed: u64,
+        (many, apart): Length,
+        tried: &mut Tried,
+    ) -> (Jam, [Id; 2], Vec<Turned>, Dice) {
+        // The seed as it is: times what the dice step by, one seed would throw what the one before it throws, a throw later.
+        let mut dice = Dice::new(seed);
+        let (song, tracks, grid, players) = a_song(&mut dice);
+        let says = tracks.map(|track| says_of(&song, track));
+        let mut jam = Jam::new(song);
+        let mut turned = vec![];
+        jam.plays();
+        for _ in 0..dice.whole(many[0], many[1]) {
+            jam.goes(STEP * dice.whole(apart[0], apart[1]));
+            turned.extend(moves(&mut jam, &mut dice, says, &players, tried));
+            if dice.one_in(2) {
+                jam.goes(STEP * dice.whole(0, 400));
+                performs(&mut jam, &mut dice, tracks, &grid, false);
+            }
+        }
+        jam.goes(STEP * dice.whole(960, 2_000));
+        (jam, says, turned, dice)
+    }
+
+    /// The song now, with the numbers it had when the kept bars ended. A hand that turns a setting without automation edits its
+    /// number, and one that's edited after those bars isn't written: it counts as it is now.
+    fn as_it_was(jam: &Jam, turned: &[Turned], end: i64) -> Song {
+        let mut song = jam.song();
+        for node in turned.iter().map(|one| one.node).collect::<BTreeSet<_>>() {
+            let mut its = turned.iter().filter(|one| one.node == node);
+            // A hand that was still on it at the end had it in the bars, so that's written.
+            let first = its.find(|one| one.during.end > end);
+            let Some(first) = first.filter(|one| one.during.start >= end) else {
+                continue;
+            };
+            if number_of(&song, node) != first.before {
+                edit(
+                    &mut song,
+                    vec![Step::set(node, "set.more", first.before.clone())],
+                );
+            }
+        }
+        song
+    }
+
+    /// What the one note sounds like, with the setting anywhere from 0 to 100.
+    const NOTE_SOUNDS: std::ops::Range<f32> = 3.034e-5..3.061e-5;
+
+    /// As [`sounds_the_same`], but only while the note sounds: the jams above are about the notes. How many ticks were compared.
+    fn settings_are_the_same(jam: &Jam, keep: &Keep, turned: &[Turned], what: &str) -> usize {
+        let (from, to) = (keep.heard.0.0, keep.heard.1.0);
+        let kept = plays_from(as_it_was(jam, turned, to), keep.at, to - from);
+        let mut count = 0;
+        for tick in from + 16..to - 16 {
+            for side in 0..2 {
+                let there = kept.range(tick - from - 14..=tick - from + 14);
+                let there: Vec<f32> = there.map(|(_, one)| one[side]).collect();
+                let here = jam.heard.range(tick - 14..=tick + 14);
+                let mut here = here.map(|(_, one)| one[side]);
+                let is_note = |x: f32| NOTE_SOUNDS.contains(&x);
+                let Some(heard) = jam.heard.get(&tick).map(|one| one[side]) else {
+                    continue;
+                };
+                if there.is_empty() || !here.all(is_note) || !there.iter().copied().all(is_note) {
+                    continue;
+                }
+                let low = there.iter().copied().fold(f32::MAX, f32::min);
+                let high = there.iter().copied().fold(f32::MIN, f32::max);
+                // About a percent of the setting.
+                assert!(
+                    (low - 2e-9..=high + 2e-9).contains(&heard),
+                    "side {side}, {} after the start: {heard} was heard, and {low} to {high} kept\n{what}",
+                    tick - from
+                );
+                count += 1;
+            }
+        }
+        count
+    }
+
+    /// How many were kept, how many settings those wrote, and how many ticks were compared.
+    fn jams(seeds: impl Iterator<Item = u64>, length: Length) -> (usize, usize, usize, Tried) {
+        let (mut kept, mut moved, mut left_out, mut tried) = (0, 0, 0, Tried::new());
+        let mut compared = 0;
+        for seed in seeds {
+            let (mut jam, says, turned, mut dice) = a_jam(seed, length, &mut tried);
+            let bars = dice.whole(1, 4) as usize;
+            let place = dice.one_in(3).then_some(30 * BAR);
+            let keep = match jam.would(bars, place) {
+                Err(CantKeep::NeedsAPlace { .. }) => jam.would(bars, Some(0)),
+                asked => asked,
+            };
+            let what = format!("KEEP_SEED={seed} KEEP_JAMS=1, {bars} bars, at {place:?}: {keep:?}");
+            println!("{what}");
+            let Ok(keep) = keep else { continue };
+            let all_at = |jam: &Jam| says.map(|node| is_at(jam, node));
+            let before = all_at(&jam);
+            let number = jam.keeps(&keep);
+            // What was given back since, and is written where the song is just now, is heard at once. As with notes there.
+            let here = jam.open.stage().now().song;
+            let is_here = (keep.at..keep.until).contains(&here);
+            let is_heard = |node| is_here && keep.moved.get(&(node, "more".into())) == Some(&false);
+            for ((node, now), before) in says.into_iter().zip(all_at(&jam)).zip(before) {
+                // A line that's cut at the end of the bars gets a point there, and the song keeps six digits of it.
+                assert!(
+                    (now - before).abs() < 0.001 || is_heard(node),
+                    "the press moves {node} from {before} to {now}\n{what}"
+                );
+            }
+            if keep.left_out.is_empty() {
+                compared += settings_are_the_same(&jam, &keep, &turned, &what);
+            }
+            jam.open.undo(number, person()).unwrap();
+            assert_eq!(all_at(&jam), before, "undoing it moves something");
+            kept += 1;
+            moved += keep.moved.len();
+            left_out += keep.left_out.len();
+        }
+        println!(
+            "{kept} kept, {moved} settings written, {left_out} left out, {compared} ticks compared, and {tried:?}"
+        );
+        (kept, moved, compared, tried)
+    }
+
+    #[test]
+    fn where_settings_were_is_what_is_kept() {
+        let (kept, moved, compared, _) = jams(1..=1, ([2, 3], [20, 300]));
+        assert!(kept == 1 && moved > 0 && compared > 0);
+    }
+
+    #[test]
+    #[ignore = "./check full runs it"]
+    fn where_settings_were_is_what_is_kept_in_full() {
+        let (kept, moved, compared, tried) = jams(1..=3, LONG);
+        assert!(
+            kept == 3 && moved > 3 && compared > 0 && tried.len() == 5,
+            "{tried:?}"
+        );
+    }
+
+    #[test]
+    #[ignore = "checks/deep runs it"]
+    fn where_settings_were_is_what_is_kept_in_many_jams() {
+        let first = from_outside("KEEP_SEED", 1);
+        jams(first..first + from_outside("KEEP_JAMS", 300), LONG);
     }
 }
