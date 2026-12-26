@@ -35,6 +35,7 @@ impl Stage {
         let line = line.filter(|line| Some(line.means.unit) == unit && !over);
         // A turn before this one can still be waiting to land. That's no hold.
         let until_landed = line.is_some_and(|line| line.until_landed);
+        let until_heard = line.is_some_and(|line| line.until_heard);
         let kept = line.map_or(vec![], |line| line.kept.clone());
         let (before, edits) = match line {
             // What had it before any hand is kept once, whoever's hand comes next. If all turns are undone, that has it now.
@@ -62,6 +63,7 @@ impl Stage {
         let is_there = self.takes(node, id, by, who);
         if let Some(line) = self.taken.0.get_mut(&key).filter(|_| is_there) {
             line.until_landed = until_landed;
+            line.until_heard = until_heard;
             line.kept = kept;
         }
         is_there
@@ -98,6 +100,9 @@ impl Stage {
         let key = (node, id.to_string());
         let holds = [self.sound(), self.song.records()].map(|song| has_curve(song, node, id));
         let has_player = self.player_for(&key).is_some();
+        // The song has this number already, by an edit that still waits. Until that lands, what sounds has another one.
+        let field = format!("set.{id}");
+        let waits = edit.is_none() && self.sound().value(node, &field) != stored;
         let Some(mut line) = self.taken.0.remove(&key) else {
             return;
         };
@@ -109,7 +114,7 @@ impl Stage {
             self.taken.0.insert(key, line);
             return;
         };
-        let held = !edits.is_empty() && !line.until_landed;
+        let held = !edits.is_empty() && !line.until_landed && !line.until_heard;
         let holds =
             holds.contains(&true) || before.is_some() || has_player || held || stored.is_none();
         // As the song keeps it, so that the same value is the same.
@@ -119,9 +124,33 @@ impl Stage {
         if edit.is_some() || newest.is_none_or(|(_, value)| *value != last) {
             edits.push((edit, last));
         }
-        line.until_landed = !holds;
+        line.until_landed = !holds && !waits;
+        line.until_heard = !holds && waits;
         // It stays in the list also if it's over, because a keep asks who set it last.
         self.taken.0.insert(key, line);
+    }
+
+    /// Some edits have landed. Where a hand held a setting only until what sounds has its number, and it has now, that's over for
+    /// good: whatever sets it later is heard.
+    pub(crate) fn ends_what_is_heard_now(&mut self) {
+        let sound = self.landing.sound();
+        for ((node, id), line) in &mut self.taken.0 {
+            let Taker::Hand {
+                on: None, edits, ..
+            } = &line.by
+            else {
+                continue;
+            };
+            let is_same = || {
+                let unit = setting(sound, *node, id).map(|setting| setting.unit);
+                let last = edits.last().map(|(_, value)| value);
+                unit == Some(line.means.unit)
+                    && sound.value(*node, &format!("set.{id}")).as_ref() == last
+            };
+            if line.until_heard && is_same() {
+                (line.until_heard, line.until_landed) = (false, true);
+            }
+        }
     }
 
     /// A setting without automation that a hand turned, and nothing has set since: what's stored is what the hand left.
@@ -163,7 +192,7 @@ impl Stage {
         if let Some(line) = self.taken.0.get_mut(which)
             && (is_turned || !line.kept.is_empty())
         {
-            line.until_landed = false;
+            (line.until_landed, line.until_heard) = (false, false);
             line.kept.push(keep);
         }
     }

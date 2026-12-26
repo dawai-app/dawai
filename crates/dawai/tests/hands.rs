@@ -516,3 +516,57 @@ fn an_edit_thats_refused_leaves_it_where_the_hand_was() {
     assert_eq!(fader.stored(), Some(Value::Number(0.0)));
     fader.is_loud_once_given_back();
 }
+
+/// An agent's edit to the same number waits, so letting go there changes nothing in the song. What sounds still has the old one.
+#[test]
+fn letting_go_right_where_a_waiting_edit_goes_stays_there() {
+    for is_cancelled in [true, false] {
+        let mut fader = fader(|_| ());
+        let to = fader.to(-40.0);
+        let ask = agent(When::AtBar(20));
+        let waits = fader.open.edit(vec![to], ask).unwrap().unwrap();
+        assert!(waits.waiting.is_some());
+        fader.turns(-40.0);
+        fader.is_quiet();
+        assert!(!fader.lets_go(-40.0));
+        fader.is_quiet();
+        // The same hand comes once more.
+        fader.turns(-45.0);
+        fader.turns(-40.0);
+        assert!(!fader.lets_go(-40.0));
+        fader.is_quiet();
+        if is_cancelled {
+            fader.open.cancel(waits.number, by("a1")).unwrap();
+            fader.is_quiet();
+            assert!(fader.is_held());
+            fader.is_loud_once_given_back();
+            continue;
+        }
+        // It lands, and the hold is over for good: what an agent sets next is heard.
+        fader.plays(20 * BAR);
+        fader.is_quiet();
+        assert_eq!(fader.open.stage().settings(), []);
+        let to = fader.to(0.0);
+        fader.open.edit(vec![to], agent(When::Now)).unwrap();
+        fader.plays(BAR / 8);
+        assert!(fader.plays(2 * BAR) > 0.9 * fader.full);
+    }
+}
+
+/// The room that waits has its tone at 500 Hz already, and that's the nearest to where the hand is.
+#[test]
+fn a_nearest_number_that_the_new_node_has_already_makes_no_jump() {
+    let (mut fader, node) = through_an_echo(20_000.0);
+    let to = |hz: f64| Step::set(node, "set.tone", hz);
+    let ask = || person().in_group("drag");
+    fader.open.turns(to(200.0), ask()).unwrap();
+    waits_for_a_room(&mut fader.open, node, vec![to(500.0)], When::AtBar(30));
+    each_piece(&mut fader.open, 1);
+    fader.open.lets_go(to(200.0), ask()).unwrap();
+    let [right, bright] = [500.0, 20_000.0].map(|tone| {
+        let (mut other, _) = through_an_echo(tone);
+        each_piece(&mut other.open, 1);
+        each_piece(&mut other.open, 4)
+    });
+    never_jumps(&each_piece(&mut fader.open, 4), &right, &bright);
+}
