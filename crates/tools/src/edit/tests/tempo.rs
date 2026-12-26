@@ -22,18 +22,17 @@ fn a_macro_is_connected_to_the_tempo_and_taken_off() {
     let line = "Energy moves song.tempo +7.5 bpm at full. It was -20 bpm. Only a turn or a ramp of it moves the tempo, and its automation doesn't";
     assert_eq!(says, line);
 
-    // With nothing else to move, it still moves the tempo.
-    let says = desk.does(json!([{"disconnect": "energy", "from": "bass/filter.cutoff"}]));
-    assert!(!says.contains("moves nothing"), "{says}");
-    let to = json!([{"connect": "energy", "to": "bass/filter.cutoff", "by": "+12 st"}]);
-    desk.does(to);
-
     let off = json!([{"disconnect": "energy", "from": "song.tempo"}]);
     let says = desk.does(off.clone());
     assert_eq!(says, "Disconnected Energy from song.tempo");
     let no = desk.refuses(off);
     let wrong = "Energy isn't connected to song.tempo. It goes to Bass/Filter.cutoff.";
     assert!(no.starts_with(wrong), "{no}");
+
+    // With nothing else to move, it still moves the tempo.
+    desk.does(on("-20 bpm"));
+    let says = desk.does(json!([{"disconnect": "energy", "from": "bass/filter.cutoff"}]));
+    assert!(!says.contains("moves nothing"), "{says}");
 }
 
 #[test]
