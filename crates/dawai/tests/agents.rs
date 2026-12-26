@@ -685,5 +685,8 @@ fn an_agent_s_ready_made_sound_comes_in_low_on_a_track_that_was_turned_down() {
     agent.does("edit", json!({"steps": add}));
     let swap = json!([{"swap": "try", "sound": "Clap"}]);
     let said = agent.does("edit", json!({"steps": swap}));
-    assert!(said.contains("It comes 15.5 dB lower than by itself"), "{said}");
+    assert!(
+        said.contains("It comes 15.5 dB lower than by itself"),
+        "{said}"
+    );
 }
