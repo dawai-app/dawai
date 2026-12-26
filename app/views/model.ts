@@ -88,8 +88,12 @@ export interface FillActs {
 /** A setting that isn't as the song has it, because a hand moved it. `on`: the hand is on it still. `off`: it has let go, and
  *  the automation is off. `since`: "Moss turned it", when that was someone else. */
 export interface Hand { who: Person; on: boolean; value: number; text: string; off?: true; since?: string }
-/** Master's own level, which isn't a track. */
-export type Master = Pick<Track, "level" | "levelText" | "levelAt" | "levelSays" | "levelMover" | "levelBy" | "levelBack"> & { clipped?: boolean }; // it has been over 0 dB, and stays said until it's cleared
+/** What has a sound of its own: a track, or Master, which has no colour. */
+export type Channel = Omit<Track, "colour"> & { colour?: number };
+/** Master, the track "main". It isn't among the song's `tracks`: it has no clips, and it can't be removed, muted, soloed or sent anywhere. */
+export type Master = Channel & { clipped?: boolean }; // it has been over 0 dB, and stays said until it's cleared
+/** Every track, and then Master: for what goes by a box or by a track's sound. */
+export const channels = ({ tracks, master }: Pick<Song, "tracks" | "master">): readonly Channel[] => (master ? [...tracks, master] : tracks);
 
 /** `words`: "Goes at bar 20". `change`: the one that waits, by its id in About to land. `more`: it does more than this one
  *  thing, so cancelling it takes all of that back. `before`: the track it stands before. Without it, after the last. */
@@ -164,6 +168,7 @@ export interface Track {
   nodes: Node[]; // sound goes through them in this order
   goesBack?: readonly GoesBack[];
   mixes?: number; // which of its nodes goes to the mixer, last of all that do, or -1. Without it, the last
+  late?: number; // the first of its nodes that comes after the mixer, such as Master's limiter
   unreached?: boolean; // no sound gets to its level: nothing here goes there, and no other track's does
   controls: Control[];
   automation?: readonly Automates[]; // every setting of its own that can be automated, with a line or not
@@ -348,6 +353,10 @@ export interface Exports {
   cancelExport: (id: number) => void;
 }
 
+/** How loud it is here, in dB from the song's own level, 0. Never part of the song. `moved`: since dawai started. `noSound`:
+ *  dawai has nothing to play on, and won't have. */
+export interface Volume { db: number | "off"; moved?: boolean; muted?: boolean; noSound?: boolean }
+
 export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs, Partial<Exports> {
   cannot?: ReadonlySet<string>;
   play: () => void;
@@ -414,6 +423,7 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   /** A hand has the tempo here now. It's heard, and nothing of the song changes. Then `letGoTempo`. */
   turnTempo: (bpm: number) => void;
   letGoTempo: () => void;
+  volume: (to: Volume["db"]) => void | Promise<unknown>; // a hand has it here now. No edit, and there's nothing to undo
   giveTempoBack: () => void; // "Back to 126": the song's own again
   allBack: () => void; // "Turn automation back on": everything that's off
   keep: (what?: Keep) => NotKept | Promise<NotKept>; // without `what`, the last bars, as many as the core says

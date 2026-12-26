@@ -6,7 +6,7 @@ import type { Fault, Saving, Step } from "../link/messages.ts";
 import { Pretend } from "../link/pretend.ts";
 import { STUCK } from "./stuck.ts";
 import type { Id, Thing } from "../link/records.ts";
-import { NODES, boxed, large, recordings, sending, small, unjoined } from "../link/songs.ts";
+import { NODES, boxed, large, mastered, recordings, sending, small, unjoined } from "../link/songs.ts";
 import type { View } from "../views/model.ts";
 
 const ask = new URLSearchParams(location.search), scene = ask.get("pretend");
@@ -68,7 +68,7 @@ const SCENES: Record<string, (p: Pretend) => void> = {
 
 export function Pretending() {
   const [dawai] = useState(() => {
-    const p = new Pretend(scene === "large" ? large().song : scene === "boxes" ? boxed().song : scene === "unjoined" ? unjoined().song : scene === "recordings" ? recordings().song : scene === "drawn" ? drawn() : scene === "filled" ? filled() : scene === "covered" ? covered() : scene === "sends" ? sending().song : song, NODES);
+    const p = new Pretend(scene === "large" ? large().song : scene === "master" ? mastered().song : scene === "boxes" ? boxed().song : scene === "unjoined" ? unjoined().song : scene === "recordings" ? recordings().song : scene === "drawn" ? drawn() : scene === "filled" ? filled() : scene === "covered" ? covered() : scene === "sends" ? sending().song : song, NODES);
     p.playback.place = { at: 40.5, running: 40.5 };
     p.people = [p.people[0]!, ...AGENTS.slice(0, Number(ask.get("agents") ?? 1)).map((name, i) => ({ id: `a${i + 2}`, name, person: false, is: "here" as const }))];
     if (scene === "other") p.version = 2;
