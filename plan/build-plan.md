@@ -16,7 +16,13 @@
 - It's about order only. Nothing done by hand is dropped, and a person's hand still comes first on a knob.
 - Safety, undo and saving don't wait behind it.
 
-**3. Bringing it together.** Full-size songs, long sessions, and every screen finished to the same standard.
+**Features before faults.** What's under "Building" in product.md goes ahead of mending faults, unless a fault is serious. The owner's words, on 26 December 2026: "i kinda think that we don't need to overindex on perfecting and testing, we want the features in plcae (and not buggy obviously) and then deal with rare issues later, unless they're particularly serious."
+- **Serious, so mended straight away:** work could be lost, or a song won't open; sudden loudness or dropouts; a crash or a freeze; something a person or an agent meets in normal use doesn't work.
+- **Anything rarer** gets a ticket with the label `later`. Nobody works on those for now.
+
+**3. Bringing it together,** once the features are in:
+- One polish pass over every screen together, led by the chief designer, so that they all reach the same standard. Not screen by screen before that.
+- One session on a full-size song, for the mark "Solid" below. What's serious is mended, and it isn't repeated.
 
 **All the way through**
 - The main version always opens and plays. The owner can try it whenever they like, and what they say becomes tickets.
@@ -29,14 +35,14 @@
 | | Mark | Judged by |
 |---|---|---|
 | **Complete** | Everything under "Building" in product.md works, in the app and through the tools | Tester |
-| **Solid** | 30 tracks, three agents and a person, 30 minutes, no dropouts while a build runs | Tester |
+| **Solid** | One session: 30 tracks, three agents and a pretend person, 30 minutes, no dropouts while a build runs | Tester |
 | **Awkward cases work** | A clip's automation over the arrangement's; editing an instrument under held notes; a person editing something an agent has waiting; a sampled instrument that's still loading | Tester |
 | **Easy to extend** | An agent new to the code adds an effect with a trigger input as one file | Tester |
 | **Quick** | The full check is within its limit | Tester |
 | **Music** | From 10 tries by fresh agents on [fixed briefs](music-briefs.md), the owner would keep at least 7 | Owner |
 | **Feel** | The owner wants to keep using it | Owner |
 
-The Tester tries the first five as soon as there's enough to try, and repeats them with every deep check. Problems with the core are cheapest to fix early.
+The Tester tries each of the first five once, as soon as what it needs is in. What's serious is mended, and the rest is for later.
 
 ## Tests
 
@@ -59,6 +65,8 @@ The test sound has to get louder and quieter, as music does. With a steady tone,
 **3. The real app:** the main things people do, screenshots of every screen, and long playback counting dropouts. Sound must be right whichever view is open.
 
 **4. A fresh agent** with only the MCP address has to make music.
+
+**Enough testing.** The automatic checks run on every change. There are no longer and longer random runs to hunt for faults, no tickets for single random sessions that failed, unless what they found is serious, and no new tests for cases that almost never happen.
 
 Tests can't judge tone, layout or taste. That's what the designers, the Player and the owner are for. How the checks are run and kept fast is in [workspace.md](workspace.md).
 

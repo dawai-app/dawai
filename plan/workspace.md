@@ -72,7 +72,7 @@ The quick check runs where the builder works. The full check runs on GitHub, in 
 - **Tests aren't deleted to save time.** They get faster or move to the deep check.
 - **A test that sometimes fails is a bug,** with a ticket. It isn't quietly run again.
 - **A full check that only took too long,** with every step passing, may go in the queue once more. Both runs are written on the pull request.
-- A fault found by the deep check becomes a ticket and a small, fast test.
+- A serious fault found by the deep check becomes a ticket and a small, fast test. A rare one gets the label `later`.
 
 **A rule that can be checked should be a check,** not a sentence in a worker's instructions.
 
@@ -85,7 +85,7 @@ The quick check runs where the builder works. The full check runs on GitHub, in 
 ## Always
 
 - **Every kind of worker has only the access it needs.** The GitHub key works on this repository and its board only.
-- **Nothing runs by the clock.** The owner chose that for now, so the deep check and the note to the owner run when someone starts them. When there's room at night, the coordinator asks the Tester to run the deep check on main.
+- **Nothing runs by the clock.** The owner chose that for now, so the deep check and the note to the owner run when someone starts them.
 - **Work carries on overnight** and never waits for approval.
 
 **Another app on this Mac must be left alone:** its data in `~/.dawai`, its ports 8787 and 4173, and the folder `dawai-safe-copies`.
