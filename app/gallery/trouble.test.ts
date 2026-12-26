@@ -235,16 +235,24 @@ test("how to quit is said wherever that's what to do, once this window has been 
 test("dawai couldn't start: why, and what to do", async () => {
   const last = (await open("last")).page;
   await last.getByRole("alert").getByText("The last song couldn’t be opened").waitFor();
-  assert.equal(await last.getByText("To try again").count(), 0);
+  await last.getByRole("button", { name: "Show what’s wrong" }).click();
+  const box = last.getByRole("dialog", { name: "What’s wrong" });
+  await box.getByText("Line 14").waitFor();
+  assert.equal(await box.getByRole("button", { name: "Copy" }).count(), 1);
+  assert.deepEqual(await problems(last), []);
+  await last.keyboard.press("Escape");
   await last.getByRole("button", { name: "Open First song" }).click();
   await last.getByText("Opening your song…").waitFor();
   const { page } = await open("nostart");
-  await page.getByRole("alert").getByText("0 for any free one. To try again, start dawai again in Terminal.").waitFor();
-  assert.equal(await page.getByRole("button").count(), 0);
+  await page.getByRole("alert").getByText("0 for any free one.").waitFor();
+  assert.equal(await page.getByRole("button").count(), 1, "nothing more to show");
   // What it says about a song has what to do in it.
   const asked = (await open("asked")).page;
-  await asked.getByRole("alert").getByText("Quit that one, then start dawai again.").waitFor();
-  assert.equal(await asked.getByText("To try again").count(), 0);
+  await asked.getByRole("alert").getByText("Quit that one, then try again.").waitFor();
+  await asked.getByRole("button", { name: "Try again" }).click();
+  await asked.getByText("Opening your song…").waitFor();
+  const ended = (await open("ended")).page;
+  await ended.getByRole("button", { name: "Start dawai again" }).click();
   const longest = (await open("cant-not_allowed")).page;
   await longest.getByRole("alert").getByText("The Mac doesn’t let dawai read “Rain song”.").waitFor();
   assert.deepEqual(await problems(longest), []);
