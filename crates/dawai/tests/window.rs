@@ -242,11 +242,11 @@ fn a_window_sees_another_ones_hand_on_a_track_that_goes() {
     let mut second = Window::at(dawai.window, None).expect("it's let in");
     second.greet(&secret, None);
     // What the second one is told of this node next, whatever else it's told.
-    let told = |second: &mut Window, on: bool| {
+    let told = |second: &mut Window, field: &str, on: bool| {
         let mut said = (0..100).map(|_| second.hear().expect("still open"));
         let found = said.find_map(|said| {
             let moved = said["moved"].as_array().filter(|_| said["is"] == "moved")?;
-            let one = |one: &&Value| one["set"] == node && one["on"] == on;
+            let one = |one: &&Value| one["set"] == node && one["field"] == field && one["on"] == on;
             moved.iter().find(one).cloned()
         });
         found.unwrap_or_else(|| panic!("it isn't told of a hand that's on: {on}"))
@@ -256,17 +256,13 @@ fn a_window_sees_another_ones_hand_on_a_track_that_goes() {
         let turn = json!({"is": "turn", "set": node, "field": field, "now": now, "group": group});
         let ask = first.asks(turn);
         first.until(ask);
-        let hand = told(&mut second, true);
-        assert_eq!(
-            (&hand["field"], hand["now"].as_f64()),
-            (&json!(field), Some(now.into())),
-            "{hand}"
-        );
+        let hand = told(&mut second, field, true);
+        assert_eq!(hand["now"].as_f64(), Some(now.into()), "{hand}");
         let let_go =
             json!({"is": "let_go", "set": node, "field": field, "now": now, "group": group});
         let ask = first.asks(let_go);
         first.until(ask);
-        let hand = told(&mut second, false);
+        let hand = told(&mut second, field, false);
         assert_eq!(
             hand["now"].as_f64(),
             Some(now.into()),
