@@ -915,26 +915,25 @@ impl Landing {
     }
 
     /// These are the undos that are due, each with what it undid. `undone_by` is as the song is now: when an undo is undone, what it
-    /// undid counts again and is free.
+    /// undid counts again and is free. Says whether that's news for something that waits, and then what's held is to be asked again.
     pub fn takes_back(
         &mut self,
         due: impl Iterator<Item = (u64, u64)>,
         undone_by: impl Fn(u64) -> Option<u64>,
-    ) {
+    ) -> bool {
         let mut both = self.only_with.clone();
         both.extend(due);
         both.retain(|number, undo| {
             self.pending.contains_key(number) && undone_by(*number) == Some(*undo)
         });
-        if both == self.only_with {
-            return;
-        }
-        // What was found with one of these in it may not be able to land any more, or not need its undo any more.
         let before = std::mem::replace(&mut self.only_with, both);
-        let now = &self.only_with;
-        let differs = |n: &u64| before.get(n) != now.get(n);
-        self.looks
-            .retain(|number, look| !differs(number) && !look.found.iter().flatten().any(differs));
+        let mut numbers = before.keys().chain(self.only_with.keys());
+        let is_news =
+            numbers.any(|n| self.pending.contains_key(n) && before.get(n) != self.only_with.get(n));
+        if is_news {
+            self.pass();
+        }
+        is_news
     }
 
     /// What undid this one, if that has to land with it and isn't in the set.
