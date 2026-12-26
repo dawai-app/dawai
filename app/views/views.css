@@ -54,6 +54,7 @@
 .steps :is(li, .ways) > * { margin: 0 0 8px; }
 .steps :is(li, .ways) > :last-child, .steps > p { margin: 0; }
 .steps > p:not(:empty) + *, .steps > * + .buttons { margin-top: 12px; }
+.steps > ol + p { margin-top: 12px; }
 .steps .buttons { display: flex; gap: 8px; }
 .loops .which { white-space: pre; }
 .solo-note { display: flex; align-items: center; gap: 10px; }

@@ -7,6 +7,7 @@
 //! Only two kinds of request are answered later than those after them: to have everything saved, and what's about other songs.
 //! The disk can be slow, and nothing waits for it here. See [`Windows::tell_who_waits`] and [`Windows::wants_songs`].
 use crate::actions::with_file;
+use crate::chosen::Chosen;
 use crate::door::wants_quiet;
 use crate::edits::{self, Not};
 use crate::exports;
@@ -38,7 +39,7 @@ const SLOW: &str =
     "the disk is slow, so the last changes aren't on it yet. dawai is still saving them";
 
 /// What can always be asked for. `file` is to bring a sound file, over a connection of its own.
-const TAKES: [&str; 36] = [
+const TAKES: [&str; 37] = [
     "edit",
     "turn",
     "undo",
@@ -74,6 +75,7 @@ const TAKES: [&str; 36] = [
     "export",
     "cancel_export",
     "file",
+    "chosen",
     "here",
 ];
 /// How many of the next bars a window is told.
@@ -171,6 +173,8 @@ pub struct Windows {
     windows: Vec<Window>,
     /// The window whose hand is on the tempo, or was the last to be.
     tempo_hand: Option<String>,
+    /// The connection that said last what the person has chosen. When it goes, so does that.
+    chose: Option<u64>,
     /// Those for what can be dropped, each with the number of its line.
     places: Vec<(u64, Line)>,
     /// Those that bring a file, each with the number of its line and the window it's from.
@@ -285,6 +289,7 @@ impl Windows {
             whole: None,
             windows: vec![],
             tempo_hand: None,
+            chose: None,
             places: vec![],
             files: vec![],
             listening: false,
@@ -380,6 +385,9 @@ impl Windows {
             Heard::Gone { line } => {
                 if self.files.iter().any(|(number, ..)| *number == line) {
                     dawai.file_goes(line);
+                }
+                if self.chose.take_if(|its| *its == line).is_some() {
+                    dawai.chooses(None);
                 }
                 if let Some(window) = self.windows.iter().position(|w| w.line == line) {
                     self.lets_go(window, dawai);
@@ -615,7 +623,7 @@ impl Windows {
             tempo_taken: messages::tempo_taken(stage.tempo_taken()),
             turned_on: messages::turned_on(stage.turned_on()),
             given: messages::given(&stage.given()),
-            players: messages::players(&stage.players(), &waiting),
+            players: messages::players(&stage.players(), &waiting, &stage.players_left_out()),
             keeps: messages::keeps(stage.changeable()),
             exports: exports::told(&dawai.exports(), &self.you),
             ..self.now.clone()
@@ -831,9 +839,15 @@ impl Windows {
     }
 
     fn asked(&mut self, window: usize, ask: Map<String, Json>, dawai: &mut impl Dawai) {
-        // It has no number, because nothing comes of it that a window would want to know.
-        if ask.get("is").and_then(Json::as_str) == Some("here") {
-            return dawai.a_person_is_here();
+        // Two things have no number, because nothing comes of them that a window would want to know.
+        match ask.get("is").and_then(Json::as_str) {
+            Some("chosen") => {
+                self.chose = Some(self.windows[window].line);
+                let what = Chosen::read(&ask, dawai.stage().song().records());
+                return dawai.chooses(what);
+            }
+            Some("here") => return dawai.a_person_is_here(),
+            _ => {}
         }
         let Some(number) = ask.get("ask").and_then(Json::as_u64) else {
             // It can't be answered, and no window of ours does this.

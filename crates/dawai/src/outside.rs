@@ -28,6 +28,7 @@ use engine::Why;
 use link::Saving;
 use mac::State;
 use serde_json::{Map, Value, json};
+use stage::Stage;
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
@@ -254,10 +255,12 @@ fn or_not_known(count: Option<impl Into<Value>>) -> Value {
 }
 
 /// Makes the file, unless it would be in one of the other app's folders or there's something there already. Says how it
-/// went, for whoever reads the answer or the command's output. It doesn't wait for recordings, and says which it did without.
+/// went, for whoever reads the answer or the command's output. It doesn't wait for recordings, and says which it did without, and which
+/// running players.
 pub fn render(song: &mut OpenSong, to: &Path) -> Result<Value, String> {
     let to = song::folders::ours(to)?;
-    let without = of_samples(song.stage().sound(), &song.without());
+    let mut without = of_samples(song.stage().sound(), &song.without());
+    without.extend(of_players(song.stage()));
     let rendered = song.to_render().write(&to)?;
     Ok(json!({
         "rendered": to.to_string_lossy(),
@@ -269,7 +272,7 @@ pub fn render(song: &mut OpenSong, to: &Path) -> Result<Value, String> {
 }
 
 /// Never by its file, which is a long fingerprint.
-fn of_samples(song: &song::Records, all: &[(song::Id, recordings::State)]) -> Value {
+fn of_samples(song: &song::Records, all: &[(song::Id, recordings::State)]) -> Vec<Value> {
     use recordings::State;
     let each = all.iter().map(|(id, state)| {
         let is = match state {
@@ -282,6 +285,20 @@ fn of_samples(song: &song::Records, all: &[(song::Id, recordings::State)]) -> Va
         let name = song.name(*id);
         let says = format!("{} {state}", name.unwrap_or("A sample"));
         json!({ "id": id.to_string(), "name": name, "is": is, "says": says })
+    });
+    each.collect()
+}
+
+fn of_players(stage: &Stage) -> Vec<Value> {
+    let song = stage.song().records();
+    let all = stage.left_out_of_a_file(None, false);
+    let each = all.iter().map(|one| {
+        let name = song.name(one.player);
+        let says = format!(
+            "{} is a running player, and what it gives is only in the file where it was kept. Keep it, then render again",
+            name.unwrap_or("Something")
+        );
+        json!({ "id": one.player.to_string(), "name": name, "is": "a running player", "says": says })
     });
     each.collect()
 }

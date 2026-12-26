@@ -128,7 +128,7 @@ Each says who did it. If a player did, it also says who started that player, so 
 
 **For each setting that's moved or held, the list says** what did it (a hand, a ramp or a player), who, if it's still moving, and what it would go back to: a curve or the stored value. For each running player it says which settings have been taken back from it, and which it gives a value for that a hand or a ramp holds, with whose that is. The window is also told where each such number is, about 30 times a second while the song plays, so that a hand begins from there and not from the stored value. In the same message it's told what has it there: a curve, a player and who started that, or a ramp, whose that is, and where and when it ends. If that isn't known, nothing is said of it, and the window names nothing. A hand's own are in the list instead. In the list a player is named as long as it moves the setting, also while the song is paused. Without its name, a player left the setting there.
 
-**Which player gives each track its notes** is a list of its own, for the window: clips' players and those on the song, also where one keeps the track silent, and whether its loop is late. It's sent whole when it changes, and not with where the song is, because that goes out all the time and can be dropped. **How each player is** is one more such list: waiting to start, starting, running or stopped, and who started it.
+**Which player gives each track its notes** is a list of its own, for the window: clips' players and those on the song, also where one keeps the track silent, and whether its loop is late. It's sent whole when it changes, and not with where the song is, because that goes out all the time and can be dropped. **How each player is** is one more such list: waiting to start, starting, running or stopped, who started it, and whether a file leaves it out.
 
 **Nothing goes back by itself.** Once a hand, a ramp or a player has moved a setting, its curves are off, the clip's and the arrangement's, and stay off when that hand, ramp or player is done. The value stays where it was, also where there's no curve. There are two ways back: someone gives the setting back, or launches a clip that has a curve for it.
 
@@ -244,7 +244,7 @@ Each says who did it. If a player did, it also says who started that player, so 
 - **If nobody can hear it, the answer says why:** no instrument on the track, muted, not soloed, or its recordings aren't there yet.
 - Keep and "what was heard" know nothing of it.
 
-**Exporting plays the song,** without launched clips or players, until they're kept. So a setting that was moved can sound different from the file: the file has its automation, or the song's own value. `Stage::apart_from_a_file` alone says which those are, for agents and windows. One that's back at the song's own value isn't among them, nor, with stems, is Master's.
+**Exporting plays the song,** without launched clips or players, until they're kept. So a setting that was moved can sound different from the file: the file has its automation, or the song's own value. `Stage::apart_from_a_file` alone says which those are, for agents and windows. One that's back at the song's own value isn't among them, nor, with stems, is Master's. `Stage::left_out_of_a_file` says the same of players: each one that runs, if its clip is in the file's bars or was launched, or if it's on the whole song or has its setting. It can run on after a Keep, so what's said has to be true then too. A sample that records bars goes by the same rule.
 
 ## Private tries
 

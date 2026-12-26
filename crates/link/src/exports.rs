@@ -1,7 +1,7 @@
 //! The files that are being made of songs, as windows are told of them.
 use serde_json::{Value as Json, json};
 use song::{Id, Kind, Records, Who, name_of_setting};
-use stage::{InAFile, SettingTaken};
+use stage::{InAFile, LeftOut, SettingTaken};
 
 /// One that's asked for, by anyone.
 #[derive(Clone, Debug, PartialEq)]
@@ -19,7 +19,7 @@ pub struct Export {
     pub how: ExportIs,
 }
 
-/// The settings that sounded different from the file when it was asked for, as a window calls them: `Bass cutoff`. The song
+/// What sounded different from the file when it was asked for. Settings are as a window calls them: `Bass cutoff`. The song
 /// they're in can be gone since.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Apart {
@@ -27,10 +27,12 @@ pub struct Apart {
     pub off: Vec<String>,
     /// Something had moved them, and the file has what the song has.
     pub moved: Vec<String>,
+    /// The players that ran and that it leaves out, by name.
+    pub players: Vec<String>,
 }
 
 impl Apart {
-    pub fn new(all: &[SettingTaken], song: &Records) -> Apart {
+    pub fn new(all: &[SettingTaken], left_out: &[LeftOut], song: &Records) -> Apart {
         let named = |is| {
             let these = all.iter().filter(|one| one.in_a_file == Some(is));
             these.map(|one| called(song, one)).collect()
@@ -38,6 +40,10 @@ impl Apart {
         Apart {
             off: named(InAFile::Curve),
             moved: named(InAFile::Stored),
+            players: {
+                let names = left_out.iter().filter_map(|one| song.name(one.player));
+                names.map(String::from).collect()
+            },
         }
     }
 }
@@ -102,7 +108,12 @@ fn line(one: &Export, you: &Who) -> Json {
     if let Some(some) = &one.bars {
         line["bars"] = bars(some);
     }
-    for (field, names) in [("off", &one.apart.off), ("moved", &one.apart.moved)] {
+    let Apart {
+        off,
+        moved,
+        players,
+    } = &one.apart;
+    for (field, names) in [("off", off), ("moved", moved), ("players", players)] {
         if !names.is_empty() {
             line[field] = names.clone().into();
         }
