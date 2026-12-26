@@ -6,7 +6,7 @@ use crate::names::Names;
 use crate::places::{self, Rows};
 use crate::players::clip_of;
 use serde_json::{Map, Value};
-use song::{Id, Kind};
+use song::{Id, Kind, Records};
 use time::Ticks;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -366,14 +366,18 @@ fn grid(names: &Names, what: &[&str]) -> Result<Grid, Refusal> {
 
 /// The bars from the first to the end of the last clip, such as `1-96`. Nothing for an empty timeline.
 fn whole_song(names: &Names) -> Option<String> {
-    let records = names.records;
+    Some(written(1, last_bar(names.records, names.bars())?))
+}
+
+/// The bar in which the last clip ends. Nothing for an empty timeline.
+pub fn last_bar(records: &Records, bars: &places::Bars) -> Option<i64> {
     let clips = records.of(Kind::Clip);
     let ends = clips.filter_map(|(id, _)| {
         let time = |field| time_in(records, id, field);
         Some(time("at")?.0 + time("for")?.0)
     });
     let end = ends.max()?;
-    Some(written(1, names.bars().bar(Ticks(end - 1))))
+    Some(bars.bar(Ticks(end - 1)))
 }
 
 /// `-9 LUFS`, a plain `-9`, or `song` for the song's aim. It takes what `song.aim` takes.

@@ -1,0 +1,8 @@
+{"is": "measuring", "measuring": {
+  "measuring": 3, "what": "song", "bars": {"first": 1, "last": 64}, "after": 416, "not_landed": [415, 416], "missing": ["Rain"], "how": "done",
+  "found": {
+    "loudness": -10.84, "peak": -1.02, "over": 12, "balance": [-9.1, -4.2, -11.3, -10.0, -14.4, null],
+    "tracks": [{"id": "t10", "notes": 16, "on_kick": 0}, {"id": "t11", "notes": 32}, {"id": "t12", "silent": "muted", "notes": 0}],
+    "clashes": [{"tracks": ["t10", "t11"], "hz": {"from": 45.0, "to": 90.5}, "at": [{"from": 64.0, "to": 64.5}, {"from": 66.25, "to": 67.0}]}]
+  }
+}}

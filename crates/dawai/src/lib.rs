@@ -24,6 +24,7 @@ mod from_window;
 mod keeping;
 mod kept;
 pub mod launch;
+mod measuring;
 pub mod memory;
 mod open_song;
 pub mod outside;

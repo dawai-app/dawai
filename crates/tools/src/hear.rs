@@ -21,14 +21,15 @@ use crate::places::Bars;
 use crate::{Call, Dawai, GoesOn, Later, Refusal};
 use asked::Asked;
 pub(crate) use asked::{track_for, written};
-use found::{Found, Known, Measuring};
+use found::Known;
+pub use found::{Found, Measuring, OfTrack, Stretch};
 pub use in_time::loudness;
 use in_time::{Among, Cut, Heard};
 pub(crate) use in_time::{Pace, Stopped};
 use push::Aimed;
 pub use push::{Find, Push, Reach};
 use serde_json::json;
-use silence::Silence;
+pub use silence::Silence;
 pub(crate) use silence::{Why, held_up, is_muted};
 use song::{Hold, Id, Kind, NoteNames, Records, Song, Value};
 use stage::{OnTrack, Stage};
@@ -824,8 +825,8 @@ pub(crate) fn what_fits(
     (what, can, bars)
 }
 
-/// The recordings these tracks use that dawai hasn't got ready. They're silent, and nothing in the song is wrong.
-pub(crate) fn not_loaded(dawai: &dyn Dawai, records: &Records, tracks: &[Id]) -> Vec<String> {
+/// The recordings these tracks use that dawai hasn't got ready, by name. They're silent, and nothing in the song is wrong.
+pub fn not_loaded(dawai: &dyn Dawai, records: &Records, tracks: &[Id]) -> Vec<String> {
     let mut nodes = vec![];
     let mut holders = tracks.to_vec();
     while let Some(holder) = holders.pop() {
