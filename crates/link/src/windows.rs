@@ -1381,7 +1381,7 @@ impl Windows {
                     } else {
                         let (wrong, fix) = (now.wrong.to_string(), now.fix.to_string());
                         let why = stage::Refused::Stage { wrong, fix };
-                        Answer::refused(number, &why, &MadeUp::new(), &self.you, dawai.people())
+                        Answer::refused(number, &why, &MadeUp::new(), &self.you, &[])
                     };
                     self.keep(window, number, Said::Now(answer.clone()));
                     if let Some(to) = &self.windows[window].to {

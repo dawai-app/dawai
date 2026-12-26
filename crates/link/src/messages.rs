@@ -1218,15 +1218,19 @@ fn for_a_person<'a>(
             "Something has been added or connected to it".into(),
         ),
         Why::AlreadyUndone => "It's already undone".into(),
-        // The window shows where it goes round.
-        Why::Loop => return (refusal.wrong.clone(), Some("Nothing was changed")),
-        _ => {
-            let fix = Some(fix).filter(|fix| !fix.starts_with(song::UNDO_CHANGE));
-            let fix = fix.map(|fix| fix.strip_suffix(song::IN_THE_SAME_EDIT).unwrap_or(fix));
-            return (refusal.wrong.clone(), fix);
-        }
+        _ => return (refusal.wrong.clone(), fix_for_a_person(refusal.why, fix)),
     };
     (wrong, None)
+}
+
+/// What to do about it, without what only means something to an agent, or a change's number.
+fn fix_for_a_person(why: Why, fix: &str) -> Option<&str> {
+    if why == Why::Loop {
+        // The window shows where it goes round.
+        return Some("Nothing was changed");
+    }
+    let fix = Some(fix).filter(|fix| !fix.starts_with(song::UNDO_CHANGE));
+    fix.map(|fix| fix.strip_suffix(song::IN_THE_SAME_EDIT).unwrap_or(fix))
 }
 
 /// "You have" or "Juniper has", if one person the window knows made all that's in the way.
@@ -1616,16 +1620,14 @@ mod tests {
     #[test]
     fn a_person_isnt_told_what_only_an_agent_can_do() {
         let round = "Leave out one of these connections";
-        let you = Who::new("p1");
-        let fix = |why: Why, fix: &str| {
-            let refusal = Refusal::new("no", fix).why(why);
-            for_a_person(&refusal, &you, &[]).1.map(str::to_string)
-        };
-        assert_eq!(fix(Why::Loop, round).unwrap(), "Nothing was changed");
+        assert_eq!(
+            fix_for_a_person(Why::Loop, round),
+            Some("Nothing was changed")
+        );
         let agents = format!("Move it{}", song::IN_THE_SAME_EDIT);
-        assert_eq!(fix(Why::InTheWay, &agents).unwrap(), "Move it");
+        assert_eq!(fix_for_a_person(Why::InTheWay, &agents), Some("Move it"));
         let plain = "Use a whole number";
-        assert_eq!(fix(Why::NotAllowed, plain).unwrap(), plain);
+        assert_eq!(fix_for_a_person(Why::NotAllowed, plain), Some(plain));
     }
 
     /// #1411: a person sees no change's number, so a refused undo says who instead. `p1` is at this Mac.
