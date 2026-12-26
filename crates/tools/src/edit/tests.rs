@@ -520,10 +520,13 @@ fn what_someone_else_changed_is_refused_until_it_has_been_seen() {
 #[test]
 fn the_refusal_says_which_notes_someone_else_changed() {
     let mut desk = desk();
-    let records = desk.song.made.song().records();
-    let mut notes = records.of(Kind::Note);
-    let lowest = notes.find(|(_, note)| note.get("pitch") == Some(&36i64.into()));
-    let note = lowest.unwrap().0;
+    let notes = desk.song.made.song().records().of(Kind::Note);
+    let lowest: Vec<_> = notes
+        .filter(|(_, note)| note.get("pitch") == Some(&36i64.into()))
+        .map(|(id, _)| id)
+        .collect();
+    // The first is the one in "Answer".
+    let note = *lowest.iter().min().unwrap();
     desk.song.made.set(note, "vel", 50i64, "Fern");
     let no = desk.refuses(json!([{"remove": "bass/answer"}]));
     let says = "\n    Notes in Bass/Answer@1, by its own bars: 1|1 C2 .5 v96 → 1|1 C2 .5 v50\nHow it is now:\n";
