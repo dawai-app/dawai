@@ -22,7 +22,7 @@ async function still(page: Page, where: string) {
     const page = document.scrollingElement!, frame = document.querySelector(".frame")!;
     // What's placed on the page itself and reaches past the window: it's what would make the page bigger.
     const culprits = [...document.body.querySelectorAll<HTMLElement>("*")].filter((e) => e.offsetParent === document.body
-      && getComputedStyle(e).position === "absolute" && (e.getBoundingClientRect().bottom > innerHeight || e.getBoundingClientRect().right > innerWidth));
+      && getComputedStyle(e).position === "absolute" && (e.getBoundingClientRect().bottom + scrollY > innerHeight || e.getBoundingClientRect().right + scrollX > innerWidth));
     return { wider: page.scrollWidth - page.clientWidth, taller: page.scrollHeight - page.clientHeight, scrolled: [scrollX, scrollY, frame.scrollLeft, frame.scrollTop], culprits: culprits.map((e) => e.outerHTML.slice(0, 90)) };
   });
   assert.deepEqual(found, { wider: 0, taller: 0, scrolled: [0, 0, 0, 0], culprits: [] }, where);
