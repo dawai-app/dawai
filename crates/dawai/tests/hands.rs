@@ -364,39 +364,50 @@ fn brightness(open: &mut OpenSong, samples: usize) -> f32 {
     all
 }
 
-/// The tune is heard only through an echo. The hand has its tone at 200 Hz, and a room's goes down to 500. So that's where it goes, and not back up to 20 kHz.
-#[test]
-fn a_swap_for_a_node_with_a_smaller_range_comes_under_a_hand() {
+/// The tune is heard only through an echo with this tone, in Hz.
+fn through_an_echo(tone: f64) -> (Fader, Id) {
     let mut echo = None;
-    let mut fader = fader(|open| {
+    let fader = fader(|open| {
         echo::add(open, 0.0);
+        let filter = filter(open);
         let records = open.stage().song().records();
         let is_it = |(_, node): &(Id, &Record)| node.get("name") == Some(&"Echo".into());
         let node = records.of(Kind::Node).find(is_it).unwrap().0;
-        let sets = [("set.mix", 100.0), ("set.tone", 20_000.0)];
-        let sets = sets.map(|(field, to)| Step::set(node, field, to));
-        open.edit(sets.to_vec(), person()).unwrap();
+        let sets = vec![
+            Step::set(node, "set.mix", 100.0),
+            Step::set(node, "set.tone", tone),
+            Step::set(filter, "set.cutoff", 20_000.0),
+        ];
+        open.edit(sets, person()).unwrap();
         echo = Some(node);
     });
-    let (node, open) = (echo.unwrap(), &mut fader.open);
-    let bright = brightness(open, 2 * BAR);
+    (fader, echo.unwrap())
+}
+
+/// The hand has the echo's tone at 200 Hz, and a room's goes down to 500. So that's where it goes, and not back up to 20 kHz.
+#[test]
+fn a_swap_for_a_node_with_a_smaller_range_comes_under_a_hand() {
+    let (mut fader, node) = through_an_echo(20_000.0);
+    let (mut bright, _) = through_an_echo(20_000.0);
+    let (mut right, _) = through_an_echo(500.0);
     let to = |hz: f64| Step::set(node, "set.tone", hz);
     let ask = || person().in_group("drag");
-    open.turns(to(200.0), ask()).unwrap();
-    brightness(open, BAR / 8);
-    let dull = brightness(open, 2 * BAR);
-    assert!(dull < bright / 4.0, "{dull}, of {bright}");
-    swaps(open, node, "room", When::AtBar(30));
+    fader.open.turns(to(200.0), ask()).unwrap();
+    swaps(&mut fader.open, node, "room", When::AtBar(30));
     // An agent is told that it's wrong.
-    assert!(open.edit(vec![to(200.0)], agent(When::Now)).is_err());
-    assert!(open.lets_go(to(200.0), ask()).unwrap().is_some());
+    let agents = fader.open.edit(vec![to(200.0)], agent(When::Now));
+    assert!(agents.is_err());
+    assert!(fader.open.lets_go(to(200.0), ask()).unwrap().is_some());
     // The room itself still waits.
-    let sounds = open.stage().sound().get(node).unwrap();
+    let sounds = fader.open.stage().sound().get(node).unwrap();
     assert_eq!(sounds.get("is"), Some(&"echo".into()));
-    brightness(open, BAR / 8);
-    let after = brightness(open, 2 * BAR);
-    assert!(after < bright / 2.0, "{after}, of {bright}");
-    let records = open.stage().song().records();
+    let [is, bright, right] = [&mut fader, &mut bright, &mut right].map(|one| {
+        brightness(&mut one.open, BAR);
+        brightness(&mut one.open, 2 * BAR)
+    });
+    assert!(bright > 1.5 * right, "{bright}, {right}");
+    assert!((is / right - 1.0).abs() < 0.01, "{is}, {right}, {bright}");
+    let records = fader.open.stage().song().records();
     assert_eq!(records.value(node, "set.tone"), Some(Value::Number(500.0)));
 }
 
