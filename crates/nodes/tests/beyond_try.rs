@@ -238,15 +238,16 @@ fn outside_a_notes_box_a_sampler_fades_what_a_new_note_cuts_off() {
 }
 
 #[test]
-fn outside_a_notes_box_a_sampler_fades_when_the_song_jumps() {
-    // Nothing begins there, so there's silence after the fade.
+fn outside_a_notes_box_a_sampler_fades_when_the_song_jumps_into_a_note() {
+    // Where nothing begins, it plays on: a launched clip does, wherever the song goes.
     let sound = sampler_outside(&[(0, 0.0)], &[20]);
     let step = |sound: &[f32]| {
         let steps = sound.windows(2).map(|w| (w[1] - w[0]).abs());
         steps.fold(0.0, f32::max)
     };
-    assert!(step(&sound) < 0.02 && sound[640] < -0.4, "{}", sound[640]);
-    assert!(sound[640 + 240..].iter().all(|x| *x == 0.0));
+    for (i, x) in sound.iter().enumerate() {
+        assert!((x - loud_and_low(i)).abs() < 1e-4, "at {i} it's {x}");
+    }
     // A held note goes on elsewhere: one fades while the other comes in, and that one is where it should be.
     for jumps in [&[20][..], &[]] {
         let sound = sampler_outside(&[(0, 0.0), (20, 0.25)], jumps);

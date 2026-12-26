@@ -48,6 +48,8 @@ struct Playing {
     at: f64,
     /// How many of the recording's samples it goes on by, as the last block ended.
     speed: f32,
+    /// How loud it was on each side as the last block ended.
+    loud: [f32; 2],
     /// How many samples it still takes to come in.
     coming: usize,
 }
@@ -244,7 +246,8 @@ pub struct State<const V: usize> {
     /// Where in the recording it is, in percent.
     shown: Wide<V>,
     /// Voices that haven't run since they were made or cleared. In a Notes box every note finds its voice so, and the box does
-    /// all its fades.
+    /// all its fades. That needs a note to begin in the block its voice was cleared in, as it does while nothing that can go in
+    /// a box makes sound late.
     new: Which<V>,
     /// What's left of notes that were cut off, for each voice: the samples that come next, from `place` on and round again.
     left: Box<[[[f32; 2]; V]]>,
@@ -266,8 +269,6 @@ impl<const V: usize> State<V> {
         };
         let way = old.part.way(audio);
         let round = way.round(old.began);
-        let level = set.level.at(0).0[v];
-        let sides = self.sides.map(|side| side.0[v] * level);
         let long = self.left.len();
         for start in (0..long).step_by(BLOCK) {
             let speeds = [old.speed; BLOCK];
@@ -275,7 +276,7 @@ impl<const V: usize> State<V> {
             for (i, sound) in (start..long).zip(sound) {
                 let by = old.whole(i, long) * (1.0 - (i + 1) as f32 / long as f32);
                 let to = &mut self.left[(self.place + i) % long][v];
-                *to = [0, 1].map(|side| to[side] + sound[side] * sides[side] * by);
+                *to = [0, 1].map(|side| to[side] + sound[side] * old.loud[side] * by);
             }
         }
         self.many = long;
@@ -312,11 +313,10 @@ impl<const V: usize> Node<V> for State<V> {
         let (mut trim, mut pan) = (Wide::ZERO, Wide::ZERO);
         let mut rate = Wide::ONE;
         for v in 0..V {
-            // Outside a Notes box, nothing else fades what a new note or a jump cuts off. In one, neither finds anything here.
-            if io.started.0[v] || io.jumped {
-                self.cut(v, set);
-            }
             if io.started.0[v] {
+                // Outside a Notes box, nothing else fades what a new note cuts off, also where the song jumps into the middle
+                // of one. In a box, this finds nothing. A jump by itself cuts nothing off: a launched clip plays on.
+                self.cut(v, set);
                 let in_box = self.new.0[v] && !io.jumped;
                 // By the key that was played, because `pitch` may still be gliding there. One that isn't loaded by now
                 // stays silent for this note: coming in late would be worse.
@@ -341,6 +341,7 @@ impl<const V: usize> Node<V> for State<V> {
                         began,
                         at: began,
                         speed: 0.0,
+                        loud: [0.0; 2],
                         // A box fades in what begins partway, and here it has to be done.
                         coming: if in_box || io.note.since[v] == 0.0 {
                             0
@@ -402,6 +403,8 @@ impl<const V: usize> Node<V> for State<V> {
             let speeds = speeds.map(|speed| speed.0[v]);
             let sound = way.play(&self.reader, audio, round, &mut now.at, speeds);
             now.speed = speeds[BLOCK - 1];
+            let last = levels[BLOCK - 1];
+            now.loud = [last.left.0[v], last.right.0[v]];
             for (i, [left, right]) in sound.into_iter().enumerate() {
                 io.sound[i].left.0[v] = left * levels[i].left.0[v];
                 io.sound[i].right.0[v] = right * levels[i].right.0[v];
