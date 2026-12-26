@@ -533,6 +533,9 @@ impl Items<'_> {
 impl Items<'_> {
     /// Names the smallest thing that holds them all, or the tracks they're on.
     fn title_of_several(&self, items: &[Item]) -> String {
+        if let Some(title) = self.loop_and_length(items) {
+            return title;
+        }
         let sides = &self.sides;
         let sorts: Vec<_> = items.iter().map(|item| self.sort(item)).collect();
         let (did, noun) = sorts[0];
@@ -588,6 +591,31 @@ impl Items<'_> {
         }
         let names = tracks.iter().map(|t| sides.name(sides.there(*t), *t));
         format!("{verb} {count}: {}", listed(names.collect()))
+    }
+
+    /// `changed the loop of "Answer" on Bass from 1 bar to 2 bars, and its length from 1 bar to 4 bars`: a longer loop often
+    /// needs a longer clip, so the two go together. Whoever only sees the title has to see both.
+    fn loop_and_length(&self, items: &[Item]) -> Option<String> {
+        let [Item::Field(clip, one), Item::Field(other, two)] = *items else {
+            return None;
+        };
+        let both = ["loop", "for"].map(Field::own);
+        if clip.kind() != Kind::Clip
+            || clip != other
+            || !both.iter().all(|f| [one, two].contains(f))
+        {
+            return None;
+        }
+        let from_to = |field| {
+            let [was, is] = [Before, After].map(|side| self.value(side, clip, field));
+            Some(format!("from {} to {}", was?, is?))
+        };
+        let [looped, long] = both.map(from_to);
+        let clip = self.sides.subject(After, clip);
+        Some(format!(
+            "changed the loop of {clip} {}, and its length {}",
+            looped?, long?
+        ))
     }
 
     /// What was done, and to what kind of thing.
