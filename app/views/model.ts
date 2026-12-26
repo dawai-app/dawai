@@ -91,7 +91,8 @@ export interface Hand { who: Person; on: boolean; value: number; text: string; o
 /** What has a sound of its own: a track, or Master, which has no colour. */
 export type Channel = Omit<Track, "colour"> & { colour?: number };
 /** Master, the track "main". It isn't among the song's `tracks`: it has no clips, and it can't be removed, muted, soloed or sent anywhere. */
-export type Master = Channel & { clipped?: boolean }; // it has been over 0 dB, and stays said until it's cleared
+/** `limited`: a limiter comes after the place where an effect is added. */
+export type Master = Channel & { clipped?: boolean; limited?: boolean }; // it has been over 0 dB, and stays said until it's cleared
 /** Every track, and then Master: for what goes by a box or by a track's sound. */
 export const channels = ({ tracks, master }: Pick<Song, "tracks" | "master">): readonly Channel[] => (master ? [...tracks, master] : tracks);
 
@@ -268,6 +269,7 @@ export interface Song {
   tempoMoved?: MovedTempo;
   happened: Event[];
   players: Player[];
+  playerWaits?: true; // one waits to start, so it's in what's about to land and not in `players`
   people: Here[];
   hands?: ReadonlyMap<string, Hand>; // by `Automates.id`
   noteTools?: readonly NoteTool[]; // as dawai lists them
@@ -294,7 +296,7 @@ export interface Importing { rows: readonly Arriving[]; add: (files: readonly { 
 /** A notice at the bottom of the window. `kept`: it's about a Keep that can be changed, and this is its line in What's
  *  happened. `clip`: it's about a clip that was put in the grid, and can be shown there. `put`: it's about a copy put in the
  *  song, which can be changed. `show`: a clip in the song that it can show. */
-export interface Said extends Message { kept?: string; clip?: string; put?: Put; show?: string; change?: number; way?: Way }
+export interface Said extends Message { kept?: string; bars?: { from: number; to: number }; clip?: string; put?: Put; show?: string; change?: number; way?: Way }
 
 /** What moves on every frame. Read from here while drawing, never through React. */
 export interface Now {
@@ -366,6 +368,7 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   stayQuiet: () => void; // what an agent starts is silent again
   silence: () => void; // pauses if it plays, and cuts everything that rings
   seek: (beat: number) => void;
+  hearIt?: (beat: number) => Promise<true | void>; // "Hear it": back to the song, to that beat, and play. True if all of it was taken
   loop: (from: number, to: number) => void; // these bars go round, by where they start and end
   switchLoop: (on: boolean) => void;
   removeLoop: () => void;

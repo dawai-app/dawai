@@ -60,6 +60,7 @@
   "exports": [{"export": 1, "name": "Rain song.wav", "by": "p1", "how": "going", "done": 0.62}],
   "given": [],
   "not_loaded": [{"sample": "a40", "how": "missing"}],
+  "players": [],
   "happened": [
     {"change": {"edit": 409, "who": "a2", "date": 1797900000000, "bar": 1, "called": "opened the filter", "title": "changed Bass Cutoff from 300 Hz to 400 Hz", "lines": ["Bass/Filter cutoff: 300 Hz → 400 Hz"], "undoes": []}, "tracks": ["t10"]},
     {"change": {"edit": 414, "who": "p1", "date": 1798000002000, "bar": 21, "title": "changed Bass Cutoff from 900 Hz to 1.2 kHz", "lines": ["Bass/Filter cutoff: 900 Hz → 1.2 kHz"], "group": {"first": 412}, "undoes": []}, "tracks": ["t10"], "together": "changed Bass Cutoff from 400 Hz to 1.2 kHz"},

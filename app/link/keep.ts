@@ -141,7 +141,7 @@ export function keepActs({ dawai, ask, tell, say, unsay }: {
         if (back) say({ id: "kept", text: back });
       });
     };
-    say({ id: "kept", text: didSay(kept, asks.bars, names, playing), kept: String(number), change: number, actions: [{ name: "Undo", onPress: undo }] });
+    say({ id: "kept", text: didSay(kept, asks.bars, names, playing), kept: String(number), bars: { from: kept.from, to: kept.to }, change: number, actions: [{ name: "Undo", onPress: undo }] });
     return o;
   };
   const wouldKeep = async (what: Keep): Promise<WouldKeep> => {

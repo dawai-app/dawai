@@ -8,7 +8,7 @@ import { useConnects } from "./connecting.tsx";
 import { Editor } from "./editor.tsx";
 import type { Keeping } from "./kept.ts";
 import { Goes, saidLeaving, useLeavingMenu } from "./leaving.tsx";
-import { drawn, heardAt, lineOf, listeners, notYet, sounding, wayBack, whyLeaving, type Act, type Channel, type Now, type Song, type Tall, type Track } from "./model.ts";
+import { channels, drawn, heardAt, lineOf, listeners, notYet, sounding, wayBack, whyLeaving, type Act, type Channel, type Now, type Song, type Tall, type Track } from "./model.ts";
 import type { Opened, Part, Slots } from "./slot.ts";
 import { heardSays } from "./listens.tsx";
 import { openSound } from "./tabs/sound.tsx";
@@ -168,7 +168,8 @@ function SoundCables({ song, now, selected, macroAt }: { song: Song; now: Now; s
     const moving = new Set(pointed === undefined ? [] : [pointed]);
     for (const id of moving) song.macros.find((m) => m.id === id)?.movesMacros.forEach((other) => moving.add(other));
     // What each track's boxes listen to on other tracks, and at which of its own.
-    const listening = new Map(song.tracks.map((t) => [t.id, listeners(t).flatMap(({ at, hears }) => hears.from.flatMap((id) => {
+    const rowsOf = channels(song); // Master's boxes are moved and listen as a track's do
+    const listening = new Map(rowsOf.map((t) => [t.id, listeners(t).flatMap(({ at, hears }) => hears.from.flatMap((id) => {
       const of = heardAt(song, id).track;
       return of && of !== t ? [{ of, at }] : [];
     }))]));
@@ -179,11 +180,11 @@ function SoundCables({ song, now, selected, macroAt }: { song: Song; now: Now; s
       svg.current!.style.clipPath = `inset(0 ${Math.max(0, innerWidth - right)}px 0 0)`; // one to a box further right is cut off with its row
       const part = (track: string, what: string) => {
         const r = rows.querySelector(`[data-track="${CSS.escape(track)}"] ${what}`)?.getBoundingClientRect();
-        return r && r.top >= seen.top - 4 && r.bottom <= foot + 4 ? r : undefined; // scrolled away: no cable
+        return r && r.top >= seen.top - 4 && r.bottom <= (track === "main" ? seen.bottom : foot) + 4 ? r : undefined; // scrolled away: no cable
       };
       const boxAt = (track: string, node: number) => part(track, `:is([data-node="${node}"], [data-nodes~="${node}"])`); // or the “3 more” it's in
       // Each macro and each track that's listened to has its own place in the gap above a row.
-      const users = new Map(song.tracks.map((t) => [t.id, [...song.macros.filter((m) => m.moves.some((v) => v.track === t.id)).map((m) => m.id), ...new Set(listening.get(t.id)!.map((x) => x.of.id))]]));
+      const users = new Map(rowsOf.map((t) => [t.id, [...song.macros.filter((m) => m.moves.some((v) => v.track === t.id)).map((m) => m.id), ...new Set(listening.get(t.id)!.map((x) => x.of.id))]]));
       const gap = (track: string, who: string) => {
         const all = users.get(track) ?? [], top = Math.min(...[".source", ".row-nodes"].map((w) => part(track, w)?.top ?? Infinity));
         return top - 4 - all.indexOf(who) * Math.min(4, 8 / Math.max(1, all.length - 1));
@@ -195,7 +196,7 @@ function SoundCables({ song, now, selected, macroAt }: { song: Song; now: Now; s
         const others = song.macros.length - 1, x = column.right + 2 + (others - i) * Math.min(4, 10 / Math.max(1, others));
         // One cable to each box, however much it moves in there.
         const ends = new Map(m.moves.flatMap((to) => {
-          const t = song.tracks.find((o) => o.id === to.track), node = t ? lineOf(t, to.node) : -1, n = node < 0 ? undefined : boxAt(to.track, node);
+          const t = rowsOf.find((o) => o.id === to.track), node = t ? lineOf(t, to.node) : -1, n = node < 0 ? undefined : boxAt(to.track, node);
           return n ? [[`${to.track} ${n.left}`, { track: to.track, n }] as const] : [];
         }));
         for (const to of ends.values()) {
@@ -206,7 +207,7 @@ function SoundCables({ song, now, selected, macroAt }: { song: Song; now: Now; s
             state: pointed === undefined ? (to.track === selected ? "high" : undefined) : moving.has(m.id) ? "high" : "faded" });
         }
       });
-      for (const t of song.tracks) {
+      for (const t of rowsOf) {
         const drawn = new Set<string>(); // one cable from each track to each box
         for (const { of: heard, at } of listening.get(t.id)!) {
           const n = boxAt(t.id, lineOf(t, at)), out = part(heard.id, ".out");
@@ -232,6 +233,6 @@ function SoundCables({ song, now, selected, macroAt }: { song: Song; now: Now; s
       rows.removeEventListener("fitted", measure);
       removeEventListener("scroll", measure, true);
     };
-  }, [song.macros, song.tracks, selected, macroAt, now, playing, pointed]);
+  }, [song.macros, song.tracks, song.master, selected, macroAt, now, playing, pointed]);
   return <svg ref={svg} className="cables" aria-hidden>{cables.map((c, i) => <Cable key={i} {...c} />)}</svg>;
 }

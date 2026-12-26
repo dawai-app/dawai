@@ -20,7 +20,7 @@ use crate::steps::{self, MadeUp};
 use crate::{Dawai, Heard, Line};
 use serde_json::{Map, Value as Json, json};
 use song::{AddSample, By, Id, Step, Who};
-use stage::{Act, Ask, Item, Loops, Refused, Stage, Things};
+use stage::{Act, Ask, Is, Item, Loops, Refused, Sort, Stage, Things};
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -38,7 +38,7 @@ const SLOW: &str =
     "the disk is slow, so the last changes aren't on it yet. dawai is still saving them";
 
 /// What can always be asked for. `file` is to bring a sound file, over a connection of its own.
-const TAKES: [&str; 32] = [
+const TAKES: [&str; 33] = [
     "edit",
     "turn",
     "undo",
@@ -50,6 +50,7 @@ const TAKES: [&str; 32] = [
     "jump",
     "loop",
     "launch",
+    "start",
     "stop",
     "back",
     "solo",
@@ -77,8 +78,8 @@ const BARS: usize = 8;
 /// How long what's searched for can be, and what kinds of thing can be asked for alone. `tools` has the same for agents.
 const LONGEST: usize = 80;
 const KINDS: [&str; 4] = ["node", "note tool", "sample", "sound"];
-/// How many of what's found a window is told.
-const MOST_FOUND: usize = 50;
+/// How many of what's found a window is told, of each sort that its menu can show alone.
+const MOST_OF_A_SORT: usize = 50;
 /// And this too, once an agent has something to come for.
 const ADDRESS: &str = "address";
 const NEW_KEY: &str = "new_key";
@@ -631,6 +632,7 @@ impl Windows {
             tempo_taken: messages::tempo_taken(stage.tempo_taken()),
             turned_on: messages::turned_on(stage.turned_on()),
             given: messages::given(&stage.given()),
+            players: messages::players(&stage.players(), &waiting),
             keeps: messages::keeps(stage.changeable()),
             exports: exports::told(&dawai.exports(), &self.you),
             ..self.now.clone()
@@ -678,6 +680,7 @@ impl Windows {
         let turned_on = now.turned_on_since(&self.now);
         let given = now.given_since(&self.now);
         let not_loaded = now.not_loaded_since(&self.now);
+        let players = now.players_since(&self.now);
         let keeps = now.keeps_since(&self.now);
         all.extend(new.into_iter().map(|text| (None, Text::new(text.into()))));
         self.now = now;
@@ -702,6 +705,7 @@ impl Windows {
         all.extend(turned_on.map(|text| (None, Text::new(text.into()))));
         all.extend(given.map(|text| (None, Text::new(text.into()))));
         all.extend(not_loaded.map(|text| (None, Text::new(text.into()))));
+        all.extend(players.map(|text| (None, Text::new(text.into()))));
         all.extend(keeps.map(|text| (None, Text::new(text.into()))));
         // And so a window still has a track as soloed when it's told that it was removed, and can say so.
         all.extend(soloed.map(|text| (None, Text::new(text.into()))));
@@ -1234,7 +1238,8 @@ impl Windows {
                 }
             }
             (
-                "launch" | "stop" | "back" | "solo" | "unsolo" | "give_back" | "ramp" | "stop_ramp",
+                "launch" | "start" | "stop" | "back" | "solo" | "unsolo" | "give_back" | "ramp"
+                | "stop_ramp",
                 _,
             ) => {
                 let (records, sound) = (dawai.stage().song().records(), dawai.stage().sound());
@@ -1386,8 +1391,19 @@ impl Windows {
     }
 }
 
+/// What a window's menu shows it under: instruments, effects, recordings, or none of them.
+fn sort_shown(is: Is) -> usize {
+    match is {
+        Is::Node(Sort::Source) | Is::Sound => 0,
+        Is::Node(Sort::Effect) => 1,
+        Is::Sample => 2,
+        Is::Node(Sort::Control) | Is::NoteTool | Is::Help => 3,
+    }
+}
+
 /// The search agents have, for a window. It gets everything that fits: after what has exactly the name that was asked for
-/// comes what has the words, so a sample "Kick 1" is still there once "kick" is typed out.
+/// comes what has the words, so a sample "Kick 1" is still there once "kick" is typed out. Each sort is cut off by
+/// itself, so a thousand samples don't push out the instruments that a window then asks to see alone.
 fn find(number: u64, ask: &Map<String, Json>, stage: &Stage, you: &Who) -> Answer {
     let refused = |wrong: String, fix: &str| {
         let fix = fix.into();
@@ -1426,6 +1442,14 @@ fn find(number: u64, ask: &Map<String, Json>, stage: &Stage, you: &Who) -> Answe
     }
     let rest = things.search(asked).items;
     let in_all = first.len() + rest.len();
-    let shown: Vec<&Item> = first.iter().chain(rest).take(MOST_FOUND).collect();
+    let mut of_each = [0; 4];
+    let all = first.iter().chain(rest);
+    let shown: Vec<&Item> = all
+        .filter(|item| {
+            let so_far = &mut of_each[sort_shown(item.is)];
+            *so_far += 1;
+            *so_far <= MOST_OF_A_SORT
+        })
+        .collect();
     Answer::found(number, asked, &shown, in_all - shown.len())
 }
