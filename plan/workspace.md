@@ -47,6 +47,13 @@ The owner still decides what dawai is, anything that costs money, whether it's f
 
 **Where they run.** Everyone works in aaw's sandboxes except the Tester, who needs real sound and the real window. A worker on the Mac itself can reach all the owner's files, so it's only that one.
 
+**A Mac build from GitHub,** for the Tester to try without compiling on the Mac: [mac-build.yml](../.github/workflows/mac-build.yml). Never for the owner's own copies.
+- **Start,** always from main's file, one at a time, the merge queue first: `gh api -X POST repos/dawai-app/dawai/actions/workflows/mac-build.yml/dispatches -f ref=main -f 'inputs[commit]=<all 40 characters>'`
+- **Fetch** within a day, into a new empty folder: `gh run list --workflow mac-build.yml` shows each run with its commit, then `gh run download <id>`. Not with a browser, which may mark the file so that macOS stops it.
+- **Check** before opening it: `shasum -a 256 -c sha256.txt`, and the sum is the one in the run's log. Unpacked, `shasum -a 256 -c checksums.txt`.
+- **Inside:** `program`, `window/`, `edit_speed`, `versions.txt`. Its Rust and Node are written in the workflow: change them when the Tester's change.
+- **If macOS wants a trick to open it, stop** and write that down.
+
 ## How a change gets in
 
 1. A lead starts a builder on one ticket.
