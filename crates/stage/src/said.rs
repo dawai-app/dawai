@@ -2,7 +2,7 @@
 use crate::{Ended, Loops, Place, When, Yours};
 use song::{By, Deed, Fact, Id, MovedBars, Who};
 use std::sync::Arc;
-use time::Ticks;
+use time::{BarBeat, Ticks};
 
 /// Who asks for something, and when it should land.
 #[derive(Clone, Debug)]
@@ -267,10 +267,13 @@ pub struct News {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Told {
-    /// Its moment was worked out again.
+    /// Its moment was worked out again, or its bar has another number. `was` and `is` say each place in bars: the old one by the
+    /// signatures from before that, which nobody can look up later. One that was held for something has no old place.
     Moved {
         from: Option<Place>,
         to: Option<Place>,
+        was: Option<BarBeat>,
+        is: Option<BarBeat>,
     },
     /// It landed early, because this change of a person's needed it, or this cue launched a clip that it makes. Both are
     /// told.

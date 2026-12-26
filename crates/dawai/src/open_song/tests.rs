@@ -376,6 +376,26 @@ fn what_became_of_an_agents_loop_and_bar_is_kept_for_it_and_told_once() {
     );
 }
 
+/// The line on a bar that went by says where it lands too, so there's no second one.
+#[test]
+fn a_move_after_its_bar_went_by_is_told_in_that_line() {
+    let place = |bar: i64| stage::Place {
+        running: Ticks(bar),
+        song: Ticks(bar),
+        sample: bar,
+    };
+    let to = |bar| Some(place(bar));
+    let mut all = vec![(5, Told::WentBy { bar: 1, to: to(7) })];
+    let moved = Told::Moved {
+        from: to(7),
+        to: to(20),
+        was: Some(time::BarBeat { bar: 7, beat: 1.0 }),
+        is: Some(time::BarBeat { bar: 20, beat: 1.0 }),
+    };
+    keep_the_move(&mut all, 5, moved);
+    assert_eq!(all, [(5, Told::WentBy { bar: 1, to: to(20) })]);
+}
+
 /// No song that's valid is known to do this, so here it's only said that the player refused one.
 #[test]
 fn only_what_the_player_refused_waits_for_the_next_play() {
