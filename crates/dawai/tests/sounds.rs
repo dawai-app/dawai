@@ -643,7 +643,6 @@ fn a_sound_used_in_place_of_another_is_about_as_loud_at_most() {
     }
 }
 
-/// A Saw that dies away is quieter than its number says.
 /// How loud one note is, and its peak.
 fn loud_and_peak(open: &mut OpenSong, track: Id, pitch: i64) -> (f64, f64) {
     let heard = measured(open, track, pitch, Ticks(960));
@@ -717,6 +716,7 @@ fn a_file_s_sound_and_a_saw_in_turns_don_t_end_quieter_each_time() {
     }
 }
 
+/// A Saw that dies away is quieter than its number says.
 #[test]
 fn a_saw_for_one_that_dies_away_is_about_as_loud() {
     let mut open = empty();
