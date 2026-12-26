@@ -5,6 +5,6 @@
     {"id": "a2", "name": "Moss", "person": false, "is": "working"},
     {"id": "a3", "name": "Pico", "person": false},
     {"id": "a4", "name": "Fern", "person": false, "is": "here"},
-    {"id": "a5", "name": "Wren", "person": false, "is": "quiet"}
+    {"id": "a5", "name": "Wren", "person": false, "is": "quiet", "old_key": true}
   ]
 }
