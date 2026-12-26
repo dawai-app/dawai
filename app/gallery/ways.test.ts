@@ -59,7 +59,6 @@ test("sent to a box and to a knob, changed, removed, and a circle that's refused
   await pretend(page, (p) => { p.refusal = { wrong: "That goes round in a circle" }; });
   await page.locator('[data-part="chain"] .node > [data-item]', { hasText: "Filter" }).press("Enter");
   await bar(page).getByText("That goes round in a circle.").waitFor();
-  await clean(page);
   await page.keyboard.press("Escape");
   await bar(page).waitFor({ state: "detached" });
   await answered(page);
@@ -102,6 +101,18 @@ test("with a knob among its rows, the box's name and Back stay in view while its
   }
   // Last, as the check of a screen presses keys.
   await panel.evaluate((e) => { e.style.maxHeight = ""; e.scrollTop = 0; });
+  await clean(page);
+  assert.deepEqual(faults, []);
+});
+
+test("a refused pick stands in the bar, readable", async () => {
+  const { page, faults } = await gallery.open("view=Song&pretend&open=bass&tab=sound");
+  await page.locator('[data-part="chain"] .node > [data-item]', { hasText: "Saw" }).press("Enter");
+  await page.locator(".ways").waitFor();
+  await send(page);
+  await pretend(page, (p) => { p.refusal = { wrong: "That goes round in a circle" }; });
+  await page.locator("[data-mixer] [data-item]").press("Enter");
+  await bar(page).getByText("That goes round in a circle.").waitFor();
   await clean(page);
   assert.deepEqual(faults, []);
 });
