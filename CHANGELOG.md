@@ -4,6 +4,8 @@ What's new in dawai, newest first.
 
 ## 2026-12-26
 
+- A track's menu in Song has Back to the song, which gives only that track back to the song, on the next bar line or at once while paused. ([#1420](https://github.com/dawai-app/dawai/pull/1420))
+- A volume slider at the foot of the window's left column sets how loud dawai is on this Mac, from Off to Full. It starts at −24 dB each time and never changes the song. ([#1409](https://github.com/dawai-app/dawai/pull/1409))
 - An agent can copy a node to another track or beside itself, and move one, so effects can be reordered without building them again. ([#1416](https://github.com/dawai-app/dawai/pull/1416))
 - In the window you can select Master, see its boxes, turn them, and switch its limiter off. ([#1418](https://github.com/dawai-app/dawai/pull/1418))
 - A row's menu in Clips has Put in the song, which puts every clip of the row on its own track, as one change with one Undo. ([#1417](https://github.com/dawai-app/dawai/pull/1417))

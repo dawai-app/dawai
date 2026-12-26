@@ -2,6 +2,7 @@
 //!
 //! - `asked` reads what an agent wants to hear.
 //! - `in_time` measures the sound while it's rendered, and gives up early if it takes too long.
+//! - `found` says what the song needs for that, and what some bars measured, as data without words.
 //! - `player` has a player's first loops run, and hears those.
 //! - `along` cuts some bars into their sections, and says how loud each is.
 //! - `silence` knows why a track is silent, with `recordings` for one that only plays those, and `say` puts it all in words.
@@ -20,12 +21,14 @@ use crate::places::Bars;
 use crate::{Call, Dawai, GoesOn, Later, Refusal};
 use asked::Asked;
 pub(crate) use asked::{track_for, written};
+use found::{Found, Known, Measuring};
 pub use in_time::loudness;
 use in_time::{Among, Cut, Heard};
 pub(crate) use in_time::{Pace, Stopped};
 use push::Aimed;
 pub use push::{Find, Push, Reach};
 use serde_json::json;
+use silence::Silence;
 pub(crate) use silence::{Why, held_up, is_muted};
 use song::{Hold, Id, Kind, NoteNames, Records, Song, Value};
 use stage::{OnTrack, Stage};
@@ -33,11 +36,12 @@ use std::collections::HashSet;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::time::{Duration, Instant};
-use time::{TICKS_PER_QUARTER, Ticks};
+use time::Ticks;
 
 mod along;
 mod asked;
 mod boxes;
+mod found;
 mod in_time;
 mod kick;
 mod player;
@@ -117,19 +121,6 @@ const LOOKS: Duration = Duration::from_millis(250);
 /// With an `aim` the bars are played about this many times over.
 const AIM_TIMES: f64 = 6.0;
 
-/// What's known of a track before it's heard.
-struct Track {
-    id: Id,
-    name: String,
-    /// Why it's silent, if it is.
-    why: Why,
-    goes_nowhere: bool,
-    /// Other tracks go into it.
-    is_fed: bool,
-    /// How the song's key spells its notes.
-    spelled: NoteNames,
-}
-
 /// Where `hear` is once it has had the song.
 pub(crate) enum Halfway {
     Answer(Later),
@@ -181,7 +172,7 @@ struct Round {
     /// A player gives this track nothing, and what to say of it then.
     no_notes: Option<(Id, String)>,
     /// What to say of the timeline's automation. A clip there has its own place in it, so nothing.
-    automated: Option<fn(&Names, &[Track], i64) -> String>,
+    automated: Option<fn(&Names, &[Id], i64) -> String>,
 }
 
 /// The song that's played: a copy, with every edit in it, also those that wait to land.
@@ -313,25 +304,13 @@ fn some_bars(
     let (from, to, bars) = (asked.from, asked.to, asked.bars);
     let aimed = asked.aim.map(|aim| push::aimed(&names, aim)).transpose()?;
     let reading = Reading::of(records);
-    let known: Vec<Track> = tracks
-        .iter()
-        .map(|&track| Track {
-            id: track,
-            name: song.name(&names, stage, track),
-            why: why_silent(&names, track, (from, to), round.as_ref()),
-            goes_nowhere: records.goes_nowhere(track),
-            is_fed: reading.arrives(track),
-            spelled: names.notes,
-        })
-        .collect();
-    let heard: Vec<String> = match only_these {
-        true => known.iter().map(|track| track.name.clone()).collect(),
-        false => vec![],
-    };
+    let each = tracks.iter().map(|&track| song.name(&names, stage, track));
+    let track_names: Vec<String> = each.collect();
+    let heard = if only_these { &track_names[..] } else { &[] };
     let mut first = match &round {
         Some(round) => round.first.clone(),
         None => {
-            let mut first = first_line(stage, bars, &heard) + &song.tried;
+            let mut first = first_line(stage, bars, heard) + &song.tried;
             first += &elsewhere(stage, &names);
             // One that only goes into what's asked for is in it too.
             let is_heard = |track: Id| {
@@ -352,7 +331,6 @@ fn some_bars(
     }
     let master = names.name(Id::MAIN);
     let not_loaded = not_loaded(dawai, records, &tracks);
-    let map = stage::time_map(records);
     let ends = bar_ends(&names, from, bars);
     let (one, last) = bars;
     // Before a list of all its beats is made, which for millions of bars takes hundreds of megabytes.
@@ -368,72 +346,56 @@ fn some_bars(
             ),
         ));
     }
-    let kick = kick::Kick::of(&names);
-    let (compared, fed) = compared(records, &tracks);
-    let clashing = Clashing {
-        tracks: compared,
-        fed,
-        from,
-        to,
-        bars: names.bars().clone(),
-        only_two: only_these && tracks.len() == 2,
-    };
     // Only for bars of the timeline: what goes round has no sections.
     let stretches = match round {
         Some(_) => along::Stretches::default(),
         None => {
-            let listened: Vec<(Id, &str)> =
-                known.iter().map(|one| (one.id, &one.name[..])).collect();
+            let listened = tracks.iter().zip(&track_names);
+            let listened: Vec<(Id, &str)> = listened.map(|(&id, name)| (id, &name[..])).collect();
             let span = (from, to);
             along::stretches(records, names.bars(), &listened, only_these, span, bars)
         }
-    };
-    let among = Among {
-        ends: stretches.ends(),
-        all: tracks.clone(),
-        tracks: clashing.tracks.clone(),
-        map,
-        from,
-        to,
-        only: match known[..] {
-            [Track { id, is_fed, .. }] if !is_fed => Some(id),
-            _ => None,
-        },
-    };
-    let cut = Cut {
-        start: from != Ticks(0),
-        end: true,
-    };
-    let to_hear = ToHear::Bars {
-        from,
-        to,
-        tracks,
-        only_these,
-        launched: round
-            .as_ref()
-            .map_or_else(Vec::new, |round| round.launched.clone()),
-        given: round.as_ref().and_then(|round| round.given.clone()),
     };
     // What the tracks play besides what's in these bars.
     let besides = match &round {
         Some(round) => {
             let says = round.automated;
-            says.map_or_else(String::new, |says| says(&names, &known, bars.1))
+            says.map_or_else(String::new, |says| says(&names, &tracks, bars.1))
         }
         None => {
-            let heard: Vec<Id> = known.iter().map(|one| one.id).collect();
             let starts = stage::time_map(records).seconds(from).0;
-            feeds_back::heard_from_later(records, &heard, starts, bars.0, !only_these)
+            feeds_back::heard_from_later(records, &tracks, starts, bars.0, !only_these)
         }
+    };
+    let only_two = only_these && tracks.len() == 2;
+    let measuring = Measuring::new(
+        &names,
+        tracks,
+        only_these,
+        (from, to),
+        round.as_ref(),
+        stretches.ends(),
+    );
+    let known = measuring.known;
+    let words = Words {
+        first,
+        master,
+        called: track_names,
+        spelled: names.notes,
+        bars: names.bars().clone(),
+        only_two,
+        stretches,
+        not_loaded,
+        besides,
     };
     let round_too_long = round.map(|round| round.too_long);
     let aim = aimed.as_ref().map(|aimed| (aimed.limiter, aimed.aim));
     let measured = measured(
         dawai,
         song.records,
-        to_hear,
-        cut,
-        Some(among),
+        measuring.to_hear,
+        measuring.cut,
+        Some(measuring.among),
         None,
         aim,
         called,
@@ -448,28 +410,8 @@ fn some_bars(
         if let Some((Push::OutOfTime, _)) = &heard.push {
             return Err(busy());
         }
-        Ok(reply(
-            &first,
-            &master,
-            known,
-            &heard,
-            &clashing,
-            &stretches,
-            &kick,
-            &not_loaded,
-            aimed.as_ref(),
-            &besides,
-        ))
+        Ok(words.reply(&known, &heard, aimed.as_ref()))
     }))
-}
-
-fn why_silent(names: &Names, track: Id, bars: (Ticks, Ticks), round: Option<&Round>) -> Why {
-    let is_grid = round.is_some_and(|round| !round.launched.is_empty());
-    let why = Why::new(names, track, (!is_grid).then_some(bars));
-    match round.and_then(|round| round.no_notes.as_ref()) {
-        Some((of, says)) if *of == track => why.with_no_notes(says),
-        _ => why,
-    }
 }
 
 /// `Row 1, once round from silence: 4 bars, after #417. Only its clips play.`
@@ -508,7 +450,7 @@ fn too_long_round(grid: &asked::Grid, names: &Names) -> Refusal {
 }
 
 /// For clips of the grid, when a curve of the timeline moves a setting of a track that's heard, or of Master.
-fn automated_by_the_timeline(names: &Names, heard: &[Track], last: i64) -> String {
+fn automated_by_the_timeline(names: &Names, heard: &[Id], last: i64) -> String {
     let records = names.records;
     let mut settings = vec![];
     for (id, curve) in records.of(Kind::Curve) {
@@ -523,7 +465,7 @@ fn automated_by_the_timeline(names: &Names, heard: &[Track], last: i64) -> Strin
         };
         let is_heard = |node| {
             let track = track_of(records, node);
-            track.is_some_and(|on| on == Id::MAIN || heard.iter().any(|one| one.id == on))
+            track.is_some_and(|on| on == Id::MAIN || heard.contains(&on))
         };
         // A macro is on no track: it counts when it goes into one that's heard.
         let mut cables = records.naming_of(node, Kind::Cable);
@@ -597,24 +539,6 @@ pub(crate) fn bar_ends(names: &Names, from: Ticks, (one, last): (i64, i64)) -> V
     ends.collect()
 }
 
-/// Which of these tracks are compared for clashes, as places in the list. One that another of them goes into, by itself or
-/// through others, has that one's sound in it: a group, or a shared reverb. One that goes nowhere isn't heard.
-/// The second list is those that are left out because another goes into them.
-fn compared(records: &Records, tracks: &[Id]) -> (Vec<usize>, Vec<usize>) {
-    let reading = Reading::of(records);
-    let mut fed = HashSet::new();
-    for &track in tracks {
-        fed.extend(reaches(records, &reading, track));
-    }
-    let compared = tracks.iter().enumerate();
-    let compared =
-        compared.filter(|(_, track)| !fed.contains(*track) && !records.goes_nowhere(**track));
-    let compared = compared.map(|(place, _)| place).collect();
-    let others = tracks.iter().enumerate();
-    let others = others.filter(|(_, track)| fed.contains(*track) && !records.goes_nowhere(**track));
-    (compared, others.map(|(place, _)| place).collect())
-}
-
 /// The tracks that this one's sound goes into, by itself or through others. Master isn't among them.
 fn reaches(records: &Records, reading: &Reading, track: Id) -> HashSet<Id> {
     let (mut from, mut reached) = (vec![track], HashSet::new());
@@ -634,57 +558,21 @@ fn reaches(records: &Records, reading: &Reading, track: Id) -> HashSet<Id> {
     reached
 }
 
-/// What the words about clashes need, once the song has been let go.
-struct Clashing {
-    /// The tracks that are compared, as places among those listened to.
-    tracks: Vec<usize>,
-    /// Those that others go into.
-    fed: Vec<usize>,
-    from: Ticks,
-    to: Ticks,
+/// What the words need besides what was measured, once the song has been let go.
+struct Words {
+    first: String,
+    master: String,
+    /// What each track is called.
+    called: Vec<String>,
+    /// How the song's key spells their notes.
+    spelled: NoteNames,
     bars: Bars,
     /// Only two tracks were asked for, so there's no closer look to offer.
     only_two: bool,
-}
-
-impl Clashing {
-    /// `17|3.5`, for a place counted in beats as `measure` gives them: 1 is `from`, and each is a quarter note, or what's
-    /// left of one before `to`.
-    fn place(&self, beat: f64) -> String {
-        let beat = beat - 1.0;
-        let quarter = |n: f64| (self.from.0 + n as i64 * TICKS_PER_QUARTER).min(self.to.0);
-        let (one, next) = (quarter(beat.floor()), quarter(beat.floor() + 1.0));
-        let part = (beat.fract() * (next - one) as f64).round() as i64;
-        self.bars.place(Ticks(one + part))
-    }
-
-    /// The lines about clashes, and about tracks with notes of their own that aren't compared.
-    fn says(&self, known: &[String], heard: &Heard) -> String {
-        let own = self
-            .fed
-            .iter()
-            .filter(|&&place| heard.pitches.get(place).is_some_and(|all| !all.is_empty()));
-        let own: Vec<&str> = own.map(|&at| known[at].as_str()).collect();
-        self.found(known, heard) + &say::not_compared(&own)
-    }
-
-    /// Nothing if there aren't two tracks to compare that can be heard.
-    fn found(&self, known: &[String], heard: &Heard) -> String {
-        let Some(found) = &heard.clashes else {
-            return String::new();
-        };
-        let is_heard = |place: &&usize| heard.numbers.get(**place + 1).is_some_and(|it| !it.silent);
-        if self.tracks.iter().filter(is_heard).count() < 2 {
-            return String::new();
-        }
-        let names: Vec<&str> = self.tracks.iter().map(|&at| known[at].as_str()).collect();
-        say::clashes(
-            &found.worst,
-            &names,
-            &|beat| self.place(beat),
-            self.only_two,
-        )
-    }
+    stretches: along::Stretches,
+    not_loaded: Vec<String>,
+    /// What the tracks play besides what's in these bars.
+    besides: String,
 }
 
 fn one_note(
@@ -1023,79 +911,84 @@ pub(crate) fn waiting(stage: &Stage) -> String {
     }
 }
 
-fn reply(
-    first: &str,
-    master: &str,
-    known: Vec<Track>,
-    heard: &Heard,
-    clashing: &Clashing,
-    stretches: &along::Stretches,
-    kick: &kick::Kick,
-    not_loaded: &[String],
-    aimed: Option<&Aimed>,
-    besides: &str,
-) -> String {
-    let [together, each @ ..] = &heard.numbers[..] else {
-        return first.into();
-    };
-    let names: Vec<String> = known.iter().map(|track| track.name.clone()).collect();
-    let clashes = clashing.says(&names, heard);
-    let on_kick = kick.counts(&heard.starts);
-    let off_time = off_time(&known, heard, &clashing.bars);
-    let tracks = known.into_iter().zip(each).zip(&heard.pitches);
-    let tracks: Vec<say::Track> = tracks
-        .map(|((track, numbers), pitches)| {
-            let range = pitches.iter().min().zip(pitches.iter().max());
-            say::Track {
-                name: track.name,
-                numbers: *numbers,
-                why_silent: broken_on(heard, track.id).unwrap_or_else(|| track.why.says(pitches)),
-                notes: range.map(|(low, high)| (pitches.len(), *low, *high)),
-                on_kick: on_kick.get(&track.id).copied(),
-                pieces: heard.pieces.clone().unwrap_or_default(),
-                swing: heard.swings.and_then(|swings| swings.moves),
-                brighter: heard.swings.and_then(|swings| swings.brighter),
-                is_fed: track.is_fed,
-                goes_nowhere: track.goes_nowhere,
-                spelled: track.spelled,
-            }
-        })
-        .collect();
-    let mut after = say::broken(&heard.broken) + &say::missing(not_loaded);
-    if let (Some(aimed), Some((found, broke))) = (aimed, &heard.push)
-        && let Some(line) = say::push(aimed, together.loudness, found, broke)
-    {
-        after = format!("\n\n{line}{after}");
-    }
-    after += besides;
-    let after = say::timing(&off_time) + &after;
-    let along = along::says(stretches, &heard.along);
-    say::reply(first, master, together, &tracks, &clashes, &along, &after)
-}
-
-/// The tracks that have notes that start late or make no sound, with the bars and beats of those. A track that's silent
-/// all through isn't one: its own line says why.
-fn off_time(known: &[Track], heard: &Heard, bars: &Bars) -> Vec<say::OffTime> {
-    let off = heard.timing.iter().filter_map(|(place, timing)| {
-        let is_heard = heard.numbers.get(place + 1).is_some_and(|it| !it.silent);
-        if !is_heard || timing.late.is_empty() && timing.silent.is_empty() {
-            return None;
+impl Words {
+    fn reply(&self, known: &Known, heard: &Heard, aimed: Option<&Aimed>) -> String {
+        let Some(found) = known.found(heard) else {
+            return self.first.clone();
+        };
+        let each = known.tracks.iter().zip(&self.called);
+        let each = each.zip(found.tracks.iter().zip(&heard.pitches));
+        let tracks = each.map(|((track, name), (its, pitches))| say::Track {
+            name: name.clone(),
+            numbers: its.numbers,
+            why_silent: match its.silent {
+                None => String::new(),
+                Some(Silence::Broke(_)) => broken_on(heard, its.id).unwrap_or_default(),
+                Some(_) => track.why.says(pitches),
+            },
+            notes: its.notes,
+            on_kick: its.on_kick,
+            pieces: heard.pieces.clone().unwrap_or_default(),
+            swing: heard.swings.and_then(|swings| swings.moves),
+            brighter: heard.swings.and_then(|swings| swings.brighter),
+            is_fed: track.is_fed,
+            goes_nowhere: track.goes_nowhere,
+            spelled: self.spelled,
+        });
+        let tracks: Vec<say::Track> = tracks.collect();
+        let mut after = say::broken(&found.broken) + &say::missing(&self.not_loaded);
+        if let (Some(aimed), Some((push, broke))) = (aimed, &heard.push)
+            && let Some(line) = say::push(aimed, found.mix.loudness, push, broke)
+        {
+            after = format!("\n\n{line}{after}");
         }
-        let track = known.get(*place)?;
-        let begins = in_time::begins(&heard.starts, track.id);
-        let at = |note: usize| begins.get(note).map(|&at| bars.place(at));
-        let late = timing.late.iter();
-        Some(say::OffTime {
-            name: track.name.clone(),
-            notes: timing.notes,
-            late: late
-                .filter_map(|&(note, by)| Some((at(note)?, by)))
-                .collect(),
-            silent: timing.silent.iter().filter_map(|&note| at(note)).collect(),
-            unclear: timing.unclear,
-        })
-    });
-    off.collect()
+        let off_time = say::timing(&self.off_time(&found, heard));
+        let after = off_time + &after + &self.besides;
+        let clashes = self.clashes(known, &found);
+        let along = along::says(&self.stretches, &heard.along);
+        let (first, master) = (&self.first, &self.master);
+        say::reply(first, master, &found.mix, &tracks, &clashes, &along, &after)
+    }
+
+    /// The lines about clashes, and about tracks with notes of their own that aren't compared.
+    fn clashes(&self, known: &Known, found: &Found) -> String {
+        let has_notes = |place: &&usize| {
+            let track = found.tracks.get(**place);
+            track.is_some_and(|track| track.notes.is_some())
+        };
+        let own = known.fed.iter().filter(has_notes);
+        let own: Vec<&str> = own.map(|&at| &self.called[at][..]).collect();
+        let names: Vec<&str> = self.called.iter().map(|name| &name[..]).collect();
+        let place = |beat| self.bars.place(known.at(beat));
+        let clashes = found.clashes.as_ref().map_or_else(String::new, |worst| {
+            say::clashes(worst, &names, &place, self.only_two)
+        });
+        clashes + &say::not_compared(&own)
+    }
+
+    /// The tracks that have notes that start late or make no sound, with the bars and beats of those. A track that's silent
+    /// all through isn't one: its own line says why.
+    fn off_time(&self, found: &Found, heard: &Heard) -> Vec<say::OffTime> {
+        let off = heard.timing.iter().filter_map(|(place, timing)| {
+            let track = found.tracks.get(*place)?;
+            if track.numbers.silent || timing.late.is_empty() && timing.silent.is_empty() {
+                return None;
+            }
+            let begins = in_time::begins(&heard.starts, track.id);
+            let at = |note: usize| begins.get(note).map(|&at| self.bars.place(at));
+            let late = timing.late.iter();
+            Some(say::OffTime {
+                name: self.called[*place].clone(),
+                notes: timing.notes,
+                late: late
+                    .filter_map(|&(note, by)| Some((at(note)?, by)))
+                    .collect(),
+                silent: timing.silent.iter().filter_map(|&note| at(note)).collect(),
+                unclear: timing.unclear,
+            })
+        });
+        off.collect()
+    }
 }
 
 /// A better reason for silence than any that's in the song.

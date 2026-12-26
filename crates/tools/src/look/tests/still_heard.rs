@@ -114,6 +114,7 @@ fn a_node_that_failed_can_still_be_restarted() {
         stage: &made.stage,
         is_playing: true,
         is_silent: false,
+        volume: None,
         would_be_heard: false,
         while_playing: true,
         failed: &failed,

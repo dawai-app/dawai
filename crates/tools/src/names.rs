@@ -6,6 +6,7 @@ use crate::about::{
     track_of,
 };
 use crate::places::{Bars, plain};
+use crate::volume;
 use song::{Id, Kind, NoteNames, Part, Record, Records};
 use stage::Stage;
 use std::cell::{OnceCell, RefCell};
@@ -308,6 +309,9 @@ impl<'a> Names<'a> {
                 let tracks = self.records.of(Kind::Track);
                 let on = tracks.flat_map(|(track, _)| self.called(Some(track), name));
                 let on: Vec<String> = on.map(|id| self.name(*id)).collect();
+                if on.is_empty() && volume::is_meant(name) {
+                    return Err(volume::cant());
+                }
                 let fix = match &on[..] {
                     [] => self.the_tracks(),
                     some => format!("On a track there's {}", few(some)),
