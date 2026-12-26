@@ -115,6 +115,7 @@ The same one in Song and below Clips and Sound.
 - **Heights:** piano rows 12 px. Drums 30 to 48 px a row; they scroll if they don't all fit. Below the last drum it's plain dark.
 - **Drum names** too long for the strip take two lines, then "…", and pointing at one says it in full.
 - **Escape** clears the selection first, then closes the panel in Song.
+- **Hearing a note (#164):** a key or drum's name while held, a note when pressed, drawn or dragged to a new pitch, a drum box when painted; by keyboard, adding a note or Option with Up or Down. The key that's down is lit. When nobody hears it, a passing notice says why: "“Bass” is muted, so you don’t hear it.", "Another track is soloed, so you don’t hear “Bass”.", "“Bass” has nothing that plays notes.", "“Bass” is still loading, so you don’t hear it yet."
 - **Velocity:** a strip 36 px high under the notes, 1 to 127. Drag a bar, or across to paint. Selected notes move together. In a step grid it shows the row you're on. By keyboard, Tab to the strip: Up and Down change it by 10, with Shift by 1. Cmd+Up and Down do the same from the notes.
 - **A grid clip's bar lines** use its own signature, or the song's first.
 
