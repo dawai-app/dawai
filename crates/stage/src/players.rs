@@ -28,6 +28,7 @@ mod settings;
 mod tracks;
 
 pub(crate) use ahead::Expected;
+pub use ahead::FirstLoops;
 use line::Line;
 use rounds::Round;
 pub use rounds::is_too_short;
@@ -436,6 +437,7 @@ impl Stage {
             by.given = Some(Given {
                 clip: one.clip,
                 from: Ticks(from),
+                begins: Ticks(from),
                 long: one.round.long,
                 notes: one.notes,
             });

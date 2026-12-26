@@ -150,6 +150,7 @@ impl Desk {
             tracks: vec![],
             only_these: false,
             launched: vec![],
+            given: None,
         })
     }
 

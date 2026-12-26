@@ -26,6 +26,7 @@ use crate::performed::{covered, moved};
 use crate::slow::{self, Turn};
 use crate::{BroughtIn, Call, Refusal, heard, tempo};
 use act::Act;
+pub(crate) use players::refused as code_refused;
 use serde_json::Value as Json;
 use song::{Fact, Id, Kind, Outcome, Records, Song, SongDraft, Step, Who};
 use stage::{Ask, Refused, When};

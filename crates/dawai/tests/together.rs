@@ -21,6 +21,8 @@ mod jam;
 mod people;
 #[path = "together/picks.rs"]
 mod picks;
+#[path = "together/players.rs"]
+mod players;
 #[path = "together/ramp.rs"]
 mod ramp;
 #[path = "together/songs.rs"]

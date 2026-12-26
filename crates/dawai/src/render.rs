@@ -16,7 +16,9 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::Duration;
 use time::{BarBeat, Seconds, Ticks, TimeMap};
-use translator::{Performed, Plays, Recordings, Translator, comes_from, node_id, shut_all_but};
+use translator::{
+    ByPlayer, Given, Performed, Plays, Recordings, Translator, comes_from, node_id, shut_all_but,
+};
 
 mod ends;
 mod push;
@@ -58,6 +60,9 @@ pub enum What {
         /// Clips of the grid. If there are any, each plays as if launched at the song's start, `from` is 0, and no other
         /// track plays anything. If there are none, it's the timeline.
         launched: Vec<Id>,
+        /// The notes that a player gives a track in the place of what's written, for all of this. Then no other track plays
+        /// anything, as with clips of the grid. If its clip is in the grid, that's launched too.
+        given: Option<(Id, Given)>,
     },
     /// The same stretch, with only these tracks heard. After each of them it also hands over what arrives at Master, before
     /// anything on it: what's recorded from there can go back into the song, and then passes Master once.
@@ -81,13 +86,18 @@ pub enum What {
 }
 
 /// What each track plays. With clips of the grid, each goes round on its track as if launched at the song's start, and
-/// the other tracks play nothing.
-fn played(song: &Records, from: Ticks, launched: &[Id]) -> Result<Performed, String> {
+/// the other tracks play nothing. So it is with a player's notes.
+fn played(
+    song: &Records,
+    from: Ticks,
+    launched: &[Id],
+    given: Option<&(Id, Given)>,
+) -> Result<Performed, String> {
     let mut performed = Performed::default();
-    if launched.is_empty() {
+    if launched.is_empty() && given.is_none() {
         return Ok(performed);
     }
-    if from != Ticks(0) {
+    if !launched.is_empty() && from != Ticks(0) {
         return Err("clips of the grid are heard from the start".into());
     }
     for &clip in launched {
@@ -104,6 +114,14 @@ fn played(song: &Records, from: Ticks, launched: &[Id]) -> Result<Performed, Str
         if performed.tracks.insert(track, plays).is_some() {
             return Err("a track plays one clip at a time".into());
         }
+    }
+    if let Some((track, given)) = given {
+        performed.tracks.entry(*track).or_default();
+        let plays = ByPlayer {
+            over: Ticks(0),
+            given: Some(given.clone()),
+        };
+        performed.players.insert(*track, plays);
     }
     for (track, _) in song.of(Kind::Track) {
         performed.tracks.entry(track).or_insert(Plays::Nothing);
@@ -169,6 +187,7 @@ impl Render {
                     tracks: vec![],
                     only_these: false,
                     launched: vec![],
+                    given: None,
                 },
             };
         }
@@ -182,13 +201,17 @@ impl Render {
                 tracks,
                 only_these: true,
                 launched: vec![],
+                given: None,
             };
         }
         let rate = self.rate;
         let performed = match self.what {
             What::Bars {
-                from, ref launched, ..
-            } => played(&self.song, from, launched)?,
+                from,
+                ref launched,
+                ref given,
+                ..
+            } => played(&self.song, from, launched, given.as_ref())?,
             _ => Performed::default(),
         };
         let plan = Translator::default().plan(&self.song, &performed, &self.recordings)?;

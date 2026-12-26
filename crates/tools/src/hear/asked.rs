@@ -1,9 +1,10 @@
 //! What an agent wants to hear: some bars, rows or clips of the grid, or one note through a track.
 use crate::Refusal;
-use crate::about::{in_order, listed, time_in, track_of};
+use crate::about::{in_order, listed, shown_name, time_in, track_of};
 use crate::cue::nothing_in;
 use crate::names::Names;
 use crate::places::{self, Rows};
+use crate::players::clip_of;
 use serde_json::{Map, Value};
 use song::{Id, Kind};
 use time::Ticks;
@@ -15,6 +16,8 @@ pub enum Asked {
     Note(Note),
     /// A sample by itself, slice by slice.
     Sample(Id),
+    /// The first loops of a player that's on a clip.
+    Player(Id),
 }
 
 /// Rows and clips of the grid, heard once round.
@@ -52,6 +55,11 @@ pub fn read(names: &Names, fields: &Map<String, Value>) -> Result<Asked, Refusal
     let what = fields.get("what").and_then(Value::as_array);
     let what = what.into_iter().flatten().filter_map(Value::as_str);
     let what: Vec<&str> = what.collect();
+    let with = ["bars", "note", "aim"].into_iter();
+    let with: Vec<&str> = with.filter(|name| text(*name).is_some()).collect();
+    if let Some(player) = player_alone(names, &what, &with)? {
+        return Ok(Asked::Player(player));
+    }
     if text("aim").is_some() {
         let note = text("note").is_some();
         if let Some(grid) = what
@@ -234,6 +242,42 @@ fn sample_alone(names: &Names, what: &[&str]) -> Result<Option<Id>, Refusal> {
             format!(r#"Use "what": [{}]"#, serde_json::json!(name)),
         )),
     }
+}
+
+/// The player that's asked for. A row or a clip of the grid comes first, then a sample, and with one of these fields a track.
+fn player_alone(names: &Names, what: &[&str], with: &[&str]) -> Result<Option<Id>, Refusal> {
+    let mut players = what.iter().filter_map(|name| {
+        let thing = names.find_one_of(name, &[Kind::Player]).ok()?;
+        let is_one = thing.id.kind() == Kind::Player && thing.part.is_none();
+        let is_other = || {
+            in_grid(names, name).is_some()
+                || sample_called(names, name).is_some()
+                || !with.is_empty() && is_track(names, name)
+        };
+        (is_one && !is_other()).then_some(thing.id)
+    });
+    let Some(player) = players.next() else {
+        return Ok(None);
+    };
+    let name = shown_name(names.records, player);
+    if what.len() > 1 {
+        let wrong = format!("{name} is a player, and hear takes one of those by itself");
+        return Err(Refusal::new(wrong, "Leave the others out"));
+    }
+    if !with.is_empty() {
+        let fields: Vec<String> = with.iter().map(|field| format!("\"{field}\"")).collect();
+        let fix = match with {
+            ["note" | "aim"] => "Leave it out",
+            _ => "Leave them out",
+        };
+        let wrong = format!("{name} is a player, so it takes no {}", fields.join(" or "));
+        return Err(Refusal::new(wrong, fix));
+    }
+    if clip_of(names.records, player).is_none() {
+        let wrong = format!("{name} isn't on a clip, and hear can't take it yet");
+        return Err(Refusal::new(wrong, "Start it, and look at it"));
+    }
+    Ok(Some(player))
 }
 
 fn is_track(names: &Names, name: &str) -> bool {
@@ -562,6 +606,53 @@ mod tests {
             gone.starts_with("There's nothing called \"bas\". "),
             "{gone}"
         );
+    }
+
+    #[test]
+    fn a_player_is_heard_by_itself_and_only_on_a_clip() {
+        let mut small = small();
+        let mut player = |name: &str, on: Id| {
+            let fields = [
+                ("name", name.into()),
+                ("on", on.into()),
+                ("code", "function loop() { return [] }".into()),
+                ("seed", 1i64.into()),
+                ("by", "Fern".into()),
+            ];
+            small.made.make(Kind::Player, fields)
+        };
+        let gaps = player("gaps", small.idea);
+        player("breaks", Id::SONG);
+        let names = Names::new(small.made.song().records());
+        let read = |fields: Value| {
+            let read = read(&names, fields.as_object().unwrap());
+            read.map_err(|no| no.to_string())
+        };
+        assert_eq!(read(json!({"what": ["Gaps"]})), Ok(Asked::Player(gaps)));
+        for (fields, want) in [
+            (
+                json!({"what": ["bass", "gaps"]}),
+                "gaps is a player, and hear takes one of those by itself. Leave the others out.",
+            ),
+            (
+                json!({"what": ["gaps"], "bars": "1-2"}),
+                r#"gaps is a player, so it takes no "bars". Leave them out."#,
+            ),
+            (
+                json!({"what": ["gaps"], "note": "C2 1"}),
+                r#"gaps is a player, so it takes no "note". Leave it out."#,
+            ),
+            (
+                json!({"what": ["gaps"], "bars": "1-2", "aim": "-9"}),
+                r#"gaps is a player, so it takes no "bars" or "aim". Leave them out."#,
+            ),
+            (
+                json!({"what": ["breaks"]}),
+                "breaks isn't on a clip, and hear can't take it yet. Start it, and look at it.",
+            ),
+        ] {
+            assert_eq!(read(fields), Err(want.into()));
+        }
     }
 
     #[test]
