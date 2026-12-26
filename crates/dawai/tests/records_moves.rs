@@ -188,7 +188,7 @@ fn closing_writes_what_a_hand_did() {
     let mut nodes = records.of(Kind::Node).map(|(id, _)| id);
     let node = nodes.find(is_filter).unwrap();
     drop(nodes);
-    let stored = records.value(node, "set.cutoff").cloned();
+    let stored = records.value(node, "set.cutoff");
     link::Dawai::records(&mut open, true, person().by).unwrap();
     open.play().unwrap();
     open.go_on(BEAT, |_| {}).unwrap();
@@ -198,7 +198,7 @@ fn closing_writes_what_a_hand_did() {
     open.close().unwrap();
     assert_eq!(open.stage().recording(), None);
     let records = open.stage().song().records();
-    assert_eq!(records.value(node, "set.cutoff").cloned(), stored);
+    assert_eq!(records.value(node, "set.cutoff"), stored);
     let written = records
         .of(Kind::Point)
         .filter(|(_, one)| one.get("value") == Some(&3_000.0.into()));

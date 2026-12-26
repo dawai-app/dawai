@@ -1725,7 +1725,9 @@ mod tests {
         Automated, By, Cleared, CurveOf, Kind, NodeInfo, Outcome, Scale, Setting, Step,
         Unautomated, Who, Written,
     };
-    use stage::{Ask, EndedByIt, Place, Stage, Things, ToKeep, UndoneBy, When, WhichBars};
+    use stage::{
+        Ask, EndedByIt, Place, Recorded, Stage, Things, ToKeep, UndoneBy, When, WhichBars, Writing,
+    };
     use std::collections::BTreeSet;
     use std::sync::Arc;
 

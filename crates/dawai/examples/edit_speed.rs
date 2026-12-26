@@ -279,6 +279,15 @@ fn of_some(mut all: Vec<f64>) -> String {
     format!("{:.1} ({:.1})", all[0], all[all.len() / 2])
 }
 
+fn of_all(mut all: Vec<f64>) -> String {
+    all.sort_by(f64::total_cmp);
+    let [middle, most] = [all[all.len() / 2], all[all.len() - 1]];
+    format!(
+        "{middle:.2} ms in the middle, {most:.2} at worst, of {}",
+        all.len()
+    )
+}
+
 fn words(no: &dyn std::fmt::Debug) -> String {
     format!("{no:?}").chars().take(120).collect()
 }
@@ -1197,11 +1206,13 @@ fn says_recorded(what: &str, song: &Song) -> Result<(), String> {
             writes.push(took);
         }
     }
-    let [off, on] = pieces.map(of_some);
+    let [off, on] = pieces.map(of_all);
     println!(
-        "{what}: writing a minute takes {} ms. 10 ms of playing takes {off} ms, and {on} while it's recorded",
-        of_some(writes)
+        "{what}, the edit that writes a minute of it: {}",
+        of_all(writes)
     );
+    println!("{what}, 10 ms of playing with a hand on it: {off}");
+    println!("{what}, the same while it's recorded: {on}");
     Ok(())
 }
 
