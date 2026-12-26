@@ -334,12 +334,11 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
   - The loop that a running player plays now is repeated. The player isn't asked for new ones, and the reply says so.
   - Not in it: a sound that somebody tries out, and what still rings from more than about four seconds before.
   - It moves on, so two of them can be of different bars. To compare a change, measure the same `bars` before and after.
-
 - **A row or clips of the grid are played once round,** from silence, as if they had been launched at the song's start, for as long as the longest loop. No other track plays.
 - **A sample by itself is measured slice by slice,** straight from its recording: where each starts, its peak and its brightness. Nothing is played.
 - **A player on a clip is measured by itself, before anybody hears it:** its first four loops, from silence, whether it runs or not, so that before and after can be compared. Fewer if fewer fit in a clip of the timeline. That one plays at its own bars, with the timeline's automation there. Only its track plays. With `steps`, new code or a new player can be measured too. The settings it moves are in it, and the reply names them.
 - **A player on the song or on a setting needs `bars`,** 16 at most. They're played as if it had been started at the first of them, with its loops counted from 1, and all of it is measured, as `bars` alone does. So the same call without `what` is the "before". Everything else plays as written: no other player, nothing launched, and no hand or ramp. A setting that a later loop leaves out stays where it was, and a track that a loop leaves out has the written notes.
-- **Everything else has the notes that are written.** The reply names each running player on a clip that it plays, and how to measure that. Without `bars` a name means a row or a clip first, then a sample, then a player, and last a track.
+- **Everything else with `bars` has the notes that are written.** The reply names each running player on a clip that it plays, and how to measure that. Without `bars` a name means a row or a clip first, then a sample, then a player, and last a track.
 
 | | What it gives | Not there yet |
 |---|---|---|
