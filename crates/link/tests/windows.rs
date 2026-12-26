@@ -2512,44 +2512,24 @@ fn an_exact_name_comes_first_and_hides_nothing() {
 }
 
 #[test]
-fn a_window_is_told_only_the_best_and_how_many_others_there_are() {
-    let names: Vec<String> = (1..=60).map(|n| format!("Tom {n}")).collect();
-    let names: Vec<&str> = names.iter().map(String::as_str).collect();
-    let (desk, mut window) = with_samples(&names);
-    let theirs = searched(&desk, "tom");
-    let answer = answer(&mut window, json!({"is": "find", "for": "tom"}));
-    assert_eq!(answer["more"], theirs.len() - 50);
-    let mine = found(&mut window, json!({"is": "find", "for": "tom"}));
-    assert_eq!(mine, theirs[..50]);
-}
-
-#[test]
-fn many_samples_dont_push_out_what_a_window_shows_alone() {
+fn a_window_is_told_only_the_best_of_each_sort_and_how_many_others_there_are() {
     let names: Vec<String> = (1..=60).map(|n| format!("Effect {n}")).collect();
     let names: Vec<&str> = names.iter().map(String::as_str).collect();
     let (desk, mut window) = with_samples(&names);
     // The samples have the word in their names, so all of them are better than any effect.
     let theirs = searched(&desk, "effect");
-    let is = |kind: &'static str| theirs.iter().filter(move |one| one.0 == kind);
-    assert!(
-        theirs[..60].iter().all(|one| one.0 == "sample"),
-        "{theirs:?}"
-    );
-    assert!(
-        is("node").count() > 0 && is("node").count() <= 50,
-        "{theirs:?}"
-    );
+    let samples: Vec<_> = theirs.iter().filter(|one| one.0 == "sample").collect();
+    assert_eq!(samples.len(), 60);
+    assert_eq!(theirs[..60].iter().collect::<Vec<_>>(), samples);
+    let others = theirs.len() - 60;
+    assert!((1..=50).contains(&others), "{theirs:?}");
 
     let answer = answer(&mut window, json!({"is": "find", "for": "effect"}));
     let mine = found(&mut window, json!({"is": "find", "for": "effect"}));
-    let cut: Vec<_> = is("sample").skip(50).collect();
-    let kept: Vec<_> = theirs
-        .iter()
-        .filter(|one| !cut.contains(one))
-        .cloned()
-        .collect();
-    assert_eq!(mine, kept);
-    assert_eq!(answer["more"], cut.len());
+    // Ten samples too many. No effect is pushed out by them.
+    assert_eq!(answer["more"], 10);
+    let kept = theirs.iter().filter(|one| !samples[50..].contains(one));
+    assert_eq!(mine, kept.cloned().collect::<Vec<_>>());
 }
 
 #[test]
