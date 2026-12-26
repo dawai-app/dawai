@@ -58,6 +58,7 @@ export interface ClipActs {
   splitClips: (ids: readonly string[], at: number) => Promise<string[] | void> | void; // the second parts
   renameClip: (id: string, name: string) => Promise<string | void> | string | void; // what's wrong, as `renameMacro` answers
   loopClip: (id: string, beats: number) => Promise<string | void> | void; // how long its loop is. What's wrong, as `setTempo` answers
+  doubleLoop: (id: string) => Promise<void> | void; // twice as long, and the second half is a copy of the first
   putInSong: (id: string, at: number) => Promise<void> | void; // a copy of a clip in the grid, on its track's timeline
   // every clip of a row, each on its own track after the song's last clip, all as long as the longest loop
   putRowInSong: (row: string, name: string) => Promise<void> | void;

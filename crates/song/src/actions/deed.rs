@@ -18,6 +18,8 @@ pub enum Deed {
     Trimmed(Id),
     /// A clip, and its second part.
     Split(Id, Id),
+    /// A clip whose loop is twice as long, with a copy in the second half.
+    Doubled(Id),
     Cleared {
         tracks: Vec<Id>,
         from: Ticks,
