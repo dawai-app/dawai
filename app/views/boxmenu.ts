@@ -5,11 +5,12 @@ import { notYet, type Act, type Node } from "./model.ts";
 
 type Does = Parameters<Act["box"]>[2];
 
-/** `control`: it moves a setting and no sound goes through it. `run`: asks for it,
+/** `control`: it moves a setting and no sound goes through it. `connect`: picks what it should move. `run`: asks for it,
  *  and sees to where the keyboard goes then. */
-export function boxMenu(act: Act, n: Node, { control, open, rename, run }: { control?: boolean; open?: () => void; rename: () => void; run: (does: Does) => void }): MenuItem[] {
+export function boxMenu(act: Act, n: Node, { control, open, connect, rename, run }: { control?: boolean; open?: () => void; connect?: () => void; rename: () => void; run: (does: Does) => void }): MenuItem[] {
   const move = (name: string, does: "earlier" | "later", why: string): MenuItem => ({ name, cannot: n.order![does] ? undefined : n.order![does] === null ? "Two sounds join there." : why, onPress: () => run(does) });
   return [
+    ...(connect ? [{ name: "Connect to…", onPress: connect }] : []),
     ...(failed(n.state) ? [{ name: "Start it again", cannot: notYet(act, "restart"), onPress: () => run("restart") }] : []),
     ...(open ? [{ name: "Open", keys: "↩", onPress: open }] : []), { name: "Rename", keys: "⌘R", onPress: rename },
     { name: n.off ? "Switch on" : "Switch off", keys: "0", disabled: failed(n.state), onPress: () => run("switch") },

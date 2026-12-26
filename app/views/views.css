@@ -187,6 +187,7 @@
 .patch .back-label { position: absolute; z-index: 1; translate: 0 -50%; display: flex; gap: 8px; align-items: center; height: 24px; padding: 0 4px; white-space: nowrap; background: var(--well); }
 .patch .stack { display: grid; gap: 30px; justify-items: start; }
 .patch .stack.beside { margin-left: 34px; } /* another Notes box: it plays beside the one before, not after it */
+.patch .stack.alone { padding-top: var(--row, 0px); } /* a control that moves nothing: in the controls' row */
 /* “Listens to”, under a box with a trigger and in its panel. */
 .listens { display: grid; justify-items: start; gap: 3px; }
 .listens > .node { grid-auto-flow: column; align-items: center; gap: 6px; padding: 4px 4px 4px 11px; white-space: nowrap; }

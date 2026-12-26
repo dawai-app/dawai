@@ -29,7 +29,8 @@ export interface Node { id: string; name: string; hears?: Hears; settings: Setti
  *  (`sound`), and nothing if not. `tap`: where a track's sound is taken. */
 export interface Hears { from: readonly string[]; tap?: Tap; sound: boolean }
 export type Tap = "raw" | "before" | "after";
-export interface Control extends Node { moves: { node: number; setting: number } } // an LFO or envelope in the patch
+/** An LFO or envelope in the patch. Without `moves` it has no cable out: it moves nothing, and stands by itself. */
+export interface Control extends Node { moves?: { node: number; setting: number } }
 
 /** Which note plays it. A clip's notes keep their own, on drums too. */
 export interface DrumRow { name: string; note: number }
@@ -449,7 +450,7 @@ export const lineOf = (t: Pick<Track, "nodes">, at: number) => onLine(t).find((x
 
 /** The boxes of a track that have a trigger, the ones sound goes through first. `at`: the one of its `nodes` it's drawn at. */
 export const listeners = (t: Pick<Track, "nodes" | "controls">): { node: Node; at: number; hears: Hears }[] =>
-  [...t.nodes.map((node, at) => ({ node, at })), ...t.controls.map((node) => ({ node, at: node.moves.node }))].flatMap(({ node, at }) => (node.hears ? [{ node, at, hears: node.hears }] : []));
+  [...t.nodes.map((node, at) => ({ node, at })), ...t.controls.map((node) => ({ node, at: node.moves?.node ?? -1 }))].flatMap(({ node, at }) => (node.hears ? [{ node, at, hears: node.hears }] : []));
 
 /** What something listened to is called, "Kick" or "Drums: Kick", and the track it's of. */
 export function heardAt({ tracks }: Pick<Song, "tracks">, id: string): { name: string; track?: Track } {
