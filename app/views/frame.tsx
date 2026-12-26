@@ -516,7 +516,7 @@ export function AgentsPanel({ song, playing = true, act, agents, onConnect, onCh
       <section>
         <LiveList heading="About to land" count={song.coming.filter((c) => !c.undone).length} empty="Nothing is waiting to land." gone="No longer waiting">
           {song.coming.map((c) => {
-            if (c.undone) return <Row key={c.id} id={changeRow(c.id)} who={c.who} on={c.on} what={c.text} when={`undone by ${c.undone}`} past hint="It may be heard until its undo lands." />;
+            if (c.undone) return <Row key={c.id} id={changeRow(c.id)} who={c.who} on={c.on} what={c.text} when={`undone by ${c.undone}`} past hint="It stays here until its undo lands too. You may hear it before that." />;
             const does = running(c) ? "Stop" : "Cancel";
             return <Row key={c.id} id={changeRow(c.id)} who={c.who} on={c.on} what={c.text} refusal={stays(c)} when={when(c)} actions={[{ name: does, cannot: notYet(act, "cancel"), label: `${does}: ${c.text}`, onPress: () => act.cancel(c.id) }]}>
               {c.waits && <span className="waits">Waits for {c.waits}</span>}
