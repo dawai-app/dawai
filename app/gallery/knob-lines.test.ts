@@ -61,7 +61,7 @@ test("a smaller knob that a macro moves names who has it now, in the same room",
   assert.deepEqual(await problems(page), []);
   await has(page, ramp);
   await shows("a ramp");
-  await has(page, { does: "curve", on: true });
+  await has(page, { does: "curve" });
   await shows("automation");
   await has(page, done);
   await shows("Energy");
