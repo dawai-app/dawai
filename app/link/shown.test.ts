@@ -339,8 +339,8 @@ test("a sound that goes back through a Delay keeps every box, in the order the s
 });
 
 test("what a file has otherwise than what's heard: the words for its value, and which of them are Master's", () => {
-  const w = new Writing(), bass = w.track("Bass", 1), filter = w.node(bass.track, "filter", { set: { cutoff: 400 } }), energy = w.node("song", "macro", { name: "Energy", set: { value: 35 } });
-  const held = new Held(), views = new Shown((held.whole(w.song), held), NODES), master = w.song.find((t) => t.kind === "node" && t.in === "main" && t.is === "level")!.id as Id;
+  const w = new Writing(), master = w.track("Master", 0, "main" as Id).level, bass = w.track("Bass", 1), filter = w.node(bass.track, "filter", { set: { cutoff: 400 } }), energy = w.node("song", "macro", { name: "Energy", set: { value: 35 } });
+  const held = new Held(), views = new Shown((held.whole(w.song), held), NODES);
   const ramp = { by: "a2", does: "ramp", ends: 4 } as const, takes = (...all: Taken[]) => { views.takes(all, "p1", () => "Moss"); return views.music().apart; };
   assert.deepEqual(takes({ ...ramp, set: filter, field: "set.cutoff", back: "curve", file: "curve" }, { ...ramp, set: energy, field: "set.value", back: "song", file: "song" }, { ...ramp, set: master, field: "set.level", back: "curve", file: "song" }),
     [{ name: "Bass cutoff" }, { name: "Energy", has: "35 %" }, { name: "Master level", has: "0 dB", master: true }]);
