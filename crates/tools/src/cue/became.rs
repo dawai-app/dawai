@@ -61,7 +61,12 @@ pub fn told(call: &Call, all: &[(u64, Told)]) -> Vec<String> {
     let mut again = Causes::<u64>(vec![]);
     let mut gone: Vec<(u64, Vec<Gone>)> = vec![];
     // The whole list can be long, so it's only made for what needs it.
-    let needs_list = |what: &Told| matches!(what, Told::Moved { .. } | Told::HeardEarly { .. });
+    let needs_list = |what: &Told| {
+        matches!(
+            what,
+            Told::Moved { .. } | Told::HeardEarly { .. } | Told::WaitsAgain { .. }
+        )
+    };
     let mut waiting = match all.iter().any(|(_, what)| needs_list(what)) {
         true => call.dawai.stage().waiting(),
         false => vec![],
@@ -139,7 +144,12 @@ pub fn told(call: &Call, all: &[(u64, Told)]) -> Vec<String> {
             } else {
                 ("wait", "them")
             };
-            format!("{all} {waits} to land again, because {who} brought {them} back.")
+            // What was cancelled is out of the list. What brings it back is there in its place.
+            let listed = match waiting.iter().any(|one| one.number == *because) {
+                true => format!(" as #{because}"),
+                false => String::new(),
+            };
+            format!("{all} {waits} to land again{listed}, because {who} brought {them} back.")
         },
         |all| {
             let waits = if all.len() == 1 { "waits" } else { "wait" };

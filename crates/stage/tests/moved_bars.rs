@@ -537,17 +537,22 @@ fn bars_that_agents_never_put_in_dont_move_the_loop_when_theyre_stopped() {
         let now = (is_looping(&stage), is_in(&stage), plays(&stage));
         assert_eq!(now, before, "nothing went in, so nothing goes out");
 
-        // Undoing it all puts them in, once.
+        // Undoing it all puts them in at their bar, once.
         let again = stage.undo(undo, person()).unwrap().number;
+        let now = (is_looping(&stage), is_in(&stage), plays(&stage));
+        assert_eq!(now, before, "it waits for its bar again");
+        let at_its_bar = plays_at(&stage, start(8));
+        let landed = stage.play_to_next(10_000_000).unwrap();
+        assert_eq!(landed.edits, [again]);
         let (loops, song) = match undone {
-            true => ((5, 8, true), 6),
-            false => ((7, 10, true), 8),
+            true => ((5, 8, true), 8),
+            false => ((7, 10, true), 10),
         };
         assert_eq!((is_looping(&stage), is_in(&stage)), (Some(loops), song));
-        assert_eq!(plays(&stage), before.2);
+        assert_eq!(plays(&stage), at_its_bar);
         stage.undo(again, person()).unwrap();
-        let now = (is_looping(&stage), is_in(&stage), plays(&stage));
-        assert_eq!(now, before);
+        assert_eq!((is_looping(&stage), is_in(&stage)), (before.0, 8));
+        assert_eq!(plays(&stage), at_its_bar);
     }
 }
 
@@ -562,6 +567,9 @@ fn bars_that_agents_didnt_get_to_take_out_stay_in_when_theyre_stopped() {
     let undo = stage.stop_agents(by("person"), false).unwrap().undo;
     let now = (is_looping(&stage), is_in(&stage), plays(&stage));
     assert_eq!(now, before);
-    stage.undo(undo.unwrap(), person()).unwrap();
+    let again = stage.undo(undo.unwrap(), person()).unwrap().number;
+    assert_eq!(is_looping(&stage), before.0, "it waits for bar 10 again");
+    let landed = stage.play_to_next(10_000_000).unwrap();
+    assert_eq!(landed.edits, [again]);
     assert_eq!(is_looping(&stage), Some((5, 8, true)));
 }

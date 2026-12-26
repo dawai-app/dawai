@@ -2,7 +2,7 @@
 //! At 120 beats a minute in 4/4 a bar is 96,000 samples.
 use common::{all_nodes, by};
 use song::{Id, Kind, Part, Song, Step, Value};
-use stage::{Ask, Asked, News, Stage, Told, When};
+use stage::{Act, Ask, Asked, Loops, News, Stage, Told, When};
 use time::Ticks;
 
 mod common;
@@ -284,5 +284,174 @@ fn what_is_brought_back_before_its_bar_is_never_heard_in_halves() {
                 assert_eq!(t.in_bar(5), -3.0, "{about}");
             }
         }
+    }
+}
+
+/// An agent's edit waits for bar 5: a value, louder or quieter, and maybe a note's velocity with it. It's cancelled, and undo brings
+/// it back. All of it waits for bar 5 again, however often that's done.
+#[test]
+fn what_is_cancelled_and_brought_back_waits_for_its_bar_again() {
+    for (to, with_a_note) in [(0.0, false), (-40.0, false), (0.0, true)] {
+        let mut t = tried();
+        let note = t.note();
+        t.turn(-30.0, person());
+        let mut steps = vec![Step::set(t.level, "set.level", to)];
+        steps.extend(with_a_note.then(|| Step::set(note, "vel", 120i64)));
+        let edit = t.stage.edit(steps, agent(When::AtBar(5)));
+        let edit = edit.unwrap().unwrap().number;
+        let heard = |t: &Tried| (t.level(), t.stage.sound().value(note, "vel"));
+        let before = heard(&t);
+        let mut last = t.stage.cancel(edit, by("person")).unwrap().undo.unwrap();
+        t.stage.take_news();
+        for round in 0..3 {
+            let back = t.undo(last, person());
+            assert_eq!(
+                (heard(&t), t.waiting()),
+                (before.clone(), vec![back.number])
+            );
+            let lands = back.waiting.unwrap().lands.unwrap().sample;
+            assert_eq!(lands, 4 * SAMPLES);
+            let told = |t: &mut Tried| {
+                let news = t.stage.take_news().into_iter();
+                let mut news = news.filter(|news| news.to == by("agent").who);
+                let one = news.next().map(|news| (news.number, news.what));
+                assert_eq!(news.next(), None);
+                one
+            };
+            let because = back.number;
+            assert_eq!(told(&mut t), Some((edit, Told::WaitsAgain { because })));
+            last = t.undo(back.number, person()).number;
+            assert_eq!((heard(&t), t.waiting()), (before.clone(), vec![]));
+            let cancelled = by("person").who;
+            assert_eq!(
+                told(&mut t),
+                Some((edit, Told::Cancelled { by: cancelled })),
+                "{round}"
+            );
+        }
+        t.undo(last, person());
+        t.in_bar(4);
+        assert_eq!(heard(&t), before);
+        t.in_bar(5);
+        let vel = if with_a_note { 120i64 } else { 100 };
+        assert_eq!(heard(&t), (to, Some(vel.into())));
+        assert!(t.waiting().is_empty());
+        assert!(t.stage.sound() == t.stage.song().records());
+    }
+}
+
+/// Once its bar has passed there's nothing to wait for. Going back to before that bar doesn't change it.
+#[test]
+fn what_is_brought_back_after_its_bar_is_heard_at_once() {
+    for goes_back in [false, true] {
+        let mut t = tried();
+        let edit = t.turn(-3.0, agent(When::AtBar(3)));
+        let undo = t.stage.cancel(edit, by("person")).unwrap().undo.unwrap();
+        assert_eq!(t.in_bar(3), 0.0);
+        if goes_back {
+            t.stage.jump(Ticks(0));
+        }
+        t.undo(undo, person());
+        assert_eq!((t.level(), t.waiting()), (-3.0, vec![]));
+    }
+}
+
+/// The song goes elsewhere between the cancel and the undo. It waits by the same rule as one that was never cancelled.
+#[test]
+fn its_moment_goes_along_with_the_song() {
+    const BAR: i64 = 3_840;
+    let bars = |from: i64, to: i64| Loops::These {
+        from: Ticks((from - 1) * BAR),
+        to: Ticks((to - 1) * BAR),
+    };
+    let cue = |t: &mut Tried, act: Act| {
+        let ask = person().at(When::Now);
+        t.stage.cue("goes", vec![act], ask).unwrap();
+    };
+    let goes: [&dyn Fn(&mut Tried); 6] = [
+        &|t| t.stage.jump(Ticks(3 * BAR)),
+        &|t| t.stage.jump(Ticks(6 * BAR)),
+        &|t| t.stage.pause(),
+        &|t| {
+            t.stage.pause();
+            t.stage.jump(Ticks(2 * BAR));
+            t.stage.play();
+        },
+        &|t| cue(t, Act::Loop(bars(1, 7))),
+        &|t| cue(t, Act::Loop(bars(1, 3))),
+    ];
+    for when in [When::AtBar(5), When::FourBars, When::Loop] {
+        for (which, goes) in goes.iter().enumerate() {
+            let [mut stayed, mut back] = [false, true].map(|is_cancelled| {
+                let mut t = tried();
+                let edit = t.turn(-3.0, agent(when));
+                let undo = is_cancelled.then(|| t.stage.cancel(edit, by("person")).unwrap().undo);
+                goes(&mut t);
+                if let Some(undo) = undo {
+                    t.undo(undo.unwrap(), person());
+                }
+                t
+            });
+            let is = |t: &Tried| {
+                let lands = |line: stage::Waiting| line.lands.map(|at| at.running);
+                let lands: Vec<_> = t.stage.waiting().into_iter().map(lands).collect();
+                (t.level(), lands)
+            };
+            let about = format!("{when}, {which}");
+            // Past its bar the other one has its moment right here, and lands with the next sample.
+            if (when, which) != (When::AtBar(5), 1) {
+                assert_eq!(is(&back), is(&stayed), "{about}");
+                assert_eq!(back.level(), 0.0, "{about}");
+            }
+            for t in [&mut stayed, &mut back] {
+                t.stage.play();
+            }
+            for half in 1..24 {
+                for t in [&mut stayed, &mut back] {
+                    t.stage.play_to(half * SAMPLES / 2 + 200);
+                }
+                assert_eq!(is(&back), is(&stayed), "{about}, half {half}");
+            }
+        }
+    }
+}
+
+/// One undo brings back all that agents had waiting, so all of it waits for the last of their bars that's still to come.
+#[test]
+fn what_agents_had_waiting_when_they_were_stopped_waits_again() {
+    for bar in [1, 4, 6] {
+        let mut t = tried();
+        let note = t.note();
+        t.turn(-3.0, agent(When::AtBar(3)));
+        let steps = vec![Step::set(note, "vel", 120i64)];
+        t.stage.edit(steps, agent(When::AtBar(5))).unwrap();
+        let heard = |t: &Tried| (t.level(), t.stage.sound().value(note, "vel"));
+        let [before, after] = [(0.0, 100i64), (-3.0, 120)].map(|(db, v)| (db, Some(v.into())));
+        let stopped = t.stage.stop_agents(by("person"), false).unwrap();
+        t.in_bar(bar);
+        assert_eq!(heard(&t), before);
+        let back = t.undo(stopped.undo.unwrap(), person());
+        if bar < 5 {
+            assert_eq!(heard(&t), before, "bar {bar}");
+            assert_eq!(t.waiting(), [back.number]);
+            t.in_bar(4);
+            assert_eq!(heard(&t), before, "bar {bar}");
+            t.in_bar(5);
+        }
+        assert_eq!(heard(&t), after, "bar {bar}");
+        assert!(t.stage.sound() == t.stage.song().records());
+    }
+}
+
+/// Whoever brings it back, it's never before its bar. Asked for later than that, it's later.
+#[test]
+fn it_comes_at_the_later_of_the_two_moments() {
+    for (when, lands) in [(When::Now, 5), (When::Bar, 5), (When::AtBar(7), 7)] {
+        let mut t = tried();
+        let edit = t.turn(-3.0, agent(When::AtBar(5)));
+        let undo = t.stage.cancel(edit, by("agent")).unwrap().undo.unwrap();
+        t.undo(undo, agent(when));
+        assert_eq!(t.in_bar(lands - 1), 0.0, "{when}");
+        assert_eq!(t.in_bar(lands), -3.0, "{when}");
     }
 }
