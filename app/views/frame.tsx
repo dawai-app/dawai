@@ -246,7 +246,10 @@ export function Macros({ song, act, volume, knobs, added, shows, ramping }: { so
   const measure = () => {
     const bigs = column.current!, all = bigs.parentElement!, high = (e: Element | null) => (e ? e.getBoundingClientRect().height + 16 : 0);
     const knobs = bigs.querySelectorAll("[data-macro]"), knob = knobs[0]?.getBoundingClientRect().height ?? 0;
-    const every = knobs.length ? knobs[knobs.length - 1]!.getBoundingClientRect().bottom - knobs[0]!.getBoundingClientRect().top : 0;
+    // What all the knobs take: down to the last one's button, not the room it keeps empty below. Its line, if it has one now,
+    // isn't counted, so that the box doesn't come and go with what moves a knob.
+    const last = knobs[knobs.length - 1], end = last?.querySelector(":scope > button")?.getBoundingClientRect().bottom;
+    const every = end === undefined ? 0 : end - knobs[0]!.getBoundingClientRect().top - (last!.querySelector(".note")?.getBoundingClientRect().height ?? 0);
     const room = all.clientHeight - 30 - high(all.querySelector(".autoback")) - high(all.querySelector(".record")) - high(all.querySelector(".volume"));
     // The box is measured also while it's folded. One that has the keyboard as the window gets short stays open.
     const full = all.querySelector(".ramp-box"), isShort = !!full && room - high(full) < every;
