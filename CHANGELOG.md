@@ -4,6 +4,11 @@ What's new in dawai, newest first.
 
 ## 2026-12-26
 
+- An agent can write notes as a grid, so a drum pattern is one line for each drum. ([#1405](https://github.com/dawai-app/dawai/pull/1405))
+- Exports say which settings sound different from the file: a setting whose automation is off, or that a ramp or a player moved. ([#1394](https://github.com/dawai-app/dawai/pull/1394))
+- You can ramp a knob, level or pan from the app. Its menu has Ramp…, which asks where to and over how many bars, and it starts on the next bar. ([#1352](https://github.com/dawai-app/dawai/pull/1352))
+- A song opens when its last edit is of a kind this dawai doesn't know, instead of being refused. ([#1389](https://github.com/dawai-app/dawai/pull/1389))
+- Sounds: a Snare and the Hats come with dawai. ([#1387](https://github.com/dawai-app/dawai/pull/1387))
 - An agent can copy bars with their automation and fills, by saying so in `copy`, instead of writing each line again. ([#1386](https://github.com/dawai-app/dawai/pull/1386))
 - Each line of What's happened and About to land names its track, and a line of What's happened opens. ([#1371](https://github.com/dawai-app/dawai/pull/1371))
 - A pause no longer waits up to half a second when many of your changes are held at once. ([#1368](https://github.com/dawai-app/dawai/pull/1368))
