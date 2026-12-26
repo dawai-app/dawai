@@ -20,6 +20,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 mod changes;
 mod render;
 mod rests;
+pub(crate) mod tries;
 
 pub use render::{Render, render};
 
@@ -35,6 +36,7 @@ pub struct Player {
     way: Way,
     /// How fast what rings goes on while the song stands still.
     rests: rests::Rests,
+    tries: tries::Tries,
     /// How many samples have been played.
     played: i64,
     /// For each lateness, where it is in the next block and in those after it, as far ahead as settings look.
@@ -58,14 +60,42 @@ struct Before {
 
 impl Player {
     /// Reserves what it needs, so make it away from the audio thread. The [`Remote`] is for speaking to it from there.
-    pub fn new(mut ready: Ready, start: Start) -> Result<(Player, Remote), String> {
+    pub fn new(ready: Ready, start: Start) -> Result<(Player, Remote), String> {
+        Player::make(ready, start, false)
+    }
+
+    /// The same with the song standing still at `start`, as after a [`stop`](Remote::stop) that came before its first sample.
+    /// Nothing of it is played until [`begin_again`](Remote::begin_again). It's for [`try_note`](Remote::try_note).
+    pub fn standing(ready: Ready, start: Start) -> Result<(Player, Remote), String> {
+        Player::make(ready, start, true)
+    }
+
+    fn make(mut ready: Ready, start: Start, stands: bool) -> Result<(Player, Remote), String> {
         let course = Course::new(start, &ready.time, ready.rate as f64)?;
         let (line, remote) = connect(&mut ready, start);
         // As they are before the first block, which moves them all up by one.
         let ahead = blocks_ahead(SampleRate(ready.rate as f32)) as i64;
+        let mut way = Way::new(course, ready.time.clone());
+        if stands {
+            way.stop(0);
+            // No block begins the song, so nothing else has them begin where automation is there.
+            ready.nodes.iter_mut().for_each(|node| node.begin_afresh());
+            ready.chokes.iter_mut().for_each(|c| c.begin_afresh());
+        }
         let places = ready.latenesses.iter().map(|late| {
             let blocks = (-1..ahead - 1).map(|i| i * BLOCK as i64 - *late as i64);
-            let place = |at| course.block(at, &ready.time).all_new();
+            let mut before: Option<Place> = None;
+            let place = |at| {
+                // For a node that runs late the song can stand still from the middle of a block on.
+                let until = way.block_until(at).filter(|_| stands);
+                let place = match (until, before.filter(|_| stands)) {
+                    (Some(place), _) => place.all_new(),
+                    (None, Some(before)) => before.standing(),
+                    (None, None) => course.block(at, &ready.time).all_new(),
+                };
+                before = Some(place);
+                place
+            };
             blocks.map(place).collect()
         });
         let places = places.collect();
@@ -73,8 +103,9 @@ impl Player {
             number: 0,
             before: None,
             waiting: VecDeque::with_capacity(WAITING),
-            way: Way::new(course, ready.time.clone()),
+            way,
             rests: rests::Rests::default(),
+            tries: tries::Tries::new(),
             played: 0,
             places,
             sound: [Stereo::SILENCE; BLOCK],
@@ -140,6 +171,7 @@ impl Player {
                 }
                 Ask::Turn(knob) => self.turn(&knob),
                 Ask::Rests(beats) => self.rests.go(beats),
+                Ask::Try(one) => self.hears_of_a_try(one),
                 // The other end never has more on their way than there's room for.
                 Ask::Change(swap) => self.waiting.push_back(swap),
             }
@@ -167,6 +199,7 @@ impl Player {
         }
         self.rests.next(&mut self.places, self.ready.rate as f64);
         self.set_by_plan();
+        self.does_tries();
         let Ready {
             rate,
             nodes,

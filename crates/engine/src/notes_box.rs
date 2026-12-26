@@ -8,6 +8,7 @@ use crate::remote::Failed;
 use crate::score::{Begins, Event, Scores};
 use crate::settings::{Mover, Moving};
 use crate::spare::Spare;
+use crate::voices::tried::{self, Tried};
 use crate::voices::{Rules, SPARE, Voices};
 use crate::wiring::Comes;
 use chokes::{Chokes, Groups};
@@ -52,6 +53,12 @@ pub(crate) struct NotesBox {
     /// The song's beat at the end of the last block.
     beat: f64,
     leaving: Vec<Leaving>,
+    /// The same by the newest note that's tried. While the song stands still, that's what is followed from then on. The song's
+    /// own go on beside it, so once it plays it's as if there had been none.
+    leaving_tried: Vec<Leaving>,
+    follows_tried: bool,
+    /// The notes that are tried from the next block on, each with whether it has been let go already.
+    tried: [Option<(Tried, bool)>; tried::MOST],
     /// The choke group of each of its keys, and which of the boxes with such groups are on its track.
     keys: Groups,
     beside: Vec<usize>,
@@ -174,7 +181,10 @@ impl NotesBox {
             voices,
             rest: [[0.0; 2]; BLOCK],
             beat: 0.0,
-            leaving: parts.leaves.into_iter().map(Leaving::new).collect(),
+            leaving: parts.leaves.iter().copied().map(Leaving::new).collect(),
+            leaving_tried: parts.leaves.into_iter().map(Leaving::new).collect(),
+            follows_tried: false,
+            tried: [None; tried::MOST],
             inside: parts.inside,
             keys: parts.keys,
             ticks: parts.ticks,
@@ -238,12 +248,20 @@ impl NotesBox {
         }
         self.rest.copy_from_slice(&heard[BLOCK..]);
 
-        if !self.leaving.is_empty()
-            && let Some(newest) = self.voices.newest()
-        {
-            let (group, v) = (&self.groups[newest / V], newest % V);
-            for (leaving, out) in self.leaving.iter_mut().zip(outs) {
-                leaving.give(&group.outs, v, &self.voices.all[newest], out);
+        if !self.leaving.is_empty() {
+            let (groups, all) = (&self.groups, &self.voices.all);
+            let next = |leaving: &mut Leaving, newest: usize| {
+                leaving.next(&groups[newest / V].outs, newest % V, &all[newest])
+            };
+            let newest = self.voices.newest();
+            let tried = self.voices.newest_tried().filter(|_| self.follows_tried);
+            let each = self.leaving.iter_mut().zip(&mut self.leaving_tried);
+            for ((leaving, leaving_tried), out) in each.zip(outs) {
+                let songs = newest.map(|newest| next(leaving, newest));
+                let tried = tried.map(|newest| next(leaving_tried, newest));
+                if let Some(gives) = tried.or(songs) {
+                    gives.give(out);
+                }
             }
         }
         for setting in self.inside.iter_mut().flat_map(|node| &mut node.settings) {
@@ -257,6 +275,10 @@ impl NotesBox {
     pub fn go_on_as(&mut self, parts: &mut Parts, tempo: bool) {
         self.place = parts.place;
         self.left = std::mem::replace(&mut self.leaves, parts.rings);
+        if self.leaves {
+            // Nobody would hear a key that's still down in the patch that's there now.
+            self.voices.let_go_of_tried(None, false);
+        }
         self.keys = parts.keys;
         std::mem::swap(&mut self.beside, &mut parts.beside);
         std::mem::swap(&mut self.ticks, &mut parts.ticks);
@@ -396,6 +418,40 @@ impl NotesBox {
             }
         });
         self.voices.slide(&rules);
+        self.find_tried(&rules, place, rate);
+    }
+
+    /// The notes that are tried and begin with this block.
+    fn find_tried(&mut self, rules: &Rules, place: &Place, rate: f64) {
+        self.voices.end_long_tried(rate);
+        self.follows_tried &= place.stands;
+        for tried in &mut self.tried {
+            let Some((tried, is_let_go)) = tried.take() else {
+                continue;
+            };
+            if self.voices.begin_tried(&tried, rules, place.beat) {
+                self.follows_tried |= place.stands;
+            }
+            if is_let_go {
+                self.voices.let_go_of_tried(Some(tried.number), false);
+            }
+        }
+    }
+
+    /// Somebody tries this note, from the next block on. It's in no plan, and plays beside what is. If more come for one block
+    /// than it plays at once, the last ones aren't heard.
+    pub fn tries(&mut self, note: Tried) {
+        if let Some(room) = self.tried.iter_mut().find(|room| room.is_none()) {
+            *room = Some((note, false));
+        }
+    }
+
+    /// The one with this number is let go, or all of them. `cut`: it also ends if it plays to the end of its sound.
+    pub fn lets_go_of_tried(&mut self, number: Option<u64>, cut: bool) {
+        for (tried, is_let_go) in self.tried.iter_mut().flatten() {
+            *is_let_go |= number.is_none_or(|number| tried.number == number);
+        }
+        self.voices.let_go_of_tried(number, cut);
     }
 
     /// Moves every voice on, and frees those that are over.

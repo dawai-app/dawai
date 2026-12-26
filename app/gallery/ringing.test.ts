@@ -86,6 +86,30 @@ test("a notice for what's still loud 2 seconds after a stop, also on Master alon
   assert.deepEqual(faults, []);
 });
 
+test("the same after a key that was tried is let go, with the song stopped, and not while it's down", async () => {
+  const { page, faults } = await still();
+  const key = (is: "try_note" | "let_go_note", note: number) => page.evaluate(([is, note]) => {
+    const { dawai } = window as unknown as Its, track = dawai.known().music!.tracks[0]!.id as never;
+    void (is === "try_note" ? dawai.ask(is, { track, pitch: 60, velocity: 100, note }) : dawai.ask(is, { note }));
+  }, [is, note] as const);
+  await key("try_note", 1);
+  await key("try_note", 2);
+  await loud(page, 0.9);
+  await later(page, 3000);
+  await key("let_go_note", 1);
+  await later(page, 3000);
+  assert.equal(await notices(page).count(), 0, "one is still down");
+  await key("let_go_note", 2);
+  await later(page, 1500);
+  assert.equal(await notices(page).count(), 0, "not before 2 seconds");
+  await later(page, 800);
+  await says(page, "Master is still ringing.");
+  await loud(page, 0.0005);
+  await later(page, 1500);
+  await notices(page).waitFor({ state: "detached" });
+  assert.deepEqual(faults, []);
+});
+
 test("Shift Space silences, playing or not, whatever has the keyboard, and never plays. While typing it types", async () => {
   const { page, faults } = await gallery.open(URL), press = async (where: string) => {
     const before = (await asked(page)).length;
