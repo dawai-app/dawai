@@ -39,7 +39,7 @@ test("beside the note tools it records the clip's bars, and the sample is in Sou
 test("a clip in Clips is recorded once round from there too", async () => {
   const { page, faults } = await gallery.open("view=Clips&pretend&tab=notes");
   await button(page).waitFor();
-  assert.match((await button(page).locator("..").getAttribute("title"))!, /^Records “.+” once round, with the effects of /);
+  assert.match((await button(page).locator("..").getAttribute("title"))!, /^Records the clip “.+” once round, not bars of the song\. /);
   await button(page).click();
   await page.getByRole("menu", { name: NAME }).getByRole("menuitem", { name: ENDS[2] }).click();
   await says(page, "Made “Once round”. It’s in Sounds.");
