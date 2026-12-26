@@ -339,7 +339,7 @@ function changeBox(song: Song, id: string, box: string, does: Parameters<Act["bo
   const still = <T extends { node: number }>(m: T) => ({ ...m, node: m.node > at ? m.node + by : m.node }), here = (m: { node: number }) => !(gone && m.node === at);
   const nodes = (list: Node[]) => list.flatMap((x, i) => (i !== at ? [x] : gone ? [] : does === "duplicate" ? [x, { ...x, id: `${x.id} ${list.length}` }] : does === "switch" ? [{ ...x, state: x.off ? undefined : "Off", off: !x.off }] : does === "restart" ? [{ ...x, state: undefined, off: false }] : [x]));
   return { ...song, macros: song.macros.map((m) => ({ ...m, moves: m.moves.filter((v) => v.track !== id || here(v)).map((v) => (v.track === id ? still(v) : v)) })),
-    tracks: song.tracks.map((t) => (t.id !== id ? t : { ...t, nodes: nodes(t.nodes), controls: t.controls.filter((c) => here(c.moves)).map((c) => ({ ...c, moves: still(c.moves) })) })) };
+    tracks: song.tracks.map((t) => (t.id !== id ? t : { ...t, nodes: nodes(t.nodes), controls: t.controls.filter((c) => !c.moves || here(c.moves)).map((c) => (c.moves ? { ...c, moves: still(c.moves) } : c)) })) };
 }
 
 /** &state=tempo-you, tempo-agent, tempo-macro, tempo-ramp or tempo-changes: the tempo is moved away from the song's own.
@@ -555,7 +555,7 @@ export function Views() {
   const shown = useMemo(() => ({ ...song, off: offNames(song) }), [song]);
   // For the tests: lose the sound partway through something, see what still reaches the song, and be an agent.
   Object.assign(window, { cutSound: (to?: (typeof TROUBLE)[number]) => setTrouble(to), reached: () => reached.current, say, unsay, seek: act.seek, agent: (f: (song: Song) => Partial<Song>) => set((o) => ({ ...o, ...f(o) })) });
-  if (ask.has("connect")) act.connect = async () => ({ address: "http://127.0.0.1:7373/mcp/a-key", key: "a-key" });
+  if (ask.has("connect")) act.connect = async () => ({ address: "http://127.0.0.1:7373/mcp/a-key", key: "a-key", instructions: "# Making music in dawai" });
   act.startSound = () => { setTrouble("starting"); if (!still) setTimeout(() => setTrouble(undefined), 1500); };
   if (state === "opening") return <Opening name="Rain song" done={0.6} text="12 of 20" />;
   if (state === "newer") return <CouldNotOpen name="Rain song" why="It was made with a newer dawai than this one. Update dawai to open it. The song hasn’t been changed." actions={[{ name: "Open another song", onPress() {} }, { name: "Show it in Finder", onPress() {} }]} />;

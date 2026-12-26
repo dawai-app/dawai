@@ -25,7 +25,7 @@ TELLS = "    if: always() && github.event_name == 'merge_group' && needs.check.r
 NAME = "    name: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 'queue' || 'check' }}"
 # What the jobs of the merge queue say, without comments. The rules below don't read commands: without `set -o pipefail`, say,
 # every change would pass unchecked. So whatever changes there changes this line too, and then somebody reads it.
-JOBS = "ac8d5f75fa25ef279ae76a5fe3a89770f5e80d80785cc6843378350f831a4c22"
+JOBS = "3a83978086972b5675466d0ef00cbf95320bad083d6f66683192cba0c9a8d5ed"
 wrong = []
 
 

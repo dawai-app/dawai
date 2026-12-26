@@ -3,8 +3,15 @@ use super::*;
 
 /// Eight bars of bass on the timeline, and a launch of another clip.
 fn a_jam() -> Desk {
+    a_jam_with(json!([]))
+}
+
+fn a_jam_with(more: Json) -> Desk {
     let mut desk = Desk::new();
     desk.does(bass());
+    if more != json!([]) {
+        desk.does(more);
+    }
     desk.does(json!([
         {"set": {"bass/line.for": "8 bars"}},
         {"add": "row", "name": "Loops"},
@@ -558,4 +565,50 @@ fn it_says_that_a_moved_tempo_is_not_kept() {
     assert!(!says.contains(lost), "{says}");
     let says = desk.does(json!([{"keep": "last 5 bars", "at": "33|1"}]));
     assert!(says.contains(lost), "{says}");
+}
+
+/// Bars 5 and 6 were heard. An LFO of four bars is at the same point again every four bars, and nowhere in between.
+#[test]
+fn it_says_if_something_slow_is_elsewhere_in_its_movement() {
+    let lfo = |cycle: f64, inside: &str| {
+        json!([
+            {"add": "node", "is": "lfo", "name": "Slow", "to": inside, "set": {"cycle": cycle}},
+            {"connect": "bass/slow", "to": "bass/filter.cutoff", "by": "+12 st"}])
+    };
+    let chorus = json!([{"add": "node", "is": "chorus", "name": "Slow", "to": "bass", "set": {"cycle": 16}}]);
+    let random = json!([
+        {"add": "node", "is": "random", "name": "Slow", "to": "bass", "set": {"every": 16}},
+        {"connect": "bass/slow", "to": "bass/filter.cutoff", "by": "+12 st"}]);
+    let line = |bars: &str| {
+        format!(
+            "Bass can sound different in bars {bars} from what was heard: Bass/Slow follows the song's time and is at another point there."
+        )
+    };
+    for (what, steps, at_33, at_34) in [
+        ("slow", lfo(16.0, "bass"), false, true),
+        ("slower", lfo(64.0, "bass"), true, true),
+        ("fast", lfo(0.75, "bass"), false, false),
+        ("in the box", lfo(16.0, "bass/voice"), false, false),
+        ("chorus", chorus, false, true),
+        ("random", random, true, true),
+    ] {
+        for (at, bars, says_so) in [
+            (None, "5-6", false),
+            (Some("33|1"), "33-34", at_33),
+            (Some("34|1"), "34-35", at_34),
+        ] {
+            let mut desk = a_jam_with(steps.clone());
+            let mut keep = json!({"keep": "last 2 bars"});
+            if let Some(at) = at {
+                keep["at"] = at.into();
+            }
+            let says = desk.does(json!([keep]));
+            assert_eq!(
+                says.contains(&line(bars)),
+                says_so,
+                "{what}, {at:?}:\n{says}"
+            );
+            assert_eq!(says.contains("can sound different"), says_so, "{says}");
+        }
+    }
 }

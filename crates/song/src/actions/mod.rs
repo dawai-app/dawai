@@ -3,6 +3,7 @@
 //! know nothing of actions.
 //!
 //! An action only knows ids. Its names come from whoever calls it, and [`Records::free_name`] finds ones.
+mod along;
 mod bars;
 mod clips;
 mod copy;
@@ -16,6 +17,7 @@ mod outcome;
 mod rounds;
 mod swap;
 
+pub use along::Along;
 pub use bars::MovedBars;
 pub(crate) use bars::{all_back, without_what_comes_back};
 pub use clips::{ClipAt, CopyBars, NewClip, NewCurve, Put, RowAt, SecondStays};

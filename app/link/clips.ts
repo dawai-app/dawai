@@ -1,7 +1,8 @@
 // What a person does to clips in Song, as requests to dawai, and what the notices say of it. dawai works out what makes way.
 import { barAt, startOf } from "../views/bars.ts";
+import { near } from "../views/snap.ts";
 import { bandOf, inWords } from "../views/loop.ts";
-import type { Bars, ClipActs, Copied, CopiedClip, Put } from "../views/picked.ts";
+import type { Bars, ClipActs, Copied, CopiedClip, Own, Put } from "../views/picked.ts";
 import { settingName } from "./curves.ts";
 import { curly, noticing, reason, type telling, type Window } from "./act.ts";
 import type { Dawai, Outcome } from "./dawai.ts";
@@ -22,8 +23,19 @@ export const leftOut = (settings: readonly string[], clips: number) => {
   return all.length > 3 ? `${whose} automation for ${all.length} settings didn’t fit and was left out.` : `${whose} ${and(all)} automation didn’t fit and was left out.`;
 };
 /** What deleting the clips in some bars leaves there. */
-export const staying = ({ automation, fills }: { automation: boolean; fills: boolean }) =>
+export const staying = ({ automation, fills }: Own) =>
   automation && fills ? "The song’s automation and fills there stay." : automation ? "The song’s automation there stays." : fills ? "The fills there stay." : undefined;
+
+/** What didn't come along when bars were pasted. */
+const notAlong = ({ automation, fills }: Own) =>
+  automation && fills ? "The automation and fills in those bars weren’t copied." : automation ? "The automation in those bars wasn’t copied." : fills ? "The fills in those bars weren’t copied." : undefined;
+
+/** Whether the same clips are in both, in whatever order dawai has them and what's in them. */
+const sameClips = (a: readonly CopiedClip[], b: readonly CopiedClip[]) => {
+  const sorted = (all: readonly unknown[]) => all.map((x) => JSON.stringify(x)).sort();
+  const flat = (all: readonly CopiedClip[]) => JSON.stringify(sorted(all.map((c) => ({ ...c, notes: sorted(c.notes), curves: sorted(c.curves) }))));
+  return flat(a) === flat(b);
+};
 
 let puts = 0; // for a name of its own for each copy's group
 
@@ -46,10 +58,10 @@ export function clipActs({ dawai, change, ask, tell, named, rename, window: { sa
   /** The names of these clips' curves, by their ids. One that's left out is gone once dawai has answered. */
   const curvesOf = (ids: readonly string[]) => new Map(ids.flatMap((id) => song.naming(id as Ref, "curve").filter((c) => c.in === id).map((c) => [c.id as string, settingOf(c.node, c.setting)] as const)));
   /** "Moved to Lead. Its Filter: Cutoff automation didn’t fit and was left out." Nothing if all of it came along. */
-  const sayLeftOut = (did: string, { number }: Done, tracks: readonly string[], clips: number, lost: readonly string[]) => {
+  const sayLeftOut = (did: string, { number }: Done, tracks: readonly string[], clips: number, lost: readonly string[], more?: string) => {
     if (!lost.length) return;
     const [to] = tracks, one = new Set(tracks).size === 1 ? trackOf(to!) : undefined;
-    notice("left out", `${did}${clips > 1 ? ` ${clips} clips` : ""}${one === undefined ? "" : ` to ${one}`}. ${leftOut(lost, clips)}`, number);
+    notice("left out", `${did}${clips > 1 ? ` ${clips} clips` : ""}${one === undefined ? "" : ` to ${one}`}. ${leftOut(lost, clips)}${more ? ` ${more}` : ""}`, number);
   };
   const places = (to: readonly { id: string; track: string; at: number }[]) => to.map(({ id, track, at }) => ({ id: id as Ref, to: { in: track as Ref, at } }));
 
@@ -89,8 +101,9 @@ export function clipActs({ dawai, change, ask, tell, named, rename, window: { sa
   /** The clips with some of them in these bars. */
   const within = ({ tracks, from, to }: Bars) => tracks.map((t) => song.naming(t as Ref, "clip").filter((c) => c.in === t && c.at !== undefined && c.at < to && c.at + c.for > from));
 
+  const isAll = ({ tracks }: Bars) => !!dawai.known().music?.tracks.every((t) => tracks.includes(t.id));
   /** What's in these bars of the song's own, which stays when the clips there go. */
-  const songs = ({ tracks, from, to }: Bars) => {
+  const songs = ({ tracks, from, to }: Bars): Own => {
     const found = { automation: false, fills: false };
     const look = (inside: Ref) => {
       for (const n of song.naming(inside, "node")) {
@@ -103,6 +116,23 @@ export function clipActs({ dawai, change, ask, tell, named, rename, window: { sa
       }
     };
     tracks.forEach((t) => look(t as Ref));
+    return found;
+  };
+
+  /** The same for a copy, which also takes what only goes across the bars, and with every track what's on none. */
+  const songsToCopy = (bars: Bars): Own => {
+    const found = { automation: false, fills: false }, all = isAll(bars);
+    for (const v of song.all("curve")) {
+      let on = song.is(v.node, "node");
+      if (v.in || !on) continue;
+      const { is } = on;
+      while (on && song.is(on.in, "node")) on = song.is(on.in, "node");
+      if (!all && !bars.tracks.includes(on!.in)) continue;
+      const points = song.naming(v.id, "point").sort((a, b) => a.at - b.at), before = points.findLast((p) => p.at < bars.from), after = points.some((p) => p.at >= bars.to);
+      const isFill = is === "stutter" && (v.setting === "hold" || v.setting === "slice");
+      const across = isFill ? v.setting === "hold" && (before ?? points[0])?.value === true : before?.then === "line" && after;
+      if (across || points.some((p) => p.at >= bars.from && p.at < bars.to)) found[isFill ? "fills" : "automation"] = true;
+    }
     return found;
   };
 
@@ -158,6 +188,33 @@ export function clipActs({ dawai, change, ask, tell, named, rename, window: { sa
       : about ? `${who} changed “${put.name}” since, ${instead}`
       : `${who} changed this part of the song since, so “${put.name}” can’t be changed from here. Drag the clip or its ends instead.`;
     say({ id: "put in song", text: curly(text), ...(there && { show: put.id }) });
+  };
+
+  const takeClips = (what: readonly string[] | Bars) => {
+    const all = dawai.known().music?.tracks.map((t) => t.id) ?? [];
+    let clips: CopiedClip[], start: number, end: number;
+    const one = "from" in what || what.length !== 1 ? undefined : song.is(what[0] as Ref, "clip");
+    if (one && one.row !== undefined) {
+      const { top, bottom } = one;
+      return { song: dawai.songs, long: one.loop, clips: [{ track: one.in, down: 0, after: 0, name: one.name, loop: one.loop, from: one.from, long: one.loop, ...(top !== undefined && { top, bottom }), ...inside(one.id) }] } satisfies Copied;
+    }
+    if ("from" in what) {
+      ({ from: start, to: end } = what);
+      clips = within(what).flatMap((found, down) => found.flatMap((c) => taken(c.id, start, down, start, end)));
+    } else {
+      const found = what.flatMap((id) => { const c = song.is(id as Ref, "clip"); return c?.at === undefined ? [] : [c]; }), top = Math.min(...found.map((c) => all.indexOf(c.in)));
+      start = Math.min(...found.map((c) => c.at!));
+      end = Math.max(...found.map((c) => c.at! + c.for!));
+      clips = found.flatMap((c) => taken(c.id, start, all.indexOf(c.in) - top));
+    }
+    return clips.length ? { song: dawai.songs, long: end - start, clips, ...("from" in what && { bars: what, own: songsToCopy(what) }) } satisfies Copied : undefined;
+  };
+  /** Bars again from `to` on, with their automation and fills. What's on no track comes only with every track. */
+  const barsAgain = (bars: Bars, to: number): Step => ({ do: "copy_bars", tracks: bars.tracks as Ref[], from: bars.from, until: bars.to, to, along: isAll(bars) ? "song" : "tracks", fills: fills() });
+  /** What was copied as bars can be asked for as that while it goes to its own tracks and its clips are still as they were. */
+  const stillThere = (copied: Copied, all: Parameters<ClipActs["pasteClips"]>[0]) => {
+    const { bars } = copied, now = bars && copied.song === dawai.songs && all.length === copied.clips.length && all.every((x) => x.track === x.clip.track) ? takeClips(bars) : undefined;
+    return bars && now && sameClips(now.clips, copied.clips) ? { ...bars, tracks: bars.tracks.filter((t) => song.is(t as Ref, "track")) } : undefined;
   };
 
   return {
@@ -219,7 +276,7 @@ export function clipActs({ dawai, change, ask, tell, named, rename, window: { sa
       const o = await does([{ do: "put_clip", as: "?clip", name: "Clip", loop, from: 0, notes: notes.map((n) => ({ at: n.at, pitch: n.pitch, len: n.long, vel: Math.max(1, Math.round(n.loud * 127)) })), to: { in: track as Ref, at, for: long } }], ["Clip"], "added", "adding");
       return o?.ids?.["?clip"];
     },
-    copyBars: async (bars, to) => !!(await does([{ do: "copy_bars", tracks: bars.tracks as Ref[], from: bars.from, until: bars.to, to }], [words(bars)], "duplicated", "duplicating")),
+    copyBars: async (bars, to) => !!(await does([barsAgain(bars, to)], [words(bars)], "duplicated", "duplicating")),
     clearBars: async (bars, cut) => {
       const stays = staying(songs(bars)), there = within(bars).filter((all) => all.length), [only] = there, where = words(bars), on = there.length === 1 ? trackOf(only![0]!.in) : `${there.length} tracks`;
       if (!only) return;
@@ -241,35 +298,24 @@ export function clipActs({ dawai, change, ask, tell, named, rename, window: { sa
       if (o) notice("bars", `Removed ${where} on every track.`, o.number);
       return !!o;
     },
-    takeClips: (what) => {
-      const all = dawai.known().music?.tracks.map((t) => t.id) ?? [];
-      let clips: CopiedClip[], start: number, end: number;
-      const one = "from" in what || what.length !== 1 ? undefined : song.is(what[0] as Ref, "clip");
-      if (one && one.row !== undefined) {
-        const { top, bottom } = one;
-        return { song: dawai.songs, long: one.loop, clips: [{ track: one.in, down: 0, after: 0, name: one.name, loop: one.loop, from: one.from, long: one.loop, ...(top !== undefined && { top, bottom }), ...inside(one.id) }] } satisfies Copied;
+    takeClips,
+    pasteClips: async (all, copied, left) => {
+      const [first] = all, bars = stillThere(copied, all);
+      if (bars && first) {
+        const o = await does([barsAgain(bars, near(first.at - first.clip.after))], all.map((x) => x.clip.name), "pasted", "pasting");
+        return o && (o.outcome?.copied ?? []).map((c) => c.copy);
       }
-      if ("from" in what) {
-        ({ from: start, to: end } = what);
-        clips = within(what).flatMap((found, down) => found.flatMap((c) => taken(c.id, start, down, start, end)));
-      } else {
-        const found = what.flatMap((id) => { const c = song.is(id as Ref, "clip"); return c?.at === undefined ? [] : [c]; }), top = Math.min(...found.map((c) => all.indexOf(c.in)));
-        start = Math.min(...found.map((c) => c.at!));
-        end = Math.max(...found.map((c) => c.at! + c.for!));
-        clips = found.flatMap((c) => taken(c.id, start, all.indexOf(c.in) - top));
-      }
-      return clips.length ? { song: dawai.songs, long: end - start, clips } satisfies Copied : undefined;
-    },
-    pasteClips: async (all, from, left) => {
+      const own = copied.bars && notAlong(copied.song === dawai.songs ? songsToCopy(copied.bars) : copied.own!);
       const as = all.map((_, i): MadeUp => `?clip${i}`);
       const o = await does(all.map(({ clip: c, track, at }, i): Step => ({
         do: "put_clip", as: as[i], name: c.name, loop: c.loop, from: c.from, notes: c.notes, to: { in: track as Ref, at, for: c.long },
-        ...curvesIn(c, from),
+        ...curvesIn(c, copied.song),
       })), all.map((x) => x.clip.name), "pasted", "pasting");
       if (!o) return undefined;
       const lost = (o.outcome?.no_place ?? []).map((x) => settingOf(x.node, x.setting));
-      if (left) notice("left out", `Pasted ${all.length} of ${left.of} clips. There’s no track below “${left.below}” for the rest.${lost.length ? ` ${leftOut(lost, all.length)}` : ""}`, o.number);
-      else sayLeftOut("Pasted", o, all.map((x) => x.track), all.length, lost);
+      if (left) notice("left out", `Pasted ${all.length} of ${left.of} clips. There’s no track below “${left.below}” for the rest.${lost.length ? ` ${leftOut(lost, all.length)}` : ""}${own ? ` ${own}` : ""}`, o.number);
+      else if (own && !lost.length) notice("left out", `Pasted the clips. ${own}`, o.number);
+      else sayLeftOut("Pasted", o, all.map((x) => x.track), all.length, lost, own);
       return as.flatMap((name) => o.ids?.[name] ?? []);
     },
     trimClips: async (to) => !!(await does(to.map((t): Step => ({ do: "trim_clip", id: t.id as Ref, at: t.at, until: t.until })), to.map((t) => nameOf(t.id)), "trimmed", "trimming")),

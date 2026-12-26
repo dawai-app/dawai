@@ -117,3 +117,37 @@ fn what_waits_to_land_first_counts_in_who_will_be_soloed() {
     let ends = format!("solo Pads. Soloed once it lands: Pads by Juniper (you). {PADS}");
     assert!(said.ends_with(&ends), "{said}");
 }
+
+#[test]
+fn many_soloed_and_muted_tracks_are_named_in_part_and_counted() {
+    let mut song = playing();
+    // Long names, so that `look` would cut what comes last if they were all there.
+    for n in 1..=8 {
+        let made = &mut song.song.made;
+        let track = made.track(
+            &format!("Take {n} of the choir in the big room"),
+            10.0 + f64::from(n),
+        );
+        let mute = made.own(track, song::Part::Mute);
+        made.set(mute, "set.mute", true, "Robin");
+        song.ferns_solo(track);
+    }
+    let pads = song.does(json!({"solo": "pads"}));
+    // The reader's own comes first, though it was soloed last.
+    let list = "Soloed now: Pads by Juniper (you), Take 1 of the choir in the big room by Fern, Take 2 of the choir in the big room by Fern and 6 more.";
+    let muted = "Take 1 of the choir in the big room, Take 2 of the choir in the big room, Take 3 of the choir in the big room and 5 more are muted, so solo doesn't make them heard.";
+    assert!(pads.contains(list), "{pads}");
+    assert!(pads.ends_with(muted), "{pads}");
+    let looks = song.looks();
+    let line = looks
+        .lines()
+        .find(|line| line.starts_with("Soloed: "))
+        .unwrap();
+    assert!(line.contains("and 6 more. "), "{line}");
+    assert!(line.ends_with(muted), "{line}");
+
+    let said = song.does(json!({"unsolo": true}));
+    let ends = " ends with it. 5 more solos of others end with it. Nothing is soloed now, so every track is heard.";
+    assert!(said.ends_with(ends), "{said}");
+    assert_eq!(said.matches("Fern's solo of").count(), 3, "{said}");
+}
