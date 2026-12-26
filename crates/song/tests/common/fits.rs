@@ -138,6 +138,10 @@ impl Fits<'_> {
             let boxed = self.id(node, "in").unwrap().kind() == Kind::Node;
             let once = self.node(node).unwrap().runs_once;
             self.refuse(boxed && once, "once, in a box", Why::NotAllowed);
+            let moves = self.get(node, "tempo").is_some();
+            let can =
+                self.id(node, "in") == Some(Id::SONG) && self.node(node).unwrap().knob.is_some();
+            self.refuse(moves && !can, "moves the tempo", Why::NotAllowed);
         }
         for curve in self.all(Kind::Curve) {
             if let Some(clip) = self.id(curve, "in") {

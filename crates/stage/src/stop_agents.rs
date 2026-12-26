@@ -98,11 +98,13 @@ impl Stage {
         // One of theirs can have been about to start.
         self.goes_there_soon();
         self.settings_moved_by_hand(&were);
+        self.macros_move_the_tempo(&who);
 
         let were = self.settings_were();
         let mut turned = Turned::default();
         let players = self.ends_players_of(is_agent, &who, &mut turned);
         let mut ramps = self.ends_ramps_of(is_agent);
+        self.macros_move_the_tempo(&who);
         let tempo = self.ends_an_agents_tempo_ramp();
         self.players_go_on(&were, &mut turned);
         let song = song && self.is_playing();

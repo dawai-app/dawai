@@ -56,6 +56,7 @@ impl Dice {
 
 /// An edit that has to be accepted. Mostly one step, sometimes several that build on each other.
 pub fn allowed(song: &mut Song, dice: &mut Dice) -> Vec<Step> {
+    let own_dice = dice.clone();
     let count = if dice.one_in(3) { dice.whole(2, 5) } else { 1 };
     let mut ahead = song.records().clone();
     let mut all = vec![];
@@ -75,7 +76,30 @@ pub fn allowed(song: &mut Song, dice: &mut Dice) -> Vec<Step> {
             }
         });
     }
+    all.extend(moves_the_tempo(&ahead, own_dice));
     all
+}
+
+/// Another tempo on a macro in the song, or none. It has dice of its own, so sessions with no such node stay as they were.
+fn moves_the_tempo(records: &Records, mut dice: Dice) -> Option<Step> {
+    // The same number is thrown again by the others.
+    dice.0 = !dice.0;
+    if !dice.one_in(6) {
+        return None;
+    }
+    let is_knob = |id: &Id| node(records, *id).is_some_and(|info| info.knob.is_some());
+    let id = dice.pick(records.naming_of(Id::SONG, Kind::Node).filter(is_knob))?;
+    match records.value(id, TEMPO) {
+        Some(_) if dice.one_in(3) => Some(Step::clear(id, TEMPO)),
+        _ => Some(Step::set(id, TEMPO, dice.whole(-380, 380) as f64)),
+    }
+}
+
+/// The field of a node that [`moves_the_tempo`] is for. The others leave it alone.
+const TEMPO: &str = "tempo";
+
+fn is_a_macros(kind: Kind, info: &FieldInfo) -> bool {
+    kind == Kind::Node && info.name == TEMPO
 }
 
 /// An edit in which each thing is right by itself, but that may not fit with the rest of the song: a
@@ -883,7 +907,7 @@ fn any(records: &Records, dice: &mut Dice) -> Option<(Id, Record)> {
 fn change(records: &Records, dice: &mut Dice) -> Option<Vec<Step>> {
     let (id, record) = any(records, dice)?;
     let fields = id.kind().info().fields;
-    let mut info = dice.pick(fields)?;
+    let mut info = dice.pick(fields.iter().filter(|info| !is_a_macros(id.kind(), info)))?;
     // Moving something can upset everything that comes with it.
     if matches!(id.kind(), Kind::Clip | Kind::Node) && dice.one_in(3) {
         info = fields.iter().find(|f| f.name == "in")?;
@@ -995,6 +1019,9 @@ fn content_with(
     let place = dice.whole(0, places(kind).map(|p| p.0).max().unwrap_or(0).into());
     let mut record = Record::default();
     for info in kind.info().fields {
+        if is_a_macros(kind, info) {
+            continue;
+        }
         let wanted = match info.needed {
             Needed::Must => true,
             Needed::May => dice.one_in(2) && info.holds != Hold::Own,

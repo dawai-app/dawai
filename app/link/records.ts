@@ -24,7 +24,7 @@ export interface Kinds<R = Id> {
   /** On the timeline it has `at` and `for`, and in the grid `row`, which can have a signature beside it. */
   clip: { in: R; name: string; loop: number; from: number } & ({ row: R; top?: number; bottom?: number; at?: never; for?: never } | { at: number; for: number; row?: never });
   note: { in: R; at: number; pitch: number; len: number; vel: number };
-  node: { in: R; is: string; own?: true; name: string; on: boolean; x?: number; y?: number; set?: Settings };
+  node: { in: R; is: string; own?: true; name: string; on: boolean; x?: number; y?: number; tempo?: number; set?: Settings };
   entry: { in: R; list: string; order?: number; set?: Settings };
   cable: { from: R; tap?: "raw" | "before" | "after"; to: R; into?: string; amount?: number };
   curve: { in?: R; node: R; setting: string };

@@ -193,7 +193,16 @@ pub fn nodes_with_a_final_mix() -> Arc<Nodes> {
     Arc::new(with_tracks(vec![squash]).with_final_mix("squash", "Squash", "push"))
 }
 
+/// The same as [`all_nodes`], and its control can move the tempo, as a macro does.
+pub fn nodes_with_a_macro() -> Arc<Nodes> {
+    Arc::new(with_a_control(vec![], Some("value")))
+}
+
 pub fn with_tracks(more: Vec<NodeInfo>) -> Nodes {
+    with_a_control(more, None)
+}
+
+fn with_a_control(more: Vec<NodeInfo>, knob: Option<&'static str>) -> Nodes {
     let number = |low, high| Hold::Number { low, high };
     let steps = Some(number(-120.0, 120.0));
     let sound = |id, runs_once| NodeInfo {
@@ -224,6 +233,7 @@ pub fn with_tracks(more: Vec<NodeInfo>) -> Nodes {
         NodeInfo {
             id: "hand",
             runs_once: true,
+            knob,
             settings: vec![setting("value", number(0.0, 100.0), 0.0, steps)],
             ..NodeInfo::default()
         },

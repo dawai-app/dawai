@@ -192,7 +192,10 @@ fn check_record(records: &Records, id: Id, record: &Record) -> Result<(), Refusa
         checked.map_err(|r| r.or_hangs_on(|| depends_on(id, record, field, info, info.holds)))?;
     }
     match id.kind() {
-        Kind::Node => own::check_node(records, id, record),
+        Kind::Node => {
+            own::check_node(records, id, record)?;
+            check_tempo(records, id, record)
+        }
         Kind::Cable => boxes::check_cable(records, id, record),
         Kind::Curve => boxes::check_curve(records, id, record),
         Kind::Sample => check_loop_points(id, record),
@@ -244,6 +247,21 @@ fn depends_on(
     let slice = slice.filter(|named| named.kind() == Kind::Entry);
     all.extend(slice.map(|slice| (slice, vec![Field::own("in")])));
     all
+}
+
+/// Only a macro in the song itself moves the tempo.
+fn check_tempo(records: &Records, id: Id, record: &Record) -> Result<(), Refusal> {
+    let is_knob = || node(records, id).is_some_and(|info| info.knob.is_some());
+    if record.get("tempo").is_none() || record.owner() == Some(Id::SONG) && is_knob() {
+        return Ok(());
+    }
+    let own = ["tempo", "is", "in"].map(Field::own).to_vec();
+    let fix = "Leave 'tempo' out here, and give it to a macro";
+    Err(
+        Refusal::new("only a macro in the song itself can move the tempo", fix)
+            .at(id, "tempo")
+            .or_hangs_on(|| vec![(id, own)]),
+    )
 }
 
 /// Where a sample goes back to, and from where, to hold it for longer.

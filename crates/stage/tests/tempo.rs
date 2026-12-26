@@ -2,7 +2,7 @@
 //! samples.
 //!
 //! `STAGE_SEED` is the first random session and `STAGE_SESSIONS` how many, as in `sessions.rs`.
-use common::{all_nodes, by};
+use common::{all_nodes, by, nodes_with_a_macro};
 use song::random::Dice;
 use song::{Id, Kind, Song, Step, Who};
 use stage::{Act, Ask, IsSet, Long, Loops, News, SetBy, Stage, TEMPOS, TempoBy, Told, When};
@@ -27,6 +27,50 @@ fn playing() -> Stage {
     let mut stage = Stage::new(Song::new(all_nodes()), RATE);
     stage.play();
     stage
+}
+
+/// Macros in the song itself, each with where it stands and how far it moves the tempo, if it does.
+fn with_macros<const N: usize>(all: [(f64, Option<f64>); N]) -> (Stage, [Id; N]) {
+    let mut song = Song::new(nodes_with_a_macro());
+    let made = all.map(|(value, tempo)| {
+        let id = song.new_id(Kind::Node);
+        let fields = [
+            ("in", Id::SONG.into()),
+            ("is", "hand".into()),
+            ("name", "Energy".into()),
+            ("on", true.into()),
+            ("set.value", value.into()),
+        ];
+        let tempo = tempo.map(|by| ("tempo", by.into()));
+        let step = Step::make(id, fields.into_iter().chain(tempo));
+        song.edit(vec![step], by("p1")).unwrap();
+        id
+    });
+    let mut stage = Stage::new(song, RATE);
+    stage.play();
+    stage.play_to(100);
+    (stage, made)
+}
+
+fn turns(stage: &mut Stage, node: Id, to: f64) {
+    assert!(stage.turns(node, "value", to.into(), &hand()));
+}
+
+/// A person types it.
+fn types(stage: &mut Stage, node: Id, to: f64) -> u64 {
+    let step = Step::set(node, "set.value", to);
+    let asked = stage.edit(vec![step], Ask::person(by("p1"))).unwrap();
+    asked.unwrap().number
+}
+
+/// A beat at the slowest tempo here, and a hand's move.
+fn a_beat_later(stage: &mut Stage) -> f64 {
+    stage.play_to(stage.played() + 48_000 + MOVED);
+    stage.tempo()
+}
+
+fn is_near(is: f64, should: f64) {
+    assert!((is - should).abs() < 0.01, "{is} isn't {should}");
 }
 
 /// Another tempo of the song's own, from this tick on or from its start.
@@ -541,6 +585,22 @@ fn does(stage: &mut Stage, dice: &mut Dice) {
     let tempo = dice.whole(15, 420) as f64 + dice.whole(0, 9) as f64 / 10.0;
     let at = Ticks(dice.whole(0, 6 * BAR));
     let who = Who::new(dice.pick(["p1", "p2", "a1"]).unwrap());
+    // The sessions without one stay as they were.
+    let mut nodes = stage.song().records().naming_of(Id::SONG, Kind::Node);
+    let energy = nodes.next().filter(|_| dice.one_in(4));
+    drop(nodes);
+    if let Some(energy) = energy {
+        let to = (dice.whole(0, 8) as f64 * 12.5).into();
+        match dice.whole(1, 4) {
+            1 => drop(types(stage, energy, dice.whole(0, 100) as f64)),
+            2 => {
+                let ramp = ramps_it(energy, dice);
+                let _ = stage.cue("macro", vec![ramp], Ask::person(by("p1")).at(When::Now));
+            }
+            _ => drop(stage.turns(energy, "value", to, &who)),
+        }
+        return;
+    }
     let ask = match dice.one_in(2) {
         true => Ask::person(by("p1")),
         false => Ask::agent(by("a1")).at(dice.pick([When::Bar, When::Beat, When::Now]).unwrap()),
@@ -596,6 +656,15 @@ fn does(stage: &mut Stage, dice: &mut Dice) {
     }
 }
 
+fn ramps_it(energy: Id, dice: &mut Dice) -> Act {
+    Act::Ramp {
+        node: energy,
+        setting: "value".into(),
+        to: dice.pick([0.0, 40.0, 100.0]).unwrap(),
+        over: Long::Ticks(Ticks(dice.whole(0, 2 * BAR))),
+    }
+}
+
 /// What a cue can do to the tempo.
 fn moves_it(dice: &mut Dice) -> Act {
     let over = Long::Ticks(Ticks(dice.whole(0, 2 * BAR)));
@@ -613,7 +682,11 @@ fn moves_it(dice: &mut Dice) -> Act {
 /// twice, the tempo never steps while nobody makes the song jump, and once it's given back it's the song's.
 fn session(seed: u64) {
     let mut dice = Dice::new(seed.wrapping_mul(0xd1342543de82ef95));
-    let (mut one, mut pieces) = (playing(), playing());
+    let starts = || match seed.is_multiple_of(2) {
+        true => with_macros([(50.0, Some(-60.0))]).0,
+        false => playing(),
+    };
+    let (mut one, mut pieces) = (starts(), starts());
     for step in 0..60 {
         let mut same = dice.clone();
         does(&mut one, &mut dice);
@@ -786,7 +859,10 @@ impl Which {
 fn lands_the_same(seed: u64) -> usize {
     let mut dice = Dice::new(seed.wrapping_mul(0x9e3779b97f4a7c15));
     let mut moves = Dice::new(seed + 1);
-    let (mut still, mut moved) = (playing(), playing());
+    let ((mut still, _), (mut moved, [energy])) = (
+        with_macros([(50.0, Some(-60.0))]),
+        with_macros([(50.0, Some(-60.0))]),
+    );
     let (mut asked, mut its_own) = (Which::default(), Which::default());
     let mut count = 0;
     for step in 0..40 {
@@ -798,7 +874,13 @@ fn lands_the_same(seed: u64) -> usize {
         let mut its = vec![];
         while moved.now().running.0 < until {
             let to = moves.whole(20, 400) as f64;
-            match moves.whole(1, 9) {
+            match moves.whole(1, 11) {
+                10 => assert!(moved.turns(energy, "value", (to / 4.0).into(), &hand())),
+                11 => {
+                    let ask = Ask::person(by("p1")).at(When::Beat);
+                    let act = ramps_it(energy, &mut moves);
+                    moved.cue("tempo", vec![act], ask).unwrap();
+                }
                 7.. => {
                     let when = [When::Now, When::Beat, When::Bar, When::Loop];
                     let ask = Ask::person(by("p1")).at(moves.pick(when).unwrap());
@@ -852,4 +934,139 @@ fn a_moved_tempo_changes_no_moment() {
     let (first, count) = (get("STAGE_SEED", 1), get("STAGE_SESSIONS", 30));
     let landed: usize = (first..first + count).map(lands_the_same).sum();
     assert!(landed as u64 > 10 * count, "only {landed} landed");
+}
+
+#[test]
+fn a_macro_takes_the_tempo_over_a_beat_and_at_0_the_song_has_it_again() {
+    // It stands half up from before, and nobody has turned it.
+    let (mut stage, [energy]) = with_macros([(50.0, Some(-40.0))]);
+    stage.jump(Ticks(BAR));
+    stage.play_to(stage.played() + 10_000);
+    assert_eq!((stage.tempo(), stage.tempo_taken()), (120.0, None));
+
+    let from = stage.now().running.0;
+    turns(&mut stage, energy, 51.0);
+    let by = TempoBy::Macro {
+        node: energy,
+        to: 99.6,
+    };
+    let taken = stage.tempo_taken().unwrap();
+    assert_eq!((taken.by, &taken.who), (by, &hand()));
+    // More of the same drag doesn't bring it there any sooner.
+    let mut last = stage.tempo();
+    for i in 1..=20 {
+        plays_until(&mut stage, from + i * 40);
+        assert!((0.0..1.5).contains(&(last - stage.tempo())), "{i}: {last}");
+        last = stage.tempo();
+        turns(&mut stage, energy, 51.0 + i as f64 / 4.0);
+    }
+    assert!(last > 98.5, "{last}");
+    plays_until(&mut stage, from + 961);
+    is_near(stage.tempo(), 97.6);
+
+    // Then it's as quick as a hand on the tempo.
+    turns(&mut stage, energy, 100.0);
+    stage.play_to(stage.played() + MOVED);
+    is_near(stage.tempo(), 80.0);
+    turns(&mut stage, energy, 0.0);
+    stage.play_to(stage.played() + MOVED);
+    assert_eq!((stage.tempo(), stage.tempo_taken()), (120.0, None));
+    assert!(!stage.course().is_moved());
+    // Letting go is no turn.
+    types(&mut stage, energy, 0.0);
+    assert_eq!(stage.tempo_taken(), None);
+}
+
+#[test]
+fn a_ramp_of_a_macro_and_the_tempo_end_on_the_same_tick() {
+    let (mut stage, [energy]) = with_macros([(0.0, Some(30.0))]);
+    let ramps = |stage: &mut Stage, to| {
+        let act = Act::Ramp {
+            node: energy,
+            setting: "value".into(),
+            to,
+            over: Long::Bars(1),
+        };
+        cue(stage, vec![act], When::Bar);
+    };
+    ramps(&mut stage, 100.0);
+    plays_until(&mut stage, BAR + BAR / 2);
+    assert!((stage.tempo() - 135.0).abs() < 0.2, "{}", stage.tempo());
+    plays_until(&mut stage, 2 * BAR - 20);
+    assert!((149.0..149.95).contains(&stage.tempo()), "{}", stage.tempo());
+    plays_until(&mut stage, 2 * BAR + 1);
+    is_near(stage.tempo(), 150.0);
+
+    // Down again, a jump on the way doesn't end it, and then the song has its own.
+    ramps(&mut stage, 0.0);
+    plays_until(&mut stage, 3 * BAR + BAR / 2);
+    stage.jump(Ticks(0));
+    assert!((stage.tempo() - 135.0).abs() < 0.2, "{}", stage.tempo());
+    plays_until(&mut stage, 4 * BAR - 20);
+    assert!(stage.tempo_taken().is_some() && stage.tempo() > 120.05);
+    plays_until(&mut stage, 4 * BAR + 1);
+    assert_eq!((stage.tempo(), stage.tempo_taken()), (120.0, None));
+    assert!(!stage.course().is_moved());
+
+    // Stopping one stops both.
+    ramps(&mut stage, 100.0);
+    plays_until(&mut stage, 5 * BAR + BAR / 2);
+    let act = Act::EndRamp {
+        node: energy,
+        setting: "value".into(),
+    };
+    cue(&mut stage, vec![act], When::Now);
+    assert!((a_beat_later(&mut stage) - 135.0).abs() < 0.2);
+}
+
+#[test]
+fn a_hand_on_the_tempo_wins_until_its_off_and_the_macro_is_turned_again() {
+    let (mut stage, [energy]) = with_macros([(0.0, Some(-20.0))]);
+    turns(&mut stage, energy, 50.0);
+    is_near(a_beat_later(&mut stage), 110.0);
+    stage.turns_the_tempo(140.0, &hand());
+    turns(&mut stage, energy, 100.0);
+    is_near(a_beat_later(&mut stage), 140.0);
+    stage.lets_go_of_the_tempo(&hand());
+    types(&mut stage, energy, 100.0);
+    is_near(a_beat_later(&mut stage), 140.0);
+    turns(&mut stage, energy, 50.0);
+    is_near(a_beat_later(&mut stage), 110.0);
+    // Given back, it waits for the next turn too.
+    assert!(stage.gives_the_tempo_back(&hand()));
+    is_near(a_beat_later(&mut stage), 120.0);
+    turns(&mut stage, energy, 100.0);
+    is_near(a_beat_later(&mut stage), 100.0);
+}
+
+#[test]
+fn macros_add_up_also_through_each_other_and_an_undo_is_a_turn() {
+    let (mut stage, [energy, dirt, other]) =
+        with_macros([(0.0, Some(-20.0)), (0.0, Some(-10.0)), (0.0, None)]);
+    // Half of what the other one does goes to Energy too.
+    let id = stage.make_steps(|song| song.new_id(Kind::Cable));
+    let fields = [
+        ("from", song::Value::Id(other)),
+        ("to", energy.into()),
+        ("into", "value".into()),
+        ("amount", 50.0.into()),
+    ];
+    let connects = vec![Step::make(id, fields)];
+    stage.edit(connects, Ask::person(by("p1"))).unwrap();
+    types(&mut stage, energy, 25.0);
+    is_near(a_beat_later(&mut stage), 115.0);
+    types(&mut stage, dirt, 100.0);
+    is_near(a_beat_later(&mut stage), 105.0);
+    let last = types(&mut stage, other, 100.0);
+    is_near(a_beat_later(&mut stage), 95.0);
+    stage.undo(last, Ask::person(by("p1"))).unwrap();
+    is_near(a_beat_later(&mut stage), 105.0);
+
+    // Another amount is heard while a macro has the tempo, and taking it off moves nothing.
+    let sets = |stage: &mut Stage, step| {
+        stage.edit(vec![step], Ask::person(by("p1"))).unwrap();
+        a_beat_later(stage)
+    };
+    is_near(sets(&mut stage, Step::set(dirt, "tempo", 20.0)), 135.0);
+    is_near(sets(&mut stage, Step::clear(dirt, "tempo")), 135.0);
 }

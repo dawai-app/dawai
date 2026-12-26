@@ -942,6 +942,9 @@ pub fn tempo_taken(taken: Option<&TempoTaken>) -> Json {
         TempoBy::Ramp { to: (ends, to), .. } => {
             json!({"by": by, "does": "ramp", "to": short(to), "ends": ends.quarters()})
         }
+        TempoBy::Macro { node, .. } => {
+            json!({"by": by, "does": "macro", "node": node.to_string()})
+        }
     }
 }
 
@@ -3351,6 +3354,24 @@ mod tests {
         };
         let written = json(now.tempo_taken_since(&Now::default()).unwrap());
         assert_eq!(numbers(&written), numbers(&example("dawai-tempo_taken")));
+    }
+
+    #[test]
+    fn a_macro_that_moves_the_tempo_is_written_as_in_the_example() {
+        let taken = TempoTaken {
+            by: TempoBy::Macro {
+                node: "n30".parse().unwrap(),
+                to: 110.0,
+            },
+            who: Who::new("p1"),
+            told_at: Ticks(0),
+        };
+        let now = Now {
+            tempo_taken: tempo_taken(Some(&taken)),
+            ..Now::default()
+        };
+        let written = json(now.tempo_taken_since(&Now::default()).unwrap());
+        assert_eq!(written, example("dawai-tempo_taken-macro"));
     }
 
     #[test]

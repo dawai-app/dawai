@@ -100,7 +100,8 @@ pub fn from_to_lines(now: &Records, change: &Change) -> Vec<FromTo> {
 /// Whether the line about a field has both values. The numbers behind an order say nothing, and code is too long.
 fn says_from_to(id: Id, field: Field) -> bool {
     let glides = id.kind() == Kind::Tempo && field.is("then");
-    !glides && (field.setting || !["name", "order", "code"].contains(&field.name))
+    let is_a_macros = id.kind() == Kind::Node && field.is("tempo");
+    !glides && !is_a_macros && (field.setting || !["name", "order", "code"].contains(&field.name))
 }
 
 /// What a person calls something that's behind a refusal: `Bass Cutoff`, or `"Answer" on Bass`. If it's
@@ -244,6 +245,16 @@ impl Items<'_> {
             (kind, "order") => return order_changed(kind),
             (_, "colour") => return format!("changed the colour of {}", subject()),
             (Kind::Tempo, "then") => return self.tempo_moves(id),
+            (Kind::Node, "tempo") => {
+                let who = subject();
+                return match (was, is) {
+                    (Some(was), Some(is)) => {
+                        format!("changed how far {who} moves the tempo from {was} to {is}")
+                    }
+                    (_, Some(_)) => format!("connected {who} to the tempo"),
+                    (_, None) => format!("disconnected {who} from the tempo"),
+                };
+            }
             (_, "code") => return format!("changed the code of {}", subject()),
             (Kind::Tempo, "bpm") | (Kind::Signature, _) => subject(),
             (Kind::Cable, "amount") => {
@@ -426,6 +437,19 @@ impl Items<'_> {
             Item::Rewired(id) => format!("{}{}", self.title(item), self.by_amount(id)),
             Item::Field(id, field) if id.kind() == Kind::Tempo && field.is("then") => {
                 self.tempo_moves(id)
+            }
+            Item::Field(id, field) if id.kind() == Kind::Node && field.is("tempo") => {
+                match [Before, After].map(|side| self.value(side, id, field)) {
+                    [None, Some(is)] => {
+                        format!("{} moves the tempo by {is}", sides.subject(After, id))
+                    }
+                    [_, None] => self.title(item),
+                    [was, is] => format!(
+                        "{} to the tempo: {}",
+                        sides.label(After, id),
+                        from_to(was, is)
+                    ),
+                }
             }
             Item::Field(id, field) if says_from_to(id, field) => {
                 let what = match (id.kind(), field.name) {

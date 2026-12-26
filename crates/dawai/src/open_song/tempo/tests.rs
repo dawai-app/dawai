@@ -325,3 +325,46 @@ fn a_refused_plan_loses_no_move() {
     assert_eq!(is, should);
     assert_eq!(open.stage.tempo(), 200.0);
 }
+
+/// A real macro, turned as a window does it: the player goes along at once, without a plan, and the engine's own sound of it isn't
+/// asked for anything new.
+#[test]
+fn a_macro_that_is_turned_moves_the_players_tempo_too() {
+    let mut open = open(1);
+    let energy = open.make_steps(|song| song.new_id(Kind::Node));
+    let fields = [
+        ("in", song::Id::SONG.into()),
+        ("is", "macro".into()),
+        ("name", "Energy".into()),
+        ("on", true.into()),
+        ("tempo", (-30.0).into()),
+    ];
+    open.edit(vec![Step::make(energy, fields)], person())
+        .unwrap();
+    let own = open.stage.tempo();
+    open.play().unwrap();
+    plays(&mut open, 20_000);
+    let turn = |x: f64| Step::set(energy, "set.value", x);
+    for i in 1..=100 {
+        let drag = person().in_group("drag");
+        open.hand_turns(turn(i as f64), drag).unwrap();
+        let heard = open.heard.as_ref().unwrap();
+        assert!(heard.missing.is_none() && heard.away.is_empty() && !heard.told.owes);
+        plays(&mut open, 480);
+    }
+    plays(&mut open, 48_000);
+    let (is, should) = clocks(&open).unwrap();
+    assert_eq!(is, should);
+    assert!((open.heard_tempo().unwrap() - (own - 30.0)).abs() < 0.01);
+    open.hand_lets_go(turn(100.0), person().in_group("drag"))
+        .unwrap();
+
+    // Stopped, it's there with the hand, and the song's own is back at 0.
+    open.pause().unwrap();
+    plays(&mut open, 5_000);
+    for (x, tempo) in [(50.0, own - 15.0), (0.0, own)] {
+        open.hand_turns(turn(x), person().in_group("more")).unwrap();
+        assert!((open.stage.tempo() - tempo).abs() < 0.01);
+        assert!(!open.heard.as_ref().unwrap().told.owes_what_rings);
+    }
+}

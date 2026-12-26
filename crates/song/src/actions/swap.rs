@@ -255,7 +255,11 @@ impl SongDraft<'_> {
             is_into.then_some((id, brought))
         });
         let brings: Vec<_> = brings.collect();
+        let moves_the_tempo = record.get("tempo").is_some();
         self.step(Step::set(node, "is", swap.is.as_str()))?;
+        if moves_the_tempo && new.knob.is_none() {
+            self.step(Step::clear(node, "tempo"))?;
+        }
         self.keep_settings(node, &old.settings, &new.settings)?;
         self.keep_lists(node, old, new)?;
         for (cable, brought) in brings {

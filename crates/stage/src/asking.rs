@@ -41,6 +41,7 @@ impl Stage {
         let mut asked = number.map(|number| self.add_edit(number, &ask, moment));
         self.turned_by_an_edit(&set, number, &ask.by.who);
         self.settings_moved_by_hand(&were);
+        self.macros_move_the_tempo(&ask.by.who);
         if let (Some(player), Some(asked)) = (ask.ends, &mut asked) {
             asked.landed = self.ends_with_an_edit(player, asked.landed.take(), &ask.by.who);
         }
@@ -58,6 +59,7 @@ impl Stage {
         let undo = self.song.undo(number, ask.by.clone())?;
         let asked = self.add_edit(undo, &ask, moment);
         self.settings_moved_by_hand(&were);
+        self.macros_move_the_tempo(&ask.by.who);
         self.notes(Some(undo), None, What::Edit);
         Ok(asked)
     }
@@ -334,6 +336,7 @@ impl Stage {
             (landed, settled) => landed.or(settled),
         };
         self.settings_moved_by_hand(&were);
+        self.macros_move_the_tempo(&asked_by.who);
         self.goes_there_soon();
         match undo {
             Some(_) => self.notes(undo, None, What::Edit),

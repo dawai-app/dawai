@@ -488,8 +488,8 @@ export interface RecordingNow { is: "recording"; recording: Recording | null }
  *  automation there before. */
 export interface Recorded { set: Id; field: string; in?: Id; parts: { from: number; until: number }[]; first?: true }
 /** What has moved the tempo away from the song's own, for as long as it's moved. What's heard is `tempo` in the place. A ramp
- *  goes to `to`, and is there once `ends` quarter notes have been played in all. It stays after that. */
-export type TempoTaken = { by: string } & ({ does: "hand"; on: boolean } | { does: "ramp"; to: number; ends: number });
+ *  goes to `to`, and is there once `ends` quarter notes have been played in all. It stays after that. `macro`: this one was turned. */
+export type TempoTaken = { by: string } & ({ does: "hand"; on: boolean } | { does: "ramp"; to: number; ends: number } | { does: "macro"; node: Id });
 export interface TempoTakenNow { is: "tempo_taken"; tempo_taken: TempoTaken | null }
 /** One time that automation was turned back on, by "Turn automation back on" or an agent, once it was done. It's no edit, so
  *  What's happened has it from here. `id` is one higher each time. `after`: the newest change by then. `track`: it was for that

@@ -183,7 +183,7 @@ impl Stage {
     /// Everything in the song is sounding, playback is paused at the start, and no recording is loaded yet.
     pub fn new(song: Song, samples_a_second: f64) -> Stage {
         let newest = song.since(0).next_back().map(|change| change.number);
-        Stage {
+        let mut stage = Stage {
             landing: Landing::new(song.records().clone()),
             clock: Clock::new(song.records(), samples_a_second),
             song,
@@ -205,7 +205,10 @@ impl Stage {
             lists: 0,
             ahead: 0,
             ready_sounds: Arc::default(),
-        }
+        };
+        // So that the first turn is noticed.
+        stage.looks_at_the_macros();
+        stage
     }
 
     /// With the sounds that come with dawai, for whoever adds one by its name.
@@ -458,7 +461,11 @@ impl Stage {
             let Some(at) = self.next_moment().filter(|at| *at < end) else {
                 let Some(turns) = turns else { break };
                 self.clock.played_to(turns);
+                let had = self.clock.tempo_is_taken();
                 self.clock.tempo_turns();
+                if had && !self.clock.tempo_is_taken() {
+                    self.notes_the_tempo();
+                }
                 continue;
             };
             let place = self.will_be_at(at);

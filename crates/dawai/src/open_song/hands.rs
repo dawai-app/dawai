@@ -109,6 +109,7 @@ impl OpenSong {
         }
         let (node, setting, value) = (*node, setting.to_string(), value.clone());
         // One that isn't heard yet, because an agent's change that makes it still waits, comes forward when the hand lets go.
+        let tempo = self.stage.tempo();
         let sounds = (self.stage).turns(node, &setting, value.clone(), &ask.by.who);
         if !sounds && self.stage.song().records().get(node).is_none() {
             // A swap of it waited too, so the number is for a node that nobody will hear.
@@ -128,6 +129,7 @@ impl OpenSong {
         }
         if sounds {
             self.hears_now(node, &setting, &value);
+            self.hears_a_macros_tempo(tempo);
         }
         Ok(())
     }
@@ -252,11 +254,19 @@ impl OpenSong {
         !is_lost
     }
 
+    /// A turned macro can have moved the tempo from what it `was`. The player goes by that at once, and so does what rings.
+    fn hears_a_macros_tempo(&mut self, was: f64) {
+        self.follows_the_tempo(None);
+        self.what_rings_goes_by(was);
+    }
+
     fn gives_up_on(&mut self, node: Id, setting: &str) {
+        let tempo = self.stage.tempo();
         self.stage.gives_up(node, setting);
         self.sounds_different(self.stage.now().running);
         self.hand_over();
         self.what_rings_hears(&[(node, setting.to_string())]);
+        self.what_rings_goes_by(tempo);
     }
 
     /// While the song stands still, a person has moved these settings, or put them back. What still rings hears it at once, by the

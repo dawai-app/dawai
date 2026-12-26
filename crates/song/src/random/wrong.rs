@@ -51,7 +51,7 @@ pub fn refused(song: &mut Song, dice: &mut Dice) -> Wrong {
 
 type Refused = (&'static str, Id, Option<String>, Step);
 
-const WAYS: i64 = 28;
+const WAYS: i64 = 29;
 
 /// One step that must be refused, in one of the [`WAYS`]. `None` if what was drawn doesn't suit it.
 fn one_refused(
@@ -326,6 +326,11 @@ fn doesnt_fit(
                 ("amount", 1.0.into()),
             ];
             cable("a loop through a box", fields)
+        }
+        29 => {
+            let can = owner == Some(Id::SONG) && info?.knob.is_some();
+            let step = Step::set(id, "tempo", dice.whole(-380, 380) as f64);
+            (!can && id.kind() == Kind::Node).then_some(("a tempo it can't move", id, step))
         }
         _ => None,
     }
