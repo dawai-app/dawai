@@ -323,6 +323,19 @@ fn in_the_list(is: &str) -> Option<f64> {
         .map(|sound| sound.level)
 }
 
+/// How loud each of [`SOUNDS`] that's a source is, in LUFS, less its level in dB: one note, measured. The levels in the
+/// list keep the peaks low, so a Pluck and Metal noise, which are mostly peak, are 11 dB quieter than the others there.
+/// Noise is as it is in a box that doesn't make it fall.
+const HOW_LOUD: [(&str, f64); 7] = [
+    ("saw", -3.5),
+    ("tone", -2.0),
+    ("fm", -1.0),
+    ("pluck", -25.1),
+    ("kick", -13.2),
+    ("metal_noise", -28.1),
+    ("noise", 0.4),
+];
+
 /// What a source's `level` becomes when it's another, and by how much that's up from what was there.
 struct Level {
     by: f64,
@@ -356,14 +369,19 @@ impl Level {
             });
             by_hand.or_else(|| in_the_list(is))
         };
+        let how_loud = |is: &str| {
+            HOW_LOUD
+                .iter()
+                .find(|(id, _)| *id == is)
+                .map(|(_, over)| *over)
+        };
         let to = match (in_the_list(was), in_the_list(is)) {
             (Some(old), Some(new)) => {
-                let to = there + (new - old);
-                match (is, added(was), added(is)) {
-                    // Noise never ends by itself. Its level in the list is for a box that makes it fall, and in another one
-                    // it's much louder, so it also goes by what the two begin at when they're added by hand.
-                    ("noise", Some(old), Some(new)) => to.min(there + (new - old)),
-                    _ => to,
+                let by_the_list = there + (new - old);
+                // As loud as the old one was, if that's lower.
+                match (how_loud(was), how_loud(is)) {
+                    (Some(old), Some(new)) => by_the_list.min(there + (old - new)),
+                    _ => by_the_list,
                 }
             }
             // Nobody has measured one of the two, so it's never louder than the number that was there.
