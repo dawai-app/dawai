@@ -303,7 +303,9 @@ export class Shown {
     for (const id of past) for (const w of held.naming(id, "cable")) if (w.from === id && (w.into ?? "sound") === "sound" && held.is(w.to, "node") && !held.is(w.to, "node")!.own) past.add(w.to as Ref);
     const isLate = (n: Of<"node">) => n !== level && past.has(n.id) && !loose.has(n.id);
     const audible = inOrder.filter((n) => info(n)?.gives !== "control");
-    const heard = [...audible.filter((n) => !isLate(n) && !loose.has(n.id)), ...audible.filter(isLate), ...audible.filter((n) => loose.has(n.id))];
+    // They go after all that's joined up before the level, and before what isn't joined to anything on the track.
+    const rest = audible.filter((n) => !isLate(n)), cut = rest.findIndex((n) => loose.has(n.id) && !boxOf.has(n.id));
+    const heard = rest.toSpliced(cut < 0 ? rest.length : cut, 0, ...audible.filter(isLate));
     const first = heard.findIndex(isLate), late = first < 0 ? undefined : first, boxes = heard.filter((n) => info(n)?.holds && !boxOf.has(n.id));
     // Several boxes called "Notes box" tell nobody anything, so each goes by the first thing in it that's heard.
     const called = (n: Of<"node">) => { const first = boxes.length > 1 && boxes.includes(n) && !isNamed(n, info(n)) && heard.find((x) => boxOf.get(x.id) === n.id); return nameOf(first || n, info(first || n)); };

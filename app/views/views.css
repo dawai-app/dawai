@@ -358,6 +358,9 @@
 /* Master has no colour. It's last, and stays there while the tracks scroll under it. */
 .sound-row.master { position: sticky; bottom: 0; z-index: 2; background: var(--ground); border-top: 1px solid var(--edge); }
 .sound-row.master > .wire { background: var(--edge); }
+/* Its mark is on the name, or a screen check can't tell how a box as short as "EQ" reads: the row holds the boxes. */
+.sound-row.master.selected::after { content: none; }
+.sound-row.master.selected > .source::after { content: ""; position: absolute; left: -10px; top: 0; width: 3px; height: 36px; background: var(--ink); }
 .sound-row.master .source { display: flex; background: var(--raised); }
 .source { position: relative; z-index: 1; flex: none; width: 176px; height: 36px; display: grid; grid-template-columns: 76px 1fr; align-items: center; gap: 6px; padding: 4px 8px 4px 10px; background: var(--rest); text-align: left; }
 .source.playing { background: var(--track); color: var(--dark); }

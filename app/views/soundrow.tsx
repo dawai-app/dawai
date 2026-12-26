@@ -11,7 +11,8 @@ import { useBox } from "./tabs/sound.tsx";
 import { nameAloud, TrackName } from "./trackname.tsx";
 
 /** `onSelect` without a box: the track itself. `panel`: its whole panel, below. `keys`: the keyboard goes along to the box. */
-export function SoundRow({ song, now, act, track: t, selected, kept, onSelect }: { song: Song; now: Now; act: Act; track: Channel; selected: boolean; kept: Kept; onSelect: (box?: string, panel?: boolean, keys?: boolean) => void }) {
+export function SoundRow({ song, now, act, track: channel, selected, kept, onSelect }: { song: Song; now: Now; act: Act; track: Channel; selected: boolean; kept: Kept; onSelect: (box?: string, panel?: boolean, keys?: boolean) => void }) {
+  const t = channel as Track; // Master is one without a colour, which is looked for before it's used
   const [renaming, rename] = useState<string>(), [{ box }, choose] = useBox(kept), connects = useConnects();
   const why = whyLeaving(t), leaving = useLeavingMenu(act, t), main = t.id === "main", level = main ? "Master level" : `${t.name} level`;
   const clip: Clip | undefined = sounding(t, now.beat()), arrows = useArrows<HTMLDivElement>("row"), paint = trackPaint(t.colour ?? 0)[clip ? "lit" : "rest"];
