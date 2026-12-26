@@ -2044,6 +2044,25 @@ fn a_second_swap_brings_the_first_with_it() {
     assert!(t.stage.sound() == t.stage.song().records());
 }
 
+/// Both the removal and its undo still wait, so what sounds is the node as it was before the swap.
+#[test]
+fn a_node_that_comes_back_is_still_what_the_swap_made_it() {
+    let (mut t, node, _) = swapped();
+    let later = || agent(When::AtBar(3));
+    let swap = vec![Step::set(node, "is", "wobbler")];
+    let swap = t.stage.edit(swap, later()).unwrap().unwrap();
+    let gone = t.stage.edit(vec![Step::Remove(node)], later());
+    let gone = gone.unwrap().unwrap();
+    t.stage.undo(gone.number, later()).unwrap();
+    let curve = t.stage.make_steps(|song| song.new_id(Kind::Curve));
+    let fields = [("node", node.into()), ("setting", "depth".into())];
+    let curve = vec![Step::make(curve, fields)];
+    let curve = t.stage.edit(curve, person()).unwrap().unwrap();
+    let landed = curve.landed.expect("a person's lands").edits;
+    assert!(landed.contains(&swap.number), "{landed:?}");
+    assert_eq!(t.stage.sound().value(node, "is"), Some("wobbler".into()));
+}
+
 /// As session 3043360 found (#1146). Taking a setting away looks like any other number, and those let nothing else land.
 #[test]
 fn a_swap_lands_with_what_takes_away_the_setting_in_its_way() {
