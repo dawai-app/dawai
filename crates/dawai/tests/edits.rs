@@ -1748,18 +1748,32 @@ fn a_try_never_goes_past_what_a_person_put_in_its_place() {
         json!({"add": "node", "is": "filter", "name": name, "to": "bass", "after": after, "set": {"cutoff": "20 kHz"}})
     };
     let gone = json!({"remove": "bass/tone"});
-    for (robins, fits) in [
+    // The same in one edit of the try, and as two in either order.
+    let cut = json!({"disconnect": "bass/voice", "from": "bass/tone"});
+    let join = json!({"connect": "bass/voice", "to": "bass"});
+    let tries = [
+        vec![gone.clone()],
+        vec![cut.clone(), join.clone()],
+        vec![join, cut],
+    ];
+    let robins = [
         (vec![], true),
         (vec![gone.clone(), tone("Dark", "voice")], false),
         (vec![tone("Dark", "voice")], false),
         (vec![tone("Dark", "tone")], false),
-    ] {
+    ];
+    let all = tries
+        .iter()
+        .flat_map(|tried| robins.iter().map(move |robin| (tried, robin)));
+    for (tried, (robins, fits)) in all {
         let mut desk = Desk::new();
         desk.does(bass());
         desk.does(json!([tone("Tone", "voice")]));
-        let tried = json!({"try": "a", "steps": [gone]});
-        desk.call("Juniper", edit, tried).unwrap();
-        for step in &robins {
+        for step in tried {
+            let tried = json!({"try": "a", "steps": [step]});
+            desk.call("Juniper", edit, tried).unwrap();
+        }
+        for step in robins {
             desk.call("Robin", look, json!({})).unwrap();
             let steps = json!({"steps": [step]});
             desk.call("Robin", edit, steps).unwrap();
@@ -1771,8 +1785,8 @@ fn a_try_never_goes_past_what_a_person_put_in_its_place() {
         let louder = 20.0 * (rms(&desk.hears()) / before).log10();
         assert!(
             louder.abs() < 1.0,
-            "{louder} dB louder, {robins:?}: {applied:?}"
+            "{louder} dB louder, {tried:?}, {robins:?}: {applied:?}"
         );
-        assert_eq!(applied.is_ok(), fits, "{robins:?}: {applied:?}");
+        assert_eq!(applied.is_ok(), *fits, "{tried:?}, {robins:?}: {applied:?}");
     }
 }

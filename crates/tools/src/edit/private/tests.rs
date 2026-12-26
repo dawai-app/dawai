@@ -433,3 +433,21 @@ fn an_edit_that_rewires_what_a_person_has_rewired_since_is_left_out() {
     desk.does(json!({"try": "a", "steps": [{"remove": "bass/dark"}]}));
     desk.does(json!({"apply": "a"}));
 }
+
+/// The first edit only takes away, and that's done if it's gone. Only with the second one is it in the way.
+#[test]
+fn the_reply_to_a_connection_says_which_earlier_edit_it_makes_wrong() {
+    let mut desk = desk();
+    let voice = json!({"disconnect": "bass/voice", "from": "bass"});
+    desk.does(json!({"try": "a", "steps": [voice.clone()]}));
+    desk.call("Robin", edit, json!({"steps": [voice]})).unwrap();
+    let said = desk.does(json!({"try": "a", "steps": set("pads.pan", "20 %")}));
+    assert!(!said.contains("doesn't fit"), "{said}");
+    let join = json!([{"connect": "bass/voice", "to": "bass"}]);
+    let said = desk.does(json!({"try": "a", "steps": join}));
+    assert!(said.contains("Edit 1 of \"a\""), "{said}");
+    assert!(
+        desk.refuses(edit, json!({"apply": "a"}))
+            .contains("Edit 1 of \"a\"")
+    );
+}

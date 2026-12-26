@@ -48,7 +48,7 @@ struct Edit {
     /// What the agent said it does, or else the first thing it did.
     does: String,
     steps: Vec<Step>,
-    /// If it rewires, what it takes the place of. Once somebody else has rewired that, it doesn't fit.
+    /// The connections it takes away. Once somebody has changed those, it doesn't fit a try that makes any.
     replaced: Replaced,
     /// The slices it named by a number.
     numbers: Vec<Numbered>,
@@ -210,7 +210,7 @@ fn add_to(
         let alone = |song: &mut Song| song.on_top(&[whole.steps[..].into()], |_| ()).0.is_nothing;
         song.on_top(&one.edits(), alone).1.unwrap_or(false)
     });
-    let missing = left_out(call, &one, &fit.left_out);
+    let mut missing = left_out(call, &one, &fit.left_out);
     let first = if is_nothing {
         "It was all like that already, so nothing was added.".to_string()
     } else {
@@ -223,6 +223,9 @@ fn add_to(
             numbers: whole.numbers,
             cut: whole.outcome.cut,
         });
+        // This one can make a connection where an earlier one took away what somebody has changed since.
+        let fit = in_song(call, |song| song.on_top(&one.edits(), |_| ()).0);
+        missing = left_out(call, &one, &fit.left_out);
         let says = format!(
             "Your try {} has {} now. Nobody else sees or hears it, and the song is as it was. `hear` and `look` take `try` too. edit {} puts it in.",
             json!(one.name),

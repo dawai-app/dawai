@@ -40,30 +40,31 @@ fn kept(edits: &[Kept]) -> Vec<OneEdit<'_>> {
 
 const ENDS: [&str; 4] = ["from", "tap", "to", "into"];
 
-/// Every cable an edit that rewires removes, moves, or takes along with a node, with its ends. Found by reading all cables, and
-/// so in another way than the song does it. `None` if it doesn't rewire.
-fn replaces(records: &Records, steps: &[Step]) -> Option<Vec<(Id, [Option<Value>; 4])>> {
+/// Whether an edit makes a cable or gives one another end.
+fn joins(steps: &[Step]) -> bool {
+    steps.iter().any(|step| match step {
+        Step::Set { id, field, .. } => id.kind() == Kind::Cable && ENDS.contains(&&**field),
+        Step::Make { id, .. } => id.kind() == Kind::Cable,
+        Step::Remove(_) => false,
+    })
+}
+
+/// Every cable an edit removes, gives another end, or takes along with a node or track, with its ends. Found by reading all
+/// cables, and so in another way than the song does it.
+fn takes(records: &Records, steps: &[Step]) -> Vec<(Id, [Option<Value>; 4])> {
     let is_moved = |id: Id| {
-        let mut steps = steps.iter();
-        steps.any(|step| matches!(step, Step::Set { id: set, field, .. } if *set == id && ENDS.contains(&&**field)))
+        let is = |step: &Step| matches!(step, Step::Set { id: set, .. } if *set == id);
+        steps
+            .iter()
+            .any(|step| is(step) && joins(std::slice::from_ref(step)))
     };
     let is_gone = |id: Id| steps.contains(&Step::Remove(id));
-    let is_cable = |id: &Id| id.kind() == Kind::Cable;
-    let named = || steps.iter().flat_map(Step::names);
-    let is_any_moved = named().any(|id| is_cable(&id) && is_moved(id));
-    let makes = |step: &Step| matches!(step, Step::Make { id, .. } if is_cable(id));
-    let has_cables = |id: &Id| [Kind::Cable, Kind::Node, Kind::Track].contains(&id.kind());
-    let is_any_gone = named().any(|id| has_cables(&id) && is_gone(id));
-    if !is_any_moved && !(is_any_gone && steps.iter().any(makes)) {
-        return None;
-    }
     let all = records.of(Kind::Cable).filter(|(id, cable)| {
-        let ends = ["from", "to"].iter();
-        let mut ends = ends.filter_map(|end| cable.get(end)?.id());
+        let mut ends = ["from", "to"].iter().filter_map(|end| cable.get(end)?.id());
         is_moved(*id) || is_gone(*id) || ends.any(is_gone)
     });
-    let all = all.map(|(id, cable)| (id, ENDS.map(|end| cable.get(end).cloned())));
-    Some(all.collect())
+    all.map(|(id, cable)| (id, ENDS.map(|end| cable.get(end).cloned())))
+        .collect()
 }
 
 fn row(song: &mut Song, name: &str) -> (Id, Step) {
@@ -132,19 +133,15 @@ fn session(seed: u64, counts: &mut Counts) {
         counts.left_out += fit.left_out.len();
         let rewired = fit.left_out.iter().filter(|out| !out.rewired.is_empty());
         counts.rewired += rewired.count();
-        // What rewires and is in it takes the place of just what it did when it was added.
+        // If anything in the try joins, whatever is in it takes away just what it did when it was added.
+        let is_joining = edits.iter().any(|edit| joins(&edit.steps));
         for (n, edit) in edits.iter().enumerate() {
-            if fit.left_out.iter().any(|out| out.edit == n) {
+            if !is_joining || fit.left_out.iter().any(|out| out.edit == n) {
                 continue;
             }
-            if let Some(cables) = replaces(&edit.song, &edit.steps) {
-                assert_eq!(
-                    Some(&cables),
-                    replaces(&was, &edit.steps).as_ref(),
-                    "{said}, edit {n}"
-                );
-                counts.still_as_it_was += usize::from(!cables.is_empty());
-            }
+            let cables = takes(&edit.song, &edit.steps);
+            assert_eq!(cables, takes(&was, &edit.steps), "{said}, edit {n}");
+            counts.still_as_it_was += usize::from(!cables.is_empty());
         }
         let given: usize = edits.iter().map(|edit| edit.steps.len()).sum();
         if fit.left_out.is_empty() {
@@ -450,6 +447,37 @@ fn an_edit_that_rewires_does_not_fit_once_somebody_rewired_the_same_place() {
         |wired| another(wired, wired.first, wired.filter),
     );
     assert!(!fits);
+}
+
+/// Taking away in one edit and joining in another is as loud as both in one.
+#[test]
+fn an_edit_that_takes_away_does_not_fit_if_another_in_the_try_joins() {
+    for is_joined_first in [true, false] {
+        let mut wired = Wired::new();
+        let (first, second) = (wired.first, wired.second);
+        let mut steps = wired.without_the_filter();
+        if !is_joined_first {
+            steps.reverse();
+        }
+        let edits: Vec<Kept> = { steps.into_iter() }
+            .map(|step| Kept::new(&wired.song, vec![step]))
+            .collect();
+        let taking = usize::from(is_joined_first);
+        let left = |wired: &mut Wired, edits: &[OneEdit]| -> Vec<(usize, bool)> {
+            let out = wired.song.on_top(edits, |_| ()).0.left_out;
+            { out.iter() }
+                .map(|out| (out.edit, out.rewired.is_empty()))
+                .collect()
+        };
+        assert_eq!(left(&mut wired, &kept(&edits)), []);
+        let gone = wired.without_the_filter();
+        wired.person(gone);
+        let (_, another) = wired.between(first, second);
+        wired.person(another);
+        assert_eq!(left(&mut wired, &kept(&edits)), [(taking, false)]);
+        // By itself it's done already.
+        assert_eq!(left(&mut wired, &kept(&edits[taking..=taking])), []);
+    }
 }
 
 /// Otherwise the track would be heard through the other group and past it.
