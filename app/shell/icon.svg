@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <title>dawai</title>
+  <linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" y1="100" x2="0" y2="924"><stop stop-color="#26433a"/><stop offset="1" stop-color="#0f1d1a"/></linearGradient>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#g)"/>
+  <path fill="#f3eede" fill-rule="evenodd" d="M248 609a220 220 0 1 0 440 0a220 220 0 1 0 -440 0ZM468 474L584 677L352 677Z"/>
+  <rect x="669" y="195" width="108" height="634" rx="20" fill="#ffb340"/>
+</svg>

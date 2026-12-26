@@ -18,7 +18,7 @@ export const NODES: NodeInfo[] = [
   node("stutter", [setting("hold", "switch", "never", { start: false }), setting("slice", "beats", "evenly", { low: 0.03125, high: 4, start: 0.25 })]),
   node("filter", [setting("kind", "choice", "never", { choices: ["Low", "Band", "High"], start: "Low" }), setting("cutoff", "hz", "semitones", { low: 20, high: 20000, start: 1000, fast: true })], { add: "Darker or thinner" }),
   node("compressor", [setting("threshold", "db", "evenly", { low: -60, high: 0, start: -18 })], { inputs: ["sound", "trigger"], add: "Evens loudness" }),
-  node("sampler", [setting("tune", "semitones", "evenly", { low: -48, high: 48, start: 0 })], { inputs: [], notes: true, list: { id: "samples", help: "", each: [
+  node("sampler", [setting("tune", "semitones", "evenly", { low: -48, high: 48, start: 0 })], { inputs: [], notes: true, add: "Plays a recording", list: { id: "samples", help: "", each: [
     setting("sample", "sample", "never", { automates: false }),
     setting("lowest", "pitch", "never", { low: 0, high: 127, start: 0 }), setting("highest", "pitch", "never", { low: 0, high: 127, start: 127 }), setting("follow", "switch", "never", { start: true }),
     setting("trim", "db", "evenly", { low: -24, high: 24, start: 0 }), setting("tune", "semitones", "evenly", { low: -48, high: 48, start: 0 }),
@@ -27,7 +27,7 @@ export const NODES: NodeInfo[] = [
     setting("backwards", "switch", "never", { start: false }), setting("pan", "percent", "evenly", { low: -100, high: 100, start: 0 }),
   ] } }),
   // The words are only here: no real node has any yet.
-  node("grains", [setting("sample", "sample", "never", { automates: false }), setting("size", "ms", "times", { low: 1, high: 1000, start: 80 }), setting("remark", "text", "never", { start: "", automates: false })], { inputs: [], notes: true }),
+  node("grains", [setting("sample", "sample", "never", { automates: false }), setting("size", "ms", "times", { low: 1, high: 1000, start: 80 }), setting("remark", "text", "never", { start: "", automates: false })], { inputs: [], notes: true, add: "A cloud of tiny pieces" }),
   // All it really has, as it makes the largest box in the Sound tab.
   node("notes", [
     setting("voices", "count", "evenly", { low: 1, high: 64, start: 16 }), setting("play", "choice", "never", { choices: ["Poly", "Mono", "Legato"], start: "Poly" }), setting("glide", "ms", "times", { low: 0.1, high: 5000, start: 0.1 }),

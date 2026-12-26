@@ -132,7 +132,7 @@ fn whatever_is_wrong_the_song_stays_open_and_the_window_says_why() {
         ),
         (
             open("Rain"),
-            "“Rain” is damaged, so dawai can't read it. Nothing in its folder was changed. Terminal says more.",
+            "“Rain” is damaged, so dawai can't read it. Nothing in its folder was changed.",
             None,
         ),
     ] {

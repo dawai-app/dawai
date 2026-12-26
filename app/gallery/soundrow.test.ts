@@ -157,6 +157,11 @@ test("a box’s menu moves, duplicates and removes it from the keyboard, and the
     const p = (window as unknown as Its).pretend, all = [...p.song.values()];
     const filter = all.find((t) => t.kind === "node" && t.name === "Filter")!, out = all.find((t) => t.kind === "cable" && t.from === filter.id)!;
     const of = (filter as unknown as { in: never }).in, to = (out as unknown as { to: never }).to;
+    // Saw stands in for a sampler. With a recording its box says nothing more, so the row has room for all of them.
+    const saw = all.find((t) => t.kind === "node" && t.name === "Saw")!.id as never;
+    p.by("a1", { make: { id: "?r", kind: "sample", name: "Rain", file: "r.wav", rate: 48000, frames: 48000, channels: 1 } });
+    const rain = [...p.song.values()].find((t) => t.kind === "sample" && t.name === "Rain")!.id as never;
+    p.by("a1", { make: { id: "?l", kind: "entry", in: saw, list: "samples", order: 1, set: { sample: { id: rain } } } });
     p.by("a1", { make: { id: "?c", kind: "node", in: of, is: "compressor", name: "Compressor", on: true, x: 0, y: 0 } }, { make: { id: "?s", kind: "node", in: of, is: "stutter", name: "Stutter", on: true, x: 0, y: 0 } });
     const [c, s] = ["Compressor", "Stutter"].map((name) => [...p.song.values()].find((t) => t.kind === "node" && t.name === name)!.id as never);
     p.by("a1", { set: out.id as never, field: "to", now: c! }, { make: { id: "?w1", kind: "cable", from: c!, to: s!, into: "sound" } }, { make: { id: "?w2", kind: "cable", from: s!, to, into: "sound" } });
