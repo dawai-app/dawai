@@ -526,9 +526,20 @@ fn a_row_is_recorded_once_round_for_its_longest_loop() {
 
     let no =
         desk.refuses(json!([{"add": "sample", "name": "No", "render": ["loops"], "bars": "1-2"}]));
-    assert!(no.contains("takes no \"bars\""), "{no}");
+    assert!(
+        no.starts_with("A row or a clip of the grid is recorded once round, without \"bars\". Leave \"bars\" out."),
+        "{no}"
+    );
     let no = desk.refuses(json!([{"add": "sample", "name": "No", "render": ["loops", "other"]}]));
-    assert!(no.contains("isn't a row or a clip of the grid"), "{no}");
+    assert!(
+        no.contains("and not both. Record Other in an edit of its own, with \"bars\"."),
+        "{no}"
+    );
+    let no = desk.refuses(json!([{"add": "sample", "name": "No", "render": ["lead/tune"]}]));
+    let its = "Lead/Tune is on the timeline, not in the grid. Record its track: \"render\": [\"lead\"], \"bars\": \"1-16\".";
+    assert!(no.starts_with(its), "{no}");
+    let no = desk.refuses(json!([{"add": "sample", "name": "No", "render": ["lead"]}]));
+    assert!(no.contains("needs \"bars\""), "{no}");
 }
 
 #[test]

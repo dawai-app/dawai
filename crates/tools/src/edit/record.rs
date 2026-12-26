@@ -221,31 +221,53 @@ fn round(names: &Names, render: &[&str], bars: Option<&str>) -> Result<Option<Ro
         is_track(names, name) || names.records.of(Kind::Track).any(|(id, _)| is_it(id))
     };
     let is_round = |name: &&str| is_in_grid(names, name) && (bars.is_none() || !is_a_tracks(name));
-    let Some(first) = render.iter().copied().find(is_round) else {
+    if bars.is_none() {
+        on_the_timeline(names, render)?;
+    }
+    if !render.iter().any(is_round) {
         return Ok(None);
-    };
+    }
     if bars.is_some() {
-        let wrong = format!(
-            "\"{}\" goes round by itself, so it takes no \"bars\"",
-            first.trim()
-        );
-        return Err(Refusal::new(wrong, "Leave them out"));
+        let wrong = "A row or a clip of the grid is recorded once round, without \"bars\"";
+        return Err(Refusal::new(wrong, "Leave \"bars\" out"));
     }
     if let Some(other) = render.iter().find(|name| !is_in_grid(names, name)) {
-        let wrong = format!(
-            "\"{}\" isn't a row or a clip of the grid, and those are recorded by themselves",
-            other.trim()
-        );
-        return Err(Refusal::new(
-            wrong,
-            "Record it as an edit of its own, with \"bars\"",
-        ));
+        let other = names.name(names.find_one_of(other, &[Kind::Track])?.id);
+        let wrong = "\"render\" takes tracks with \"bars\", or a row or clips of the grid without, and not both";
+        let fix = format!("Record {other} in an edit of its own, with \"bars\"");
+        return Err(Refusal::new(wrong, fix));
     }
     let all = grid(names, render)?;
     Ok(Some(Round {
         clips: all.clips,
         named: all.named,
     }))
+}
+
+/// A clip that's on the timeline is recorded by its track and its bars.
+fn on_the_timeline(names: &Names, render: &[&str]) -> Result<(), Refusal> {
+    let records = names.records;
+    for name in render {
+        let Ok(thing) = names.find_one_of(name, &[Kind::Track]) else {
+            continue;
+        };
+        let clip = thing.id;
+        if clip.kind() != Kind::Clip || thing.part.is_some() || is_in_grid(names, name) {
+            continue;
+        }
+        let place = time_in(records, clip, "at").zip(time_in(records, clip, "for"));
+        let track = records.get(clip).and_then(song::Record::owner);
+        let Some(((at, long), track)) = place.zip(track) else {
+            continue;
+        };
+        let bars = names.bars();
+        let bars = written(bars.bar(at), bars.bar(Ticks(at.0 + long.0.max(1) - 1)));
+        let wrong = format!("{} is on the timeline, not in the grid", names.name(clip));
+        let track = plain(&names.name(track));
+        let fix = format!("Record its track: \"render\": [\"{track}\"], \"bars\": \"{bars}\"");
+        return Err(Refusal::new(wrong, fix));
+    }
+    Ok(())
 }
 
 /// Once round for the longest of its loops.
