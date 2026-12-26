@@ -995,8 +995,8 @@ fn what_is_refused_says_what_to_do() {
             "dawai can't remove a song yet. An edit can",
         ),
         (
-            json!({"move": "bass/line", "at": "9|1"}),
-            "dawai can only move a node so far. Set where it starts: {\"set\": {\"bass/Line.at\": \"25|1\"}}",
+            json!({"move": "bass", "to": "drums"}),
+            "dawai can only move a clip or a node. An edit can",
         ),
         (
             json!({"move": "bass/filter"}),

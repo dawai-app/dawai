@@ -11,8 +11,7 @@ const focused = (page: Page) => page.evaluate(() => `${document.activeElement?.g
 
 test("every place at once: the words or the A, and each goes once it's given back, by keyboard and by mouse", async () => {
   const { page, faults } = await gallery.open(""), here = page.locator("section", { has: page.getByRole("heading", { name: "Automation off" }) });
-  await here.scrollIntoViewIfNeeded();
-  assert.deepEqual(await problems(page), []);
+  await here.scrollIntoViewIfNeeded(); // whether all of this page can be read and reached is in gallery.test.ts
   assert.equal(await here.locator(".off-mark").count(), 4, "the small knob, both levels and the pan");
   assert.equal(await here.getByRole("slider", { name: "Drive" }).getAttribute("aria-valuetext"), "50 %, automation off since Moss’s ramp");
   await here.getByRole("button", { name: "Turn back on: Cutoff" }).press("Enter");
