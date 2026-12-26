@@ -4,6 +4,8 @@ What's new in dawai, newest first.
 
 ## 2026-12-26
 
+- You can try a sound that isn't in the song yet, playing or stopped, and hear it as it will be once it's added. ([#1444](https://github.com/dawai-app/dawai/pull/1444))
+- An agent can measure a player on the whole song or on a setting before you hear it, including what a player does to settings. ([#1471](https://github.com/dawai-app/dawai/pull/1471))
 - A refused undo tells you who did the change, not its number. ([#1472](https://github.com/dawai-app/dawai/pull/1472))
 - A player's row says why it stopped or isn't heard, and has Remove for a stopped one. ([#1467](https://github.com/dawai-app/dawai/pull/1467))
 - For building dawai: AGENTS.md in each folder now holds what matters there, and the builders' shared notes have room again. Words only. ([#1468](https://github.com/dawai-app/dawai/pull/1468))
