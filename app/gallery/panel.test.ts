@@ -102,3 +102,13 @@ test("Escape closes the panel from a track's name and from the timeline: a selec
   await notice.waitFor({ state: "detached" });
   assert.deepEqual(faults, []);
 });
+
+test("Add player's menu opens again after one of its two was picked", async () => {
+  const { page, faults } = await gallery.open("view=Song&open=bass"), add = page.getByRole("button", { name: "Add player" }), menu = page.getByRole("menu", { name: "Add player" });
+  for (let n = 0; n < 2; n++) {
+    await add.click();
+    await menu.getByRole("menuitem", { name: "Vary the notes" }).click();
+    await menu.waitFor({ state: "hidden" });
+  }
+  assert.deepEqual(faults, []);
+});
