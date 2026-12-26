@@ -61,6 +61,7 @@ const SCENES: Record<string, (p: Pretend) => void> = {
   loops: (p) => { p.playback = { ...p.playback, playing: true, turn: 2, place: { at: 9, running: 41, back: { at: 8, running: 48 } } }; p.bars = [1, 2, 3, 4, 5, 6, 7, 8].map((i) => ({ bar: i % 2 ? 4 : 3, long: 4, running: 40 + i * 4, ...(i % 2 === 0 && { goes: true as const }) })); p.looping({ now: { from: 8, to: 16, on: true, by: "a2", switched_by: "a2" } }); p.say({ is: "bars", bars: p.bars }, { is: "playback", playback: p.playback }); }, // an agent loops bars 3 and 4
   saves: (p) => saving(p, { saving: "yes" }),
   failing: (p) => saving(p, FULL),
+  damaged: (p) => p.say({ is: "troubles", troubles: (p.troubles = [{ what: "nearly_full" }, { what: "end_lost", after: new Date(2026, 11, 22, 14, 32).getTime() }]) }), // the end of its history, and the disk is nearly full
   away: (p) => p.cut(true), // for more than 10 seconds, which go by 20 times as fast
   fault: (p) => { p.quiet = QUIET; p.say(FAULT); },
   stopped: (p) => { p.say({ is: "stopping" }); p.cut(true); },

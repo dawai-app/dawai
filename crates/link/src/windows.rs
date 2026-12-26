@@ -40,6 +40,7 @@ const SLOW: &str =
     "the disk is slow, so the last changes aren't on it yet. dawai is still saving them";
 
 /// What can always be asked for. `file` is to bring a sound file, over a connection of its own.
+/// Order doesn't matter: put a new one before the first that follows it in the alphabet, not at the end, where two changes clash.
 const TAKES: &[&str] = &[
     "edit",
     "turn",
@@ -687,6 +688,7 @@ impl Windows {
             self.loading_told = Some(Instant::now());
         }
         now.saving = messages::saving(&dawai.saving());
+        now.troubles = messages::troubles(&dawai.troubles());
         now.volume = messages::volume(&dawai.volume());
         if has_changed || now.next.is_null() {
             now.next = messages::next(stage.song().next_undo(&self.you));

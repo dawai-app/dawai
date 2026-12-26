@@ -183,6 +183,43 @@ fn a_person_records_a_knob_and_an_agent_reads_of_it() {
     dawai.stops("TERM");
 }
 
+/// By then all of it is in the song, so turning it off writes nothing more.
+#[test]
+fn a_recording_that_came_round_is_undone_by_the_answer_to_off() {
+    let place = Place::new();
+    let mut dawai = Dawai::stepped(&place, "data", 1);
+    let (window, whole) = opens(&dawai, &place);
+    let before = whole["song"].clone();
+    let song = before.as_array().unwrap();
+    let node = song.iter().find(|one| one["is"] == "filter").unwrap()["id"].clone();
+    let mut t = Turned { window, node };
+    t.asks(json!({"is": "loop", "from": 0, "to": 8}));
+    t.asks(json!({"is": "record", "set": "on"}));
+    t.asks(json!({"is": "play"}));
+    goes(&mut dawai, BEAT);
+    t.hand("turn", 400.0);
+    goes(&mut dawai, BEAT);
+    t.hand("turn", 4_000.0);
+    goes(&mut dawai, BEAT);
+    t.hand("let_go", 4_000.0);
+    // Round the loop and past where the knob was taken.
+    goes(&mut dawai, 7 * BEAT);
+    let (_, whole) = opens(&dawai, &place);
+    assert_eq!(whole["recording"]["writing"], json!([]));
+    assert!(whole["song"] != before);
+
+    let all = t.asks(json!({"is": "record", "set": "off"}));
+    let end = all.last().unwrap();
+    assert_eq!(end["is"], "answer", "nothing was left to write: {end}");
+    assert_eq!(end["recorded"][0]["set"], t.node, "{end}");
+    assert!(end["number"].is_u64(), "{end}");
+    let all = t.asks(json!({"is": "undo", "number": end["number"]}));
+    assert_eq!(all.last().unwrap()["is"], "change", "{all:?}");
+    let (_, whole) = opens(&dawai, &place);
+    assert!(whole["song"] == before, "all of it is undone");
+    dawai.stops("TERM");
+}
+
 fn person() -> Ask {
     Ask::person(By::new(&Who::new("p1"), 0, 1))
 }
