@@ -4,19 +4,22 @@ use crate::about::listed;
 use crate::heard::place_words;
 use crate::{Call, Seen};
 use song::Who;
-use stage::{Act, Place, Stage, Together};
+use stage::{Act, Place, Stage, Waiting};
 use std::collections::BTreeSet;
 
 pub(crate) type Landings = BTreeSet<u64>;
 
-/// The numbers of the agent's own edits and cues that wait. Not a cue with a ramp: the agent waits for that to arrive.
+/// The numbers of the agent's own edits and cues that wait. Not a cue with a ramp: the agent waits for that to arrive. Nor an edit
+/// that was undone and has nothing left to do: nobody hears it when it lands.
 pub(crate) fn under_way(stage: &Stage, me: &Who) -> Landings {
     let mine = stage.waiting().into_iter().filter(|one| one.who == *me);
     let has_ramp = |acts: &[Act]| {
         acts.iter()
             .any(|act| matches!(act, Act::Ramp { .. } | Act::RampTempo { .. }))
     };
-    mine.filter(|one| !has_ramp(&one.acts))
+    let is_over =
+        |one: &Waiting| one.undone_by.is_some() && !one.is_cue && stage.is_settled(one.number);
+    mine.filter(|one| !has_ramp(&one.acts) && !is_over(one))
         .map(|one| one.number)
         .collect()
 }
@@ -73,14 +76,17 @@ fn gone(stage: &Stage, numbers: &Landings, already: &str) -> Option<String> {
         let change = stage.song().change(*by);
         change.is_some_and(|change| change.undoes.contains(&number))
     };
+    let mut have_landed: BTreeSet<u64> = BTreeSet::new();
     for noted in stage.log_since(first).filter_map(|entry| entry.noted) {
-        for Together { edits, .. } in &noted.landed {
-            // Nobody ever heard one that landed with its undo.
-            let undone = |number: &u64| edits.iter().any(|by| undoes(by, *number));
-            let out = edits.iter().filter(|number| undone(number));
-            taken_out.extend(out.filter(|number| left.remove(number)));
-        }
         let edits = noted.landed.iter().flat_map(|together| &together.edits);
+        have_landed.extend(edits.clone());
+        // Nobody ever heard one that landed with its undo, or after it.
+        let undone = |number: &u64| {
+            let undo = stage.song().undone_by(*number);
+            undo.is_some_and(|undo| have_landed.contains(&undo))
+        };
+        let out = edits.clone().filter(|number| undone(number));
+        taken_out.extend(out.filter(|number| left.remove(number)));
         for number in edits.chain(&noted.cues) {
             if left.remove(number) {
                 let at = place_words(stage, noted.at);

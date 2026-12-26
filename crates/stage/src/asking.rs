@@ -307,6 +307,7 @@ impl Stage {
                     // Whoever took it back is told what this waits for.
                     held: false,
                     lacks: Lacks::default(),
+                    tells: false,
                     ..item.clone()
                 };
                 self.queue.insert(made, undo);
@@ -387,6 +388,7 @@ impl Stage {
             tracks: about.tracks(),
             moment: if due { Some(now) } else { moment },
             due,
+            tells: !change.undoes.is_empty(),
             ..Item::new(ask.by.who.clone())
         };
         self.landing.cuts(self.song.records(), &ask.cuts);
