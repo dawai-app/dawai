@@ -195,7 +195,8 @@ fn a_clip_on_its_way_out_takes_no_other_knob_with_it() {
     let clip = t.clip(ClipAt::Grid { track, row }, 3 * BAR, None);
     let mut levels = t.song().of(Kind::Node).filter_map(|(node, record)| {
         let is_other = t.song().track_of(node) != Some(track);
-        (is_other && record.get("set.level").is_some()).then_some(node)
+        let is = record.get("is").and_then(Value::text);
+        (is_other && is == Some("level")).then_some(node)
     });
     let level = levels.next().unwrap();
     drop(levels);

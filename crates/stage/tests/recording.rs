@@ -1,7 +1,7 @@
 //! What a person sets a knob to while the song plays is written into a line, and heard the next time round. With the program's own
 //! nodes: at 120 beats a minute in 4/4, a bar is 3,840 ticks, and a tick is 25 samples.
 use nodes as _;
-use song::{ClipAt, Kind, RowAt, Step};
+use song::{ClipAt, Kind, RowAt, Step, Value};
 use stage::{Act, Ask, Long, Taker, When};
 use time::Ticks;
 use tried::*;
