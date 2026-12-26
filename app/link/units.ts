@@ -211,7 +211,10 @@ export const noteMenu = (key?: string) => { const now = readKey(key), names = ke
 // A cable's amount: how far it moves a setting. As `amount_written` and `read_amount` in crates/kit, in a person's words.
 
 /** A setting's unit, how it's moved, and how far a cable may move it. */
-export interface AmountScale { unit: SettingInfo["unit"]; moves: SettingInfo["moves"]; low: number; high: number }
+export interface AmountScale { unit: SettingInfo["unit"] | "bpm"; moves: SettingInfo["moves"]; low: number; high: number; most?: number } // `most`: typed, it can go further than the slider, up or down
+/** How far a macro moves the tempo. It can be as far as from 20 to 400, but a slider that long would be all jumps. */
+export const TEMPO_SCALE: AmountScale = { unit: "bpm", moves: "evenly", low: -60, high: 60, most: 380 };
+export const FIRST_TEMPO = 10;
 
 /** Where an amount is from 0 to 1. None is in the middle, and what's moved by times is even on both sides of ×1. */
 export function amountPlace({ moves, low, high }: AmountScale, x: number) {
@@ -241,7 +244,7 @@ export function amountWords({ unit, moves }: AmountScale, x: number): string {
   if (moves === "times") return `×${digits(x)}`;
   const n = signed(x);
   if (moves === "semitones" || unit === "semitones") return `${n} ${Math.abs(digits(x)) === 1 ? "semitone" : "semitones"}`;
-  return unit === "db" || unit === "level" ? `${n} dB` : unit === "percent" ? `${n} %` : n;
+  return unit === "db" || unit === "level" ? `${n} dB` : unit === "percent" ? `${n} %` : unit === "bpm" ? `${n} bpm` : n;
 }
 
 /** What a typed amount stands for, also as it's shown, after "up to". What can't be read, or is too far, says why. */
@@ -250,10 +253,12 @@ export function readAmount(s: AmountScale, text: string): { value: number } | { 
   const value = s.moves === "times" ? (tidied.includes("+") ? undefined : readNumber(tidied.replace(/^[x×]/, "")))
     // A plain number may mean Hz, which is what the setting itself is in.
     : s.moves === "semitones" ? (/\p{L}/u.test(tidied) ? readUnit("semitones", tidied) : undefined)
+    : s.unit === "bpm" ? readNumber(tidied.replace(/\s*bpm$/, ""))
     : readUnit(s.unit, tidied);
-  if (value === undefined) return { wrong: `Type a value such as ${amountWords(s, s.moves === "times" ? 2 : s.moves === "semitones" || s.unit === "semitones" ? 12 : s.unit === "count" ? 3 : 6)}` };
-  const x = Math.fround(value), inside = x >= Math.fround(s.low) && x <= Math.fround(s.high);
+  if (value === undefined) return { wrong: `Type a value such as ${amountWords(s, s.moves === "times" ? 2 : s.moves === "semitones" || s.unit === "semitones" ? 12 : s.unit === "count" ? 3 : s.unit === "bpm" ? -20 : 6)}` };
+  const low = s.most === undefined ? s.low : -s.most, high = s.most ?? s.high;
+  const x = Math.fround(value), inside = x >= Math.fround(low) && x <= Math.fround(high);
   if (inside && (s.unit !== "count" || Number.isInteger(x))) return { value: digits(value) };
-  const range = `${amountWords(s, s.low)} to ${amountWords(s, s.high)}`;
+  const range = `${amountWords(s, low)} to ${amountWords(s, high)}`;
   return { wrong: inside ? `A whole number from ${range}` : `From ${range}` };
 }
