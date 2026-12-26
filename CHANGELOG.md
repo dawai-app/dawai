@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-26
 
+- A recording made with "Loop, keeping the ring" goes round by itself under a long note, and no longer clicks at the end of each round. ([#1699](https://github.com/dawai-app/dawai/pull/1699))
 - For building dawai: the plan now says which of the Tester's five marks under "Finished means" are met, and what they don't show. Plan only. ([#1697](https://github.com/dawai-app/dawai/pull/1697))
 - A knob or level shows a thin dashed line to the value a waiting change will set, with a tick at its end, so you can see what's coming. ([#1694](https://github.com/dawai-app/dawai/pull/1694))
 - What's happened now says "removed" where it said "deleted", as the window does. Lines already saved stay as they were. ([#1695](https://github.com/dawai-app/dawai/pull/1695))
