@@ -172,11 +172,15 @@ impl Stage {
         // What's held was looked at before, and nothing simple changes the answer.
         let mut fresh = edits.clone();
         fresh.retain(|number| !self.queue[number].held);
-        if !held_too && fresh.iter().all(|number| self.landing.is_simple(*number)) {
+        let only_fresh = !held_too && fresh.iter().all(|number| self.landing.is_simple(*number));
+        let is_all = !only_fresh || fresh.len() == edits.len();
+        if only_fresh {
             edits = fresh;
         }
         let queue = &self.queue;
-        let (done, forward) = self.landing.land(&edits, |number| queue[&number].person);
+        let (done, forward) = self
+            .landing
+            .land(&edits, is_all, |number| queue[&number].person);
         for (number, because) in forward {
             self.tell_both(number, because, Told::CameForward { because });
         }

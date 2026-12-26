@@ -3,6 +3,7 @@
 use super::MOST_FACTS;
 use crate::{Ask, Asked, Stage, When};
 use song::{By, Fact, Hold, Id, Kind, NodeInfo, Nodes, Scale, Setting, Song, Step, Who, Written};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 use time::Ticks;
 
@@ -231,4 +232,68 @@ fn large_edits_that_pile_up_dont_take_ever_longer_and_all_land() {
     let made = |fact: &Fact| matches!(fact, Fact::Made(id, _) if id.kind() == Kind::Clip);
     let clip = { stage.song().change(last).unwrap().facts.iter() }.find(|fact| made(fact));
     assert!(stage.sound().get(clip.unwrap().id()).is_some());
+}
+
+/// Each search takes long here, because a tape that has been given another name since could be helped by more than its recording. So
+/// one landing doesn't get to all of them. #1354
+#[test]
+fn what_one_landing_did_not_get_to_lands_soon_after_that() {
+    let mut stage = stage_with_tapes();
+    let there = add_sample(&mut stage, 0);
+    stage.loaded(&[&file(0)]);
+    let ((first, _), (second, _)) = (add_tape(&mut stage, None), add_tape(&mut stage, None));
+    let cable = add_cable(&mut stage, first, second).number;
+    let cable = stage.song().change(cable).unwrap().facts[0].id();
+    stage.play();
+    stage.play_to(100);
+    let mut tapes = vec![];
+    for n in 1..=40 {
+        let sample = add_sample(&mut stage, n);
+        let (tape, asked) = add_tape(&mut stage, Some(sample));
+        let name = edit(&mut stage, Step::set(tape, "name", "Other"));
+        assert!(name.landed.is_none());
+        tapes.push((tape, asked.number));
+    }
+    // It looks on until it has found one, or has looked at all of them.
+    let looks_on = |stage: &mut Stage| {
+        let mut rounds = 0;
+        while stage.is_behind() {
+            let before = stage.landing.facts;
+            let landed = stage.looks_on();
+            // The last search can go over it, by what it may have itself.
+            let facts = stage.landing.facts - before;
+            assert!(facts < 4 * MOST_FACTS, "{facts}");
+            rounds += 1;
+            assert!(rounds < 100, "it looks on for ever");
+            if landed.is_some() {
+                return (rounds, landed);
+            }
+        }
+        (rounds, None)
+    };
+    let (rounds, landed) = looks_on(&mut stage);
+    assert!(rounds > 1 && landed.is_none(), "{rounds} {landed:?}");
+
+    // What a person has just asked for is looked at first. This one can land if the agent's comes forward.
+    let remove = stage.edit(vec![Step::Remove(cable)], agent()).unwrap();
+    assert!(remove.unwrap().landed.is_none(), "it's for the next bar");
+    let asked = add_cable(&mut stage, second, first);
+    assert_eq!(asked.landed.unwrap().edits.len(), 2);
+
+    // The last of those that are stuck can land once an agent's gives it another recording.
+    let _ = looks_on(&mut stage);
+    let (tape, number) = tapes[39];
+    let step = Step::set(tape, "set.reel", there);
+    let helps = stage.edit(vec![step], agent()).unwrap().unwrap();
+    assert!(helps.landed.is_none() && stage.is_behind());
+    let mut cancelled = stage.clone();
+    let landed = looks_on(&mut stage).1.expect("it can land now").edits;
+    assert!(landed.contains(&number) && landed.contains(&helps.number));
+
+    // Once nothing is due any more, there's nothing to look on for.
+    let all = cancelled.waiting().into_iter().map(|line| line.number);
+    for number in all.collect::<BTreeSet<_>>().into_iter().rev() {
+        let _ = cancelled.cancel(number, By::new(&Who::new("p1"), 0, 1));
+    }
+    assert!(!cancelled.is_behind());
 }

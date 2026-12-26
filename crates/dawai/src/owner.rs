@@ -304,9 +304,12 @@ fn keep(
         // be a whole list.
         let had_more = std::mem::replace(&mut more, song.work_on_the_list());
         // What has been read is taken after that, because it's quick once the list is whole.
-        if song.take_what_was_read(more) || had_more && !more {
+        let took = song.take_what_was_read(more);
+        if took || had_more && !more {
             windows.look(song);
         }
+        // What has come with it can leave more to do.
+        more |= took;
     }
 }
 

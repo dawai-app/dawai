@@ -90,7 +90,7 @@ Some bars can go round while people and agents work on them: [#365](https://gith
    - **Loaded late:** an agent's change then lands on the next line of the kind it asked for, never partway through a bar. `now` means once it's loaded, and a bar that has gone by becomes the next bar. A person's lands once it's loaded. Whoever asked is told the new moment.
    - A person's change that needs an agent's, whose sample isn't loaded, waits too if nothing else makes room. The list names the sample.
    - What's already undone doesn't count as making room.
-   - What else makes room is looked for among everything that's waiting, but only so many ways (100), as trying all of them could take for ever. In a rare tangle a person's change then waits for its sample, as the list says, although a few others could have let it land.
+   - What else makes room is looked for among everything that's waiting, but only so many ways (100), as trying all of them could take for ever. In a rare tangle a person's change then waits for its sample, as the list says, although a few others could have let it land. One landing has a limit for all of that together too, of some 10 ms, so that a Pause never waits long for it. What it didn't get to goes on right after that, as soon as nobody asks for anything else: first what was never looked at, then what was looked at longest ago.
 
 **Agents' changes don't have to land in the order they were asked for.** That was tried with 75,000 random sessions each way, the other way nearly in order, not strictly (December 2026): it failed as often, more had to come forward for a person or land together, and a third of agents' edits came later, so it wasn't taken.
 
