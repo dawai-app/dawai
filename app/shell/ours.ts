@@ -1,0 +1,32 @@
+// What the app is called, and where its things are. Read by the app itself, by build.ts and by put.ts.
+import { join } from "node:path";
+
+export const NAME = "dawai";
+/** The Mac knows an app by this. dawai's own folder has the same name: see plan/core.md, "On the Mac". */
+export const ID = "org.dawai.app";
+/** In the app, beside its code. Without it the app doesn't start, so none ever opens the owner's songs by mistake. */
+export const START = "start.json";
+/** Our program's name inside the app. "dawai" is the window's. */
+export const PROGRAM = "dawai-program";
+/** The page's address. Electron answers it, so there's no port, and no website can have it. */
+export const PAGE = "dawai://window";
+
+/** `null`: for the owner. Otherwise a folder that has everything of a try: the app, its own files and its songs. */
+export interface Start { tries: string | null }
+
+/** The id is another one too, so the Mac never takes a try for the owner's app. */
+export const idOf = (start: Start) => (start.tries === null ? ID : `${ID}.try`);
+
+export function readStart(text: string): Start {
+  const { tries } = JSON.parse(text) as Partial<Start>;
+  if (tries !== null && (typeof tries !== "string" || !tries.startsWith("/"))) throw new Error(`${START} doesn't say where dawai's things are`);
+  return { tries };
+}
+
+export interface Places { data: string; songs: string; app: string; agents: number; muted: boolean }
+
+/** `home`: the person's home folder. */
+export const places = ({ tries }: Start, home: string): Places => tries !== null
+  ? { data: join(tries, "data"), songs: join(tries, "songs"), app: join(tries, "Applications", `${NAME}.app`), agents: 0, muted: true }
+  // The port for agents is always the same one, so an agent that's connected once stays connected.
+  : { data: join(home, "Library/Application Support", ID), songs: join(home, "Music/dawai"), app: join(home, "Applications", `${NAME}.app`), agents: 7373, muted: false };

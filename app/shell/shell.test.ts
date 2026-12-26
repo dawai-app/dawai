@@ -1,0 +1,140 @@
+// How the Mac app starts our program and stops it, with a stand-in for that, and how a new app takes the old one's place.
+import assert from "node:assert/strict";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, test } from "node:test";
+import { ID, idOf, places, readStart, type Places } from "./ours.ts";
+import { LOG, Program } from "./program.ts";
+import { appId, swap } from "./swap.ts";
+
+const all = realpathSync(mkdtempSync(join(tmpdir(), "dawai-shell-")));
+after(() => rmSync(all, { recursive: true }));
+const folder = () => mkdtempSync(join(all, "x"));
+
+// It does what crates/dawai/src/main.rs does: one at a time, says where it is, and saves when it's asked to stop. `how.json` says what goes wrong.
+const STAND_IN = `
+import { createHash } from "node:crypto";
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+const words = process.argv.slice(2), data = words[words.indexOf("--data") + 1], first = words.includes("--first-song");
+const how = JSON.parse(readFileSync(data + "/how.json", "utf8")), end = (code, why) => { console.error("dawai didn't start: " + why); process.exit(code); };
+appendFileSync(data + "/started", words.join(" ") + "\\n");
+if (how.damaged && !first) end(3, "“Rain song” is damaged.");
+if (existsSync(data + "/taken")) end(2, "another dawai is already using the folder.");
+const server = createServer().on("upgrade", (ask, socket) => {
+  socket.write("HTTP/1.1 101 Switching Protocols\\r\\nUpgrade: websocket\\r\\nConnection: Upgrade\\r\\nSec-WebSocket-Accept: " + createHash("sha1").update(ask.headers["sec-websocket-key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest("base64") + "\\r\\n\\r\\n");
+  socket.once("data", () => { const said = Buffer.from('{"is":"hello"}'); socket.write(Buffer.concat([Buffer.from([0x81, said.length]), said])); }).on("error", () => {});
+}).listen(0, "127.0.0.1", () => {
+  writeFileSync(data + "/taken", "");
+  writeFileSync(data + "/running.json", JSON.stringify({ ready: true, window_port: server.address().port, window_secret: "made anew" }));
+  console.log('{"ready":true}');
+});
+process.on("SIGTERM", () => { if (how.unsaved) { console.error("dawai stopped, and not everything is saved: the disk is full"); process.exit(4); } writeFileSync(data + "/saved", ""); process.exit(0); });
+`;
+const standIn = join(all, "stand-in.mjs");
+writeFileSync(standIn, STAND_IN);
+
+function given(how: { damaged?: boolean; unsaved?: boolean } = {}) {
+  const data = folder(), at: Places = { data, songs: "/songs", app: "", agents: 0, muted: true };
+  writeFileSync(join(data, "how.json"), JSON.stringify(how));
+  const program = () => new Program(process.execPath, at, [standIn]), started = () => readFileSync(join(data, "started"), "utf8").trim().split("\n");
+  return { data, program, started };
+}
+async function until(what: () => boolean) {
+  while (!what()) await new Promise((r) => setTimeout(r, 5)); // the runner's own limit ends it
+}
+
+test("it starts our program, says where that is, and stops it once it has saved", async () => {
+  const { data, program, started } = given(), p = program();
+  assert.deepEqual(p.where(), { status: 503, body: {} });
+  assert.equal(await p.start(), true);
+  assert.equal(await p.start(), false, "it runs already");
+  await until(() => p.where().status === 200);
+  assert.equal((p.where().body as { secret: string }).secret, "made anew");
+  assert.deepEqual(started(), [`--data ${data} --window-port 0 --window-page dawai://window --agents-port 0 --songs /songs --muted`]);
+  assert.equal((await p.stop())?.code, 0);
+  assert.ok(existsSync(join(data, "saved")));
+  assert.equal(await p.stop(), undefined);
+  assert.ok(!readFileSync(join(data, LOG), "utf8").includes("made anew"), "the secret isn't written down");
+});
+
+test("the last song can't be opened: it says why, and starts with First song when asked", async () => {
+  const { program, started } = given({ damaged: true }), p = program();
+  await p.start();
+  await until(() => "wrong" in p.where().body);
+  assert.deepEqual(p.where(), { status: 503, body: { wrong: "“Rain song” is damaged.", first_song: true } });
+  assert.equal(await p.start(true), true);
+  await until(() => p.where().status === 200);
+  assert.match(started()[1]!, /--first-song/);
+  await p.stop();
+});
+
+test("what couldn't be saved is told", async () => {
+  const p = given({ unsaved: true }).program();
+  await p.start();
+  await until(() => p.where().status === 200);
+  assert.deepEqual(await p.stop(), { code: 4, said: "dawai stopped, and not everything is saved: the disk is full" });
+});
+
+test("opened again after a crash of its own: it finds the dawai that still runs, and starts no other", async () => {
+  const { program, started } = given(), old = program(), anew = program();
+  await old.start();
+  await until(() => old.where().status === 200);
+  assert.equal(await anew.start(), false);
+  assert.deepEqual(anew.where(), old.where());
+  assert.equal(started().length, 1);
+  await old.stop();
+});
+
+test("after a crash of our program its old line leads nowhere, so it's started", async () => {
+  const { data, program } = given(), p = program();
+  writeFileSync(join(data, "running.json"), JSON.stringify({ window_port: 1, window_secret: "old" }));
+  assert.equal(await p.start(), true);
+  await until(() => (p.where().body as { secret?: string }).secret === "made anew");
+  await p.stop();
+});
+
+test("a try has everything in its own folder, and is muted. Without a word on whose it is, the app doesn't start", () => {
+  const { data, songs, app, muted } = places({ tries: "/a try" }, "/home");
+  assert.ok([data, songs, app].every((at) => at.startsWith("/a try/")) && muted);
+  assert.notEqual(idOf({ tries: "/a try" }), idOf({ tries: null }));
+  for (const text of ["{}", '{"tries":"here"}', '{"tries":""}']) assert.throws(() => readStart(text), text);
+});
+
+function anApp(at: string, id: string, version: string) {
+  mkdirSync(join(at, "Contents/Frameworks/1"), { recursive: true });
+  writeFileSync(join(at, "Contents/Info.plist"), `<plist><dict>\n\t<key>CFBundleIdentifier</key>\n\t<string>${id}</string></dict></plist>`);
+  writeFileSync(join(at, "Contents/version"), version);
+  symlinkSync("1", join(at, "Contents/Frameworks/Current"));
+  return at;
+}
+const version = (app: string) => readFileSync(join(app, "Contents/version"), "utf8");
+const usual = { id: ID, running: (): string[] => [], whole: () => {} };
+
+test("a new app takes the old one's place whole, and leaves nothing beside it", () => {
+  const place = join(folder(), "Applications"), to = join(place, "dawai.app");
+  for (const v of ["1", "2"]) {
+    swap({ ...usual, from: anApp(join(folder(), "dawai.app"), ID, v), to });
+    assert.deepEqual([version(to), readdirSync(place)], [v, ["dawai.app"]]);
+  }
+  assert.ok(lstatSync(join(to, "Contents/Frameworks/Current")).isSymbolicLink());
+});
+
+test("it changes nothing if another app is there, if dawai runs, or if the copy isn't whole", () => {
+  const from = anApp(join(folder(), "dawai.app"), ID, "2");
+  const refused = (id: string, why: RegExp, set: Partial<typeof usual> | ((to: string) => Partial<typeof usual>) = {}) => {
+    const place = folder(), to = anApp(join(place, "dawai.app"), id, "1");
+    assert.throws(() => swap({ ...usual, from, to, ...(typeof set === "function" ? set(to) : set) }), why);
+    assert.deepEqual([version(to), readdirSync(place)], ["1", ["dawai.app"]]);
+  };
+  refused("com.another.dawai", /isn't this app/);
+  refused(ID, /dawai is running/, (to) => ({ running: () => ["/sbin/launchd", `${to}/Contents/MacOS/dawai-program`] }));
+  refused(ID, /not whole/, { whole: () => { throw new Error("not whole"); } });
+  refused(`${ID}.try`, /isn't this app/);
+  const link = join(folder(), "dawai.app");
+  symlinkSync(from, link);
+  assert.throws(() => swap({ ...usual, from, to: link }), /isn't this app/);
+  assert.throws(() => swap({ ...usual, from, to: join(folder(), "dawai.app"), id: `${ID}.try` }), /isn't this app/);
+  assert.equal(appId(folder()), undefined);
+});

@@ -1,0 +1,18 @@
+// Puts the app that build.ts made in place: `npm run put`. For the owner that's Applications in their home folder, which needs
+// no password. For a try it's in the try's own folder.
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { idOf, NAME, places, readStart, START } from "./ours.ts";
+import { swap } from "./swap.ts";
+
+const from = fileURLToPath(new URL(`../dist/mac/${NAME}.app`, import.meta.url));
+const start = readStart(readFileSync(join(from, "Contents/Resources/app", START), "utf8")), { app: to } = places(start, homedir());
+swap({
+  from, to, id: idOf(start),
+  running: () => execFileSync("ps", ["-axo", "comm="], { encoding: "utf8", maxBuffer: 1 << 26 }).split("\n"),
+  whole: (app) => void execFileSync("codesign", ["--verify", "--deep", "--strict", app], { stdio: "inherit" }),
+});
+console.log(`dawai is in ${to}`);

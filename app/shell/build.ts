@@ -1,0 +1,82 @@
+// Makes dawai.app in app/dist/mac, on a Mac with Apple's chip: `npm run app`.
+//
+// For a try, `npm run app -- --try <folder>`: that app has its own files, its songs and itself in that folder, takes any free
+// ports and is always muted. So a double-click on it can't reach the owner's songs.
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { idOf, NAME, PROGRAM, START, type Start } from "./ours.ts";
+
+const app = fileURLToPath(new URL("..", import.meta.url)), root = resolve(app, ".."), dist = join(app, "dist");
+const run = (program: string, words: string[], cwd = root) => void execFileSync(program, words, { cwd, stdio: "inherit" });
+const says = (program: string, words: string[]) => execFileSync(program, words, { cwd: root, encoding: "utf8" });
+
+const [word, folder, ...more] = process.argv.slice(2);
+if ((word !== undefined && (word !== "--try" || !folder)) || more.length) throw new Error("Write: npm run app, or npm run app -- --try <a folder for the try>");
+if (process.platform !== "darwin" || process.arch !== "arm64") throw new Error("dawai.app can only be made on a Mac with Apple's chip");
+const start: Start = { tries: folder === undefined ? null : resolve(folder) };
+
+/** Electron as its makers built it. It's kept in app/dist, and its sum is looked at each time. */
+async function electron(): Promise<string> {
+  const its = dirname(createRequire(import.meta.url).resolve("electron/package.json"));
+  const { version } = JSON.parse(readFileSync(join(its, "package.json"), "utf8")) as { version: string }, name = `electron-v${version}-darwin-arm64.zip`;
+  const sum = (JSON.parse(readFileSync(join(its, "checksums.json"), "utf8")) as Record<string, string>)[name], file = join(dist, "electron", name);
+  const right = () => createHash("sha256").update(readFileSync(file)).digest("hex") === sum;
+  if (existsSync(file) && right()) return file;
+  console.log(`Fetching ${name}`);
+  const answer = await fetch(`https://github.com/electron/electron/releases/download/v${version}/${name}`);
+  if (!answer.ok) throw new Error(`Electron couldn't be fetched: ${answer.status}`);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, Buffer.from(await answer.arrayBuffer()));
+  if (right()) return file;
+  rmSync(file);
+  throw new Error("What came isn't the Electron that package-lock.json names. It was thrown away.");
+}
+
+run("cargo", ["build", "--release", "--locked", "-p", "dawai"]);
+for (const part of ["window", "shell"]) run(process.execPath, [join(app, "node_modules/vite/bin/vite.js"), "build", "--config", `${part}/vite.config.ts`, "--logLevel", "error"], app);
+
+const work = join(dist, "mac-new"), made = join(work, `${NAME}.app`), inside = join(made, "Contents"), resources = join(inside, "Resources");
+rmSync(work, { recursive: true, force: true });
+mkdirSync(work, { recursive: true });
+run("ditto", ["-x", "-k", await electron(), work]);
+renameSync(join(work, "Electron.app"), made);
+renameSync(join(inside, "MacOS/Electron"), join(inside, "MacOS", NAME));
+
+const plist = join(inside, "Info.plist"), commit = says("git", ["rev-parse", "HEAD"]).trim();
+const ours = { CFBundleIdentifier: idOf(start), CFBundleName: NAME, CFBundleDisplayName: NAME, CFBundleExecutable: NAME, CFBundleShortVersionString: "0.1", CFBundleVersion: "0.1", DawaiCommit: commit };
+for (const [key, value] of Object.entries(ours)) run("plutil", ["-replace", key, "-string", value, plist]);
+// Electron says for any app why it wants the microphone, the camera and the like. We use none of them.
+const asks = says("plutil", ["-convert", "xml1", "-o", "-", plist]).matchAll(/<key>(NS\w+UsageDescription)<\/key>/g);
+for (const [, key] of asks) run("plutil", ["-remove", key!, plist]);
+run("plutil", ["-convert", "xml1", plist]); // swap.ts reads it as text
+
+const code = join(resources, "app"), program = join(inside, "MacOS", PROGRAM);
+rmSync(join(resources, "default_app.asar"));
+mkdirSync(code);
+writeFileSync(join(code, "package.json"), JSON.stringify({ name: NAME, version: "0.1.0", type: "module", main: "main.js" }));
+writeFileSync(join(code, START), JSON.stringify(start));
+copyFileSync(join(dist, "shell/main.js"), join(code, "main.js"));
+cpSync(join(dist, "window"), join(code, "window"), { recursive: true });
+copyFileSync(join(root, "LICENSE"), join(resources, "LICENSE"));
+for (const file of ["LICENSE", "LICENSES.chromium.html"]) copyFileSync(join(work, file), join(resources, `Electron ${file}`));
+copyFileSync(join(root, "target/release/dawai"), program);
+
+// Whatever our program loads has to be the Mac's own.
+const others = says("otool", ["-L", program]).split("\n").slice(1).map((line) => line.trim().split(" ")[0]!).filter((file) => file && !/^\/(usr\/lib|System)\//.test(file));
+if (others.length) throw new Error(`Our program needs what other Macs don't have: ${others.join(", ")}`);
+
+// Last, because any change after it breaks it. "-" is by this Mac itself, without an account at Apple.
+run("codesign", ["--force", "--sign", "-", program]);
+run("codesign", ["--force", "--deep", "--sign", "-", made]);
+run("codesign", ["--verify", "--deep", "--strict", made]);
+
+const done = join(dist, "mac");
+rmSync(done, { recursive: true, force: true });
+mkdirSync(done);
+renameSync(made, join(done, `${NAME}.app`));
+rmSync(work, { recursive: true });
+console.log(`Made app/dist/mac/${NAME}.app, ${start.tries === null ? "for the owner" : `for a try in ${start.tries}`}. "npm run put" puts it in place.`);
