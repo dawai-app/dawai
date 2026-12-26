@@ -122,7 +122,7 @@ impl Part {
             Looping::Off | Looping::On => Round::No,
         };
         let (stop, fade) = if last <= first {
-            (first, None)
+            (first, Some(1.0)) // nothing of it is heard
         } else if last < long {
             (last, Some(fade.min(last - first)))
         } else if self.backwards {
@@ -176,57 +176,56 @@ impl Way {
         (place / audio.sound.len().max(1) as f64 * 100.0).clamp(0.0, 100.0) as f32
     }
 
-    /// Left and right at a place, which is moved back once it has gone round.
-    fn read(
+    /// Left and right for a block, from a place that moves on, and back once it has gone round. Which kind of round it is
+    /// gets asked once, and not at every sample, because that's quicker.
+    fn play(
         &self,
         reader: &Reader,
         audio: &Audio,
         round: Round,
         at: &mut f64,
-        speed: f32,
-    ) -> [f32; 2] {
-        let held = |at| {
+        speeds: [f32; BLOCK],
+    ) -> [[f32; 2]; BLOCK] {
+        let held = |at, speed| {
             let (place, speed) = self.there(at, speed);
             reader.read_held(audio, place, speed)
         };
-        match round {
-            Round::Own(played, own) => {
+        match (round, self.fade) {
+            (Round::Own(played, own), _) => speeds.map(|speed| {
                 let (place, its_speed) = self.there(*at, speed);
                 let sound = reader.read_round(audio, place, its_speed, own);
                 *at = Reader::back_round(*at + speed as f64, played);
                 sound
-            }
-            Round::Made(from, to, fade) => {
+            }),
+            (Round::Made(from, to, fade), _) => speeds.map(|speed| {
                 let long = to - from;
                 if *at >= to {
                     *at = from + (*at - from) % long;
                 }
-                let mut sound = held(*at);
+                let mut sound = held(*at, speed);
                 let gone = (*at - (to - fade)) / fade;
                 if gone > 0.0 {
                     // What comes before the loop's start fades in, so that it goes on from there as if it had been there all
                     // along. The two together are never louder than the louder one.
                     let gone = (gone * gone * (3.0 - 2.0 * gone)) as f32;
-                    let next = held(*at - long);
+                    let next = held(*at - long, speed);
                     sound = [0, 1].map(|side| sound[side] + (next[side] - sound[side]) * gone);
                 }
                 *at += speed as f64;
                 sound
-            }
-            Round::No => {
-                let sound = match self.fade {
-                    None => {
-                        let (place, its_speed) = self.there(*at, speed);
-                        reader.read(audio, place, its_speed)
-                    }
-                    Some(fade) => {
-                        let left = ((self.stop - *at) / fade).clamp(0.0, 1.0) as f32;
-                        held(*at).map(|x| x * left)
-                    }
-                };
+            }),
+            (Round::No, Some(fade)) => speeds.map(|speed| {
+                let left = ((self.stop - *at) / fade).clamp(0.0, 1.0) as f32;
+                let sound = held(*at, speed).map(|x| x * left);
                 *at += speed as f64;
                 sound
-            }
+            }),
+            // Only forwards: backwards it always fades.
+            (Round::No, None) => speeds.map(|speed| {
+                let sound = reader.read(audio, *at, speed);
+                *at += speed as f64;
+                sound
+            }),
         }
     }
 }
@@ -296,7 +295,11 @@ impl<const V: usize> Node<V> for State<V> {
         }
         // For all the voices at once, because that's far quicker than one by one.
         let trim = trim.from_db();
-        let to = [pan, -pan].map(|pan| trim * pan.far_side());
+        let to = if pan == Wide::ZERO {
+            [trim; 2] // the same, without the sines
+        } else {
+            [pan, -pan].map(|pan| trim * pan.far_side())
+        };
         // A note begins with them where they are, and one that sounds goes most of the way there in each fade's time.
         let share = (BLOCK as f32 / self.rate.samples(FADE_MS) as f32).min(1.0);
         let sides: [Value<V>; 2] = [0, 1].map(|side| {
@@ -329,9 +332,9 @@ impl<const V: usize> Node<V> for State<V> {
                 let gone = io.note.since[v] * self.rate.0 as f64 * speeds[0].0[v] as f64;
                 now.at = (now.began + gone).round();
             }
-            for i in 0..BLOCK {
-                let speed = speeds[i].0[v];
-                let [left, right] = way.read(&self.reader, audio, round, &mut now.at, speed);
+            let speeds = speeds.map(|speed| speed.0[v]);
+            let sound = way.play(&self.reader, audio, round, &mut now.at, speeds);
+            for (i, [left, right]) in sound.into_iter().enumerate() {
                 io.sound[i].left.0[v] = left * levels[i].left.0[v];
                 io.sound[i].right.0[v] = right * levels[i].right.0[v];
             }

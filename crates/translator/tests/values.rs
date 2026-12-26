@@ -127,7 +127,10 @@ impl Break {
             _ => None,
         });
         // What the song doesn't say is where it starts.
-        assert_eq!(numbers.collect::<Vec<_>>(), [0.0, 127.0, 1.0, 0.0]);
+        assert_eq!(
+            numbers.collect::<Vec<_>>(),
+            [0.0, 127.0, 1.0, 0.0, 0.0, 0.0, 100.0, 0.0, 0.0, 0.0, 0.0]
+        );
         let EntryValue::Sample(audio) = &values[0] else {
             panic!("a recording comes first");
         };
