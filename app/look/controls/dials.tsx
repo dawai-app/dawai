@@ -1,6 +1,6 @@
 import { createContext, useContext, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { useFrame } from "../clock.ts";
-import { backLine, heardBeside, aloud, heardReads, isOff, moverLine, reads, useDial, type Back, type Mover, type Named, type Setting } from "../dial.ts";
+import { backLine, heardBeside, aloud, heardReads, isOff, moverLine, movedNow, reads, useDial, type Back, type Mover, type Named, type Setting } from "../dial.ts";
 import { EMPTY, falls, gone } from "../falls.ts";
 import { Mark, type Person } from "../who.tsx";
 import { BackButton, Rename, useBackMenu, type MenuItem } from "./basic.tsx";
@@ -120,7 +120,7 @@ export function Knob(p: KnobProps) {
   const { props: opens, menu } = useBackMenu(p.name, p.disabled ? undefined : p.menu, p.back);
   const small = size === "small", off = isOff(p);
   // A ramp or a player that's running is what's said. Once it's done, that it's off or held.
-  const note = p.ramp?.text ?? p.waiting?.text ?? (has && size === "large" ? moverLine(has) : undefined) ?? (p.movedBy && `moved by ${p.movedBy}`) ?? (p.back && !small ? (off ? "Automation off" : "Held") : undefined);
+  const note = p.ramp?.text ?? p.waiting?.text ?? (has && size === "large" ? moverLine(has) : undefined) ?? (p.movedBy && `moved by ${movedNow(has) ?? p.movedBy}`) ?? (p.back && !small ? (off ? "Automation off" : "Held") : undefined);
   const mark = p.changedBy || p.waiting;
   useLive(p, dial.turning, (live = value, at) => {
     put(moved.current, "d", Math.abs(live - value) > 0.004 ? arc(37, value, live) : "");
@@ -152,7 +152,8 @@ export function Knob(p: KnobProps) {
       </div>
       {p.onRename ? <Rename label={`Name of ${p.name}`} name={p.name} onDone={p.onRename} /> : <span className="name" aria-hidden>{p.name}</span>}
       {dial.typing ? <Type setting={p} close={dial.stopTyping} /> : <span ref={number} className="reads" aria-hidden>{p.text}</span>}
-      {note && <span className="note">{note}</span>}
+      {/* A big knob always has room for it, and so has "moved by", so nothing below shifts. */}
+      {(note || size === "large") && <span className={p.movedBy && !p.waiting ? "note moved" : "note"} title={note}>{note}</span>}
       {p.back && !small && <Way setting={p} back={p.back} home=".knob" />}
       {menu}
     </div>

@@ -4,3 +4,6 @@
 @import "./styles/music.css";
 @import "./styles/lists.css";
 @import "./styles/patch.css";
+
+/* dawai is dark, so what the browser draws is too: scrollbars and menus. */
+:root { color-scheme: dark; }
