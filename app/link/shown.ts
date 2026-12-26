@@ -10,7 +10,9 @@ import type { Kind, Settings } from "./records.ts";
 import { amountPlace, amountWords, asNumber, atPlace, moving as words, noteNames, place, written } from "./units.ts";
 
 /** What's only about the song itself. The rest of `Song` is about who's here and what's waiting: see now.ts. */
-export type Music = Pick<Song, "name" | "bars" | "time" | "tempos" | "signatures" | "key" | "sections" | "tracks" | "rows" | "master" | "macros" | "shared" | "recordings" | "off" | "apart">;
+export type Music = Pick<Song, "name" | "bars" | "time" | "tempos" | "signatures" | "key" | "sections" | "tracks" | "rows" | "master" | "macros" | "shared" | "recordings" | "off" | "apart"> & { made?: readonly Made[] };
+/** A player of the song, for its row in the list: what it is and where, how often it plays, and who made it, by name. */
+export interface Made { id: string; what: string; when: string; by: string }
 /** `since`: whose ramp or player took it, if that was someone else's. `file`: see `Taken`. */
 interface TakenHere { node: Ref; setting: string; curve: boolean; file?: "curve" | "song"; since?: string }
 
@@ -164,11 +166,21 @@ export class Shown {
       name: song?.name ?? "", ...(song?.key && { key: song.key }), tempos, signatures,
       off: same(was?.off, [...this.#taken.values()].filter((t) => t.curve && this.#held.is(t.node, "node")).map((t) => this.named(t.node, t.setting))),
       apart: same(was?.apart, this.#apart()),
-      bars, time, tracks, rows: kept(was?.rows, rows.map((r) => was?.rows?.find((o) => o.id === r.id && o.name === r.name) ?? { id: r.id as string, name: r.name })), recordings, master: everyone || stale.has("main") ? same(was?.master, this.#master(was?.master)) : was!.master,
+      bars, time, tracks, made: same(was?.made, this.#made()), rows: kept(was?.rows, rows.map((r) => was?.rows?.find((o) => o.id === r.id && o.name === r.name) ?? { id: r.id as string, name: r.name })), recordings, master: everyone || stale.has("main") ? same(was?.master, this.#master(was?.master)) : was!.master,
       sections: !timed && !has.has("section") && bars === was!.bars ? was!.sections : this.#sections(time, bars),
       macros: first || has.has("node") || has.has("cable") || has.has("track") ? this.#macros() : was!.macros,
       shared: first || renamed || has.has("curve") || has.has("point") || has.has("node") || has.has("cable") ? this.#curves.shared(was?.shared) : was!.shared,
     });
+  }
+
+  /** The players, the oldest first. Two that would read the same say which clip too. */
+  #made(): Made[] {
+    const all = this.#held.all("player").sort((a, b) => number(a.id) - number(b.id)).map((p) => {
+      const on = p.on as Ref, clip = this.#held.is(on, "clip"), track = clip && this.#held.is(clip.in as Ref, "track")?.name;
+      const where = p.setting !== undefined ? this.called(on, p.setting)[0] : clip ? (track ?? "a track") : "the song";
+      return { id: p.id as string, what: `${p.name} on ${where}`, clip: clip?.name, when: clip ? "every loop" : "every 4 bars", by: p.by };
+    });
+    return all.map(({ clip, ...one }, _, made) => (clip && made.filter((o) => o.what === one.what).length > 1 ? { ...one, what: one.what.replace(/ on ([^]*)$/, ` on “${clip}”, $1`) } : one));
   }
 
   #recordings() {
