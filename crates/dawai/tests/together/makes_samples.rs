@@ -100,7 +100,6 @@ fn a_clip_that_shares_its_name_gives_a_sample_that_can_be_told() {
     let fern = Agent::joins(&place, &dawai);
     fern.does("project", json!({"do": "new", "name": "Line"}));
     fern.does("look", json!({}));
-    let clip = |row: &str| json!({"add": "clip", "to": "lead", "name": "Hook", "row": row, "loop": "1 bar", "notes": "1|1 C4 1"});
     fern.does(
         "edit",
         json!({"steps": [
@@ -109,14 +108,24 @@ fn a_clip_that_shares_its_name_gives_a_sample_that_can_be_told() {
             {"add": "row", "name": "Chorus"},
             {"add": "row", "name": "Again"},
             {"add": "section", "name": "Chorus", "at": "1|1"},
-            clip("Chorus"),
-            clip("Again")
+            {"add": "clip", "to": "lead", "name": "Hook", "row": "Chorus", "loop": "1 bar", "notes": "1|1 C4 1"}
         ]}),
     );
     let (mut window, _) = person(&dawai, &place);
     let rows = all(&dawai, &place, "row");
     let chorus = rows.iter().find(|row| row["name"] == "Chorus").unwrap();
-    for of in [&all(&dawai, &place, "clip")[0]["id"], &chorus["id"]] {
+    let again = rows.iter().find(|row| row["name"] == "Again").unwrap();
+    let hook = &all(&dawai, &place, "clip")[0];
+    // As "Duplicate" asks it.
+    let to = json!({"in": hook["in"], "row": again["id"]});
+    let steps =
+        json!([{"do": "copy_clips", "as": ["?copy0"], "copies": [{"id": hook["id"], "to": to}]}]);
+    let (_, copied) = asks(&mut window, json!({"is": "edit", "steps": steps}));
+    assert_ne!(copied["is"], "refused", "{copied}");
+    let clips = all(&dawai, &place, "clip");
+    assert_eq!(clips.len(), 2);
+    assert!(clips.iter().all(|clip| clip["name"] == "Hook"), "{clips:?}");
+    for of in [&clips[1]["id"], &chorus["id"]] {
         let (_, made) = asks(&mut window, json!({"is": "make_sample", "of": of}));
         assert_eq!(made["is"], "answer", "{made}");
     }
