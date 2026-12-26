@@ -15,36 +15,11 @@ const wheel = (sel: string, y = 3000): Do => (p) => p.locator(sel).first().evalu
 const shots: [string, string, typeof S, Do?][] = [];
 const both = (n: string, ask: string, d?: Do) => { shots.push([n, ask, S, d], [`${n}-wide`, ask, W, d]); };
 const one = (n: string, ask: string, d?: Do, s = S) => shots.push([n, ask, s, d]);
-for (const v of ["Song", "Clips", "Sound"]) {
-  both(`${v}-full`, `view=${v}&state=full`); both(`${v}-empty`, `view=${v}&state=empty`); both(`${v}-real`, `view=${v}&pretend=large`);
-  one(`${v}-usual`, `view=${v}`); one(`${v}-trouble`, `view=${v}&state=trouble`); one(`${v}-big`, `view=${v}&state=big`); one(`${v}-long`, `view=${v}&state=long`);
-  one(`${v}-off`, `view=${v}&state=off`); one(`${v}-live`, `view=${v}&state=live`); one(`${v}-stopped`, `view=${v}&state=stopped`);
-}
-for (const t of ["notes", "sound", "automation", "fills"]) both(`panel-${t}`, `view=Song&pretend&open=bass&tab=${t}`);
-one("panel-notes-drums", "view=Clips&state=notes&selected=perc&tab=notes"); one("panel-notes-hats", "view=Clips&state=notes&selected=hats&tab=notes");
-one("panel-auto-lanes", "view=Song&state=lanes&open=bass&tab=automation"); one("panel-auto-drawn", "view=Song&pretend=drawn&open=bass&tab=automation"); one("panel-fills-filled", "view=Song&pretend=filled&open=bass&tab=fills");
-one("panel-no-clip", "view=Song&pretend=large", async (p) => { await p.getByRole("button", { name: "Add a track" }).click(); await settled(p); });
-for (const t of ["Sounds", "Master", "About"]) { both(`right-${t}`, "view=Song&pretend", tab(t)); one(`right-${t}-empty`, "view=Song&state=empty", tab(t)); }
-one("right-master-mastered", "view=Sound&pretend=master", tab("Master")); one("right-master-low", "view=Sound&pretend=master", all(tab("Master"), wheel('.side [role="tabpanel"], .side .scrolls')));
-one("right-export", "view=Song&pretend", all(tab("Master"), b("Export WAV…"))); one("right-export-wide", "view=Song&pretend", all(tab("Master"), b("Export WAV…")), W);
-one("right-measured", "view=Song&pretend", all(tab("Master"), b("Measure"))); one("right-master-trouble", "view=Clips&state=trouble", tab("Master"));
-one("right-log", "view=Song&state=log"); one("right-log-wide", "view=Song&state=log", undefined, W); one("right-changed", "view=Song&state=changed"); one("right-refused", "view=Song&state=refused");
-one("right-addplayer", "view=Song&pretend", b("Add player")); one("right-addplayer-open", "view=Song&pretend&open=bass", b("Add player"));
-both("connect-first", "view=Song&pretend&agents=0", b("Connect an agent")); one("connect-another", "view=Song&pretend", (p) => p.locator(".topbar").getByRole("button", { name: /Connect/ }).first().click({ timeout: 4000 }));
-one("songs", "view=Song&pretend", key("Control+o")); one("tempo", "view=Song&pretend", (p) => p.locator(".topbar").getByRole("button", { name: /bpm/ }).first().click({ timeout: 4000 }));
-one("menu-track", "view=Song&pretend", right(".song-track .track-name")); one("menu-clip", "view=Song&pretend", right(".song-track .clip")); one("menu-knob", "view=Song&pretend", right('.bigs [role="slider"]')); one("menu-box", "view=Sound&pretend&open=bass&tab=sound", right(".sound-row [data-box] button")); one("menu-tile", "view=Clips&pretend", right(".tile:not(.empty)"));
-one("menu-section", "view=Song&pretend", right(".sections button, .section")); one("add-list", "view=Sound&pretend&open=bass&tab=sound", key("a")); one("keep", "view=Song", b("Keep what I’m hearing")); one("record", "view=Song&pretend", b("Record moves"));
-one("bar-crowded", "view=Song&state=solo-long&unsaved&loop=on&volume=muted&people=many"); one("bar-loops", "view=Song&pretend=loops"); one("bar-tempo", "view=Song&state=tempo-you&unsaved&soloed=bass&loop=now"); one("bar-agents", "view=Song&pretend=later&agents=5");
-for (const s of ["failing", "damaged", "busy", "failed", "lost", "away", "other", "slow", "fault", "stopped", "silent", "quiet", "refuses", "taken", "going", "goingbox", "goingclip", "coming", "undone", "recordings", "sampled", "samples", "sends", "boxes", "unjoined", "covered"]) one(`p-${s}`, `view=${/box|unjoin|send/.test(s) ? "Sound" : s === "goingclip" ? "Clips" : "Song"}&pretend=${s}`);
-for (const s of ["opening", "newer"]) one(`open-${s}`, `view=Song&state=${s}`);
-one("open-stuck", "view=Song&pretend=damagedsong"); 
-for (const s of ["boxes", "rows", "back-two"]) one(`sound-${s}`, `view=Sound&state=${s}`);
-one("sound-tab-real", "view=Sound&pretend=boxes&open=bass&tab=sound"); one("sevens", "view=Song&state=sevens"); one("keep-moss", "view=Clips&state=keep-moss", b("Keep what I’m hearing"));
-one("song-smallest", "view=Song&pretend=large", undefined, { width: 1080, height: 600 }); one("clips-smallest", "view=Clips&pretend=large", undefined, { width: 1080, height: 600 }); one("very-wide", "view=Song&pretend=large", undefined, { width: 1920, height: 1080 });
-
-one("keys", "view=Song&pretend", key("?")); one("keys-sound", "view=Sound&pretend&open=bass&tab=sound", key("?"));
-one("songs-copy", "view=Song&pretend", all(key("Control+o"), b(/^Make a copy/))); one("box-panel", "view=Sound&pretend=boxes&open=bass&tab=sound", all((p) => p.locator('.patch [data-box-id] button').first().dblclick({ timeout: 4000 })));
-one("tools-more", "view=Song&pretend&open=bass&tab=notes", b("More…"));
+const at = (x: number, y: number): Do => (p) => p.mouse.click(x, y, { button: "right" });
+for (const x of ["last", "ended", "asked", "nostart", "cant-not_allowed", "cant-newer", "cant-no_last"]) one(`stuck-${x}`, `view=Song&pretend=${x}`);
+one("menu-clip", "view=Song&pretend", at(560, 290)); one("menu-section", "view=Song&pretend", at(560, 156)); one("menu-ruler", "view=Song&pretend", at(560, 178)); one("menu-empty", "view=Song&pretend", at(740, 290));
+one("refuses", "view=Song&pretend=refuses", async (p) => { await p.mouse.move(61, 93); await p.mouse.down(); await p.mouse.move(61, 63, { steps: 5 }); await p.mouse.up(); await p.waitForTimeout(500); });
+one("no-clip", "view=Song&pretend=large", (p) => p.locator(".song-track .track-name").first().dblclick({ timeout: 4000 }));
 
 const g = await openGallery(), said: string[] = [];
 const work = [...shots];
