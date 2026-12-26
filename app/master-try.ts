@@ -48,7 +48,7 @@ const says = async () => {
     boxes: [...document.querySelectorAll(".editor .patch .node")].map((e) => ({ x: Math.round(e.getBoundingClientRect().x), says: (e as HTMLElement).innerText.replace(/\s+/g, " ").slice(0, 60) })).sort((a, b) => a.x - b.x),
     masterRow: [...document.querySelectorAll(".sound-row.master [data-box]")].map((e) => (e as HTMLElement).innerText.replace(/\s+/g, " ")), where: [...document.querySelectorAll(".sounds .where, .sounds .effects-go")].map((e) => e.textContent), notice: [...document.querySelectorAll(".notice")].map((e) => (e as HTMLElement).innerText.replace(/\s+/g, " ")) }))));
 };
-const view = (name: string) => tab.locator(".topbar").getByText(name, { exact: true }).first().click();
+const view = (name: string) => tab.getByRole("tab", { name: new RegExp("^" + name) }).first().click();
 await tab.locator(".song-track").first().waitFor({ timeout: 20_000 });
 await step(`open ${way}`, () => view(way));
 await says();
@@ -59,7 +59,7 @@ await says();
 for (const effect of ["Filter", "Echo"]) { await step(`Add ${effect}`, () => tab.locator(".sounds").getByRole("button", { name: `Add ${effect}`, exact: true }).click()); await pass(500); await says(); }
 await step("open the Master tab at the right", () => tab.getByRole("tab", { name: /^Master/ }).click());
 for (const other of ["Song", "Clips", "Sound"]) { await step(`then look in ${other}`, () => view(other)); await says(); }
-console.log("agent reads Master:", await agent("look", { at: ["main"] }));
+console.log("agent reads Master:", await agent("look", { at: ["Master"] }));
 await tab.close(); dawai.kill(); server.close();
 }
 await browser.close();
