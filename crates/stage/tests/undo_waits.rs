@@ -133,6 +133,22 @@ fn once_its_moment_has_passed_undo_gives_the_agents_value() {
     assert_eq!(t.level(), -3.0);
 }
 
+/// The undo itself is for a later bar. Then the agent's value waits again from that bar on, and still comes at its own (#1678: it isn't
+/// in the list before).
+#[test]
+fn an_undo_for_a_later_bar_lets_the_agents_value_wait_from_there() {
+    let mut t = tried();
+    let waits = t.turn(-3.0, agent(When::AtBar(5)));
+    let turned = t.turn(-9.0, person());
+    let undo = t.undo(turned, person().at(When::AtBar(3))).number;
+    assert_eq!((t.level(), t.waiting()), (-9.0, vec![undo]));
+    assert_eq!(t.in_bar(2), -9.0);
+    assert_eq!(t.in_bar(3), 0.0);
+    assert_eq!(t.waiting(), [waits]);
+    assert_eq!(t.in_bar(4), 0.0);
+    assert_eq!(t.in_bar(5), -3.0);
+}
+
 /// Each at its own moment, also if the first of them passed while the person's was heard.
 #[test]
 fn two_that_wait_come_one_after_the_other() {
