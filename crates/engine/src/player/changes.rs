@@ -91,7 +91,9 @@ impl Player {
         if swap.timing.begins {
             at = at.max(self.way.may_begin());
             self.rests.begins_again();
+            self.stands_at = None;
         }
+        self.stands_at = swap.timing.stands_at.or(self.stands_at);
         at = self.way.may_turn(at);
         // If it comes late, this is where notes that have gone by since then are still played from.
         let longest = latest(self.ready.rate as f64) + self.ready.late as i64;
@@ -103,12 +105,18 @@ impl Player {
         std::mem::swap(&mut self.eight, &mut swap.eight);
         std::mem::swap(&mut self.places, &mut swap.places);
         self.number = swap.number;
+        let mut tick = self.way.begins().unwrap_or_default();
+        if let Some(at) = self.stands_at {
+            tick.running += tick.song.0 - at.0;
+            tick.song = at;
+        }
+        let skips = self.skips();
         let (now, was) = (&mut self.ready, &mut swap.ready);
         let coming = Coming {
             at,
             played: self.played,
-            tick: self.way.begins().unwrap_or_default(),
-            skips: self.way.skips(),
+            tick,
+            skips,
             late: &now.latenesses,
         };
         for node in &mut now.nodes {
@@ -145,6 +153,10 @@ impl Player {
                 });
             }
         }
+        if let Some(tick) = self.stands_at {
+            let all = self.places.iter_mut().flat_map(|places| places.iter_mut());
+            all.for_each(|place| place.stand_at(tick));
+        }
         for node in &mut now.nodes {
             let (Some(newest), Some(i)) = (&mut node.newest, node.was) else {
                 continue;
@@ -172,6 +184,12 @@ impl Player {
         self.tries_wait_for(at);
     }
 
+    /// Whether a curve can have a step in what the song leaves out as the plan takes over, also if somebody went elsewhere while it
+    /// stood still.
+    fn skips(&self) -> bool {
+        self.way.skips() || self.stands_at.is_some()
+    }
+
     /// Where every lateness is in the next block, when no other plan takes over in it.
     pub(super) fn go_on(&mut self) {
         for (late, places) in self.ready.latenesses.iter().zip(&mut self.places) {
@@ -182,6 +200,9 @@ impl Player {
             let ahead = self.played - *late as i64 + (last * BLOCK) as i64;
             let next = self.way.block_until(ahead);
             places[last] = next.unwrap_or_else(|| before.standing());
+            if let Some(tick) = self.stands_at {
+                places[last].stand_at(tick);
+            }
         }
     }
 
@@ -198,7 +219,7 @@ impl Player {
         if !(0..late.len()).any(turns) {
             return;
         }
-        let skips = self.way.skips();
+        let skips = self.way.skips() || self.stands_at.is_some();
         for node in self.ready.nodes.iter_mut().filter(|node| !node.leaves) {
             if let Some(was) = node.was {
                 node.turn(&mut before.swap.ready.nodes[was], turns, played, skips);

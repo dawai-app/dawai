@@ -262,7 +262,7 @@ impl Session {
             ),
             (
                 "something leaves before a mute",
-                (plan.cables.iter()).any(|c| translator::song_id(c.from).kind() == Kind::Track),
+                (plan.cables.iter()).any(|c| translator::song_id(c.from).unwrap().kind() == Kind::Track),
             ),
             (
                 "a slice",

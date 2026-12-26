@@ -17,7 +17,7 @@ use crate::messages::{self, Answer, Fault, Now, Opened, SettingsNow};
 use crate::performs;
 use crate::songs::{self, OfSongs, SongsAnswer, SongsAsked, SongsWent};
 use crate::steps::{self, MadeUp};
-use crate::{Dawai, Heard, Line, TryNote};
+use crate::{Dawai, Heard, Line, Of, TryNote, TrySound};
 use serde_json::{Map, Value as Json, json};
 use song::{AddSample, By, Id, Step, Who};
 use stage::{Act, Ask, Item, Loops, Refused, Stage, Things};
@@ -38,7 +38,7 @@ const SLOW: &str =
     "the disk is slow, so the last changes aren't on it yet. dawai is still saving them";
 
 /// What can always be asked for. `file` is to bring a sound file, over a connection of its own.
-const TAKES: [&str; 33] = [
+const TAKES: [&str; 34] = [
     "edit",
     "turn",
     "undo",
@@ -61,6 +61,7 @@ const TAKES: [&str; 33] = [
     "let_go_tempo",
     "give_tempo_back",
     "try_note",
+    "try_sound",
     "let_go_note",
     "save",
     "songs",
@@ -1092,32 +1093,58 @@ impl Windows {
                     }
                 }
             }
-            ("try_note", _) => {
+            ("try_note" | "try_sound", _) => {
                 let whole = |name: &str| ask.get(name).and_then(Json::as_u64);
-                let track = ask.get("track").and_then(Json::as_str);
-                let track = track.and_then(|id| id.parse::<Id>().ok());
-                let (Some(track), Some(note)) = (track, whole("note")) else {
-                    return Answer::cannot(
-                        number,
-                        "a note needs its track and a number of its own",
-                    );
+                let id = |name: &str| {
+                    let id = ask.get(name).and_then(Json::as_str);
+                    id.and_then(|id| id.parse::<Id>().ok())
                 };
                 let in_range = |name, from| {
                     let x = whole(name).filter(|x| (from..=127).contains(x))?;
                     u8::try_from(x).ok()
                 };
-                let (Some(pitch), Some(velocity)) = (in_range("pitch", 0), in_range("velocity", 1))
-                else {
+                let Some(note) = whole("note") else {
+                    return Answer::cannot(number, "a note needs a number of its own");
+                };
+                let note = (self.windows[window].line, note);
+                let (pitch, velocity) = (in_range("pitch", 0), in_range("velocity", 1));
+                let is_sound = what == "try_sound";
+                let has_pitch = pitch.is_some() || is_sound && ask.get("pitch").is_none();
+                let Some(velocity) = velocity.filter(|_| has_pitch) else {
                     let wrong = "a note's pitch goes from 0 to 127, and its velocity from 1 to 127";
                     return Answer::cannot(number, wrong);
                 };
-                let note = (self.windows[window].line, note);
-                let tried = TryNote {
-                    track,
-                    pitch,
-                    velocity,
+                let sound = ask.get("sound").and_then(Json::as_str);
+                let tried = match (is_sound, id("track"), pitch) {
+                    (false, Some(track), Some(pitch)) => dawai.try_note(
+                        note,
+                        TryNote {
+                            track,
+                            pitch,
+                            velocity,
+                        },
+                    ),
+                    (true, ..) => {
+                        let of = match (sound, id("sample")) {
+                            (Some(sound), None) => Of::Sound(sound),
+                            (None, Some(sample)) => Of::Recording(sample),
+                            _ => {
+                                let wrong = "it takes `sound` or `sample`, one of them";
+                                return Answer::cannot(number, wrong);
+                            }
+                        };
+                        dawai.try_sound(
+                            note,
+                            TrySound {
+                                of,
+                                pitch,
+                                velocity,
+                            },
+                        )
+                    }
+                    _ => return Answer::cannot(number, "a note needs its track"),
                 };
-                match dawai.try_note(note, tried) {
+                match tried {
                     Ok(silent) => {
                         // So that levels are looked at from now on, also while the song is stopped.
                         self.heard = Some(Instant::now());

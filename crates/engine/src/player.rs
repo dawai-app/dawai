@@ -16,6 +16,7 @@ use kit::engine::mix;
 use kit::{BLOCK, Came, Clock, Io, SampleRate, Sound, Stereo, Which};
 use std::collections::VecDeque;
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use time::Ticks;
 
 mod changes;
 mod render;
@@ -37,6 +38,8 @@ pub struct Player {
     /// How fast what rings goes on while the song stands still.
     rests: rests::Rests,
     tries: tries::Tries,
+    /// Where the song stands still, if that's elsewhere than where it stopped.
+    stands_at: Option<Ticks>,
     /// How many samples have been played.
     played: i64,
     /// For each lateness, where it is in the next block and in those after it, as far ahead as settings look.
@@ -100,6 +103,7 @@ impl Player {
             way,
             rests: rests::Rests::default(),
             tries: tries::Tries::new(),
+            stands_at: None,
             played: 0,
             places,
             sound: [Stereo::SILENCE; BLOCK],

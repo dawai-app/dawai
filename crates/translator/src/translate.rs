@@ -511,7 +511,7 @@ fn definition(records: &Records, node: Id) -> Result<&'static Def, String> {
     is.and_then(find).ok_or_else(|| wrong(node))
 }
 
-fn own(records: &Records, track: Id, part: Part) -> Result<Id, String> {
+pub(crate) fn own(records: &Records, track: Id, part: Part) -> Result<Id, String> {
     let own = records.own_node(track, part);
     own.ok_or_else(|| format!("{track} has none of the nodes that every track has"))
 }

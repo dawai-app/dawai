@@ -254,6 +254,7 @@ struct Follows {
     course: Option<time::Course>,
     since: Option<Ticks>,
     begins: bool,
+    stands_at: Option<Ticks>,
 }
 
 impl Remote {
@@ -354,7 +355,7 @@ impl Remote {
         let follows = Follows {
             course: Some(course),
             since: Some(from),
-            begins: false,
+            ..Follows::default()
         };
         let number = self.swap(plan, at, (afresh, &[]), None, follows)?;
         self.start.round = course.round();
@@ -398,7 +399,7 @@ impl Remote {
         let follows = Follows {
             course: Some(course),
             since: Some(from),
-            begins: false,
+            ..Follows::default()
         };
         let number = self.swap(plan, at, begin, Some(shut), follows)?;
         self.start.round = course.round();
@@ -420,8 +421,8 @@ impl Remote {
         let all: Vec<usize> = (0..plan.tracks.len()).collect();
         let follows = Follows {
             course: Some(course),
-            since: None,
             begins: true,
+            ..Follows::default()
         };
         let at = When::At(course.began());
         let number = self.swap(plan, at, (&all, &[]), Some(shut), follows)?;
@@ -466,6 +467,7 @@ impl Remote {
                 course: follows.course,
                 since: follows.since,
                 begins: follows.begins,
+                stands_at: follows.stands_at,
             },
             afresh: afresh.to_vec(),
             places: ready.latenesses.iter().map(room).collect(),
@@ -577,19 +579,23 @@ impl Remote {
         self.ask(Ask::Try(Try::LetsGo { number, cut: true }))
     }
 
-    /// While the song stands still, another plan takes over with the next block, and the song goes on standing where it does. So
-    /// what rings and what's tried goes through the nodes as they are now. No note begins or ends by it, and the bars and tempos
+    /// While the song stands still, another plan takes over with the next block, and the song stands at `at`: that's another
+    /// place if somebody went there meanwhile. So what rings and what's tried goes through the nodes as they are now and there. No note begins or ends by it, and the bars and tempos
     /// stay those of the plan before: the plan that [`begins again`](Self::begin_again) brings the new ones. `shut` is as in
     /// [`change_course_at`](Self::change_course_at). `when`: not before a [`stop_at`](Self::stop_at) that hasn't come yet.
     pub fn change_standing(
         &mut self,
         mut plan: Plan,
+        at: Ticks,
         when: When,
         shut: &[CableId],
     ) -> Result<u64, String> {
         plan.time = self.time.clone();
         let all: Vec<usize> = (0..plan.tracks.len()).collect();
-        let follows = Follows::default();
+        let follows = Follows {
+            stands_at: Some(at),
+            ..Follows::default()
+        };
         self.swap(plan, when, (&all, &[]), Some(shut), follows)
     }
 

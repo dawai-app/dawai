@@ -99,9 +99,9 @@ impl Tries {
             };
             let how = |node: &NodeId| {
                 let failed = off.iter().find(|failed| failed.node == *node);
-                (song_id(*node), failed.map(|failed| why(failed.why)))
+                Some((song_id(*node)?, failed.map(|failed| why(failed.why))))
             };
-            let mut went: Vec<_> = one.nodes.iter().map(how).collect();
+            let mut went: Vec<_> = one.nodes.iter().filter_map(how).collect();
             went.extend(one.failed.iter().map(|(node, why)| (*node, Some(*why))));
             went.sort_by_key(|(node, _)| *node);
             let has_failed = |(_, why): &(Id, Option<WhyFailed>)| why.is_some();
@@ -165,7 +165,9 @@ impl OpenSong {
             let off = self.heard.as_mut();
             let off = off.map_or(vec![], |heard| heard.remote.off());
             let off_now = off.iter().map(|failed| failed.node);
-            let nodes: BTreeSet<NodeId> = off_now.filter(|node| is_it(song_id(*node))).collect();
+            let nodes: BTreeSet<NodeId> = off_now
+                .filter(|node| song_id(*node).is_some_and(is_it))
+                .collect();
             let at = landed.at.song;
             let Some(heard) = self.heard.as_mut().filter(|_| !nodes.is_empty()) else {
                 let nothing = Tried {
@@ -187,7 +189,9 @@ impl OpenSong {
             for one in self.tries.all.iter_mut().filter(playing) {
                 let again = off.iter().filter(|failed| one.nodes.contains(&failed.node));
                 let again = again.filter(|failed| nodes.contains(&failed.node));
-                let again: Vec<_> = again.map(|f| (song_id(f.node), why(f.why))).collect();
+                let again: Vec<_> = again
+                    .filter_map(|f| Some((song_id(f.node)?, why(f.why))))
+                    .collect();
                 one.nodes.retain(|node| !nodes.contains(node));
                 one.failed.extend(again);
             }

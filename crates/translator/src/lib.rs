@@ -7,6 +7,7 @@
 //! - [`value_before`] says what a setting was set to just before a moment, and [`Translator::values_before`] what many were.
 //! - [`shut_all_but`] says which cables to shut so that only some tracks are heard.
 //! - [`comes_from`] says which of the engine's nodes a cable's sound comes from.
+//! - [`Guest`] is a sound that isn't in the song, put beside it in a plan so that somebody can try it.
 //! - [`node_id`], [`cable_id`] and [`song_id`] turn the song's ids into the engine's and back.
 //!
 //! ```
@@ -32,6 +33,7 @@
 mod about;
 mod alone;
 mod clips;
+mod guest;
 mod ids;
 mod nodes;
 mod performed;
@@ -43,7 +45,8 @@ pub use about::{About, AboutList, AboutSetting, Added, Sort, about_nodes};
 pub use alone::{shut_all_but, unheard_but};
 pub use clips::{Plays, notes, notes_between};
 pub use engine::{Note, Then};
-pub use ids::{cable_id, node_id, song_id};
+pub use guest::Guest;
+pub use ids::{cable_id, is_guests, node_id, song_id};
 pub use nodes::{MACRO, nodes};
 pub use performed::{ByPlayer, Given, IsSet, Performed};
 pub use recordings::Recordings;
