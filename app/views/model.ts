@@ -26,7 +26,10 @@ export interface WayBack { id: string; held?: string; since?: string }
  *  its sound goes nowhere, or nothing goes into it. Those come after all that are.
  *  `inLoose`: it's in a Notes box that isn't. `order`: it's an effect that's joined up, so it can change places with the effect
  *  whose sound it gets (`earlier`) or the one it goes into (`later`), where there is one. `null`: two sounds join there. */
-export interface Node { id: string; name: string; hears?: Hears; settings: Setting[]; state?: string; progress?: number; holds?: boolean; inside?: string; apart?: boolean; after?: number; off?: boolean; loose?: "out" | "in"; inLoose?: boolean; order?: { earlier?: string | null; later?: string | null } }
+/** One line of a Sampler's list. `plays`: the recording's name. `sample`: its id, or a slice's. `low` and `high` are keys.
+ *  `loops`: its Loop is On, so "Loop from" counts. */
+export interface Recording { id: string; sample?: string; plays: string; low: number; high: number; loops: boolean; settings: Setting[] }
+export interface Node { id: string; name: string; hears?: Hears; settings: Setting[]; state?: string; progress?: number; holds?: boolean; inside?: string; apart?: boolean; after?: number; off?: boolean; recordings?: readonly Recording[]; loose?: "out" | "in"; inLoose?: boolean; order?: { earlier?: string | null; later?: string | null } }
 /** What a box with a trigger listens to: tracks or boxes, by their ids. With none it's its own sound, if sound goes into it
  *  (`sound`), and nothing if not. `tap`: where a track's sound is taken. */
 export interface Hears { from: readonly string[]; tap?: Tap; sound: boolean }
@@ -453,6 +456,11 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   setKey: (key?: string) => Wrong | Promise<Wrong>; // none for no key
   box: (track: string, box: string, does: "switch" | "restart" | "duplicate" | "sample" | "remove" | "earlier" | "later") => void | Promise<string | void>; // a box in a track's sound. It answers once it's done, with a copy's id
   renameBox: (track: string, box: string, name: string) => Wrong | Promise<Wrong>;
+  /** A Sampler's recordings. Adding answers with the new line's id, and `setRecording` takes where a knob is. */
+  addRecording?: (node: string, sample: string) => Promise<string | undefined | void>;
+  useRecording?: (line: string, sample: string) => void;
+  setRecording?: (line: string, setting: string, at: number) => void;
+  removeRecording?: (node: string, line: string) => void | Promise<void>;
   /** What a box listens to, in place of all it did. Without `from`, its own sound. Without `tap`, the one it had. */
   listen: (box: string, from?: string, tap?: Tap) => Wrong | Promise<Wrong>;
   addSection: (at: number, name: string) => Wrong | Promise<Wrong>; // these two answer as `renameMacro` does

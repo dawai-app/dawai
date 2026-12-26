@@ -226,6 +226,10 @@
 .box-panel > .back { margin-left: -8px; }
 .box-panel .all { display: flex; flex-wrap: wrap; gap: 10px 14px; padding-top: 8px; }
 .box-panel .bad { color: var(--alarm); }
+.box-panel .recordings { max-width: 560px; padding-top: 14px; display: grid; gap: 8px; justify-items: start; }
+.box-panel .recordings > .control-rows { justify-self: stretch; }
+.box-panel .recordings .control-row .pick { flex: 0 0 110px; }
+.box-panel .recordings .control-row .what .menu { min-width: 0; }
 .box-panel > .moves { max-width: 300px; padding-top: 12px; }
 .broken { display: flex; align-items: center; gap: 8px; margin: 0; }
 .broken span { color: var(--alarm); }
