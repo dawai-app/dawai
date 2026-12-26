@@ -477,9 +477,9 @@ fn a_look_at_a_long_try_says_what_no_longer_fits_however_much_of_it_is_cut() {
     assert_eq!(*lines.last().unwrap(), last);
 }
 
-/// Four bars go in at bar 9, right after Answer.
+/// Four bars go in at bar 5, where Verse is.
 fn longer() -> Json {
-    json!([{"add": "bars", "at": "9|1", "for": "4 bars"}])
+    json!([{"add": "bars", "at": "5|1", "for": "4 bars"}])
 }
 
 fn at(desk: &Desk, id: Id) -> f64 {
@@ -534,8 +534,7 @@ fn a_try_with_bars_is_refused_once_the_timeline_has_changed() {
             .title
             .clone();
         let why = format!(
-            "Edit 1 of \"longer\" (Added 4 empty bars at bar 9. What was at bar 9 is at bar 13 now, and everything after it is 4 bars \
-             later too) doesn't fit the song now: what's on the timeline has changed since, in #{} {who}: {title}",
+            ") doesn't fit the song now: what's on the timeline has changed since, in #{} {who}: {title}",
             desk.newest()
         );
         let shown = desk.call("Fern", look, json!({"try": "longer"})).unwrap();
@@ -544,12 +543,11 @@ fn a_try_with_bars_is_refused_once_the_timeline_has_changed() {
             let no = desk.refuses(edit, json!({"apply": "longer"}));
             let first = no.lines().next().unwrap();
             assert!(
-                first.starts_with("Edit 1 of \"longer\" (Added 4 empty bars at bar 9"),
+                first.starts_with("Edit 1 of \"longer\" (Added 4 empty bars at bar 5"),
                 "{no}"
             );
-            let end = why.split_once(") doesn't fit").unwrap().1;
-            assert!(first.contains(end), "{no}\n{why}");
-            assert!(shown.contains(end), "{shown}\n{why}");
+            assert!(first.contains(&why), "{no}\n{why}");
+            assert!(shown.contains(&why), "{shown}\n{why}");
             assert_eq!(at(&desk, id), place);
         }
         // Taken back and made again it's for the song as it is.
