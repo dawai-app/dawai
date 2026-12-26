@@ -730,7 +730,9 @@ impl Remote {
         let (nodes, each) = (&self.described.nodes.all, &self.described.each);
         self.off.retain(|off| {
             let mut all = nodes.iter().zip(each);
-            all.any(|(n, known)| n.id == off.failed.node && known.serial == off.serial && !known.leaves)
+            all.any(|(n, known)| {
+                n.id == off.failed.node && known.serial == off.serial && !known.leaves
+            })
         });
         self.off.iter().map(|off| (off.failed, off.nth))
     }

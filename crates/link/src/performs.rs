@@ -238,8 +238,10 @@ pub fn read<'a>(
     };
     // It's how a person listens, or has their hand on the song, so like their edits it's heard at once.
     // A player stops at once, as in "Stop agents".
-    let now = matches!(what, "solo" | "unsolo" | "give_back" | "stop_ramp" | "restart")
-        || (what == "stop" && field("player").is_some());
+    let now = matches!(
+        what,
+        "solo" | "unsolo" | "give_back" | "stop_ramp" | "restart"
+    ) || (what == "stop" && field("player").is_some());
     let when = when.or_else(|| now.then_some(When::Now));
     Ok(Performs { title, acts, when })
 }
