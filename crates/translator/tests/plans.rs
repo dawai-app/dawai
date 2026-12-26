@@ -492,6 +492,7 @@ fn what_a_player_gives_a_whole_track_is_heard_in_place_of_all_its_clips_also_whe
         let given = Given {
             clip,
             from: beats(4.0),
+            begins: beats(4.0),
             long: beats(16.0),
             notes: [note(60)].into(),
         };

@@ -165,6 +165,7 @@ impl Desk {
             tracks: vec![],
             only_these: false,
             launched: vec![],
+            given: None,
         };
         let mut rendering = self.song().to_hear(bar).begin().unwrap();
         let mut sound = vec![];

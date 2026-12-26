@@ -287,6 +287,63 @@ fn undo_takes_back_the_last_edit_and_drop_all_of_it() {
     assert!(before == *desk.records());
 }
 
+/// Both ways side by side would be up to twice as loud.
+#[test]
+fn an_edit_that_rewires_what_a_person_has_rewired_since_is_left_out() {
+    let mut desk = desk();
+    let filter = desk.song.filter;
+    desk.does(json!({"try": "a", "steps": [{"remove": "bass/filter"}]}));
+    desk.does(json!({"try": "a", "steps": set("pads.level", "-3 dB")}));
+    // Turning it isn't in the way.
+    desk.robin(Step::set(filter, "set.cutoff", 500.0));
+    let said = desk.does(json!({"try": "a", "steps": set("pads.pan", "20 %")}));
+    assert!(!said.contains("doesn't fit"), "{said}");
+
+    let place = |desk: &mut Desk, steps: Json| {
+        desk.call("Robin", look, json!({})).unwrap();
+        desk.call("Robin", edit, json!({"steps": steps})).unwrap();
+        desk.newest()
+    };
+    place(&mut desk, json!([{"remove": "bass/filter"}]));
+    let another = json!([{"add": "node", "is": "filter", "name": "Dark", "to": "bass/voice"}]);
+    // Both are in the way, and the newer one is named.
+    let number = place(&mut desk, another);
+    desk.call("Fern", look, json!({})).unwrap();
+    // Sending it again doesn't help.
+    for _ in 0..2 {
+        let no = desk.refuses(edit, json!({"apply": "a"}));
+        let why = format!(
+            "doesn't fit the song now: the connections around it have changed since, in #{number} Robin: "
+        );
+        assert!(no.contains(&why) && no.contains("Edit 1 of \"a\""), "{no}");
+        assert!(!no.contains("Edit 2") && !no.contains("Edit 3"), "{no}");
+    }
+    for _ in 0..3 {
+        desk.call("Fern", undo, json!({"try": "a"})).unwrap();
+    }
+    desk.does(json!({"try": "a", "steps": [{"remove": "bass/dark"}]}));
+    desk.does(json!({"apply": "a"}));
+}
+
+/// The first edit only takes away, and that's done if it's gone. Only with the second one is it in the way.
+#[test]
+fn the_reply_to_a_connection_says_which_earlier_edit_it_makes_wrong() {
+    let mut desk = desk();
+    let voice = json!({"disconnect": "bass/voice", "from": "bass"});
+    desk.does(json!({"try": "a", "steps": [voice.clone()]}));
+    desk.call("Robin", look, json!({})).unwrap();
+    desk.call("Robin", edit, json!({"steps": [voice]})).unwrap();
+    let said = desk.does(json!({"try": "a", "steps": set("pads.pan", "20 %")}));
+    assert!(!said.contains("doesn't fit"), "{said}");
+    let join = json!([{"connect": "bass/voice", "to": "bass"}]);
+    let said = desk.does(json!({"try": "a", "steps": join}));
+    assert!(said.contains("Edit 1 of \"a\""), "{said}");
+    assert!(
+        desk.refuses(edit, json!({"apply": "a"}))
+            .contains("Edit 1 of \"a\"")
+    );
+}
+
 #[test]
 fn what_cannot_be_in_a_try_is_refused() {
     let mut desk = desk();

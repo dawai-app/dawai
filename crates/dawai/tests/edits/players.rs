@@ -497,3 +497,100 @@ fn one_that_only_sets_leaves_its_clips_notes_to_one_on_the_song() {
     let says = "Drums gets its notes from breaks, a player on the song, so its clip isn't heard as written.";
     assert!(again.contains(says), "{again}");
 }
+
+/// Every second kick.
+const HALF: &str = "function loop({notes}) { return notes.filter((x, i) => i % 2 == 0) }";
+
+impl Desk {
+    fn tries_to_measure(&mut self, fields: Json) -> Result<String, String> {
+        let hears = |call: &mut Call| tools::hear(call)?(&|| Ok(()));
+        self.call("Juniper", hears, fields)
+    }
+
+    #[track_caller]
+    fn measures(&mut self, fields: Json) -> String {
+        let said = self.tries_to_measure(fields);
+        said.unwrap_or_else(|no| panic!("{no}"))
+    }
+}
+
+/// All but the first line, which has the number of the last change.
+fn numbers(said: &str) -> &str {
+    said.split_once('\n').unwrap().1
+}
+
+#[test]
+fn what_one_gives_is_measured_before_anybody_hears_it() {
+    let mut desk = desk();
+    desk.does(add(HALF));
+    let said = desk.measures(json!({"what": ["gaps"]}));
+    let first = format!(
+        "gaps, loops 1-4 on Drums/Four, from silence: 4 bars, after #{}. Only this track plays.\n",
+        desk.newest()
+    );
+    assert!(said.starts_with(&first), "{said}");
+    assert!(said.contains(", 8 notes C2"), "{said}");
+    assert!(!said.contains("\nBass: "), "{said}");
+    let bars = json!({"bars": "1-4", "what": ["drums"]});
+    let written = desk.measures(bars.clone());
+    assert!(written.contains(", 16 notes C2"), "{written}");
+    assert!(!written.contains("is running"), "{written}");
+
+    // While it runs, and further on, it's the same. What else is measured says that it isn't in it.
+    desk.cue_as("Juniper", json!({"play": true}));
+    desk.cue_as("Juniper", json!({"start": "gaps"}));
+    desk.plays_on(5.0);
+    assert!(desk.looks("gaps").contains("running, in loop 3"));
+    let again = desk.measures(json!({"what": ["gaps"]}));
+    assert_eq!(numbers(&again), numbers(&said));
+    let line = "\ngaps is running on Drums/Four, and this has the written notes. To measure what it gives: \"what\": [\"gaps\"].\n";
+    let while_it_runs = desk.measures(bars);
+    assert!(while_it_runs.contains(line), "{while_it_runs}");
+    let bass = desk.measures(json!({"bars": "1", "what": ["bass"]}));
+    assert!(!bass.contains("gaps"), "{bass}");
+}
+
+#[test]
+fn code_that_is_only_tried_is_measured_and_the_song_stays_as_it_is() {
+    let mut desk = desk();
+    let new = "function loop({notes, n, random}) { random(); return n == 2 ? [] : notes }";
+    let before = (desk.records().clone(), desk.newest());
+    let said = desk.measures(json!({"what": ["gaps"], "steps": add(new)}));
+    assert!(said.contains(", 12 notes C2"), "{said}");
+    let chances = "\nrandom() gives other numbers once gaps is in the song.\n";
+    assert!(said.contains(chances), "{said}");
+    assert!(before == (desk.records().clone(), desk.newest()));
+
+    desk.does(add(HALF));
+    let before = (desk.records().clone(), desk.newest());
+    let with = |code: &str| json!({"what": ["gaps"], "steps": [{"set": {"gaps.code": code}}]});
+    let said = desk.measures(with(
+        "function loop({notes, n}) { return n == 1 ? {set: {'drums.level': -6}} : [] }",
+    ));
+    for line in [
+        "\ngaps also moves settings, and that isn't in this.\n",
+        "\nIt gives no list of notes in loop 1: what's written plays.\n",
+        ", 4 notes C2",
+    ] {
+        assert!(said.contains(line), "{said}");
+    }
+    let silent = desk.measures(with("function loop() { return [] }"));
+    let says = "\nDrums: silent. gaps gives no notes in these loops\n";
+    assert!(silent.contains(says), "{silent}");
+    let no = desk.tries_to_measure(with("function loop({n}) { return n < 3 ? [] : nots }"));
+    let no = no.unwrap_err();
+    assert!(no.starts_with("The code of gaps fails in loop 3: "), "{no}");
+    assert!(no.ends_with(". Correct it in `steps`."), "{no}");
+    let no = desk.tries_to_measure(with("function loop() { return {set: {nothing: 1}} }"));
+    let no = no.unwrap_err();
+    assert!(no.starts_with("The code of gaps fails in loop 1: "), "{no}");
+    assert!(before == (desk.records().clone(), desk.newest()));
+
+    // Two loops and a half fit, so it's two.
+    let short = json!([{"set": {"drums/Four.for": "2.5 bars"}}]);
+    let said = desk.measures(json!({"what": ["gaps"], "steps": short}));
+    assert!(
+        said.starts_with("gaps, loops 1-2 on Drums/Four, from silence: 2 bars, "),
+        "{said}"
+    );
+}

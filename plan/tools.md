@@ -218,11 +218,11 @@ A node that takes sound is an effect. One that doesn't, such as a saw, a sampler
 - **A try is seen only by the agent that made it.** Two agents can use the same name for theirs. The outline lists the agent's own. It lasts until it's applied, dropped, or dawai closes.
 - Nothing in it lands, so `when` with `try` is refused. The reply says how to hear it, and gives the call that applies it.
 - `undo` with `try` takes back its last edit. After the first one the try is gone.
-- **An edit that no longer fits is left out,** and the reply to the next one says which and why, such as who deleted what it was about.
+- **An edit that no longer fits is left out,** and the reply to the next one says which and why, such as who deleted what it was about, or who has changed the connections around it.
 - **What takes work of its own first can't be in one yet:** `render`, sound files, cutting at hits, a player's code and `keep`. Nor can `launch`, because nothing in a try plays. Nor can `add` and `remove` for bars yet: the try would put back what someone moved in the song meanwhile ([#1310](https://github.com/dawai-app/dawai/issues/1310)). The refusal says what to do instead.
 - **`hear` with `try` measures the song with the try in it,** and with `steps` too, those on top. It measures just as it does once it's applied. An edit that no longer fits is named in the first line.
 - **The window doesn't show** that an agent has a try ([#711](https://github.com/dawai-app/dawai/issues/711)).
-- **`apply` is refused like any edit:** if a step no longer fits the song, or someone changed the same thing. The reply says which edit, and the try is kept. If someone changed the same thing, sending it again goes ahead.
+- **`apply` is refused like any edit:** if a step no longer fits the song, or someone changed the same thing. The reply says which edit, and the try is kept. If someone changed the same thing, sending it again goes ahead. If an edit doesn't fit, sending it again doesn't help.
 
 ### Keep
 
@@ -292,7 +292,7 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
 
 | Accepts | |
 |---|---|
-| `what` | Tracks, clips, a row, or a node for the sound coming out of it, heard together. Without it, the whole mix |
+| `what` | Tracks, clips, a row, a player, or a node for the sound coming out of it, heard together. Without it, the whole mix |
 | `bars` | Of the timeline for tracks, of the clip for a clip. Without it, what's playing now for its next four bars, or a clip's whole loop. Tracks and clips together with `bars` are refused |
 | `note` | One note through one track: `C2 2 v100` |
 | `aim` | A loudness, such as `-9 LUFS`, or `song` for `song.aim`. One more line gives the Push on Master's limiter that reaches it. The song isn't changed. For the whole mix only, with `bars` |
@@ -301,10 +301,12 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
 
 **It returns numbers with names, one a line, and never a judgement.** The first line says what was heard: these bars, a clip once round, or what's playing now. **To compare before and after,** ask twice, once with `steps`: the lines and their order are the same.
 
-**So far it takes `bars`, `note`, or `what` with a row or clips of the grid or a sample.** One of the three has to be given, and `steps` or `try` can go with it. With `bars` or `note`, `what` takes whole tracks. What's playing now, clips on the timeline and nodes come later.
+**So far it takes `bars`, `note`, or `what` with a row or clips of the grid, a sample or a player.** One of the three has to be given, and `steps` or `try` can go with it. With `bars` or `note`, `what` takes whole tracks. What's playing now, clips on the timeline and nodes come later.
 
 - **A row or clips of the grid are played once round,** from silence, as if they had been launched at the song's start, for as long as the longest loop. No other track plays. Without `bars` a name means a row or a clip first, because tracks need bars.
 - **A sample by itself is measured slice by slice,** straight from its recording: where each starts, its peak and its brightness. Nothing is played. Without `bars` a name means a row or a clip first, then a sample, because tracks need bars.
+- **A player on a clip is measured by itself, before anybody hears it:** its first four loops, from silence, whether it runs or not, so that before and after can be compared. Fewer if fewer fit in a clip of the timeline. That one plays at its own bars, with the timeline's automation there. Only its track plays. With `steps`, new code or a new player can be measured too. What it sets isn't in it yet, and the reply says so. Players on a setting or on the song come later.
+- **Everything else has the notes that are written.** The reply names each running player on a clip that it plays, and how to measure that. Without `bars` a name means a row or a clip first, then a sample, then a player.
 
 | | The first version | Added later |
 |---|---|---|
