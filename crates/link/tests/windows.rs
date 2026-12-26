@@ -2545,9 +2545,8 @@ fn a_window_ramps_a_setting_and_stops_it() {
         assert!(refused.to_string().contains(says), "{refused}");
     }
 
-    let ask = window.asks(ramp(90.0, json!(4)));
-    let all = window.until(ask);
-    let waiting = all.iter().rfind(|m| m["is"] == "waiting").unwrap();
+    window.asks(ramp(90.0, json!(4)));
+    let waiting = window.hears("waiting");
     let line = &waiting["waiting"][0];
     let title = line["title"].as_str().unwrap();
     assert!(title.starts_with("Ramp Bass depth to "), "{title}");
