@@ -1,6 +1,8 @@
 //! Players on a real dawai, whose code runs in a program of its own.
 use super::*;
 
+const SONGS: [&str; 2] = ["--songs", "songs"];
+
 /// The call has the song twice, with the player's code run in between.
 #[test]
 fn an_agent_measures_a_player_that_nobody_hears() {
