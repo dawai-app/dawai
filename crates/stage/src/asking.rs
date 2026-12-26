@@ -54,6 +54,15 @@ impl Stage {
     /// Undoes a change, landed or not, or its whole group. That's a change too, with a moment of its own.
     pub fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
         let moment = self.moment_of_edit(ask.moment())?;
+        if ask.moment() == When::Now && self.goes_unheard(number) {
+            let cancelled = self.cancel(number, ask.by)?;
+            let undo = cancelled.undo.expect("it's an edit");
+            return Ok(Asked {
+                number: undo,
+                landed: cancelled.landed,
+                waiting: self.waiting().into_iter().find(|w| w.number == undo),
+            });
+        }
         self.step_begins();
         let were = self.settings_were();
         let undo = self.song.undo(number, ask.by.clone())?;
@@ -62,6 +71,22 @@ impl Stage {
         self.macros_move_the_tempo(&ask.by.who);
         self.notes(Some(undo), None, What::Edit);
         Ok(asked)
+    }
+
+    /// Whether this one still waits, over an older one that waits to set the same knob, and nobody has touched its things since. An
+    /// undo then only takes it out, as a cancel does. Otherwise the older one's value would be heard before its moment.
+    fn goes_unheard(&self, number: u64) -> bool {
+        let is_edit = |number| self.queue.get(&number).is_some_and(|i| i.cue.is_none());
+        let change = self.song.change(number).filter(|c| c.group.is_none());
+        let Some(change) = change.filter(|_| is_edit(number)) else {
+            return false;
+        };
+        if !self.landing.is_over_another(number) || self.song.undone_by(number).is_some() {
+            return false;
+        }
+        let ids: BTreeSet<Id> = change.facts.iter().map(Fact::id).collect();
+        let mut since = self.song.since(number).flat_map(|change| &change.facts);
+        !since.any(|fact| ids.contains(&fact.id()))
     }
 
     /// Puts a cue in the queue: something to do that isn't an edit. At its moment all of it is done, after the edits that land

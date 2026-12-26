@@ -6,7 +6,7 @@
 //! `STAGE_SEED=123` to start from one that failed.
 use common::both::Both;
 use common::moments::{Course, Launched, is_silent, time_map};
-use common::{On, Plain, check, files_for, made_on, plain, replay};
+use common::{GivesBack, On, Plain, check, files_for, gives_back, made_on, plain, replay};
 use players::{Gave, Moves, Note, Point, Setting, Stopped, Then, To};
 use song::random::{Dice, allowed, proposed};
 use song::*;
@@ -496,6 +496,8 @@ struct Session {
     gone: BTreeSet<u64>,
     /// What undid an edit that they land together with, at that one's moment.
     beside: BTreeSet<u64>,
+    /// Undos that landed before what they undid.
+    early: BTreeSet<u64>,
     /// The stage didn't find that a few others together would let a person's land.
     missed_some: bool,
     /// These asked for a bar that went by while their recording loaded.
@@ -687,6 +689,7 @@ impl Session {
             landed: BTreeSet::new(),
             gone: BTreeSet::new(),
             beside: BTreeSet::new(),
+            early: BTreeSet::new(),
             known: RefCell::new(None),
             missed_some: false,
             missed: BTreeSet::new(),
@@ -951,15 +954,34 @@ impl Session {
     /// Whether something newer that has landed decides that already.
     fn is_settled(&self, landed: &BTreeSet<u64>, number: u64, fact: &Fact) -> bool {
         let newer = landed.range(number + 1..);
-        let mut newer = newer.flat_map(|n| &self.change(*n).facts);
-        newer.any(|other| {
-            let same = match (fact, other) {
-                (Fact::Set { field, .. }, Fact::Set { field: other, .. }) => field == other,
-                (_, Fact::Set { .. }) => false,
-                _ => true,
-            };
-            same && other.id() == fact.id()
-        })
+        let newer = newer.flat_map(|n| self.change(*n).facts.iter().map(|f| (*n, f)));
+        let newer = newer.filter(|(_, other)| other.id() == fact.id());
+        let mut last = None;
+        for (by, other) in newer {
+            match (fact, other) {
+                (Fact::Set { field, .. }, Fact::Set { field: other, .. }) if field != other => {}
+                (Fact::Set { .. }, Fact::Set { .. }) => last = Some(by),
+                (_, Fact::Set { .. }) => {}
+                _ => return true,
+            }
+        }
+        // An undo that gives back what was heard before this one leaves it to do.
+        let (Some(last), Fact::Set { id, field, .. }) = (last, fact) else {
+            return false;
+        };
+        if self.change(last).undoes.is_empty() {
+            return true;
+        }
+        let made_on = made_on(&self.start, self.stage.song(), &self.gone);
+        let gives = self.gives_back(landed, &made_on);
+        let by = gives.get(&(last, *id, field.to_string()));
+        by.is_none_or(|by| *by > number)
+    }
+
+    fn gives_back(&self, landed: &BTreeSet<u64>, made_on: &BTreeMap<u64, Vec<On>>) -> GivesBack {
+        let all = self.stage.song().since(0);
+        let all: Vec<&Change> = all.filter(|c| !self.gone.contains(&c.number)).collect();
+        gives_back(&all, landed, &self.early, made_on)
     }
 
     /// These land, and nothing is heard of those that somebody was told won't happen. One that was brought back since can be.
@@ -1250,6 +1272,10 @@ impl Session {
         }
         let earlier = self.landed.clone();
         for number in &now.edits {
+            let mut undone = self.change(*number).undoes.iter();
+            if undone.any(|n| !earlier.contains(n) && !now.edits.contains(n)) {
+                self.early.insert(*number);
+            }
             assert!(self.landed.insert(*number), "it lands once");
             assert!(!self.gone.contains(number));
             self.when.push((self.played, *number));
@@ -1533,7 +1559,8 @@ impl Session {
         }
         let changes = self.stage.song().since(0);
         let changes = changes.filter(|c| all.contains(&c.number));
-        let song = replay(&self.start, changes, made_on).ok()?;
+        let gives = self.gives_back(&all, made_on);
+        let song = replay(&self.start, changes, made_on, &gives).ok()?;
         check(&song, &self.start).is_ok().then_some(song)
     }
 
@@ -1638,11 +1665,9 @@ impl Session {
     fn sounding(&self, landed: &BTreeSet<u64>) -> Result<Plain, String> {
         let song = self.stage.song();
         let changes = song.since(0).filter(|c| landed.contains(&c.number));
-        replay(
-            &self.start,
-            changes,
-            &made_on(&self.start, song, &self.gone),
-        )
+        let made_on = made_on(&self.start, song, &self.gone);
+        let gives = self.gives_back(landed, &made_on);
+        replay(&self.start, changes, &made_on, &gives)
     }
 
     fn sounds_right(&self) {
@@ -2303,9 +2328,29 @@ impl Session {
         let (Some(number), ask) = (self.some_change(), self.ask()) else {
             return;
         };
-        if let Ok(asked) = self.stage.undo(number, ask.clone()) {
-            self.check_asked(&asked, &ask, counts);
+        let mut held = self.stage.waiting();
+        held.retain(|w| w.held);
+        let (before, course) = (self.stage.sound().clone(), self.course());
+        let Ok(asked) = self.stage.undo(number, ask.clone()) else {
+            return;
+        };
+        let mut landed = asked.landed.iter().flat_map(|l| &l.edits);
+        if asked.waiting.is_some() || landed.any(|n| *n == asked.number) {
+            return self.check_asked(&asked, &ask, counts);
         }
+        // It still waited, over an older one that waits to set the same. So both only leave the queue, as with a cancel.
+        assert_eq!(ask.when.unwrap_or(When::Now), When::Now);
+        assert_eq!(self.change(asked.number).undoes, [number]);
+        assert!(*self.stage.sound() == before || asked.landed.is_some());
+        let news = self.stage.clone().take_news();
+        self.note_new_moments(&held, &news, &course, &before);
+        self.gone.extend([number, asked.number]);
+        self.when.push((self.played, asked.number));
+        self.when.push((self.played, number));
+        *counts
+            .entry("undone before it was heard".into())
+            .or_default() += 1;
+        self.landed_now(asked.landed.as_ref(), counts);
     }
 
     /// Whether a change is later than another, or was undone and brought back later.

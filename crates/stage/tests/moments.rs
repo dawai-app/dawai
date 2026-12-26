@@ -1737,11 +1737,14 @@ fn an_undo_and_a_redo_of_it_in_time_come_to_nothing() {
 fn an_edit_that_is_brought_back_at_once_has_nothing_left_to_do() {
     let mut t = tried();
     t.stage.play_to(100);
-    let edit = t.turn(-3.0, agent(When::AtBar(5))).number;
+    let louder = vec![Step::set(t.notes[0], "vel", 120i64)];
+    let edit = t.stage.edit(louder, agent(When::AtBar(5)));
+    let edit = edit.unwrap().unwrap().number;
     let undo = t.stage.undo(edit, agent(When::Bar)).unwrap().number;
     assert!(!t.stage.is_settled(edit) && !t.stage.is_settled(undo));
     t.stage.undo(undo, person()).unwrap();
-    assert_eq!(t.sounding(), Some((-3.0).into()));
+    let vel = t.stage.sound().value(t.notes[0], "vel");
+    assert_eq!(vel, Some(120i64.into()));
     assert!(t.stage.is_settled(edit) && t.stage.is_settled(undo));
     let before = t.stage.sound().clone();
     t.stage.play_to(5 * SAMPLES);
@@ -1758,10 +1761,9 @@ fn an_edit_is_settled_once_everything_in_it_is() {
     ];
     let edit = t.stage.edit(steps, agent(When::AtBar(5)));
     let edit = edit.unwrap().unwrap().number;
-    // A person turns the same knob, and takes that back. So the agent's value is heard early, but not its note.
-    let turned = t.turn(-9.0, person()).number;
-    t.stage.undo(turned, person()).unwrap();
-    assert_eq!(t.sounding(), Some((-3.0).into()));
+    // A person turns the same knob.
+    t.turn(-9.0, person());
+    assert_eq!(t.sounding(), Some((-9.0).into()));
     assert!(!t.stage.is_settled(edit), "the note is still to come");
     let louder = vec![Step::set(t.notes[0], "vel", 90i64)];
     t.stage.edit(louder, person()).unwrap();

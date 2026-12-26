@@ -67,10 +67,13 @@ pub fn plain(records: &Records) -> Plain {
 
 /// What sounds once exactly these changes have landed, whatever order they came in. For each record, the newest of them
 /// to make or remove it decides, and then everything set on that copy since. `Err` if one of them can't be there yet.
+///
+/// `gives_back`: the undos that give back what was heard, each fact with the change that had set that ([`GivesBack`]).
 pub fn replay<'a>(
     start: &Records,
     landed: impl Iterator<Item = &'a Change>,
     made_on: &BTreeMap<u64, Vec<On>>,
+    gives_back: &GivesBack,
 ) -> Result<Plain, String> {
     let mut of = BTreeMap::<Id, Vec<_>>::new();
     for change in landed {
@@ -95,6 +98,7 @@ pub fn replay<'a>(
             }
         }
         let since = &facts[newest.map_or(0, |n| n + 1)..];
+        let at_first = song.get(&id).cloned().unwrap_or_default();
         // Even a newer one will do: that has cleared whatever it has no place for.
         let types = since.iter().filter(|(_, fact, _)| {
             matches!(fact, Fact::Set { id, field, .. } if id.kind() == Kind::Node && field.to_string() == "is")
@@ -111,13 +115,103 @@ pub fn replay<'a>(
             }
             let record = song.get_mut(&id).filter(|_| copy == on.copy);
             let record = record.ok_or(format!("#{number}: not this copy of {id}"))?;
+            let field_is = field.to_string();
+            let now = match gives_back.get(&(*number, id, field_is.clone())) {
+                None => now.clone(),
+                Some(by) => {
+                    let mut set = since.iter().rev().filter(|(n, ..)| n == by);
+                    let its = set.find_map(|(_, fact, _)| match fact {
+                        Fact::Set { field, now, .. } if field.to_string() == field_is => Some(now),
+                        _ => None,
+                    });
+                    its.cloned()
+                        .unwrap_or_else(|| at_first.get(&field_is).cloned())
+                }
+            };
             match now {
-                Some(now) => record.insert(field.to_string(), now.clone()),
-                None => record.remove(&field.to_string()),
+                Some(now) => record.insert(field_is, now),
+                None => record.remove(&field_is),
             };
         }
     }
     Ok(song)
+}
+
+/// For an undo that gives back what was heard before what it undid, by its number and the setting: the change that had set that, or 0
+/// for what the record had when it was made.
+pub type GivesBack = BTreeMap<(u64, Id, String), u64>;
+
+/// Which undos do that, once exactly these have landed. `all` is the song's changes but for those that left the queue unheard, and
+/// `early` the undos that landed before what they undid.
+///
+/// An older change to the same setting still waits, and what the undo gives back in the song is that one's value.
+pub fn gives_back(
+    all: &[&Change],
+    landed: &BTreeSet<u64>,
+    early: &BTreeSet<u64>,
+    made_on: &BTreeMap<u64, Vec<On>>,
+) -> GivesBack {
+    let mut gives = GivesBack::new();
+    // Every fact that sets a value, by the setting: whose, what it undoes and what it was made on.
+    let mut of = BTreeMap::<(Id, String), Vec<(u64, Option<u64>, On)>>::new();
+    let by_number: BTreeMap<u64, &Change> = all.iter().map(|c| (c.number, *c)).collect();
+    for change in all {
+        let undone = change.undoes.iter().flat_map(|n| {
+            let facts = by_number.get(n).map_or(0, |c| c.facts.len());
+            std::iter::repeat_n(*n, facts)
+        });
+        let undone = undone.map(Some).chain(std::iter::repeat(None));
+        let facts = change.facts.iter().zip(&made_on[&change.number]);
+        for ((fact, on), undone) in facts.zip(undone) {
+            let Fact::Set {
+                id,
+                field,
+                was,
+                now,
+            } = fact
+            else {
+                continue;
+            };
+            let field = field.to_string();
+            let names_none = [was, now].into_iter().flatten().all(|v| v.id().is_none());
+            let is_value = match id.kind() {
+                Kind::Node => field.starts_with("set."),
+                Kind::Cable => field == "amount",
+                _ => false,
+            };
+            if !is_value || !names_none {
+                continue;
+            }
+            let spot = (*id, field);
+            let before = of.entry(spot.clone()).or_default();
+            if let Some(undone) = undone.filter(|n| {
+                landed.contains(&change.number)
+                    && landed.contains(n)
+                    && !early.contains(&change.number)
+            }) {
+                // Before what it undid: the newest that has the setting in the song. If that's an undo which gave back what was heard
+                // itself, what waited then may still wait.
+                let older = { before.iter().rev() }.find(|(n, ..)| *n < undone);
+                let gave = |n: u64| gives.get(&(n, spot.0, spot.1.clone())).copied();
+                let still_waits = older.is_some_and(|(n, _, made_on)| {
+                    made_on == on && (!landed.contains(n) || gave(*n).is_some())
+                });
+                let undone_on = { before.iter() }.find(|(n, ..)| *n == undone);
+                let is_same = undone_on.is_some_and(|(_, _, made_on)| made_on == on);
+                if still_waits && is_same {
+                    let heard =
+                        { before.iter().rev() }.find(|(n, ..)| *n < undone && landed.contains(n));
+                    let by = heard.map_or(0, |(n, ..)| gave(*n).unwrap_or(*n));
+                    gives.insert((change.number, spot.0, spot.1.clone()), by);
+                } else {
+                    // Of a group, the oldest counts.
+                    gives.remove(&(change.number, spot.0, spot.1.clone()));
+                }
+            }
+            before.push((change.number, undone, *on));
+        }
+    }
+    gives
 }
 
 /// Whether this is a valid song, by looking at all of it.

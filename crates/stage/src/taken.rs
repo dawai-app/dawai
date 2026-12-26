@@ -678,16 +678,13 @@ impl Stage {
         edits.sort_unstable();
         let mut all = BTreeMap::new();
         for (_, _, edit) in edits {
-            for fact in self.landing.still_to_do(edit) {
+            for fact in self.landing.still_to_do_to(Kind::Node, edit) {
                 let Fact::Set {
                     id: node, field, ..
                 } = fact
                 else {
                     continue;
                 };
-                if node.kind() != Kind::Node {
-                    continue;
-                }
                 let field = field.to_string();
                 let its = field.strip_prefix("set.");
                 if its.is_none() && field != "is" {

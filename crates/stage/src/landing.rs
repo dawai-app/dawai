@@ -13,6 +13,8 @@ type Spot = (Id, Option<Field>);
 /// A change that's still to land.
 #[derive(Clone, Debug)]
 struct Pending {
+    /// What it undoes, if it's an undo.
+    undoes: Vec<u64>,
     facts: Vec<Fact>,
     /// For each fact, what it was made on.
     on: Vec<On>,
@@ -23,7 +25,7 @@ struct Pending {
 }
 
 /// What a fact was made on.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 struct On {
     /// The change that had last made or removed that record. Something set on a copy of it that was removed and brought
     /// back isn't set on the one before.
@@ -34,6 +36,20 @@ struct On {
     /// What there was in [`Landing::is`] for this record.
     is: Option<(Field, u64)>,
 }
+
+/// What was heard of a setting before a change that has landed set it, while an older one still waited to. An undo of that change
+/// gives this back, and the older one waits for its moment again.
+#[derive(Clone, Debug)]
+struct Under {
+    was: Option<Value>,
+    /// The change that had set that, as in [`Landing::landed`].
+    mark: u64,
+    /// What the change that has landed was made on.
+    on: On,
+}
+
+/// By the setting and the change that set it.
+type Unders = BTreeMap<(Id, Field, u64), Under>;
 
 /// The second part of a clip that was cut in two.
 #[derive(Clone, Debug)]
@@ -57,6 +73,7 @@ pub(crate) struct Landing {
     /// comes back as what it was then.
     is: HashMap<Id, (Field, u64)>,
     pending: BTreeMap<u64, Pending>,
+    under: Unders,
     /// The second part of each clip that was cut in two.
     parts: HashMap<Id, SecondPart>,
     /// Those that were cancelled together and couldn't be forgotten, each with what undid it. It only lands together with that, or
@@ -217,6 +234,7 @@ pub(crate) struct Done {
     pub facts: Vec<Fact>,
     changes: Vec<(u64, Pending)>,
     marks: Vec<(Spot, Option<u64>)>,
+    under: Unders,
 }
 
 /// What a change still needs before it can land.
@@ -246,6 +264,7 @@ struct Together<'a> {
     landing: &'a Landing,
     nets: BTreeMap<Id, Net>,
     marks: HashMap<Spot, u64>,
+    under: Unders,
 }
 
 fn field(record: &Record, field: Field) -> Option<&Value> {
@@ -259,6 +278,7 @@ impl<'a> Together<'a> {
             landing,
             nets: BTreeMap::new(),
             marks: HashMap::new(),
+            under: landing.under.clone(),
         }
     }
 
@@ -292,6 +312,7 @@ impl<'a> Together<'a> {
                 return Err(Stop::Needs { by: number, on, id });
             }
             if matches!(fact, Fact::Set { field, .. } if self.mark((id, Some(*field))) > number) {
+                self.is_under(number, fact);
                 continue;
             }
             // Rule 3: it's for what a node was then.
@@ -314,8 +335,14 @@ impl<'a> Together<'a> {
                             id,
                         });
                     }
-                    self.net(id).sets.insert(*field, now.clone());
-                    self.marks.insert((id, Some(*field)), number);
+                    let before = self.heard_before(&change.undoes, fact, on, set);
+                    if before.is_none() {
+                        self.is_under(number, fact);
+                        self.remembers(number, fact, on, set);
+                    }
+                    let (now, mark) = before.unwrap_or_else(|| (now.clone(), number));
+                    self.net(id).sets.insert(*field, now);
+                    self.marks.insert((id, Some(*field)), mark);
                 }
                 Fact::Made(_, record) => {
                     if self.net(id).there() && !set.contains(&on.copy) {
@@ -339,6 +366,77 @@ impl<'a> Together<'a> {
             }
         }
         Ok(())
+    }
+
+    /// This one is about to set what an older one outside `set` may still wait to set, so what's heard now is kept for its undo.
+    fn remembers(&mut self, number: u64, fact: &Fact, on: &On, set: &BTreeSet<u64>) {
+        let Fact::Set { id, field, .. } = fact else {
+            return;
+        };
+        let mark = self.mark((*id, Some(*field)));
+        if mark >= number {
+            return; // set twice by the same change
+        }
+        let mut older = self.landing.pending.range(mark + 1..number);
+        if older.all(|(older, _)| set.contains(older)) || !gives_a_value(fact) {
+            return;
+        }
+        let sounding = self.landing.sound.get(*id);
+        let was = match self.nets.get(id) {
+            Some(net) => net.sets.get(field).cloned().unwrap_or_else(|| {
+                let record = net.made.as_ref().or(sounding.filter(|_| net.stays));
+                record.and_then(|record| self::field(record, *field).cloned())
+            }),
+            None => sounding.and_then(|record| self::field(record, *field).cloned()),
+        };
+        let under = Under { was, mark, on: *on };
+        self.under.insert((*id, *field, number), under);
+    }
+
+    /// The moment of this one has come. So where a newer one has set the same, an undo of that gives back what this one sets.
+    fn is_under(&mut self, number: u64, fact: &Fact) {
+        let Fact::Set { id, field, now, .. } = fact else {
+            return;
+        };
+        let newer = (*id, *field, number + 1)..=(*id, *field, u64::MAX);
+        for (_, under) in self.under.range_mut(newer) {
+            if under.mark < number {
+                (under.was, under.mark) = (now.clone(), number);
+            }
+        }
+    }
+
+    /// What an undo gives back if the song's own value is one that an older change still waits to set: what was heard before, with
+    /// the change that had set that. By that mark the older one has something to do again.
+    fn heard_before(
+        &self,
+        undoes: &[u64],
+        fact: &Fact,
+        on: &On,
+        set: &BTreeSet<u64>,
+    ) -> Option<(Option<Value>, u64)> {
+        let Fact::Set { id, field, now, .. } = fact else {
+            return None;
+        };
+        if undoes.is_empty() {
+            return None;
+        }
+        let all = (*id, *field, 0)..=(*id, *field, u64::MAX);
+        let mut all = self.under.range(all);
+        all.find_map(|((_, _, undone), under)| {
+            if !undoes.contains(undone) || under.on != *on {
+                return None;
+            }
+            let older = self.landing.pending.range(under.mark + 1..*undone);
+            let (older, (fact, of)) = older.rev().find_map(|(number, change)| {
+                let mut facts = change.facts.iter().zip(&change.on);
+                let its = facts.rfind(|(fact, _)| sets_the_same(fact, *id, *field));
+                its.map(|its| (number, its))
+            })?;
+            let is_the_songs = matches!(fact, Fact::Set { now: its, .. } if its == now);
+            (is_the_songs && of == on && !set.contains(older))
+                .then(|| (under.was.clone(), under.mark))
+        })
     }
 
     /// What to do to the sounding copy, from what's there now to where it ends up.
@@ -467,6 +565,26 @@ fn gives_a_setting(fact: &Fact) -> bool {
     matches!(fact, Fact::Set { id, field, .. } if id.kind() == Kind::Node && field.to_string().starts_with("set."))
 }
 
+/// A setting of a node, or how much a cable moves one. Not one that names something, such as a recording.
+fn gives_a_value(fact: &Fact) -> bool {
+    let Fact::Set {
+        id,
+        field,
+        was,
+        now,
+    } = fact
+    else {
+        return false;
+    };
+    let names_none = [was, now].into_iter().flatten().all(|v| v.id().is_none());
+    let is_amount = || id.kind() == Kind::Cable && field.to_string() == "amount";
+    names_none && (gives_a_setting(fact) || is_amount())
+}
+
+fn sets_the_same(fact: &Fact, id: Id, field: Field) -> bool {
+    matches!(fact, Fact::Set { id: its, field: of, .. } if (*its, *of) == (id, field))
+}
+
 /// The node whose type decides what this fact means: the one that has the setting, or that a cable, a curve with its points or a
 /// player is for. `song` is with the whole change. What's removed means the same for any.
 fn is_for(song: &Records, fact: &Fact) -> Option<Id> {
@@ -527,6 +645,7 @@ impl Landing {
             there: HashMap::new(),
             is: HashMap::new(),
             pending: BTreeMap::new(),
+            under: Unders::new(),
             parts: HashMap::new(),
             only_with: BTreeMap::new(),
             looks: HashMap::new(),
@@ -612,6 +731,7 @@ impl Landing {
         let gone = facts.iter().filter(|fact| matches!(fact, Fact::Gone(..)));
         let clips_gone = gone.map(Fact::id).filter(|id| id.kind() == Kind::Clip);
         let change_to_land = Pending {
+            undoes: change.undoes.clone(),
             clips_gone: clips_gone.collect(),
             facts,
             on,
@@ -745,16 +865,26 @@ impl Landing {
         self.still_to_do_on(number).map(|(fact, _)| fact)
     }
 
+    /// The same, only what it does to things of this kind. That's asked first, because it's quick and an edit can have thousands of
+    /// others.
+    pub fn still_to_do_to(&self, kind: Kind, number: u64) -> impl Iterator<Item = &Fact> {
+        let facts = self.pending.get(&number).into_iter();
+        let facts = facts.flat_map(|change| &change.facts);
+        let facts = facts.filter(move |fact| fact.id().kind() == kind);
+        facts.filter(move |fact| !self.is_left_alone(number, fact))
+    }
+
+    fn is_left_alone(&self, number: u64, fact: &Fact) -> bool {
+        let settled = |spot: Spot| self.landed.get(&spot).is_some_and(|by| *by > number);
+        settled((fact.id(), None))
+            || matches!(fact, Fact::Set { id, field, .. } if settled((*id, Some(*field))))
+    }
+
     /// Each with the change that had last made or removed that record.
     fn still_to_do_on(&self, number: u64) -> impl Iterator<Item = (&Fact, On)> {
-        let settled = move |spot: Spot| self.landed.get(&spot).is_some_and(|by| *by > number);
-        let is_left_alone = move |fact: &Fact| {
-            settled((fact.id(), None))
-                || matches!(fact, Fact::Set { id, field, .. } if settled((*id, Some(*field))))
-        };
         let changes = self.pending.get(&number).into_iter();
         let facts = changes.flat_map(|change| change.facts.iter().zip(change.on.iter().copied()));
-        facts.filter(move |(fact, _)| !is_left_alone(fact))
+        facts.filter(move |(fact, _)| !self.is_left_alone(number, fact))
     }
 
     pub fn is_settled(&self, number: u64) -> bool {
@@ -805,6 +935,22 @@ impl Landing {
         self.never_was(number);
         self.pending.remove(&undo);
         true
+    }
+
+    /// Whether it still has to set what an older change waits to set too. Undone before either is heard, the song has the older one's
+    /// value again, and that isn't to be heard yet.
+    pub fn is_over_another(&self, number: u64) -> bool {
+        let mut values = self.still_to_do(number).filter(|fact| gives_a_value(fact));
+        values.any(|fact| {
+            let Fact::Set { id, field, .. } = fact else {
+                return false;
+            };
+            let mut older = self.pending.range(..number);
+            older.any(|(older, _)| {
+                self.still_to_do(*older)
+                    .any(|fact| sets_the_same(fact, *id, *field))
+            })
+        })
     }
 
     /// The changes this one waits for because they made a node what it's for.
@@ -947,7 +1093,7 @@ impl Landing {
         if !users.is_empty() {
             return Err(Stop::Loading { users, samples });
         }
-        let marks = together.marks;
+        let (marks, mut under) = (together.marks, together.under);
         if !facts.is_empty() {
             self.sound.apply(facts.clone()).map_err(Stop::Refused)?;
         }
@@ -960,11 +1106,38 @@ impl Landing {
             let change = self.pending.remove(number);
             (*number, change.expect("it's pending"))
         });
+        let changes = changes.collect();
+        std::mem::swap(&mut self.under, &mut under);
         Ok(Done {
             facts,
-            changes: changes.collect(),
+            changes,
             marks,
+            under,
         })
+    }
+
+    /// Only what an older change still waits to set has to be kept for an undo.
+    fn forgets_what_was_under(&mut self) {
+        if self.under.is_empty() {
+            return;
+        }
+        let spots = self.under.keys().map(|(id, field, _)| (*id, *field));
+        let spots: HashSet<(Id, Field)> = spots.collect();
+        let mut waiting = HashSet::new();
+        for (number, change) in &self.pending {
+            for fact in &change.facts {
+                if let Fact::Set { id, field, .. } = fact
+                    && spots.contains(&(*id, *field))
+                {
+                    waiting.insert((*id, *field, *number));
+                }
+            }
+        }
+        self.under.retain(|(id, field, by), under| {
+            { waiting.iter() }.any(|(its, of, older)| {
+                (its, of) == (id, field) && under.mark < *older && older < by
+            })
+        });
     }
 
     /// As if it had never landed. The last to land goes first.
@@ -992,6 +1165,7 @@ impl Landing {
             };
         }
         self.pending.extend(done.changes);
+        self.under = done.under;
     }
 
     /// How many facts these changes have together.
@@ -1403,6 +1577,7 @@ impl Landing {
             let stop = match self.try_land(&left, false) {
                 Ok(landed) => {
                     done.push(landed);
+                    self.forgets_what_was_under();
                     left.clear();
                     break;
                 }
@@ -1462,6 +1637,7 @@ impl Landing {
             };
             let landed = self.try_land(&set, false);
             done.push(landed.expect("it was just tried"));
+            self.forgets_what_was_under();
             self.changes();
             forward.extend(set.difference(&left).map(|other| (*other, number)));
             left = left.difference(&set).copied().collect();
