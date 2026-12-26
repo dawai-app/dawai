@@ -1,0 +1,12 @@
+{
+  "is": "refused",
+  "ask": 5,
+  "wrong": "You have changed it since",
+  "why": "changed_since",
+  "id": "c32",
+  "name": "\"Long notes\" on Bass",
+  "field": "for",
+  "causes": [{"id": "c32", "name": "\"Long notes\" on Bass", "field": "for", "number": 412, "who": "p1"}],
+  "causes_in_all": 1,
+  "before": 409
+}

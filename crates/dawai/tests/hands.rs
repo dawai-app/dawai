@@ -479,6 +479,26 @@ fn a_swap_to_another_unit_comes_under_a_hand_that_holds_still() {
     }
 }
 
+/// Another multiply comes after the drive. Nobody has held that one, so it's as loud as it was made (#1469).
+#[test]
+fn a_hold_doesnt_come_back_with_a_third_node() {
+    let mut it = a_drive_comes_under_a_hand(|_, _| vec![]);
+    let own = it.stored();
+    assert!(!it.lets_go(1.0));
+    it.is_held();
+    it.fader.plays(10 * BAR);
+    it.is_a_drive(own.clone());
+    let full = vec![it.to(100.0)];
+    let third = swaps_with(&mut it.fader.open, it.node, "multiply", full, When::Now);
+    it.fader.plays(BAR / 8);
+    assert_eq!(it.fader.open.stage().settings(), []);
+    assert!(it.fader.plays(2 * BAR) > 0.9 * it.fader.full);
+    // Back by undo, the drive has its own amount still.
+    it.fader.open.undo(third, person()).unwrap();
+    it.fader.plays(BAR / 8);
+    it.is_a_drive(own);
+}
+
 /// The hand has moved again, to a number for the drive, so that's an edit and brings the swap forward. But the swap comes with a
 /// recording that's still being read.
 #[test]

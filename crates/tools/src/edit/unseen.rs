@@ -3,6 +3,7 @@
 use super::{Moves, with_reading};
 use crate::about::{counted, few, info, title_of};
 use crate::look::full::in_full;
+use crate::look::notes_changed;
 use crate::look::page::fit_in;
 use crate::look::values::Reading;
 use crate::names::{Numbered, Of, Thing};
@@ -22,6 +23,8 @@ const FOR_THE_THINGS: usize = 5_500;
 const MOST_NUMBERS: usize = 3;
 /// The most characters for one change.
 const ONE_CHANGE: usize = 150;
+/// The most for the notes of all of them.
+const FOR_THE_NOTES: usize = 1_800;
 
 /// `numbers` are the slices it names by their number: someone may have cut the sample again, and then that's another slice.
 /// `moves` are set only because what has them moves along. `reads` aren't written, but the edit hangs on them.
@@ -115,22 +118,32 @@ fn check_with(
         .collect();
     // The newest say most about how it is now.
     let listed = changes.values().rev().take(MOST_CHANGES);
-    let mut lines: Vec<String> = listed
-        .clone()
-        .map(|change| {
-            let title = title_of(song, change);
-            let title: String = title.chars().take(ONE_CHANGE).collect();
-            let who = call.name_of(&change.by.who);
-            format!("  #{} {who}: {title}", change.number)
-        })
-        .collect();
-    let oldest = listed.last().map_or(0, |change| change.number);
-    if changes.len() > MOST_CHANGES {
-        let more = counted(changes.len() - MOST_CHANGES, "older change");
-        lines.push(format!("  and {more}"));
-    }
+    let oldest = listed.clone().last().map_or(0, |change| change.number);
+    let heads = listed.clone().map(|change| {
+        let title = title_of(song, change);
+        let title: String = title.chars().take(ONE_CHANGE).collect();
+        let who = call.name_of(&change.by.who);
+        format!("  #{} {who}: {title}", change.number)
+    });
+    let heads: Vec<String> = heads.collect();
 
-    let (things, shown) = with_reading(call, |reading| {
+    let (lines, (things, shown)) = with_reading(call, |reading| {
+        let mut lines = vec![];
+        let mut for_notes = FOR_THE_NOTES;
+        for (head, change) in heads.into_iter().zip(listed) {
+            lines.push(head);
+            for notes in notes_changed::lines(song, &reading.names, change) {
+                let length = notes.chars().count();
+                if length <= for_notes {
+                    for_notes -= length;
+                    lines.push(format!("    {notes}"));
+                }
+            }
+        }
+        if changes.len() > MOST_CHANGES {
+            let more = counted(changes.len() - MOST_CHANGES, "older change");
+            lines.push(format!("  and {more}"));
+        }
         let mut things: Vec<Thing> = vec![];
         for ((id, field), _) in &all {
             let thing = what_to_show(reading, *id, field);
@@ -140,7 +153,7 @@ fn check_with(
             .iter()
             .filter_map(|thing| in_full(reading, *thing, None).ok());
         let blocks: Vec<_> = blocks.flatten().collect();
-        fit_in(&blocks, FOR_THE_THINGS)
+        (lines, fit_in(&blocks, FOR_THE_THINGS))
     });
     let another = (!others.is_empty()).then(|| with_reading(call, |r| means_another(r, &others)));
     let replaces = replaces.map(|whose| {

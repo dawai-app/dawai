@@ -30,7 +30,7 @@ test("by keyboard: a clip is renamed, duplicated and deleted, and Undo brings it
   const { page, faults, i, track, id, name } = await open();
   await slot(page, i, 0).focus();
   await page.keyboard.press("Meta+Enter");
-  assert.deepEqual(await page.getByRole("menuitem").evaluateAll((all) => all.map((e) => e.querySelectorAll("span")[1]!.textContent)), ["Launch", "Open without launching", "Rename", "Duplicate", "Cut", "Copy", "Delete"]);
+  assert.deepEqual(await page.getByRole("menuitem").evaluateAll((all) => all.map((e) => e.querySelectorAll("span")[1]!.textContent)), ["Launch", "Open without launching", "Rename", "Duplicate", "Cut", "Copy", "Delete", "Vary the notes", "Repeat some notes"]);
   assert.deepEqual(await problems(page), []);
   await page.keyboard.press("Escape");
   await slot(page, i, 0).focus();

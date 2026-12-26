@@ -21,6 +21,7 @@ use bars::Bars;
 pub use change::{First, Stays};
 use heard::{Placed, listen, timeline};
 use moves::in_the_arrangement;
+pub(crate) use moves::{WITHIN, as_kept, can_be, had_by_hand, part_of};
 pub use round::{GoesRound, Top};
 
 /// So many notes, clips and points one keep writes at most, so that doing it doesn't hold up the song for long. Timed right at it,
