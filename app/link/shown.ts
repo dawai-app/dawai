@@ -529,8 +529,7 @@ export class Shown {
         if (!m) return undefined;
         if (m.does === "curve") return { does: m.does, on: true };
         const by = m.by !== undefined && { by: m.by };
-        // A player is named for as long as it moves the setting. Without a name, one left it here.
-        if (m.does === "player") return m.by !== undefined ? { does: m.does, on: true, ...by } : { does: m.does, on: false, curved: this.#automated(node, s.id) };
+        if (m.does === "player") return { does: m.does, on: true, ...by };
         return m.on ? { does: m.does, on: true, ...by, to: written(s, m.to, this.#names), ends: m.ends } : { does: m.does, on: false, ...by, curved: this.#automated(node, s.id) };
       },
     };
