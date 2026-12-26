@@ -19,8 +19,8 @@ use crate::songs::{self, OfSongs, SongsAnswer, SongsAsked, SongsWent};
 use crate::steps::{self, MadeUp};
 use crate::{Dawai, Heard, Line};
 use serde_json::{Map, Value as Json, json};
-use song::{AddSample, By, Id, Records, Step, Who};
-use stage::{Act, Ask, Item, Loops, Refused, Things};
+use song::{AddSample, By, Id, Step, Who};
+use stage::{Act, Ask, Item, Loops, Refused, Stage, Things};
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -76,7 +76,7 @@ const TAKES: [&str; 32] = [
 const BARS: usize = 8;
 /// How long what's searched for can be, and what kinds of thing can be asked for alone. `tools` has the same for agents.
 const LONGEST: usize = 80;
-const KINDS: [&str; 3] = ["node", "note tool", "sample"];
+const KINDS: [&str; 4] = ["node", "note tool", "sample", "sound"];
 /// How many of what's found a window is told.
 const MOST_FOUND: usize = 50;
 /// And this too, once an agent has something to come for.
@@ -986,11 +986,18 @@ impl Windows {
                 let file = file.map(|(line, ..)| *line);
                 let mut brought = file.and_then(|line| dawai.brought(line));
                 let (mut steps, mut edit) = (Some(steps), None);
+                let ready = dawai.stage().ready_sounds().clone();
                 dawai.draft(&mut |song| {
                     if let Some(steps) = steps.take() {
                         let first = group.as_ref().and_then(|name| song.group(&by.who, name));
                         let into = edits::InGroup { first, again };
-                        edit = Some(edits::put_together(song, steps, into, brought.take()));
+                        edit = Some(edits::put_together(
+                            song,
+                            steps,
+                            into,
+                            brought.take(),
+                            &ready,
+                        ));
                     }
                 });
                 let mut edit = match edit.expect("a draft is made at once") {
@@ -1144,7 +1151,7 @@ impl Windows {
                 let does = what == "keep";
                 keeps::carry_out(number, does, &ask, by, &self.you, dawai)
             }
-            ("find", _) => find(number, &ask, dawai.stage().song().records(), &self.you),
+            ("find", _) => find(number, &ask, dawai.stage(), &self.you),
             (ADDRESS, _) => match dawai.address() {
                 Ok(address) => Answer::address(number, address),
                 Err(why) => Answer::cannot(number, why),
@@ -1281,7 +1288,7 @@ impl Windows {
 
 /// The search agents have, for a window. It gets everything that fits: after what has exactly the name that was asked for
 /// comes what has the words, so a sample "Kick 1" is still there once "kick" is typed out.
-fn find(number: u64, ask: &Map<String, Json>, song: &Records, you: &Who) -> Answer {
+fn find(number: u64, ask: &Map<String, Json>, stage: &Stage, you: &Who) -> Answer {
     let refused = |wrong: String, fix: &str| {
         let fix = fix.into();
         Answer::refused(number, &Refused::Stage { wrong, fix }, &MadeUp::new(), you)
@@ -1300,9 +1307,11 @@ fn find(number: u64, ask: &Map<String, Json>, song: &Records, you: &Who) -> Answ
     });
     let kind = match kind.transpose() {
         Ok(kind) => kind,
-        Err(wrong) => return refused(wrong, "Ask for node, note tool or sample"),
+        Err(wrong) => return refused(wrong, "Ask for node, note tool, sample or sound"),
     };
-    let mut things = Things::of(song);
+    let mut things = Things::of(stage.song().records());
+    let ready = stage.ready_sounds().iter();
+    things.all.extend(ready.map(Item::sound));
     let is_wanted = |item: &Item| kind.is_none_or(|kind| item.is.kind() == kind);
     things.all.retain(|item| !item.is_hidden && is_wanted(item));
     let mut first: Vec<Item> = vec![];

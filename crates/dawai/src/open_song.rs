@@ -420,7 +420,7 @@ impl OpenSong {
     /// A song that nobody saves, such as one for a test: it's gone when dawai stops. No recording is loaded yet.
     pub fn new(song: Song, moves: Moves) -> OpenSong {
         OpenSong {
-            stage: Stage::new(song, RATE.into()),
+            stage: Stage::new(song, RATE.into()).with_sounds(crate::ready_sounds().clone()),
             translator: Translator::default(),
             recordings: Recordings::default(),
             renders: None,

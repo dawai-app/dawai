@@ -158,3 +158,36 @@ test("a box that goes: it stays dashed in its place in the row and the Sound tab
   assert.equal(await page.locator(".editor .chain", { hasText: "Filter" }).count(), 1, "back where it was");
   assert.deepEqual(faults, []);
 });
+
+test("in Clips: a level that automation had stays still and says why, until a hand in another window has it", async () => {
+  const { page, faults } = await open("Clips"), strip = page.locator(".strip.leaving");
+  await strip.locator(".goes-words").waitFor();
+  // The same removal again, with automation on the level.
+  await pretend(page, (p) => {
+    const bass = p.waiting[0]!.tracks[0]!;
+    p.takesBack();
+    const node = [...p.song.values()].find((x) => x.kind === "node" && x.in === bass && x.own && x.is === "level")!.id as `n${number}`;
+    p.by("p1", { make: { id: "?c", kind: "curve", node, setting: "level" } });
+    const curve = [...p.song.values()].find((x) => x.kind === "curve" && x.node === node)!.id as `c${number}`;
+    p.by("p1", { make: { id: "?p", kind: "point", in: curve, at: 0, value: -12, then: "line" } });
+    (window as unknown as { level: string }).level = node; // the song loses it with the track
+    // Once the window has the track back.
+    setTimeout(() => p.later("a2", { at: 76, running: p.playback.place.running + 35.5 }, bass), 500);
+  });
+  const why = "Something else had this level, so it can’t be turned before Bass goes.", still = strip.getByRole("group", { name: why });
+  await still.waitFor();
+  assert.equal(await still.getAttribute("title"), why);
+  // What the pointer is over, on the fader, says it.
+  const said = () => strip.locator(".level").first().evaluate((level) => { const b = level.getBoundingClientRect(); return document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.closest("[title]")?.getAttribute("title"); });
+  assert.equal(await said(), why);
+  assert.deepEqual(await problems(page), []);
+  await pretend(page, (p) => {
+    const node = (window as unknown as { level: `n${number}` }).level;
+    p.say({ is: "moved", moved: (p.moved = [{ set: node, field: "set.level", now: -20, by: "p2", does: "hand", on: true, back: "curve" }]) });
+  });
+  await still.waitFor({ state: "detached" });
+  const level = strip.getByRole("slider", { name: "Bass level" });
+  assert.equal(await level.getAttribute("aria-valuetext"), "-20 dB");
+  assert.notEqual(await said(), why);
+  assert.deepEqual(faults, []);
+});

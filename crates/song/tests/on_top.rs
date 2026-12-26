@@ -50,6 +50,7 @@ fn kept(edits: &[Kept]) -> Vec<OneEdit<'_>> {
     let edits = edits.iter().map(|edit| OneEdit {
         steps: &edit.steps,
         replaced: Some(&edit.replaced),
+        made_for: None,
     });
     edits.collect()
 }
@@ -617,4 +618,184 @@ fn what_hangs_on_an_edit_that_somebody_crossed_is_left_out_too() {
         .collect();
     assert_eq!(left, [(0, None, false), (1, Some(0), true)]);
     assert_eq!(now.steps.len(), 1);
+}
+
+/// A track with a clip in bars 1 to 8 and one in the grid, a section at bar 9, and automation with two points. The edit puts
+/// two bars in at bar 5, which cuts the clip.
+struct Bars {
+    desk: common::desk::Desk,
+    track: Id,
+    clip: Id,
+    grid: Id,
+    section: Id,
+    points: Vec<Id>,
+    edit: Vec<Step>,
+    made: u64,
+    cut: Vec<(Id, Id)>,
+}
+
+fn bar(bar: i64) -> time::Ticks {
+    time::Ticks((bar - 1) * 4 * time::TICKS_PER_QUARTER)
+}
+
+impl Bars {
+    fn new() -> Bars {
+        let mut desk = common::desk::Desk::new(common::all_nodes());
+        let track = desk.track("Bass");
+        let node = desk.adds(Place::In(track), "wobbler", "Wobble");
+        let mut make = |kind, fields: Vec<(&'static str, Value)>| {
+            let id = desk.song.new_id(kind);
+            desk.song
+                .edit(vec![Step::make(id, fields)], by("person"))
+                .unwrap();
+            id
+        };
+        let row = [("name", "One".into()), ("order", 1.0.into())];
+        let row = make(Kind::Row, row.into());
+        let clip = |place: [(&'static str, Value); 2]| {
+            let is = [("in", track.into()), ("name", "Clip".into())];
+            let loops = [("loop", bar(2).into()), ("from", bar(1).into())];
+            is.into_iter().chain(loops).chain(place).collect::<Vec<_>>()
+        };
+        let on_it = make(
+            Kind::Clip,
+            clip([("at", bar(1).into()), ("for", bar(9).into())]),
+        );
+        let mut grid = clip([("row", row.into()), ("row", row.into())]);
+        grid.pop();
+        let grid = make(Kind::Clip, grid);
+        let section = [("name", "Drop".into()), ("at", bar(9).into())];
+        let section = make(Kind::Section, section.into());
+        let curve = [("node", node.into()), ("setting", "speed".into())];
+        let curve = make(Kind::Curve, curve.into());
+        let point = |at, value: f64| {
+            let is = [("in", curve.into()), ("at", bar(at).into())];
+            let is = is
+                .into_iter()
+                .chain([("value", value.into()), ("then", "hold".into())]);
+            is.collect::<Vec<(&'static str, Value)>>()
+        };
+        let points = [(1, 30.0), (7, 60.0)].map(|(at, value)| make(Kind::Point, point(at, value)));
+        let mut draft = desk.song.draft();
+        draft.insert_bars(bar(5), bar(3), &[]).unwrap();
+        let (edit, outcome) = draft.done();
+        assert_eq!(outcome.cut.len(), 1);
+        let made = desk.song.since(0).next_back().unwrap().number;
+        Bars {
+            desk,
+            track,
+            clip: on_it,
+            grid,
+            section,
+            points: points.into(),
+            edit,
+            made,
+            cut: outcome.cut,
+        }
+    }
+
+    /// The number of the change that's in the way, if there's one.
+    fn in_the_way(&mut self, moves_bars: bool) -> Option<u64> {
+        let edit = OneEdit {
+            steps: &self.edit,
+            replaced: None,
+            made_for: Some(MadeFor {
+                change: self.made,
+                moves_bars,
+                cut: &self.cut,
+            }),
+        };
+        let (fit, _) = self.desk.song.on_top(&[edit], |_| ());
+        assert!(fit.not_together.is_none());
+        let [out] = &fit.left_out[..] else {
+            return None;
+        };
+        assert!(fit.steps.is_empty(), "it's left out whole");
+        out.changed
+    }
+
+    fn note(&mut self, clip: Id) -> Step {
+        let id = self.desk.song.new_id(Kind::Note);
+        let fields = [
+            ("in", clip.into()),
+            ("at", bar(1).into()),
+            ("pitch", 40i64.into()),
+            ("len", time::Ticks(240).into()),
+            ("vel", 90i64.into()),
+        ];
+        Step::make(id, fields)
+    }
+
+    fn section(&mut self, at: i64) -> Step {
+        let id = self.desk.song.new_id(Kind::Section);
+        Step::make(id, [("name", "New".into()), ("at", bar(at).into())])
+    }
+}
+
+#[test]
+fn an_edit_with_bars_only_fits_while_the_timeline_is_as_it_was() {
+    type Did = fn(&mut Bars) -> Step;
+    let crossed: [(&str, Did); 9] = [
+        ("a section after it", |all| all.section(12)),
+        ("a section before it", |all| all.section(2)),
+        ("a section moved", |all| {
+            Step::set(all.section, "at", bar(11))
+        }),
+        ("a section gone", |all| Step::Remove(all.section)),
+        ("a clip shorter", |all| Step::set(all.clip, "for", bar(8))),
+        ("a clip gone", |all| Step::Remove(all.clip)),
+        ("a point's value", |all| {
+            Step::set(all.points[1], "value", 40.0)
+        }),
+        ("a point gone", |all| Step::Remove(all.points[1])),
+        ("a note in the clip it cuts", |all| all.note(all.clip)),
+    ];
+    for (what, did) in crossed {
+        let mut all = Bars::new();
+        assert_eq!(all.in_the_way(true), None);
+        let step = did(&mut all);
+        let number = all.desk.song.edit(vec![step], by("person")).unwrap();
+        assert_eq!(all.in_the_way(true), number, "{what}");
+        // Undone again counts too.
+        let undo = all.desk.song.undo(number.unwrap(), by("person")).unwrap();
+        assert_eq!(all.in_the_way(true), Some(undo), "{what}, undone");
+    }
+    let beside: [(&str, Did); 5] = [
+        ("a section's name", |all| {
+            Step::set(all.section, "name", "Drip")
+        }),
+        ("the track's name", |all| {
+            Step::set(all.track, "name", "Low")
+        }),
+        ("the song's name", |_| Step::set(Id::SONG, "name", "Night")),
+        ("a note in the grid", |all| all.note(all.grid)),
+        ("a clip of the grid gone", |all| Step::Remove(all.grid)),
+    ];
+    for (what, did) in beside {
+        let mut all = Bars::new();
+        let step = did(&mut all);
+        all.desk.song.edit(vec![step], by("person")).unwrap();
+        assert_eq!(all.in_the_way(true), None, "{what}");
+    }
+}
+
+/// The second part of a clip that's cut is a copy, whatever cuts it.
+#[test]
+fn an_edit_that_cuts_a_clip_only_fits_while_that_clip_is_as_it_was() {
+    let mut all = Bars::new();
+    let step = all.section(12);
+    all.desk.song.edit(vec![step], by("person")).unwrap();
+    let step = all.note(all.grid);
+    all.desk.song.edit(vec![step], by("person")).unwrap();
+    assert_eq!(all.in_the_way(false), None);
+    let note = all.note(all.clip);
+    let id = note.names().next().unwrap();
+    let number = all.desk.song.edit(vec![note], by("person")).unwrap();
+    assert_eq!(all.in_the_way(false), number);
+    // A note that was there and is gone would come back.
+    all.made = number.unwrap();
+    assert_eq!(all.in_the_way(false), None);
+    let gone = vec![Step::Remove(id)];
+    let number = all.desk.song.edit(gone, by("person")).unwrap();
+    assert_eq!(all.in_the_way(false), number);
 }

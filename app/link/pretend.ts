@@ -329,7 +329,7 @@ export class Pretend {
   /** By name only. */
   #find(text: string, kind?: FoundKind): Found[] {
     const named = (is: FoundKind, { id, name }: { id: string; name?: unknown }) => ({ is, id, name: String(name) });
-    const all = [...this.#nodes.map((n) => named("node", n)), ...this.noteTools.map((t) => named("note tool", t)), ...[...this.song.values()].flatMap((x) => (x.kind === "sample" ? [named("sample", x as { id: string; name?: unknown })] : []))];
+    const all = [...this.#nodes.map((n) => named("node", n)), ...this.noteTools.map((t) => named("note tool", t)), ...this.sounds.filter((s) => !this.#nodes.some((n) => n.id === s.id)).map((s) => named("sound", s)), ...[...this.song.values()].flatMap((x) => (x.kind === "sample" ? [named("sample", x as { id: string; name?: unknown })] : []))];
     return all.filter((x) => (!kind || x.is === kind) && x.name.toLowerCase().includes(text.trim().toLowerCase()));
   }
 

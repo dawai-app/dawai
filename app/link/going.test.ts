@@ -181,6 +181,26 @@ test("a level that something else has had stays still: what shows may not be wha
   assert.deepEqual(flags(ramped.seen().going![0]), [undefined, true]);
 });
 
+test("a hand in another window shows on what's kept, and one that's on a level something else had lets it be turned", async () => {
+  const { pretend, seen } = await start(), strip = [...pretend.song.values()].find((x) => x.kind === "node" && x.in === bass && x.own && x.is === "level")!.id as Id;
+  pretend.by("p1", { make: { id: "?c", kind: "curve", node: strip, setting: "level" } });
+  const curve = [...pretend.song.values()].find((x) => x.kind === "curve" && x.node === strip)!.id;
+  pretend.by("p1", { make: { id: "?p", kind: "point", in: curve as Id, at: 0, value: -60, then: "line" } });
+  pretend.later("a2", lands, bass);
+  const kept = () => seen().going![0]!, was = [kept().level, kept().pan];
+  assert.equal(kept().levelStill, true);
+  const hand = (field: string, now: number, on: boolean) => ({ set: strip, field, now, by: "p2", does: "hand" as const, on, back: field === "set.level" ? ("curve" as const) : ("song" as const) });
+  pretend.say({ is: "moved", moved: [hand("set.level", -20, true), hand("set.pan", -100, true)] });
+  assert.ok(kept().level < was[0]! && kept().pan! < was[1]!, `${kept().level}, ${kept().pan}`);
+  assert.deepEqual([kept().levelText, kept().levelStill], ["-20 dB", undefined]);
+  const held = [kept().level, kept().pan];
+  pretend.say({ is: "moved", moved: [hand("set.level", -20, false), hand("set.pan", -100, false)] });
+  assert.deepEqual([kept().level, kept().pan, kept().levelStill], [...held, undefined], "the hand let go, and dawai holds it there");
+  // Without a hand there, the window knows no more where the automation has it.
+  pretend.say({ is: "moved", moved: [] });
+  assert.deepEqual([kept().level, kept().pan, kept().levelStill], [...was, true]);
+});
+
 test("a clip that's removed for later is kept beside its track until it goes, and never where something has taken its place", async () => {
   const { pretend, dawai, seen, again, landed } = await start();
   const clip = [...pretend.song.values()].find((x) => x.kind === "clip" && x.in === bass && x.row)!.id as Id;

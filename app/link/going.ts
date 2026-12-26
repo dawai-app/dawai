@@ -23,8 +23,8 @@ function askedFor(change: Edit, waiting: readonly Waiting[]) {
 const isNew = (id: Id, change: Edit, waiting: readonly Waiting[]) => onTheirWay(waiting).some((w) => w.number !== change.edit && w.makes?.includes(id));
 
 /** `order`: its place among the tracks. `more`: the change does more than remove this one. `strip`: the node that has its level
- *  and pan, since a hand can still move those. dawai doesn't say where a hand has what's gone, so this has where this window's
- *  own has left them. `asked`: what the list last said of its change. */
+ *  and pan, since a hand can still move those: as the song had them last, or where this window's own hand has left them. Where
+ *  another's hand has them, dawai says in `moved`, which lies over this when it's drawn. `asked`: what the list last said of its change. */
 export interface Gone { number: number; order: number; track: Track; more: boolean; strip?: Of<"node">; asked: Waiting }
 
 /** Whether the change is only the removal of that track or clip, with all that's part of it. */
@@ -48,7 +48,8 @@ function alone(did: readonly Fact[], removed: Id) {
 }
 
 /** The node with a track's level and pan. `levelStill`, `panStill`: something else may have had that one, so what the window
- *  would show may not be what's heard, and a hand on it could make it suddenly loud. dawai doesn't say where it is. */
+ *  would show may not be what's heard, and a hand on it could make it suddenly loud. dawai says where it is only while a hand
+ *  has it. */
 export interface Strip { node: Of<"node">; levelStill?: true; panStill?: true }
 
 /** What's to be kept of this change: the tracks it removes, if it waits. One that a change which still waits has made has never

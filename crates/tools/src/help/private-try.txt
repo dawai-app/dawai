@@ -21,6 +21,6 @@ edit {"me": "your name", "apply": "darker", "say": "a darker bass"}
 
 `"drop": "darker"` throws one away. They're gone too when dawai closes or another song is opened. `look` lists yours.
 
-Others go on changing the song meanwhile, and your try is worked out on the song as it is each time. If someone removed what an edit of yours is about, or changed the connections around it, that edit is left out and the reply says so. `apply` is then refused, until that edit fits again or you've taken it back. `undo` goes back one edit at a time, so the edits after it go too. Then make them again on the song as it is now.
+Others go on changing the song meanwhile, and your try is worked out on the song as it is each time. If someone removed what an edit of yours is about, or changed the connections around it, that edit is left out and the reply says so. So is one that puts in bars or takes them out, once anyone has changed what's on the timeline, and one that cuts a clip in two, once anyone has changed that clip. `apply` is then refused, until that edit fits again or you've taken it back. `undo` goes back one edit at a time, so the edits after it go too. Then make them again on the song as it is now.
 
-A try can't have in it what takes work of its own first: `render`, sound files, cutting at hits, the code of a player, and `keep`. Make those with a plain `edit`. Nor can bars be added or taken out in one yet: do that before you begin the try, or once it's applied.
+A try can't have in it what takes work of its own first: `render`, sound files, cutting at hits, the code of a player, and `keep`. Make those with a plain `edit`.

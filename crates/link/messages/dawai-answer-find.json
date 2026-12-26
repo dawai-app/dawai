@@ -1,3 +1,4 @@
 {"is": "answer", "ask": 12, "found": [
   {"is": "node", "id": "filter", "name": "Filter", "about": "Takes away the highs or the lows.", "by": ["cutoff"]},
-  {"is": "sample", "id": "a3", "name": "Dark break"}], "more": 0}
+  {"is": "sample", "id": "a3", "name": "Dark break"},
+  {"is": "sound", "id": "clap", "name": "Clap", "about": "Three bursts of noise a moment apart, and a longer one behind them."}], "more": 0}

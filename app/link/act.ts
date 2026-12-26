@@ -225,11 +225,12 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
       else tell(o, { name: "Automation", done: "turned back on", doing: "turning back on" });
     });
   };
-  /** "Turn back on" or "Back to 35 %", for one setting. What it ends is read from what dawai has said just before the press.
-   *  Your own ramp goes unsaid, since you can see it end. */
+  /** "Turn back on" or "Back to 35 %", for one setting. What it ends is read from what dawai has said just before the press:
+   *  a ramp on its way, or the setting's own player, which stops. Your own goes unsaid, since you can see it end. */
   const giveBack = (what: { set: Id; field: string }) => {
     const { taken, you } = dawai.known(), t = taken.find((t) => t.set === what.set && t.field === what.field), name = dawai.named(what.set, what.field.slice("set.".length));
-    const ended = t?.does === "ramp" && t.ends > dawai.running() && t.by !== you ? [{ whose: whose(t.by), name }] : [], left = t?.does === "hand" && t.on && t.by !== you ? [{ who: holds(t.by), name }] : [];
+    const ramp = t?.does === "ramp" && t.ends > dawai.running(), player = t?.does === "player" && t.player !== undefined && dawai.ownPlayer(t.player, what.set, what.field);
+    const ended = t && (ramp || player) && t.by !== you ? [{ whose: whose(t.by), name, player }] : [], left = t?.does === "hand" && t.on && t.by !== you ? [{ who: holds(t.by), name }] : [];
     void ask("give_back", what).then((o) => {
       // dawai refuses a setting that somebody else has hold of, and then who that is, is what there is to say.
       const text = o.is === "done" ? backOnNotice(ended) : o.is === "refused" && left.length ? backOnNotice([], left) : undefined;

@@ -214,8 +214,8 @@ test("a search is for one kind, if asked, and what this window doesn't know isn'
   const { pretend, dawai, asks } = await start({ holding: true }), found = async (p: Promise<Outcome>) => { const o = await p; return o.is === "done" ? [o.found, o.more] : o.is; };
   const tools = dawai.find("", "note tool");
   assert.deepEqual(asks(), [{ is: "find", ask: 1, for: "", kind: "note tool" }]);
-  pretend.say({ is: "answer", ask: 1, found: [{ is: "sound" as never, id: "x", name: "X" }, { is: "sample", id: "a1", name: "Kick" }], more: 3 });
-  assert.deepEqual(await found(tools), [[{ is: "sample", id: "a1", name: "Kick" }], 3]);
+  pretend.say({ is: "answer", ask: 1, found: [{ is: "smell" as never, id: "x", name: "X" }, { is: "sample", id: "a1", name: "Kick" }, { is: "sound", id: "clap", name: "Clap" }], more: 3 });
+  assert.deepEqual(await found(tools), [[{ is: "sample", id: "a1", name: "Kick" }, { is: "sound", id: "clap", name: "Clap" }], 3]);
 });
 
 const CLIP: Step = { make: { id: "?1", kind: "clip", in: "t10", name: "New", loop: 8, from: 0, at: 0, for: 8 } };

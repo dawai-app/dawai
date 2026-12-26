@@ -239,8 +239,8 @@ export function keyName(e: { key: string; code: string; metaKey: boolean; ctrlKe
 
 /** Right-click or Cmd+Enter opens these. Spread `props` on the thing, and put `menu` beside it. While the thing has the
  *  keyboard, the keys its menu shows work without opening it. */
-export function useMenu(label: string, items: MenuItem[] | undefined) {
-  const [at, open] = useState<{ x: number; y: number }>();
+export function useMenu(label: string, given: MenuItem[] | undefined | ((open: boolean) => MenuItem[] | undefined)) {
+  const [at, open] = useState<{ x: number; y: number }>(), items = typeof given === "function" ? given(!!at) : given;
   const props = items && {
     onContextMenu: (e: MouseEvent) => {
       e.preventDefault();
@@ -263,9 +263,11 @@ export function useMenu(label: string, items: MenuItem[] | undefined) {
  *  stays, grey, and the menu doesn't close under the hand. */
 export function useBackMenu(label: string, items: MenuItem[] | undefined, back: Back | undefined) {
   const was = useRef<string>(undefined);
-  const line = back ? { name: backLine(back), onPress: back.onBack } : was.current ? { name: was.current, disabled: true, onPress: () => {} } : undefined;
-  const made = useMenu(label, line ? [...(items ?? []), line] : items);
-  was.current = made.open || back ? line?.name : undefined;
+  const made = useMenu(label, (open) => {
+    const line = back ? { name: backLine(back), onPress: back.onBack } : open && was.current ? { name: was.current, disabled: true, onPress: () => {} } : undefined;
+    return line ? [...(items ?? []), line] : items;
+  });
+  was.current = back ? backLine(back) : made.open ? was.current : undefined;
   return made;
 }
 
