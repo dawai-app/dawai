@@ -47,10 +47,10 @@
 
 ## Trying things on GitHub
 
-- **A throwaway branch** whose `checks/first-build` runs your own script does a real try, many runs of a new test and a run without the mend in one go, or counts something in the random sessions. End with `exit 1`, or the output isn't in the log. Delete the branch after.
+- **A throwaway branch** whose `checks/first-build` runs your own script does a real try, many runs of a new test and a run without the mend in one go, or counts something in the random sessions. `first-build` shows what a step of its own said only when it failed, so end such a step with `exit 1`; a script in the place of `first-build` shows everything. Open no pull request from such a branch. Delete it after.
 - **Old against new:** put the old rule behind an environment variable, or have the script put the old files back. Parts side by side: give the job `strategy: {fail-fast: false, matrix: {part: [with, without]}}` and `env: {PART: "${{ matrix.part }}"}` in that branch's workflow, and let the script go by `$PART`. Computers there differ by half, so time both in one job.
 - **A long random run of one crate:** run only your test, with `set -o pipefail`. `deep` hides a failed step until the whole run ends, over 80 minutes.
-- **Key a test program by crate** (`sessions` is in both song and stage), and see that "N passed" isn't 0.
+- **Name a test program together with its crate** (`sessions` is in both song and stage), and see that "N passed" isn't 0.
 - **Screen tests:** `npx playwright install --with-deps chromium`, then `checks/full/look`.
 - **To get files out** (pictures, WAVs), print them as base64 lines (`xz` first for sound), and keep them on an orphan branch of your own.
 - **A log that answers 404** is in the zip of `actions/runs/<id>/logs`.
