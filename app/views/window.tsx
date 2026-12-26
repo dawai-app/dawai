@@ -216,6 +216,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       else if (trouble) return; // the rest changes something
       else if (e.repeat && [" ", "m", "s", "l"].includes(key)) {} // held down: once is enough
       else if (key === " ") act.play();
+      else if ((key === "m" || key === "s") && selected === "main") {} // Master can't be muted or soloed
       else if (key === "m" && selected) { if (!song.going?.some((t) => t.id === selected)) act.mute(selected); }
       else if (key === "s" && selected) act.solo(selected);
       else if (key === "/") findSound();

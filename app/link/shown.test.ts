@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { lineOf, onLine, onRows, pitches } from "../views/model.ts";
 import { example } from "./examples.ts";
-import { NODES, Writing, large, recordings, unjoined } from "./songs.ts";
+import { NODES, Writing, large, mastered, recordings, unjoined } from "./songs.ts";
 import { Held } from "./held.ts";
 import type { NodeList, Whole } from "./messages.ts";
 import type { Fact, Id, Kinds, Thing } from "./records.ts";
@@ -336,4 +336,17 @@ test("a sound that goes back through a Delay keeps every box, in the order the s
   assert.deepEqual([track().mixes, track().goesBack], [2, [{ id: back, from: level, to: echo, delays: [echo] }]]);
   did({ gone: { id: back, kind: "cable", from: level, to: echo, into: "sound" } as Thing });
   assert.deepEqual([track().goesBack, track().nodes.find((n) => n.id === level)!.loose], [undefined, "out"]);
+});
+
+test("Master has its boxes as a track does, what's after its level comes after the mixer, and it's not one of the tracks", () => {
+  const { eq, limiter, song } = mastered(), { now, did } = shown(song), master = () => now().master!;
+  assert.ok(!now().tracks.some((t) => t.id === "main"));
+  assert.deepEqual([master().id, master().name, master().nodes.map((n) => n.id), master().mixes, master().late], ["main", "Master", [eq, limiter], 0, 1]);
+  assert.deepEqual(master().nodes.map((n) => [n.apart, n.loose]), [[undefined, undefined], [undefined, undefined]]);
+  assert.deepEqual(master().nodes[1]!.settings.map((s) => [s.name, s.text]), [["Push", "0 dB"], ["Ceiling", "−1 dB"]]);
+  assert.deepEqual(["colour", "free", "noNotes", "goes", "unreached", "automation"].filter((k) => k in master()), []);
+  const bass = now().tracks[1];
+  did({ set: limiter, field: "set.push", now: 6 });
+  assert.equal(master().nodes[1]!.settings[0]!.text, "+6 dB");
+  assert.equal(now().tracks[1], bass, "no track is made again for it");
 });

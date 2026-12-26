@@ -119,8 +119,11 @@ function heard(song: Song): Song {
   return { ...song, tracks: song.tracks.map((t, i) => ({ ...t, levelBy: "Energy", levelSays: says, levelAt: () => 0.5 + 0.3 * Math.sin(performance.now() / 300 + i) })) };
 }
 
+/** As a new song has it: a limiter after its level. */
+const MASTER: NonNullable<Song["master"]> = { id: "main", name: "Master", level: 0.85, levelText: "0.0 dB", clips: [], placed: [], fills: [], controls: [], late: 0, nodes: [{ ...n("Limiter", s("Push", 1 / 3, "0 dB"), s("Ceiling", 0.9, "−1 dB")), id: "master limiter" }] };
+
 const base: Song = {
-  noteTools: NOTE_TOOLS, shared, master: { level: 0.85, levelText: "0.0 dB" }, name: "Rain song", bars: 64, time: timed({ tempos, signatures }), tempos, signatures, key: "F minor", tracks: usual,
+  noteTools: NOTE_TOOLS, shared, master: MASTER, name: "Rain song", bars: 64, time: timed({ tempos, signatures }), tempos, signatures, key: "F minor", tracks: usual,
   sections: [["Intro", 0, 8], ["Build", 8, 8], ["Drop", 16, 16], ["Break", 32, 8], ["Drop 2", 40, 16], ["Outro", 56, 8]].map(([name, bar, bars], i) => ({ id: `s${i}`, name: name as string, at: (bar as number) * 4, bar: bar as number, bars: bars as number })),
   macros: [
     { id: "energy", name: "Energy", value: 0.35, text: "35 %", moves: [{ track: "hats", node: 1 }, { track: "chords", node: 1 }], movesMacros: ["dirt"], links: [made("l1", "Dirt", 12, "dirt"), made("l2", "Hats: Filter cutoff", 45)] },

@@ -2,7 +2,7 @@
 // envelope that moves nothing: "Connect to…" in its box's menu.
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { ActionsAt, PickBar, type MenuItem, type Picked } from "../look/index.ts";
-import type { Act, MoveTarget, NewMacro, Node, Song } from "./model.ts";
+import { channels, type Act, type MoveTarget, type NewMacro, type Node, type Song } from "./model.ts";
 import type { Open } from "./slot.ts";
 import { openAutomation } from "./tabs/automation.tsx";
 
@@ -23,21 +23,23 @@ export const pickable = (node: Node, { takes }: Connecting) => (knob: string): P
 
 /** A control moves only the boxes sound goes through on its own track: the patch can't draw a cable to anything else yet. */
 const reaches = (song: Song, from: string, box: string) => {
-  const track = song.tracks.find((t) => t.controls.some((k) => k.id === from));
+  const track = channels(song).find((t) => t.controls.some((k) => k.id === from));
   return track ? track.nodes.some((n) => n.id === box) : box !== from;
 };
 
 const FIXED = "This can be set, but not moved.";
 /** What a press still does while picking: it goes somewhere else to look, or answers the pick itself. */
 const GOES = ".topbar, .pickbar, .notices, [role=tablist], [role=menu], .track-name, .source, .box-panel .back, [data-nodes]";
-const nodesOf = (song: Song) => song.tracks.flatMap((t) => [...t.nodes, ...t.controls]);
+const nodesOf = (song: Song) => channels(song).flatMap((t) => [...t.nodes, ...t.controls]);
 
 /** The track a setting is on. A big knob and Master are on none, and every track shows their lanes: the selected one, or the first. */
 function trackFor(song: Song, to: MoveTarget, selected?: string) {
   const on = "box" in to
-    ? song.tracks.find((t) => [...t.nodes, ...t.controls].some((n) => n.id === to.box) || t.goes?.some((g) => g.send?.node === to.box))
+    ? channels(song).find((t) => [...t.nodes, ...t.controls].some((n) => n.id === to.box) || t.goes?.some((g) => g.send?.node === to.box))
     : song.tracks.find((t) => t.id === to.track);
-  return (on ?? song.tracks.find((t) => t.id === selected) ?? song.tracks[0])?.id;
+  // Master has no lanes of its own to open: what's shared shows under any track.
+  const at = on ?? song.tracks.find((t) => t.id === selected);
+  return (at && at.id !== "main" ? at : song.tracks[0])?.id;
 }
 
 type Hit = { target: MoveTarget; fixed?: boolean } | { box: string };
