@@ -177,7 +177,7 @@ fn moving(song: &Song) -> Result<(usize, [f64; 2]), String> {
     let levels = levels.map(|(id, _)| Step::set(id, "set.level", -33.0));
     let levels: Vec<Step> = levels.take(500).collect();
     let later = Ask::agent(By::new(&Who::new("a1"), 0, 1)).at(When::AtBar(900));
-    open.edit(levels, later)?;
+    open.edit(levels, later).map_err(|no| format!("{no:?}"))?;
     let (mut each, mut many) = (vec![], 0);
     for _ in 0..40 {
         open.go_on(4_800, |_| {})?;

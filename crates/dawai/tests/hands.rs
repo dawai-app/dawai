@@ -786,7 +786,7 @@ fn a_small_step_is_one(
         let asked = tried.open.edit(vec![to(*x)], agent(When::AtBar(bar)));
         assert!(asked.unwrap().unwrap().waiting.is_some());
     }
-    let mut are_as_loud = |[tried, right]: [&mut Fader; 2], when: &str| {
+    let are_as_loud = |[tried, right]: [&mut Fader; 2], when: &str| {
         let (a, b) = (tried.plays(BAR), right.plays(BAR));
         assert!(b > 0.0001, "{about}, {when}: nothing is heard");
         assert!((a / b - 1.0).abs() < 0.001, "{about}, {when}: {a}, not {b}");

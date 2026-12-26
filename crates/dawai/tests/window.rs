@@ -238,7 +238,8 @@ fn a_window_is_told_what_is_heard_while_an_agents_level_waits() {
         "edit",
         json!({"steps": [{"set": {"bass.level": "0 dB"}}], "when": "4 bars"}),
     );
-    let waiting = window.hears("waiting")["waiting"][0]["number"].clone();
+    let mut news = std::iter::from_fn(|| window.hear());
+    let waiting = news.find_map(|news| news["waiting"][0]["number"].as_u64());
     let is = json!({"does": "waits", "change": waiting});
     let level = |place: &Value| {
         let movers = place["movers"].as_object().unwrap().iter();
