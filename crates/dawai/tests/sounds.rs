@@ -545,6 +545,32 @@ fn each_sound_in_the_place_of_another_is_as_loud_as_on_a_new_track() {
     }
 }
 
+/// So a kick in place of the hi-hats doesn't hit on every one of their notes.
+#[test]
+fn a_drum_in_the_place_of_another_sound_plays_only_its_own_note() {
+    let is_heard = |open: &mut OpenSong, track, pitch| {
+        let peak = measured(open, track, pitch, Ticks(960)).peak;
+        peak.is_some_and(|peak| peak > -60.0)
+    };
+    for sound in all_of(Sort::Drum) {
+        let mut open = empty();
+        let (track, _) = gives(&mut open, Of::Sound("saw"), None);
+        uses(&mut open, Of::Sound(sound.id), track);
+        let around = the(&open, track, "notes");
+        let own = lines(&open, around, "set.note")[0].whole().unwrap();
+        for pitch in [own - 1, own, own + 1, 60] {
+            let heard = is_heard(&mut open, track, pitch);
+            assert_eq!(heard, pitch == own, "{} at {pitch}", sound.id);
+        }
+        // Added, it plays them all.
+        let bare = new_track(&mut open, "Bare");
+        gives(&mut open, Of::Sound(sound.id), Some(bare));
+        for pitch in [own, 60] {
+            assert!(is_heard(&mut open, bare, pitch), "{} at {pitch}", sound.id);
+        }
+    }
+}
+
 /// The track with these pitches together, half a second long and as hard as can be, every second for so many `times`, and then
 /// nothing for ten seconds.
 fn plays(id: &str, pitches: &[i64], times: i64) -> Vec<[f32; 2]> {
