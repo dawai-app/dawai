@@ -13,9 +13,6 @@ mod grid;
 /// How many stretches of a grid that aren't in sixteenths a reply names.
 const MOST_UNEVEN: usize = 3;
 
-/// How notes are written, for a refusal.
-const HOW: &str = "Write one note a line, such as 2|3.5 Ab1 .5 v96";
-
 /// What has to change for a clip's notes to be as they were written.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Diff {

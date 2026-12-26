@@ -45,7 +45,7 @@ fn a_grid_is_notes_on_sixteenths() {
 #[test]
 fn a_grid_starts_at_the_first_of_the_bars_and_knows_the_rows() {
     let mut desk = desk();
-    desk.does(json!([{"set": {"bass/voice.rows": [{"name": "kick", "note": "C2"}]}}]));
+    desk.does(json!([{"set": {"bass/voice.rows": [{"name": "kick", "note": 36}]}}]));
     let says = desk.does(json!([{"notes": "bass/answer", "bars": "3-4", "are": "kick |x...|"}]));
     let line = "kick has 4 steps in bar 3, spread evenly. Sixteenths are 16";
     assert!(says.lines().any(|one| one == line), "{says}");
