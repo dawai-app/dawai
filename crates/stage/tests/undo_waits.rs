@@ -450,6 +450,29 @@ fn what_agents_had_waiting_when_they_were_stopped_waits_again() {
     }
 }
 
+/// The song goes elsewhere in between, so that another of them is the last now. What was to land four bars on is that by the song's
+/// clock, and a bar is a bar of the song.
+#[test]
+fn what_agents_had_waiting_waits_for_the_one_that_is_last_after_a_jump() {
+    for (loud, quiet) in [(0.0, -30.0), (-30.0, 0.0)] {
+        let mut t = tried();
+        let note = t.note();
+        t.turn(quiet, person());
+        t.turn(loud, agent(When::FourBars));
+        let steps = vec![Step::set(note, "vel", 120i64)];
+        t.stage.edit(steps, agent(When::AtBar(9))).unwrap();
+        let stopped = t.stage.stop_agents(by("person"), false).unwrap();
+        // Bar 9 is right here now, and the level is still four bars away.
+        t.stage.jump(Ticks(8 * 3_840));
+        let back = t.undo(stopped.undo.unwrap(), person());
+        assert_eq!((t.level(), t.waiting()), (quiet, vec![back.number]));
+        assert_eq!(t.in_bar(3), quiet);
+        assert_eq!(t.in_bar(6), loud);
+        assert_eq!(t.stage.sound().value(note, "vel"), Some(120i64.into()));
+        assert!(t.stage.sound() == t.stage.song().records());
+    }
+}
+
 /// Whoever brings it back, it's never before its bar. Asked for later than that, it's later.
 #[test]
 fn it_comes_at_the_later_of_the_two_moments() {

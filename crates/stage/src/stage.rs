@@ -47,9 +47,9 @@ pub struct Stage {
     pub(crate) landing: Landing,
     pub(crate) clock: Clock,
     pub(crate) queue: BTreeMap<u64, Item>,
-    /// By the number of what cancelled it: an edit that still waited then. Of several, the one that was to land last. Its moment is
-    /// kept as that of anything that waits, so that it waits for that again if it's brought back before.
-    pub(crate) taken_back: BTreeMap<u64, Item>,
+    /// By the number of what cancelled them: the edits that still waited then. Their moments are kept as those of anything that waits.
+    /// Brought back before the last of them, all of it waits for that one again.
+    pub(crate) taken_back: BTreeMap<u64, Vec<Item>>,
     pub(crate) on_tracks: OnTracks,
     /// The tracks that are soloed, and who did it. One that's gone from the song stays in here, for when it's back.
     pub(crate) soloed: BTreeMap<Id, Who>,

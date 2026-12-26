@@ -103,7 +103,8 @@ impl Stage {
     /// What this change cancelled, if its moment is still to come and is later than the one that's asked for now. Bringing it back waits
     /// for that, or it would be heard before its moment. All of it does, as an edit is never heard in halves.
     fn waited_for(&self, number: u64, asked: Option<Ticks>) -> Option<Item> {
-        let item = self.taken_back.get(&number)?;
+        let items = self.taken_back.get(&number)?.iter();
+        let item = items.max_by_key(|item| item.moment)?;
         let asked = asked?;
         let now = self.now().running;
         let is_later = |at: Ticks| at > now && at > asked;
@@ -373,7 +374,7 @@ impl Stage {
             };
             let made = self.song.cancel(number, by)?;
             undo = Some(made);
-            self.keeps_the_moment_of(&item, made);
+            self.keeps_the_moments_of(vec![item.clone()], made);
             for (to, number) in brought_back {
                 if ![&who, &item.who].contains(&&to) {
                     self.tell(&to, number, Told::Cancelled { by: who.clone() });
@@ -424,10 +425,11 @@ impl Stage {
         Ok(Cancelled { undo, landed })
     }
 
-    /// This change has cancelled an edit that waits.
-    pub(crate) fn keeps_the_moment_of(&mut self, item: &Item, undo: u64) {
-        if !item.due {
-            self.taken_back.insert(undo, item.clone());
+    /// This change has cancelled these edits. Those that are held have no moment any more.
+    pub(crate) fn keeps_the_moments_of(&mut self, mut items: Vec<Item>, undo: u64) {
+        items.retain(|item| !item.due);
+        if !items.is_empty() {
+            self.taken_back.insert(undo, items);
         }
     }
 
