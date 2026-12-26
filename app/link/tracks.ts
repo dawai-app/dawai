@@ -26,11 +26,11 @@ export const duplicated = (name: string, copy: string, players: readonly string[
 
 /** What's said of a sound that took another's place. `effects`: how many are on the track still. `went`: the effects and controls
  *  that went with the old one. `lost`: the boxes that lost a trigger, each with its track. `only`: the notes it plays, if the
- *  track has others too. */
-export const used = (track: string, sound: string, { effects, went, lost, only }: { effects: number; went: readonly string[]; lost: readonly string[]; only: readonly string[] }) =>
+ *  track has some it doesn't, and `all`: whether that's every one of them. */
+export const used = (track: string, sound: string, { effects, went, lost, only, all }: { effects: number; went: readonly string[]; lost: readonly string[]; only: readonly string[]; all?: boolean }) =>
   `${track} now plays ${sound}${effects ? `, through the ${effects === 1 ? "effect" : "effects"} it had` : ""}.`
   + (went.length ? ` ${and(went)} went with the old sound.` : "") + each(lost, "lost its trigger.", "lost their trigger.")
-  + (only.length ? ` It only plays ${and(only)}, and ${track} has other notes.` : "");
+  + (only.length ? ` ${sound} only plays ${and(only)}, so ${all ? "" : "some of "}${track}’s notes are silent.` : "");
 
 let added = 0; // for a name of its own for each new track's group
 
@@ -49,14 +49,16 @@ export function trackActs({ dawai, change, tell, rename, notice, window: { gestu
     const on = (t: Thing) => (t.kind === "node" && t.in === track && !t.own ? [t] : []);
     const made = facts.flatMap((f) => ("made" in f ? on(f.made) : [])), gone = facts.flatMap((f) => ("gone" in f ? on(f.gone) : []));
     const makes = (is: string) => { const i = infoOf(is); return !!i && (i.holds || (i.gives === "sound" && !i.inputs.includes("sound"))); };
-    // A drum's box can take one note alone. If all of them do, the track's other notes aren't heard.
-    const range = made.filter((n) => makes(n.is)).map((n) => ({ low: Number(n.set?.lowest ?? 0), high: Number(n.set?.highest ?? 127) }));
-    const pitches = range.every((r) => r.low === r.high) ? [...new Set(range.map((r) => r.low))].sort((a, b) => a - b) : [];
+    // A sound's box can take some notes only, such as a drum's, which takes one. The track's other notes aren't heard.
+    const ranges = made.filter((n) => makes(n.is)).map((n) => ({ low: Number(n.set?.lowest ?? 0), high: Number(n.set?.highest ?? 127) })).sort((a, b) => a.low - b.low);
     const notes = song.naming(track as Ref, "clip").filter((c) => c.in === track).flatMap((c) => song.naming(c.id, "note"));
+    const silent = ranges.length ? notes.filter((n) => !ranges.some((r) => n.pitch >= r.low && n.pitch <= r.high)) : [];
+    const spelled = (p: number) => `${noteNames(song.is("song", "song")?.key ?? "No key")[p % 12]}${Math.floor(p / 12) - 1}`;
     return {
       effects: song.naming(track as Ref, "node").filter((n) => n.in === track && !n.own && isEffect(n.is) && !made.some((m) => m.id === n.id)).length,
       went: gone.filter((n) => !makes(n.is)).map((n) => n.name),
-      only: notes.some((n) => !pitches.includes(n.pitch)) ? pitches.map((p) => `${noteNames(song.is("song", "song")?.key ?? "No key")[p % 12]}${Math.floor(p / 12) - 1}`) : [],
+      only: silent.length ? [...new Set(ranges.map((r) => (r.low === r.high ? spelled(r.low) : `${spelled(r.low)} to ${spelled(r.high)}`)))] : [],
+      all: silent.length === notes.length,
     };
   };
   return {
