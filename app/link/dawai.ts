@@ -166,6 +166,8 @@ export class Dawai {
   #takes(taken: readonly Taken[] = this.#known.taken, people = this.#known.people) {
     this.#shown?.takes(taken, this.#known.you, (who) => people.find((p) => p.id === who)?.name ?? "Someone");
   }
+  /** Whether it's this setting's own player, which giving the setting back stops. One on a clip or the song goes on. */
+  ownPlayer(id: Id, set: Id, field: string) { const player = this.#held.is(id, "player"); return !!player && player.on === set && `set.${player.setting}` === field; }
   /** A setting that's moved or held, as a lane says it. */
   hand = (moved: Moved) => this.#shown?.hand(moved);
 
