@@ -751,7 +751,7 @@ fn what_is_refused_says_what_to_do() {
         ),
         (
             json!({"add": "track", "name": "Pad", "sound": "pad"}),
-            "dawai has no ready-made sounds yet. Leave",
+            "There's no sound called \"pad\". dawai comes with",
         ),
         (
             json!({"add": "track", "name": "Pad", "colour": 2}),

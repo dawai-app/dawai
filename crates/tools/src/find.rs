@@ -1336,14 +1336,13 @@ Use it in an edit: {\"shape\": \"bass/Line\", \"with\": \"octave up\"}";
     }
 
     #[test]
-    fn ready_made_sounds_are_listed_found_and_read_in_full() {
+    fn ready_made_sounds_are_listed_found_and_read_whole() {
         let ready = [crate::test_song::ready("Thud")];
         let made = Made::new();
         let ask = |fields: Value| {
             find(made.song().records(), &ready, fields.as_object().unwrap()).unwrap()
         };
-        let line =
-            "Thud, a drum: A low hit. Made of tone, filter and envelope, all yours to change";
+        let line = "Thud, a drum: A low hit. Made of saw and filter, all yours to change";
         let heading =
             "Ready-made sounds. Each is a whole track: {\"add\": \"track\", \"sound\": \"Thud\"}";
         for all in [ask(json!({})), ask(json!({"kind": "sound"}))] {
@@ -1355,7 +1354,7 @@ Use it in an edit: {\"shape\": \"bass/Line\", \"with\": \"octave up\"}";
         assert_eq!(
             full,
             "Thud, a drum. A low hit.\nAdd it with {\"add\": \"track\", \"sound\": \"Thud\"}, all yours to change. On the track:\n  \
-             Thud (notes), holding Skin (tone), Skin hit (envelope), Low (filter)"
+             Thud (notes), holding Skin (saw), Low (filter)"
         );
     }
 }
