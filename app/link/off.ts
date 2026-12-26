@@ -21,7 +21,7 @@ export function backOnLine(ended: readonly Ended[], left: readonly Left[] = [], 
     ...(each.length > 1 ? [`These ended: ${each.slice(0, -1).join(", ")} and ${each.at(-1)}.`] : ended.map(alone)),
     ...left.map((l) => `${l.who} had hold of ${l.name}, so its automation stayed off.`), ...(more.left ? [`So did that of ${more.left} more.`] : []),
   ];
-  return [`turned automation ${track === undefined ? "" : `on ${track} `}back on${all.length ? "." : ""}`, ...all].join(" ");
+  return [`turned automation back on${track === undefined ? "" : ` for ${track}`}${all.length ? "." : ""}`, ...all].join(" ");
 }
 
 /** Undefined when there's nothing to say: the button going away says it. There's never more than one notice. */

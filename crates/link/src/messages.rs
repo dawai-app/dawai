@@ -8,6 +8,7 @@ use crate::steps::{MadeUp, Wrong};
 use crate::{Address, Playback, Saving, VERSION};
 use kit::describe::{self, Def, Gives, Input, Moves, Unit};
 use serde_json::{Map, Value as Json, json};
+use song::saving::Sound as Ready;
 use song::saving::text::{put_change, put_record};
 use song::{Change, Hold, Id, Nodes, Refusal, Song, Value, Who, Why, name_of_setting};
 use stage::{
@@ -542,9 +543,11 @@ pub fn given(all: &[TrackGiven]) -> Json {
     each.collect()
 }
 
-/// The settings that hands hold.
+/// The settings that hands hold. Also those of a node that's gone from the song while its removal waits: a window that
+/// still shows it draws the knob there.
 pub fn moved(all: &[SettingTaken]) -> Json {
-    let shown = all.iter().filter(|one| one.is_in_the_songs_unit);
+    let shown =
+        (all.iter()).filter(|one| one.is_in_the_songs_unit || one.is_in_the_unit_it_went_with);
     let each = shown.filter_map(|one| {
         let (Taker::Hand { .. }, IsSet::Still(value)) = (&one.line.by, &one.is) else {
             return None;
@@ -1124,14 +1127,15 @@ fn why(why: Why) -> &'static str {
 }
 
 /// Every node the song can have, with its words from the node itself and its ranges as the song keeps them. And every note
-/// tool, all of it from the tool itself.
-pub fn node_list(nodes: &Nodes) -> Vec<u8> {
+/// tool, all of it from the tool itself. After the sounds that are one node come those that have a file, `ready`.
+pub fn node_list(nodes: &Nodes, ready: &[Ready]) -> Vec<u8> {
     let all = nodes.all().iter().filter_map(|node| {
         let def = describe::find(node.id)?;
         Some(about_node(node, def))
     });
     let tools = note_tools().iter().map(about_tool);
     let sounds = SOUNDS.iter().map(about_sound);
+    let sounds = sounds.chain(ready.iter().map(about_ready));
     text(&json!({
         "is": "nodes",
         "nodes": all.collect::<Json>(),
@@ -1147,6 +1151,10 @@ fn about_sound(sound: &Sound) -> Json {
         Sort::Effect => "effect",
     };
     json!({"id": sound.id, "name": sound.name, "about": sound.about, "sort": sort})
+}
+
+fn about_ready(sound: &Ready) -> Json {
+    json!({"id": sound.id, "name": sound.name, "about": sound.short, "sort": sound.sort.word()})
 }
 
 fn about_tool(tool: &NoteTool) -> Json {
@@ -1608,7 +1616,7 @@ mod tests {
             wrong: "There's already a song called “Rain 2”.".into(),
             field: Some("name"),
         };
-        // A node that a word of its settings finds, and a sample, which says nothing of itself.
+        // A node that a word of its settings finds, a sample, which says nothing of itself, and a sound that has a file.
         let mut sounds = Stage::new(Song::new(nodes()), 48_000.0);
         let sample = sounds.make_steps(|song| song.new_id(Kind::Sample));
         let fields = [
@@ -1624,10 +1632,11 @@ mod tests {
             .unwrap();
         let things = Things::of(sounds.song().records());
         let item = |id: &str| things.all.iter().find(|item| item.id == id).expect(id);
-        let both = [item("filter"), item(&sample.to_string())];
+        let ready = Item::sound(&clap());
+        let all = [item("filter"), item(&sample.to_string()), &ready];
         // What a node says of itself may be put in other words, so only the shape counts.
         assert_eq!(
-            shape(&json(Answer::found(12, "cutoff", &both, 0).text())),
+            shape(&json(Answer::found(12, "cutoff", &all, 0).text())),
             shape(&example("dawai-answer-find"))
         );
         let [newest, usual] = [WhichBars::Newest(8), WhichBars::Last(4)].map(kept);
@@ -2281,7 +2290,7 @@ mod tests {
             }
             json
         }
-        let list = json(node_list(&nodes()));
+        let list = json(node_list(&nodes(), &[clap()]));
         let told = list["note_tools"].as_array().expect("it's a list");
         let ids: Vec<&str> = told.iter().filter_map(|tool| tool["id"].as_str()).collect();
         let all: Vec<&str> = note_tools().iter().map(|tool| tool.id).collect();
@@ -2302,6 +2311,12 @@ mod tests {
                 setting.unit
             );
         }
+    }
+
+    /// Called as the one that comes with dawai. Which nodes it's made of isn't told.
+    fn clap() -> Ready {
+        let first = r#"{"dawai":"sound","version":1,"name":"Clap","sort":"drum","short":"Three hands, one room","about":"Three bursts of noise.","words":[]}"#;
+        Ready::read("clap", first, &nodes()).expect("it's right")
     }
 
     fn some_exports() -> Vec<Export> {

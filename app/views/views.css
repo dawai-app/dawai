@@ -323,7 +323,7 @@
 .clips .grid { grid-template-columns: repeat(var(--tracks), minmax(0, 1fr)); }
 .clips .stops .button { width: 100%; }
 .strip { display: flex; gap: 4px; min-width: 0; }
-.strip > .level .slot, .strip > .stands > .level .slot { height: 102px; }
+.strip > .stands > .stands > .level .slot, .strip > .still > .stands > .level .slot { height: 102px; }
 .strip > div:last-child { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; align-content: start; justify-items: start; min-width: 0; font-size: var(--text-small); line-height: 1.25; }
 .strip .two { display: flex; gap: 4px; }
 .strip .amount { width: 100%; }
@@ -369,6 +369,7 @@
 .row-nodes > div:has(.renaming) { position: relative; z-index: 2; } /* over the level, if it comes to that */
 .row-nodes > .away { position: absolute; left: 0; visibility: hidden; }
 .row-nodes .node { max-width: 100%; grid-template-columns: minmax(0, 1fr); }
+.row-nodes .node:has(.renaming) { min-width: 160px; } /* a cut box is too narrow to read a name in */
 .row-nodes .node b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .row-nodes .node .state { white-space: nowrap; }
 .row-nodes > .probe .node > span { display: grid; justify-items: start; padding: 4px 11px; }
@@ -431,3 +432,6 @@
 .goes-words .mark { flex: none; width: 10px; height: 10px; }
 .goes-words span { overflow: hidden; text-overflow: ellipsis; }
 .stands { display: contents; }
+/* One that can't be turned has a box of its own, so pointing at it says why. */
+.still { display: flex; min-width: 0; }
+.strip div > .still { width: 100%; }

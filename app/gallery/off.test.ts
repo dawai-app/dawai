@@ -60,6 +60,12 @@ test("a knob somebody holds is left out, one turned back says whose ramp ended, 
   await page.evaluate(() => (window as unknown as { agent: (f: (s: { macros: { back?: unknown }[] }) => object) => void }).agent((s) => ({ macros: s.macros.map((m) => ({ ...m, back: undefined })) })));
   await settled(page);
   assert.equal(await page.getByRole("menuitem", { name: "Turn automation back on" }).isDisabled(), true);
+  // Closed, the grey line is gone, also from the very next menu.
+  await page.keyboard.press("Escape");
+  await settled(page);
+  await page.getByRole("slider", { name: "Energy" }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Rename" }).waitFor();
+  assert.equal(await page.getByRole("menuitem", { name: "Turn automation back on" }).count(), 0);
   await gallery.done(page);
 });
 
@@ -71,6 +77,19 @@ test("a low window: only the big knobs scroll, and the button stays in sight", a
   assert.equal(await seen(), true);
   assert.equal(await page.locator(".bigs .ramp-box").count(), 1, "not even one knob would fit, so the ramp scrolls with them");
   assert.deepEqual(await problems(page), []);
+  await gallery.done(page);
+});
+
+test("the keyboard stays in the ramp's field when the window gets so low that the ramp scrolls, and back", async () => {
+  const { page } = await gallery.open("view=Song&state=off"), field = page.locator(".ramp-box input").last();
+  await field.focus();
+  const here = () => field.evaluate((e) => e === document.activeElement && !!e.closest(".bigs"));
+  assert.equal(await here(), false);
+  await page.setViewportSize({ width: 1080, height: 420 });
+  await page.waitForFunction(() => document.activeElement?.matches(".bigs .ramp-box input"));
+  assert.equal(await here(), true);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.waitForFunction(() => document.activeElement?.matches(".macros > .ramp-box input"));
   await gallery.done(page);
 });
 
@@ -92,11 +111,16 @@ test("the real window shows none of it until dawai says what's off", async () =>
   await gallery.done(page);
 });
 
-test("a level in Song says what moves it, and has no A while your ramp has it", async () => {
+test("a level or pan that a macro moves has its A, and a level has none while a ramp has it", async () => {
   const { page } = await gallery.open("view=Song&state=off"), level = (name: string) => page.locator(".head .level", { has: page.getByRole("slider", { name: `${name} level` }) });
-  assert.match((await level("Bass").getByRole("slider").getAttribute("aria-valuetext"))!, /, moved by your ramp, automation off$/);
-  assert.equal(await level("Bass").locator(".off-mark").count(), 0);
-  assert.equal(await level("Lead").locator(".off-mark").count(), 1, "off and nothing moving it");
-  assert.match((await level("Bass").getAttribute("class"))!, /\bhollow\b/);
+  await page.waitForFunction(() => !document.querySelector('[data-track-name="bass"]')?.closest(".head")?.querySelector(".level .off-mark"));
+  assert.match((await level("Bass").getByRole("slider").getAttribute("aria-valuetext"))!, /, moved by Energy, automation off/);
+  assert.equal(await level("Bass").locator(".off-mark").count(), 0, "a ramp is on its way");
+  assert.match((await level("Lead").getByRole("slider").getAttribute("aria-valuetext"))!, /, moved by Energy, automation off$/);
+  assert.equal(await level("Lead").locator(".off-mark").count(), 1, "only connected");
+  assert.match((await level("Lead").getAttribute("class"))!, /\bhollow\b/);
+  const clips = await gallery.open("view=Clips&state=off");
+  assert.equal(await clips.page.locator(".amount", { has: clips.page.getByRole("slider", { name: "Hats pan" }) }).locator(".off-mark").count(), 1);
   await gallery.done(page);
+  await gallery.done(clips.page);
 });

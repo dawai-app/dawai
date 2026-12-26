@@ -116,6 +116,24 @@ test("renaming the last box of a full row keeps it in sight, with its field open
   assert.deepEqual(faults, []);
 });
 
+test("the name field of a cut box is wide enough to read, and renaming moves no box", async () => {
+  const { page, faults } = await open("view=Sound&state=rows");
+  const cut = await page.locator(".sound-row [data-node] button").evaluateAll((all) => all.findIndex((b) => { const name = b.querySelector("b")!; return name.scrollWidth > name.clientWidth && b.getBoundingClientRect().width < 80; }));
+  assert.ok(cut >= 0, "a box is cut");
+  const lefts = () => page.locator(".sound-row [data-box]").evaluateAll((all) => all.map((e) => e.getBoundingClientRect().left));
+  const was = await lefts();
+  await page.locator(".sound-row [data-node] button").nth(cut).focus();
+  await page.keyboard.press("ControlOrMeta+r");
+  const field = page.locator(".sound-row [data-node] .rename");
+  await field.waitFor();
+  await settled(page);
+  assert.ok((await field.boundingBox())!.width >= 140);
+  assert.deepEqual(await lefts(), was);
+  await page.keyboard.press("Escape");
+  await field.waitFor({ state: "detached" });
+  assert.deepEqual(faults, []);
+});
+
 test("a muted track says so beside its level, which can still be changed", async () => {
   const { page, faults } = await open("view=Sound&state=rows"), row = page.locator(".sound-row", { has: page.getByRole("group", { name: "Hats: sound" }) });
   const mute = row.getByRole("button", { name: "Mute Hats" }), level = row.getByRole("slider", { name: "Hats level" });
