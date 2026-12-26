@@ -112,7 +112,7 @@ const TRIES: usize = 100;
 const MOST_FACTS: usize = 20_000;
 
 /// What became of the sets that were tried in one `land`, so that none is tried twice: many of the searches in it begin with the
-/// same large ones. It only holds until something lands.
+/// same large ones. It only holds until something changes, and is kept for the next `land` if that has to go on.
 #[derive(Clone, Debug, Default)]
 struct Tried {
     is_on: bool,
@@ -124,11 +124,11 @@ struct Tried {
 
 impl Tried {
     fn begins(&mut self) {
-        *self = Tried {
-            is_on: true,
-            facts: self.facts,
-            ..Tried::default()
-        };
+        (self.is_on, self.facts) = (true, 0);
+    }
+
+    fn forgets(&mut self) {
+        self.sets.iter_mut().for_each(HashMap::clear);
     }
 
     fn is_enough(&self) -> bool {
@@ -541,23 +541,29 @@ impl Landing {
         &self.sound
     }
 
+    /// What was tried or looked for before says nothing any more.
+    fn changes(&mut self) {
+        self.tried.forgets();
+        self.rounds.in_vain.clear();
+    }
+
     pub fn has_loaded(&self, file: &str) -> bool {
         self.loaded.contains(file)
     }
 
     pub fn loads(&mut self, files: impl Iterator<Item = Arc<str>>) {
         self.loaded.extend(files);
-        self.rounds.in_vain.clear();
+        self.changes();
     }
 
     pub fn loses(&mut self, file: &str) {
         self.loaded.remove(file);
-        self.rounds.in_vain.clear();
+        self.changes();
     }
 
     /// A change the song has just made. They come in the order they were made.
     pub fn add(&mut self, change: &Change) {
-        self.rounds.in_vain.clear();
+        self.changes();
         let settles = change.facts.iter().enumerate();
         let settles = settles.filter(|(_, fact)| !matches!(fact, Fact::Set { .. }));
         let last: HashMap<Id, usize> = settles.map(|(n, fact)| (fact.id(), n)).collect();
@@ -944,7 +950,7 @@ impl Landing {
     }
 
     fn pass(&mut self) {
-        self.rounds.in_vain.clear();
+        self.changes();
         self.looks
             .retain(|number, _| self.pending.contains_key(number));
         self.looks.values_mut().for_each(|look| look.passed = true);
@@ -1314,7 +1320,7 @@ impl Landing {
 
     /// So that all of it is looked at again.
     pub fn looks_from_the_start(&mut self) {
-        self.rounds.in_vain.clear();
+        self.changes();
     }
 
     /// The first of a person's that something can be found for, with what it needs. All of them take too long when many are stuck,
@@ -1429,14 +1435,16 @@ impl Landing {
             };
             let landed = self.try_land(&set, false);
             done.push(landed.expect("it was just tried"));
-            self.tried.begins();
-            self.rounds.in_vain.clear();
+            self.changes();
             forward.extend(set.difference(&left).map(|other| (*other, number)));
             left = left.difference(&set).copied().collect();
         }
-        self.tried = Tried::default();
         if left.is_empty() && is_all {
             self.rounds = Rounds::default();
+        }
+        self.tried.is_on = false;
+        if !self.rounds.is_behind {
+            self.tried = Tried::default();
         }
         if !done.is_empty() {
             self.pass();
