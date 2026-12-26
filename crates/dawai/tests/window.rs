@@ -9,6 +9,10 @@ use serde_json::{Value, json};
 mod window;
 use window::Window;
 
+#[path = "common/agent.rs"]
+mod agent;
+use agent::Agent;
+
 fn secret(place: &Place) -> String {
     common::window_secret(&place.at("data"))
 }
@@ -206,6 +210,65 @@ fn a_window_is_told_where_a_curve_has_a_knob_also_while_its_paused() {
     let mut told = (0..100).map(|_| places.hears("place"));
     assert!(told.any(|place| place["moving"].get(&node).is_none()));
     dawai.stops("TERM");
+}
+
+/// A second window still shows a track that's going, so it's told where the first one's hand has its level and pan.
+#[test]
+fn a_window_sees_another_ones_hand_on_a_track_that_goes() {
+    let place = Place::new();
+    let dawai = Dawai::stepped(&place, "data", 1);
+    let secret = secret(&place);
+    let agent = Agent::joins(&place, &dawai);
+    let mut first = Window::at(dawai.window, None).expect("it's let in");
+    let (_, whole) = first.greet(&secret, None);
+    let all = whole["song"].as_array().unwrap();
+    let level = all
+        .iter()
+        .find(|one| one["is"] == "level" && one.get("own").is_some() && one["in"] != "main");
+    let level = level.expect("a track has one");
+    let (node, track) = (level["id"].clone(), level["in"].clone());
+    let ask = first.asks(json!({"is": "play"}));
+    first.plays(ask);
+    // It has to have looked at what somebody else made.
+    let named = all
+        .iter()
+        .find(|one| one["id"] == track)
+        .expect("it's there");
+    agent.does("look", json!({"at": [named["name"]]}));
+    agent.does(
+        "edit",
+        json!({"steps": [{"remove": track}], "when": "bar 9"}),
+    );
+    let mut second = Window::at(dawai.window, None).expect("it's let in");
+    second.greet(&secret, None);
+    // What the second one is told of this node next, whatever else it's told.
+    let told = |second: &mut Window, field: &str, on: bool| {
+        let mut said = (0..100).map(|_| second.hear().expect("still open"));
+        let found = said.find_map(|said| {
+            let moved = said["moved"].as_array().filter(|_| said["is"] == "moved")?;
+            let one = |one: &&Value| one["set"] == node && one["field"] == field && one["on"] == on;
+            moved.iter().find(one).cloned()
+        });
+        found.unwrap_or_else(|| panic!("it isn't told of a hand that's on: {on}"))
+    };
+    for (field, now) in [("set.level", -20), ("set.pan", 50)] {
+        let group = format!("drag {field}");
+        let turn = json!({"is": "turn", "set": node, "field": field, "now": now, "group": group});
+        let ask = first.asks(turn);
+        first.until(ask);
+        let hand = told(&mut second, field, true);
+        assert_eq!(hand["now"].as_f64(), Some(now.into()), "{hand}");
+        let let_go =
+            json!({"is": "let_go", "set": node, "field": field, "now": now, "group": group});
+        let ask = first.asks(let_go);
+        first.until(ask);
+        let hand = told(&mut second, field, false);
+        assert_eq!(
+            hand["now"].as_f64(),
+            Some(now.into()),
+            "dawai holds it there"
+        );
+    }
 }
 
 #[test]

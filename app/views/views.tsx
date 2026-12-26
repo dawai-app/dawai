@@ -73,13 +73,18 @@ function Strip({ song, now, act, track: t, onListens }: { song: Song; now: Now; 
   // Each thing it listens to once, with the first box that does.
   const heard = new Map<string, string>();
   for (const { node, hears } of listeners(t)) if (hears.from.length) { const name = heardSays(song, hears.from); if (!heard.has(name)) heard.set(name, node.id); }
+  /** Why one of them can't be turned. It's said to whoever points at it, and to a screen reader. */
+  const stays = (still: boolean | undefined, what: "level" | "pan") => {
+    const says = still ? `Something else had this ${what}, so it can’t be turned before ${t.name} goes.` : undefined;
+    return says ? { className: "still", title: says, role: "group", "aria-label": says } : { className: "stands" };
+  };
   return (
     <div className={"strip" + (why ? " leaving" : "")} data-drop-track={t.id} style={trackVars(t.colour)}>
       {/* What's still heard can be turned down and panned, unless something else has had it: see `Strip` in going.ts. */}
-      <div className="stands" inert={t.levelStill}><Level name={`${t.name} level`} value={t.level} at={t.levelAt} says={t.levelSays} mover={t.levelMover} text={t.levelText} movedBy={t.levelBy} back={wayBack(act, t.levelBack)} noMark meter={now.meter?.(t.id)} muted={t.muted || t.hushed} peaks={now.peaks?.(t.id)} peaksUnsaid={now.playing} onTurn={(v) => act.level(t.id, v)} menu={why ? undefined : connects.menu({ track: t.id, setting: "level" })} /></div>
+      <div {...stays(t.levelStill, "level")}><div className="stands" inert={t.levelStill}><Level name={`${t.name} level`} value={t.level} at={t.levelAt} says={t.levelSays} mover={t.levelMover} text={t.levelText} movedBy={t.levelBy} back={wayBack(act, t.levelBack)} noMark meter={now.meter?.(t.id)} muted={t.muted || t.hushed} peaks={now.peaks?.(t.id)} peaksUnsaid={now.playing} onTurn={(v) => act.level(t.id, v)} menu={why ? undefined : connects.menu({ track: t.id, setting: "level" })} /></div></div>
       <div>
         <span className="two"><Mute track={t.name} on={!!t.muted} back={wayBack(act, t.muteBack)} cannot={why} onPress={() => act.mute(t.id)} /><Solo track={t.name} on={!!t.soloed} cannot={notYet(act, "solo")} onPress={() => act.solo(t.id)} /></span>
-        <div className="stands" inert={t.panStill}><Amount name={`${t.name} pan`} value={t.pan ?? 0.5} at={t.panAt} says={t.panSays} mover={t.panMover} text={t.panText ?? "Centre"} movedBy={t.panBy} back={wayBack(act, t.panBack)} start={0.5} showText={false} onTurn={(v) => act.pan(t.id, v)} menu={why ? undefined : connects.menu({ track: t.id, setting: "pan" })} /></div>
+        <div {...stays(t.panStill, "pan")}><div className="stands" inert={t.panStill}><Amount name={`${t.name} pan`} value={t.pan ?? 0.5} at={t.panAt} says={t.panSays} mover={t.panMover} text={t.panText ?? "Centre"} movedBy={t.panBy} back={wayBack(act, t.panBack)} start={0.5} showText={false} onTurn={(v) => act.pan(t.id, v)} menu={why ? undefined : connects.menu({ track: t.id, setting: "pan" })} /></div></div>
         {why ? <Goes track={t} act={act} /> : <WhereItGoes song={song} act={act} track={t} />}
         {/* The fourth line: "Held, go back" has it until it's pressed. */}
         {!why && !t.levelBack && [...heard].map(([name, box]) => <Button key={name} small kind="quiet" label={`${t.name}: Listens to ${name}. Show where`} onPress={() => onListens(box)}>Listens to {name}</Button>)}

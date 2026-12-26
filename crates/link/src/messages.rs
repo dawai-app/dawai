@@ -542,9 +542,11 @@ pub fn given(all: &[TrackGiven]) -> Json {
     each.collect()
 }
 
-/// The settings that hands hold.
+/// The settings that hands hold. Also those of a node that's gone from the song while its removal waits: a window that
+/// still shows it draws the knob there.
 pub fn moved(all: &[SettingTaken]) -> Json {
-    let shown = all.iter().filter(|one| one.is_in_the_songs_unit);
+    let shown =
+        (all.iter()).filter(|one| one.is_in_the_songs_unit || one.is_in_the_unit_it_went_with);
     let each = shown.filter_map(|one| {
         let (Taker::Hand { .. }, IsSet::Still(value)) = (&one.line.by, &one.is) else {
             return None;
