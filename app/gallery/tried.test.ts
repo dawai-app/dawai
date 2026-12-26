@@ -78,7 +78,7 @@ test("a note pressed plays, a drag to another pitch plays that once, and Escape 
   await page.mouse.move(x(0.6), y(36));
   await page.mouse.down();
   await page.mouse.move(x(2.6), y(36), { steps: 4 }); // only in time
-  await page.mouse.move(x(2.6), y(38), { steps: 8 });
+  await page.mouse.move(x(2.6), y(38)); // in one go: each pitch on the way would be played
   await many(page, 3);
   await page.keyboard.press("Escape");
   await many(page, 4);
@@ -139,21 +139,29 @@ test("painting on drums plays the row's note once, however far it goes, clearing
   await many(page, 2);
   assert.deepEqual(await asked(page), [`${drums.note} at 96, 1`, "up 1"]);
 
+  // A sixteenth of the clip with no hit of this row near it, and one with a hit at its start.
+  const clip = await page.evaluate((note) => {
+    const t = (window as unknown as Its).dawai.known().music!.tracks.find((t) => t.rows)!, c = t.clips.find((c) => c)!;
+    return { beats: c.beats, hits: c.notes.flatMap((n) => (n.pitch === note ? [n.at] : [])) };
+  }, drums.note);
+  const boxes = Array.from({ length: clip.beats * 4 }, (_, i) => i / 4);
+  const empty = boxes.find((at) => clip.hits.every((h) => Math.abs(h - at) > 0.2))!, full = boxes.find((at) => clip.hits.some((h) => Math.abs(h - at) < 0.05))!;
   const area = (await page.locator(".notes .area").boundingBox())!, row = (await name.locator("..").boundingBox())!;
-  const drag = async () => {
-    await page.mouse.move(area.x + 4, row.y + row.height / 2);
+  const drag = async (at: number) => {
+    await page.mouse.move(area.x + ((at + 0.1) / clip.beats) * area.width, row.y + row.height / 2);
     await page.mouse.down();
     await page.mouse.move(area.x + area.width - 4, row.y + row.height / 2, { steps: 10 });
-  };
-  // One of these two drags clears the row and the other paints it, whichever it began with.
-  for (const n of [1, 2]) {
-    await drag();
+    await pretend(page, (p) => { p.acts = { did: [] }; });
     await page.mouse.up();
-    await page.waitForFunction((n) => { const { pretend } = window as unknown as Its; return pretend.heard.filter((m) => m.is === "edit").length === n && !pretend.unanswered; }, n);
     await settled(page);
-  }
+    await page.waitForFunction(() => !(window as unknown as Its).pretend.unanswered);
+  };
+  await drag(full); // it clears
+  assert.equal((await asked(page)).length, 2);
+  await drag(empty); // it paints
   await many(page, 4);
   assert.deepEqual((await asked(page)).slice(2), [`${drums.note} at 96, 2`, "up 2"]);
+  assert.equal(await edits(page), 2);
   assert.deepEqual(faults, []);
 });
 
