@@ -44,6 +44,11 @@
 
 The Tester tries each of the first five once, as soon as what it needs is in. What's serious is mended, and the rest is for later.
 
+**The first five were met on 26 December 2026,** and the polish pass is done. What they don't show:
+- **Complete:** all of it muted, so nobody has listened. No real trackpad or headphones either. Most of it ran in the app's own page, and a few of the newest features in the packaged Mac app.
+- **Solid:** the three agents were scripts with a fixed plan, not Claudes.
+- **Easy to extend:** the new agent could also read notes that other builders had left. It needed one line in a test, so the tests were mended, and its effect then went in as one file.
+
 ## Tests
 
 **1. Rules that always hold,** checked with thousands of random edits by several people and agents:
