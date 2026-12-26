@@ -71,7 +71,7 @@ A check fails when text is hard to read or under 12 px, when something is too sm
 
 Made with those controls in [app/views](../app/views/window.tsx), with made-up songs until the core is there. What's where is [the owner's design](design/index.html).
 
-- **Song:** a clip launched from Clips covers its track's lane with a label saying so, and the song's own clips fade until "Back to the song".
+- **Song:** a clip launched from Clips covers its track's lane with a label saying so, and the song's own clips fade until "Back to the song". The one in the top bar is for every track. A track's menu has its own "Back to the song", for that track alone, while it plays from Clips or is stopped.
 - **Bars that go round** have a band over their numbers above the song: a little lighter, with thick ends and a bright line at its foot. Off, it's dim and thin. Waiting to start, it's dashed, beside the one that still goes round. Nothing outside it is dimmed, because dim means silent.
 - **The loop's button** in the top bar is there for as long as there's a band, and says "Looping 17–20" or "Loop 17–20". With little room it's only the first word, and the tempo gives way before it does.
 - **The next 8 bars** are shown as they'll be heard. Where the song goes back, it says "Back to 17", and the line is dashed while that's still waiting to happen. Where a waiting loop takes it forward it says "On to 33".

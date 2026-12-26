@@ -299,7 +299,12 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
       const r = dawai.song.all("row").sort(byOrder)[row]; // as the grid has them
       if (r) void ask("launch", { row: r.id as Id }).then((o) => tell(o, { name: r.name, done: "launched", doing: "launching" }));
     },
-    backToSong: () => void ask("back", { all: true }).then((o) => tell(o, { name: "Back to the song", done: "done", doing: "doing" })),
+    backToSong: (track) => {
+      if (track === undefined) return void ask("back", { all: true }).then((o) => tell(o, { name: "Back to the song", done: "done", doing: "doing" }));
+      // One that's only still heard can be given back too.
+      const t = dawai.known().music?.tracks.find((x) => x.id === track) ?? dawai.known().going.find((g) => g.track.id === track)?.track;
+      if (t) void ask("back", { track: t.id as Id }).then((o) => { if (!left(t.id, o)) tell(o, { name: t.name, done: "given back to the song", doing: "giving back to the song" }); });
+    },
     seek: (beat) => void ask("jump", { at: Math.max(0, Math.round(beat * 1000) / 1000) }),
     level: (track, value) => strip(track, "level", value),
     pan: (track, value) => strip(track, "pan", value),
