@@ -1314,9 +1314,9 @@ fn an_undo_at_an_earlier_bar_brings_nothing_else_forward() {
     t.stage.play_to(100);
     let first = t.turn(-3.0, agent(When::AtBar(5))).number;
     let second = t.turn(-9.0, agent(When::AtBar(9))).number;
-    let undo = t.stage.undo(second, agent(When::Bar)).unwrap().number;
-    let all = [(first, None), (second, Some(undo)), (undo, None)];
-    assert_eq!(listed(&t), all);
+    t.stage.undo(second, agent(When::Bar)).unwrap();
+    // Nobody could have heard it, so it's gone at once.
+    assert_eq!(listed(&t), [(first, None)]);
     t.stage.play_to(SAMPLES + 100);
     assert_eq!(t.sounding(), Some(0.0.into()), "long before bar 5");
     t.stage.play_to(4 * SAMPLES + 100);
@@ -1355,9 +1355,8 @@ fn an_undo_between_two_that_wait_changes_neither() {
     let down = t.turn(-3.0, agent(When::AtBar(3))).number;
     let up = t.turn(0.0, agent(When::AtBar(9))).number;
     let edit = t.turn(-9.0, agent(When::AtBar(9))).number;
-    let undo = t.stage.undo(edit, agent(When::AtBar(5))).unwrap().number;
-    let all = [(down, None), (up, None), (edit, Some(undo)), (undo, None)];
-    assert_eq!(listed(&t), all);
+    t.stage.undo(edit, agent(When::AtBar(5))).unwrap();
+    assert_eq!(listed(&t), [(down, None), (up, None)]);
     t.stage.play_to(2 * SAMPLES + 100);
     assert_eq!(t.sounding(), Some((-3.0).into()));
     t.stage.play_to(4 * SAMPLES + 100);

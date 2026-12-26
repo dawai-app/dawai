@@ -2384,7 +2384,8 @@ impl Session {
     }
 
     fn undoes(&mut self, number: u64, ask: Ask, counts: &mut Counts) {
-        let mut held = self.stage.waiting();
+        let listed = self.stage.waiting();
+        let mut held = listed.clone();
         held.retain(|w| w.held);
         let (before, course) = (self.stage.sound().clone(), self.course());
         let Ok(asked) = self.stage.undo(number, ask.clone()) else {
@@ -2404,8 +2405,19 @@ impl Session {
         if asked.waiting.is_some() || landed.any(|n| *n == asked.number) {
             return self.check_asked(&asked, &ask, counts);
         }
-        // It still waited, over an older one that waits to set the same. So both only leave the queue, as with a cancel.
-        assert_eq!(ask.when.unwrap_or(When::Now), When::Now);
+        // It still waited, over an older one that waits to set the same. So both only leave the queue, as with a cancel. The undo
+        // was asked for no later moment than its own.
+        let line = listed.iter().find(|w| w.number == number);
+        let its = line.expect("it waited").lands;
+        let now = self.stage.now().running;
+        let asked_for = match ask.when.unwrap_or(When::Now) {
+            When::Now => Ok(Some(now)),
+            _ if !self.stage.is_playing() => Ok(Some(now)),
+            when => course.moment(when, None, &before, &self.launched),
+        };
+        let is_now = asked_for == Ok(Some(now));
+        let its = its.map(|at| at.running);
+        assert!(is_now || its.is_none_or(|its| matches!(asked_for, Ok(Some(at)) if at <= its)));
         assert_eq!(self.change(asked.number).undoes, [number]);
         assert!(*self.stage.sound() == before || asked.landed.is_some());
         let news = self.stage.clone().take_news();

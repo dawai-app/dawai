@@ -54,7 +54,8 @@ impl Stage {
     /// Undoes a change, landed or not, or its whole group. That's a change too, with a moment of its own.
     pub fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
         let moment = self.moment_of_edit(ask.moment())?;
-        if ask.moment() == When::Now && self.goes_unheard(number) {
+        let is_in_time = ask.moment() == When::Now || self.isnt_after(moment, number);
+        if is_in_time && self.goes_unheard(number) {
             let cancelled = self.cancel(number, ask.by)?;
             let undo = cancelled.undo.expect("it's an edit");
             self.tell_whose_waits_again(undo, |stage, number| stage.is_still_to_come(number));
@@ -89,6 +90,14 @@ impl Stage {
         self.macros_move_the_tempo(&ask.by.who);
         self.notes(Some(undo), None, What::Edit);
         Ok(asked)
+    }
+
+    /// Whether something at this moment is no later than this one, that waits.
+    fn isnt_after(&self, moment: Option<Ticks>, number: u64) -> bool {
+        let its = self.queue.get(&number).map(|item| item.moment);
+        let is_first =
+            |its: Option<Ticks>| its.is_none_or(|its| moment.is_some_and(|at| at <= its));
+        its.is_some_and(is_first)
     }
 
     /// What this change cancelled, if its moment is still to come and is later than the one that's asked for now. Bringing it back waits
