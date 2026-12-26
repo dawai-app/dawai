@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-26
 
+- After Keep and after Put in the song, the notice has Hear it, which goes to the first bar of what you kept or put, and plays. ([#1445](https://github.com/dawai-app/dawai/pull/1445))
 - The Players list shows the song's own players, with working Start and Stop. ([#1376](https://github.com/dawai-app/dawai/pull/1376))
 - A very big search shows what fits the chosen sort, so instruments or effects aren't pushed off the list by many recordings. ([#1412](https://github.com/dawai-app/dawai/pull/1412))
 - With Master selected in the window, you can add an effect from the Sounds tab, move it, and remove it. ([#1435](https://github.com/dawai-app/dawai/pull/1435))
