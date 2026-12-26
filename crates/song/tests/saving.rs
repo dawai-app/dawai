@@ -994,13 +994,121 @@ fn something_newer_in_the_history_is_refused_if_the_song_hasnt_got_it() {
         let why = newer(&not_yet).err().expect("it's refused");
         assert!(why.contains("a newer one"), "{why}");
         // Once the song itself has what came of it, that's only a part of the history that can't be read.
-        let opened = newer(&written).ok();
-        if to != "\"why\":3,\"did\":" {
-            let (opened, _, notes) = opened.unwrap();
-            assert_eq!(notes.len(), 1, "{notes:?}");
-            assert!(opened.records() == song.records());
+        let (opened, _, notes) = newer(&written).unwrap();
+        assert_eq!(notes.len(), 1, "{notes:?}");
+        assert!(opened.records() == song.records());
+    }
+}
+
+/// Puts a field that nobody knows in these lines of the history.
+fn put_something_new(disk: &mut Pretend, new: &[usize]) {
+    let mut all = lines(disk, HISTORY);
+    for line in new {
+        let text = String::from_utf8(all[*line].clone()).unwrap();
+        let with = text.replacen("\"did\":", "\"why\":3,\"did\":", 1);
+        assert_ne!(with, text);
+        all[*line] = with.into_bytes();
+    }
+    *disk.file(HISTORY) = all.concat();
+}
+
+/// The song has the change already, so all that's lost is undoing it and what came before. It can be the very last one.
+#[test]
+fn something_newer_that_the_song_has_doesnt_stop_it() {
+    let (work, disk) = closed(8);
+    // The first line says what the file is. The last of them is the song's last change.
+    for new in [&[8][..], &[7, 8], &[5], &[1, 2, 3, 4, 5, 6, 7, 8]] {
+        let mut disk = disk.clone();
+        put_something_new(&mut disk, new);
+        let old = disk.file(HISTORY).clone();
+        let (mut song, mut steps, notes) = open(disk).unwrap();
+        assert!(song.records() == work.song.records());
+        assert_eq!(notes.len(), 1, "{notes:?}");
+        assert!(notes[0].contains("oldest part"), "{notes:?}");
+        assert_eq!(*steps.disk().file(UNREAD), old);
+        let lost = work.states[*new.last().unwrap()].0;
+        assert!(song.since(0).eq(work.song.since(lost)), "{new:?}");
+        for number in [lost, work.states[1].0] {
+            let refusal = song.undo(number, by("person")).unwrap_err();
+            assert!(refusal.wrong.contains("too old"), "{refusal}");
+        }
+
+        // It goes on from there like any other.
+        let change = rename(&mut song, "Another");
+        assert!(change > work.newest());
+        let (mut again, mut steps, notes) = open(steps.close(&song).unwrap()).unwrap();
+        assert_eq!(notes, Vec::<String>::new());
+        is_same(&song, &again);
+        assert_eq!(*steps.disk().file(UNREAD), old);
+        again.undo(change, by("person")).unwrap();
+        assert!(again.records() == work.song.records());
+    }
+}
+
+/// What came after the song's last change is only in the history. If any of that is newer, opening would lose it.
+#[test]
+fn something_newer_that_the_song_hasnt_got_is_refused() {
+    let (_, disk) = closed(6);
+    let (mut song, mut steps, _) = open(disk).unwrap();
+    for name in ["One", "Two"] {
+        rename(&mut song, name);
+    }
+    steps.add(&song).unwrap();
+    // Lines 7 and 8 aren't in the song. Its own last change can be newer as well, or damaged.
+    for new in [&[7][..], &[8], &[7, 8], &[6, 7], &[6, 8]] {
+        for spoiled in [None, Some(6)] {
+            let mut disk = steps.disk().clone();
+            put_something_new(&mut disk, new);
+            if let Some(line) = spoiled {
+                spoil(&mut disk, line);
+            }
+            let why = open(disk).err().expect("it's refused");
+            assert!(why.contains("a newer one"), "{new:?}: {why}");
         }
     }
+    // If only the last change that it has is newer, what came after is done as ever.
+    let mut disk = steps.disk().clone();
+    put_something_new(&mut disk, &[6]);
+    let (opened, _, notes) = open(disk).unwrap();
+    assert!(opened.records() == song.records());
+    assert_eq!(notes.len(), 1, "{notes:?}");
+}
+
+/// The song's last change can't be read at all. A newer line before it says by its number that the song has it.
+#[test]
+fn a_damaged_line_has_no_place_and_a_newer_one_has() {
+    let (work, disk) = closed(6);
+    let last_line = |changes: [(&str, &str); 2]| {
+        let mut disk = disk.clone();
+        let mut all = lines(&mut disk, HISTORY);
+        let mut text = String::from_utf8(all[6].clone()).unwrap();
+        for (from, to) in changes {
+            assert!(text.contains(from), "{text}");
+            text = text.replacen(from, to, 1);
+        }
+        all[6] = text.into_bytes();
+        *disk.file(HISTORY) = all.concat();
+        disk
+    };
+    let mut older = disk.clone();
+    put_something_new(&mut older, &[5]);
+    spoil(&mut older, 6);
+    // Its date is wrong too, so it's damaged. What it says of its number doesn't count.
+    let damaged = last_line([
+        ("\"did\":", "\"why\":3,\"did\":"),
+        ("\"date\":", "\"date\":\"?\",\"was\":"),
+    ]);
+    for disk in [older, damaged] {
+        let (song, _, notes) = open(disk).unwrap();
+        assert!(song.records() == work.song.records());
+        assert_eq!(song.since(0).count(), 0);
+        assert!(notes[0].contains("history can't be read"), "{notes:?}");
+    }
+    // Something newer in its group, and no number that can be read: it may have come later.
+    let group = "\"group\":{\"first\":1,\"name\":\"fills\",\"place\":1,\"why\":3},\"undoes\":";
+    let unknown = last_line([("\"edit\":", "\"edits\":"), ("\"undoes\":", group)]);
+    let why = open(unknown).err().expect("it's refused");
+    assert!(why.contains("a newer one"), "{why}");
 }
 
 /// Some programs write a number without its point.

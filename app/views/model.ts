@@ -8,6 +8,8 @@ import type { TimeMap } from "../time/map.ts";
 import type { NoteActs } from "./notes.ts";
 import type { ClipActs, Put } from "./picked.ts";
 
+/** `oldKey`: it can't reach dawai since the person made a new key. */
+export interface Here extends Person { oldKey?: boolean }
 export interface Clip { id?: string; name: string; beats: number; notes: Note[]; problem?: string; loading?: boolean; note?: string; bar?: { length: number; beat: number } } // `bar`: the song's first signature without it
 /** A clip on the timeline, in beats. `into`: how far into its loop it starts, less than one loop. `waiting`: it isn't there
  *  yet, because someone's change that adds it hasn't landed. */
@@ -214,6 +216,9 @@ export interface WouldKeep { says?: string; jumped?: boolean; moment?: number; n
 /** Why nothing was kept. `place`: the song jumped, so it has to be told where that many bars go. `field`: the one the
  *  refusal goes under. Without it, it's about neither. */
 export type NotKept = void | { place: number; moment?: number } | { refused: string; field?: "bars" | "from" };
+/** A setting that can be ramped, by node and setting. `text`: where it is, written. `percent`: it's typed as a bare number,
+ *  with "%" beside the field. */
+export interface Rampable { id: string; name: string; text: string; percent?: true }
 /** Why a ramp didn't start, and which field that's about. */
 export type NotRamped = void | { refused: string; field: "to" | "over" };
 /** Who just changed a track, and the line about it: "Moss: made the filter darker, bar 21". */
@@ -251,13 +256,14 @@ export interface Song {
   justSet?: ReadonlyMap<string, Changed>; // the settings someone else just changed, by box and setting, such as "n21 cutoff". A macro's is "value"
   shared?: readonly Automates[]; // what every track can show: macros, then Master
   loop?: Looping;
+  apart?: readonly Apart[]; // the settings a file would have otherwise than they're heard now
   back?: string; // on "Back to the song" while that waits, such as "Back next bar"
   off?: readonly string[]; // every setting whose automation is off, by name, such as "Lead cutoff". dawai doesn't say yet
   coming: Change[];
   tempoMoved?: MovedTempo;
   happened: Event[];
   players: Player[];
-  people: Person[];
+  people: Here[];
   hands?: ReadonlyMap<string, Hand>; // by `Automates.id`
   noteTools?: readonly NoteTool[]; // as dawai lists them
   sounds?: readonly Sound[]; // the same, that a track can be given
@@ -334,6 +340,9 @@ export interface TrackActs {
 
 /** Which tracks get a file in a set of stems, and why the others don't. `into`: the tracks it's heard through. */
 export interface Stems { files: number; without: { name: string; why: "muted" | "silent" | "nowhere" | "in"; into?: string[] }[] }
+/** A setting that sounds different now from what a file would have. `has`: what the file has, as the song does. Without it, the
+ *  file follows its automation, which is off. `master`: it's one of Master's own, which stems leave out. */
+export interface Apart { name: string; has?: string; master?: true }
 /** Exporting the song. Only with `Song.exports`. */
 export interface Exports {
   exportStems: () => Stems;
@@ -412,7 +421,8 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   allBack: () => void; // "Turn automation back on": everything that's off
   keep: (what?: Keep) => NotKept | Promise<NotKept>; // without `what`, the last bars, as many as the core says
   wouldKeep?: (what: Keep) => WouldKeep | Promise<WouldKeep>; // asked before pressing Keep
-  ramp?: (macro: string, to: number, bars: number) => NotRamped | Promise<NotRamped>;
+  rampOf?: (to: MoveTarget) => Rampable | undefined; // nothing for a setting with nothing between two values
+  ramp?: (id: string, to: string, bars: string) => NotRamped | Promise<NotRamped>; // by `Rampable.id`, as typed
   startSound: () => void; // after it stopped
   /** The songs there are, or why they can't be listed. Nothing if dawai doesn't answer. Without these three there's only this song. */
   songs?: () => Promise<readonly SongName[] | { wrong: string } | undefined>;
@@ -421,8 +431,14 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   newSong?: (name: string) => Promise<NotOpened | undefined>;
   /** Says so in a notice, for when nothing else is there to say it. */
   notOpened?: (name: string, why: NotOpened) => void;
-  connect?: () => Promise<{ address: string; key: string; isNew?: boolean; instructions?: string } | { wrong: string } | undefined>; // where agents connect, the part of that to hide, and what an agent should read first, or why they can't. Nothing if dawai doesn't answer. Without `connect` there's no way to connect one yet
+  /** A new key for agents, or why there's none and the old one goes on. Nothing if dawai doesn't answer: then it may have been made. */
+  newKey?: () => Promise<Connection | { wrong: string } | undefined>;
+  connect?: () => Promise<Connection | { wrong: string } | undefined>; // or why they can't. Nothing if dawai doesn't answer. Without `connect` there's no way to connect one yet
 }
+
+/** Where agents connect, the part of that to hide, and what an agent should read first. `isNew`: the old key was damaged.
+ *  `made`: when the person last made a new one, in milliseconds since 1970. */
+export interface Connection { address: string; key: string; isNew?: boolean; made?: number; instructions?: string }
 
 /** What dawai can't do yet is off, and says so. */
 export const notYet = (act: Act, what: string) => (act.cannot?.has(what) ? "dawai can’t do this yet." : undefined);

@@ -1,7 +1,7 @@
 // The rest of what the views need, besides the music itself: who's here, what's waiting and what has happened.
 import { barAt, startOf, through } from "../views/bars.ts";
 import { inWords } from "../views/loop.ts";
-import { landsAt, type Ahead, type Change, type Changed, type Event, type Hand, type InSong, type Leaving, type Lingering, type Looping, type MovedTempo, type Song, type Track, type Way } from "../views/model.ts";
+import { landsAt, type Ahead, type Change, type Changed, type Event, type Hand, type Here, type InSong, type Leaving, type Lingering, type Looping, type MovedTempo, type Song, type Track, type Way } from "../views/model.ts";
 import type { On, Person } from "../look/index.ts";
 import type { Lately } from "./changed.ts";
 import type { Dawai, Known } from "./dawai.ts";
@@ -47,7 +47,7 @@ export function peopleOf({ people, you }: Pick<Known, "people" | "you">, shapes:
   return new Map(people.map((p) => [p.id, p.id === you ? { name: "You", shape: 0 } : { name: p.name, shape: all.next().value! }]));
 }
 /** Those that the top bar shows, and what each is doing. `who` doesn't say that, so a call doesn't change it. */
-export const hereOf = ({ people, you }: Pick<Known, "people" | "you">, who: ReadonlyMap<string, Person>): Person[] => people.filter((p) => p.id === you || p.is).map((p) => ({ ...who.get(p.id)!, ...(p.id !== you && p.is && { is: p.is }) }));
+export const hereOf = ({ people, you }: Pick<Known, "people" | "you">, who: ReadonlyMap<string, Person>): Here[] => people.filter((p) => p.id === you || p.is).map((p) => ({ ...who.get(p.id)!, ...(p.id !== you && p.is && { is: p.is }), ...(p.old_key && { oldKey: true }) }));
 const SOMEONE: Person = { name: "Someone", shape: 1 };
 /** In the middle of a sentence. */
 const by = (p: Person) => (p.shape === 0 ? "you" : p.name);
@@ -77,7 +77,7 @@ export function aheadOf(bars: readonly NextBar[], music: Pick<Music, "time">, be
 }
 
 /** How many bar lines from the one before `beat` until the running clock says `then`, as they'll be heard. */
-function countTo(then: number, music: Pick<Music, "time">, beat: number, running: number, bars: readonly NextBar[]) {
+export function countTo(then: number, music: Pick<Music, "time">, beat: number, running: number, bars: readonly NextBar[]) {
   const here = barAt(music, beat), last = bars.at(-1);
   if (!last || last.running <= running) return barAt(music, beat + Math.max(0, then - running)) - here;
   const by = begun(bars, then), past = by < bars.length ? 0 : barAt(music, startOf(music, last.bar) + then - last.running) - last.bar; // further than dawai has said
@@ -106,7 +106,9 @@ export function comingOf(waiting: readonly Waiting[], who: ReadonlyMap<string, P
     if (w.held && w.loading.length && !w.needs.length) return { ...change, bar: 1, loading: true };
     if (!w.lands || w.held) return { ...change, bar: 0, when: later(w) };
     const bar = Math.max(0, countTo(w.lands.running, music, beat, running, bars));
-    return { ...change, bar, ...(w.loading.length && bar <= 1 && { loading: true }) };
+    // How long its ramp is, for the strip. It's at least a bar ahead until it has landed, or its Cancel would read Stop.
+    const long = w.ramp_ends === undefined ? undefined : Math.max(1, countTo(w.ramp_ends, music, beat, running, bars) - bar);
+    return { ...change, bar, ...(long && { long, bar: Math.max(1, bar) }), ...(w.loading.length && bar <= 1 && { loading: true }) };
   });
   const never = new Set(waiting.filter((w) => w.not_while_looping).map((w) => String(w.number)));
   const rank = (c: Change) => (never.has(c.id) ? Infinity : c.when === undefined ? landsAt(c) : c.when === "any moment" ? 0 : Number.MAX_VALUE);

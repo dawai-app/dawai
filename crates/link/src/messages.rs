@@ -12,9 +12,9 @@ use song::saving::Sound as Ready;
 use song::saving::text::{put_change, put_record};
 use song::{Change, Fact, Hold, Id, Kind, Nodes, Refusal, Song, Value, Who, Why, name_of_setting};
 use stage::{
-    Act, IsSet, Item, Keep, Looping, Loops, Mover, Moving, NextBar, NoteTool, OnTrack, Refused,
-    SettingTaken, StoppedAgents, Taker, TempoBy, TempoTaken, ToolSetting, TrackGiven, TrackPlays,
-    TurnedOn, Waiting, note_tools,
+    Act, InAFile, IsSet, Item, Keep, Looping, Loops, Mover, Moving, NextBar, NoteTool, OnTrack,
+    Refused, SettingTaken, StoppedAgents, Taker, TempoBy, TempoTaken, ToolSetting, TrackGiven,
+    TrackPlays, TurnedOn, Waiting, note_tools,
 };
 use std::collections::{HashMap, HashSet};
 use time::Ticks;
@@ -27,6 +27,8 @@ pub struct Someone {
     pub is_person: bool,
     /// Nothing for a person, for an agent from an earlier time, and for one that has long been quiet.
     pub is: Option<Is>,
+    /// It has called since dawai started, but not since the person made a new key. So it can't until it's connected again.
+    pub has_old_key: bool,
 }
 
 /// What an agent is doing, as far as dawai can know.
@@ -429,6 +431,9 @@ pub fn people(all: &[Someone]) -> Json {
             };
             line["is"] = is.into();
         }
+        if one.has_old_key {
+            line["old_key"] = true.into();
+        }
         line
     });
     each.collect()
@@ -518,6 +523,9 @@ pub fn waiting(all: &[Waiting], goes_round: bool) -> Json {
             line["lands"] = place(at.song, at.running);
         } else if goes_round && !one.held {
             line["not_while_looping"] = true.into();
+        }
+        if let Some(ends) = one.ramp_ends {
+            line["ramp_ends"] = ends.quarters().into();
         }
         if !one.worked_out {
             line["worked_out"] = false.into();
@@ -624,6 +632,13 @@ pub fn taken(all: &[SettingTaken]) -> Json {
             "by": one.line.who.id(),
             "back": if one.has_curve { "curve" } else { "song" },
         });
+        if let Some(in_a_file) = one.in_a_file {
+            said["file"] = match in_a_file {
+                InAFile::Curve => "curve",
+                InAFile::Stored => "song",
+            }
+            .into();
+        }
         match &one.line.by {
             Taker::Hand { on, .. } => {
                 if !one.has_curve {
@@ -926,8 +941,11 @@ impl Answer {
 
     pub fn address(ask: u64, at: &Address) -> Answer {
         let mut by_itself = json!({"is": "answer", "ask": ask, "address": at.address, "key": at.key, "instructions": at.instructions});
-        if at.is_new {
+        if at.was_damaged {
             by_itself["new_key"] = true.into();
+        }
+        if let Some(made) = at.made {
+            by_itself["made"] = made.into();
         }
         Answer::no(ask, by_itself)
     }
@@ -964,6 +982,7 @@ impl Answer {
             SongsWent::Exports(number) => {
                 json!({"is": "answer", "ask": ask, "export": number})
             }
+            SongsWent::NewKey(at) => return Answer::address(ask, at),
             SongsWent::Refused { wrong, field } => {
                 let mut refused = json!({"is": "refused", "ask": ask, "wrong": wrong});
                 if let Some(field) = field {
@@ -1340,7 +1359,7 @@ fn put(out: &mut Vec<u8>, json: &Json) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::exports::{self, Export, ExportIs};
+    use crate::exports::{self, Apart, Export, ExportIs};
     use nodes as _;
     use song::saving::text::Reader;
     use song::{
@@ -1530,6 +1549,7 @@ mod tests {
             name: name.into(),
             is_person: id == "p1",
             is,
+            has_old_key: id == "a5",
         });
         let place = Playback {
             is_playing: true,
@@ -1597,8 +1617,14 @@ mod tests {
         let address = Address {
             address: "http://127.0.0.1:7373/mcp/0a1b2c3d".into(),
             key: "0a1b2c3d".into(),
-            is_new: true,
+            was_damaged: true,
+            made: None,
             instructions: "# Making music in dawai\n",
+        };
+        let made = Address {
+            was_damaged: false,
+            made: Some(1_766_700_000_000),
+            ..address.clone()
         };
         let refused = stage::Refused::Stage {
             wrong: "412 isn't waiting any more".into(),
@@ -1635,6 +1661,7 @@ mod tests {
             needs: vec![],
             loading: vec![],
             undone_by: None,
+            ramp_ends: None,
         };
         let next_bar = |bar, running, goes| NextBar {
             bar,
@@ -1739,6 +1766,10 @@ mod tests {
             (
                 "dawai-answer-address",
                 json(Answer::address(9, &address).text()),
+            ),
+            (
+                "dawai-answer-new-key",
+                json(Answer::songs(22, &SongsWent::NewKey(made)).text()),
             ),
             (
                 "dawai-refused-plain",
@@ -1964,6 +1995,7 @@ mod tests {
             needs: vec![],
             loading: vec![],
             undone_by: None,
+            ramp_ends: None,
         };
         let first = line(
             412,
@@ -2042,6 +2074,7 @@ mod tests {
                 needs: vec![],
                 loading: vec![],
                 undone_by: None,
+                ramp_ends: None,
             };
         let launches = vec![
             Act::Launch { clip: id("c31") },
@@ -2075,7 +2108,18 @@ mod tests {
                 back,
             ),
         ];
-        let written = numbers(&waiting(&all, false));
+        let mut ramp = line(
+            419,
+            "p1",
+            "Ramp Energy to 90 % over 4 bars",
+            &[],
+            When::Bar,
+            (96.0, 136.5),
+            vec![],
+        );
+        ramp.ramp_ends = Some(Ticks::from_quarters(152.5));
+        let [launch, back] = all;
+        let written = numbers(&waiting(&[launch, back, ramp], false));
         assert_eq!(written, numbers(&example("dawai-waiting-cue")["waiting"]));
     }
 
@@ -2439,6 +2483,13 @@ mod tests {
             by: Who::new(by),
             by_name: "Moss".into(),
             bars: (number == 3).then_some((17, 32)),
+            apart: match number {
+                1 => Apart {
+                    off: vec!["Bass cutoff".into(), "Lead level".into()],
+                    moved: vec!["Energy".into()],
+                },
+                _ => Apart::default(),
+            },
             how,
         });
         all.collect()

@@ -511,8 +511,9 @@ export function Views() {
       renameSection: (id, name) => resect((all) => all.map((x) => (x.id === id ? { ...x, name } : x))),
       moveSection: (id, at) => resect((all) => all.flatMap((x) => (x.id === id ? [{ ...x, at }] : x.at === at ? [] : [x]))),
       removeSection: (id) => resect((all) => all.filter((x) => x.id !== id)),
-      ramp: (id, to, bars) => {
-        const m = songNow.current.macros.find((x) => x.id === id)!;
+      rampOf: (at) => { const m = "box" in at ? songNow.current.macros.find((x) => x.id === at.box) : undefined; return m && { id: m.id, name: m.name, text: m.text, percent: true }; },
+      ramp: (id, typed, over) => {
+        const m = songNow.current.macros.find((x) => x.id === id)!, to = Number(typed), bars = Number(over);
         if (!(to >= 0 && to <= 100)) return { field: "to", refused: "Use 0 to 100." };
         if (!whole(bars)) return { field: "over", refused: "Use whole bars, 1 or more." };
         if (state === "ramp-held") return { field: "to", refused: `Ana has hold of ${m.name}. Try again when they let go.` };
@@ -571,6 +572,7 @@ export function Views() {
   // For the tests: lose the sound partway through something, see what still reaches the song, and be an agent.
   Object.assign(window, { cutSound: (to?: (typeof TROUBLE)[number]) => setTrouble(to), reached: () => reached.current, say, unsay, seek: act.seek, agent: (f: (song: Song) => Partial<Song>) => set((o) => ({ ...o, ...f(o) })) });
   if (ask.has("connect")) act.connect = async () => ({ address: "http://127.0.0.1:7373/mcp/a-key", key: "a-key", instructions: "# Making music in dawai" });
+  if (ask.has("connect")) act.newKey = async () => ({ address: "http://127.0.0.1:7373/mcp/another-key", key: "another-key", made: Date.now(), instructions: "# Making music in dawai" });
   act.startSound = () => { setTrouble("starting"); if (!still) setTimeout(() => setTrouble(undefined), 1500); };
   if (state === "opening") return <Opening name="Rain song" done={0.6} text="12 of 20" />;
   if (state === "newer") return <CouldNotOpen name="Rain song" why="It was made with a newer dawai than this one. Update dawai to open it. The song hasn’t been changed." actions={[{ name: "Open another song", onPress() {} }, { name: "Show it in Finder", onPress() {} }]} />;

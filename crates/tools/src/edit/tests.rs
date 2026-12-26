@@ -13,6 +13,8 @@ mod bars;
 mod copy;
 mod feeds_back;
 mod files;
+mod grid;
+mod held;
 mod marks;
 mod sections;
 mod shape;

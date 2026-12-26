@@ -51,9 +51,10 @@
 .popover .says:focus-visible, .steps:focus-visible, .road:focus-visible { outline: none; } /* only there to be read, so not framed like a field */
 .popover:has(> .steps) { max-width: none; }
 .steps ol { display: grid; gap: 12px; margin: 0; padding: 0 0 0 20px; }
-.steps li > * { margin: 0 0 8px; }
-.steps li > :last-child, .steps > p { margin: 0; }
-.steps > p + ol, .steps > ol + p:not(:empty) { margin-top: 12px; }
+.steps :is(li, .ways) > * { margin: 0 0 8px; }
+.steps :is(li, .ways) > :last-child, .steps > p { margin: 0; }
+.steps > p:not(:empty) + *, .steps > * + .buttons { margin-top: 12px; }
+.steps .buttons { display: flex; gap: 8px; }
 .loops .which { white-space: pre; }
 .solo-note { display: flex; align-items: center; gap: 10px; }
 .solo-note b { position: relative; display: grid; grid-template-columns: minmax(0, max-content); overflow: hidden; }
@@ -422,6 +423,8 @@
 .export .halves .menu select { padding-right: 20px; }
 .export .buttons, .open-export { display: flex; gap: 6px; }
 .export .halves .field, .export .halves .box, .export .halves input { min-width: 0; width: 100%; }
+.export .more { display: inline-block; min-height: 24px; margin: -3px 0; padding: 0; background: none; text-decoration: underline; } /* big enough to press, and the lines stay as close */
+.export .back-on { margin-left: -11px; }
 .export .line .what { display: block; -webkit-line-clamp: none; } /* all of it: where the file went is at the end */
 
 /* A track that's removed but still heard keeps its fill, with a dashed edge and the bar it goes at. */

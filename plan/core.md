@@ -234,7 +234,7 @@ Each says who did it. If a player did, it also says who started that player, so 
 
 **Trying something out,** such as clicking a piano key or a sound that isn't in the song, plays it once: through its track if it has one, and always through the final mix. It's never in the song, the log or undo.
 
-**Exporting plays the song,** without launched clips or players, until they're kept.
+**Exporting plays the song,** without launched clips or players, until they're kept. So a setting that was moved can sound different from the file: the file has its automation, or the song's own value. `Stage::apart_from_a_file` alone says which those are, for agents and windows. One that's back at the song's own value isn't among them, nor, with stems, is Master's.
 
 ## Private tries
 
@@ -366,7 +366,7 @@ One numbered stream of edits, performing and landings, which the window, `look` 
 
 **On the Mac:** songs are in `~/Music/dawai`, and dawai's own files in `~/Library/Application Support/org.dawai.app`. Agents connect at `http://127.0.0.1:7373/mcp/<key>`, and the port and key stay the same after a restart. dawai answers only this Mac, and refuses web pages it doesn't know.
 
-**Agents:** the key and the list of agents are two files in dawai's own folder, `agents-key` and `agents.json`, which only this user can read. The key never appears in a log or an error. An agent's permanent id is random, because songs are copied between Macs, and it's on disk before its first answer. The person's own id and name are beside them, in `person.json`. A wrong key gets 410 with a sentence for the person: some apps take 401 or 403 for "sign in". Any request that says it's from a web page is refused, even with the key. Only `GET /SKILL.md` needs no key: it's dawai's instructions for agents, built in, which are public and say nothing about this Mac or the song. The window has them too, to copy.
+**Agents:** the key and the list of agents are two files in dawai's own folder, `agents-key` and `agents.json`, which only this user can read. The key never appears in a log or an error. An agent's permanent id is random, because songs are copied between Macs, and it's on disk before its first answer. The person's own id and name are beside them, in `person.json`. A person can have a new key made in the window: it's on disk before the door takes it, and if it can't be saved the old one goes on. From then on only the new one lets agents in. What they have waiting or running carries on, and each keeps its name. When it was made is saved with it, so that the window can say why an app can't connect any more. A wrong key gets 410 with a sentence for the person: some apps take 401 or 403 for "sign in". Any request that says it's from a web page is refused, even with the key. Only `GET /SKILL.md` needs no key: it's dawai's instructions for agents, built in, which are public and say nothing about this Mac or the song. The window has them too, to copy.
 
 ## Not proven yet
 

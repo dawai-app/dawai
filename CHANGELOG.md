@@ -4,6 +4,16 @@ What's new in dawai, newest first.
 
 ## 2026-12-26
 
+- For building dawai: Keep's random tests also check settings that a hand, ramps and players move. Only tests and one deep check change. ([#1392](https://github.com/dawai-app/dawai/pull/1392))
+- An agent can write notes as a grid, so a drum pattern is one line for each drum. ([#1405](https://github.com/dawai-app/dawai/pull/1405))
+- Exports say which settings sound different from the file: a setting whose automation is off, or that a ramp or a player moved. ([#1394](https://github.com/dawai-app/dawai/pull/1394))
+- You can ramp a knob, level or pan from the app. Its menu has Ramp…, which asks where to and over how many bars, and it starts on the next bar. ([#1352](https://github.com/dawai-app/dawai/pull/1352))
+- A song opens when its last edit is of a kind this dawai doesn't know, instead of being refused. ([#1389](https://github.com/dawai-app/dawai/pull/1389))
+- Sounds: a Snare and the Hats come with dawai. ([#1387](https://github.com/dawai-app/dawai/pull/1387))
+- An agent can copy bars with their automation and fills, by saying so in `copy`, instead of writing each line again. ([#1386](https://github.com/dawai-app/dawai/pull/1386))
+- Each line of What's happened and About to land names its track, and a line of What's happened opens. ([#1371](https://github.com/dawai-app/dawai/pull/1371))
+- A pause no longer waits up to half a second when many of your changes are held at once. ([#1368](https://github.com/dawai-app/dawai/pull/1368))
+- An agent is told when its waiting change comes at another bar, such as after a jump. ([#1365](https://github.com/dawai-app/dawai/pull/1365))
 - Sounds that come with dawai are files, and the first is a Clap. It's in the Sounds tab after the plain sounds, and Add puts it on a track. ([#1326](https://github.com/dawai-app/dawai/pull/1326))
 - A private try with bars in it can be applied only while the timeline is as it was when the try was made. ([#1359](https://github.com/dawai-app/dawai/pull/1359))
 - A second window sees a hand on a track that's on its way out, on its level and pan. ([#1366](https://github.com/dawai-app/dawai/pull/1366))

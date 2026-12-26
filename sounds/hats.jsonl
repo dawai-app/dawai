@@ -1,0 +1,15 @@
+{"dawai":"sound","version":1,"name":"Hats","sort":"drum","short":"Closed and open hi-hat","about":"High hiss for a closed hat and a longer one for an open hat, and the closed one stops the open one.","words":["hihat","hi-hat","cymbal"]}
+{"id":"n1","kind":"node","in":"t1","is":"notes","name":"Hat","on":true,"set":{"attack":0.1,"decay":52.0,"highest":42,"lowest":42,"release":20.0,"sustain":0.0,"until":"Let go","velocity":60.0}}
+{"id":"i1","kind":"entry","in":"n1","list":"rows","order":1.0,"set":{"choke":1,"name":"Hat","note":42}}
+{"id":"n2","kind":"node","in":"n1","is":"noise","name":"Hat hiss","on":true,"set":{"kind":"White","level":-16.0}}
+{"id":"n3","kind":"node","in":"n1","is":"filter","name":"Hat highs","on":true,"set":{"cutoff":7000.0,"kind":"High","resonance":10.0}}
+{"id":"n4","kind":"node","in":"t1","is":"notes","name":"Open hat","on":true,"set":{"attack":0.1,"decay":255.0,"highest":46,"lowest":46,"release":20.0,"sustain":0.0,"until":"Let go","velocity":60.0}}
+{"id":"i2","kind":"entry","in":"n4","list":"rows","order":1.0,"set":{"choke":1,"name":"Open hat","note":46}}
+{"id":"n5","kind":"node","in":"n4","is":"noise","name":"Open hat hiss","on":true,"set":{"kind":"White","level":-22.0}}
+{"id":"n6","kind":"node","in":"n4","is":"filter","name":"Open hat highs","on":true,"set":{"cutoff":7000.0,"kind":"High","resonance":10.0}}
+{"id":"w1","kind":"cable","from":"n2","to":"n3","into":"sound"}
+{"id":"w2","kind":"cable","from":"n3","to":"n1","into":"out"}
+{"id":"w3","kind":"cable","from":"n1","to":"t1"}
+{"id":"w4","kind":"cable","from":"n5","to":"n6","into":"sound"}
+{"id":"w5","kind":"cable","from":"n6","to":"n4","into":"out"}
+{"id":"w6","kind":"cable","from":"n4","to":"t1"}
