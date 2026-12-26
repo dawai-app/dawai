@@ -396,3 +396,24 @@ fn a_look_at_a_try_shows_what_is_in_it_and_counts_as_having_seen_nothing() {
     );
     assert!(no.contains("nothing"), "{no}");
 }
+
+#[test]
+fn a_look_at_a_long_try_says_what_no_longer_fits_however_much_of_it_is_cut() {
+    let mut desk = desk();
+    let long = "a long word about this edit ".repeat(5);
+    for n in 1..80 {
+        let level = set("pads.level", &format!("-{}.{} dB", n / 10 + 1, n % 10));
+        desk.does(json!({"try": "a", "steps": level, "say": format!("{long}{n}")}));
+    }
+    let bars = set("bass/answer.loop", "2 bars");
+    desk.does(json!({"try": "a", "steps": bars, "say": format!("{long}80")}));
+    let number = desk.robin(Step::Remove(desk.song.answer));
+    let says = desk.call("Fern", look, json!({"try": "a"})).unwrap();
+    let lines: Vec<&str> = says.lines().collect();
+    assert!(lines[0].contains("has 80 edits"), "{says}");
+    assert!(lines[1].starts_with("Edit 80 of \"a\""), "{says}");
+    assert!(lines[1].contains(&format!("#{number} Robin")), "{says}");
+    assert!(lines[2].starts_with("1. "), "{says}");
+    // Or it wouldn't try what it's for.
+    assert!(lines.last().unwrap().contains(" more, "), "{says}");
+}
