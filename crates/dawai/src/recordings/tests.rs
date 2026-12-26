@@ -247,7 +247,7 @@ fn it_stops_in_the_middle_of_a_file() {
     desk.file("long.wav", 200_000);
     let stops = AtomicBool::new(true);
     let find = find_in(&desk.folder);
-    let done = read_one("long.wav", &find.find, &desk.memory, &stops);
+    let done = read_one("long.wav", &find.find, &desk.memory, &stops, &mut false);
     assert!(matches!(done, Err(State::CantBeRead(_))));
     assert_eq!(desk.memory.used(), 0);
 }
