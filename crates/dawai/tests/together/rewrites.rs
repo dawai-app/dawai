@@ -124,6 +124,7 @@ fn a_setting_it_moved_stays_after_the_undo_until_its_automation_is_back_on() {
 
     juniper.does("undo", json!({"change": added}));
     goes_on(&mut dawai, 5 * BAR);
+    juniper.refused("look", json!({"at": ["restless"]}));
     let left = look(&juniper, "low/filter.cutoff");
     says(&left, "Low/Filter.cutoff is 2 kHz now");
     says(&left, "its automation in the song is off");
