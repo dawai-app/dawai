@@ -515,7 +515,8 @@ fn keys(sound: &Ready) -> Vec<i64> {
     }
 }
 
-/// Nothing of the old sound is left, and the new one isn't sent twice. One that's a single node begins 6 dB lower.
+/// Nothing of the old sound is left, and the new one isn't sent twice. One that's a single node begins at least 6 dB lower,
+/// and lower still if the old one was quieter than that.
 #[test]
 fn each_sound_in_the_place_of_another_is_never_louder_than_on_a_new_track() {
     let plain = makes_sound().map(|sound| match sound.id {
@@ -532,9 +533,10 @@ fn each_sound_in_the_place_of_another_is_never_louder_than_on_a_new_track() {
         let alone = hears(id, *pitch);
         let is_plain = SOUNDS.iter().any(|sound| sound.id == *id);
         let lower = if is_plain { 6.0 } else { 0.0 };
-        for (old, _) in &all {
+        for (old, old_pitch) in &all {
             let mut open = empty();
             let (track, _) = gives(&mut open, Of::Sound(old), None);
+            let was = measured(&mut open, track, *old_pitch, Ticks(960));
             uses(&mut open, Of::Sound(id), track);
             let heard = measured(&mut open, track, *pitch, Ticks(960));
             let louder = heard.loudness.unwrap() - alone.loudness.unwrap();
@@ -542,7 +544,18 @@ fn each_sound_in_the_place_of_another_is_never_louder_than_on_a_new_track() {
             println!("{id} for {old}: {louder:+.1} LU, peak {higher:+.1} dB");
             // Every hit of noise is another one.
             let off = louder + lower;
-            assert!(off.abs() <= 3.0, "{id} for {old} is {louder} LU louder");
+            assert!(off <= 3.0, "{id} for {old} is {louder} LU louder");
+            // No quieter than the old one was, unless that was louder than where the new one stops. Nor is how loud a
+            // sound from a file was read well.
+            let was = was.loudness.unwrap();
+            let now = heard.loudness.unwrap();
+            let is_file = SOUNDS.iter().all(|sound| sound.id != *old);
+            let below = now - was.min(alone.loudness.unwrap() - lower);
+            if is_plain && !is_file {
+                assert!(below >= -6.0, "{id} for {old} is {below} LU under");
+                let up = now - was;
+                assert!(up <= 6.0, "{id} for {old} is {up} LU louder than it");
+            }
             assert!(
                 higher + lower <= 5.0,
                 "{id} for {old} peaks {higher} dB higher"
@@ -592,6 +605,99 @@ fn a_sound_used_in_first_song_is_no_big_step_louder() {
         println!("{id} on {on}: {louder:+.1} LU");
         assert!(louder <= 6.0, "{id} on {on} is {louder} LU louder");
     }
+}
+
+/// The pairs that came in louder when only the number on the level was looked at (#1597), by how much each is louder now.
+#[test]
+fn a_sound_used_in_place_of_another_is_about_as_loud_at_most() {
+    let pairs = [
+        ("pluck", None, "saw"),
+        ("metal_noise", None, "saw"),
+        ("saw", Some(-30.0), "saw"),
+        ("saw", Some(-30.0), "tone"),
+        ("pluck", None, "noise"),
+    ];
+    for (old, turned, new) in pairs {
+        let mut open = empty();
+        let (track, _) = gives(&mut open, Of::Sound(old), None);
+        if let Some(level) = turned {
+            let node = the(&open, track, old);
+            turns(&mut open, node, "set.level", level);
+        }
+        let key = |id| {
+            if id == "metal_noise" {
+                42
+            } else if id == "noise" {
+                38
+            } else {
+                60
+            }
+        };
+        let was = measured(&mut open, track, key(old), Ticks(960));
+        uses(&mut open, Of::Sound(new), track);
+        let now = measured(&mut open, track, key(new), Ticks(960));
+        let louder = now.loudness.unwrap() - was.loudness.unwrap();
+        println!("{new} for {old} {turned:?}: {louder:+.1} LU");
+        assert!(louder <= 3.0, "{new} for {old} is {louder} LU louder");
+        assert!(louder >= -6.0, "{new} for {old} is {louder} LU louder");
+    }
+}
+
+/// A Saw that dies away is quieter than its number says.
+#[test]
+fn a_saw_for_one_that_dies_away_is_about_as_loud() {
+    let mut open = empty();
+    let (track, _) = gives(&mut open, Of::Sound("saw"), None);
+    let around = the(&open, track, "notes");
+    turns(&mut open, around, "set.sustain", 0.0);
+    turns(&mut open, around, "set.decay", 150.0);
+    let was = measured(&mut open, track, 60, Ticks(960));
+    uses(&mut open, Of::Sound("saw"), track);
+    let now = measured(&mut open, track, 60, Ticks(960));
+    let louder = now.loudness.unwrap() - was.loudness.unwrap();
+    println!("saw for a saw that dies away: {louder:+.1} LU");
+    assert!(louder.abs() <= 6.0, "{louder} LU louder");
+}
+
+/// Or a new sound in place of a silent one would be silent too, and look broken.
+#[test]
+fn what_cant_be_heard_doesnt_make_the_new_one_quiet() {
+    for (setting, to) in [("set.level", -60.0.into()), ("on", false.into())] {
+        let mut open = empty();
+        let (track, _) = gives(&mut open, Of::Sound("saw"), None);
+        let node = the(&open, track, "saw");
+        turns::<song::Value>(&mut open, node, setting, to);
+        uses(&mut open, Of::Sound("tone"), track);
+        let level = setting_of_level(&open, the(&open, track, "tone"));
+        assert_eq!(level, levels::instead("tone"), "{setting}");
+    }
+}
+
+/// The first change can end quieter, as a Pluck stops at its own level. After that it stays.
+#[test]
+fn changing_back_and_forth_doesnt_end_quieter_each_time() {
+    let mut open = empty();
+    let (track, _) = gives(&mut open, Of::Sound("saw"), None);
+    let mut ends = vec![];
+    for _ in 0..3 {
+        for id in ["pluck", "saw"] {
+            uses(&mut open, Of::Sound(id), track);
+            ends.push(setting_of_level(&open, the(&open, track, id)));
+        }
+    }
+    println!("{ends:?}");
+    assert_eq!(ends[..2], ends[2..4]);
+    assert_eq!(ends[..2], ends[4..]);
+}
+
+fn turns<T: Into<song::Value>>(open: &mut OpenSong, node: Id, field: &str, to: T) {
+    let step = Step::set(node, field, to);
+    does(open, |draft| draft.step(step).unwrap());
+}
+
+fn setting_of_level(open: &OpenSong, node: Id) -> f64 {
+    let level = setting(open, node, "level");
+    level.and_then(|level| level.number()).expect("a level")
 }
 
 /// So a kick in place of the hi-hats doesn't hit on every one of their notes.

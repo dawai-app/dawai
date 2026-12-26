@@ -68,6 +68,35 @@ const HOW_LOUD: [(&str, f64); 7] = [
     ("noise", 0.4),
 ];
 
+fn how_loud(is: &str) -> Option<f64> {
+    let mut all = HOW_LOUD.iter();
+    all.find(|(id, _)| *id == is).map(|(_, over)| *over)
+}
+
+/// Where the `level` of this source starts, and the ends of its range. Nothing for what isn't a source with a level.
+fn level_of(records: &Records, is: &str) -> Option<(f64, f64, f64)> {
+    let info = records.nodes().get(is)?;
+    let level = info.setting("level")?;
+    let Hold::Number { low, high } = level.holds else {
+        return None;
+    };
+    let start = level.start.as_ref().and_then(Value::number)?;
+    (info.gives_sound && !info.takes_sound()).then_some((start, low, high))
+}
+
+/// The points of all curves on its level, also of those in clips.
+fn points_of_level(records: &Records, node: Id) -> Vec<(Id, f64)> {
+    let curves = records.naming_of(node, Kind::Curve);
+    let of_level = curves.filter(|curve| {
+        let setting = records.value(*curve, "setting");
+        setting.as_ref().and_then(Value::text) == Some("level")
+    });
+    of_level
+        .flat_map(|curve| records.naming_of(curve, Kind::Point))
+        .filter_map(|point| Some((point, records.value(point, "value")?.number()?)))
+        .collect()
+}
+
 /// What a source's `level` becomes when it's another, and by how much that's up from what was there.
 pub struct Level {
     by: f64,
@@ -81,25 +110,10 @@ pub struct Level {
 impl Level {
     /// When `is` comes in the place of `was`, which the node still is in `records`. Nothing for what isn't a source with a level.
     pub fn of(records: &Records, node: Id, was: &str, is: &str) -> Option<Level> {
-        let level_of = |is: &str| {
-            let info = records.nodes().get(is)?;
-            let level = info.settings.iter().find(|setting| setting.id == "level")?;
-            let Hold::Number { low, high } = level.holds else {
-                return None;
-            };
-            let start = level.start.as_ref().and_then(Value::number)?;
-            (info.gives_sound && !info.takes_sound()).then_some((start, low, high))
-        };
-        let (start, low, high) = level_of(is)?;
+        let (start, low, high) = level_of(records, is)?;
         let set = records.value(node, "set.level");
         let set = set.and_then(|level| level.number());
-        let there = set.or_else(|| level_of(was).map(|(start, ..)| start))?;
-        let how_loud = |is: &str| {
-            HOW_LOUD
-                .iter()
-                .find(|(id, _)| *id == is)
-                .map(|(_, over)| *over)
-        };
+        let there = set.or_else(|| level_of(records, was).map(|(start, ..)| start))?;
         let own = listed(was).zip(listed(is));
         let to = match (own, how_loud(was).zip(how_loud(is))) {
             // As loud as the old one was. But never above its own level, or one that's mostly peak would clip. That limit
@@ -124,16 +138,7 @@ impl Level {
     /// Sets it, and moves the points of the level's curves by as much, or they'd be as far off as the number.
     /// Gives how many points it moved.
     pub fn put(&self, draft: &mut SongDraft, node: Id) -> Result<usize, Refusal> {
-        let records = draft.records();
-        let curves = records.naming_of(node, Kind::Curve);
-        let of_level = curves.filter(|curve| {
-            let setting = records.value(*curve, "setting");
-            setting.as_ref().and_then(Value::text) == Some("level")
-        });
-        let points: Vec<(Id, f64)> = of_level
-            .flat_map(|curve| records.naming_of(curve, Kind::Point))
-            .filter_map(|point| Some((point, records.value(point, "value")?.number()?)))
-            .collect();
+        let points = points_of_level(draft.records(), node);
         let mut moved = 0;
         for (point, was) in points {
             let mut value = (was + self.by).clamp(self.low, self.high);
@@ -151,4 +156,83 @@ impl Level {
         draft.step(Step::set(node, "set.level", self.to))?;
         Ok(moved)
     }
+}
+
+/// The most that a Notes box whose notes die away takes off what's in it, in LU. That's one with a sustain of 0.
+const DIES_AWAY: f64 = 11.0;
+
+/// How loud a track's whole instrument was, for what comes in its place.
+pub struct Old {
+    /// The loudest of its sources that are in [`HOW_LOUD`], in LUFS.
+    loud: Option<f64>,
+    /// The highest level of all its sources, in dB.
+    number: Option<f64>,
+}
+
+impl Old {
+    /// Read it before the old instrument goes. Only what can be heard counts.
+    pub fn of(records: &Records, track: Id) -> Old {
+        let heard = song::heard_sources(records, track).into_iter();
+        let heard = heard.filter_map(|node| {
+            let is = records.get(node)?.get("is")?.text()?;
+            let level = highest_level(records, node, is)?;
+            let loud = how_loud(is).map(|over| level + over - fall(records, node, is));
+            Some((level, loud))
+        });
+        let heard: Vec<(f64, Option<f64>)> = heard.collect();
+        Old {
+            loud: heard.iter().filter_map(|(_, loud)| *loud).reduce(f64::max),
+            number: heard.iter().map(|(level, _)| *level).reduce(f64::max),
+        }
+    }
+
+    /// Where the source `node`, which is an `is`, begins in the old one's place: no louder than that was, and never above
+    /// [`instead`]. `records` have it already, in its box if it has one.
+    pub fn begins(&self, records: &Records, node: Id, is: &str) -> f64 {
+        let most = instead(is);
+        let as_loud = match how_loud(is).zip(self.loud) {
+            Some((over, old)) => old - (over - fall(records, node, is)),
+            // Nobody has measured one of the two, so only their numbers can be compared.
+            None => self.number.unwrap_or(most),
+        };
+        let begins = as_loud.min(most);
+        level_of(records, is).map_or(begins, |(_, low, high)| begins.clamp(low, high))
+    }
+}
+
+/// The highest that this source's level gets, with its curves and with what's connected to it. Nothing if that's the bottom of
+/// its range, where it's silent.
+fn highest_level(records: &Records, node: Id, is: &str) -> Option<f64> {
+    let (start, low, high) = level_of(records, is)?;
+    let set = records.value(node, "set.level");
+    let set = set.and_then(|level| level.number()).unwrap_or(start);
+    let points = points_of_level(records, node).into_iter();
+    let highest = points.map(|(_, value)| value).fold(set, f64::max);
+    let cables = records.naming_of(node, Kind::Cable);
+    let lifts = cables.filter_map(|cable| {
+        let cable = records.get(cable)?;
+        let here = cable.get("to")?.id()? == node && cable.get("into")?.text()? == "level";
+        // A control that's switched off moves nothing.
+        let on = records.value(cable.get("from")?.id()?, "on");
+        let on = on.and_then(|on| on.switch()) != Some(false);
+        let amount = cable.get("amount")?.number()?;
+        (here && on).then_some(amount.max(0.0))
+    });
+    let level = (highest + lifts.sum::<f64>()).min(high);
+    (level > low).then_some(level)
+}
+
+/// How much quieter this source is because the notes of its box die away, in LU. The others die away by themselves.
+fn fall(records: &Records, node: Id, is: &str) -> f64 {
+    if !["saw", "tone", "fm", "noise"].contains(&is) {
+        return 0.0;
+    }
+    let sustain = || {
+        let around = records.get(node)?.owner()?;
+        let is_box = records.get(around)?.get("is")?.text()? == "notes";
+        let sustain = records.value(around, "set.sustain")?.number()?;
+        is_box.then_some(sustain)
+    };
+    let sustain = sustain().unwrap_or(100.0);
+    (-20.0 * (sustain / 100.0).log10()).min(DIES_AWAY)
 }
