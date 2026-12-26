@@ -1,7 +1,7 @@
 import "./gallery.css";
-import { useState, type ReactNode } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 import {
-  Actions, ActionsAt, Amount, Blank, Box, Button, Cable, Choices, ClipTile, ControlHeads, ControlRow, ControlRows, CopyBox, Day, DragNumber, Drawing, DropHere, Field, Heading, Holds, Knob, Launch, Level, List, LiveList, Mark, Menu, Mute, Names, Notice,
+  Actions, ActionsAt, Amount, Arrivals, Blank, Box, Button, Cable, Choices, ClipTile, ControlHeads, ControlRow, ControlRows, CopyBox, Day, DragNumber, Drawing, DropHere, Field, Heading, Holds, Knob, Launch, Level, List, LiveList, Mark, Menu, Mute, Names, Notice,
   PastLine, PickBar, Popover, Progress, Reading, Rename, Row, SettingRow, Solo, TextBox, Stop, WaitingLabel, Waveform, Who, colours, drawGrid, drawNotes, drawPlace, drawPlayhead, evenBars,
   drawSelected, keys, trackColours, trackPaint, trackVars, useArrows, type KnobProps,
 } from "../look/index.ts";
@@ -35,6 +35,24 @@ function Off() {
   </>);
 }
 
+/** What's heard, and where an agent's change will put it. The mark is gone once a hand has turned it. */
+function Later() {
+  const to = (value: number, words: (v: number) => string) => ({ coming: () => ({ change: 1, to: value, text: words(value) }) }), db = (v: number) => (v * 36 - 30).toFixed(1) + " dB";
+  const arrives = useCallback(() => ({ who: moss, when: "at bar 20" }), []);
+  return (<Arrivals value={arrives}>
+    <Item says="A big knob, louder"><Dial name="Grit" size="large" first={0.2} {...to(0.6, percent)} /></Item>
+    <Item says="And quieter"><Dial name="Space" size="large" first={0.8} {...to(0.3, percent)} /></Item>
+    <Item says="A small knob, louder"><Dial name="Drive" size="small" first={0.2} {...to(0.7, percent)} /></Item>
+    <Item says="And quieter"><Dial name="Reso" size="small" first={0.7} {...to(0.3, percent)} /></Item>
+    <Item says="Too close for dashes"><Dial name="Decay" size="small" first={0.5} {...to(0.55, percent)} /></Item>
+    <Item says="Energy moves it too"><Dial name="Cutoff" size="small" first={0.3} live={0.42} movedBy="Energy" {...to(0.6, percent)} /></Item>
+    <Item says="Levels, louder, quieter and close"><div className="shelf" style={{ gap: 14 }}>{[[0.3, 0.83], [0.83, 0.3], [0.7, 0.75]].map(([from, then], i) => <div key={i} style={trackVars(i)}><Fader name={`Strip ${i + 1} level`} first={from} loud={hit(1, 1)} {...to(then!, db)} /></div>)}</div></Item>
+    <Item says="Lying down, louder and quieter">{[[0.3, 0.83], [0.83, 0.3]].map(([from, then], i) => <div key={i} style={{ width: 128, ...trackVars(3 + i) }}><Fader along="right" name={`Row ${i + 1} level`} first={from} loud={hit(1, 1)} {...to(then!, db)} /></div>)}</Item>
+    <Item says="A pan"><Signed name="Hat pan" first={0.5} words={leftRight} ends={["L", "R"]} {...to(0.2, leftRight)} /></Item>
+    <Item says="How far a macro moves something"><Signed name="How far Rise moves Tone" first={0.6} words={(v) => signed(v * 48 - 24, "st")} {...to(0.9, (v) => signed(v * 48 - 24, "st"))} /></Item>
+  </Arrivals>);
+}
+
 const Section = ({ name, children }: { name: string; children: ReactNode }) => <section><h2>{name}</h2><div className="shelf">{children}</div></section>;
 
 const hz = (v: number) => {
@@ -54,18 +72,18 @@ function Dial({ first, words = percent, ...p }: Omit<KnobProps, "value" | "text"
     if (!(n >= 0 && n <= 100)) return "0 to 100";
     set(n / 100);
   };
-  return <Knob start={first} {...p} value={value} live={live} text={words(live)} onTurn={set} onType={type} />;
+  return <Knob start={first} {...p} coming={value === first ? p.coming : undefined} value={value} live={live} text={words(live)} onTurn={set} onType={type} />;
 }
 
-function Fader({ first = 0.72, clip, loud, ...p }: { first?: number; name: string; along?: "up" | "right"; live?: number; movedBy?: string; muted?: boolean; clip?: boolean; loud?: () => number }) {
+function Fader({ first = 0.72, clip, loud, ...p }: { first?: number; name: string; along?: "up" | "right"; live?: number; movedBy?: string; coming?: KnobProps["coming"]; muted?: boolean; clip?: boolean; loud?: () => number }) {
   const [value, set] = useState(first), [seen, setSeen] = useState(false);
-  return <Level {...p} value={value} start={0.72} text={value < 0.01 ? "off" : (value * 36 - 30).toFixed(1) + " dB"} meter={loud && (() => loud() * value)} onTurn={set}
+  return <Level {...p} coming={value === first ? p.coming : undefined} value={value} start={0.72} text={value < 0.01 ? "off" : (value * 36 - 30).toFixed(1) + " dB"} meter={loud && (() => loud() * value)} onTurn={set}
     clipped={clip && !seen} onSeen={() => setSeen(true)} />;
 }
 
-function Signed({ first, name, words, ends, ...p }: { first: number; name: string; words: (v: number) => string; ends?: [string, string]; live?: number; movedBy?: string }) {
+function Signed({ first, name, words, ends, ...p }: { first: number; name: string; words: (v: number) => string; ends?: [string, string]; live?: number; movedBy?: string; coming?: KnobProps["coming"] }) {
   const [value, set] = useState(first);
-  return <Amount {...p} name={name} value={value} text={words(value)} ends={ends} showText={!ends} onTurn={set} />;
+  return <Amount {...p} coming={value === first ? p.coming : undefined} name={name} value={value} text={words(value)} ends={ends} showText={!ends} onTurn={set} />;
 }
 
 function Pick<T extends string>({ label, options, tabs, keys }: { label: string; options: readonly T[]; tabs?: boolean; keys?: string[] }) {
@@ -285,7 +303,6 @@ export function Controls() {
       <Item says="Ordinary"><Dial name="Cutoff" first={0.6} words={hz} /></Item>
       <Item says="Zero in the middle"><Dial name="Pitch" first={0.7} centre words={(v) => signed(v * 24 - 12, "st")} /></Item>
       <Item says="Moss just changed it"><Dial name="Drive" first={0.4} changed={{ by: moss, what: "Moss: made the filter darker, bar 21" }} /></Item>
-      <Item says="Pico’s change is waiting"><Dial name="Cutoff" first={0.4} words={hz} waiting={{ who: pico, text: "1.2 kHz at bar 25" }} /></Item>
       <Item says="Can be picked"><Dial name="Depth" first={0.5} pick="can" /></Item>
       <Item says="Can’t be used"><Dial name="Width" first={0.5} disabled /></Item>
       <Item says="Holds a recording: nothing to turn"><Holds name="Sample" text="Break 1" /></Item>
@@ -293,6 +310,8 @@ export function Controls() {
     </Section>
 
     <Section name="Automation off"><Off /></Section>
+
+    <Section name="A change waits for its bar"><Later /></Section>
 
     <Section name="Levels, amounts and readings">
       <Item says="Colour is the sound, the pale handle is the level"><div className="shelf" style={{ gap: 14, paddingTop: 26 }}>

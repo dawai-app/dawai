@@ -7,6 +7,7 @@
 use crate::turned_on::Returned;
 use crate::{Act, EndedByIt, Stage, Told};
 use song::{Fact, Hold, Id, Kind, Records, Scale, Setting, Value, Who};
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 use time::Ticks;
 use translator::{IsSet, Translator};
@@ -189,6 +190,15 @@ pub struct Moving {
     pub is: f32,
     /// Nothing if that isn't known. Then nobody may be told that it's a curve, or somebody's.
     pub by: Option<Mover>,
+    /// What an edit that still waits will set it to, whatever has it now. Of several it's the one that lands first.
+    pub next: Option<Next>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Next {
+    pub edit: u64,
+    /// As [`Moving::is`]. Nothing if the edit only makes the node another type.
+    pub to: Option<f64>,
 }
 
 /// What has a setting, besides hands: [`Stage::settings`] has those.
@@ -206,8 +216,8 @@ pub enum Mover {
         /// Who started it.
         who: Who,
     },
-    /// Nothing moves it. It's where it was, because the edit with this number, which sets it, still waits.
-    Waits { edit: u64 },
+    /// Nothing moves it. It's where it was, because an edit that sets it still waits: [`Moving::next`].
+    Waits,
 }
 
 /// By node, and which of its settings.
@@ -637,7 +647,6 @@ impl Stage {
         let settings = all.keys().copied();
         let values = translator.values_before(sound, &performed, settings, next);
         let waits = self.numbers_that_wait();
-        let waits_for = |edit: &u64| Mover::Waits { edit: *edit };
         // The song keeps the ends of a range in six digits.
         let differ = |is: f32, stored: f32| (is - stored).abs() > stored.abs() * 1e-6;
         let away = all.iter().zip(values).filter_map(|((one, line), is)| {
@@ -647,11 +656,12 @@ impl Stage {
             if unit != heard_in || !differ(is, new) {
                 return None;
             }
-            let by = match (line, waits.get(&(node, id))) {
+            let next = waits.get(&(node, id)).copied();
+            let by = match (line, next) {
                 (Some(line), _) => line.mover(self.now().running),
                 (None, _) if differ(is, heard) => Some(Mover::Curve),
                 // No curve has it now, so what's stored in what sounds is heard.
-                (None, Some(edit)) => Some(waits_for(edit)),
+                (None, Some(_)) => Some(Mover::Waits),
                 (None, None) => return None,
             };
             Some(Moving {
@@ -659,41 +669,54 @@ impl Stage {
                 setting: id.to_string(),
                 is,
                 by,
+                next,
             })
         });
         // Where nothing else can have it, what's stored in what sounds is heard. That's quick to see, and there can be many.
         let only_wait = waits.iter();
         let only_wait =
             only_wait.filter(|(one, _)| !all.contains_key(*one) && !by_hand.contains(*one));
-        let still = only_wait.filter_map(|((node, id), edit)| {
+        let still = only_wait.filter_map(|((node, id), next)| {
             let (new, unit) = stored(self.song.records(), *node, id)?;
             let (is, heard_in) = stored(sound, *node, id)?;
             (unit == heard_in && differ(is, new)).then(|| Moving {
                 node: *node,
                 setting: id.to_string(),
                 is,
-                by: Some(waits_for(edit)),
+                by: Some(Mover::Waits),
+                next: Some(*next),
             })
         });
         away.chain(still).collect()
     }
 
-    /// The settings and cables' amounts of what sounds that edits which wait still have to set, each with the one of those that comes first. A node that's
-    /// swapped can have another number too, without being given one.
-    fn numbers_that_wait(&self) -> BTreeMap<(Id, &str), u64> {
+    /// The settings and cables' amounts of what sounds that edits which wait still have to set, each with the one of those that comes first,
+    /// and what it sets it to. A node that's swapped can have another number too, without being given one.
+    fn numbers_that_wait(&self) -> BTreeMap<(Id, &str), Next> {
         let edits = self.queue.iter().filter(|(_, item)| item.cue.is_none());
-        let mut edits: Vec<(bool, Option<Ticks>, u64)> = edits
-            .map(|(number, item)| (item.moment.is_none(), item.moment, *number))
+        // Of those that land at one moment the newest is heard.
+        let mut edits: Vec<(bool, Option<Ticks>, Reverse<u64>)> = edits
+            .map(|(number, item)| (item.moment.is_none(), item.moment, Reverse(*number)))
             .collect();
         edits.sort_unstable();
-        let mut all = BTreeMap::new();
-        for (_, _, edit) in edits {
+        let mut all = BTreeMap::<(Id, &str), Next>::new();
+        // An edit can set the same twice, such as the undo of a drag. The last counts.
+        let mut sets = |one, edit, to: Option<f64>| {
+            let is = all.entry(one).or_insert(Next { edit, to });
+            if is.edit == edit && to.is_some() {
+                is.to = to;
+            }
+        };
+        for (_, _, Reverse(edit)) in edits {
             for fact in self
                 .landing
                 .still_to_do_to(&[Kind::Node, Kind::Cable], edit)
             {
                 let Fact::Set {
-                    id: node, field, ..
+                    id: node,
+                    field,
+                    now,
+                    ..
                 } = fact
                 else {
                     continue;
@@ -701,7 +724,7 @@ impl Stage {
                 let field = field.to_string();
                 if node.kind() == Kind::Cable {
                     if field == AMOUNT {
-                        all.entry((*node, AMOUNT)).or_insert(edit);
+                        sets((*node, AMOUNT), edit, now.as_ref().and_then(Value::number));
                     }
                     continue;
                 }
@@ -718,7 +741,10 @@ impl Stage {
                 };
                 for setting in &is.settings {
                     if its.is_none_or(|its| its == setting.id) {
-                        all.entry((*node, setting.id)).or_insert(edit);
+                        // Taken back to what it is until someone sets it, it holds nothing.
+                        let now = its.and(now.as_ref().or(setting.start.as_ref()));
+                        let to = now.and_then(Value::number);
+                        sets((*node, setting.id), edit, to);
                     }
                 }
             }

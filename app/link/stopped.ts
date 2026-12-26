@@ -10,7 +10,7 @@ const some = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 const listed = (all: string[]) => (all.length > 1 ? `${all.slice(0, -1).join(", ")} and ${all.at(-1)}` : all.join(""));
 
 /** When an edit that stays will be heard. */
-function moment(w: Waiting, music: Known["music"]): string {
+export function moment(w: Waiting, music: Known["music"]): string {
   if (w.not_while_looping) return `${w.asked}, not while looping`;
   return w.lands && !w.held && music ? `at bar ${barAt(music, w.lands.at)}` : later(w);
 }

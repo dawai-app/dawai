@@ -821,10 +821,11 @@ export interface PlaceNow { is: "place"; turn: number; place: Playing; levels: R
 /** `curve`: automation, in the clip that plays or in the arrangement. `ramp`: `by` is whose it is, and is only there if that
  *  one is in `people`. While it's `on` its way, `to` is where it goes, in the setting's own unit, and `ends` when it's there,
  *  by the running clock, as in `lands.running`. Once it has arrived or was stopped it stays where it is, without those two.
- *  `player`: which one moves it, and `by` is who started that. `waits`: nothing moves it. It's still where it was, until the change
- *  with that number lands, which is in `waiting`. Of several it's the one that lands first. That's told with the change, or at
- *  once after it. */
-export type Mover = { does: "curve" } | { does: "waits"; change: number } | { does: "ramp"; by?: string; on: true; to: number; ends: number } | { does: "ramp"; by?: string; on: false } | { does: "player"; player: Id; by?: string };
+ *  `player`: which one moves it, and `by` is who started that. `waits`: nothing moves it. It's still where it was, until a
+ *  change that sets it lands. `next`, with any of them: that change, by its number in `waiting`, and what it sets, in the setting's
+ *  own unit. Of several it's the one that lands first. That's told with the change, or at once after it. */
+export interface WillBe { change: number; to?: number } // without `to` it only makes the node another type
+export type Mover = { next?: WillBe } & ({ does: "curve" } | { does: "waits" } | { does: "ramp"; by?: string; on: true; to: number; ends: number } | { does: "ramp"; by?: string; on: false } | { does: "player"; player: Id; by?: string });
 export type Droppable = PlaceNow;
 
 // A connection for a sound file, one for each file, and one at a time for each window. dawai only gets what's in the file and its

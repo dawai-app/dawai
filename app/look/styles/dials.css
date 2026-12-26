@@ -12,6 +12,9 @@
 .knob .face:hover .cap, .knob.turning .cap { fill: var(--lifted); }
 .knob .face .hand { stroke: var(--ink); stroke-width: 7; stroke-linecap: round; }
 .knob .face .live { stroke: var(--dim); stroke-width: 5; }
+/* What a change that waits will set it to: thin and dim, outside the ring, as it can lie along the solid arc. */
+.knob .face > svg path:is(.dashes, .tick) { stroke: var(--dim); stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
+.knob .face > svg path.dashes { stroke-dasharray: 3px 3px; }
 .knob .face .ramp { stroke: var(--dim); stroke-dasharray: 4 4; }
 .knob .face .target { stroke: var(--ink); }
 .knob .name { font-size: var(--text-small); }
@@ -24,7 +27,6 @@
 .knob:not(.large) .note.moved { min-height: 2lh; }
 .knob .by { position: absolute; right: -9px; top: -6px; display: grid; padding: 4px; background: var(--ground); border-radius: 10px; }
 .knob .by .mark { width: 10px; height: 10px; }
-.knob .by.waiting { outline: 1.5px dashed var(--ink); outline-offset: -1.5px; }
 /* Just changed: in place of whatever else is at that corner, which shows again while something moves it. */
 .knob:not([data-changed]) .by.changed, .knob[data-changed] .by.changed ~ * { display: none; }
 .off-mark, .wave { box-sizing: border-box; display: grid; place-content: center; width: 16px; height: 16px; border: 1px solid var(--edge); border-radius: 4px; background: var(--ground); color: var(--ink); font-size: var(--text-small); font-weight: var(--weight-strong); line-height: 1; }
@@ -73,6 +75,15 @@
 .level.up .handle { left: 0; right: 0; height: 4px; bottom: calc(var(--at) * (100% - 4px)); }
 .level.right .handle { top: 2px; bottom: 2px; width: 4px; left: calc(var(--at) * (100% - 4px)); }
 .slot:not([data-live]) .live { display: none; }
+/* What a change that waits will set it to: beside the well, in the dim colour. The dashes go from the handle to it, and the tick stands out so that a handle close by doesn't cover it. */
+:is(.level, .amount) :is(.dashes, .tick) { display: none; position: absolute; }
+[data-coming] > .tick, [data-coming]:not([data-coming="near"]) > .dashes { display: block; }
+:is(.level, .amount) .tick { background: var(--dim); }
+.slot { --low-end: min(var(--heard, 0), var(--to, 0)); --far: max(var(--heard, 0) - var(--to, 0), var(--to, 0) - var(--heard, 0)); }
+.level.up .dashes { right: 1px; width: 1.5px; bottom: calc(var(--low-end) * (100% - 4px) + 2px); height: calc(var(--far) * (100% - 4px)); background: repeating-linear-gradient(to top, var(--dim) 0 3px, transparent 3px 6px); }
+.level.up .tick { right: -4px; width: 7px; height: 2px; bottom: calc(var(--to) * (100% - 4px) + 1px); }
+:is(.level.right, .amount) .dashes { bottom: 2px; height: 1.5px; left: calc(var(--low-end) * (100% - 4px) + 2px); width: calc(var(--far) * (100% - 4px)); background: repeating-linear-gradient(to right, var(--dim) 0 3px, transparent 3px 6px); }
+:is(.level.right, .amount) .tick { bottom: -3px; height: 7px; width: 2px; left: calc(var(--to) * (100% - 4px) + 1px); }
 /* Where it was left, while something else moves it. */
 :is(.level, .amount):is(.hollow, :has([data-live])):not(.turning) .handle { background: var(--ground); outline: 1.5px solid var(--ink); outline-offset: -1.5px; }
 .level.up .live { left: 5px; right: 5px; height: 2px; bottom: calc(var(--live) * (100% - 2px)); }

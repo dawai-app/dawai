@@ -5,7 +5,7 @@ use dawai::{Moves, OpenSong, test_song};
 use link::Dawai;
 use nodes as _; // so that this test program has them too
 use song::{By, Id, Kind, Part, Record, Step, Value, Who};
-use stage::{Act, Ask, IsSet, KeepPress, Long, Mover, Taker, ToKeep, When, WhichBars};
+use stage::{Act, Ask, IsSet, KeepPress, Long, Mover, Next, Taker, ToKeep, When, WhichBars};
 use time::Ticks;
 
 #[path = "common/echo.rs"]
@@ -867,20 +867,23 @@ fn what_is_heard_is_told_until_each_waiting_value_comes() {
     let second = waits(&mut fader, -5.0, 14);
     let told = |fader: &mut Fader| {
         let all = Dawai::moving(&mut fader.open).into_iter();
-        all.map(|one| (one.node, one.is, one.by))
+        all.map(|one| (one.node, one.is, one.by, one.next))
             .collect::<Vec<_>>()
     };
-    let is = |db: f32, edit| (level, db, Some(Mover::Waits { edit }));
+    let is = |db: f32, edit, to| {
+        let next = Next { edit, to: Some(to) };
+        (level, db, Some(Mover::Waits), Some(next))
+    };
     // Two bars have been played.
-    assert_eq!(told(&mut fader), [is(0.0, first)]);
+    assert_eq!(told(&mut fader), [is(0.0, first, -20.0)]);
     fader.plays(10 * BAR);
-    assert_eq!(told(&mut fader), [is(-20.0, second)]);
+    assert_eq!(told(&mut fader), [is(-20.0, second, -5.0)]);
     fader.plays(2 * BAR);
     assert_eq!(told(&mut fader), []);
     // The other way round the first has nothing left to do once the second is there, so that's the only one that's told.
     waits(&mut fader, -20.0, 24);
     let sooner = waits(&mut fader, -10.0, 20);
-    assert_eq!(told(&mut fader), [is(-5.0, sooner)]);
+    assert_eq!(told(&mut fader), [is(-5.0, sooner, -10.0)]);
     fader.plays(8 * BAR);
     assert_eq!(told(&mut fader), []);
 }
@@ -946,9 +949,12 @@ fn undo_gives_back_what_was_heard_while_an_agents_level_waits() {
                 );
             }
             let told = Dawai::moving(&mut fader.open);
-            let told: Vec<_> = told.into_iter().map(|one| (one.is, one.by)).collect();
-            let edit = Mover::Waits { edit: number };
-            assert_eq!(told, [(is as f32, Some(edit))], "{about}");
+            let told: Vec<_> = told.into_iter().map(|one| (one.is, one.next)).collect();
+            let next = Next {
+                edit: number,
+                to: Some(waits),
+            };
+            assert_eq!(told, [(is as f32, Some(next))], "{about}");
             fader.plays(20 * BAR);
             is_at(&mut fader, waits, "at the agent's bar");
         }

@@ -1,7 +1,7 @@
 // The words for a setting that something else has.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { heardBeside, heardReads, moverLine, type Named } from "./dial.ts";
+import { arrivesAt, comingAloud, comingLine, heardBeside, heardReads, moverLine, type Arriving, type Named } from "./dial.ts";
 
 test("a ramp that has turned automation off is said once, also when there's a way back", () => {
   const level = { name: "Bass level", value: 0.8, text: "-8 dB", onTurn: () => {}, back: { since: "Moss’s ramp", onBack: () => {} } };
@@ -19,4 +19,12 @@ test("a player is named while it moves a setting, and not once it has only left 
   assert.equal(heardReads(level, on), "Left at -8 dB. Moss’s player is moving it.");
   assert.equal(heardBeside(level, on), ", left at -8 dB, Moss’s player");
   assert.equal(heardReads(level, left), "Left at -8 dB. Held where a player left it.");
+});
+
+test("what a change that waits will make it says who, to what and when", () => {
+  const moss: Arriving = { change: 5, to: 0.8, text: "0 dB", who: { name: "Moss", shape: 1 } as Arriving["who"], when: "at bar 20" }, yours: Arriving = { ...moss, who: { name: "Sam", shape: 0 } as Arriving["who"], when: "once you press Play" };
+  assert.deepEqual([comingLine(moss), comingAloud(moss)], ["Moss: 0\u00a0dB at bar 20", "Moss changes it to 0 dB at bar 20."]);
+  assert.deepEqual([comingLine(yours), comingAloud(yours)], ["You: 0\u00a0dB once you press Play", "You change it to 0 dB once you press Play."]);
+  // What a macro adds now is added there too, and never past the end.
+  assert.deepEqual([arrivesAt({ value: 0.3 }, moss), arrivesAt({ value: 0.3, live: 0.4 }, moss), arrivesAt({ value: 0.3, live: 0.9 }, moss)].map((x) => x.toFixed(2)), ["0.80", "0.90", "1.00"]);
 });

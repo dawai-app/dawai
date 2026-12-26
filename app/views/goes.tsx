@@ -131,7 +131,7 @@ function Place({ act, from, to, goes, onRemove }: { act: Act; from: string; to: 
       </div>
       {send && level && (<>
         {/* A send is never metered, so it's the plain line. It says it's off in words below, and so has no "A". */}
-        <Level along="right" noMark name={called} value={level.value} text={level.text} at={level.at} says={level.says} mover={level.mover} movedBy={level.movedBy} back={back} menu={connects.menu({ box: send.node, setting: "level" })} onTurn={(v) => act.sendLevel(send.node, v, called)} />
+        <Level along="right" noMark name={called} value={level.value} text={level.text} at={level.at} says={level.says} mover={level.mover} coming={level.coming} movedBy={level.movedBy} back={back} menu={connects.menu({ box: send.node, setting: "level" })} onTurn={(v) => act.sendLevel(send.node, v, called)} />
         <LeftAt {...level} name={called} back={back} onTurn={heardOnly} />
         {back && <div className="off"><span className="dim">{back.held !== undefined ? "Held" : back.again ? `Automation back ${back.again}` : "Automation off"}</span>
           <BackButton name={`${back.held === undefined ? "Turn back on" : `Back to ${back.held}`}: ${called}`} words={back.held === undefined ? "Turn back on" : `Back to ${back.held}`} back={back} home=".place" /></div>}

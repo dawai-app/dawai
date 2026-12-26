@@ -1116,7 +1116,14 @@ impl SettingsNow {
             let is: f64 = one.is.to_string().parse().unwrap_or(f64::from(one.is));
             if let Some(by) = &one.by {
                 let of = now.movers.entry(node.clone()).or_insert_with(|| json!({}));
-                of[&one.setting] = mover(by, people);
+                let mut said = mover(by, people);
+                if let Some(next) = one.next {
+                    said["next"] = json!({"change": next.edit});
+                    if let Some(to) = next.to {
+                        said["next"]["to"] = json!(to);
+                    }
+                }
+                of[&one.setting] = said;
             }
             let of = now.moving.entry(node).or_insert_with(|| json!({}));
             of[&one.setting] = is.into();
@@ -1128,7 +1135,7 @@ impl SettingsNow {
 fn mover(by: &Mover, people: &[Someone]) -> Json {
     let (mut said, who) = match by {
         Mover::Curve => return json!({"does": "curve"}),
-        Mover::Waits { edit } => return json!({"does": "waits", "change": edit}),
+        Mover::Waits => return json!({"does": "waits"}),
         Mover::Player { player, who } => {
             let said = json!({"does": "player", "player": player.to_string()});
             (said, who)
@@ -2200,13 +2207,20 @@ mod tests {
             (5, "resonance", 40.0, Some(Mover::Curve)),
             (6, "level", -9.5, ramp("a3", None)),
             (7, "amount", 60.0, player),
-            (8, "level", -30.0, Some(Mover::Waits { edit: 415 })),
+            (8, "level", -30.0, Some(Mover::Waits)),
         ];
         let settings = settings.map(|(node, setting, is, by)| stage::Moving {
             node: Id::new(Kind::Node, node),
             setting: setting.into(),
             is,
             by,
+            // The curve has it now, and this will be what's stored under it.
+            next: match setting {
+                "resonance" => Some((416, None)),
+                "level" if node == 8 => Some((415, Some(-6.0))),
+                _ => None,
+            }
+            .map(|(edit, to)| stage::Next { edit, to }),
         });
         let settings = SettingsNow::new(&settings, &someone);
         // The example's places aren't on a whole tick.
@@ -2791,6 +2805,7 @@ mod tests {
             setting: "cutoff".into(),
             is: 0.1,
             by,
+            next: None,
         };
         let gone = Mover::Ramp {
             who: Who::new("a9"),
