@@ -1,6 +1,7 @@
 //! What's playing now, measured for its next four bars. It has to be what a player for the speakers gives in those bars, so the
 //! same dawai plays on after it's measured, and the two are compared. What `hear` says of it is in hear.rs.
 use dawai::{Moves, OpenSong, RATE, What, test_song};
+use link::Dawai;
 use song::{By, ClipAt, Id, Kind, NewClip, NewNote, Part, RowAt, Song, Step, Value, Who};
 use stage::{Act, Ask, Long, Loops, When};
 use std::sync::Arc;
