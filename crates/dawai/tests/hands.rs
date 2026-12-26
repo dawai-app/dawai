@@ -756,12 +756,20 @@ fn typing_the_number_of_a_waiting_edit_is_heard_at_once() {
     }
 }
 
+/// What the song calls it. A cable has only how far it moves what it goes to.
+fn field(id: Id, setting: &str) -> String {
+    match id.kind() {
+        Kind::Cable => setting.into(),
+        _ => format!("set.{setting}"),
+    }
+}
+
 /// Where a window begins with this setting: at what it's told is heard, or else at what the song has.
 fn begins(open: &mut OpenSong, node: Id, setting: &str) -> f64 {
     let told = Dawai::moving(open).into_iter();
     let mut told = told.filter(|one| one.node == node && one.setting == setting);
     let song = open.stage().song().records();
-    let stored = song.value(node, &format!("set.{setting}"));
+    let stored = song.value(node, &field(node, setting));
     told.next()
         .map_or(stored.unwrap().number().unwrap(), |one| f64::from(one.is))
 }
@@ -776,7 +784,8 @@ fn a_small_step_is_one(
     paused: bool,
 ) {
     let about = format!("{setting} {is}, {step}, before {waiting:?}, paused: {paused}");
-    let ([(mut tried, node), (mut right, _)], field) = ([make(), make()], format!("set.{setting}"));
+    let [(mut tried, node), (mut right, _)] = [make(), make()];
+    let field = field(node, setting);
     let to = |x: f64| Step::set(node, field.clone(), x);
     for fader in [&mut tried, &mut right] {
         fader.open.edit(vec![to(is)], person()).unwrap();
@@ -799,8 +808,12 @@ fn a_small_step_is_one(
         if paused {
             fader.open.pause().unwrap();
         }
-        fader.open.turns(to(from + step), ask()).unwrap();
-        fader.open.lets_go(to(from + step), ask()).unwrap().unwrap();
+        if node.kind() == Kind::Cable {
+            fader.open.edit(vec![to(from + step)], ask()).unwrap();
+        } else {
+            fader.open.turns(to(from + step), ask()).unwrap();
+            fader.open.lets_go(to(from + step), ask()).unwrap().unwrap();
+        }
         if paused {
             fader.open.play().unwrap();
         }
@@ -888,4 +901,114 @@ fn a_nearest_number_that_the_new_node_has_already_makes_no_jump() {
         each_piece(&mut other.open, 4)
     });
     never_jumps(&each_piece(&mut fader.open, 4), &right, &bright);
+}
+
+/// How loud it is against as it was written, in dB.
+fn heard(fader: &mut Fader) -> f32 {
+    fader.plays(BAR / 8); // so that it has settled
+    let loud = fader.plays(BAR);
+    20.0 * (loud / fader.full).log10()
+}
+
+/// Until the agent's bar, undoing one's own turn is as if it had never been there. A louder level doesn't come early, and nor does a
+/// quieter one. And at its bar the agent's is heard after all.
+#[test]
+fn undo_gives_back_what_was_heard_while_an_agents_level_waits() {
+    for (is, waits, hand) in [(-30.0, 0.0, -31.0), (0.0, -20.0, -1.0)] {
+        for redoes in [false, true] {
+            let about = format!("{is} dB, {waits} waits, a hand at {hand}, redone: {redoes}");
+            let mut fader = fader(|_| ());
+            let to = [fader.to(is), fader.to(waits)];
+            let [first, later] = to;
+            fader.open.edit(vec![first], person()).unwrap();
+            let asked = fader.open.edit(vec![later], agent(When::AtBar(20)));
+            let number = asked.unwrap().unwrap().number;
+            let is_at = |fader: &mut Fader, db: f64, when: &str| {
+                let heard = f64::from(heard(fader));
+                assert!((heard - db).abs() < 0.1, "{about}, {when}: {heard}");
+            };
+            is_at(&mut fader, is, "before");
+            fader.turns(hand);
+            fader.lets_go(hand);
+            is_at(&mut fader, hand, "the hand let go");
+            let newest = |fader: &Fader| {
+                let mut all = fader.open.stage().song().since(0);
+                all.next_back().unwrap().number
+            };
+            for _ in 0..if redoes { 3 } else { 1 } {
+                let last = newest(&fader);
+                fader.open.undo(last, person()).unwrap();
+                let undone = fader.stored() == Some(waits.into());
+                is_at(
+                    &mut fader,
+                    if undone { is } else { hand },
+                    "undone or redone",
+                );
+            }
+            let told = Dawai::moving(&mut fader.open);
+            let told: Vec<_> = told.into_iter().map(|one| (one.is, one.by)).collect();
+            let edit = Mover::Waits { edit: number };
+            assert_eq!(told, [(is as f32, Some(edit))], "{about}");
+            fader.plays(20 * BAR);
+            is_at(&mut fader, waits, "at the agent's bar");
+        }
+    }
+}
+
+/// The same for how far a macro moves a level.
+#[test]
+fn undo_gives_back_what_was_heard_while_a_cables_amount_waits() {
+    let (mut fader, cable) = ridden();
+    let before = heard(&mut fader);
+    assert!(before < -20.0, "{before}");
+    let amount = |to: f64| vec![Step::set(cable, "amount", to)];
+    let later = agent(When::AtBar(20));
+    fader.open.edit(amount(0.0), later).unwrap().unwrap();
+    let turned = fader.open.edit(amount(-31.0), person()).unwrap().unwrap();
+    heard(&mut fader);
+    fader.open.undo(turned.number, person()).unwrap();
+    let undone = heard(&mut fader);
+    assert!((undone - before).abs() < 0.1, "{undone}, not {before}");
+    fader.plays(20 * BAR);
+    let landed = heard(&mut fader);
+    assert!(landed.abs() < 0.1, "{landed}");
+}
+
+/// A small step on that from what's shown is a small step in the sound too, with a louder amount waiting and with a quieter one (#1668).
+#[test]
+fn a_small_step_while_a_cables_amount_waits_is_a_small_step_in_the_sound() {
+    for (is, waits) in [(-30.0, 0.0), (-3.0, -20.0)] {
+        a_small_step_is_one(ridden, "amount", (is, &[waits], -1.0), false);
+    }
+}
+
+/// A macro that's up, with a cable that takes the level 30 dB down.
+fn ridden() -> (Fader, Id) {
+    let mut fader = fader(|_| ());
+    let ids = [Kind::Node, Kind::Cable];
+    let [knob, cable] = ids.map(|kind| fader.open.make_steps(|song| song.new_id(kind)));
+    let (track, level) = (fader.track, fader.level);
+    let makes = vec![
+        Step::make(
+            knob,
+            [
+                ("in", track.into()),
+                ("is", "macro".into()),
+                ("name", "Ride".into()),
+                ("on", true.into()),
+                ("set.value", 100.0.into()),
+            ],
+        ),
+        Step::make(
+            cable,
+            [
+                ("from", knob.into()),
+                ("to", level.into()),
+                ("into", "level".into()),
+                ("amount", (-30.0).into()),
+            ],
+        ),
+    ];
+    fader.open.edit(makes, person()).unwrap();
+    (fader, cable)
 }

@@ -852,6 +852,19 @@ test("a setting that an edit will change later shows what's heard until then, an
   assert.equal(knob().text, later.text, "nobody says any more what's heard");
 });
 
+test("how far a cable moves a setting shows what's heard too, until an edit lands", async () => {
+  const filter = SONG.find((x) => x.kind === "node" && x.is === "filter")!.id as Id, macro = "n900" as Id, w = "w901" as Id;
+  const { pretend, dawai } = await start({}, [...SONG, { id: macro, kind: "node", in: "main", is: "macro", name: "Energy", on: true }, { id: w, kind: "cable", from: macro, to: filter, into: "cutoff", amount: 12 }] as Whole["song"]);
+  const text = () => dawai.known().music!.macros.flatMap((m) => m.links).find((l) => l.id === w)!.text, was = text();
+  pretend.by("a2", { set: w, field: "amount", now: 1 });
+  const later = text();
+  assert.notEqual(later, was);
+  pretend.place(9, 9, undefined, {}, { [w]: { amount: 12 } }, { [w]: { amount: { does: "waits", change: 415 } } });
+  assert.equal(text(), was);
+  pretend.place(9);
+  assert.equal(text(), later, "it has landed");
+});
+
 test("where a ramp or a curve has a setting: a hand's value counts before it, and nothing old after a break", async () => {
   const { pretend, time, dawai } = await start(), n = SONG.find((x) => x.kind === "node" && x.is === "filter")!.id as Id, at = () => dawai.moving(n, "cutoff"), ramp = { does: "ramp", by: "a2", on: false } as const, says = () => pretend.place(9, 9, undefined, {}, { [n]: { cutoff: 812.3 } }, { [n]: { cutoff: ramp } }), who = () => dawai.mover(n, "cutoff");
   assert.equal(at(), undefined);

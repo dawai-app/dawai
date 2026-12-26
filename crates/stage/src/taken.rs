@@ -182,6 +182,7 @@ pub enum InAFile {
 /// A number that's somewhere else than the song has stored, and what has it there.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Moving {
+    /// Or a cable, with `amount` for the setting: how far it moves what it goes to.
     pub node: Id,
     pub setting: String,
     /// In its own unit.
@@ -243,8 +244,17 @@ pub(crate) fn setting<'a>(records: &'a Records, node: Id, id: &str) -> Option<&'
     records.nodes().get(is)?.setting(id)
 }
 
-/// The number the song has stored for a setting, in the unit it's in. Nothing if it doesn't hold a number.
+/// How far a cable moves a setting. In [`Moving`] it's named like a setting of the cable.
+const AMOUNT: &str = "amount";
+
+/// The number the song has stored for a setting, in the unit it's in. Nothing if it doesn't hold a number. For a cable, its amount,
+/// in the unit of what it moves.
 fn stored(records: &Records, node: Id, id: &str) -> Option<(f32, &'static str)> {
+    if node.kind() == Kind::Cable {
+        let cable = records.get(node).filter(|_| id == AMOUNT)?;
+        let to = setting(records, cable.get("to")?.id()?, cable.get("into")?.text()?)?;
+        return Some((cable.get(AMOUNT)?.number()? as f32, to.unit));
+    }
     let setting = setting(records, node, id)?;
     if !matches!(setting.holds, Hold::Number { .. } | Hold::Whole { .. }) {
         return None;
@@ -597,7 +607,7 @@ impl Stage {
 
     /// Every number that sounds at another value than the song has stored, and where it is on this tick, by the same sum as
     /// [`Stage::is_at`]. So a hand can begin there, and nothing jumps. A ramp, a player or a curve has it there, or an edit that
-    /// sets it still waits. With each is which of those it is. Those a hand has aren't here: [`Stage::settings`] says where they
+    /// sets it still waits. A cable's amount too, if an edit that sets it waits. With each is which of those it is. Those a hand has aren't here: [`Stage::settings`] says where they
     /// are.
     ///
     /// `translator` is the one for what sounds, and has been told of everything that has landed.
@@ -668,7 +678,7 @@ impl Stage {
         away.chain(still).collect()
     }
 
-    /// The settings of what sounds that edits which wait still have to set, each with the one of those that comes first. A node that's
+    /// The settings and cables' amounts of what sounds that edits which wait still have to set, each with the one of those that comes first. A node that's
     /// swapped can have another number too, without being given one.
     fn numbers_that_wait(&self) -> BTreeMap<(Id, &str), u64> {
         let edits = self.queue.iter().filter(|(_, item)| item.cue.is_none());
@@ -678,17 +688,23 @@ impl Stage {
         edits.sort_unstable();
         let mut all = BTreeMap::new();
         for (_, _, edit) in edits {
-            for fact in self.landing.still_to_do(edit) {
+            for fact in self
+                .landing
+                .still_to_do_to(&[Kind::Node, Kind::Cable], edit)
+            {
                 let Fact::Set {
                     id: node, field, ..
                 } = fact
                 else {
                     continue;
                 };
-                if node.kind() != Kind::Node {
+                let field = field.to_string();
+                if node.kind() == Kind::Cable {
+                    if field == AMOUNT {
+                        all.entry((*node, AMOUNT)).or_insert(edit);
+                    }
                     continue;
                 }
-                let field = field.to_string();
                 let its = field.strip_prefix("set.");
                 if its.is_none() && field != "is" {
                     continue;

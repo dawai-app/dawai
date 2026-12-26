@@ -197,17 +197,22 @@ impl Stage {
         for (number, because) in forward {
             self.tell_both(number, because, Told::CameForward { because });
         }
+        let mut early_now = BTreeSet::new();
         for done in &done {
             let undoes = |number: &u64| !self.change(*number).undoes.is_empty();
             for because in done.numbers().filter(undoes).collect::<Vec<_>>() {
                 for early in self.landing.heard_early(&done.facts, because) {
                     self.tell_both(early, because, Told::HeardEarly { because });
+                    early_now.insert(early);
                 }
             }
         }
         let landed: Vec<u64> = done.iter().flat_map(Done::numbers).collect();
         self.note_landed(landed.iter().copied());
         self.tell_whose_was_undone(&landed);
+        for undo in &landed {
+            self.tell_whose_waits_again(*undo, |n| landed.contains(&n) || early_now.contains(&n));
+        }
         for number in &landed {
             self.queue.remove(number);
         }
@@ -245,6 +250,28 @@ impl Stage {
         }
         for (to, number, by) in told {
             self.tell(&to, number, Told::Cancelled { by });
+        }
+    }
+
+    /// Whoever asked for a change that this one brings back is told that it waits again: they may have read that it won't happen.
+    /// `is_heard`: those that land with this one or are heard by it.
+    pub(crate) fn tell_whose_waits_again(&mut self, because: u64, is_heard: impl Fn(u64) -> bool) {
+        let change = self.change(because);
+        let who = change.by.who.clone();
+        let undos = { change.undoes.iter() }.filter_map(|undo| self.song.change(*undo));
+        let back = undos.flat_map(|undo| &undo.undoes).copied();
+        let back = back.filter(|number| {
+            self.song.undone_by(*number).is_none()
+                && !is_heard(*number)
+                && self.queue.contains_key(number)
+                && !self.landing.is_settled(*number)
+        });
+        let told: Vec<(Who, u64)> = back
+            .map(|number| (self.queue[&number].who.clone(), number))
+            .filter(|(theirs, _)| *theirs != who)
+            .collect();
+        for (to, number) in told {
+            self.tell(&to, number, Told::WaitsAgain { because });
         }
     }
 
