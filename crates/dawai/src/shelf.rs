@@ -133,7 +133,7 @@ impl There {
 
     fn ready(&self, opened: Opened, at: PathBuf, made_after: Option<u64>) -> Result<Other, String> {
         let reader = Reader::start(Memory::new(self.memory), find_in(opened.samples.clone()))?;
-        let notes = opened.notes.clone();
+        let notes = opened.notes.iter().map(|note| note.says.clone()).collect();
         Ok(Other {
             notes,
             made_after,

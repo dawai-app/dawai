@@ -8,8 +8,8 @@ use crate::steps::{MadeUp, Wrong};
 use crate::{Address, NotHere, Playback, Saving, Silent, VERSION, Volume};
 use kit::describe::{self, Def, Gives, Input, Moves, Unit};
 use serde_json::{Map, Value as Json, json};
-use song::saving::Sound as Ready;
 use song::saving::text::{put_change, put_record};
+use song::saving::{Note, Sound as Ready, Trouble};
 use song::{
     Change, Fact, Hold, Id, Kind, Nodes, Records, Refusal, Song, Value, Who, Why, name_of_setting,
 };
@@ -92,8 +92,8 @@ pub struct Opened<'a> {
     pub by: Option<&'a str>,
     /// The one before, as the list of songs has it.
     pub before: Option<&'a str>,
-    /// What was wrong with it, in sentences for a person.
-    pub notes: &'a [String],
+    /// What was wrong with it. A window is told here of what only a sentence can say, and of the rest by [`troubles`].
+    pub notes: &'a [Note],
 }
 
 /// `until`: the last request that got here, for a window that was connected before.
@@ -120,8 +120,13 @@ pub fn hello(
     if let Some(name) = opened.before {
         hello["before"] = name.into();
     }
-    if !opened.notes.is_empty() {
-        hello["notes"] = opened.notes.into();
+    let only_said = opened
+        .notes
+        .iter()
+        .filter(|one| one.trouble == Trouble::Other);
+    let only_said: Vec<&str> = only_said.map(|one| one.says.as_str()).collect();
+    if !only_said.is_empty() {
+        hello["notes"] = only_said.into();
     }
     if let Some(until) = until {
         hello["back"] = json!({ "until": until });
@@ -273,6 +278,7 @@ pub fn whole(
         ("bars", &now.bars),
         ("playback", &now.playback),
         ("saving", &now.saving),
+        ("troubles", &now.troubles),
         ("volume", &now.volume),
         ("next", &now.next),
         ("moved", &now.moved),
@@ -341,6 +347,7 @@ pub struct Now {
     pub bars: Json,
     pub playback: Json,
     pub saving: Json,
+    pub troubles: Json,
     pub volume: Json,
     pub next: Json,
     pub moved: Json,
@@ -427,6 +434,7 @@ impl Now {
             ("bars", &self.bars, &before.bars),
             ("playback", &self.playback, &before.playback),
             ("saving", &self.saving, &before.saving),
+            ("troubles", &self.troubles, &before.troubles),
             ("volume", &self.volume, &before.volume),
             ("next", &self.next, &before.next),
             ("exports", &self.exports, &before.exports),
@@ -979,6 +987,23 @@ pub fn saving(now: &Saving) -> Json {
     }
 }
 
+/// What's wrong with a song that's open all the same. What a window has no words of its own for isn't here.
+pub fn troubles(all: &[Trouble]) -> Json {
+    let each = all.iter().filter_map(|trouble| {
+        Some(match trouble {
+            Trouble::EndLost { after: None } => json!({"what": "end_lost"}),
+            Trouble::EndLost { after: Some(at) } => json!({"what": "end_lost", "after": at}),
+            Trouble::HistoryLost => json!({"what": "history_lost"}),
+            Trouble::OldestLost => json!({"what": "oldest_lost"}),
+            Trouble::CantTellWhoHasIt => json!({"what": "cant_tell_who_has_it"}),
+            Trouble::NearlyFull => json!({"what": "nearly_full"}),
+            Trouble::NotRemembered => json!({"what": "not_remembered"}),
+            Trouble::Passing | Trouble::Other => return None,
+        })
+    });
+    each.collect()
+}
+
 pub fn volume(now: &Volume) -> Json {
     // In hundredths, as an f32 would have a long tail of digits.
     let db = now.db.map(|db| (f64::from(db) * 100.0).round() / 100.0);
@@ -1165,10 +1190,9 @@ impl Answer {
         answer
     }
 
-    /// What was recorded, once it's off. It made a change in the song if something was left to write.
+    /// What was recorded, once it's off. The number is of a change that undoes all of it, which can be one that windows have already.
     pub fn recorded(ask: u64, over: &RecordingOver) -> Answer {
-        let number = over.asked.as_ref().map(|asked| asked.number);
-        let mut answer = Answer::done(ask, number, &MadeUp::new());
+        let mut answer = Answer::done(ask, over.number, &MadeUp::new());
         let each = over.recorded.iter().map(|one| {
             let parts = one.stretches.iter();
             let parts = parts
@@ -2189,8 +2213,15 @@ mod tests {
             waits: false,
         };
         let id = |id: &str| id.parse::<Id>().unwrap();
-        let missing = "The end of the song's history can't be read, so what was done after change 412 is missing.";
-        let notes = [missing.to_string()];
+        let note = |trouble, says: &str| Note::new(trouble, says.into());
+        let notes = [
+            note(Trouble::HistoryLost, "It has words of its own."),
+            note(Trouble::Passing, "Nobody can do anything about it."),
+            note(
+                Trouble::Other,
+                "Some changes in this song are by someone whose name dawai doesn't know: a7.",
+            ),
+        ];
         let opened = Opened {
             by: Some("Moss"),
             before: Some("First song"),
@@ -2350,15 +2381,12 @@ mod tests {
                     ),
                     one("resonance", Some(id("c4")), vec![stretch(0.0, 2.25)], true),
                 ];
-                let mut written = Answer::recorded(
-                    36,
-                    &RecordingOver {
-                        asked: None,
-                        recorded,
-                    },
-                );
-                written.by_itself["number"] = 433.into();
-                json(written.text())
+                let over = RecordingOver {
+                    asked: None,
+                    number: Some(433),
+                    recorded,
+                };
+                json(Answer::recorded(36, &over).text())
             }),
             (
                 "dawai-recording-off",
@@ -2554,6 +2582,23 @@ mod tests {
                     saving: saving(&Saving::Failing(
                         "The disk is full. Make room, and dawai saves again by itself.".into(),
                     )),
+                    ..Now::default()
+                }),
+            ),
+            (
+                "dawai-troubles",
+                now(Now {
+                    troubles: troubles(&[
+                        Trouble::OldestLost,
+                        Trouble::EndLost {
+                            after: Some(1_798_032_720_000),
+                        },
+                        Trouble::CantTellWhoHasIt,
+                        Trouble::Passing,
+                        Trouble::Other,
+                        Trouble::NearlyFull,
+                        Trouble::NotRemembered,
+                    ]),
                     ..Now::default()
                 }),
             ),
@@ -3138,6 +3183,7 @@ mod tests {
             bars: example["bars"].clone(),
             playback: example["playback"].clone(),
             saving: example["saving"].clone(),
+            troubles: example["troubles"].clone(),
             volume: example["volume"].clone(),
             next: example["next"].clone(),
             moved: example["moved"].clone(),

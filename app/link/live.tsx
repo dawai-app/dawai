@@ -22,6 +22,7 @@ import { removedBy } from "./who.ts";
 import { noLongerClips } from "./keep.ts";
 import { savedAs, useSaving } from "./saving.ts";
 import type { Stuck } from "./socket.ts";
+import { inTurn, useTroubles } from "./troubles.ts";
 import { place } from "./units.ts";
 
 /** Until there's a first song nothing is wrong yet: that takes less than a blink. */
@@ -116,6 +117,7 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
     } }] } : {};
     say({ id: "another song", text, ...(notes.length > 0 && { stays: true }), ...back });
   }, [known.run]);
+  useTroubles(known, setSaid);
   useHeardLater(known, who, say, unsay);
   useSilent(known, silent, say, unsay);
   useStopped(known, who, act, say, unsay);
@@ -138,7 +140,7 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
   if (stuck) return <><NoDrops /><CouldNotStart why={sentence(stuck.wrong).trim()} first={stuck.first ? onFirst : undefined} again={ABOUT_A_SONG.test(stuck.wrong) ? undefined : again} /></>;
   if (known.state === "opening") return <><NoDrops /><NotYet there={known.there} quit={quit} /></>;
   // By `key`: it keeps what's selected and open by ids, so it begins afresh with another song.
-  return <Movers value={names}><Window key={known.songs} none={!music} fault={fault} quit={quit} song={song} now={now} act={act} trouble={troubleOf(known)} saved={savedAs(known.saving)} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} volume={volume} unheard={playback.unheard} said={said} onSaid={unsay} importing={importing} onChosen={dawai.choose} first={known.songs ? undefined : first} /></Movers>;
+  return <Movers value={names}><Window key={known.songs} none={!music} fault={fault} quit={quit} song={song} now={now} act={act} trouble={troubleOf(known)} saved={savedAs(known.saving)} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} volume={volume} unheard={playback.unheard} said={inTurn(said)} onSaid={unsay} importing={importing} onChosen={dawai.choose} first={known.songs ? undefined : first} /></Movers>;
 }
 
 /** Where there's no window to take it, what's dropped does nothing. Without this the browser would leave dawai and open the

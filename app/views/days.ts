@@ -9,6 +9,13 @@ function nameOf(day: Date, today: Date) {
   return `${word({ weekday: "long" })} ${day.getDate()} ${word({ month: "long" })}${day.getFullYear() === today.getFullYear() ? "" : ` ${day.getFullYear()}`}`;
 }
 
+/** "today" or "on 23 December", with the year if it's another one. */
+export function onDay(at: number, now = new Date()) {
+  const day = new Date(at);
+  if (day.toDateString() === now.toDateString()) return "today";
+  return `on ${day.getDate()} ${day.toLocaleDateString("en-GB", { month: "long" })}${day.getFullYear() === now.getFullYear() ? "" : ` ${day.getFullYear()}`}`;
+}
+
 /** Each line, newest first, and the day it begins if that's before today. One without a date is of the day of the one above it,
  *  and so is one that says it's later than that, because a clock was changed. */
 export function byDay<L extends { date?: number }>(lines: readonly L[], now = new Date()): { day?: { key: string; name: string }; line: L }[] {
