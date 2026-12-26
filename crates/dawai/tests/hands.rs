@@ -756,7 +756,6 @@ fn typing_the_number_of_a_waiting_edit_is_heard_at_once() {
     }
 }
 
-/// Where a window begins with this setting: at what it's told is heard, or else at what the song has.
 /// What the song calls it. A cable has only how far it moves what it goes to.
 fn field(id: Id, setting: &str) -> String {
     match id.kind() {
@@ -765,6 +764,7 @@ fn field(id: Id, setting: &str) -> String {
     }
 }
 
+/// Where a window begins with this setting: at what it's told is heard, or else at what the song has.
 fn begins(open: &mut OpenSong, node: Id, setting: &str) -> f64 {
     let told = Dawai::moving(open).into_iter();
     let mut told = told.filter(|one| one.node == node && one.setting == setting);

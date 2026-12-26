@@ -186,6 +186,32 @@ fn undoing_one_that_waits_brings_no_other_forward() {
     }
 }
 
+/// After the person's turn somebody changed the same and took it back, and one of those two still waits. Neither is ever heard after
+/// the person's undo.
+#[test]
+fn what_was_taken_back_since_is_never_heard() {
+    for lands_first in [false, true] {
+        let mut t = tried();
+        t.turn(-20.0, agent(When::AtBar(9)));
+        let turned = t.turn(-31.0, person());
+        let louder = t.turn(-3.0, agent(When::AtBar(if lands_first { 2 } else { 5 })));
+        if lands_first {
+            assert_eq!(t.in_bar(2), -3.0);
+            t.undo(louder, agent(When::AtBar(5)));
+        } else {
+            t.undo(louder, person());
+            assert_eq!(t.level(), -31.0);
+        }
+        t.undo(turned, person());
+        for bar in 2..=10 {
+            let heard = t.in_bar(bar);
+            assert_eq!(heard, -20.0, "bar {bar}, lands first: {lands_first}");
+        }
+        assert!(t.waiting().is_empty());
+        assert!(t.stage.sound() == t.stage.song().records());
+    }
+}
+
 /// An agent takes back its own edit, that has landed or not, and a person brings the edit back before its bar. A value waits again. With
 /// a note's velocity in the same edit, all of it is heard at once: never the one without the other.
 #[test]

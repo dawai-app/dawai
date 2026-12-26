@@ -174,13 +174,20 @@ fn both_do_more(undo: &Change, other: &Change) -> bool {
 /// Which undos do that, once exactly these have landed. `all` is the song's changes but for those that left the queue unheard, and
 /// `early` the undos that landed before what they undid.
 ///
-/// An older change to the same setting still waits, and what the undo gives back in the song is that one's value.
+/// An older change to the same setting still waits, and what the undo gives back in the song is that one's value. Not if a change
+/// between what it undid and itself still waited to set the same when it landed. `waited`: for each undo that has landed, what hadn't
+/// landed with it or before it.
 pub fn gives_back(
     all: &[&Change],
     landed: &BTreeSet<u64>,
     early: &BTreeSet<u64>,
+    waited: &BTreeMap<u64, BTreeSet<u64>>,
     made_on: &BTreeMap<u64, Vec<On>>,
 ) -> GivesBack {
+    let still_waited = |n: u64, undo: u64| match waited.get(&undo) {
+        Some(waited) => waited.contains(&n),
+        None => !landed.contains(&n),
+    };
     let mut gives = GivesBack::new();
     // For each of those, the older change that waits.
     let mut waits = BTreeMap::<(u64, Id, String), u64>::new();
@@ -222,7 +229,10 @@ pub fn gives_back(
                 let waiting = waiting.filter(|n| !both_do_more(change, by_number[n]));
                 let undone_on = { before.iter() }.find(|(n, ..)| *n == undone);
                 let is_same = undone_on.is_some_and(|(_, _, made_on)| made_on == on);
-                if let Some(waiting) = waiting.filter(|_| is_same) {
+                let mut since = { before.iter() }.map(|(n, ..)| *n);
+                let is_over_more = since
+                    .any(|n| undone < n && n < change.number && still_waited(n, change.number));
+                if let Some(waiting) = waiting.filter(|_| is_same && !is_over_more) {
                     let heard =
                         { before.iter().rev() }.find(|(n, ..)| *n < undone && landed.contains(n));
                     let by = heard.map_or(0, |(n, ..)| gave(*n).unwrap_or(*n));
@@ -230,7 +240,9 @@ pub fn gives_back(
                     waits.insert((change.number, spot.0, spot.1.clone()), waiting);
                 } else {
                     // Of a group, the oldest counts.
-                    gives.remove(&(change.number, spot.0, spot.1.clone()));
+                    let one = (change.number, spot.0, spot.1.clone());
+                    gives.remove(&one);
+                    waits.remove(&one);
                 }
             }
             before.push((change.number, undone, *on));

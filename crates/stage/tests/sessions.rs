@@ -498,6 +498,8 @@ struct Session {
     beside: BTreeSet<u64>,
     /// Undos that landed before what they undid.
     early: BTreeSet<u64>,
+    /// For each undo that landed, the changes before it that hadn't.
+    waited: BTreeMap<u64, BTreeSet<u64>>,
     /// The stage didn't find that a few others together would let a person's land.
     missed_some: bool,
     /// These asked for a bar that went by while their recording loaded.
@@ -690,6 +692,7 @@ impl Session {
             gone: BTreeSet::new(),
             beside: BTreeSet::new(),
             early: BTreeSet::new(),
+            waited: BTreeMap::new(),
             known: RefCell::new(None),
             missed_some: false,
             missed: BTreeSet::new(),
@@ -981,7 +984,7 @@ impl Session {
     fn gives_back(&self, landed: &BTreeSet<u64>, made_on: &BTreeMap<u64, Vec<On>>) -> GivesBack {
         let all = self.stage.song().since(0);
         let all: Vec<&Change> = all.filter(|c| !self.gone.contains(&c.number)).collect();
-        gives_back(&all, landed, &self.early, made_on)
+        gives_back(&all, landed, &self.early, &self.waited, made_on)
     }
 
     /// These land, and nothing is heard of those that somebody was told won't happen. One that was brought back since can be.
@@ -1275,6 +1278,13 @@ impl Session {
             let mut undone = self.change(*number).undoes.iter();
             if undone.any(|n| !earlier.contains(n) && !now.edits.contains(n)) {
                 self.early.insert(*number);
+            }
+            if let Some(oldest) = self.change(*number).undoes.iter().min().copied() {
+                let since = { self.stage.song().since(oldest) }.map(|c| c.number);
+                let since = since.take_while(|n| n < number);
+                let waited = since.filter(|n| !earlier.contains(n) && !now.edits.contains(n));
+                let waited = waited.collect();
+                self.waited.insert(*number, waited);
             }
             assert!(self.landed.insert(*number), "it lands once");
             assert!(!self.gone.contains(number));

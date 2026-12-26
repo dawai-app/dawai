@@ -350,7 +350,7 @@ impl<'a> Together<'a> {
                             id,
                         });
                     }
-                    let before = self.heard_before(change, fact, on, set);
+                    let before = self.heard_before(number, change, fact, on, set);
                     if before.is_none() {
                         self.is_under(number, fact);
                         self.remembers(number, fact, on, set);
@@ -423,9 +423,11 @@ impl<'a> Together<'a> {
 
     /// What an undo gives back if the song's own value is one that an older change still waits to set: what was heard before, with
     /// the change that had set that. By that mark the older one has something to do again. Not if the undo also brings back something
-    /// else that the older one does: an edit is never heard in halves.
+    /// else that the older one does: an edit is never heard in halves. And not if what came after the undone one still waits to set
+    /// the same: it's undone itself, and by that mark it would have something to do again too.
     fn heard_before(
         &self,
+        number: u64,
         undo: &Pending,
         fact: &Fact,
         on: &On,
@@ -439,7 +441,7 @@ impl<'a> Together<'a> {
         }
         let all = (*id, *field, 0)..=(*id, *field, u64::MAX);
         let mut all = self.under.range(all);
-        all.find_map(|((_, _, undone), under)| {
+        let before = all.find_map(|((_, _, undone), under)| {
             if !undo.undoes.contains(undone) || under.on != *on {
                 return None;
             }
@@ -452,8 +454,15 @@ impl<'a> Together<'a> {
             let is_the_songs = matches!(fact, Fact::Set { now: its, .. } if its == now);
             let is_whole = || !undo.brings_more_of(&self.landing.pending[older]);
             (is_the_songs && of == on && !set.contains(older) && is_whole())
-                .then(|| (under.was.clone(), under.mark))
-        })
+                .then_some((*undone, under))
+        });
+        let (undone, under) = before?;
+        let mut since = self.landing.pending.range(undone + 1..number);
+        let waits = since.any(|(since, change)| {
+            let mut facts = change.facts.iter();
+            !set.contains(since) && facts.any(|fact| sets_the_same(fact, *id, *field))
+        });
+        (!waits).then(|| (under.was.clone(), under.mark))
     }
 
     /// What to do to the sounding copy, from what's there now to where it ends up.
