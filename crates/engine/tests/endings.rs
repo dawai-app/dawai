@@ -15,6 +15,9 @@ const START: Start = Start {
 /// How long the recording is, in samples: a quarter of a second.
 const LONG: usize = 12_000;
 
+/// How long it then takes to go out, because it ends loud: 1 ms.
+const OUT: usize = 48;
+
 fn still(x: f32) -> Set {
     Set::Still(x)
 }
@@ -67,7 +70,7 @@ fn a_drum_plays_to_its_end_however_short_or_long_its_note() {
             w.plays(once([note(100, long, 60, 127)]));
             let heard = w.hear(tempo(120.0), notes, START, 40_000);
             assert!((2_505..2_500 + LONG).all(|i| (heard[i][0] - 1.0).abs() < 1e-5));
-            assert!(heard[2_500 + LONG..].iter().all(|x| x[0] == 0.0));
+            assert!(heard[2_500 + LONG + OUT..].iter().all(|x| x[0] == 0.0));
         }
     }
 }
@@ -87,7 +90,10 @@ fn what_rings_on_after_the_end_fades_with_it() {
         .map(|w| (w[1][0] - w[0][0]).abs());
     assert!(steps.fold(0.0, f32::max) < 0.02, "it's cut off");
     let last = last(&heard);
-    assert!((LONG + 100..LONG + 300).contains(&last), "{last}");
+    assert!(
+        (LONG + OUT + 100..LONG + OUT + 300).contains(&last),
+        "{last}"
+    );
 }
 
 #[test]
@@ -127,7 +133,7 @@ fn a_note_that_would_never_end_is_let_go() {
         w.find(off).on = false;
         w.chain(&[off, notes]);
     });
-    assert_eq!(unheard, LONG - 1);
+    assert_eq!(unheard, LONG + OUT - 2);
 }
 
 #[test]
@@ -143,8 +149,8 @@ fn the_end_of_the_sound_is_for_each_voice() {
     for (from, to, wants) in [
         (5, second, 1.0),
         (second + 5, LONG, 2.0),
-        (LONG, second + LONG, 1.0),
-        (second + LONG, 30_000, 0.0),
+        (LONG + OUT, second + LONG, 1.0),
+        (second + LONG + OUT, 30_000, 0.0),
     ] {
         assert!(heard[from..to].iter().all(|x| (x[0] - wants).abs() < 1e-5));
     }
@@ -576,4 +582,55 @@ fn a_box_on_another_track_chokes_nothing() {
         w.chain(&[notes, mix]);
     }
     assert_eq!(w.hear(tempo(120.0), mix, START, 20_000)[15_000][1], 2.0);
+}
+
+/// A recording that's 1 all through, this long, with a loop over the whole of it and a length in beats, in a box on its own.
+fn round(w: &mut Write, notes: NodeId, rate: f32, long: usize) {
+    let drum = sampler(w, notes, false);
+    let audio = Arc::new(kit::Audio {
+        rate,
+        root: 60.0,
+        beats: Some(0.5),
+        loops: Some((0, long)),
+        sound: vec![[1.0; 2]; long].into(),
+    });
+    w.find(drum).list[0].values[0] = EntryValue::Sample(Some(audio));
+    w.chain(&[drum, notes]);
+}
+
+/// A note for every round of a looping recording. A round is 481 ticks, so it ends partway through a block.
+#[test]
+fn a_note_every_round_is_not_heard_twice_where_they_join() {
+    let ticks = 481;
+    for (rate, long) in [(48_000.0, 12_025), (44_100.0, 11_048)] {
+        let mut w = Write::default();
+        // An attack of 1 ms, as a new box has: the one here comes in ten times as fast.
+        let notes = w.node("notes", &[("attack", still(1.0)), ("velocity", still(0.0))]);
+        round(&mut w, notes, rate, long);
+        let each = [0, 1, 2].map(|n| note(n * ticks, ticks, 60, 127));
+        w.plays(once(each));
+        let heard = w.hear(tempo(120.0), notes, START, 40_000);
+        let rounds = &heard[100..3 * ticks as usize * 25 - 100];
+        let (least, most) = rounds.iter().fold((2.0f32, 0.0f32), |(least, most), x| {
+            (least.min(x[0]), most.max(x[0]))
+        });
+        assert!(
+            least > 0.95 && most < 1.2,
+            "at {rate}: from {least} to {most}"
+        );
+    }
+}
+
+#[test]
+fn a_short_note_plays_a_looping_recording_to_the_end_once() {
+    for (long_note, is_over) in [(10, true), (2_000, false)] {
+        let mut w = Write::default();
+        let notes = to_the_end(&mut w);
+        round(&mut w, notes, 48_000.0, LONG);
+        w.plays(once([note(0, long_note, 60, 127)]));
+        let heard = w.hear(tempo(120.0), notes, START, 40_000);
+        assert!((100..LONG).all(|i| (heard[i][0] - 1.0).abs() < 1e-5));
+        let after = last(&heard);
+        assert_eq!(after < LONG + 300, is_over, "{long_note} ticks: {after}");
+    }
 }
