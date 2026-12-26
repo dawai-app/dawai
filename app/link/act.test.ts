@@ -9,7 +9,7 @@ import { Dawai } from "./dawai.ts";
 import { NODES, Writing } from "./songs.ts";
 import type { Ask, Waiting } from "./messages.ts";
 import { aheadOf, comingOf, happenedOf, loopOf, peopleOf, Shapes, songOf } from "./now.ts";
-import { Pretend } from "./pretend.ts";
+import { INSTRUCTIONS, Pretend } from "./pretend.ts";
 import { rampsOf } from "./ramps.ts";
 
 const settled = () => new Promise<void>((r) => setImmediate(r));
@@ -295,7 +295,7 @@ test("an agent keeps its shape, whatever order they come in and whoever is new",
 test("the address for agents: asked for only when it's wanted, and only if dawai can say it", async () => {
   const { act, asked, pretend, said } = await start();
   assert.deepEqual(asked(), []);
-  assert.deepEqual(await act.connect!(), { address: `http://127.0.0.1:7373/mcp/${pretend.key}`, key: pretend.key });
+  assert.deepEqual(await act.connect!(), { address: `http://127.0.0.1:7373/mcp/${pretend.key}`, key: pretend.key, instructions: INSTRUCTIONS });
   assert.deepEqual(asked(), [{ is: "address" }]);
   pretend.refusal = { wrong: "Something else is using dawai's address", fix: "Close it" };
   assert.deepEqual(await act.connect!(), { wrong: "Something else is using dawai’s address. Close it." });

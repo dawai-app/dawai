@@ -884,8 +884,7 @@ impl Answer {
     }
 
     pub fn address(ask: u64, at: &Address) -> Answer {
-        let mut by_itself =
-            json!({"is": "answer", "ask": ask, "address": at.address, "key": at.key});
+        let mut by_itself = json!({"is": "answer", "ask": ask, "address": at.address, "key": at.key, "instructions": at.instructions});
         if at.is_new {
             by_itself["new_key"] = true.into();
         }
@@ -1553,6 +1552,7 @@ mod tests {
             address: "http://127.0.0.1:7373/mcp/0a1b2c3d".into(),
             key: "0a1b2c3d".into(),
             is_new: true,
+            instructions: "# Making music in dawai\n",
         };
         let refused = stage::Refused::Stage {
             wrong: "412 isn't waiting any more".into(),

@@ -1374,3 +1374,24 @@ fn a_clips_automation_isnt_kept_in_another_unit() {
         }
     }
 }
+
+/// Keep says when a slow movement will be elsewhere, and knows one by its `cycle` or `every`: see `keep/sways.rs`. If this fails for a
+/// new node, ask whether it goes by the song's time, and add it there if so.
+#[test]
+fn keep_knows_every_node_that_goes_by_the_songs_beats() {
+    let nodes = translator::nodes();
+    let all = nodes.all().iter().flat_map(|node| {
+        let beats = node.settings.iter().filter(|of| of.unit == "beats");
+        beats.map(|of| (node.id, of.id))
+    });
+    let mut all: Vec<_> = all.collect();
+    all.sort_unstable();
+    let these = [
+        ("chorus", "cycle"),
+        ("echo", "time"),
+        ("lfo", "cycle"),
+        ("random", "every"),
+        ("stutter", "slice"),
+    ];
+    assert_eq!(all, these);
+}

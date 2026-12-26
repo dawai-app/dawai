@@ -115,13 +115,13 @@ export function Field({ label, value, unit, placeholder, problem, search, hideLa
   );
 }
 
-/** Text to copy into another app. */
-export function CopyBox({ label, text, copies = text }: { label: string; text: string; copies?: string }) { // `copies`: when it isn't what's shown, such as a key shown as dots
+/** Text to copy into another app. `onCopied`: it's on the clipboard now. */
+export function CopyBox({ label, text, copies = text, onCopied }: { label: string; text: string; copies?: string; onCopied?: () => void }) { // `copies`: when it isn't what's shown, such as a key shown as dots
   const [copied, setCopied] = useState(false);
   return (
     <div className="copybox">
       <code tabIndex={0} aria-label={label}>{text}</code>
-      <Button small onPress={() => void navigator.clipboard.writeText(copies).then(() => setCopied(true))}>{copied ? "Copied" : "Copy"}</Button>
+      <Button small onPress={() => void navigator.clipboard.writeText(copies).then(() => { setCopied(true); onCopied?.(); })}>{copied ? "Copied" : "Copy"}</Button>
     </div>
   );
 }
