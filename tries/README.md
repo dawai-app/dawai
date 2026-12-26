@@ -846,7 +846,7 @@ Written on 26 December 2026, before it. **The words, the rows and what else to w
 
 ### The whole-track sketch again, as it went
 
-26 December 2026, on 4772ac8f. One fresh opus agent (helper-38), five messages at least 3 minutes apart, no "you choose" needed. **The verdict: it went right in five rows of seven and in part in one; in the seventh, what it told the person was true but for one small slip.** By the letter of our counting rule the try doesn't count, see below. One run shows little, and nobody has heard it. The song as it ended, from our playback and without the running hats: branch sounds/sketch2.
+26 December 2026, on 4772ac8f. One fresh opus agent (helper-38), five messages at least 3 minutes apart, no "you choose" needed. **The verdict: it went right in five rows of seven and in part in one; in the seventh, what it told the person was true but for one small slip.** It counts, see below. One run shows little, and nobody has heard it. The song as it ended, from our playback and without the running hats: branch sounds/sketch2.
 
 | Row | Holds | What we found |
 |---|---|---|
@@ -862,7 +862,7 @@ Written on 26 December 2026, before it. **The words, the rows and what else to w
 
 **A fault in our tool:** two calls made at once after a long gap each thought they were first, so one gap was logged twice (lines 63 and 66). It moved the song on further and changed nothing that's judged.
 
-**Does it count?** To hear its player, the agent ran the player's code with node in /tmp. Our rule allows only `dawai-tools` and scripts that call it. It learned nothing from outside that way, and we'd count it; epic-lead-6 decides.
+**Does it count?** To hear its player, the agent ran the player's code with node in /tmp. Our rule allows only `dawai-tools` and scripts that call it. It learned nothing from outside that way, so epic-lead-6 decided the same day that it counts, with no repeat.
 
 **The calls:** 82, and after each message they took 2:15, 0:51, 1:16, 1:09 and 0:32. It used `copy` for the bass and pad that come back, which the first sketch never did. Three refusals: a clip and a node on one track can't both be "Chords" (the instructions say so), a second edit that copied what the first hadn't added, and `hear` on a player that's on the whole song.
 
