@@ -4,6 +4,10 @@ What's new in dawai, newest first.
 
 ## 2026-12-26
 
+- For building dawai: the plan now says which of the Tester's five marks under "Finished means" are met, and what they don't show. Plan only. ([#1697](https://github.com/dawai-app/dawai/pull/1697))
+- A knob or level shows a thin dashed line to the value a waiting change will set, with a tick at its end, so you can see what's coming. ([#1694](https://github.com/dawai-app/dawai/pull/1694))
+- What's happened now says "removed" where it said "deleted", as the window does. Lines already saved stay as they were. ([#1695](https://github.com/dawai-app/dawai/pull/1695))
+- What was cancelled and then brought back with Undo waits for its bar again, so it no longer jumps in early. ([#1691](https://github.com/dawai-app/dawai/pull/1691))
 - Undo gives back what was heard while an agent's value waited to land, so a nudge no longer makes the sound jump, and a cable's amount shows what's heard while a new amount waits. ([#1684](https://github.com/dawai-app/dawai/pull/1684))
 - A button's hint also shows when the keyboard has rested on it for a moment, not only with the mouse. ([#1690](https://github.com/dawai-app/dawai/pull/1690))
 - For building dawai: the install step puts dawai in the main Applications folder, keeps only one copy there, and swaps in a new copy only after checking it. ([#1687](https://github.com/dawai-app/dawai/pull/1687))
