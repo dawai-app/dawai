@@ -351,6 +351,26 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
     return done;
   };
   const inSong = (m: Said) => (trouble || m.show === undefined ? [] : [{ name: "Show it", onPress: () => { onSaid(m.id); toClip(m.show!); } }]);
+  // "Hear it" on the notice after a Keep or "Put in the song": Song with those bars in sight, and it plays from the first.
+  const hear = (from: number, to: number) => {
+    setView("Song");
+    line.reveal(to - 0.001); // the last of them first, so that the first is what's sure to be seen
+    line.reveal(from);
+    void act.hearIt!(from).then((done) => { if (done) line.following = true; });
+  };
+  /** Where what a notice is about is now, while it's still there. */
+  const heard = (m: Said) => {
+    if (m.put) {
+      const ids = new Set(m.put.copies.map((c) => c.id)), there = song.tracks.flatMap((t) => t.placed.filter((p) => ids.has(p.clip.id!)));
+      return there.length ? { from: Math.min(...there.map((p) => p.from)), to: Math.max(...there.map((p) => p.from + p.beats)) } : undefined;
+    }
+    const line = song.happened.find((e) => e.id === m.kept);
+    return line && line.keep !== undefined && !line.undone ? m.bars : undefined;
+  };
+  const hears = (m: Said) => {
+    const at = trouble || !act.hearIt || act.cannot?.has("seek") || act.cannot?.has("play") ? undefined : heard(m);
+    return at ? [{ name: "Hear it", label: m.put ? "Hear it: what was put in the song" : "Hear it: what was kept", onPress: () => hear(at.from, at.to) }] : [];
+  };
   const changes = (m: Said) => {
     const put = !trouble && m.put;
     if (put) return [{ name: "Change", label: "Change where it goes", onPress: () => { onSaid(m.id); setPutBox({ ...put, n: ++boxes.current }); } }];
@@ -368,7 +388,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       side={!none && <AgentsPanel song={song} playing={live.now.playing} act={act} agents={agents} onConnect={() => connect(true)} onChangeKeep={trouble ? undefined : (of, bars, newest) => openKeep({ of, bars, newest })} />}
       sounds={!none && <SoundsPanel song={song} selected={selected} act={act} search={searched} onBack={back} onAdded={select} onEffect={effectAdded} importing={importing} />}
       notices={<>
-        <Notices onGone={onSaid} messages={said.map((m) => ({ ...m, actions: [...(m.actions ?? []), ...changes(m), ...shows(m), ...inSong(m)] }))} />
+        <Notices onGone={onSaid} messages={said.map((m) => ({ ...m, actions: [...hears(m), ...(m.actions ?? []), ...changes(m), ...shows(m), ...inSong(m)] }))} />
         <span ref={putAt} className="put-at" />
         {menus}
         {putBox && putAt.current && <PutBox key={putBox.n} put={putBox} under={putAt.current} change={changePut} onClose={() => setPutBox(undefined)} />}

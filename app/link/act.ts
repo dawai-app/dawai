@@ -308,6 +308,20 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
       if (t) void ask("back", { track: t.id as Id }).then((o) => { if (!left(t.id, o)) tell(o, { name: t.name, done: "given back to the song", doing: "giving back to the song" }); });
     },
     seek: (beat) => void ask("jump", { at: Math.max(0, Math.round(beat * 1000) / 1000) }),
+    // "Hear it" on a notice. It's playing, not an edit. In this order, so that with a "back" that waits for a bar line, the jump
+    // to one lands both, and the clips aren't heard over the first bar.
+    hearIt: async (beat) => {
+      const WHAT = { name: "Hear it", done: "done", doing: "doing" };
+      if (dawai.known().plays.length) {
+        const o = await ask("back", { all: true });
+        if (o.is !== "done") return void tell(o, { ...WHAT, name: "Back to the song" });
+      }
+      const o = await ask("jump", { at: Math.max(0, Math.round(beat * 1000) / 1000) });
+      if (o.is !== "done") return void tell(o, WHAT);
+      const { playing, silent } = dawai.known().playback;
+      if (!playing || silent) tell(await ask("play", {}), WHAT); // with the sound off, this turns it on
+      return true;
+    },
     level: (track, value) => strip(track, "level", value),
     pan: (track, value) => strip(track, "pan", value),
     mute: (track) => {
