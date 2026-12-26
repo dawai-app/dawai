@@ -2,6 +2,7 @@
 use super::bars;
 use super::copy;
 use super::curve;
+use super::double::Doubled;
 use super::files;
 use super::from_song;
 use super::marks;
@@ -28,6 +29,8 @@ pub enum Act {
         diff: Diff,
     },
     Shape(Shape),
+    /// A clip's loop, made twice as long.
+    Doubled(Doubled),
     Add(NewClip),
     Curve(curve::Diff),
     Stretch(curve::Stretch),
@@ -91,6 +94,8 @@ pub struct Told {
     pub(super) unheard: HashSet<Id>,
     /// New clips that have the same notes as another.
     same: usize,
+    /// Clips that were said to have lost what was past their loop's end.
+    pub(super) removed: HashSet<Id>,
 }
 
 /// The most of those a reply shows the step for.
@@ -280,6 +285,7 @@ impl Act {
                 }));
             }
             Act::Curve(diff) => diff.put(draft)?,
+            Act::Doubled(doubled) => return doubled.put(draft).map(Act::Doubled),
             Act::Stretch(_)
             | Act::Cut(_)
             | Act::Recorded(_)
@@ -362,6 +368,10 @@ impl Act {
                     line.push_str(&silent(shape.clip));
                 }
                 vec![line]
+            }
+            Act::Doubled(doubled) => {
+                let unheard = silent(doubled.clip);
+                doubled.lines(reading, outcome, told, &unheard)
             }
             Act::Add(clip) => {
                 let there = clip.id.filter(|id| song.get(*id).is_some());
