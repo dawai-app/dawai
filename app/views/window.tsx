@@ -13,7 +13,7 @@ import { Export, NO_EXPORT } from "./export.tsx";
 import { Mastering } from "./mastering.tsx";
 import { Measure } from "./measure.tsx";
 import { kept, NOTHING_MEASURED } from "./measured.ts";
-import type { KeepAsked } from "./keep.tsx";
+import { KeepBox, type KeepAsked } from "./keep.tsx";
 import { SoundsPanel, type Search } from "./sounds.tsx";
 import { openSound, type AtBox } from "./tabs/sound.tsx";
 import { useGoto } from "./goto.tsx";
@@ -127,7 +127,15 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
     if (asked) keepAt.current?.querySelector("button")!.focus();
     setKeepBox(asked && { ...asked, n: ++boxes.current });
   };
-  // The form under "Change" after "Put in the song". It takes that notice's place, at the bottom.
+  // The box beside a notice has no button of its own to give the keyboard back to, so it goes to Keep's. Not if it's gone
+  // elsewhere, as by a click there.
+  const closeBeside = () => {
+    const at = document.activeElement;
+    if (at === document.body || at?.closest("[popover]")) keepAt.current?.querySelector("button")!.focus();
+    openKeep();
+  };
+  // The form under "Change" after "Put in the song". It takes that notice's place, at the bottom, and so does the box
+  // above from a notice.
   const [putBox, setPutBox] = useState<Put & { n: number }>(), putAt = useRef<HTMLSpanElement>(null);
   const [exporting, setExporting] = useState(NO_EXPORT); // the Master tab's form, also while another tab is shown
   const [measured, setMeasured] = useState(NOTHING_MEASURED); // the same, and earlier measurements for "was"
@@ -447,7 +455,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
     const put = !trouble && m.put;
     if (put) return [{ name: "Change", label: "Change where it goes", onPress: () => { onSaid(m.id); setPutBox({ ...put, n: ++boxes.current }); } }];
     const line = !trouble && song.happened.find((e) => e.id === m.kept);
-    return line && line.keep !== undefined && !line.undone ? [{ name: "Change", label: "Change what was kept", onPress: () => { onSaid(m.id); openKeep({ of: line.id, bars: line.keep!, newest: line.newest }); } }] : [];
+    return line && line.keep !== undefined && !line.undone ? [{ name: "Change", label: "Change what was kept", onPress: () => { onSaid(m.id); openKeep({ of: line.id, bars: line.keep!, newest: line.newest, beside: true }); } }] : [];
   };
   const part = { song, now, act, open: openTab, grid, onGrid: setGrid };
   const shared = { part, keeping, selected, onSelect: pick, opened }, editor = { tabs: slots.tabs, tab, onTab: setTab, tall: { tall, onTall: setTall } };
@@ -460,7 +468,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   return (
     <Selected value={picked}><Tools value={slots.tools}><Connects value={connects}><Frame
       bar={bar}
-      top={<TopBar song={song} now={now} view={view} act={act} goto={goto} trouble={trouble} none={none} saved={saved} quit={quit} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} unheard={unheard} onView={setView} keepAt={keepAt} keeping={keepBox} onKeeping={openKeep} agents={agents} connecting={connecting} onConnecting={connect} />}
+      top={<TopBar song={song} now={now} view={view} act={act} goto={goto} trouble={trouble} none={none} saved={saved} quit={quit} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} unheard={unheard} onView={setView} keepAt={keepAt} keeping={keepBox?.beside ? undefined : keepBox} onKeeping={openKeep} agents={agents} connecting={connecting} onConnecting={connect} />}
       macros={!none && <Macros song={song} playing={now.playing} act={act} volume={volume} knobs={(id, e) => macros.current.set(id, e)} added={addedMacro} shows={showLink} ramping={ramping} />}
       road={trouble ? <SoundTrouble trouble={trouble} none={none} act={act} saved={saved} fault={fault} quit={quit} /> : <Road song={song} now={now} unused={!waited} onOpen={showChange} />}
       side={!none && <AgentsPanel openClip={trouble ? undefined : openClip} song={song} playing={live.now.playing} act={act} agents={agents} onConnect={() => connect(true)} onChangeKeep={trouble ? undefined : (of, bars, newest) => openKeep({ of, bars, newest })} />}
@@ -468,6 +476,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       notices={<>
         <Notices busy={busy} onGone={closed} messages={[...said, ...unsaid].map((m) => ({ ...m, actions: [...hears(m), ...toSound(m), ...(m.actions ?? []), ...changes(m), ...shows(m), ...inSong(m), ...inLane(m), ...inWay(m)] }))} />
         <span ref={putAt} className="put-at" />
+        {keepBox?.beside && putAt.current && <KeepBox key={keepBox.n} asked={keepBox} under={putAt.current} song={song} act={act} onClose={closeBeside} />}
         {menus}
         {putBox && putAt.current && <PutBox key={putBox.n} put={putBox} under={putAt.current} change={changePut} onClose={() => setPutBox(undefined)} />}
       </>}
