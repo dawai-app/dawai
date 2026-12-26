@@ -1,13 +1,13 @@
 // Stands in for dawai, in tests and the gallery only. It says what it's told to, in the order it's told, and knows no music: an
 // edit is done as it was asked, without looking whether it may be.
 import type { Connect, Hears, Line } from "./dawai.ts";
-import type { AboutFile, Ask, Chose, Does, PlayerNow, Stopped, Taken, TurnedOn, Exporting, Fault, Found, FoundKind, FromDawai, TempoTaken, Measuring, FromWindow, HelloAgain, HelloFile, Looping, MadeUp, NextBar, NodeInfo, NoteTool, Place, PlaceNow, Playback, Refused, Solo, Someone, Step, WhatItDid, WindowHello, Whole, Silent } from "./messages.ts";
+import type { AboutFile, Ask, Chose, Does, PlayerNow, Stopped, Taken, TurnedOn, Exporting, Fault, Found, FoundKind, FromDawai, TempoTaken, Measuring, FromWindow, HelloAgain, HelloFile, Looping, MadeUp, NextBar, NodeInfo, NoteTool, Place, PlaceNow, Playback, Refused, Solo, Someone, Step, WhatItDid, WindowHello, Whole, Silent, Recorded, Recording } from "./messages.ts";
 import type { Edit, Fact, Id, Kind, Thing } from "./records.ts";
 import { NOTE_TOOLS, SOUNDS } from "./songs.ts";
 
 /** What it gives for agents to read. */
 export const INSTRUCTIONS = "# Making music in dawai\n\nLook first.\n";
-const TAKES = ["loop", "edit", "turn", "undo", "cancel", "stop_agents", "play", "pause", "silence", "jump", "save", "address", "new_key", "launch", "stop", "back", "solo", "unsolo", "give_back", "ramp", "stop_ramp", "start", "turn_tempo", "let_go_tempo", "give_tempo_back", "try_note", "try_sound", "let_go_note", "volume", "songs", "open_song", "new_song", "export", "cancel_export", "show_export", "measure", "cancel_measure", "find", "would_keep", "keep", "file", "chosen", "here"];
+const TAKES = ["loop", "edit", "turn", "undo", "cancel", "stop_agents", "play", "pause", "silence", "jump", "save", "address", "new_key", "launch", "stop", "back", "solo", "unsolo", "give_back", "record", "ramp", "stop_ramp", "start", "turn_tempo", "let_go_tempo", "give_tempo_back", "try_note", "try_sound", "let_go_note", "volume", "songs", "open_song", "new_song", "export", "cancel_export", "show_export", "measure", "cancel_measure", "find", "would_keep", "keep", "file", "chosen", "here"];
 const LETTERS: Partial<Record<Kind, string>> = { note: "x", clip: "c", track: "t", node: "n", cable: "w", tempo: "b", signature: "g", section: "s" };
 
 export class Pretend {
@@ -75,6 +75,9 @@ export class Pretend {
   /** What a hand holds. As it knows no curves, only for as long as that's on it. */
   moved: Whole["moved"] = [];
   taken: Whole["taken"] = [];
+  recording: Whole["recording"] = null;
+  /** What the answer to `record` off says: a test says what was recorded, and by which change. */
+  wrote: { recorded: Recorded[]; number?: number } | undefined;
   players: PlayerNow[] = [];
   tempoTaken: TempoTaken | null = null;
   turnedOn: TurnedOn[] = [];
@@ -190,7 +193,7 @@ export class Pretend {
     this.secret += "+";
     this.#past.length = 0;
     this.song = new Map(song.map((x) => [x.id, x]));
-    this.#waits = []; this.#sent = []; this.#until = 0; this.moved = []; this.taken = []; this.players = []; this.turnedOn = [];
+    this.#waits = []; this.#sent = []; this.#until = 0; this.moved = []; this.taken = []; this.recording = null; this.players = []; this.turnedOn = [];
     this.cut();
   }
 
@@ -228,7 +231,7 @@ export class Pretend {
   whole(answers: Whole["answers"] = []) {
     const { number, playback, people, waiting, plays, loop, solo, bars, saving, volume, next, moved, taken, tempoTaken, happened, exports } = this;
     this.#soloTold = JSON.stringify(solo);
-    this.say({ is: "whole", number, song: [...this.song.values()], people, waiting, plays, loop, solo, bars, playback, saving, volume, next, moved, taken, tempo_taken: tempoTaken, turned_on: this.turnedOn, players: this.players, exports, measuring: this.measured, ...(happened && { happened, gone: this.gone }), answers });
+    this.say({ is: "whole", number, song: [...this.song.values()], people, waiting, plays, loop, solo, bars, playback, saving, volume, next, moved, taken, tempo_taken: tempoTaken, turned_on: this.turnedOn, players: this.players, exports, measuring: this.measured, recording: this.recording, ...(happened && { happened, gone: this.gone }), answers });
   }
 
   /** The requests that change the song. A drag is one: where a hand is before it lets go is no change yet. */
@@ -264,6 +267,10 @@ export class Pretend {
       if (!this.exports.some((e) => e.export === m.export)) return this.say(done({ is: "refused", ask: m.ask, wrong: "That export isn't there any more", why: "not_there" }));
       this.exporting(this.exports.map((e) => (e.export === m.export && (e.how === "waiting" || e.how === "going") ? { export: e.export, name: e.name, by: e.by, how: "cancelled" } : e)));
       return this.say(done({ is: "answer", ask: m.ask }));
+    }
+    if (m.is === "record") {
+      this.records(m.set === "on" ? { by: "p1", writing: [] } : null);
+      return this.say(done({ is: "answer", ask: m.ask, ...(m.set === "off" && { recorded: [], ...this.wrote }) }));
     }
     if (m.is === "find") return this.say(done({ is: "answer", ask: m.ask, found: this.#find(m.for, m.kind), more: 0 }));
     if (m.is === "new_song" && [...this.others, this.called].some((o) => o.toLowerCase() === m.name.toLowerCase())) return this.say(done({ is: "refused", ask: m.ask, wrong: `There's already a song called “${m.name}”.`, field: "name" }));
@@ -499,6 +506,9 @@ export class Pretend {
     }
     this.acts = { did: made, ids: { "?node": node } };
   }
+
+  /** Recording goes on or off: asked for here, by another window, or by itself. */
+  records(recording: Whole["recording"]) { this.say({ is: "recording", recording: (this.recording = recording ?? null) as Recording | null }); }
 
   /** A recording of a file that was brought, and with `sound` the track it's put on. */
   #sample(file: string, sound?: { sample?: string; to?: string }) {

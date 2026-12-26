@@ -22,6 +22,7 @@ import { noteActs } from "./notes.ts";
 import { trackActs } from "./tracks.ts";
 import { atPlace, signs } from "./units.ts";
 import { rampActs } from "./ramps.ts";
+import { recordActs } from "./record.ts";
 
 /** `say`: a notice at the bottom. The same `id` again takes its place, and `unsay` takes it away. `refuse`: under a row, until it's closed. `gesture`:
  *  another number after each press or key is let go, so a whole drag is one thing to undo. `letGo`: when what's down now is let
@@ -33,7 +34,7 @@ export interface Window {
   ready?: { vary: string; repeat: string }; say: (m: Said) => void; refuse: (row: string, why?: string, more?: { needs?: string[]; ways?: Way[] }) => void; gesture: () => number; letGo: () => Promise<"back" | undefined> | undefined; elsewhere: () => boolean; before: () => boolean; panelOpen?: () => boolean; unsay?: (id: string) => void; quit?: string }
 
 /** What dawai can't do yet, whatever it says it takes: the core has no way for it, or this window doesn't. */
-const NOT_YET = ["sample", "restart", "startSound", "record"];
+const NOT_YET = ["sample", "restart", "startSound"];
 
 /** What Play was last asked for, while that has no answer. It's kept by connection: what `acting` gives is made anew after a
  *  break, and a press held through it still counts. */
@@ -109,12 +110,12 @@ let backs = 0; // each has an id of its own, so each has its full time
 /** A notice about a change, with the way back from it. `number`: that change, and the notice goes once it's undone. `name`:
  *  what's said not to be undone, if the way back doesn't work. */
 export const noticing = (dawai: Dawai, ask: Dawai["ask"], tell: ReturnType<typeof telling>, { say, unsay }: Pick<Window, "say" | "unsay">) =>
-  (id: string, text: string, number?: number, { back = "Undo", name, clip, put, stays }: { back?: string; name?: string; clip?: string; put?: Said["put"]; stays?: boolean } = {}) => {
+  (id: string, text: string, number?: number, { back = "Undo", name, clip, put, stays, lane }: { back?: string; name?: string; clip?: string; put?: Said["put"]; stays?: boolean; lane?: Said["lane"] } = {}) => {
     const way = number !== undefined && dawai.known().takes.has("undo") ? { change: number, actions: [{ name: back, onPress: () => {
       unsay?.(id);
       void ask("undo", { number }).then((o) => tell(o, { ...(name === undefined ? { name: "That change", bare: true } : { name }), done: "undone", doing: "undoing" }));
     } }] } : { actions: [] };
-    say({ id, text, ...(clip !== undefined && { clip }), ...(put && { put }), ...(stays && { stays }), ...way });
+    say({ id, text, ...(clip !== undefined && { clip }), ...(put && { put }), ...(stays && { stays }), ...(lane && { lane }), ...way });
   };
 
 export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, before, panelOpen, unsay, quit: how, ready }: Window): Act {
@@ -281,7 +282,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     : o.is !== "gone" ? { wrong: "The connection to dawai broke, so that may not have happened." }
     : dawai.songs === songs ? { wrong: "dawai stopped and started again, so that may not have happened." } : undefined));
   const cannot = new Set(NOT_YET);
-  for (const [one, does] of [["loop", ["loop"]], ["undo", ["undo", "back"]], ["cancel", ["cancel"]], ["stop_agents", ["stopAgents"]], ["jump", ["seek"]], ["play", ["play"]], ["pause", ["play"]], ["silence", ["silence"]], ["launch", ["launch", "launchRow"]], ["stop", ["launch", "launchRow"]], ["back", ["backToSong"]], ["solo", ["solo", "clearSolo"]], ["unsolo", ["solo", "clearSolo"]], ["give_back", ["giveBack", "allBack"]], ["keep", ["keep"]], ["turn_tempo", ["turnTempo"]], ["give_tempo_back", ["giveTempoBack"]], ["ramp", ["ramp"]], ["stop_ramp", ["stopRamp"]], ["start", ["player", "startPlayer", "addPlayer"]]] as const) if (!takes.has(one)) for (const d of does) cannot.add(d);
+  for (const [one, does] of [["loop", ["loop"]], ["undo", ["undo", "back"]], ["cancel", ["cancel"]], ["stop_agents", ["stopAgents"]], ["jump", ["seek"]], ["play", ["play"]], ["pause", ["play"]], ["silence", ["silence"]], ["launch", ["launch", "launchRow"]], ["stop", ["launch", "launchRow"]], ["back", ["backToSong"]], ["solo", ["solo", "clearSolo"]], ["unsolo", ["solo", "clearSolo"]], ["give_back", ["giveBack", "allBack"]], ["keep", ["keep"]], ["turn_tempo", ["turnTempo"]], ["give_tempo_back", ["giveTempoBack"]], ["ramp", ["ramp"]], ["stop_ramp", ["stopRamp"]], ["record", ["record"]], ["start", ["player", "startPlayer", "addPlayer"]]] as const) if (!takes.has(one)) for (const d of does) cannot.add(d);
   const { stopRamp, ...ramps } = rampActs({ dawai, ask, tell });
   return {
     cannot,
@@ -292,6 +293,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     ...fillActs({ dawai, change, tell, notice }),
     ...trackActs({ dawai, change, tell, rename, notice, window: { gesture } }),
     ...keepActs({ dawai, ask, tell, say, unsay }),
+    ...recordActs({ dawai, ask, tell, notice }),
     ...(takes.has("export") && exportActs({ dawai, ask, reason: (why) => curly(reason(why)), say: (text) => say({ id: "no cancel", stays: true, text }) })),
     ...(takes.has("measure") && measureActs({ dawai, ask, reason: (why) => curly(reason(why)), say: (text) => say({ id: "no cancel measure", stays: true, text }) })),
     play: () => {

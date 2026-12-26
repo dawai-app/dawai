@@ -270,6 +270,7 @@ export interface Song {
   apart?: readonly Apart[]; // the settings a file would have otherwise than they're heard now
   back?: string; // on "Back to the song" while that waits, such as "Back next bar"
   off?: readonly string[]; // every setting whose automation is off, by name, such as "Lead cutoff". dawai doesn't say yet
+  recording?: true; // knob moves are being recorded. Only as dawai says it
   coming: Change[];
   tempoMoved?: MovedTempo;
   happened: Event[];
@@ -306,8 +307,9 @@ export interface Importing { rows: readonly Arriving[]; add: (files: readonly { 
 
 /** A notice at the bottom of the window. `kept`: it's about a Keep that can be changed, and this is its line in What's
  *  happened. `clip`: it's about a clip that was put in the grid, and can be shown there. `put`: it's about a copy put in the
- *  song, which can be changed. `show`: a clip in the song that it can show. */
-export interface Said extends Message { kept?: string; bars?: { from: number; to: number }; clip?: string; put?: Put; show?: string; change?: number; way?: Way }
+ *  song, which can be changed. `show`: a clip in the song that it can show.
+ *  `lane`: a setting's automation that it can show, on `track` if it's on one. */
+export interface Said extends Message { kept?: string; bars?: { from: number; to: number }; clip?: string; put?: Put; show?: string; lane?: { id: string; track?: string }; change?: number; way?: Way }
 
 /** What moves on every frame. Read from here while drawing, never through React. */
 export interface Now {
@@ -466,6 +468,7 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   volume: (to: Volume["db"]) => void | Promise<unknown>; // a hand has it here now. No edit, and there's nothing to undo
   giveTempoBack: () => void; // "Back to 126": the song's own again
   allBack: () => void; // "Turn automation back on": everything that's off
+  record: (on: boolean) => void; // "Record moves"
   keep: (what?: Keep) => NotKept | Promise<NotKept>; // without `what`, the last bars, as many as the core says
   wouldKeep?: (what: Keep) => WouldKeep | Promise<WouldKeep>; // asked before pressing Keep
   rampOf?: (to: MoveTarget) => Rampable | undefined; // nothing for a setting with nothing between two values

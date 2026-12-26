@@ -3,6 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { DropHere, gone, Notices, useFrame } from "../look/index.ts";
 import { position } from "./bars.ts";
 import { Connects, useConnecting, type ShowLink } from "./connecting.tsx";
+import { openAutomation } from "./tabs/automation.tsx";
 import { AgentsPanel, Frame, Macros, Road, SoundTrouble, TopBar, changeRow, goingTo, toHappened, type AskRamp, type Panel } from "./frame.tsx";
 import { Selected, Tools } from "./buttons.tsx";
 import { useChosen, type Choice } from "./chosen.ts";
@@ -377,6 +378,12 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
     return done;
   };
   const inSong = (m: Said) => (trouble || m.show === undefined ? [] : [{ name: "Show it", onPress: () => { onSaid(m.id); toClip(m.show!); } }]);
+  // "Show it" on the notice after recording. A big knob and Master are on no track, and every track shows their lanes.
+  const inLane = (m: Said) => (trouble || !m.lane ? [] : [{ name: "Show it", onPress: () => {
+    const { id, track } = m.lane!, on = song.tracks.find((t) => t.id === track) ?? song.tracks.find((t) => t.id === selected) ?? song.tracks[0];
+    onSaid(m.id);
+    if (on) openAutomation(openTab, on.id, id);
+  } }]);
   // "Hear it" on the notice after a Keep or "Put in the song": Song with those bars in sight, and it plays from the first.
   const hear = (from: number, to: number) => {
     setView("Song");
@@ -414,12 +421,12 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
     <Selected value={picked}><Tools value={slots.tools}><Connects value={connects}><Frame
       bar={bar}
       top={<TopBar song={song} now={now} view={view} act={act} trouble={trouble} none={none} saved={saved} quit={quit} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} unheard={unheard} onView={setView} keepAt={keepAt} keeping={keepBox} onKeeping={openKeep} agents={agents} connecting={connecting} onConnecting={connect} />}
-      macros={!none && <Macros song={song} act={act} volume={volume} knobs={(id, e) => macros.current.set(id, e)} added={addedMacro} shows={showLink} ramping={ramping} />}
+      macros={!none && <Macros song={song} playing={now.playing} act={act} volume={volume} knobs={(id, e) => macros.current.set(id, e)} added={addedMacro} shows={showLink} ramping={ramping} />}
       road={trouble ? <SoundTrouble trouble={trouble} none={none} act={act} saved={saved} fault={fault} quit={quit} /> : <Road song={song} now={now} unused={!waited} onOpen={showChange} />}
       side={!none && <AgentsPanel openClip={trouble ? undefined : openClip} song={song} playing={live.now.playing} act={act} agents={agents} onConnect={() => connect(true)} onChangeKeep={trouble ? undefined : (of, bars, newest) => openKeep({ of, bars, newest })} />}
       sounds={!none && <SoundsPanel song={song} selected={selected} act={act} search={searched} onBack={back} onAdded={select} onEffect={effectAdded} importing={importing} />}
       notices={<>
-        <Notices onGone={onSaid} messages={said.map((m) => ({ ...m, actions: [...hears(m), ...(m.actions ?? []), ...changes(m), ...shows(m), ...inSong(m), ...inWay(m)] }))} />
+        <Notices onGone={onSaid} messages={said.map((m) => ({ ...m, actions: [...hears(m), ...(m.actions ?? []), ...changes(m), ...shows(m), ...inSong(m), ...inLane(m), ...inWay(m)] }))} />
         <span ref={putAt} className="put-at" />
         {menus}
         {putBox && putAt.current && <PutBox key={putBox.n} put={putBox} under={putAt.current} change={changePut} onClose={() => setPutBox(undefined)} />}

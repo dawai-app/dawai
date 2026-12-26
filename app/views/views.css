@@ -123,6 +123,8 @@
 .ramp-box .field input { padding: 0 0 0 5px; }
 .record { display: grid; width: 100%; }
 .record .button { padding: 0; }
+.record .dim { margin-top: 4px; text-align: center; }
+.record .dim:empty { margin: 0; }
 .ramp-box { margin-top: auto; }
 /* As wide whatever it says, and two lines are kept for what would happen. */
 .keep-box { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; width: 260px; }
