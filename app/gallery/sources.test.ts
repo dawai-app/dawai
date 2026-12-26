@@ -49,7 +49,7 @@ test("a second thing is connected, typed, removed and undone from the keyboard, 
   await clean(page);
 
   // Back in the patch, it still has "Connect to…", and a cable to each of the two.
-  await panel.getByRole("button", { name: /sound$/ }).click();
+  await panel.locator(".back button").click();
   await page.locator(".patch .cable").first().waitFor();
   await lfo.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Connect to…" }).waitFor();
@@ -63,7 +63,7 @@ test("a second thing is connected, typed, removed and undone from the keyboard, 
   await page.getByRole("menu", { name: "What moves this" }).getByRole("menuitem", { name: "LFO" }).waitFor();
   await page.keyboard.press("Enter");
   await on(page, "How far LFO moves Compressor threshold");
-  await panel.getByRole("button", { name: /sound$/ }).click();
+  await panel.locator(".back button").click();
   await page.locator(`[data-box-id="${boxed().filter}"]`).getByRole("slider", { name: "Cutoff" }).focus();
   await page.keyboard.press("Meta+Enter");
   await page.getByRole("menuitem", { name: "What moves this" }).focus();
