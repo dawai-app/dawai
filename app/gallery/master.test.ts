@@ -150,7 +150,7 @@ test("Master's row stays clear of the cables to the tracks that scroll under it"
   // Every place a cable ends is above Master's row, unless it's one of Master's own.
   const over = () => page.evaluate(() => {
     const top = document.querySelector(".sound-row.master")!.getBoundingClientRect().top;
-    return [...document.querySelectorAll<SVGGeometryElement>(".cables .cable")].flatMap((p) => {
+    return [...document.querySelectorAll<SVGGeometryElement>(".sound .cables .cable")].flatMap((p) => {
       const m = p.getScreenCTM()!, all = p.getTotalLength(), end = p.getPointAtLength(all).matrixTransform(m);
       return end.y > top + 6 ? [Math.round(end.y - top)] : [];
     });
@@ -160,7 +160,7 @@ test("Master's row stays clear of the cables to the tracks that scroll under it"
     await page.locator(".sound").evaluate((e, part) => { e.scrollTop = e.scrollHeight * part; }, part);
     await settled(page);
     assert.deepEqual(await over(), []);
-    drawn += await page.locator(".cables .cable").count();
+    drawn += await page.locator(".sound .cables .cable").count();
   }
   assert.ok(drawn > 0);
   assert.deepEqual(faults, []);
