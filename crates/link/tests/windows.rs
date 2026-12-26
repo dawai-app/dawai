@@ -324,6 +324,32 @@ fn a_refusal_says_why_and_changes_nothing() {
     assert_eq!(are(&window.until(ask)), ["answer"]);
 }
 
+/// So that the person's next undo can try that one.
+#[test]
+fn a_refused_undo_of_a_persons_own_says_which_is_before_it() {
+    let (desk, mut window) = plays();
+    let bpm = |to: i64| json!({"is": "edit", "steps": [{"set": "b1", "field": "bpm", "now": to}]});
+    let name = json!({"is": "edit", "steps": [{"set": "song", "field": "name", "now": "Rain"}]});
+    let [first, second] = [name, bpm(100)].map(|asks| {
+        let ask = window.asks(asks);
+        window.until(ask).last().unwrap()["change"]["edit"].clone()
+    });
+    let agents = agents_tempo(&desk, 90.0, None, 5);
+    let ask = window.asks(json!({"is": "undo", "number": second}));
+    let refused = window.until(ask).pop().unwrap();
+    assert_eq!(
+        (&refused["is"], &refused["before"]),
+        (&json!("refused"), &first)
+    );
+    // Now an agent's own undo is in the way of redoing the agent's change: that's no step of the person's.
+    let again = agent_undoes(&desk, agents, 5);
+    let ask = window.asks(json!({"is": "undo", "number": agents}));
+    let refused = window.until(ask).pop().unwrap();
+    assert_eq!(refused["is"], "refused");
+    assert_eq!(refused["causes"][0]["number"], again);
+    assert_eq!(refused.get("before"), None);
+}
+
 #[test]
 fn a_drag_is_undone_as_one_and_two_windows_can_call_theirs_the_same() {
     let desk = Desk::new();

@@ -48,7 +48,7 @@ export class Pretend {
   /** Nothing is answered until `answer` is called. */
   holding = false;
   /** Said to the next request that comes to its answer, instead of doing it. */
-  refusal: Pick<Refused, "wrong" | "fix" | "field" | "why" | "id" | "causes" | "causes_in_all" | "needs_place" | "moment"> | undefined;
+  refusal: Pick<Refused, "wrong" | "fix" | "field" | "why" | "id" | "causes" | "causes_in_all" | "needs_place" | "moment" | "before"> | undefined;
   /** What it adds to its answer to `would_keep` and `keep`, such as what was kept. */
   keeping: ((m: Ask) => object) | undefined;
   /** What it answers `stop_agents` with. It ends nothing by itself. */
