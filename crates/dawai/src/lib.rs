@@ -25,6 +25,7 @@ mod keeping;
 mod kept;
 mod keys;
 pub mod launch;
+mod measuring;
 pub mod memory;
 mod open_song;
 pub mod outside;

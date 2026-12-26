@@ -199,7 +199,7 @@ pub fn carry_out(
                     None => cannot(number, &cant, dawai.people()),
                 },
                 Err(NotKept::Refused(refused)) => {
-                    Answer::refused(number, &refused, &Default::default(), you)
+                    Answer::refused(number, &refused, &Default::default(), you, dawai.people())
                 }
             }
         }

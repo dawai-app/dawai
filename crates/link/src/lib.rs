@@ -16,6 +16,7 @@ mod exports;
 mod files;
 mod keeps;
 mod line;
+mod measuring;
 mod messages;
 mod performs;
 mod songs;
@@ -28,6 +29,7 @@ pub use door::{Door, Heard, open};
 pub use exports::{Apart, Export, ExportIs};
 pub use files::{Cant, NotTaken, TakesFile};
 pub use line::Line;
+pub use measuring::{Broke, Clash, Measured, Measurement, MeasurementIs, OfTrack, ToMeasure};
 pub use messages::{Fault, Is, Opened, Someone, node_list};
 pub use songs::{OfSongs, SongsAnswer, SongsAsked, SongsWent, WantsExport};
 pub use sounds::{Not, NotAdded, Of, SOUNDS, Sort, Sound, add_node, add_sound, use_sound};
@@ -222,6 +224,18 @@ pub trait Dawai {
     }
     /// Stops the export with this number, whoever asked for it. One that has ended stays as it is. Says whether there's one.
     fn cancel_export(&mut self, _number: u64, _by: &Who) -> bool {
+        false
+    }
+    /// What was measured last, or is being measured. Nothing once another song is open.
+    fn measurement(&self) -> Option<Measurement> {
+        None
+    }
+    /// Begins to measure the song as it's written now, in place of the one before, and gives its number. If it can't, it says why.
+    fn measure(&mut self, _what: ToMeasure) -> Result<u64, String> {
+        Err("This dawai can't measure the song".into())
+    }
+    /// Stops the one with this number. One that has ended stays as it is. Says whether it's the one there is.
+    fn cancel_measure(&mut self, _number: u64) -> bool {
         false
     }
     /// Whether an agent that connects can do something to the song. Until then no window offers to connect one.

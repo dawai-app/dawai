@@ -26,8 +26,8 @@ const MOST_UNDONE: usize = 10;
 const KEPT: usize = 5;
 /// A bar with nothing louder than this is silent, as it is when it's measured.
 const SILENT: f32 = 0.001;
-/// How long stopping waits for the thread at most.
-const STOPS: Duration = Duration::from_secs(2);
+/// How long stopping waits at most, for this and for what's being measured.
+pub(crate) const STOPS: Duration = Duration::from_secs(2);
 /// How much of the disk stems leave free, so that the song can still be saved.
 const STAYS_FREE: u64 = 1_000_000_000;
 

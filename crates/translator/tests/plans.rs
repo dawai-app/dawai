@@ -498,7 +498,7 @@ fn what_a_player_gives_a_whole_track_is_heard_in_place_of_all_its_clips_also_whe
         };
         let by = ByPlayer {
             over: beats(4.0),
-            given: Some(given),
+            given: vec![given],
         };
         desk.performed.players.insert(track, by);
     };

@@ -22,6 +22,7 @@ use time::Ticks;
 use translator::{ByPlayer, Given, IsSet, Note};
 
 mod ahead;
+mod first;
 mod going;
 mod left_out;
 mod line;
@@ -30,7 +31,7 @@ mod settings;
 mod tracks;
 
 pub(crate) use ahead::Expected;
-pub use ahead::FirstLoops;
+pub use first::FirstLoops;
 pub use left_out::LeftOut;
 use line::Line;
 use rounds::Round;
@@ -58,8 +59,13 @@ pub enum Ended {
         n: u64,
         why: String,
     },
-    /// Its first run went wrong, so it never began.
-    DidntStart(String),
+    /// Its first run went wrong, so it never began. `by` tried to start it.
+    DidntStart {
+        why: String,
+        by: Who,
+        /// It ran out of its own time, or no answer came. A busy computer can do that to a good one.
+        busy: bool,
+    },
 }
 
 /// Whoever says it knows the names of people and players.
@@ -73,7 +79,7 @@ impl fmt::Display for Ended {
             }
             Ended::Late => f.write_str("stopped: it was late three loops in a row"),
             Ended::Failed { n, why } => write!(f, "failed in loop {n}: {why}"),
-            Ended::DidntStart(why) => write!(f, "didn't start: {why}"),
+            Ended::DidntStart { why, .. } => write!(f, "didn't start: {why}"),
         }
     }
 }
@@ -424,7 +430,13 @@ impl Stage {
         let mut all: BTreeMap<Id, ByPlayer> = over
             .map(|(track, over)| {
                 let over = Ticks(over.0.saturating_sub(began.0));
-                (*track, ByPlayer { over, given: None })
+                (
+                    *track,
+                    ByPlayer {
+                        over,
+                        given: vec![],
+                    },
+                )
             })
             .collect();
         for (track, one) in self.loops_now() {
@@ -437,13 +449,13 @@ impl Stage {
                 (None, OnTrack::Clip { .. }) => one.round.from.0 + one.round.apart - began.0,
                 _ => one.round.from.0,
             };
-            by.given = Some(Given {
+            by.given = vec![Given {
                 clip: one.clip,
                 from: Ticks(from),
                 begins: Ticks(from),
                 long: one.round.long,
                 notes: one.notes,
-            });
+            }];
         }
         all.into_iter()
     }
