@@ -1120,6 +1120,7 @@ impl Session {
     fn landed_now(&mut self, landed: Option<&Landed>, counts: &mut Counts) {
         let Some(now) = landed else { return };
         self.keeps_what_was_said(&now.edits, counts);
+        self.waited_for_their_swaps(&self.landed, &now.edits, counts);
         let mut count = |what: &str| *counts.entry(what.into()).or_default() += 1;
         self.tracks_since.push(tracks_of(self.stage.sound()));
         for cue in &now.cues {
@@ -1133,7 +1134,6 @@ impl Session {
             count("a person's went before an agent's");
         }
         let earlier = self.landed.clone();
-        self.waited_for_their_swaps(&earlier, &now.edits, counts);
         for number in &now.edits {
             assert!(self.landed.insert(*number), "it lands once");
             assert!(!self.gone.contains(number));

@@ -2633,6 +2633,7 @@ fn an_agents_launch_whose_clip_is_not_ready_gives_way_too() {
         for which in 0..3 {
             let mut t = tried();
             t.stage.play_to(1_000);
+            let track = t.track;
             cued(&mut t, &[Act::Silence { track }], agent(When::Now));
             let (clip, _) = makes_a_clip(&mut t, Some("rain.wav"));
             let launch = cued(&mut t, &[Act::Launch { clip }], agent(When::Bar));
@@ -2737,6 +2738,7 @@ fn both_parts_of_a_cut_clip_sound_the_same_while_a_change_to_it_waits() {
             };
             let waits = t.stage.edit(steps, agent(When::FourBars)).unwrap().unwrap();
             assert!(waits.landed.is_none());
+            let track = t.track;
             let steps = t.stage.make_steps(|song| {
                 let mut draft = song.draft();
                 cut(&mut draft, clip, track).unwrap();
