@@ -150,6 +150,12 @@ impl Stage {
         let Some(of) = setting(song, *node, id).filter(|of| of.can_be_automated()) else {
             return vec![];
         };
+        // The clip that's heard can be gone from the song, or the node on another track. No clip has a line for that.
+        let owner = |clip: Id| song.get(clip).and_then(|clip| clip.owner());
+        let clip = piece.line.owner();
+        if clip.is_some_and(|clip| owner(clip).is_none() || owner(clip) != song.track_of(*node)) {
+            return vec![];
+        }
         let mut bars: Vec<&MovedBars> = vec![];
         if piece.line.clip.is_none() {
             let waiting = self.queue.iter().filter(|(_, item)| item.cue.is_none());

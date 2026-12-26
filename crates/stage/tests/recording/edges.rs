@@ -185,3 +185,36 @@ fn a_given_up_drag_is_as_if_it_had_never_been() {
     let line = t.stage.settings().pop().unwrap().line;
     assert!(matches!(line.by, Taker::Hand { on: None, .. }));
 }
+
+/// Its clip is still heard, but the song has it no more. The other knob is written all the same.
+#[test]
+fn a_clip_on_its_way_out_takes_no_other_knob_with_it() {
+    let mut t = tried();
+    let row = RowAt::New("Row 1".into());
+    let track = t.track;
+    let clip = t.clip(ClipAt::Grid { track, row }, 3 * BAR, None);
+    let mut levels = t.song().of(Kind::Node).filter_map(|(node, record)| {
+        let is_other = t.song().track_of(node) != Some(track);
+        (is_other && record.get("set.level").is_some()).then_some(node)
+    });
+    let level = levels.next().unwrap();
+    drop(levels);
+    t.stage.play();
+    t.does(Act::Launch { clip });
+    t.records();
+    t.to(BAR);
+    t.turns(300.0);
+    let who = by("p1").who;
+    assert!(t.stage.turns(level, "level", (-12.0).into(), &who));
+    t.to(BAR + BEAT);
+    let removes = vec![Step::Remove(clip)];
+    let removed = t.stage.edit(removes, Ask::agent(by("a1")).at(When::Bar));
+    assert!(removed.unwrap().unwrap().waiting.is_some());
+    let went = t.stage.lets_go_recording(t.filter, "cutoff", &by("p1"));
+    assert_eq!((went.unwrap().is_held, t.is()), (false, 300.0));
+    let level = t.stage.lets_go_recording(level, "level", &by("p1"));
+    assert!(level.unwrap().is_held);
+    let recorded = t.over();
+    assert_eq!(recorded.len(), 1);
+    assert_eq!(recorded[0].setting, "level");
+}

@@ -2,7 +2,7 @@
 //! nodes: at 120 beats a minute in 4/4, a bar is 3,840 ticks, and a tick is 25 samples.
 use nodes as _;
 use song::{ClipAt, Kind, RowAt, Step};
-use stage::{Act, Ask, Long, Taker};
+use stage::{Act, Ask, Long, Taker, When};
 use time::Ticks;
 use tried::*;
 

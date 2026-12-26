@@ -612,7 +612,6 @@ impl Stage {
                     within: None,
                     ends: Ends::GoesOn { group: first },
                 };
-                // Its clip can be gone from the song, though it's still heard.
                 draft.replace_stretch(change).is_ok()
             });
             let done: Vec<bool> = each.collect();
