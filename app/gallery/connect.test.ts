@@ -236,6 +236,106 @@ test("a minute after a Copy nobody has come: the steps say what to try, also if 
   assert.equal(await wait(61_000), 0, "that was for the one who came");
 });
 
+const REMOVES = "claude mcp remove --scope user dawai; claude mcp add --scope user --transport http dawai ";
+const copies = (page: Page) => page.evaluate(() => { navigator.clipboard.writeText = async (text) => { (window as unknown as { copied: string }).copied = text; }; });
+const press = (page: Page, name: string) => page.locator(".steps").getByRole("button", { name, exact: true }).first().click();
+const heads = (page: Page, name: string) => page.locator(".steps").getByRole("heading", { name, exact: true }).waitFor();
+/** What an agent's call does to who is here. */
+const calls = (page: Page) => pretend(page, (p) => { p.people = p.people.map((one) => (one.person ? one : { id: one.id, name: one.name, person: false, is: "working" as const })); p.say({ is: "people", people: p.people }); });
+
+test("a new key: it asks first, one that can't be saved says so, and then it says what to do, and why, from then on", async () => {
+  const { page, faults } = await open("&agents=1"), panel = page.locator(".steps");
+  await copies(page);
+  await button(page).click();
+  await press(page, "Make a new key");
+  await heads(page, "Make a new key?");
+  await panel.locator(":scope:focus").waitFor();
+  assert.deepEqual(await problems(page), []);
+  await press(page, "Keep this key");
+  await heads(page, "Connect another agent");
+  assert.equal(await pretend(page, (p) => p.heard.some((m) => (m.is as string) === "new_key")), false, "it only asked");
+
+  await press(page, "Make a new key");
+  await pretend(page, (p) => { p.refusal = { wrong: "dawai couldn't save a new one. The old one still works, and nothing has changed for your agents." }; });
+  await press(page, "Make a new key");
+  await heads(page, "The key hasn’t changed");
+  await panel.getByText("dawai couldn’t save a new one. The old one still works, and nothing has changed for your agents.", { exact: true }).waitFor();
+  assert.deepEqual(await problems(page), []);
+
+  await press(page, "Try again");
+  await heads(page, "You have a new key");
+  const now = ADDRESS + "-2";
+  for (const [shown, copied] of [[REMOVES + DOTS, REMOVES + now], [DOTS, now]]) {
+    await panel.getByText(shown!, { exact: true }).waitFor();
+    await press(page, "Copy");
+    assert.equal(await page.evaluate(() => (window as unknown as { copied: string }).copied), copied);
+  }
+  assert.equal((await page.content()).includes(KEY), false, "no key is on the page");
+  assert.deepEqual(await problems(page), []);
+  await page.keyboard.press("Escape");
+  await gone(page);
+
+  // Its name says so until it calls, and leads back to the steps. They say it from then on.
+  await page.locator(".people").getByRole("button", { name: "Moss" }).click();
+  await page.getByText("Can’t reach dawai since you made a new key.").waitFor();
+  await page.getByRole("button", { name: "Connect again" }).click();
+  await panel.getByText("You made a new key today. An app you connected before that needs step 1 again.").waitFor();
+  await panel.getByText(REMOVES + DOTS, { exact: true }).waitFor();
+  await panel.getByText("add this as an MCP server, or replace dawai’s old address with it").waitFor();
+  assert.equal(await panel.getByText("Once is enough").count(), 0);
+  assert.deepEqual(await problems(page), []);
+  await page.keyboard.press("Escape");
+  await gone(page);
+  await calls(page);
+  await page.locator(".people").getByRole("button", { name: "Moss" }).click();
+  await page.getByText("Working now.").waitFor();
+  assert.equal(await page.getByText("Can’t reach dawai").count(), 0);
+  await page.keyboard.press("Escape");
+  await pretend(page, (p) => { p.made = new Date(new Date().getFullYear() - 1, 11, 23, 12).getTime(); });
+  await button(page).click();
+  await panel.getByText(`You made a new key on 23 December ${new Date().getFullYear() - 1}.`).waitFor();
+  assert.deepEqual(faults, []);
+});
+
+test("a break while the new key is made: nobody can say, so the steps come back and say what's true", async () => {
+  const { page } = await open();
+  await button(page).click();
+  await press(page, "Make a new key");
+  await pretend(page, (p) => { p.holding = p.forgets = true; });
+  await press(page, "Make a new key");
+  await page.waitForFunction(() => (window as unknown as { pretend: Pretend }).pretend.heard.some((m) => m.is === "new_key"));
+  await pretend(page, (p) => { p.made = Date.now(); p.holding = false; p.cut(); });
+  await page.locator(".steps").getByText("You made a new key today.").waitFor();
+  await heads(page, "Connect an agent");
+});
+
+test("“Nobody yet” is above the steps, and an agent that was here already ends it by calling, also after a new key", async () => {
+  const { page } = await gallery.own("view=Song&pretend&agents=1", (page) => page.clock.install()), panel = page.locator(".steps"), nobody = panel.getByText("Nobody yet.");
+  await copies(page);
+  const wait = async (ms: number) => { await page.clock.runFor(ms); await settled(page); return nobody.count(); };
+  await button(page).click();
+  await panel.getByRole("listitem").first().waitFor();
+  await press(page, "Copy");
+  assert.equal(await wait(61_000), 1);
+  const [above, list] = [await nobody.boundingBox(), await panel.getByRole("list").boundingBox()];
+  assert.ok(above!.y + above!.height <= list!.y, "above the steps");
+  await calls(page);
+  await nobody.waitFor({ state: "detached" });
+  // While it works, nobody can say that no agent came. Then it's quiet again, and gets the new key.
+  await press(page, "Copy");
+  assert.equal(await wait(61_000), 0);
+  await pretend(page, (p) => { p.people = p.people.map((one) => (one.person ? one : { ...one, is: "here" as const })); p.say({ is: "people", people: p.people }); });
+  await wait(2000);
+  await press(page, "Make a new key");
+  await press(page, "Make a new key");
+  await heads(page, "You have a new key");
+  await press(page, "Copy");
+  assert.equal(await wait(61_000), 1);
+  assert.deepEqual(await problems(page), []);
+  await calls(page);
+  await nobody.waitFor({ state: "detached" });
+});
+
 test("agents can't connect at all: dawai's own words, and no steps", async () => {
   const { page } = await open("=taken&agents=0"), why = steps(page).getByText("Agents can’t connect right now: port 7373 is taken by another program. Quit that program, then quit dawai and open it again.");
   await button(page).click();
