@@ -60,6 +60,12 @@ fn session(seed: u64, seen: &mut BTreeSet<&'static str>) {
         let (undo, redo) = song.next_undo(&Who::new("p1"));
         assert_eq!(undo.is_some(), list.marker > 0, "undo, {said}");
         assert_eq!(redo.is_some(), list.marker < list.all.len(), "redo, {said}");
+        if step % 20 == 19 {
+            // One after the other they're all that's before the marker, and none comes twice.
+            let p1 = Who::new("p1");
+            let steps = std::iter::successors(undo, |number| song.undo_before(&p1, *number));
+            assert_eq!(steps.count(), list.marker, "before, {said}");
+        }
         match dice.whole(1, 12) {
             1..=3 => {
                 let (_, row) = add(&mut song, "p1", None);
@@ -185,4 +191,41 @@ fn what_any_person_did_is_yours() {
     assert_eq!(song.next_undo(&you), (None, Some(back)));
     let again = song.undo(back, by("p5e")).unwrap();
     assert_eq!(song.next_undo(&you), (Some(again), Some(undone)));
+}
+
+/// For after a refusal: the next undo is the one before, whatever is in between.
+#[test]
+fn before_a_change_is_the_persons_own_one_before_it() {
+    let mut song = Song::new(common::nodes());
+    let p1 = Who::new("p1");
+    let (first, _) = add(&mut song, "p1", None);
+    let (agents, _) = add(&mut song, "a1", None);
+    let (undone, _) = add(&mut song, "p1", None);
+    let back = song.undo(undone, by("p1")).unwrap();
+    let (drag, _) = add(&mut song, "p1", Some("drag"));
+    let (between, _) = add(&mut song, "p1", None);
+    let (dragged, _) = add(&mut song, "p1", Some("drag"));
+    add(&mut song, "a1", None);
+    let (last, _) = add(&mut song, "p1", None);
+
+    assert_eq!(song.next_undo(&p1).0, Some(last));
+    assert_eq!(song.undo_before(&p1, last), Some(dragged));
+    // The rest of that group goes with it, so it isn't tried again.
+    assert_eq!(song.undo_before(&p1, dragged), Some(between));
+    assert_eq!(song.undo_before(&p1, between), Some(first));
+    assert_eq!(song.undo_before(&p1, drag), Some(first));
+    assert_eq!(song.undo_before(&p1, first), None);
+
+    // An agent's change, what a redo takes back, and one that isn't there.
+    assert_eq!(song.undo_before(&p1, agents), None);
+    assert_eq!(song.undo_before(&p1, back), None);
+    assert_eq!(song.undo_before(&p1, 99), None);
+    // Undone and done again, it's one step: its redo.
+    let undone = song.undo(last, by("p1")).unwrap();
+    let last = song.undo(undone, by("p1")).unwrap();
+    assert_eq!(song.next_undo(&p1).0, Some(last));
+    assert_eq!(song.undo_before(&p1, last), Some(dragged));
+    // Somebody took it back meanwhile: still the one before it.
+    song.undo(last, by("a1")).unwrap();
+    assert_eq!(song.undo_before(&p1, last), Some(dragged));
 }

@@ -10,6 +10,7 @@ import { acting, curly, linedUp, noticing, sentence, telling } from "./act.ts";
 import type { Lately } from "./changed.ts";
 import { Imports } from "./imports.ts";
 import type { Dawai, Known } from "./dawai.ts";
+import { attend } from "./here.ts";
 import { aheadOf, begun, comingOf, hereOf, leftOf, loopOf, marksOf, peopleOf, Shapes, handsOf, movedTempoOf, songOf, rowNames, type More } from "./now.ts";
 import { rampsOf } from "./ramps.ts";
 import { useRinging } from "./ringing.ts";
@@ -42,6 +43,7 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
     const undone = dawai.known().last?.undoes;
     if (undone?.length) setSaid((all) => (all.some((m) => undone.includes(m.change!)) ? all.filter((m) => !undone.includes(m.change!)) : all));
   }), [dawai]);
+  useEffect(() => attend(dawai), [dawai]);
   const gesture = useGesture(dawai);
   const act = useMemo(() => acting(dawai, {
     say, unsay, quit, ...gesture, elsewhere: () => { const at = document.activeElement; return !!at && at !== document.body && !at.matches("input.rename"); },

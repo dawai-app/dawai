@@ -12,7 +12,7 @@ import type { Dawai, Outcome } from "./dawai.ts";
 import type { Asks, Ref, Refused, Step } from "./messages.ts";
 import type { Id } from "./records.ts";
 import { byName, peopleOf, Shapes } from "./now.ts";
-import { sayable, waysTo } from "./refused.ts";
+import { lineOf, linesWith, sayable, waysTo } from "./refused.ts";
 import { byOrder, nameOf } from "./shown.ts";
 import { boxActs } from "./boxes.ts";
 import { macroActs } from "./macros.ts";
@@ -85,13 +85,28 @@ export function telling(say: Window["say"], dawai?: Dawai) {
 }
 
 export type Notice = ReturnType<typeof noticing>;
+/** What Cmd Z or Shift Cmd Z did, or why not. It goes by itself also when it was refused, so that a few in a row don't pile up.
+ *  Going back over the undo of somebody else's change is bringing that back. */
+const wentBack = (dawai: Dawai, say: Window["say"], which: "undo" | "redo", o: Outcome & { is: "done" | "refused" | "nothing" }) => {
+  const id = `back ${++backs}`;
+  if (o.is === "nothing") return say({ id, text: `There’s nothing of yours to ${which}.` });
+  const { happened, people, you } = dawai.known(), number = o.is === "done" ? o.number : o.tried, lines = number === undefined ? [] : linesWith(happened, number), [line] = lines;
+  const theirs = line && line.change.who !== you, did = !theirs ? (which === "undo" ? "Undone" : "Redone") : which === "undo" ? "Brought back" : "Undone";
+  const who = theirs ? `${people.find((p) => p.id === line.change.who)?.name ?? "Someone"} ` : "";
+  const what = line && (lines.length > 1 ? `${lines.length} changes` : `${who}${lineOf(line)}`);
+  if (o.is === "done") return say({ id, text: `${did}${sentence(what).replace(/^ /, ": ") || "."}` });
+  const [way] = waysTo(o.why, dawai);
+  say({ id, text: `Not ${did.toLowerCase()}${sentence(what).replace(/^ /, ": ") || "."} ${reason(sayable(o.why))}`, ...(way && { way }) });
+};
+let backs = 0; // each has an id of its own, so each has its full time
+
 /** A notice about a change, with the way back from it. `number`: that change, and the notice goes once it's undone. `name`:
  *  what's said not to be undone, if the way back doesn't work. */
 export const noticing = (dawai: Dawai, ask: Dawai["ask"], tell: ReturnType<typeof telling>, { say, unsay }: Pick<Window, "say" | "unsay">) =>
-  (id: string, text: string, number?: number, { back = "Undo", name = "That change", clip, put, stays }: { back?: string; name?: string; clip?: string; put?: Said["put"]; stays?: boolean } = {}) => {
+  (id: string, text: string, number?: number, { back = "Undo", name, clip, put, stays }: { back?: string; name?: string; clip?: string; put?: Said["put"]; stays?: boolean } = {}) => {
     const way = number !== undefined && dawai.known().takes.has("undo") ? { change: number, actions: [{ name: back, onPress: () => {
       unsay?.(id);
-      void ask("undo", { number }).then((o) => tell(o, { name, done: "undone", doing: "undoing" }));
+      void ask("undo", { number }).then((o) => tell(o, { ...(name === undefined ? { name: "That change", bare: true } : { name }), done: "undone", doing: "undoing" }));
     } }] } : { actions: [] };
     say({ id, text, ...(clip !== undefined && { clip }), ...(put && { put }), ...(stays && { stays }), ...way });
   };
@@ -131,7 +146,10 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     const by = madeByOther(happened, why === "loop" ? (refusal.causes ?? []).flatMap((c) => c.id ?? []) : refusal.id ? [refusal.id] : [], you);
     return { refused: why, text: reason(refusal), ...(by && { who: people.find((p) => p.id === by)?.name ?? "Someone" }) };
   };
-  const back: NonNullable<Act["back"]> = (which) => void (here() ? dawai.back(which) : gone()).then((o) => tell(o, { name: "Your last change", bare: true, done: which === "undo" ? "undone" : "redone", doing: which === "undo" ? "undoing" : "redoing" }));
+  const back: NonNullable<Act["back"]> = (which) => void (here() ? dawai.back(which) : gone()).then((o) => {
+    if (o.is === "done" || o.is === "refused" || o.is === "nothing") wentBack(dawai, say, which, o);
+    else tell(o, { name: "Your last change", bare: true, done: which === "undo" ? "undone" : "redone", doing: which === "undo" ? "undoing" : "redoing" });
+  });
   /** A level or a pan of a track, or Master's level. */
   const strip = (track: string, setting: "level" | "pan", value: number) => {
     const going = dawai.known().going.find((g) => g.track.id === track), n = own(track, "level") ?? going?.strip;

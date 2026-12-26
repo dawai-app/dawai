@@ -48,7 +48,7 @@ mod write;
 pub mod testing;
 
 pub use disk::Disk;
-pub use samples::{Ending, Found, Samples};
+pub use samples::{Ending, Found, Glance, Samples};
 pub use sound::{Sound, SoundSort};
 use write::Writer;
 

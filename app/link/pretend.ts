@@ -7,11 +7,12 @@ import { NOTE_TOOLS, SOUNDS } from "./songs.ts";
 
 /** What it gives for agents to read. */
 export const INSTRUCTIONS = "# Making music in dawai\n\nLook first.\n";
-const TAKES = ["loop", "edit", "turn", "undo", "cancel", "stop_agents", "play", "pause", "silence", "jump", "save", "address", "new_key", "launch", "stop", "back", "solo", "unsolo", "give_back", "ramp", "stop_ramp", "start", "turn_tempo", "let_go_tempo", "give_tempo_back", "try_note", "try_sound", "let_go_note", "volume", "songs", "open_song", "new_song", "export", "cancel_export", "find", "would_keep", "keep", "file", "chosen"];
+const TAKES = ["loop", "edit", "turn", "undo", "cancel", "stop_agents", "play", "pause", "silence", "jump", "save", "address", "new_key", "launch", "stop", "back", "solo", "unsolo", "give_back", "ramp", "stop_ramp", "start", "turn_tempo", "let_go_tempo", "give_tempo_back", "try_note", "try_sound", "let_go_note", "volume", "songs", "open_song", "new_song", "export", "cancel_export", "find", "would_keep", "keep", "file", "chosen", "here"];
 const LETTERS: Partial<Record<Kind, string>> = { note: "x", clip: "c", track: "t", node: "n", cable: "w", tempo: "b", signature: "g", section: "s" };
 
 export class Pretend {
   readonly heard: FromWindow[] = []; // on the first connection
+  here = 0; // how often it was told that the person is there, which needs no answer
   readonly chosen: Chose[] = []; // what the person has chosen, which needs no answer
   readonly again: HelloAgain[] = []; // on the second
   song: Map<string, Thing>;
@@ -47,7 +48,7 @@ export class Pretend {
   /** Nothing is answered until `answer` is called. */
   holding = false;
   /** Said to the next request that comes to its answer, instead of doing it. */
-  refusal: Pick<Refused, "wrong" | "fix" | "field" | "why" | "id" | "causes" | "causes_in_all" | "needs_place" | "moment"> | undefined;
+  refusal: Pick<Refused, "wrong" | "fix" | "field" | "why" | "id" | "causes" | "causes_in_all" | "needs_place" | "moment" | "before"> | undefined;
   /** What it adds to its answer to `would_keep` and `keep`, such as what was kept. */
   keeping: ((m: Ask) => object) | undefined;
   /** What it answers `stop_agents` with. It ends nothing by itself. */
@@ -202,6 +203,7 @@ export class Pretend {
   }
 
   #hear(m: FromWindow) {
+    if (m.is === "here") return void this.here++;
     if (m.is === "chosen") return void this.chosen.push(m);
     this.heard.push(m);
     if (m.is === "hello") return this.#greet(m);

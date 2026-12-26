@@ -4,6 +4,13 @@ What's new in dawai, newest first.
 
 ## 2026-12-26
 
+- The first Play is instant, also after dawai has waited a while, because the window tells dawai when you're back. ([#1451](https://github.com/dawai-app/dawai/pull/1451))
+- In the list of players, each row says what it isn't heard on or moving, and why. ([#1483](https://github.com/dawai-app/dawai/pull/1483))
+- Press a key at the left of the note editor, or a note, and you hear it through its track at once, playing or stopped. Nothing is added to the song. ([#1482](https://github.com/dawai-app/dawai/pull/1482))
+- Keep's notice and Change box say what's true, including whether kept bars went somewhere other than where they were heard. ([#1476](https://github.com/dawai-app/dawai/pull/1476))
+- Each recording in a Sampler can have its own tune, start, end, loop, direction and pan. ([#1481](https://github.com/dawai-app/dawai/pull/1481))
+- Agents and the window see which recordings can't be heard, and why: missing, still loading, unreadable, or too big for memory. ([#1457](https://github.com/dawai-app/dawai/pull/1457))
+- Moving a track to a group, and adding a shared room or echo, is one step in the To Master panel. ([#1470](https://github.com/dawai-app/dawai/pull/1470))
 - You can try a sound that isn't in the song yet, playing or stopped, and hear it as it will be once it's added. ([#1444](https://github.com/dawai-app/dawai/pull/1444))
 - An agent can measure a player on the whole song or on a setting before you hear it, including what a player does to settings. ([#1471](https://github.com/dawai-app/dawai/pull/1471))
 - A refused undo tells you who did the change, not its number. ([#1472](https://github.com/dawai-app/dawai/pull/1472))

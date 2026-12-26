@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { landsWithout, startOf } from "../views/bars.ts";
 import { barAfter } from "../views/loop.ts";
 import type { Now, Said } from "../views/model.ts";
-import { acting, telling } from "./act.ts";
+import { acting, noticing, telling } from "./act.ts";
 import { Dawai } from "./dawai.ts";
 import { NODES, Writing } from "./songs.ts";
 import type { Ask, Waiting } from "./messages.ts";
@@ -651,5 +651,70 @@ test("a refused undo says why without dawai's numbers, and has one way to each c
   pretend.refusal = { ...CHANGED(second), causes: [cause(second, "Reply"), cause(first, "Bass Cutoff")] };
   act.back!("undo");
   await settled();
-  assert.deepEqual([said.at(-1)!.text, said.at(-1)!.way], [`Your last change wasn’t undone. Change ${second} has changed it since.`, { text: "Reply, by Moss", line: String(second) }]);
+  assert.deepEqual([said.at(-1)!.text, said.at(-1)!.way], [`Not undone: changed 1 thing. Change ${second} has changed it since.`, { text: "Reply, by Moss", line: String(second) }]);
+});
+
+test("Cmd Z says what it undid, and after a refusal tries the change before, until the person does something new", async () => {
+  const w = new Writing(), bass = w.track("Bass", 1), filter = w.node(bass.track, "filter");
+  const pretend = new Pretend(w.song, NODES), dawai = new Dawai(pretend.connect);
+  await settled();
+  const said: Said[] = [];
+  const act = acting(dawai, { say: (m) => said.push(m), unsay: () => {}, refuse: () => {}, gesture: () => 1, letGo: () => undefined, elsewhere: () => false, before: () => false });
+  const newest = () => dawai.known().happened[0]!.change.edit;
+  const cutoff = async (now: number) => { void dawai.edit([{ set: filter, field: "set.cutoff", now }]); await settled(); return newest(); };
+  const press = async (which: "undo" | "redo", refusal?: Pretend["refusal"]) => {
+    pretend.refusal = refusal;
+    act.back!(which);
+    await settled();
+    const last = pretend.heard.at(-1)! as { is: string; number?: number };
+    return [last.is === "undo" ? last.number : undefined, said.at(-1)!.text];
+  };
+  await press("undo");
+  assert.deepEqual([said.map((m) => m.text), pretend.heard.some((m) => m.is === "undo")], [["There’s nothing of yours to undo."], false]);
+
+  const first = await cutoff(400), second = await cutoff(500), third = await cutoff(600);
+  const no = (before?: number) => ({ ...CHANGED(9), ...(before && { before }) });
+  const REFUSED = "Not undone: changed 1 thing. Change 9 has changed it since. Undo change 9 first.";
+  assert.deepEqual(await press("undo", no(second)), [third, REFUSED]);
+  assert.deepEqual(await press("undo", no(first)), [second, REFUSED]);
+  pretend.by("a2", { set: "song" as never, field: "name", now: "Rain" }); // an agent's change is nothing of the person's
+  assert.deepEqual(await press("undo"), [first, "Undone: changed 1 thing."]);
+  // Something of theirs was undone, so it starts at the newest again. Shift Cmd Z brings back only what was undone.
+  const redo = pretend.next.redo;
+  assert.deepEqual(await press("redo"), [redo, "Redone: changed 1 thing."]);
+  const again = pretend.next.undo;
+  assert.deepEqual(await press("undo", no(second)), [again, REFUSED]);
+  const fourth = await cutoff(700);
+  assert.deepEqual(await press("undo", no()), [fourth, REFUSED]);
+  assert.deepEqual(await press("undo"), [fourth, "Undone: changed 1 thing."], "none before it, so it's tried again");
+  await cutoff(800);
+  await press("redo");
+  assert.equal(said.at(-1)!.text, "There’s nothing of yours to redo.");
+  // They go by themselves, and each has its own time.
+  assert.deepEqual([said.some((m) => m.stays), new Set(said.map((m) => m.id)).size], [false, said.length]);
+
+  // The undo of somebody else's change is a step too.
+  pretend.by("a2", { set: filter, field: "set.cutoff", now: 900 });
+  act.undo(String(newest())); await settled();
+  const undone = dawai.known().last!.edit, next = (now: Pretend["next"]) => pretend.say({ is: "next", next: (pretend.next = now) }); // as dawai counts it, and the stand-in doesn't
+  next({ undo: undone });
+  assert.deepEqual(await press("undo", no()), [undone, REFUSED.replace("undone: changed", "brought back: Moss changed")]);
+  assert.deepEqual(await press("undo"), [undone, "Brought back: Moss changed 1 thing."]);
+  const back = dawai.known().last!.edit;
+  next({ redo: back });
+  assert.deepEqual(await press("redo"), [back, "Undone: Moss changed 1 thing."]);
+});
+
+test("a notice's own Undo that's refused says so without quote marks", async () => {
+  const w = new Writing(), bass = w.track("Bass", 1), said: Said[] = [], pretend = new Pretend(w.song, NODES), dawai = new Dawai(pretend.connect);
+  await settled();
+  const say = (m: Said) => void said.push(m), notice = noticing(dawai, (is, more) => dawai.ask(is, more), telling(say, dawai), { say });
+  pretend.by("a2", { set: bass.track, field: "name", now: "Low" });
+  for (const [name, says] of [[undefined, "That change wasn’t undone."], ["Low", "“Low” wasn’t undone."]] as const) {
+    notice("x", "Done.", dawai.known().happened[0]!.change.edit, { name });
+    pretend.refusal = { wrong: "It's too old" };
+    said.at(-1)!.actions![0]!.onPress();
+    await settled();
+    assert.equal(said.at(-1)!.text, `${says} It’s too old.`);
+  }
 });
