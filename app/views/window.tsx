@@ -380,7 +380,8 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   // The sound of a track that a notice is about, in the view that's shown.
   const toSound = (m: Said) => {
     const track = trouble || m.track === undefined ? undefined : [...song.tracks, ...(song.master ? [song.master] : [])].find((t) => t.id === m.track);
-    return track ? [{ name: `Show ${track.name}`, onPress: () => { openSound(openTab, track.id); intoSight(track.id); } }] : [];
+    // A long name would leave no room for the words beside it.
+    return track ? [{ ...(track.name.length > 16 ? { name: "Show it", label: `Show it: ${track.name}` } : { name: `Show ${track.name}` }), onPress: () => { openSound(openTab, track.id); intoSight(track.id); } }] : [];
   };
   // "Hear it" on the notice after a Keep or "Put in the song": Song with those bars in sight, and it plays from the first.
   const hear = (from: number, to: number) => {

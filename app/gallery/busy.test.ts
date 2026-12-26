@@ -57,4 +57,11 @@ test("closed, it comes back only when it gets worse or was over, and it goes by 
   await tell(page, null);
   await tell(page, { how: "breaking", tracks: [] });
   await says(page, `The sound is breaking up, because your Mac can’t keep up. ${HELPS}`);
+  // With a long name the button is short, and still says which track to who hears it read.
+  const long = "Warm analogue pads with a long tail";
+  await page.evaluate(([id, now]) => { const { pretend: p } = window as unknown as { pretend: { by(who: string, step: object): void } }; p.by("a2", { set: id, field: "name", now }); }, [one!.id, long]);
+  await page.waitForFunction((long) => (window as unknown as { dawai: { known(): { music: { tracks: { name: string }[] } } } }).dawai.known().music.tracks[0]!.name === long, long);
+  await tell(page, { how: "breaking", tracks: [one!.id] });
+  await says(page, `“${long}” uses the most.`);
+  assert.equal(await notice(page).getByRole("button", { name: `Show it: ${long}` }).innerText(), "Show it");
 });

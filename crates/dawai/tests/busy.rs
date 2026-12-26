@@ -20,6 +20,13 @@ mod window;
 
 const SECRET: &str = "secret";
 
+/// The device has been open for nearly two seconds, with nothing to play.
+fn silence(device: &Pretend) {
+    for _ in 0..37 {
+        device.ask(2_400, 2);
+    }
+}
+
 struct Running {
     device: Pretend,
     owner: Owner,
@@ -29,16 +36,14 @@ struct Running {
 }
 
 impl Running {
-    /// A second of sound, with this many times that the device went on without us. Then it's looked at, by a clock of the test's own:
-    /// so the song's thread, which goes by the real one, never looks.
+    /// What's looked at once a second, but with only a tenth of a second of sound. This many times the device went on without us in
+    /// it. The clock is the test's own, so the song's thread, which goes by the real one, never looks.
     fn second(&mut self, skips: usize) -> Value {
         for _ in 0..skips {
             self.device.ask(480, 2);
             self.device.skip(480.0);
         }
-        for _ in 0..10 {
-            self.device.ask(4_800, 2);
-        }
+        self.device.ask(4_800, 2);
         self.seconds += 1;
         let now = self.began + Duration::from_secs(60 + u64::from(self.seconds));
         let how = move |song: &mut OpenSong| {
@@ -101,12 +106,13 @@ fn a_window_and_an_agent_are_told_that_the_mac_cant_keep_up_and_why() {
         began,
         seconds: 0,
     };
+    silence(&it.device);
     it.owner.ask(OpenSong::play_aloud).unwrap().unwrap();
 
-    // As if there were next to no time. The first look has nothing to compare with, and the first two seconds of a device don't
-    // count. Then it takes two.
+    // As if there were next to no time. The first look has nothing to compare with, the second one begins before the device has been
+    // open for two seconds, and then it takes two.
     it.warns_as_if(1e-7);
-    for _ in 0..4 {
+    for _ in 0..3 {
         assert_eq!(it.second(0), Value::Null, "after {} s", it.seconds);
     }
     assert_eq!(look(), None);
@@ -192,12 +198,11 @@ fn the_track_that_uses_the_most_comes_first() {
     });
     open.edit(steps, person()).unwrap();
     open.warns_as_if(1e-7);
+    silence(&device);
     open.play_aloud().unwrap();
     let began = Instant::now();
     for second in 0..7 {
-        for _ in 0..10 {
-            device.ask(4_800, 2);
-        }
+        device.ask(4_800, 2);
         open.wake();
         open.looks_how_busy(began + Duration::from_secs(second));
     }
