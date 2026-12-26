@@ -87,6 +87,7 @@ If it's too loud or too quiet by the test below, move all four noises by the sam
 | **Snare** | One Notes box on 38. A `tone` for the skin, with an `envelope` on its `level` and a quicker one on its `tune`. A `noise` for the wires, with an `envelope` on its `level`, through a `filter` | **Worked out on paper, never heard.** Box: `attack` 0.1 ms, `decay` 200 ms, `sustain` 0 %, `release` 60 ms, `velocity` 60 %. Tone: sine, `tune` +16 st (185 Hz), `level` -60 dB lifted by +50 dB over 120 ms, `tune` by +12 st over 30 ms. Noise: -60 dB lifted by +48 dB over 180 ms, `filter` High at 1500 Hz |
 
 - One pull request, with a recording of each if the builder can make one. Nobody waits for someone to listen. If a sound turns out wrong, its settings are mended afterwards: songs that have it already keep their copy.
+- Their rows in the window, from designer-2 (`short`): Snare "Body and rattle", Hats "Closed and open hi-hat".
 - To make a file: build it in dawai by hand or as an agent, and write it with a small example program in `crates/dawai/examples/` that takes one track out of a saved song. It writes what's on the track, and refuses one with clips' curves, recordings or sends in it.
 - **Builder: sonnet.** The example program is a tool beside the app. **Yes:** none beyond the reviewer's.
 
