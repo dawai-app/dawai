@@ -17,10 +17,10 @@ export const removed = (name: string, inside: number, lostTrigger: readonly stri
   + (still.length ? ` ${and(still)} now ${still.length === 1 ? "moves" : "move"} nothing.` : "");
 
 /** What's said once a box is another: what it had that the new one has no place for, by the settings' names. */
-export const changed = (name: string, is: string, gone: readonly string[], moved: boolean, more: boolean) =>
+export const changed = (name: string, is: string, gone: readonly string[], moved: readonly string[], more: boolean) =>
   `${name} is ${/^([aeio]|FM|LFO)/.test(is) ? "an" : "a"} ${is} now.`
   + (gone.length > 2 ? ` ${gone.length} settings are gone.`
-    : gone.length ? ` ${moved ? `${gone.join(", ")} and what moved ${gone.length > 1 ? "them" : "it"}` : and(gone)} ${gone.length > 1 || moved ? "are" : "is"} gone.` : "")
+    : gone.length ? ` ${moved.length ? `${gone.join(", ")} and what moved ${moved.length < gone.length ? and(moved) : gone.length > 1 ? "them" : "it"}` : and(gone)} ${gone.length > 1 || moved.length ? "are" : "is"} gone.` : "")
   + (more ? " Some of what was connected is gone." : "");
 
 export function boxActs({ dawai, change, tell, named, notice }: With): Pick<Act, "box" | "sendSound" | "boxIs" | "swapNode"> {
@@ -81,17 +81,18 @@ export function boxActs({ dawai, change, tell, named, notice }: With): Pick<Act,
       const o = await change([{ do: "swap_node", id: n.id as Id, is: to }]);
       if (o.is === "refused") return { wrong: sentence(o.why.wrong).trim() };
       if (o.is !== "done") return void tell(o, { name, done: "changed", doing: "changing" });
-      const cleared = o.outcome?.cleared ?? [], gone = new Set<string>();
-      let movers = false, more = false;
+      const cleared = o.outcome?.cleared ?? [], gone = new Set<string>(), movers = new Set<string>();
+      let more = false;
       for (const one of cleared) {
         const setting = one.id === n.id ? one.setting : moved.get(one.id);
         if (setting === undefined) more = true;
         else {
-          gone.add(was?.settings.find((s) => s.id === setting)?.name ?? setting);
-          if (one.id !== n.id) movers = true;
+          const called = was?.settings.find((s) => s.id === setting)?.name ?? setting;
+          gone.add(called);
+          if (one.id !== n.id) movers.add(called);
         }
       }
-      notice("changed box", curly(changed(name, is, [...gone], movers, more)), o.number, { name });
+      notice("changed box", curly(changed(name, is, [...gone], [...movers], more)), o.number, { name });
       return {};
     },
     box: async (track, box, does) => {
