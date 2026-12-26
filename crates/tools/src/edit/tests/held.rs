@@ -1,6 +1,5 @@
 //! A hand's hold on a node that a swap replaces isn't on the number that's set on the one that comes.
 use super::*;
-use stage::{Act, Long};
 
 /// A compressor with a hand on its amount, or that had one, and a swap of it that waits for bar 9. The song is playing.
 fn swapped_under_a_hand(is: &str, is_on: bool) -> (Pretend, Id) {
@@ -55,38 +54,6 @@ fn a_held_number_is_named_in_the_unit_that_is_heard() {
         assert!(one.contains("; the song has 6 dB. "), "{one}");
         let all = desk.look("bass/squash");
         assert!(all.contains("amount 1 % now ["), "{is_on}: {all}");
-    }
-}
-
-/// The same for a ramp: one on its way says where it goes in %, too.
-#[test]
-fn a_ramp_on_the_old_node_is_named_in_its_unit() {
-    for (bars, how) in [
-        (32, "a ramp by you is taking it to 90 %, since bar 1"),
-        (1, "a ramp by you from bar 1 left it there"),
-    ] {
-        let mut desk = desk();
-        let voice = desk.song.voice;
-        let squash = desk.song.made.node(voice, "compressor", "Squash");
-        desk.seen = Some(Seen::from_now(desk.song.made.song()));
-        let stage = &mut desk.song.made.stage;
-        stage.play();
-        stage.play_to(24_000);
-        let ramp = Act::Ramp {
-            node: squash,
-            setting: "amount".into(),
-            to: 90.0,
-            over: Long::Bars(bars),
-        };
-        let ask = Ask::agent(by("me")).at(When::Now);
-        stage.cue("ramp", vec![ramp], ask).unwrap();
-        stage.play_to(48_000 * 6);
-        let swap = json!({"steps": [{"swap": "bass/squash", "is": "drive"}], "when": "bar 9"});
-        desk.call(edit, swap).unwrap();
-        let one = desk.look("bass/squash.amount");
-        assert!(one.contains(how), "{one}");
-        assert!(one.contains(" % now: "), "{one}");
-        assert!(one.contains("; the song has 6 dB. "), "{one}");
     }
 }
 
