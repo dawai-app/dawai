@@ -45,7 +45,7 @@ fn the_reply_says_when_the_clip_in_the_song_ends_before_the_second_half_and_what
          1 note past its old end was removed\n\
          It ends before the second half: {\"set\":{\"Bass/Once.for\":\"4 bars\"}} makes it longer"
     );
-    desk.does(json!([{"set": {"Bass/Once.for": "5 bars"}}]));
+    desk.does(json!([{"set": {"Bass/Once.for": "3 bars"}}]));
     let says = desk.does(json!([{"double": "bass/Once"}]));
     assert!(says.contains("It ends before the second half"), "{says}");
     let longer = json!({"set": {"Bass/Once.for": "16 bars"}});
