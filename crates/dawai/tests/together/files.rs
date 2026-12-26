@@ -70,7 +70,7 @@ fn a_file_is_cut_and_played_and_still_there_after_a_restart() {
 /// It says which one everywhere an agent looks and to the window, and the same file brought in again is heard where it was.
 #[test]
 #[ignore = "it starts dawai twice"]
-fn a_missing_recording_is_named_and_comes_back_with_its_file() {
+fn a_missing_recording_is_named_and_comes_back_with_its_file_in_full() {
     let place = Place::new();
     fs::create_dir(place.at("Music")).unwrap();
     fs::write(place.at("Music/break.wav"), break_wav()).unwrap();
