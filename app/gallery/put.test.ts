@@ -1,4 +1,4 @@
-// "Change" on what "Put in the song" put, on a song that a program sends the window.
+// "Put in the song" for a whole row, and "Change" on what was put, on a song that a program sends the window.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { problems } from "../look/check-screen.ts";
@@ -59,5 +59,45 @@ test("Change moves the copy from a small form, the notice says the new bars, and
   await page.getByRole("button", { name: "Show it" }).click();
   await page.locator(".song").waitFor();
   await page.getByRole("status").filter({ hasText: "Bass, 25.1, “Answer” selected" }).waitFor({ state: "attached" });
+  assert.deepEqual(faults, []);
+});
+
+test("a row's menu puts the whole row after the song's last clip, one row after another, and an empty row's line is off", async () => {
+  const { page, faults } = await gallery.open("view=Clips&pretend");
+  const row = (n: number) => page.getByRole("button", { name: `Launch row ${n}` }), line = page.getByRole("menuitem", { name: "Put in the song" });
+  /** What dawai answers next: a copy of each clip of that row, at so many beats. */
+  const comes = (n: number, at: number) => pretend(page, `(p) => {
+    const all = [...p.song.values()], row = all.find((x) => x.kind === "row" && x.name === "Row ${n}").id;
+    const made = all.filter((x) => x.kind === "clip" && x.row === row).map((c, i) => ({ made: { id: "c9${n}0" + i, kind: "clip", in: c.in, name: c.name, loop: c.loop, from: 0, at: ${at}, for: 16 } }));
+    p.acts = { did: made, ids: Object.fromEntries(made.map((m, i) => ["?copy" + i, m.made.id])) };
+  }` as never);
+  /** Each copy that was asked for last: its track, where it goes and for how long. */
+  const asked = () => pretend(page, (p) => {
+    const last = p.heard.filter((m) => m.is === "edit").at(-1) as unknown as { steps: { copies: { to: { in: string; at: number; for: number } }[] }[] };
+    return last.steps.flatMap((s) => s.copies.map(({ to }) => [(p.song.get(to.in as never) as { name: string }).name, to.at, to.for]));
+  });
+
+  await comes(1, 128);
+  await row(1).click({ button: "right" });
+  await line.waitFor();
+  await settled(page);
+  assert.deepEqual(await problems(page), []);
+  await line.click();
+  await says(page, "Put “Row 1” in the song, bars 33–36.");
+  assert.deepEqual((await asked()).sort(), [["Bass", 128, 16], ["Drums", 128, 16]]);
+
+  await comes(2, 144);
+  await row(2).click({ button: "right" });
+  await line.click();
+  await says(page, "Put “Row 2” in the song, bars 37–40.");
+  assert.deepEqual((await asked()).sort(), [["Bass", 144, 16], ["Chords", 144, 16]]);
+  await page.getByRole("button", { name: "Change where it goes" }).click();
+  await page.getByRole("dialog", { name: "Where “Row 2” goes" }).waitFor();
+  await page.keyboard.press("Escape");
+
+  await row(3).click({ button: "right" });
+  await line.waitFor();
+  assert.equal(await line.getAttribute("aria-disabled"), "true");
+  assert.match(await page.getByRole("menu").filter({ has: line }).innerHTML(), /This row is empty\./);
   assert.deepEqual(faults, []);
 });
