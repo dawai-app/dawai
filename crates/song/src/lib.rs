@@ -47,7 +47,7 @@ pub use id::Id;
 pub use kinds::{FieldInfo, Hold, If, KINDS, Kind, KindInfo, LONGEST, MODES, Needed, SAMPLE_LISTS};
 pub use nodes::{List, NodeInfo, Nodes, Part, Said, Scale, Setting, TrackNodes, Written};
 pub use odd::{FeedsBack, Odd, What};
-pub use on_top::{Fit, LeftOut, OneEdit, Replaced};
+pub use on_top::{Fit, LeftOut, MadeFor, OneEdit, Replaced};
 pub use people::{People, Person};
 pub use pitch::{NoteNames, read_note_name};
 #[cfg(debug_assertions)]
