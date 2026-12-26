@@ -291,6 +291,15 @@ fn shortest(records: &Records, closed: Joins, follow: Follow) -> Vec<Joins> {
     path
 }
 
+/// Whether this cable goes across the edge of a Notes box and is on a way round. That's never allowed, not even through a Delay.
+pub(crate) fn goes_round_an_edge(records: &Records, cable: Id) -> bool {
+    let over = joins(records, cable).filter(|joins| joins.edge.is_some());
+    over.is_some_and(|over| {
+        let path = shortest(records, over, Follow::All);
+        path.last().is_some_and(|last| last.to == over.from)
+    })
+}
+
 /// The shortest way round for sound with this cable in it, from a Delay on it.
 pub(crate) fn feeds_back(records: &Records, cable: Id) -> Option<FeedsBack> {
     let closed = joins(records, cable).filter(|joins| Follow::Sound.follows(records, joins))?;

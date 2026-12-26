@@ -559,18 +559,24 @@ fn not_added(no: NotAdded) -> No {
 /// One node, in a track or a box, or right after a node.
 fn add_node(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
     let is = fields.text("is")?;
-    let into = fields.may("in", |fields, field| fields.id(field))?;
-    let after = fields.may("after", |fields, field| fields.id(field))?;
-    let place = match (into, after) {
-        (Some(into), None) if matches!(into.kind(), Kind::Track | Kind::Node) => Place::In(into),
-        (None, Some(after)) => Place::After(after),
-        _ => {
-            let what = "it takes `in`, a track or a box, or `after`, a node";
-            return Err(wrong_field(what).into());
-        }
-    };
+    let place = place(fields)?;
     let node = sounds::add_node(&mut doing.draft, &is, place).map_err(not_added)?;
     Ok(Made::One(node))
+}
+
+/// Where a node goes: `in` a track or a box, or `after` a node.
+fn place(fields: &mut Fields) -> Result<Place, Wrong> {
+    let into = fields.may("in", |fields, field| fields.id(field))?;
+    let after = fields.may("after", |fields, field| fields.id(field))?;
+    match (into, after) {
+        (Some(into), None) if matches!(into.kind(), Kind::Track | Kind::Node) => {
+            Ok(Place::In(into))
+        }
+        (None, Some(after)) => Ok(Place::After(after)),
+        _ => Err(wrong_field(
+            "it takes `in`, a track or a box, or `after`, a node",
+        )),
+    }
 }
 
 fn swap_node(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
@@ -639,8 +645,9 @@ fn copy_node(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
 }
 
 fn move_node(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
-    let (node, after) = (fields.id("id")?, fields.id("after")?);
-    doing.draft.move_node(node, Place::After(after))?;
+    let node = fields.id("id")?;
+    let place = place(fields)?;
+    doing.draft.move_node(node, place)?;
     Ok(Made::Nothing)
 }
 
