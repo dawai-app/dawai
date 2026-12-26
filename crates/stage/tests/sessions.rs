@@ -36,6 +36,115 @@ fn from_outside(name: &str, usual: u64) -> u64 {
     given.map_or(usual, |n| n.parse().expect("a number"))
 }
 
+fn traces() -> bool {
+    static TRACES: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *TRACES.get_or_init(|| std::env::var("STAGE_TRACE").is_ok())
+}
+
+static STATS: Mutex<BTreeMap<String, u64>> = Mutex::new(BTreeMap::new());
+
+#[allow(dead_code)]
+fn stat(what: &str, n: u64) {
+    let mut all = STATS.lock().unwrap_or_else(|e| e.into_inner());
+    *all.entry(what.into()).or_default() += n;
+}
+
+thread_local! {
+    static WENT_WRONG: RefCell<String> = const { RefCell::new(String::new()) };
+}
+
+/// Goes on past what fails, and counts what was tried also in the sessions that fail.
+fn goes_on(seeds: impl Iterator<Item = u64> + Send) {
+    use std::time::Instant;
+    let began = Instant::now();
+    std::panic::set_hook(Box::new(|info| {
+        let place = info
+            .location()
+            .map(|at| format!("{}:{}", at.file(), at.line()));
+        let what = info.payload();
+        let said = what.downcast_ref::<String>().cloned();
+        let said = said.or_else(|| what.downcast_ref::<&str>().map(|s| s.to_string()));
+        let all = format!("{} {}", place.unwrap_or_default(), said.unwrap_or_default());
+        let all = all.replace('\n', " / ");
+        WENT_WRONG.with(|w| {
+            let mut w = w.borrow_mut();
+            if w.is_empty() {
+                *w = all
+                    .chars()
+                    .take(if traces() { 3000 } else { 350 })
+                    .collect();
+            }
+        });
+    }));
+    let seeds = Mutex::new(seeds);
+    let (sessions, failed) = (AtomicU64::new(0), AtomicU64::new(0));
+    let running: Mutex<BTreeMap<usize, (u64, Instant)>> = Mutex::new(BTreeMap::new());
+    let total = Mutex::new(Counts::new());
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+    let left = AtomicU64::new(threads as u64);
+    let sums = |how: &str| {
+        let (sessions, failed) = (
+            sessions.load(Ordering::Relaxed),
+            failed.load(Ordering::Relaxed),
+        );
+        println!(
+            "=== {how}: {sessions} sessions, {failed} failed, {} s",
+            began.elapsed().as_secs()
+        );
+        for (what, n) in STATS.lock().unwrap().iter() {
+            println!("=== stat {n:10}  {what}");
+        }
+        for (what, n) in total.lock().unwrap().iter() {
+            println!("=== count {n:10}  {what}");
+        }
+    };
+    std::thread::scope(|scope| {
+        for thread in 0..threads {
+            let (seeds, sessions, failed) = (&seeds, &sessions, &failed);
+            let (running, total, left) = (&running, &total, &left);
+            scope.spawn(move || {
+                loop {
+                    let Some(seed) = seeds.lock().unwrap().next() else {
+                        break;
+                    };
+                    let from = Instant::now();
+                    running.lock().unwrap().insert(thread, (seed, from));
+                    WENT_WRONG.with(|w| w.borrow_mut().clear());
+                    let mut counts = Counts::new();
+                    let run = AssertUnwindSafe(|| Session::new(seed).run(&mut counts));
+                    if catch_unwind(run).is_err() {
+                        failed.fetch_add(1, Ordering::Relaxed);
+                        WENT_WRONG.with(|w| println!("=== failed seed {seed} {}", w.borrow()));
+                    }
+                    running.lock().unwrap().remove(&thread);
+                    sessions.fetch_add(1, Ordering::Relaxed);
+                    if from.elapsed().as_secs() > 20 {
+                        println!("=== slow seed {seed} {} s", from.elapsed().as_secs());
+                    }
+                    let mut total = total.lock().unwrap();
+                    for (what, n) in counts {
+                        *total.entry(what).or_default() += n;
+                    }
+                }
+                left.fetch_sub(1, Ordering::Relaxed);
+            });
+        }
+        while left.load(Ordering::Relaxed) > 0 {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            let old = running.lock().unwrap().clone();
+            let stuck = |at: &&(u64, Instant)| at.1.elapsed().as_secs() > 400;
+            // Its thread can't be stopped, so all of it ends once only such are left.
+            let stuck: Vec<u64> = old.values().filter(stuck).map(|at| at.0).collect();
+            if !stuck.is_empty() && stuck.len() as u64 == left.load(Ordering::Relaxed) {
+                println!("=== stuck seeds {stuck:?}");
+                sums("ended by those");
+                std::process::exit(0);
+            }
+        }
+    });
+    sums("done");
+}
+
 /// Always the same ones, unless it's told otherwise.
 fn seeds(usual: u64) -> impl Iterator<Item = u64> + Send {
     let first = from_outside("STAGE_SEED", 1);
@@ -44,6 +153,9 @@ fn seeds(usual: u64) -> impl Iterator<Item = u64> + Send {
 
 #[test]
 fn once_everything_has_landed_the_sound_is_the_song() {
+    if std::env::var("STAGE_ON").is_ok() {
+        return goes_on(seeds(10));
+    }
     run(seeds(10));
 }
 
