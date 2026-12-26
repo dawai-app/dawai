@@ -57,11 +57,11 @@ fn turns(stage: &mut Stage, node: Id, to: f64) {
     assert!(stage.turns(node, "value", to.into(), &hand()));
 }
 
-/// A person types it.
-fn types(stage: &mut Stage, node: Id, to: f64) -> u64 {
+/// A person types it. It's no change if it was that already.
+fn types(stage: &mut Stage, node: Id, to: f64) -> Option<u64> {
     let step = Step::set(node, "set.value", to);
     let asked = stage.edit(vec![step], Ask::person(by("p1"))).unwrap();
-    asked.unwrap().number
+    asked.map(|asked| asked.number)
 }
 
 /// A beat at the slowest tempo here, and a hand's move.
@@ -1017,9 +1017,9 @@ fn a_ramp_of_a_macro_and_the_tempo_end_on_the_same_tick() {
     assert_eq!((stage.tempo(), stage.tempo_taken()), (120.0, None));
     assert!(!stage.course().is_moved());
 
-    // Stopping one stops both.
+    // Stopping one stops both. Since the jump, bars begin half a bar later.
     ramps(&mut stage, 100.0);
-    plays_until(&mut stage, 5 * BAR + BAR / 2);
+    plays_until(&mut stage, 5 * BAR);
     let act = Act::EndRamp {
         node: energy,
         setting: "value".into(),
@@ -1068,7 +1068,7 @@ fn macros_add_up_also_through_each_other_and_an_undo_is_a_turn() {
     is_near(a_beat_later(&mut stage), 105.0);
     let last = types(&mut stage, other, 100.0);
     is_near(a_beat_later(&mut stage), 95.0);
-    stage.undo(last, Ask::person(by("p1"))).unwrap();
+    stage.undo(last.unwrap(), Ask::person(by("p1"))).unwrap();
     is_near(a_beat_later(&mut stage), 105.0);
 
     // Another amount is heard while a macro has the tempo, and taking it off moves nothing.
