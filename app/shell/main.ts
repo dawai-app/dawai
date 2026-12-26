@@ -76,6 +76,8 @@ async function answer(asked: Request): Promise<Response> {
 
 /** Presses a key in the page, as a person would. False if the page does nothing with it. */
 const press = (to: WebContents, key: string, shift = false) => to.executeJavaScript(`!(document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key: ${JSON.stringify(key)}, metaKey: true, shiftKey: ${shift}, bubbles: true, cancelable: true }))`) as Promise<boolean>;
+/** Opens the page with all the keys. Not by pressing "?", which shuts it again and isn't heard while somebody types. */
+const shortcuts = (to: WebContents) => to.executeJavaScript(`!window.dispatchEvent(new Event("dawai-shortcuts", { cancelable: true }))`) as Promise<boolean>;
 const types = (to: WebContents) => to.executeJavaScript(`!!document.activeElement?.matches("input, textarea, [contenteditable=true]")`) as Promise<boolean>;
 
 /** In Edit. It's about the text while somebody types, and else about the song. The page hears the keys before the menu does, so a
@@ -88,11 +90,11 @@ function edits(label: string, key: string, text: (to: WebContents) => void, enab
     if (to !== window?.webContents || await types(to) || !await press(to, key.at(-1)!.toLowerCase(), shift)) text(to);
   } };
 }
-/** In File. A closed window comes back first, or nobody sees what they asked for. It listens once it has a song. */
-async function asks(key: string) {
+/** In File and Help. A closed window comes back first, or nobody sees what they asked for. It listens once it has a song. */
+async function asks(ask: (to: WebContents) => Promise<boolean>) {
   const to = show().webContents;
   for (let left = 100; left > 0 && !to.isDestroyed(); left--) {
-    if (!to.isLoading() && await press(to, key).catch(() => false)) return;
+    if (!to.isLoading() && await ask(to).catch(() => false)) return;
     await new Promise((r) => setTimeout(r, 100));
   }
 }
@@ -109,8 +111,8 @@ function menus() {
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: NAME, submenu: [{ label: "About dawai", click: showAbout }, { type: "separator" }, { role: "hide", label: "Hide dawai" }, { role: "hideOthers" }, { role: "unhide" }, { type: "separator" }, { role: "quit", label: "Quit dawai" }] },
     { label: "File", submenu: [
-      { label: "Open…", accelerator: "Cmd+O", click: () => void asks("o") },
-      { label: "Save", accelerator: "Cmd+S", click: () => void asks("s") },
+      { label: "Open…", accelerator: "Cmd+O", click: () => void asks((to) => press(to, "o")) },
+      { label: "Save", accelerator: "Cmd+S", click: () => void asks((to) => press(to, "s")) },
       { type: "separator" },
       { label: "Show in Finder", click: () => { const is = song(); if (is) shell.showItemInFolder(is); } },
     ] },
@@ -120,6 +122,7 @@ function menus() {
       edits("Cut", "X", (to) => to.cut(), there), edits("Copy", "C", (to) => to.copy()), edits("Paste", "V", (to) => to.paste(), there), edits("Select All", "A", (to) => to.selectAll()),
     ] },
     { label: "Window", submenu: [{ role: "minimize", label: "Minimise" }, { role: "close", label: "Close" }, { type: "separator" }, { label: NAME, click: () => { show(); } }] },
+    { label: "Help", role: "help", submenu: [{ label: "Keyboard shortcuts", click: () => void asks(shortcuts) }] },
   ]));
 }
 
