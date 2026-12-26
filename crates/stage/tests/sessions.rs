@@ -1020,19 +1020,23 @@ impl Session {
             assert!(song.0 >= now.from.0 - self.longest, "{song:?} {now:?}");
             count("goes round");
         } else {
-            let waiting = self.stage.waiting();
-            // The song goes there by the next bar line, or another loop starts by then, or it's turned off, which takes the place
-            // of going there. What waits for a later bar doesn't count.
-            let sound = self.stage.sound();
-            let next = self.course().moment(When::Bar, None, sound, &self.launched);
-            let next = next.unwrap().unwrap();
-            let loops = |act: &Act| matches!(act, Act::Loop(_));
-            let goes_there = waiting.iter().any(|line| {
-                line.lands.is_some_and(|at| at.running <= next) && line.acts.iter().any(loops)
-            });
-            assert!(goes_there, "{waiting:?}");
+            self.goes_there_by_the_next_bar();
             count("its bars moved away from the song");
         }
+    }
+
+    /// The song goes to the loop's bars by the next bar line, or another loop starts by then, or it's turned off, which takes the
+    /// place of going there. What waits for a later bar doesn't count.
+    fn goes_there_by_the_next_bar(&self) {
+        let sound = self.stage.sound();
+        let next = self.course().moment(When::Bar, None, sound, &self.launched);
+        let next = next.unwrap().unwrap();
+        let loops = |act: &Act| matches!(act, Act::Loop(_));
+        let waiting = self.stage.waiting();
+        let goes_there = waiting.iter().any(|line| {
+            line.lands.is_some_and(|at| at.running <= next) && line.acts.iter().any(loops)
+        });
+        assert!(goes_there, "{waiting:?}");
     }
 
     /// The bars that are said to come next are the ones that do, if nothing that lands on the way moves the bars.
@@ -1568,13 +1572,13 @@ impl Session {
             return;
         }
         if let Some(now) = self.stage.looping().filter(|now| now.is_on) {
-            let there = |act: &Act| matches!(act, Act::Loop(loops) if loops.starts());
-            let goes_there = |line: &Waiting| line.acts.iter().any(there);
             let song = self.stage.now().song;
             let is_there = self.stage.course().goes_round() == Some((now.from, now.to))
                 && song < now.to
                 && song.0 >= now.from.0 - self.longest;
-            assert!(is_there || self.stage.waiting().iter().any(goes_there));
+            if !is_there {
+                self.goes_there_by_the_next_bar();
+            }
             *counts
                 .entry("bars moved with a loop on".into())
                 .or_default() += 1;
