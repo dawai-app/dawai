@@ -3,6 +3,7 @@
 use engine::*;
 use kit::describe::find;
 use mac::*;
+use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 use time::*;
@@ -208,6 +209,8 @@ pub struct World {
     pub device: Option<Device>,
     /// What it says instead of opening.
     pub refuses: Option<&'static str>,
+    /// The next time it opens, that takes until something comes here or the other end is dropped.
+    pub hangs: Option<Receiver<()>>,
     /// It asks once more while it's being closed, as a real one may.
     pub asks_as_it_stops: bool,
     /// It gives its clock from the first time it asks, so the song waits until it runs evenly. Otherwise it gives none
@@ -241,8 +244,16 @@ impl Devices for Pretend {
     }
 
     fn open(&mut self, device: Device, callback: Callback) -> Result<Playing, String> {
+        let hangs = {
+            let mut world = self.world();
+            world.tried.push(device);
+            world.hangs.take()
+        };
+        // Meanwhile a test can look at the world.
+        if let Some(hangs) = hangs {
+            let _ = hangs.recv();
+        }
         let mut world = self.world();
-        world.tried.push(device);
         if let Some(why) = world.refuses {
             return Err(why.into());
         }

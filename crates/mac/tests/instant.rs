@@ -674,3 +674,26 @@ fn a_device_that_was_closed_is_opened_for_something_beside_the_song() {
     assert!(it.device.is_playing());
     assert!(!seconds(&mut it, 5), "nothing came, so it closes again");
 }
+
+/// A person who works in the window without playing, and then stops.
+#[test]
+fn while_someone_is_there_now_and_then_the_device_stays_open() {
+    let mut it = open(LOUD);
+    // The window says so every 30 seconds at most.
+    for _ in 0..6 {
+        for _ in 0..30 {
+            assert!(it.ask(RATE as usize).iter().all(|x| *x == [0.0; 2]));
+            it.song.look_after();
+        }
+        it.song.hands.wake();
+    }
+    assert_eq!(it.device.tried(), 1, "it was never closed");
+    let mut seconds = 0;
+    while let Some(sound) = it.device.ask_if_open(RATE as usize, 2) {
+        assert!(sound.iter().all(|x| x.to_bits() == 0));
+        it.song.look_after();
+        seconds += 1;
+        assert!(seconds < 100, "it's never closed");
+    }
+    assert_eq!(seconds, 61, "and a minute later it's closed");
+}

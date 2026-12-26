@@ -237,3 +237,23 @@ fn a_ping_is_answered_between_messages_and_nonsense_ends_the_connection() {
     // Nobody else noticed.
     desk.window().greet(SECRET, None);
 }
+
+#[test]
+fn that_a_person_is_here_reaches_dawai_and_gets_no_answer_also_after_a_fault() {
+    let desk = Desk::new();
+    let mut window = desk.window();
+    let (hello, _) = window.greet(SECRET, None);
+    assert!(hello["takes"].as_array().unwrap().contains(&json!("here")));
+    let here = common::example("window-here");
+    window.say(&here);
+    let ask = window.asks(json!({"is": "find", "for": "x"}));
+    let said = window.until(ask);
+    assert_eq!(said.len(), 1, "only the other one's answer: {said:?}");
+    assert_eq!(desk.does(|dawai| dawai.here), 1);
+
+    desk.fault();
+    window.hears("fault");
+    window.say(&here);
+    let ask = window.asks(json!({"is": "find", "for": "x"}));
+    assert_eq!(window.until(ask).len(), 1, "and the connection holds");
+}

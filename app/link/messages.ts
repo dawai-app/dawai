@@ -256,9 +256,14 @@ export type Ask = { [A in AskName]: { is: A; ask: number } & Asks[A] }[AskName];
 /** What the person has chosen in this window, by ids of one kind: notes, clips, tracks or a node. With `from` and `to` it's these
  *  bars of the tracks. With no ids nothing is chosen. It's for agents to be told, so that they know what "this" is, and nothing else
  *  comes of it: it isn't saved, and no other window hears of it. dawai has what a window said last, until that one's connection
- *  ends. It's the only thing with no `ask`, as nothing is answered: an id that dawai doesn't know is left out. Only for a dawai
+ *  ends. It has no `ask`, as nothing is answered: an id that dawai doesn't know is left out. Only for a dawai
  *  that has `chosen` in `takes`. */
 export interface Chose { is: "chosen"; ids: Id[]; from?: number; to?: number }
+
+/** The person is at this window: it has the focus as it connects, or gets it, or they press something in it. Not again within 30
+ *  seconds. While the song stands still dawai then has the sound device open, on silence, so that Play is heard at once. It's no
+ *  press, and lets nothing be heard. It has no `ask`, as nothing is answered. Only for a dawai that has `here` in `takes`. */
+export interface Here { is: "here" }
 
 // dawai to the window.
 
@@ -595,7 +600,7 @@ export interface Fault { is: "fault"; wrong: string; fix: string; quiet?: true }
 export interface Stopping { is: "stopping" }
 
 export type FromDawai = Hello | No | NodeList | Whole | Changed | PeopleNow | WaitingNow | PlaysNow | LoopNow | SoloNow | BarsNow | PlaybackNow | SavingNow | VolumeNow | NextNow | MovedNow | TakenNow | TempoTakenNow | TurnedOnNow | GivenNow | NotLoadedNow | PlayersNow | KeepsNow | ExportsNow | MeasuringNow | Answer | Refused | Fault | Stopping;
-export type FromWindow = WindowHello | Ask | Chose;
+export type FromWindow = WindowHello | Ask | Chose | Here;
 
 // The second connection. The window says `hello` there too, with the `window` it was given, and dawai says nothing back.
 

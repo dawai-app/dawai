@@ -1062,3 +1062,34 @@ test("volume: connecting, coming back and closing ask for nothing", async () => 
   await time.pass(3000);
   assert.deepEqual(asks(), []);
 });
+
+test("here: once as it connects if the person is at the window, then no more than every 30 seconds, and never kept for later", async () => {
+  const { pretend, time, dawai, asks } = await start();
+  assert.equal(pretend.here, 0, "nobody is at it");
+  dawai.isAttended = () => true;
+  pretend.cut();
+  await settled();
+  dawai.here();
+  await time.pass(3000);
+  assert.equal(pretend.here, 1, "at each new connection, and not once more for the press while it was gone");
+  for (let i = 0; i < 26; i++) { await time.pass(1000); dawai.here(); }
+  assert.equal(pretend.here, 1);
+  await time.pass(60_000);
+  assert.equal(pretend.here, 1, "nothing is said by a clock");
+  dawai.here();
+  dawai.here();
+  assert.equal(pretend.here, 2);
+  pretend.cut();
+  await time.pass(3000);
+  assert.equal(pretend.here, 3, "whatever was said before: it may be another dawai");
+  dawai.isAttended = () => false;
+  pretend.cut();
+  await time.pass(3000);
+  assert.equal(pretend.here, 3);
+  assert.deepEqual(asks(), [], "it's no request");
+  pretend.takes = pretend.takes.filter((t) => t !== "here");
+  pretend.cut();
+  await time.pass(3000);
+  dawai.here();
+  assert.equal(pretend.here, 3, "one that doesn't know it would end the connection");
+});
