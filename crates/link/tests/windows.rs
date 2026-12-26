@@ -1154,6 +1154,7 @@ fn an_export_is_read_whole_or_refused_and_can_be_cancelled() {
         by: Who::new("a1"),
         by_name: "Moss".into(),
         bars: Some((17, 32)),
+        apart: Default::default(),
         how: link::ExportIs::Going(0.0),
     };
     desk.does(move |program| program.exports.push(going));
@@ -2322,7 +2323,7 @@ fn a_window_is_told_what_was_taken_from_the_song_and_can_give_it_back() {
     };
     assert_eq!(
         of("set.depth"),
-        json!({"set": node, "field": "set.depth", "by": "p1", "does": "hand", "on": false, "back": "curve"})
+        json!({"set": node, "field": "set.depth", "by": "p1", "does": "hand", "on": false, "back": "curve", "file": "curve"})
     );
     let ramp = of("set.speed");
     assert_eq!((&ramp["does"], &ramp["by"]), (&json!("ramp"), &json!("a2")));

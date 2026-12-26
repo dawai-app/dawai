@@ -75,7 +75,9 @@ pub(crate) struct Landing {
     /// What each held change needs, as far as that has been worked out.
     looks: HashMap<u64, Look>,
     /// The recordings that are ready to be heard, by file.
-    pub loaded: HashSet<Arc<str>>,
+    loaded: HashSet<Arc<str>>,
+    tried: Tried,
+    rounds: Rounds,
     /// How often it was tried whether some changes can land.
     #[cfg(test)]
     tries: usize,
@@ -105,7 +107,49 @@ const TRIES: usize = 100;
 /// An edit of 2,500 notes and 500 values has about 3,000. One can be larger than the limit, such as the copy of a long track. Then
 /// only the first try is made. When `land` gives up like that, it doesn't look close by either: an agent's change then lands by
 /// itself or with all that's due, or stays held. It's a count and not a time, so the same edits always land the same way.
+/// All the searches of one `land` together stop at as many too. That's 10 ms or so, and up to 90 changes were seen that each had
+/// one. What they don't get to goes first the next time.
 const MOST_FACTS: usize = 20_000;
+
+/// What became of the sets that were tried in one `land`, so that none is tried twice: many of the searches in it begin with the
+/// same large ones. It only holds until something changes, and is kept for the next `land` if that has to go on.
+#[derive(Clone, Debug, Default)]
+struct Tried {
+    is_on: bool,
+    /// How many facts the sets had together. One that was tried before counts as its number of changes.
+    facts: usize,
+    /// With every recording as it is, and then as if all were loaded.
+    sets: [HashMap<BTreeSet<u64>, Result<(), Stop>>; 2],
+}
+
+impl Tried {
+    fn begins(&mut self) {
+        (self.is_on, self.facts) = (true, 0);
+    }
+
+    fn forgets(&mut self) {
+        self.sets.iter_mut().for_each(HashMap::clear);
+    }
+
+    fn is_enough(&self) -> bool {
+        self.facts > MOST_FACTS
+    }
+}
+
+/// How far the searches for what a person's stuck changes need have got. One `land` doesn't always get to all of them, and then
+/// another goes on.
+#[derive(Clone, Debug, Default)]
+struct Rounds {
+    /// It didn't get to all of them.
+    is_behind: bool,
+    /// When each was last looked at, as a count. Those that never were go first, so what a person has just asked for never waits
+    /// for a next time. While it's behind, those looked at longest ago come after them, or someone could wait for ever behind
+    /// others that stay stuck.
+    looked: HashMap<u64, u64>,
+    count: u64,
+    /// Those for which nothing was found, as things still are.
+    in_vain: HashSet<u64>,
+}
 
 #[derive(Default)]
 struct Search {
@@ -118,7 +162,7 @@ struct Search {
     failed: Option<Stop>,
 }
 
-pub(crate) struct Looks(HashMap<u64, Look>);
+pub(crate) struct Looks(HashMap<u64, Look>, Rounds);
 
 /// What became of changes that were cancelled together.
 #[derive(Debug)]
@@ -484,6 +528,8 @@ impl Landing {
             only_with: BTreeMap::new(),
             looks: HashMap::new(),
             loaded: HashSet::new(),
+            tried: Tried::default(),
+            rounds: Rounds::default(),
             #[cfg(test)]
             tries: 0,
             #[cfg(test)]
@@ -495,8 +541,29 @@ impl Landing {
         &self.sound
     }
 
+    /// What was tried or looked for before says nothing any more.
+    fn changes(&mut self) {
+        self.tried.forgets();
+        self.rounds.in_vain.clear();
+    }
+
+    pub fn has_loaded(&self, file: &str) -> bool {
+        self.loaded.contains(file)
+    }
+
+    pub fn loads(&mut self, files: impl Iterator<Item = Arc<str>>) {
+        self.loaded.extend(files);
+        self.changes();
+    }
+
+    pub fn loses(&mut self, file: &str) {
+        self.loaded.remove(file);
+        self.changes();
+    }
+
     /// A change the song has just made. They come in the order they were made.
     pub fn add(&mut self, change: &Change) {
+        self.changes();
         let settles = change.facts.iter().enumerate();
         let settles = settles.filter(|(_, fact)| !matches!(fact, Fact::Set { .. }));
         let last: HashMap<Id, usize> = settles.map(|(n, fact)| (fact.id(), n)).collect();
@@ -883,6 +950,7 @@ impl Landing {
     }
 
     fn pass(&mut self) {
+        self.changes();
         self.looks
             .retain(|number, _| self.pending.contains_key(number));
         self.looks.values_mut().for_each(|look| look.passed = true);
@@ -909,6 +977,22 @@ impl Landing {
     }
 
     fn would(&mut self, set: &BTreeSet<u64>, unloaded_too: bool) -> Result<(), Stop> {
+        let which = usize::from(unloaded_too);
+        if let Some(said) = self.tried.sets[which].get(set).cloned() {
+            #[cfg(debug_assertions)]
+            self.still_says(set, unloaded_too, &said);
+            self.tried.facts += set.len();
+            return said;
+        }
+        let said = self.would_now(set, unloaded_too);
+        if self.tried.is_on {
+            self.tried.facts += self.size(set);
+            self.tried.sets[which].insert(set.clone(), said.clone());
+        }
+        said
+    }
+
+    fn would_now(&mut self, set: &BTreeSet<u64>, unloaded_too: bool) -> Result<(), Stop> {
         let done = self.try_land(set, unloaded_too)?;
         self.put_back(done);
         Ok(())
@@ -1018,7 +1102,7 @@ impl Landing {
             let stop = match search.failed.take() {
                 Some(stop) => {
                     #[cfg(debug_assertions)]
-                    self.still_fails(&set, unloaded_too, &stop);
+                    self.still_says(&set, unloaded_too, &Err(stop.clone()));
                     stop
                 }
                 None => match self.would(&set, unloaded_too) {
@@ -1054,11 +1138,11 @@ impl Landing {
 
     /// Makes a try after all that was left out, to see that it says the same.
     #[cfg(debug_assertions)]
-    fn still_fails(&mut self, set: &BTreeSet<u64>, unloaded_too: bool, stop: &Stop) {
+    fn still_says(&mut self, set: &BTreeSet<u64>, unloaded_too: bool, said: &Result<(), Stop>) {
         #[cfg(test)]
         let counted = (self.tries, self.facts);
-        let now = self.would(set, unloaded_too).err();
-        assert_eq!(now.as_ref(), Some(stop), "it was tried just before");
+        let now = self.would_now(set, unloaded_too);
+        assert_eq!(now, *said, "it was tried just before");
         #[cfg(test)]
         {
             (self.tries, self.facts) = counted;
@@ -1173,11 +1257,11 @@ impl Landing {
 
     /// What's kept of the work on what's held, to put back after looking ahead.
     pub fn looks(&self) -> Looks {
-        Looks(self.looks.clone())
+        Looks(self.looks.clone(), self.rounds.clone())
     }
 
     pub fn put_looks_back(&mut self, looks: Looks) {
-        self.looks = looks.0;
+        (self.looks, self.rounds) = (looks.0, looks.1);
     }
 
     /// The changes that only a recording can help. Each does something nothing else that's waiting touches, and that is making
@@ -1229,20 +1313,70 @@ impl Landing {
         }
     }
 
+    /// Whether the last `land` didn't get to all that a person has stuck. Another one goes on with the rest.
+    pub fn is_behind(&self) -> bool {
+        self.rounds.is_behind
+    }
+
+    /// So that all of it is looked at again.
+    pub fn looks_from_the_start(&mut self) {
+        self.changes();
+    }
+
+    /// The first of a person's that something can be found for, with what it needs. All of them take too long when many are stuck,
+    /// so it stops after `MOST_FACTS` in all, but never before it has looked at one. `is_all` if these are all that's due.
+    fn first_that_can(
+        &mut self,
+        mut persons: Vec<u64>,
+        pool: &BTreeSet<u64>,
+        is_all: bool,
+    ) -> Option<(u64, BTreeSet<u64>)> {
+        let rounds = &self.rounds;
+        persons.retain(|number| !rounds.in_vain.contains(number));
+        persons.sort_by_key(|number| {
+            let looked = rounds.looked.get(number);
+            (looked.is_some(), looked.filter(|_| rounds.is_behind))
+        });
+        for (n, number) in persons.into_iter().enumerate() {
+            if n > 0 && self.tried.is_enough() {
+                self.rounds.is_behind = true;
+                return None;
+            }
+            self.rounds.count += 1;
+            self.rounds.looked.insert(number, self.rounds.count);
+            if let Some(set) = self.needed(number, pool, false) {
+                return Some((number, set));
+            }
+            self.rounds.in_vain.insert(number);
+        }
+        if is_all {
+            self.rounds.is_behind = false;
+        }
+        None
+    }
+
     /// Lands what's due, all together if it can, or else in parts. A person's brings forward what it needs.
-    /// Returns what landed, and what came forward for which.
+    /// Returns what landed, and what came forward for which. `is_all` if nothing else is due. If it takes long to find what a
+    /// person's stuck changes need, some are left for the next time: see [`Landing::is_behind`].
     pub fn land(
         &mut self,
         due: &BTreeSet<u64>,
+        is_all: bool,
         is_person: impl Fn(u64) -> bool,
     ) -> (Vec<Done>, Vec<(u64, u64)>) {
         let (mut left, mut done, mut forward) = (due.clone(), vec![], vec![]);
         let mut out: Option<BTreeSet<u64>> = None;
+        self.tried.begins();
+        let pending = &self.pending;
+        self.rounds
+            .looked
+            .retain(|number, _| pending.contains_key(number));
         while !left.is_empty() {
             // All at once first: what one of them takes away, another may need or bring back.
             let stop = match self.try_land(&left, false) {
                 Ok(landed) => {
                     done.push(landed);
+                    left.clear();
                     break;
                 }
                 Err(stop) => stop,
@@ -1256,9 +1390,12 @@ impl Landing {
                     continue;
                 }
             }
+            // What lands by itself isn't under the limit, so looking for that doesn't count.
+            let facts = self.tried.facts;
             let (alone, stuck): (BTreeSet<u64>, BTreeSet<u64>) = { left.iter() }
                 .copied()
                 .partition(|number| self.would(&[*number].into(), false).is_ok());
+            self.tried.facts = facts;
             // What can't land by itself looks for others while they're still there to land with. A person's can also
             // have what isn't due, once nothing that's due is left to help.
             // One long search for any of what's due that fits. Mostly it finds at once that there's nothing.
@@ -1269,7 +1406,11 @@ impl Landing {
             };
             let any = self.without_what_cannot(None, left.clone(), false, search);
             let some = stuck.iter().filter(|_| any.is_some());
+            // Without this a larger part of them lands together, but at the same moment.
             let mut found = { some }.find_map(|number| {
+                if self.tried.is_enough() {
+                    return None;
+                }
                 let mut set = self.close_by(*number, &left, false)?;
                 self.leave_out_what_it_can(*number, &mut set, false);
                 Some((*number, set))
@@ -1286,17 +1427,24 @@ impl Landing {
                 let can_help = |n: &&u64| out.as_ref().is_none_or(|out| !out.contains(n));
                 let everything: BTreeSet<u64> =
                     self.pending.keys().filter(can_help).copied().collect();
-                found = { stuck.iter() }
-                    .filter(|number| is_person(**number))
-                    .find_map(|n| Some((*n, self.needed(*n, &everything, false)?)));
+                let persons = stuck.iter().copied().filter(|number| is_person(*number));
+                found = self.first_that_can(persons.collect(), &everything, is_all);
             }
             let Some((number, set)) = found else {
                 break;
             };
             let landed = self.try_land(&set, false);
             done.push(landed.expect("it was just tried"));
+            self.changes();
             forward.extend(set.difference(&left).map(|other| (*other, number)));
             left = left.difference(&set).copied().collect();
+        }
+        if left.is_empty() && is_all {
+            self.rounds = Rounds::default();
+        }
+        self.tried.is_on = false;
+        if !self.rounds.is_behind {
+            self.tried = Tried::default();
         }
         if !done.is_empty() {
             self.pass();

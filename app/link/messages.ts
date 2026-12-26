@@ -344,7 +344,7 @@ export type Saving = { saving: "never" } | { saving: "yes" } | { saving: "failin
 /** Everything, as it was after change `number`. `answers`: those this window hasn't had yet, refusals too. `happened`: the newest
  *  changes until then, oldest first, also from before dawai was started: as many as make 200 lines, and at most 1 MB of them. Of a
  *  group there's only the last, also in `undoes`. A dawai from before it could say so leaves it out. */
-export interface Whole { is: "whole"; number: number; song: Thing[]; people: Someone[]; waiting: Waiting[]; plays: Plays[]; loop?: Looping; solo?: Solo; bars?: NextBar[]; playback: Playback; saving: Saving; next: Next; moved: Moved[]; taken: Taken[]; tempo_taken?: TempoTaken | null; turned_on?: TurnedOn[]; given?: Given[]; players?: PlayerNow[]; keeps?: ChangeableKeep[]; exports?: Exporting[]; happened?: { change: Past; together?: string }[]; answers: (Answer | Refused)[] }
+export interface Whole { is: "whole"; number: number; song: Thing[]; people: Someone[]; waiting: Waiting[]; plays: Plays[]; loop?: Looping; solo?: Solo; bars?: NextBar[]; playback: Playback; saving: Saving; next: Next; moved: Moved[]; taken: Taken[]; tempo_taken?: TempoTaken | null; turned_on?: TurnedOn[]; given?: Given[]; players?: PlayerNow[]; keeps?: ChangeableKeep[]; exports?: Exporting[]; happened?: { change: Past; tracks?: Id[]; together?: string }[]; gone?: Partial<Record<Id, string>>; answers: (Answer | Refused)[] }
 /** `tracks`: what it's about, Master too, whether it has landed or not. A dawai from before it could say so leaves it out.
  *  `answer`: only for the window that asked for it. `ids`: what its new things are called. `outcome`: what the edit did that
  *  isn't plain from the change. `together`: the words for the whole
@@ -407,8 +407,10 @@ export interface MovedNow { is: "moved"; moved: Moved[] }
 /** A setting that a hand, a ramp or a player has taken from the song, and that `give_back` gives back. `back`: what it then goes
  *  by, a curve or the value in the song. A hand's turn of a setting without a curve is in the song, so it isn't here. `on`: the
  *  hand is on it. `ends`: when the ramp is there, by the running clock, so one that's past has arrived or was stopped.
- *  `player`: the one that still moves it, also while the song is paused or its loop is late. Without it, a player left it there. */
-export type Taken = { set: Id; field: string; by: string; back: "curve" | "song" } & ({ does: "hand"; on: boolean } | { does: "ramp"; ends: number } | { does: "player"; player?: Id });
+ *  `player`: the one that still moves it, also while the song is paused or its loop is late. Without it, a player left it there.
+ *  `file`: an exported file sounds different from what's heard now, because it follows the automation, or has the value in the
+ *  song. A curve that's only in clips of the grid is in no file, so this can be "song" where `back` is "curve". */
+export type Taken = { set: Id; field: string; by: string; back: "curve" | "song"; file?: "curve" | "song" } & ({ does: "hand"; on: boolean } | { does: "ramp"; ends: number } | { does: "player"; player?: Id });
 export interface TakenNow { is: "taken"; taken: Taken[] }
 /** What has moved the tempo away from the song's own, for as long as it's moved. What's heard is `tempo` in the place. A ramp
  *  goes to `to`, and is there once `ends` quarter notes have been played in all. It stays after that. */
@@ -440,9 +442,11 @@ export interface KeepsNow { is: "keeps"; keeps: ChangeableKeep[] }
  *  `people`. `bars`: when only some were asked for. Such a file loops: it's cut at the last bar line, without a tail. `going`: `done` is how far it is, from 0 to 1, and it can go back a little. `done`: how long the sound is, and how many samples were over 0 dB and
  *  were cut there (`over`, in all files together). `silent`: the bars that are, never said for stems. `files`: how many a folder
  *  got. `still_sounding`: it never went quiet, so it fades out 30 seconds after the last clip. `broke`: the names of what broke
- *  on the way, which is missing from there on. `failed`: `why` is for a person, without a capital or a full stop, and nothing of
+ *  on the way, which is missing from there on. `off` and `moved`: the settings that sounded different from the file when it was
+ *  asked for, as a person calls them, because the song can be gone since. The file follows the automation of those in `off`,
+ *  and has the song's own value for those in `moved`. For stems, none of Master's. `failed`: `why` is for a person, without a capital or a full stop, and nothing of
  *  it is left. */
-export type Exporting = { export: number; name: string; by: string; by_name?: string; bars?: Bars } & (
+export type Exporting = { export: number; name: string; by: string; by_name?: string; bars?: Bars; off?: string[]; moved?: string[] } & (
   | { how: "waiting" }
   | { how: "going"; done: number }
   | { how: "done"; seconds: number; over: number; silent?: Bars[]; files?: number; still_sounding?: true; broke?: string[] }

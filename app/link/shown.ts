@@ -1,7 +1,7 @@
 // Turns the song's records into what the views draw: app/views/model.ts. After a change it makes again only what the change
 // touched. Everything else is the very same object as before, so its picture is kept.
 import { TICKS_PER_QUARTER, TimeMap } from "../time/map.ts";
-import type { Goes, GoesBack, Clip, Control, DrumRow, Macro, MacroLink, Master, Node, Placed, Setting, Song, Track } from "../views/model.ts";
+import type { Apart, Goes, GoesBack, Clip, Control, DrumRow, Macro, MacroLink, Master, Node, Placed, Setting, Song, Track } from "../views/model.ts";
 import type { Note } from "../look/index.ts";
 import { Curves } from "./curves.ts";
 import type { Held, Of } from "./held.ts";
@@ -10,9 +10,11 @@ import type { Kind, Settings } from "./records.ts";
 import { amountPlace, amountWords, asNumber, atPlace, moving as words, noteNames, place, written } from "./units.ts";
 
 /** What's only about the song itself. The rest of `Song` is about who's here and what's waiting: see now.ts. */
-export type Music = Pick<Song, "name" | "bars" | "time" | "tempos" | "signatures" | "key" | "sections" | "tracks" | "rows" | "master" | "macros" | "shared" | "recordings" | "off"> & { made?: readonly Made[] };
+export type Music = Pick<Song, "name" | "bars" | "time" | "tempos" | "signatures" | "key" | "sections" | "tracks" | "rows" | "master" | "macros" | "shared" | "recordings" | "off" | "apart"> & { made?: readonly Made[] };
 /** A player of the song, for its row in the list: what it is and where, how often it plays, and who made it, by name. */
 export interface Made { id: string; what: string; when: string; by: string }
+/** `since`: whose ramp or player took it, if that was someone else's. `file`: see `Taken`. */
+interface TakenHere { node: Ref; setting: string; curve: boolean; file?: "curve" | "song"; since?: string }
 
 const ticks = (beat: number) => Math.round(beat * TICKS_PER_QUARTER);
 export const byOrder = (a: { order: number; id: Ref }, b: { order: number; id: Ref }) => a.order - b.order || (a.id < b.id ? -1 : 1);
@@ -41,8 +43,8 @@ export class Shown {
   #song: Music | undefined;
   #names = noteNames("No key");
   #waiting: ReadonlySet<Ref> = NONE; // the clips that haven't landed
-  /** By node and setting, what can be given back. `since`: whose ramp or player took it, if that was someone else's. */
-  #taken = new Map<string, { node: Ref; setting: string; curve: boolean; since?: string }>();
+  /** By node and setting, what can be given back. */
+  #taken = new Map<string, TakenHere>();
   /** Those of them that your own hand is on just now. There's no way back from them yet, but a line has stopped moving them. */
   #mine = new Map<string, Ref>();
   readonly #retaken = new Set<Ref>(); // the nodes to make again because of that
@@ -68,11 +70,11 @@ export class Shown {
     const mine = new Map(taken.flatMap((t): [string, Ref][] => (t.does === "hand" && t.on && t.by === you && t.back === "curve" ? [[`${t.set} ${t.field.slice("set.".length)}`, t.set]] : [])));
     for (const [all, other] of [[this.#mine, mine], [mine, this.#mine]] as const) for (const [key, node] of all) if (!other.has(key)) this.#retaken.add(node);
     this.#mine = mine;
-    const now = new Map(taken.flatMap((t): [string, { node: Ref; setting: string; curve: boolean; since?: string }][] => {
+    const now = new Map(taken.flatMap((t): [string, TakenHere][] => {
       if (t.does === "hand" && t.on && t.by === you) return [];
       const setting = t.field.slice("set.".length);
       const since = t.by === you || (t.does === "hand" && t.on) ? undefined : t.does === "hand" ? turnedIt(name(t.by)) : `${name(t.by)}’s ${t.does}`;
-      return [[`${t.set} ${setting}`, { node: t.set, setting, curve: t.back === "curve", ...(since && { since }) }]];
+      return [[`${t.set} ${setting}`, { node: t.set, setting, curve: t.back === "curve", ...(t.file && { file: t.file }), ...(since && { since }) }]];
     }));
     for (const [all, other] of [[this.#taken, now], [now, this.#taken]] as const) for (const [key, t] of all) if (JSON.stringify(t) !== JSON.stringify(other.get(key))) this.#retaken.add(t.node);
     this.#taken = now;
@@ -163,6 +165,7 @@ export class Shown {
     return (this.#song = {
       name: song?.name ?? "", ...(song?.key && { key: song.key }), tempos, signatures,
       off: same(was?.off, [...this.#taken.values()].filter((t) => t.curve && this.#held.is(t.node, "node")).map((t) => this.named(t.node, t.setting))),
+      apart: same(was?.apart, this.#apart()),
       bars, time, tracks, made: same(was?.made, this.#made()), rows: kept(was?.rows, rows.map((r) => was?.rows?.find((o) => o.id === r.id && o.name === r.name) ?? { id: r.id as string, name: r.name })), recordings, master: first || stale.has("main") ? same(was?.master, this.#master()) : was!.master,
       sections: !timed && !has.has("section") && bars === was!.bars ? was!.sections : this.#sections(time, bars),
       macros: first || has.has("node") || has.has("cable") || has.has("track") ? this.#macros() : was!.macros,
@@ -235,6 +238,16 @@ export class Shown {
       const plain = arrives.length > 0 && held.naming(feed.id, "cable").every((c) => (c.from === feed.id ? c.to !== t.id && !!held.is(c.to, "track") : (c.into ?? "sound") !== "sound" || c.from === t.id));
       return [{ id: w.id, to: w.to as string, send: { node: feed.id, level: { ...setting, ...(movedBy && { movedBy }) }, ...(arrives[0] && { tap: arrives[0].tap ?? "after" }), cables: arrives.map((c) => c.id), ...(plain && { plain: true as const }) } }];
     }));
+  }
+
+  /** What a file would have otherwise than what's heard now. Which those are is dawai's to say. */
+  #apart(): Apart[] {
+    return [...this.#taken.values()].flatMap((t) => {
+      const n = t.file && this.#held.is(t.node, "node");
+      if (!n) return [];
+      const s = t.file === "song" && this.#nodes.get(n.is)?.settings.find((x) => x.id === t.setting);
+      return [{ name: this.named(t.node, t.setting), ...(s && { has: this.#reads(s, n.set).text }), ...(this.#trackOf(n) === "main" && { master: true as const }) }];
+    });
   }
 
   #master(): Master | undefined {

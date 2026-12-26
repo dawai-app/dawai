@@ -523,7 +523,13 @@ impl Windows {
             .filter(|(number, now, _)| *number == self.number && *now == self.now);
         let shared = match made {
             Some((_, _, shared)) => shared,
-            None => Arc::new(messages::whole(self.number, song, &self.now, &self.you)),
+            None => Arc::new(messages::whole(
+                self.number,
+                song,
+                &self.now,
+                &self.you,
+                |change| dawai.stage().tracks_changed_by(change),
+            )),
         };
         self.whole = Some((self.number, self.now.clone(), shared.clone()));
         let window = &self.windows[window];

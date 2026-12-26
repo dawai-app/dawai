@@ -1,8 +1,8 @@
 // Export, in the Master tab: two buttons, a form in their place, and under them how each file that was asked for went.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Button, Field, Heading, List, Menu, Progress, Refusal, Row } from "../look/index.ts";
 import type { Asks, Bars, Depth, Exporting } from "../link/messages.ts";
-import type { Act, Song, Stems } from "./model.ts";
+import type { Act, Apart, Song, Stems } from "./model.ts";
 
 /** What's kept while another tab is shown. `asked`: what this window sent for each of its exports, for "Try again".
  *  `closed`: the ended ones that the person has put away. */
@@ -23,6 +23,42 @@ export function stemWords({ files, without }: Stems) {
   return [files ? `${count(files, "file")}, one for each track.` : "No track would get a file.", ...without.map(why)].join(" ");
 }
 
+const NAMED = 3; // so many settings are named. Of more, the first two
+const some = (all: string[]) => (all.length > NAMED ? `${all[0]}, ${all[1]} and ${all.length - 2} more` : and(all));
+const OFF = ["Automation is off on ", ", but the file follows it. Turn it back on to hear what the file will have."] as const;
+const movedEnd = (all: Apart[]) => (all.length === 1 ? ` was moved while playing, and that isn’t in the song. The file has ${all[0]!.has}.` : " were moved while playing, and that isn’t in the song. The file has them as the song does.");
+
+/** Some names in a sentence. With many, the rest are behind a button. */
+function Named({ all, onAll }: { all: string[]; onAll: () => void }) {
+  const [open, setOpen] = useState(false);
+  if (open || all.length <= NAMED) return <>{and(all)}</>;
+  return <>{all[0]}, {all[1]} and <button type="button" className="more" onClick={() => { setOpen(true); onAll(); }}>{all.length - 2} more</button></>;
+}
+
+/** Above Export: what the file will have otherwise than what's heard now. When the button for it goes, or "3 more" does, the
+ *  keyboard goes to Export. `onChange` gets the words once they're others than when the form was opened. */
+function Differs({ all, id, onBack, onChange }: { all: readonly Apart[]; id: string; onBack: () => void; onChange: (words: string) => void }) {
+  const off = all.filter((a) => a.has === undefined).map((a) => a.name), moved = all.filter((a) => a.has !== undefined), names = moved.map((a) => a.name);
+  const words = [off.length && OFF[0] + some(off) + OFF[1], moved.length && some(names) + movedEnd(moved)].filter(Boolean).join(" ");
+  const told = useRef(words);
+  useEffect(() => { if (told.current !== words) onChange((told.current = words)); }, [words]);
+  return <>
+    {off.length > 0 && <p id={`${id}off`}>{OFF[0]}<Named all={off} onAll={toExport} />{OFF[1]}</p>}
+    {off.length > 0 && <BackOn onPress={onBack} />}
+    {moved.length > 0 && <p id={`${id}moved`}><Named all={names} onAll={toExport} />{movedEnd(moved)}</p>}
+  </>;
+}
+const toExport = () => document.querySelector<HTMLElement>(".export-form .buttons .main:not(:disabled), .export-form .buttons .quiet")?.focus({ focusVisible: true } as FocusOptions);
+
+function BackOn({ onPress }: { onPress: () => void }) {
+  const at = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const here = at.current!;
+    return () => { if (here.contains(document.activeElement)) toExport(); };
+  }, []);
+  return <span ref={at} className="back-on"><Button kind="quiet" onPress={onPress}>Turn automation back on</Button></span>;
+}
+
 /** What the "Done" row says. */
 function doneWords(e: Extract<Exporting, { how: "done" }>) {
   const silent = e.silent?.map(barsIn) ?? [], one = silent.length === 1 && e.silent![0]!.first === e.silent![0]!.last;
@@ -34,6 +70,8 @@ function doneWords(e: Extract<Exporting, { how: "done" }>) {
     e.over > 0 && `${count(e.over, "sample")} went over 0 dB and ${e.over === 1 ? "was" : "were"} clipped.`,
     e.still_sounding && "It never went quiet, so it fades out 30 s after the last clip.",
     !!e.broke?.length && `${and(e.broke)} broke on the way, and ${e.broke.length > 1 ? "are" : "is"} missing from there on.`,
+    !!e.off?.length && `Automation was off on ${some(e.off)}. The file follows it.`,
+    !!e.moved?.length && `${some(e.moved)} had been moved while playing. The file has ${e.moved.length > 1 ? "them" : "it"} as the song does.`,
     "In Exports, with your songs.",
   ].filter(Boolean).join(" ");
 }
@@ -58,7 +96,7 @@ export function Export({ song, act, state, set }: { song: Song; act: Act; state:
     if ([...closed, ...asked.keys()].some((id) => !there.has(id))) set((was) => ({ ...was, closed: new Set([...was.closed].filter((id) => there.has(id))), asked: new Map([...was.asked].filter(([id]) => there.has(id))) }));
   }, [song.exports]);
   // Said once, when one ends while this is shown.
-  const [said, say] = useState(""), before = useRef(new Map(all.map((e) => [e.export, e.how])));
+  const [said, say] = useState(""), differs = useId(), before = useRef(new Map(all.map((e) => [e.export, e.how])));
   useEffect(() => {
     const ended = all.filter((e) => !isGoing(e) && before.current.get(e.export) !== e.how);
     before.current = new Map(all.map((e) => [e.export, e.how]));
@@ -92,6 +130,7 @@ export function Export({ song, act, state, set }: { song: Song; act: Act; state:
   const outside = `Type a bar from 1 to ${song.bars}.`;
   const lastWrong = last === undefined ? outside : first !== undefined && form?.some && last < first ? "That’s before the first bar." : undefined;
   const stems = form?.stems ? act.exportStems?.() : undefined;
+  const apart = (song.apart ?? []).filter((a) => !(form?.stems && a.master));
   const submit = () => {
     if (!form || sending || first === undefined || lastWrong || (form.stems && !stems?.files)) return;
     const name = form.name?.trim();
@@ -127,8 +166,9 @@ export function Export({ song, act, state, set }: { song: Song; act: Act; state:
           {stems && <><p>{stemWords(stems)}</p><p className="dim">Together they make the mix as it is before Master’s level and limiter.</p></>}
           <p className="dim">The song as written. Launched clips and players are left out until you keep them. Solo is ignored.</p>
           {form.wrong && form.wrong.field !== "name" && form.wrong.field !== "bars" && <Refusal text={form.wrong.text} onClose={() => change({})} />}
+          <Differs key={String(form.stems)} all={apart} id={differs} onBack={act.allBack} onChange={say} />
           <span className="buttons">
-            <Button kind="main" disabled={sending || (!!form.stems && !stems?.files)} onPress={submit}>{stems?.files ? `Export ${count(stems.files, "file")}` : "Export"}</Button>
+            <Button kind="main" aria-describedby={apart.length ? `${differs}off ${differs}moved` : undefined} disabled={sending || (!!form.stems && !stems?.files)} onPress={submit}>{stems?.files ? `Export ${count(stems.files, "file")}` : "Export"}</Button>
             <Button kind="quiet" onPress={() => shut(form.stems)}>Cancel</Button>
           </span>
         </div>}
