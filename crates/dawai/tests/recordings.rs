@@ -303,9 +303,16 @@ fn two(limit: u64, first: f64) -> (Files, Owner, [Id; 2]) {
     (files, owner, samples)
 }
 
+/// The sample, and before it what plays it.
+fn without(song: &OpenSong, sample: Id) -> Vec<Step> {
+    let records = song.stage().song().records();
+    let plays = records.naming_of(sample, Kind::Entry);
+    plays.chain([sample]).map(Step::Remove).collect()
+}
+
 fn removes(owner: &Owner, sample: Id) -> u64 {
     let edit = move |song: &mut OpenSong| {
-        let asked = song.edit(vec![Step::Remove(sample)], Ask::person(by()));
+        let asked = song.edit(without(song, sample), Ask::person(by()));
         asked.unwrap().unwrap().number
     };
     owner.ask(edit).unwrap()
@@ -377,6 +384,30 @@ fn a_recording_that_is_taken_out_makes_room_for_another() {
     assert!(loud(&sound, 0) == 0.0 && loud(&sound, 2) > 0.05);
 }
 
+/// The player still has it in its plan then, and nobody presses Play.
+#[test]
+fn it_makes_room_while_the_song_stands_still_too() {
+    let (_files, owner, [one, two]) = two(500_000, 0.0);
+    let go_on = |song: &mut OpenSong| song.go_on(BEAT / 4, |_| ()).unwrap();
+    let plays = move |song: &mut OpenSong| {
+        song.play().unwrap();
+        go_on(song);
+        song.pause().unwrap();
+    };
+    owner.ask(plays).unwrap();
+    removes(&owner, one);
+    let since = Instant::now();
+    let is_loaded = move |song: &mut OpenSong| {
+        go_on(song);
+        let mut all = song.recordings().into_iter();
+        all.any(|(id, state)| id == two && state == State::Loaded)
+    };
+    while !owner.ask(is_loaded).unwrap() {
+        assert!(since.elapsed() < Duration::from_secs(20), "it never comes");
+        sleep(Duration::from_millis(10));
+    }
+}
+
 /// One edit brings a recording in and a later one takes it out, and both still wait. So neither the song nor what sounds has it,
 /// but it's heard in between.
 #[test]
@@ -397,7 +428,7 @@ fn a_recording_that_only_a_waiting_edit_needs_stays() {
     let ask = move |song: &mut OpenSong| {
         let at = |bar| Ask::agent(by()).at(When::AtBar(bar));
         let back = song.undo(removed, at(2)).unwrap();
-        let gone = song.edit(vec![Step::Remove(one)], at(3)).unwrap().unwrap();
+        let gone = song.edit(without(song, one), at(3)).unwrap().unwrap();
         assert!(back.waiting.is_some() && gone.waiting.is_some());
     };
     owner.ask(ask).unwrap();
