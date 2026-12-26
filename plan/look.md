@@ -106,6 +106,8 @@ Made with those controls in [app/views](../app/views/window.tsx), with made-up s
   - **Under 100 %** boxes come closer and are only names, but letters never shrink. A failed one still says so.
   - **A box an agent will add** is all dashed. One that will go keeps its fill, with a dashed edge and "Goes at bar 25".
   - **It opens at the selected box,** not shrunk to fit. An agent's change never moves your zoom, scroll, selection or boxes.
+- **A track with no box that others play through** says so where it would say "No sound yet.", in Song and in its Notes tab: "Drums plays through this track.", "Drums and Hats play through this track.", or "Drums and 3 more play through this track."
+- **A track whose sound reaches nothing** is dim in all three views as a muted one is, and its name stays readable. A launched clip on it says "Not heard".
 - **Drums** are edited as steps, everything else as notes.
 - **Soloing** makes the other tracks look silent, their levels as when muted. The top bar says "Only Kick is heard", with "Clear solo", which clears everyone's and can be pressed by anyone, like S.
   - **An agent soloed:** then its shape and name. **You soloed:** no shape and no name. **Two of them soloed different tracks:** only their shapes, and pointing at them says who did what.
