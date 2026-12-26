@@ -4,6 +4,7 @@ use crate::lookup::{
     automated, cable_inputs, is_own, is_so, lists, node, node_in, places, settings, settled,
 };
 use crate::records::{Draft, Fits};
+use crate::saving::Sound;
 use crate::value::Field;
 use crate::{
     AddNode, AddSend, AddTrack, Along, ClipAt, CopyBars, CopyNode, CopyTrack, CurveOf, Ends, Fact,
@@ -12,7 +13,7 @@ use crate::{
     SwapInstrument, Switched, Timed, Value,
 };
 use crate::{
-    FieldInfo, Hold, Id, If, KINDS, Kind, LONGEST, MODES, Needed, NodeInfo, Record, Records,
+    FieldInfo, Hold, Id, If, KINDS, Kind, LONGEST, MODES, Needed, NodeInfo, Nodes, Record, Records,
 };
 use std::collections::BTreeSet;
 use time::Ticks;
@@ -142,9 +143,16 @@ fn acted(song: &mut Song, dice: &mut Dice) -> Option<(&'static str, Vec<Step>)> 
     let new = dice.pick(all.filter(like)).map(|info| info.id);
     // Looked for ahead, so a session without it stays as it was.
     let has_bars = dice.clone().one_in(16);
+    let has_a_sound = !has_bars && dice.clone().one_in(17);
     let mut draft = song.draft();
     let (name, done) = match (what, node, is) {
         _ if has_bars => bars(&mut draft, dice)?,
+        _ if has_a_sound => {
+            // The next number divides by 17, as the one for bars does by 16.
+            dice.whole(0, 1);
+            let sound = a_sound(draft.records().nodes(), dice)?;
+            ("put a sound", draft.put_sound(&sound, track))
+        }
         (7, ..) => {
             let swap = Swap {
                 node: old?,
@@ -493,6 +501,65 @@ fn acted(song: &mut Song, dice: &mut Dice) -> Option<(&'static str, Vec<Step>)> 
         _ => return None,
     };
     done.ok().map(|()| (name, draft.done().0))
+}
+
+/// A source, sometimes through an effect, and in a box if one of them needs that.
+fn a_sound(nodes: &Nodes, dice: &mut Dice) -> Option<Sound> {
+    let all = nodes.all().iter();
+    let all = all.filter(|n| n.gives_sound && !n.only_sends_on && nodes.part(n.id).is_none());
+    let (boxes, all): (Vec<_>, Vec<_>) = all.partition(|node| node.holds_nodes);
+    let (effects, sources): (Vec<_>, Vec<_>) = all.into_iter().partition(|n| n.takes_sound());
+    let source = dice.pick(sources)?;
+    let effect = dice.pick(effects).filter(|_| dice.one_in(2));
+    let plays_notes = source.plays_notes || effect.is_some_and(|effect| effect.plays_notes);
+    let around = boxes.first().filter(|_| plays_notes);
+    let mut records = vec![];
+    let mut record = |kind, fields: Vec<(&'static str, Value)>| {
+        let mut record = Record::default();
+        for (name, to) in fields {
+            record.put(Field::own(name), Some(to));
+        }
+        let id = Id::new(kind, records.len() as u64 + 1);
+        records.push((id, record));
+        id
+    };
+    let mut holder = Sound::TRACK;
+    // What came last, and what the next one's cable goes out of.
+    let mut last = None;
+    for (node, is_box) in around
+        .map(|around| (*around, true))
+        .into_iter()
+        .chain([(source, false)])
+        .chain(effect.map(|effect| (effect, false)))
+    {
+        let id = record(
+            Kind::Node,
+            vec![
+                ("in", holder.into()),
+                ("is", node.id.into()),
+                ("name", node.id.into()),
+                ("on", true.into()),
+            ],
+        );
+        if is_box {
+            holder = id;
+            continue;
+        }
+        if let Some(from) = last.replace(id) {
+            let into = node.inputs.first().copied()?;
+            let ends = vec![("from", Value::Id(from)), ("to", id.into())];
+            let into = [("into", into.into())];
+            record(Kind::Cable, ends.into_iter().chain(into).collect());
+        }
+    }
+    let mut out = vec![("from", Value::Id(last?)), ("to", holder.into())];
+    if let Some(around) = around {
+        out.push(("into", around.inputs.first().copied()?.into()));
+        let the_box = vec![("from", holder.into()), ("to", Sound::TRACK.into())];
+        record(Kind::Cable, the_box);
+    }
+    record(Kind::Cable, out);
+    Some(Sound::untried(records))
 }
 
 /// Every switch that's held somewhere, and what else its node has.
@@ -1231,6 +1298,7 @@ mod tests {
             "hold a switch",
             "put bars in",
             "take bars out",
+            "put a sound",
         ] {
             let times = done.get(what).copied().unwrap_or(0);
             assert!(times > 20, "{what}: {done:?}");

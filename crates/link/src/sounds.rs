@@ -1,5 +1,7 @@
 //! The sounds a track can be given and the effects that can be put on one, and what each one is made of. A window only gets the list, and asks for one by its id:
-//! what it comes to is worked out here. When the sounds become files (#484), those take this list's place.
+//! what it comes to is worked out here. Each of these is one node with a level. The sounds that are made of several are files,
+//! which [`Stage`](stage::Stage) has, and come after these in the same list.
+use song::saving::Sound as Ready;
 use song::{AddNode, AddTrack, Id, Kind, Place, Refusal, SongDraft, Step, Value, Why};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -127,7 +129,7 @@ const A_HIT: f64 = 2.0;
 /// What a track is given.
 #[derive(Clone, Copy)]
 pub enum Of<'a> {
-    /// The id of one of [`SOUNDS`].
+    /// The id of one of [`SOUNDS`], or of a sound that has a file.
     Sound(&'a str),
     /// A recording that's in the song.
     Recording(Id),
@@ -156,32 +158,26 @@ impl From<Refusal> for NotAdded {
 
 /// Gives a track that has none a sound: the track `to`, or without it a new one at the end. Gives that track. An effect
 /// goes last on the track `to`, before its level, and it's the new node that's given. It's only put together in the draft, so
-/// whoever refuses, nothing is added.
-pub fn add_sound(draft: &mut SongDraft, of: Of, to: Option<Id>) -> Result<Id, NotAdded> {
+/// whoever refuses, nothing is added. `ready` is the sounds that have files.
+pub fn add_sound(
+    draft: &mut SongDraft,
+    ready: &[Ready],
+    of: Of,
+    to: Option<Id>,
+) -> Result<Id, NotAdded> {
+    if let Of::Sound(wanted) = of
+        && !SOUNDS.iter().any(|sound| sound.id == wanted)
+        && let Some(sound) = ready.iter().find(|sound| sound.id == wanted)
+    {
+        let track = track_for(draft, &sound.name, to)?;
+        draft.put_sound(sound, track)?;
+        return Ok(track);
+    }
     let what = What::of(draft, of)?;
     if what.is_effect {
         return add_effect(draft, &what, to);
     }
-    let track = match to {
-        // No clip can be on it, so no note would ever play what it was given.
-        Some(Id::MAIN) => {
-            return Err(NotAdded::Here(Not {
-                why: Why::NotAllowed,
-                id: Some(Id::MAIN),
-                name: draft.records().name(Id::MAIN).map(String::from),
-                wrong: "the final mix plays what the tracks send to it".into(),
-                fix: "Add a new track instead",
-            }));
-        }
-        Some(track) => {
-            has_none(draft, track)?;
-            track
-        }
-        None => draft.add_track(AddTrack {
-            name: draft.records().free_name(Id::SONG, &what.name),
-            ..AddTrack::default()
-        })?,
-    };
+    let track = track_for(draft, &what.name, to)?;
     let add = |draft: &mut SongDraft, holder, is: &str, name: &str, set| {
         // Everything on a track shares its names, so the box and the node in it can't have the same one.
         let name = draft.records().free_name(track, name);
@@ -215,6 +211,30 @@ pub fn add_sound(draft: &mut SongDraft, of: Of, to: Option<Id>) -> Result<Id, No
         line(draft, source, "samples", [("sample", sample.into())])?;
     }
     Ok(track)
+}
+
+/// The track `to` if it has no sound yet, or without it a new one at the end.
+fn track_for(draft: &mut SongDraft, name: &str, to: Option<Id>) -> Result<Id, NotAdded> {
+    match to {
+        // No clip can be on it, so no note would ever play what it was given.
+        Some(Id::MAIN) => {
+            return Err(NotAdded::Here(Not {
+                why: Why::NotAllowed,
+                id: Some(Id::MAIN),
+                name: draft.records().name(Id::MAIN).map(String::from),
+                wrong: "the final mix plays what the tracks send to it".into(),
+                fix: "Add a new track instead",
+            }));
+        }
+        Some(track) => {
+            has_none(draft, track)?;
+            Ok(track)
+        }
+        None => Ok(draft.add_track(AddTrack {
+            name: draft.records().free_name(Id::SONG, name),
+            ..AddTrack::default()
+        })?),
+    }
 }
 
 fn add_effect(draft: &mut SongDraft, what: &What, to: Option<Id>) -> Result<Id, NotAdded> {

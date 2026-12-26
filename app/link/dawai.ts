@@ -103,7 +103,7 @@ type Turning = "on" | "off" | "back";
 type Latest = "jump" | "find" | "would_keep";
 const isLatest = (is: string): is is Latest => is === "jump" || is === "find" || is === "would_keep";
 /** A newer dawai may find kinds of thing that this window can't show. */
-const isKnown = ({ is }: Found) => is === "node" || is === "note tool" || is === "sample";
+const isKnown = ({ is }: Found) => is === "node" || is === "note tool" || is === "sample" || is === "sound";
 
 /** Something asked for that has no answer yet. `ask` is its number once it's sent. `letGo`: when the hand that does it lets go. */
 interface Pending { key: number; ask?: number; steps?: Step[]; turn?: Turning; mine?: "undo" | "redo"; group?: string; again?: boolean; letGo?: Promise<unknown>; plain?: Ask; done: (what: Outcome) => void; until: Promise<Outcome> }

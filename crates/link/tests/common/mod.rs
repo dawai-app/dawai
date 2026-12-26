@@ -258,7 +258,7 @@ impl Desk {
     pub fn waiting(song: Song, waits: Duration) -> Desk {
         let (work, asked) = channel();
         thread::spawn(move || {
-            let nodes = link::node_list(song.records().nodes());
+            let nodes = link::node_list(song.records().nodes(), &[]);
             let windows = Windows::new("run 1".into(), song::Who::new("p1"), nodes);
             let mut windows = windows.waits_for_songs(waits);
             let mut program = Program {
