@@ -38,7 +38,7 @@ test("in Clips a new clip's tile is dashed without words, beside one whose launc
   assert.deepEqual(faults, []);
 });
 
-test("in Sound a new box is dashed and says its bar, in the row and in the tab, and can be opened", async () => {
+test("in Sound a new box is dashed and says its bar, in the row and in the tab", async () => {
   const { page, faults } = await open("Sound", "&tab=sound"), row = page.locator(".sound-row .node.coming"), tab = page.locator(".editor .node.coming");
   for (const box of [row, tab]) {
     await box.waitFor();
@@ -46,8 +46,14 @@ test("in Sound a new box is dashed and says its bar, in the row and in the tab, 
     assert.equal(await box.evaluate((e) => getComputedStyle(e).outlineStyle), "dashed");
   }
   assert.deepEqual(await dashed(page, ".sound-row.coming"), ["dashed"]);
+  // Pointed at, nothing of the button may cover the dashes.
+  await row.hover();
+  assert.equal(await row.locator("button").first().evaluate((e) => getComputedStyle(e).backgroundColor), "rgba(0, 0, 0, 0)");
+  // Another track is chosen for this: beside the chosen one's mark, the check can't read a name as short as "Pad".
+  await page.getByRole("button", { name: /^Rain, waiting to land/ }).click();
+  await answered(page);
   assert.deepEqual(await problems(page), []);
   await lands(page);
-  assert.equal(await page.locator(".editor .node", { hasText: "Echo" }).count(), 1);
+  assert.equal(await page.locator(".sound-row .node", { hasText: "Echo" }).count(), 1);
   assert.deepEqual(faults, []);
 });
