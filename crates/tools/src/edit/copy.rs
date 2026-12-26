@@ -10,7 +10,7 @@ use crate::about::{few, in_order, time_in, timeline, track_of};
 use crate::look::values::Reading;
 use crate::places::plain;
 use serde_json::Value as Json;
-use song::{ClipAt, CopyBars, CopyTrack, Id, Kind, Outcome, Record, Records, Step};
+use song::{Along, ClipAt, CopyBars, CopyTrack, Id, Kind, Outcome, Record, Records, Step};
 use std::collections::HashSet;
 use time::Ticks;
 
@@ -482,6 +482,8 @@ fn bars(draft: &mut Making, fields: &Fields) -> Result<Vec<Act>, Refusal> {
             from: bars.from,
             until: bars.until,
             to: at,
+            along: Along::Nothing,
+            fills: vec![],
         };
         (sources, says, copy)
     };

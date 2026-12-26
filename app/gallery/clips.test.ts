@@ -25,6 +25,9 @@ async function open(more = "") {
   return { page, faults, ids, x, y, drag };
 }
 
+/** The steps without the switches that dawai is told are fills. */
+const noFills = (asked: readonly (readonly object[])[]) => asked.map((all) => all.map((s) => { const { fills: _, ...rest } = s as Record<string, unknown>; return rest; }));
+
 test("a clip dragged to another track asks for nothing until it's let go, and then once. Escape asks for nothing", async () => {
   const { page, faults, ids, drag } = await open();
   await drag(["Bass", 10], ["Drums", 14]);
@@ -156,7 +159,7 @@ test("bars: dragged over empty lanes and tracks, copied right after with ⌘D, a
   await page.keyboard.press("Backspace");
   await page.waitForFunction(() => (window as unknown as Its).pretend.heard.filter((m) => m.is === "edit").length === 2);
   const tracks = [ids.bass, ids.chords];
-  assert.deepEqual(await asked(page), [[{ do: "copy_bars", tracks, from: 8, until: 24, to: 24 }], [{ do: "clear", tracks, from: 24, until: 40 }]]);
+  assert.deepEqual(noFills(await asked(page)), [[{ do: "copy_bars", tracks, from: 8, until: 24, to: 24, along: "tracks" }], [{ do: "clear", tracks, from: 24, until: 40 }]]);
   assert.deepEqual(faults, []);
 });
 
@@ -190,7 +193,7 @@ test("the menu on selected bars duplicates, copies and deletes them, by mouse an
   await choose("Delete");
   await page.waitForFunction(() => (window as unknown as Its).pretend.heard.filter((m) => m.is === "edit").length === 2);
   const tracks = [ids.bass, ids.chords];
-  assert.deepEqual(await asked(page), [[{ do: "copy_bars", tracks, from: 8, until: 24, to: 24 }], [{ do: "clear", tracks, from: 24, until: 40 }]]);
+  assert.deepEqual(noFills(await asked(page)), [[{ do: "copy_bars", tracks, from: 8, until: 24, to: 24, along: "tracks" }], [{ do: "clear", tracks, from: 24, until: 40 }]]);
   // What was copied from the menu is what ⌘V puts back.
   await acts();
   await page.keyboard.press("Meta+v");
@@ -294,7 +297,7 @@ test("by keyboard, the menu of selected bars puts empty ones before them, which 
   await page.getByText("Removed bars 3–4 on every track.").waitFor();
   await settled(page);
   assert.doesNotMatch((await lane(page, "Bass").getAttribute("aria-label")) + ((await page.locator(".song").textContent()) ?? ""), /selected/);
-  const steps = (await asked(page)).map((all) => all.map((s) => { const { fills: _, ...rest } = s as unknown as Record<string, unknown>; return rest; }));
+  const steps = noFills(await asked(page));
   assert.deepEqual(steps, [[{ do: "insert_bars", at: 8, long: 8 }], [{ do: "remove_bars", from: 8, until: 16 }]]);
   assert.deepEqual(faults, []);
   await gallery.done(page);

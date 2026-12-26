@@ -650,3 +650,228 @@ fn bars_that_were_refused_arent_told() {
     draft.step(Step::set(track, "name", "Low")).unwrap();
     assert_eq!(draft.done().1.moved_bars, []);
 }
+
+/// What it should be with these bars copied and all of the song's automation along, tick by tick.
+fn with_a_copy(seen: &Seen, fills: &[Switched], [from, until, to]: [usize; 3]) -> (Seen, usize) {
+    let (mut all, mut pressed) = (seen.clone(), 0);
+    let end = to + until - from;
+    for (name, line) in &mut all {
+        let was = &seen[name];
+        if ["tempo", "beats", "section"].contains(&name.as_str()) {
+            continue;
+        }
+        for at in from..until {
+            // Where there was no clip, what's there stays.
+            if !(name.starts_with("clip") && was[at] == NONE) {
+                line[to + at - from] = was[at];
+            }
+        }
+        if fills.iter().any(|fill| held_by(fill) == *name) {
+            let begins = |at: usize| catch(was, at).is_some_and(|(start, _)| start == at);
+            if to > 0 && begins(from) && was[to - 1] != NONE {
+                line[to - 1] = NONE;
+                pressed += 1;
+            }
+            if begins(end) && was[until - 1] != NONE {
+                line[end - 1] = NONE;
+                pressed += 1;
+            }
+        }
+    }
+    (all, pressed)
+}
+
+/// Bars copied to anywhere, also over themselves, against the same worked out tick by tick.
+fn comes_along(songs: u64) {
+    let mut pressed = 0;
+    for seed in 0..songs {
+        let mut dice = Dice::new(seed);
+        let (mut desk, fills) = a_song(&mut dice);
+        let before = seen(desk.song.records(), &fills);
+        let place = |dice: &mut Dice| dice.whole(0, 12) * 120 + dice.whole(0, 1) * 37;
+        let from = place(&mut dice);
+        let until = from + dice.whole(1, 6) * 120;
+        // Often right after itself, as when bars are duplicated.
+        let to = if dice.one_in(2) {
+            until
+        } else {
+            place(&mut dice)
+        };
+        let copy = CopyBars {
+            tracks: desk
+                .song
+                .records()
+                .of(Kind::Track)
+                .map(|(id, _)| id)
+                .collect(),
+            from: Ticks(from),
+            until: Ticks(until),
+            to: Ticks(to),
+            along: Along::Song,
+            fills: fills.clone(),
+        };
+        desk.does(|draft| draft.copy_bars(copy));
+        let is = seen(desk.song.records(), &fills);
+        let places = [from, until, to].map(|at| at as usize);
+        let (should, times) = with_a_copy(&before, &fills, places);
+        same(
+            &is,
+            &should,
+            &format!("seed {seed}, {from} to {until} at {to}"),
+        );
+        pressed += times;
+    }
+    assert!(pressed as u64 > songs / 20, "too few fills met: {pressed}");
+}
+
+#[test]
+fn what_is_copied_along_is_the_same_there_and_nothing_else_changes() {
+    comes_along(20);
+}
+
+#[test]
+#[ignore = "takes long: checks/full/tests-in-full runs it"]
+fn what_is_copied_along_in_full() {
+    comes_along(2_000);
+}
+
+fn copies(track: Id, from: Ticks, until: Ticks, to: Ticks, along: Along) -> CopyBars {
+    CopyBars {
+        tracks: vec![track],
+        from,
+        until,
+        to,
+        along,
+        fills: vec![],
+    }
+}
+
+#[test]
+fn a_line_across_the_bars_is_cut_at_both_ends_and_a_jump_on_their_first_beat_comes_along() {
+    let (mut desk, track, node, _) = one_track();
+    let n = |x: f64| Value::from(x);
+    let ramp = [(bar(1), n(0.0), true), (bar(5), n(80.0), false)];
+    let ramp = puts(&mut desk, node, "depth", &ramp);
+    let jump = [
+        (Ticks(bar(3).0 - 1), n(5.0), false),
+        (bar(3), n(9.0), false),
+        (bar(4), n(5.0), false),
+    ];
+    let jump = puts(&mut desk, node, "speed", &jump);
+    let before = desk.song.records().clone();
+    desk.does(|draft| draft.copy_bars(copies(track, bar(3), bar(4), bar(7), Along::Tracks)));
+    let is = |curve| points(desk.song.records(), curve);
+    let last = 40.0 + 20.0 * 3_839.0 / 3_840.0;
+    let last = (last * 1e6_f64).round() / 1e6;
+    let should = [
+        (bar(1).0, n(0.0), true),
+        (bar(5).0, n(80.0), false),
+        (bar(7).0, n(40.0), true),
+        (bar(8).0 - 1, n(last), false),
+        (bar(8).0, n(80.0), false),
+    ];
+    assert_eq!(is(ramp), should);
+    assert_eq!(
+        is(jump)[3..],
+        [(bar(7).0, n(9.0), false), (bar(8).0, n(5.0), false)]
+    );
+    // One edit, so one undo.
+    let number = desk.song.since(0).next_back().unwrap().number;
+    desk.song.undo(number, by("anna")).unwrap();
+    assert!(*desk.song.records() == before);
+}
+
+#[test]
+fn a_line_with_no_point_in_the_bars_gives_its_value_only_if_the_other_place_has_another() {
+    let (mut desk, track, node, _) = one_track();
+    let n = |x: f64| Value::from(x);
+    let line = [(bar(1), n(10.0), false), (bar(5), n(90.0), false)];
+    let line = puts(&mut desk, node, "depth", &line);
+    let was = points(desk.song.records(), line);
+    // Bar 2 has what bar 4 has.
+    desk.does(|draft| draft.copy_bars(copies(track, bar(2), bar(3), bar(4), Along::Tracks)));
+    assert_eq!(points(desk.song.records(), line), was);
+    desk.does(|draft| draft.copy_bars(copies(track, bar(2), bar(3), bar(6), Along::Tracks)));
+    let is = points(desk.song.records(), line);
+    assert_eq!(
+        is[2..],
+        [(bar(6).0, n(10.0), false), (bar(7).0, n(90.0), false)]
+    );
+}
+
+#[test]
+fn only_what_is_asked_for_comes_along() {
+    let (mut desk, track, node, _) = one_track();
+    let other = desk.track("Lead");
+    let level = |desk: &Desk, on| desk.song.records().own_node(on, Part::Level).unwrap();
+    let nodes = [node, level(&desk, other), level(&desk, Id::MAIN)];
+    let settings = ["depth", "level", "level"];
+    let mut curves = vec![];
+    for (node, setting) in nodes.into_iter().zip(settings) {
+        let line = [(bar(1), 0.5.into(), false), (bar(2), 0.25.into(), false)];
+        curves.push(puts(&mut desk, node, setting, &line));
+    }
+    for (along, comes) in [
+        (Along::Nothing, [false; 3]),
+        (Along::Tracks, [true, false, false]),
+        (Along::Song, [true; 3]),
+    ] {
+        let mut song = desk.song.clone();
+        let mut draft = song.draft();
+        draft
+            .copy_bars(copies(track, bar(1), bar(2), bar(5), along))
+            .unwrap();
+        let now = |curve: &Id| points(draft.records(), *curve).len() > 2;
+        assert_eq!(
+            curves.iter().map(now).collect::<Vec<_>>(),
+            comes,
+            "{along:?}"
+        );
+    }
+}
+
+#[test]
+fn a_fill_of_a_whole_bar_is_pressed_again_in_the_copy_right_after_it() {
+    let (mut desk, track, node, _) = one_track();
+    let hold = HoldSwitch {
+        track,
+        node: Some(node),
+        is: "wobbler".into(),
+        name: String::new(),
+        switch: "hold".into(),
+        with: vec![("count".into(), 8i64.into())],
+        from: bar(2),
+        until: bar(3),
+    };
+    desk.does(|draft| draft.hold_switch(hold));
+    let fill = Switched {
+        node,
+        switch: "hold".into(),
+        with: vec!["count".into()],
+    };
+    let copy = CopyBars {
+        fills: vec![fill.clone()],
+        ..copies(track, bar(2), bar(3), bar(3), Along::Tracks)
+    };
+    desk.does(|draft| draft.copy_bars(copy));
+    let is = &seen_until(desk.song.records(), &fill, bar(5));
+    let one = |from: i64, until: i64| from as usize..until as usize;
+    let held = |range: std::ops::Range<usize>| is[range].iter().all(|on| *on);
+    assert!(held(one(bar(2).0, bar(3).0 - 1)) && held(one(bar(3).0, bar(4).0)));
+    assert!(!is[bar(3).0 as usize - 1] && !is[bar(4).0 as usize]);
+}
+
+/// Whether a fill is held, at each tick until then.
+fn seen_until(records: &Records, fill: &Switched, until: Ticks) -> Vec<bool> {
+    let curve = records.of(Kind::Curve).find(|(_, curve)| {
+        curve.get("node") == Some(&fill.node.into()) && curve.get("setting") == Some(&"hold".into())
+    });
+    let points = points(records, curve.unwrap().0);
+    let at = |at: i64| {
+        points
+            .iter()
+            .rfind(|(from, ..)| *from <= at)
+            .unwrap_or(&points[0])
+    };
+    (0..until.0).map(|tick| at(tick).1 == true.into()).collect()
+}

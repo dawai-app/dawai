@@ -71,19 +71,20 @@ struct Spot {
 type Halves = (Vec<Spot>, Vec<Spot>);
 
 /// A line of the song with all its points, in order. There's at least one.
-struct Line {
-    setting: Setting,
-    points: Vec<Point>,
+#[derive(Clone)]
+pub(super) struct Line {
+    pub setting: Setting,
+    pub points: Vec<Point>,
 }
 
 impl Line {
-    fn at(&self, at: i64) -> (Value, bool) {
+    pub fn at(&self, at: i64) -> (Value, bool) {
         value_at(&self.setting, &self.points, at)
     }
 
     /// A line between two whole numbers goes in steps. Cut in two it would take them at other moments, so where one is cut there
     /// (after its first point and before its last) each step becomes a point.
-    fn in_steps_at(&mut self, cut: i64) {
+    pub fn in_steps_at(&mut self, cut: i64) {
         let next = self.points.partition_point(|point| point.at < cut);
         let is_whole = matches!(self.setting.holds, Hold::Whole { .. });
         let Some([from, to]) = next.checked_sub(1).and_then(|n| self.points.get(n..n + 2)) else {
@@ -455,7 +456,7 @@ impl SongDraft<'_> {
     }
 
     /// The points of a switch that's held for a moment. None if it has no curve.
-    fn held_points(&self, of: &Switched) -> Result<Vec<Point>, Refusal> {
+    pub(super) fn held_points(&self, of: &Switched) -> Result<Vec<Point>, Refusal> {
         self.is_a_switch(of)?;
         let curve = curve_of(of, &of.switch).find(self.records());
         Ok(curve.map_or(vec![], |curve| points_of(self.records(), curve)))
@@ -538,7 +539,7 @@ impl SongDraft<'_> {
 /// Reading and writing what stands along the song.
 impl SongDraft<'_> {
     /// The song's own curves. One that has no points has nothing to move.
-    fn lines(&self) -> Result<Vec<(Id, Line)>, Refusal> {
+    pub(super) fn lines(&self) -> Result<Vec<(Id, Line)>, Refusal> {
         let records = self.records();
         let curves = records.of(Kind::Curve);
         let own = curves.filter(|(_, curve)| curve.owner().is_none());
