@@ -11,6 +11,8 @@ The rule, by the chief architect (#359, #360). dawai itself is under GPL-3.0-onl
 - MPL-2.0 is fine as long as we use the code unchanged, and not for a file marked "Incompatible With Secondary Licenses".
 - A new crate needs their yes by name in checks/parts.json as well, whatever its licence.
 What a package says of itself isn't proof, and none of us is a lawyer.
+Before dawai goes to other people, somebody looks at two things: FFmpeg's part in Electron, which is under LGPL, and objc2, whose
+makers write that it's unclear what Xcode's licence means for code derived from Apple's SDKs.
 """
 import json, os, re, subprocess, sys
 from pathlib import Path
