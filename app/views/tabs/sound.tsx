@@ -105,8 +105,10 @@ function Patch({ song, track, act, box: chosen, back, shows, take, onBox }: { so
         const own = k.moves && under.find((x) => x.id === k.id)?.rect;
         if (own) out.push({ kind: "control", from: at(own, 0.5, 0), to: at(chain[place(k.moves!.node)]!, 0.4, 1) });
       }
-      // One that moves nothing stands as low as those under the tallest box do, so it isn't read as a box in the row.
-      e.style.setProperty("--row", `${Math.max(0, ...chain.map((r) => r.height))}px`);
+      // One that moves nothing stands in line with the highest of those that move something. With none of those, it's as low as
+      // one under the tallest box would be, so it isn't read as a box in the row.
+      const tops = track.controls.flatMap((k) => { const own = k.moves && under.find((x) => x.id === k.id)?.rect; return own ? [own.top - chain[0]!.top] : []; });
+      e.style.setProperty("--row", `${tops.length ? Math.min(...tops) : Math.max(0, ...chain.map((r) => r.height)) + 30}px`);
       // Up to the box it's of: beside the controls' cables under a box that sound goes through, and in the middle under a control.
       for (const { node, at: n } of listeners(track)) {
         const heard = node.hears!.from[0], from = e.querySelector(`[data-listens="${CSS.escape(node.id)}"]`)?.getBoundingClientRect();

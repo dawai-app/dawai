@@ -28,18 +28,16 @@ test("a control that moves nothing stands by itself, says so, and is connected t
   assert.deepEqual(await alone.locator("button[data-item]").evaluateAll((all) => all.map((b) => b.getAttribute("aria-label"))), ["LFO, Moves nothing yet", "Wobble, Moves nothing yet"]);
   // The one in the Notes box stands before what comes after it, and the track's at the end. Both are below every box in the row.
   const where = await patch.locator(".chain").evaluate((row) => [...row.children].map((c) => c.querySelector("b")!.textContent));
-  assert.deepEqual(where, ["Notes box", "Saw", "Filter", "LFO", "Compressor", "Mixer", "Wobble"]);
+  assert.deepEqual(where, ["Notes box", "Sampler", "Filter", "LFO", "Compressor", "Mixer", "Wobble"]);
   const lowest = Math.max(...await patch.locator("[data-part=chain] > .node").evaluateAll((all) => all.map((n) => n.getBoundingClientRect().bottom)));
   for (const box of await alone.locator(".node").all()) assert.ok((await box.boundingBox())!.y > lowest);
   assert.deepEqual(await problems(page), []);
-  await page.screenshot({ path: "/tmp/shots/alone.png" });
 
   await alone.getByRole("button", { name: "Wobble, Moves nothing yet" }).click({ button: "right" });
   await page.getByRole("menuitem", { name: "Connect to…" }).click();
   await page.getByText("Pick what Wobble should move").waitFor();
   await settled(page);
   assert.deepEqual(await problems(page), []);
-  await page.screenshot({ path: "/tmp/shots/picking.png" });
   const compressor = patch.locator("[data-part=chain]", { hasText: "Compressor" });
   await compressor.getByRole("slider", { name: "Threshold" }).click();
   await answered(page);
@@ -49,6 +47,11 @@ test("a control that moves nothing stands by itself, says so, and is connected t
   assert.equal(await page.getByText("Pick what").count(), 0);
   await settled(page);
   assert.deepEqual(await problems(page), []);
-  await page.screenshot({ path: "/tmp/shots/connected.png" });
+  // The other one can be removed from its menu, like any control. The stand-in can't take a box out, so this is what's asked.
+  await page.evaluate(() => { (window as unknown as Its).pretend.acts = { did: [] }; });
+  await patch.getByRole("button", { name: "LFO, Moves nothing yet" }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: /^Remove/ }).click();
+  await answered(page);
+  assert.deepEqual((await page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "edit" ? [m.steps] : [])))).at(-1)!.map((s) => ("do" in s ? s.do : "")), ["take_out"]);
   assert.deepEqual(faults, []);
 });
