@@ -2551,7 +2551,7 @@ fn a_window_tries_a_note_and_lets_go_of_it() {
     let [mut window, mut other] = [desk.window(), desk.window()];
     window.greet(SECRET, None);
     other.greet(SECRET, None);
-    let mut asks = |window: &mut Window, what: Value| {
+    let asks = |window: &mut Window, what: Value| {
         let ask = window.asks(what);
         let mut answer = window.until(ask).pop().unwrap();
         answer.as_object_mut().unwrap().remove("ask");

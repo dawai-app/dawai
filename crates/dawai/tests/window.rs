@@ -464,7 +464,7 @@ fn a_window_tries_a_note_and_it_ends_when_the_window_goes() {
     let mut all = whole["song"].as_array().unwrap().iter();
     let bass = all.find(|one| one["kind"] == "track" && one["name"] == "Bass");
     let track = bass.expect("it has one")["id"].clone();
-    let mut asks = |window: &mut Window, what: Value| {
+    let asks = |window: &mut Window, what: Value| {
         let ask = window.asks(what);
         window.until(ask).pop().unwrap()
     };
