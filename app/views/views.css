@@ -216,6 +216,7 @@
 .box-panel > .back { margin-left: -8px; }
 .box-panel .all { display: flex; flex-wrap: wrap; gap: 10px 14px; padding-top: 8px; }
 .box-panel .bad { color: var(--alarm); }
+.box-panel > .moves { max-width: 300px; padding-top: 12px; }
 .broken { display: flex; align-items: center; gap: 8px; margin: 0; }
 .broken span { color: var(--alarm); }
 

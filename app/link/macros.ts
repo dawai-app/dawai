@@ -1,5 +1,5 @@
 // What a person does to a macro's list, as requests to dawai, and what the notices say of it.
-import type { Act, MoveTarget } from "../views/model.ts";
+import { channels, type Act, type MoveTarget } from "../views/model.ts";
 import { curly, reason, sentence, type Notice, type telling, type Window } from "./act.ts";
 import type { Dawai } from "./dawai.ts";
 import type { Ref, Step } from "./messages.ts";
@@ -37,7 +37,7 @@ export function macroActs({ dawai, change, tell, notice, window: { gesture } }: 
     if (!from) return;
     const o = await change([step]);
     if (o.is === "refused") return reason(o.why);
-    tell(o, { name: from.name, done, doing });
+    tell(o, { name: nameOf(from, dawai.known().nodes.find((n) => n.id === from.is)), done, doing });
   };
   return {
     laneOf: (to) => {
@@ -65,9 +65,8 @@ export function macroActs({ dawai, change, tell, notice, window: { gesture } }: 
       if (o.is !== "done") return void tell(o, { name, done: "connected", doing: "connecting" });
       const id = by?.id ?? o.ids?.["?macro"], link = o.ids?.["?cable"];
       if (!id || !link) return;
-      // An LFO or envelope has no list that words what it moves. It's on the same track, so the box says enough.
-      const box = by && by.is !== "macro" ? dawai.known().music?.tracks.flatMap((t) => t.nodes).find((n) => n.id === node.id)?.name : undefined;
-      const says = box ? `${box} ${s.name.toLowerCase()}` : dawai.known().music?.macros.find((m) => m.id === id)?.links.find((l) => l.id === link)?.says;
+      const music = dawai.known().music;
+      const source = music && [...music.macros, ...channels(music).flatMap((t) => t.controls)].find((x) => x.id === id), says = source?.links?.find((l) => l.id === link)?.says;
       notice("connected macro", curly(`${name} moves ${says ?? "it"}.`), o.number, { name });
       return { macro: id, link, ...(fresh && { group: fresh.group }) };
     },

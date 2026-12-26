@@ -2,16 +2,18 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { Box, Button, Cable, Heading, Holds, Knob, PickIn, failed, type Point } from "../../look/index.ts";
 import { AddPanel } from "../addnode.tsx";
+import { Moves } from "../moves.tsx";
 import { pickable, useConnects } from "../connecting.tsx";
 import { useKept, useOpened, type Kept } from "../kept.ts";
 import { boxMenu, useBoxActs } from "../boxmenu.ts";
-import { closes, heardAt, listeners, wayBack, whyLoose, withGone, type Act, type Channel, type Control, type Node, type Song } from "../model.ts";
+import { channels, closes, heardAt, listeners, wayBack, whyLoose, withGone, type Act, type Channel, type Control, type Node, type Song } from "../model.ts";
 import { GoesBox } from "../leaving.tsx";
 import { Listens, Taken } from "../listens.tsx";
 import { tab, type Open, type TabPart } from "../slot.ts";
 
-/** A box that's gone by then is ignored. `panel`: everything it has. `keys`: the keyboard goes to the box. */
-export interface AtBox { box?: string; panel?: boolean; keys?: boolean }
+/** A box that's gone by then is ignored. `panel`: everything it has. `keys`: the keyboard goes to the box. `link`: in the
+ *  panel of an LFO or envelope, the keyboard goes to this connection. */
+export interface AtBox { box?: string; panel?: boolean; keys?: boolean; link?: string }
 export const openSound = (open: Open, track: string, at: AtBox = {}) => open({ tab: "sound", track, at });
 /** The box that's chosen on a track, if any, and whether its panel shows. */
 export const useBox = (kept: Kept) => useKept<AtBox>(kept, "box", NONE);
@@ -22,17 +24,33 @@ export default tab({ order: 20, name: () => "Sound", Show: Sound });
 function Sound(p: TabPart) {
   const { song, track, act } = p, [{ box, panel }, choose] = useBox(p.kept), moves = useRef(false); // whether the keyboard goes along to what's shown next. Not when it's only back after being away
   const takes = useRef(false), shows = useRef(0); // how often a box was chosen from outside, such as in Sound
-  useOpened<AtBox>(p, ({ keys, ...at }) => { shows.current++; moves.current = !!at.panel; takes.current = !!keys; choose(at); });
+  const asked = useRef<{ link: string; n: number }>(undefined);
+  useOpened<AtBox>(p, ({ keys, link, ...at }) => { shows.current++; moves.current = !!at.panel; takes.current = !!keys; asked.current = link === undefined ? undefined : { link, n: shows.current }; choose(at); });
   const node = panel ? (track.nodes.find((n) => n.id === box) ?? track.controls.find((n) => n.id === box)) : undefined;
-  if (node) return <BoxPanel song={song} track={track} node={node} act={act} take={moves.current} onClose={() => { moves.current = true; choose({ box }); }} />;
-  return <Patch song={song} track={track} act={act} box={box} back={moves.current} shows={shows.current} take={takes} onBox={(box, panel) => { moves.current = !!panel; choose({ box, panel }); }} />;
+  // An LFO or envelope whose panel is open and that someone else removes is told of, as a macro is.
+  const opened = useRef<{ track: string; id: string; name: string }>(undefined), lost = useRef(false), shown = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const was = opened.current;
+    opened.current = node && track.controls.includes(node) ? { track: track.id, id: node.id, name: node.name } : undefined;
+    if (!was || node || was.track !== track.id || was.id !== box || !panel) return;
+    lost.current = true;
+    act.lostMacro(was.id, was.name);
+  });
+  // The keyboard was in the panel that's gone: it goes to the patch.
+  useLayoutEffect(() => {
+    if (!lost.current || node) return;
+    lost.current = false;
+    if (document.activeElement === document.body) shown.current?.querySelector<HTMLElement>("[data-item]")?.focus();
+  });
+  if (node) return <BoxPanel song={song} track={track} node={node} act={act} take={moves.current} first={asked.current} onClose={() => { moves.current = true; asked.current = undefined; choose({ box }); }} />;
+  return <div ref={shown} style={{ display: "contents" }}><Patch song={song} track={track} act={act} box={box} back={moves.current} shows={shows.current} take={takes} onBox={(box, panel) => { moves.current = !!panel; asked.current = undefined; choose({ box, panel }); }} /></div>;
 }
 
 /** Everything one box has, in place of the patch. Escape goes back. `take`: the keyboard. */
-function BoxPanel({ song, track, node, act, take, onClose }: { song: Song; track: Channel; node: Node; act: Act; take: boolean; onClose: () => void }) {
+function BoxPanel({ song, track, node, act, take, first, onClose }: { song: Song; track: Channel; node: Node; act: Act; take: boolean; first?: { link: string; n: number }; onClose: () => void }) {
   const at = useRef<HTMLDivElement>(null), chained = track.nodes.indexOf(node), control = chained < 0, connects = useConnects();
   const n = control ? track.controls.findIndex((k) => k.id === node.id) : chained;
-  useEffect(() => { if (take) at.current!.querySelector("button")!.focus({ preventScroll: true }); }, [node.id, take]);
+  useEffect(() => { if (take && !first) at.current!.querySelector("button")!.focus({ preventScroll: true }); }, [node.id, take]);
   const listens = node.hears && <div className="hears"><Listens key={node.id} song={song} track={track} node={node} act={act} /><Taken song={song} node={node} act={act} /></div>;
   return (
     <div ref={at} className="lane box-panel" data-box-id={node.id} role="group" aria-label={node.name} onKeyDown={(e) => { if (e.key === "Escape" && !e.defaultPrevented) { e.preventDefault(); onClose(); } }}>
@@ -41,6 +59,7 @@ function BoxPanel({ song, track, node, act, take, onClose }: { song: Song; track
       {node.state && <p className={failed(node.state) ? "bad" : "dim"}>{node.state}</p>}
       {node.settings.length ? <PickIn value={connects.picking === undefined ? undefined : pickable(node, connects)}><div className="all">{node.settings.map((s, i) => s.words ? <Holds key={s.name} name={s.name} text={s.text} /> : <Knob key={s.name} name={s.name} value={s.value} at={s.at} says={s.says} mover={s.mover} live={s.live} text={s.text} movedBy={s.movedBy} changed={song.justSet?.get(`${node.id} ${s.id}`)} menu={connects.menu({ box: node.id, setting: i }, s.fixed)} back={wayBack(act, s.back)} onTurn={(v) => act.setting(track.id, n, i, v, control)} />)}</div></PickIn> : !listens && <p className="dim">Nothing to set here.</p>}
       {listens}
+      {control && <Moves key={node.id} source={node as Control} movers={[...song.macros, ...channels(song).flatMap((x) => x.controls)]} act={act} first={first} onPick={() => { onClose(); connects.start(node.id); }} />}
     </div>
   );
 }
@@ -104,7 +123,7 @@ function Patch({ song, track, act, box: chosen, back, shows, take, onBox }: { so
       if (mixes >= 0) join(place(mixes), mixer);
       for (const k of track.controls) {
         const own = k.moves && under.find((x) => x.id === k.id)?.rect;
-        if (own) out.push({ kind: "control", from: at(own, 0.5, 0), to: at(chain[place(k.moves!.node)]!, 0.4, 1) });
+        if (own) for (const n of [k.moves!.node, ...(k.also ?? [])]) out.push({ kind: "control", from: at(own, 0.5, 0), to: at(chain[place(n)]!, 0.4, 1) });
       }
       // One that moves nothing stands in line with the highest of those that move something. With none of those, it's as low as
       // one under the tallest box would be, so it isn't read as a box in the row.
@@ -171,7 +190,7 @@ function Patch({ song, track, act, box: chosen, back, shows, take, onBox }: { so
     menu: boxMenu(act, n, { ...more, rename: () => rename(n.id), run: (what) => run(n.id, what) }),
     onRename: renaming === n.id ? (name: string | undefined) => closes(name && name !== n.name ? act.renameBox(track.id, n.id, name) : undefined, () => rename(undefined)) : undefined,
   });
-  const control = (k: Control, c: number) => <Fragment key={k.id}><div data-part="control" data-box-id={k.id}><Box {...does(k, { control: true, open: () => onBox(k.id, true), connect: k.moves ? undefined : () => connects.start(k.id) })} name={k.name} state={k.moves ? undefined : k.state} selected={chosen === k.id} onPress={() => onBox(k.id)} onOpen={() => onBox(k.id, true)}>{marked(k, true, knobs(c, true))}</Box></div>{k.hears && <Listens song={song} track={track} node={k} act={act} />}</Fragment>;
+  const control = (k: Control, c: number) => <Fragment key={k.id}><div data-part="control" data-box-id={k.id}><Box {...does(k, { control: true, open: () => onBox(k.id, true), connect: () => connects.start(k.id) })} name={k.name} state={k.moves ? undefined : k.state} selected={chosen === k.id} onPress={() => onBox(k.id)} onOpen={() => onBox(k.id, true)}>{marked(k, true, knobs(c, true))}</Box></div>{k.hears && <Listens song={song} track={track} node={k} act={act} />}</Fragment>;
   // One that moves nothing has a place of its own: after its Notes box's boxes, or else at the end of the row.
   const row = track.nodes.map((n, i) => { const here = knobs(i, false); return { id: n.id, is: (
     <div key={n.id} className={"stack" + ((n.holds && i) || (n.loose && (n.apart || !i)) ? " beside" : "")}>

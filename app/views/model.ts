@@ -31,8 +31,9 @@ export interface Node { id: string; name: string; hears?: Hears; settings: Setti
  *  (`sound`), and nothing if not. `tap`: where a track's sound is taken. */
 export interface Hears { from: readonly string[]; tap?: Tap; sound: boolean }
 export type Tap = "raw" | "before" | "after";
-/** An LFO or envelope in the patch. Without `moves` it has no cable out: it moves nothing, and stands by itself. */
-export interface Control extends Node { moves?: { node: number; setting: number } }
+/** An LFO or envelope in the patch. `moves`: the first of the `nodes` it moves, and it stands under that one. `also`: the
+ *  others, by their places. `links`: everything it moves. Without `moves` it has no cable out, and stands by itself. */
+export interface Control extends Node { moves?: { node: number; setting: number }; also?: number[]; links?: MacroLink[] }
 
 /** Which note plays it. A clip's notes keep their own, on drums too. */
 export interface DrumRow { name: string; note: number }
@@ -185,10 +186,11 @@ export interface NewMacro { id: string; group: string }
 /** Where it goes now, or why not. `who`: who else was quicker, if that's why and it's known. */
 export type SentOn = { to: string } | { refused: "there" | "loop" | "other"; text: string; who?: string };
 export type Connected = { refused: string } | { macro: string; link: string; group?: string };
-/** One thing a macro moves, by its cable's `id`. `says`: what that is, "Bass: Filter cutoff" or a macro's name. `macro`: its id,
- *  if it's a macro. `value`: how far, from 0 to 1 with none in the middle, and `text` the same in words. Without `scale`
+/** One thing a macro or control moves, by its cable's `id`. `says`: what that is, "Bass: Filter cutoff" or a macro's name, and
+ *  without the track's name for a control on that track. `to`: the id of the box, macro or control, or of the track for its own
+ *  level or pan, and `setting`: the setting's id. `macro`: its id, if it's a macro. `value`: how far, from 0 to 1 with none in the middle, and `text` the same in words. Without `scale`
  *  nobody said how far it can go. */
-export interface MacroLink { id: string; says: string; macro?: string; value: number; text: string; scale?: AmountScale }
+export interface MacroLink { id: string; says: string; to?: string; setting?: string; macro?: string; value: number; text: string; scale?: AmountScale }
 /** About to land, counted in bars from now. `long`: it takes that many, such as a ramp, and with `bar` 0 or less it's running.
  *  `when`: instead of the bar, when nobody can say which, or when the song doesn't get there. `waits`: what it waits for, after
  *  "Waits for". `loading`: that's a recording, so it can't land before it's loaded. `refused`: why it couldn't be cancelled.
