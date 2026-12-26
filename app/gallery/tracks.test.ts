@@ -78,7 +78,7 @@ test("delete says who lost their trigger, the keyboard goes to the next name, an
   await page.getByRole("region", { name: "Bass editor" }).waitFor();
   await page.evaluate((bass) => (window as unknown as Its).pretend.by("a2", { remove: bass as never }), bass);
   await says(page, "Moss removed “Bass”.");
-  await page.locator(".editor").getByText("Nothing selected").waitFor();
+  await page.getByRole("region", { name: "Chords editor" }).waitFor(); // the one after it
   await page.locator(".notice", { hasText: "Moss" }).getByRole("button", { name: "Undo theirs" }).click();
   await name(page, "Bass").waitFor();
   assert.deepEqual(faults, []);

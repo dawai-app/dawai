@@ -216,6 +216,17 @@ html { overscroll-behavior: none; }
 .lane canvas { position: absolute; inset: 0; }
 .lane .inside { padding: 14px; }
 .tools { display: flex; flex-wrap: wrap; gap: 6px; }
+/* The note tools: one row. What doesn't fit is out of sight where "More…" is, so that what it opens comes up there. */
+.tools.one-row { position: relative; flex-wrap: nowrap; }
+.tools.one-row > * { flex: none; }
+.tools.one-row > .gap { flex: 1; }
+.tools.one-row > [data-over] { position: absolute; left: var(--more); top: 0; visibility: hidden; }
+.tools.one-row > [data-over] .popover { visibility: visible; position-visibility: always; } /* or it goes with its button */
+.tools.one-row > .more:not(.there) { position: absolute; visibility: hidden; }
+.lane.none-here > .blank { max-width: none; }
+/* What an empty Fills tab is for, over its rows and right of their names. */
+.fills-hint { position: absolute; inset: 0 8px 0 48px; display: flex; align-items: center; pointer-events: none; }
+.fills-hint p { margin: 0; color: var(--dim); }
 /* A note tool's panel. It covers its popover, so a press on its edge is a press on it. Below Clips and Sound it opens upwards. */
 .popover:has(> .tool-panel) { padding: 0; }
 .editor .popover:has(> .tool-panel) { position-area: block-start span-inline-end; }
@@ -588,3 +599,18 @@ html { overscroll-behavior: none; }
 /* One that can't be turned has a box of its own, so pointing at it says why. */
 .still { display: flex; min-width: 0; }
 .strip div > .still { width: 100%; }
+
+/* "Keyboard shortcuts", over the window. The whole of it scrolls, so the arrows do with the keyboard on Close. */
+.shortcuts { box-sizing: border-box; margin: auto; width: min(1000px, calc(100vw - 48px)); max-height: calc(100vh - 48px); padding: 0; border: 0; border-radius: 6px; background: var(--raised); color: var(--ink); box-shadow: 0 0 0 1px var(--line), 0 12px 32px #000a; overflow-y: auto; overscroll-behavior: contain; }
+.shortcuts::backdrop { background: #000a; }
+.shortcuts header { position: sticky; top: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 24px; background: var(--raised); }
+.shortcuts h2 { margin: 0; font-size: var(--text-body); }
+.shortcuts .groups { padding: 0 24px 16px; }
+@media (min-width: 1080px) { .shortcuts .groups { columns: 2; column-gap: 32px; } }
+.shortcuts section { break-inside: avoid; padding-bottom: 16px; }
+.shortcuts h3 { margin: 0 0 4px; font-size: var(--text-small); color: var(--dim); }
+.shortcuts dl { margin: 0; }
+.shortcuts dl > div { display: grid; grid-template-columns: 148px 1fr; gap: 12px; padding: 2px 0; }
+.shortcuts dt { position: relative; }
+.shortcuts dt kbd { margin: 0; font-size: inherit; color: inherit; }
+.shortcuts dd { margin: 0; }

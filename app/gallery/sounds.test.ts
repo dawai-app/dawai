@@ -111,8 +111,11 @@ test("an effect goes last on the chosen track, its box is chosen, and with no tr
   assert.equal(await page.locator(".sound-row.selected .row-nodes button[aria-pressed=true]").filter({ hasText: "Echo" }).count(), 1, "the new box is chosen");
   assert.equal(await page.evaluate(() => (document.activeElement as HTMLElement).getAttribute("aria-label")), "Add Echo", "the keyboard stays");
   await clean(page);
-  // The chosen track goes, and nothing else is chosen.
-  await pretend(page, (p) => p.by("a2", ...[...p.song.values()].flatMap((t) => (t.kind === "track" && t.name === "Bass" ? [{ remove: t.id }] : []))));
+  // The chosen track goes, and the one after it is shown. With no track left, there's nowhere for it.
+  const remove = (only = "") => page.evaluate((only) => { const p = (window as unknown as Its).pretend; p.by("a2", ...[...p.song.values()].flatMap((t) => (t.kind === "track" && (!only || t.name === only) ? [{ remove: t.id }] : []))); }, only);
+  await remove("Bass");
+  await where.filter({ hasText: "At the end of Chords" }).waitFor();
+  await remove();
   await where.filter({ hasText: "Select a track first." }).waitFor();
   assert.equal(await add.getAttribute("aria-disabled"), "true");
   await clean(page);
@@ -266,7 +269,7 @@ test("Use puts another sound on the chosen track, one after the other, and each 
   const saw = await onIt();
   await use("Clap").click();
   await answered(page);
-  await page.locator(".notice", { hasText: /It only plays (E♭|D♯)2, and Bass has other notes\./ }).waitFor();
+  await page.locator(".notice", { hasText: /Clap only plays (E♭|D♯)2, so (some of )?Bass’s notes are silent\./ }).waitFor();
   await clean(page);
   await page.keyboard.press("Control+z");
   await answered(page);
