@@ -2449,8 +2449,17 @@ impl Session {
             stage.play_to(self.played + 8 * 96_000);
         }
         let is_there = |stage: &Stage, number| stage.waiting().iter().any(|w| w.number == number);
-        let waits = is_there(&stage, asked.number);
-        assert_eq!(waits, is_there(&other, was.number), "{was:?}");
+        if is_there(&stage, asked.number) && !is_there(&other, was.number) {
+            // It's made anew, on the song as it is now. So a swap that was asked for in between comes first.
+            let all = stage.waiting();
+            let line = all.iter().find(|w| w.number == asked.number).unwrap();
+            assert!(line.held && !line.needs.is_empty(), "{line:?} of {was:?}");
+            return count("cancelled, and it came back for what was swapped since");
+        }
+        assert!(
+            is_there(&stage, asked.number) || !is_there(&other, was.number),
+            "{was:?}"
+        );
     }
 
     /// Whether a change is later than another, or was undone and brought back later.
