@@ -1,7 +1,7 @@
 // Turns the song's records into what the views draw: app/views/model.ts. After a change it makes again only what the change
 // touched. Everything else is the very same object as before, so its picture is kept.
 import { TICKS_PER_QUARTER, TimeMap } from "../time/map.ts";
-import type { Goes, GoesBack, Clip, Control, DrumRow, Macro, MacroLink, Master, Node, Placed, Setting, Song, Track } from "../views/model.ts";
+import type { Apart, Goes, GoesBack, Clip, Control, DrumRow, Macro, MacroLink, Master, Node, Placed, Setting, Song, Track } from "../views/model.ts";
 import type { Note } from "../look/index.ts";
 import { Curves } from "./curves.ts";
 import type { Held, Of } from "./held.ts";
@@ -10,7 +10,9 @@ import type { Kind, Settings } from "./records.ts";
 import { amountPlace, amountWords, asNumber, atPlace, moving as words, noteNames, place, written } from "./units.ts";
 
 /** What's only about the song itself. The rest of `Song` is about who's here and what's waiting: see now.ts. */
-export type Music = Pick<Song, "name" | "bars" | "time" | "tempos" | "signatures" | "key" | "sections" | "tracks" | "rows" | "master" | "macros" | "shared" | "recordings" | "off">;
+export type Music = Pick<Song, "name" | "bars" | "time" | "tempos" | "signatures" | "key" | "sections" | "tracks" | "rows" | "master" | "macros" | "shared" | "recordings" | "off" | "apart">;
+/** `since`: whose ramp or player took it, if that was someone else's. `file`: see `Taken`. */
+interface TakenHere { node: Ref; setting: string; curve: boolean; file?: "curve" | "song"; since?: string }
 
 const ticks = (beat: number) => Math.round(beat * TICKS_PER_QUARTER);
 export const byOrder = (a: { order: number; id: Ref }, b: { order: number; id: Ref }) => a.order - b.order || (a.id < b.id ? -1 : 1);
@@ -39,8 +41,8 @@ export class Shown {
   #song: Music | undefined;
   #names = noteNames("No key");
   #waiting: ReadonlySet<Ref> = NONE; // the clips that haven't landed
-  /** By node and setting, what can be given back. `since`: whose ramp or player took it, if that was someone else's. */
-  #taken = new Map<string, { node: Ref; setting: string; curve: boolean; since?: string }>();
+  /** By node and setting, what can be given back. */
+  #taken = new Map<string, TakenHere>();
   /** Those of them that your own hand is on just now. There's no way back from them yet, but a line has stopped moving them. */
   #mine = new Map<string, Ref>();
   readonly #retaken = new Set<Ref>(); // the nodes to make again because of that
@@ -66,11 +68,11 @@ export class Shown {
     const mine = new Map(taken.flatMap((t): [string, Ref][] => (t.does === "hand" && t.on && t.by === you && t.back === "curve" ? [[`${t.set} ${t.field.slice("set.".length)}`, t.set]] : [])));
     for (const [all, other] of [[this.#mine, mine], [mine, this.#mine]] as const) for (const [key, node] of all) if (!other.has(key)) this.#retaken.add(node);
     this.#mine = mine;
-    const now = new Map(taken.flatMap((t): [string, { node: Ref; setting: string; curve: boolean; since?: string }][] => {
+    const now = new Map(taken.flatMap((t): [string, TakenHere][] => {
       if (t.does === "hand" && t.on && t.by === you) return [];
       const setting = t.field.slice("set.".length);
       const since = t.by === you || (t.does === "hand" && t.on) ? undefined : t.does === "hand" ? turnedIt(name(t.by)) : `${name(t.by)}’s ${t.does}`;
-      return [[`${t.set} ${setting}`, { node: t.set, setting, curve: t.back === "curve", ...(since && { since }) }]];
+      return [[`${t.set} ${setting}`, { node: t.set, setting, curve: t.back === "curve", ...(t.file && { file: t.file }), ...(since && { since }) }]];
     }));
     for (const [all, other] of [[this.#taken, now], [now, this.#taken]] as const) for (const [key, t] of all) if (JSON.stringify(t) !== JSON.stringify(other.get(key))) this.#retaken.add(t.node);
     this.#taken = now;
@@ -161,7 +163,8 @@ export class Shown {
     return (this.#song = {
       name: song?.name ?? "", ...(song?.key && { key: song.key }), tempos, signatures,
       off: same(was?.off, [...this.#taken.values()].filter((t) => t.curve && this.#held.is(t.node, "node")).map((t) => this.named(t.node, t.setting))),
-      bars, time, tracks, rows: kept(was?.rows, rows.map((r) => was?.rows?.find((o) => o.id === r.id && o.name === r.name) ?? { id: r.id as string, name: r.name })), recordings, master: first || stale.has("main") ? same(was?.master, this.#master()) : was!.master,
+      apart: same(was?.apart, this.#apart()),
+      bars, time, tracks, rows: kept(was?.rows, rows.map((r) => was?.rows?.find((o) => o.id === r.id && o.name === r.name) ?? { id: r.id as string, name: r.name })), recordings, master: everyone || stale.has("main") ? same(was?.master, this.#master(was?.master)) : was!.master,
       sections: !timed && !has.has("section") && bars === was!.bars ? was!.sections : this.#sections(time, bars),
       macros: first || has.has("node") || has.has("cable") || has.has("track") ? this.#macros() : was!.macros,
       shared: first || renamed || has.has("curve") || has.has("point") || has.has("node") || has.has("cable") ? this.#curves.shared(was?.shared) : was!.shared,
@@ -198,7 +201,9 @@ export class Shown {
     const strip = own("level"), [level, pan] = ["level", "pan"].map((id) => this.#settings(strip).find((s) => s.id === id)), mute = own("mute");
     const levelBy = this.#movers(strip, "level", level), panBy = this.#movers(strip, "pan", pan);
     const muteBack = this.#settings(mute).find((s) => s.id === "mute")?.back;
-    const goes = this.#goes(t, nodes), sound = this.#sound(t, nodes, was), drums = this.#rows(sound.nodes, was?.rows), automation = this.#curves.track(t, sound, was?.automation);
+    const goes = this.#goes(t, nodes), sound = this.#sound(t, nodes, was), drums = this.#rows(sound.nodes, was?.rows);
+    // Master's are among what every track can show.
+    const main = t.id === "main", automation = main ? undefined : this.#curves.track(t, sound, was?.automation);
     return {
       id: t.id, name: t.name, colour: t.colour, ...(drums && { rows: drums }), ...(sound.plays ? {} : { noNotes: true }), ...(this.#free(t, nodes) && { free: true }),
       clips: kept(was?.clips, slots),
@@ -206,7 +211,7 @@ export class Shown {
       level: level?.value ?? 0, levelText: level?.text ?? "", ...(level?.at && { levelAt: level.at, levelSays: level.says, levelMover: level.mover }), ...(levelBy && { levelBy }), ...(level?.back && { levelBack: level.back }),
       pan: pan?.value ?? 0.5, panText: side(pan?.value ?? 0.5), ...(pan?.at && { panAt: pan.at, panSays: side, panMover: pan.mover }), ...(panBy && { panBy }), ...(pan?.back && { panBack: pan.back }), ...(muteBack && { muteBack }), muted: mute?.set?.mute === true,
       goes: kept(was?.goes, goes), ...(nodes.some((n) => n.is === "delay") && { delays: true as const }),
-      mixes: sound.mixes, ...(sound.goesBack && { goesBack: sound.goesBack }), ...(!sound.reached && { unreached: true }), nodes: sound.nodes, controls: sound.controls, automation, fills: this.#curves.fills(t.id),
+      mixes: sound.mixes, ...(sound.late !== undefined && { late: sound.late }), ...(sound.goesBack && { goesBack: sound.goesBack }), ...(!sound.reached && { unreached: true }), nodes: sound.nodes, controls: sound.controls, ...(automation && { automation }), fills: main ? [] : this.#curves.fills(t.id),
     };
   }
 
@@ -225,11 +230,22 @@ export class Shown {
     }));
   }
 
-  #master(): Master | undefined {
-    const strip = this.#held.naming("main", "node").find((n) => n.in === "main" && n.own && n.is === "level"), level = this.#settings(strip).find((s) => s.id === "level");
-    if (!level) return undefined;
-    const levelBy = this.#movers(strip, "level", level);
-    return { level: level.value, levelText: level.text, ...(level.at && { levelAt: level.at, levelSays: level.says, levelMover: level.mover }), ...(levelBy && { levelBy }), ...(level.back && { levelBack: level.back }) };
+  /** What a file would have otherwise than what's heard now. Which those are is dawai's to say. */
+  #apart(): Apart[] {
+    return [...this.#taken.values()].flatMap((t) => {
+      const n = t.file && this.#held.is(t.node, "node");
+      if (!n) return [];
+      const s = t.file === "song" && this.#nodes.get(n.is)?.settings.find((x) => x.id === t.setting);
+      return [{ name: this.named(t.node, t.setting), ...(s && { has: this.#reads(s, n.set).text }), ...(this.#trackOf(n) === "main" && { master: true as const }) }];
+    });
+  }
+
+  /** Made as a track is, without what only a track has. */
+  #master(was?: Master): Master | undefined {
+    const t = this.#held.is("main", "track"), strip = this.#held.naming("main", "node").find((n) => n.in === "main" && n.own && n.is === "level");
+    if (!t || !this.#settings(strip).some((s) => s.id === "level")) return undefined;
+    const { colour: _, free: __, noNotes: ___, goes: ____, unreached: _____, ...master } = this.#track(t, [], was as Track | undefined);
+    return master;
   }
 
   #curved(n: Of<"node"> | undefined, setting: string) {
@@ -295,7 +311,15 @@ export class Shown {
       }
     };
     add(top);
-    const heard = inOrder.filter((n) => info(n)?.gives !== "control"), boxes = heard.filter((n) => info(n)?.holds && !boxOf.has(n.id));
+    // What the track's level goes on into, such as Master's limiter, comes after the mixer.
+    const level = own.find((n) => n.own && n.is === "level"), past = new Set<Ref>(level ? [level.id] : []);
+    for (const id of past) for (const w of held.naming(id, "cable")) if (w.from === id && (w.into ?? "sound") === "sound" && held.is(w.to, "node") && !held.is(w.to, "node")!.own) past.add(w.to as Ref);
+    const isLate = (n: Of<"node">) => n !== level && past.has(n.id) && !loose.has(n.id);
+    const audible = inOrder.filter((n) => info(n)?.gives !== "control");
+    // They go after all that's joined up before the level, and before what isn't joined to anything on the track.
+    const rest = audible.filter((n) => !isLate(n)), cut = rest.findIndex((n) => loose.has(n.id) && !boxOf.has(n.id));
+    const heard = rest.toSpliced(cut < 0 ? rest.length : cut, 0, ...audible.filter(isLate));
+    const first = heard.findIndex(isLate), late = first < 0 ? undefined : first, boxes = heard.filter((n) => info(n)?.holds && !boxOf.has(n.id));
     // Several boxes called "Notes box" tell nobody anything, so each goes by the first thing in it that's heard.
     const called = (n: Of<"node">) => { const first = boxes.length > 1 && boxes.includes(n) && !isNamed(n, info(n)) && heard.find((x) => boxOf.get(x.id) === n.id); return nameOf(first || n, info(first || n)); };
     const up = (n?: Of<"node">) => n && heard.find((x) => x.id === n.in), within = (n: Of<"node"> | undefined, box: Of<"node">): boolean => !!n && (n === box || within(up(n), box));
@@ -312,11 +336,11 @@ export class Shown {
     const goesBack = this.#goesBack(heard, from, closing);
     const nodes = kept(was?.nodes, heard.map((n, i) => {
       const by = source(n, i), why = loose.get(n.id);
-      return this.#node(n, was?.nodes, { name: called(n), ...(info(n)?.holds && { holds: true }), ...(boxOf.has(n.id) && { inside: boxOf.get(n.id)! }), ...(i > 0 && by === undefined && { apart: true }), ...(by !== undefined && by !== i - 1 && { after: by }),
+      return this.#node(n, was?.nodes, { name: called(n), ...(info(n)?.holds && { holds: true }), ...(boxOf.has(n.id) && { inside: boxOf.get(n.id)! }), ...(i > 0 && by === undefined && i !== late && { apart: true }), ...(by !== undefined && by !== i - 1 && { after: by }),
         ...(why && { loose: why, state: n.on ? "Not connected" : "Off, not connected" }), ...(!why && looseAt(n) && { inLoose: true }), ...(order.has(n.id) && { order: order.get(n.id)! }) });
     }));
     const parts = new Set(own.filter((n) => n.own).map((n) => n.id as Ref));
-    const mixes = heard.findLastIndex((n) => !looseAt(n) && from.get(boxOf.get(n.id) ?? n.id)?.some((w) => parts.has(w.to as Ref)));
+    const mixes = heard.findLastIndex((n) => !looseAt(n) && !isLate(n) && from.get(boxOf.get(n.id) ?? n.id)?.some((w) => parts.has(w.to as Ref)));
     // Sound from another track goes straight on to the mixer, unless something here takes it first.
     const comes = own.find((n) => n.own && n.is === "in"), reached = mixes >= 0 || (held.naming(t.id, "cable").some((w) => w.to === t.id && w.into === "sound") && !!comes && held.naming(comes.id, "cable").some((w) => w.from === comes.id && parts.has(w.to as Ref)));
     const controls: Control[] = inOrder.flatMap((n) => {
@@ -332,7 +356,7 @@ export class Shown {
       return [this.#node(n, undefined, { state: n.on ? "Moves nothing yet" : "Off, moves nothing yet", ...(boxOf.has(n.id) && { inside: boxOf.get(n.id)! }) })];
     });
     // One that this window doesn't know may play notes, for all it can tell.
-    return { nodes, mixes, reached, goesBack: goesBack.length ? same(was?.goesBack, goesBack) : undefined, controls: same(was?.controls, controls), plays: top.some((n) => { const i = info(n); return !i || i.notes || i.holds; }) };
+    return { nodes, mixes, late, reached, goesBack: goesBack.length ? same(was?.goesBack, goesBack) : undefined, controls: same(was?.controls, controls), plays: top.some((n) => { const i = info(n); return !i || i.notes || i.holds; }) };
   }
 
   /** The sound cables that go back, to a box before the one they come from or to that one itself, with the Delays that the

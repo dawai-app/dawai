@@ -3,11 +3,11 @@ use super::act::{Act, Change, NewClip};
 use super::add;
 use super::notes::{self, How};
 use super::{
-    Making, Wanted, bars, connect, copy, curve, files, from_draft, keep, lists, marks, players,
-    record, remove, shape, slices, swap, values,
+    Making, Wanted, bars, connect, copy, curve, files, from_draft, keep, lists, marks, node,
+    players, record, remove, shape, slices, swap, values,
 };
 use crate::Refusal;
-use crate::about::{few, in_order, info, inside, shown_name, time_in, timeline, track_of};
+use crate::about::{few, in_order, inside, shown_name, time_in, timeline, track_of};
 use crate::look::values::Reading;
 use crate::names::{Of, Thing};
 use crate::places::{Bars, Rows, plain};
@@ -18,7 +18,7 @@ use time::Ticks;
 /// What there is, for refusing what there isn't.
 pub const THERE_IS: &str = "An edit can set, write notes, use a note tool, draw a curve, connect, \
 disconnect, swap, add or remove a track, a node, a macro, a clip, a row, a section, a tempo or a signature, add a sample or a player, \
-copy a clip, bars or a track, clear bars, add bars or take them out, and keep what was heard";
+copy a clip, bars, a track or a node, move a node, clear bars, add bars or take them out, and keep what was heard";
 /// The first of these in a step says what it is. An `add`, a `shape` or a `swap` can have a `set`, so that comes after them.
 pub(crate) const WORDS: [&str; 13] = [
     "add",
@@ -90,8 +90,11 @@ fn does(draft: &mut Making, step: &Json, by: &str) -> Result<Vec<Act>, Refusal> 
     match word {
         Some("set") => set(draft, fields),
         Some("notes") => {
-            let act = notes(&draft.reading(), fields)?;
-            from_draft(draft, |draft| act.put(draft)).map(|act| vec![act])
+            let mut acts = notes(&draft.reading(), fields)?;
+            let act = acts.remove(0);
+            let act = from_draft(draft, |draft| act.put(draft))?;
+            acts.insert(0, act);
+            Ok(acts)
         }
         Some("shape") => shape::shape(draft, fields).map(|act| vec![act]),
         Some("add") => match needed(fields, "add", CLIP)? {
@@ -124,7 +127,7 @@ fn does(draft: &mut Making, step: &Json, by: &str) -> Result<Vec<Act>, Refusal> 
         Some("swap") => swap::swap(draft, fields).map(said),
         Some("copy") => copy::copy(draft, fields),
         Some("clear") => copy::clear(draft, fields),
-        Some("move") => Err(way_round(&draft.reading(), fields)),
+        Some("move") => moves(draft, fields),
         Some("keep") => Err(keep::by_itself()),
         Some(word) => Err(not_yet(word)),
         None => {
@@ -153,16 +156,26 @@ fn takes_bars(draft: &Making, fields: &Fields) -> Result<bool, Refusal> {
     Ok(is_bars && says_which)
 }
 
+/// A `move`. A name that isn't found, or means more than one thing, is said to be so.
+fn moves(draft: &mut Making, fields: &Fields) -> Result<Vec<Act>, Refusal> {
+    let id = match maybe(fields, "move")? {
+        Some(name) => Some(draft.reading().names.find(name)?.id),
+        None => None,
+    };
+    match id.filter(|id| id.kind() == Kind::Node) {
+        Some(id) => node::move_it(draft, fields, id).map(|says| vec![Act::Said(says)]),
+        None => Err(way_round(&draft.reading(), fields)),
+    }
+}
+
 /// What isn't there yet, but can be had another way.
 fn way_round(reading: &Reading, fields: &Fields) -> Refusal {
-    let wrong = "dawai can't move yet";
+    let wrong = "dawai can only move a node so far";
     let thing = maybe(fields, "move").ok().flatten();
     let id = thing.and_then(|name| reading.names.find(name).ok());
     let id = id.map(|thing| thing.id);
-    let node = id.and_then(|id| Some((id, info(reading.song, id)?)));
-    let fix = match (node, id) {
-        (Some(_), _) => "Remove it, and add it again where it should go".into(),
-        (_, Some(id)) if id.kind() == Kind::Clip => {
+    let fix = match id {
+        Some(id) if id.kind() == Kind::Clip => {
             let name = reading.names.name(id);
             let name = name.split_once('/').map_or(name.clone(), |(track, clip)| {
                 format!("{}/{clip}", plain(track))
@@ -378,7 +391,7 @@ pub fn clip_called(reading: &Reading, name: &str) -> Result<Id, Refusal> {
     Err(Refusal::new(wrong, fix))
 }
 
-fn notes(reading: &Reading, fields: &Fields) -> Result<Act, Refusal> {
+fn notes(reading: &Reading, fields: &Fields) -> Result<Vec<Act>, Refusal> {
     only(
         fields,
         "notes",
@@ -416,7 +429,10 @@ fn notes(reading: &Reading, fields: &Fields) -> Result<Act, Refusal> {
         &rows.unwrap_or_default(),
         &reading.names.name(clip),
     )?;
-    Ok(Act::Notes { clip, diff })
+    let mut acts = vec![Act::Notes { clip, diff }];
+    let first = stretch.map_or(1, |(from, _)| count.bar(from));
+    acts.extend(notes::uneven(text, &count, first).map(Act::Said));
+    Ok(acts)
 }
 
 /// A new clip, and what it cut if it went `over` some.
@@ -433,7 +449,13 @@ fn clip(draft: &mut Making, fields: &Fields) -> Result<Vec<Act>, Refusal> {
         _ => vec![],
     };
     let cut = copy::what_was_cut(&draft.reading(), &before, &new);
+    let uneven = new.first().and_then(|clip| {
+        let reading = draft.reading();
+        let count = Bars::of_clip(reading.song, *clip);
+        notes::uneven(maybe(fields, "notes").ok()??, &count, 1)
+    });
     let mut acts = vec![act];
+    acts.extend(uneven.map(Act::Said));
     acts.extend(cut.map(Act::Said));
     Ok(acts)
 }

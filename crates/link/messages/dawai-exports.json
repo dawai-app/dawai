@@ -1,5 +1,5 @@
 {"is": "exports", "exports": [
-  {"export": 1, "name": "Rain song.wav", "by": "p1", "how": "done", "seconds": 126.4, "over": 412, "silent": [{"first": 1, "last": 2}, {"first": 9, "last": 9}], "still_sounding": true, "broke": ["Echo"]},
+  {"export": 1, "name": "Rain song.wav", "by": "p1", "off": ["Bass cutoff", "Lead level"], "moved": ["Energy"], "how": "done", "seconds": 126.4, "over": 412, "silent": [{"first": 1, "last": 2}, {"first": 9, "last": 9}], "still_sounding": true, "broke": ["Echo"]},
   {"export": 2, "name": "Rain song stems", "by": "p1", "how": "done", "seconds": 126.4, "over": 0, "files": 6},
   {"export": 3, "name": "Rain song 2.wav", "by": "p1", "bars": {"first": 17, "last": 32}, "how": "failed", "why": "the disk is full"},
   {"export": 4, "name": "Rain song 3.wav", "by": "a1", "by_name": "Moss", "how": "cancelled"},

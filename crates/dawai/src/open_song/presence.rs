@@ -21,6 +21,8 @@ pub(super) struct Calls {
     running: usize,
     /// As it was when this was last looked at.
     is: Option<Is>,
+    /// There's a new key since, and it hasn't called with that yet.
+    has_old_key: bool,
 }
 
 impl Calls {
@@ -44,10 +46,26 @@ impl OpenSong {
             last: now,
             running: 0,
             is: None,
+            has_old_key: false,
         });
         calls.last = now;
         calls.running += 1;
-        self.looks_who_is_here(now);
+        let is_back = std::mem::take(&mut calls.has_old_key);
+        if !self.looks_who_is_here(now) && is_back {
+            self.tells_who_there_is();
+        }
+    }
+
+    /// There's a new key for agents, and none of them can have it yet.
+    pub(super) fn nobody_knows_the_key(&mut self) {
+        for calls in self.called.values_mut() {
+            calls.has_old_key = true;
+        }
+        self.tells_who_there_is();
+    }
+
+    pub(super) fn has_old_key(&self, who: &Who) -> bool {
+        self.called.get(who).is_some_and(|calls| calls.has_old_key)
     }
 
     /// One of them has ended, however that went.

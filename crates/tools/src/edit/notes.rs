@@ -1,14 +1,17 @@
 //! Changing the notes of a clip by writing them down. A note with the same start and pitch is the same note, so it keeps
-//! its id, and whoever changed another one isn't in the way.
+//! its id, and whoever changed another one isn't in the way. A line of a grid, such as `kick |x...x...|`, is read into the
+//! same notes, so nothing after here knows how they were written.
 use crate::Refusal;
-use crate::about::counted;
+use crate::about::{counted, few};
 use crate::places::{Bars, Note, Rows};
 use song::{Id, Kind, Records};
 use std::collections::{BTreeMap, HashSet};
-use time::Ticks;
+use time::{TICKS_PER_QUARTER, Ticks};
 
-/// How notes are written, for a refusal.
-const HOW: &str = "Write one note a line, such as 2|3.5 Ab1 .5 v96";
+mod grid;
+
+/// How many stretches of a grid that aren't in sixteenths a reply names.
+const MOST_UNEVEN: usize = 3;
 
 /// What has to change for a clip's notes to be as they were written.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -40,46 +43,106 @@ struct Written {
     line: String,
 }
 
-/// One note on each line, none of them twice.
-fn read(text: &str, how: How, bars: &Bars, rows: &Rows) -> Result<Vec<Written>, Refusal> {
+/// Each note a line gives, and each hit of a grid, none of them twice. A grid's first bar is the bar `first`.
+fn read(
+    text: &str,
+    how: How,
+    bars: &Bars,
+    rows: &Rows,
+    first: i64,
+) -> Result<Vec<Written>, Refusal> {
     let mut all: Vec<Written> = vec![];
     let mut places = HashSet::new();
+    // The rows that have had their line of a grid.
+    let mut in_a_grid = HashSet::new();
     let lines = text.lines().map(str::trim).filter(|line| !line.is_empty());
     for line in lines {
-        if line.matches('|').count() > 1 {
-            let start: String = line.chars().take(40).collect();
-            let wrong = format!("\"{start}\" looks like a grid, and dawai can't read those yet");
-            return Err(Refusal::new(wrong, HOW));
-        }
-        let whole = Note::read(line, bars, rows);
-        // To take one out, its start and pitch are enough. As a whole note it only needs a length.
-        let short = || Note::read(&format!("{line} 1"), bars, rows).ok();
-        let note = match (whole, how) {
-            (Ok(note), _) => (note, Some(note)),
-            (Err(no), How::Without) => (short().ok_or(no)?, None),
-            (Err(no), _) => return Err(no),
+        let new = match grid::is_one(line) {
+            true => grid::read(line, bars, rows, first, &mut in_a_grid)?,
+            false => vec![read_line(line, how, bars, rows)?],
         };
-        let (Note { at, pitch, .. }, note) = note;
-        if !places.insert((at, pitch)) {
-            let wrong = format!(
-                "\"{line}\": there's already a note with that start and pitch, and a clip can only have one"
-            );
-            let fix = "Write it once, with the longer length. If both should be heard, put one part on another track";
-            return Err(Refusal::new(wrong, fix));
+        for one in new {
+            if !places.insert((one.at, one.pitch)) {
+                let line = one.line;
+                let wrong = format!(
+                    "\"{line}\": there's already a note with that start and pitch, and a clip can only have one"
+                );
+                let fix = "Write it once, with the longer length. If both should be heard, put one part on another track";
+                return Err(Refusal::new(wrong, fix));
+            }
+            all.push(one);
         }
-        all.push(Written {
-            at,
-            pitch,
-            note,
-            line: line.into(),
-        });
     }
     Ok(all)
 }
 
+fn read_line(line: &str, how: How, bars: &Bars, rows: &Rows) -> Result<Written, Refusal> {
+    let whole = Note::read(line, bars, rows);
+    // To take one out, its start and pitch are enough. As a whole note it only needs a length.
+    let short = || Note::read(&format!("{line} 1"), bars, rows).ok();
+    let (Note { at, pitch, .. }, note) = match (whole, how) {
+        (Ok(note), _) => (note, Some(note)),
+        (Err(no), How::Without) => (short().ok_or(no)?, None),
+        (Err(no), _) => return Err(no),
+    };
+    Ok(Written {
+        at,
+        pitch,
+        note,
+        line: line.into(),
+    })
+}
+
+/// What a reply says of a grid whose bars don't all have a step for each sixteenth: a miscounted line would otherwise be
+/// off the beat without a word. One line for them all. `text` is one that has been read, with `first` as its first bar.
+pub fn uneven(text: &str, bars: &Bars, first: i64) -> Option<String> {
+    // Every bar of a clip is as long as its first.
+    let long = bars.start_of(2)?.0 - bars.start_of(1)?.0;
+    let usual = long / (TICKS_PER_QUARTER / 4);
+    // A row, how many steps, and the bars in a row that have that many.
+    let mut odd: Vec<(&str, i64, i64, i64)> = vec![];
+    for line in text
+        .lines()
+        .map(str::trim)
+        .filter(|line| grid::is_one(line))
+    {
+        let mut parts = line.split('|').map(str::trim);
+        let row = parts.next().unwrap_or_default();
+        let each = parts.filter(|bar| !bar.is_empty());
+        for (bar, steps) in (first..).zip(each.map(|bar| bar.chars().count() as i64)) {
+            if steps == usual {
+                continue;
+            }
+            match odd.last_mut() {
+                Some((of, many, _, last)) if (*of, *many, *last + 1) == (row, steps, bar) => {
+                    *last = bar
+                }
+                _ => odd.push((row, steps, bar, bar)),
+            }
+        }
+    }
+    let mut said: Vec<String> = odd
+        .iter()
+        .take(MOST_UNEVEN)
+        .map(|&(row, steps, from, to)| {
+            let steps = counted(steps as usize, "step");
+            let bars = match from == to {
+                true => format!("bar {from}"),
+                false => format!("bars {from}-{to}"),
+            };
+            format!("{row} has {steps} in {bars}")
+        })
+        .collect();
+    if odd.len() > MOST_UNEVEN {
+        said.push(format!("{} more", odd.len() - MOST_UNEVEN));
+    }
+    let said = few(&said);
+    (!odd.is_empty()).then(|| format!("{said}, spread evenly. Sixteenths are {usual}"))
+}
+
 /// The notes of a clip that isn't there yet.
 pub fn of_new(text: &str, bars: &Bars, rows: &Rows) -> Result<Vec<Note>, Refusal> {
-    let all = read(text, How::Are, bars, rows)?;
+    let all = read(text, How::Are, bars, rows, 1)?;
     Ok(all.into_iter().filter_map(|one| one.note).collect())
 }
 
@@ -94,7 +157,8 @@ pub fn compare(
     name: &str,
 ) -> Result<Diff, Refusal> {
     let bars = Bars::of_clip(records, clip);
-    let written = read(text, how, &bars, rows)?;
+    let first = only.map_or(1, |((from, _), _)| bars.bar(from));
+    let written = read(text, how, &bars, rows, first)?;
     let notes = records.naming_of(clip, Kind::Note);
     let notes = notes.filter_map(|id| {
         let note = Note::from(records.get(id)?)?;

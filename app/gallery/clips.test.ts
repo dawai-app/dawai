@@ -246,9 +246,9 @@ test("Copy to Clips from a clip's menu, then Show it. And a double-click on an e
   await putsInGrid(page, ids.bass, "?copy0", ids.answer);
   await page.mouse.click(x(10), await y("Bass"), { button: "right" });
   await page.getByRole("menuitem", { name: "Copy to Clips" }).click();
-  await page.getByRole("button", { name: "Show it" }).click();
+  await page.getByRole("button", { name: "Show it", exact: true }).click();
   await openTile(page, /^Answer, Bass/);
-  assert.equal(await page.getByRole("button", { name: "Show it" }).count(), 0);
+  assert.equal(await page.getByRole("button", { name: "Show it", exact: true }).count(), 0);
   assert.deepEqual(await problems(page), []);
   await putsInGrid(page, ids.chords, "?clip");
   await page.getByRole("button", { name: "Empty slot on Chords" }).first().dblclick();

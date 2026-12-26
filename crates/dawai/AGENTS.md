@@ -6,7 +6,7 @@
 - **After changing how it starts or stops,** try a real `nohup` start, six starts at once, and a start while the old one stops.
 - **Try the real window:** on #545 all tests passed while the level bars were empty. In Docker: dawai --first-song --stepped --window-page <address>, a small server for app/dist/window that answers /where, and {"do":"go on","samples":n} every 33 ms.
 - **When you cut down random sessions, plant the faults again:** 25 noticed a missing undo, 6 didn't. How to make cancelling an edit land something audible is in `src/open_song/tests.rs`.
-- **An agent on a real dawai:** POST JSON-RPC to `http://127.0.0.1:<agents_port>/mcp/<key>`, the key being in `agents-key` in its data folder. After `initialize`, call `look` before any `edit`. `when` is `bar` or `bar 9`, not `next bar`. `tests/common/agent.rs` drives several agents in tests.
+- **An agent on a real dawai:** POST JSON-RPC to `http://127.0.0.1:<agents_port>/mcp/<key>`, the key being the first line of `agents-key` in its data folder. After `initialize`, call `look` before any `edit`. `when` is `bar` or `bar 9`, not `next bar`. `tests/common/agent.rs` drives several agents in tests.
 - **No `eprintln!` in dawai while its tests run:** nobody reads its errors there, so it kills the thread. Write to a file.
 - **Run a new test against a real dawai 12 times:** one that fails once in six can be a real fault.
 - **What the audio thread leaves in a plan is gone once `Remote::tidy` drops it,** which any edit can cause. A test lets another plan take over and tidy before it reads.

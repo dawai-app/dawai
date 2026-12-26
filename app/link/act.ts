@@ -1,7 +1,7 @@
 // What a person does in the views, as requests to dawai, and what to say when one didn't happen.
 import { exportActs } from "./exports.ts";
 import { barAt, startOf } from "../views/bars.ts";
-import type { Act, Said, Song } from "../views/model.ts";
+import { channels, type Act, type Said, type Song } from "../views/model.ts";
 import { fillActs } from "./fills.ts";
 import { backOnNotice } from "./off.ts";
 import { madeByOther, removedBy } from "./who.ts";
@@ -19,6 +19,7 @@ import { keepActs } from "./keep.ts";
 import { noteActs } from "./notes.ts";
 import { trackActs } from "./tracks.ts";
 import { atPlace, signs } from "./units.ts";
+import { rampActs } from "./ramps.ts";
 
 /** `say`: a notice at the bottom. The same `id` again takes its place, and `unsay` takes it away. `refuse`: under a row, until it's closed. `gesture`:
  *  another number after each press or key is let go, so a whole drag is one thing to undo. `letGo`: when what's down now is let
@@ -28,7 +29,7 @@ import { atPlace, signs } from "./units.ts";
 export interface Window { say: (m: Said) => void; refuse: (row: string, why?: string, needs?: string[]) => void; gesture: () => number; letGo: () => Promise<"back" | undefined> | undefined; elsewhere: () => boolean; before: () => boolean; panelOpen?: () => boolean; unsay?: (id: string) => void; quit?: string }
 
 /** What dawai can't do yet, whatever it says it takes: the core has no way for it, or this window doesn't. */
-const NOT_YET = ["player", "sample", "restart", "startSound", "ramp"];
+const NOT_YET = ["player", "sample", "restart", "startSound", "record"];
 
 /** What Play was last asked for, while that has no answer. It's kept by connection: what `acting` gives is made anew after a
  *  break, and a press held through it still counts. */
@@ -101,8 +102,10 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
   const nodeOf = (id: string) => song.is(id as Ref, "node") ?? dawai.known().going.find((g) => g.strip?.id === id)?.strip;
   /** A removal that was waited for has happened, so what's refused about that track needn't be said: it's off the screen. */
   const left = (track: string, o: Outcome) => o.is === "refused" && !song.is(track as Ref, "track") && !dawai.known().waiting.some((w) => w.tracks.includes(track as Id));
+  /** Every track's sound as it's shown, and Master's. */
+  const sounds = () => { const { music } = dawai.known(); return music ? channels(music) : []; };
   /** What a box is called on screen. */
-  const named = (id: string) => { const n = song.is(id as Ref, "node"), t = dawai.known().music?.tracks.flatMap((x) => [...x.nodes, ...x.controls]).find((x) => x.id === id); return t?.name ?? (n ? nameOf(n, dawai.known().nodes.find((x) => x.id === n.is)) : song.is(id as Ref, "track")?.name); };
+  const named = (id: string) => { const n = song.is(id as Ref, "node"), t = sounds().flatMap((x) => [...x.nodes, ...x.controls]).find((x) => x.id === id); return t?.name ?? (n ? nameOf(n, dawai.known().nodes.find((x) => x.id === n.is)) : song.is(id as Ref, "track")?.name); };
   let turning: string | undefined; // the last drag
   /** Turns a knob, by the setting's own name or its place among the node's. */
   const turn = (id: string, which: string | number, at: number, called?: string): Promise<Outcome> | undefined => {
@@ -242,9 +245,11 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     : o.is !== "gone" ? { wrong: "The connection to dawai broke, so that may not have happened." }
     : dawai.songs === songs ? { wrong: "dawai stopped and started again, so that may not have happened." } : undefined));
   const cannot = new Set(NOT_YET);
-  for (const [one, does] of [["loop", ["loop"]], ["undo", ["undo", "back"]], ["cancel", ["cancel"]], ["stop_agents", ["stopAgents"]], ["jump", ["seek"]], ["play", ["play"]], ["pause", ["play"]], ["silence", ["silence"]], ["launch", ["launch", "launchRow"]], ["stop", ["launch", "launchRow"]], ["back", ["backToSong"]], ["solo", ["solo", "clearSolo"]], ["unsolo", ["solo", "clearSolo"]], ["give_back", ["giveBack", "allBack"]], ["keep", ["keep"]], ["turn_tempo", ["turnTempo"]], ["give_tempo_back", ["giveTempoBack"]]] as const) if (!takes.has(one)) for (const d of does) cannot.add(d);
+  for (const [one, does] of [["loop", ["loop"]], ["undo", ["undo", "back"]], ["cancel", ["cancel"]], ["stop_agents", ["stopAgents"]], ["jump", ["seek"]], ["play", ["play"]], ["pause", ["play"]], ["silence", ["silence"]], ["launch", ["launch", "launchRow"]], ["stop", ["launch", "launchRow"]], ["back", ["backToSong"]], ["solo", ["solo", "clearSolo"]], ["unsolo", ["solo", "clearSolo"]], ["give_back", ["giveBack", "allBack"]], ["keep", ["keep"]], ["turn_tempo", ["turnTempo"]], ["give_tempo_back", ["giveTempoBack"]], ["ramp", ["ramp"]], ["stop_ramp", ["stopRamp"]]] as const) if (!takes.has(one)) for (const d of does) cannot.add(d);
+  const { stopRamp, ...ramps } = rampActs({ dawai, ask, tell });
   return {
     cannot,
+    ...ramps,
     ...clipActs({ dawai, change, ask, tell, named, rename, window: { say, unsay, gesture } }),
     ...noteActs({ dawai, ask, change, tell, say, notice }),
     ...pointActs({ dawai, change, tell, notice }),
@@ -304,11 +309,12 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
       const n = own(track, "mute");
       if (!n) return;
       const muted = n.set?.mute !== true;
+      if (muted && track === "main") return; // Master is never muted from here, only let be heard again
       void edit(changed(`${song.is(track as Ref, "track")?.name} mute`), [{ set: n.id, field: "set.mute", now: muted }]);
     },
     macro: (id, value) => turn(id, "value", value, song.is(id as Ref, "node")?.name),
     setting: (track, node, setting, value, control) => {
-      const t = dawai.known().music?.tracks.find((x) => x.id === track), n = t?.[control ? "controls" : "nodes"][node];
+      const t = sounds().find((x) => x.id === track), n = t?.[control ? "controls" : "nodes"][node];
       if (n) turn(n.id, setting, value);
     },
     renameMacro: rename,
@@ -351,7 +357,8 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     setKey: (key) => mark(changed("Key"), [{ set: "song", field: "key", ...(key && { now: key }) }]),
     ...boxActs({ dawai, change, tell, named, notice }),
     ...macroActs({ dawai, change, tell, notice, window: { gesture } }),
-    cancel: (id) => void cancel(id),
+    // A ramp under way is stopped where it is. What still waits is cancelled.
+    cancel: (id) => (id.startsWith("ramp ") ? stopRamp(id) : void cancel(id)),
     undo: (id) => {
       const h = dawai.known().happened.find((x) => String(x.change.edit) === id);
       if (h) void row(`undo ${id}`, ask("undo", { number: h.undone?.by ?? h.redone ?? h.change.edit }), { name: signs(h.together ?? h.change.called ?? h.change.title), done: h.undone ? "redone" : "undone", doing: h.undone ? "redoing" : "undoing" });
@@ -411,6 +418,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     ...(takes.has("find") && {
       find: (text) => ask("find", { for: text }).then((o) => (o.is === "done" ? { found: o.found ?? [], more: o.more ?? 0 } : o.is === "refused" ? { wrong: curly(reason(o.why)) } : undefined)),
     }),
+    ...(takes.has("new_key") && { newKey: () => ask("new_key", {}).then((o) => (o.is === "done" ? o.address : o.is === "refused" ? { wrong: curly(reason(o.why)) } : undefined)) }),
     ...(takes.has("address") && { connect: () => ask("address", {}).then((o) => (o.is === "done" ? o.address : o.is === "refused" ? { wrong: curly(reason(o.why)) } : undefined)) }),
   };
 }
