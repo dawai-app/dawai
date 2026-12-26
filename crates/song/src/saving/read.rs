@@ -1,7 +1,7 @@
 //! Reading a song's files as a crash or anything else left them. Nothing is written here: what has to be put right is
 //! handed to [`Writer`](super::Writer), which does that before anything else.
 use super::disk::Disk;
-use super::text::{Line, NotRead, Reader, read_person, read_record};
+use super::text::{Line, NotRead, Reader, read_person, read_place, read_record};
 use super::write::{Mend, Start, history_starts};
 use super::{Because, CantOpen, HISTORY, NUMBERS, PEOPLE, SONG, VERSION};
 use crate::aside::Numbers;
@@ -210,6 +210,8 @@ struct WrittenLine {
     at: Range<usize>,
     /// The change, and the number of the one before it.
     read: Result<(u64, Change), NotRead>,
+    /// The number of the change before it, and its own. Also of one that only a newer dawai can read, if it gives them.
+    numbers: Option<(u64, u64)>,
 }
 
 impl Written {
@@ -228,9 +230,14 @@ impl Written {
             Err(NotRead::Damaged(why)) => Err(why),
             Ok(mut start) => start.number("after"),
         };
-        let lines = lines.map(|(at, line)| WrittenLine {
-            at,
-            read: reader.change(line),
+        let lines = lines.map(|(at, line)| {
+            let read = reader.change(line);
+            let numbers = match &read {
+                Ok((after, change)) => Some((*after, change.number)),
+                Err(NotRead::Newer(_)) => read_place(line),
+                Err(NotRead::Damaged(_)) => None,
+            };
+            WrittenLine { at, read, numbers }
         });
         Ok(Written {
             after,
@@ -262,17 +269,25 @@ impl Written {
     /// before for as long as that fits. So what's kept is known to belong to this song, with nothing missing.
     ///
     /// Refused if what came later has something only a newer dawai knows. Otherwise the song would open without it, and
-    /// go on as if it had never been there.
+    /// go on as if it had never been there. If the song has it already, only undoing it is lost.
     fn fits(&self, mut records: Records, last: u64) -> Result<Fits, CantOpen> {
         let read = |n: usize| self.lines.get(n)?.read.as_ref().ok();
         let count = self.lines.len();
         // Right after the last change that's in the song, or right before the first that isn't.
-        let is_last = (0..count).find(|n| read(*n).is_some_and(|(_, c)| c.number == last));
-        let is_next = || (0..count).find(|n| read(*n).is_some_and(|(after, _)| *after == last));
+        let numbers = |n: usize| self.lines[n].numbers;
+        let is_last = (0..count).find(|n| numbers(*n).is_some_and(|(_, number)| number == last));
+        let is_next = || (0..count).find(|n| numbers(*n).is_some_and(|(after, _)| after == last));
         let first = || (self.after == Ok(last)).then_some(0);
         let place = is_last.map(|n| n + 1).or_else(is_next).or_else(first);
-        for line in &self.lines[place.unwrap_or(0)..] {
-            if let Err(NotRead::Newer(why)) = &line.read {
+        // Without a place, only a line's own number can say that the song has it.
+        let has = |n: usize| match place {
+            Some(place) => n < place,
+            None => numbers(n).is_some_and(|(_, number)| number <= last),
+        };
+        for (n, line) in self.lines.iter().enumerate() {
+            if let Err(NotRead::Newer(why)) = &line.read
+                && !has(n)
+            {
                 let why = format!("in {HISTORY}, {why}");
                 return Err(CantOpen::new(Because::Newer, why));
             }

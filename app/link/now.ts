@@ -1,8 +1,8 @@
 // The rest of what the views need, besides the music itself: who's here, what's waiting and what has happened.
 import { barAt, startOf, through } from "../views/bars.ts";
 import { inWords } from "../views/loop.ts";
-import { landsAt, type Ahead, type Change, type Changed, type Event, type Hand, type Leaving, type Lingering, type Looping, type MovedTempo, type Song, type Track } from "../views/model.ts";
-import type { Person } from "../look/index.ts";
+import { landsAt, type Ahead, type Change, type Changed, type Event, type Hand, type InSong, type Leaving, type Lingering, type Looping, type MovedTempo, type Song, type Track } from "../views/model.ts";
+import type { On, Person } from "../look/index.ts";
 import type { Lately } from "./changed.ts";
 import type { Dawai, Known } from "./dawai.ts";
 import { onTheirWay } from "./going.ts";
@@ -10,7 +10,7 @@ import { backOnLine } from "./off.ts";
 import { backOf, playingOf } from "./plays.ts";
 import { turnedIt } from "./shown.ts";
 import type { NextBar, TempoTaken, Waiting } from "./messages.ts";
-import type { Edit } from "./records.ts";
+import type { Edit, Id } from "./records.ts";
 import type { Music } from "./shown.ts";
 import { TimeMap } from "../time/map.ts";
 import { signs } from "./units.ts";
@@ -73,7 +73,7 @@ export function aheadOf(bars: readonly NextBar[], music: Pick<Music, "time">, be
 }
 
 /** How many bar lines from the one before `beat` until the running clock says `then`, as they'll be heard. */
-function countTo(then: number, music: Pick<Music, "time">, beat: number, running: number, bars: readonly NextBar[]) {
+export function countTo(then: number, music: Pick<Music, "time">, beat: number, running: number, bars: readonly NextBar[]) {
   const here = barAt(music, beat), last = bars.at(-1);
   if (!last || last.running <= running) return barAt(music, beat + Math.max(0, then - running)) - here;
   const by = begun(bars, then), past = by < bars.length ? 0 : barAt(music, startOf(music, last.bar) + then - last.running) - last.bar; // further than dawai has said
@@ -94,13 +94,17 @@ export function comingOf(waiting: readonly Waiting[], who: ReadonlyMap<string, P
     // One that's undone isn't on its way, so nothing says what it waits for.
     const waits = !w.undone_by && waitsFor(w, waiting, who, file);
     const undone = w.undone_by && { undone: by(who.get(w.undone_by.who) ?? SOMEONE) };
-    const change = { id: String(w.number), who: who.get(w.who) ?? SOMEONE, text: signs(w.title), ...(w.tracks.length === 1 && { track: w.tracks[0] }), ...(waits && { waits }), ...undone, ...(!undone && !coming.has(w) && { undo: true as const }) };
+    // A launch of a row, or a stop of everything, isn't about any track.
+    const about = w.cue && w.tracks.length > 1 ? [] : w.tracks;
+    const change = { id: String(w.number), who: who.get(w.who) ?? SOMEONE, text: signs(w.title), ...(w.tracks.length === 1 && { track: w.tracks[0] }), ...(about.length && { about }), ...(waits && { waits }), ...undone, ...(!undone && !coming.has(w) && { undo: true as const }) };
     if (w.not_while_looping) return { ...change, bar: 0, when: `${w.asked}, not while looping` };
     // Its moment has come and only a recording is missing: it's at the next bar line until that has loaded.
     if (w.held && w.loading.length && !w.needs.length) return { ...change, bar: 1, loading: true };
     if (!w.lands || w.held) return { ...change, bar: 0, when: later(w) };
     const bar = Math.max(0, countTo(w.lands.running, music, beat, running, bars));
-    return { ...change, bar, ...(w.loading.length && bar <= 1 && { loading: true }) };
+    // How long its ramp is, for the strip. It's at least a bar ahead until it has landed, or its Cancel would read Stop.
+    const long = w.ramp_ends === undefined ? undefined : Math.max(1, countTo(w.ramp_ends, music, beat, running, bars) - bar);
+    return { ...change, bar, ...(long && { long, bar: Math.max(1, bar) }), ...(w.loading.length && bar <= 1 && { loading: true }) };
   });
   const never = new Set(waiting.filter((w) => w.not_while_looping).map((w) => String(w.number)));
   const rank = (c: Change) => (never.has(c.id) ? Infinity : c.when === undefined ? landsAt(c) : c.when === "any moment" ? 0 : Number.MAX_VALUE);
@@ -126,9 +130,37 @@ export const marksOf = (just: ReadonlyMap<string, Lately>, who: ReadonlyMap<stri
   return [name, { by, what: `${by.name}: ${saidOf(c, together)}, bar ${c.bar}` }];
 }));
 
+/** The name after who did it, of the tracks that something is about: in the song as it is now, or as they were when removed. What
+ *  nobody has a name for stays out. */
+export function onOf(tracks: readonly string[], music: Pick<Music, "tracks">, gone: Known["gone"] = {}): On | undefined {
+  const all = tracks.flatMap((id): On[] => {
+    if (id === "main") return [{ name: "Master" }];
+    const track = music.tracks.find((t) => t.id === id), name = track?.name ?? gone[id as Id];
+    return name === undefined ? [] : [{ name, ...(track && { colour: track.colour }) }];
+  });
+  return all.length > 1 ? { name: `${all.length} tracks`, all: all.map((t) => t.name).join(", ") } : all[0];
+}
+
+/** Where a change is in Song: its clip, if that's on the timeline, and else its track. Nowhere if it's about several tracks, or
+ *  its track or every clip it changed is gone. */
+export function placeOf({ tracks, clips }: Pick<Known["happened"][number], "tracks" | "clips">, music: Pick<Music, "tracks">): InSong | undefined {
+  const track = tracks?.length === 1 ? music.tracks.find((t) => t.id === tracks[0]) : undefined;
+  if (!track) return undefined;
+  if (!clips?.length) return { track: track.id };
+  const there = (id: string) => track.placed.some((p) => p.clip.id === id), clip = clips.find(there);
+  if (clip) return { track: track.id, clip };
+  return track.clips.some((c) => c?.id && (clips as readonly string[]).includes(c.id)) ? { track: track.id } : undefined;
+}
+
+/** What opening a line shows of what was done. Of a group only the last change's lines are known, so they aren't shown. */
+function linesOf({ edit, called, title, lines = [], group }: Known["happened"][number]["change"], together?: string): string[] {
+  if (group && (together !== undefined || group.first !== edit)) return [];
+  return [...(called !== undefined && called !== title ? [title] : []), ...lines].map(signs);
+}
+
 /** Newest first. When an agent loops some bars, that's a line of its own, which can't be undone, and so is turning automation
  *  back on, whoever did it. */
-export function happenedOf(all: Known["happened"], who: ReadonlyMap<string, Person>, refused: ReadonlyMap<string, string>, looped: Known["looped"] = [], music?: Pick<Music, "time">, keeps: Known["keeps"] = [], turnedOn: Known["turnedOn"] = []): Event[] {
+export function happenedOf(all: Known["happened"], who: ReadonlyMap<string, Person>, refused: ReadonlyMap<string, string>, looped: Known["looped"] = [], music?: Pick<Music, "time" | "tracks">, keeps: Known["keeps"] = [], turnedOn: Known["turnedOn"] = [], gone: Known["gone"] = {}): Event[] {
   const loops = looped.map((l) => ({ ...l, person: who.get(l.who) ?? SOMEONE })).filter((l) => music && l.person.shape !== 0);
   const called = (id: string) => who.get(id) ?? SOMEONE, whose = (id: string) => (called(id).shape === 0 ? "Your" : `${called(id).name}’s`);
   const line = (id: string, after: number, by: Person, text: string) => ({ after, event: { id, who: by, text, when: "", edit: false } satisfies Event });
@@ -138,10 +170,14 @@ export function happenedOf(all: Known["happened"], who: ReadonlyMap<string, Pers
   ].sort((a, b) => b.after - a.after);
   const until = (edit: number) => beside.splice(0, beside.findLastIndex((l) => l.after >= edit) + 1).map((l): Event => l.event);
   const changeable = (edit: number) => { const k = keeps.find((k) => k.number === edit); return k && { keep: k.bars, ...(k.newest && { newest: k.newest }) }; };
-  const events = all.flatMap(({ change: c, undone, together }): Event[] => [...until(c.edit), {
-    id: String(c.edit), who: who.get(c.who) ?? SOMEONE, text: saidOf(c, together), when: `bar ${c.bar}`, edit: true, date: c.date,
+  const about = ({ change, together, tracks = [], clips }: Known["happened"][number]) => {
+    const on = music && onOf(tracks, music, gone), show = music && placeOf({ tracks, clips }, music), lines = linesOf(change, together);
+    return { ...(on && { on }), ...(lines.length && { lines }), ...(show && { show }) };
+  };
+  const events = all.flatMap((h): Event[] => { const { change: c, undone, together } = h; return [...until(c.edit), {
+    ...about(h), id: String(c.edit), who: who.get(c.who) ?? SOMEONE, text: saidOf(c, together), when: `bar ${c.bar}`, edit: true, date: c.date,
     ...(undone ? { undone: by(who.get(undone.who) ?? SOMEONE) } : changeable(c.edit)), ...(refused.has(`undo ${c.edit}`) && { refused: refused.get(`undo ${c.edit}`) }),
-  }]);
+  }]; });
   return [...events, ...until(-Infinity)];
 }
 
@@ -199,7 +235,7 @@ export function songOf(known: Known, coming: Change[], refused: ReadonlyMap<stri
   const lingering = (tracks: Track[]) => lingeringOn(tracks, known, coming, who, music);
   const going = lingering(playingOf(goingOf(known, coming, who, music), known, coming, who, changed));
   return {
-    ...music, ...(going.length && { going }), tracks: lingering(playingOf(music.tracks, known, coming, who, changed)), people: hereOf(known, who), players: [], noteTools: known.noteTools, sounds: known.sounds, happened: happenedOf(known.happened, who, refused, known.looped, known.music, known.keeps, known.turnedOn), ...(loop && { loop }), ...(back && { back }),
-    coming: coming.map((c) => (refused.has(`cancel ${c.id}`) ? { ...c, refused: refused.get(`cancel ${c.id}`), needs: needed.get(`cancel ${c.id}`) } : c)),
+    ...music, ...(going.length && { going }), tracks: lingering(playingOf(music.tracks, known, coming, who, changed)), people: hereOf(known, who), players: [], noteTools: known.noteTools, sounds: known.sounds, happened: happenedOf(known.happened, who, refused, known.looped, known.music, known.keeps, known.turnedOn, known.gone), ...(loop && { loop }), ...(back && { back }),
+    coming: coming.map(({ about, ...c }): Change => { const on = about && onOf(about, music, known.gone); return { ...c, ...(on && { on }) }; }).map((c) => (refused.has(`cancel ${c.id}`) ? { ...c, refused: refused.get(`cancel ${c.id}`), needs: needed.get(`cancel ${c.id}`) } : c)),
   };
 }

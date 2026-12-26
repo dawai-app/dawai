@@ -55,6 +55,8 @@ const TAKES: [&str; 31] = [
     "solo",
     "unsolo",
     "give_back",
+    "ramp",
+    "stop_ramp",
     "turn_tempo",
     "let_go_tempo",
     "give_tempo_back",
@@ -523,7 +525,13 @@ impl Windows {
             .filter(|(number, now, _)| *number == self.number && *now == self.now);
         let shared = match made {
             Some((_, _, shared)) => shared,
-            None => Arc::new(messages::whole(self.number, song, &self.now, &self.you)),
+            None => Arc::new(messages::whole(
+                self.number,
+                song,
+                &self.now,
+                &self.you,
+                |change| dawai.stage().tracks_changed_by(change),
+            )),
         };
         self.whole = Some((self.number, self.now.clone(), shared.clone()));
         let window = &self.windows[window];
@@ -1170,7 +1178,10 @@ impl Windows {
                     Err(refused) => Answer::refused(number, &refused, &nothing_new, &self.you),
                 }
             }
-            ("launch" | "stop" | "back" | "solo" | "unsolo" | "give_back", _) => {
+            (
+                "launch" | "stop" | "back" | "solo" | "unsolo" | "give_back" | "ramp" | "stop_ramp",
+                _,
+            ) => {
                 let (records, sound) = (dawai.stage().song().records(), dawai.stage().sound());
                 let asked = match performs::read(what, |name| ask.get(name), records, sound) {
                     Ok(asked) => asked,

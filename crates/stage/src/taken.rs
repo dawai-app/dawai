@@ -163,6 +163,17 @@ pub struct SettingTaken {
     /// It has a curve in the arrangement or in any clip, so its automation is off. Without one, it would go back to what's
     /// stored.
     pub has_curve: bool,
+    /// What a file of the song has for it, if that's something else than what it's set to now.
+    pub in_a_file: Option<InAFile>,
+}
+
+/// What a file of the song has for a setting that was taken from it. A file goes by the song alone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InAFile {
+    /// Its automation, in the arrangement or in a clip on the timeline.
+    Curve,
+    /// What's stored.
+    Stored,
 }
 
 /// A number that's somewhere else than the song has stored, and what has it there.
@@ -241,14 +252,44 @@ fn stored(records: &Records, node: Id, id: &str) -> Option<(f32, &'static str)> 
     Some((number, setting.unit))
 }
 
-/// Whether anything in the song moves it, playing now or not. A curve without points is none.
-fn has_curve(records: &Records, node: Id, setting: &str) -> bool {
-    let mut curves = records.naming_of(node, Kind::Curve);
-    curves.any(|curve| {
-        let of = records.get(curve).and_then(|curve| curve.get("setting"));
+/// The curves in the song that move it, playing now or not. One without points is none.
+fn curves_of(records: &Records, node: Id, setting: &str) -> impl Iterator<Item = Id> {
+    let curves = records.naming_of(node, Kind::Curve);
+    curves.filter(move |curve| {
+        let of = records.get(*curve).and_then(|curve| curve.get("setting"));
         of.and_then(Value::text) == Some(setting)
-            && records.naming_of(curve, Kind::Point).next().is_some()
+            && records.naming_of(*curve, Kind::Point).next().is_some()
     })
+}
+
+fn has_curve(records: &Records, node: Id, setting: &str) -> bool {
+    curves_of(records, node, setting).next().is_some()
+}
+
+/// The same, without what's only in clips of the grid: a file leaves those out.
+fn has_curve_in_a_file(records: &Records, node: Id, setting: &str) -> bool {
+    curves_of(records, node, setting).any(|curve| {
+        let clip = records.get(curve).and_then(|curve| curve.get("in")?.id());
+        let is_there = |clip| {
+            records
+                .get(clip)
+                .is_some_and(|clip| clip.get("at").is_some())
+        };
+        clip.is_none_or(is_there)
+    })
+}
+
+/// Numbers are the same if they are in the six digits that the song keeps.
+fn is_same(one: &Value, other: &Value) -> bool {
+    let number = |value: &Value| match value {
+        Value::Number(x) => Some(*x),
+        Value::Whole(n) => Some(*n as f64),
+        _ => None,
+    };
+    match number(one).zip(number(other)) {
+        Some((one, other)) => (one - other).abs() <= other.abs() * 1e-6,
+        None => one == other,
+    }
 }
 
 impl Stage {
@@ -258,11 +299,14 @@ impl Stage {
         let now = self.now().running;
         let each = self.taken.0.iter().filter_map(|((node, setting), line)| {
             let line = self.in_force(line);
+            let is = self.is_set((*node, setting), line)?;
+            let is_moving = line.is_moving(now);
             Some(SettingTaken {
                 node: *node,
                 setting: setting.clone(),
-                is: self.is_set((*node, setting), line)?,
-                is_moving: line.is_moving(now),
+                in_a_file: self.in_a_file((*node, setting), line, &is, is_moving),
+                is,
+                is_moving,
                 is_in_the_songs_unit: self.is_in_the_songs_unit(*node, setting),
                 is_in_the_unit_it_went_with: self.is_gone(*node)
                     && self.is_in_the_unit_it_went_with(*node, setting),
@@ -271,6 +315,48 @@ impl Stage {
             })
         });
         each.collect()
+    }
+
+    /// The settings that sound different now from what a file of the song has. **The one rule for that,** for agents and
+    /// windows. Stems leave Master out, and so are its own settings.
+    pub fn apart_from_a_file(&self, stems: bool) -> Vec<SettingTaken> {
+        let mut all = self.settings();
+        let is_on_master = |node| self.song.records().track_of(node) == Some(Id::MAIN);
+        all.retain(|one| one.in_a_file.is_some() && !(stems && is_on_master(one.node)));
+        all
+    }
+
+    /// See [`SettingTaken::in_a_file`]. A file has every edit in it, also one that waits, so this goes by the song and not by what
+    /// sounds.
+    fn in_a_file(
+        &self,
+        (node, setting): (Id, &str),
+        line: &Line,
+        is: &IsSet,
+        is_moving: bool,
+    ) -> Option<InAFile> {
+        let song = self.song.records();
+        if !self.is_in_the_songs_unit(node, setting) {
+            return None;
+        }
+        if has_curve_in_a_file(song, node, setting) {
+            return Some(InAFile::Curve);
+        }
+        // What a hand does is an edit, so the file has it.
+        if matches!(line.by, Taker::Hand { .. }) {
+            return None;
+        }
+        let now = match is {
+            _ if is_moving => None,
+            IsSet::Still(value) => Some(value.clone()),
+            IsSet::Line { to, .. } => Some(to.1.into()),
+            IsSet::Loop { .. } => None,
+        };
+        let stored = song.value(node, &format!("set.{setting}"));
+        let same = now
+            .zip(stored)
+            .is_some_and(|(now, stored)| is_same(&now, &stored));
+        (!same).then_some(InAFile::Stored)
     }
 
     /// The same for the translator, by node, as a player counts that began when the running clock said `began`.
