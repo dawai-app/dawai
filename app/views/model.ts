@@ -547,6 +547,10 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   moveSection: (id: string, at: number) => void;
   removeSection: (id: string) => void;
   findSound: () => void;
+  /** Gives a recording of the song another name. It answers as `renameMacro` does. */
+  renameSample?: (id: string, name: string) => Wrong | Promise<Wrong>;
+  /** Takes a recording out of the song. `wrong`: why it stays, such as what plays it. `gone`: it's out. */
+  removeSample?: (id: string) => Promise<{ wrong?: string; gone?: boolean } | void>;
   giveBack: (id: string) => void; // one setting, by its `WayBack.id`
   /** A hand has the tempo here now. It's heard, and nothing of the song changes. Then `letGoTempo`. */
   turnTempo: (bpm: number) => void;
