@@ -4,6 +4,8 @@ What's new in dawai, newest first.
 
 ## 2026-12-26
 
+- The warning that the Mac can hardly keep up comes before the sound breaks up, and stops soon after Pause. ([#1579](https://github.com/dawai-app/dawai/pull/1579))
+- A Record moves button shows whether recording knob moves is on, with "Press Play to record." under it while paused. ([#1544](https://github.com/dawai-app/dawai/pull/1544))
 - Agents and the window can connect a macro to the tempo, so one knob moves the tempo too. ([#1562](https://github.com/dawai-app/dawai/pull/1562))
 - The Master tab has a button, Set Push to reach the loudness the song aims for, such as −9. ([#1571](https://github.com/dawai-app/dawai/pull/1571))
 - Three buttons beside Play go to the start, the section before, or the next section, with keys comma, full stop and Shift comma. A section's menu has Go to, from any screen. ([#1569](https://github.com/dawai-app/dawai/pull/1569))
