@@ -124,8 +124,13 @@ impl Export {
         self.now().file.clone()
     }
 
-    /// Where it is, to show it to a person. An error is for them too. It looks at the disk, so **never on the song's thread.**
-    pub fn to_show(&self) -> Result<PathBuf, String> {
+    /// Has `opens` show it to a person, if it's still where dawai put it. An error is for them too. It looks at the disk, so
+    /// **never on the song's thread.** `opens` is [`mac::show_in_finder`], or stands in for it in a test.
+    pub fn show(&self, opens: impl FnOnce(&Path) -> Result<(), String>) -> Result<(), String> {
+        opens(&self.to_show()?)
+    }
+
+    fn to_show(&self) -> Result<PathBuf, String> {
         let (file, is_done) = {
             let now = self.now();
             (now.file.clone(), matches!(now.how, HowItIs::Done(_)))

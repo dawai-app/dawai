@@ -202,28 +202,64 @@ fn a_file_with_the_name_is_left_as_it_is() {
     assert_eq!(desk.files(), ["Song 2.wav", "song.WAV"]);
 }
 
+/// What the Mac is asked to show for this export, by a stand-in for Finder, and what the person is told.
+fn shows(export: &Export) -> (Option<PathBuf>, Result<(), String>) {
+    let mut asked = None;
+    let said = export.show(|file| {
+        asked = Some(file.to_path_buf());
+        Ok(())
+    });
+    (asked, said)
+}
+
 #[test]
-fn only_what_is_still_in_the_folder_can_be_shown() {
+fn finder_is_asked_for_the_very_file_or_the_folder_of_stems() {
+    let desk = Desk::with_a_mixer();
+    fs::create_dir(desk.folder()).unwrap();
+    fs::write(desk.folder().join("Song.wav"), "someone's").unwrap();
+    let (song, made) = desk.short("Song");
+    done(&song, &made);
+    let (stems, made) = desk.all_stems(1);
+    done(&stems, &made);
+    let at = |name: &str| Some(desk.folder().join(name));
+    assert_eq!(shows(&song), (at("Song 2.wav"), Ok(())));
+    assert_eq!(shows(&stems), (at("Night stems"), Ok(())));
+
+    // And what goes wrong there gets to the person.
+    let why = song.show(|_| Err("no Finder".into()));
+    assert_eq!(why, Err("no Finder".into()));
+
+    fs::remove_dir_all(desk.folder().join("Night stems")).unwrap();
+    let gone = "“Night stems” isn't in Exports any more. It may have been moved, renamed or deleted.";
+    assert_eq!(shows(&stems), (None, Err(gone.into())));
+    // The other is still there.
+    assert_eq!(shows(&song), (at("Song 2.wav"), Ok(())));
+}
+
+#[test]
+fn finder_is_not_asked_for_what_is_not_in_the_folder() {
     let desk = Desk::new();
     let held = desk.hold();
     let (export, made) = desk.short("Song");
-    assert_eq!(export.to_show().unwrap_err(), "“Song.wav” isn't done.");
+    let not_done = "“Song.wav” isn't done.";
+    assert_eq!(shows(&export), (None, Err(not_done.into())));
     drop(held);
     let file = done(&export, &made).file;
-    assert_eq!(export.to_show().unwrap(), file);
+    assert_eq!(shows(&export), (Some(file.clone()), Ok(())));
 
-    // A link with its name, whether it's there in place of the file or of the whole folder.
+    // Then the whole folder is moved, and a link put there or in place of the file.
+    let gone = "“Song.wav” isn't in Exports any more. It may have been moved, renamed or deleted.";
+    let gone = (None, Err(gone.to_string()));
     let elsewhere = desk.place.at("Elsewhere");
     fs::rename(desk.folder(), &elsewhere).unwrap();
-    let gone = "“Song.wav” isn't in Exports any more. It may have been moved, renamed or deleted.";
-    assert_eq!(export.to_show().unwrap_err(), gone);
+    assert_eq!(shows(&export), gone);
     symlink(&elsewhere, desk.folder()).unwrap();
     assert!(file.exists());
-    assert_eq!(export.to_show().unwrap_err(), gone);
+    assert_eq!(shows(&export), gone);
     fs::remove_file(desk.folder()).unwrap();
     fs::create_dir(desk.folder()).unwrap();
     symlink(elsewhere.join("Song.wav"), &file).unwrap();
-    assert_eq!(export.to_show().unwrap_err(), gone);
+    assert_eq!(shows(&export), gone);
 }
 
 #[test]

@@ -127,20 +127,19 @@ fn shows(person: &Person<impl Fn() -> bool + Send + Clone + 'static>, number: u6
         Ok(None) => return refused("That export isn't there any more.".into()),
         Err(why) => return refused(why),
     };
-    let file = match export.to_show() {
-        Ok(file) => file,
-        Err(why) => return refused(why),
-    };
-    // The disk may have been slow, and Finder mustn't come up long after the window gave up.
-    if !(person.is_wanted)() {
-        return refused("That took too long.".into());
-    }
-    match mac::show_in_finder(&file) {
-        Ok(()) => SongsWent::Shown,
-        Err(why) => {
-            say(&format!("Finder couldn't show {}: {why}", file.display()));
-            refused("Finder couldn't show it. Terminal says where it is.".into())
+    let went = export.show(|file| {
+        // The disk may have been slow, and Finder mustn't come up long after the window gave up.
+        if !(person.is_wanted)() {
+            return Err("That took too long.".into());
         }
+        mac::show_in_finder(file).map_err(|why| {
+            say(&format!("Finder couldn't show {}: {why}", file.display()));
+            "Finder couldn't show it. Terminal says where the file is.".into()
+        })
+    });
+    match went {
+        Ok(()) => SongsWent::Shown,
+        Err(why) => refused(why),
     }
 }
 
