@@ -8,7 +8,7 @@ use crate::from_window::{Came, FromWindow, no_more_files};
 use crate::keeping::{Is, Keeping, Player as Started, WhatsKept};
 use crate::keys::Keys;
 use crate::measuring::Measurements;
-use crate::memory::{Full, Still};
+use crate::memory::{Full, Memory, Still};
 use crate::recordings::{self, Arrived, Reader};
 use crate::shelf::Shelf;
 use crate::{Exports, MOST, Render, Renders, What, You};
@@ -148,11 +148,11 @@ pub struct OpenSong {
     reader: Option<Reader>,
     /// The song's newest change when it was last seen which recordings it needs.
     looked: Option<u64>,
-    /// The recordings that nothing here needs, which its [`Memory`](crate::memory::Memory) has until their room is needed. The
+    /// The recordings that nothing here needs, which its [`Memory`] has until their room is needed. The
     /// stage goes on calling them loaded, because they're back at once.
     spares: BTreeSet<String>,
-    /// Something has changed since it was last seen which those are.
-    may_be_spares: bool,
+    /// Something has changed since it was last seen which recordings are used.
+    uses_may_differ: bool,
     /// What the reader is done with and isn't handed over yet, and how many pieces of the list were worked on since.
     arrived: Vec<Result<Arrived, String>>,
     pieces: usize,
@@ -497,7 +497,7 @@ impl OpenSong {
             reader: None,
             looked: None,
             spares: BTreeSet::new(),
-            may_be_spares: false,
+            uses_may_differ: false,
             arrived: vec![],
             pieces: 0,
             moves,
@@ -1271,7 +1271,7 @@ impl OpenSong {
                 reader.is_here(file);
             }
             self.recordings.add(file, rate, sound);
-            self.may_be_spares = true; // the song may have stopped needing it meanwhile
+            self.uses_may_differ = true; // the song may have stopped needing it meanwhile
         }
         let landed = self.stage.loaded(&files);
         self.has_landed(landed.as_ref());
@@ -1300,33 +1300,25 @@ impl OpenSong {
         if self.looked != newest {
             self.looked = newest;
             self.says_whats_named();
-            if let Some(reader) = &mut self.reader {
-                reader.needs(self.stage.song().records());
-            }
-            self.may_be_spares = true;
+            self.uses_may_differ = true;
         }
-        if std::mem::take(&mut self.may_be_spares) {
-            self.sets_spares_aside();
+        if std::mem::take(&mut self.uses_may_differ)
+            && let Some(reader) = &mut self.reader
+        {
+            let (song, sounding) = (self.stage.song().records(), self.stage.sound());
+            let used = recordings::used(song, sounding, self.stage.recordings_to_come());
+            reader.needs(&used);
+            let memory = reader.memory().clone();
+            self.sets_spares_aside(&used, &memory);
         }
         self.gives_up_old_plans();
     }
 
-    /// Nothing needs a recording that no sample has: not in the song, not in what's sounding and not in a change that's still to
-    /// come.
-    fn sets_spares_aside(&mut self) {
-        let Some(memory) = self.reader.as_ref().map(|reader| reader.memory().clone()) else {
-            return;
-        };
-        let named: BTreeSet<&str> = self.named().collect();
-        let spares = self.recordings.files().filter(|file| !named.contains(file));
-        let mut spares: Vec<String> = spares.map(String::from).collect();
-        if spares.is_empty() {
-            return;
-        }
-        let sounding = self.stage.sound().of(Kind::Sample);
-        let mut used = self.stage.recordings_to_come();
-        used.extend(sounding.filter_map(|(_, sample)| sample.get("file")?.text()));
-        spares.retain(|file| !used.contains(&**file));
+    /// Whatever isn't used goes to the memory's spares.
+    fn sets_spares_aside(&mut self, used: &[String], memory: &Memory) {
+        let used: BTreeSet<&str> = used.iter().map(String::as_str).collect();
+        let spares = self.recordings.files().filter(|file| !used.contains(file));
+        let spares: Vec<String> = spares.map(String::from).collect();
         if spares.is_empty() {
             return;
         }
@@ -1470,7 +1462,7 @@ impl OpenSong {
     /// translator would go on with what it knew.
     fn has_landed(&mut self, landed: Option<&Landed>) {
         let Some(landed) = landed else { return };
-        self.may_be_spares = true;
+        self.uses_may_differ = true;
         self.translator.changed(self.stage.sound(), &landed.facts);
         if landed.stopped_by.is_some() {
             self.stopped_by = landed.stopped_by.clone();

@@ -169,12 +169,10 @@ impl Reader {
         })
     }
 
-    /// Reads whatever this song needs that isn't here yet. For the song with all its edits, also those that haven't landed:
-    /// they may be waiting for just that. Say it again whenever a sample has changed.
+    /// Reads whichever of these isn't here yet. They're all that are [`used`]. Say it again whenever that may have changed.
     ///
-    /// They're read in the order the song has them, and one that doesn't fit doesn't stop those after it.
-    pub fn needs(&mut self, song: &Records) {
-        let files = files(song);
+    /// They're read in this order, and one that doesn't fit doesn't stop those after it.
+    pub fn needs(&mut self, files: &[String]) {
         // If one that couldn't be had is wanted again later, it's looked for again.
         self.states.retain(|file, state| {
             let stays = files.contains(file) || matches!(state, State::Loading | State::Loaded);
@@ -184,12 +182,12 @@ impl Reader {
             stays
         });
         for file in files {
-            if self.states.contains_key(&file) {
+            if self.states.contains_key(file) {
                 continue;
             }
             // The thread only ends when this does.
             let _ = self.ask.send(Asked::Read(file.clone()));
-            self.states.insert(file, State::Loading);
+            self.states.insert(file.clone(), State::Loading);
         }
     }
 
@@ -371,17 +369,15 @@ impl Works {
     }
 }
 
-/// Every file that a sample of this song plays, each once, in the song's order.
-fn files(song: &Records) -> Vec<String> {
-    let (mut files, mut met) = (vec![], BTreeSet::new());
-    for (_, sample) in song.of(Kind::Sample) {
-        if let Some(file) = sample.get("file").and_then(|file| file.text())
-            && met.insert(file)
-        {
-            files.push(file.to_string());
-        }
-    }
-    files
+/// The recordings that are used, by their file, each once and in the song's order. What to load and what to give back both go by
+/// this and nothing else. It's every one that a sample has: in the song, in the copy that's sounding, or once an edit that waits
+/// has landed, which are the files `to_come`.
+pub fn used(song: &Records, sounding: &Records, to_come: BTreeSet<&str>) -> Vec<String> {
+    let samples = song.of(Kind::Sample).chain(sounding.of(Kind::Sample));
+    let files = samples.filter_map(|(_, sample)| sample.get("file")?.text());
+    let mut met = BTreeSet::new();
+    let each = files.chain(to_come).filter(|file| met.insert(*file));
+    each.map(String::from).collect()
 }
 
 fn read_one(

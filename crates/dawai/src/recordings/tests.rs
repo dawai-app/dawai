@@ -59,7 +59,12 @@ impl Desk {
     fn edit(&mut self, steps: Vec<Step>) {
         let by = By::new(&Who::new("p1"), 0, 1);
         self.song.edit(steps, by).unwrap();
-        self.reader.needs(self.song.records());
+        self.reader.needs(&self.used());
+    }
+
+    fn used(&self) -> Vec<String> {
+        let song = self.song.records();
+        used(song, song, BTreeSet::new())
     }
 
     fn sample(&mut self, file: &str, frames: i64) -> Id {
@@ -259,8 +264,7 @@ fn they_are_read_in_the_order_of_the_song() {
     let got: Vec<&str> = arrived.iter().map(|one| one.file.as_str()).collect();
     assert_eq!(got, names);
     // Asked for all at once, as when a song is opened.
-    let files = files(desk.song.records());
-    assert_eq!(files, names);
+    assert_eq!(desk.used(), names);
 }
 
 #[test]
