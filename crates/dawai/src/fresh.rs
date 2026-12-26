@@ -3,7 +3,7 @@
 //!
 //! It takes files out of a person's song, so when in doubt they stay: one too many only takes room, and one too few is a lost
 //! recording. The song's thread only ever hands things over here. What touches the disk is done on other threads.
-use crate::memory::{Full, Memory};
+use crate::memory::{Full, LETS_GO, Memory};
 use crate::render::Renders;
 use song::saving::{Ending, Found, Samples};
 use sound_files::float_wav;
@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, Read};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Instant;
 use tools::{BroughtIn, Holds, Recording};
 
 /// Every recording that an edit waits for, by its file. Cloning it gives the same ones.
@@ -126,14 +127,23 @@ impl Fresh {
         let Some(memory) = &self.memory else {
             return Ok(());
         };
-        // Together, or another that lets go in between would leave it taken.
-        let mut all = self.lock();
-        if memory.take(file, frames)?
-            && let Some(held) = all.held.get_mut(file)
-        {
-            held.took_room = true;
+        let ends = Instant::now() + LETS_GO;
+        loop {
+            let went = {
+                // Together, or another that lets go in between would leave it taken.
+                let mut all = self.lock();
+                let went = memory.tries(file, frames, true);
+                if let (Ok(true), Some(held)) = (&went, all.held.get_mut(file)) {
+                    held.took_room = true;
+                }
+                went
+            };
+            match went {
+                Ok(_) => return Ok(()),
+                // The song's thread waits for that lock, so nothing is freed or waited for with it.
+                Err(why) => why.goes_on(ends)?,
+            }
         }
-        Ok(())
     }
 
     /// If nobody holds it any more, what it took is given back: its room in memory unless its sound is used, and its file
@@ -146,6 +156,11 @@ impl Fresh {
                 Some(held) if held.by == 0 => all.held.remove(file),
                 _ => None,
             };
+            if held.is_some()
+                && let Some(memory) = &self.memory
+            {
+                memory.is_let_go(file);
+            }
             (held, all.named.contains(file))
         };
         let Some(held) = held.filter(|held| !held.stays) else {
@@ -199,7 +214,7 @@ impl tools::Recorder for Fresh {
         let (file, is_new) = added.map_err(couldnt)?;
         drop(bytes);
         let room = match &self.memory {
-            Some(memory) => memory.take(&file, recording.sound.len() as u64),
+            Some(memory) => memory.take(&file, recording.sound.len() as u64, true),
             None => Ok(false),
         };
         // From here on it goes again by itself.
