@@ -171,12 +171,12 @@ impl Items<'_> {
         }
     }
 
-    /// `added Phaser to Bass`, or `deleted Phaser from Bass`.
+    /// `added Phaser to Bass`, or `removed Phaser from Bass`.
     fn made(&self, side: Side, id: Id) -> String {
         let sides = &self.sides;
         let (did, to) = match side {
             After => ("added", "to"),
-            Before => ("deleted", "from"),
+            Before => ("removed", "from"),
         };
         let name = || sides.name(side, id);
         let on_track = |what: String| match sides.track(side, id) {
@@ -680,7 +680,7 @@ impl Did {
         match self {
             Did::Added => ("added", "to"),
             Did::Changed => ("changed", "on"),
-            Did::Deleted => ("deleted", "from"),
+            Did::Deleted => ("removed", "from"),
             Did::Moved => ("moved", "on"),
         }
     }

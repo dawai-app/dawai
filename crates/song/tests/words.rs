@@ -205,7 +205,7 @@ const EXAMPLES: &[(&str, &str)] = &[
     ),
     (
         r#"remove n4"#,
-        r#"deleted 1 note in "Answer" on Bass
+        r#"removed 1 note in "Answer" on Bass
          Bass/Answer: 4 notes → 3"#,
     ),
     (
@@ -294,8 +294,8 @@ const EXAMPLES: &[(&str, &str)] = &[
     ),
     (
         r#"remove dust"#,
-        r#"deleted the track Rain
-         deleted the track Rain, with 2 nodes, 3 cables
+        r#"removed the track Rain
+         removed the track Rain, with 2 nodes, 3 cables
          Voice now goes nowhere"#,
     ),
     (
@@ -328,7 +328,7 @@ const EXAMPLES: &[(&str, &str)] = &[
     ),
     (
         r#"remove auto"#,
-        r#"deleted the automation of Bass Filter Depth in bars 9–16
+        r#"removed the automation of Bass Filter Depth in bars 9–16
          Bass Filter Depth automation: 2 points → 0"#,
     ),
     (
@@ -371,9 +371,9 @@ const EXAMPLES: &[(&str, &str)] = &[
     (
         r#"remove auto2
          remove auto3"#,
-        r#"deleted the automation of 2 settings on Bass Filter
-         Bass Filter Count automation: deleted
-         Bass Filter Hold automation: deleted"#,
+        r#"removed the automation of 2 settings on Bass Filter
+         Bass Filter Count automation: removed
+         Bass Filter Hold automation: removed"#,
     ),
     (
         r#"set sig top=5"#,
@@ -485,8 +485,8 @@ const EXAMPLES: &[(&str, &str)] = &[
     (
         r#"remove dub
          make d3 cable from=@mid to=@lfo into=sound"#,
-        r#"deleted Dub from Bass
-         deleted Dub from Bass, with 2 cables"#,
+        r#"removed Dub from Bass
+         removed Dub from Bass, with 2 cables"#,
     ),
     (
         r#"make rain sample name=Rain file=ab.wav rate=44100 frames=1000 channels=2
@@ -521,8 +521,8 @@ const EXAMPLES: &[(&str, &str)] = &[
          remove wob
          set mid set.speed=5.0"#,
         r#"changed 3 things on Bass
-         deleted Echo from Bass, with 1 cable
-         deleted Filter from Bass, with 1 cable, 1 curve, 1 point
+         removed Echo from Bass, with 1 cable
+         removed Filter from Bass, with 1 cable, 1 curve, 1 point
          Bass Speed: 800 Hz → 5 Hz"#,
     ),
     (
@@ -553,10 +553,10 @@ const EXAMPLES: &[(&str, &str)] = &[
          remove c
          remove answer"#,
         r#"changed 4 tracks
-         deleted the track Untitled
-         deleted the track B
-         deleted the track C
-         deleted the clip "Call" from Bass, with 3 notes"#,
+         removed the track Untitled
+         removed the track B
+         removed the track C
+         removed the clip "Call" from Bass, with 3 notes"#,
     ),
 ];
 
@@ -597,7 +597,7 @@ fn an_undo_says_what_it_undid_and_what_is_back() {
     // What a deletion took is named from the change itself, long after it's gone.
     let gone = told.edit("remove answer");
     told.edit("remove bass");
-    let title = r#"deleted the clip "Answer" from Bass"#;
+    let title = r#"removed the clip "Answer" from Bass"#;
     assert_eq!(told.words(gone), [title, &format!("{title}, with 2 notes")]);
 }
 
@@ -771,7 +771,7 @@ fn several_changes_joined_are_told_as_one() {
         "Sub Speed: 800 Hz → 1000 Hz",
         "renamed Bass to Sub",
         "added the track Strings, with 1 clip",
-        r#"deleted the clip "Chop" from Voice, with 1 note"#,
+        r#"removed the clip "Chop" from Voice, with 1 note"#,
     ];
     assert_eq!(all, expected);
 
@@ -915,7 +915,7 @@ fn several_nodes_in_a_row_go_in_and_come_out() {
          remove q
          make ab cable from=@a to=@b into=sound",
     );
-    let title = "deleted 2 nodes from Bass";
+    let title = "removed 2 nodes from Bass";
     assert_eq!((&*taken_out[0], taken_out.len()), (title, 3));
 }
 
@@ -934,7 +934,7 @@ fn a_track_that_went_doesnt_hide_a_cable() {
     );
     let expected = [
         "changed 2 tracks: Hall and Voice",
-        "deleted the track Hall, with 2 cables",
+        "removed the track Hall, with 2 cables",
         "disconnected Voice from Master",
         "Voice now goes nowhere",
     ];

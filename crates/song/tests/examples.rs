@@ -144,7 +144,7 @@ fn removing_a_track_takes_everything_and_undo_brings_it_back() {
     assert_eq!(left, ["song", "b1", "g2", "main", "t7", "n8"]);
     assert_eq!(
         song.change(removed).unwrap().lines,
-        ["deleted the track Bass, with 1 clip, 1 note, 1 node, 1 cable, 1 curve, 1 point"]
+        ["removed the track Bass, with 1 clip, 1 note, 1 node, 1 cable, 1 curve, 1 point"]
     );
 
     song.undo(removed, by("anna")).unwrap();
@@ -639,7 +639,7 @@ fn a_removal_says_which_tracks_now_go_nowhere() {
     assert_eq!(
         change.lines,
         [
-            "deleted the track Hall, with 1 node, 2 cables, 1 curve",
+            "removed the track Hall, with 1 node, 2 cables, 1 curve",
             "Pads now goes nowhere"
         ]
     );
