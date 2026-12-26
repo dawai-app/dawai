@@ -4,6 +4,16 @@ What's new in dawai, newest first.
 
 ## 2026-12-26
 
+- The notices have their own place, under the panel at the right, and a few small things about them are tidier. ([#1625](https://github.com/dawai-app/dawai/pull/1625))
+- A module can be moved into a Notes box and out of one, from its menu. An agent's move does the same. ([#1602](https://github.com/dawai-app/dawai/pull/1602))
+- hear without bars measures what's playing now, so an agent can measure what you are hearing. ([#1628](https://github.com/dawai-app/dawai/pull/1628))
+- A track says when it's empty, loading or can't be heard, and when another track plays through it, such as "Drums plays through this track." ([#1627](https://github.com/dawai-app/dawai/pull/1627))
+- The top bar gives way only while it's too wide, and the tempo panel is laid out in columns. ([#1626](https://github.com/dawai-app/dawai/pull/1626))
+- A Sampler's recording can be cut into slices by hand, in the Sound tab. ([#1595](https://github.com/dawai-app/dawai/pull/1595))
+- When a whole instrument is changed, the new one isn't louder than the old one. ([#1621](https://github.com/dawai-app/dawai/pull/1621))
+- What's typed in About is saved when the window closes or dawai quits, so the last words aren't lost. ([#1620](https://github.com/dawai-app/dawai/pull/1620))
+- What's new and still waits for its bar is drawn with a dashed edge, until it can be heard. ([#1598](https://github.com/dawai-app/dawai/pull/1598))
+- For building dawai: the plan pages say what dawai has today. Words only. ([#1616](https://github.com/dawai-app/dawai/pull/1616))
 - dawai is an app you can open without a Terminal: it has its icon, says by itself what's wrong, and quits as decided. A song that can't be opened says why, with Try again. ([#1589](https://github.com/dawai-app/dawai/pull/1589))
 - You can choose which recording Grains plays, and add Grains and Sampler by hand from + Add. ([#1584](https://github.com/dawai-app/dawai/pull/1584))
 - When a box fails while the song plays, the window says "Failed, switched off" in red, and you can start the box again. ([#1587](https://github.com/dawai-app/dawai/pull/1587))

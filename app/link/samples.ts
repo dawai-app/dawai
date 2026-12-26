@@ -11,13 +11,13 @@ const NOTICE = "made sample";
 
 export function sampleActs({ dawai, ask, tell, named, notice, say, unsay }: With & Pick<Window, "unsay">): Pick<Act, "sample"> {
   return {
-    sample: (of, from, to) => {
+    sample: (of, from, to, tail) => {
       const { music } = dawai.known(), name = named(of);
       if (!music || name === undefined) return;
       // Whole bars, so that it can go round.
       const first = barAt(music, from), last = barAt(music, to - 0.001);
       say({ id: NOTICE, stays: true, text: `Recording ${first === last ? `bar ${first}` : `bars ${first}–${last}`} of ${name}…` });
-      void ask("make_sample", { of: of as Id, bars: { first, last } }).then((o) => {
+      void ask("make_sample", { of: of as Id, bars: { first, last }, ...(tail && { tail }) }).then((o) => {
         if (o.is !== "done" || o.sample === undefined) {
           unsay?.(NOTICE);
           return tell(o, { name, done: "turned into a sample", doing: "turning into a sample" });

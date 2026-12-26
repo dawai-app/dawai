@@ -11,6 +11,17 @@ const gallery = theGallery();
 const open = (scene = "", more = "") => gallery.open(`view=Song&pretend=${scene}${more}`);
 const asked = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "hello" || m.is === "turn" ? [] : [m.is === "edit" || m.is === "let_go" ? { is: "edit", group: m.group } : { is: m.is }])) as { is: string; group?: string }[]);
 
+test("the notice about an undo goes once that's redone, however it is", async () => {
+  const { page, faults } = await open(), notice = page.locator(".notice", { hasText: "Undone" });
+  await turn(page, 20);
+  await page.mouse.up();
+  await page.keyboard.press("Control+z");
+  await notice.waitFor();
+  await page.getByRole("list", { name: "What’s happened" }).getByRole("button", { name: /^Redo/ }).click();
+  await notice.waitFor({ state: "detached" });
+  assert.deepEqual(faults, []);
+});
+
 test("a drag is one group, each drag another, and Cmd Z takes back the last", async () => {
   const { page, faults } = await open(), text = () => knob(page).getAttribute("aria-valuetext");
   for (const up of [20, 10]) { await turn(page, up); await page.mouse.up(); }
