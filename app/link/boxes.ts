@@ -47,7 +47,8 @@ export function boxActs({ dawai, change, tell, named, notice }: With): Pick<Act,
       if (o.is !== "done") return void tell(o, { name, done: "connected", doing: "connecting" });
       const link = o.ids?.["?cable"];
       if (!link) return;
-      const out = to.into === n.in, where = there.own ? "the mixer" : (named(to.into) ?? "it");
+      // A box on the track itself is "in" its track, and the end of that isn’t a way out of it.
+      const out = !there.own && to.into === n.in, where = there.own ? "the mixer" : (named(to.into) ?? "it");
       const says = s ? `${name} moves ${where === "the mixer" ? s.name.toLowerCase() : `${where} ${s.name.toLowerCase()}`}.`
         : other && !old ? `${name} goes ${out ? "out of" : "to"} ${where} as well, so it may be louder.`
         : `${name} goes ${out ? "out of" : "to"} ${where}.`;

@@ -39,10 +39,7 @@ test("sent to a box and to a knob, changed, removed, and a circle that's refused
 
   await send(page);
   await page.locator("[data-mixer] [data-item]").press("Enter");
-  await says(page, "Saw goes to the mixer as well, so it may be louder.").catch(async () => assert.fail(await page.evaluate(() => {
-    const p = (window as unknown as Its).pretend, at = (q: string) => [...document.querySelectorAll(q)].map((e) => e.textContent).join(" | ");
-    return JSON.stringify({ edits: p.heard.filter((m) => m.is === "edit"), notices: at(".notice"), bar: at(".pickbar"), ways: at(".ways"), mixer: document.querySelector("[data-mixer]")?.outerHTML, on: document.activeElement?.outerHTML.slice(0, 200) });
-  })));
+  await says(page, "Saw goes to the mixer as well, so it may be louder.");
   await focused(page, "Change: Saw goes to The mixer");
   await answered(page);
   assert.deepEqual(await rows(page), ["Filter", "The mixer"]);
