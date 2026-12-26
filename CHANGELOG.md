@@ -4,6 +4,17 @@ What's new in dawai, newest first.
 
 ## 2026-12-26
 
+- When you look at a long try, its edits that no longer fit the song are listed first. ([#1347](https://github.com/dawai-app/dawai/pull/1347))
+- An agent is told at which bar a person took its knob, while the person holds it and after they let go. ([#1341](https://github.com/dawai-app/dawai/pull/1341))
+- Copied bars bring their automation and fills along. ⌘D and Duplicate on selected bars do the same. ([#1332](https://github.com/dawai-app/dawai/pull/1332))
+- For building dawai: Keep's tests work out a steady block once, and take about half the time. ([#1336](https://github.com/dawai-app/dawai/pull/1336))
+- The reply to a launch says if a clip will stay shifted against the others. ([#1320](https://github.com/dawai-app/dawai/pull/1320))
+- The window offers dawai's instructions to an agent, and help when no agent comes. ([#1337](https://github.com/dawai-app/dawai/pull/1337))
+- When kept bars will sound different at their new place, Keep says so. ([#1317](https://github.com/dawai-app/dawai/pull/1317))
+- For building dawai: the random sessions of the stage always end. ([#1330](https://github.com/dawai-app/dawai/pull/1330))
+- Big knobs stay put, a smaller knob names who moves it now, and the search ✕ shows on dark. ([#1329](https://github.com/dawai-app/dawai/pull/1329))
+- The Sound tab shows an LFO or envelope that moves nothing, and lets you connect it. ([#1323](https://github.com/dawai-app/dawai/pull/1323))
+- For building dawai: the code is fetched with a time limit and three tries, so a stalled fetch can't hold up the merge queue. ([#1343](https://github.com/dawai-app/dawai/pull/1343))
 - Agents can put bars into the whole song, or take bars out of it. ([#1309](https://github.com/dawai-app/dawai/pull/1309))
 - The sound search hint reads "Find a sound". Hz, ms, s and kHz show three figures, such as "3.82 ms". A refused file's name shows once. ([#1325](https://github.com/dawai-app/dawai/pull/1325))
 - For building dawai: an agent's reply names three soloed or muted tracks and counts the rest, rather than listing every one. ([#1321](https://github.com/dawai-app/dawai/pull/1321))
