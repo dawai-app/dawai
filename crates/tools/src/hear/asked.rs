@@ -56,7 +56,7 @@ pub fn read(names: &Names, fields: &Map<String, Value>) -> Result<Asked, Refusal
     let what = what.into_iter().flatten().filter_map(Value::as_str);
     let what: Vec<&str> = what.collect();
     let with = ["bars", "note", "aim"].into_iter();
-    let with: Vec<&str> = with.filter(|name| text(name).is_some()).collect();
+    let with: Vec<&str> = with.filter(|name| text(*name).is_some()).collect();
     if let Some(player) = player_alone(names, &what, &with)? {
         return Ok(Asked::Player(player));
     }
