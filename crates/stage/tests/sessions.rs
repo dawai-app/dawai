@@ -1540,19 +1540,20 @@ impl Session {
             let Some((node, by)) = on.node else {
                 return false;
             };
-            // Any since will do, also its own: it knows what the node is.
+            // Any since will do, also its own: it knows what the node is. But a later swap that only lands with this one may need
+            // this itself. Whatever makes or removes the same thing decides, whichever way it lands.
             let own = if fact.id() == node {
                 number
             } else {
                 number + 1
             };
             let knows = all.range(by..own).any(|n| decides(*n, node));
-            let later = all.range(number + 1..).any(|n| decides(*n, node));
-            // Whatever lands with it that makes or removes the same thing decides too.
-            let gone = all.range(number + 1..).any(|n| {
-                let mut facts = self.change(*n).facts.iter().filter(|f| f.id() == fact.id());
-                facts.any(|f| !matches!(f, Fact::Set { .. }))
-            });
+            let later = landed.range(number + 1..).any(|n| decides(*n, node));
+            let is_whole = |id: Id| {
+                let mut facts = all.range(number + 1..).flat_map(|n| &self.change(*n).facts);
+                facts.any(|f| f.id() == id && !matches!(f, Fact::Set { .. }))
+            };
+            let gone = is_whole(node) || is_whole(fact.id());
             !knows && !later && !gone && !self.is_settled(landed, number, fact)
         })
     }
