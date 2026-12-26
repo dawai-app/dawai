@@ -1590,7 +1590,7 @@ fn every_example_of_an_action_is_done() {
         assert_eq!(answer["is"], "change", "{}: {answer}", path.display());
         done += 1;
     }
-    assert_eq!(done, 33);
+    assert_eq!(done, 34);
 }
 
 /// The change says which bars were moved, so a window can take its loop along. So does the change that takes it back.

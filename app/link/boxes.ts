@@ -16,7 +16,14 @@ export const removed = (name: string, inside: number, lostTrigger: readonly stri
   + (lostTrigger.length ? ` ${and(lostTrigger)} lost ${lostTrigger.length === 1 ? "its" : "their"} trigger.` : "")
   + (still.length ? ` ${and(still)} now ${still.length === 1 ? "moves" : "move"} nothing.` : "");
 
-export function boxActs({ dawai, change, tell, named, notice }: With): Pick<Act, "box" | "sendSound"> {
+/** What's said once a box is another: what it had that the new one has no place for, by the settings' names. */
+export const changed = (name: string, is: string, gone: readonly string[], moved: boolean, more: boolean) =>
+  `${name} is ${/^([aeio]|FM|LFO)/.test(is) ? "an" : "a"} ${is} now.`
+  + (gone.length > 2 ? ` ${gone.length} settings are gone.`
+    : gone.length ? ` ${moved ? `${gone.join(", ")} and what moved ${gone.length > 1 ? "them" : "it"}` : and(gone)} ${gone.length > 1 || moved ? "are" : "is"} gone.` : "")
+  + (more ? " Some of what was connected is gone." : "");
+
+export function boxActs({ dawai, change, tell, named, notice }: With): Pick<Act, "box" | "sendSound" | "boxIs" | "swapNode"> {
   const { song } = dawai;
   const inside = (box: string): number => song.naming(box as Ref, "node").filter((n) => n.in === box).reduce((sum, n) => sum + 1 + inside(n.id), 0);
   /** The track a box is in, however deep. */
@@ -54,6 +61,38 @@ export function boxActs({ dawai, change, tell, named, notice }: With): Pick<Act,
         : `${name} goes ${out ? "out of" : "to"} ${where}.`;
       notice("sent sound", curly(says), o.number, { name });
       return { link };
+    },
+    boxIs: (box) => {
+      const n = song.is(box as Ref, "node"), is = n && !n.own && n.is !== "feed" ? dawai.known().nodes.find((x) => x.id === n.is) : undefined;
+      if (!is || is.holds) return undefined;
+      return { is: is.id, kind: is.gives === "control" ? "control" : is.inputs.includes("sound") ? "effect" : "source" };
+    },
+    swapNode: async (box, to) => {
+      const n = song.is(box as Ref, "node"), name = named(box), { nodes } = dawai.known();
+      if (!n || name === undefined) return;
+      const was = nodes.find((x) => x.id === n.is), is = nodes.find((x) => x.id === to)?.name ?? to;
+      // What dawai says it cleared is gone by then, so what each was is looked at first: the setting it moved, if any.
+      const settings = new Set(was?.settings.map((s) => s.id));
+      const moved = new Map<string, string | undefined>([
+        ...song.naming(n.id, "cable").map((w) => [w.id as string, w.to === n.id && settings.has(w.into ?? "") ? w.into : undefined] as const),
+        ...song.naming(n.id, "curve").map((c) => [c.id as string, c.setting] as const),
+        ...song.naming(n.id, "player").map((p) => [p.id as string, p.setting] as const),
+      ]);
+      const o = await change([{ do: "swap_node", id: n.id as Id, is: to }]);
+      if (o.is === "refused") return { wrong: sentence(o.why.wrong).trim() };
+      if (o.is !== "done") return void tell(o, { name, done: "changed", doing: "changing" });
+      const cleared = o.outcome?.cleared ?? [], gone = new Set<string>();
+      let movers = false, more = false;
+      for (const one of cleared) {
+        const setting = one.id === n.id ? one.setting : moved.get(one.id);
+        if (setting === undefined) more = true;
+        else {
+          gone.add(was?.settings.find((s) => s.id === setting)?.name ?? setting);
+          if (one.id !== n.id) movers = true;
+        }
+      }
+      notice("changed box", curly(changed(name, is, [...gone], movers, more)), o.number, { name });
+      return {};
     },
     box: async (track, box, does) => {
       const n = song.is(box as Ref, "node"), name = named(box);
