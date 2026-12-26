@@ -32,6 +32,15 @@ test("keys: 1, 2, 3 change the view, Space plays, M and S act on the selected tr
   assert.deepEqual(faults, []);
 });
 
+test("the page itself never scrolls, however many tracks there are", async () => {
+  for (const ask of ["view=Song", "view=Song&pretend=large", "view=Clips&pretend=large", "view=Sound&pretend=large"]) {
+    const { page } = await open(ask);
+    await page.setViewportSize({ width: 1080, height: 645 });
+    await settled(page);
+    assert.deepEqual(await page.evaluate(() => { const { scrollWidth, clientWidth, scrollHeight, clientHeight } = document.documentElement; return [scrollWidth - clientWidth, scrollHeight - clientHeight]; }), [0, 0], ask);
+  }
+});
+
 test("a clip: Enter launches it, and it says when", async () => {
   const { page } = await open("view=Clips");
   await page.getByRole("button", { name: /^Rolling/ }).focus();

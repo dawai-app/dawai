@@ -59,6 +59,15 @@ async function answers(at: Where | undefined) {
 const isThere = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
+/** What the program has said since then. The file may be gone: somebody tidied up. */
+function saidSince(file: string, from: number): string[] {
+  try {
+    return readFileSync(file).subarray(from).toString().trim().split("\n");
+  } catch {
+    return [""];
+  }
+}
+
 export class Program {
   private program: string;
   private at: Places;
@@ -103,7 +112,7 @@ export class Program {
     this.over = new Promise((done) => {
       const over = async (code: number | null, why?: string) => {
         if (this.child !== child) return;
-        const said = readFileSync(file).subarray(from).toString().trim().split("\n");
+        const said = saidSince(file, from);
         if (said.some((l) => l.includes('"ready":true'))) this.trouble = { ended: true };
         // It never got as far as a song. Unless that's because another one runs in this folder, which was just starting.
         else if (!(code === REFUSED && await answers(line(data)))) {
@@ -134,24 +143,27 @@ export class Program {
   }
 
   /** Asks it to stop. It saves first, and has all the time it needs for that. Gives what couldn't be saved, if anything. */
-  async stop(): Promise<string | undefined> {
+  async stop(within = STOPS_WITHIN): Promise<string | undefined> {
     this.stopping = true;
     const file = join(this.at.data, LOG), size = statSync(file, { throwIfNoEntry: false })?.size ?? 0, { child, over } = this;
+    let broke = false;
     if (child && over) {
       child.kill("SIGTERM");
       let forced = false;
-      const late = setTimeout(() => { forced = child.kill("SIGKILL"); }, STOPS_WITHIN);
+      const late = setTimeout(() => { forced = child.kill("SIGKILL"); }, within);
       await over;
       clearTimeout(late);
-      if (forced) return `dawai didn't answer for ${STOPS_WITHIN / 1000} seconds.`;
+      if (forced) return `dawai didn't answer for ${within / 1000} seconds.`;
+      broke = child.exitCode !== 0 && !!this.trouble?.ended; // it had a song, so there was something to save
     } else {
       // One that this app didn't start. Only once it has answered to the secret in the same line is it certainly ours.
       const at = line(this.at.data);
       if (!at?.pid || !await answers(at)) return;
       try { process.kill(at.pid, "SIGTERM"); } catch { return; }
-      for (let left = STOPS_WITHIN; left > 0 && isThere(at.pid); left -= 50) await pause(50);
+      for (let left = within; left > 0 && isThere(at.pid); left -= 50) await pause(50);
+      if (isThere(at.pid)) return `dawai hasn't stopped after ${within / 1000} seconds. It may still be saving.`;
     }
-    const last = readFileSync(file).subarray(size).toString().split("\n").find((l) => l.startsWith(NOT_SAVED));
-    return last?.slice(NOT_SAVED.length);
+    const last = saidSince(file, size).find((l) => l.startsWith(NOT_SAVED))?.slice(NOT_SAVED.length);
+    return last ?? (broke ? "dawai stopped before it had saved everything." : undefined);
   }
 }

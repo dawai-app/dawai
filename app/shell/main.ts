@@ -128,16 +128,19 @@ async function shown(): Promise<BrowserWindow> {
 async function quits(): Promise<boolean> {
   let why: string | undefined, knows = false, works: AbortController | undefined;
   const { there, close } = program.watchSaving((now) => { why = now; if (!now) works?.abort(); });
-  await there;
-  if (why) {
-    const on = await shown();
-    works = new AbortController();
-    if (!why) works.abort(); // it worked while the window came
-    const { response } = await dialog.showMessageBox(on, { type: "warning", message: "Quit without saving?", detail: "Your last changes couldn’t be saved. If you quit now, they’re gone.", buttons: ["Cancel", "Quit without saving"], defaultId: 0, cancelId: 0, signal: works.signal });
-    knows = response === 1;
-    if (!knows && why) return close(), false;
+  try {
+    await there;
+    if (why) {
+      const on = await shown();
+      works = new AbortController();
+      if (!why) works.abort(); // it worked while the window came
+      const { response } = await dialog.showMessageBox(on, { type: "warning", message: "Quit without saving?", detail: "Your last changes couldn’t be saved. If you quit now, they’re gone.", buttons: ["Cancel", "Quit without saving"], defaultId: 0, cancelId: 0, signal: works.signal });
+      knows = response === 1;
+      if (!knows && why) return false;
+    }
+  } finally {
+    close();
   }
-  close();
   const lost = await program.stop();
   if (lost && !knows) await dialog.showMessageBox({ type: "error", message: "Your last changes couldn’t be saved.", detail: lost, buttons: ["OK"] });
   return true;
@@ -162,7 +165,8 @@ else {
     e.preventDefault();
     if (quitting) return;
     quitting = true;
-    void quits().then((is) => { if (is) app.exit(); else quitting = false; });
+    // Whatever goes wrong here, such as a window that closes under the question, the next Cmd Q asks again.
+    void quits().catch((e) => { console.error(e); return false; }).then((is) => { if (is) app.exit(); else quitting = false; });
   });
   void app.whenReady().then(() => {
     // The page may put text on the clipboard, and nothing else that a page has to ask for.

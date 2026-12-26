@@ -38,12 +38,12 @@ const server = createServer().on("upgrade", (ask, socket) => {
   console.log('{"ready":true}');
 });
 process.on("SIGUSR2", () => process.exit(1));
-process.on("SIGTERM", () => { if (how.unsaved) { console.error("dawai stopped, and not everything is saved: the disk is full"); process.exit(4); } writeFileSync(data + "/saved", ""); process.exit(0); });
+process.on("SIGTERM", () => { if (how.hangs) return; if (how.breaks) process.exit(101); if (how.unsaved) { console.error("dawai stopped, and not everything is saved: the disk is full"); process.exit(4); } writeFileSync(data + "/saved", ""); process.exit(0); });
 `;
 const standIn = join(all, "stand-in.mjs");
 writeFileSync(standIn, STAND_IN);
 
-function given(how: { damaged?: boolean; unsaved?: true | "for a moment" } = {}) {
+function given(how: { damaged?: boolean; unsaved?: true | "for a moment"; breaks?: true; hangs?: true } = {}) {
   const data = folder(), at: Places = { data, songs: "/songs", app: "", agents: 0, muted: true };
   writeFileSync(join(data, "how.json"), JSON.stringify(how));
   const program = () => new Program(process.execPath, at, [standIn]), started = () => readFileSync(join(data, "started"), "utf8").trim().split("\n");
@@ -84,6 +84,28 @@ test("what couldn't be saved is told", async () => {
   assert.equal(await p.stop(), "the disk is full");
 });
 
+test("our program breaks while it stops: that's told too, also without a word from it", async () => {
+  const p = given({ breaks: true }).program();
+  await p.start();
+  await until(() => p.where().status === 200);
+  assert.equal(await p.stop(), "dawai stopped before it had saved everything.");
+});
+
+test("what it said is gone: quitting still works, and so does starting it again", async () => {
+  const { data, program } = given(), p = program();
+  await p.start();
+  await until(() => p.where().status === 200);
+  rmSync(join(data, LOG));
+  process.kill((JSON.parse(readFileSync(join(data, "running.json"), "utf8")) as { pid: number }).pid, "SIGUSR2");
+  await until(() => "wrong" in p.where().body);
+  rmSync(join(data, "taken"));
+  assert.equal(await p.start(), true);
+  await until(() => existsSync(join(data, "taken")));
+  rmSync(join(data, LOG));
+  assert.equal(await p.stop(), undefined);
+  assert.ok(existsSync(join(data, "saved")));
+});
+
 test("before it's stopped the app knows whether saving fails, and when it works again", async () => {
   for (const [unsaved, tells] of [[undefined, [undefined]], [true, ["The disk is full."]], ["for a moment", ["The disk is full.", undefined]]] as const) {
     const p = given({ unsaved }).program(), told: (string | undefined)[] = [];
@@ -119,6 +141,17 @@ test("opened again after a crash of its own: it finds the dawai that still runs,
   assert.equal(started().length, 1);
   assert.equal(await anew.stop(), undefined, "and quitting stops that one");
   assert.ok(existsSync(join(data, "saved")));
+  await until(() => "ended" in old.where().body);
+});
+
+test("one that it found and that doesn't stop: that's told, and it's never forced", async () => {
+  const { data, program } = given({ hangs: true }), old = program();
+  await old.start();
+  await until(() => old.where().status === 200);
+  assert.equal(await program().stop(200), "dawai hasn't stopped after 0.2 seconds. It may still be saving.");
+  const { pid } = JSON.parse(readFileSync(join(data, "running.json"), "utf8")) as { pid: number };
+  process.kill(pid, 0); // it's still there
+  process.kill(pid, "SIGUSR2");
   await until(() => "ended" in old.where().body);
 });
 
