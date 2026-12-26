@@ -5,7 +5,7 @@ The settings, connections and curves that fit are kept. A source can take a sour
 
 {"swap": "bass/saw", "is": "tone"}
 
-For a whole track, everything that made its sound goes, and its clips and effects stay:
+For a whole track, everything that made its sound goes, and its clips and effects stay. A source begins low unless you set its level, so listen and turn it up:
 
 {"swap": "bass", "is": "notes", "inside": [{"is": "tone"}, {"is": "filter", "set": {"cutoff": "600 Hz"}}]}
 

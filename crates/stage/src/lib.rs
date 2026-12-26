@@ -17,6 +17,7 @@
 //! - `recording` is what a person sets knobs to while the song plays, on its way into a line.
 //! - `players` is which players run, what they're to be run for, and what comes of it.
 //! - `find` is the one search, for agents and the window.
+//! - `levels` is how loud a source begins.
 //! - `log` is what happened, by number, with how it was before, so that any of the last ten minutes can be found again.
 //! - `stop_agents` ends everything that agents have waiting or running.
 //! - `keep` makes clips of the last bars that were heard, from the log.
@@ -29,6 +30,7 @@ mod clock;
 mod find;
 mod keep;
 mod landing;
+pub mod levels;
 mod log;
 mod looping;
 mod loops_in_line;
