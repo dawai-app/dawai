@@ -35,7 +35,7 @@ pub use songs::{OfSongs, SongsAnswer, SongsAsked, SongsWent, WantsExport};
 pub use sounds::{
     Not, NotAdded, Of, SOUNDS, Sort, Sound, add_node, add_sound, swap_node, use_sound,
 };
-pub use windows::{NotHere, Playback, Saving, Volume, Windows};
+pub use windows::{Busy, HowBusy, NotHere, Playback, Saving, Volume, Windows};
 
 use song::saving::Trouble;
 use song::{AddSample, Id, Song, Step, Who};
@@ -237,6 +237,10 @@ pub trait Dawai {
     /// changes.
     fn troubles(&self) -> Vec<Trouble> {
         vec![]
+    }
+    /// Whether the Mac can hardly keep up with the song, or not at all. Nothing while it can. Windows are told when that changes.
+    fn busy(&self) -> Option<Busy> {
+        None
     }
     /// The last change that's really on the disk.
     fn saved(&self) -> u64;

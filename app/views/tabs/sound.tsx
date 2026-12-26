@@ -10,6 +10,7 @@ import { boxMenu, useBoxActs, useToTake } from "../boxmenu.ts";
 import { useChangeTo } from "../changeto.tsx";
 import { channels, closes, heardAt, listeners, wayBack, whyLoose, withGone, type Act, type Channel, type Control, type Node, type Song } from "../model.ts";
 import { GoesBox } from "../leaving.tsx";
+import { Recordings } from "../recordings.tsx";
 import { Listens, Taken } from "../listens.tsx";
 import { tab, type Open, type TabPart } from "../slot.ts";
 
@@ -60,8 +61,9 @@ function BoxPanel({ song, track, node, act, take, first, onClose }: { song: Song
         <div className="back"><Button small kind="quiet" keys="Esc" onPress={onClose}>{`‹ ${track.name}’s sound`}</Button></div>
         <Heading>{node.name}</Heading>
       </div>
-      {node.state && <p className={failed(node.state) ? "bad" : "dim"}>{node.state}</p>}
+      {node.state && <p className={node.lack?.wrong || failed(node.state) ? "bad" : "dim"} title={node.lack?.why} aria-label={node.lack && `${node.state}. ${node.lack.why}`}>{node.state}</p>}
       {node.settings.length ? <PickIn value={connects.picking === undefined ? undefined : pickable(node, connects)}><div className="all">{node.settings.map((s, i) => s.words ? <Holds key={s.name} name={s.name} text={s.text} /> : <Knob key={s.name} name={s.name} value={s.value} at={s.at} says={s.says} mover={s.mover} live={s.live} text={s.text} movedBy={s.movedBy} changed={song.justSet?.get(`${node.id} ${s.id}`)} menu={connects.menu({ box: node.id, setting: i }, s.fixed)} back={wayBack(act, s.back)} onTurn={(v) => act.setting(track.id, n, i, v, control)} />)}</div></PickIn> : !listens && <p className="dim">Nothing to set here.</p>}
+      {node.recordings && <Recordings key={`recordings ${node.id}`} song={song} node={node} act={act} />}
       {listens}
       {node.ways && act.sendSound && <Ways key={node.id} node={node} act={act} first={first} onSend={(was) => connects.send(node.id, was)} />}
       {control && <Moves key={node.id} source={node as Control} movers={[...song.macros, ...channels(song).flatMap((x) => x.controls)]} act={act} first={first} onPick={() => { onClose(); connects.start(node.id); }} />}
@@ -219,7 +221,7 @@ function Patch({ song, track, act, box: chosen, back, shows, take, onBox }: { so
           <Button small kind="quiet" title={g.stopped} label={`Remove: ${from.name} back into ${n.name}`} onPress={() => remove(g.id, from, n)}>Remove</Button>
         </span>
       ); })}
-      <div data-part="chain" data-box-id={n.id}><Box {...does(n, { open: () => onBox(n.id, true) })} pick={connects.sending && connects.takes(n.id) ? "can" : undefined} name={n.name} hint={whyLoose(n)} selected={chosen === n.id} onPress={() => onBox(n.id)} track={track.colour} state={n.state} progress={n.progress} more={n.settings.length - here.length} onOpen={() => onBox(n.id, true)}>{marked(n, false, here)}</Box></div>
+      <div data-part="chain" data-box-id={n.id}><Box {...does(n, { open: () => onBox(n.id, true) })} pick={connects.sending && connects.takes(n.id) ? "can" : undefined} name={n.name} hint={n.lack?.why ?? whyLoose(n)} label={n.lack && `${n.name}, ${n.state}. ${n.lack.why}`} bad={n.lack?.wrong} selected={chosen === n.id} onPress={() => onBox(n.id)} track={track.colour} state={n.state} progress={n.progress} more={n.settings.length - here.length} onOpen={() => onBox(n.id, true)}>{marked(n, false, here)}</Box></div>
       {track.controls.map((k, c) => k.moves?.node === i && control(k, c))}
       {n.hears && <Listens song={song} track={track} node={n} act={act} />}
     </div>

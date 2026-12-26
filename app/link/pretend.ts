@@ -5,10 +5,12 @@ import type {
   Trouble,
   AboutFile,
   Ask,
+  Busy,
   Chose,
   Does,
   PlayerNow,
   Stopped,
+  NotLoaded,
   Taken,
   TurnedOn,
   Exporting,
@@ -157,12 +159,14 @@ export class Pretend {
   louder: Louder | null = null;
   saving: Whole["saving"] = { saving: "never" };
   troubles: Trouble[] = [];
+  busy: Busy | null = null;
   volume: NonNullable<Whole["volume"]> = { db: -24 };
   next: Whole["next"] = {};
   /** What a hand holds. As it knows no curves, only for as long as that's on it. */
   moved: Whole["moved"] = [];
   taken: Whole["taken"] = [];
   players: PlayerNow[] = [];
+  notLoaded: NotLoaded[] = []; // the samples that can't be heard. Say a new list as `not_loaded`
   tempoTaken: TempoTaken | null = null;
   turnedOn: TurnedOn[] = [];
   happened: Whole["happened"]; // what it says of the changes before. Only what a test gives it
@@ -326,6 +330,7 @@ export class Pretend {
       bars,
       saving,
       troubles,
+      busy,
       volume,
       next,
       moved,
@@ -348,6 +353,7 @@ export class Pretend {
       playback,
       saving,
       troubles,
+      busy,
       volume,
       next,
       moved,
@@ -355,6 +361,7 @@ export class Pretend {
       tempo_taken: tempoTaken,
       turned_on: this.turnedOn,
       players: this.players,
+      not_loaded: this.notLoaded,
       exports,
       louder: this.louder,
       measuring: this.measured,

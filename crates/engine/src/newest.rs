@@ -43,7 +43,7 @@ impl Newest {
         self.started = std::mem::take(&mut self.missed);
         let (now, had) = (self.now, self.had);
         self.had = (had - BLOCK as i64).max(0);
-        scores.block(place, time, rate, |event| {
+        scores.block(place, time, rate, None, |event| {
             if event.sample() as i64 >= had {
                 self.take(event, now, &scores, time, rate);
             }
@@ -71,7 +71,7 @@ impl Newest {
         let mut left = -had;
         while left > 0 {
             if let Some(place) = block(left) {
-                scores.block(&place, time, rate, |event| {
+                scores.block(&place, time, rate, None, |event| {
                     if (event.sample() as i64) < left {
                         self.missed |= matches!(event, Event::Begins(_));
                         self.take(event, next - left, &scores, time, rate);

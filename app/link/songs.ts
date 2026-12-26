@@ -18,7 +18,14 @@ export const NODES: NodeInfo[] = [
   node("stutter", [setting("hold", "switch", "never", { start: false }), setting("slice", "beats", "evenly", { low: 0.03125, high: 4, start: 0.25 })]),
   node("filter", [setting("kind", "choice", "never", { choices: ["Low", "Band", "High"], start: "Low" }), setting("cutoff", "hz", "semitones", { low: 20, high: 20000, start: 1000, fast: true })], { add: "Darker or thinner" }),
   node("compressor", [setting("threshold", "db", "evenly", { low: -60, high: 0, start: -18 })], { inputs: ["sound", "trigger"], add: "Evens loudness" }),
-  node("sampler", [setting("tune", "semitones", "evenly", { low: -48, high: 48, start: 0 })], { inputs: [], notes: true }),
+  node("sampler", [setting("tune", "semitones", "evenly", { low: -48, high: 48, start: 0 })], { inputs: [], notes: true, list: { id: "samples", help: "", each: [
+    setting("sample", "sample", "never", { automates: false }),
+    setting("lowest", "pitch", "never", { low: 0, high: 127, start: 0 }), setting("highest", "pitch", "never", { low: 0, high: 127, start: 127 }), setting("follow", "switch", "never", { start: true }),
+    setting("trim", "db", "evenly", { low: -24, high: 24, start: 0 }), setting("tune", "semitones", "evenly", { low: -48, high: 48, start: 0 }),
+    setting("start", "percent", "evenly", { low: 0, high: 100, start: 0 }), setting("end", "percent", "evenly", { low: 0, high: 100, start: 100 }),
+    setting("looping", "choice", "never", { choices: ["As recorded", "Off", "On"], start: "As recorded" }), setting("loop_from", "percent", "evenly", { name: "Loop from", low: 0, high: 100, start: 0 }),
+    setting("backwards", "switch", "never", { start: false }), setting("pan", "percent", "evenly", { low: -100, high: 100, start: 0 }),
+  ] } }),
   // The words are only here: no real node has any yet.
   node("grains", [setting("sample", "sample", "never", { automates: false }), setting("size", "ms", "times", { low: 1, high: 1000, start: 80 }), setting("remark", "text", "never", { start: "", automates: false })], { inputs: [], notes: true }),
   // All it really has, as it makes the largest box in the Sound tab.
@@ -154,6 +161,27 @@ export function recordings() {
   const full = w.node(vox.track, "grains", { name: "Cloud", set: { sample: { id: sample }, remark: "Slow and wide" } }), empty = w.node(vox.track, "grains", { name: "Dust" }), cut = w.node(vox.track, "grains", { name: "Shards", set: { sample: { id: long } } });
   w.cable(full, vox.mute); w.cable(empty, vox.mute); w.cable(cut, vox.mute); w.cable(vox.track, "main", undefined, { tap: "after" });
   return { song: w.song, vox: vox.track, sample, slice, full, empty, cut };
+}
+
+/** A kit of three samples and a track that plays one, each with a clip in the grid and on the timeline: for what's shown of a
+ *  sample that can't be heard. */
+export function sampled() {
+  const w = new Writing();
+  w.track("Master", 0, "main");
+  const row = w.add("row", "r", { name: "Verse", order: 0 });
+  const sample = (name: string) => w.add("sample", "a", { name, file: `${name}.wav`, rate: 48000, frames: 48000, channels: 1 });
+  const [kick, snare, hat, voice] = ["Kick.wav", "Snare.wav", "Hat.wav", "Voice.wav"].map(sample) as [Id, Id, Id, Id];
+  const track = (name: string, order: number, samples: Id[]) => {
+    const t = w.track(name, order), box = w.node(t.track, "sampler");
+    w.cable(box, t.mute); w.cable(t.track, "main", undefined, { tap: "after" });
+    samples.forEach((s, i) => w.add("entry", "i", { in: box, list: "samples", order: i, set: { sample: { id: s }, low: 36 + i, high: 36 + i } }));
+    const notes: [number, number][] = Array.from({ length: 16 }, (_, i) => [i, 36 + (i % samples.length)]);
+    w.clip(t.track, `${name} beat`, { row }, notes);
+    w.clip(t.track, `${name} beat`, { at: 0, for: 32 }, notes);
+    return { track: t.track, box };
+  };
+  const drums = track("Drums", 1, [kick, snare, hat]), vox = track("Vox", 2, [voice]);
+  return { song: w.song, drums, vox, kick, snare, hat, voice };
 }
 
 /** Tracks with sends: Bass to Master and, before its level, to Room. Perc only by sends, to Room and Echo, with a macro on the
