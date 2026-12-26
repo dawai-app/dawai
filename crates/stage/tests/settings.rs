@@ -491,6 +491,8 @@ fn what_a_setting_is_going_to_be_is_told_beside_what_moves_it() {
             let asked = stage.edit(vec![Step::set(filter, "set.cutoff", hz)], ask);
             asked.unwrap().unwrap().number
         };
+        // Two for one bar land together, and the newer is heard.
+        later(&mut stage, 700.0, 4);
         let sooner = later(&mut stage, 500.0, 4);
         let last = later(&mut stage, 900.0, 6);
         let told = |stage: &Stage| {

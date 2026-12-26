@@ -7,6 +7,7 @@
 use crate::turned_on::Returned;
 use crate::{Act, EndedByIt, Stage, Told};
 use song::{Fact, Hold, Id, Kind, Records, Scale, Setting, Value, Who};
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 use time::Ticks;
 use translator::{IsSet, Translator};
@@ -693,8 +694,9 @@ impl Stage {
     /// and what it sets it to. A node that's swapped can have another number too, without being given one.
     fn numbers_that_wait(&self) -> BTreeMap<(Id, &str), Next> {
         let edits = self.queue.iter().filter(|(_, item)| item.cue.is_none());
-        let mut edits: Vec<(bool, Option<Ticks>, u64)> = edits
-            .map(|(number, item)| (item.moment.is_none(), item.moment, *number))
+        // Of those that land at one moment the newest is heard.
+        let mut edits: Vec<(bool, Option<Ticks>, Reverse<u64>)> = edits
+            .map(|(number, item)| (item.moment.is_none(), item.moment, Reverse(*number)))
             .collect();
         edits.sort_unstable();
         let mut all = BTreeMap::<(Id, &str), Next>::new();
@@ -705,7 +707,7 @@ impl Stage {
                 is.to = to;
             }
         };
-        for (_, _, edit) in edits {
+        for (_, _, Reverse(edit)) in edits {
             for fact in self
                 .landing
                 .still_to_do_to(&[Kind::Node, Kind::Cable], edit)
