@@ -38,11 +38,12 @@ const SLOW: &str =
     "the disk is slow, so the last changes aren't on it yet. dawai is still saving them";
 
 /// What can always be asked for. `file` is to bring a sound file, over a connection of its own.
-const TAKES: [&str; 28] = [
+const TAKES: [&str; 29] = [
     "edit",
     "turn",
     "undo",
     "cancel",
+    "stop_agents",
     "play",
     "pause",
     "silence",
@@ -1073,6 +1074,10 @@ impl Windows {
             },
             ("cancel", Some(which)) => match dawai.cancel(which, by) {
                 Ok(cancelled) => Answer::done(number, cancelled.undo, &nothing_new),
+                Err(refused) => Answer::refused(number, &refused, &nothing_new, &self.you),
+            },
+            ("stop_agents", _) => match dawai.stop_agents(by) {
+                Ok(stopped) => Answer::stopped(number, &stopped),
                 Err(refused) => Answer::refused(number, &refused, &nothing_new, &self.you),
             },
             ("undo" | "cancel", None) => {

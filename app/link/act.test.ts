@@ -107,7 +107,7 @@ test("play and pause, the ruler, cancel and undo", async () => {
 });
 
 test("while it plays with the sound off, Play turns the sound on, and pauses after that", async () => {
-  const { act, asked, pretend, said } = await start(), plays = () => asked().map((a) => a.is);
+  const { act, asked, pretend, said } = await start(["play", "pause"]), plays = () => asked().map((a) => a.is);
   pretend.playback = { ...pretend.playback, playing: true, silent: true, by: "a2" };
   pretend.say({ is: "playback", playback: pretend.playback });
   act.stopAgents();
@@ -179,9 +179,30 @@ test("a refused name: in its field, or a notice when the person has gone on", as
 
 test("what dawai doesn't take is off, and so is what nobody can do yet", async () => {
   const all = (await start()).act.cannot!, few = (await start(["play", "pause"])).act.cannot!;
-  for (const does of ["ramp", "stopAgents", "sample"]) assert.ok(all.has(does), does);
-  for (const does of ["launch", "launchRow", "backToSong", "solo", "clearSolo"]) assert.deepEqual([all.has(does), few.has(does)], [false, true], does);
+  for (const does of ["ramp", "sample"]) assert.ok(all.has(does), does);
+  for (const does of ["launch", "launchRow", "backToSong", "solo", "clearSolo", "stopAgents"]) assert.deepEqual([all.has(does), few.has(does)], [false, true], does);
   for (const does of ["undo", "back", "cancel", "seek", "play", "keep"]) assert.deepEqual([all.has(does), few.has(does)], [false, does !== "play"], does);
+});
+
+test("Stop agents says what dawai ended, and waits to be closed only if something still comes", async () => {
+  const { act, asked, pretend, said } = await start();
+  act.stopAgents();
+  await settled();
+  assert.deepEqual([asked(), said], [[{ is: "stop_agents" }], [{ id: "stopped agents", text: "Agents had nothing running." }]]);
+  pretend.stopping = { cancelled: 2, ramps: 0, players: 0, song: false, stays: [] };
+  act.stopAgents();
+  await settled();
+  assert.deepEqual(said.at(-1), { id: "stopped agents", text: "Cancelled 2 changes." });
+  pretend.waiting = [{ number: 412, who: "a2", title: "add Rain", tracks: [], cue: false, asked: "bar", held: true, needs: [], loading: [] }];
+  pretend.say({ is: "waiting", waiting: pretend.waiting });
+  pretend.stopping = { ...pretend.stopping, stays: [412] };
+  act.stopAgents();
+  await settled();
+  assert.deepEqual(said.at(-1), { id: "stopped agents", stays: true, text: "Cancelled 2 changes. 1 change stays, because an edit of yours needs it: “add Rain” any moment." });
+  pretend.refusal = { wrong: "It can't" };
+  act.stopAgents();
+  await settled();
+  assert.deepEqual(said.at(-1), { id: "stopped agents", stays: true, text: "Agents weren’t stopped. It can’t." });
 });
 
 test("a break that ends several requests is one notice", async () => {

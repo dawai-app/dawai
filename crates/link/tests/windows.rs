@@ -1280,6 +1280,25 @@ fn renamed(json: &mut Value, names: &[(&str, String)]) {
     }
 }
 
+/// An agent's edit that waits goes, in the change that the answer is in. With nothing of an agent's there's no change.
+#[test]
+fn a_window_stops_the_agents() {
+    let (desk, mut window) = plays();
+    let waits = agents_tempo(&desk, 100.0, None, 9);
+    let ask = window.asks(json!({"is": "stop_agents"}));
+    let answer = window.until(ask).pop().unwrap();
+    assert_eq!(answer["is"], "change", "{answer}");
+    let stopped = json!({"cancelled": 1, "ramps": 0, "players": 0, "song": false, "stays": []});
+    assert_eq!(answer["answer"]["stopped"], stopped, "{answer}");
+    let undoes = json!([waits]);
+    assert_eq!(answer["change"]["undoes"], undoes);
+
+    let ask = window.asks(json!({"is": "stop_agents"}));
+    let answer = window.until(ask).pop().unwrap();
+    assert_eq!(answer["is"], "answer");
+    assert_eq!(answer["stopped"]["cancelled"], 0);
+}
+
 /// Each example in messages/ that has an action, on a song with something for all of them.
 #[test]
 fn every_example_of_an_action_is_done() {
