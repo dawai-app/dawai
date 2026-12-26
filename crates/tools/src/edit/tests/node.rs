@@ -23,7 +23,7 @@ fn an_effect_is_copied_to_another_track_or_beside_itself() {
     let says = no_ids(&desk.does(json!([{"copy": "bass/filter", "to": "pads"}])));
     has(
         &says,
-        "Added Pads/Filter, a copy of Bass/Filter. What moves it, its triggers and its curves stay with Bass/Filter",
+        "Added Pads/Filter 2, a copy of Bass/Filter. What moves it, its triggers and its curves stay with Bass/Filter",
     );
     desk.call(crate::undo, json!({})).unwrap();
     assert!(before == *desk.song.made.song().records(), "{says}");
@@ -58,12 +58,9 @@ fn a_box_is_copied_with_names_of_its_own() {
         .find(|id| records.name(*id) == Some("Voice 2"))
         .expect("the copy");
     assert_eq!(names_in(&desk, copy), ["Filter 2", "Saw 2"]);
-    // A source copied onto a track gets a box of its own.
+    // The other track has a Saw already.
     let says = no_ids(&desk.does(json!([{"copy": "bass/saw", "to": "pads"}])));
-    has(
-        &says,
-        "Added Pads/Saw in a new Notes box, Pads/Notes box, a copy of Bass/Saw",
-    );
+    has(&says, "Added Pads/Saw 2, a copy of Bass/Saw");
 }
 
 #[test]
