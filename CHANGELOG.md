@@ -4,6 +4,8 @@ What's new in dawai, newest first.
 
 ## 2026-12-26
 
+- Agents and the window can connect a macro to the tempo, so one knob moves the tempo too. ([#1562](https://github.com/dawai-app/dawai/pull/1562))
+- The Master tab has a button, Set Push to reach the loudness the song aims for, such as −9. ([#1571](https://github.com/dawai-app/dawai/pull/1571))
 - Three buttons beside Play go to the start, the section before, or the next section, with keys comma, full stop and Shift comma. A section's menu has Go to, from any screen. ([#1569](https://github.com/dawai-app/dawai/pull/1569))
 - A Sampler's panel in the Sound tab lists its recordings. You can pick one, change its keys and settings, choose another, add one or remove one, and each change is one undo. ([#1563](https://github.com/dawai-app/dawai/pull/1563))
 - When the Mac can't keep up with the song, the window says so and names the tracks that use the most. An agent reads the same with look. It's a warning only: no music stops and no edit is refused. ([#1564](https://github.com/dawai-app/dawai/pull/1564))
