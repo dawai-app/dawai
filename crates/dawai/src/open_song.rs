@@ -213,7 +213,7 @@ pub struct OpenSong {
     /// Whether there's a window.
     is_seen: bool,
     /// What the person has chosen in the window that said so last, and since when. It's never written anywhere.
-    chosen: Option<(link::Chosen, Instant)>,
+    pub(crate) chosen: Option<(link::Chosen, Instant)>,
     /// Why the player refuses every plan, for a test: no song that's valid is known to make it do that.
     #[cfg(test)]
     refuses: Option<&'static str>,
