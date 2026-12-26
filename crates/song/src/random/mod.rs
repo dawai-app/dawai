@@ -6,7 +6,7 @@ use crate::lookup::{
 use crate::records::{Draft, Fits};
 use crate::value::Field;
 use crate::{
-    AddNode, AddSend, AddTrack, ClipAt, CopyBars, CopyNode, CopyTrack, CurveOf, Ends, Fact,
+    AddNode, AddSend, AddTrack, Along, ClipAt, CopyBars, CopyNode, CopyTrack, CurveOf, Ends, Fact,
     HoldSwitch, MoveNote, MovePoint, MoveRow, NewClip, NewCurve, NewNote, Order, Place, PutPoints,
     Refusal, ReplaceNotes, ReplaceStretch, RowAt, Setting, Song, SongDraft, Step, Swap,
     SwapInstrument, Switched, Timed, Value,
@@ -382,11 +382,18 @@ fn acted(song: &mut Song, dice: &mut Dice) -> Option<(&'static str, Vec<Step>)> 
                     draft.clear(&[track, other], Ticks(from), until),
                 ),
                 _ => {
+                    // By looking ahead, so the sessions stay what they were.
+                    let mut ahead = dice.clone();
+                    let along = [Along::Nothing, Along::Tracks, Along::Song];
+                    let along = along[ahead.whole(0, 2) as usize];
+                    let fills = held_switches(draft.records());
                     let copy = CopyBars {
                         tracks: vec![track, other],
                         from: Ticks(from),
                         until,
                         to,
+                        along,
+                        fills,
                     };
                     ("copy bars", draft.copy_bars(copy).map(drop))
                 }
@@ -488,17 +495,8 @@ fn acted(song: &mut Song, dice: &mut Dice) -> Option<(&'static str, Vec<Step>)> 
     done.ok().map(|()| (name, draft.done().0))
 }
 
-/// Bars that are put into the whole song, or taken out. After another signature there may be no bar line there, and then it's
-/// refused.
-fn bars(draft: &mut SongDraft, dice: &mut Dice) -> Option<(&'static str, Result<(), Refusal>)> {
-    // Seen by looking ahead too: the next number divides by 16.
-    dice.whole(0, 1);
-    let records = draft.records();
-    let first = records.of(Kind::Signature);
-    let (_, first) = first.min_by_key(|(_, one)| one.get("at").and_then(Value::time))?;
-    let beats = |field| first.get(field)?.whole();
-    let bar = beats("top")? * 3_840 / beats("bottom")?;
-    // Every switch that's held somewhere, and what else its node has.
+/// Every switch that's held somewhere, and what else its node has.
+fn held_switches(records: &Records) -> Vec<Switched> {
     let held = records.of(Kind::Curve).filter_map(|(_, curve)| {
         let id = curve.get("node")?.id()?;
         let info = node(records, id)?;
@@ -515,7 +513,20 @@ fn bars(draft: &mut SongDraft, dice: &mut Dice) -> Option<(&'static str, Result<
             with: with.map(String::from).collect(),
         })
     });
-    let held: Vec<Switched> = held.collect();
+    held.collect()
+}
+
+/// Bars that are put into the whole song, or taken out. After another signature there may be no bar line there, and then it's
+/// refused.
+fn bars(draft: &mut SongDraft, dice: &mut Dice) -> Option<(&'static str, Result<(), Refusal>)> {
+    // Seen by looking ahead too: the next number divides by 16.
+    dice.whole(0, 1);
+    let records = draft.records();
+    let first = records.of(Kind::Signature);
+    let (_, first) = first.min_by_key(|(_, one)| one.get("at").and_then(Value::time))?;
+    let beats = |field| first.get(field)?.whole();
+    let bar = beats("top")? * 3_840 / beats("bottom")?;
+    let held = held_switches(records);
     let fills: Vec<Switched> = held.into_iter().filter(|_| dice.one_in(2)).collect();
     let at = dice.whole(0, 3) * bar;
     let long = dice.whole(1, 2) * bar;

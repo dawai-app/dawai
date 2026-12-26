@@ -244,7 +244,7 @@ export function useClips(given: Given) {
     const all = copied && pasting(copied, ids(), place, snapTo(part.song, part.now.beat(), step()), selected);
     if (!copied || !all?.length) return;
     const left = all.length < copied.clips.length ? { of: copied.clips.length, below: tracks().at(-1)!.name } : undefined;
-    const made = await ask<string[]>(() => act().pasteClips(all, copied.song, left));
+    const made = await ask<string[]>(() => act().pasteClips(all, copied, left));
     if (!made) return;
     picked.choose(made, place && { track: place.track, at: place.at + copied.long }); // so the next goes after it
     line.reveal(Math.min(...all.map((c) => c.at)));

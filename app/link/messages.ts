@@ -65,7 +65,10 @@ export type Action =
   | { do: "trim_clip"; id: Ref; at: number; until: number }
   | { do: "split_clip"; as?: MadeUp; id: Ref; at: number } // `as` is the second part
   | { do: "clear"; tracks: Ref[]; from: number; until: number }
-  | { do: "copy_bars"; tracks: Ref[]; from: number; until: number; to: number } // `copied` in the answer says which clips it made
+  // `copied` in the answer says which clips it made. `along`: which of the song's own automation comes too.
+  // Without it that's none, `tracks` is what's on these tracks, and `song` is all of it, also Master's and the macros'. `fills` as
+  // for `insert_bars`: they're pressed again where a copy would join them to others.
+  | { do: "copy_bars"; tracks: Ref[]; from: number; until: number; to: number; along?: "none" | "tracks" | "song"; fills?: Held[] }
   // Bars for the whole song, at bar lines: all that comes after moves along, but not the Clips grid. `long` is whole bars of the
   // signature before the place. `fills`: the switches that are held for a moment. They're never held in the empty bars.
   | { do: "insert_bars"; at: number; long: number; fills?: Held[] }

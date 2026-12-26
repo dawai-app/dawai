@@ -36,9 +36,9 @@ mod value;
 mod words;
 
 pub use actions::{
-    AddNode, AddSample, AddSend, AddTrack, Added, Automated, Cleared, ClipAt, CopyBars, CopyNode,
-    CopyTrack, CurveOf, Deed, Ends, Held, HoldSwitch, MoveNote, MovePoint, MoveRow, MovedBars,
-    NewClip, NewCurve, NewNote, Order, Outcome, Place, Put, PutPoints, ReplaceNotes,
+    AddNode, AddSample, AddSend, AddTrack, Added, Along, Automated, Cleared, ClipAt, CopyBars,
+    CopyNode, CopyTrack, CurveOf, Deed, Ends, Held, HoldSwitch, MoveNote, MovePoint, MoveRow,
+    MovedBars, NewClip, NewCurve, NewNote, Order, Outcome, Place, Put, PutPoints, ReplaceNotes,
     ReplaceStretch, RowAt, SecondStays, SongDraft, Stretched, Swap, SwapInstrument, Swapped,
     Switched, Unautomated,
 };
