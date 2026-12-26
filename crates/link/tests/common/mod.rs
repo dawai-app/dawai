@@ -65,6 +65,8 @@ pub struct Program {
     pub takes: Option<Box<dyn link::TakesFile>>,
     /// How many of those are over.
     pub over: usize,
+    /// How often the person was at a window.
+    pub here: usize,
 }
 
 pub fn someone(id: &str, name: &str, is_person: bool) -> Someone {
@@ -238,6 +240,9 @@ impl Dawai for Program {
     fn moving(&mut self) -> Vec<stage::Moving> {
         self.moving.clone() // crates/dawai tries that, with nodes that sound
     }
+    fn a_person_is_here(&mut self) {
+        self.here += 1;
+    }
     fn volume(&self) -> Volume {
         self.volume
     }
@@ -358,6 +363,7 @@ impl Desk {
                 measurement: None,
                 takes: None,
                 over: 0,
+                here: 0,
             };
             let mut is_right = true;
             loop {

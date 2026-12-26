@@ -80,6 +80,7 @@ const TAKES: &[&str] = &[
     "cancel_measure",
     "file",
     "chosen",
+    "here",
 ];
 /// How many of the next bars a window is told.
 const BARS: usize = 8;
@@ -909,11 +910,15 @@ impl Windows {
     }
 
     fn asked(&mut self, window: usize, ask: Map<String, Json>, dawai: &mut impl Dawai) {
-        // The only thing that has no number, because nothing comes of it that a window would want to know.
-        if ask.get("is").and_then(Json::as_str) == Some("chosen") {
-            self.chose = Some(self.windows[window].line);
-            let what = Chosen::read(&ask, dawai.stage().song().records());
-            return dawai.chooses(what);
+        // Two things have no number, because nothing comes of them that a window would want to know.
+        match ask.get("is").and_then(Json::as_str) {
+            Some("chosen") => {
+                self.chose = Some(self.windows[window].line);
+                let what = Chosen::read(&ask, dawai.stage().song().records());
+                return dawai.chooses(what);
+            }
+            Some("here") => return dawai.a_person_is_here(),
+            _ => {}
         }
         let Some(number) = ask.get("ask").and_then(Json::as_u64) else {
             // It can't be answered, and no window of ours does this.

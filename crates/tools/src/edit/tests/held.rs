@@ -43,3 +43,34 @@ fn a_hold_that_goes_over_to_the_new_node_is_still_said() {
         assert!(says.contains(line), "{is_on}: {says}");
     }
 }
+
+/// What the hand left is heard on the compressor, so it's in %. What's in the song is the drive's, in dB.
+#[test]
+fn a_held_number_is_named_in_the_unit_that_is_heard() {
+    for is_on in [true, false] {
+        let (mut desk, _) = swapped_under_a_hand("drive", is_on);
+        let one = desk.look("bass/squash.amount");
+        assert!(one.starts_with("Bass/Squash.amount is 1 % now: "), "{one}");
+        assert!(one.contains("; the song has 6 dB. "), "{one}");
+        let all = desk.look("bass/squash");
+        assert!(all.contains("amount 1 % now ["), "{is_on}: {all}");
+    }
+}
+
+/// Nothing holds it, and the compressor's own 50 is heard until the drive comes.
+#[test]
+fn a_swapped_nodes_stored_number_is_named_in_its_unit() {
+    let mut desk = desk();
+    let voice = desk.song.voice;
+    desk.song.made.node(voice, "compressor", "Squash");
+    desk.seen = Some(Seen::from_now(desk.song.made.song()));
+    desk.song.made.stage.play();
+    desk.song.made.stage.play_to(24_000);
+    let swap = json!({"steps": [{"swap": "bass/squash", "is": "drive"}], "when": "bar 9"});
+    desk.call(edit, swap).unwrap();
+    let one = desk.look("bass/squash.amount");
+    assert!(
+        one.starts_with("Bass/Squash.amount is 50 % now, 6 dB"),
+        "{one}"
+    );
+}
