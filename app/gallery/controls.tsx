@@ -2,7 +2,7 @@ import "./gallery.css";
 import { useState, type ReactNode } from "react";
 import {
   Actions, ActionsAt, Amount, Blank, Box, Button, Cable, Choices, ClipTile, ControlHeads, ControlRow, ControlRows, CopyBox, Day, Drawing, DropHere, Field, Heading, Holds, Knob, Launch, Level, List, LiveList, Mark, Menu, Mute, Names, Notice,
-  PastLine, PickBar, Popover, Progress, Reading, Rename, Row, SettingRow, Solo, Stop, WaitingLabel, Waveform, Who, colours, drawGrid, drawNotes, drawPlace, drawPlayhead, evenBars,
+  PastLine, PickBar, Popover, Progress, Reading, Rename, Row, SettingRow, Solo, TextBox, Stop, WaitingLabel, Waveform, Who, colours, drawGrid, drawNotes, drawPlace, drawPlayhead, evenBars,
   drawSelected, keys, trackColours, trackPaint, trackVars, useArrows, type KnobProps,
 } from "../look/index.ts";
 import { bass, beat, chords, hats, kick, moss, pico, still, you } from "./song.ts";
@@ -264,6 +264,7 @@ export function Controls() {
       <Item says="A number"><Field label="Over" unit="bars" value="16" onChange={nothing} /></Item>
       <Item says="Some can’t be chosen, and say why"><Menu label="Listens to" options={["Its own sound", "Kick", { name: "Chords", not: "would make a loop" }]} value="Kick" onChoose={nothing} /></Item>
       <Item says="A name that’s taken"><Field label="Name" value="Pico" problem="Pico is taken. Pick another name." onChange={nothing} /></Item>
+      <Item says="Several lines, which keep every key to themselves"><TextBox label="About this song" value={"A slow build for late at night.\nTried a swing on the hats, dropped it."} note="200 characters left" onChange={nothing} /></Item>
       <Item says="Double-click, Enter or its right-click menu renames it"><Name /></Item>
       <Item says="A panel from a button"><Popover button="Keep what I’m hearing" label="Keep what I’m hearing"><Heading>Keep the last</Heading><span className="buttons"><Button>4 bars</Button><Button>8 bars</Button><Button>16 bars</Button></span></Popover></Item>
       <Item says="Things to do, with their keys"><Actions button="Answer" label="Clip Answer" items={[

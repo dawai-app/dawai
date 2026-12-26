@@ -307,6 +307,8 @@ export interface Song {
   measuring?: Measurements; // the same, for measuring
   limiter?: { box: string; push: string }; // the one on Master that dawai would turn up, and its Push
   aim?: number; // the loudness to aim for, in LUFS
+  about?: string; // the text about the song
+  aboutBy?: Person; // who last changed it, if this window saw that. Your own shape: in another window of yours
 }
 
 /** A sound that comes with dawai. */
@@ -425,6 +427,8 @@ export interface Measures {
 
 export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs, Partial<Exports>, Partial<Measures> {
   cannot?: ReadonlySet<string>;
+  /** The text about the song, all of it, or "" to take it away. Calls with one `group` are one thing to undo. */
+  setAbout?: (text: string, group: string) => Promise<{ is: string }>;
   play: () => void;
   stayQuiet: () => void; // what an agent starts is silent again
   silence: () => void; // pauses if it plays, and cuts everything that rings
