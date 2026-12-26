@@ -23,7 +23,7 @@ const server = createServer((ask, answer) => {
 });
 await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
 const page = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-const dawai = spawn("../target/debug/dawai", ["--data", data, "--first-song", "--stepped", "--agents-port", "0", "--window-port", "0", "--window-page", page], { stdio: ["pipe", "pipe", "inherit"] });
+const dawai = spawn("../target/debug/dawai", ["--data", data, "--first-song", "--songs", mkdtempSync("/tmp/songs-"), "--stepped", "--agents-port", "0", "--window-port", "0", "--window-page", page], { stdio: ["pipe", "pipe", "inherit"] });
 const lines = createInterface({ input: dawai.stdout })[Symbol.asyncIterator]();
 const first = JSON.parse((await lines.next()).value);
 const _does = async (what: object) => { dawai.stdin.write(JSON.stringify(what) + "\n"); return JSON.parse((await lines.next()).value) as { loudest?: number }; };
