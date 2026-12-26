@@ -5,6 +5,7 @@
 //! Neither needs a session here: who's asking is in each call. So nothing is kept between requests.
 use crate::agents::{Asker, Came};
 use crate::bell::Woken;
+use crate::hear::Halfway;
 use crate::look::{self, News};
 use crate::project;
 use crate::slow::{self, Turn};
@@ -293,6 +294,7 @@ impl Desk {
             with_song @ (Tool::WithSong(_)
             | Tool::TakesLong(_)
             | Tool::InTurns(_)
+            | Tool::Halfway(_)
             | Tool::Between(_)) => with_song,
             Tool::ForAnyone(run) => {
                 // It counts as here all the same. If the name isn't known, that's for another tool to say.
@@ -388,6 +390,17 @@ impl Desk {
                 }
             }
         }
+        if let Tool::Halfway(run) = run {
+            let goes_on = || self.goes_on(is_there);
+            let answer = match self.calls(&asker, song, is_new, &fields, run)?? {
+                Halfway::Answer(answer) => answer,
+                Halfway::Again(waits) => {
+                    let again = waits(&goes_on)?;
+                    self.calls(&asker, song, is_new, &fields, move |call| again(call))??
+                }
+            };
+            return Ok(begins + &waited + &answer(&goes_on)?);
+        }
         // What takes long comes back as work still to do, and is done here: the song's thread has been let go by then.
         let answer = self.calls(&asker, song, is_new, &fields, move |call| match run {
             // Only with an answer. After a refusal it's still to be told, and what takes long leaves it for the next one.
@@ -398,7 +411,9 @@ impl Desk {
             Tool::TakesLong(run) => run(call),
             Tool::ForAnyone(run) => run(call.dawai.stage().song().records(), call.fields)
                 .map(|said| Box::new(|_: GoesOn| Ok(said)) as Later),
-            Tool::InTurns(_) | Tool::Between(_) => unreachable!("it was done above"),
+            Tool::InTurns(_) | Tool::Halfway(_) | Tool::Between(_) => {
+                unreachable!("it was done above")
+            }
         })??;
         Ok(begins + &waited + &answer(&|| self.goes_on(is_there))?)
     }

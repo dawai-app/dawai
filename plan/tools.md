@@ -289,7 +289,7 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
 
 | Accepts | |
 |---|---|
-| `what` | Tracks, clips, a row, or a node for the sound coming out of it, heard together. Without it, the whole mix |
+| `what` | Tracks, clips, a row, a player, or a node for the sound coming out of it, heard together. Without it, the whole mix |
 | `bars` | Of the timeline for tracks, of the clip for a clip. Without it, what's playing now for its next four bars, or a clip's whole loop. Tracks and clips together with `bars` are refused |
 | `note` | One note through one track: `C2 2 v100` |
 | `aim` | A loudness, such as `-9 LUFS`, or `song` for `song.aim`. One more line gives the Push on Master's limiter that reaches it. The song isn't changed. For the whole mix only, with `bars` |
@@ -298,10 +298,12 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
 
 **It returns numbers with names, one a line, and never a judgement.** The first line says what was heard: these bars, a clip once round, or what's playing now. **To compare before and after,** ask twice, once with `steps`: the lines and their order are the same.
 
-**So far it takes `bars`, `note`, or `what` with a row or clips of the grid or a sample.** One of the three has to be given, and `steps` or `try` can go with it. With `bars` or `note`, `what` takes whole tracks. What's playing now, clips on the timeline and nodes come later.
+**So far it takes `bars`, `note`, or `what` with a row or clips of the grid, a sample or a player.** One of the three has to be given, and `steps` or `try` can go with it. With `bars` or `note`, `what` takes whole tracks. What's playing now, clips on the timeline and nodes come later.
 
 - **A row or clips of the grid are played once round,** from silence, as if they had been launched at the song's start, for as long as the longest loop. No other track plays. Without `bars` a name means a row or a clip first, because tracks need bars.
 - **A sample by itself is measured slice by slice,** straight from its recording: where each starts, its peak and its brightness. Nothing is played. Without `bars` a name means a row or a clip first, then a sample, because tracks need bars.
+- **A player on a clip is measured by itself, before anybody hears it:** its first four loops, from silence, whether it runs or not, so that before and after can be compared. Fewer if fewer fit in a clip of the timeline. That one plays at its own bars, with the timeline's automation there. Only its track plays. With `steps`, new code or a new player can be measured too. What it sets isn't in it yet, and the reply says so. Players on a setting or on the song come later.
+- **Everything else has the notes that are written.** The reply names each running player on a clip that it plays, and how to measure that. Without `bars` a name means a row or a clip first, then a sample, then a player.
 
 | | The first version | Added later |
 |---|---|---|
