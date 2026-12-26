@@ -856,7 +856,7 @@ impl Landing {
 
     /// Whether one that's settled right now has something to do again once these others have landed: an undo among them gives back
     /// what was heard before a value that this one waits to set.
-    pub fn comes_back(&self, number: u64, lands_before: impl Fn(u64) -> bool) -> bool {
+    pub fn will_wait_again(&self, number: u64, lands_before: impl Fn(u64) -> bool) -> bool {
         let has_landed = |number| !self.pending.contains_key(&number) || lands_before(number);
         let facts = self.pending.get(&number).into_iter();
         let facts = facts.flat_map(|change| &change.facts);

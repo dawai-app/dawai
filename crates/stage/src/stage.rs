@@ -643,10 +643,10 @@ impl Stage {
     /// come: an undo that lands before it can leave it something to do again. Whoever needs to know how it is right now asks
     /// `landing`.
     pub fn is_settled(&self, number: u64) -> bool {
-        self.landing.is_settled(number) && !self.comes_back(number)
+        self.landing.is_settled(number) && !self.will_wait_again(number)
     }
 
-    fn comes_back(&self, number: u64) -> bool {
+    fn will_wait_again(&self, number: u64) -> bool {
         let Some(own) = self.queue.get(&number) else {
             return false;
         };
@@ -656,7 +656,7 @@ impl Stage {
             let moment = self.queue.get(&other).and_then(|item| item.moment);
             other != number && moment.is_some_and(|at| own.is_none_or(|own| at < own))
         };
-        self.landing.comes_back(number, lands_before)
+        self.landing.will_wait_again(number, lands_before)
     }
 
     /// Whether they have an edit or a cue waiting. It costs next to nothing, unlike the whole list.
