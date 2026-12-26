@@ -1082,7 +1082,8 @@ impl Windows {
                     Err(Not::Wrong(wrong)) => return Answer::wrong(number, &wrong),
                     Err(Not::Refused { refusal, step, new }) => {
                         let refused = Refused::Song(refusal);
-                        return Answer::refused(number, &refused, &new, &self.you).at_step(step);
+                        return Answer::refused(number, &refused, &new, &self.you, dawai.people())
+                            .at_step(step);
                     }
                     Err(Not::Here { not, step, new }) => {
                         return Answer::not_here(number, &not, &new).at_step(Some(step));
@@ -1122,7 +1123,8 @@ impl Windows {
                             Refused::Song(refusal) => edit.step_behind(refusal),
                             _ => None,
                         };
-                        Answer::refused(number, &refused, &edit.new, &self.you).at_step(step)
+                        Answer::refused(number, &refused, &edit.new, &self.you, dawai.people())
+                            .at_step(step)
                     }
                 }
             }
@@ -1199,15 +1201,21 @@ impl Windows {
             },
             ("undo", Some(which)) => match dawai.undo(which, Ask::person(by)) {
                 Ok(asked) => Answer::done(number, Some(asked.number), &nothing_new),
-                Err(refused) => Answer::refused(number, &refused, &nothing_new, &self.you),
+                Err(refused) => {
+                    Answer::refused(number, &refused, &nothing_new, &self.you, dawai.people())
+                }
             },
             ("cancel", Some(which)) => match dawai.cancel(which, by) {
                 Ok(cancelled) => Answer::done(number, cancelled.undo, &nothing_new),
-                Err(refused) => Answer::refused(number, &refused, &nothing_new, &self.you),
+                Err(refused) => {
+                    Answer::refused(number, &refused, &nothing_new, &self.you, dawai.people())
+                }
             },
             ("stop_agents", _) => match dawai.stop_agents(by) {
                 Ok(stopped) => Answer::stopped(number, &stopped),
-                Err(refused) => Answer::refused(number, &refused, &nothing_new, &self.you),
+                Err(refused) => {
+                    Answer::refused(number, &refused, &nothing_new, &self.you, dawai.people())
+                }
             },
             ("undo" | "cancel", None) => {
                 Answer::cannot(number, "it doesn't say the number of a change")
@@ -1269,7 +1277,9 @@ impl Windows {
                 let title = dawai.stage().title_of(loops);
                 match dawai.cue(&title, vec![Act::Loop(loops)], Ask::person(by)) {
                     Ok(_) => Answer::done(number, None, &nothing_new),
-                    Err(refused) => Answer::refused(number, &refused, &nothing_new, &self.you),
+                    Err(refused) => {
+                        Answer::refused(number, &refused, &nothing_new, &self.you, dawai.people())
+                    }
                 }
             }
             (
@@ -1284,7 +1294,9 @@ impl Windows {
                 };
                 match dawai.performs(&asked.title, asked.acts, asked.when, by) {
                     Ok(_) => Answer::done(number, None, &nothing_new),
-                    Err(refused) => Answer::refused(number, &refused, &nothing_new, &self.you),
+                    Err(refused) => {
+                        Answer::refused(number, &refused, &nothing_new, &self.you, dawai.people())
+                    }
                 }
             }
             ("would_keep" | "keep", _) => {
@@ -1350,13 +1362,17 @@ impl Windows {
                     window.hands.insert(group, step);
                     Answer::done(number, None, &nothing_new)
                 }
-                Err(refused) => Answer::refused(number, &refused, &nothing_new, &self.you),
+                Err(refused) => {
+                    Answer::refused(number, &refused, &nothing_new, &self.you, dawai.people())
+                }
             };
         }
         window.hands.remove(&group);
         match dawai.lets_go(step, asks) {
             Ok(asked) => Answer::done(number, asked.map(|a| a.number), &nothing_new),
-            Err(refused) => Answer::refused(number, &refused, &nothing_new, &self.you),
+            Err(refused) => {
+                Answer::refused(number, &refused, &nothing_new, &self.you, dawai.people())
+            }
         }
     }
 
@@ -1393,7 +1409,7 @@ impl Windows {
                     } else {
                         let (wrong, fix) = (now.wrong.to_string(), now.fix.to_string());
                         let why = stage::Refused::Stage { wrong, fix };
-                        Answer::refused(number, &why, &MadeUp::new(), &self.you)
+                        Answer::refused(number, &why, &MadeUp::new(), &self.you, &[])
                     };
                     self.keep(window, number, Said::Now(answer.clone()));
                     if let Some(to) = &self.windows[window].to {
@@ -1442,7 +1458,13 @@ fn sort_shown(is: Is) -> usize {
 fn find(number: u64, ask: &Map<String, Json>, stage: &Stage, you: &Who) -> Answer {
     let refused = |wrong: String, fix: &str| {
         let fix = fix.into();
-        Answer::refused(number, &Refused::Stage { wrong, fix }, &MadeUp::new(), you)
+        Answer::refused(
+            number,
+            &Refused::Stage { wrong, fix },
+            &MadeUp::new(),
+            you,
+            &[],
+        )
     };
     let Some(asked) = ask.get("for").and_then(Json::as_str) else {
         return Answer::cannot(number, "it doesn't say what to search for");

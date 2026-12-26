@@ -43,6 +43,7 @@ pub use actions::{
     Switched, Unautomated, Went,
 };
 pub use few::{Timed, few_points};
+pub use history::{TOO_OLD, UNDO_CHANGE};
 pub use id::Id;
 pub use kinds::{FieldInfo, Hold, If, KINDS, Kind, KindInfo, LONGEST, MODES, Needed, SAMPLE_LISTS};
 pub use nodes::{List, NodeInfo, Nodes, Part, Said, Scale, Setting, TrackNodes, Written};
