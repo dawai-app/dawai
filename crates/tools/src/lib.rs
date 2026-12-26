@@ -60,7 +60,7 @@ pub use edit::private::Tries;
 pub use find::find;
 pub use hear::{
     Find, Found, Listens, Measuring, NoPush, NotLoaded, OfTrack, Push, Reach, Silence, Sound,
-    Stretch, ToHear, can_find_push, hear, loudness, not_loaded,
+    Stretch, Tail, ToHear, can_find_push, hear, loudness, not_loaded,
 };
 pub use help::{Example, Page, pages};
 pub use key::{Key, Lock};

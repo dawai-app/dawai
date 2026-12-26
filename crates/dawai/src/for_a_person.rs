@@ -66,7 +66,9 @@ fn does(
         OfSongs::Open(name) => opens(person, Which::Open, name),
         OfSongs::New(name) => opens(person, Which::New, name),
         OfSongs::Export(wants) => return Some(exports(person, wants)),
-        OfSongs::MakeSample { of, bars } => return Some(makes_a_sample(person, *of, *bars)),
+        OfSongs::MakeSample { of, bars, tail } => {
+            return Some(makes_a_sample(person, *of, *bars, tail.as_deref()));
+        }
         OfSongs::ShowExport(number) => return Some(shows(person, *number)),
         OfSongs::NewKey => return Some(new_key(&person.back)),
     };
@@ -123,8 +125,8 @@ fn exports(
     SongsWent::Exports(export.number())
 }
 
-fn makes_a_sample(person: &impl Asks, of: Id, bars: (i64, i64)) -> SongsWent {
-    match make_sample(person, of, bars) {
+fn makes_a_sample(person: &impl Asks, of: Id, bars: (i64, i64), tail: Option<&str>) -> SongsWent {
+    match make_sample(person, of, bars, tail) {
         Ok(made) => SongsWent::Made {
             sample: made.sample,
             number: made.number,

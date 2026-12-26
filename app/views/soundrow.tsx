@@ -1,7 +1,8 @@
 // A track in Sound: its name, its boxes, and its level at the end.
 import { useLayoutEffect, useRef, useState } from "react";
 import { Box, Drawing, LEAST, Level, Mute, colours, drawNotes, failed, fit, trackPaint, trackVars, useArrows, type Fit, type Width } from "../look/index.ts";
-import { boxMenu, useBoxActs, useToTake } from "./boxmenu.ts";
+import { boxMenu, useBoxActs } from "./boxmenu.ts";
+import { useTaking } from "./taking.tsx";
 import { useChangeTo } from "./changeto.tsx";
 import { useConnects } from "./connecting.tsx";
 import { WhereItGoes } from "./goes.tsx";
@@ -14,14 +15,14 @@ import { nameAloud, TrackName } from "./trackname.tsx";
 /** `onSelect` without a box: the track itself. `panel`: its whole panel, below. `keys`: the keyboard goes along to the box. */
 export function SoundRow({ song, now, act, track: channel, selected, kept, onSelect }: { song: Song; now: Now; act: Act; track: Channel; selected: boolean; kept: Kept; onSelect: (box?: string, panel?: boolean, keys?: boolean) => void }) {
   const t = channel as Track; // Master is one without a colour, which is looked for before it's used
-  const [renaming, rename] = useState<string>(), [{ box }, choose] = useBox(kept), connects = useConnects(), take = useToTake(song, channel.id);
+  const [renaming, rename] = useState<string>(), [{ box }, choose] = useBox(kept), connects = useConnects();
   const why = whyLeaving(t), leaving = useLeavingMenu(act, t), main = t.id === "main", level = main ? "Master level" : `${t.name} level`;
   const clip: Clip | undefined = sounding(t, now.beat()), arrows = useArrows<HTMLDivElement>("row"), paint = trackPaint(t.colour ?? 0)[clip ? "lit" : "rest"];
   // A plain send's `feed` is in "To …", so it has no box here, unless there's something to see on it.
   const sends = new Set(t.goes?.flatMap((g) => (g.send?.plain ? [g.send.node] : [])));
   const boxes = onLine(t).map(({ node, at, inside }) => ({ node, at, state: node.state ?? failedIn(inside), lack: node.lack, moved: song.macros.some((m) => m.moves.some((v) => v.track === t.id && lineOf(t, v.node) === at)) })).filter(({ node, state, moved }) => !sends.has(node.id) || !!state || moved);
   const { shown, gap, width } = useFit(arrows.ref, boxes), away = boxes.slice(shown), out = useRef<HTMLDivElement>(null), run = useBoxActs(act, t.id, arrows.ref);
-  const swaps = useChangeTo(song, t, act, arrows.ref, (id) => onSelect(id));
+  const swaps = useChangeTo(song, t, act, arrows.ref, (id) => onSelect(id)), taking = useTaking(song, t.id, act, arrows.ref);
   return (
     <div className={"sound-row" + (selected ? " selected" : "") + (main ? " master" : (clip ? "" : " silent") + (why ? " leaving" : ""))} style={t.colour === undefined ? undefined : trackVars(t.colour)} data-track={t.id} data-drop-track={main ? undefined : t.id}>
       {!t.unreached && <i className="wire" />}
@@ -37,7 +38,7 @@ export function SoundRow({ song, now, act, track: channel, selected, kept, onSel
       <div className="row-nodes" role="group" aria-label={`${t.name}: sound`} {...arrows} style={{ gap }} title={why}>
         {withGone(boxes.map(({ node: n, at: i, state, moved }, k) => { const hidden = k >= shown, max = width(k); return { id: n.id, is: (
           <div key={n.id} data-box data-box-id={n.id} data-node={hidden ? undefined : i} className={hidden ? "away" : undefined} inert={hidden || !!why} style={{ maxWidth: hidden ? undefined : max }}>
-            <Box selected={selected && box === n.id} onOpen={() => onSelect(n.id, true)} menu={boxMenu(act, n, { take, open: () => onSelect(n.id, true), ...(n.ways && act.sendSound && { send: () => connects.send(n.id) }), change: swaps.of(n), rename: () => rename(n.id), run: (does) => run(n.id, does) })}
+            <Box selected={selected && box === n.id} onOpen={() => onSelect(n.id, true)} menu={boxMenu(act, n, { take: taking.take, open: () => onSelect(n.id, true), ...(n.ways && act.sendSound && { send: () => connects.send(n.id) }), change: swaps.of(n), rename: () => rename(n.id), run: (does) => run(n.id, does) })}
               onRename={renaming === n.id ? (name) => closes(name && name !== n.name ? act.renameBox(t.id, n.id, name) : undefined, () => rename(undefined)) : undefined}
               name={n.name} hint={n.lack?.why ?? (max === undefined ? undefined : n.name)} label={n.lack && `${n.name}, ${n.state}. ${n.lack.why}`} track={t.colour} state={state} bad={n.lack?.wrong} progress={n.progress} moved={moved} pick={connects.picking === undefined ? undefined : connects.takes(n.id) ? "can" : "cannot"} onPress={() => onSelect(n.id)} />
           </div>) }; }), t.lingeringBoxes ?? [], (b) => <div key={b.node.id} className="goes-box"><GoesBox box={b} track={t.colour} act={act} /></div>)}
@@ -55,6 +56,7 @@ export function SoundRow({ song, now, act, track: channel, selected, kept, onSel
         {!main && <WhereItGoes song={song} act={act} track={t as Track} />}</>}
       </div>
       {swaps.panel}
+      {taking.menu}
       {!main && leaving.menu}
     </div>
   );

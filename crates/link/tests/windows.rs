@@ -1191,6 +1191,7 @@ fn a_sample_is_made_of_whole_bars_of_one_thing() {
     let bars = OfSongs::MakeSample {
         of: Id::new(Kind::Track, 3),
         bars: (5, 8),
+        tail: Some("wrap".into()),
     };
     assert_eq!(asked.wants, bars);
     let made = SongsWent::Made {

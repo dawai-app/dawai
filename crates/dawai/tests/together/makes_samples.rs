@@ -64,6 +64,15 @@ fn a_person_turns_a_track_and_a_box_into_samples() {
         "{wrong}"
     );
 
+    // Rung out, it's longer than its bar, and says so.
+    let mut rings = bars(&voice, 1, 1);
+    rings["tail"] = "keep".into();
+    let (_, long) = asks(&mut window, rings);
+    let note = long["notes"][0].as_str().unwrap_or_default();
+    assert!(note.starts_with("It rings on for "), "{long}");
+    let undo = json!({"is": "undo", "number": long["number"]});
+    asks(&mut window, undo);
+
     // It's one change, and the person's own.
     let undo = json!({"is": "undo", "number": dry["number"]});
     let (_, undone) = asks(&mut window, undo);
