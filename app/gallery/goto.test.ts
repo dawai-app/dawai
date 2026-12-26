@@ -38,7 +38,7 @@ test("the buttons and keys jump, and a field still takes a comma", async () => {
   assert.equal(await jumped(), 96);
 
   await page.keyboard.press("/");
-  const field = page.getByRole("searchbox").or(page.locator(".sounds input"));
+  const field = page.getByRole("searchbox");
   await field.pressSequentially("a,.<");
   assert.equal(await field.inputValue(), "a,.<");
   assert.equal(await jumped(), 96, "typing doesn't jump");

@@ -1,6 +1,6 @@
 // To the start, back and on, without dragging along the timeline: the three buttons beside Play. Their keys are in window.tsx.
 import { useRef, useState } from "react";
-import { Button } from "../look/index.ts";
+import { Button, off as switchedOff } from "../look/index.ts";
 import { notYet, type Act, type Now, type Song, type Trouble } from "./model.ts";
 import { back, first, named, on, said } from "./stops.ts";
 import type { Timeline } from "./timeline.ts";
@@ -33,10 +33,10 @@ export function GotoButtons({ song, now, act, trouble, goto: { go, spoken } }: {
   const beat = now.beat(), no = notYet(act, "seek"), off = !!trouble, next = on(song, beat);
   const nowhere = next ? undefined : song.sections.length ? "There’s no section after this one." : "There’s nothing more after this.";
   return (
-    <span className="goto" role="group" aria-label="Place in the song">
-      <span className="goto-start"><Button small label="Start of the song" title="Back to the start (Shift ,)" disabled={off} cannot={no} onPress={() => go("start")}><Arrow d="M2.5 2v8M9.5 2l-4 4 4 4" /></Button></span>
-      <span className="goto-back"><Button small label="Back" title={`Back to ${named(back(song, beat, now.playing))} (,)`} disabled={off} cannot={no} onPress={() => go("back")}><Arrow d="M8 2l-4 4 4 4" /></Button></span>
-      <span className="goto-on"><Button small label="On" title={next && `On to ${named(next)} (.)`} disabled={off} cannot={no ?? nowhere} onPress={() => go("on")}><Arrow d="M4 2l4 4-4 4" /></Button></span>
+    <span className="goto" role="group" aria-label="Place in the song" {...switchedOff(off)}>
+      <span className="goto-start"><Button small label="Start of the song" title="Back to the start (Shift ,)" cannot={no} onPress={() => go("start")}><Arrow d="M2.5 2v8M9.5 2l-4 4 4 4" /></Button></span>
+      <span className="goto-back"><Button small label="Back" title={`Back to ${named(back(song, beat, now.playing))} (,)`} cannot={no} onPress={() => go("back")}><Arrow d="M8 2l-4 4 4 4" /></Button></span>
+      <span className="goto-on"><Button small label="On" title={next && `On to ${named(next)} (.)`} cannot={no ?? nowhere} onPress={() => go("on")}><Arrow d="M4 2l4 4-4 4" /></Button></span>
       <span className="unseen" role="status"><span key={spoken.n}>{spoken.text}</span></span>
     </span>
   );
