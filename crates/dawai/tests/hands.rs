@@ -5,7 +5,7 @@ use dawai::{Moves, OpenSong, test_song};
 use link::Dawai;
 use nodes as _; // so that this test program has them too
 use song::{By, Id, Kind, Part, Record, Step, Value, Who};
-use stage::{Act, Ask, IsSet, KeepPress, Long, Taker, ToKeep, When, WhichBars};
+use stage::{Act, Ask, IsSet, KeepPress, Long, Mover, Taker, ToKeep, When, WhichBars};
 use time::Ticks;
 
 #[path = "common/echo.rs"]
@@ -754,6 +754,122 @@ fn typing_the_number_of_a_waiting_edit_is_heard_at_once() {
             fader.is_quiet();
         }
     }
+}
+
+/// Where a window begins with this setting: at what it's told is heard, or else at what the song has.
+fn begins(open: &mut OpenSong, node: Id, setting: &str) -> f64 {
+    let told = Dawai::moving(open).into_iter();
+    let mut told = told.filter(|one| one.node == node && one.setting == setting);
+    let song = open.stage().song().records();
+    let stored = song.value(node, &format!("set.{setting}"));
+    told.next()
+        .map_or(stored.unwrap().number().unwrap(), |one| f64::from(one.is))
+}
+
+/// A song in which an agent's values for a setting wait, for bars 12 and 14, and the same song without. A person moves it by a small
+/// step from where the window has it, and both have to be as loud from then on, also once those bars have come.
+#[track_caller]
+fn a_small_step_is_one(
+    make: impl Fn() -> (Fader, Id),
+    setting: &str,
+    (is, waiting, step): (f64, &[f64], f64),
+    paused: bool,
+) {
+    let about = format!("{setting} {is}, {step}, before {waiting:?}, paused: {paused}");
+    let ([(mut tried, node), (mut right, _)], field) = ([make(), make()], format!("set.{setting}"));
+    let to = |x: f64| Step::set(node, field.clone(), x);
+    for fader in [&mut tried, &mut right] {
+        fader.open.edit(vec![to(is)], person()).unwrap();
+        fader.plays(BAR);
+    }
+    for (bar, x) in [12, 14].into_iter().zip(waiting) {
+        let asked = tried.open.edit(vec![to(*x)], agent(When::AtBar(bar)));
+        assert!(asked.unwrap().unwrap().waiting.is_some());
+    }
+    let mut are_as_loud = |[tried, right]: [&mut Fader; 2], when: &str| {
+        let (a, b) = (tried.plays(BAR), right.plays(BAR));
+        assert!(b > 0.0001, "{about}, {when}: nothing is heard");
+        assert!((a / b - 1.0).abs() < 0.001, "{about}, {when}: {a}, not {b}");
+    };
+    are_as_loud([&mut tried, &mut right], "before");
+    let from = begins(&mut tried.open, node, setting);
+    assert!((from - is).abs() < 0.001, "{about}: it begins at {from}");
+    for fader in [&mut tried, &mut right] {
+        let ask = || person().in_group("drag");
+        if paused {
+            fader.open.pause().unwrap();
+        }
+        fader.open.turns(to(from + step), ask()).unwrap();
+        fader.open.lets_go(to(from + step), ask()).unwrap().unwrap();
+        if paused {
+            fader.open.play().unwrap();
+        }
+    }
+    for bar in 0..12 {
+        are_as_loud([&mut tried, &mut right], &format!("{bar} bars on"));
+    }
+    assert_eq!(tried.open.stage().waiting(), [], "{about}");
+    assert_eq!(Dawai::moving(&mut tried.open), [], "{about}");
+}
+
+/// Two pixels of a drag to the left, and an arrow key each way, on a level that an agent makes louder or quieter later (#1653).
+#[test]
+fn a_small_step_while_an_agents_level_waits_is_a_small_step_in_the_sound() {
+    let level = || {
+        let fader = fader(|_| ());
+        let level = fader.level;
+        (fader, level)
+    };
+    for (paused, step) in [(false, -1.29), (false, -0.66), (false, 0.66), (true, -0.66)] {
+        a_small_step_is_one(level, "level", (-30.0, &[0.0], step), paused);
+    }
+    a_small_step_is_one(level, "level", (0.0, &[-20.0], -0.66), false);
+    a_small_step_is_one(level, "level", (-30.0, &[0.0, -5.0], -0.66), false);
+}
+
+/// The same with another setting, which makes it duller and not only quieter.
+#[test]
+fn a_small_step_while_an_agents_cutoff_waits_is_a_small_step_in_the_sound() {
+    let cutoff = || {
+        let fader = fader(|_| ());
+        let filter = filter(&fader.open);
+        (fader, filter)
+    };
+    for (is, waits) in [(300.0, 9_000.0), (9_000.0, 300.0)] {
+        a_small_step_is_one(cutoff, "cutoff", (is, &[waits], -10.0), false);
+    }
+}
+
+/// An agent changes it twice, and both wait. Until each comes, what's heard is told, with the number of the one that comes next.
+#[test]
+fn what_is_heard_is_told_until_each_waiting_value_comes() {
+    let mut fader = fader(|_| ());
+    let level = fader.level;
+    let waits = |fader: &mut Fader, db: f64, bar| {
+        let to = fader.to(db);
+        let asked = fader.open.edit(vec![to], agent(When::AtBar(bar)));
+        asked.unwrap().unwrap().number
+    };
+    let first = waits(&mut fader, -20.0, 12);
+    let second = waits(&mut fader, -5.0, 14);
+    let told = |fader: &mut Fader| {
+        let all = Dawai::moving(&mut fader.open).into_iter();
+        all.map(|one| (one.node, one.is, one.by))
+            .collect::<Vec<_>>()
+    };
+    let is = |db: f32, edit| (level, db, Some(Mover::Waits { edit }));
+    // Two bars have been played.
+    assert_eq!(told(&mut fader), [is(0.0, first)]);
+    fader.plays(10 * BAR);
+    assert_eq!(told(&mut fader), [is(-20.0, second)]);
+    fader.plays(2 * BAR);
+    assert_eq!(told(&mut fader), []);
+    // The other way round the first has nothing left to do once the second is there, so that's the only one that's told.
+    waits(&mut fader, -20.0, 24);
+    let sooner = waits(&mut fader, -10.0, 20);
+    assert_eq!(told(&mut fader), [is(-5.0, sooner)]);
+    fader.plays(8 * BAR);
+    assert_eq!(told(&mut fader), []);
 }
 
 /// The room that waits has its tone at 500 Hz already, and that's the nearest to where the hand is.

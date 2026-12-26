@@ -171,6 +171,13 @@ fn with_curves(song: &Song) -> Result<Song, String> {
 fn moving(song: &Song) -> Result<(usize, [f64; 2]), String> {
     let mut open = OpenSong::new(with_curves(song)?, Moves::Steps);
     open.play()?;
+    // And an agent's edit waits that gives each of 500 nodes another level.
+    let levels = open.stage().song().records().of(Kind::Node);
+    let levels = levels.filter(|(_, node)| node.get("is") == Some(&"level".into()));
+    let levels = levels.map(|(id, _)| Step::set(id, "set.level", -33.0));
+    let levels: Vec<Step> = levels.take(500).collect();
+    let later = Ask::agent(By::new(&Who::new("a1"), 0, 1)).at(When::AtBar(900));
+    open.edit(levels, later)?;
     let (mut each, mut many) = (vec![], 0);
     for _ in 0..40 {
         open.go_on(4_800, |_| {})?;

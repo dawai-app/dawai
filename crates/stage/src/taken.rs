@@ -205,6 +205,8 @@ pub enum Mover {
         /// Who started it.
         who: Who,
     },
+    /// Nothing moves it. It's where it was, because the edit with this number, which sets it, still waits.
+    Waits { edit: u64 },
 }
 
 /// By node, and which of its settings.
@@ -593,9 +595,10 @@ impl Stage {
         (Ticks(now.song.0 + 1), Ticks(now.running.0 + 1))
     }
 
-    /// Every number that a ramp, a player or a curve has at another value than the song has stored, and where it is on this
-    /// tick, by the same sum as [`Stage::is_at`]. So a hand can begin there. With each is what has it. Those a hand has aren't
-    /// here: [`Stage::settings`] says where they are.
+    /// Every number that sounds at another value than the song has stored, and where it is on this tick, by the same sum as
+    /// [`Stage::is_at`]. So a hand can begin there, and nothing jumps. A ramp, a player or a curve has it there, or an edit that
+    /// sets it still waits. With each is which of those it is. Those a hand has aren't here: [`Stage::settings`] says where they
+    /// are.
     ///
     /// `translator` is the one for what sounds, and has been told of everything that has landed.
     pub fn moving(&self, translator: &mut Translator) -> Vec<Moving> {
@@ -606,6 +609,8 @@ impl Stage {
             let setting = curve.get("setting").and_then(Value::text);
             all.extend(node.zip(setting).map(|one| (one, None)));
         }
+        let waits = self.numbers_that_wait();
+        all.extend(waits.keys().map(|one| (*one, None)));
         for ((node, setting), line) in &self.taken.0 {
             let (one, line) = ((*node, setting.as_str()), self.in_force(line));
             if self.is_set(one, line).is_none() {
@@ -627,16 +632,66 @@ impl Stage {
             let differs = |stored: f32| (is - stored).abs() > stored.abs() * 1e-6;
             let (new, unit) = stored(self.song.records(), node, id)?;
             let (heard, heard_in) = stored(sound, node, id)?;
-            // Where no curve is, what's stored is heard, and a newer value of that may still be waiting.
-            let is_away = unit == heard_in && differs(new) && (line.is_some() || differs(heard));
-            is_away.then(|| Moving {
+            if unit != heard_in || !differs(new) {
+                return None;
+            }
+            let by = match (line, waits.get(&(node, id))) {
+                (Some(line), _) => line.mover(self.now().running),
+                (None, _) if differs(heard) => Some(Mover::Curve),
+                // No curve has it now, so what's stored in what sounds is heard.
+                (None, Some(edit)) => Some(Mover::Waits { edit: *edit }),
+                (None, None) => return None,
+            };
+            Some(Moving {
                 node,
                 setting: id.to_string(),
                 is,
-                by: line.map_or(Some(Mover::Curve), |line| line.mover(self.now().running)),
+                by,
             })
         });
         away.collect()
+    }
+
+    /// The settings of what sounds that edits which wait still have to set, each with the one of those that comes first. A node that's
+    /// swapped can have another number too, without being given one.
+    fn numbers_that_wait(&self) -> BTreeMap<(Id, &str), u64> {
+        let edits = self.queue.iter().filter(|(_, item)| item.cue.is_none());
+        let mut edits: Vec<(bool, Option<Ticks>, u64)> = edits
+            .map(|(number, item)| (item.moment.is_none(), item.moment, *number))
+            .collect();
+        edits.sort_unstable();
+        let mut all = BTreeMap::new();
+        for (_, _, edit) in edits {
+            for fact in self.landing.still_to_do(edit) {
+                let Fact::Set {
+                    id: node, field, ..
+                } = fact
+                else {
+                    continue;
+                };
+                if node.kind() != Kind::Node {
+                    continue;
+                }
+                let field = field.to_string();
+                let its = field.strip_prefix("set.");
+                if its.is_none() && field != "is" {
+                    continue;
+                }
+                let is = self
+                    .sound()
+                    .get(*node)
+                    .and_then(|node| node.get("is")?.text());
+                let Some(is) = is.and_then(|is| self.sound().nodes().get(is)) else {
+                    continue; // it isn't there yet
+                };
+                for setting in &is.settings {
+                    if its.is_none_or(|its| its == setting.id) {
+                        all.entry((*node, setting.id)).or_insert(edit);
+                    }
+                }
+            }
+        }
+        all
     }
 
     /// From now on this has the setting, in the place of whatever had it. It changes nothing in the song. Says whether there is
