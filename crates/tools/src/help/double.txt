@@ -1,0 +1,10 @@
+Make a clip's loop twice as long, with a copy in the second half
+also: longer loop repeat vary variation again extend bars second half fill
+
+{"double": "drums/Four"}
+
+It sounds the same as before, but now each half can be changed by itself, in the same edit too. Its automation is copied along. Do it twice for four times as long.
+
+A clip in the song keeps its place and its length, so one that played its loop once needs a longer `for` as well: see `set`.
+
+A player on the clip gets the longer loop from then on.
