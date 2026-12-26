@@ -661,14 +661,16 @@ fn samples_that_cant_be_heard_say_why() {
 }
 
 #[test]
-fn what_is_heard_already_is_not_waiting() {
+fn what_has_nothing_left_to_do_is_not_waiting() {
     let mut desk = desk();
     let number = waits_for_bar_3(&mut desk);
     let stage = &mut desk.song.made.stage;
-    let undo = stage.undo(number, Ask::agent(by("me"))).unwrap().number;
-    // A person brings it back, and hears it at once.
-    stage.undo(undo, Ask::person(by("person"))).unwrap();
-    assert_eq!(stage.waiting().len(), 2);
+    let mut facts = stage.song().change(number).unwrap().facts.iter();
+    let level = facts.next().unwrap().id();
+    // A person turns the same knob, and hears that at once.
+    let louder = vec![Step::set(level, "set.level", -3.0)];
+    stage.edit(louder, Ask::person(by("person"))).unwrap();
+    assert_eq!(stage.waiting().len(), 1);
     assert_eq!(desk.look(&["waiting"]), "Nothing is waiting to land.");
 }
 

@@ -58,6 +58,7 @@ type Move = (Option<String>, Now, String);
 pub fn told(call: &Call, all: &[(u64, Told)]) -> Vec<String> {
     let mut cancelled = Causes::<Who>(vec![]);
     let (mut forward, mut early) = (Causes::<u64>(vec![]), Causes::<u64>(vec![]));
+    let mut again = Causes::<u64>(vec![]);
     let mut gone: Vec<(u64, Vec<Gone>)> = vec![];
     // The whole list can be long, so it's only made for what needs it.
     let needs_list = |what: &Told| matches!(what, Told::Moved { .. } | Told::HeardEarly { .. });
@@ -76,6 +77,7 @@ pub fn told(call: &Call, all: &[(u64, Told)]) -> Vec<String> {
                 None => forward.add(*because, named(call, *number)),
             },
             Told::HeardEarly { because } => early.add(*because, named(call, *number)),
+            Told::WaitsAgain { because } => again.add(*because, named(call, *number)),
             Told::Moved { was, is, .. } => {
                 if let Some(one) = moved_to(call, &waiting, *number, *was, *is) {
                     moves.add(one, format!("#{number}"));
@@ -126,6 +128,22 @@ pub fn told(call: &Call, all: &[(u64, Told)]) -> Vec<String> {
                 together(all),
                 it(all)
             )
+        },
+    ));
+    said.extend(again.say(
+        |because, all| {
+            let who = by(call, *because).map_or("someone".into(), |by| called(call, &by));
+            let (all, is_one) = (together(all), all.len() == 1);
+            let (waits, them) = if is_one {
+                ("waits", "it")
+            } else {
+                ("wait", "them")
+            };
+            format!("{all} {waits} to land again, because {who} brought {them} back.")
+        },
+        |all| {
+            let waits = if all.len() == 1 { "waits" } else { "wait" };
+            format!("{} {waits} to land again too.", together(all))
         },
     ));
     // One that moved has a line of its own on where it lands.
