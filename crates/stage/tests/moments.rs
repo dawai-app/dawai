@@ -3,7 +3,7 @@ use common::both::finish;
 use common::{all_nodes, by, check, plain};
 use song::{Id, Kind, Part, Song, Step, Value};
 use stage::{Act, Ask, Asked, Loops, News, OnTrack, Stage, Told, Waiting, When};
-use time::{Next, Ticks};
+use time::{BarBeat, Next, Ticks};
 
 mod common;
 
@@ -619,7 +619,8 @@ fn going_round_never_lands_twice_or_skips() {
         told.last().unwrap().what,
         Told::Moved {
             from: None,
-            to: Some(_)
+            to: Some(_),
+            ..
         }
     ));
     assert_eq!(t.lands(&far).unwrap().0, 8 * BAR);
@@ -647,6 +648,28 @@ fn a_new_tempo_or_signature_moves_what_waits() {
     let (at, _) = t.lands(&four).unwrap();
     assert_eq!(at, 4 * 2_880);
     assert_eq!(t.stage.play_to(100 * SAMPLES).len(), 2);
+}
+
+/// Whoever was told a bar would look for it at the wrong place.
+#[test]
+fn a_signature_that_only_renumbers_the_bar_is_told_with_both_numbers() {
+    let mut t = tried();
+    let clip = t.on_a_new_track(8).1;
+    t.launches(clip, When::Now);
+    t.stage.play_to(3 * SAMPLES + 1_000);
+    let asked = t.turn(-3.0, agent(When::Loop));
+    t.stage.take_news();
+    let three = vec![Step::set(Id::new(Kind::Signature, 2), "top", 3i64)];
+    t.stage.edit(three, person()).unwrap();
+    let mut news = t.stage.take_news().into_iter();
+    let told = news.find(|news| news.number == asked.number);
+    let Some(Told::Moved { from, to, was, is }) = told.map(|news| news.what) else {
+        panic!("it wasn't told");
+    };
+    assert_eq!((from, to.unwrap().song), (to, Ticks(8 * BAR)));
+    // Ten bars of three beats and two beats more.
+    let place = |bar, beat| Some(BarBeat { bar, beat });
+    assert_eq!((was, is), (place(9, 1.0), place(11, 3.0)));
 }
 
 #[test]

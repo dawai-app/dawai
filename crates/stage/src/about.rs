@@ -53,7 +53,13 @@ impl<'a> About<'a> {
         now.into_iter().flatten().chain(had)
     }
 
-    /// The tracks it's about, Master too.
+    /// Whether the edit itself made or removed it.
+    fn made_or_gone(&self, id: Id) -> bool {
+        self.had.binary_search_by_key(&id, |(of, _)| *of).is_ok()
+    }
+
+    /// The tracks it's about. A track that comes or goes takes its cable into Master with it, which alone doesn't make the
+    /// edit about Master.
     pub fn tracks(&self) -> Vec<Id> {
         let (mut tracks, mut seen) = (BTreeSet::new(), BTreeSet::new());
         let mut next: Vec<Id> = self.facts.iter().map(Fact::id).collect();
@@ -68,7 +74,14 @@ impl<'a> About<'a> {
             for record in self.versions(id) {
                 next.extend(
                     match id.kind() {
-                        Kind::Cable => [names(record, "from"), names(record, "to")],
+                        Kind::Cable => {
+                            let (from, to) = (names(record, "from"), names(record, "to"));
+                            let with_its_track = self.made_or_gone(id)
+                                && from.is_some_and(|from| {
+                                    from.kind() == Kind::Track && self.made_or_gone(from)
+                                });
+                            [from, to.filter(|to| *to != Id::MAIN || !with_its_track)]
+                        }
                         Kind::Curve => [record.owner().or(names(record, "node")), None],
                         _ => [record.owner(), None],
                     }

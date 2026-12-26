@@ -1,5 +1,5 @@
-//! What two agents are told when a change of theirs that waits is taken back, comes early or has lost its clip (#1293): from
-//! what's asked to what the next reply says.
+//! What two agents are told when a change of theirs that waits is taken back, comes early, has lost its clip (#1293) or
+//! comes at another bar (#1295): from what's asked to what the next reply says.
 use super::agent::{Agent, number, person};
 use super::common::{Dawai, Place};
 use super::window::Window;
@@ -277,4 +277,143 @@ fn an_agent_whose_change_was_undone_and_brought_back_only_reads_that_its_heard()
     let said = look(&two.juniper);
     assert!(said.contains(&format!("\n\n{line}\n\n")), "{said}");
     assert!(!said.contains("won't happen"), "{said}");
+}
+
+/// It lands on the fourth bar line from here: bar 5, half a bar into the song.
+fn in_four_bars(agent: &Agent) -> u64 {
+    let steps = json!([{"set": {"bass/filter.cutoff": 900}}]);
+    number(&agent.does("edit", json!({"steps": steps, "when": "4 bars"})))
+}
+
+/// In beats from the start of the song.
+fn jump(window: &mut Window, beats: u32) {
+    does(window, json!({"is": "jump", "at": beats}));
+}
+
+/// Beat 78 is in the middle of bar 20, and beat 94 in the middle of bar 24.
+#[test]
+fn an_agent_is_told_once_where_its_change_lands_after_jumps() {
+    let two = Two::playing();
+    let before = look(&two.marlow);
+    let edit = in_four_bars(&two.juniper);
+    let (mut window, _) = two.person();
+    for beats in [78, 110, 94] {
+        jump(&mut window, beats);
+    }
+    let said = look(&two.juniper);
+    assert_eq!(said.matches("instead of").count(), 1, "{said}");
+    let line = format!("#{edit} now lands at bar 28 instead of bar 5.");
+    assert!(said.contains(&format!("\n\n{line}\n\n")), "{said}");
+    // From here on that's the bar it knows.
+    jump(&mut window, 78);
+    let line = format!("#{edit} now lands at bar 24 instead of bar 28.");
+    is_told_once(&two.juniper, &line);
+    assert_eq!(look(&two.marlow), before);
+}
+
+/// That it's told at all shows after it.
+#[test]
+fn jumps_that_end_where_they_began_tell_nobody_anything() {
+    let two = Two::playing();
+    let before = look(&two.juniper);
+    let edit = in_four_bars(&two.juniper);
+    let (mut window, _) = two.person();
+    jump(&mut window, 78);
+    jump(&mut window, 2);
+    assert_eq!(look(&two.juniper), before);
+    jump(&mut window, 78);
+    let line = format!("#{edit} now lands at bar 24 instead of bar 5.");
+    is_told_once(&two.juniper, &line);
+}
+
+/// Beat 44 is where bar 12 begins. A `wait` says where it landed, and that's enough.
+#[test]
+fn an_agent_is_told_where_its_change_landed_when_a_jump_went_past_its_bar() {
+    let two = Two::playing();
+    let edit = cutoff(&two.juniper, 900);
+    let theirs = waits(&two.marlow, json!([{"set": {"bass.level": "-9 dB"}}]));
+    let (mut window, _) = two.person();
+    jump(&mut window, 44);
+    let line = format!("#{edit} landed at bar 12 instead of bar 9.");
+    is_told_once(&two.juniper, &line);
+    let said = two.marlow.does("look", json!({"wait": 50, "at": ["tune"]}));
+    assert!(
+        said.contains(&format!("your #{theirs} landed at bar 12")),
+        "{said}"
+    );
+    assert!(!said.contains("instead of"), "{said}");
+}
+
+#[test]
+fn an_agent_is_told_when_the_song_goes_round_and_never_gets_to_its_bar() {
+    let two = Two::playing();
+    let edits = [cutoff(&two.juniper, 900), cutoff(&two.juniper, 1_000)];
+    let cue = json!({"do": [{"loop": "bars 1-4"}], "when": "now"});
+    two.marlow.does("cue", cue);
+    let line = format!(
+        "#{} and #{} were to land at bar 9, but the song doesn't get there while bars 1-4 loop. They still wait.",
+        edits[0], edits[1]
+    );
+    is_told_once(&two.juniper, &line);
+    // Then they land where it asked for, so there's nothing to tell.
+    let cue = json!({"do": [{"loop": "off"}], "when": "now"});
+    two.marlow.does("cue", cue);
+    let said = look(&two.juniper);
+    assert!(!said.contains(&format!("#{}", edits[0])), "{said}");
+}
+
+/// It would end one after another while a person looks for a place in the song.
+#[test]
+fn a_move_alone_doesnt_end_a_wait() {
+    let two = Two::playing();
+    look(&two.juniper);
+    let edit = in_four_bars(&two.juniper);
+    let (mut window, _) = two.person();
+    jump(&mut window, 78);
+    let its_wait = json!({"wait": 0.1, "at": ["tune"]});
+    let said = two.juniper.does("look", its_wait);
+    assert!(said.contains("Nobody else changed anything."), "{said}");
+    let line = format!("#{edit} now lands at bar 24 instead of bar 5.");
+    assert!(said.contains(&line), "{said}");
+}
+
+#[test]
+fn a_change_that_moved_and_was_then_cancelled_is_only_cancelled() {
+    let two = Two::playing();
+    let edit = in_four_bars(&two.juniper);
+    let (mut window, _) = two.person();
+    jump(&mut window, 78);
+    does(&mut window, json!({"is": "cancel", "number": edit}));
+    let said = look(&two.juniper);
+    let line = format!("#{edit} won't happen: the person cancelled it.");
+    assert!(said.contains(&line), "{said}");
+    assert!(!said.contains("instead of"), "{said}");
+}
+
+/// Its own line says where it lands now. And once the agents are stopped, it's over.
+#[test]
+fn a_change_heard_early_isnt_planned_as_before_once_it_moved_or_ended() {
+    let two = Two::playing();
+    let edit = in_four_bars(&two.juniper);
+    let (mut window, filter) = two.person();
+    let is_heard_early = |window: &mut Window| {
+        let steps = json!([{"set": filter, "field": "set.cutoff", "now": 2_000.0}]);
+        let turned = does(window, json!({"is": "edit", "steps": steps}));
+        does(window, json!({"is": "undo", "number": turned}));
+    };
+    is_heard_early(&mut window);
+    jump(&mut window, 78);
+    let said = look(&two.juniper);
+    let early = format!("#{edit} is heard already");
+    assert!(said.contains(&early), "{said}");
+    assert!(!said.contains("as planned"), "{said}");
+    let line = format!("#{edit} now lands at bar 24 instead of bar 5.");
+    assert!(said.contains(&line), "{said}");
+    is_heard_early(&mut window);
+    // Whoever looks has the news sorted for everyone, so this one is there before the change ends.
+    look(&two.marlow);
+    does(&mut window, json!({"is": "stop_agents"}));
+    let said = look(&two.juniper);
+    assert!(said.contains(&format!("#{edit}")), "{said}");
+    assert!(!said.contains(&early), "{said}");
 }
