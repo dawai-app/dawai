@@ -36,7 +36,7 @@ async function start() {
 
 test("each player has who, what and where, and one that waits to start isn't listed", async () => {
   const { rows, waits } = await start();
-  assert.equal(waits(), true);
+  assert.deepEqual(waits(), ["y4"]);
   assert.deepEqual(rows(), [
     ["You", "Hat variations on “Offbeat”, Hats", "every loop", true],
     ["Moss", "Hat variations on “Fill”, Hats", "Stopped", false],

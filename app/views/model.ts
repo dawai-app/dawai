@@ -25,7 +25,7 @@ export interface WayBack { id: string; held?: string; since?: string; again?: st
 /** One line of a Sampler's list. `plays`: the recording's name. `sample`: its id, or a slice's. `low` and `high` are keys.
  *  `loops`: its Loop is On, so "Loop from" counts. */
 /** A recording of the song. `cuts`: where its slices start, in order. `users`: the modules that play it or a slice of it. */
-export interface Sample { id: string; name: string; frames?: number; cuts?: readonly Cut[]; users?: readonly { id: string; name: string }[] }
+export interface Sample { id: string; name: string; frames?: number; long?: number; unit?: "beat" | "second"; /* how long it is, in what its cuts are written in */ cuts?: readonly Cut[]; users?: readonly { id: string; name: string }[] }
 /** `at` is in frames, and `text` says it in beats, if the recording has a length in beats, or else in seconds. */
 export interface Cut { id: string; at: number; text: string }
 export interface Recording { id: string; sample?: string; plays: string; low: number; high: number; loops: boolean; settings: Setting[] }
@@ -316,7 +316,7 @@ export interface Song {
   tempoMoved?: MovedTempo;
   happened: Event[];
   players: Player[];
-  playerWaits?: true; // one waits to start, so it's in what's about to land and not in `players`
+  playerWaits?: readonly string[]; // ids of those that wait to start: they're in what's about to land and not in `players`
   people: Here[];
   hands?: ReadonlyMap<string, Hand>; // by `Automates.id`
   noteTools?: readonly NoteTool[]; // as dawai lists them
@@ -517,6 +517,7 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   setKey: (key?: string) => Wrong | Promise<Wrong>; // none for no key
   setAim: (aim: number) => Wrong | Promise<Wrong>;
   sample: (of: string, from: number, to: number, tail?: Tail) => void; // a new sample of these bars, by where they start and end. `of`: a track, or a box in its sound. Without `tail` it's cut at the last bar line
+  sampleRound: (of: string, name: string, tail?: Tail) => void; // the same of a clip in Clips or of a row, once round. `name`: what the notices call it
   box: (track: string, box: string, does: "switch" | "restart" | "duplicate" | "remove" | "earlier" | "later" | "out" | `into ${string}`) => void | Promise<string | void>; // a box in a track's sound. It answers once it's done, with a copy's id
   renameBox: (track: string, box: string, name: string) => Wrong | Promise<Wrong>;
   /** A Sampler's recordings, and Grains', where `line` is the node. Adding answers with the new line's id, and `setRecording` takes where a knob is. */
@@ -564,6 +565,8 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   /** Another song in place of this one: one by its name in the list, or a new, empty one. It only comes back if this one stays open. */
   openSong?: (name: string) => Promise<NotOpened | undefined>;
   newSong?: (name: string) => Promise<NotOpened | undefined>;
+  /** A copy of this song under another name, which opens. Without it the panel offers none. */
+  copySong?: (name: string) => Promise<NotOpened | undefined>;
   /** Says so in a notice, for when nothing else is there to say it. */
   notOpened?: (name: string, why: NotOpened) => void;
   /** A new key for agents, or why there's none and the old one goes on. Nothing if dawai doesn't answer: then it may have been made. */

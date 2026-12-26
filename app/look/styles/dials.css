@@ -117,3 +117,10 @@
 .edge > i { position: absolute; left: calc(50% - 18px); top: 10px; width: 36px; height: 3px; border-radius: 3px; background: var(--edge); }
 .edge:hover > i, .edge.turning > i { background: var(--ink); }
 .edge:focus-visible { outline-offset: -4px; }
+
+.drag-number { position: relative; display: inline-flex; flex: none; width: 96px; height: var(--size-small); }
+.drag-number > [role="slider"] { flex: 1; min-width: 0; padding: 0 8px; line-height: var(--size-small); background: var(--well); border-radius: var(--size-radius); box-shadow: inset 0 0 0 1px var(--edge); font-size: var(--text-small); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; cursor: ns-resize; touch-action: none; }
+.drag-number > [aria-disabled] { color: var(--dim); box-shadow: inset 0 0 0 1px var(--line); cursor: default; }
+.drag-number .typing { position: absolute; inset: 0; }
+.drag-number .typing input { width: 100%; }
+.drag-number .typing input { margin: 0; }
