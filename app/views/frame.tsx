@@ -263,7 +263,7 @@ export function Macros({ song, playing, act, volume, knobs, added, shows, rampin
     // isn't counted, so that the box doesn't come and go with what moves a knob.
     const last = knobs[knobs.length - 1], end = last?.querySelector(":scope > button")?.getBoundingClientRect().bottom;
     const every = end === undefined ? 0 : end - knobs[0]!.getBoundingClientRect().top - (last!.querySelector(".note")?.getBoundingClientRect().height ?? 0);
-    const room = all.clientHeight - 30 - high(all.querySelector(".autoback")) - high(all.querySelector(".record")) - high(all.querySelector(".volume"));
+    const room = all.clientHeight - 30 - high(all.querySelector(".add-macro")) - high(all.querySelector(".autoback")) - high(all.querySelector(".record")) - high(all.querySelector(".volume"));
     // The box is measured also while it's folded. One that has the keyboard as the window gets short stays open.
     const full = all.querySelector(".ramp-box"), isShort = !!full && room - high(full) < every;
     if (isShort !== wasShort.current) {
@@ -278,7 +278,22 @@ export function Macros({ song, playing, act, volume, knobs, added, shows, rampin
     held.current = moving().indexOf(document.activeElement as HTMLElement);
     setTight(next);
   };
+  // Where words are cut off at an end of the knobs, they fade out there. Room kept for a line that isn't there is nothing cut off.
+  const edges = () => {
+    const bigs = column.current!, box = bigs.getBoundingClientRect(), last = bigs.lastElementChild;
+    const parts = last?.matches(".macro") ? [...last.querySelectorAll(":scope > :not([popover])")] : last ? [last] : [];
+    bigs.toggleAttribute("data-above", !!bigs.firstElementChild && bigs.firstElementChild.getBoundingClientRect().top < box.top - 0.5);
+    bigs.toggleAttribute("data-below", parts.some((e) => e.getBoundingClientRect().bottom > box.bottom + 0.5));
+  };
   useLayoutEffect(measure);
+  useLayoutEffect(edges);
+  // A knob's line comes and goes without this being drawn again.
+  useLayoutEffect(() => {
+    const size = new ResizeObserver(edges), lines = new MutationObserver(edges);
+    size.observe(column.current!);
+    lines.observe(column.current!, { childList: true, characterData: true, subtree: true });
+    return () => { size.disconnect(); lines.disconnect(); };
+  }, []);
   useEffect(() => { if (asked) box.current?.querySelector<HTMLInputElement>("input")?.select(); }, [asked]); // "to"
   useLayoutEffect(() => moving()[held.current]?.focus(), [tight]);
   useLayoutEffect(() => {
@@ -303,7 +318,7 @@ export function Macros({ song, playing, act, volume, knobs, added, shows, rampin
   </>);
   return (
     <>
-      <div className="bigs" ref={column}>
+      <div className="bigs" ref={column} onScroll={edges}>
       {song.macros.map((m) => {
         const things = m.links.length, moves = things ? `Moves ${things === 1 ? "1 thing" : `${things} things`}` : "Moves nothing yet";
         return (
@@ -320,9 +335,9 @@ export function Macros({ song, playing, act, volume, knobs, added, shows, rampin
         );
       })}
       {!song.macros.length && <p className="none">No macros yet.</p>}
-      <Button small onPress={() => void Promise.resolve(act.addMacro()).then((made) => { if (made) rename(made); })}>+ Macro</Button>
       {tight && rest}
       </div>
+      <span className="add-macro"><Button small onPress={() => void Promise.resolve(act.addMacro()).then((made) => { if (made) rename(made); })}>+ Macro</Button></span>
       {!!song.off?.length && <AllBack off={song.off} onPress={act.allBack} />}
       {!tight && rest}
       {volume && <Volume volume={volume} act={act} />}
