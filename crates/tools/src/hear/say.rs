@@ -598,6 +598,7 @@ pub(super) fn hertz(x: f64) -> String {
 mod tests {
     use super::*;
     use measure::Often;
+    use song::Id;
 
     const DRUMS: Numbers = Numbers {
         loudness: Some(-17.94),
@@ -1074,6 +1075,7 @@ mod tests {
     #[test]
     fn what_broke_is_named_once() {
         let one = |name: &str| Broken {
+            node: Id::MAIN,
             track: None,
             name: name.into(),
         };

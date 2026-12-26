@@ -10,7 +10,7 @@ import { KeepBox, type KeepAsked } from "./keep.tsx";
 import { aloud, inNumbers, inWords, nextBars, pressLoop } from "./loop.ts";
 import { useConnects, type ShowLink } from "./connecting.tsx";
 import { Moves } from "./moves.tsx";
-import { type Event as Line, LAST_LOST, LOST, MAYBE, canSilence, closes, drawn, kept, landsAt, notYet, wayBack, type Act, type Change, type Fault, type MoveTarget, type NewMacro, type NotRamped, type Now, type Saved, type Song, type Track, type Trouble, type View, type Volume as VolumeNow, marked } from "./model.ts";
+import { type Event as Line, LAST_LOST, LOST, MAYBE, canSilence, closes, drawn, kept, landsAt, notYet, wayBack, type Act, type Change, type Fault, type MoveTarget, type NewMacro, type NotRamped, type Now, type Saved, type Song, type Track, type Trouble, type View, type Volume as VolumeNow, type Way, marked } from "./model.ts";
 import { Volume } from "./volume.tsx";
 import { Songs } from "./songs.tsx";
 import { Times } from "./times.tsx";
@@ -38,7 +38,7 @@ export function TopBar({ song, now, view, act, trouble, none, saved, quit, saveA
       {!none && <Times song={song} now={now} act={act} off={off} />}
       {saved !== "yes" && saved !== "unsaid" && <NotSaved saved={saved} quit={quit} asked={saveAsked} onOpen={onWhyNotSaved} />}
       <Choices tabs label="View" options={["Song", "Clips", "Sound"] as const} keys={["1", "2", "3"]} value={view} onChoose={onView} />
-      {away.length > 0 && !off && <Button waiting={!!song.back} title={upToThree(away)} onPress={act.backToSong}>{song.back ?? "Back to the song"}</Button>}
+      {away.length > 0 && !off && <Button waiting={!!song.back} title={upToThree(away)} onPress={() => act.backToSong()}>{song.back ?? "Back to the song"}</Button>}
       {!off && <LoopButton song={song} now={now} act={act} />}
       <SoloNote soloed={off ? [] : solo} onClear={act.clearSolo} />
       {unheard && !off && <NotHeard playing={now.playing} />}
@@ -318,6 +318,23 @@ const AHEAD = 8; // bars
 const running = (c: Change) => !!c.long && c.bar <= 0 && !c.when;
 
 export const changeRow = (id: string) => `change-${id}`; // where a waiting change is in the Agents panel
+export const happenedRow = (id: string) => `happened-${id}`; // and where one that's been made is
+
+const focus = (row: HTMLElement) => row.focus({ focusVisible: true } as FocusOptions);
+/** To a line of What's happened, with the keyboard. A list that's being used holds newer lines back, so they're asked for. */
+export function toHappened(id: string) {
+  const row = () => document.getElementById(happenedRow(id)), there = row();
+  if (there) return focus(there);
+  document.querySelector<HTMLElement>('[aria-label$="new in What’s happened. Show"]')?.click();
+  requestAnimationFrame(() => { const shown = row(); if (shown) focus(shown); });
+}
+
+/** Where "Show it" goes, or nothing if the line isn't in the list or the thing is gone. */
+export function goingTo(song: Song, act: Act, { line, at }: Way, onLine = toHappened): (() => void) | undefined {
+  if (line !== undefined) return song.happened.some((e) => e.id === line) ? () => onLine(line) : undefined;
+  const track = at && song.tracks.find((t) => t.id === at.track), show = act.showInSong;
+  return show && track && (at.clip === undefined || track.placed.some((p) => p.clip.id === at.clip)) ? () => show(at) : undefined;
+}
 
 /** The next 8 bars, moving left. What agents and people have waiting sits where it will land. Pressing it shows its row.
  *  `unused`: nothing has waited here yet, so it says what it's for. */
@@ -411,6 +428,12 @@ export function AgentsPanel({ song, playing = true, act, agents, onConnect, onCh
     if (!said || !causes?.length) return said;
     return causes.length > 1 ? { ...said, causes } : { ...said, actions: [{ name: "Show it", label: `Show it: ${causes[0]!.text}`, onPress: causes[0]!.onShow }] };
   };
+  // Why a change couldn't be undone, with "Show it" to each thing that's in the way.
+  const notUndone = ({ id, refused, ways = [] }: Line) => {
+    const said = refusal(id, refused), causes = ways.flatMap((way) => { const onShow = goingTo(song, act, way); return onShow ? [{ text: way.text, onShow }] : []; });
+    if (!said || !causes.length) return said;
+    return causes.length > 1 ? { ...said, causes } : { ...said, actions: [{ name: "Show it", label: `Show it: ${causes[0]!.text}`, onPress: causes[0]!.onShow }] };
+  };
   // What opening a line shows: what it did, in dawai's words, and the way there.
   const details = ({ text, lines, show }: Line) => {
     const way = show && act.showInSong;
@@ -442,7 +465,7 @@ export function AgentsPanel({ song, playing = true, act, agents, onConnect, onCh
       <section>
         <LiveList heading="What’s happened" empty="Changes to the song show up here, and any of them can be undone." gone="No longer listed">
           {byDay(song.happened).flatMap(({ day, line: e }) => [day && <Day key={day.key}>{day.name}</Day>, e.edit
-            ? <Row key={e.id} who={e.who} on={e.on} details={details(e)} what={e.text} when={e.undone ? `undone by ${e.undone}` : e.when} past={!!e.undone} refusal={refusal(e.id, e.refused)} actions={[{ name: e.undone ? "Redo" : "Undo", cannot: notYet(act, "undo"), label: `${e.undone ? "Redo" : "Undo"}: ${e.text}`, onPress: () => act.undo(e.id) },
+            ? <Row key={e.id} id={happenedRow(e.id)} who={e.who} on={e.on} details={details(e)} what={e.text} when={e.undone ? `undone by ${e.undone}` : e.when} past={!!e.undone} refusal={notUndone(e)} actions={[{ name: e.undone ? "Redo" : "Undo", cannot: notYet(act, "undo"), label: `${e.undone ? "Redo" : "Undo"}: ${e.text}`, onPress: () => act.undo(e.id) },
               ...(onChangeKeep && e.keep !== undefined && !e.undone && !notYet(act, "keep") ? [{ name: "Change", label: `Change: ${e.text}`, onPress: () => onChangeKeep(e.id, e.keep!, e.newest) }] : [])]} />
             : <PastLine key={e.id} who={e.who}>{e.text}</PastLine>])}
         </LiveList>

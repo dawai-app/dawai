@@ -5,11 +5,17 @@ import { join } from "node:path";
 import { after, afterEach, before, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { chromium, type Page } from "playwright";
-import { build, preview } from "vite";
 
 /** Waits until the page has finished updating, however slow the computer is. Use it between doing something and looking,
  *  above all to see that something did *not* change. Never wait a fixed time: on a busy computer it's too short. */
 export const settled = (page: Page) => page.evaluate(() => (window as unknown as { settled: () => Promise<void> }).settled());
+
+/** Serves a built gallery on a free port. A browser window keeps its files for the next page, and with them its code made ready to
+ *  run: without that, opening a page takes a third more work. */
+export const serve = async (outDir: string) => (await import("vite")).preview({
+  configFile: fileURLToPath(new URL("./vite.config.ts", import.meta.url)), logLevel: "error", build: { outDir },
+  preview: { port: 5311, strictPort: false, headers: { "Cache-Control": "max-age=86400, immutable" } },
+});
 
 const SIZE = { width: 1440, height: 900 };
 
@@ -17,15 +23,17 @@ export async function openGallery() {
   const configFile = fileURLToPath(new URL("./vite.config.ts", import.meta.url));
   // checks/full/look builds it once for all its tests, and says where. Without that, it's built in a folder of its own, so
   // several tests can run at once.
-  const built = process.env.DAWAI_GALLERY, outDir = built ?? mkdtempSync(join(tmpdir(), "dawai-gallery-"));
-  if (!built) await build({ configFile, logLevel: "error", build: { outDir } });
+  // gallery/run.ts also serves it once for them all, at DAWAI_GALLERY_AT: Vite and a server in every file cost a quarter of
+  // what it takes to start one.
+  const at = process.env.DAWAI_GALLERY_AT, built = process.env.DAWAI_GALLERY, outDir = built ?? mkdtempSync(join(tmpdir(), "dawai-gallery-"));
+  if (!at && !built) await (await import("vite")).build({ configFile, logLevel: "error", build: { outDir } });
   // The browser first: if it can't open, a server already running would keep the test from ever ending.
   const browser = await chromium.launch({ args: ["--font-render-hinting=none"] });
-  const server = await preview({ configFile, logLevel: "error", preview: { port: 5311, strictPort: false }, build: { outDir } }).catch(async (e) => {
+  const server = at ? undefined : await serve(outDir).catch(async (e) => {
     await browser.close();
     throw e;
   });
-  const url = server.resolvedUrls!.local[0]!;
+  const url = at ?? server!.resolvedUrls!.local[0]!;
   /** Every window that's open, with whatever goes wrong in it, and the ones that are free for the next page. */
   const windows = new Map<Page, { faults: string[] }>(), free: Page[] = [], own = new Set<Page>();
 
@@ -98,8 +106,8 @@ export async function openGallery() {
     },
     close: async () => {
       await browser.close();
-      await server.close();
-      if (!built) rmSync(outDir, { recursive: true });
+      await server?.close();
+      if (!at && !built) rmSync(outDir, { recursive: true });
     },
   };
 }

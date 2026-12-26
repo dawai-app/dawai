@@ -105,6 +105,18 @@ test("\"Back to the song\" says when, while every track waits to go back", async
   assert.equal(back(), undefined);
 });
 
+test("one track is given back by itself, and the button for all of them says nothing of it", async () => {
+  const { pretend, act, asked, bass, is, dawai } = await start(), drums = dawai.song.all("track").find((t) => t.name === "Drums")!.id;
+  const back = () => songOf(dawai.known(), comingOf(dawai.known().waiting, new Map(), dawai.known().music!, 0, 8), new Map(), new Map()).back;
+  plays(pretend);
+  act.launch(bass().id, 1); act.launch(drums, "stop");
+  pretend.land();
+  act.backToSong(drums);
+  assert.deepEqual([asked().at(-1), back()], [{ is: "back", track: drums }, undefined]);
+  pretend.land();
+  assert.deepEqual(is().slice(0, 2), [["Drums", undefined, undefined], ["Bass", 1, undefined]]);
+});
+
 test("a launch that waits for a recording says so, also while nothing plays", async () => {
   const { pretend, tracks, bass } = await start(), clip = bass().clips[1]!.id as Waiting["tracks"][number];
   const held = (needs: number[]): Waiting => ({ number: 9, who: "p1", title: "launch", tracks: [], cue: true, asked: "bar", held: true, needs, loading: ["rain.wav"], does: [{ launch: clip }] });
