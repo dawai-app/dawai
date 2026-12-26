@@ -592,6 +592,10 @@ impl Landing {
     /// then would be silent. Not if the same change removes that part too. Bringing back a clip that still sounds waits in the
     /// same way, because it comes back without those bars. Not if all that the second part waits for is settled by then: it's
     /// heard right after.
+    ///
+    /// #1290: when nothing waits on the clip and the cut is only for a later bar, a clip that's brought back doesn't wait for it, so
+    /// those bars are silent until then. That's rare, and waiting for the cut would hold back edits that are to be heard.
+    ///
     /// `newest`: what made or removed a record last, of what has landed or is about to. `set`: what's about to.
     fn cut_waits_for(
         &self,
