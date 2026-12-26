@@ -256,10 +256,9 @@ fn a_clip_in_the_grid_is_doubled_again_and_again() {
         let deed = outcome.deed.as_ref();
         let number = desk.song.edit_as(deed, vec![], None, steps, by("anna"));
         let change = desk.song.change(number.unwrap().unwrap()).unwrap();
-        let was = if bars == 2 {
-            "1 bar"
-        } else {
-            &format!("{} bars", bars / 2)
+        let was = match bars {
+            2 => "1 bar".to_string(),
+            _ => format!("{} bars", bars / 2),
         };
         let title = format!("doubled the loop of \"Beat\" on Bass, from {was} to {bars} bars");
         assert_eq!(change.title.replace('\u{a0}', " "), title);
@@ -296,7 +295,7 @@ fn too_much_or_too_long_is_refused_and_changes_nothing() {
         signature: None,
         to: in_the_song(track, 50),
     };
-    let mut put = |desk: &mut Desk, new| desk.does(|draft| draft.put_clip(new)).0.clip;
+    let put = |desk: &mut Desk, new| desk.does(|draft| draft.put_clip(new)).0.clip;
     let most = put(&mut desk, clip(4_900, 100, 100));
     desk.does(|draft| draft.double_loop(most));
     let more = put(&mut desk, clip(4_901, 100, 100));
