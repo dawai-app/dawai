@@ -196,7 +196,7 @@ pub fn carry_out(
                 }
                 Err(NotKept::Cant(cant)) => match unchanged(&press, &cant, dawai) {
                     Some(first) => return Answer::kept(number, None, kept(&first)),
-                    None => cannot(number, &cant, dawai.people()),
+                    None => cannot(number, &press, &cant, dawai),
                 },
                 Err(NotKept::Refused(refused)) => {
                     Answer::refused(number, &refused, &Default::default(), you)
@@ -217,7 +217,7 @@ pub fn carry_out(
                     }
                     return Answer::kept(number, None, said);
                 }
-                Err(cant) => cannot(number, &cant, dawai.people()),
+                Err(cant) => cannot(number, &press, &cant, dawai),
             }
         }
     };
@@ -228,7 +228,8 @@ pub fn carry_out(
 }
 
 /// The keep that a change asks for again, as it is: the same bars in the same place. A box starts out that way, and then it
-/// says what was done, and Keep does nothing.
+/// says what was done, and Keep does nothing. No place means where they were heard, which isn't the same if the first went
+/// somewhere else.
 fn unchanged(press: &KeepPress, cant: &CantKeep, dawai: &impl Dawai) -> Option<Keep> {
     let KeepPress::Instead { of, bars, at } = press else {
         return None;
@@ -240,7 +241,7 @@ fn unchanged(press: &KeepPress, cant: &CantKeep, dawai: &impl Dawai) -> Option<K
         WhichBars::Newest(bars) => bars == first.bars && first.top.is_none_or(|top| top.newer == 0),
         WhichBars::OfTheSong { .. } => false,
     };
-    let is_same = are_those && at.is_none_or(|at| at == first.at);
+    let is_same = are_those && at.map_or(!first.is_elsewhere, |at| at == first.at);
     (is_same && matches!(cant, CantKeep::NothingNew { .. })).then(|| first.clone())
 }
 
@@ -277,8 +278,23 @@ fn has_no_place(press: &KeepPress, dawai: &mut impl Dawai) -> bool {
     )
 }
 
-fn cannot(number: u64, cant: &CantKeep, people: &[Someone]) -> Answer {
-    let (wrong, field) = why_not(cant, people);
+/// A change back to where they were heard, from a keep that went somewhere else, when the song has them there already. The
+/// first keep stays.
+fn is_written_there(press: &KeepPress, cant: &CantKeep, dawai: &impl Dawai) -> bool {
+    let KeepPress::Instead { of, at: None, .. } = press else {
+        return false;
+    };
+    let first = dawai.stage().can_change(*of);
+    first.is_some_and(|first| first.is_elsewhere) && matches!(cant, CantKeep::NothingNew { .. })
+}
+
+fn cannot(number: u64, press: &KeepPress, cant: &CantKeep, dawai: &impl Dawai) -> Answer {
+    let (mut wrong, field) = why_not(cant, dawai.people());
+    if is_written_there(press, cant, dawai) {
+        wrong =
+            "Those bars are already written where you heard them, so nothing would change there."
+                .into();
+    }
     let mut answer = Answer::not_kept(number, &wrong, field);
     if matches!(cant, CantKeep::NeedsAPlace { .. }) {
         answer.by_itself["needs_place"] = true.into();

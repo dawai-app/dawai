@@ -269,3 +269,27 @@ fn a_newest_keep_of_fewer_bars_than_were_asked_for_is_unchanged_by_the_same_agai
     }
     assert_eq!(clips(&desk), after);
 }
+
+/// "Where I heard them", for a keep that went elsewhere, of bars that the song has there already.
+#[test]
+fn a_change_back_to_where_they_were_heard_says_that_they_are_written_there() {
+    let (desk, mut window, _) = played();
+    let ask = window.asks(json!({"is": "keep", "bars": 8, "at": 128}));
+    let (done, _) = answered(&mut window, ask);
+    let number = done["change"]["edit"].as_u64().unwrap();
+    let after = clips(&desk);
+    for is in ["would_keep", "keep"] {
+        let ask = window.asks(json!({"is": is, "bars": 8, "of": number}));
+        let (no, _) = answered(&mut window, ask);
+        assert_eq!(
+            no["wrong"],
+            "Those bars are already written where you heard them, so nothing would change there.",
+            "{no}"
+        );
+    }
+    // Asked for where it is, it's still the same keep.
+    let ask = window.asks(json!({"is": "would_keep", "bars": 8, "at": 128, "of": number}));
+    let (same, _) = answered(&mut window, ask);
+    assert_eq!(same["keep"]["from"], 128.0, "{same}");
+    assert_eq!(clips(&desk), after);
+}
