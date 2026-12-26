@@ -78,13 +78,23 @@ impl Player {
         let (line, remote) = connect(&mut ready, start);
         // As they are before the first block, which moves them all up by one.
         let ahead = blocks_ahead(SampleRate(ready.rate as f32)) as i64;
+        let mut way = Way::new(course, ready.time.clone());
+        if stands {
+            way.stop(0);
+            // No block begins the song, so nothing else has them begin where automation is there.
+            ready.nodes.iter_mut().for_each(|node| node.begin_afresh());
+            ready.chokes.iter_mut().for_each(|c| c.begin_afresh());
+        }
         let places = ready.latenesses.iter().map(|late| {
             let blocks = (-1..ahead - 1).map(|i| i * BLOCK as i64 - *late as i64);
-            let mut before = None;
+            let mut before: Option<Place> = None;
             let place = |at| {
-                let place = match before.filter(|_| stands && at >= 0) {
-                    Some(before) => Place::standing(&before),
-                    None => course.block(at, &ready.time).all_new(),
+                // For a node that runs late the song can stand still from the middle of a block on.
+                let until = way.block_until(at).filter(|_| stands);
+                let place = match (until, before.filter(|_| stands)) {
+                    (Some(place), _) => place.all_new(),
+                    (None, Some(before)) => before.standing(),
+                    (None, None) => course.block(at, &ready.time).all_new(),
                 };
                 before = Some(place);
                 place
@@ -92,10 +102,6 @@ impl Player {
             blocks.map(place).collect()
         });
         let places = places.collect();
-        let mut way = Way::new(course, ready.time.clone());
-        if stands {
-            way.stop(0);
-        }
         let player = Player {
             number: 0,
             before: None,

@@ -385,8 +385,8 @@ impl Playing {
         }
     }
 
-    /// It's new in a song that's playing already.
-    fn begin_afresh(&mut self) {
+    /// It's new in a song that's playing already, or that stands still.
+    pub(super) fn begin_afresh(&mut self) {
         self.settings.iter_mut().for_each(|s| s.begin_afresh());
         if let Does::Holds(notes) = &mut self.does {
             notes.begin_afresh();
