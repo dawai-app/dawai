@@ -36,7 +36,7 @@ Each is a crate in `crates/`. A check fails if one uses something that isn't in 
 
 ## When changes land
 
-**Asked for.** A person's edits land now, an agent's on the next bar. Either can ask for `now`, `beat`, `bar`, `4 bars` (the next line of every four), `loop` (the top of the round, below) or `bar 33`.
+**Asked for.** A person's edits land now, an agent's on the next bar. An agent can ask for another moment with any edit, and a person with what they launch, stop, solo, ramp or give back: `now`, `beat`, `bar`, `4 bars` (the next line of every four), `loop` (the top of the round, below) or `bar 33`.
 
 - Both what was asked and the moment it works out to are kept. The moment is worked out again after a jump, when playback starts, and when tempo or a signature changes, and whoever asked is told.
 - `bar 33` means the first time the song is at or past bar 33. The others keep their number of bars to go.
@@ -349,7 +349,7 @@ One numbered stream of edits, performing and landings, which the window, `look` 
   - **A solo that changes with nothing else** asks for just the cables that change, to be there on the sample it lands on. What's asked for counts for the plans that wait, too. Only cables of the newest plan can be asked for, and the next plan says the rest. If there isn't room to ask for all of them, none is asked for and a plan says everything.
   - **A cable that goes elsewhere and keeps its id** is a new cable there. What's left of it where it was fades and never opens further, and so does a cable that's taken out. So nothing that's shut is heard as it goes. A note that rings on in a box that was replaced is shut and opened with the cable that goes there now.
   - **While a plan is owed or on its way, only what shuts is asked for.** Another plan opens the rest, because what plays until then can still have a cable at its old end.
-- It gives each track's peak and energy at its `out`, with the time in the sound they belong to, about 60 times a second. The window draws meters from them, and any can be dropped. **Today** it's the peak on each side of each track's `out`, for Master after its limiter, about 30 times a second, sent with the place and without a time of its own. The player is ahead of what's heard by what the sound device has asked for. The song's thread only asks while a window is connected, and after a pause until nothing has been heard for 12.5 seconds, for a slow echo. Muted, it still tells how loud the song is.
+- **The window's meters** get the peak on each side of each track's `out`, for Master after its limiter, about 30 times a second. It's sent with the place and without a time of its own, and any can be dropped. The player is ahead of what's heard by what the sound device has asked for. The song's thread only asks while a window is connected, and after a pause until nothing has been heard for 12.5 seconds, for a slow echo. Muted, it still tells how loud the song is.
   - **A clip on Master is never missed.** It's no message of its own, because any of these can be lost. The song's thread counts each look that finds Master over 0 dB, by the engine's own number, and every message has the whole count since the song was opened. So whichever comes next says it. A player that's replaced or cut is looked at first. The count is no part of the song, and starts at 0 when dawai starts or opens another song.
 - **At the end of the song** it plays on in silence until someone stops it, so launched clips and later edits carry on. An export ends with the last timeline clip, and what's still ringing.
 - A note that's sounding ends when an edit removes it, moves it, or shortens it to before now. One that's shortened gets its box's ordinary release, and one that's removed or moved fades in 5 ms.
@@ -402,8 +402,7 @@ One numbered stream of edits, performing and landings, which the window, `look` 
 ## Not proven yet
 
 - Sound on a real Mac when headphones are pulled out, the sample rate changes, the Mac sleeps and wakes, Bluetooth headphones are slow to begin, or there's no sound device. All five were only tried with a pretend device (#99).
-- Landing with real sound: the test had no engine.
 - Whether a quarter of the Mac's memory is a good limit for recordings.
-- Fading nodes and cables in and out, and old notes finishing beside new ones.
+- How the 20 ms fade of a short Delay in a loop of cables sounds when an edit changes its timing. Nobody has listened to it.
 - Whether another app ever uses port 7373 on the owner's Mac. Nothing did when the Tester looked, on 23 December 2026, and neither folder existed yet.
-- Speed with a full-sized song, in the real engine. Without Notes boxes, one core plays about 700 tracks of seven simple nodes, on a busy Mac.
+- A long session on a full-sized song, with several agents. Its speed alone is measured for each copy the owner gets.

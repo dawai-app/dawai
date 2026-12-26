@@ -8,7 +8,7 @@
 - The check command and the rule on what may depend on what.
 - The song, undo and saving. When changes land. The translator, the engine and the node kit.
 - The seven tools and the app window, connected to the core from the start.
-- Two trials: the seven tools against a set of about twelve, and a player for each of the four jobs in [agents.md](agents.md#players).
+- One trial: a player for each of the four jobs in [agents.md](agents.md#players).
 
 **2. Everything else in [product.md](product.md), side by side.** An epic starts building as soon as the parts it needs are in main. This is where many builders help.
 
