@@ -3,7 +3,8 @@
 //! `cargo run --release -p dawai --example edit_speed`, with `-- moving` only where the settings are that something moves, with
 //! `-- turns` only a group that's started again, with `-- keep` only Keep, with `-- keep-curves` only Keep of clips whose
 //! automation is written out, with `-- keep-moved` only Keep of settings that were moved, with `-- bars` only bars put into
-//! the song and taken out, with `-- recorded` only knob moves that are recorded, with `-- tries` only an agent's private try, and with `-- guest` only a sound that a person tries.
+//! the song and taken out, with `-- recorded` only knob moves that are recorded, with `-- tries` only an agent's private try,
+//! and with `-- guest` only a sound that a person tries.
 use dawai::{FIRST, Moves, OpenSong, first_song};
 use serde_json::{Value as Json, json};
 use song::{

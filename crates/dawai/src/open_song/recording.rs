@@ -1,8 +1,8 @@
 //! Recording what a person's hands do to settings. The stage knows what's recorded and into which line. Here is when that goes into
 //! the song, and that the player hears of it.
 use super::OpenSong;
-use song::{By, Id, Step, Value};
-use stage::{Ask, Asked, RecordingOver, Refused, When};
+use song::{By, Id, Step, Value, Who};
+use stage::{Ask, Asked, LetGo, RecordingOver, Refused, When};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Of an edit that was refused nothing is left, so whoever turned a knob has to do it again.
@@ -68,15 +68,29 @@ impl OpenSong {
         if self.stage.turns(node, setting, to.clone(), who) {
             self.hears_now(node, setting, to);
         }
-        let went = match self.stage.lets_go_recording(node, setting, &ask.by) {
-            Ok(went) => went,
+        let went = self.stage.lets_go_recording(node, setting, &ask.by);
+        self.was_let_go(node, setting, who, went)
+    }
+
+    /// What came of it. If the song refused what the hand did, the hand is off all the same: the setting stays where it was left,
+    /// and whoever turned it is told why that wasn't recorded.
+    pub(super) fn was_let_go(
+        &mut self,
+        node: Id,
+        setting: &str,
+        who: &Who,
+        went: Result<LetGo, Refused>,
+    ) -> Option<Result<Option<Asked>, Refused>> {
+        match went {
+            Ok(went) => {
+                self.was_recorded(went.asked.as_ref());
+                went.is_held.then_some(Ok(went.asked))
+            }
             Err(refused) => {
                 self.holds_still(node, setting, who);
-                return Some(Err(not_recorded(refused)));
+                Some(Err(not_recorded(refused)))
             }
-        };
-        self.was_recorded(went.asked.as_ref());
-        went.is_held.then_some(Ok(went.asked))
+        }
     }
 
     /// An edit from a window. While recording, one that only sets settings is a turn of each, let go at once.
