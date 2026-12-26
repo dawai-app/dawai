@@ -1,0 +1,18 @@
+Make the song longer or shorter in the middle: put in empty bars, or take bars out
+also: insert remove delete take out extend shorten gap make room space time later earlier arrange arrangement structure
+
+This puts four empty bars before bar 17, and everything from there on moves four bars later:
+
+{"add": "bars", "at": "17|1", "for": "4 bars"}
+
+This takes bars 17 to 20 out, and what comes after them moves up:
+
+{"remove": "bars", "bars": "17-20"}
+
+It's always the whole song: the clips of every track, automation, sections, tempos and signatures. The grid stays as it is. What starts exactly at bar 17 moves too, so the empty bars belong to the section before. In them, every setting stays as it was just before.
+
+A clip that goes across is cut there, and the reply names it.
+
+Later steps of the same edit go by the new bar numbers. So with several places in one edit, begin with the last one. The others who work on the song are told that the numbers have changed.
+
+To empty some bars and leave everything where it is, use `clear`.

@@ -3,8 +3,8 @@ use super::act::{Act, Change, NewClip};
 use super::add;
 use super::notes::{self, How};
 use super::{
-    Making, Wanted, connect, copy, curve, files, from_draft, keep, lists, marks, players, record,
-    remove, shape, slices, swap, values,
+    Making, Wanted, bars, connect, copy, curve, files, from_draft, keep, lists, marks, players,
+    record, remove, shape, slices, swap, values,
 };
 use crate::Refusal;
 use crate::about::{few, in_order, info, inside, shown_name, time_in, timeline, track_of};
@@ -18,7 +18,7 @@ use time::Ticks;
 /// What there is, for refusing what there isn't.
 pub const THERE_IS: &str = "An edit can set, write notes, use a note tool, draw a curve, connect, \
 disconnect, swap, add or remove a track, a node, a macro, a clip, a row, a section, a tempo or a signature, add a sample or a player, \
-copy a clip, bars or a track, clear bars, and keep what was heard";
+copy a clip, bars or a track, clear bars, add bars or take them out, and keep what was heard";
 /// The first of these in a step says what it is. An `add`, a `shape` or a `swap` can have a `set`, so that comes after them.
 pub(crate) const WORDS: [&str; 13] = [
     "add",
@@ -96,6 +96,7 @@ fn does(draft: &mut Making, step: &Json, by: &str) -> Result<Vec<Act>, Refusal> 
         Some("shape") => shape::shape(draft, fields).map(|act| vec![act]),
         Some("add") => match needed(fields, "add", CLIP)? {
             "clip" => clip(draft, fields),
+            "bars" => bars::add(draft, fields),
             "track" => add::track(draft, fields).map(said),
             "node" => add::node(draft, fields).map(said),
             "macro" => add::a_macro(draft, fields).map(said),
@@ -118,6 +119,7 @@ fn does(draft: &mut Making, step: &Json, by: &str) -> Result<Vec<Act>, Refusal> 
         }
         Some("connect") => connect::connect(draft, fields).map(said),
         Some("disconnect") => connect::disconnect(draft, fields).map(said),
+        Some("remove") if takes_bars(draft, fields)? => bars::remove(draft, fields),
         Some("remove") => remove::remove(draft, fields).map(|act| vec![act]),
         Some("swap") => swap::swap(draft, fields).map(said),
         Some("copy") => copy::copy(draft, fields),
@@ -137,6 +139,18 @@ fn does(draft: &mut Making, step: &Json, by: &str) -> Result<Vec<Act>, Refusal> 
             Err(Refusal::new(wrong, THERE_IS))
         }
     }
+}
+
+/// `{"remove": "bars", "bars": "17-20"}` takes bars out. Without `bars` it's a thing called Bars.
+fn takes_bars(draft: &Making, fields: &Fields) -> Result<bool, Refusal> {
+    let is_bars =
+        maybe(fields, "remove").is_ok_and(|name| name.is_some_and(|name| plain(name) == "bars"));
+    let says_which = fields.get("bars").is_some_and(|bars| !bars.is_null());
+    if is_bars && !says_which && draft.reading().names.find("bars").is_err() {
+        let wrong = "To take bars out, say which";
+        return Err(Refusal::new(wrong, bars::REMOVE));
+    }
+    Ok(is_bars && says_which)
 }
 
 /// What isn't there yet, but can be had another way.

@@ -224,6 +224,7 @@ fn many_sessions_go_right_and_try_everything() {
         "the next bars come by something that waits",
         "landed with the list unfinished",
         "hidden, and not heard",
+        "undone, and still waits",
         "a cut brought forward what waits",
         "a cut waited for what waits",
         "a group started again",
@@ -792,6 +793,7 @@ impl Session {
             if turn % 10 == 5 {
                 is_at(turn, "what's hidden");
                 self.nothing_is_heard_of_what_is_hidden(counts);
+                self.says_what_is_undone(counts);
             }
             is_at(turn, "what's held");
             if self.asks_again {
@@ -2796,6 +2798,28 @@ impl Session {
         }
     }
 
+    /// Every line says what undid it, if that still counts. An undo counts unless a newer one that counts undid it.
+    fn says_what_is_undone(&self, counts: &mut Counts) {
+        let mut undone: BTreeMap<u64, &Change> = BTreeMap::new();
+        for change in self.stage.song().since(0).rev() {
+            if !undone.contains_key(&change.number) {
+                for number in &change.undoes {
+                    undone.entry(*number).or_insert(change);
+                }
+            }
+        }
+        for line in self.stage.waiting() {
+            let undo = undone.get(&line.number).map(|undo| UndoneBy {
+                number: undo.number,
+                who: undo.by.who.clone(),
+            });
+            if undo.is_some() {
+                *counts.entry("undone, and still waits".into()).or_default() += 1;
+            }
+            assert_eq!(line.undone_by, undo, "{line:?}");
+        }
+    }
+
     /// With nothing more asked, whatever lands by itself and wasn't in a person's list changes nothing.
     fn nothing_is_heard_of_what_is_hidden(&self, counts: &mut Counts) {
         // It plays on to the last thing that waits. That can be hours away, with every loop of a player in between. So here the
@@ -2805,9 +2829,8 @@ impl Session {
         if waiting.iter().any(|line| line.acts.iter().any(starts)) {
             return;
         }
-        let unheard = self.stage.unheard();
-        let hidden = self.stage.waiting().into_iter().map(|w| w.number);
-        let hidden = hidden.filter(|n| unheard.comes_to_nothing(*n));
+        let hidden = waiting.iter().map(|w| w.number);
+        let hidden = hidden.filter(|n| self.stage.is_settled(*n));
         let hidden: BTreeSet<u64> = hidden.collect();
         if hidden.is_empty() || !self.stage.is_playing() {
             return;

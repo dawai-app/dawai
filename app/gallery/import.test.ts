@@ -46,10 +46,11 @@ test("held over a track it says where the file goes, and it comes in, or says wh
   assert.match(await rows(page).nth(1).innerText(), /hat\.wav\s*Waiting/);
   await clean(page);
   // Cancel takes the row, and the next one's turn has come. The keyboard goes on to it.
-  await pretend(page, (p) => { p.keepsFiles = false; p.aboutFile = { is: "no", why: "not_sound", wrong: "hat.wav isn't a sound file", fix: "Choose a sound" } as never; });
+  await pretend(page, (p) => { p.keepsFiles = false; p.aboutFile = { is: "no", why: "not_sound", wrong: "hat.wav: This isn't a sound file dawai can read", fix: "Use a WAV file" } as never; });
   await panel(page).getByRole("button", { name: "Cancel: rain.wav" }).press("Enter");
   await panel(page).getByRole("alert").waitFor();
-  assert.match(await panel(page).getByRole("alert").innerText(), /hat\.wav isn’t a sound file\. Choose a sound\./);
+  assert.match(await panel(page).getByRole("alert").innerText(), /^This isn’t a sound file dawai can read\. Use a WAV file\./);
+  assert.equal((await rows(page).innerText()).match(/hat\.wav/g)?.length, 1, "the name is on the row once");
   assert.equal(await rows(page).count(), 1);
   assert.deepEqual(await edits(page), [], "nothing came in, so nothing was changed");
   await clean(page);

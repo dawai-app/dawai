@@ -53,14 +53,15 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
   const importing = useImports(dawai, known, say, unsay);
 
   const [shapes] = useState(() => new Shapes()), called = known.people.map((p) => `${p.id} ${p.name}`).join("\n"), who = useMemo(() => peopleOf(known, shapes), [called, known.you]);
-  const coming = useComing(dawai, known, who), just = useJustChanged(dawai, known), marks = useMemo(() => marksOf(just, who), [just, who]);
+  const coming = useComing(dawai, known, who), just = useJustChanged(dawai.justChanged, known), marks = useMemo(() => marksOf(just, who), [just, who]);
+  const turned = useJustChanged(dawai.justSet, known), justSet = useMemo(() => marksOf(turned, who), [turned, who]); // apart, so a knob's mark makes no new track
   const loop = useMemo(() => loopOf(known, who), [known.loop, takes, who]);
   const hands = useMemo(() => handsOf(known.moved, who, dawai.hand), [dawai, music, known.moved, who]);
   const allButPeople = useMemo(() => {
     const all = { ...songOf(known, coming, refused, who, loop, needed, marks), hands, exports: exportsOf(known), ...(known.tempoTaken && { tempoMoved: movedTempoOf(known.tempoTaken, who, dawai.running) }) };
     return all.master ? { ...all, master: { ...all.master, clipped: known.clipped } } : all;
   }, [music, coming, refused, needed, who, marks, known.happened, known.looped, known.turnedOn, loop, known.plays, known.going, known.goingClips, known.goingBoxes, known.waiting, known.keeps, known.exports, takes, known.solo, playback.playing, hands, known.clipped, known.tempoTaken]);
-  const here = useMemo(() => hereOf(known, who), [known.people, who]), song = useMemo(() => ({ ...allButPeople, people: here }), [allButPeople, here]); // each call of an agent's changes only this
+  const here = useMemo(() => hereOf(known, who), [known.people, who]), song = useMemo(() => ({ ...allButPeople, people: here, justSet }), [allButPeople, here, justSet]); // each call of an agent's changes only `people`
   const silent = playback.playing && playback.silent ? who.get(playback.by ?? "")?.name ?? "An agent" : undefined;
   const level = useMemo(() => known.nodes.find((n) => n.id === "level")?.settings.find((s) => s.id === "level"), [known.nodes]);
   const newest = useRef(known); // the next bars are told at every bar, and nothing that's drawn from `now` should be drawn again for that
@@ -255,13 +256,14 @@ function useComing(dawai: Dawai, { waiting, music, bars }: Known, who: ReadonlyM
   return coming;
 }
 
-/** Who just changed each track. Looked at on every frame, because a mark goes by how much has been played. */
-function useJustChanged(dawai: Dawai, { lately }: Known) {
+/** Who just changed each track, or each setting. Looked at on every frame, because a mark goes by how much has been
+ *  played. */
+function useJustChanged(read: () => ReadonlyMap<string, Lately>, { lately }: Known) {
   const [just, set] = useState<ReadonlyMap<string, Lately>>(new Map());
   useFrame(() => {
     if (!lately.length && !just.size) return;
-    const now = dawai.justChanged();
-    if (now.size !== just.size || [...now].some(([track, by]) => just.get(track) !== by)) set(now);
+    const now = read();
+    if (now.size !== just.size || [...now].some(([name, by]) => just.get(name) !== by)) set(now);
   });
   return just;
 }
