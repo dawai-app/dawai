@@ -687,7 +687,7 @@ export class Shown {
       says: (at: number) => words(s, asNumber(s, atPlace(s, at)) ?? 0, this.#names),
       mover: () => {
         const m = this.#mover?.(node, s.id);
-        if (!m) return undefined;
+        if (!m || m.does === "waits") return undefined; // nothing moves that one: it shows what's heard, see held.ts
         if (m.does === "curve") return { does: m.does, on: true };
         const by = m.by !== undefined && { by: m.by };
         if (m.does === "player") return { does: m.does, on: true, ...by };

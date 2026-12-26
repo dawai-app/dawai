@@ -812,8 +812,8 @@ export interface HelloAgain { is: "hello"; version: number; secret: string; wind
  *  right, where 1 is the most a sound device can play. A track that isn't there is silent.
  *  `clipped`: how many times Master has been over 0 dB since dawai opened this song. It only goes up, so if a message is lost
  *  the next one still says it, and it starts again at 0 only with a new `run`. Count it whatever the `turn`. `moving`:
- *  each number that a ramp, a player or a curve has at another value than the song has stored, and where it is, in its own
- *  unit. One that's just at the stored value isn't there, such as a ramp's in its first moment. Those a hand has are in
+ *  each number that sounds at another value than the song has stored, and where it is, in its own unit: a ramp, a player or a
+ *  curve has it there, or the edit that sets it still waits. One that's just at the stored value isn't there, such as a ramp's in its first moment. Those a hand has are in
  *  `moved` instead. `movers`: what has each of those numbers there. One in `moving` that isn't in `movers` isn't known, and
  *  then nothing may say what moves it. After a pause it only comes while something is heard, once each time that falls
  *  silent, when something in `moving` or `movers` is different from what the window knows, and when `clipped` is. */
@@ -821,8 +821,10 @@ export interface PlaceNow { is: "place"; turn: number; place: Playing; levels: R
 /** `curve`: automation, in the clip that plays or in the arrangement. `ramp`: `by` is whose it is, and is only there if that
  *  one is in `people`. While it's `on` its way, `to` is where it goes, in the setting's own unit, and `ends` when it's there,
  *  by the running clock, as in `lands.running`. Once it has arrived or was stopped it stays where it is, without those two.
- *  `player`: which one moves it, and `by` is who started that. */
-export type Mover = { does: "curve" } | { does: "ramp"; by?: string; on: true; to: number; ends: number } | { does: "ramp"; by?: string; on: false } | { does: "player"; player: Id; by?: string };
+ *  `player`: which one moves it, and `by` is who started that. `waits`: nothing moves it. It's still where it was, until the change
+ *  with that number lands, which is in `waiting`. Of several it's the one that lands first. That's told with the change, or at
+ *  once after it. */
+export type Mover = { does: "curve" } | { does: "waits"; change: number } | { does: "ramp"; by?: string; on: true; to: number; ends: number } | { does: "ramp"; by?: string; on: false } | { does: "player"; player: Id; by?: string };
 export type Droppable = PlaceNow;
 
 // A connection for a sound file, one for each file, and one at a time for each window. dawai only gets what's in the file and its

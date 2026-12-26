@@ -1097,7 +1097,7 @@ pub fn place_now(
     }))
 }
 
-/// The settings that something else than a hand has, each at another value than the song's.
+/// The settings that sound at another value than the song's, but for those a hand has.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SettingsNow {
     /// `{"n5": {"cutoff": 812.3}}`, each in its own unit.
@@ -1128,6 +1128,7 @@ impl SettingsNow {
 fn mover(by: &Mover, people: &[Someone]) -> Json {
     let (mut said, who) = match by {
         Mover::Curve => return json!({"does": "curve"}),
+        Mover::Waits { edit } => return json!({"does": "waits", "change": edit}),
         Mover::Player { player, who } => {
             let said = json!({"does": "player", "player": player.to_string()});
             (said, who)
@@ -2199,6 +2200,7 @@ mod tests {
             (5, "resonance", 40.0, Some(Mover::Curve)),
             (6, "level", -9.5, ramp("a3", None)),
             (7, "amount", 60.0, player),
+            (8, "level", -30.0, Some(Mover::Waits { edit: 415 })),
         ];
         let settings = settings.map(|(node, setting, is, by)| stage::Moving {
             node: Id::new(Kind::Node, node),
