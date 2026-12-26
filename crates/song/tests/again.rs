@@ -277,3 +277,46 @@ fn a_refused_undo_names_the_move_when_an_undo_brought_the_clip_back() {
     song.undo(away, by("agent")).unwrap();
     assert_eq!(in_the_way(&mut song, made), (moved, Some("in".into())));
 }
+
+/// From #1139. The group brought the note back somewhere else, so undoing that isn't what helps: the agent's move is why it's
+/// where Bob's note goes back to.
+#[test]
+fn a_refused_undo_names_the_move_and_not_what_brought_the_note_back_elsewhere() {
+    let (mut song, [a, b, _]) = with_notes();
+    let to = |id: Id, at: &'static str| vec![set(&id.to_string(), "at", at)];
+    let away = song.edit(to(a, "3q"), by("bob")).unwrap().unwrap();
+    let moved = song.edit(to(b, "0q"), by("agent")).unwrap().unwrap();
+    let back = song.undo(moved, by("agent")).unwrap();
+    let group = removed_and_back(&mut song, b);
+    song.undo(back, by("agent")).unwrap();
+
+    let refusal = song.undo(away, by("bob")).unwrap_err();
+    assert_eq!(refusal.why, Why::InTheWay);
+    assert_eq!(refusal.fix, format!("Undo change {moved} first"));
+    let causes: Vec<_> = refusal.causes.iter().map(|c| (c.id, c.change)).collect();
+    assert_eq!(causes, [(Some(b), Some(moved))]);
+    assert_eq!(refusal.causes[0].field.as_deref(), Some("at"));
+    // The group's change can't be undone, and doing as it says works.
+    song.cancel(group, by("anna")).unwrap_err();
+    song.undo(moved, by("agent")).unwrap();
+    song.undo(away, by("bob")).unwrap();
+}
+
+/// The other way round: the group brought it back right there, and an undo of something later only put it there again.
+#[test]
+fn a_refused_undo_names_what_brought_the_note_back_there() {
+    let (mut song, [a, b, _]) = with_notes();
+    let to = |id: Id, at: &'static str| vec![set(&id.to_string(), "at", at)];
+    let away = song.edit(to(a, "3q"), by("bob")).unwrap().unwrap();
+    song.edit_group("panel", vec![remove(b)], by("anna"))
+        .unwrap();
+    let group = song.edit_again("panel", to(b, "0q"), vec![], by("anna"));
+    let group = group.unwrap().unwrap();
+    let later = song.edit(to(b, "2q"), by("agent")).unwrap().unwrap();
+    song.undo(later, by("agent")).unwrap();
+
+    let refusal = song.undo(away, by("bob")).unwrap_err();
+    assert_eq!(refusal.fix, format!("Undo change {group} first"));
+    let causes: Vec<_> = refusal.causes.iter().map(|c| (c.id, c.change)).collect();
+    assert_eq!(causes, [(Some(b), Some(group))]);
+}
