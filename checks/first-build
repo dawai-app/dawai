@@ -1,33 +1,30 @@
-#!/usr/bin/env python3
-"""A branch's first build and its quick checks on GitHub, for when there's no room on the Mac. AGENTS.md says how to start it.
-
-It isn't a check of its own, and never enough to merge: it has no time limits. It tells as much as it can in one run. So one
-crate that doesn't compile doesn't stop the others that can, and one step that fails doesn't stop the next.
-"""
-import os, re, subprocess, sys
-from pathlib import Path
-
-# Everything goes to one stream: GitHub mixes up the order of two.
-os.chdir(Path(__file__).resolve().parent.parent)
-# Everything that the Rust tests build, so nothing is built twice after this.
-built = subprocess.run(["cargo", "build", "--locked", "--workspace", "--tests", "--examples", "--keep-going"], stderr=subprocess.PIPE, text=True)
-if built.returncode:
-    # Without the lines on what went well, and without Cargo's warnings on examples that share a name.
-    dull = r"^ +(Compiling|Downloading|Downloaded|Updating|Fresh|Locking) .*\n|^warning: output filename collision.*\n(  +[|=].*\n)*"
-    print(re.sub(dull, "", built.stderr, flags=re.M), flush=True)
-    broken = re.findall(r"^error: could not compile `(\S+)`", built.stderr, re.M)
-    print(f"FAILED: {', '.join(dict.fromkeys(broken)) or 'the build'} didn't compile, so nothing was tested. What needs one of those hasn't been tried.")
-    sys.exit(1)
-failed = []
-for step in sorted(Path("checks/quick").iterdir()):
-    if not step.is_file() or not os.access(step, os.X_OK):
-        continue
-    ran = subprocess.run([f"./{step}"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
-    print(f"{'failed' if ran.returncode else 'passed'}  {step}", flush=True)
-    if ran.returncode:
-        failed.append(str(step))
-        print(ran.stdout, flush=True)
-if failed:
-    print(f"FAILED: {', '.join(failed)}")
-    sys.exit(1)
-print("PASSED: it compiles, and every quick step passed. Before merging it still needs the full check.")
+#!/bin/bash
+# A throwaway try of builder-94: never for main.
+echo "=== $PART"
+T="cargo test --release --locked -p stage"
+case $PART in
+tests) $T --no-fail-fast 2>&1 | grep -E "^error|^warning: unu|^test result|FAILED|panicked|left:|right:" -A4 | cut -c1-600 | sed "s/^/=== /"
+  $T --test moments -- --ignored a_clip_that_comes_back_waits 2>&1 | grep -E "test result|panicked" -A2 | sed "s/^/=== left out: /" ;;
+*)
+  git fetch -q origin aaw/builder-94-sessions-end; git checkout -q FETCH_HEAD -- crates/stage/tests/sessions.rs
+  python3 - <<'P'
+p='crates/stage/tests/sessions.rs'; s=open(p).read()
+i=s.index("            let there = |act: &Act| matches!(act, Act::Loop(loops) if loops.starts());\n            let goes_there = waiting"); j=s.index('            assert!(goes_there || goes_off, "{waiting:?}");\n')
+s=s[:i]+'''            let sound = self.stage.sound();
+            let next = self.course().moment(When::Bar, None, sound, &self.launched);
+            let next = next.unwrap().unwrap();
+            let loops = |act: &Act| matches!(act, Act::Loop(_));
+            let goes_there = waiting.iter().any(|line| {
+                line.lands.is_some_and(|at| at.running <= next) && line.acts.iter().any(loops)
+            });
+            assert!(goes_there, "{waiting:?}");
+'''+s[j+len('            assert!(goes_there || goes_off, "{waiting:?}");\n'):]
+open(p,'w').write(s)
+P
+  $T --test sessions --no-run 2>&1 | grep -E "^error" -A8 | sed "s/^/=== /"
+  export T; one() { o=$(STAGE_SEED=$1 STAGE_SESSIONS=$2 $T --test sessions once_every -- --nocapture 2>&1); r=$?
+    [ $r = 0 ] || { echo "=== from $1 exit $r"; echo "$o" | grep -E "^error|panicked|hasn't ended|run it again" -A3 | cut -c1-900 | sed "s/^/=== /"; }; }
+  export -f one; for s in 30259 3026338 5200148 5201508 5201603 5201895; do one $s 1; done
+  seq $PART 50 $((PART+2999)) | xargs -P 4 -I{} bash -c 'one {} 50'; echo "=== 3000 done" ;;
+esac
+exit 1
