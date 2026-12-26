@@ -295,6 +295,49 @@ fn it_is_what_was_playing_and_stays_with_the_song() {
     assert!(arriving == desk.in_the_file("Chop"));
 }
 
+/// What comes out of it, before its track's level and mute, and with nothing that comes after it.
+#[test]
+fn a_node_is_recorded_by_itself() {
+    let mut desk = Desk::new();
+    let node = desk.id(Kind::Node, "Voice");
+    let leaving = |desk: &Desk| {
+        desk.hears(What::Leaving {
+            from: Ticks(0),
+            to: Ticks(2 * BAR),
+            node,
+        })
+    };
+    let voice = json!([{"add": "sample", "name": "Dry", "render": ["bass/voice"], "bars": "1-2"}]);
+    let was = leaving(&desk);
+    let loud = differ(&was, &vec![[0.0; 2]; was.len()]);
+    assert!(loud > 0.02, "there's something to hear: {loud}");
+    let says = desk.does(voice);
+    assert!(
+        says.starts_with("Recorded Dry: bars 1-2 of Bass/Voice, 8 beats long\n"),
+        "{says}"
+    );
+    assert!(was == desk.in_the_file("Dry"));
+    // With its track's level at 0 dB and nothing else on it, it's what the track gives, without the reverb.
+    let bass = desk.id(Kind::Track, "Bass");
+    desk.does(json!([{"disconnect": "bass", "from": "space"}]));
+    let track = desk.hears(What::Arriving {
+        from: Ticks(0),
+        to: Ticks(2 * BAR),
+        tracks: vec![bass],
+    });
+    let most = differ(&track, &was);
+    assert!(most < 1e-4, "it differs by {most}, and its peak is {loud}");
+
+    desk.does(json!([{"set": {"bass.mute": "on", "bass.level": "-20 dB"}}]));
+    assert!(was == leaving(&desk));
+    let silent = desk
+        .refuses(json!([{"add": "sample", "name": "B", "render": ["bass/voice"], "bars": "9"}]));
+    assert!(
+        silent.starts_with("Nothing comes out of Bass/Voice in bar 9. "),
+        "{silent}"
+    );
+}
+
 #[test]
 fn it_is_cut_at_its_hits_in_the_same_edit() {
     let mut desk = Desk::new();
@@ -342,6 +385,22 @@ fn a_refused_edit_leaves_what_a_sample_in_the_song_names() {
     // Whatever goes has gone once the next one has been recorded.
     desk.does(json!([{"add": "sample", "name": "Other", "render": "main", "bars": "1"}]));
     assert!(desk.files().contains(&files[0]), "{:?}", desk.files());
+}
+
+#[test]
+fn a_node_that_is_silent_without_its_recording_says_so() {
+    let mut desk = Desk::new();
+    desk.does(json!([
+        chop(),
+        {"add": "track", "name": "Slab"},
+        {"add": "node", "is": "notes", "name": "Box", "to": "slab", "inside": [{"is": "sampler", "set": {"samples": [{"sample": "chop"}]}}]},
+        {"add": "clip", "to": "slab", "name": "All", "at": "1|1", "for": "2 bars", "notes": "1|1 C4 8 v127"}
+    ]));
+    let mut desk = desk.without_its_recordings();
+    let step = json!([{"add": "sample", "name": "A", "render": ["slab/box"], "bars": "1"}]);
+    let says = desk.refuses(step);
+    let why = "Nothing comes out of Slab/Box in bar 1. The recording \"Chop\" is missing, so it's silent there. ";
+    assert!(says.starts_with(why), "{says}");
 }
 
 #[test]
@@ -533,8 +592,16 @@ fn each_refusal_says_what_to_do_instead() {
             "dawai can't record a clip by itself yet. Use its track and its bars: \"render\": [\"Bass\"], \"bars\": \"1-4\"".into(),
         ),
         (
-            json!({"add": "sample", "name": "A", "render": ["bass/voice"], "bars": "1"}),
-            "dawai can't record a node by itself yet. Use its track: \"render\": [\"Bass\"], \"bars\": \"1\"".into(),
+            json!({"add": "sample", "name": "A", "render": ["bass/voice.release"], "bars": "1"}),
+            "dawai can't record a setting, only a node or a track. Use its track: \"render\": [\"Bass\"], \"bars\": \"1\"".into(),
+        ),
+        (
+            json!({"add": "sample", "name": "A", "render": ["bass/voice/saw"], "bars": "1"}),
+            "Bass/Saw plays inside Bass/Voice, once for each note, so dawai can't record it by itself. Use \"render\": [\"bass/voice\"]".into(),
+        ),
+        (
+            json!({"add": "sample", "name": "A", "render": ["chords", "bass/voice"], "bars": "1"}),
+            "A node is recorded by itself. Use \"render\": [\"bass/voice\"]".into(),
         ),
     ] {
         let says = desk.refuses(json!([step]));

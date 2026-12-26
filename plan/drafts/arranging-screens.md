@@ -38,7 +38,7 @@ The keys are in [keys.ts](../../app/look/keys.ts), the same for clips, notes, po
 - **Following:** while playing, the page turns with the playhead, but never during a drag. It starts with the bar that's playing. Scrolling away, zooming in on something else or editing stops it, until F or Play.
 - **The way back (#277):** whenever the playhead is out of view, playing or paused, a small button sits at the ruler's edge on the side it went: "‹ Bar 17" or "Bar 17 ›", with a line in the playhead's colour at the edge. It does what F does. Pointing at it says "Follow the playhead (F)". The ruler ignores the second click of a double click, so the music never jumps.
 - **Bars** can differ in length, and a short bar is drawn short. Bar numbers thin out before they touch. When every bar has one, the bar you're partway through has its number at the left edge, until the next one would touch it or the way back is there.
-- **The ruler:** click a bar number to jump to the start of that bar. The sections' row above them doesn't jump. While playing it waits for the next bar: a dashed line with "Next bar" at the target, and "jump to bar 33" in About to land, with Cancel. A second click replaces the first. Paused, it's at once.
+- **The ruler:** click a bar number to jump to the start of that bar. The sections' row above them doesn't jump. A jump is heard at once, also while playing.
 - **Clicking a lane never jumps.**
 
 ## Clips on the timeline
