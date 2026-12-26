@@ -345,7 +345,6 @@ pub fn says(before: &Reading, asked: &Asked) -> Vec<String> {
 mod tests {
     use super::*;
 
-    /// The last bars with an `at` would put them where the earlier ones belong.
     #[test]
     fn nothing_new_only_offers_at_when_there_was_none() {
         let song = song::Song::new(std::sync::Arc::new(song::Nodes::default()));
@@ -362,6 +361,7 @@ mod tests {
         assert!(!had.contains("`at`"), "{had}");
     }
 
+    /// The last bars with an `at` would put them where the earlier ones belong.
     #[test]
     fn too_much_says_how_to_ask_for_the_earlier_bars_too() {
         let song = song::Song::new(std::sync::Arc::new(song::Nodes::default()));

@@ -4,6 +4,7 @@ use crate::names::Names;
 use crate::places::{Bars, Note, Rows};
 use song::{Change, Fact, Id, Kind, Record, Records, Song, Value};
 use std::collections::BTreeMap;
+use time::Ticks;
 
 /// The most notes one change names. With more, the clip is as good as new, and `look` at it says more.
 const MOST_NOTES: usize = 12;
@@ -114,17 +115,21 @@ fn changed(song: &Song, change: &Change) -> BTreeMap<Id, Vec<Pair>> {
     clips
 }
 
-/// A note that's gone and a new one in its place with its pitch are one note that changed.
+/// A note that's gone and a new one in its place with its pitch are one note that changed. A clip can have thousands written
+/// anew, so each is looked up.
 fn join_written_anew(pairs: &mut [Pair]) {
+    let mut new: BTreeMap<(Ticks, i64), Vec<usize>> = BTreeMap::new();
+    for (n, pair) in pairs.iter().enumerate() {
+        if let (None, Some(is)) = pair {
+            new.entry((is.at, is.pitch)).or_default().push(n);
+        }
+    }
     for gone in 0..pairs.len() {
         let (Some(was), None) = pairs[gone] else {
             continue;
         };
-        let new = pairs.iter().position(
-            |pair| matches!(pair, (None, Some(is)) if (is.at, is.pitch) == (was.at, was.pitch)),
-        );
-        if let Some(new) = new {
-            pairs[gone].1 = pairs[new].1.take();
+        if let Some(found) = new.get_mut(&(was.at, was.pitch)).and_then(Vec::pop) {
+            pairs[gone].1 = pairs[found].1.take();
         }
     }
 }
