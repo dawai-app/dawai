@@ -4,6 +4,13 @@ What's new in dawai, newest first.
 
 ## 2026-12-26
 
+- For building dawai: the plan has a browser for sounds and folders, placed after everything else. Words only. ([#1509](https://github.com/dawai-app/dawai/pull/1509))
+- After a refused Cmd Z, the next one tries the change before, and a notice says what was undone or why not. ([#1498](https://github.com/dawai-app/dawai/pull/1498))
+- For building dawai: the plan records the owner's decision that features come before rare faults, which wait for later. Words only. ([#1497](https://github.com/dawai-app/dawai/pull/1497))
+- A Sampler's recording played backwards from its very end is silent, as it is forwards. ([#1494](https://github.com/dawai-app/dawai/pull/1494))
+- A missing recording is heard again by itself once its file is back. ([#1475](https://github.com/dawai-app/dawai/pull/1475))
+- For building dawai: GitHub's Mac machines build dawai for the Tester, so nothing has to be compiled on the Mac. ([#1459](https://github.com/dawai-app/dawai/pull/1459))
+- look shows a swapped setting's numbers in the unit of the node that's heard while a swap waits, so a multiply at 1 % no longer reads "1 dB now". ([#1496](https://github.com/dawai-app/dawai/pull/1496))
 - The first Play is instant, also after dawai has waited a while, because the window tells dawai when you're back. ([#1451](https://github.com/dawai-app/dawai/pull/1451))
 - In the list of players, each row says what it isn't heard on or moving, and why. ([#1483](https://github.com/dawai-app/dawai/pull/1483))
 - Press a key at the left of the note editor, or a note, and you hear it through its track at once, playing or stopped. Nothing is added to the song. ([#1482](https://github.com/dawai-app/dawai/pull/1482))
