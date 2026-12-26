@@ -1,7 +1,11 @@
 /* Where things go. How they look comes from look/. */
-.frame { height: 100vh; min-width: 1080px; display: grid; grid-template: 54px 80px minmax(0, 1fr) / 124px minmax(0, 1fr) 284px; grid-template-areas: "top top top" "macros road side" "macros view side"; overflow: hidden; }
+/* The page never scrolls, nor bounces on a Mac: only the panels in it do. */
+html { overscroll-behavior: none; }
+.frame { height: 100vh; min-width: 1080px; display: grid; grid-template: 54px 80px minmax(0, 1fr) / 124px minmax(0, 1fr) 284px; grid-template-areas: "top top top" "macros road side" "macros view side"; overflow: clip; } /* clip: or the keyboard's place could still scroll it */
 .frame:has(> .road.grows) { grid-template-rows: 54px minmax(80px, auto) minmax(0, 1fr); } /* a long message, with nothing below it */
 .scrolls { overflow: auto; scrollbar-width: thin; scrollbar-color: var(--lifted) transparent; min-height: 0; }
+/* What scrolls holds what's placed in it, such as words that are only read out. Else one far down is placed on the page, which grows to reach it. */
+.scrolls, .bigs, .box-panel { position: relative; }
 .gap { flex: 1; }
 .track-name { font-size: var(--text-name); font-weight: var(--weight-strong); font-stretch: var(--width-wide); }
 
