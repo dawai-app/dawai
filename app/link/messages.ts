@@ -247,10 +247,10 @@ export interface Asks {
    *  time for each window. */
   show_export: { export: number };
   /** "Turn into a sample": these bars of a track, or of what comes out of one node on it (`of`), are recorded as agents' `render`
-   *  records them, and become a new sample. It's one edit. The answer comes once the sample is in the song, up to 30 seconds
+   *  records them, and become a new sample. A clip or a row of the grid takes no `bars`: it's recorded once round, from silence. It's one edit. The answer comes once the sample is in the song, up to 30 seconds
    *  later, after its change: `number` is that change, `sample` the sample, and `notes` what there is to say of it, such as that it's almost silent.
    *  `tail`: what becomes of what still rings after them. Without it, it's cut there. One at a time for each window. */
-  make_sample: { of: Id; bars: Bars; tail?: Tail };
+  make_sample: { of: Id; bars?: Bars; tail?: Tail };
   /** Measures the song as it's written now, beside whatever plays: what agents' `hear` finds for the same bars. `song`: up to the
    *  bar in which the last clip ends. `4 bars`: from the start of the bar where the song is heard. It takes the place of the one
    *  before, whichever window asked for that. The answer comes at once and has its number, `measuring`. */

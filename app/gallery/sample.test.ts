@@ -43,6 +43,59 @@ test("a clip that's only in the grid can't be, and says why", async () => {
   assert.deepEqual(faults, []);
 });
 
+test("a clip in Clips and a row are recorded once round, and an empty one says why it can't be", async () => {
+  const { page, faults } = await gallery.open("view=Clips&pretend"), menu = page.getByRole("menu"), line = menu.getByRole("menuitem", { name: `${NAME}…` });
+  const [clip, row] = await page.evaluate(() => {
+    const { tracks, rows } = (window as unknown as Its).dawai.known().music!, t = tracks.findIndex((t) => t.clips[0]);
+    return [{ t, id: tracks[t]!.clips[0]!.id! }, { id: rows![0]!.id }] as const;
+  });
+  const of = () => page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "make_sample" ? [[m.of, m.bars, m.tail]] : [])));
+  const inSlot = page.locator(`.clips [data-slot="${clip.t}:0"]`), inRow = page.getByRole("button", { name: /^Launch row 1(,|$)/ });
+  for (const [on, end] of [[inSlot.locator("[data-item]"), 2], [inRow, 1]] as const) {
+    await on.click({ button: "right" });
+    await line.click();
+    const ends = page.getByRole("menu", { name: NAME });
+    await ends.waitFor();
+    assert.deepEqual(await ends.getByRole("menuitem").evaluateAll((all) => all.map((e) => e.children[1]!.textContent)), ENDS);
+    await ends.getByRole("menuitem", { name: ENDS[end] }).click();
+    await says(page, "Made “Once round”. It’s in Sounds.");
+    await answered(page);
+  }
+  assert.deepEqual(await of(), [[clip.id, undefined, "wrap"], [row.id, undefined, "keep"]]);
+
+  // A row with nothing in it, and a clip without notes.
+  await page.evaluate((id) => {
+    const { pretend } = window as unknown as Its, all = [...pretend.song.values()];
+    pretend.song.set("r900" as never, { id: "r900", kind: "row", name: "Row 90", order: 900 } as never);
+    for (const x of all) if (x.kind === "note" && x.in === id) pretend.song.delete(x.id);
+    pretend.whole();
+  }, clip.id);
+  await page.getByRole("button", { name: /^Launch row \d+/ }).last().click({ button: "right" });
+  assert.equal(await line.getAttribute("title"), "This row has no clips.");
+  await settled(page);
+  assert.deepEqual(await problems(page), []);
+  await inSlot.locator("[data-item]").click({ button: "right" });
+  assert.equal(await line.getAttribute("title"), "This clip has no notes.");
+  assert.deepEqual(faults, []);
+});
+
+test("a clip in Song is recorded by its bars, and is asked where its menu was", async () => {
+  const { page, faults } = await gallery.open("view=Song&pretend&open=bass"), lane = (await page.getByRole("group", { name: "Bass, clips" }).boundingBox())!;
+  // 40 bars are in sight, with “Answer” in bars 9 to 24.
+  const at = { x: lane.x + (11.5 / 40) * lane.width, y: lane.y + lane.height / 2 };
+  await page.mouse.click(at.x, at.y, { button: "right" });
+  await page.getByRole("menuitem", { name: `${NAME}…` }).click();
+  const ends = page.getByRole("menu", { name: NAME });
+  await ends.waitFor();
+  const box = (await ends.boundingBox())!;
+  assert.ok(Math.abs(box.x - at.x) < 2, `it's where the menu was: ${box.x} and ${at.x}`);
+  await ends.getByRole("menuitem", { name: ENDS[0] }).click();
+  await says(page, "Made “Sample of bars 9-24”. It’s in Sounds.");
+  await answered(page);
+  assert.deepEqual(await asked(page), [{ first: 9, last: 24, tail: undefined }]);
+  assert.deepEqual(faults, []);
+});
+
 test("a box's menu takes the loop, and says what to do without one", async () => {
   const { page, faults } = await gallery.open("view=Sound&pretend"), box = page.getByRole("group", { name: "Bass: sound" }).getByRole("button", { name: /^Filter(,|$)/ }), menu = page.getByRole("menu"), item = menu.getByRole("menuitem", { name: `${NAME}…` });
   const opens = async () => { await box.focus(); await page.keyboard.press("ControlOrMeta+Enter"); await item.waitFor(); };

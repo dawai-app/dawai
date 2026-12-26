@@ -3,7 +3,7 @@
 //! it's only read, and nobody waits for more than one thing at a time.
 use crate::Address;
 use serde_json::{Map, Value as Json};
-use song::Id;
+use song::{Id, Kind};
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
@@ -21,10 +21,11 @@ pub enum OfSongs {
     Export(WantsExport),
     /// The file or folder that this export made, by its number, shown in Finder.
     ShowExport(u64),
-    /// "Turn into a sample": these bars of a track or a node become a new sample, by the numbers of the first and the last.
+    /// "Turn into a sample": these bars of a track or a node become a new sample, by the numbers of the first and the last. Or
+    /// without bars a clip or a row of the grid, once round.
     MakeSample {
         of: Id,
-        bars: (i64, i64),
+        bars: Option<(i64, i64)>,
         /// `keep` or `wrap`: what becomes of what rings after them. Whoever makes it looks whether it's one of those.
         tail: Option<String>,
     },
@@ -90,7 +91,11 @@ impl OfSongs {
                 let bars = ask.get("bars");
                 let bars = bars.and_then(|bars| bars["first"].as_i64().zip(bars["last"].as_i64()));
                 let tail = ask.get("tail").and_then(Json::as_str);
-                let wants = of.zip(bars).map(|(of, bars)| OfSongs::MakeSample {
+                let goes_round = |of: &Id| {
+                    ask.get("bars").is_none() && matches!(of.kind(), Kind::Clip | Kind::Row)
+                };
+                let of = of.filter(|of| bars.is_some() || goes_round(of));
+                let wants = of.map(|of| OfSongs::MakeSample {
                     of,
                     bars,
                     tail: tail.map(String::from),

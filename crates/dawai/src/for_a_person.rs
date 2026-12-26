@@ -125,7 +125,12 @@ fn exports(
     SongsWent::Exports(export.number())
 }
 
-fn makes_a_sample(person: &impl Asks, of: Id, bars: (i64, i64), tail: Option<&str>) -> SongsWent {
+fn makes_a_sample(
+    person: &impl Asks,
+    of: Id,
+    bars: Option<(i64, i64)>,
+    tail: Option<&str>,
+) -> SongsWent {
     match make_sample(person, of, bars, tail) {
         Ok(made) => SongsWent::Made {
             sample: made.sample,

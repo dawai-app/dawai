@@ -1,4 +1,4 @@
-//! "Turn into a sample": a person has some bars of a track or a box recorded. It's the step an agent sends, done as the
+//! "Turn into a sample": a person has some bars of a track or a box recorded, or a clip or a row of the grid. It's the step an agent sends, done as the
 //! person's own edit, so nothing here knows how a recording is made.
 use super::from_file::name_from;
 use super::{Found, Put, Wanted, in_song, put_together, record};
@@ -28,13 +28,13 @@ enum Turn {
     Waits(Waits),
 }
 
-/// Records these bars, by the numbers of the first and the last. `of`: a track, or a node on one. `tail`: the step's own word for
-/// what becomes of what rings after them.
+/// Records these bars, by the numbers of the first and the last. `of`: a track or a node on one, or without
+/// bars a clip or a row of the grid, once round. `tail`: the step's own word for what becomes of what rings after it.
 /// It waits for the render, so never on the song's thread.
 pub fn make_sample(
     asks: &impl Asks,
     of: Id,
-    bars: (i64, i64),
+    bars: Option<(i64, i64)>,
     tail: Option<&str>,
 ) -> Result<Made, Refusal> {
     let mut step = asks.turn(move |call| first(call, of, bars))??;
@@ -52,16 +52,20 @@ pub fn make_sample(
 }
 
 /// The step, with a name for what's made.
-fn first(call: &mut Call, of: Id, (one, last): (i64, i64)) -> Result<Json, Refusal> {
+fn first(call: &mut Call, of: Id, bars: Option<(i64, i64)>) -> Result<Json, Refusal> {
     let records = call.dawai.stage().song().records();
     if records.get(of).is_none() {
         return Err(Refusal::new("It isn't in the song any more", "Try another"));
     }
     let names = Names::new(records);
-    let word = if one == last { "bar" } else { "bars" };
-    let bars = written(one, last);
     // A name can't have these in it, and a box's has.
     let of_what = names.name(of).replace(['/', '.'], " ");
+    let Some((one, last)) = bars else {
+        let name = name_from(&of_what);
+        return Ok(json!({"add": "sample", "name": name, "render": [of.to_string()]}));
+    };
+    let word = if one == last { "bar" } else { "bars" };
+    let bars = written(one, last);
     let name = name_from(&format!("{of_what} {word} {bars}"));
     Ok(json!({"add": "sample", "name": name, "render": [of.to_string()], "bars": bars}))
 }

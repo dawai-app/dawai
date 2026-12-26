@@ -501,6 +501,7 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   box: (track: string, box: string, does: "switch" | "restart" | "duplicate" | "remove" | "earlier" | "later") => void | Promise<string | void>; // a box in a track's sound. It answers once it's done, with a copy's id
   renameBox: (track: string, box: string, name: string) => Wrong | Promise<Wrong>;
   /** A Sampler's recordings, and Grains', where `line` is the node. Adding answers with the new line's id, and `setRecording` takes where a knob is. */
+  sampleRound: (of: string, name: string, tail?: Tail) => void; // the same of a clip in Clips or of a row, once round. `name`: what the notices call it
   addRecording?: (node: string, sample: string) => Promise<string | undefined | void>;
   useRecording?: (line: string, sample: string) => void;
   setRecording?: (line: string, setting: string, at: number) => void;
