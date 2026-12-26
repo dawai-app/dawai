@@ -14,6 +14,7 @@ use crate::exports;
 use crate::files::{Cant, NotTaken, TakesFile};
 use crate::keeps;
 use crate::line::Text;
+use crate::measuring::{self, ToMeasure};
 use crate::messages::{self, Answer, Fault, Now, Opened, SettingsNow};
 use crate::performs;
 use crate::songs::{self, OfSongs, SongsAnswer, SongsAsked, SongsWent};
@@ -39,7 +40,7 @@ const SLOW: &str =
     "the disk is slow, so the last changes aren't on it yet. dawai is still saving them";
 
 /// What can always be asked for. `file` is to bring a sound file, over a connection of its own.
-const TAKES: [&str; 36] = [
+const TAKES: [&str; 38] = [
     "edit",
     "turn",
     "undo",
@@ -74,6 +75,8 @@ const TAKES: [&str; 36] = [
     "keep",
     "export",
     "cancel_export",
+    "measure",
+    "cancel_measure",
     "file",
     "chosen",
 ];
@@ -186,7 +189,7 @@ pub struct Windows {
     heard: Option<Instant>,
     /// When it was last looked whether the song having played on took a keep out of those that can be changed.
     keeps_looked: Option<Instant>,
-    /// When it was last looked how far the exports are.
+    /// When it was last looked how far the exports and the measurement are.
     exports_looked: Option<Instant>,
     /// What they were last told of where it is.
     told: Option<Playback>,
@@ -622,9 +625,15 @@ impl Windows {
             tempo_taken: messages::tempo_taken(stage.tempo_taken()),
             turned_on: messages::turned_on(stage.turned_on()),
             given: messages::given(&stage.given()),
-            players: messages::players(&stage.players(), &waiting, &stage.players_left_out()),
+            players: messages::players(
+                &stage.players(),
+                &waiting,
+                &stage.players_left_out(),
+                [stage.song().records(), stage.sound()],
+            ),
             keeps: messages::keeps(stage.changeable()),
             exports: exports::told(&dawai.exports(), &self.you),
+            measuring: measuring::told(dawai.measurement().as_ref()),
             ..self.now.clone()
         };
         now.saving = messages::saving(&dawai.saving());
@@ -725,24 +734,29 @@ impl Windows {
         }
     }
 
-    /// How often it's looked how far exports are.
+    /// How often it's looked how far exports and a measurement are.
     pub const WATCHES: Duration = Duration::from_millis(100);
 
-    /// Whether windows have been told of an export that hasn't ended. Then call [`tell_exports`](Self::tell_exports) again after
-    /// [`WATCHES`](Self::WATCHES).
-    pub fn watch_exports(&self) -> bool {
-        self.is_anyone_there() && exports::go_on(&self.now.exports)
+    /// Whether windows have been told of an export or a measurement that hasn't ended. Then call
+    /// [`tell_far`](Self::tell_far) again after [`WATCHES`](Self::WATCHES).
+    pub fn watch_far(&self) -> bool {
+        let now = &self.now;
+        self.is_anyone_there()
+            && (exports::go_on(&now.exports) || measuring::goes_on(&now.measuring))
     }
 
-    /// An export goes on by itself, on a thread of its own, so nothing else says that there's news of one.
-    pub fn tell_exports(&mut self, dawai: &impl Dawai) {
+    /// Tells how far those are. They go on by themselves, on threads of their own, so nothing else says that there's news.
+    pub fn tell_far(&mut self, dawai: &impl Dawai) {
         self.is_about(dawai);
         let lately = |at: Instant| at.elapsed() < Self::WATCHES;
         if !self.is_anyone_there() || self.exports_looked.is_some_and(lately) {
             return;
         }
         self.exports_looked = Some(Instant::now());
-        if exports::told(&dawai.exports(), &self.you) != self.now.exports {
+        let measured = measuring::told(dawai.measurement().as_ref());
+        if exports::told(&dawai.exports(), &self.you) != self.now.exports
+            || measured != self.now.measuring
+        {
             self.tell(dawai, None);
         }
     }
@@ -1068,7 +1082,8 @@ impl Windows {
                     Err(Not::Wrong(wrong)) => return Answer::wrong(number, &wrong),
                     Err(Not::Refused { refusal, step, new }) => {
                         let refused = Refused::Song(refusal);
-                        return Answer::refused(number, &refused, &new, &self.you).at_step(step);
+                        return Answer::refused(number, &refused, &new, &self.you, dawai.people())
+                            .at_step(step);
                     }
                     Err(Not::Here { not, step, new }) => {
                         return Answer::not_here(number, &not, &new).at_step(Some(step));
@@ -1108,7 +1123,8 @@ impl Windows {
                             Refused::Song(refusal) => edit.step_behind(refusal),
                             _ => None,
                         };
-                        Answer::refused(number, &refused, &edit.new, &self.you).at_step(step)
+                        Answer::refused(number, &refused, &edit.new, &self.you, dawai.people())
+                            .at_step(step)
                     }
                 }
             }
@@ -1185,15 +1201,21 @@ impl Windows {
             },
             ("undo", Some(which)) => match dawai.undo(which, Ask::person(by)) {
                 Ok(asked) => Answer::done(number, Some(asked.number), &nothing_new),
-                Err(refused) => Answer::refused(number, &refused, &nothing_new, &self.you),
+                Err(refused) => {
+                    Answer::refused(number, &refused, &nothing_new, &self.you, dawai.people())
+                }
             },
             ("cancel", Some(which)) => match dawai.cancel(which, by) {
                 Ok(cancelled) => Answer::done(number, cancelled.undo, &nothing_new),
-                Err(refused) => Answer::refused(number, &refused, &nothing_new, &self.you),
+                Err(refused) => {
+                    Answer::refused(number, &refused, &nothing_new, &self.you, dawai.people())
+                }
             },
             ("stop_agents", _) => match dawai.stop_agents(by) {
                 Ok(stopped) => Answer::stopped(number, &stopped),
-                Err(refused) => Answer::refused(number, &refused, &nothing_new, &self.you),
+                Err(refused) => {
+                    Answer::refused(number, &refused, &nothing_new, &self.you, dawai.people())
+                }
             },
             ("undo" | "cancel", None) => {
                 Answer::cannot(number, "it doesn't say the number of a change")
@@ -1204,6 +1226,20 @@ impl Windows {
                 }
                 Some(_) => Answer::no_such_export(number),
                 None => Answer::cannot(number, "it doesn't say which export"),
+            },
+            ("measure", _) => match ToMeasure::read(ask.get("what")) {
+                Some(what) => match dawai.measure(what) {
+                    Ok(measuring) => Answer::measures(number, measuring),
+                    Err(why) => Answer::cannot(number, &why),
+                },
+                None => Answer::cannot(number, "it doesn't say what to measure"),
+            },
+            ("cancel_measure", _) => match ask.get("measuring").and_then(Json::as_u64) {
+                Some(which) if dawai.cancel_measure(which) => {
+                    Answer::done(number, None, &nothing_new)
+                }
+                Some(_) => Answer::no_such_measurement(number),
+                None => Answer::cannot(number, "it doesn't say which measurement"),
             },
             ("play", _) => plain(dawai.play(by)),
             ("pause", _) => plain(dawai.pause(by)),
@@ -1241,7 +1277,9 @@ impl Windows {
                 let title = dawai.stage().title_of(loops);
                 match dawai.cue(&title, vec![Act::Loop(loops)], Ask::person(by)) {
                     Ok(_) => Answer::done(number, None, &nothing_new),
-                    Err(refused) => Answer::refused(number, &refused, &nothing_new, &self.you),
+                    Err(refused) => {
+                        Answer::refused(number, &refused, &nothing_new, &self.you, dawai.people())
+                    }
                 }
             }
             (
@@ -1256,7 +1294,9 @@ impl Windows {
                 };
                 match dawai.performs(&asked.title, asked.acts, asked.when, by) {
                     Ok(_) => Answer::done(number, None, &nothing_new),
-                    Err(refused) => Answer::refused(number, &refused, &nothing_new, &self.you),
+                    Err(refused) => {
+                        Answer::refused(number, &refused, &nothing_new, &self.you, dawai.people())
+                    }
                 }
             }
             ("would_keep" | "keep", _) => {
@@ -1322,13 +1362,17 @@ impl Windows {
                     window.hands.insert(group, step);
                     Answer::done(number, None, &nothing_new)
                 }
-                Err(refused) => Answer::refused(number, &refused, &nothing_new, &self.you),
+                Err(refused) => {
+                    Answer::refused(number, &refused, &nothing_new, &self.you, dawai.people())
+                }
             };
         }
         window.hands.remove(&group);
         match dawai.lets_go(step, asks) {
             Ok(asked) => Answer::done(number, asked.map(|a| a.number), &nothing_new),
-            Err(refused) => Answer::refused(number, &refused, &nothing_new, &self.you),
+            Err(refused) => {
+                Answer::refused(number, &refused, &nothing_new, &self.you, dawai.people())
+            }
         }
     }
 
@@ -1365,7 +1409,7 @@ impl Windows {
                     } else {
                         let (wrong, fix) = (now.wrong.to_string(), now.fix.to_string());
                         let why = stage::Refused::Stage { wrong, fix };
-                        Answer::refused(number, &why, &MadeUp::new(), &self.you)
+                        Answer::refused(number, &why, &MadeUp::new(), &self.you, &[])
                     };
                     self.keep(window, number, Said::Now(answer.clone()));
                     if let Some(to) = &self.windows[window].to {
@@ -1414,7 +1458,13 @@ fn sort_shown(is: Is) -> usize {
 fn find(number: u64, ask: &Map<String, Json>, stage: &Stage, you: &Who) -> Answer {
     let refused = |wrong: String, fix: &str| {
         let fix = fix.into();
-        Answer::refused(number, &Refused::Stage { wrong, fix }, &MadeUp::new(), you)
+        Answer::refused(
+            number,
+            &Refused::Stage { wrong, fix },
+            &MadeUp::new(),
+            you,
+            &[],
+        )
     };
     let Some(asked) = ask.get("for").and_then(Json::as_str) else {
         return Answer::cannot(number, "it doesn't say what to search for");

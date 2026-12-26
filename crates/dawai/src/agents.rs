@@ -269,36 +269,7 @@ impl tools::Dawai for OpenSong {
     }
 
     fn render(&mut self, song: Records, what: ToHear, listens: Listens) -> Result<(), String> {
-        let what = match what {
-            ToHear::Bars {
-                from,
-                to,
-                tracks,
-                only_these,
-                launched,
-                given,
-            } => What::Bars {
-                from,
-                to,
-                tracks,
-                only_these,
-                launched,
-                given,
-            },
-            ToHear::Arriving { from, to, tracks } => What::Arriving { from, to, tracks },
-            ToHear::Note {
-                track,
-                pitch,
-                velocity,
-                long,
-            } => What::Note {
-                track,
-                pitch,
-                velocity,
-                long,
-            },
-        };
-        let render = self.to_hear_in(song, what);
+        let render = self.to_hear_in(song, what.into());
         // For an aim the same is played again with another push.
         let again = render.clone();
         self.renders()?.ask(move || match render.begin() {
@@ -376,6 +347,40 @@ impl tools::Dawai for OpenSong {
             Ok(ready) => self.opens(*ready, by, name),
             // It never came from here.
             Err(_) => Box::new(|| vec!["There was a fault in dawai, so it isn't open.".into()]),
+        }
+    }
+}
+
+impl From<ToHear> for What {
+    fn from(what: ToHear) -> What {
+        match what {
+            ToHear::Bars {
+                from,
+                to,
+                tracks,
+                only_these,
+                launched,
+                given,
+            } => What::Bars {
+                from,
+                to,
+                tracks,
+                only_these,
+                launched,
+                given,
+            },
+            ToHear::Arriving { from, to, tracks } => What::Arriving { from, to, tracks },
+            ToHear::Note {
+                track,
+                pitch,
+                velocity,
+                long,
+            } => What::Note {
+                track,
+                pitch,
+                velocity,
+                long,
+            },
         }
     }
 }

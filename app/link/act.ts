@@ -39,8 +39,10 @@ const lastPlay = new WeakMap<Dawai, { heard: boolean }>();
 const fewest = new WeakMap<Dawai, number>();
 
 /** What was done to what: “Bass” wasn’t *changed*, while you were *changing* “Bass”. */
-interface What { name: string; done: string; doing: string }
+interface What { name: string; done: string; doing: string; bare?: boolean }
 const changed = (name: string): What => ({ name, done: "changed", doing: "changing" });
+/** In quote marks, unless it's no name, such as “your last change”. `within` a sentence, that starts small. */
+const called = ({ name, bare }: What, within?: boolean) => (!bare ? `“${name}”` : within ? name[0]!.toLowerCase() + name.slice(1) : name);
 /** How many clips on the timeline don't start on a bar line. */
 const offBar = (song?: Pick<Song, "time" | "tracks">) => song?.tracks.reduce((n, t) => n + t.placed.filter((p) => !p.waiting && Math.abs(startOf(song, barAt(song, p.from)) - p.from) > 0.001).length, 0) ?? 0;
 /** Whether no more clips are off a bar line than before the change whose notice says they are, whoever put them back. */
@@ -62,10 +64,10 @@ export function telling(say: Window["say"], dawai?: Dawai) {
     for (const is of ["not made", "unknown"] as const) {
       const all = broken.filter((b) => b.is === is), [first] = all;
       if (!first) continue;
-      const one = all.length === 1, { name, done, doing } = first.what;
+      const one = all.length === 1, { done, doing } = first.what, name = called(first.what);
       say({ id: `broken ${is}`, stays: true, text: is === "not made"
-        ? one ? `“${name}” wasn’t ${done}. The connection to dawai broke.` : `${all.length} of your changes weren’t made. The connection to dawai broke.`
-        : one ? `The connection broke while you were ${doing} “${name}”. Check whether it ${done === "removed" ? "is gone" : "happened"}.` : `The connection broke while you were making ${all.length} changes. Check whether they’re there.` });
+        ? one ? `${name} wasn’t ${done}. The connection to dawai broke.` : `${all.length} of your changes weren’t made. The connection to dawai broke.`
+        : one ? `The connection broke while you were ${doing} ${called(first.what, true)}. Check whether it ${done === "removed" ? "is gone" : "happened"}.` : `The connection broke while you were making ${all.length} changes. Check whether they’re there.` });
     }
     broken = [];
   };
@@ -74,7 +76,7 @@ export function telling(say: Window["say"], dawai?: Dawai) {
       const { along } = outcome, nor = along ? `, nor the ${along === 1 ? "change" : `${along} changes`} you made to it` : "";
       // A notice has room for one button: the first thing in the way of an undo.
       const back = what.done === "undone" || what.done === "redone", way = back && dawai ? waysTo(outcome.why, dawai)[0] : undefined;
-      say({ id: `refused ${what.done} ${what.name}`, stays: true, text: `“${what.name}” wasn’t ${what.done}${nor}. ${reason(back ? sayable(outcome.why) : outcome.why)}`, ...(way && { way }) });
+      say({ id: `refused ${what.done} ${what.name}`, stays: true, text: `${called(what)} wasn’t ${what.done}${nor}. ${reason(back ? sayable(outcome.why) : outcome.why)}`, ...(way && { way }) });
     } else if (outcome.is === "unknown" || outcome.is === "not made") {
       if (!broken.length) queueMicrotask(flush);
       broken.push({ what, is: outcome.is });
@@ -129,7 +131,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     const by = madeByOther(happened, why === "loop" ? (refusal.causes ?? []).flatMap((c) => c.id ?? []) : refusal.id ? [refusal.id] : [], you);
     return { refused: why, text: reason(refusal), ...(by && { who: people.find((p) => p.id === by)?.name ?? "Someone" }) };
   };
-  const back: NonNullable<Act["back"]> = (which) => void (here() ? dawai.back(which) : gone()).then((o) => tell(o, { name: "Your last change", done: which === "undo" ? "undone" : "redone", doing: which === "undo" ? "undoing" : "redoing" }));
+  const back: NonNullable<Act["back"]> = (which) => void (here() ? dawai.back(which) : gone()).then((o) => tell(o, { name: "Your last change", bare: true, done: which === "undo" ? "undone" : "redone", doing: which === "undo" ? "undoing" : "redoing" }));
   /** A level or a pan of a track, or Master's level. */
   const strip = (track: string, setting: "level" | "pan", value: number) => {
     const going = dawai.known().going.find((g) => g.track.id === track), n = own(track, "level") ?? going?.strip;
@@ -402,9 +404,15 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     back,
     // Stop for one that runs or is on its way, and Start for one that's stopped. Neither is an edit.
     player: (id) => {
-      const is = dawai.known().players.find((p) => p.player === id), stop = !!is && is.state !== "stopped", name = dawai.song.is(id as Ref, "player")?.name;
+      // One that's taken out of the song has its name only in what dawai says of it.
+      const is = dawai.known().players.find((p) => p.player === id), stop = !!is && is.state !== "stopped", name = dawai.song.is(id as Ref, "player")?.name ?? is?.name;
       if (name === undefined) return;
       void ask(stop ? "stop" : "start", { player: id as Id }).then((o) => tell(o, stop ? { name, done: "stopped", doing: "stopping" } : { name, done: "started", doing: "starting" }));
+    },
+    // An edit, unlike Stop, so its notice has Undo.
+    removePlayer: (id) => {
+      const name = dawai.song.is(id as Ref, "player")?.name;
+      if (name !== undefined) void edit({ name, done: "removed", doing: "removing" }, [{ remove: id as Ref }]).then((o) => { if (o.is === "done") notice("removed player", `Removed “${name}”.`, o.number); });
     },
     closeRefusal: (id) => { refuse(`cancel ${id}`); refuse(`undo ${id}`); }, // the same number can be in both lists
     // A press on a soloed track takes it off, whoever put it on. It shows once dawai says so.

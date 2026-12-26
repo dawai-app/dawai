@@ -10,8 +10,20 @@ import { board } from "./picked.ts";
 
 export const gridRows = (song: Song) => Math.max(1, song.rows?.length ?? 0, ...drawn(song).map((t) => t.clips.length), ...drawn(song).flatMap((t) => t.lingering?.map((l) => (l.slot ?? -1) + 1) ?? []));
 
+/** The keyboard goes to that row's button, once it's drawn. */
+const toRow = (id: string) => requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector<HTMLElement>(`.clips [data-row="${CSS.escape(id)}"] button`)?.focus()));
+
 /** The name a person gave a row. "Row 3" is what one is called until then. */
 const given = (name: string | undefined) => (name === undefined || /^Row \d+$/.test(name) ? undefined : name);
+
+/** The number of the open slot's row, from 0. It goes with its row when rows move, or one above goes. */
+export function useOpenSlot(rows: Song["rows"]) {
+  const [slot, setSlot] = useState(0), [seen, see] = useState<{ slot: number; row?: string }>({ slot });
+  const row = rows?.[slot]?.id, moved = seen.slot === slot && seen.row !== undefined && seen.row !== row ? (rows?.findIndex((r) => r.id === seen.row) ?? -1) : -1;
+  if (moved >= 0) setSlot(moved);
+  else if (seen.slot !== slot || seen.row !== row) see({ slot, row });
+  return [slot, setSlot] as const;
+}
 
 export function RowHeads({ song, act }: { song: Song; act: Act }) {
   const [naming, setNaming] = useState<string>(), adding = useRef(false);
@@ -26,23 +38,30 @@ export function RowHeads({ song, act }: { song: Song; act: Act }) {
     <div className="rows">
       {Array.from({ length: gridRows(song) }, (_, r) => {
         const row = song.rows?.[r];
-        return <RowHead key={row?.id ?? r} r={r} row={row} empty={!song.tracks.some((t) => t.clips[r])} act={act} naming={!!row && naming === row.id} onNaming={(on) => setNaming(on ? row?.id : undefined)} />;
+        return <RowHead key={row?.id ?? r} r={r} row={row} rows={song.rows ?? []} empty={!song.tracks.some((t) => t.clips[r])} act={act} naming={!!row && naming === row.id} onNaming={(on) => setNaming(on ? row?.id : undefined)} />;
       })}
       <div className="add-row"><Button small label="Add a row" title="Add a row" onPress={() => void add()}>+</Button></div>
     </div>
   );
 }
 
-function RowHead({ r, row, empty, act, naming, onNaming }: { r: number; row?: { id: string; name: string }; empty: boolean; act: Act; naming: boolean; onNaming: (on: boolean) => void }) {
+function RowHead({ r, row, rows, empty, act, naming, onNaming }: { r: number; row?: { id: string; name: string }; rows: readonly { id: string }[]; empty: boolean; act: Act; naming: boolean; onNaming: (on: boolean) => void }) {
   const name = given(row?.name), cannot = notYet(act, "launchRow"), launch = () => act.launchRow(r);
   const called = name ?? `Row ${r + 1}`;
   const { props, menu } = useMenu(called, [
     { name: "Launch", keys: "↩", cannot, onPress: launch },
     { name: "Put in the song", cannot: empty ? "This row is empty." : undefined, onPress: () => row && act.putRowInSong(row.id, called) },
-    ...(row ? [{ name: "Rename", keys: "⌘R", onPress: () => onNaming(true) }] : []),
+    ...(row ? [
+      { name: "Rename", keys: "⌘R", onPress: () => onNaming(true) },
+      { name: "Duplicate", keys: "⌘D", onPress: () => void Promise.resolve(act.duplicateRow(row.id, called)).then((made) => made && toRow(made)) },
+      { name: "Move up", keys: "⌥↑", disabled: r === 0, onPress: () => void Promise.resolve(act.moveRow(row.id, called, true)).then(() => toRow(row.id)) },
+      { name: "Move down", keys: "⌥↓", disabled: r >= rows.length - 1, onPress: () => void Promise.resolve(act.moveRow(row.id, called, false)).then(() => toRow(row.id)) },
+      // The keyboard goes to the row that takes its place, or the one above.
+      { name: "Delete", keys: "⌫", onPress: () => void Promise.resolve(act.removeRow(row.id, called)).then(() => { const next = rows[r + 1] ?? rows[r - 1]; if (next) toRow(next.id); }) },
+    ] : []),
   ]);
   return (
-    <div className="row-launch">
+    <div className="row-launch" data-row={row?.id}>
       {/* The menu's keys are the button's alone: Enter in the name field doesn't launch. */}
       <div {...props}><Button label={`Launch row ${r + 1}${name ? `, ${name}` : ""}`} title={name} cannot={cannot} onPress={launch}><span>{name ?? r + 1}</span></Button></div>
       {menu}

@@ -73,6 +73,10 @@ export interface ClipActs {
   removeSlot: (id: string, cut?: boolean) => Promise<void> | void;
   pasteSlot: (copied: Copied, track: string, slot: number) => Promise<void> | void;
   addRow: () => Promise<string | void> | void; // its id
+  /** A row and its clips. `name`: what the notice calls it. */
+  duplicateRow: (row: string, name: string) => Promise<string | void> | void; // the copy's id
+  moveRow: (row: string, name: string, up: boolean) => Promise<void> | void;
+  removeRow: (row: string, name: string) => Promise<void> | void;
   renameRow: ClipActs["renameClip"];
   lostClip: (id: string, name: string, doing: "moved" | "copied" | "trimmed" | "changed") => void; // someone removed what was being dragged
 }

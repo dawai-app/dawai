@@ -152,6 +152,10 @@ impl OpenSong {
         self.reads_files = old.reads_files.take();
         self.keeping = old.keeping.take();
         self.exports = old.exports.take();
+        self.measurements = old.measurements.take();
+        if let Some(measurements) = &mut self.measurements {
+            measurements.forget();
+        }
         self.cant_play = old.cant_play;
         self.late = old.late;
         self.is_seen = old.is_seen;
