@@ -1,8 +1,9 @@
-//! "Turn into a sample" in the window: a person has bars of a track or a box recorded, by the code that agents use.
+//! "Turn into a sample" and "Cut into slices" in the window: a person has it done by the code that agents use.
 use super::agent::{Agent, person};
 use super::common::{Dawai, Place};
 use super::window::Window;
 use serde_json::{Value, json};
+use std::fs;
 
 /// What was said up to the answer, and the answer.
 fn asks(window: &mut Window, what: Value) -> (Vec<Value>, Value) {
@@ -89,4 +90,46 @@ fn a_person_turns_a_track_and_a_box_into_samples() {
     let (_, early) = asks(&mut window, bars(&lead, 1, 1));
     let unheard = json!(["A change that hasn't been heard yet is in it"]);
     assert_eq!(early["notes"], unheard, "{early}");
+}
+
+#[test]
+fn a_person_cuts_a_sample_into_equal_parts() {
+    let place = Place::new();
+    fs::create_dir(place.at("Music")).unwrap();
+    let sound: Vec<[f32; 2]> = (0..48_000)
+        .map(|i| [0.5 * (i as f32 * 0.05).sin(); 2])
+        .collect();
+    let file = sound_files::float_wav(&sound, 48_000).unwrap();
+    fs::write(place.at("Music/hum.wav"), file).unwrap();
+    let dawai = Dawai::keeps(&place, "data", &["--songs", "songs"]);
+    let fern = Agent::joins(&place, &dawai);
+    let bring = json!({"steps": [{"add": "sample", "file": "~/Music/hum.wav", "name": "Hum"}]});
+    fern.does("edit", bring);
+    let hum = all(&dawai, &place, "sample")[0]["id"].clone();
+    let slices = || {
+        let entries = all(&dawai, &place, "entry");
+        let its = entries.iter().filter(|one| one["in"] == hum);
+        let mut at: Vec<_> = its.map(|one| one["set"]["at"].as_i64().unwrap()).collect();
+        at.sort_unstable();
+        at
+    };
+
+    let (mut window, _) = person(&dawai, &place);
+    let cut = json!({"is": "cut", "sample": hum, "into": 4});
+    let (said, answer) = asks(&mut window, cut.clone());
+    assert_eq!(answer["is"], "answer", "{answer}");
+    assert_eq!(answer["sample"], hum);
+    assert_eq!(slices(), [0, 12_000, 24_000, 36_000]);
+    let is_it = |one: &&Value| one["change"]["edit"] == answer["number"];
+    let change = said.iter().find(is_it).expect("the window is told of it");
+
+    let (_, no) = asks(&mut window, cut);
+    assert_eq!(no["is"], "refused");
+    assert_eq!(no["wrong"], "It's cut there already.");
+
+    let undo = json!({"is": "undo", "number": answer["number"]});
+    let (_, undone) = asks(&mut window, undo);
+    assert_eq!(undone["is"], "change", "{undone}");
+    assert_eq!(undone["change"]["who"], change["change"]["who"]);
+    assert!(slices().is_empty(), "one undo takes back all of them");
 }

@@ -404,6 +404,17 @@ export class Pretend {
       this.exporting([...this.exports, { export: id, name: m.stems ? `${name} stems` : `${name}.wav`, by: "p1", ...(m.bars && { bars: m.bars }), how: "waiting" }]);
       return this.say(done({ is: "answer", ask: m.ask, export: id }));
     }
+    if (m.is === "cut") { // it finds no hits: these are two made-up places and the start
+      const s = this.song.get(m.sample) as unknown as { frames: number };
+      const parts = m.into === "hits" ? 0 : m.into, places = parts ? Array.from({ length: parts }, (_, i) => Math.round((i * s.frames) / parts)) : [0, Math.round(s.frames * 0.3), Math.round(s.frames * 0.7)];
+      const old = [...this.song.values()].filter((t) => t.kind === "entry" && t.in === m.sample && t.list === "slices") as Extract<Thing, { kind: "entry" }>[];
+      const made = places.filter((at) => !old.some((e) => e.set?.at === at)).map((at): Fact => ({ made: { id: `n${this.#ids++}` as Id, kind: "entry", in: m.sample, list: "slices", set: { at } } as Thing }));
+      made.forEach((f) => this.#apply(f));
+      const did = [...made, ...old.filter((e) => !places.includes(e.set?.at as number)).flatMap((e) => this.#remove(e.id))];
+      const change = this.#log("p1", did, "cut a sample", []);
+      this.say({ is: "change", change });
+      return this.say(done({ is: "answer", ask: m.ask, number: change.edit, sample: m.sample, ...(this.says && { notes: this.says }) }));
+    }
     if (m.is === "make_sample") {
       const id = `a${this.#ids++}` as Id, made = { id, kind: "sample", name: `Sample of bars ${m.bars.first}-${m.bars.last}`, file: `${id}.wav`, rate: 48000, frames: 48000, channels: 2 } as Thing;
       this.#apply({ made });
@@ -722,14 +733,23 @@ export class Pretend {
         const id = `${LETTERS[s.make.kind] ?? "n"}${this.#ids++}` as Id;
         ids[s.make.id as MadeUp] = id;
         did.push({ made: Object.fromEntries(Object.entries({ ...s.make, id }).map(([k, v]) => [k, real(v)])) as unknown as Thing });
-      } else if ("remove" in s) did.push({ gone: this.song.get(real(s.remove))! });
-      else {
+      } else if ("remove" in s) {
+        did.push(...this.#remove(real(s.remove) as Id));
+        continue;
+      } else {
         const id = real(s.set) as Id, x = this.song.get(id)! as unknown as { [k: string]: unknown; set?: Record<string, unknown> };
         did.push({ set: id, field: s.field, was: (s.field.startsWith("set.") ? x.set?.[s.field.slice(4)] : x[s.field]) as never, now: s.now as never });
       }
       this.#apply(did.at(-1)!);
     }
     return this.#log(who, [...back, ...did], `changed ${steps.length} ${steps.length === 1 ? "thing" : "things"}`, [], this.#group(who, group));
+  }
+  /** A thing goes, and with a slice the lines of lists that play it, as dawai does. */
+  #remove(id: Id): Fact[] {
+    const names = (t: Thing) => t.kind === "entry" && typeof t.set?.sample === "object" && (t.set.sample as { id?: Id }).id === id;
+    const all: Fact[] = [...[...this.song.values()].filter(names), this.song.get(id)!].map((gone) => ({ gone }));
+    all.forEach((f) => this.#apply(f));
+    return all;
   }
   #apply(f: Fact) {
     if ("made" in f) this.song.set(f.made.id, f.made);

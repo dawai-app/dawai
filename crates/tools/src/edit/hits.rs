@@ -37,6 +37,13 @@ pub(crate) struct Hits {
     short: usize,
 }
 
+impl Found {
+    /// How many hits there are.
+    pub(super) fn count(&self) -> usize {
+        self.hits.cuts.len()
+    }
+}
+
 /// The slices that hits give.
 pub(crate) struct Places {
     pub frames: Vec<i64>,

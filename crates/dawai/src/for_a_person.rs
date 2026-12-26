@@ -1,20 +1,20 @@
 //! What the person asks for in a window about their songs: which there are, a new one, another one, or a file of
-//! this one, or a new sample of some of its bars. The rules are in `tools`, the same as for agents. But nobody asks a person whether they really want it.
+//! this one, a new sample of some of its bars, or a sample cut into slices. The rules are in `tools`, the same as for agents. But nobody asks a person whether they really want it.
 //! And what only a person can ask for: a new key for agents, and to see in Finder where an exported file is.
 //!
 //! Each request has a thread, which waits for the disk and takes turns on the song's. `link` sees to it that there are few.
 use crate::OpenSong;
 use crate::bring_in::reason;
 use crate::owner::Back;
-use link::{OfSongs, SongsAsked, SongsWent, WantsExport};
+use link::{CutInto, OfSongs, SongsAsked, SongsWent, WantsExport};
 use serde_json::Map;
 use song::{Id, Who};
 use std::io::Write;
 use std::thread;
 use std::time::{Duration, Instant};
 use tools::{
-    Asks, Call, Cant, Depth, No, Refusal, Which, begin_export, list_songs, make_sample,
-    open_another,
+    Asks, Call, Cant, CutAt, Depth, Made, No, Refusal, Which, begin_export, cut_sample, list_songs,
+    make_sample, open_another,
 };
 
 /// How long it goes on at most, where it isn't the disk that hangs. By then the window has been told.
@@ -67,8 +67,9 @@ fn does(
         OfSongs::New(name) => opens(person, Which::New, name),
         OfSongs::Export(wants) => return Some(exports(person, wants)),
         OfSongs::MakeSample { of, bars, tail } => {
-            return Some(makes_a_sample(person, *of, *bars, tail.as_deref()));
+            return Some(made(make_sample(person, *of, *bars, tail.as_deref())));
         }
+        OfSongs::Cut { sample, into } => return Some(cuts(person, *sample, *into)),
         OfSongs::ShowExport(number) => return Some(shows(person, *number)),
         OfSongs::NewKey => return Some(new_key(&person.back)),
     };
@@ -125,8 +126,17 @@ fn exports(
     SongsWent::Exports(export.number())
 }
 
-fn makes_a_sample(person: &impl Asks, of: Id, bars: (i64, i64), tail: Option<&str>) -> SongsWent {
-    match make_sample(person, of, bars, tail) {
+fn cuts(person: &impl Asks, sample: Id, into: CutInto) -> SongsWent {
+    let at = match into {
+        CutInto::Equal(parts) => CutAt::Equal(parts),
+        CutInto::Hits => CutAt::Hits,
+    };
+    made(cut_sample(person, sample, at))
+}
+
+/// A sample that's new, or newly cut.
+fn made(went: Result<Made, Refusal>) -> SongsWent {
+    match went {
         Ok(made) => SongsWent::Made {
             sample: made.sample,
             number: made.number,

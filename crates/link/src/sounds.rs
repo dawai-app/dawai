@@ -377,7 +377,7 @@ pub fn add_sound(
         return add_effect(draft, &what, to);
     }
     let track = track_for(draft, &what.name, to)?;
-    put(draft, &what, track, false)?;
+    put(draft, &what, track, None)?;
     Ok(track)
 }
 
@@ -385,7 +385,8 @@ pub fn add_sound(
 /// What went only with the old sound is what [`SongDraft::replace_sound`] says.
 ///
 /// A drum plays its own note alone here, as those with files always do: a kick on every note of a hi-hat's clip is suddenly
-/// much louder than what was there. And one that's a single node begins lower than on a new track, by [`levels::instead`].
+/// much louder than what was there. And one that's a single node begins no louder than the old one, and lower than on a new
+/// track at least by [`levels::instead`]: see [`levels::Old`].
 pub fn use_sound(
     draft: &mut SongDraft,
     ready: &[Ready],
@@ -409,7 +410,9 @@ pub fn use_sound(
             fix: "Add it after the sound that's there",
         }));
     }
-    draft.replace_sound(track, |draft| put(draft, &what, track, true))?;
+    // It's asked while the old one is still there.
+    let old = levels::Old::of(draft.records(), track);
+    draft.replace_sound(track, |draft| put(draft, &what, track, Some(&old)))?;
     Ok(track)
 }
 
@@ -421,8 +424,13 @@ fn with_a_file<'a>(ready: &'a [Ready], of: Of) -> Option<&'a Ready> {
     ready.next().filter(|_| !is_plain)
 }
 
-/// On a track that has no sound. `instead`: it had one until now, so a drum plays no note but its own, and it begins lower.
-fn put(draft: &mut SongDraft, what: &What, track: Id, instead: bool) -> Result<(), Refusal> {
+/// On a track that has no sound. `old`: it had one until now, so a drum plays no note but its own, and it begins no louder.
+fn put(
+    draft: &mut SongDraft,
+    what: &What,
+    track: Id,
+    old: Option<&levels::Old>,
+) -> Result<(), Refusal> {
     let add = |draft: &mut SongDraft, holder, is: &str, name: &str, set| {
         // Everything on a track shares its names, so the box and the node in it can't have the same one.
         let name = draft.records().free_name(track, name);
@@ -437,7 +445,7 @@ fn put(draft: &mut SongDraft, what: &What, track: Id, instead: bool) -> Result<(
     };
     let set = what.of_the_box.iter();
     let set = set.map(|(name, to)| ((*name).into(), (*to).into()));
-    let note = what.note.filter(|_| instead);
+    let note = what.note.filter(|_| old.is_some());
     let range = note.map(|note| ["lowest", "highest"].map(|end| (end.into(), note.into())));
     let set: Vec<(String, Value)> = set.chain(range.into_iter().flatten()).collect();
     let around = add(draft, track, "notes", &what.name, set)?;
@@ -451,14 +459,14 @@ fn put(draft: &mut SongDraft, what: &What, track: Id, instead: bool) -> Result<(
         true => format!("{kind} source"),
         false => kind.into(),
     };
-    let level = match instead {
-        true => levels::instead(what.source),
-        false => what.level,
-    };
-    let set = vec![("level".into(), level.into())];
+    let set = vec![("level".into(), what.level.into())];
     let source = add(draft, around, what.source, &kind, set)?;
     if let Some(sample) = what.sample {
         line(draft, source, "samples", [("sample", sample.into())])?;
+    }
+    if let Some(old) = old {
+        let level = old.begins(draft.records(), source, what.source);
+        draft.step(Step::set(source, "set.level", level))?;
     }
     Ok(())
 }

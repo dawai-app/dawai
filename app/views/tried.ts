@@ -7,7 +7,7 @@ import type { Act } from "./model.ts";
 const SHORT = 250; // ms: a note that a key on the keyboard plays
 
 /** `sound`: begins a note, and gives back what ends it. `shows`: which note is down, to light its key. */
-function trying(sound: (pitch: number, velocity: number) => (() => void) | undefined, shows: (pitch?: number) => void) {
+function trying(sound: (pitch: number, velocity: number) => (() => void) | undefined, shows: (pitch?: number) => void, short = SHORT) {
   let now: { pointer: number; pitch: number; velocity: number; eats: boolean; end?: () => void } | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const up = (e: PointerEvent) => { if (e.pointerId === now?.pointer) stop(); };
@@ -53,9 +53,20 @@ function trying(sound: (pitch: number, velocity: number) => (() => void) | undef
   /** A short note, for the keyboard. */
   function tap(pitch: number, velocity: number) {
     press(-1, pitch, velocity); // no pointer has this number
-    timer = setTimeout(stop, SHORT);
+    timer = setTimeout(stop, short);
   }
   return { press, to, tap, stop };
+}
+
+const SLICE = 1500; // ms: a slice that a key on the keyboard plays
+
+/** A slice that sounds while its Play is held, as a note does. The number is its place among the slices. */
+export function useHeldSlice(sound: (slice: number) => (() => void) | undefined) {
+  const [down, shows] = useState<number>(), latest = useRef(sound);
+  latest.current = sound;
+  const [held] = useState(() => trying((slice) => latest.current(slice), shows, SLICE));
+  useEffect(() => held.stop, [held]);
+  return { ...held, down };
 }
 
 export function useTried(track: string, act: () => Act) {
