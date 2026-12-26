@@ -5,8 +5,8 @@ use song::{
     By, ClipAt, Id, Kind, NewClip, NewCurve, NewNote, RowAt, Song, Step, Swap, Timed, Value, Who,
 };
 use stage::{
-    Act, Ask, Asked, CantKeep, InAFile, IsSet, Keep, Long, Loops, Mover, Stage, Taker, ToKeep,
-    Told, When, WhichBars,
+    Act, Ask, Asked, CantKeep, InAFile, IsSet, Keep, Long, Loops, Mover, Next, Stage, Taker,
+    ToKeep, Told, When, WhichBars,
 };
 use time::{BarBeat, Ticks};
 use translator::Translator;
@@ -471,6 +471,46 @@ fn a_hand_took_a_setting_where_it_began_however_long_it_holds_it() {
     stage.play_to(8 * SAMPLES + 100);
     turn(&mut stage, 800.0, &Who::new("p2"));
     assert_eq!(bar(&stage), 8);
+}
+
+/// Whatever has a setting, it's told what an edit that waits will set it to.
+#[test]
+fn what_a_setting_is_going_to_be_is_told_beside_what_moves_it() {
+    for is_moved in [false, true] {
+        let (mut stage, filter) = if is_moved {
+            with_a_curve()
+        } else {
+            tried("filter")
+        };
+        stage.play_to(SAMPLES / 2);
+        let later = |stage: &mut Stage, hz: f64, bar| {
+            let ask = Ask {
+                when: Some(When::AtBar(bar)),
+                ..Ask::agent(by("a1"))
+            };
+            let asked = stage.edit(vec![Step::set(filter, "set.cutoff", hz)], ask);
+            asked.unwrap().unwrap().number
+        };
+        let sooner = later(&mut stage, 500.0, 4);
+        let last = later(&mut stage, 900.0, 6);
+        let told = |stage: &Stage| {
+            let all = stage.moving(&mut Translator::default());
+            let all = all.into_iter().map(|one| (one.by, one.next));
+            all.collect::<Vec<_>>()
+        };
+        let by = if is_moved { Mover::Curve } else { Mover::Waits };
+        let is = |edit, to| {
+            let to = Some(to);
+            [(Some(by.clone()), Some(Next { edit, to }))]
+        };
+        assert_eq!(told(&stage), is(sooner, 500.0));
+        stage.play_to(4 * SAMPLES);
+        assert_eq!(told(&stage), is(last, 900.0));
+        stage.play_to(6 * SAMPLES);
+        let after = told(&stage);
+        assert!(after.iter().all(|(_, next)| next.is_none()), "{after:?}");
+        assert_eq!(after.len(), usize::from(is_moved));
+    }
 }
 
 /// An undo takes back what the hand did and no more: a track that was faded out mustn't jump up to what the song has.

@@ -240,7 +240,7 @@ fn a_window_is_told_what_is_heard_while_an_agents_level_waits() {
     let waiting = news.find_map(|news| news["waiting"][0]["number"].as_u64());
     let ask = window.asks(json!({"is": "pause"}));
     window.plays(ask);
-    let is = json!({"does": "waits", "change": waiting});
+    let is = json!({"does": "waits", "next": {"change": waiting, "to": 0.0}});
     let level = |place: &Value| {
         let movers = place["movers"].as_object().unwrap().iter();
         let mut its = movers.filter(|(_, all)| all["level"] == is);

@@ -630,6 +630,7 @@ fn while_paused_a_window_hears_when_only_what_moves_a_setting_is_different() {
                 setting,
                 is: 800.0,
                 by: Some(by),
+                next: None,
             }];
         });
         desk.sounds(&[]);
