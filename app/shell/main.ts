@@ -4,7 +4,7 @@ import { app, BrowserWindow, dialog, Menu, nativeTheme, net, protocol, session, 
 import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { about, TEXTS } from "./about.ts";
+import { about, licence, TEXTS } from "./about.ts";
 import { NAME, PAGE, places, PROGRAM, readStart, START } from "./ours.ts";
 import { Program } from "./program.ts";
 
@@ -47,12 +47,11 @@ function showAbout() {
   aboutWindow.once("closed", () => { aboutWindow = undefined; });
 }
 
-/** The page's files by their names, and the licences. Nothing else can be asked for. */
+/** The page's files by their names. Besides these, About and the licences, nothing can be asked for. */
 const files = new Map(readdirSync(page, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => {
   const file = join(f.parentPath, f.name);
   return [file.slice(page.length), file];
 }));
-for (const { address } of TEXTS) files.set(address, join(here, address));
 
 async function answer(asked: Request): Promise<Response> {
   const { host, pathname } = new URL(asked.url), nothing = (status: number) => new Response(null, { status });
@@ -62,7 +61,9 @@ async function answer(asked: Request): Promise<Response> {
     const { status, body } = program.where();
     return Response.json(body, { status, headers: { "cache-control": "no-store" } });
   }
-  if (pathname === "/about") return new Response(about(readFileSync(join(here, "package.json"), "utf8")), { headers: { "content-type": "text/html; charset=utf-8" } });
+  const html = (its: string) => new Response(its, { headers: { "content-type": "text/html; charset=utf-8" } });
+  if (pathname === "/about") return html(about(readFileSync(join(here, "package.json"), "utf8")));
+  if (TEXTS.some(({ address }) => address === pathname)) return html(licence(pathname, readFileSync(join(here, pathname), "utf8")));
   const file = files.get(pathname === "/" ? "/index.html" : pathname);
   return file ? net.fetch(pathToFileURL(file).href) : nothing(404);
 }
@@ -152,11 +153,7 @@ else {
     contents.on("will-navigate", (e) => e.preventDefault());
     contents.setWindowOpenHandler(({ url }) => {
       const text = contents === aboutWindow?.webContents && TEXTS.find(({ address }) => url === PAGE + address);
-      if (text) {
-        const w = opens(text.address, { title: text.name, width: 760, height: 800 });
-        w.on("page-title-updated", (e) => e.preventDefault());
-        w.webContents.on("dom-ready", () => void w.webContents.insertCSS(":root { color-scheme: dark; background: #142421; color: #f3eede; } a { color: #ffb340; }"));
-      }
+      if (text) opens(text.address, { title: text.name, width: 760, height: 800 }).on("page-title-updated", (e) => e.preventDefault());
       return { action: "deny" };
     });
   });

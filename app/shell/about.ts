@@ -8,6 +8,15 @@ export const TEXTS = [
   { address: "/licences/chromium.html", name: "Licences of the code in Electron" },
 ] as const;
 
+/** These pages run nothing and fetch nothing. */
+const MAY = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">`;
+
+/** One of them as a page in our colours. They're in the page itself: Electron's text is so long that they'd come late. */
+export function licence(address: string, its: string): string {
+  const page = address.endsWith(".html") ? its : `<pre>${its.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</pre>`;
+  return `<!doctype html><meta charset="utf-8">${MAY}<style>:root { color-scheme: dark; background: #142421; color: #f3eede; } a { color: #ffb340; } pre { white-space: pre-wrap; }</style>${page}`;
+}
+
 const SOURCE = "https://github.com/dawai-app/dawai";
 
 /** `package`: the app's own package.json, with its version and the commit it was made from. */
@@ -16,7 +25,7 @@ export function about(its: string): string {
   return `<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+${MAY}
 <meta name="color-scheme" content="dark">
 <title>About dawai</title>
 <style>

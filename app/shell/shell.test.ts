@@ -5,6 +5,7 @@ import { stripTypeScriptTypes } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
+import { licence } from "./about.ts";
 import { ID, idOf, notOurs, places, readStart, type Places } from "./ours.ts";
 import { LOG, Program } from "./program.ts";
 import { appId, swap } from "./swap.ts";
@@ -141,6 +142,11 @@ test("a try has everything in its own folder, and is muted. Without a word on wh
 
 test("Node can read the two commands, which no check runs and tsc reads more kindly", () => {
   for (const command of ["build", "put"]) stripTypeScriptTypes(readFileSync(new URL(`${command}.ts`, import.meta.url), "utf8"));
+});
+
+test("a licence's text is shown as it's written, and Electron's page as a page", () => {
+  assert.ok(licence("/licences/others.txt", "A <a@b.c> & B").endsWith("<pre>A &lt;a@b.c> &amp; B</pre>"));
+  assert.ok(licence("/licences/chromium.html", "<p>C").endsWith("</style><p>C"));
 });
 
 function anApp(at: string, id: string, version: string) {
