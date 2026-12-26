@@ -29,6 +29,13 @@ export function inWords(trouble: Trouble, all: readonly Trouble[], now = new Dat
 
 const idOf = (what: string) => `trouble ${what}`, rank = (id: string) => ORDER.findIndex((what) => idOf(what) === id);
 
+/** Only three notices that stay are shown, the newest. So the two most serious of these come last, with room for one other: the
+ *  one about what's missing is never the one that's left out. Close one, and the next is there. */
+export function inTurn(said: Said[]): Said[] {
+  const mine = said.filter((m) => rank(m.id) >= 0);
+  return mine.length ? [...said.filter((m) => rank(m.id) < 0), ...mine.slice(0, 2)] : said;
+}
+
 /** A notice for each that stays until it's closed, the most serious first. Closed, it's only said again if dawai says it anew:
  *  with another run, or once it was over. A nearly full disk is the only one that can be over, and then its notice goes. */
 export function useTroubles({ run, troubles }: Known, setSaid: Dispatch<SetStateAction<Said[]>>) {

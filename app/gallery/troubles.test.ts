@@ -38,10 +38,15 @@ test("closed, it stays closed when the connection comes back, until dawai says i
   await pretend(page, (p) => { p.troubles = [...p.troubles, { what: "not_remembered" }]; p.cut(); });
   await says(page, "Next time, dawai may open another song than this one");
   assert.deepEqual((await all(page)).map((text) => text.slice(0, 9)), [FULL.slice(0, 9), "Next time"]);
-  // dawai has started again, and it's still so.
+  // dawai has started again, and it's still so. That's said too, and what's missing isn't left out for it.
   await pretend(page, (p) => p.restart([...p.song.values()]));
   await says(page, END);
-  assert.ok((await all(page))[0]!.startsWith(END), "the most serious first");
+  await says(page, FULL);
+  const now = await all(page), at = (text: string) => now.findIndex((t) => t.startsWith(text));
+  assert.ok(at(END) >= 0 && at(END) < at(FULL), "the most serious first");
+  assert.equal(at("Next time"), -1, "it waits for its turn");
+  await close(page, END);
+  await says(page, "Next time, dawai may open another song than this one");
 });
 
 test("the notice about a nearly full disk goes once that's over, and comes back only if it's so again", async () => {
