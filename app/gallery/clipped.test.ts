@@ -22,7 +22,7 @@ test("Master over 0 dB says Clipped until it's pressed, and a track over 0 dB on
   await mark.waitFor();
   assert.equal(await mark.innerText(), "Clipped");
   assert.match((await bass.getAttribute("aria-valuetext"))!, /, peaks at \+2\.1 dB$/);
-  assert.equal(await page.getByRole("button", { name: /clipped/ }).count(), 1, "a track has no mark");
+  assert.equal(await page.getByRole("button", { name: /clipped/i }).count(), 1, "a track has no mark");
   await settled(page);
   assert.deepEqual(await problems(page), []);
   // While the song plays, the number is shown and not read out.

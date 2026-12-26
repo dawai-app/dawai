@@ -655,7 +655,7 @@ test("a box that nobody has joined up isn't in Sound's row, and stands after the
   await settled(page);
   const last = await knob.getAttribute("aria-valuetext");
   assert.notEqual(last, halfway, "it's still in the hand");
-  const kept = (last: string) => page.waitForFunction((last) => `${([...(window as unknown as Its).pretend.song.values()].find((x) => x.kind === "node" && x.name === "Duck" && (x as unknown as { set?: { threshold?: number } }).set?.threshold !== undefined) as unknown as { set: { threshold: number } } | undefined)?.set.threshold} dB` === last, last);
+  const kept = (last: string) => page.waitForFunction((last) => `${([...(window as unknown as Its).pretend.song.values()].find((x) => x.kind === "node" && x.name === "Duck" && (x as unknown as { set?: { threshold?: number } }).set?.threshold !== undefined) as unknown as { set: { threshold: number } } | undefined)?.set.threshold} dB`.replace("-", "−") === last, last);
   await kept(last!); // dawai has it too
   await page.mouse.move(x, y - 70, { steps: 3 });
   await settled(page);

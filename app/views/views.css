@@ -520,7 +520,7 @@ html { overscroll-behavior: none; }
 :is(.sounds, .modules) .day .where { font-weight: var(--weight-normal); }
 .sounds .import { margin: 6px 0 0; }
 .sounds .line.arriving .what .name { display: block; }
-.sounds .line.arriving:is(:hover, :focus-visible, :has(:focus-visible)) { background-color: var(--raised); }
+.sounds .line.arriving:is(:hover, :focus-visible, :has(:focus-visible)) { background: var(--raised); }
 /* What's said while a file is held over the window: on the track it would go on, or else at the bottom. It takes no pointer,
    so what's under it still decides. */
 .drop-over { position: fixed; left: 50%; bottom: 64px; z-index: 30; width: 260px; transform: translateX(-50%); pointer-events: none; }
