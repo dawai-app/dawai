@@ -5,6 +5,7 @@ import type {
   Trouble,
   AboutFile,
   Ask,
+  Busy,
   Chose,
   Does,
   PlayerNow,
@@ -158,6 +159,7 @@ export class Pretend {
   louder: Louder | null = null;
   saving: Whole["saving"] = { saving: "never" };
   troubles: Trouble[] = [];
+  busy: Busy | null = null;
   volume: NonNullable<Whole["volume"]> = { db: -24 };
   next: Whole["next"] = {};
   /** What a hand holds. As it knows no curves, only for as long as that's on it. */
@@ -328,6 +330,7 @@ export class Pretend {
       bars,
       saving,
       troubles,
+      busy,
       volume,
       next,
       moved,
@@ -350,6 +353,7 @@ export class Pretend {
       playback,
       saving,
       troubles,
+      busy,
       volume,
       next,
       moved,
