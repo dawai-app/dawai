@@ -8,6 +8,7 @@ use song::{
     AddNode, AddTrack, Hold, Id, Kind, NodeInfo, Place, Refusal, SongDraft, Step, Value, Why,
 };
 use stage::{About, Added, Found, Sort as NodeSort};
+use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Sort {
@@ -126,38 +127,52 @@ pub const SOUNDS: [Sound; 19] = [
     effect("limiter", "Limiter", "Holds a ceiling"),
 ];
 
-/// The nodes that aren't in [`SOUNDS`] but need something of their own when a window adds them by hand: the words on their
-/// row, and the settings that don't begin where the node's own do, so that none comes in loud. A node in neither is told
-/// by what it says of itself.
-struct Plain {
+/// What a node needs of its own when a window adds it by hand, besides what [`SOUNDS`] says: the words on its row, for
+/// one that isn't in that list, and the settings that don't begin where they would, so that it isn't much louder than what's
+/// there. A node in neither list is told by what it says of itself.
+struct ByHand {
     id: &'static str,
-    words: &'static str,
+    words: Option<&'static str>,
     begins: &'static [(&'static str, f64)],
 }
 
-const fn plain(id: &'static str, words: &'static str) -> Plain {
-    Plain {
+const fn words(id: &'static str, words: &'static str) -> ByHand {
+    ByHand {
         id,
-        words,
+        words: Some(words),
         begins: &[],
     }
 }
 
-const PLAIN: [Plain; 10] = [
-    plain("notes", "An empty one, for a layer"),
-    plain("multiply", "One sound times another"),
+/// One of [`SOUNDS`] that begins lower, added beside another source, than on a track by itself.
+const fn lower(id: &'static str, begins: &'static [(&'static str, f64)]) -> ByHand {
+    ByHand {
+        id,
+        words: None,
+        begins,
+    }
+}
+
+const BY_HAND: [ByHand; 14] = [
+    words("notes", "An empty one, for a layer"),
+    words("multiply", "One sound times another"),
     // At its own 50 % a note it's in tune with comes out twice as high, which is 6 dB.
-    Plain {
+    ByHand {
         begins: &[("feedback", 40.0)],
-        ..plain("delay", "Only the later sound")
+        ..words("delay", "Only the later sound")
     },
-    plain("level", "Louder or quieter"),
-    plain("envelope", "Rises and falls with each note"),
-    plain("lfo", "Back and forth, in time"),
-    plain("free_lfo", "Back and forth, in Hz"),
-    plain("touch", "How hard a note is played"),
-    plain("follow", "How loud another sound is"),
-    plain("random", "A new value each time"),
+    words("level", "Louder or quieter"),
+    words("envelope", "Rises and falls with each note"),
+    words("lfo", "Back and forth, in time"),
+    words("free_lfo", "Back and forth, in Hz"),
+    words("touch", "How hard a note is played"),
+    words("follow", "How loud another sound is"),
+    words("random", "A new value each time"),
+    // As loud as the first, a second saw on the same note is a hair over 6 dB more.
+    lower("saw", &[("level", -15.0)]),
+    lower("kick", &[("level", -11.5)]),
+    lower("metal_noise", &[("level", -4.5)]),
+    lower("noise", &[("level", -15.5)]),
 ];
 
 /// The words on a node's row, if a window can add it by hand. Not one that only comes with its track, the song or a send,
@@ -170,8 +185,8 @@ pub(crate) fn add_words(node: &NodeInfo, about: &About) -> Option<&'static str> 
         return None;
     }
     let sound = SOUNDS.iter().find(|sound| sound.id == about.id);
-    let words = PLAIN.iter().find(|plain| plain.id == about.id);
-    let words = words.map(|plain| plain.words);
+    let words = BY_HAND.iter().find(|one| one.id == about.id);
+    let words = words.and_then(|one| one.words);
     Some(
         sound
             .map(|sound| sound.about)
@@ -181,7 +196,8 @@ pub(crate) fn add_words(node: &NodeInfo, about: &About) -> Option<&'static str> 
 }
 
 /// One node, added by hand. A source that's put on a track, not in a box, gets a box round it, also one that plays no
-/// notes, which would otherwise never stop. It begins as loud as it does in [`SOUNDS`], because the song may be playing.
+/// notes, which would otherwise never stop. It begins as loud as it does in [`SOUNDS`], because the song may be playing, and
+/// a few lower than that, as in [`BY_HAND`].
 /// Gives the node.
 pub fn add_node(draft: &mut SongDraft, is: &str, place: Place) -> Result<Id, NotAdded> {
     let (on, holder) = match place {
@@ -225,10 +241,14 @@ pub fn add_node(draft: &mut SongDraft, is: &str, place: Place) -> Result<Id, Not
     let sound = SOUNDS.iter().find(|sound| sound.source == is);
     let level = sound.filter(|sound| sound.sort != Sort::Effect);
     let level = level.map(|sound| ("level", sound.level));
-    let plain = PLAIN.iter().find(|plain| plain.id == is);
-    let begins = plain.map_or(&[][..], |plain| plain.begins);
+    let own = BY_HAND.iter().find(|one| one.id == is);
+    let begins = own.map_or(&[][..], |one| one.begins);
+    // What's said last counts.
     let set = level.into_iter().chain(begins.iter().copied());
-    let set = set.map(|(name, to)| (name.to_string(), Value::from(to)));
+    let set: BTreeMap<&str, f64> = set.collect();
+    let set = set
+        .into_iter()
+        .map(|(name, to)| (name.to_string(), Value::from(to)));
     Ok(add(draft, place, is, called, set.collect())?)
 }
 
