@@ -205,8 +205,20 @@ fn another_sound_is_heard_right_after_one_that_broke() {
 /// An agent's stop lands right after the press, so the plan that would have brought the sound never comes.
 #[test]
 fn a_press_right_before_a_stop_is_never_heard_later() {
-    // A bar of the test song, at 91 beats a minute.
-    const BAR: usize = 126_593;
+    let to_the_stop = || {
+        let mut open = open();
+        open.play_aloud().unwrap();
+        let ask = Ask::agent(By::new(&Who::new("a1"), 0, 1)).at(When::Bar);
+        open.cue("stop", vec![Act::Stop], ask).unwrap();
+        open
+    };
+    // The stage is ahead of what's heard, so the stop is a little before the bar.
+    let mut open = to_the_stop();
+    let stops = (1..20_000).find(|_| {
+        plays(&mut open, 10);
+        !open.stage.is_playing()
+    });
+    let stops = stops.expect("it stops") * 10;
     let hear = |open: &mut OpenSong, samples: usize| {
         let mut sound = vec![];
         open.go_on(samples, |piece| sound.extend_from_slice(piece))
@@ -215,11 +227,8 @@ fn a_press_right_before_a_stop_is_never_heard_later() {
     };
     for before in [400, 200, 100, 40] {
         let next = [true, false].map(|is_pressed| {
-            let mut open = open();
-            open.play_aloud().unwrap();
-            let ask = Ask::agent(By::new(&Who::new("a1"), 0, 1)).at(When::Bar);
-            open.cue("stop", vec![Act::Stop], ask).unwrap();
-            plays(&mut open, BAR - before);
+            let mut open = to_the_stop();
+            plays(&mut open, stops - before);
             assert!(open.stage.is_playing());
             if is_pressed {
                 press(&mut open, 1).unwrap();
