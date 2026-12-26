@@ -2524,6 +2524,35 @@ fn a_window_is_told_only_the_best_and_how_many_others_there_are() {
 }
 
 #[test]
+fn many_samples_dont_push_out_what_a_window_shows_alone() {
+    let names: Vec<String> = (1..=60).map(|n| format!("Effect {n}")).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let (desk, mut window) = with_samples(&names);
+    // The samples have the word in their names, so all of them are better than any effect.
+    let theirs = searched(&desk, "effect");
+    let is = |kind: &'static str| theirs.iter().filter(move |one| one.0 == kind);
+    assert!(
+        theirs[..60].iter().all(|one| one.0 == "sample"),
+        "{theirs:?}"
+    );
+    assert!(
+        is("node").count() > 0 && is("node").count() <= 50,
+        "{theirs:?}"
+    );
+
+    let answer = answer(&mut window, json!({"is": "find", "for": "effect"}));
+    let mine = found(&mut window, json!({"is": "find", "for": "effect"}));
+    let cut: Vec<_> = is("sample").skip(50).collect();
+    let kept: Vec<_> = theirs
+        .iter()
+        .filter(|one| !cut.contains(one))
+        .cloned()
+        .collect();
+    assert_eq!(mine, kept);
+    assert_eq!(answer["more"], cut.len());
+}
+
+#[test]
 fn a_search_that_is_too_long_or_for_an_unknown_kind_is_refused() {
     let (_desk, mut window) = with_samples(&[]);
     let long = "é".repeat(81);

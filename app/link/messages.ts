@@ -173,7 +173,8 @@ export interface Asks {
   open_song: { name: string };
   new_song: { name: string };
   address: object; // where agents connect. It has the key in it, so it's only ever in the answer to this
-  /** The search agents have. `for` is what was typed, 80 characters at most. Without `kind` it's for everything. */
+  /** The search agents have. `for` is what was typed, 80 characters at most. Without `kind` it's for everything. The answer
+   *  has at most 50 instruments (`sound`s among them), 50 effects, 50 samples and 50 of the rest. */
   find: { for: string; kind?: FoundKind };
   /** What a Keep would do. Nothing changes, and no number is used. */
   would_keep: Keeping;
@@ -455,7 +456,7 @@ export interface NextNow { is: "next"; next: Next }
  *  part of it that nobody should see: it's only there to be copied, and never in a log or a message about what's wrong.
  *  `new_key`: the old one was damaged, so agents that knew it have to be told this address.
  *  `instructions`: what an agent should read before it works here, to copy. `songs`: by name, and one is `open`.
- *  `stopped`: what `stop_agents` ended. `export`: the number of the one that `export` began. `found`: what a search gave, the best first, and `more` how many others there are. `keep`: what `would_keep` or `keep` found
+ *  `stopped`: what `stop_agents` ended. `export`: the number of the one that `export` began. `found`: what a search gave, the best first, and `more` how many others there are that were left out. `keep`: what `would_keep` or `keep` found
  *  or did. */
 export interface Answer { is: "answer"; ask: number; number?: number; ids?: Record<MadeUp, Id>; outcome?: WhatItDid; address?: string; key?: string; new_key?: true; instructions?: string; export?: number; songs?: SongName[]; found?: Found[]; more?: number; keep?: Kept; stopped?: Stopped }
 /** What `stop_agents` ended: how many changes it cancelled, ramps (one on the tempo too) and players, and whether the song
