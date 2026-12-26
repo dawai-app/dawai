@@ -2600,6 +2600,14 @@ impl Session {
             for need in &line.needs {
                 let mut without = with.clone();
                 without.remove(need);
+                if self.fits(&self.landed, &without) {
+                    println!("TRACE line #{} needs {:?}, not #{need}; cuts {:?} parts {:?}", line.number, line.needs, self.cut_from, self.parts);
+                    for n in &with {
+                        let c = self.change(*n);
+                        let w = waiting.iter().find(|w| w.number == *n);
+                        println!("TRACE   #{n} undoes {:?} undone_by {:?} asked {:?} held {:?} needs {:?} left {}: {}", c.undoes, self.stage.song().undone_by(*n), w.map(|w| w.asked), w.map(|w| w.held), w.map(|w| w.needs.clone()), self.is_left(&self.landed, *n), c.facts.iter().map(|f| match f { Fact::Set { id, field, now, .. } => format!("set {id}.{field}={now:?}"), Fact::Made(id, _) => format!("made {id}"), Fact::Gone(id, _) => format!("gone {id}") }).collect::<Vec<_>>().join("; "));
+                    }
+                }
                 assert!(
                     !self.fits(&self.landed, &without),
                     "#{need} isn't needed: {line:?}"
