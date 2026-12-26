@@ -5,7 +5,7 @@ import { barAt, startOf } from "../views/bars.ts";
 import { bring, cut, type Bringing, type Brought, type FileHere } from "./bring.ts";
 import { heard, justChanged, type Lately } from "./changed.ts";
 import { Held, made, needs, renamed, withField } from "./held.ts";
-import { VERSION, type Answer, type Ask, type AskName, type Asks, type Droppable, type Exporting, type Fault, type Found, type FoundKind, type FromDawai, type ChangeableKeep, type Given, type Kept, type Hello, type HelloAgain, type Looping, type Solo, type SongName, type Stopped, type MadeUp, type Moved, type Mover, type NextBar, type NodeInfo, type NoteTool, type SoundInfo, type Next, type PlaceNow, type Plays, type Playing, type Playback, type Ref, type Refused, type Saving, type Someone, type Step, type Taken, type TempoTaken, type TurnedOn, type Waiting, type WhatItDid, type Whole } from "./messages.ts";
+import { VERSION, type Answer, type Ask, type AskName, type Asks, type Droppable, type Exporting, type Fault, type Found, type FoundKind, type FromDawai, type ChangeableKeep, type Given, type Kept, type PlayerNow, type Hello, type HelloAgain, type Looping, type Solo, type SongName, type Stopped, type MadeUp, type Moved, type Mover, type NextBar, type NodeInfo, type NoteTool, type SoundInfo, type Next, type PlaceNow, type Plays, type Playing, type Playback, type Ref, type Refused, type Saving, type Someone, type Step, type Taken, type TempoTaken, type TurnedOn, type Waiting, type WhatItDid, type Whole } from "./messages.ts";
 import type { Edit, Id, Past } from "./records.ts";
 import type { More } from "./off.ts";
 import { boxesKeptOf, clipsKeptOf, keptOf, stillGoing, type Gone, type GoneBox, type GoneClip, onTheirWay } from "./going.ts";
@@ -63,6 +63,7 @@ export interface Known {
   taken: readonly Taken[]; // those that can be given back
   tempoTaken?: TempoTaken; // nothing while the tempo is the song's own
   given: readonly Given[]; // the tracks whose notes a player gives
+  players: readonly PlayerNow[]; // every player of the song, and how it is
   keeps: readonly ChangeableKeep[]; // the keeps that can still be changed
   exports: readonly Exporting[]; // the files being made of songs, and the newest that have ended
   clipped: boolean; // Master has been over 0 dB since it was last cleared in this window
@@ -183,7 +184,7 @@ export class Dawai {
   constructor(connect: Connect, clock = REAL) {
     this.#connect = connect;
     this.#clock = clock;
-    this.#known = { state: "opening", nodes: [], noteTools: [], sounds: [], you: "", there: false, takes: new Set(), people: [], waiting: [], plays: [], going: [], goingClips: [], goingBoxes: [], moved: [], taken: [], given: [], keeps: [], exports: [], clipped: false, peaks: {}, lately: [], looped: [], turnedOn: [], bars: [], playback: { playing: false, turn: 0, place: { at: 0, running: 0 }, unheard: false }, next: {}, happened: [], songs: 0, restarted: 0 };
+    this.#known = { state: "opening", nodes: [], noteTools: [], sounds: [], you: "", there: false, takes: new Set(), people: [], waiting: [], plays: [], going: [], goingClips: [], goingBoxes: [], moved: [], taken: [], given: [], players: [], keeps: [], exports: [], clipped: false, peaks: {}, lately: [], looped: [], turnedOn: [], bars: [], playback: { playing: false, turn: 0, place: { at: 0, running: 0 }, unheard: false }, next: {}, happened: [], songs: 0, restarted: 0 };
     this.#open();
   }
 
@@ -538,6 +539,7 @@ export class Dawai {
       case "tempo_taken": return this.#tell({ tempoTaken: m.tempo_taken ?? undefined });
       case "turned_on": return this.#tell({ turnedOn: [...this.#turnedOn(m.turned_on), ...this.#known.turnedOn].slice(0, KEPT) });
       case "given": return this.#tell({ given: m.given });
+      case "players": return this.#tell({ players: m.players });
       case "keeps": return this.#tell({ keeps: m.keeps });
       case "exports": return this.#tell({ exports: m.exports });
       case "waiting": return this.#tell({ waiting: m.waiting, lately: this.#heard(m.waiting) });
@@ -583,7 +585,7 @@ export class Dawai {
     this.#next.clear();
     this.#under.clear();
     this.#held.drop(...all.map((p) => p.key));
-    this.#tell({ state, fault, music: undefined, people: this.#people([]), waiting: [], plays: [], going: [], goingClips: [], goingBoxes: [], moved: [], taken: [], tempoTaken: undefined, given: [], keeps: [], exports: [], loop: undefined, solo: undefined, lostSolo: undefined, looped: [], turnedOn: [], bars: [], happened: [], last: undefined, lately: [] });
+    this.#tell({ state, fault, music: undefined, people: this.#people([]), waiting: [], plays: [], going: [], goingClips: [], goingBoxes: [], moved: [], taken: [], tempoTaken: undefined, given: [], players: [], keeps: [], exports: [], loop: undefined, solo: undefined, lostSolo: undefined, looped: [], turnedOn: [], bars: [], happened: [], last: undefined, lately: [] });
     all.forEach((p) => this.#finish(p, { is: "gone" }));
     this.#forget();
     this.#noHands();
@@ -636,7 +638,7 @@ export class Dawai {
     const { songs } = this;
     this.#moved = false;
     this.#takes(m.taken, m.people);
-    this.#tell({ state: "on", fault: undefined, taken: m.taken, tempoTaken: m.tempo_taken ?? undefined, turnedOn: this.#turnedOn(m.turned_on ?? []), given: m.given ?? [], keeps: m.keeps ?? [], exports: m.exports ?? [], people: this.#people(m.people), waiting: m.waiting, lately: missed ? [] : this.#heard(m.waiting), plays: m.plays, moved: m.moved, loop: m.loop, solo: m.solo, bars: m.bars ?? [], playback: m.playback, saving: m.saving, next: m.next, songs, openedBy: this.#hello?.opened_by, songBefore: this.#hello?.before, notes: this.#hello?.notes, run: this.#hello?.run, ...(m.happened && { happened: this.#before(m.happened) }), ...lost });
+    this.#tell({ state: "on", fault: undefined, taken: m.taken, tempoTaken: m.tempo_taken ?? undefined, turnedOn: this.#turnedOn(m.turned_on ?? []), given: m.given ?? [], players: m.players ?? [], keeps: m.keeps ?? [], exports: m.exports ?? [], people: this.#people(m.people), waiting: m.waiting, lately: missed ? [] : this.#heard(m.waiting), plays: m.plays, moved: m.moved, loop: m.loop, solo: m.solo, bars: m.bars ?? [], playback: m.playback, saving: m.saving, next: m.next, songs, openedBy: this.#hello?.opened_by, songBefore: this.#hello?.before, notes: this.#hello?.notes, run: this.#hello?.run, ...(m.happened && { happened: this.#before(m.happened) }), ...lost });
     if (!this.#places) this.#watchPlace();
     for (const p of this.#plain) if (p.ask === undefined) this.#put(p, { ...p.plain!, ask: ++this.#asks });
     this.#send();

@@ -205,3 +205,36 @@ fn a_setting_names_its_player_until_that_leaves_it_also_while_the_song_is_paused
     line.as_object_mut().unwrap().remove("player");
     assert_eq!(all(&told, "taken"), [&json!([line])]);
 }
+
+#[test]
+fn a_window_starts_and_stops_a_player_and_is_told_how_it_is() {
+    let mut tried = tried(1);
+    let [_, player, _] = tried.all[0];
+    let says = |state: &str, by: Option<&str>| {
+        let mut line = json!({"player": player.to_string(), "state": state});
+        if let Some(by) = by {
+            line["by"] = by.into();
+        }
+        json!([line])
+    };
+    let (_, whole) = tried.desk.window().greet(SECRET, None);
+    assert_eq!(whole["players"], says("stopped", None));
+    let person = whole["people"][0]["id"].as_str().unwrap().to_string();
+    let ask = tried
+        .window
+        .asks(json!({"is": "start", "player": player.to_string()}));
+    let answered = tried.window.until(ask);
+    assert_eq!(answered.last().unwrap()["is"], "answer");
+    assert_eq!(all(&answered, "players"), [&says("waiting", Some(&person))]);
+    tried.plays_on(600, Some(gives(None)));
+    assert_eq!(
+        all(&tried.told(), "players").last(),
+        Some(&&says("running", Some(&person)))
+    );
+    // It stops at once, not on the next bar.
+    let ask = tried
+        .window
+        .asks(json!({"is": "stop", "player": player.to_string()}));
+    let answered = tried.window.until(ask);
+    assert_eq!(all(&answered, "players"), [&says("stopped", None)]);
+}

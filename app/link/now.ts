@@ -1,7 +1,7 @@
 // The rest of what the views need, besides the music itself: who's here, what's waiting and what has happened.
 import { barAt, startOf, through } from "../views/bars.ts";
 import { inWords } from "../views/loop.ts";
-import { landsAt, type Ahead, type Change, type Changed, type Event, type Hand, type Leaving, type Lingering, type Looping, type MovedTempo, type Song, type Track } from "../views/model.ts";
+import { landsAt, type Ahead, type Change, type Changed, type Event, type Hand, type Leaving, type Lingering, type Looping, type MovedTempo, type Player, type Song, type Track } from "../views/model.ts";
 import type { Person } from "../look/index.ts";
 import type { Lately } from "./changed.ts";
 import type { Dawai, Known } from "./dawai.ts";
@@ -11,7 +11,7 @@ import { backOf, playingOf } from "./plays.ts";
 import { turnedIt } from "./shown.ts";
 import type { NextBar, TempoTaken, Waiting } from "./messages.ts";
 import type { Edit } from "./records.ts";
-import type { Music } from "./shown.ts";
+import type { Made, Music } from "./shown.ts";
 import { TimeMap } from "../time/map.ts";
 import { signs } from "./units.ts";
 
@@ -196,12 +196,23 @@ export function lingeringOn(tracks: Track[], known: Pick<Known, "goingClips" | "
   });
 }
 
+/** The list of players. One that waits to start is in what's about to land, not here. */
+function playersOf(all: Known["players"], made: readonly Made[], who: ReadonlyMap<string, Person>): Player[] {
+  return all.flatMap(({ player, state, by }): Player[] => {
+    const one = made.find((m) => m.id === player);
+    if (!one || state === "waiting") return [];
+    // Whoever started it, and when it's stopped whoever made it.
+    const whose = by === undefined ? [...who.values()].find((p) => p.name === one.by) : who.get(by);
+    return [{ id: player, who: whose ?? SOMEONE, text: one.what, when: state === "starting" ? "starting" : one.when, running: state !== "stopped" }];
+  });
+}
+
 export function songOf(known: Known, coming: Change[], refused: ReadonlyMap<string, string>, who: ReadonlyMap<string, Person>, loop?: Looping, needed: ReadonlyMap<string, string[]> = new Map(), changed?: ReadonlyMap<string, Changed>): Song {
   const music = known.music ?? NO_MUSIC, back = backOf(known, coming);
   const lingering = (tracks: Track[]) => lingeringOn(tracks, known, coming, who, music);
   const going = lingering(playingOf(goingOf(known, coming, who, music), known, coming, who, changed));
   return {
-    ...music, ...(going.length && { going }), tracks: lingering(playingOf(music.tracks, known, coming, who, changed)), people: hereOf(known, who), players: [], noteTools: known.noteTools, sounds: known.sounds, happened: happenedOf(known.happened, who, refused, known.looped, known.music, known.keeps, known.turnedOn), ...(loop && { loop }), ...(back && { back }),
+    ...music, ...(going.length && { going }), tracks: lingering(playingOf(music.tracks, known, coming, who, changed)), people: hereOf(known, who), players: playersOf(known.players, music.made ?? [], who), noteTools: known.noteTools, sounds: known.sounds, happened: happenedOf(known.happened, who, refused, known.looped, known.music, known.keeps, known.turnedOn), ...(loop && { loop }), ...(back && { back }),
     coming: coming.map((c) => (refused.has(`cancel ${c.id}`) ? { ...c, refused: refused.get(`cancel ${c.id}`), needs: needed.get(`cancel ${c.id}`) } : c)),
   };
 }
