@@ -222,7 +222,7 @@ A node that takes sound is an effect. One that doesn't, such as a saw, a sampler
 |---|---|---|
 | A track, or a list of them | What arrives at Master, before anything on it | The others play too, unheard, by the same rule as solo. Groups, and their share of a shared reverb, are in it |
 | One node on a track | As it comes out of that node, before what comes after it and the track's level and mute | What comes before it is in it, and no shared reverb. Not a node inside a Notes box, which plays once for each note, and not a control |
-| A row or clips of the grid, one on a track at most | What arrives at Master of their tracks | Once round for the longest loop, from silence, as in `hear`. A shorter loop comes round again. No other track plays. The timeline's automation isn't in it, and the reply says so |
+| A row or clips of the grid, one on a track at most | What arrives at Master of their tracks | Once round for the longest loop, from silence, as in `hear`. A shorter loop comes round again. No other track plays. The timeline's automation is in it as at the song's start, and the reply says so |
 | `main` | As it leaves Master | The whole song, finished. Played in the song it goes through Master again. The reply says so while something on Master is switched on besides its own mute and level |
 
 - **This is the one difference from `hear`,** which measures everything together as it leaves Master. A recording goes back into the song, so it would pass Master's limiter twice.
