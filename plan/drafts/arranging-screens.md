@@ -49,7 +49,6 @@ The keys are in [keys.ts](../../app/look/keys.ts), the same for clips, notes, po
 - **Split:** Cmd+E at the place, or at the playhead if there's no place. The pattern carries on across the cut. The second part is then selected. If the clip has a player: "Split “Rolling”. Its player, Hat variations, stays with the first part." [Undo], or "Its 2 players stay with the first part." With none, nothing is said. If the place or playhead isn't inside the selected clip: "“Rolling” can only be split somewhere inside it. Put the place or the playhead there."
 - **Landing on another clip:** the one you put down wins. What's under it is trimmed, split or removed, as one undo. During the drag, the clip is drawn over them in its resting colour, because it isn't sounding there yet.
 - **Selecting bars:** drag along an empty lane, or choose **Select its bars** (Cmd+A) in a section's menu for its bars on every track. The keyboard then goes to the first track. Copy, cut, paste and Delete act on the clips in those bars, trimming those at the edges. Nothing later moves.
-
 - **Copied bars (#1236):** Duplicate brings the tracks' automation and fills along, and so does Paste back on the same tracks while the clips are as they were when copied. What's on no track comes only with every track selected. Otherwise only the clips come: "Pasted the clips. The automation in those bars wasn’t copied." (or "fills … weren’t", or "automation and fills … weren’t"), with Undo.
 - **Bars in or out of the whole song (#1235):** "Insert empty bars before" puts in as many as are selected, and selects them. "Delete and close the gap", and "Delete with its bars" in a section's menu, take them out. All three are about every track: "Added 4 bars at bar 17, on every track." or "Removed bars 17–20 on every track.", each with Undo.
 - **Pasting into a song with too few tracks:** "Pasted 4 of 6 clips. There’s no track below “Pads” for the rest." [Undo] (#779).
@@ -164,7 +163,7 @@ The same one in Song and below Clips and Sound.
 - **The line can be drawn while it's off,** and that doesn't switch it on. The notice about a first line then ends "It's off for now. Press Turn back on to hear it."
 - **A waiting change** is a dashed line, with the agent's row above the lane.
 - **Below Clips,** the Clip line shows the clip's own bars. The Song line shows the song's bars round the playhead.
-- **Any knob's menu** has "Show its automation". Levels, pans and sends have it too, after "Move this with…". On a send it's the only line for now (#1208). A setting that can't be automated has no such line. A big knob or Master opens on the selected track, or the first.
+- **Any knob's menu** has "Show its automation". Levels, pans and sends have it too, after "Move this with…". A setting that can't be automated has no such line. A big knob or Master opens on the selected track, or the first.
 
 ## Record moves
 
