@@ -1184,6 +1184,8 @@ fn a_sample_is_cut_into_equal_parts_or_at_its_hits() {
         assert_eq!(window.until(ask).pop().unwrap()["is"], "refused", "{wrong}");
     }
     window.asks(common::example("window-cut"));
+    let ask = window.asks(json!({"is": "pause"}));
+    window.until(ask);
     let cut = OfSongs::Cut {
         sample: Id::new(Kind::Sample, 1),
         into: CutInto::Hits,
