@@ -4,7 +4,7 @@ mod common;
 
 use common::{Dawai, Place, window_secret};
 use dawai::{Moves, OpenSong, RATE, SOUND_FILES, What, ready_sounds};
-use link::{NotAdded, Of, SOUNDS, Sort, add_sound};
+use link::{NotAdded, Of, SOUNDS, Sort, add_sound, use_sound};
 use measure::{Meter, Numbers};
 use nodes as _; // so that this test program has them too
 use serde_json::{Value as Json, json};
@@ -47,6 +47,14 @@ fn gives(open: &mut OpenSong, of: Of, to: Option<Id>) -> (Id, u64) {
             .ok()
             .expect("it's added")
     })
+}
+
+/// In place of the sound that's on the track.
+fn uses(open: &mut OpenSong, of: Of, track: Id) -> u64 {
+    let used = |draft: &mut SongDraft| use_sound(draft, ready_sounds(), of, track).ok();
+    let (used, number) = does(open, used);
+    assert_eq!(used, Some(track));
+    number
 }
 
 fn new_track(open: &mut OpenSong, name: &str) -> Id {
@@ -301,6 +309,55 @@ fn an_effect_goes_last_on_any_track_and_one_undo_takes_it_out() {
     }
 }
 
+/// Also on one that another track is sent to, which `add_sound` refuses.
+#[test]
+fn a_sound_takes_the_place_of_another_and_the_effects_stay() {
+    let mut open = empty();
+    let (track, _) = gives(&mut open, Of::Sound("saw"), None);
+    let echo = new_node(&mut open, track, "echo");
+    let (other, _) = gives(&mut open, Of::Sound("tone"), None);
+    let send = AddSend {
+        from: other,
+        to: track,
+        level: None,
+        tap: None,
+        name: "Send".into(),
+    };
+    does(&mut open, |draft| draft.send(send).unwrap());
+    let plain = makes_sound().map(|sound| sound.id);
+    let files = ready_sounds().iter().map(|sound| &*sound.id);
+    for id in plain.chain(files) {
+        let before = open.stage().song().records().clone();
+        let number = uses(&mut open, Of::Sound(id), track);
+        let is_box = |(_, node): &(Id, &song::Record)| {
+            node.owner() == Some(track) && node.get("is") == Some(&"notes".into())
+        };
+        let boxes = open.stage().song().records().of(Kind::Node).filter(is_box);
+        let boxes: Vec<Id> = boxes.map(|(id, _)| id).collect();
+        assert!(!boxes.is_empty(), "{id}");
+        for from in boxes {
+            assert!(joined(&open, from, echo), "{id}");
+            assert!(!joined(&open, from, mute(&open, track)), "{id}");
+        }
+        let mut alone = empty();
+        let (new, _) = gives(&mut alone, Of::Sound(id), None);
+        assert_eq!(on(&open, track).len(), on(&alone, new).len() + 1, "{id}");
+        open.undo(number, ask()).unwrap();
+        assert!(*open.stage().song().records() == before, "{id}");
+        uses(&mut open, Of::Sound(id), track);
+    }
+    for (of, to) in [("echo", track), ("saw", Id::MAIN)] {
+        let before = open.stage().song().records().clone();
+        let why = |draft: &mut SongDraft| match use_sound(draft, ready_sounds(), Of::Sound(of), to)
+        {
+            Err(NotAdded::Here(not)) => not.why,
+            _ => panic!("it isn't refused"),
+        };
+        assert_eq!(does(&mut open, why).0, Why::NotAllowed);
+        assert!(*open.stage().song().records() == before);
+    }
+}
+
 /// The add as a window says it, to a real copy of the program, and its undo.
 #[test]
 fn a_window_adds_a_sound_and_takes_it_back() {
@@ -342,6 +399,23 @@ fn a_window_adds_a_sound_and_takes_it_back() {
         ),
         "{no}"
     );
+
+    // In place of the one it has, and back.
+    let example = include_str!("../../link/messages/window-edit-use-sound.json");
+    let mut example: Json = serde_json::from_str(example).unwrap();
+    example["steps"][0]["to"] = bass.clone();
+    let ask = window.asks(example);
+    let used = window.until(ask).pop().unwrap();
+    assert_eq!(used["is"], "change", "{used}");
+    let facts = used["change"]["did"].as_array().unwrap().iter();
+    let gone = facts.filter(|fact| fact["gone"]["kind"] == "node" && fact["gone"]["in"] == bass);
+    assert!(gone.count() > 0, "{used}");
+    let ask = window.asks(json!({"is": "undo", "number": used["change"]["edit"]}));
+    let undone = window.until(ask).pop().unwrap();
+    assert_eq!(undone["is"], "change", "{undone}");
+    let steps = json!([{"do": "add_sound", "sound": "saw", "instead": true}]);
+    let ask = window.asks(json!({"is": "edit", "steps": steps}));
+    assert_eq!(window.until(ask).pop().unwrap()["is"], "refused");
 
     let ask = window.asks(json!({"is": "undo", "number": number}));
     let undone = window.until(ask).pop().unwrap();
@@ -438,6 +512,62 @@ fn keys(sound: &Ready) -> Vec<i64> {
     match sound.sort {
         SoundSort::Drum => rows,
         SoundSort::Instrument => vec![60],
+    }
+}
+
+/// Nothing of the old sound is left, and the new one isn't sent twice.
+#[test]
+fn each_sound_in_the_place_of_another_is_as_loud_as_on_a_new_track() {
+    let plain = makes_sound().map(|sound| match sound.id {
+        "kick" => ("kick", 36),
+        "metal_noise" => ("metal_noise", 42),
+        "noise" => ("noise", 38),
+        id => (id, 60),
+    });
+    let files = ready_sounds().iter();
+    let all: Vec<(&str, i64)> = plain
+        .chain(files.map(|sound| (&*sound.id, keys(sound)[0])))
+        .collect();
+    for (id, pitch) in &all {
+        let alone = hears(id, *pitch);
+        for (old, _) in &all {
+            let mut open = empty();
+            let (track, _) = gives(&mut open, Of::Sound(old), None);
+            uses(&mut open, Of::Sound(id), track);
+            let heard = measured(&mut open, track, *pitch, Ticks(960));
+            let louder = heard.loudness.unwrap() - alone.loudness.unwrap();
+            let higher = heard.peak.unwrap() - alone.peak.unwrap();
+            println!("{id} for {old}: {louder:+.1} LU, peak {higher:+.1} dB");
+            // Every hit of noise is another one.
+            assert!(louder.abs() <= 3.0, "{id} for {old} is {louder} LU louder");
+            assert!(higher <= 5.0, "{id} for {old} peaks {higher} dB higher");
+        }
+    }
+}
+
+/// So a kick in place of the hi-hats doesn't hit on every one of their notes.
+#[test]
+fn a_drum_in_the_place_of_another_sound_plays_only_its_own_note() {
+    let is_heard = |open: &mut OpenSong, track, pitch| {
+        let peak = measured(open, track, pitch, Ticks(960)).peak;
+        peak.is_some_and(|peak| peak > -60.0)
+    };
+    for sound in all_of(Sort::Drum) {
+        let mut open = empty();
+        let (track, _) = gives(&mut open, Of::Sound("saw"), None);
+        uses(&mut open, Of::Sound(sound.id), track);
+        let around = the(&open, track, "notes");
+        let own = lines(&open, around, "set.note")[0].whole().unwrap();
+        for pitch in [own - 1, own, own + 1, 60] {
+            let heard = is_heard(&mut open, track, pitch);
+            assert_eq!(heard, pitch == own, "{} at {pitch}", sound.id);
+        }
+        // Added, it plays them all.
+        let bare = new_track(&mut open, "Bare");
+        gives(&mut open, Of::Sound(sound.id), Some(bare));
+        for pitch in [own, 60] {
+            assert!(is_heard(&mut open, bare, pitch), "{} at {pitch}", sound.id);
+        }
     }
 }
 

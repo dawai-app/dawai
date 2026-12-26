@@ -390,7 +390,7 @@ impl SongDraft<'_> {
         })
     }
 
-    fn is_a_track(&self, track: Id) -> Result<(), Refusal> {
+    pub(super) fn is_a_track(&self, track: Id) -> Result<(), Refusal> {
         if track.kind() == Kind::Track && self.records().get(track).is_some() {
             return Ok(());
         }

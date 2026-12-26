@@ -1,7 +1,13 @@
 Add a track, with something on it that makes sound
-also: new create part instrument
+also: new create part instrument ready-made starter preset sound
 
 What makes its sound comes in the same edit. The new track goes to Main by itself.
 
 {"add": "track", "name": "Lead"}
 {"add": "node", "is": "notes", "name": "Voice", "to": "lead", "inside": [{"is": "tone"}, {"is": "filter"}]}
+
+Or take a ready-made sound. It's only nodes, as if you had put them there one by one, so change any of it:
+
+{"add": "track", "name": "Claps", "sound": "Clap"}
+
+`find` lists them, with what each is made of. If the person asks for a sound of its own, build it from nodes.

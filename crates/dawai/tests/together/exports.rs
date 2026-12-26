@@ -506,3 +506,97 @@ fn what_the_file_has_otherwise_than_what_is_heard_is_said_to_both() {
         "{said}"
     );
 }
+
+#[test]
+fn a_running_player_that_a_file_leaves_out_is_named_to_both() {
+    let place = Place::new();
+    let mut dawai = Dawai::keeps(&place, "data", &SONGS);
+    let fern = Agent::joins(&place, &dawai);
+    fern.does("project", json!({"do": "new", "name": "Night"}));
+    fern.does("look", json!({}));
+    let (mut window, _) = person(&dawai, &place);
+    fern.does("edit", line(4));
+    let up = "function loop({notes}) { return notes.map(x => ({...x, pitch: x.pitch + 12})) }";
+    let all = "function loop() { return {lead: [0, 4, 8, 12].map(at => ({at, pitch: 50, length: 1, velocity: 90}))} }";
+    let swell = "function loop() { return [{at: 0, value: '-12 dB'}] }";
+    fern.does(
+        "edit",
+        json!({"steps": [
+            {"add": "player", "name": "gaps", "to": "lead/Hook", "code": up},
+            {"add": "player", "name": "swell", "to": "lead.level", "code": swell},
+            {"add": "player", "name": "fills", "to": "song", "code": all}
+        ]}),
+    );
+    let export = |bars: &str| {
+        let name = format!("Bars {bars}");
+        fern.does(
+            "project",
+            json!({"do": "export", "name": name, "bars": bars}),
+        )
+    };
+    let cue = |act: Value| fern.does("cue", json!({"do": [act], "when": "now"}));
+    // At 120 beats a minute.
+    let mut goes_on = |bars: u32| {
+        let samples = bars * 96_000;
+        dawai.does(&json!({"do": "go on", "samples": samples}).to_string());
+    };
+    let none = export("1-1");
+    assert!(!none.contains("running"), "{none}");
+
+    cue(json!({"start": "gaps"}));
+    let ask = window.asks(json!({"is": "play"}));
+    window.until(ask);
+    goes_on(2);
+    let said = export("4-5");
+    let gaps = "\ngaps is running on Lead/Hook. The file has what's written, so what gaps gives is only in it where it was \
+                kept. To keep it, see \"keep\" in find, then export again.";
+    assert!(said.contains(gaps), "{said}");
+    let said = export("5-6");
+    assert!(!said.contains("running"), "{said}");
+    let record = |name: &str, what: &str| {
+        let step = json!({"add": "sample", "name": name, "render": [what], "bars": "1"});
+        fern.does("edit", json!({"steps": [step]}))
+    };
+    let said = record("Chop", "lead");
+    let gaps = "gaps is running on Lead/Hook. The recording has what's written, so what gaps gives is only in it where it \
+                was kept. To keep it, see \"keep\" in find, then record again\n";
+    assert!(said.contains(gaps), "{said}");
+
+    // It's still true once it was kept, and the player runs on.
+    cue(json!({"stop": "gaps"}));
+    cue(json!({"start": "fills"}));
+    goes_on(6);
+    fern.does(
+        "edit",
+        json!({"steps": [{"keep": "last 1 bars", "at": "9|1"}]}),
+    );
+    let said = export("9-9");
+    let fills = "\nfills is running on the song. The file has what's written, so what fills gives is only in it where it \
+                 was kept.";
+    assert!(said.contains(fills), "{said}");
+    cue(json!({"start": "swell"}));
+    goes_on(4);
+    let said = export("20-20");
+    let both = "\nswell and fills are running. The file has what's written, so what they give is only in it where it was \
+                kept.";
+    assert!(said.contains(both), "{said}");
+
+    let all = once(&mut window, vec![], |all| {
+        let last = all.as_array().and_then(|all| all.last());
+        last.is_some_and(|one| one["name"] == "Bars 20-20.wav" && one["how"] == "done")
+    });
+    // Only the newest five are kept.
+    let names: Vec<&Value> = all
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|one| &one["players"])
+        .collect();
+    let nothing = &Value::Null;
+    let (gaps, fills, both) = (json!(["gaps"]), json!(["fills"]), json!(["swell", "fills"]));
+    assert_eq!(names, [nothing, &gaps, nothing, &fills, &both]);
+    let to = place.at("mix.wav");
+    let said = dawai.does(&json!({"do": "render", "to": to}).to_string());
+    let without = said.to_string();
+    assert!(without.contains("swell is a running player"), "{without}");
+}

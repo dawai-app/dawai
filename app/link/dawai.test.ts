@@ -997,6 +997,33 @@ test("an agent whose call takes a moment is shown as working for a second, and t
   assert.deepEqual(shown(), [undefined, "here"]);
 });
 
+test("what's chosen is told once it stays, and never by a window that has just opened", async () => {
+  const { pretend, time, dawai, asks } = await start(), told = () => pretend.chosen.map((c) => c.ids.join());
+  await time.pass(1000);
+  assert.deepEqual(told(), [], "nobody has chosen anything");
+  for (let i = 1; i <= 10; i++) { dawai.choose({ ids: [`c${i}`] }); await time.pass(50); }
+  assert.deepEqual(told(), []);
+  await time.pass(300);
+  assert.deepEqual(told(), ["c10"], "ten in quick succession are one");
+  dawai.choose({ ids: ["c1"] });
+  dawai.choose({ ids: ["c10"] });
+  await time.pass(1000);
+  assert.deepEqual(told(), ["c10"], "it's what it was");
+  assert.deepEqual(asks(), [], "and no request");
+  pretend.cut();
+  await time.pass(2000);
+  assert.deepEqual(told(), ["c10", "c10"], "dawai forgot it with the connection");
+  pretend.opens("Another");
+  await time.pass(3000);
+  assert.deepEqual(told(), ["c10", "c10"], "in another song the same id is something else");
+  pretend.takes = pretend.takes.filter((t) => t !== "chosen");
+  pretend.cut();
+  await time.pass(2000);
+  dawai.choose({ ids: ["c1"] });
+  await time.pass(1000);
+  assert.equal(told().length, 2, "one that doesn't know it would end the connection");
+});
+
 test("volume: of a drag only the newest step goes once dawai has answered, and what it says is known", async () => {
   const { pretend, dawai, asks } = await start({ holding: true });
   assert.deepEqual(dawai.known().volume, { db: -24 });

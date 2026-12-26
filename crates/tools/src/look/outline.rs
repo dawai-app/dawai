@@ -1,9 +1,8 @@
 //! The outline: the whole song in one reply, so that an agent that has nothing else knows what's here.
-use super::Room;
-use super::going;
 use super::page::{LONGEST, quoted};
 use super::played;
 use super::values::Reading;
+use super::{Room, chosen, going};
 use crate::NotHere;
 use crate::about::{
     MOST_LISTED, counted, few, in_names_edit_takes, in_order, info, inside, listed, shortened,
@@ -291,6 +290,8 @@ fn head(room: &Room, reading: &Reading, me: &Who) -> Vec<String> {
         ));
     }
     lines.extend(soloed(room, me));
+    let chosen = room.chosen.as_ref();
+    lines.extend(chosen.and_then(|chosen| chosen::line(room, reading, chosen)));
     let moved = reading.taken.iter();
     let moved: Vec<String> = moved
         .map(|line| heard.setting(line.node, &line.setting))

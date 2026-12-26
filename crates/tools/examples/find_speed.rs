@@ -54,7 +54,11 @@ fn main() {
 
 fn time(stage: &Stage, fields: &Value) -> Duration {
     let begins = Instant::now();
-    let said = tools::find(stage.song().records(), fields.as_object().unwrap());
+    let said = tools::find(
+        stage.song().records(),
+        stage.ready_sounds(),
+        fields.as_object().unwrap(),
+    );
     let took = begins.elapsed();
     assert!(said.is_ok());
     took
