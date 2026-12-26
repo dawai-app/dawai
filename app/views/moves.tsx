@@ -31,7 +31,7 @@ export function Line({ link, says, how, act, onRemove, onChange }: { link: Macro
       onKeyDownCapture={(e) => { if (e.key === "Escape" && (e.target as HTMLElement).matches("input")) e.preventDefault(); }}>
       <span className="what">{says}</span>
       <span className="does">{onChange && <Button small kind="quiet" label={`Change: ${how}`} onPress={onChange}>Change…</Button>}<Button small kind="quiet" label={`Remove: ${how}`} onPress={onRemove}>Remove</Button></span>
-      {scale && <Amount name={`How far ${how}`} value={value} text={held === undefined ? link.text : `up to ${amountWords(scale, amountAt(scale, held))}`}
+      {scale && <Amount name={`How far ${how}`} value={value} coming={link.coming} text={held === undefined ? link.text : `up to ${amountWords(scale, amountAt(scale, held))}`}
         onTurn={(v) => { refuse(undefined); hold(v); }} onDone={(v) => send(amountAt(scale, v))}
         onType={(text) => {
           const is = readAmount(scale, text);

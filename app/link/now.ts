@@ -51,7 +51,7 @@ export function peopleOf({ people, you }: Pick<Known, "people" | "you">, shapes:
 }
 /** Those that the top bar shows, and what each is doing. `who` doesn't say that, so a call doesn't change it. */
 export const hereOf = ({ people, you }: Pick<Known, "people" | "you">, who: ReadonlyMap<string, Person>): Here[] => people.filter((p) => p.id === you || p.is).map((p) => ({ ...who.get(p.id)!, ...(p.id !== you && p.is && { is: p.is }), ...(p.old_key && { oldKey: true }) }));
-const SOMEONE: Person = { name: "Someone", shape: 1 };
+export const SOMEONE: Person = { name: "Someone", shape: 1 };
 /** In the middle of a sentence. */
 const by = (p: Person) => (p.shape === 0 ? "you" : p.name);
 

@@ -13,6 +13,7 @@ export interface Setting {
   at?: () => number | undefined; // where a ramp or a curve has it at this moment, if that isn't `value`. A hand begins there, and it's drawn as `live` is, on every frame
   says?: (at: number) => string; // the words for a place on it, such as "820 Hz", so the number can follow `at`. With as many digits from one place to the next
   mover?: () => Mover | undefined; // what has it where `at` says. Nothing when that isn't known: then nobody guesses
+  coming?: () => Coming | undefined; // what a change that waits will set it to. It's marked, and what's heard stays as it is
   start?: number; // where Delete and double-click put it back
   movedBy?: string; // "Energy", or "3 things"
   disabled?: boolean;
@@ -21,6 +22,11 @@ export interface Setting {
   onDone?: (value: number) => void; // once, at the end of a drag or when the key comes up: one step to undo
   onType?: (text: string) => string | undefined | void; // typed after Enter. Return what's wrong, if anything
 }
+
+/** `to`: 0 to 1, as `value`, and `text` how that reads. `change`: by its number in About to land. */
+export interface Coming { change: number; to: number; text: string }
+/** The same with what can be read: whose change it is, and when it lands, such as "at bar 20" or "once you press Play". */
+export interface Arriving extends Coming { who: Person; when: string }
 
 /** What has a setting: automation, or a ramp. One that's not `on` any more has left it there. `to`: such as "2 kHz". `by`: whose
  *  it is, and `ends`: when, both as whoever gives it knows them. `curved`: it has automation, which is off since. */
@@ -63,6 +69,14 @@ const moves = (m: Named | undefined, left: boolean) => (!m ? "Something else is 
 export const heardReads = (s: Setting, m?: Named, left = false) => `Left at ${leftReads(s, m)}. ${moves(m, left)}`;
 /** The same beside the number that's heard, in a bubble: ", left at -8 dB, Moss: to -20 dB, 3 bars left". */
 export const heardBeside = (s: Setting, m?: Named) => `, left at ${leftReads(s, m)}${!m ? "" : `, ${m.does !== "curve" && m.on ? moverLine(m) : moverLine(m).toLowerCase()}`}`;
+
+const whom = (who: Person) => (who.shape === 0 ? "You" : who.name);
+/** What it's going to be, beside what it is: "Moss: 0 dB at bar 20". The line never breaks between a number and its unit. */
+export const comingLine = (c: Arriving) => `${whom(c.who)}: ${c.text.replaceAll(" ", "\u00a0")} ${c.when}`;
+/** The same after a full stop, for a screen reader. */
+export const comingAloud = (c: Arriving) => `${whom(c.who)} ${c.who.shape === 0 ? "change" : "changes"} it to ${c.text} ${c.when}.`;
+/** Where that will be heard, with what other things add to it now. */
+export const arrivesAt = (s: Pick<Setting, "value" | "live">, c: Coming) => clamp(c.to + ((s.live ?? s.value) - s.value));
 
 const clamp = (v: number) => Math.max(0, Math.min(1, v));
 

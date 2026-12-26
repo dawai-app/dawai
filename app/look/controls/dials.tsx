@@ -1,6 +1,6 @@
 import { createContext, useContext, useId, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { useFrame } from "../clock.ts";
-import { backLine, heardBeside, aloud, heardReads, isOff, moverLine, movedNow, reads, useDial, type Back, type Mover, type Named, type Setting } from "../dial.ts";
+import { arrivesAt, backLine, comingAloud, comingLine, heardBeside, aloud, heardReads, isOff, moverLine, movedNow, reads, useDial, type Arriving, type Back, type Mover, type Named, type Setting } from "../dial.ts";
 import { EMPTY, falls, gone } from "../falls.ts";
 import { Mark, type Person } from "../who.tsx";
 import { BackButton, Rename, useBackMenu, type MenuItem } from "./basic.tsx";
@@ -29,7 +29,6 @@ export interface KnobProps extends Setting {
   size?: "small" | "normal" | "large"; // on a node, on its own, a macro
   centre?: boolean; // zero is in the middle
   ramp?: { to: number; text: string }; // "to 90 %, 3 bars left"
-  waiting?: { who: Person; text: string }; // "1.2 kHz at bar 25"
   changed?: { by: Person; what: string }; // someone else set it, a moment ago. `what`: the line about that
   pick?: Picked; // while choosing what to connect
   menu?: MenuItem[]; // on Cmd+Enter or a right-click
@@ -66,6 +65,24 @@ function useMover(s: Setting, turning: boolean) {
   useLayoutEffect(step);
   return now;
 }
+/** Whose a change that waits is, and when it lands, by its number. The window gives it. Nothing for one that isn't on its way. */
+export const Arrivals = createContext<(change: number) => Pick<Arriving, "who" | "when"> | undefined>(() => undefined);
+/** What it's going to be. Not under a hand: that comes after. */
+function useComing(s: Setting, turning: boolean) {
+  const [now, set] = useState<Arriving>(), was = useRef(""), find = useContext(Arrivals);
+  const step = () => {
+    const c = turning ? undefined : s.coming?.(), by = c && find(c.change), next = c && by && { ...c, ...by }, is = next ? JSON.stringify(next) : "";
+    if (is === was.current) return;
+    was.current = is;
+    set(next);
+  };
+  useFrame(step);
+  useLayoutEffect(step);
+  return now;
+}
+/** Nearer than this there's no room for dashes, so only the tick shows. */
+const CLOSE = 0.08;
+
 /** While a ramp is on its way. What's only connected, such as a macro, isn't that. */
 function useRamping(s: Setting, turning: boolean) {
   const has = useMover(s, turning);
@@ -120,27 +137,31 @@ const put = (e: Element | null, name: string, text: string) => { if (e && e.getA
 /** Solid arc: where it was left. Thin arc: how far other things have moved it. The hand points at what's heard. */
 export function Knob(p: KnobProps) {
   const { size = "normal", value } = p, moved = useRef<SVGPathElement>(null), hand = useRef<SVGPathElement>(null);
-  const dial = useDial(p, { along: "up", reach: 160 }), pick = useContext(PickIn), has = useMover(p, dial.turning), said = useId();
-  const whole = useRef<HTMLDivElement>(null), face = useRef<HTMLDivElement>(null), number = useRef<HTMLSpanElement>(null), running = useRunning(p);
+  const dial = useDial(p, { along: "up", reach: 160 }), pick = useContext(PickIn), has = useMover(p, dial.turning), coming = useComing(p, dial.turning), said = useId();
+  const dashes = useRef<SVGPathElement>(null), tick = useRef<SVGPathElement>(null), whole = useRef<HTMLDivElement>(null), face = useRef<HTMLDivElement>(null), number = useRef<HTMLSpanElement>(null), running = useRunning(p);
   const { props: opens, menu } = useBackMenu(p.name, p.disabled ? undefined : p.menu, p.back);
   const small = size === "small", off = isOff(p);
   // A ramp or a player that's running is what's said. Once it's done, that it's off or held.
-  const note = p.ramp?.text ?? p.waiting?.text ?? (has && size === "large" ? moverLine(has) : undefined) ?? (p.movedBy && `moved by ${movedNow(has) ?? p.movedBy}`) ?? (p.back && !small ? (!off ? "Held" : p.back.again ? `Automation back ${p.back.again}` : "Automation off") : undefined);
+  const note = p.ramp?.text ?? (has && size === "large" ? moverLine(has) : undefined) ?? (coming && size === "large" ? comingLine(coming) : undefined) ?? (p.movedBy && `moved by ${movedNow(has) ?? p.movedBy}`) ?? (p.back && !small ? (!off ? "Held" : p.back.again ? `Automation back ${p.back.again}` : "Automation off") : undefined);
   useLive(p, dial.turning, (live = value, at) => {
     put(moved.current, "d", Math.abs(live - value) > 0.004 ? arc(37, value, live) : "");
     put(hand.current, "d", `M${point(12, live)}L${point(29, live)}`);
+    // While something else has it, the solid arc is at the waiting value already.
+    const to = coming && at === undefined ? arrivesAt(p, coming) : undefined;
+    put(dashes.current, "d", to !== undefined && Math.abs(to - live) >= CLOSE ? arc(52, live, to) : "");
+    put(tick.current, "d", to !== undefined ? `M${point(46, to)}L${point(58, to)}` : "");
     // A hand that has it is what moves it, also before it has turned.
     // What waits, moves it or has a hand on it is shown, and not that it was just changed.
-    const fresh = !!p.changed && !p.waiting && !p.ramp && !dial.turning && at === undefined;
+    const fresh = !!p.changed && !p.ramp && !dial.turning && at === undefined;
     flag(whole.current, "data-changed", fresh);
     // By another attribute, as the label is also how a knob is found.
     if (fresh) put(face.current, "aria-labelledby", said);
     else face.current?.removeAttribute("aria-labelledby");
-    const away = at !== undefined && !dial.turning, title = away ? heardReads(p, has, true) : off ? reads(p) : undefined;
+    const away = at !== undefined && !dial.turning, title = away ? heardReads(p, has, true) + (coming ? ` ${comingLine(coming)}.` : "") : coming ? `${reads(p)}, ${comingLine(coming)}` : off ? reads(p) : undefined;
     rewrite(number.current, running(at) ?? p.text);
     flag(number.current, "data-moving", at !== undefined);
     flag(whole.current, "data-moving", away);
-    put(face.current, "aria-valuetext", away ? heardReads(p, has) : reads(p));
+    put(face.current, "aria-valuetext", spoken(away ? heardReads(p, has) : reads(p), coming));
     if (title !== undefined) put(face.current, "title", title);
     else face.current?.removeAttribute("title");
   });
@@ -150,16 +171,17 @@ export function Knob(p: KnobProps) {
         <svg viewBox="0 0 100 100" aria-hidden>
           <path className="track" d={arc(44, 0, 1)} />
           <path className="value" d={arc(44, p.centre ? 0.5 : 0, value)} />
+          <path ref={dashes} className="dashes" />
+          <path ref={tick} className="tick" />
           {p.ramp && <path className="ramp" d={arc(44, value, p.ramp.to)} />}
           <circle className="cap" cx="50" cy="50" r="33" />
           <path ref={moved} className="live" />
           <path ref={hand} className="hand" />
           {p.ramp && <path className="target" d={`M${point(38, p.ramp.to)}L${point(50, p.ramp.to)}`} />}
         </svg>
-        {p.waiting && <span className="by waiting"><Mark who={p.waiting.who} /></span>}
-        {!p.waiting && p.changed && <span className="by changed" title={p.changed.what} aria-hidden><Mark who={p.changed.by} /></span>}
-        {!p.waiting && small && off && <OffMark setting={p} />}
-        {!p.waiting && p.at && <Has m={has} />}
+        {p.changed && <span className="by changed" title={p.changed.what} aria-hidden><Mark who={p.changed.by} /></span>}
+        {small && off && <OffMark setting={p} />}
+        {p.at && <Has m={has} />}
       </div>
       {p.onRename ? <Rename label={`Name of ${p.name}`} name={p.name} onDone={p.onRename} /> : <span className="name" aria-hidden>{p.name}</span>}
       {dial.typing ? <Type setting={p} close={dial.stopTyping} /> : <span ref={number} className="reads" aria-hidden>{p.text}</span>}
@@ -225,17 +247,30 @@ function useMeter(ref: RefObject<HTMLElement | null>, meter: Meter | undefined) 
   });
 }
 
+/** What's read aloud, with what's coming after it. It says nothing that changes from bar to bar. */
+const spoken = (words: string, coming?: Arriving) => (coming ? `${words}${words.endsWith(".") ? "" : "."} ${comingAloud(coming)}` : words);
+
 /** Puts the mark for it on a level or an amount: `--live`, and `data-live` while there is one. And the number that's heard in
- *  the bubble, with where it was left. */
+ *  the bubble, with where it was left. The same for what's coming: `--heard` and `--to`, and `data-coming`. */
 function useMark(ref: RefObject<HTMLElement | null>, s: Setting, turning: boolean, bubble: RefObject<HTMLElement | null>, running: ReturnType<typeof useRunning>) {
-  const has = useMover(s, turning);
+  const has = useMover(s, turning), coming = useComing(s, turning);
   useLive(s, turning, (live, at) => {
     const e = ref.current;
     if (!e) return;
     const away = at !== undefined && !turning, words = running(at);
     // "-12.4 dB, left at -8 dB", and then whatever else is said of it.
-    rewrite(bubble.current, words === undefined ? reads(s) : away ? words + heardBeside(s, has) : words);
-    put(e, "aria-valuetext", away ? heardReads(aloud(s), has) : reads(aloud(s)));
+    const later = coming ? `, ${comingLine(coming)}` : "";
+    rewrite(bubble.current, (words === undefined ? reads(s) : away ? words + heardBeside(s, has) : words) + later);
+    // An amount with its words under it has no bubble.
+    if (!bubble.current && later) put(e, "title", reads(s) + later);
+    else e.removeAttribute("title");
+    put(e, "aria-valuetext", spoken(away ? heardReads(aloud(s), has) : reads(aloud(s)), coming));
+    const to = coming && at === undefined ? arrivesAt(s, coming) : undefined, from = live ?? s.value;
+    if (to === undefined) e.removeAttribute("data-coming");
+    else {
+      put(e, "data-coming", Math.abs(to - from) < CLOSE ? "near" : to > from ? "up" : "down");
+      for (const [name, x] of [["--heard", from], ["--to", to]] as const) if (e.style.getPropertyValue(name) !== x.toFixed(4)) e.style.setProperty(name, x.toFixed(4));
+    }
     if (live === undefined) { if (e.dataset.live !== undefined) delete e.dataset.live; return; }
     const text = live.toFixed(4);
     if (e.style.getPropertyValue("--live") !== text) e.style.setProperty("--live", text);
@@ -269,6 +304,8 @@ export function Level({ along = "up", meter, muted, clipped, onSeen, menu: items
       {mark && <OffMark setting={s} />}
       <div ref={ref} className="slot" style={{ "--at": s.value } as CSSProperties} {...dial.props} {...opens}>
         <span className="well">{!muted && <><i className="fill" /><i className="peak" /></>}</span>
+        <i className="dashes" />
+        <i className="tick" />
         <i className="live" />
         <i className="handle" />
         <span ref={bubble} className="bubble" aria-hidden>{reads(s)}</span>
@@ -292,6 +329,8 @@ export function Amount({ ends, showText = true, menu: items, ...s }: Setting & {
       {mark && <OffMark setting={s} />}
       <div ref={ref} className="slot" style={{ "--at": s.value, "--low": Math.min(0.5, s.value), "--high": Math.max(0.5, s.value) } as CSSProperties} {...dial.props} {...opens}>
         <span className="well"><i className="fill" /><i className="zero" /></span>
+        <i className="dashes" />
+        <i className="tick" />
         <i className="live" />
         <i className="handle" />
         {!showText && <span ref={bubble} className="bubble" aria-hidden>{reads(s)}</span>}

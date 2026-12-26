@@ -32,8 +32,8 @@ function Live() {
     <main className="draft">
       <Part title="Ramp">
         <Is says="A setting that isn’t a macro" wide="macros"><RampBox /></Is>
-        <Is says="Waiting for the bar" wide="macros"><Knob {...knob} name="Energy" value={0.35} text="35 %" waiting={{ who: you, text: "to 90 %, next bar" }} /></Is>
-        <Is says="Waiting for Play" wide="macros"><Knob {...knob} name="Energy" value={0.35} text="35 %" waiting={{ who: you, text: "to 90 %, on Play" }} /></Is>
+        <Is says="Waiting for the bar" wide="macros"><Knob {...knob} name="Energy" value={0.35} text="35 %" ramp={{ to: 0.9, text: "to 90 %, next bar" }} /></Is>
+        <Is says="Waiting for Play" wide="macros"><Knob {...knob} name="Energy" value={0.35} text="35 %" ramp={{ to: 0.9, text: "to 90 %, on Play" }} /></Is>
         <Is says="Running" wide="macros"><Knob {...knob} name="Energy" value={0.6} text="60 %" ramp={{ to: 0.9, text: "to 90 %, 2 bars left" }} /></Is>
       </Part>
 

@@ -137,4 +137,4 @@ export function stillGoing(boxes: readonly GoneBox[], held: Held): GoneBox[] {
 }
 
 /** Without what moves it or turns it back on: it isn't in the song to be asked about. */
-const still = ({ levelAt, levelSays, levelMover, levelBack, panAt, panSays, panMover, panBack, muteBack, ...track }: Track): Track => track;
+const still = ({ levelAt, levelSays, levelMover, levelComing, levelBack, panAt, panSays, panMover, panComing, panBack, muteBack, ...track }: Track): Track => track;

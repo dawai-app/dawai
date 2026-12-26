@@ -52,7 +52,7 @@ export function SoundRow({ song, now, act, track: channel, selected, kept, onSel
       </div>
       <div ref={out} className={"out" + (t.muted ? " muted" : "")}>
         {t.muted && <Mute track={t.name} on back={wayBack(act, t.muteBack)} cannot={why} onPress={() => { out.current!.querySelector<HTMLElement>("[role=slider]")?.focus(); act.mute(t.id); }} />}
-        {why ? <Goes track={t} act={act} /> : <><Level along="right" name={level} value={t.level} at={t.levelAt} says={t.levelSays} mover={t.levelMover} text={t.levelText} movedBy={t.levelBy} back={wayBack(act, t.levelBack)} meter={now.meter?.(t.id)} muted={t.muted || t.hushed || reachesNothing(t as Track)} peaks={now.peaks?.(t.id)} peaksUnsaid={now.playing} onTurn={(v) => act.level(t.id, v)} menu={connects.menu({ track: t.id, setting: "level" })} {...(main && { clipped: song.master?.clipped, onSeen: act.clearClipped })} />
+        {why ? <Goes track={t} act={act} /> : <><Level along="right" name={level} value={t.level} at={t.levelAt} says={t.levelSays} mover={t.levelMover} coming={t.levelComing} text={t.levelText} movedBy={t.levelBy} back={wayBack(act, t.levelBack)} meter={now.meter?.(t.id)} muted={t.muted || t.hushed || reachesNothing(t as Track)} peaks={now.peaks?.(t.id)} peaksUnsaid={now.playing} onTurn={(v) => act.level(t.id, v)} menu={connects.menu({ track: t.id, setting: "level" })} {...(main && { clipped: song.master?.clipped, onSeen: act.clearClipped })} />
         {!main && <WhereItGoes song={song} act={act} track={t as Track} />}</>}
       </div>
       {swaps.panel}

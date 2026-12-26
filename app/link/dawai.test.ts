@@ -830,22 +830,25 @@ test("how loud each track is: until the last thing has rung out, and nothing old
 test("a setting that an edit will change later shows what's heard until then, and a hand begins there", async () => {
   const { pretend, time, dawai } = await start(), n = SONG.find((x) => x.kind === "node" && x.is === "filter")!.id as Id;
   const knob = () => dawai.known().music!.tracks.flatMap((t) => t.nodes).find((b) => b.id === n)!.settings.find((s) => s.id === "cutoff")!, reads = () => [knob().text, knob().at!()];
-  const waits = (hz: number) => pretend.place(9, 9, undefined, {}, { [n]: { cutoff: hz } }, { [n]: { cutoff: { does: "waits", change: 415 } } });
+  const waits = (hz: number) => pretend.place(9, 9, undefined, {}, { [n]: { cutoff: hz } }, { [n]: { cutoff: { does: "waits", next: { change: 415, to: 5000 } } } });
   pretend.by("a2", { set: n, field: "set.cutoff", now: 5000 });
   const later = knob();
   waits(300);
   assert.deepEqual(reads(), ["300 Hz", undefined], "it's as if it had been left there");
   assert.ok(knob().value < later.value);
   assert.equal(knob().mover!(), undefined, "nothing moves it");
+  assert.deepEqual(knob().coming!(), { change: 415, to: later.value, text: later.text }, "what it's going to be");
   const was = dawai.known().music;
   waits(300);
   assert.equal(dawai.known().music, was, "the same again draws nothing");
   pretend.say({ is: "moved", moved: [{ set: n, field: "set.cutoff", by: "p1", does: "hand", on: true, back: "song", now: 290 }] });
   waits(300);
   assert.equal(knob().text, "290 Hz", "what's told on the second connection can be from before the hand came");
+  assert.equal(knob().coming!(), undefined, "the hand comes after what waits");
   pretend.say({ is: "moved", moved: [] });
   pretend.place(9);
   assert.equal(knob().text, later.text, "it has landed");
+  assert.equal(knob().coming!(), undefined);
   waits(300);
   pretend.cut();
   await time.pass(1);
@@ -855,12 +858,13 @@ test("a setting that an edit will change later shows what's heard until then, an
 test("how far a cable moves a setting shows what's heard too, until an edit lands", async () => {
   const filter = SONG.find((x) => x.kind === "node" && x.is === "filter")!.id as Id, macro = "n900" as Id, w = "w901" as Id;
   const { pretend, dawai } = await start({}, [...SONG, { id: macro, kind: "node", in: "main", is: "macro", name: "Energy", on: true }, { id: w, kind: "cable", from: macro, to: filter, into: "cutoff", amount: 12 }] as Whole["song"]);
-  const text = () => dawai.known().music!.macros.flatMap((m) => m.links).find((l) => l.id === w)!.text, was = text();
+  const link = () => dawai.known().music!.macros.flatMap((m) => m.links).find((l) => l.id === w)!, text = () => link().text, was = text();
   pretend.by("a2", { set: w, field: "amount", now: 1 });
   const later = text();
   assert.notEqual(later, was);
-  pretend.place(9, 9, undefined, {}, { [w]: { amount: 12 } }, { [w]: { amount: { does: "waits", change: 415 } } });
+  pretend.place(9, 9, undefined, {}, { [w]: { amount: 12 } }, { [w]: { amount: { does: "waits", next: { change: 415, to: 1 } } } });
   assert.equal(text(), was);
+  assert.equal(link().coming!()?.text, later);
   pretend.place(9);
   assert.equal(text(), later, "it has landed");
 });

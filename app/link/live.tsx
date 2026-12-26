@@ -1,7 +1,7 @@
 // The window on a real song: what dawai says, given to the views, and what a person does, given to dawai.
 import ready from "virtual:ready-players";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { Movers, useFrame, type Mover, type Person } from "../look/index.ts";
+import { Arrivals, Movers, useFrame, type Mover, type Person } from "../look/index.ts";
 import { barAt } from "../views/bars.ts";
 import { inWords } from "../views/loop.ts";
 import { clipIn, placedAt, type Act, type Change, type Now, type Said, type Trouble } from "../views/model.ts";
@@ -13,12 +13,13 @@ import type { Lately } from "./changed.ts";
 import { Imports } from "./imports.ts";
 import type { Dawai, Known } from "./dawai.ts";
 import { attend } from "./here.ts";
-import { aheadOf, begun, comingOf, hereOf, leftOf, loopOf, marksOf, peopleOf, Shapes, handsOf, movedTempoOf, songOf, rowNames, type More } from "./now.ts";
+import { aheadOf, begun, comingOf, hereOf, leftOf, loopOf, marksOf, SOMEONE, peopleOf, Shapes, handsOf, movedTempoOf, songOf, rowNames, type More } from "./now.ts";
 import { rampsOf } from "./ramps.ts";
 import { useRinging } from "./ringing.ts";
 import { exportsOf } from "./exports.ts";
 import { measurementsOf } from "./measuring.ts";
 import { launchedAt } from "./plays.ts";
+import { moment } from "./stopped.ts";
 import { removedBy } from "./who.ts";
 import { noLongerClips } from "./keep.ts";
 import { savedAs, useSaving } from "./saving.ts";
@@ -96,6 +97,11 @@ export function Live({ dawai, quit, stuck: ended, onAgain, onFirst, first }: { d
     return { ...(by && { who: by }), ...(m.ends !== undefined && music && { left: leftOf(m.ends, music, dawai.beat(), dawai.running(), bars) }) };
   }, [dawai, who]);
 
+  const arrives = useCallback((change: number) => {
+    const { waiting, music, playback } = newest.current, w = waiting.find((w) => w.number === change);
+    return w && !w.undone_by ? { who: who.get(w.who) ?? SOMEONE, when: !playback.playing && !w.held ? "once you press Play" : moment(w, music) } : undefined;
+  }, [who]);
+
   const [about] = useState(() => new AboutText());
   useEffect(() => heldOnLeaving(about, () => dawai.known().state === "on", window), [about, dawai]);
   // Another song: a notice or a refusal about the last one has numbers and ids that can be something else in this one. So they
@@ -152,7 +158,7 @@ export function Live({ dawai, quit, stuck: ended, onAgain, onFirst, first }: { d
   if (ended && known.state === "opening") return <><NoDrops /><Stopped again={onAgain} /></>;
   if (known.state === "opening") return <><NoDrops /><NotYet there={known.there} quit={quit} /></>;
   // By `key`: it keeps what's selected and open by ids, so it begins afresh with another song.
-  return <Movers value={names}><Window key={known.songs} songs={known.songs} about={about} none={!music} fault={fault} quit={quit} song={song} now={now} act={act} trouble={ended && known.state !== "on" && known.state !== "stopped" ? "stopped" : troubleOf(known)} saved={savedAs(known.saving)} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} volume={volume} unheard={playback.unheard} said={inTurn(said)} onSaid={(id) => { failedClosed(id); unsay(id); }} importing={importing} onChosen={dawai.choose} first={known.songs ? undefined : first} /></Movers>;
+  return <Movers value={names}><Arrivals value={arrives}><Window key={known.songs} songs={known.songs} about={about} none={!music} fault={fault} quit={quit} song={song} now={now} act={act} trouble={ended && known.state !== "on" && known.state !== "stopped" ? "stopped" : troubleOf(known)} saved={savedAs(known.saving)} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} volume={volume} unheard={playback.unheard} said={inTurn(said)} onSaid={(id) => { failedClosed(id); unsay(id); }} importing={importing} onChosen={dawai.choose} first={known.songs ? undefined : first} /></Arrivals></Movers>;
 }
 
 /** Who last changed the text about the song, or took such a change back, of what this window saw happen. */

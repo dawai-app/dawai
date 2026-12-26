@@ -1,6 +1,6 @@
 // What the three views need to be drawn, in plain words. They own none of it: whoever connects them to the core turns
 // the song into this, and turns `Act` into the same actions agents send.
-import type { Message, Meter, Mover, Note, On, Person } from "../look/index.ts";
+import type { Coming as Later, Message, Meter, Mover, Note, On, Person } from "../look/index.ts";
 import type { Asks, Exporting, FindingPush, Measuring, Found, SettingInfo, SongName } from "../link/messages.ts";
 import type { AmountScale } from "../link/units.ts";
 export type { SongName };
@@ -17,7 +17,7 @@ export interface Placed { clip: Clip; from: number; beats: number; into?: number
 /** `movedBy`: a macro. `moved`: anything moves it, such as an LFO. `words`: it holds a recording or some text, so there's nothing
  *  to turn: only `text` says what's in it. `recording`: it's one that a person chooses, such as Grains'. `id`: the one that's
  *  chosen, which can be a slice. */
-export interface Setting { id?: string; name: string; value: number; live?: number; at?: () => number | undefined; says?: (at: number) => string; mover?: () => Mover | undefined; text: string; movedBy?: string; moved?: boolean; words?: boolean; recording?: { id?: string }; fixed?: boolean; back?: WayBack; fast?: true }
+export interface Setting { id?: string; name: string; value: number; live?: number; at?: () => number | undefined; says?: (at: number) => string; mover?: () => Mover | undefined; coming?: () => Later | undefined; text: string; movedBy?: string; moved?: boolean; words?: boolean; recording?: { id?: string }; fixed?: boolean; back?: WayBack; fast?: true }
 /** A setting something has moved, as dawai says it, with the way back. Without `held` its automation is off. With it, it has
  *  none, and `held` is what it was, such as "35 %". `since`: "Moss’s ramp" or "Moss turned it", when someone else turned it off.
  *  `again`: its automation has it back by itself, "at bar 17" or "at the next Play". */
@@ -187,6 +187,7 @@ export interface Track {
   levelAt?: Setting["at"];
   levelSays?: Setting["says"];
   levelMover?: Setting["mover"];
+  levelComing?: Setting["coming"];
   levelBy?: string; // what else moves the level: "Energy", "3 things" or "automation"
   levelBack?: WayBack;
   panBack?: WayBack;
@@ -198,6 +199,7 @@ export interface Track {
   panAt?: Setting["at"];
   panSays?: Setting["says"];
   panMover?: Setting["mover"];
+  panComing?: Setting["coming"];
   panBy?: string;
   muted?: boolean;
   soloed?: boolean;
@@ -230,7 +232,7 @@ export type Connected = { refused: string } | { macro: string; link: string; gro
  *  without the track's name for a control on that track. `to`: the id of the box, macro or control, or of the track for its own
  *  level or pan, and `setting`: the setting's id. `macro`: its id, if it's a macro. `value`: how far, from 0 to 1 with none in the middle, and `text` the same in words. Without `scale`
  *  nobody said how far it can go. The tempo is `to` "song", and the id is made up, as it's no cable. `note`: what stands under it. */
-export interface MacroLink { note?: string; id: string; says: string; to?: string; setting?: string; macro?: string; value: number; text: string; scale?: AmountScale }
+export interface MacroLink { note?: string; id: string; says: string; to?: string; setting?: string; macro?: string; value: number; text: string; scale?: AmountScale; coming?: () => Later | undefined }
 /** About to land, counted in bars from now. `long`: it takes that many, such as a ramp, and with `bar` 0 or less it's running.
  *  `when`: instead of the bar, when nobody can say which, or when the song doesn't get there. `waits`: what it waits for, after
  *  "Waits for". `loading`: that's a recording, so it can't land before it's loaded. `refused`: why it couldn't be cancelled.

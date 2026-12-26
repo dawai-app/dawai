@@ -80,6 +80,9 @@ export class Held {
   /** Whether something lies over what the song has there: where a hand has it, what's heard until an edit lands, or a request that shows. */
   isSet(id: Ref, field: string) { return this.#over().some((s) => "set" in s && s.set === id && s.field === field); }
 
+  /** The same, but for what's only heard until an edit lands. */
+  isTaken(id: Ref, field: string) { return [...this.#moved, ...this.#asked.flatMap((a) => plain(a.steps))].some((s) => "set" in s && s.set === id && s.field === field); }
+
   /** Lays a request over the song. The same number again takes the place of what it asked before. One with an action in it
    *  doesn't show before its answer: only dawai knows what that comes to. */
   ask(ask: number, steps: readonly Step[]) {
