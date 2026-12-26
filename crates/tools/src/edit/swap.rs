@@ -1,6 +1,6 @@
-//! Puts another node in a node's place, or another instrument on a track. The song keeps what still fits; here are the
-//! words around that, and what an agent could ask that the song would only refuse in its own.
-use super::add::{Role, all_that_are, fill, kind_of, role, settings, within};
+//! Puts another node in a node's place, or another instrument or ready-made sound on a track. The song keeps what still fits;
+//! here are the words around that, and what an agent could ask that the song would only refuse in its own.
+use super::add::{Role, all_that_are, fill, kind_of, ready_sound, role, settings, within};
 use super::remove::what_moved_it;
 use super::step::{Fields, maybe, needed, only, with_article};
 use super::{Making, from_draft};
@@ -8,15 +8,19 @@ use crate::Refusal;
 use crate::about::{capital, few, info, kind_name, listed, track_of};
 use crate::look::values::Reading;
 use crate::names::Thing;
-use crate::places::plain;
-use song::{Id, Kind, NodeInfo, Record, Step, Swap, SwapInstrument, Value};
+use crate::places::{Rows, plain};
+use song::{Id, Kind, NodeInfo, Record, Step, Swap, SwapInstrument, Value, Went};
 use stage::levels;
 use std::collections::BTreeSet;
 
 const SWAP: &str = "Use {\"swap\": \"bass/filter\", \"is\": \"stutter\"}";
 
 pub fn swap(draft: &mut Making, fields: &Fields) -> Result<String, Refusal> {
-    only(fields, "swap", &["swap", "is", "name", "set", "inside"])?;
+    only(
+        fields,
+        "swap",
+        &["swap", "is", "sound", "name", "set", "inside"],
+    )?;
     let id = {
         let reading = draft.reading();
         let Thing { id, part } = reading.names.find(needed(fields, "swap", SWAP)?)?;
@@ -27,7 +31,14 @@ pub fn swap(draft: &mut Making, fields: &Fields) -> Result<String, Refusal> {
         }
         id
     };
+    let has_sound = fields.get("sound").is_some_and(|sound| !sound.is_null());
     match id.kind() {
+        Kind::Track if has_sound => with_sound(draft, fields, id),
+        _ if has_sound => {
+            let wrong = "A ready-made \"sound\" takes the place of a track's whole instrument";
+            let fix = "Name the track in \"swap\", or say \"is\" for one node";
+            Err(Refusal::new(wrong, fix))
+        }
         Kind::Track => instrument(draft, fields, id),
         _ => node(draft, fields, id),
     }
@@ -394,15 +405,117 @@ fn begins_low(draft: &mut Making, node: Id, old: &levels::Old) -> Result<Option<
     Ok(Some(format!("{name} is {level} dB")))
 }
 
+/// What an agent asks to have on the master track, which has nothing to swap.
+fn not_on_master(track: Id, on: &str) -> Result<(), Refusal> {
+    if track != Id::MAIN {
+        return Ok(());
+    }
+    let wrong = format!("{on} has no instrument: every other track ends there");
+    Err(Refusal::new(wrong, "Swap that of another track"))
+}
+
+/// What was on a track, to tell what went with its old sound.
+struct Before {
+    nodes: Vec<(Id, String)>,
+    moved: Vec<Moved>,
+    /// Curves and players, also those in clips, which stay.
+    movers: [BTreeSet<Id>; 2],
+}
+
+impl Before {
+    fn of(reading: &Reading, track: Id) -> Before {
+        // What went can't be asked for its name afterwards.
+        let nodes = reading.song.of(Kind::Node).map(|(id, _)| id);
+        let nodes = nodes.filter(|id| track_of(reading.song, *id) == Some(track));
+        let nodes: Vec<(Id, String)> = nodes.map(|id| (id, reading.names.name(id))).collect();
+        let moved = what_moves(reading, &nodes);
+        let movers = [Kind::Curve, Kind::Player].map(|kind| {
+            let all = nodes.iter();
+            all.flat_map(|(node, _)| reading.song.naming_of(*node, kind))
+                .collect::<BTreeSet<Id>>()
+        });
+        Before {
+            nodes,
+            moved,
+            movers,
+        }
+    }
+
+    /// The sentences about what went, once it has. `went` is what the song took away.
+    fn gone<'a>(self, reading: &Reading, went: impl Iterator<Item = &'a Id>) -> String {
+        let went = went.filter_map(|id| {
+            let mut all = self.nodes.iter();
+            all.find(|(one, _)| one == id).map(|(_, name)| name.clone())
+        });
+        let went: Vec<String> = went.collect();
+        let mut says = match went.is_empty() {
+            true => ". It had none before".into(),
+            false => format!(". Gone with the old one: {}", listed(&went)),
+        };
+        let song = reading.song;
+        let [curves, players] = self
+            .movers
+            .map(|all| all.iter().filter(|id| song.get(**id).is_none()).count());
+        let with = what_moved_it(curves, players);
+        if !with.is_empty() {
+            says.push_str(&format!(", and with it {}", few(&with)));
+        }
+        // What lost its trigger is told at the end of every edit. If both ends went, there's nothing left to say it of.
+        let lost = self.moved.into_iter().filter(|one| {
+            let stays = |id: Id| song.get(id).is_some();
+            !stays(one.cable) && (stays(one.from) || stays(one.to))
+        });
+        let lost: Vec<String> = lost.map(|one| one.says).collect();
+        if !lost.is_empty() {
+            says.push_str(&format!(". {}", few(&lost)));
+        }
+        says
+    }
+}
+
+/// One of the sounds that come with dawai in place of a track's instrument, as "Use" in the window does it: the file's own
+/// records, at its own levels.
+fn with_sound(draft: &mut Making, fields: &Fields, track: Id) -> Result<String, Refusal> {
+    if let Some(other) = ["is", "name", "set", "inside"]
+        .into_iter()
+        .find(|field| fields.get(*field).is_some_and(|value| !value.is_null()))
+    {
+        let wrong = format!("A ready-made sound comes as it is, so it can't have \"{other}\"");
+        let fix = format!("Leave \"{other}\" out. Change what's in the sound in a later step");
+        return Err(Refusal::new(wrong, fix));
+    }
+    let ready = draft.ready;
+    let sound = ready_sound(ready, maybe(fields, "sound")?.unwrap_or_default())?;
+    let (on, before) = {
+        let reading = draft.reading();
+        let on = reading.names.name(track);
+        not_on_master(track, &on)?;
+        (on, Before::of(&reading, track))
+    };
+    let (_, went): (_, Went) = from_draft(draft, |draft| {
+        draft.replace_sound(track, |draft| draft.put_sound(sound, track))
+    })?;
+    let reading = draft.reading();
+    let mut says = format!("{on} has the sound {} now", sound.name);
+    let went = went
+        .sources
+        .iter()
+        .chain(&went.effects)
+        .chain(&went.controls);
+    says.push_str(&before.gone(&reading, went));
+    let rows = Rows::of_track(reading.song, track).said();
+    if !rows.is_empty() {
+        says.push_str(&format!(". Its notes have names: {}", few(&rows)));
+    }
+    Ok(says)
+}
+
 fn instrument(draft: &mut Making, fields: &Fields, track: Id) -> Result<String, Refusal> {
-    let (swap, on, inside, before, moved, movers) = {
+    let (swap, on, inside, before) = {
         let reading = draft.reading();
         let names = &reading.names;
         let on = names.name(track);
-        if track == Id::MAIN {
-            let wrong = format!("{on} has no instrument: every other track ends there");
-            return Err(Refusal::new(wrong, "Swap that of another track"));
-        }
+        not_on_master(track, &on)?;
         let kind = kind_of(reading.song, maybe(fields, "is")?, &on)?;
         if role(kind) != Role::Source {
             let wrong = format!(
@@ -433,18 +546,7 @@ fn instrument(draft: &mut Making, fields: &Fields, track: Id) -> Result<String, 
             box_name: names.free(track, "Notes box"),
             set: vec![],
         };
-        // What went can't be asked for its name afterwards.
-        let nodes = reading.song.of(Kind::Node).map(|(id, _)| id);
-        let nodes = nodes.filter(|id| track_of(reading.song, *id) == Some(track));
-        let nodes: Vec<(Id, String)> = nodes.map(|id| (id, names.name(id))).collect();
-        let moved = what_moves(&reading, &nodes);
-        // Curves and players, also those in clips, which stay.
-        let movers = [Kind::Curve, Kind::Player].map(|kind| {
-            let all = nodes.iter();
-            all.flat_map(|(node, _)| reading.song.naming_of(*node, kind))
-                .collect::<BTreeSet<Id>>()
-        });
-        (swap, on, inside, nodes, moved, movers)
+        (swap, on, inside, Before::of(&reading, track))
     };
     // It's asked while the old one is still there.
     let old = levels::Old::of(draft.records(), track);
@@ -472,31 +574,8 @@ fn instrument(draft: &mut Making, fields: &Fields, track: Id) -> Result<String, 
         says.push_str(&format!(", a Notes box with {} in it", few(&inside)));
     }
     let went = swapped.sources.iter().chain(&swapped.effects);
-    let went = went.chain(&swapped.controls).filter_map(|id| {
-        let mut all = before.iter();
-        all.find(|(one, _)| one == id).map(|(_, name)| name.clone())
-    });
-    let went: Vec<String> = went.collect();
-    says.push_str(&match went.is_empty() {
-        true => ". It had none before".into(),
-        false => format!(". Gone with the old one: {}", listed(&went)),
-    });
-    let song = reading.song;
-    let [curves, players] =
-        movers.map(|all| all.iter().filter(|id| song.get(**id).is_none()).count());
-    let with = what_moved_it(curves, players);
-    if !with.is_empty() {
-        says.push_str(&format!(", and with it {}", few(&with)));
-    }
-    // What lost its trigger is told at the end of every edit. If both ends went, there's nothing left to say it of.
-    let lost = moved.into_iter().filter(|one| {
-        let stays = |id: Id| song.get(id).is_some();
-        !stays(one.cable) && (stays(one.from) || stays(one.to))
-    });
-    let lost: Vec<String> = lost.map(|one| one.says).collect();
-    if !lost.is_empty() {
-        says.push_str(&format!(". {}", few(&lost)));
-    }
+    let went = went.chain(&swapped.controls);
+    says.push_str(&before.gone(&reading, went));
     if !low.is_empty() {
         says.push_str(&format!(". It begins low: {}", few(&low)));
     }
