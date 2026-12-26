@@ -13,7 +13,7 @@ import { amountPlace, amountWords, asNumber, atPlace, moving as words, noteNames
 export type Music = Pick<Song, "name" | "bars" | "time" | "tempos" | "signatures" | "key" | "sections" | "tracks" | "rows" | "master" | "macros" | "shared" | "recordings" | "off" | "apart"> & { made?: readonly Made[] };
 /** A player of the song, for its row in the list: what it is and where, how often it plays, and who made it, by name. `master`:
  *  it has a setting of Master's. */
-export interface Made { id: string; name: string; master?: true; what: string; when: string; by: string }
+export interface Made { id: string; name: string; master?: true; what: string; when: string; by: string; setting?: true }
 /** `since`: whose ramp or player took it, if that was someone else's. `file`: see `Taken`. */
 interface TakenHere { node: Ref; setting: string; curve: boolean; file?: "curve" | "song"; since?: string }
 
@@ -138,7 +138,7 @@ export class Shown {
       // What it moves says so by its name.
       // A send is called by the track it goes to.
       if (now?.kind === "track" && was?.kind === "track" && was.name !== now.name) for (const w of this.#held.naming(id, "cable")) if (w.to === id) touch(w.from);
-      if (now?.kind === "node" && now.is === "macro" && was?.kind === "node" && was.name !== now.name) for (const w of this.#held.naming(id, "cable")) if (w.from === id) touch(w.to);
+      if (now?.kind === "node" && now.is === "macro" && was?.kind === "node" && was.name !== now.name) for (const w of this.#held.naming(id, "cable")) touch(w.from === id ? w.to : w.from);
     }
     for (const id of stale) { this.#clips.delete(id); this.#placed.delete(id); }
     for (const [id, was] of changes) for (const x of [was, this.#held.get(id)]) if (x?.kind === "note") this.#notes.delete(x.in);
@@ -180,7 +180,7 @@ export class Shown {
       const on = p.on as Ref, clip = this.#held.is(on, "clip"), track = clip && this.#held.is(clip.in as Ref, "track")?.name;
       const where = p.setting !== undefined ? this.called(on, p.setting)[0] : clip ? (track ?? "a track") : "the song";
       const node = this.#held.is(on, "node");
-      return { id: p.id as string, name: p.name, ...(node && this.#trackOf(node) === "main" && { master: true as const }), what: `${p.name} on ${where}`, clip: clip?.name, when: clip ? "every loop" : "every 4 bars", by: p.by };
+      return { id: p.id as string, name: p.name, ...(node && this.#trackOf(node) === "main" && { master: true as const }), what: `${p.name} on ${where}`, clip: clip?.name, when: clip ? "every loop" : "every 4 bars", by: p.by, ...(p.setting !== undefined && { setting: true as const }) };
     });
     return all.map(({ clip, ...one }, _, made) => (clip && made.filter((o) => o.what === one.what).length > 1 ? { ...one, what: one.what.replace(/ on ([^]*)$/, ` on “${clip}”, $1`) } : one));
   }
@@ -360,17 +360,22 @@ export class Shown {
     const mixes = heard.findLastIndex((n) => !looseAt(n) && !isLate(n) && from.get(boxOf.get(n.id) ?? n.id)?.some((w) => parts.has(w.to as Ref)));
     // Sound from another track goes straight on to the mixer, unless something here takes it first.
     const comes = own.find((n) => n.own && n.is === "in"), reached = mixes >= 0 || (held.naming(t.id, "cable").some((w) => w.to === t.id && w.into === "sound") && !!comes && held.naming(comes.id, "cable").some((w) => w.from === comes.id && parts.has(w.to as Ref)));
-    const controls: Control[] = inOrder.flatMap((n) => {
-      if (info(n)?.gives !== "control" || n.is === "macro") return [];
+    const moving = inOrder.filter((n) => info(n)?.gives === "control" && n.is !== "macro");
+    const named = [...nodes, ...moving.map((n) => ({ id: n.id as string, name: nameOf(n, info(n)) }))];
+    const controls: Control[] = moving.map((n) => {
+      const cables = from.get(n.id) ?? [], links = [...cables].sort(byAge).flatMap((w) => this.#link(w, t.id, named) ?? []);
       // Under the first of what it moves.
-      const [moves] = (from.get(n.id) ?? []).flatMap((w) => {
+      const [moves, ...more] = cables.flatMap((w) => {
         const node = heard.findIndex((h) => h.id === w.to), setting = node < 0 ? -1 : (info(heard[node]!)?.settings.findIndex((s) => s.id === w.into) ?? -1);
         return setting < 0 ? [] : [{ node, setting }];
       }).sort((a, b) => a.node - b.node || a.setting - b.setting);
-      if (moves) return [{ ...this.#node(n), moves }];
-      // One with a cable that the patch can't draw, such as into another control, moves something: it stays out.
-      if (from.get(n.id)?.length) return [];
-      return [this.#node(n, undefined, { state: n.on ? "Moves nothing yet" : "Off, moves nothing yet", ...(boxOf.has(n.id) && { inside: boxOf.get(n.id)! }) })];
+      if (moves) {
+        const also = [...new Set(more.map((x) => x.node))].filter((x) => x !== moves.node);
+        return { ...this.#node(n), moves, links, ...(also.length && { also }) };
+      }
+      const [one] = links, what = links.length > 1 ? `${links.length} things` : one && (one.to === t.id ? `the ${one.says.toLowerCase()}` : one.says);
+      const state = what === undefined ? (n.on ? "Moves nothing yet" : "Off, moves nothing yet") : n.on ? `Moves ${what}` : `Off, moves ${what}`;
+      return this.#node(n, undefined, { state, links, ...(boxOf.has(n.id) && { inside: boxOf.get(n.id)! }) } as Partial<Control>);
     });
     // One that this window doesn't know may play notes, for all it can tell.
     return { nodes, mixes, late, reached, goesBack: goesBack.length ? same(was?.goesBack, goesBack) : undefined, controls: same(was?.controls, controls), plays: top.some((n) => { const i = info(n); return !i || i.notes || i.holds; }) };
@@ -536,21 +541,23 @@ export class Shown {
     return name === undefined ? "Nothing" : slice ? `Slice of ${name}` : name;
   }
 
-  /** What a macro's cable moves, in words, and how far. */
-  #link(w: Of<"cable">): MacroLink | undefined {
+  /** What a macro's or a control's cable moves, in words, and how far. `own`: the track the control is on, which goes
+   *  unsaid, and `here`: what's on it, by name. A macro has neither. */
+  #link(w: Of<"cable">, own?: Ref, here?: readonly { id: string; name: string }[]): MacroLink | undefined {
     const n = this.#held.is(w.to, "node"), s = n && this.#nodes.get(n.is)?.settings.find((x) => x.id === w.into);
     if (!n || !s) return undefined;
     const scale = s.amount && { unit: s.unit, moves: s.moves, ...s.amount }, x = w.amount ?? (s.moves === "times" ? 1 : 0);
-    const link = { id: w.id, value: scale ? amountPlace(scale, x) : 0.5, text: scale ? `up to ${amountWords(scale, x)}` : "", ...(scale && { scale }) };
+    const link = { id: w.id, to: n.own ? (n.in as string) : (n.id as string), setting: s.id, value: scale ? amountPlace(scale, x) : 0.5, text: scale ? `up to ${amountWords(scale, x)}` : "", ...(scale && { scale }) };
     if (n.is === "macro") return { ...link, says: n.name, macro: n.id };
     const at = this.#trackOf(n), track = at === "main" ? "Master" : (this.#held.is(at, "track")?.name ?? "Track");
-    if (n.own) return { ...link, says: `${track}: ${s.name.toLowerCase()}` };
-    if (n.is === "feed") return { ...link, says: this.named(n.id, s.id).replace(`${track} `, `${track}: `) };
+    const on = at === own ? "" : `${track}: `;
+    if (n.own) return { ...link, says: on ? on + s.name.toLowerCase() : s.name };
+    if (n.is === "feed") return { ...link, says: on + this.named(n.id, s.id).slice(track.length + 1) };
     // A box goes by the name it has in Sound. Where two there have the same, the Notes box they're in says which.
-    const there = this.#tracks.get(at), boxes = there ? [...there.nodes, ...there.controls] : [];
+    const there = this.#tracks.get(at), boxes = on === "" ? here! : there ? [...there.nodes, ...there.controls] : [];
     const called = (id: string) => boxes.find((x) => x.id === id)?.name, name = called(n.id) ?? nameOf(n, this.#nodes.get(n.is));
     const within = boxes.filter((x) => x.name === name).length > 1 ? called(n.in) : undefined;
-    return { ...link, says: `${track}: ${within ? `${within}, ` : ""}${name} ${s.name.toLowerCase()}` };
+    return { ...link, says: `${on}${within ? `${within}, ` : ""}${name} ${s.name.toLowerCase()}` };
   }
 
   /** The track a node is on, also when it's in a Notes box there. */
@@ -564,10 +571,10 @@ export class Shown {
     return all.flatMap((n) => {
       const value = this.#settings(n)[0];
       if (!value) return [];
-      const from = this.#held.naming(n.id, "cable").filter((w) => w.from === n.id), number = (w: { id: string }) => Number(/\d+$/.exec(w.id)?.[0] ?? 0);
+      const from = this.#held.naming(n.id, "cable").filter((w) => w.from === n.id);
       const to = from.flatMap((w) => this.#held.is(w.to, "node") ?? []);
       const { id: _, name: __, ...reads } = value;
-      return [{ id: n.id, name: n.name, ...reads, movesMacros: to.filter((x) => x.is === "macro").map((x) => x.id), links: [...from].sort((a, b) => number(a) - number(b)).flatMap((w) => this.#link(w) ?? []),
+      return [{ id: n.id, name: n.name, ...reads, movesMacros: to.filter((x) => x.is === "macro").map((x) => x.id), links: [...from].sort(byAge).flatMap((w) => this.#link(w) ?? []),
         moves: to.flatMap((x) => { const id = this.#trackOf(x), node = this.#tracks.get(id)?.nodes.findIndex((b) => b.id === x.id) ?? -1; return node < 0 ? [] : [{ track: id, node }]; }) }];
     });
   }
@@ -582,5 +589,8 @@ export function side(at: number) {
 /** Its own name, or else the proper name of what it is: "Filter", never "filter". */
 export const nameOf = (n: Of<"node">, info?: NodeInfo) => (n.name && n.name !== n.is ? n.name : (info?.name ?? n.name));
 const isNamed = (n: Of<"node">, info?: NodeInfo) => ![n.is, info?.name].some((x) => x?.toLowerCase() === nameOf(n, info).toLowerCase());
+
+/** The older first. */
+const byAge = (a: { id: string }, b: { id: string }) => Number(/\d+$/.exec(a.id)?.[0] ?? 0) - Number(/\d+$/.exec(b.id)?.[0] ?? 0);
 
 const same = <T>(was: T | undefined, now: T) => (was && JSON.stringify(was) === JSON.stringify(now) ? was : now);

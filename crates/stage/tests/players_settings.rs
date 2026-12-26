@@ -69,7 +69,7 @@ fn one_that_only_moves_settings_lets_no_written_note_go() {
     assert!(!landed.iter().any(lets_go), "{landed:?}");
     let performed = t.stage.performed(Ticks(0));
     let by = performed.players.get(&t.tracks[0]);
-    assert!(by.is_none_or(|by| by.given.is_none() && by.over.0 < 0));
+    assert!(by.is_none_or(|by| by.given.is_empty() && by.over.0 < 0));
 }
 
 #[test]
@@ -331,7 +331,7 @@ fn notes_and_settings_are_given_apart() {
     let given = |t: &Tried| {
         let performed = t.stage.performed(Ticks(0));
         let by = performed.players.get(&t.tracks[0]);
-        by.is_some_and(|by| by.given.is_some())
+        by.is_some_and(|by| !by.given.is_empty())
     };
     t.cue(vec![t.starts(0)]);
     for (bars, notes, has) in [
@@ -533,7 +533,7 @@ fn a_choice_that_the_new_node_lacks_doesnt_stop_the_player() {
     t.plays_on(4.5, gives);
     assert_eq!((is(&t), t.has(), t.runs(0)), ("White".into(), None, true));
     let tracks = t.stage.performed(Ticks(0)).players;
-    assert!(tracks[&t.tracks[0]].given.is_some(), "its notes play on");
+    assert!(tracks[&t.tracks[0]].given.len() == 1, "its notes play on");
 }
 
 /// The first turn was undone, so the player had it when the hand came again.
@@ -645,7 +645,7 @@ fn a_clip_that_moves_to_another_track_takes_what_its_player_plays_with_it() {
     };
     let plays_on = |t: &Tried| {
         let all = t.stage.performed(Ticks(0)).players;
-        let all = all.into_iter().filter(|(_, by)| by.given.is_some());
+        let all = all.into_iter().filter(|(_, by)| !by.given.is_empty());
         all.map(|(track, _)| track).collect::<Vec<_>>()
     };
     t.plays_on(1.25, answer);

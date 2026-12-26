@@ -19,3 +19,8 @@
 - **The window on the real program:** `npm run window`, hand out `dist/window/`, and start dawai with `--first-song --stepped --window-page <address>`, with no slash at the end. Write `{"do":"go on","samples":1584}` to its input every 33 ms: each answer's `loudest` shows whether there was sound. First song has no automation, and its Chord and Echo tracks are silent in the first bars. Without a build, take dawai from a draft release `rehearsal-<commit>` (`gh release download`).
 - **Trying Undo on a knob:** each arrow or PageUp press is its own edit, so drag once. A refusal line quotes other rows' titles, so press Cancel by its full name, `Cancel: <title>`.
 - **Make a scrolling box lower and drag back near its top:** the browser can move it.
+- **`problems(page)` can scroll the page,** so measure a box again after it. It can't read a state such as "Off" on the selected track's row, whose `::after` mark is in the way. axe skips single letters.
+- **The pretend song can hide what `app/link/shown.ts` does to a real one:** try a change to the Sound tab on a real dawai too.
+- **The Song, Clips and Sound switch** has `role=tab`.
+- **After "Whole song" on First song the ruler is 72 bars wide,** and a click goes to the bar clicked, so click a beat past the line.
+- **To select bars by dragging,** start on an empty bar, not on a clip.

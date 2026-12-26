@@ -412,3 +412,31 @@ test("a 7/8 clip from the timeline is still 7/8 in the grid. One in the song's f
   assert.deepEqual(await pasted(act.takeClips({ tracks: [bass], from: 8, to: 16 })!), [7, 8], "part of it, copied as bars");
   assert.deepEqual(await pasted(before), [undefined, undefined]);
 });
+
+test("a row is duplicated, moved and deleted as one edit each, and a delete says how many clips went with it", async () => {
+  let verse = "", empty = "", beat = "", keys = "";
+  const { act, said, asked, bass, lead, pretend } = await start((w) => {
+    const track = (name: string) => w.song.find((r) => r.kind === "track" && r.name === name)!.id;
+    verse = w.add("row", "r", { name: "Verse", order: 1 }); empty = w.add("row", "r", { name: "Row 2", order: 2 });
+    beat = w.clip(track("Bass"), "Beat", { row: verse, loop: 4 }).clip;
+    keys = w.clip(track("Lead"), "Chords", { row: verse, loop: 16 }).clip;
+  });
+  const sent = () => (asked().at(-1) as Extract<Ask, { is: "edit" }>).steps, row = { make: { id: "?row", kind: "row", name: "Row 3", order: 3 } };
+  pretend.acts = { did: [] };
+  await act.duplicateRow(verse, "Verse");
+  assert.deepEqual(sent(), [row, { do: "reorder", id: "?row", place: { after: verse } }, { do: "copy_clips", as: ["?copy0", "?copy1"], copies: [{ id: beat, to: { in: bass, row: "?row" } }, { id: keys, to: { in: lead, row: "?row" } }] }]);
+  pretend.acts = { did: [] };
+  await act.duplicateRow(empty, "Row 2");
+  assert.deepEqual(sent(), [row, { do: "reorder", id: "?row", place: { after: empty } }]);
+  pretend.acts = { did: [] };
+  await act.moveRow(empty, "Row 2", true);
+  assert.deepEqual(sent(), [{ do: "reorder", id: empty, place: "first" }]);
+  pretend.acts = { did: [] };
+  await act.moveRow(verse, "Verse", false);
+  assert.deepEqual(sent(), [{ do: "reorder", id: verse, place: { after: empty } }]);
+  said.length = 0;
+  pretend.acts = { did: [] };
+  await act.removeRow(verse, "Verse");
+  assert.deepEqual(sent(), [{ remove: verse }]);
+  assert.deepEqual([said.at(-1)!.text, said.at(-1)!.actions![0]!.name], ["Deleted “Verse” and its 2 clips.", "Undo"]);
+});

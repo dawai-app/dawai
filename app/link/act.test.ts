@@ -651,5 +651,5 @@ test("a refused undo says why without dawai's numbers, and has one way to each c
   pretend.refusal = { ...CHANGED(second), causes: [cause(second, "Reply"), cause(first, "Bass Cutoff")] };
   act.back!("undo");
   await settled();
-  assert.deepEqual([said.at(-1)!.text, said.at(-1)!.way], [`“Your last change” wasn’t undone. Change ${second} has changed it since.`, { text: "Reply, by Moss", line: String(second) }]);
+  assert.deepEqual([said.at(-1)!.text, said.at(-1)!.way], [`Your last change wasn’t undone. Change ${second} has changed it since.`, { text: "Reply, by Moss", line: String(second) }]);
 });

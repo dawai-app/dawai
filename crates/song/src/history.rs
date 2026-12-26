@@ -428,7 +428,7 @@ impl History {
             _ => "changed it".to_string(),
         };
         let wrong = format!("change {change} has {did} since");
-        let fix = format!("Undo change {change} first");
+        let fix = format!("{UNDO_CHANGE}{change} first");
         let refusal = Refusal::new(wrong, fix).why(first.why);
         let refusal = match first.field {
             Some(field) => refusal.at(first.id, field),
@@ -484,7 +484,14 @@ struct Clash {
     change: u64,
 }
 
-const TOO_OLD: &str = "The history doesn't go back that far. Change it back by hand";
+/// What a fix starts with that names a change to undo first. The number comes next. It's public
+/// because a person sees no change numbers, so the window leaves such a fix out or gives its
+/// own words.
+pub const UNDO_CHANGE: &str = "Undo change ";
+
+/// The fix when a change is too old to undo. It's public so that a window can tell this refusal
+/// from others, and say in its own words what's wrong.
+pub const TOO_OLD: &str = "The history doesn't go back that far. Change it back by hand";
 
 impl Trace {
     fn field(&self, field: Field) -> Option<Place> {
