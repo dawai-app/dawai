@@ -9,6 +9,18 @@ import { mastered } from "../link/songs.ts";
 
 const gallery = theGallery(), { eq, limiter } = mastered();
 const answered = async (page: Page) => { await frames(page); await page.waitForFunction(() => !(window as unknown as Its).pretend.unanswered); await settled(page); };
+/** What the next move, copy or removal of the box `id` on Master comes to: it changes places with the box that sends to it, has a
+ *  copy after it, or goes, with its cables joined up. */
+const actsAs = (page: Page, id: string, does: "move" | "copy" | "remove") => page.evaluate(({ id, does }) => {
+  const { pretend } = window as unknown as Its, all = [...pretend.song.values()];
+  const cables = all.flatMap((t) => (t.kind === "cable" ? [t] : [])), sound = cables.filter((c) => c.into === "sound");
+  const into = (to: string) => sound.find((c) => c.to === to)!, out = sound.find((c) => c.from === id)!, box = all.find((t) => t.id === id)!;
+  const set = (thing: string, field: string, now: string) => ({ set: thing, field, now });
+  const did = does === "move" ? [set(into(into(id).from).id, "to", id), set(into(id).id, "from", id), set(into(id).id, "to", into(id).from), set(out.id, "from", into(id).from)]
+    : does === "copy" ? [{ made: { ...box, id: "n950", name: "Filter 2" } }, set(out.id, "from", "n950"), { made: { id: "w950", kind: "cable", from: id, to: "n950", into: "sound" } }]
+    : [set(into(id).id, "to", out.to), ...cables.filter((c) => c === out || (c.to === id && c.into !== "sound")).map((gone) => ({ gone })), { gone: box }];
+  pretend.acts = { did: did as never, ...(does === "copy" && { ids: { "?copy": "n950" as never } }) };
+}, { id, does });
 /** What has been asked to change: each message's kind, and what it's about. */
 const changes = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "turn" || m.is === "let_go" ? [m.set] : m.is === "edit" ? [JSON.stringify(m.steps)] : ["solo", "unsolo"].includes(m.is) ? [m.is] : [])));
 const boxes = (page: Page, within: string) => page.locator(`${within} [data-box-id]`).evaluateAll((all) => all.map((e) => (e as HTMLElement).dataset.boxId));
@@ -76,5 +88,80 @@ test("with 30 tracks Master stays at the bottom while they scroll", async () => 
   await settled(page);
   assert.ok(Math.abs(await gap()) <= 1);
   assert.deepEqual(await problems(page), []);
+  assert.deepEqual(faults, []);
+});
+
+test("an effect from Sounds goes onto Master before its limiter, and can be moved, copied, moved by a macro and removed", async () => {
+  const { page, faults } = await gallery.open("view=Sound&pretend=master"), row = page.locator(".sound-row.master"), patch = page.locator(".editor .patch");
+  await row.getByRole("button", { name: "Master: show its sound" }).click();
+  await patch.waitFor();
+  await page.getByText("Sounds", { exact: true }).click();
+  const sounds = page.locator(".sounds"), box = (name: string) => patch.getByRole("button", { name, exact: true });
+  await sounds.getByText("At the end of Master, before the limiter").waitFor();
+  await sounds.getByText("Adds a new track").waitFor();
+  await sounds.getByRole("button", { name: "Add Filter", exact: true }).click();
+  await box("Filter").waitFor();
+  await answered(page);
+  assert.match((await changes(page)).at(-1)!, /"do":"add_sound".*"to":"main"/);
+  const x = async (name: string) => (await patch.locator(".node").filter({ has: page.getByText(name, { exact: true }) }).boundingBox())!.x;
+  assert.ok(await x("EQ") < await x("Filter") && await x("Filter") < await x("Mixer") && await x("Mixer") < await x("Limiter"), "before Master's level");
+
+  // The pretend program doesn't move or copy a box, so the test says what dawai would: the filter changes places with the EQ,
+  // and then a copy of it comes right after it.
+  const added = (await boxes(page, ".editor .patch")).find((id) => id !== eq && id !== limiter)!;
+  await actsAs(page, added, "move");
+  await box("Filter").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Move earlier" }).click();
+  await answered(page);
+  assert.equal((await changes(page)).at(-1), JSON.stringify([{ do: "move_node", id: eq, after: added }]));
+  assert.ok(await x("Filter") < await x("EQ"));
+  await actsAs(page, added, "copy");
+  await box("Filter").focus();
+  await page.keyboard.press("Meta+d");
+  await box("Filter 2").waitFor();
+  await answered(page);
+  assert.match((await changes(page)).at(-1)!, new RegExp(`"do":"copy_node".*"${added}"`));
+  assert.ok(await x("Filter") < await x("Filter 2") && await x("Filter 2") < await x("EQ"));
+
+  // A macro moves the limiter's Push: the box is on Master's row as it's on a track's, and a cable comes to it.
+  const cables = page.locator(".cables .cable"), before = await cables.count();
+  await patch.getByRole("slider", { name: "Push" }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Move this with…" }).click();
+  await page.getByRole("menuitem", { name: "Energy" }).click();
+  await answered(page);
+  await page.waitForFunction((n) => document.querySelectorAll(".cables .cable").length === n + 1, before);
+  await settled(page);
+  assert.deepEqual(await problems(page), []);
+
+  await actsAs(page, limiter, "remove");
+  await box("Limiter").focus();
+  await page.keyboard.press("Backspace");
+  await box("Limiter").waitFor({ state: "detached" });
+  await sounds.getByText("At the end of Master", { exact: true }).waitFor();
+  await page.waitForFunction((n) => document.querySelectorAll(".cables .cable").length === n, before);
+  await answered(page);
+  await settled(page);
+  assert.deepEqual(await problems(page), []);
+  assert.deepEqual(faults, []);
+});
+
+test("Master's row stays clear of the cables to the tracks that scroll under it", async () => {
+  const { page, faults } = await gallery.open("view=Sound&state=full");
+  // Every place a cable ends is above Master's row, unless it's one of Master's own.
+  const over = () => page.evaluate(() => {
+    const top = document.querySelector(".sound-row.master")!.getBoundingClientRect().top;
+    return [...document.querySelectorAll<SVGGeometryElement>(".cables .cable")].flatMap((p) => {
+      const m = p.getScreenCTM()!, all = p.getTotalLength(), end = p.getPointAtLength(all).matrixTransform(m);
+      return end.y > top + 6 ? [Math.round(end.y - top)] : [];
+    });
+  });
+  let drawn = 0;
+  for (const part of [0, 0.3, 0.6]) {
+    await page.locator(".sound").evaluate((e, part) => { e.scrollTop = e.scrollHeight * part; }, part);
+    await settled(page);
+    assert.deepEqual(await over(), []);
+    drawn += await page.locator(".cables .cable").count();
+  }
+  assert.ok(drawn > 0);
   assert.deepEqual(faults, []);
 });
