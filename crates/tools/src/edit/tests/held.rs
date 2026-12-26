@@ -14,7 +14,8 @@ fn swapped_under_a_hand(is: &str, is_on: bool) -> (Pretend, Id) {
     let swap = json!({"steps": [{"swap": "bass/squash", "is": is}], "when": "bar 9"});
     desk.call(edit, swap).unwrap();
     if !is_on {
-        desk.song.made.stage.lets_go(squash, "amount", None);
+        // The hand is off, and keeps it where it was.
+        desk.song.made.stage.holds(squash, "amount");
     }
     assert_eq!(desk.stage().settings().len(), 1);
     (desk, squash)

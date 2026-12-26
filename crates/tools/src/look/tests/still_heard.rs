@@ -141,7 +141,13 @@ fn a_node_that_failed_can_still_be_restarted() {
 fn only_what_goes_itself_is_named() {
     let mut desk = playing();
     let (bass, idea) = (desk.song.bass, desk.song.idea);
-    let gaps = [("name", "gaps".into()), ("on", idea.into())];
+    let gaps = [
+        ("name", "gaps".into()),
+        ("on", idea.into()),
+        ("code", "function loop({notes}) { return notes }".into()),
+        ("seed", 1i64.into()),
+        ("by", "Juniper".into()),
+    ];
     desk.song.made.make(Kind::Player, gaps);
     let number = desk.is_removed_later(bass);
     let outline = desk.look(&[]);
