@@ -586,7 +586,7 @@ html { overscroll-behavior: none; }
 .strip div > .still { width: 100%; }
 
 /* "Keyboard shortcuts", over the window. The whole of it scrolls, so the arrows do with the keyboard on Close. */
-.shortcuts { box-sizing: border-box; width: min(1000px, calc(100vw - 48px)); max-height: calc(100vh - 48px); padding: 0; border: 0; border-radius: 6px; background: var(--raised); color: var(--ink); box-shadow: 0 0 0 1px var(--line), 0 12px 32px #000a; overflow-y: auto; overscroll-behavior: contain; }
+.shortcuts { box-sizing: border-box; margin: auto; width: min(1000px, calc(100vw - 48px)); max-height: calc(100vh - 48px); padding: 0; border: 0; border-radius: 6px; background: var(--raised); color: var(--ink); box-shadow: 0 0 0 1px var(--line), 0 12px 32px #000a; overflow-y: auto; overscroll-behavior: contain; }
 .shortcuts::backdrop { background: #000a; }
 .shortcuts header { position: sticky; top: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 24px; background: var(--raised); }
 .shortcuts h2 { margin: 0; font-size: var(--text-body); }
