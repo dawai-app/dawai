@@ -72,8 +72,8 @@ pub(crate) struct Landing {
     pending: BTreeMap<u64, Pending>,
     /// The second part of each clip that was cut in two.
     parts: HashMap<Id, SecondPart>,
-    /// Those that were cancelled together and couldn't be forgotten, each with what undid it. It only lands together with that, or
-    /// after it, so that it's never heard.
+    /// Those that have been taken back, each with what undid it, once that's due. It only lands together with that, or after it, so
+    /// that it's never heard. After it, because it can still wait for its recording.
     only_with: BTreeMap<u64, u64>,
     /// What each held change needs, as far as that has been worked out.
     looks: HashMap<u64, Look>,
@@ -591,7 +591,9 @@ impl Landing {
     }
 
     /// The changes that have to be heard before this fact of a change, because of a cut:
-    /// - Making the second part waits for what was waiting on the clip, less what's settled by then.
+    /// - Making the second part waits for what was waiting on the clip. If a later one of these brings that clip back, it doesn't
+    ///   wait for what's settled by then: otherwise a removal and its undo would wait for something nobody hears (#1168).
+    ///   Any other time it does wait, because the second part is a copy that has that too, and nothing settles it there.
     /// - Removing a clip waits as long as a second part that was cut from it does, or the bars up to then would be silent. Not
     ///   if the same change removes that part too.
     /// - Bringing back a clip that still sounds waits for the cut itself, because it comes back without those bars.
@@ -614,8 +616,13 @@ impl Landing {
         }
         let mut waits = vec![];
         if comes_back {
+            let of = self.parts.get(&clip).map(|part| part.of);
+            let is_back = of.is_some_and(|of| {
+                let mut later = set.range(number + 1..);
+                later.any(|n| self.makes(*n, of))
+            });
             let on = self.waits_for(clip);
-            waits.extend(on.filter(|n| !self.is_settled_by(*n, set)));
+            waits.extend(on.filter(|n| !is_back || !self.is_settled_by(*n, set)));
             if self.sound.get(clip).is_none() {
                 return waits;
             }
@@ -905,6 +912,29 @@ impl Landing {
             self.only_with.extend(with_it);
         }
         Forgotten { gone, stay }
+    }
+
+    /// These are the undos that are due, each with what it undid. `undone_by` is as the song is now: when an undo is undone, what it
+    /// undid counts again and is free.
+    pub fn takes_back(
+        &mut self,
+        due: impl Iterator<Item = (u64, u64)>,
+        undone_by: impl Fn(u64) -> Option<u64>,
+    ) {
+        let mut both = self.only_with.clone();
+        both.extend(due);
+        both.retain(|number, undo| {
+            self.pending.contains_key(number) && undone_by(*number) == Some(*undo)
+        });
+        if both == self.only_with {
+            return;
+        }
+        // What was found with one of these in it may not be able to land any more, or not need its undo any more.
+        let before = std::mem::replace(&mut self.only_with, both);
+        let now = &self.only_with;
+        let differs = |n: &u64| before.get(n) != now.get(n);
+        self.looks
+            .retain(|number, look| !differs(number) && !look.found.iter().flatten().any(differs));
     }
 
     /// What undid this one, if that has to land with it and isn't in the set.

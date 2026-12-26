@@ -314,10 +314,13 @@ fn comes_to(facts: &[Fact]) -> BTreeMap<(Id, String), [Option<Value>; 2]> {
 
 struct Known {
     changes: usize,
+    played: i64,
     gone: usize,
     landed: BTreeSet<u64>,
     made_on: BTreeMap<u64, Vec<On>>,
     sounding: Result<Plain, String>,
+    /// What was undone, with its undo, for each undo that's due and waits.
+    taken_back: BTreeMap<u64, u64>,
 }
 
 /// The song's course, what waits, and what then already waited for the next bar instead of its own.
@@ -386,6 +389,8 @@ struct Session {
     cut_from: BTreeMap<Id, Id>,
     /// The edits that were asked for right now: they get no new moment.
     now: BTreeSet<u64>,
+    /// The edits that were due and still waited when that was last looked at.
+    was_held: BTreeSet<u64>,
     /// How many samples had been played when each change landed or was cancelled.
     when: Vec<(i64, u64)>,
     /// What had each setting on some running ticks.
@@ -451,6 +456,7 @@ impl Session {
             parts: BTreeMap::new(),
             cut_from: BTreeMap::new(),
             now: BTreeSet::new(),
+            was_held: BTreeSet::new(),
             when: vec![],
             sets: vec![],
             tracks_since: vec![],
@@ -935,6 +941,15 @@ impl Session {
         self.landed_now(asked.landed.as_ref(), counts);
     }
 
+    /// What's taken back lands with its undo or after it, once both are due. These have just landed.
+    fn none_before_its_undo(&self, edits: &[u64]) {
+        for number in edits {
+            let undo = self.stage.song().undone_by(*number);
+            let waits = undo.filter(|n| self.was_held.contains(n) && !self.landed.contains(n));
+            assert_eq!(waits, None, "#{number} is heard before its undo");
+        }
+    }
+
     /// What should be sounding, and whether it is.
     fn landed_now(&mut self, landed: Option<&Landed>, counts: &mut Counts) {
         let mut count = |what: &str| *counts.entry(what.into()).or_default() += 1;
@@ -957,6 +972,7 @@ impl Session {
             self.when.push((self.played, *number));
             self.bars_moved |= !self.change(*number).moved_bars.is_empty();
         }
+        self.none_before_its_undo(&now.edits);
         self.sounds_right();
         let before = self.sounding(&earlier).unwrap();
         let used = files_for(&before, &plain(self.stage.sound()));
@@ -1159,13 +1175,23 @@ impl Session {
     fn known(&self, landed: &BTreeSet<u64>) -> Rc<Known> {
         let changes = self.stage.song().since(0).count();
         let same = |k: &&Rc<Known>| {
-            (k.changes, k.gone) == (changes, self.gone.len()) && k.landed == *landed
+            (k.changes, k.gone, k.played) == (changes, self.gone.len(), self.played)
+                && k.landed == *landed
         };
         if let Some(known) = self.known.borrow().as_ref().filter(same) {
             return known.clone();
         }
+        let undone_by = |n: u64| self.stage.song().undone_by(n);
+        let held = self.stage.waiting().into_iter();
+        let held = held.filter(|w| w.held && !w.is_cue).map(|w| w.number);
+        let taken_back = held.flat_map(|undo| {
+            let undoes = self.change(undo).undoes.iter().map(move |n| (*n, undo));
+            undoes.filter(|(n, undo)| undone_by(*n) == Some(*undo))
+        });
         let known = Rc::new(Known {
+            taken_back: taken_back.collect(),
             changes,
+            played: self.played,
             gone: self.gone.len(),
             landed: landed.clone(),
             made_on: made_on(self.stage.song(), &self.gone),
@@ -1180,6 +1206,16 @@ impl Session {
         let all = landed | more;
         let known = self.known(landed);
         let (before, made_on) = (known.sounding.as_ref().ok()?, &known.made_on);
+        // What's taken back isn't heard once its undo is due.
+        let is_heard = |n| {
+            known
+                .taken_back
+                .get(n)
+                .is_some_and(|undo| !all.contains(undo))
+        };
+        if more.iter().any(is_heard) {
+            return None;
+        }
         for number in more {
             // One that's brought back can't be there twice: the old one goes first.
             let facts = &self.change(*number).facts;
@@ -1196,8 +1232,18 @@ impl Session {
             let too_soon = facts.iter().any(|fact| {
                 let on_it = matches!(fact, Fact::Made(..)).then(|| self.parts.get(&fact.id()));
                 let mut on_it = on_it.flatten().into_iter().flatten();
+                // If the clip it was cut from comes back later, what's settled by then doesn't hold it up.
+                let is_back = || {
+                    let of = &self.cut_from[&fact.id()];
+                    let mut later = more
+                        .range(number + 1..)
+                        .flat_map(|n| &self.change(*n).facts);
+                    later.any(|f| matches!(f, Fact::Made(id, _) if id == of))
+                };
                 on_it.any(|n| {
-                    !all.contains(n) && self.is_to_come(landed, *n) && self.is_left(&all, *n)
+                    !all.contains(n)
+                        && self.is_to_come(landed, *n)
+                        && (self.is_left(&all, *n) || !is_back())
                 }) && !self.is_settled(&all, *number, fact)
             });
             // Removing a clip waits for as long as what was cut from it does. Bringing it back waits for the cut.
@@ -2604,6 +2650,7 @@ impl Session {
             self.when.extend(now.edits.iter().map(|n| (at, *n)));
             let edits = now.edits.iter();
             edits.for_each(|n| assert!(self.landed.insert(*n), "it lands once"));
+            self.none_before_its_undo(&now.edits);
             let mut edits = now.edits.iter();
             self.bars_moved |= edits.any(|n| !self.change(*n).moved_bars.is_empty());
             let cues = now.cues.iter();
@@ -2650,6 +2697,8 @@ impl Session {
     /// Whatever's still waiting after its moment really can't land, and the list says what it needs.
     fn nothing_waits_for_nothing(&mut self, counts: &mut Counts) {
         let waiting = self.stage.waiting();
+        let held = waiting.iter().filter(|w| w.held && !w.is_cue);
+        self.was_held = held.map(|w| w.number).collect();
         let mut dice = Dice::new(self.played as u64);
         let mut held = vec![];
         for line in waiting.iter().filter(|w| w.lands.is_none()) {

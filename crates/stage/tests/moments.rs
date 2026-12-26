@@ -3083,15 +3083,20 @@ fn an_agent_is_told_that_a_note_it_removes_is_gone_early() {
     assert!(news.contains(&told), "{news:?}");
 }
 
-/// #1290. Nothing waits on the clip, and the cut is only for a later bar. A person's undo brings the cut forward, and a cancel or an
+/// #1290. The cut is only for a later bar, and nothing waits on the clip, or only what the removal and its undo settle. A person's undo brings the cut forward, and a cancel or an
 /// agent's undo waits for it.
 #[test]
 fn a_clip_that_comes_back_waits_for_its_cut() {
-    for how in ["a person's undo", "a cancel", "an agent's undo"] {
+    let ways = ["a person's undo", "a cancel", "an agent's undo"];
+    for (how, waits) in ways.into_iter().flat_map(|how| [(how, false), (how, true)]) {
         let mut t = tried();
         t.stage.play_to(2 * SAMPLES + 1_000);
         let clip = t.stage.sound().get(t.notes[0]).unwrap().owner().unwrap();
         let whole = t.stage.sound().value(clip, "for");
+        if waits {
+            let softer = vec![Step::set(t.notes[0], "vel", 50i64)];
+            t.stage.edit(softer, agent(When::AtBar(12))).unwrap();
+        }
         let (part, (steps, outcome)) = t.stage.make_steps(|song| {
             let mut draft = song.draft();
             let part = draft.split_clip(clip, Ticks(3 * BAR + 960)).unwrap();
@@ -3116,9 +3121,13 @@ fn a_clip_that_comes_back_waits_for_its_cut() {
             t.stage.play_to(bar * SAMPLES + 2_000);
             let is_cut = t.stage.sound().value(clip, "for") != whole;
             let has_part = t.stage.sound().get(part).is_some();
-            assert_eq!(is_cut, has_part, "{how}, bar {}", bar + 1);
-            assert!(t.stage.sound().get(clip).is_some(), "{how}");
-            assert_eq!(is_cut, how == "a person's undo" || bar >= 8, "{how}");
+            assert_eq!(is_cut, has_part, "{how}, {waits}, bar {}", bar + 1);
+            assert!(t.stage.sound().get(clip).is_some(), "{how}, {waits}");
+            assert_eq!(
+                is_cut,
+                how == "a person's undo" || bar >= 8,
+                "{how}, {waits}"
+            );
         }
         finish(&mut t.stage);
         assert_eq!(t.stage.waiting(), [], "{how}");

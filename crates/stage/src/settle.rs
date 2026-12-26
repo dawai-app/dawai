@@ -166,6 +166,14 @@ impl Stage {
         let due = self.queue.iter();
         let due = due.filter(|(_, item)| item.due && item.cue.is_none());
         let mut edits: BTreeSet<u64> = due.map(|(number, _)| *number).collect();
+        let song = &self.song;
+        let undone = edits.iter().flat_map(|undo| {
+            let change = song.change(*undo);
+            let undoes = change.into_iter().flat_map(|change| &change.undoes);
+            undoes.map(|number| (*number, *undo))
+        });
+        self.landing
+            .takes_back(undone, |number| song.undone_by(number));
         // What's held was looked at before, and nothing simple changes the answer.
         let mut fresh = edits.clone();
         fresh.retain(|number| !self.queue[number].held);
