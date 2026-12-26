@@ -43,7 +43,7 @@ function show(): BrowserWindow {
 }
 function showAbout() {
   if (aboutWindow) return aboutWindow.focus();
-  aboutWindow = opens("/about", { title: "About dawai", width: 460, height: 330, useContentSize: true, resizable: false, minimizable: false, maximizable: false, fullscreenable: false });
+  aboutWindow = opens("/about", { title: "About dawai", width: 460, height: 360, useContentSize: true, resizable: false, minimizable: false, maximizable: false, fullscreenable: false });
   aboutWindow.once("closed", () => { aboutWindow = undefined; });
 }
 
@@ -116,14 +116,23 @@ function menus() {
   ]));
 }
 
-/** False if the person would rather not. The question goes by itself if saving works again meanwhile. */
+/** The window, once it's really on the screen. */
+async function shown(): Promise<BrowserWindow> {
+  const w = show();
+  for (let left = 50; left > 0 && !w.isDestroyed() && !w.isVisible(); left--) await new Promise((r) => setTimeout(r, 100));
+  return w;
+}
+/** False if the person would rather not. The question is on the window: without one, macOS holds the whole app until it's
+ *  answered, and nothing is heard of the saving. It goes by itself if saving works again meanwhile. */
 async function quits(): Promise<boolean> {
   let why: string | undefined, knows = false, works: AbortController | undefined;
   const { there, close } = program.watchSaving((now) => { why = now; if (!now) works?.abort(); });
   await there;
   if (why) {
+    const on = await shown();
     works = new AbortController();
-    const { response } = await dialog.showMessageBox({ type: "warning", message: "Quit without saving?", detail: "Your last changes couldn’t be saved. If you quit now, they’re gone.", buttons: ["Cancel", "Quit without saving"], defaultId: 0, cancelId: 0, signal: works.signal });
+    if (!why) works.abort(); // it worked while the window came
+    const { response } = await dialog.showMessageBox(on, { type: "warning", message: "Quit without saving?", detail: "Your last changes couldn’t be saved. If you quit now, they’re gone.", buttons: ["Cancel", "Quit without saving"], defaultId: 0, cancelId: 0, signal: works.signal });
     knows = response === 1;
     if (!knows && why) return close(), false;
   }
@@ -143,7 +152,11 @@ else {
     contents.on("will-navigate", (e) => e.preventDefault());
     contents.setWindowOpenHandler(({ url }) => {
       const text = contents === aboutWindow?.webContents && TEXTS.find(({ address }) => url === PAGE + address);
-      if (text) opens(text.address, { title: text.name, width: 760, height: 800 });
+      if (text) {
+        const w = opens(text.address, { title: text.name, width: 760, height: 800 });
+        w.on("page-title-updated", (e) => e.preventDefault());
+        w.webContents.on("dom-ready", () => void w.webContents.insertCSS(":root { color-scheme: dark; background: #142421; color: #f3eede; } a { color: #ffb340; }"));
+      }
       return { action: "deny" };
     });
   });
