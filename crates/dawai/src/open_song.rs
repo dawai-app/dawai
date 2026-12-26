@@ -3086,6 +3086,10 @@ impl link::Dawai for OpenSong {
         self.measures(what)
     }
 
+    fn sets_push(&mut self, number: u64, ask: Ask) -> Result<Option<Asked>, Refused> {
+        self.sets_the_push(number, ask)
+    }
+
     fn cancel_measure(&mut self, number: u64) -> bool {
         let measurements = self.measurements.as_ref();
         measurements.is_some_and(|all| all.cancel(number))

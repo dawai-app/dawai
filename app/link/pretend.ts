@@ -17,6 +17,7 @@ import type {
   FoundKind,
   FromDawai,
   TempoTaken,
+  FindingPush,
   Measuring,
   FromWindow,
   HelloAgain,
@@ -67,6 +68,7 @@ const TAKES = [
   "unsolo",
   "give_back",
   "ramp",
+  "set_push",
   "stop_ramp",
   "start",
   "turn_tempo",
@@ -152,7 +154,7 @@ export class Pretend {
   soloed: Solo["tracks"] = [];
   #soloTold = JSON.stringify({ tracks: [], unheard: [] } satisfies Solo);
   exports: Exporting[] = [];
-  measured: Measuring | null = null;
+  measured: Measuring | FindingPush | null = null;
   louder: Louder | null = null;
   saving: Whole["saving"] = { saving: "never" };
   troubles: Trouble[] = [];
@@ -259,7 +261,7 @@ export class Pretend {
   /** Which box on Master makes it louder. */
   louderIs(louder: Louder | null) { this.say({ is: "louder", louder: (this.louder = louder) }); }
   /** How the measurement is now. */
-  measuring(measured: Measuring | null) { this.say({ is: "measuring", measuring: (this.measured = measured) }); }
+  measuring(measured: Measuring | FindingPush | null) { this.say({ is: "measuring", measuring: (this.measured = measured) }); }
   /** How the exports are now. */
   exporting(exports: Exporting[]) { this.say({ is: "exports", exports: (this.exports = exports) }); }
 
@@ -382,14 +384,24 @@ export class Pretend {
     }
     if (m.is === "measure") { // the same
       const number = 1 + (this.measured?.measuring ?? 0);
-      this.measuring({ measuring: number, what: m.what, bars: { first: 1, last: m.what === "song" ? 8 : 4 }, after: this.number, how: "waiting" });
+      if (m.what === "push") this.measuring({ measuring: number, what: "push", aim: (this.song.get("song") as { aim?: number } | undefined)?.aim ?? 0, bars: { first: 1, last: 8 }, after: this.number, how: "waiting" });
+      else this.measuring({ measuring: number, what: m.what, bars: { first: 1, last: m.what === "song" ? 8 : 4 }, after: this.number, how: "waiting" });
       return this.say(done({ is: "answer", ask: m.ask, measuring: number }));
     }
     if (m.is === "cancel_measure") {
       const is = this.measured;
       if (is?.measuring !== m.measuring) return this.say(done({ is: "refused", ask: m.ask, wrong: "That measurement isn't there any more", why: "not_there" }));
-      if (is.how === "waiting" || is.how === "going") this.measuring({ measuring: is.measuring, what: is.what, bars: is.bars, after: is.after, how: "cancelled" });
+      const { measuring, bars, after } = is;
+      if (is.what === "push" && is.how !== "failed") this.measuring({ measuring, what: "push", aim: is.aim, bars, after, how: "cancelled" });
+      else if (is.what !== "push" && (is.how === "waiting" || is.how === "going")) this.measuring({ measuring, what: is.what, bars, after, how: "cancelled" });
       return this.say(done({ is: "answer", ask: m.ask }));
+    }
+    if (m.is === "set_push") {
+      const is = this.measured, no = is?.what !== "push" || is.measuring !== m.measuring || is.how !== "found" ? "What was found isn't there any more" : is.after !== this.number ? "The song has changed meanwhile" : undefined;
+      if (no || is?.how !== "found" || !this.louder) return this.say(done({ is: "refused", ask: m.ask, wrong: no ?? "There's no limiter on Master", fix: "Try again" }));
+      const change = this.#edit("p1", [{ ...this.louder, now: is.found.push }], {});
+      done({ is: "answer", ask: m.ask, number: change.edit });
+      return this.say({ is: "change", change, answer: { ask: m.ask } });
     }
     if (m.is === "cancel_export") {
       if (!this.exports.some((e) => e.export === m.export)) return this.say(done({ is: "refused", ask: m.ask, wrong: "That export isn't there any more", why: "not_there" }));

@@ -58,8 +58,8 @@ pub use edit::files::{not_imported, sample_of};
 pub use edit::private::Tries;
 pub use find::find;
 pub use hear::{
-    Find, Found, Listens, Measuring, NotLoaded, OfTrack, Push, Reach, Silence, Sound, Stretch,
-    ToHear, hear, loudness, not_loaded,
+    Find, Found, Listens, Measuring, NoPush, NotLoaded, OfTrack, Push, Reach, Silence, Sound,
+    Stretch, ToHear, can_find_push, hear, loudness, not_loaded,
 };
 pub use help::{Example, Page, pages};
 pub use key::{Key, Lock};

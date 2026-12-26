@@ -27,7 +27,7 @@ pub use in_time::loudness;
 use in_time::{Among, Cut, Heard};
 pub(crate) use in_time::{Pace, Stopped};
 use push::Aimed;
-pub use push::{Find, Push, Reach};
+pub use push::{Find, NoPush, Push, Reach, can_find_push};
 use serde_json::json;
 pub use silence::Silence;
 pub(crate) use silence::{Why, held_up, is_muted};
