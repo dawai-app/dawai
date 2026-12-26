@@ -562,6 +562,8 @@ test("a ramp under way is in About to land with the bars left, and Stop ends tha
   const taken = [{ set: ids.macro, field: "set.value", by: "a2", back: "song" as const, does: "ramp" as const, ends: 16 }, { set: ids.filter, field: "set.cutoff", by: "a2", back: "song" as const, does: "ramp" as const, ends: 0 }];
   const rows = rampsOf(dawai, { taken, tempoTaken: { by: "a2", does: "ramp", to: 96, ends: 8 } }, who, music, 0, 0, []);
   assert.deepEqual(rows.map((c) => [c.text, c.who.name, c.bar, c.long]), [["Ramp on Energy", "Moss", 0, 4], ["Tempo to 96", "Moss", 0, 2]], "one that has arrived isn't there");
+  const onTrack = rampsOf(dawai, { taken: [{ ...taken[1]!, ends: 16 }] }, who, music, 0, 0, []);
+  assert.deepEqual([...rows, ...onTrack].map((c) => [c.about, c.track]), [[undefined, undefined], [undefined, undefined], [[ids.track], undefined]], "a row names its track, and marks no lane");
   act.cancel(rows[0]!.id);
   act.cancel(rows[1]!.id);
   act.cancel("7");

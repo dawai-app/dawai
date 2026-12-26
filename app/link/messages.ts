@@ -170,7 +170,7 @@ export interface Asks {
    *  as an agent's ramp is: a waiting one is cancelled with `cancel`, and a hand on the setting ends it. */
   ramp: { set: Id; field: string; to: number; bars: number; when?: Moment };
   /** A ramp that's under way ends where it is, at once, whoever started it: a setting's, or the tempo's. With none under way
-   *  nothing changes, and that's no refusal. */
+   *  nothing changes, and that's no refusal, unless someone else's hand is on the setting. */
   stop_ramp: { set: Id; field: string } | { tempo: true };
   /** A person's hand has the tempo here now, in quarter notes a minute: one for every step of a drag, which dawai glides
    *  between. It's never an edit. While the song is stopped, what still rings follows. */
