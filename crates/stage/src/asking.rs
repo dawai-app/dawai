@@ -112,6 +112,7 @@ impl Stage {
         };
         let number = self.song.new_number();
         let asked = self.put_in_queue(number, item);
+        self.goes_there_soon();
         let title = title.into();
         self.notes(Some(number), Some(ask.by), What::Cue { title, acts });
         Ok(asked)
@@ -287,7 +288,9 @@ impl Stage {
         let asked_by = by.clone();
         if item.cue.is_some() {
             self.queue.remove(&number);
-            landed = self.stays_outside();
+            if item.own {
+                landed = self.stays_outside();
+            }
         } else {
             let late = self.late_without(&BTreeSet::from([number]));
             let made = self.song.cancel(number, by)?;
@@ -325,6 +328,7 @@ impl Stage {
             (landed, settled) => landed.or(settled),
         };
         self.settings_moved_by_hand(&were);
+        self.goes_there_soon();
         match undo {
             Some(_) => self.notes(undo, None, What::Edit),
             None => self.notes(None, Some(asked_by), What::TookBack),
