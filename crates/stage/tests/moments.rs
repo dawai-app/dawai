@@ -3235,6 +3235,7 @@ fn a_clip_that_comes_back_waits_for_its_cut() {
 #[test]
 fn a_waiting_edit_says_what_it_makes_that_is_still_there() {
     let mut t = tried();
+    t.stage.play_to(1_000);
     let makes = |t: &Tried, asked: &Asked| t.waiting(asked).makes;
     let (clip, inside, beside) = t.stage.make_steps(|song| {
         let [inside, beside] = [0, 1].map(|_| song.new_id(Kind::Note));
@@ -3245,7 +3246,8 @@ fn a_waiting_edit_says_what_it_makes_that_is_still_there() {
         ("name", "New".into()),
         ("loop", time(BAR)),
         ("from", time(0)),
-        ("at", time(8 * BAR)),
+        // It would be heard at once, or the edit wouldn't have to wait.
+        ("at", time(0)),
         ("for", time(BAR)),
     ];
     let steps = vec![
