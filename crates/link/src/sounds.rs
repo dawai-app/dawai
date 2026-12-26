@@ -4,9 +4,7 @@
 //!
 //! And what a window adds by hand: any one node, to a track or a box.
 use song::saving::Sound as Ready;
-use song::{
-    AddNode, AddTrack, Id, Kind, Place, Refusal, SongDraft, Step, Value, Why,
-};
+use song::{AddNode, AddTrack, Id, Kind, Place, Refusal, SongDraft, Step, Value, Why};
 use stage::{About, Added, Found, Sort as NodeSort, levels};
 use std::collections::BTreeMap;
 
