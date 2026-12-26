@@ -122,13 +122,19 @@ impl<'a> Reading<'a> {
     /// `-3 dB now, -9 dB from 33|1 (#415)`, or just the value if it's the same in both.
     pub fn now(&self, id: Id, setting: &Setting) -> String {
         let field = format!("set.{}", setting.id);
-        let read = |records: &Records| {
+        let read = |records: &Records, setting: &Setting| {
             let value = records.value(id, &field);
             self.value(Some(setting), value.as_ref())
         };
-        let is = read(self.song);
+        let is = read(self.song, setting);
         // Something new isn't heard at all yet, and whoever lists it says so.
-        if !self.while_playing() || self.sound.get(id).is_none() || read(self.sound) == is {
+        if !self.while_playing() || self.sound.get(id).is_none() {
+            return is;
+        }
+        // While a swap waits, the old node is heard, which can have the number in another unit.
+        let heard = self.heard(id, setting.id).unwrap_or(setting);
+        let was = read(self.sound, heard);
+        if was == is {
             return is;
         }
         let song = self.room.map(|room| room.stage.song());
@@ -136,7 +142,12 @@ impl<'a> Reading<'a> {
         let when = change.map_or(String::new(), |change| {
             format!(" {} (#{})", self.from_when(change.number), change.number)
         });
-        format!("{} now, {is}{when}", read(self.sound))
+        format!("{was} now, {is}{when}")
+    }
+
+    /// A setting of the node that's heard.
+    fn heard(&self, node: Id, setting: &str) -> Option<&'a Setting> {
+        info(self.sound, node)?.setting(setting)
     }
 
     /// `from 33|1`, for a change that's waiting to land.
@@ -180,8 +191,10 @@ impl<'a> Reading<'a> {
         let room = self.room?;
         let mut taken = self.taken.iter();
         let line = taken.find(|line| line.node == node && line.setting == setting.id)?;
-        let is = self.value(Some(setting), value_now(room.stage, line).as_ref());
-        let how = moved_by(line, setting, &self.names, room.name_of);
+        // While a swap waits, the number is the old node's, which can have it in another unit.
+        let heard = self.heard(node, setting.id).unwrap_or(setting);
+        let is = self.value(Some(heard), value_now(room.stage, line).as_ref());
+        let how = moved_by(line, heard, &self.names, room.name_of);
         let automated = self.automated_in(node, setting.id);
         let back = match automated.is_empty() {
             true => format!("the song has {}", self.before(node, setting)),

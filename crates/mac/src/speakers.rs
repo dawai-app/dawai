@@ -135,7 +135,7 @@ impl Speakers {
         self.hands.rest();
     }
 
-    /// The song stands still, and something is about to be heard: see [`Hands::wake`].
+    /// The song stands still, and something may soon be heard: see [`Hands::wake`]. It doesn't wait for the device.
     pub fn wake(&self) {
         self.hands.wake();
         if let Some(look) = &self.look {

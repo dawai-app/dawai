@@ -2915,6 +2915,15 @@ impl link::Dawai for OpenSong {
         }
     }
 
+    /// While the song plays the device is in use, and `wake` would have it closed in a long rest.
+    fn a_person_is_here(&mut self) {
+        if let Moves::Speakers(speakers) = &self.moves
+            && !self.stage.is_playing()
+        {
+            speakers.wake();
+        }
+    }
+
     /// Also while it's muted: that's the last step, so it can be measured what would be heard.
     fn turns_the_volume(&mut self, to: Option<f32>) {
         if let Moves::Speakers(speakers) = &mut self.moves {

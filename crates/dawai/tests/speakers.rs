@@ -1016,6 +1016,134 @@ fn some_time_after_a_pause_the_device_is_closed_and_play_opens_it_again() {
     assert!(ask(&device, 5_000)[..] == song[..5_000]);
 }
 
+/// dawai with a window, on a device that's closed this long after the last sound.
+fn with_a_window(rests: Duration) -> (Pretend, Owner, window::Window) {
+    let device = Pretend::with(1, RATE);
+    device.world().settles = true;
+    let speakers = Speakers::open_until(device.clone(), LOUD, Some(rests)).unwrap();
+    let make = || OpenSong::new(test_song(1).unwrap(), Moves::Speakers(speakers));
+    let owner = Owner::start(dawai::windows("run".into(), &dawai::You::nobody()), make).unwrap();
+    let (window, _) = window_to(&owner);
+    (device, owner, window)
+}
+
+/// Asks, and waits until it's done.
+fn does(window: &mut window::Window, what: serde_json::Value) {
+    let ask = window.asks(what);
+    let answer = window.until(ask).pop().unwrap();
+    assert_ne!(answer["is"], "refused", "{answer}");
+}
+
+/// The person is at the window. That gets no answer, so something that does comes after it.
+fn is_here(window: &mut window::Window) {
+    window.say(&json!({"is": "here"}));
+    does(window, json!({"is": "find", "for": "filter"}));
+}
+
+#[test]
+fn a_person_at_the_window_opens_a_resting_device_on_silence_and_play_is_instant() {
+    let song = rendered();
+    steadily(|| {
+        let (device, owner, mut window) = with_a_window(Duration::from_secs(2));
+        until_its_closed(&device);
+        // Nothing else that's asked opens it, also not an agent that works on the song.
+        does(&mut window, json!({"is": "find", "for": "filter"}));
+        owner.ask(|open| open.jump(Ticks(0))).unwrap().unwrap();
+        assert_eq!(device.tried(), 1);
+        is_here(&mut window);
+        until("it's open", || device.is_playing());
+        let silence = ask(&device, 24_000);
+        stayed_open(&[(&device, 2)])?;
+        assert!(silence.as_flattened().iter().all(|x| x.to_bits() == 0));
+
+        // An agent's Play is as silent as it was.
+        owner.ask(OpenSong::play).unwrap().unwrap();
+        let theirs = ask(&device, 20_000);
+        does(&mut window, json!({"is": "pause"}));
+        does(&mut window, json!({"is": "silence"}));
+        does(&mut window, json!({"is": "jump", "at": 0}));
+        ask(&device, 480);
+        does(&mut window, json!({"is": "play"}));
+        let heard = ask(&device, 5_000);
+        stayed_open(&[(&device, 2)])?;
+        assert!(silent(&theirs));
+        assert!(heard[..] == song[..5_000], "the very next samples");
+        Some(())
+    });
+}
+
+#[test]
+fn a_window_that_nobody_is_at_doesnt_keep_the_device_open() {
+    let (device, owner, mut window) = with_a_window(Duration::from_secs(1));
+    until_its_closed(&device);
+    is_here(&mut window);
+    until("it's open", || device.is_playing());
+    let silence = until_its_closed(&device);
+    assert!(silence >= RATE as usize, "after {silence} samples");
+    let closed = |open: &mut OpenSong| open.how_are_you().device;
+    until("it says so", || {
+        matches!(owner.ask(closed).unwrap(), Some(State::Resting(_)))
+    });
+    let tried = device.tried();
+    does(&mut window, json!({"is": "find", "for": "filter"}));
+    assert_eq!((device.tried(), device.is_playing()), (tried, false));
+}
+
+/// Such as a song with a long rest in it. That it's played keeps the device open, and somebody at the window doesn't end that.
+#[test]
+fn a_person_at_the_window_changes_nothing_while_the_song_plays() {
+    steadily(|| {
+        let (device, owner, mut window) = with_a_window(Duration::from_secs(1));
+        let after_its_end = Ticks::from_quarters(400.0);
+        owner
+            .ask(move |open| open.jump(after_its_end))
+            .unwrap()
+            .unwrap();
+        does(&mut window, json!({"is": "play"}));
+        ask(&device, 24_000);
+        is_here(&mut window);
+        for _ in 0..30 {
+            // Long enough for a look at the device, which comes ten times a second.
+            let Some(sound) = device.ask_if_open(4_800, 2) else {
+                panic!("it was closed while the song plays");
+            };
+            assert!(sound.iter().all(|x| *x == 0.0), "it's a rest");
+            std::thread::sleep(Duration::from_millis(8));
+        }
+        stayed_open(&[(&device, 1)])
+    });
+}
+
+/// Bluetooth headphones can take seconds, and the Mac can say no.
+#[test]
+fn a_device_that_is_slow_or_gone_or_refuses_doesnt_hold_up_the_window() {
+    let song = rendered();
+    let (device, _owner, mut window) = with_a_window(Duration::from_secs(1));
+    until_its_closed(&device);
+    let (opens, hangs) = std::sync::mpsc::channel();
+    device.world().hangs = Some(hangs);
+    is_here(&mut window);
+    until("it's being opened", || device.tried() == 2);
+    // Everything is answered meanwhile, and a Play is taken.
+    is_here(&mut window);
+    does(&mut window, json!({"is": "play"}));
+    assert!(!device.is_playing());
+    drop(opens);
+    until("it's open", || device.is_playing());
+    assert!(silent(&ask(&device, 12_000)), "until it runs evenly");
+    assert!(ask(&device, 5_000)[..] == song[..5_000]);
+
+    let (device, _owner, mut window) = with_a_window(Duration::from_secs(1));
+    until_its_closed(&device);
+    device.world().refuses = Some("It's in use");
+    is_here(&mut window);
+    until("it has refused", || device.tried() == 2);
+    is_here(&mut window);
+    device.world().device = None;
+    is_here(&mut window);
+    assert!(!device.is_playing());
+}
+
 #[test]
 fn whoever_starts_it_is_told_if_nothing_can_be_heard() {
     let device = Pretend::with(1, RATE);
@@ -1507,7 +1635,7 @@ fn play_from_a_window_is_heard_and_from_anywhere_else_it_isnt() {
         (&true.into(), &true.into(), None)
     );
 
-    let asked = window.asks(serde_json::json!({"is": "play"}));
+    let asked = window.asks(json!({"is": "play"}));
     let heard = &window.plays(asked)["playback"];
     assert_eq!(
         (&heard["heard"], &heard["silent"], &heard["by"]),
