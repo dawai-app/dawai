@@ -120,8 +120,11 @@ function heard(song: Song): Song {
   return { ...song, tracks: song.tracks.map((t, i) => ({ ...t, levelBy: "Energy", levelSays: says, levelAt: () => 0.5 + 0.3 * Math.sin(performance.now() / 300 + i) })) };
 }
 
+/** As a new song has it: a limiter after its level. */
+const MASTER: NonNullable<Song["master"]> = { id: "main", name: "Master", level: 0.85, levelText: "0.0 dB", clips: [], placed: [], fills: [], controls: [], late: 0, nodes: [{ ...n("Limiter", s("Push", 1 / 3, "0 dB"), s("Ceiling", 0.9, "−1 dB")), id: "master limiter" }] };
+
 const base: Song = {
-  noteTools: NOTE_TOOLS, shared, master: { level: 0.85, levelText: "0.0 dB" }, name: "Rain song", bars: 64, time: timed({ tempos, signatures }), tempos, signatures, key: "F minor", tracks: usual,
+  noteTools: NOTE_TOOLS, shared, master: MASTER, name: "Rain song", bars: 64, time: timed({ tempos, signatures }), tempos, signatures, key: "F minor", tracks: usual,
   sections: [["Intro", 0, 8], ["Build", 8, 8], ["Drop", 16, 16], ["Break", 32, 8], ["Drop 2", 40, 16], ["Outro", 56, 8]].map(([name, bar, bars], i) => ({ id: `s${i}`, name: name as string, at: (bar as number) * 4, bar: bar as number, bars: bars as number })),
   macros: [
     { id: "energy", name: "Energy", value: 0.35, text: "35 %", moves: [{ track: "hats", node: 1 }, { track: "chords", node: 1 }], movesMacros: ["dirt"], links: [made("l1", "Dirt", 12, "dirt"), made("l2", "Hats: Filter cutoff", 45)] },
@@ -545,7 +548,7 @@ export function Views() {
       launch: (id, slot) => track(id, () => ({ waiting: { slot, who: you, text: slot === "stop" ? "Stops next bar" : "Next bar" } })),
       launchRow: (slot) => all((t) => (slot === "stop" || t.clips[slot] ? { waiting: { slot, who: you, text: slot === "stop" ? "Stops next bar" : "Next bar" } } : {})),
       backToSong: () => all(() => ({ launched: undefined, waiting: undefined })),
-      level: (id, level) => { const made = { level, levelText: (level * 36 - 30).toFixed(1) + " dB" }; if (id === "main") set((o) => ({ ...o, master: { ...o.master, ...made } })); else track(id, () => made); },
+      level: (id, level) => { const made = { level, levelText: (level * 36 - 30).toFixed(1) + " dB" }; if (id === "main") set((o) => ({ ...o, master: { ...o.master!, ...made } })); else track(id, () => made); },
       pan: (id, pan) => track(id, () => ({ pan, panText: side(pan) })),
       mute: (id) => track(id, (t) => ({ muted: !t.muted })), solo: (id) => set((o) => { const tracks = o.tracks.map((t) => (t.id === id ? { ...t, soloed: !t.soloed } : t)), any = tracks.some((t) => t.soloed); return { ...o, tracks: tracks.map((t) => ({ ...t, hushed: any && !t.soloed })) }; }), clearSolo: () => all(() => ({ soloed: false, hushed: false })), clearClipped: () => set((o) => ({ ...o, master: { ...o.master!, clipped: false } })),
       sendLevel: (node, value) => set((o) => ({ ...o, tracks: o.tracks.map((t) => ({ ...t, goes: t.goes?.map((g) => (g.send?.node === node ? { ...g, send: { ...g.send, level: { ...g.send.level, value, text: (value * 40 - 34).toFixed(1) + " dB" } } } : g)) })) })),
@@ -563,7 +566,7 @@ export function Views() {
       closeRefusal: (id) => set((o) => ({ ...o, coming: o.coming.map((c) => (c.id === id ? { ...c, refused: undefined, needs: undefined } : c)) })),
       undo: (id) => set((o) => ({ ...o, happened: o.happened.map((e) => (e.id === id ? { ...e, undone: e.undone ? undefined : "you" } : e)) })),
       player: (id) => set((o) => ({ ...o, players: o.players.map((p) => (p.id === id ? { ...p, running: !p.running } : p)) })),
-      moveClips() {}, copyClips() {}, removeClips() {}, newClip() {}, copyBars() {}, clearBars() {}, insertBars() {}, removeBars() {}, takeClips() {}, pasteClips() {}, trimClips() {}, splitClips() {}, renameClip() {}, lostClip() {}, loopClip() {}, putInSong() {}, changePut() {}, copyToClips() {}, addClip() {}, slotClip() {}, duplicateSlot() {}, removeSlot() {}, pasteSlot() {}, addRow() {}, renameRow() {}, putNotes() {}, changeNotes() {}, removeNotes() {}, shape() {}, shaping: () => ({ letGo: async () => ({ is: "done" as const }), back() {}, close() {} }), loudNotes() {},
+      moveClips() {}, copyClips() {}, removeClips() {}, newClip() {}, copyBars() {}, clearBars() {}, insertBars() {}, removeBars() {}, takeClips() {}, pasteClips() {}, trimClips() {}, splitClips() {}, renameClip() {}, lostClip() {}, loopClip() {}, putInSong() {}, putRowInSong() {}, changePut() {}, copyToClips() {}, addClip() {}, slotClip() {}, duplicateSlot() {}, removeSlot() {}, pasteSlot() {}, addRow() {}, renameRow() {}, putNotes() {}, changeNotes() {}, removeNotes() {}, shape() {}, shaping: () => ({ letGo: async () => ({ is: "done" as const }), back() {}, close() {} }), loudNotes() {},
       stopAgents: () => set((o) => ({ ...o, coming: [], players: o.players.map((p) => ({ ...p, running: false })) })),
     };
   }, []);

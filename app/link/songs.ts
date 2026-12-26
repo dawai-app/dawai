@@ -12,6 +12,8 @@ const node = (id: string, settings: SettingInfo[], more: Partial<NodeInfo> = {})
 export const NODES: NodeInfo[] = [
   node("in", []), node("out", []), node("mute", [setting("mute", "switch", "never", { start: false })]),
   node("level", [setting("level", "level", "evenly", { low: -60, high: 6, start: 0 }), setting("pan", "percent", "evenly", { low: -100, high: 100, start: 0 })]),
+  node("eq", [setting("bass", "db", "evenly", { low: -18, high: 18, start: 0 })]),
+  node("limiter", [setting("push", "db", "evenly", { low: -12, high: 24, start: 0 }), setting("ceiling", "db", "evenly", { low: -24, high: 0, start: -1 })]),
   node("feed", [setting("level", "level", "evenly", { low: -60, high: 6, start: 0 })]),
   node("stutter", [setting("hold", "switch", "never", { start: false }), setting("slice", "beats", "evenly", { low: 0.03125, high: 4, start: 0.25 })]),
   node("filter", [setting("kind", "choice", "never", { choices: ["Low", "Band", "High"], start: "Low" }), setting("cutoff", "hz", "semitones", { low: 20, high: 20000, start: 1000 })]),
@@ -190,4 +192,16 @@ export function small() {
   const energy = w.node("song", "macro", { name: "Energy", set: { value: 35 } });
   w.cable(energy, filter, "cutoff", { amount: 24 });
   return { song: w.song, bass: bass.track, filter };
+}
+
+/** The small song, with an EQ on Master and the limiter a new song has after its level. */
+export function mastered() {
+  const s = small(), own = (is: string) => s.song.find((x) => x.kind === "node" && x.in === "main" && x.is === is)!.id as Id;
+  const [inside, mute, level, out] = ["in", "mute", "level", "out"].map(own), eq: Id = "n900", limiter: Id = "n901";
+  const song: Thing[] = [
+    ...s.song.filter((x) => x.kind !== "cable" || !((x.from === inside && x.to === mute) || (x.from === level && x.to === out))),
+    ...([[eq, "eq", "EQ"], [limiter, "limiter", "Limiter"]] as const).map(([id, is, name]): Thing => ({ id, kind: "node", in: "main", is, name, on: true, x: 0, y: 0 })),
+    ...([[inside, eq], [eq, mute], [level, limiter], [limiter, out]] as const).map(([from, to], i): Thing => ({ id: `w${900 + i}`, kind: "cable", from: from!, to: to!, into: "sound" })),
+  ];
+  return { ...s, song, eq, limiter };
 }
