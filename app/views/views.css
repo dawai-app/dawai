@@ -14,6 +14,7 @@
 .tempo.moved .bpm { min-width: 7ch; font-variant-numeric: tabular-nums; } /* so nothing beside it shifts as it changes */
 .facts .bpm-part > :is(.mark, .wave) { flex: none; margin-right: 4px; }
 .facts .bpm-part > .mark { width: 12px; height: 12px; }
+.facts .bpm-part[data-pick="cannot"] { opacity: 1; color: var(--dim); } /* faded, and still readable */
 .tempo { display: flex; flex: none; align-items: center; gap: 8px; }
 .tempo.can-drag > .button:has(> .facts) { cursor: ns-resize; touch-action: none; user-select: none; }
 .button:has(> .facts) { padding: 0 8px; margin: 0 0 0 -8px; } /* its words stay in line with the rest */
