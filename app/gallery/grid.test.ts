@@ -46,6 +46,8 @@ test("by keyboard: a clip is renamed, duplicated and deleted, and Undo brings it
   }, { id });
   await page.keyboard.press("Meta+d");
   await tile(page, "Copy of it").waitFor();
+  // The keyboard goes to the copy, a moment after that's drawn. Before that, Backspace could delete the copy.
+  await page.waitForFunction(() => document.activeElement?.closest(".clips [data-slot]")?.textContent?.includes("Copy of it"));
   const [, [duplicated]] = await asked(page) as [unknown, [{ do: string; copies: { id: string; to: { in: string } }[] }]];
   assert.deepEqual([duplicated.do, duplicated.copies[0]!.id, duplicated.copies[0]!.to.in], ["copy_clips", id, track]);
   await slot(page, i, 0).focus();
