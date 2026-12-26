@@ -472,7 +472,9 @@ fn a_look_at_a_long_try_says_what_no_longer_fits_however_much_of_it_is_cut() {
     assert!(lines[1].contains(&format!("#{number} Robin")), "{says}");
     assert!(lines[2].starts_with("1. "), "{says}");
     // Or it wouldn't try what it's for.
-    assert!(lines.last().unwrap().contains(" more, "), "{says}");
+    let shown = lines.len() - 3;
+    let last = format!("and {} later edits", 80 - shown);
+    assert_eq!(*lines.last().unwrap(), last);
 }
 
 /// Four bars go in at bar 9, right after Answer.
