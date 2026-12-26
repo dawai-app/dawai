@@ -36,7 +36,7 @@ test("the top bar: names give way, and nothing runs over, from the smallest wind
 });
 
 test("the top bar with a solo: who did it, the short words when there's no room, and one announcement", async () => {
-  const { page } = await open("view=Song&state=solo-agent&loop=on"); // a loop too, or at 1080 there's room for the whole sentence
+  const { page } = await open("view=Song&state=solo-agent");
   const note = page.locator(".solo-note"), words = note.locator(".words"), said = page.locator(".solo-said");
   const shows = async (width: number) => {
     await page.setViewportSize({ width, height: 900 });
@@ -44,9 +44,12 @@ test("the top bar with a solo: who did it, the short words when there's no room,
     return { words: await words.innerText(), cut: await words.evaluate((e) => e.scrollWidth > e.clientWidth), name: await note.locator(".who b").isVisible() };
   };
   assert.deepEqual(await shows(1600), { words: "Only Bass is heard", cut: false, name: true });
+  // Something long in the bar, or at 1080 there's room for the whole sentence.
+  await page.locator(".topbar .people").evaluate((e) => e.insertAdjacentHTML("afterend", '<i class="long" style="flex: none; width: 200px"></i>'));
   assert.deepEqual(await shows(1080), { words: "Only Bass", cut: false, name: false });
   assert.equal(await note.locator(":scope > b").getAttribute("title"), "Only Bass is heard");
   assert.equal(await said.textContent(), "Only Bass is heard. Moss soloed it.");
+  await page.locator(".topbar .long").evaluate((e) => e.remove());
   assert.deepEqual(await shows(1600), { words: "Only Bass is heard", cut: false, name: true });
   await gallery.done(page);
   const two = (await open("view=Song&state=solo-two")).page;

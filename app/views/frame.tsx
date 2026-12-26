@@ -58,7 +58,7 @@ export function TopBar({ song, now, view, act, goto, trouble, none, saved, quit,
 
 /** With no room for everything, the bar gives way a step at a time, each only if the ones before weren’t enough. `views.css`
  *  says what goes at 1 and 2. At 3 "Keep what I’m hearing" says "Keep" and at 4 "Clear solo" says "Clear"; pointing at a
- *  short one shows all its words. At 5 On goes, and at 6
+ *  short one shows all its words. At 5 On goes and the parts move closer, and at 6
  *  the button to the start: their keys still work. A window of 1320 px or less has at least step 1, and of 1200 px or less at least 2. */
 function useSteps(bar: RefObject<HTMLElement | null>) {
   const fit = () => {
