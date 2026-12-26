@@ -7,9 +7,11 @@ import { Curves } from "./curves.ts";
 import type { Held, Of } from "./held.ts";
 import type { Moved, Mover, NodeInfo, Ref, SettingInfo, Taken } from "./messages.ts";
 import type { Kind, Settings } from "./records.ts";
-import { amountPlace, amountWords, asNumber, atPlace, moving as words, noteNames, place, written } from "./units.ts";
+import { TEMPO_SCALE, amountPlace, amountWords, asNumber, atPlace, moving as words, noteNames, place, written } from "./units.ts";
 
 /** What's only about the song itself. The rest of `Song` is about who's here and what's waiting: see now.ts. */
+/** A macro's link to the tempo has this and the macro's id for its own: it's no cable, but `tempo` on the macro. */
+export const ON_TEMPO = "tempo ";
 export type Music = Pick<Song, "name" | "bars" | "time" | "tempos" | "signatures" | "key" | "sections" | "tracks" | "rows" | "master" | "macros" | "shared" | "recordings" | "off" | "apart"> & { made?: readonly Made[] };
 /** A player of the song, for its row in the list: what it is and where, how often it plays, and who made it, by name. `master`:
  *  it has a setting of Master's. */
@@ -169,7 +171,7 @@ export class Shown {
       apart: same(was?.apart, this.#apart()),
       bars, time, tracks, made: same(was?.made, this.#made()), rows: kept(was?.rows, rows.map((r) => was?.rows?.find((o) => o.id === r.id && o.name === r.name) ?? { id: r.id as string, name: r.name })), recordings, master: everyone || stale.has("main") ? same(was?.master, this.#master(was?.master)) : was!.master,
       sections: !timed && !has.has("section") && bars === was!.bars ? was!.sections : this.#sections(time, bars),
-      macros: first || has.has("node") || has.has("cable") || has.has("track") ? this.#macros() : was!.macros,
+      macros: first || has.has("node") || has.has("cable") || has.has("track") || has.has("curve") || has.has("player") ? this.#macros() : was!.macros,
       shared: first || renamed || has.has("curve") || has.has("point") || has.has("node") || has.has("cable") ? this.#curves.shared(was?.shared) : was!.shared,
     });
   }
@@ -566,6 +568,14 @@ export class Shown {
     return { ...link, says: `${on}${within ? `${within}, ` : ""}${name} ${s.name.toLowerCase()}` };
   }
 
+  /** The tempo, last, if this macro moves it. What moves the macro by itself doesn't, and that's said there. */
+  #onTempo(n: Of<"node">, knob: string): MacroLink[] {
+    if (n.tempo === undefined) return [];
+    const by = [this.#curved(n, knob) && "automation", this.#held.naming(n.id, "player").some((p) => p.on === n.id) && "player"].filter((x) => x);
+    const note = by.length ? `Its ${by.join(" and ")} ${by.length > 1 ? "don’t" : "doesn’t"} move the tempo.` : undefined;
+    return [{ id: `${ON_TEMPO}${n.id}`, says: "Tempo", to: "song", setting: "tempo", value: amountPlace(TEMPO_SCALE, n.tempo), text: `up to ${amountWords(TEMPO_SCALE, n.tempo)}`, scale: TEMPO_SCALE, ...(note && { note }) }];
+  }
+
   /** The track a node is on, also when it's in a Notes box there. */
   #trackOf({ in: at }: Of<"node">): Ref {
     const box = this.#held.is(at, "node");
@@ -580,7 +590,7 @@ export class Shown {
       const from = this.#held.naming(n.id, "cable").filter((w) => w.from === n.id);
       const to = from.flatMap((w) => this.#held.is(w.to, "node") ?? []);
       const { id: _, name: __, ...reads } = value;
-      return [{ id: n.id, name: n.name, ...reads, movesMacros: to.filter((x) => x.is === "macro").map((x) => x.id), links: [...from].sort(byAge).flatMap((w) => this.#link(w) ?? []),
+      return [{ id: n.id, name: n.name, ...reads, movesMacros: to.filter((x) => x.is === "macro").map((x) => x.id), links: [...[...from].sort(byAge).flatMap((w) => this.#link(w) ?? []), ...this.#onTempo(n, value.id)],
         moves: to.flatMap((x) => { const id = this.#trackOf(x), node = this.#tracks.get(id)?.nodes.findIndex((b) => b.id === x.id) ?? -1; return node < 0 ? [] : [{ track: id, node }]; }) }];
     });
   }

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import type { Page } from "playwright";
 import { problems } from "../look/check-screen.ts";
 import { settled, theGallery } from "./open.ts";
-import { frames, pretend } from "./pretending.ts";
+import { frames, pretend, type Its } from "./pretending.ts";
 
 const gallery = theGallery();
 const button = (page: Page) => page.getByRole("button", { name: /^Tempo, signature and key: / });
@@ -142,4 +142,58 @@ test("at no width does the top bar run over, and it gives way no more than it di
     assert.deepEqual(faults, [], state);
     await page.setViewportSize({ width: 1440, height: 900 });
   }
+});
+
+test("a macro is given the tempo by picking it, and from the panel, and its row changes and removes it", async () => {
+  const { page, faults } = await open();
+  const answered = async () => { await frames(page); await page.waitForFunction(() => !(window as unknown as Its).pretend.unanswered); await settled(page); };
+  const edits = () => pretend(page, (p) => p.heard.flatMap((m) => (m.is === "edit" ? m.steps : [])).map((s) => ("field" in s ? [s.field, "now" in s ? s.now : null] : [])));
+  const list = page.getByRole("dialog", { name: "What Energy moves" }), row = list.getByRole("slider", { name: "How far Energy moves the tempo" });
+  const pick = async () => {
+    await page.getByRole("button", { name: /^Energy: moves/ }).click();
+    await list.getByRole("button", { name: "+ Move something else…" }).click();
+    await page.locator(".tempo [data-pick=can]").waitFor();
+  };
+  // Escape leaves it, and then the button is what it was.
+  await pick();
+  const picks = page.getByRole("button", { name: "Tempo: 120 bpm. Have Energy move the tempo" });
+  await picks.waitFor();
+  assert.deepEqual(await problems(page), []); // it pressed Escape
+  await page.locator(".pickbar").waitFor({ state: "detached" });
+  await says(page, /: 120 bpm 4/);
+  // By keyboard: it connects, and opens no panel.
+  await pick();
+  await picks.focus();
+  await page.keyboard.press("Enter");
+  await row.waitFor();
+  await answered();
+  assert.equal(await panel(page).isVisible(), false);
+  assert.deepEqual(await edits(), [["tempo", 10]]);
+  await list.getByText("up to +10 bpm").waitFor();
+  await page.getByRole("button", { name: "Energy: moves 2 things" }).waitFor();
+  assert.deepEqual(await problems(page), []);
+  // Typed, it goes further than the slider.
+  await row.focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("-100");
+  await page.keyboard.press("Enter");
+  await list.getByText("up to -100 bpm").waitFor();
+  await answered();
+  await list.getByRole("button", { name: "Remove: Energy moves the tempo" }).click();
+  await row.waitFor({ state: "detached" });
+  await answered();
+  assert.deepEqual(await edits(), [["tempo", 10], ["tempo", -100], ["tempo", null]]);
+  await page.keyboard.press("Escape");
+  // The other way round, from the panel.
+  await button(page).click();
+  await panel(page).getByRole("button", { name: "Move this with…" }).click();
+  await page.getByRole("menuitem", { name: "Energy" }).click();
+  await row.waitFor();
+  await answered();
+  assert.deepEqual((await edits()).at(-1), ["tempo", 10]);
+  await page.keyboard.press("Escape");
+  await button(page).click();
+  await panel(page).getByRole("button", { name: "What moves this" }).waitFor();
+  assert.deepEqual(await problems(page), []);
+  assert.deepEqual(faults, []);
 });

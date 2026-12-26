@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { amountAt, amountPlace, amountWords, firstAmount, readAmount, type AmountScale,  asNumber, asValue, atPlace, noteNames, place, read, signs, written, MODES, keyName, keyNotes, noteMenu, pitchClass } from "./units.ts";
+import { TEMPO_SCALE, amountAt, amountPlace, amountWords, firstAmount, readAmount, type AmountScale,  asNumber, asValue, atPlace, noteNames, place, read, signs, written, MODES, keyName, keyNotes, noteMenu, pitchClass } from "./units.ts";
 import type { SettingInfo } from "./messages.ts";
 
 type Scale = Pick<SettingInfo, "unit" | "moves" | "low" | "high" | "choices">;
@@ -132,4 +132,10 @@ test("a new connection goes a quarter of the way, and never more than 6 dB or ×
   assert.equal(first("count", "evenly", 2), 1, "a whole number, and never none");
   assert.equal(first("beats", "times", 64), 2);
   assert.equal(first("beats", "times", 4), 1.41);
+});
+
+test("how far a macro moves the tempo: the slider goes to 60 either way, and what's typed to 380", () => {
+  assert.deepEqual([amountPlace(TEMPO_SCALE, 0), amountPlace(TEMPO_SCALE, -100), amountAt(TEMPO_SCALE, 0.75)], [0.5, 0, 30]);
+  assert.deepEqual(["-20", "up to +7.5 bpm", "-380 bpm"].map((x) => readAmount(TEMPO_SCALE, x)), [{ value: -20 }, { value: 7.5 }, { value: -380 }]);
+  assert.deepEqual(["400", "fast"].map((x) => readAmount(TEMPO_SCALE, x)), [{ wrong: "From -380 bpm to +380 bpm" }, { wrong: "Type a value such as -20 bpm" }]);
 });

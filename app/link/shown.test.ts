@@ -382,3 +382,15 @@ test("a control that moves much is there once, under the first box, and lists al
   did({ set: filter, field: "name", was: "filter", now: "Growl" });
   assert.equal(of(lfo).links![1]!.says, "Growl cutoff");
 });
+
+test("a macro on the tempo has a row for it, last, that says what doesn't move it", () => {
+  const w = new Writing(), bass = w.track("Bass", 1), energy = w.node("song", "macro", { name: "Energy" });
+  w.cable(energy, bass.level, "level", { amount: 6 });
+  const { now, did } = shown(w.song), macro = () => now().macros[0]!;
+  const before = macro().links.length;
+  did({ set: energy, field: "tempo", now: -20 });
+  const { scale: _, ...row } = macro().links.at(-1)!;
+  assert.deepEqual([macro().links.length, row], [before + 1, { id: `tempo ${macro().id}`, says: "Tempo", to: "song", setting: "tempo", value: 1 / 3, text: "up to -20 bpm" }]);
+  did({ made: { id: "v900", kind: "curve", node: energy, setting: "value" } as Thing });
+  assert.equal(macro().links.at(-1)!.note, "Its automation doesn’t move the tempo.");
+});

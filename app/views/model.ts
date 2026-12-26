@@ -179,8 +179,8 @@ export interface Track {
 
 export interface Macro extends Setting { id: string; moves: { track: string; node: number }[]; movesMacros: string[]; links: MacroLink[]; ramp?: { to: number; text: string }; back?: WayBack }
 /** What a macro can be asked to move: a setting of a box or a macro, by its name's place among them or its id, or a
- *  track's own level or pan. Master is the track "main". */
-export type MoveTarget = { box: string; setting: number | string } | { track: string; setting: "level" | "pan" };
+ *  track's own level or pan. Master is the track "main". Only a macro moves the tempo. */
+export type MoveTarget = { box: string; setting: number | string } | { track: string; setting: "level" | "pan" } | { tempo: true };
 /** `group`: the name typed for a new macro goes in it, so one undo takes back both. */
 export interface NewMacro { id: string; group: string }
 /** Where it goes now, or why not. `who`: who else was quicker, if that's why and it's known. */
@@ -189,8 +189,8 @@ export type Connected = { refused: string } | { macro: string; link: string; gro
 /** One thing a macro or control moves, by its cable's `id`. `says`: what that is, "Bass: Filter cutoff" or a macro's name, and
  *  without the track's name for a control on that track. `to`: the id of the box, macro or control, or of the track for its own
  *  level or pan, and `setting`: the setting's id. `macro`: its id, if it's a macro. `value`: how far, from 0 to 1 with none in the middle, and `text` the same in words. Without `scale`
- *  nobody said how far it can go. */
-export interface MacroLink { id: string; says: string; to?: string; setting?: string; macro?: string; value: number; text: string; scale?: AmountScale }
+ *  nobody said how far it can go. The tempo is `to` "song", and the id is made up, as it's no cable. `note`: what stands under it. */
+export interface MacroLink { note?: string; id: string; says: string; to?: string; setting?: string; macro?: string; value: number; text: string; scale?: AmountScale }
 /** About to land, counted in bars from now. `long`: it takes that many, such as a ramp, and with `bar` 0 or less it's running.
  *  `when`: instead of the bar, when nobody can say which, or when the song doesn't get there. `waits`: what it waits for, after
  *  "Waits for". `loading`: that's a recording, so it can't land before it's loaded. `refused`: why it couldn't be cancelled.

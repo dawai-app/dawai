@@ -198,9 +198,10 @@ export function handsOf(moved: Known["moved"], who: ReadonlyMap<string, Person>,
   }));
 }
 
-/** `running`: how much has been played in all, which says when a ramp is there. */
-export function movedTempoOf(taken: TempoTaken, who: ReadonlyMap<string, Person>, running: () => number): MovedTempo {
-  return { who: who.get(taken.by) ?? SOMEONE, ...(taken.does === "ramp" && { ramp: { to: taken.to, over: () => running() >= taken.ends } }) };
+/** `running`: how much has been played in all, which says when a ramp is there. `macros`: for the name of the one that moved it. */
+export function movedTempoOf(taken: TempoTaken, who: ReadonlyMap<string, Person>, running: () => number, macros: readonly { id: string; name: string }[] = []): MovedTempo {
+  const macro = taken.does === "macro" ? macros.find((m) => m.id === taken.node)?.name : undefined;
+  return { who: who.get(taken.by) ?? SOMEONE, ...(macro !== undefined && { macro }), ...(taken.does === "ramp" && { ramp: { to: taken.to, over: () => running() >= taken.ends } }) };
 }
 
 /** All of it. */

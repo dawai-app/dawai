@@ -3,8 +3,8 @@ import { channels, type Act, type MoveTarget } from "../views/model.ts";
 import { curly, reason, sentence, type Notice, type telling, type Window } from "./act.ts";
 import type { Dawai } from "./dawai.ts";
 import type { Ref, Step } from "./messages.ts";
-import { nameOf } from "./shown.ts";
-import { firstAmount } from "./units.ts";
+import { ON_TEMPO, nameOf } from "./shown.ts";
+import { FIRST_TEMPO, firstAmount } from "./units.ts";
 import { removedBy } from "./who.ts";
 
 interface With { dawai: Dawai; change: Dawai["edit"]; tell: ReturnType<typeof telling>; notice: Notice; window: Pick<Window, "gesture"> }
@@ -13,9 +13,12 @@ let made = 0; // for a name of its own for each new macro's group
 
 export const deletedMacro = (name: string, moves: number) => `Deleted ${name}.${moves ? ` It moved ${moves === 1 ? "1 thing" : `${moves} things`}.` : ""}`;
 
+export const ONLY_MACROS = "Only a macro can move the tempo.";
+
 /** The box and the setting that a `MoveTarget` stands for, if the song has them. */
 export function settingAt(dawai: Dawai, to: MoveTarget) {
   const { song } = dawai;
+  if ("tempo" in to) return undefined;
   const node = "box" in to ? song.is(to.box as Ref, "node") : song.naming(to.track as Ref, "node").find((n) => n.in === to.track && n.own && n.is === "level");
   const all = dawai.known().nodes.find((n) => n.id === node?.is)?.settings, s = typeof to.setting === "number" ? all?.[to.setting] : all?.find((x) => x.id === to.setting);
   return node && s ? { node, s } : undefined;
@@ -31,9 +34,26 @@ export function macroActs({ dawai, change, tell, notice, window: { gesture } }: 
     const name = `Macro ${n}`, make: Step = { make: { id: "?macro", kind: "node", in: "song" as Ref, is: "macro", name, on: true } };
     return { name, make, group: `add macro ${gesture()} ${++made}` };
   };
+  /** The macro whose link to the tempo this is. */
+  const onTempo = (id: string) => (id.startsWith(ON_TEMPO) ? song.is(id.slice(ON_TEMPO.length) as Ref, "node") : undefined);
+  /** Connecting moves nothing yet: the tempo follows the macro's next turn. */
+  const connectTempo = async (macro: string | undefined, quiet?: boolean) => {
+    const by = macro === undefined ? undefined : song.is(macro as Ref, "node");
+    if (macro !== undefined && !by) return;
+    if (by && by.is !== "macro") return { refused: ONLY_MACROS };
+    if (by && by.tempo !== undefined) return { macro: by.id, link: ON_TEMPO + by.id };
+    const fresh = by ? undefined : newMacro(), name = by?.name ?? fresh!.name;
+    const o = await change([...(fresh ? [fresh.make] : []), { set: by?.id ?? ("?macro" as Ref), field: "tempo", now: FIRST_TEMPO }], fresh?.group);
+    if (o.is === "refused" && quiet) return { refused: sentence(o.why.wrong).trim() };
+    if (o.is !== "done") return void tell(o, { name, done: "connected", doing: "connecting" });
+    const id = by?.id ?? o.ids?.["?macro"];
+    if (!id) return;
+    notice("connected macro", curly(`${name} moves the tempo when it’s turned.`), o.number, { name });
+    return { macro: id, link: ON_TEMPO + id, ...(fresh && { group: fresh.group }) };
+  };
   /** Of one connection. Why not stands under its row. */
   const link = async (id: string, step: Step, done: string, doing: string) => {
-    const w = song.is(id as Ref, "cable"), from = w && song.is(w.from, "node");
+    const w = song.is(id as Ref, "cable"), from = w ? song.is(w.from, "node") : onTempo(id);
     if (!from) return;
     const o = await change([step]);
     if (o.is === "refused") return reason(o.why);
@@ -51,6 +71,7 @@ export function macroActs({ dawai, change, tell, notice, window: { gesture } }: 
       return id ? { id, group } : undefined;
     },
     connectMacro: async (macro, to, quiet) => {
+      if ("tempo" in to) return connectTempo(macro, quiet);
       const at = settingAt(dawai, to), by = macro === undefined ? undefined : song.is(macro as Ref, "node");
       if (!at || (macro !== undefined && !by)) return;
       const { node, s } = at;
@@ -70,8 +91,8 @@ export function macroActs({ dawai, change, tell, notice, window: { gesture } }: 
       notice("connected macro", curly(`${name} moves ${says ?? "it"}.`), o.number, { name });
       return { macro: id, link, ...(fresh && { group: fresh.group }) };
     },
-    setAmount: (id, amount) => link(id, { set: id as Ref, field: "amount", now: amount }, "changed", "changing"),
-    unlink: (id) => link(id, { remove: id as Ref }, "changed", "changing"),
+    setAmount: (id, amount) => { const by = onTempo(id); return link(id, by ? { set: by.id, field: "tempo", now: amount } : { set: id as Ref, field: "amount", now: amount }, "changed", "changing"); },
+    unlink: (id) => { const by = onTempo(id); return link(id, by ? { set: by.id, field: "tempo" } : { remove: id as Ref }, "changed", "changing"); },
     removeMacro: async (id, name, moves) => {
       if (!song.is(id as Ref, "node")) return;
       const o = await change([{ remove: id as Ref }]);

@@ -38,6 +38,7 @@ function Line({ link, says, how, act, onRemove }: { link: MacroLink; says: strin
           if ("wrong" in is) return is.wrong;
           send(is.value);
         }} />}
+      {link.note && <p className="dim">{link.note}</p>}
       {wrong && <p className="problem" role="alert">{wrong}</p>}
     </div>
   );
@@ -95,7 +96,7 @@ export function Moves({ source, movers, act, first, onOpen, onDelete, onPick }: 
       {open && <>
         {onDelete && <Heading action={<Button small label={`Delete ${source.name}`} onPress={onDelete}>Delete</Button>}>{source.name}</Heading>}
         <h3>Moves</h3>
-        {moves.map((l) => <Line key={l.id} link={l} says={l.says} how={`${source.name} moves ${l.says}`} act={act} onRemove={() => remove(l.id)} />)}
+        {moves.map((l) => <Line key={l.id} link={l} says={l.says} how={`${source.name} moves ${l.to === "song" ? "the tempo" : l.says}`} act={act} onRemove={() => remove(l.id)} />)}
         {!moves.length && <p className="dim">Nothing</p>}
         <Button small onPress={() => { at.current!.closest<HTMLElement>(".popover")?.hidePopover(); onPick(); }}>+ Move something else…</Button>
         <h3>Moved by</h3>
