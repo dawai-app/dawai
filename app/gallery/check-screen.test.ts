@@ -37,6 +37,17 @@ test("lettering that's scrolled away is judged where it shows, and the page is p
   assert.match(await says(scrolls("#ccc")), /contrast.*Line number 5/);
 });
 
+test("tiny buttons under something that stays put, beside faint words, are judged for their size where they show", async () => {
+  // While it's covered, axe lets a button's size pass.
+  await says(`<div id="in" tabindex="0" style="height: 300px; overflow: auto; position: relative; background: #fff"><h2 style="position: sticky; top: 0; z-index: 2; height: 100px; margin: 0; background: #fff">Stays</h2>
+    <p style="height: 60px; margin: 0">Above</p><p style="height: 20px; margin: 0; color: #ccc">Faint words</p>
+    ${["Freeze", "Answer", "Repeat"].map((name) => `<button style="display: block; min-height: 0; width: 80px; height: 20px; padding: 0; border: 0; background: #fff; color: #111">${name}</button>`).join("")}<p style="height: 600px">Below</p></div>`);
+  await page.locator("#in").evaluate((e) => e.scrollTo(0, 160)); // the words and the buttons are under the heading now
+  const found = (await problems(page)).join("\n");
+  assert.match(found, /contrast.*Faint words/);
+  assert.match(found, />Answer<.*24px/, "by the rule on size, not only by our own");
+});
+
 test("an open panel is judged by itself, and so is what it covers", async () => {
   const found = await says(`<p>Under it, and it can be read</p><button>Also under it</button><button popovertarget="p">Open</button><div popover id="p" style="inset: 0 auto auto 0; margin: 0; width: 400px; height: 200px; background: #223"><p style="color: #fff">Fine</p></div>`);
   assert.equal(found, "");

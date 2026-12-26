@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { DropHere, gone, Notices, useFrame } from "../look/index.ts";
 import { position } from "./bars.ts";
 import { Connects, useConnecting, type ShowLink } from "./connecting.tsx";
-import { AgentsPanel, Frame, Macros, Road, SoundTrouble, TopBar, changeRow, type AskRamp, type Panel } from "./frame.tsx";
+import { AgentsPanel, Frame, Macros, Road, SoundTrouble, TopBar, changeRow, goingTo, toHappened, type AskRamp, type Panel } from "./frame.tsx";
 import { Selected, Tools } from "./buttons.tsx";
 import { Export, NO_EXPORT } from "./export.tsx";
 import type { KeepAsked } from "./keep.tsx";
@@ -72,7 +72,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
     setOpened({ ...what });
   }, [view]);
   useEffect(() => { if (opened) setOpened(undefined); }, [opened]); // the tab has shown it by now, and doesn't again when it's back
-  const [panel, setPanel] = useState<Panel>("Agents"), [wanted, want] = useState<{ change: string }>();
+  const [panel, setPanel] = useState<Panel>("Agents"), [wanted, want] = useState<{ change?: string; line?: string }>();
   // "/" and Find a sound: the Sounds tab, with the keyboard in its search field, or on its first row where there's none.
   // Escape there takes it back. What's searched for stays while another tab is open.
   const searched = useState<Search>({ text: "", only: "All" });
@@ -101,7 +101,8 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   };
   // Runs once the Agents panel is showing.
   useEffect(() => {
-    if (wanted) document.getElementById(changeRow(wanted.change))?.focus({ focusVisible: true } as FocusOptions);
+    if (wanted?.change !== undefined) document.getElementById(changeRow(wanted.change))?.focus({ focusVisible: true } as FocusOptions);
+    if (wanted?.line !== undefined) toHappened(wanted.line);
   }, [wanted]);
   const [connecting, connect] = useState(false); // the steps for an agent are open
   const agents = live.song.people.some((p) => p.shape !== 0);
@@ -351,6 +352,11 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
     return done;
   };
   const inSong = (m: Said) => (trouble || m.show === undefined ? [] : [{ name: "Show it", onPress: () => { onSaid(m.id); toClip(m.show!); } }]);
+  // To what's in the way of an undo that was refused. A line is in the Agents panel, which may not be the one shown.
+  const inWay = (m: Said) => {
+    const go = !trouble && m.way && goingTo(song, act, m.way, (line) => { setPanel("Agents"); want({ line }); });
+    return go ? [{ name: "Show it", label: `Show it: ${m.way!.text}`, onPress: () => { onSaid(m.id); go(); } }] : [];
+  };
   const changes = (m: Said) => {
     const put = !trouble && m.put;
     if (put) return [{ name: "Change", label: "Change where it goes", onPress: () => { onSaid(m.id); setPutBox({ ...put, n: ++boxes.current }); } }];
@@ -368,7 +374,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       side={!none && <AgentsPanel song={song} playing={live.now.playing} act={act} agents={agents} onConnect={() => connect(true)} onChangeKeep={trouble ? undefined : (of, bars, newest) => openKeep({ of, bars, newest })} />}
       sounds={!none && <SoundsPanel song={song} selected={selected} act={act} search={searched} onBack={back} onAdded={select} onEffect={effectAdded} importing={importing} />}
       notices={<>
-        <Notices onGone={onSaid} messages={said.map((m) => ({ ...m, actions: [...(m.actions ?? []), ...changes(m), ...shows(m), ...inSong(m)] }))} />
+        <Notices onGone={onSaid} messages={said.map((m) => ({ ...m, actions: [...(m.actions ?? []), ...changes(m), ...shows(m), ...inSong(m), ...inWay(m)] }))} />
         <span ref={putAt} className="put-at" />
         {menus}
         {putBox && putAt.current && <PutBox key={putBox.n} put={putBox} under={putAt.current} change={changePut} onClose={() => setPutBox(undefined)} />}

@@ -91,7 +91,8 @@ export interface Hand { who: Person; on: boolean; value: number; text: string; o
 /** What has a sound of its own: a track, or Master, which has no colour. */
 export type Channel = Omit<Track, "colour"> & { colour?: number };
 /** Master, the track "main". It isn't among the song's `tracks`: it has no clips, and it can't be removed, muted, soloed or sent anywhere. */
-export type Master = Channel & { clipped?: boolean }; // it has been over 0 dB, and stays said until it's cleared
+/** `limited`: a limiter comes after the place where an effect is added. */
+export type Master = Channel & { clipped?: boolean; limited?: boolean }; // it has been over 0 dB, and stays said until it's cleared
 /** Every track, and then Master: for what goes by a box or by a track's sound. */
 export const channels = ({ tracks, master }: Pick<Song, "tracks" | "master">): readonly Channel[] => (master ? [...tracks, master] : tracks);
 
@@ -200,8 +201,11 @@ export const marked = (c: Change) => !c.undone && !c.undo;
 export const landsAt = (c: Change) => (c.loading ? 1 : c.bar);
 /** `keep`: it was a "Keep what I'm hearing" that can still be changed, and this many bars were kept. `newest`: they were the newest, chosen instead of the usual ones. `date`: when it was done, in
  *  milliseconds since 1970. */
-export interface Event { id: string; who: Person; text: string; when: string; edit: boolean; date?: number; undone?: string; refused?: string; keep?: number; newest?: true;
-  on?: On; lines?: string[]; show?: InSong } // `lines`: what it did, when the row is opened. `show`: where that is
+export interface Event { id: string; who: Person; text: string; when: string; edit: boolean; date?: number; undone?: string; refused?: string; ways?: Way[]; keep?: number; newest?: true;
+  on?: On; lines?: string[]; show?: InSong } // `ways`: what's in the way of the undo that was refused. `lines`: what it did, when the row is opened. `show`: where that is
+/** Where to see what's in the way of an undo: a line of What's happened, by its id, or something in the song. `text`: what it
+ *  is and who did it, such as "Bass Cutoff, by Pico". */
+export interface Way { text: string; line?: string; at?: InSong }
 /** A track in Song, or a clip on it. */
 export interface InSong { track: string; clip?: string }
 /** So many of the bars just played, into the song. `from`: the bar they go to. Without it, where they were heard. `of`: the
@@ -265,6 +269,7 @@ export interface Song {
   tempoMoved?: MovedTempo;
   happened: Event[];
   players: Player[];
+  playerWaits?: true; // one waits to start, so it's in what's about to land and not in `players`
   people: Here[];
   hands?: ReadonlyMap<string, Hand>; // by `Automates.id`
   noteTools?: readonly NoteTool[]; // as dawai lists them
@@ -291,7 +296,7 @@ export interface Importing { rows: readonly Arriving[]; add: (files: readonly { 
 /** A notice at the bottom of the window. `kept`: it's about a Keep that can be changed, and this is its line in What's
  *  happened. `clip`: it's about a clip that was put in the grid, and can be shown there. `put`: it's about a copy put in the
  *  song, which can be changed. `show`: a clip in the song that it can show. */
-export interface Said extends Message { kept?: string; clip?: string; put?: Put; show?: string; change?: number }
+export interface Said extends Message { kept?: string; clip?: string; put?: Put; show?: string; change?: number; way?: Way }
 
 /** What moves on every frame. Read from here while drawing, never through React. */
 export interface Now {
@@ -368,7 +373,7 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   removeLoop: () => void;
   launch: (track: string, slot: number | "stop") => void;
   launchRow: (row: number | "stop") => void;
-  backToSong: () => void;
+  backToSong: (track?: string) => void; // without one, every track
   level: (track: string, value: number) => void; // "main" is Master
   pan: (track: string, value: number) => void;
   mute: (track: string) => void;

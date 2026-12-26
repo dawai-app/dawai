@@ -8,7 +8,7 @@ use crate::names::Names;
 use crate::performed::together;
 use crate::places::Bars;
 use crate::undo::{has_shown, whose, why_not};
-use crate::{Call, Failed, Later, Refusal, heard};
+use crate::{Call, Failed, Later, Refusal, heard, volume};
 use serde_json::Value;
 use song::Id;
 use stage::{Act, Refused, Stage, Told, When};
@@ -488,6 +488,7 @@ fn read(
         ("stop" | "cancel" | "restart", _) => {
             Err(Refusal::new(format!("`{name}` can't be that"), TAKES))
         }
+        _ if volume::is_meant(name) => Err(volume::cant()),
         _ => {
             let name: String = name.chars().take(40).collect();
             Err(Refusal::new(format!("`cue` has no {name:?}"), TAKES))

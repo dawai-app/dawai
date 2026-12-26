@@ -6,6 +6,7 @@ import { Readable } from "node:stream";
 import { run } from "node:test";
 import { spec, type TestEvent } from "node:test/reporters";
 import { fileURLToPath } from "node:url";
+import { serve } from "./open.ts";
 import times from "./times.ts";
 
 /** Those that take longest, the longest first. When this isn't true any more, nothing is missed and it only takes longer: the
@@ -24,6 +25,9 @@ const gone = FIRST.filter((name) => !all.includes(name));
 if (gone.length) throw new Error(`There's no ${gone.join(", ")}${end} any more. Take it out of FIRST in gallery/run.ts.`);
 const files = [...FIRST, ...all.filter((name) => !FIRST.includes(name))].map((name) => here + name + end);
 
+const built = process.env.DAWAI_GALLERY, server = built ? await serve(built) : undefined;
+if (server) process.env.DAWAI_GALLERY_AT = server.resolvedUrls!.local[0]!; // every file's own process gets it
+
 // By itself Node leaves one processor free, so with two, as on GitHub, only one file would run at a time.
 const events: AsyncIterable<TestEvent> = run({ files, concurrency: Math.max(2, Math.min(AT_ONCE, availableParallelism() - 1)) }), seen: TestEvent[] = [];
 process.exitCode = 1; // until all of it has passed
@@ -38,3 +42,4 @@ for await (const text of times(seen)) process.stdout.write(text);
 // One whose file ends early fails too, and so does the whole if a file said nothing at all.
 const done = new Set(seen.flatMap((event) => (event.type === "test:summary" && event.data.file ? [event.data.file] : [])));
 if (files.every((file) => done.has(file)) && !seen.some((event) => event.type === "test:fail")) process.exitCode = 0;
+await server?.close();

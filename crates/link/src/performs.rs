@@ -1,4 +1,4 @@
-//! What a person does to what tracks play, as a window asks for it: launch a clip or a row, stop tracks, give them back to the
+//! What a person does to what tracks play, as a window asks for it: launch a clip or a row, start and stop players, stop tracks, give them back to the
 //! song, solo them, ramp settings, stop a ramp, and give back settings that were taken from the song. It becomes the same acts as
 //! an agent's cue.
 use serde_json::Value as Json;
@@ -35,6 +35,23 @@ fn one_heard<'a>(
 
 fn row_of(records: &Records, clip: Id) -> Option<Id> {
     records.value(clip, "row")?.id()
+}
+
+/// The player that `player` names, and what a title calls it: its name, and the track of the clip it plays.
+fn a_player<'a>(
+    field: impl Fn(&str) -> Option<&'a Json>,
+    records: &Records,
+) -> Result<(Id, String), String> {
+    let player = one(field("player"), Kind::Player, records)?;
+    let name = records.name(player).unwrap_or_default().to_string();
+    let on = records.value(player, "on").and_then(|on| on.id());
+    let track = on.filter(|on| on.kind() == Kind::Clip);
+    let track = track.and_then(|clip| records.get(clip)?.owner());
+    let track = track.and_then(|track| records.name(track));
+    Ok(match track {
+        Some(track) => (player, format!("{name} on {track}")),
+        None => (player, name),
+    })
 }
 
 /// The setting that `set` and `field` name, such as `set.cutoff` of a node that's in the song or still heard.
@@ -76,7 +93,7 @@ fn ramp_title(records: &Records, node: Id, setting: &str, to: f64, bars: u32) ->
     format!("Ramp {name} to {to} over {bars} bar{s}")
 }
 
-/// What `launch`, `stop`, `back`, `solo`, `unsolo`, `ramp`, `stop_ramp` or `give_back` is to do, or why it can't be read. `sound` is the song as it's heard
+/// What `launch`, `start`, `stop`, `back`, `solo`, `unsolo`, `ramp`, `stop_ramp` or `give_back` is to do, or why it can't be read. `sound` is the song as it's heard
 /// now.
 pub fn read<'a>(
     what: &str,
@@ -122,6 +139,15 @@ pub fn read<'a>(
                 None => format!("Launch row “{}”", name(row)),
             };
             (title, acts)
+        }
+        "start" => {
+            let (player, title) = a_player(&field, records)?;
+            (format!("Start {title}"), vec![Act::StartPlayer { player }])
+        }
+        "stop" if field("player").is_some() => {
+            // One that's still heard while its removal waits can be stopped too.
+            let (player, title) = a_player(&field, records).or_else(|_| a_player(&field, sound))?;
+            (format!("Stop {title}"), vec![Act::EndPlayer { player }])
         }
         "stop" if all => {
             let still_heard = sound.of(Kind::Track).map(|(track, _)| track);
@@ -203,7 +229,9 @@ pub fn read<'a>(
         _ => return Err("it doesn't say what to do".into()),
     };
     // It's how a person listens, or has their hand on the song, so like their edits it's heard at once.
-    let now = matches!(what, "solo" | "unsolo" | "give_back" | "stop_ramp");
+    // A player stops at once, as in "Stop agents".
+    let now = matches!(what, "solo" | "unsolo" | "give_back" | "stop_ramp")
+        || (what == "stop" && field("player").is_some());
     let when = when.or_else(|| now.then_some(When::Now));
     Ok(Performs { title, acts, when })
 }
