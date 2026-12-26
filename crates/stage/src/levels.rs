@@ -49,6 +49,8 @@ fn by_hand(is: &str) -> Option<f64> {
         "kick" => Some(KICK_BESIDE),
         "metal_noise" => Some(METAL_NOISE_BESIDE),
         "noise" => Some(NOISE_BESIDE),
+        // Its own start is 9 dB louder.
+        "sampler" => Some(RECORDING),
         _ => listed(is),
     }
 }

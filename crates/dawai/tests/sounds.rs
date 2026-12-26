@@ -1037,6 +1037,17 @@ fn a_source_put_in_the_place_of_another_is_never_much_louder() {
     assert_eq!(wrong, Vec::<String>::new());
 }
 
+#[test]
+fn a_sampler_put_in_the_place_of_another_begins_as_one_added_by_hand() {
+    let mut open = empty();
+    let (_, node) = added_by_hand(&mut open, "pluck");
+    swaps(&mut open, node, "sampler");
+    assert_eq!(
+        setting(&open, node, "level"),
+        Some(levels::RECORDING.into())
+    );
+}
+
 /// A line of an envelope or a curve on the level is kept, and the curve moves as far as the level does.
 #[test]
 fn what_moves_the_level_stays_and_its_curve_moves_with_it() {
