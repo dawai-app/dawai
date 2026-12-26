@@ -213,7 +213,7 @@ fn boxes(reading: &Reading, track: Id) -> Vec<Id> {
 }
 
 /// The track or box that `to` means.
-fn holder(reading: &Reading, to: &str) -> Result<Id, Refusal> {
+pub(super) fn holder(reading: &Reading, to: &str) -> Result<Id, Refusal> {
     let names = &reading.names;
     let Thing { id, part } = names.find_one_of(to, &[Kind::Track])?;
     let is_box = info(reading.song, id).is_some_and(|info| info.holds_nodes);
@@ -239,7 +239,7 @@ fn holder(reading: &Reading, to: &str) -> Result<Id, Refusal> {
 }
 
 /// The node on this track that `after` means. The words for a track's own nodes come first.
-fn node_after(reading: &Reading, holder: Id, after: &str) -> Result<Id, Refusal> {
+pub(super) fn node_after(reading: &Reading, holder: Id, after: &str) -> Result<Id, Refusal> {
     let song = reading.song;
     let track = track_of(song, holder).unwrap_or(holder);
     let own = match plain(after).as_str() {
@@ -275,7 +275,7 @@ fn node_after(reading: &Reading, holder: Id, after: &str) -> Result<Id, Refusal>
 }
 
 /// Whether a node of this sort can go there, and what comes before it.
-fn place(
+pub(super) fn place(
     reading: &Reading,
     info_of_new: &NodeInfo,
     name: &str,

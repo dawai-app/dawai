@@ -354,6 +354,10 @@ export interface Exports {
   cancelExport: (id: number) => void;
 }
 
+/** How loud it is here, in dB from the song's own level, 0. Never part of the song. `moved`: since dawai started. `noSound`:
+ *  dawai has nothing to play on, and won't have. */
+export interface Volume { db: number | "off"; moved?: boolean; muted?: boolean; noSound?: boolean }
+
 export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs, Partial<Exports> {
   cannot?: ReadonlySet<string>;
   play: () => void;
@@ -420,6 +424,7 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   /** A hand has the tempo here now. It's heard, and nothing of the song changes. Then `letGoTempo`. */
   turnTempo: (bpm: number) => void;
   letGoTempo: () => void;
+  volume: (to: Volume["db"]) => void | Promise<unknown>; // a hand has it here now. No edit, and there's nothing to undo
   giveTempoBack: () => void; // "Back to 126": the song's own again
   allBack: () => void; // "Turn automation back on": everything that's off
   keep: (what?: Keep) => NotKept | Promise<NotKept>; // without `what`, the last bars, as many as the core says

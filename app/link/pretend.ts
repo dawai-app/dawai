@@ -7,7 +7,7 @@ import { NOTE_TOOLS, SOUNDS } from "./songs.ts";
 
 /** What it gives for agents to read. */
 export const INSTRUCTIONS = "# Making music in dawai\n\nLook first.\n";
-const TAKES = ["loop", "edit", "turn", "undo", "cancel", "stop_agents", "play", "pause", "silence", "jump", "save", "address", "new_key", "launch", "stop", "back", "solo", "unsolo", "give_back", "ramp", "stop_ramp", "start", "turn_tempo", "let_go_tempo", "give_tempo_back", "songs", "open_song", "new_song", "export", "cancel_export", "find", "would_keep", "keep", "file"];
+const TAKES = ["loop", "edit", "turn", "undo", "cancel", "stop_agents", "play", "pause", "silence", "jump", "save", "address", "new_key", "launch", "stop", "back", "solo", "unsolo", "give_back", "ramp", "stop_ramp", "start", "turn_tempo", "let_go_tempo", "give_tempo_back", "volume", "songs", "open_song", "new_song", "export", "cancel_export", "find", "would_keep", "keep", "file"];
 const LETTERS: Partial<Record<Kind, string>> = { note: "x", clip: "c", track: "t", node: "n", cable: "w", tempo: "b", signature: "g", section: "s" };
 
 export class Pretend {
@@ -65,6 +65,7 @@ export class Pretend {
   #soloTold = JSON.stringify({ tracks: [], unheard: [] } satisfies Solo);
   exports: Exporting[] = [];
   saving: Whole["saving"] = { saving: "never" };
+  volume: NonNullable<Whole["volume"]> = { db: -24 };
   next: Whole["next"] = {};
   /** What a hand holds. As it knows no curves, only for as long as that's on it. */
   moved: Whole["moved"] = [];
@@ -216,9 +217,9 @@ export class Pretend {
     this.whole(known ? this.#sent.filter((a) => a.ask > back!.answered) : []);
   }
   whole(answers: Whole["answers"] = []) {
-    const { number, playback, people, waiting, plays, loop, solo, bars, saving, next, moved, taken, tempoTaken, happened, exports } = this;
+    const { number, playback, people, waiting, plays, loop, solo, bars, saving, volume, next, moved, taken, tempoTaken, happened, exports } = this;
     this.#soloTold = JSON.stringify(solo);
-    this.say({ is: "whole", number, song: [...this.song.values()], people, waiting, plays, loop, solo, bars, playback, saving, next, moved, taken, tempo_taken: tempoTaken, turned_on: this.turnedOn, players: this.players, exports, ...(happened && { happened, gone: this.gone }), answers });
+    this.say({ is: "whole", number, song: [...this.song.values()], people, waiting, plays, loop, solo, bars, playback, saving, volume, next, moved, taken, tempo_taken: tempoTaken, turned_on: this.turnedOn, players: this.players, exports, ...(happened && { happened, gone: this.gone }), answers });
   }
 
   /** The requests that change the song. A drag is one: where a hand is before it lets go is no change yet. */
@@ -303,6 +304,7 @@ export class Pretend {
       if (moved.length < this.moved.length) this.say({ is: "moved", moved: (this.moved = moved) });
       if (off.length) this.turnsOn({ by: "p1", ended, left: held.map(of) });
     }
+    if (m.is === "volume") this.say({ is: "volume", volume: (this.volume = { ...this.volume, db: m.to, moved: true }) });
     // It knows no tempo map and glides nothing: the number is heard at once.
     if (m.is === "turn_tempo") this.#tempo({ by: "p1", does: "hand", on: true }, m.now);
     if (m.is === "let_go_tempo" && this.tempoTaken?.does === "hand") this.#tempo({ ...this.tempoTaken, on: false }, this.playback.place.tempo);

@@ -38,7 +38,7 @@ const SLOW: &str =
     "the disk is slow, so the last changes aren't on it yet. dawai is still saving them";
 
 /// What can always be asked for. `file` is to bring a sound file, over a connection of its own.
-const TAKES: [&str; 32] = [
+const TAKES: [&str; 33] = [
     "edit",
     "turn",
     "undo",
@@ -61,6 +61,7 @@ const TAKES: [&str; 32] = [
     "turn_tempo",
     "let_go_tempo",
     "give_tempo_back",
+    "volume",
     "save",
     "songs",
     "open_song",
@@ -107,6 +108,36 @@ pub struct Playback {
     pub would_be_heard: bool,
     /// Which agent stopped it, while that's so.
     pub stopped_by: Option<Who>,
+}
+
+/// How loud a person wants to hear dawai here. It's no part of the song.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Volume {
+    /// From the song's own level, 0, down to -60. Nothing when it's off.
+    pub db: Option<f32>,
+    /// Somebody has moved it since dawai started.
+    pub was_moved: bool,
+    /// The device gets silence, whatever this is at.
+    pub is_muted: bool,
+    /// This dawai has nothing to play on, and never will.
+    pub has_no_sound: bool,
+}
+
+/// The quietest that isn't off, in dB.
+const LOWEST: f64 = -60.0;
+
+/// What a window asks Volume to be. It's refused if it's louder than the song, and then nothing changes.
+fn wanted_volume(to: Option<&Json>) -> Result<Option<f32>, &'static str> {
+    match to {
+        Some(Json::String(to)) if to == messages::OFF => Ok(None),
+        Some(Json::Number(to)) => match to.as_f64() {
+            Some(to) if to > 0.0 => Err("Volume can't be louder than the song"),
+            Some(to) if to < LOWEST => Ok(None),
+            Some(to) => Ok(Some(to as f32)),
+            None => Err("Volume can only be a number or off"),
+        },
+        _ => Err("Volume can only be a number or off"),
+    }
 }
 
 /// What becomes of the song.
@@ -586,6 +617,7 @@ impl Windows {
             ..self.now.clone()
         };
         now.saving = messages::saving(&dawai.saving());
+        now.volume = messages::volume(&dawai.volume());
         if has_changed || now.next.is_null() {
             now.next = messages::next(stage.song().next_undo(&self.you));
         }
@@ -1118,6 +1150,14 @@ impl Windows {
             ("play", _) => plain(dawai.play(by)),
             ("pause", _) => plain(dawai.pause(by)),
             ("silence", _) => plain(dawai.silence(by)),
+            // The only way there is to Volume: a person's hand on it, in a window.
+            ("volume", _) => match wanted_volume(ask.get("to")) {
+                Ok(to) => {
+                    dawai.turns_the_volume(to);
+                    Answer::done(number, None, &nothing_new)
+                }
+                Err(why) => Answer::cannot(number, why),
+            },
             ("jump", _) => match ask.get("at").and_then(Json::as_f64) {
                 Some(at) => plain(dawai.jump(Ticks::from_quarters(at), by)),
                 None => Answer::cannot(number, "it doesn't say where to"),
