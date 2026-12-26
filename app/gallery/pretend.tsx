@@ -48,14 +48,14 @@ const SCENES: Record<string, (p: Pretend) => void> = {
     p.by("a2", { remove: filter }, ...cables.filter((c) => c.from === filter || c.to === filter).map((c) => ({ remove: c.id })), { make: { id: "?c", kind: "cable", from: into.from, to: out.to } });
   },
   coming: (p) => { // for bar 20 Moss added a track with two clips, a clip in the grid and an Echo on Drums, and removed Bass. Chords is launched then
-    const all = [...p.song.values()] as { id: Id; kind: string; name?: string; from?: Id; order?: number }[], one = (kind: string, name: string) => all.find((x) => x.kind === kind && x.name === name)!.id;
-    const drums = one("track", "Drums"), kit = one("node", "Kit"), row = one("row", "Row 2"), wire = all.find((x) => x.kind === "cable" && x.from === kit)!.id;
+    const all = [...p.song.values()] as { id: Id; kind: string; name?: string; from?: Id; to?: Id }[], one = (kind: string, name: string) => all.find((x) => x.kind === kind && x.name === name)!.id;
+    const drums = one("track", "Drums"), kit = one("node", "Kit"), row = one("row", "Row 2"), wire = all.find((x) => x.kind === "cable" && x.from === kit)!;
     const line = { cue: false, asked: "bar", lands: { at: 76, running: p.playback.place.running + 35.5 }, held: false, needs: [], loading: [], who: "a2" };
     const clip = (id: MadeUp, on: Ref, name: string, at: object): Step => ({ make: { id, kind: "clip", in: on, name, loop: 16, from: 0, ...at } } as Step);
     const makes = (...steps: Step[]) => { const had = new Set(p.song.keys()); p.by("a2", ...steps); return [...p.song.values()].filter((x) => !had.has(x.id)); };
     const rain = makes({ make: { id: "?t", kind: "track", name: "Rain", colour: 7, order: 2.5 } }, clip("?a", "?t", "Drizzle", { row }), clip("?b", "?t", "Drizzle", { at: 80, for: 32 })).filter((x) => x.kind === "track"), first = p.number;
     const fill = makes(clip("?c", drums, "Fill", { row })), second = p.number;
-    const echo = makes({ make: { id: "?n", kind: "node", in: drums, is: "delay", name: "Echo", on: true, x: 300, y: 0 } }, { set: wire, field: "from", now: "?n" }, { make: { id: "?w", kind: "cable", from: kit, to: "?n", into: "sound" } });
+    const echo = makes({ make: { id: "?n", kind: "node", in: drums, is: "delay", name: "Echo", on: true, x: 300, y: 0 } }, { remove: wire.id }, { make: { id: "?v", kind: "cable", from: kit, to: "?n" } }, { make: { id: "?w", kind: "cable", from: "?n", to: wire.to! } });
     const chords = one("track", "Chords"), four = [...p.song.values()].find((x) => x.kind === "clip" && x.in === chords && "row" in x)!.id, ids = (made: { id: string }[]) => made.map((x) => x.id as Id);
     p.say({ is: "waiting", waiting: (p.waiting = [{ ...line, number: first, title: "added Rain", tracks: ids(rain), makes: ids(rain) }, { ...line, number: second, title: "added Fill to Drums", tracks: [drums], makes: ids(fill) }, { ...line, number: p.number, title: "added Echo to Drums", tracks: [drums], makes: ids(echo) },
       { ...line, number: 9000, title: "launch Four chords", tracks: [chords], cue: true, does: [{ launch: four }] }]) });
