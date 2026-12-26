@@ -175,7 +175,7 @@ fn a_sample_stays_while_its_used() {
     );
     assert_eq!(
         refusal(&mut song, Step::Remove(sample)),
-        "a7: it can't go while it's used by n9. Remove or change those too, in the same edit if you like."
+        "a7: \"Break\" can't be removed while Tape on Bass plays it. Remove or change those too, in the same edit if you like."
     );
     // Not used any more, it takes its slices with it.
     let steps = vec![Step::Remove(sample), Step::clear(tape, "set.reel")];

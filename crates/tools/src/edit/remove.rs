@@ -56,7 +56,8 @@ fn can_go(reading: &Reading, id: Id) -> Result<(), Refusal> {
         return Err(Refusal::new(wrong, "Remove what's on it instead"));
     }
     match id.kind() {
-        Kind::Track | Kind::Clip | Kind::Row | Kind::Section | Kind::Player => Ok(()),
+        // The song refuses a recording that's still played, and says by what.
+        Kind::Track | Kind::Clip | Kind::Row | Kind::Section | Kind::Player | Kind::Sample => Ok(()),
         kind @ (Kind::Tempo | Kind::Signature) => {
             if time_in(reading.song, id, "at") != Some(Ticks(0)) {
                 return Ok(());

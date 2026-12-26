@@ -677,7 +677,7 @@ fn a_sample_stays_while_a_slice_of_it_is_used() {
     let refusal = refuses(
         &mut song,
         &["-a60"],
-        "a60: it can't go while it's used by n64, i65, i66. Remove or change those too, in the same edit if you like.",
+        "a60: \"Break\" can't be removed while Grains on Bass plays it. Remove or change those too, in the same edit if you like.",
     );
     assert_eq!((refusal.why, refusal.causes_in_all), (Why::InUse, 3));
     does(&mut song, &["-i65", "-i66"]);
@@ -685,10 +685,56 @@ fn a_sample_stays_while_a_slice_of_it_is_used() {
     refuses(
         &mut song,
         &["-a60"],
-        "a60: it can't go while it's used by n64. Remove or change those too, in the same edit if you like.",
+        "a60: \"Break\" can't be removed while Grains on Bass plays it. Remove or change those too, in the same edit if you like.",
     );
     does(&mut song, &["-a60", "n64 set.reel"]);
     assert!(!there(&song, "i61"));
+}
+
+#[test]
+fn a_sample_in_use_says_what_plays_it() {
+    let mut song = song();
+    with_slices(&mut song);
+    let says = |song: &mut Song, lines: &[&'static str], who: &str| {
+        let words = format!(
+            "a60: \"Break\" can't be removed while {who} it. Remove or change those too, in the same edit if you like."
+        );
+        refuses(song, lines, &words)
+    };
+    does(
+        &mut song,
+        &["n70 in=t40 is=tape name=Tape on=yes set.reel=a60"],
+    );
+    says(&mut song, &["-a60"], "Grains on Bass and Tape on Pads play");
+    // One that's on no track, and one without a name.
+    does(
+        &mut song,
+        &["n71 in=song is=tape name=Loose on=yes set.reel=i63"],
+    );
+    says(
+        &mut song,
+        &["-a60"],
+        "Grains on Bass, Tape on Pads and Loose play",
+    );
+    does(
+        &mut song,
+        &[
+            "n64 name=",
+            "n72 in=t40 is=tape name=Fourth on=yes set.reel=a60",
+            "n73 in=t40 is=tape name=Fifth on=yes",
+            "i74 in=n73 list=reels order=1.0 set.reel=a60",
+        ],
+    );
+    let refusal = says(
+        &mut song,
+        &["-a60"],
+        "Untitled on Bass, Tape on Pads, Loose and 2 more play",
+    );
+    // Every line is still a cause of its own.
+    assert_eq!((refusal.why, refusal.causes_in_all), (Why::InUse, 7));
+    // What the refused edit renames keeps its name.
+    does(&mut song, &["-n64", "-n71", "-n72", "-n73"]);
+    says(&mut song, &["n70 name=Other", "-a60"], "Tape on Pads plays");
 }
 
 #[test]

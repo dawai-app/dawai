@@ -131,7 +131,7 @@ Takes one of `steps`, `apply` or `drop`. The rest is optional.
 | `try` | Do it in a [private try](#private-tries) with this name. It's made if there isn't one |
 | `apply`, `drop` | Put a try into the song as one change, or throw it away |
 
-These steps are there: `set`, `notes`, `shape`, `connect`, `disconnect`, `add` for a track, a node, a macro, a sample with `render`, a row, a clip, a section, a tempo or a signature, `add` and `remove` for bars, `clear`, `copy` for a clip, some bars, a track or a node, `move` for a clip or a node, `double`, and `remove` for a track, a node, a macro, a clip, a row, a section, a tempo or a signature. Anything else is refused, and the reply says so. **Not there yet:** a sample's `tail`, and taking a sample out of the song.
+These steps are there: `set`, `notes`, `shape`, `connect`, `disconnect`, `add` for a track, a node, a macro, a sample with `render`, a row, a clip, a section, a tempo or a signature, `add` and `remove` for bars, `clear`, `copy` for a clip, some bars, a track or a node, `move` for a clip or a node, `double`, and `remove` for a track, a node, a macro, a clip, a row, a section, a tempo, a signature or a sample that nothing plays (otherwise the reply names what does; its sound file stays in the song's folder). Anything else is refused, and the reply says so. **Not there yet:** a sample's `tail`.
 
 **The steps.** What a step is comes from its first word below. `add` and `notes` win over the others, so an `add` can have a `set`, and no step can be read two ways.
 

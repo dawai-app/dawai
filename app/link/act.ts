@@ -379,6 +379,15 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
       if (n) turn(n.id, setting, value);
     },
     renameMacro: rename,
+    renameSample: rename,
+    removeSample: async (id) => {
+      const name = song.is(id as Ref, "sample")?.name ?? "Recording", o = await change([{ remove: id as Ref }]);
+      if (o.is === "refused") return { wrong: o.why.why === "in_use" ? sentence(o.why.wrong.replace(/"([^"]*)"/g, "“$1”")).trim() : reason(sayable(o.why)) };
+      tell(o, { name, done: "removed", doing: "removing" });
+      if (o.is !== "done") return undefined;
+      notice("removed recording", `Removed “${name}”.`, o.number, { name });
+      return { gone: true };
+    },
     renameBox: (_, box, name) => rename(box, name),
     listen: async (box, from, tap) => {
       if (!song.is(box as Ref, "node")) return;
