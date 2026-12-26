@@ -494,6 +494,43 @@ fn people_are_saved_with_the_song() {
     assert_eq!(unnamed, ["person"]);
 }
 
+/// It's how whoever misses a recording knows when to read again, so it has to see every way that a file can come or change.
+#[test]
+fn a_glance_sees_what_has_changed() {
+    let place = Place::new();
+    let folder = place.song();
+    let opened = make(&folder, all_nodes()).unwrap();
+    let samples = opened.samples;
+    let file = samples.add(&b"a take"[..], Ending::Flac).unwrap();
+    let path = folder.join("samples").join(&file);
+    let mut seen = vec![samples.glance(&file)];
+    let mut is_new = |what: &str| {
+        let now = samples.glance(&file);
+        assert_eq!(now, samples.glance(&file), "{what}");
+        assert!(!seen.contains(&now), "{what}");
+        seen.push(now);
+    };
+    let aside = folder.join("aside");
+    fs::rename(&path, &aside).unwrap();
+    is_new("gone");
+    // As long as the first, and with its date.
+    let date = fs::metadata(&aside).unwrap().modified().unwrap();
+    fs::write(&path, "b take").unwrap();
+    let other = fs::File::options().append(true).open(&path).unwrap();
+    other.set_modified(date).unwrap();
+    is_new("another");
+    fs::remove_file(&path).unwrap();
+    fs::rename(&aside, path.with_extension("wav")).unwrap();
+    is_new("back, with another ending");
+    // It can't be looked at, and that isn't the same as nothing being there.
+    fs::remove_file(path.with_extension("wav")).unwrap();
+    std::os::unix::fs::symlink(&path, &path).unwrap();
+    is_new("in a circle");
+    // A song can't ask for a file that isn't one of these.
+    fs::write(folder.join("x.wav"), "x").unwrap();
+    assert_eq!(samples.glance("../x.wav"), Glance::default());
+}
+
 #[test]
 fn recordings_are_kept_in_the_folder() {
     let place = Place::new();
