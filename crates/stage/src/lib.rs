@@ -67,8 +67,8 @@ pub use note_tools::{
 pub use performing::{OnTrack, TrackPlays};
 pub use played::{PlayedSince, Since};
 pub use players::{
-    Ended, Finds, FirstLoops, InLoop, LoopPlays, PlayerIs, PlayersSetting, Points, PutRight,
-    SetsTried, TrackGiven, is_too_short, sets_tried,
+    Ended, Finds, FirstLoops, InLoop, LeftOut, LoopPlays, PlayerIs, PlayersSetting, Points,
+    PutRight, SetsTried, TrackGiven, is_too_short, sets_tried,
 };
 pub use said::{
     Act, Ask, Asked, Cancelled, Landed, Long, News, Restart, Told, Turn, UndoneBy, Waiting,

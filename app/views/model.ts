@@ -262,6 +262,7 @@ export interface Song {
   justSet?: ReadonlyMap<string, Changed>; // the settings someone else just changed, by box and setting, such as "n21 cutoff". A macro's is "value"
   shared?: readonly Automates[]; // what every track can show: macros, then Master
   loop?: Looping;
+  leftOut?: readonly LeftOut[]; // the players that a file leaves out
   apart?: readonly Apart[]; // the settings a file would have otherwise than they're heard now
   back?: string; // on "Back to the song" while that waits, such as "Back next bar"
   off?: readonly string[]; // every setting whose automation is off, by name, such as "Lead cutoff". dawai doesn't say yet
@@ -339,9 +340,9 @@ export interface TrackActs {
   /** dawai's search, the best first: what it found and how many others there are, or why it won't search. Nothing if it
    *  doesn't answer. Without it there's no search field. */
   find?: (text: string, kind?: "node") => Promise<{ found: readonly Found[]; more: number } | { wrong: string } | undefined>;
-  /** On the track `to`, which has no sound, or without it on a new track at the end, whose id comes back. `wrong`: why
-   *  nothing was added. */
-  addSound: (what: Given, to?: string) => Promise<{ id?: string; wrong?: string } | void> | void;
+  /** On the track `to`, which has no sound, or without it on a new track at the end, whose id comes back. `instead`: `to` has
+   *  a sound, and this takes its place. `wrong`: why nothing was added. */
+  addSound: (what: Given, to?: string, instead?: boolean) => Promise<{ id?: string; wrong?: string } | void> | void;
   addTrack: (after?: string) => Promise<NewTrack | void> | void; // without `after`, at the end
   /** One node, by what it is, into a track or a box or after a node. `name` and `where` are what's said of it. `id`: the new
    *  node. `wrong`: why nothing was added. */
@@ -358,6 +359,8 @@ export interface Stems { files: number; without: { name: string; why: "muted" | 
 /** A setting that sounds different now from what a file would have. `has`: what the file has, as the song does. Without it, the
  *  file follows its automation, which is off. `master`: it's one of Master's own, which stems leave out. */
 export interface Apart { name: string; has?: string; master?: true }
+/** A running player that a file leaves out: one with anything of this stretch in it, in quarter notes, or every one. */
+export interface LeftOut { name: string; between?: { from: number; to: number }; master?: true }
 /** Exporting the song. Only with `Song.exports`. */
 export interface Exports {
   exportStems: () => Stems;

@@ -8,6 +8,7 @@
 //! - `rounds` works out where a clip's loops begin.
 //! - `ahead` looks for those that come soon, and makes what their players are given.
 //! - `going` is what happens: a loop begins, its notes come, a player starts, stops or fails.
+//! - `left_out` is which of them a file misses.
 //! - `settings` is what loops give for settings, and who's heard on each.
 use crate::log::Ran;
 use crate::taken::setting;
@@ -23,6 +24,7 @@ use translator::{ByPlayer, Given, IsSet, Note};
 mod ahead;
 mod first;
 mod going;
+mod left_out;
 mod line;
 mod rounds;
 mod settings;
@@ -30,6 +32,7 @@ mod tracks;
 
 pub(crate) use ahead::Expected;
 pub use first::FirstLoops;
+pub use left_out::LeftOut;
 use line::Line;
 use rounds::Round;
 pub use rounds::is_too_short;

@@ -4,7 +4,8 @@ import type { Given, TrackActs } from "../views/model.ts";
 import { curly, reason, type Notice, type telling, type Window } from "./act.ts";
 import type { Dawai } from "./dawai.ts";
 import type { Ref } from "./messages.ts";
-import type { Id } from "./records.ts";
+import type { Id, Thing } from "./records.ts";
+import { noteNames } from "./units.ts";
 import { removedBy } from "./who.ts";
 
 interface With { dawai: Dawai; change: Dawai["edit"]; tell: ReturnType<typeof telling>; rename: (id: string, name: string, group?: string) => Promise<string | undefined>; notice: Notice; window: Pick<Window, "gesture"> }
@@ -23,6 +24,14 @@ export const notCopied = (players: readonly string[], clips = 1) => {
 };
 export const duplicated = (name: string, copy: string, players: readonly string[]) => `Duplicated ${name} as ${copy}.${notCopied(players)}`;
 
+/** What's said of a sound that took another's place. `effects`: how many are on the track still. `went`: the effects and controls
+ *  that went with the old one. `lost`: the boxes that lost a trigger, each with its track. `only`: the notes it plays, if the
+ *  track has others too. */
+export const used = (track: string, sound: string, { effects, went, lost, only }: { effects: number; went: readonly string[]; lost: readonly string[]; only: readonly string[] }) =>
+  `${track} now plays ${sound}${effects ? `, through the ${effects === 1 ? "effect" : "effects"} it had` : ""}.`
+  + (went.length ? ` ${and(went)} went with the old sound.` : "") + each(lost, "lost its trigger.", "lost their trigger.")
+  + (only.length ? ` It only plays ${and(only)}, and ${track} has other notes.` : "");
+
 let added = 0; // for a name of its own for each new track's group
 
 export function trackActs({ dawai, change, tell, rename, notice, window: { gesture } }: With): TrackActs {
@@ -32,6 +41,24 @@ export function trackActs({ dawai, change, tell, rename, notice, window: { gestu
     for (let n = song.is(node as Ref, "node"); n; n = song.is(n.in as Ref, "node")) { const t = song.is(n.in as Ref, "track"); if (t) return t; }
     return undefined;
   };
+  const infoOf = (is: string) => dawai.known().nodes.find((n) => n.id === is);
+  const isEffect = (is: string) => { const i = infoOf(is); return !!i && is !== "feed" && !i.holds && i.gives === "sound" && i.inputs.includes("sound"); };
+  /** What a change did that put another sound on a track. What's gone is still in the change, with its name. */
+  const did = (track: string, number?: number) => {
+    const facts = dawai.known().happened.find((h) => h.change.edit === number)?.change.did ?? [];
+    const on = (t: Thing) => (t.kind === "node" && t.in === track && !t.own ? [t] : []);
+    const made = facts.flatMap((f) => ("made" in f ? on(f.made) : [])), gone = facts.flatMap((f) => ("gone" in f ? on(f.gone) : []));
+    const makes = (is: string) => { const i = infoOf(is); return !!i && (i.holds || (i.gives === "sound" && !i.inputs.includes("sound"))); };
+    // A drum's box can take one note alone. If all of them do, the track's other notes aren't heard.
+    const range = made.filter((n) => makes(n.is)).map((n) => ({ low: Number(n.set?.lowest ?? 0), high: Number(n.set?.highest ?? 127) }));
+    const pitches = range.every((r) => r.low === r.high) ? [...new Set(range.map((r) => r.low))].sort((a, b) => a - b) : [];
+    const notes = song.naming(track as Ref, "clip").filter((c) => c.in === track).flatMap((c) => song.naming(c.id, "note"));
+    return {
+      effects: song.naming(track as Ref, "node").filter((n) => n.in === track && !n.own && isEffect(n.is) && !made.some((m) => m.id === n.id)).length,
+      went: gone.filter((n) => !makes(n.is)).map((n) => n.name),
+      only: notes.some((n) => !pitches.includes(n.pitch)) ? pitches.map((p) => `${noteNames(song.is("song", "song")?.key ?? "No key")[p % 12]}${Math.floor(p / 12) - 1}`) : [],
+    };
+  };
   return {
     addTrack: async (after) => {
       // One group, with the name that's typed next, so one undo takes back the whole track.
@@ -40,13 +67,18 @@ export function trackActs({ dawai, change, tell, rename, notice, window: { gestu
       const id = o.is === "done" ? o.ids?.["?track"] : undefined;
       return id ? { id, group } : undefined;
     },
-    addSound: async (what: Given, to?: string) => {
-      const o = await change([{ do: "add_sound", as: "?new", ...("sound" in what ? what : { sample: what.sample as Ref }), ...(to && { to: to as Ref }) }]);
+    addSound: async (what: Given, to?: string, instead?: boolean) => {
+      const o = await change([{ do: "add_sound", as: "?new", ...("sound" in what ? what : { sample: what.sample as Ref }), ...(to && { to: to as Ref }), ...(to && instead && { instead: true as const }) }]);
       // Why not stands under the row that was pressed.
       if (o.is === "refused") return { wrong: curly(reason(o.why)) };
       if (o.is !== "done") return void tell(o, { name: "The sound", done: "added", doing: "adding" });
       const id = o.ids?.["?new"], sound = "sound" in what ? dawai.known().sounds.find((s) => s.id === what.sound) : undefined;
       const name = "sound" in what ? sound?.name : song.is(what.sample as Ref, "sample")?.name;
+      if (to && instead) {
+        const lost = (o.outcome?.lost_trigger ?? []).flatMap((x) => { const n = song.is(x as Ref, "node"), t = trackOf(x); return n && t ? [`${t.name}’s ${n.name}`] : []; });
+        notice("added sound", curly(used(nameOf(to), name ?? "it", { ...did(to, o.number), lost })), o.number);
+        return { id };
+      }
       // An effect's id is the new box's, which may have a number after its name.
       const says = sound?.sort === "effect" ? `Added ${song.is(id as Ref, "node")?.name ?? name} to ${nameOf(to ?? "")}.` : to ? `${nameOf(to)} now plays ${name}.` : `Added the track ${nameOf(id ?? "")}.`;
       notice("added sound", curly(says), o.number);

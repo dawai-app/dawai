@@ -547,6 +547,12 @@ pub(crate) fn bar_ends(names: &Names, from: Ticks, (one, last): (i64, i64)) -> V
     ends.collect()
 }
 
+/// Whether a track is one of these, or its sound goes into one of them.
+pub(crate) fn heard_in(records: &Records, track: Id, these: &[Id]) -> bool {
+    let into = || reaches(records, &Reading::of(records), track);
+    these.contains(&track) || into().iter().any(|to| these.contains(to))
+}
+
 /// The tracks that this one's sound goes into, by itself or through others. Master isn't among them.
 fn reaches(records: &Records, reading: &Reading, track: Id) -> HashSet<Id> {
     let (mut from, mut reached) = (vec![track], HashSet::new());

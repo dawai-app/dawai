@@ -76,6 +76,13 @@ The first version has `at`, with `waiting` in it, `players`, `bars` and `wait`, 
 4. Macros, sections, rows and samples.
 5. Each track: its nodes in the order sound goes through them, what moves what, which settings have a curve, where it sends to, what triggers it, its level, and whether it's following the timeline, playing from the grid, or stopped. Then its clips.
 
+**It also says what the person has chosen in the window,** in one line after who's soloed, so that an agent knows what they mean by "this": `The person has Bass@17 chosen. If they say "this" or "here", it's probably that. By itself it doesn't ask you to change anything.`
+
+- **It's the narrowest thing that's chosen on screen:** notes, clips or bars in Song, the open clip in Clips, a box, or else the track. Of a box and a clip, it's the one that was chosen last. Names and bars are the ones `edit` takes, so of notes it's the clip's own bars. After three names it says how many more, and after five minutes since when.
+- **It only tells.** No tool takes it, and an agent can't change it.
+- There's no line before the person has chosen something themselves, and none once all of it is gone from the song. What the window picks after an edit doesn't count.
+- It's what the window that said something last has chosen, until that window closes or another song opens. It's never saved, isn't in the log, and doesn't end a `wait`.
+
 **A value is shown as it is now.** If that isn't what the song has stored, both are given: `57 % now (held by Robin; 35 % in the song)`.
 
 - A setting that several things move shows the total, and names them: `44 % now (moved by Energy; 20 % in the song)`.
@@ -111,7 +118,6 @@ Takes one of `steps`, `apply` or `drop`. The rest is optional.
 | `when` | A moment |
 | `try` | Do it in a [private try](#private-tries) with this name. It's made if there isn't one |
 | `apply`, `drop` | Put a try into the song as one change, or throw it away |
-| `group` | The agent's edits with the same group undo as one |
 
 The first version has `steps`, `say`, `when`, `try`, `apply` and `drop`, and these steps: `set`, `notes`, `shape`, `connect`, `disconnect`, `add` for a track, a node, a macro, a sample with `render`, a row, a clip, a section, a tempo or a signature, `add` and `remove` for bars, `clear`, `copy` for a clip, some bars, a track or a node, `move` for a clip or a node, and `remove` for a track, a node, a macro, a clip, a row, a section, a tempo or a signature. The rest is refused until it comes, and the reply says so.
 
@@ -210,6 +216,7 @@ A node that takes sound is an effect. One that doesn't, such as a saw, a sampler
 - **Refused in `render`:** `main` together with other names, and naming only tracks that go nowhere, because nothing of them reaches Master. If only some of them go nowhere, the reply says which.
 - Whether someone else changed the same thing is looked at again when the recording is ready. If the edit is refused then, nothing is left behind.
 - **If someone changes those bars while they're recorded,** the recording is of how they were when it was asked for. Only what the edit itself changes is looked at again.
+- **Players aren't in it,** but for what was kept, and the reply names those that run in those bars.
 - **Silence is refused,** with the reason. Something very faint is recorded, and the reply says how faint. If only some of the named tracks give nothing, the reply says which.
 - `tail` is `cut`, `keep` to let it ring on, or `wrap` to fold it onto the start, for a loop. Without it, `cut`.
 - **The first version** records tracks and `main`, with `cut` only. Clips, rows and nodes come later, as in `hear`. So does recording in a private try, which then hears the try and not the song. Until then `render` with `try` is refused.
@@ -262,7 +269,7 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
 | `ramp: "song.tempo", to: 96, over: "8 bars"` | Moves the tempo for now, from 20 to 400. Without `over` it's there at once. `stop: "song.tempo"` ends the ramp where it is, `back: "song.tempo"` gives the song's own tempos again. Plain `tempo` is read too, unless something in the song is called that |
 | `start`, `stop` with a player's name | A start waits for Play, and for what the first loop gives. A stop is heard at once. It doesn't take back a start that lands later: the reply names it, and says how to take it back |
 | `solo: "bass"`, `unsolo: "bass"`, `unsolo: true` | Only soloed tracks are heard, by everyone, with what they send to and what's sent to them. It isn't saved, undone, exported or kept. The reply says who's soloed, whose solo ends with an `unsolo`, and if a soloed track is muted. `look` says the same near the top |
-| `cancel: 415` | One edit or cue of the agent's own that's still waiting. The rest of its group stays |
+| `cancel: 415` | One edit or cue of the agent's own that's still waiting |
 | `stop_agents: true` | Ends everything all agents have waiting or running, in one step: see [core.md](core.md#performing). For when the person asked for that |
 | `restart: "bass/phaser"` | A node that failed gets one more try, from nothing. With a track, everything on it that failed |
 
@@ -330,16 +337,14 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
 
 ## `undo`
 
-Takes `change`, `group` or `try`, and `when`. An agent can undo only its own.
+Takes `change` or `try`, and `when`. An agent can undo only its own.
 
 The first version has `change` and `when`.
 
 - **With none of them it takes back the agent's last edit that isn't undone.** So doing it again goes back one more.
 - **To bring something back, undo the undo,** by its number.
 - **If it changed nodes or cables, the reply ends as one to `edit` does:** where everything goes now on each track it touched, and what's worth knowing about that.
-- **A change that's in a group takes the whole group with it,** and the reply says so. Anything in it that's already undone is skipped.
-- **To take back only what's still waiting, use `cancel` in `cue`.** It takes that one change and leaves the rest of its group.
-- Undoing a group ends it. The next edit with that name starts a new group, and `group` means the newest with that name.
+- **To take back only what's still waiting, use `cancel` in `cue`.** It takes that one change.
 - A change too old to be in the song's [history](song-format.md#saving) can't be undone, and the reply says so.
 - An undone player stops. It's refused, naming who and what, if the same thing has been changed since, by anyone. A later edit that has itself been undone doesn't count, nor does its undo, so going back edit by edit works. Cues aren't edits: they're stopped, or given back.
 
@@ -349,7 +354,7 @@ The first version has `change` and `when`.
 |---|---|---|
 | `list` | | Songs, which one is open, exports still going, and the last ones that ended |
 | `open`, `new`, `copy` | `name`, `anyway` | Refused while someone else is here, unless `anyway` is true, and always while the person listens |
-| `export` | `name`, `bars`, `as` | The whole mix. `as` is `24-bit` (also without it), `16-bit` or `32-bit float`, at 48 kHz unless `44.1 kHz` comes after it. Files go in `Exports`, inside the songs folder, and a name that's taken gets a number. Refused if there's nothing on the timeline. The reply gives the file, its length, any silent bars, and which settings sounded different from the file when it was asked for, because their automation was off or a ramp or player had moved them |
+| `export` | `name`, `bars`, `as` | The whole mix. `as` is `24-bit` (also without it), `16-bit` or `32-bit float`, at 48 kHz unless `44.1 kHz` comes after it. Files go in `Exports`, inside the songs folder, and a name that's taken gets a number. Refused if there's nothing on the timeline. The reply gives the file, its length, any silent bars, and which settings sounded different from the file when it was asked for, because their automation was off or a ramp or player had moved them. It also names the running players, because the file only has what they gave where that was kept |
 | `stems` | `name`, `bars`, `as` | A folder in `Exports`, with a file for each track that sends sound straight to Master: what it sends there, after its level, its pan and the send's amount. All are equally long, and together they're what arrives at Master. A track that's silent all through gets none, and the reply says which have none and why. At most 64. The folder only turns up once every file in it is whole, and 1 GB of the disk stays free |
 | `cancel` | `name` | An export of its own that's still going. The person can cancel anyone's, and then the reply to whoever asked for it says so, and `list` too |
 
