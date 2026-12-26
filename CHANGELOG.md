@@ -4,6 +4,10 @@ What's new in dawai, newest first.
 
 ## 2026-12-26
 
+- A player on a clip can be turned into ordinary notes with Keep as notes, in its row under Players. Its last full loop is written into the clip, and the player stops. ([#1528](https://github.com/dawai-app/dawai/pull/1528))
+- A sound put in another's place begins 6 dB lower, so it isn't much louder than what was there. ([#1526](https://github.com/dawai-app/dawai/pull/1526))
+- A cable, a curve or a player made after a swap waits for that swap, so it lands on the right setting. ([#1523](https://github.com/dawai-app/dawai/pull/1523))
+- A knob says whose player is moving it, such as "Moss's player" or "Your player". ([#1521](https://github.com/dawai-app/dawai/pull/1521))
 - A recording taken out of a song no longer fills memory until the song is closed. When something else needs the room, it goes, and one that didn't fit comes back by itself. ([#1519](https://github.com/dawai-app/dawai/pull/1519))
 - Recording knob moves: you can turn recording on and off in the window. While the song plays, what you set a knob to goes into its automation, and agents can read it. ([#1516](https://github.com/dawai-app/dawai/pull/1516))
 - After an export, the Done row has Show in Finder, which opens the folder with the file. ([#1487](https://github.com/dawai-app/dawai/pull/1487))
