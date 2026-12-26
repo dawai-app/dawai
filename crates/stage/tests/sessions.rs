@@ -2007,6 +2007,18 @@ impl Session {
             };
             let late = { held.iter() }
                 .find(|w| edits.contains(&w.number) && !at_once(&w.number) && !brought(&w.number));
+            if late.is_some() {
+                println!("TRACE cancelled #{} by {:?} undo #{undo} landed {edits:?} now {:?} cuts {:?} parts {:?}", waiting.number, by.who, self.stage.now(), self.cut_from, self.parts);
+                let mut all: BTreeSet<u64> = held.iter().map(|w| w.number).collect();
+                all.extend(edits.iter());
+                all.insert(waiting.number);
+                for n in all {
+                    let c = self.change(n);
+                    let w = held.iter().find(|w| w.number == n);
+                    println!("TRACE   #{n} {:?} undoes {:?} undone_by {:?} asked {:?} needs {:?} loading {:?}: {}", c.by.who, c.undoes, self.stage.song().undone_by(n), w.map(|w| w.asked), w.map(|w| w.needs.clone()), w.map(|w| w.loading.clone()), c.facts.iter().map(|f| match f { Fact::Set { id, field, now, .. } => format!("set {id}.{field}={now:?}"), Fact::Made(id, _) => format!("made {id}"), Fact::Gone(id, _) => format!("gone {id}") }).collect::<Vec<_>>().join("; "));
+                }
+                println!("TRACE waiting now {:?}", self.stage.waiting().iter().map(|w| (w.number, w.held, w.needs.clone())).collect::<Vec<_>>());
+            }
             assert!(self.missed_some || late.is_none(), "off the bar: {late:?}");
             assert!(
                 self.missed_some || cut || *self.stage.sound() == before,
