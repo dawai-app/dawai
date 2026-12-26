@@ -70,8 +70,8 @@ try:
         if not line.startswith("{"):
             continue
         was = json.loads(line)
-        if was["tool"] in (dawai.PRESSES, dawai.PASSES) and was["fields"] == {}:
-            dawai.between_messages(was["tool"])
+        if was["tool"] in (dawai.PRESSES, dawai.PASSES, dawai.CHANGES):
+            dawai.between_messages(was["tool"], was["fields"])
         elif was["tool"] in tools and type(was["fields"]) is dict:
             said, code = dawai.call(was["tool"], json.dumps(was["fields"]))
             me = {"me": was["fields"]["me"]} if "me" in was["fields"] else me

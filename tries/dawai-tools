@@ -3,7 +3,7 @@
 dawai-tools call <tool> <JSON>  makes one call and prints the reply. With - for the JSON, it reads standard input
 dawai-tools copy                packs the calls made since the last copy, and says how to print them
 dawai-tools part <copy> <part>  prints one part of a copy, as often as you like"""
-import base64, gzip, hashlib, http.client, json, os, re, shutil, socket, struct, subprocess, sys, time
+import base64, contextlib, gzip, hashlib, http.client, json, os, re, shutil, socket, struct, subprocess, sys, time
 from pathlib import Path
 
 PROGRAM = Path(__file__).resolve().with_name("dawai")
@@ -17,7 +17,8 @@ SMALL = 12_000  # the most the song is moved on in one go
 WAITS = HERE / "waits"  # there if the person presses Play between two of their messages, for a jam. It says "pressed" once they have
 FROM = HERE / "from"  # there if the person has the song standing somewhere else than the start when they press Play: the beat
 GAP = 120  # seconds without a call: the person has read the answer and written again
-PRESSES, PASSES = "the person presses Play", "time passes"  # as they are in the log
+PRESSES, PASSES, CHANGES = "the person presses Play", "time passes", "the person changes something"  # as they are in the log
+SKETCH = HERE / "sketch"  # there for the track sketch. It counts the long gaps: after the first the person has changed something
 
 
 class NoAnswer(Exception): pass
@@ -25,7 +26,7 @@ class NoAnswer(Exception): pass
 
 def start(song="test"):
     kept = ["--songs", HERE / "songs"]  # since #475. The small test songs aren't saved
-    songs = {"test": ["--test-song", "1"], "new": ["--song", HERE / "songs/Untitled.dawai"], "fresh": ["--song", HERE / "songs/Untitled.dawai"], "fresh3": ["--song", HERE / "songs/Untitled.dawai"], "first": ["--first-song", *kept], "first-playing": ["--first-song", *kept], "test-made": ["--test-song", "1"],
+    songs = {"test": ["--test-song", "1"], "new": ["--song", HERE / "songs/Untitled.dawai"], "fresh": ["--song", HERE / "songs/Untitled.dawai"], "fresh3": ["--song", HERE / "songs/Untitled.dawai"], "sketch": ["--song", HERE / "songs/Untitled.dawai"], "first": ["--first-song", *kept], "first-playing": ["--first-song", *kept], "test-made": ["--test-song", "1"],
              "small": ["--song", HERE / "songs/Small song.dawai"]}  # the same music as "test", but saved, so that dawai can record it
     if song not in songs:
         raise NoAnswer(f"There's no such song. There's {', '.join(songs)}.")
@@ -51,6 +52,9 @@ def start(song="test"):
                 PLAYS.touch()
             if song.startswith("fresh"):
                 WAITS.touch()
+            if song == "sketch":
+                WAITS.touch()
+                SKETCH.touch()
             if song == "fresh3":
                 FROM.write_text("8")  # bar 3, in 4/4
             return "Ready.", 0
@@ -90,8 +94,9 @@ def goes_on(samples, *first):
         time.sleep(0.05)
 
 
-def person_presses_play():
-    """The way the window does it, so that dawai knows it's the person's and not an agent's. The window's secret goes nowhere else."""
+@contextlib.contextmanager
+def window():
+    """The person's way in, as the window's. It gives `tell` and `hear`. The window's secret goes nowhere else."""
     running = json.loads((HERE / "data/running.json").read_text())
     with socket.create_connection(("127.0.0.1", running["window_port"]), timeout=30) as line, line.makefile("rb") as says:
         key = base64.b64encode(os.urandom(16)).decode()
@@ -113,19 +118,89 @@ def person_presses_play():
                 text = says.read(size)
                 if text.startswith(b"{") and (said := json.loads(text)).get("is") in (what, "refused", "no"):
                     if said["is"] != what:
-                        raise NoAnswer("dawai refused the person's Play.")
-                    return
+                        raise NoAnswer(f"dawai refused what the person did: {text[:300]}")
+                    return said
+
         tell({"is": "hello", "version": 1, "secret": running["window_secret"]})
         hear("hello")
+        yield tell, hear
+
+
+def person_presses_play():
+    """The way the window does it, so that dawai knows it's the person's and not an agent's."""
+    with window() as (tell, hear):
         if FROM.exists():
-            tell({"is": "jump", "ask": 1, "at": int(FROM.read_text())})
+            tell({"is": "jump", "ask": 1, "at": int(float(FROM.read_text()))})
             hear("answer")
         tell({"is": "play", "ask": 2})
         hear("answer")
 
 
-def between_messages(what):
-    """What happens while the agent waits for the person: they press Play, once, and the music goes round for a while."""
+def the_persons_changes():
+    """Four notes of the tune the first time the main part plays, a third up in the key, and the bass's filter opened or closed.
+    It picks them by itself, by name where it can, because nobody can look into the agent's song while it's made. It gives the
+    window's steps, and where the main part starts."""
+    with window() as (tell, hear):
+        song = hear("whole")["song"]
+    of = lambda kind: [r for r in song if r["kind"] == kind]
+    tracks = [t for t in of("track") if t["id"] != "main"]
+    clips = [c for c in of("clip") if "at" in c]
+    notes = {c["id"]: sorted((n for n in of("note") if n["in"] == c["id"]), key=lambda n: (n["at"], n["pitch"])) for c in clips}
+    sections = sorted(of("section"), key=lambda s: s["at"])
+    main = next((s for s in sections if re.search(r"main|drop|chorus|hook|full|theme|groove", s["name"], re.I) and not re.search(r"intro|build|break|quiet|back|out", s["name"], re.I)), None)
+    main = main or (sections[len(sections) // 3] if sections else None)
+    start = main["at"] if main else 0
+    end = min([s["at"] for s in sections if s["at"] > start], default=start + 32)
+    height = {}
+    for t in tracks:
+        all_ = [n["pitch"] for c in clips if c["in"] == t["id"] for n in notes[c["id"]]]
+        if len(set(all_)) > 2:
+            height[t["id"]] = sum(all_) / len(all_)
+    inside = lambda t: [c for c in clips if c["in"] == t and c["at"] < end and c["at"] + c["for"] > start and len(notes[c["id"]]) >= 4]
+    named = lambda pattern: [t["id"] for t in tracks if re.search(pattern, t["name"], re.I)]
+    tunes = [t for t in named(r"tune|lead|melod|motif|hook") if inside(t)] or sorted((t for t in height if inside(t)), key=lambda t: -height[t])
+    steps, why = [], []
+    if tunes:
+        clip = min(inside(tunes[0]), key=lambda c: c["at"])
+        key = re.match(r"([A-G])([b#]?) (\w+)", of("song")[0].get("key") or "C major")
+        root = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}[key[1]] + {"b": -1, "#": 1, "": 0}[key[2]]
+        scale = {(root + s) % 12 for s in ([0, 2, 3, 5, 7, 8, 10] if key[3] == "minor" else [0, 2, 4, 5, 7, 9, 11])}
+        third = lambda p: [q for q in range(p + 1, p + 13) if q % 12 in scale][1]
+        starts, four = set(), []
+        for n in notes[clip["id"]]:
+            if n["at"] not in starts and len(four) < 4:
+                starts.add(n["at"])
+                four.append({"id": n["id"], "at": n["at"], "pitch": third(n["pitch"])})
+        steps.append({"do": "move_notes", "moves": four})
+    else:
+        why.append("no tune found")
+    basses = named(r"bass") or sorted(height, key=lambda t: height[t])
+    if basses:
+        nodes = [n for n in of("node") if n["in"] == basses[0]]
+        if filters := [n for n in nodes if n["is"] == "filter"]:
+            was = filters[0].get("set", {}).get("cutoff", 1000)
+            steps.append({"set": filters[0]["id"], "field": "set.cutoff", "now": round(was * 2.5 if was < 3000 else was / 4)})
+        else:
+            level = next(n for n in nodes if n["is"] == "level")
+            steps.append({"set": level["id"], "field": "set.level", "now": level.get("set", {}).get("level", 0) - 5})
+    else:
+        why.append("no bass found")
+    return {"steps": steps, "from": start, "why": why}
+
+
+def does(fields):
+    with window() as (tell, hear):
+        tell({"is": "edit", "ask": 3, "steps": fields["steps"]})
+        hear("answer")
+    FROM.write_text(str(fields["from"]))
+
+
+def between_messages(what, fields=None):
+    """What happens while the agent waits for the person: they press Play, once, and the music goes round for a while.
+    In the track sketch they first change something, and press Play before the fourth message."""
+    if what == CHANGES:
+        does(fields)
+        return
     if what == PRESSES:
         person_presses_play()
         PLAYS.touch()
@@ -178,10 +253,16 @@ def call(tool, text):
         return f"That isn't a JSON object, so nothing was sent: {e}", 2
     try:
         if WAITS.exists() and LOG.exists() and time.time() - LOG.stat().st_mtime >= GAP and '"tool": "edit"' in LOG.read_text():
-            what = PASSES if WAITS.read_text() else PRESSES
-            WAITS.write_text("pressed")
-            between_messages(what)
-            write_down(what, {}, 0, "")
+            what, more = PASSES if WAITS.read_text() else PRESSES, {}
+            if SKETCH.exists():
+                gap = int(SKETCH.read_text() or 0) + 1
+                SKETCH.write_text(str(gap))
+                what = {1: CHANGES, 3: PRESSES}.get(gap, PASSES)
+                more = the_persons_changes() if what == CHANGES else {}
+            else:
+                WAITS.write_text("pressed")
+            between_messages(what, more)
+            write_down(what, more, 0, "")
         if PLAYS.exists():
             goes_on(STEP)
         answer = send("tools/call", {"name": tool, "arguments": fields}, connect()["protocolVersion"])
