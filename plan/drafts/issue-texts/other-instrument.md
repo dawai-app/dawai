@@ -5,7 +5,7 @@ Instruments lead: a person puts another instrument on a track from the Sounds ta
 **Read first:** "Swapping a track's instrument" in plan/song-format.md, `swap_instrument` in `crates/song/src/actions/swap.rs`, `add_sound` in `crates/link/src/sounds.rs`, `put_sound` in `crates/song/src/actions/sound.rs`, and `app/views/sounds.tsx`.
 
 **Done when**
-- With a track selected that has a sound, each instrument, drum, starter sound and recording in the Sounds tab also has **Use on Bass**. **Add** still makes a new track.
+- With a track selected that has a sound, each instrument, drum, starter sound and recording in the Sounds tab also has **Use**, which puts it on Bass. **Add** still makes a new track.
 - Bass's clips and effects stay. What went is said.
 - One undo brings the old sound back whole. Nothing is suddenly loud.
 
@@ -26,7 +26,8 @@ Instruments lead: a person puts another instrument on a track from the Sounds ta
 
 ## The window
 
-- The second action on a row, from designer-2's spec, is **Use on Bass**. It's there only while the selected track has a sound. On a track without one, Add does that.
+- The second button on a row says **Use**, because the rows have no room for a track's name. On hover, and to a screen reader, it's "Use on Bass". It's there only while the selected track has a sound. On a track without one, Add does that.
+- While it's there, the line at the top says "Use puts it on Bass. Add makes a new track." in place of "Adds a new track".
 - The keyboard stays on the row, so the next one can be tried at once.
 - The notice: "Bass now plays Saw, through the effects it had. **Undo**" If other tracks lost a trigger it adds: "Pad's Compressor lost its trigger."
 - If the new sound is a drum on one note, and the track's notes are on others, it adds: "It only plays C2, and Bass has other notes." Otherwise it's just silent, and nobody knows why.
