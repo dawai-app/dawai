@@ -1,5 +1,5 @@
 Put another node in a node's place, or another instrument on a track
-also: replace exchange different other try sound
+also: replace exchange different other try sound ready-made starter preset
 
 The settings, connections and curves that fit are kept. But a source's level, and its curves, change so that it's no louder than before, unless you set the level yourself. The curves change even then. A source can take a source's place, an effect an effect's, and a control a control's.
 
@@ -8,5 +8,9 @@ The settings, connections and curves that fit are kept. But a source's level, an
 For a whole track, everything that made its sound goes, and its clips and effects stay. A source begins low unless you set its level, so listen and turn it up:
 
 {"swap": "bass", "is": "notes", "inside": [{"is": "tone"}, {"is": "filter", "set": {"cutoff": "600 Hz"}}]}
+
+Or one of the ready-made sounds that `add track` takes, as "Use" does for the person. It comes at its own levels, so on a track that was turned down it can be much louder than before: `hear` it with these `steps` first. A drum plays only the notes that have names, so write the clips' notes there:
+
+{"swap": "bass", "sound": "Clap"}
 
 A name that dawai chose changes too. The reply has the new one.

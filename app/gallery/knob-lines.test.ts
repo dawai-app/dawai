@@ -18,8 +18,8 @@ const has = (page: Page, mover?: Mover) => page.evaluate((mover) => {
 const ramp = { does: "ramp", on: true, to: 90, ends: 52 } as const, done = { does: "ramp", by: "a2", on: false } as const;
 const top = async (page: Page, selector: string) => (await page.locator(selector).boundingBox())!.y;
 
-// At 1080 × 720 the Ramp box leaves too little room for all three, and the knobs scroll. A taller window holds all three.
-for (const [height, whole] of [[720, false], [900, true]] as const) test(`the big knobs stay where they are while a line under the one above comes, changes and goes, ${height} high`, async () => {
+// A low window has smaller knobs, so all three fit there too.
+for (const height of [720, 900]) test(`the big knobs stay where they are while a line under the one above comes, changes and goes, ${height} high`, async () => {
   const { page, faults } = await gallery.open("view=Song&pretend=");
   await page.setViewportSize({ width: 1080, height });
   await page.evaluate(() => ["Dirt", "Space"].forEach((name, i) => (window as unknown as Its).pretend.by("a2", { make: { id: `?${name}`, kind: "node", in: "song", is: "macro", name, on: true, order: 10 + i } } as never)));
@@ -44,9 +44,25 @@ for (const [height, whole] of [[720, false], [900, true]] as const) test(`the bi
   await has(page);
   await shows("");
   assert.equal(await page.locator(".bigs .macro").count(), 3);
-  // In a tall window all three are seen, down to what each moves. Only "+ Macro", under them, may have to be scrolled to.
-  if (whole) assert.ok(await bigs.evaluate((e) => [...e.querySelectorAll("[data-macro] > button")].every((b) => b.getBoundingClientRect().bottom <= e.getBoundingClientRect().bottom)));
+  // All three are seen, down to what each moves, so nothing fades.
+  assert.ok(await bigs.evaluate((e) => [...e.querySelectorAll("[data-macro] > button")].every((b) => b.getBoundingClientRect().bottom <= e.getBoundingClientRect().bottom)));
+  assert.equal(await page.locator(".bigs:is([data-above], [data-below])").count(), 0);
   assert.deepEqual(faults, []);
+});
+
+test("with more knobs than fit, they fade where they're cut off, and \"+ Macro\" stays under them", async () => {
+  const { page, faults } = await gallery.open("view=Song&pretend=");
+  await page.setViewportSize({ width: 1080, height: 600 });
+  await page.evaluate(() => ["Dirt", "Space", "Air", "Grit"].forEach((name, i) => (window as unknown as Its).pretend.by("a2", { make: { id: `?${name}`, kind: "node", in: "song", is: "macro", name, on: true, order: 10 + i } } as never)));
+  const bigs = page.locator(".bigs"), add = page.getByRole("button", { name: "+ Macro" });
+  await page.locator(".bigs .macro").nth(4).waitFor();
+  const where = await add.boundingBox();
+  await page.locator(".bigs[data-below]:not([data-above])").waitFor();
+  await bigs.evaluate((e) => { e.scrollTop = e.scrollHeight; });
+  await page.locator(".bigs[data-above]:not([data-below])").waitFor();
+  assert.deepEqual(await add.boundingBox(), where);
+  assert.deepEqual(faults, []);
+  await gallery.done(page);
 });
 
 test("a smaller knob that a macro moves names who has it now, in the same room", async () => {

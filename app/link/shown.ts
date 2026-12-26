@@ -272,11 +272,11 @@ export class Shown {
       for (const sample of this.#samples(x)) users.set(sample, (users.get(sample) ?? new Set()).add(node));
     }
     return this.#held.all("sample").map((s) => {
-      const long = s.beats ?? s.frames / s.rate, unit = s.beats === undefined ? "second" : "beat";
+      const long = s.beats ?? s.frames / s.rate, unit: "beat" | "second" = s.beats === undefined ? "second" : "beat";
       const cuts = this.#held.naming(s.id, "entry").filter((e) => e.list === "slices").map((e) => ({ id: e.id as string, at: Number(e.set?.at ?? 0) })).sort((a, b) => a.at - b.at)
         .map(({ id, at }) => { const x = Math.round((at * long / s.frames) * 1000) / 1000; return { id, at, text: `${x} ${unit}${x === 1 ? "" : "s"}` }; });
       const by = [...(users.get(s.id) ?? [])].flatMap((id) => { const n = this.#held.is(id, "node"); return n ? [{ id: id as string, name: nameOf(n, this.#nodes.get(n.is)) }] : []; });
-      return { id: s.id as string, name: s.name, frames: s.frames, cuts, users: by };
+      return { id: s.id as string, name: s.name, frames: s.frames, long, unit, cuts, users: by };
     }).sort((a, b) => number(a.id) - number(b.id));
   }
 
@@ -598,9 +598,9 @@ export class Shown {
   }
 
   #node(n: Of<"node">, was?: Node[], more: Partial<Node> = {}): Node {
-    const hears = this.#hears(n), recordings = this.#lines(n), settings = this.#settings(n);
+    const hears = this.#hears(n), recordings = this.#lines(n), drums = this.#drums(n), settings = this.#settings(n);
     const silent = recordings?.length === 0 || settings.some((s) => s.recording && !s.recording.id);
-    const now = { id: n.id, name: nameOf(n, this.#nodes.get(n.is)), ...(hears && { hears }), ...(recordings && { recordings }), settings, ...(silent && { state: "No recording" }), ...(n.on ? {} : { state: "Off", off: true }), ...more, ...(n.on && this.#failed.has(n.id) && { state: "Failed, switched off" }) };
+    const now = { id: n.id, name: nameOf(n, this.#nodes.get(n.is)), ...(hears && { hears }), ...(recordings && { recordings }), ...drums, settings, ...(silent && { state: "No recording" }), ...(n.on ? {} : { state: "Off", off: true }), ...more, ...(n.on && this.#failed.has(n.id) && { state: "Failed, switched off" }) };
     const lack = !now.state && this.#lack([n]);
     if (lack) Object.assign(now, { state: lack.says, lack });
     const before = was?.find((x) => x.id === n.id);
@@ -619,6 +619,16 @@ export class Shown {
         settings: list.each.filter((s) => s.unit !== "sample").map((s) => ({ id: s.id, name: LINE_WORDS[s.id] ?? s.name, ...this.#reads(s, set) })),
       };
     });
+  }
+
+  /** The rows of a Notes box, and what it plays. */
+  #drums(n: Of<"node">): Pick<Node, "drums" | "range"> | undefined {
+    if (this.#nodes.get(n.is)?.list?.id !== "rows") return undefined;
+    const lines = this.#held.naming(n.id, "entry").filter((e) => e.list === "rows").sort((a, b) => a.order! - b.order! || (a.id < b.id ? -1 : 1));
+    return {
+      drums: lines.map(({ id, set = {} }) => ({ id: id as string, name: String(set.name ?? ""), note: Number(set.note ?? 36), choke: Number(set.choke ?? 0) })),
+      range: [Number(n.set?.lowest ?? 0), Number(n.set?.highest ?? 127)],
+    };
   }
 
   #hears(n: Of<"node">): Node["hears"] {

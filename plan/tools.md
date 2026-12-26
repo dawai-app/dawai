@@ -156,7 +156,7 @@ These steps are there: `set`, `notes`, `shape`, `connect`, `disconnect`, `add` f
 | `copy` | `name` | A track, with everything in it, what moves its settings, its triggers and its own sends. What other tracks send to it or take from it stays with the first one. Players aren't copied, and the reply says so. Without `name` it gets the next free number, such as `Bass 2` |
 | `copy`, `move` | `to`, `after`, `name` | A node. Moving stays on its track, and can go into a Notes box or out of one: its settings and curves stay, and so does what's connected to it where that works there. The reply says what's gone. What runs once stays out of a box, and what plays notes stays in one. A copy takes its settings, not its connections or curves |
 | `double` | | A clip, by its name. Its loop is twice as long, and the second half is a copy of the first: notes and automation. It sounds the same until one half is changed, which a later step can do. A clip in the song keeps its place and its length, and the reply says when it now ends before the second half. Notes and points of automation past the old end are removed, and the reply says how many of each. It's the core's `double_loop`: see [clips](song-format.md) |
-| `swap` | `is`, `name`, `set`, `inside` | Puts another node in a node's place and keeps what still fits. For a track, puts another sound's instrument in place of its own and keeps the track's effects. A source in it without a `level` begins at least 6 dB lower than the window gives it on a new track, and about as loud as the loudest the old instrument could be heard at most, so that nothing is suddenly loud. "Use" in the window does the same. The reply says what didn't fit or wasn't brought, and which other tracks lost a trigger |
+| `swap` | `is`, `name`, `set`, `inside`, or `sound` | Puts another node in a node's place and keeps what still fits. For a track, puts another sound's instrument in place of its own and keeps the track's effects. A source in it without a `level` begins at least 6 dB lower than the window gives it on a new track, and about as loud as the loudest the old instrument could be heard at most, so that nothing is suddenly loud. "Use" in the window does the same. With `sound` in place of `is`, one of dawai's ready-made sounds takes the instrument's place just as "Use" puts it there: the same records, at the file's own levels. The reply says what didn't fit or wasn't brought, and which other tracks lost a trigger |
 | `remove` | | Anything with a name. Taking out a node joins up the sound on either side of it. Taking out a send's `feed` ends the send |
 | `shape` | `with`, `amount`, `bars`, `set` | A note tool, on the notes of a clip or only those in `bars`. `with` is its id or name, `amount` its main setting if it has one, and `set` any of its settings by their ids. What isn't given is where it starts. `{"shape": "bass/riff", "with": "swing", "amount": "60 %", "set": {"grid": "1/16"}}`. If a note lands on another, one is taken out, and the reply says how many |
 | `keep` | `at` | `"last 8 bars"` or `"bars 17-24"` of what was heard. See [keep](#keep) |
@@ -216,30 +216,31 @@ A node that takes sound is an effect. One that doesn't, such as a saw, a sampler
 
 ### Recording the song
 
-`add: "sample"` with `render` turns some bars of the timeline into a recording the song can use.
+`add: "sample"` with `render` turns some bars of the timeline, or clips of the grid, into a recording the song can use.
 
 | `render` | Where the sound is taken | |
 |---|---|---|
 | A track, or a list of them | What arrives at Master, before anything on it | The others play too, unheard, by the same rule as solo. Groups, and their share of a shared reverb, are in it |
 | One node on a track | As it comes out of that node, before what comes after it and the track's level and mute | What comes before it is in it, and no shared reverb. Not a node inside a Notes box, which plays once for each note, and not a control |
+| A row or clips of the grid, one on a track at most | What arrives at Master of their tracks | Once round for the longest loop, from silence, as in `hear`. A shorter loop comes round again. No other track plays. The timeline's automation is in it as at the song's start, and the reply says so |
 | `main` | As it leaves Master | The whole song, finished. Played in the song it goes through Master again. The reply says so while something on Master is switched on besides its own mute and level |
 
 - **This is the one difference from `hear`,** which measures everything together as it leaves Master. A recording goes back into the song, so it would pass Master's limiter twice.
-- `bars` always has to be given. In `hear` it can be left out.
+- `bars` has to be given, but for a row or a clip of the grid. Those go round by themselves, so there it's refused.
 - **It hears the song as it was before the edit,** with what's still waiting to land. So its step has to come first in the edit, and later steps can use the recording. Anywhere else it's refused, and so is a second recording in the same edit.
 - **Nothing is rounded or cut off.** Tracks by themselves can go over 0 dB before Master's limiter, so the recording is kept as 32-bit float, and it's exactly what was playing.
-- **Refused in `render`:** `main` or a node together with other names, and naming only tracks that go nowhere, because nothing of them reaches Master. If only some of them go nowhere, the reply says which.
+- **Refused in `render`:** `main` or a node together with other names, a row or a clip of the grid together with anything else, and naming only tracks that go nowhere, because nothing of them reaches Master. If only some of them go nowhere, the reply says which.
 - Whether someone else changed the same thing is looked at again when the recording is ready. If the edit is refused then, nothing is left behind.
 - **If someone changes those bars while they're recorded,** the recording is of how they were when it was asked for. Only what the edit itself changes is looked at again.
 - **Players aren't in it,** but for what was kept, and the reply names those that run in those bars.
 - **Silence is refused,** with the reason. Something very faint is recorded, and the reply says how faint. If only some of the named tracks give nothing, the reply says which.
-- **A person has the same,** as "Turn into a sample" beside the note tools and in a box's menu. A small menu asks how it should end: "Cut at the last bar", "Let it ring out" or "Loop, keeping the ring". The window sends a track or a node, the bars and that, and dawai makes the step above and does it as the person's own edit. The new sample is named after what was recorded and its bars.
+- **A person has the same,** as "Turn into a sample" beside the note tools, and in the menu of a box, a clip and a row. A small menu asks how it should end: "Cut at the last bar", "Let it ring out" or "Loop, keeping the ring". The window sends a track or a node with the bars, or a clip or row of the grid without any, and that, and dawai makes the step above and does it as the person's own edit. The new sample is named after what was recorded and its bars.
 - **`tail`** says what becomes of what still rings after the last bar. Without it, it's `cut` there.
   - **`keep`** lets it ring on, and the recording is longer than its bars. Its length in beats grows with it, so beat 5 of the bars is still at beat 5.
   - **`wrap`** folds it onto the start, round and round, for a loop that keeps its echo. The recording is exactly as long as its bars. It begins from silence, because what rang before the bars comes from the fold.
   - With both, nothing new begins after the last bar on any track, what's held there ends, and automation goes on. It ends once it's quiet. What still sounds after 30 seconds, such as Noise straight on a track, fades out there with `keep`, and the reply says so. With `wrap` it's refused, because so much of it on top of itself would be far louder than the track.
   - **A fold can be louder than the track was,** also over 0 dB. It's kept as it is, and the reply gives its peak. Over 0 dB a person is told too. After a compressor or a distortion it's close and not exact: there the end and the start went through one after the other.
-- **So far** it records tracks, a node and `main`. Not there yet: clips and rows, and recording in a private try, which then hears the try and not the song. Until then they're refused.
+- **Not there yet:** recording in a private try, which then hears the try and not the song. Until then it's refused.
 
 ### Private tries
 

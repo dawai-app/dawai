@@ -195,6 +195,10 @@ fn in_grid(names: &Names, name: &str) -> Option<InGrid> {
     }
     let thing = names.find_one_of(name, &[Kind::Track]).ok()?;
     let id = thing.id;
+    // By its id, or it was found above.
+    if id.kind() == Kind::Row && thing.part.is_none() {
+        return Some(InGrid::Row(id));
+    }
     let is_clip = id.kind() == Kind::Clip && thing.part.is_none();
     let record = names.records.get(id).filter(|_| is_clip)?;
     record.get("row").map(|_| InGrid::Clip(id))
@@ -325,13 +329,18 @@ fn bars_of_a_player(
     }))
 }
 
-fn is_track(names: &Names, name: &str) -> bool {
+pub fn is_track(names: &Names, name: &str) -> bool {
     let thing = names.find_one_of(name, &[Kind::Track]);
     thing.is_ok_and(|thing| thing.id.kind() == Kind::Track && thing.part.is_none())
 }
 
+/// Whether this names a row or a clip of the grid.
+pub fn is_in_grid(names: &Names, name: &str) -> bool {
+    in_grid(names, name).is_some()
+}
+
 /// What's played without `bars` and `note`. There a name means a row or a clip first, and a track last.
-fn grid(names: &Names, what: &[&str]) -> Result<Asked, Refusal> {
+pub fn grid(names: &Names, what: &[&str]) -> Result<Asked, Refusal> {
     let records = names.records;
     let (mut clips, mut named, mut tracks) = (vec![], vec![], vec![]);
     let mut are_rows = true;
