@@ -16,7 +16,8 @@ Instruments lead: a person puts another module in a box's place: a Tone for the 
 **One new action:** `{ do: "swap_node"; id: Ref; is: string }`. It's the song's `swap`.
 
 - **Its name:** one that still has the name of what it was, such as "Filter" or "Filter 2", gets the new one's by `free_name`. A name that someone gave it stays.
-- **How loud a source is:** `level` stays by the song's rule, and that isn't safe. A Pluck stands at -3.5 dB and a Saw at -14.5, for the same loudness, so a Saw in a Pluck's place would be 11 dB louder. So when both are in `SOUNDS`, `level` moves by the difference between their two levels there, and stays within what it may be. When only one is, the new one gets the lower of the level that's there and the one it begins at when it's added.
+- **How loud a source is:** `level` stays by the song's rule, and that isn't safe: a Saw in a Pluck's place would be far louder. So for two sources in `SOUNDS`, the new `level` is **as loud as the old one was**, by each sound's measured loudness at its level in `SOUNDS`. **But it's never above the new sound's own level in `SOUNDS`,** because a Pluck or a Metal noise is mostly peak and would clip. That holds for one that had been turned up, too. It stays within what `level` may be. When only one of the two is in `SOUNDS`, the new one gets the lower of the level that's there and the one it begins at when it's added. (Corrected on 26 December, after builder-239 measured the first rule: a Saw for a Pluck came out 10.6 LU louder.)
+- **Changing back and forth doesn't make it quieter each time.** Pluck, Saw, Pluck ends where it began. Saw, Pluck, Saw ends quieter once, and stays there after that. That's why the limit is one fixed level for each sound, and doesn't move with the old one's.
 - What had no place is in the answer's `outcome` already, as `cleared`.
 - Refused as the song does: a source for an effect, a Notes box for something else, a track's own.
 
@@ -28,7 +29,7 @@ Instruments lead: a person puts another module in a box's place: a Tone for the 
 - The box keeps its place, and stays chosen.
 
 **Its own tests, few**
-- In `crates/dawai/tests/`, with the real nodes: each source of `SOUNDS` in the place of each other one is at most 6 dB louder than what was there. A curve and an envelope on `level` stay.
+- In `crates/dawai/tests/`, with the real nodes: each source of `SOUNDS` in the place of each other one is at most 6 LU louder than what was there, and peaks no higher than it does by itself when it's added. Changed back and forth three times, the level after the second and third time is that after the first. A curve and an envelope on `level` stay.
 - An envelope on a filter's Cutoff goes when a Drive comes, is told, and is back after one undo.
 - One screen test with `problems(page)`: from the keyboard, in a Notes box and outside one, and refused.
 
