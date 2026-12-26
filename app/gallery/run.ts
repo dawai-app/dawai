@@ -1,8 +1,7 @@
 // Runs all the screen tests, for checks/full/look and `npm run screens`. `node --test` starts the files by name. Then three of
 // the longest come last, and everything else has to wait for them: that took a quarter longer.
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
-import { availableParallelism, tmpdir } from "node:os";
-import { join } from "node:path";
+import { readdirSync } from "node:fs";
+import { availableParallelism } from "node:os";
 import { Readable } from "node:stream";
 import { run } from "node:test";
 import { spec, type TestEvent } from "node:test/reporters";
@@ -29,10 +28,6 @@ const files = [...FIRST, ...all.filter((name) => !FIRST.includes(name))].map((na
 const built = process.env.DAWAI_GALLERY, server = built ? await serve(built) : undefined;
 if (server) process.env.DAWAI_GALLERY_AT = server.resolvedUrls!.local[0]!; // every file's own process gets it
 
-// The files use much the same code, Playwright above all: the first ones keep it compiled for the rest.
-const compiled = mkdtempSync(join(tmpdir(), "dawai-compiled-"));
-process.env.NODE_COMPILE_CACHE = compiled;
-
 // One for each processor. By itself Node leaves one free, but a good part of a file is waiting for the page.
 const events: AsyncIterable<TestEvent> = run({ files, concurrency: Math.max(2, Math.min(AT_ONCE, availableParallelism())) }), seen: TestEvent[] = [];
 process.exitCode = 1; // until all of it has passed
@@ -48,4 +43,3 @@ for await (const text of times(seen)) process.stdout.write(text);
 const done = new Set(seen.flatMap((event) => (event.type === "test:summary" && event.data.file ? [event.data.file] : [])));
 if (files.every((file) => done.has(file)) && !seen.some((event) => event.type === "test:fail")) process.exitCode = 0;
 await server?.close();
-rmSync(compiled, { recursive: true });
