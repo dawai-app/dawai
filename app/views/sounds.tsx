@@ -100,7 +100,7 @@ export function SoundsPanel({ song, selected, act, search: [{ text, only }, setS
     <div className="sounds" onKeyDown={keys} ref={here}>
       <div className="sounds-top">
         {act.find && <div className="finds">
-          <Field search hideLabel label="Find a sound or effect" placeholder="Find a sound or effect" value={text} problem={searching && "wrong" in answer ? answer.wrong : undefined} onChange={(text) => setSearch({ text, only })} />
+          <Field search hideLabel label="Find a sound or effect" placeholder="Find a sound" value={text} problem={searching && "wrong" in answer ? answer.wrong : undefined} onChange={(text) => setSearch({ text, only })} />
           <Menu small label="Show" options={ONLY} value={only} onChoose={(only) => setSearch({ text, only })} />
         </div>}
         <p className="goes" role="status">{to ? `Adds to ${to.name}` : "Adds a new track"}</p>

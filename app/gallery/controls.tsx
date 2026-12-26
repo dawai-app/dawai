@@ -152,7 +152,7 @@ function Lists() {
       <small>All on one line, at the top of an editor</small>
     </div>
     <Item wide says="Sounds, and a list with nothing in it.">
-      <Field label="Find" hideLabel search placeholder="Find a sound or effect" value="" onChange={nothing} />
+      <Field label="Find" hideLabel search placeholder="Find a sound" value="" onChange={nothing} />
       <List label="Sounds">
         <Row title="Tin rain" when="granular" actions={[act("Try", "Tin rain"), act("Add", "Tin rain")]} />
         <Row title="Vinyl clap" when="playing" actions={[act("Stop", "Vinyl clap"), act("Add", "Vinyl clap")]} />

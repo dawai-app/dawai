@@ -12,16 +12,23 @@ test("each value reads as it does in the core, and its knob points the same way"
   const all = JSON.parse(readFileSync(file, "utf8")) as (Scale & { values: { value: number; written: string; place: number }[] })[];
   assert.equal(all.length, 12, "every unit but a recording and words, which have no number");
   for (const { values, ...s } of all) for (const v of values) {
-    assert.equal(written(s, v.value), v.written, `${s.unit} ${v.value}`);
+    assert.equal(written(s, v.value, undefined, 6), v.written, `${s.unit} ${v.value}`);
     // And back: what's written reads as a value that's written the same.
     const back = read(s, v.written);
-    assert.ok("value" in back && written(s, back.value) === v.written, `${s.unit} “${v.written}” reads as ${JSON.stringify(back)}`);
+    assert.ok("value" in back && written(s, back.value, undefined, 6) === v.written, `${s.unit} “${v.written}” reads as ${JSON.stringify(back)}`);
     assert.ok(Math.abs(place(s, v.value) - v.place) < 2e-5, `${s.unit} ${v.value} is at ${place(s, v.value)}, not ${v.place}`);
   }
 });
 
 const HZ: Scale = { unit: "hz", moves: "semitones", low: 20, high: 20000 }, LEVEL: Scale = { unit: "level", moves: "evenly", low: -60, high: 6 };
 const KIND: Scale = { unit: "choice", moves: "never", choices: ["Low", "Band", "High"] }, ALL: Scale[] = [HZ, LEVEL, { unit: "ms", moves: "times", low: 0.1, high: 10000 }, { unit: "ratio", moves: "times", low: 1, high: 20 }, { unit: "percent", moves: "evenly", low: 0, high: 100 }, { unit: "semitones", moves: "evenly", low: -48, high: 48 }];
+
+test("a screen writes three figures of Hz and ms, and what's typed is taken whole", () => {
+  const ms: Scale = { unit: "ms", moves: "times", low: 0.1, high: 20000 };
+  assert.deepEqual([3.82226, 82, 999.6, 1234.567].map((x) => written(ms, x)), ["3.82 ms", "82 ms", "1 s", "1.23 s"]);
+  assert.deepEqual([33.3333, 999.999, 12345.67].map((x) => written(HZ, x)), ["33.3 Hz", "1 kHz", "12.3 kHz"]);
+  assert.deepEqual([read(ms, "3.82226 ms"), read(HZ, "1.23457 kHz")], [{ value: 3.82226 }, { value: 1234.57 }]);
+});
 
 test("a knob gives values short enough to read, exact at its ends, and a small step always moves it", () => {
   assert.deepEqual([atPlace(HZ, 0), atPlace(HZ, 1), atPlace(HZ, 0.5)], [20, 20000, 632]);

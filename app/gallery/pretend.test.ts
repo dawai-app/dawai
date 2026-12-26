@@ -35,6 +35,22 @@ test("a drag is one group, each drag another, and Cmd Z takes back the last", as
   assert.deepEqual(faults, []);
 });
 
+test("a value left as the typing box shows it, which is rounded, changes nothing", async () => {
+  const { page, faults } = await open(), field = page.getByRole("textbox", { name: "Energy, type a value" });
+  await knob(page).focus();
+  await page.keyboard.press("Enter");
+  await field.press("Enter");
+  await field.waitFor({ state: "detached" });
+  await answered(page);
+  assert.deepEqual(await asked(page), []);
+  await page.keyboard.press("Enter");
+  await field.fill("41.5");
+  await field.press("Enter");
+  await answered(page);
+  assert.equal((await asked(page)).length, 1);
+  assert.deepEqual(faults, []);
+});
+
 test("an agent plays with the sound off: the button says Hear it, nothing lights up or moves, and one press turns it on", async () => {
   const { page, faults } = await open(), main = page.locator(".topbar .button.main"), place = page.getByRole("timer"), after = page.locator(".topbar .facts").first();
   const looks = async () => ({ wide: (await main.boundingBox())!.width, next: (await after.boundingBox())!.x, colour: await place.evaluate((e) => getComputedStyle(e).color) });

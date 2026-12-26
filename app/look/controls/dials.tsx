@@ -172,7 +172,7 @@ export function Holds({ name, text, size = "normal" }: { name: string; text: str
 
 /** `back`: puts the keyboard back, when it isn't a dial. */
 export function Type({ setting, close, back }: { setting: Setting; close: () => void; back?: () => void }) {
-  const [text, setText] = useState(setting.text);
+  const [shown] = useState(setting.text), [text, setText] = useState(shown);
   const [problem, setProblem] = useState<string>();
   const box = useRef<HTMLInputElement>(null);
   const leave = () => {
@@ -188,7 +188,8 @@ export function Type({ setting, close, back }: { setting: Setting; close: () => 
           e.stopPropagation();
           if (e.key === "Escape") leave();
           if (e.key !== "Enter") return;
-          const wrong = setting.onType?.(text);
+          // What's shown is rounded, so left as it was it isn't a new value.
+          const wrong = text === shown ? undefined : setting.onType?.(text);
           if (wrong) setProblem(wrong);
           else leave();
         }} />
