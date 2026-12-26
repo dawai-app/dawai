@@ -14,7 +14,7 @@ use song::{Hold, Id, Kind, Record, Value};
 use std::collections::BTreeSet;
 
 /// The most slices an edit can cut a sample into.
-const MOST: usize = 64;
+pub(super) const MOST: usize = 64;
 pub const WAYS: &str =
     "equal parts such as \"8 equal\", or a list of places such as [0, 0.75, 1.5]";
 

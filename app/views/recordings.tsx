@@ -3,6 +3,7 @@
 import { useState, type KeyboardEvent } from "react";
 import { Actions, Button, Heading, Knob, Menu } from "../look/index.ts";
 import type { Act, Node, Recording, Setting, Song } from "./model.ts";
+import { Slices } from "./slices.tsx";
 
 const keys = (r: Recording) => {
   const [low, high] = ["lowest", "highest"].map((id) => r.settings.find((s) => s.id === id)?.text);
@@ -35,6 +36,7 @@ export function Recordings({ song, node, act }: { song: Song; node: Node; act: A
   const rows = node.recordings!, all = song.recordings ?? [];
   const [picked, choose] = useState<string>();
   const at = Math.max(0, rows.findIndex((r) => r.id === picked)), chosen = rows[at];
+  const sliced = all.find((x) => x.id === chosen?.sample || x.cuts?.some((c) => c.id === chosen?.sample));
   const named = menuOf(all);
   const add = async (sample: string) => { const made = await act.addRecording?.(node.id, sample); if (made) choose(made); };
   const move = (e: KeyboardEvent<HTMLUListElement>) => {
@@ -70,6 +72,7 @@ export function Recordings({ song, node, act }: { song: Song; node: Node; act: A
       {chosen && <div className="all" role="group" aria-label={`Settings of ${chosen.plays}, ${keys(chosen)}`}>
         {chosen.settings.map((s) => <Knob key={`${chosen.id} ${s.id}`} name={s.name} value={s.value} text={s.text} disabled={s.id === "loop_from" && !chosen.loops} changed={song.justSet?.get(`${chosen.id} ${s.id}`)} onTurn={(v) => act.setRecording?.(chosen.id, s.id!, v)} />)}
       </div>}
+      {sliced && <Slices key={sliced.id} sample={sliced} node={node.id} plays={sliced.id === chosen!.sample ? undefined : chosen!.sample} act={act} />}
     </section>
   );
 }

@@ -6,7 +6,9 @@
 use super::OpenSong;
 use engine::NodeId;
 use link::{Of, SOUNDS, Silent, Sort, TrySound};
-use song::{AddSample, By, Id, Kind, Record, Recording, Records, Song, Value, Who};
+use song::{
+    AddSample, By, Id, Kind, Record, Recording, Records, Refusal, Song, SongDraft, Step, Value, Who,
+};
 use translator::{Guest, is_guests};
 
 /// So many seconds after the last key is up it goes with the next plan.
@@ -25,8 +27,8 @@ pub(super) struct Guests {
 
 struct Now {
     of: TriedSound,
-    /// The recording as the song had it.
-    sample: Option<Record>,
+    /// The recording as the song had it, and where it's cut, as [`recording_of`] says.
+    recording: Option<(Record, Vec<i64>)>,
     is: Guest,
     /// The key it's played on if nobody says which.
     key: u8,
@@ -36,7 +38,7 @@ struct Now {
     down_at: i64,
 }
 
-/// Which sound: from the list, or a recording that's in the song.
+/// Which sound: from the list, or a recording that's in the song, or a slice of one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum TriedSound {
     Listed(String),
@@ -103,8 +105,8 @@ impl OpenSong {
             Of::Recording(id) => TriedSound::Recording(id),
         };
         if let TriedSound::Recording(id) = &of
-            && self.stage.song().records().get(*id).is_some()
-            && !self.has_loaded(*id)
+            && let Some((sample, _)) = recording_of(self.stage.song().records(), *id)
+            && !self.has_loaded(sample)
         {
             // Everything that's in the song is being read, so a later press is heard.
             return Ok(Some(Silent::NotLoaded));
@@ -179,16 +181,19 @@ impl OpenSong {
 
     /// The one that's there if it's this sound, as it is in the song now, or a new one in its place.
     fn gets_a_guest(&mut self, of: TriedSound) -> Result<(), String> {
-        let sample = match &of {
-            TriedSound::Recording(id) => self.stage.song().records().get(*id).cloned(),
+        let records = self.stage.song().records();
+        let recording = match &of {
+            TriedSound::Recording(id) => recording_of(records, *id),
             TriedSound::Listed(_) => None,
         };
+        let recording =
+            recording.and_then(|(sample, cuts)| Some((records.get(sample)?.clone(), cuts)));
         let now = self.guests.now.as_ref();
-        if now.is_some_and(|now| now.of == of && now.sample == sample) {
+        if now.is_some_and(|now| now.of == of && now.recording == recording) {
             return Ok(());
         }
-        let mut small = Song::new(self.stage.song().records().nodes().clone());
-        let track = self.makes_it_in(&mut small, &of, sample.as_ref())?;
+        let mut small = Song::new(records.nodes().clone());
+        let track = self.makes_it_in(&mut small, &of, recording.as_ref())?;
         self.guests.count += 1;
         let is = Guest::new(small.records(), track, &self.recordings, self.guests.count)
             .map_err(|_| "that sound can't be played by itself")?;
@@ -196,7 +201,7 @@ impl OpenSong {
             key: its_key(small.records()).unwrap_or(MIDDLE_C),
             is,
             of,
-            sample,
+            recording,
             is_in: false,
             down_at: self.heard.as_ref().map_or(0, |heard| heard.given()),
         });
@@ -210,7 +215,7 @@ impl OpenSong {
         &self,
         small: &mut Song,
         of: &TriedSound,
-        sample: Option<&Record>,
+        recording: Option<&(Record, Vec<i64>)>,
     ) -> Result<Id, String> {
         if let TriedSound::Listed(id) = of
             && SOUNDS
@@ -220,11 +225,11 @@ impl OpenSong {
             return Err("an effect makes no sound by itself".into());
         }
         let mut draft = small.draft();
-        let recording = sample
-            .map(|sample| draft.add_sample(copy_of(sample)))
+        let copy = recording
+            .map(|(sample, _)| draft.add_sample(copy_of(sample)))
             .transpose();
-        let recording = recording.map_err(|refusal| refusal.to_string())?;
-        let of = match (of, recording) {
+        let copy = copy.map_err(|refusal| refusal.to_string())?;
+        let of = match (of, copy) {
             (TriedSound::Listed(id), _) => Of::Sound(id),
             (TriedSound::Recording(_), Some(id)) => Of::Recording(id),
             (TriedSound::Recording(id), None) => Of::Recording(*id),
@@ -234,6 +239,10 @@ impl OpenSong {
             link::NotAdded::Song(refusal) => refusal.to_string(),
             link::NotAdded::Here(not) => not.wrong,
         })?;
+        if let Some((copy, (_, cuts))) = copy.zip(recording) {
+            let done = plays_the_slice(&mut draft, copy, cuts);
+            done.map_err(|refusal| refusal.to_string())?;
+        }
         let (steps, _) = draft.done();
         let by = By::new(&Who::new("p1"), 0, 1);
         small
@@ -263,7 +272,41 @@ impl OpenSong {
     }
 }
 
-/// The recording as another song gets it. Its slices aren't played.
+/// The sample that a sample's or a slice's id is about, if it's in the song. For a slice also where it's cut: where the slice
+/// begins, and the next one if there is one.
+fn recording_of(records: &Records, id: Id) -> Option<(Id, Vec<i64>)> {
+    if !records.is_slice(id) {
+        let is_there = id.kind() == Kind::Sample && records.get(id).is_some();
+        return is_there.then(|| (id, vec![]));
+    }
+    let sample = records.get(id)?.owner()?;
+    let at = |slice: Id| records.value(slice, "set.at")?.whole();
+    let begins = at(id)?;
+    let all = records.naming_of(sample, Kind::Entry).filter_map(at);
+    let next = all.filter(|at| *at > begins).min();
+    Some((sample, [begins].into_iter().chain(next).collect()))
+}
+
+/// What plays the whole sample plays the slice from the first of these cuts on instead, if there are any.
+fn plays_the_slice(draft: &mut SongDraft, sample: Id, cuts: &[i64]) -> Result<(), Refusal> {
+    let Some(begins) = cuts.first() else {
+        return Ok(());
+    };
+    let lines: Vec<Id> = draft.records().naming_of(sample, Kind::Entry).collect();
+    draft.cut(sample, cuts)?;
+    let records = draft.records();
+    let is_it = |id: &Id| records.value(*id, "set.at") == Some(Value::from(*begins));
+    let slice = records.naming_of(sample, Kind::Entry).find(is_it);
+    lines.into_iter().try_for_each(|line| {
+        draft.step(Step::Set {
+            id: line,
+            field: "set.sample".into(),
+            to: slice.map(Value::from),
+        })
+    })
+}
+
+/// The recording as another song gets it, without its slices.
 fn copy_of(sample: &Record) -> AddSample {
     let text = |field| sample.get(field).and_then(Value::text).map(String::from);
     let whole = |field| sample.get(field).and_then(Value::whole);

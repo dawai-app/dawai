@@ -45,6 +45,15 @@ export function noteActs({ dawai, ask, change, tell, say, unsay, notice }: With)
     });
     return () => void ask("let_go_note", { note });
   };
+  const trySlice: NonNullable<NoteActs["trySlice"]> = (slice) => {
+    const note = ++tried;
+    void ask("try_sound", { sample: slice as Id, velocity: 100, note }).then((o) => {
+      if (o.is === "refused") say({ id: "tried", text: `You didn’t hear it. ${reason(o.why)}` });
+      else if (o.is === "done" && o.silent) say({ id: "tried", text: o.silent === "not loaded" ? "The recording is still loading, so you don’t hear it yet." : UNHEARD[o.silent]("Master") });
+      else if (o.is === "done") unsay?.("tried");
+    });
+    return () => void ask("let_go_note", { note });
+  };
   /** Asks for it, and says so if it didn't happen. */
   const does = async (clip: string, steps: Step[]) => {
     const name = song.is(clip as Ref, "clip")?.name ?? "Clip", o = await change(steps);
@@ -134,6 +143,7 @@ export function noteActs({ dawai, ask, change, tell, say, unsay, notice }: With)
 
   return {
     ...(dawai.known().takes.has("try_note") && { tryNote }),
+    ...(dawai.known().takes.has("try_sound") && { trySlice }),
     shaping,
     putNotes: async (clip, notes, pasted) => {
       if (pasted !== undefined && !notes.length) return void say({ id: "nothing pasted", text: curly("Nothing was pasted. The notes would be past the clip's end.") });
