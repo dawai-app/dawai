@@ -40,7 +40,7 @@ pub use actions::{
     CopyNode, CopyTrack, CurveOf, Deed, Ends, Held, HoldSwitch, MoveNote, MovePoint, MoveRow,
     MovedBars, NewClip, NewCurve, NewNote, Order, Outcome, PastEnd, Place, Put, PutPoints,
     ReplaceNotes, ReplaceStretch, RowAt, SecondStays, SongDraft, Stretched, Swap, SwapInstrument,
-    Swapped, Switched, Unautomated, Went,
+    Swapped, Switched, Unautomated, Went, heard_sources,
 };
 pub use few::{Timed, few_points};
 pub use history::{TOO_OLD, UNDO_CHANGE};

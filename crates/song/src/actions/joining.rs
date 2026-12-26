@@ -176,6 +176,15 @@ impl<'a> Flow<'a> {
         })
     }
 
+    /// The sources here that are switched on and whose sound gets to the end.
+    fn heard(&self) -> impl Iterator<Item = Id> {
+        let end = self.end(Part::Out);
+        self.sources().filter(move |id| {
+            let on = self.records.get(*id).and_then(|n| n.get("on")?.switch());
+            on != Some(false) && self.reaches(*id, end, None)
+        })
+    }
+
     /// Where a new source goes: into the first node that everything here goes through already.
     pub fn for_a_source(&self) -> Id {
         let end = self.end(Part::Mute);
@@ -245,6 +254,20 @@ impl<'a> Flow<'a> {
         };
         shared.iter().find(is_first).copied().unwrap_or(end)
     }
+}
+
+/// What makes the sound that comes out of a track: the sources on it and in its boxes that are switched on, and whose sound
+/// gets to the track's end. A box itself isn't one of them. Their levels aren't looked at.
+pub fn heard_sources(records: &Records, track: Id) -> Vec<Id> {
+    let flow = Flow::new(records, track);
+    let mut all = vec![];
+    for id in flow.heard() {
+        match flow.info(id).is_some_and(|info| info.holds_nodes) {
+            true => all.extend(Flow::new(records, id).heard()),
+            false => all.push(id),
+        }
+    }
+    all
 }
 
 impl SongDraft<'_> {

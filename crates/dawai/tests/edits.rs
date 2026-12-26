@@ -1591,6 +1591,31 @@ fn a_swapped_node_gets_a_name_that_fits_it() {
     assert!(!says.contains("called Bass/Gate 3"), "{says}");
 }
 
+/// A Pluck is mostly peak, so its number is high. Noise that holds came in 12 LU louder with a number 6 dB under its own.
+#[test]
+fn an_agents_new_instrument_is_no_louder_than_the_one_before() {
+    for (old, new) in [("pluck", "noise"), ("pluck", "saw"), ("metal_noise", "saw")] {
+        let mut desk = Desk::new();
+        desk.does(json!([
+            {"add": "track", "name": "Lead"},
+            {"add": "node", "is": old, "to": "lead"},
+            {"add": "clip", "to": "lead", "name": "Line", "at": "1|1", "loop": "1 bar", "notes": "1|1 C4 1 v127"}
+        ]));
+        let was = loudness(&desk.hears());
+        let says = desk.does(json!([{"swap": "lead", "is": new}]));
+        let louder = loudness(&desk.hears()) - was;
+        println!("{new} for {old}: {louder:+.1} LU. {says}");
+        assert!(louder <= 3.0, "{new} for {old} is {louder} LU louder");
+    }
+}
+
+fn loudness(left: &[f32]) -> f64 {
+    let mut meter = measure::Meter::new(dawai::RATE).unwrap();
+    let both: Vec<[f32; 2]> = left.iter().map(|sample| [*sample; 2]).collect();
+    meter.add(&both);
+    meter.finish().loudness.expect("it's heard")
+}
+
 /// Something elsewhere hung on the old instrument. A trigger or a macro that goes with it would go without a word.
 #[test]
 fn another_instrument_says_what_lost_its_trigger_and_what_a_macro_no_longer_moves() {
@@ -1604,7 +1629,7 @@ fn another_instrument_says_what_lost_its_trigger_and_what_a_macro_no_longer_move
     ]));
     let says = desk.does(json!([{"swap": "drums", "is": "noise"}]));
     let lost =
-        ". Bite no longer moves Drums/Body.tail. It begins low: Drums/Noise.level is -16.3 dB";
+        ". Bite no longer moves Drums/Body.tail. It begins low: Drums/Noise.level is -19.6 dB";
     assert!(says.lines().next().unwrap().ends_with(lost), "{says}");
     let line = "Bass/Compressor has no trigger now, so it follows its own sound";
     assert!(says.lines().any(|one| one == line), "{says}");
