@@ -615,7 +615,7 @@ export interface Fault { is: "fault"; wrong: string; fix: string; quiet?: true }
 export interface Stopping { is: "stopping" }
 
 export type FromDawai = Hello | No | NodeList | Whole | Changed | PeopleNow | WaitingNow | PlaysNow | LoopNow | SoloNow | BarsNow | PlaybackNow | SavingNow | VolumeNow | NextNow | MovedNow | TakenNow | RecordingNow | TempoTakenNow | TurnedOnNow | GivenNow | NotLoadedNow | PlayersNow | KeepsNow | ExportsNow | MeasuringNow | Answer | Refused | Fault | Stopping;
-export type FromWindow = WindowHello | Ask | Chose;
+export type FromWindow = WindowHello | Ask | Chose | Here;
 
 // The second connection. The window says `hello` there too, with the `window` it was given, and dawai says nothing back.
 
