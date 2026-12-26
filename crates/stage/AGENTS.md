@@ -13,3 +13,9 @@
 - **A made-up player in a test** gives what unchanged code would give, not a number that happens to fit the change.
 - **Keep:** compare each `Begins` in `src/keep/heard.rs` with what `plays` in `crates/translator` gives the engine: held notes start only where a pattern begins. When Keep writes a track it used to skip (`is_song`), see what else in those clips gets lost. When `has_ended` gets a new reason, check what asks `until_landed` alone.
 - **The sessions never give a plan to the engine,** which refuses a whole one if a track's stretches aren't in order of `from` or a note's `at` is below 0. A change to the notes given needs a test with `Ready::new`.
+- **Prove a new stage action in `tests/sessions.rs`:** try it on `Stage::clone(&*self.stage)` with `self.dice.clone()`, so the sessions stay what they were, then play on until nothing waits (see `all_agents_stop_elsewhere`). In release, with `STAGE_SEED` and `STAGE_SESSIONS`.
+- **An item's `person` flag is false for a person's cancel of an agent's edit:** ask `who.is_person()` too.
+- **`waiting()` builds and sorts the whole list** (some 18 ms with 1,000 changes): for what's asked often use a small question such as `has_waiting`.
+- **A name-only edit lands at once,** so a test of a waiting edit changes the tempo.
+- **`Stage::edit` gives `None`** if the song already has the number by an edit that waits.
+- **A large change:** test the shape our instructions to agents recommend too, and time a new rule on 200 tracks.
