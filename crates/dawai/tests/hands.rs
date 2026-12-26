@@ -390,6 +390,33 @@ fn through_an_echo(tone: f64) -> (Fader, Id) {
     (fader, echo.unwrap())
 }
 
+/// The echo waits to be swapped for a room. It's `with` something else.
+fn waits_for_a_room(open: &mut OpenSong, node: Id, mut with: Vec<Step>, when: When) {
+    let has = ["set.time", "set.feedback", "set.sides", "set.motion"];
+    let was = open.stage().song().records().get(node).unwrap();
+    let there = has.into_iter().filter(|field| was.get(field).is_some());
+    with.extend(there.map(|field| Step::clear(node, field)));
+    with.push(Step::set(node, "is", "room"));
+    open.edit(with, agent(when)).unwrap().unwrap();
+}
+
+/// How bright each sixteenth of a bar is.
+fn each_piece(open: &mut OpenSong, bars: usize) -> Vec<f32> {
+    let pieces = 0..16 * bars;
+    pieces.map(|_| brightness(open, BAR / 16)).collect()
+}
+
+/// Never as bright as it would be from another tone, not even for a moment. `right` had 500 Hz from the start.
+#[track_caller]
+fn never_jumps(is: &[f32], right: &[f32], bright: &[f32]) {
+    let most = |all: &[f32]| all.iter().fold(0.0f32, |most, x| x.max(most));
+    let told = format!("{is:?}\n{right:?}\n{bright:?}");
+    assert!(most(bright) > 1.5 * most(right), "nothing to hear: {told}");
+    for (is, right) in is.iter().zip(right) {
+        assert!(*is < 1.1 * right + 0.05 * most(right), "{told}");
+    }
+}
+
 /// The hand has the echo's tone at 200 Hz, and a room's goes down to 500. So that's where it goes, and not back up to 20 kHz.
 /// Letting go is an edit to the room, so the room comes forward, as for any edit by a person.
 #[test]
@@ -398,7 +425,8 @@ fn a_swap_for_a_node_with_a_smaller_range_comes_under_a_hand() {
     let to = |hz: f64| Step::set(node, "set.tone", hz);
     let ask = || person().in_group("drag");
     fader.open.turns(to(200.0), ask()).unwrap();
-    swaps(&mut fader.open, node, "room", When::AtBar(30));
+    waits_for_a_room(&mut fader.open, node, vec![], When::AtBar(30));
+    each_piece(&mut fader.open, 1);
     // An agent is told that it's wrong.
     let agents = fader.open.edit(vec![to(200.0)], agent(When::Now));
     assert!(agents.is_err());
@@ -407,18 +435,60 @@ fn a_swap_for_a_node_with_a_smaller_range_comes_under_a_hand() {
     assert_eq!(records.value(node, "set.tone"), Some(Value::Number(500.0)));
     let sounds = fader.open.stage().sound().get(node).unwrap();
     assert_eq!(sounds.get("is"), Some(&"room".into()));
-    // As bright as a room that had it from the start.
-    let [mut right, mut bright] = [500.0, 20_000.0].map(|tone| {
+    // Two that had their tone from the start, and are swapped at that same moment.
+    let [right, bright] = [500.0, 20_000.0].map(|tone| {
         let (mut other, node) = through_an_echo(tone);
-        swaps(&mut other.open, node, "room", When::Now);
-        other
+        each_piece(&mut other.open, 1);
+        waits_for_a_room(&mut other.open, node, vec![], When::Now);
+        each_piece(&mut other.open, 4)
     });
-    let [is, right, bright] = [&mut fader, &mut right, &mut bright].map(|one| {
-        brightness(&mut one.open, 2 * BAR);
-        brightness(&mut one.open, 2 * BAR)
+    never_jumps(&each_piece(&mut fader.open, 4), &right, &bright);
+}
+
+/// The same, but the swap comes with a recording that's still being read, so it can't come forward yet.
+#[test]
+fn a_swap_that_cant_land_yet_leaves_the_old_node_down() {
+    let (mut fader, node) = through_an_echo(20_000.0);
+    let to = |hz: f64| Step::set(node, "set.tone", hz);
+    let ask = || person().in_group("drag");
+    fader.open.turns(to(200.0), ask()).unwrap();
+    let sample = fader.open.make_steps(|song| song.new_id(Kind::Sample));
+    let fields: [(&str, Value); 5] = [
+        ("name", "Kick".into()),
+        ("file", "kick.wav".into()),
+        ("rate", 48_000i64.into()),
+        ("frames", 100i64.into()),
+        ("channels", 1i64.into()),
+    ];
+    let with = vec![Step::make(sample, fields)];
+    waits_for_a_room(&mut fader.open, node, with, When::AtBar(30));
+    each_piece(&mut fader.open, 1);
+    let went = fader.open.lets_go(to(200.0), ask()).unwrap().unwrap();
+    assert_eq!(went.landed, None, "it waits for the recording");
+    let is_a = |fader: &Fader, is: &str| {
+        let sounds = fader.open.stage().sound().get(node).unwrap();
+        assert_eq!(sounds.get("is"), Some(&is.into()));
+    };
+    is_a(&fader, "echo");
+    let mut others = [500.0, 20_000.0].map(|tone| {
+        let (mut other, node) = through_an_echo(tone);
+        each_piece(&mut other.open, 1);
+        (other, node)
     });
-    assert!(bright > 1.2 * right, "{bright}, {right}");
-    assert!((is / right - 1.0).abs() < 0.05, "{is}, {right}, {bright}");
+    let is = each_piece(&mut fader.open, 2);
+    let [right, bright] = others.each_mut().map(|one| each_piece(&mut one.0.open, 2));
+    never_jumps(&is, &right, &bright);
+    is_a(&fader, "echo");
+    // It's read, and the room comes, with the number that the hand's edit has.
+    let kick = vec![[0.5f32; 2]; 100];
+    fader.open.loaded(vec![("kick.wav", 48_000, kick)]).unwrap();
+    is_a(&fader, "room");
+    let is = each_piece(&mut fader.open, 4);
+    let [right, bright] = others.each_mut().map(|(other, node)| {
+        waits_for_a_room(&mut other.open, *node, vec![], When::Now);
+        each_piece(&mut other.open, 4)
+    });
+    never_jumps(&is, &right, &bright);
 }
 
 #[test]
