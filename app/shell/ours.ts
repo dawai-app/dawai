@@ -32,4 +32,7 @@ export interface Places { data: string; songs: string; app: string; agents: numb
 export const places = ({ tries }: Start, home: string): Places => tries !== null
   ? { data: join(tries, "data"), songs: join(tries, "songs"), app: join(tries, "Applications", `${NAME}.app`), agents: 0, muted: true }
   // The port for agents is always the same one, so an agent that's connected once stays connected.
-  : { data: join(home, "Library/Application Support", ID), songs: join(home, "Music/dawai"), app: join(home, "Applications", `${NAME}.app`), agents: 7373, muted: false };
+  : { data: join(home, "Library/Application Support", ID), songs: join(home, "Music/dawai"), app: join("/Applications", `${NAME}.app`), agents: 7373, muted: false };
+
+/** The other Applications folder, where none of ours may lie: the one in the home folder. A try has one of its own. */
+export const otherApplications = ({ tries }: Start, home: string) => join(tries === null ? home : join(tries, "home"), "Applications");
