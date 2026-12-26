@@ -882,12 +882,16 @@ impl Landing {
         self.still_to_do_on(number).map(|(fact, _)| fact)
     }
 
-    /// The same, only what it does to things of this kind. That's asked first, because it's quick and an edit can have thousands of
+    /// The same, only what it does to things of these kinds. That's asked first, because it's quick and an edit can have thousands of
     /// others.
-    pub fn still_to_do_to(&self, kind: Kind, number: u64) -> impl Iterator<Item = &Fact> {
+    pub fn still_to_do_to(
+        &self,
+        kinds: &'static [Kind],
+        number: u64,
+    ) -> impl Iterator<Item = &Fact> {
         let facts = self.pending.get(&number).into_iter();
         let facts = facts.flat_map(|change| &change.facts);
-        let facts = facts.filter(move |fact| fact.id().kind() == kind);
+        let facts = facts.filter(move |fact| kinds.contains(&fact.id().kind()));
         facts.filter(move |fact| !self.is_left_alone(number, fact))
     }
 

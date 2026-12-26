@@ -757,11 +757,19 @@ fn typing_the_number_of_a_waiting_edit_is_heard_at_once() {
 }
 
 /// Where a window begins with this setting: at what it's told is heard, or else at what the song has.
+/// What the song calls it. A cable has only how far it moves what it goes to.
+fn field(id: Id, setting: &str) -> String {
+    match id.kind() {
+        Kind::Cable => setting.into(),
+        _ => format!("set.{setting}"),
+    }
+}
+
 fn begins(open: &mut OpenSong, node: Id, setting: &str) -> f64 {
     let told = Dawai::moving(open).into_iter();
     let mut told = told.filter(|one| one.node == node && one.setting == setting);
     let song = open.stage().song().records();
-    let stored = song.value(node, &format!("set.{setting}"));
+    let stored = song.value(node, &field(node, setting));
     told.next()
         .map_or(stored.unwrap().number().unwrap(), |one| f64::from(one.is))
 }
@@ -776,7 +784,8 @@ fn a_small_step_is_one(
     paused: bool,
 ) {
     let about = format!("{setting} {is}, {step}, before {waiting:?}, paused: {paused}");
-    let ([(mut tried, node), (mut right, _)], field) = ([make(), make()], format!("set.{setting}"));
+    let [(mut tried, node), (mut right, _)] = [make(), make()];
+    let field = field(node, setting);
     let to = |x: f64| Step::set(node, field.clone(), x);
     for fader in [&mut tried, &mut right] {
         fader.open.edit(vec![to(is)], person()).unwrap();
@@ -799,8 +808,12 @@ fn a_small_step_is_one(
         if paused {
             fader.open.pause().unwrap();
         }
-        fader.open.turns(to(from + step), ask()).unwrap();
-        fader.open.lets_go(to(from + step), ask()).unwrap().unwrap();
+        if node.kind() == Kind::Cable {
+            fader.open.edit(vec![to(from + step)], ask()).unwrap();
+        } else {
+            fader.open.turns(to(from + step), ask()).unwrap();
+            fader.open.lets_go(to(from + step), ask()).unwrap().unwrap();
+        }
         if paused {
             fader.open.play().unwrap();
         }
@@ -945,6 +958,32 @@ fn undo_gives_back_what_was_heard_while_an_agents_level_waits() {
 /// The same for how far a macro moves a level.
 #[test]
 fn undo_gives_back_what_was_heard_while_a_cables_amount_waits() {
+    let (mut fader, cable) = ridden();
+    let before = heard(&mut fader);
+    assert!(before < -20.0, "{before}");
+    let amount = |to: f64| vec![Step::set(cable, "amount", to)];
+    let later = agent(When::AtBar(20));
+    fader.open.edit(amount(0.0), later).unwrap().unwrap();
+    let turned = fader.open.edit(amount(-31.0), person()).unwrap().unwrap();
+    heard(&mut fader);
+    fader.open.undo(turned.number, person()).unwrap();
+    let undone = heard(&mut fader);
+    assert!((undone - before).abs() < 0.1, "{undone}, not {before}");
+    fader.plays(20 * BAR);
+    let landed = heard(&mut fader);
+    assert!(landed.abs() < 0.1, "{landed}");
+}
+
+/// A small step on that from what's shown is a small step in the sound too, with a louder amount waiting and with a quieter one (#1668).
+#[test]
+fn a_small_step_while_a_cables_amount_waits_is_a_small_step_in_the_sound() {
+    for (is, waits) in [(-30.0, 0.0), (-3.0, -20.0)] {
+        a_small_step_is_one(ridden, "amount", (is, &[waits], -1.0), false);
+    }
+}
+
+/// A macro that's up, with a cable that takes the level 30 dB down.
+fn ridden() -> (Fader, Id) {
     let mut fader = fader(|_| ());
     let ids = [Kind::Node, Kind::Cable];
     let [knob, cable] = ids.map(|kind| fader.open.make_steps(|song| song.new_id(kind)));
@@ -971,17 +1010,5 @@ fn undo_gives_back_what_was_heard_while_a_cables_amount_waits() {
         ),
     ];
     fader.open.edit(makes, person()).unwrap();
-    let before = heard(&mut fader);
-    assert!(before < -20.0, "{before}");
-    let amount = |to: f64| vec![Step::set(cable, "amount", to)];
-    let later = agent(When::AtBar(20));
-    fader.open.edit(amount(0.0), later).unwrap().unwrap();
-    let turned = fader.open.edit(amount(-31.0), person()).unwrap().unwrap();
-    heard(&mut fader);
-    fader.open.undo(turned.number, person()).unwrap();
-    let undone = heard(&mut fader);
-    assert!((undone - before).abs() < 0.1, "{undone}, not {before}");
-    fader.plays(20 * BAR);
-    let landed = heard(&mut fader);
-    assert!(landed.abs() < 0.1, "{landed}");
+    (fader, cable)
 }

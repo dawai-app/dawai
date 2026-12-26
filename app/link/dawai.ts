@@ -751,7 +751,7 @@ export class Dawai {
         this.#levels = m.levels; // whatever its turn: the last one after a pause can come before `playback` does
         this.#moving = m.moving;
         this.#movers = m.movers;
-        if (this.#held.waits(stillHeard(m))) this.#tell({});
+        if (this.#held.waits(stillHeard(m, (id) => !!this.#held.is(id, "cable")))) this.#tell({});
         if (m.turn === turn) {
           if (playing) this.#at(m.place, true);
           // While the song stands still only `playback` says where it is, but a hand can move the tempo.
@@ -892,10 +892,10 @@ export class Dawai {
   }
 }
 
-/** The settings that are as they were until an edit lands. */
-const stillHeard = ({ moving, movers }: PlaceNow): Heard[] => Object.entries(movers).flatMap(([node, all]) => Object.entries(all).flatMap(([setting, by]) => {
+/** The settings, and how far cables move one, that are as they were until an edit lands. */
+const stillHeard = ({ moving, movers }: PlaceNow, isCable: (id: Id) => boolean): Heard[] => Object.entries(movers).flatMap(([node, all]) => Object.entries(all).flatMap(([setting, by]) => {
   const now = moving[node]?.[setting];
-  return by.does === "waits" && now !== undefined ? [{ set: node as Id, field: `set.${setting}`, now }] : [];
+  return by.does === "waits" && now !== undefined ? [{ set: node as Id, field: isCable(node as Id) ? setting : `set.${setting}`, now }] : [];
 }));
 
 /** The request for these steps. */
