@@ -35,6 +35,7 @@ pub use songs::{OfSongs, SongsAnswer, SongsAsked, SongsWent, WantsExport};
 pub use sounds::{Not, NotAdded, Of, SOUNDS, Sort, Sound, add_node, add_sound, use_sound};
 pub use windows::{NotHere, Playback, Saving, Volume, Windows};
 
+use song::saving::Trouble;
 use song::{AddSample, Id, Song, Step, Who};
 use stage::{
     Act, Ask, Asked, Cancelled, CantKeep, Keep, KeepPress, Moving, NotKept, RecordingOver, Refused,
@@ -230,6 +231,11 @@ pub trait Dawai {
     }
     /// Whether the song is being saved. Windows are told when that changes.
     fn saving(&self) -> Saving;
+    /// What's wrong with the song although it's open: what was when it was opened, and what is now. Windows are told when that
+    /// changes.
+    fn troubles(&self) -> Vec<Trouble> {
+        vec![]
+    }
     /// The last change that's really on the disk.
     fn saved(&self) -> u64;
     /// Who works on the song, now or before. Windows are told when anyone joins.

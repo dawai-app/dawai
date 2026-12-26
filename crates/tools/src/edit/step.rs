@@ -3,8 +3,8 @@ use super::act::{Act, Change, NewClip};
 use super::add;
 use super::notes::{self, How};
 use super::{
-    Making, Wanted, bars, connect, copy, curve, files, from_draft, keep, lists, marks, node,
-    players, record, remove, shape, slices, swap, values,
+    Making, Wanted, bars, connect, copy, curve, double, files, from_draft, keep, lists, marks,
+    node, players, record, remove, shape, slices, swap, values,
 };
 use crate::Refusal;
 use crate::about::{few, in_order, inside, shown_name, time_in, timeline, track_of};
@@ -19,9 +19,9 @@ use time::Ticks;
 /// What there is, for refusing what there isn't.
 pub const THERE_IS: &str = "An edit can set, write notes, use a note tool, draw a curve, connect, \
 disconnect, swap, add or remove a track, a node, a macro, a clip, a row, a section, a tempo or a signature, add a sample or a player, \
-copy a clip, bars, a track or a node, move a clip or a node, clear bars, add bars or take them out, and keep what was heard";
+double a clip's loop, copy a clip, bars, a track or a node, move a clip or a node, clear bars, add bars or take them out, and keep what was heard";
 /// The first of these in a step says what it is. An `add`, a `shape` or a `swap` can have a `set`, so that comes after them.
-pub(crate) const WORDS: [&str; 13] = [
+pub(crate) const WORDS: [&str; 14] = [
     "add",
     "notes",
     "shape",
@@ -33,6 +33,7 @@ pub(crate) const WORDS: [&str; 13] = [
     "disconnect",
     "clear",
     "copy",
+    "double",
     "move",
     "keep",
 ];
@@ -127,6 +128,10 @@ fn does(draft: &mut Making, step: &Json, by: &str) -> Result<Vec<Act>, Refusal> 
         Some("remove") => remove::remove(draft, fields).map(|act| vec![act]),
         Some("swap") => swap::swap(draft, fields).map(said),
         Some("copy") => copy::copy(draft, fields),
+        Some("double") => {
+            let act = Act::Doubled(double::read(&draft.reading(), fields)?);
+            from_draft(draft, |draft| act.put(draft)).map(|act| vec![act])
+        }
         Some("clear") => copy::clear(draft, fields),
         Some("move") => moves(draft, fields),
         Some("keep") => Err(keep::by_itself()),
