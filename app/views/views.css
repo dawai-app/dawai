@@ -278,7 +278,8 @@ html { overscroll-behavior: none; }
 .box-panel .plays { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .box-panel .plays .menu { min-width: 0; max-width: 400px; }
 .box-panel .plays p { margin: 0; }
-.box-panel .recordings { max-width: 560px; padding-top: 14px; display: grid; gap: 8px; justify-items: start; }
+.box-panel :is(.recordings, .drums) { max-width: 560px; padding-top: 14px; display: grid; gap: 8px; justify-items: start; }
+.box-panel .drums > .control-rows { justify-self: stretch; }
 .box-panel .recordings > .control-rows { justify-self: stretch; }
 .box-panel .recordings .control-row .pick { flex: 0 0 110px; }
 .box-panel .recordings .control-row .what .menu { min-width: 0; }
