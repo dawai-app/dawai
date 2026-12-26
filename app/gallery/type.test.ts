@@ -87,6 +87,14 @@ test("a pan takes its own words, and a bare number stays on its side", async () 
     await answered(page);
   }
   assert.deepEqual(await set(page), [-30, -40, 25, 10, 0, -5]);
+  // The same in the Ramp box: the pan is on the left, so a bare 40 is too.
+  await slider(page, "Bass pan").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Ramp…" }).click();
+  await settled(page);
+  await page.getByRole("textbox", { name: "to" }).fill("40");
+  await page.getByRole("textbox", { name: "to" }).press("Enter");
+  await answered(page);
+  assert.deepEqual(await pretend(page, (p) => p.heard.flatMap((m) => (m.is === "ramp" && "to" in m ? [m.to] : []))), [-40]);
   assert.deepEqual(faults, []);
 });
 

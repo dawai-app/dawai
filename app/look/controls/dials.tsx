@@ -230,7 +230,8 @@ export function Type({ setting, close, back, first }: { setting: Setting; close:
         onFocus={(e) => first === undefined && e.target.select()} onChange={(e) => setText(e.target.value)} onBlur={close}
         onKeyDown={(e) => {
           e.stopPropagation();
-          if (e.key === "Escape") leave();
+          // Taken here, or a list that the field stands in would close too.
+          if (e.key === "Escape") { e.preventDefault(); leave(); }
           if (e.key !== "Enter") return;
           // Nothing typed sets nothing: what's shown is rounded, and would move it a little.
           const wrong = text === stands ? undefined : setting.onType?.(text, stands);

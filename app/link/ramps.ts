@@ -8,7 +8,7 @@ import { settingAt } from "./macros.ts";
 import type { NextBar, Ref } from "./messages.ts";
 import type { Id } from "./records.ts";
 import { countTo } from "./now.ts";
-import { asNumber, isPan, readStanding, written } from "./units.ts";
+import { asNumber, isPan, panWords, readStanding, written } from "./units.ts";
 
 interface With { dawai: Dawai; ask: Dawai["ask"]; tell: ReturnType<typeof telling> }
 
@@ -41,7 +41,9 @@ export function rampActs({ dawai, ask, tell }: With): Pick<Act, "rampOf" | "ramp
       const [node, setting] = id.split(" ") as [string, string], at = rampable(dawai, node, setting);
       if (!at) return;
       const { s } = at, set = at.node.id as Id, field = `set.${s.id}`, name = nameOf(dawai, set, s.id);
-      const is = readStanding(s, to, written(s, now(at)));
+      // A pan is said in its words, "30 % left", which its side is also read from. `written` has it as "−30 %".
+      const says = (x: number) => (isPan(s) ? panWords(x) : written(s, x));
+      const is = readStanding(s, to, says(now(at)));
       if ("wrong" in is) return { field: "to", refused: s.unit === "percent" && !isPan(s) ? `Use ${s.low ?? 0} to ${s.high ?? 100}.` : `${is.wrong.replace(/^From /, "Use ")}.` };
       const bars = /^\s*(\d+)\s*(bars?)?\s*$/.exec(over)?.[1];
       if (!bars || !Number(bars)) return { field: "over", refused: "Use whole bars, 1 or more." };
@@ -49,7 +51,7 @@ export function rampActs({ dawai, ask, tell }: With): Pick<Act, "rampOf" | "ramp
       const hand = [...moved, ...taken.filter((t) => t.does === "hand")].find((h) => h.set === set && h.field === field && "on" in h && h.on && h.by !== you);
       if (hand) return { field: "to", refused: `${people.find((p) => p.id === hand.by)?.name ?? "Someone"} has hold of ${name}. Try again when they let go.` };
       const mover = dawai.mover(set, s.id);
-      if (!(mover && (mover.does !== "ramp" || mover.on)) && written(s, now(at)) === written(s, is.value)) return { field: "to", refused: `${name} is already at ${written(s, is.value)}.` };
+      if (!(mover && (mover.does !== "ramp" || mover.on)) && says(now(at)) === says(is.value)) return { field: "to", refused: `${name} is already at ${says(is.value)}.` };
       const o = await ask("ramp", { set, field, to: is.value, bars: Number(bars) });
       if (o.is === "refused") return { field: "to", refused: reason(o.why) };
       tell(o, { name, done: "ramped", doing: "ramping" });
