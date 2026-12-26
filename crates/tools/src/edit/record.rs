@@ -67,6 +67,7 @@ pub(crate) struct Recorded {
     /// Which bars of what.
     of: String,
     beats: f64,
+    tail: Option<Tail>,
     /// What only an agent is told, and first.
     says: Vec<String>,
     /// What else there is to say of it, to anyone.
@@ -375,18 +376,21 @@ pub fn add(making: &mut Making, fields: &Fields) -> Result<Act, Refusal> {
     let name = maybe(fields, "name")?.unwrap_or_default();
     making.reading().names.can_call(None, None, name)?;
     let Recording { rate, sound } = &recorded.new.recording;
+    // One with what rings folded onto its start goes round as it is.
+    let is_round = recorded.tail == Some(Tail::Wrap);
+    let frames = sound.len() as i64;
     let add = AddSample {
         name: name.trim().into(),
         of: song::Recording {
             file: recorded.new.file.clone(),
             source: Some(recorded.of.clone()),
             rate: i64::from(*rate),
-            frames: sound.len() as i64,
+            frames,
             channels: 2,
         },
         root: None,
         beats: Some(recorded.beats),
-        loops: None,
+        loops: is_round.then_some((0, frames)),
     };
     let sample = from_draft(making, |draft| draft.add_sample(add))?;
     Ok(Act::Recorded(Done {
@@ -699,6 +703,7 @@ pub(crate) fn record(
             of,
             // What it lasts beyond its bars goes at the same pace, so a place in beats stays where it was.
             beats: beats * taken.times,
+            tail,
             says,
             notes,
             live,
