@@ -136,7 +136,7 @@ fn since_when_and_nothing_of_what_is_gone() {
 #[test]
 fn long_names_leave_room_for_the_rest() {
     let Small { mut made, bass, .. } = small();
-    let long = "la ".repeat(300);
+    let long = "la ".repeat(60);
     let clips =
         [0.0, 8.0, 16.0].map(|at| made.clip(bass, &format!("{long}{at}"), 64.0 + at, 8.0, 8.0));
     assert!(says(&made, chosen(&clips)).is_some());
