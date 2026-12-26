@@ -288,6 +288,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
   for (const [one, does] of [["loop", ["loop"]], ["undo", ["undo", "back"]], ["cancel", ["cancel"]], ["stop_agents", ["stopAgents"]], ["jump", ["seek"]], ["play", ["play"]], ["pause", ["play"]], ["silence", ["silence"]], ["launch", ["launch", "launchRow"]], ["stop", ["launch", "launchRow"]], ["back", ["backToSong"]], ["solo", ["solo", "clearSolo"]], ["unsolo", ["solo", "clearSolo"]], ["give_back", ["giveBack", "allBack"]], ["keep", ["keep"]], ["keep_notes", ["keepNotes"]], ["make_sample", ["sample"]], ["turn_tempo", ["turnTempo"]], ["give_tempo_back", ["giveTempoBack"]], ["ramp", ["ramp"]], ["stop_ramp", ["stopRamp"]], ["record", ["record"]], ["start", ["player", "startPlayer", "addPlayer"]]] as const) if (!takes.has(one)) for (const d of does) cannot.add(d);
   const { stopRamp, ...ramps } = rampActs({ dawai, ask, tell });
   return {
+    setAbout: (text, group) => change([{ set: "song", field: "about", ...(text && { now: text }) }], group).then((o) => (tell(o, { name: "The text about this song", done: "changed", doing: "changing", bare: true }), o)),
     cannot,
     ...ramps,
     ...clipActs({ dawai, change, ask, tell, named, rename, window: { say, unsay, gesture } }),

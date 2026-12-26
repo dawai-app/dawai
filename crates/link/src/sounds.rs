@@ -5,7 +5,7 @@
 //! And what a window adds by hand: any one node, to a track or a box.
 use song::saving::Sound as Ready;
 use song::{
-    AddNode, AddTrack, Hold, Id, Kind, NodeInfo, Place, Refusal, SongDraft, Step, Value, Why,
+    AddNode, AddTrack, Hold, Id, Kind, NodeInfo, Place, Refusal, SongDraft, Step, Swap, Value, Why,
 };
 use stage::{About, Added, Found, Sort as NodeSort, levels};
 use std::collections::BTreeMap;
@@ -175,10 +175,10 @@ const BY_HAND: [ByHand; 14] = [
     words("follow", "How loud another sound is"),
     words("random", "A new value each time"),
     // As loud as the first, a second saw on the same note is a hair over 6 dB more.
-    lower("saw", &[("level", -15.0)]),
-    lower("kick", &[("level", -15.0)]),
-    lower("metal_noise", &[("level", -5.5)]),
-    lower("noise", &[("level", -19.0)]),
+    lower("saw", &[("level", levels::SAW_BESIDE)]),
+    lower("kick", &[("level", levels::KICK_BESIDE)]),
+    lower("metal_noise", &[("level", levels::METAL_NOISE_BESIDE)]),
+    lower("noise", &[("level", levels::NOISE_BESIDE)]),
 ];
 
 /// The words on a node's row, if a window can add it by hand. Not one that only comes with its track, the song or a send,
@@ -216,13 +216,7 @@ pub fn add_node(draft: &mut SongDraft, is: &str, place: Place) -> Result<Id, Not
     let all = Found::every_node();
     let about = all.iter().find(|node| node.id == is);
     if about.is_some_and(|node| node.added != Added::ByAnyone) {
-        return Err(NotAdded::Here(Not {
-            why: Why::NotAllowed,
-            id: Some(on),
-            name: draft.records().name(on).map(String::from),
-            wrong: "that isn't added by hand".into(),
-            fix: "Choose another from the list",
-        }));
+        return Err(not_by_hand(draft.records(), on));
     }
     let is_source = about.is_some_and(|node| node.sort == NodeSort::Source && !node.holds_nodes);
     let called = about.map_or(is, |node| node.name);
@@ -256,6 +250,79 @@ pub fn add_node(draft: &mut SongDraft, is: &str, place: Place) -> Result<Id, Not
         .into_iter()
         .map(|(name, to)| (name.to_string(), Value::from(to)));
     Ok(add(draft, place, is, called, set.collect())?)
+}
+
+/// Puts another node in a node's place, as the song's [`SongDraft::swap`] does, with two things of its own. A name that
+/// dawai gave, such as "Filter 2", becomes the new one's. And a source is about as loud as the one that was there: each
+/// begins at a level of its own, so keeping the number could make it much louder.
+pub fn swap_node(draft: &mut SongDraft, node: Id, is: &str) -> Result<(), NotAdded> {
+    let all = Found::every_node();
+    let about = |id: &str| all.iter().find(|about| about.id == id);
+    let records = draft.records();
+    let record = records.get(node);
+    let was = record.and_then(|record| record.get("is")?.text());
+    let was = was.map(String::from);
+    let holder = record.and_then(|record| record.owner());
+    let new = about(is);
+    if new.is_some_and(|about| about.added != Added::ByAnyone) {
+        return Err(not_by_hand(records, node));
+    }
+    // What's refused, such as a node that isn't there, is refused by the song.
+    let (name, box_name) = match (holder, was.as_deref().and_then(about), new) {
+        (Some(holder), Some(old), Some(new)) => {
+            let is_dawais = records
+                .name(node)
+                .is_some_and(|name| old.id != new.id && is_named_for(name, old.name));
+            (
+                is_dawais.then(|| records.free_name(holder, new.name)),
+                records.free_name(holder, "Notes"),
+            )
+        }
+        _ => (None, String::new()),
+    };
+    let level = was
+        .as_deref()
+        .and_then(|was| levels::Level::of(records, node, was, is));
+    draft.swap(Swap {
+        node,
+        is: is.into(),
+        name,
+        box_name,
+        set: vec![],
+    })?;
+    // What it begins with when it's added by hand, such as a Delay's feedback, unless something stayed that was set.
+    let own = BY_HAND.iter().find(|one| one.id == is);
+    for (setting, to) in own.map_or(&[][..], |one| one.begins) {
+        let field = format!("set.{setting}");
+        if *setting != "level" && draft.records().value(node, &field).is_none() {
+            draft.step(Step::set(node, field, *to))?;
+        }
+    }
+    if let Some(level) = level {
+        level.put(draft, node)?;
+    }
+    Ok(())
+}
+
+/// `Filter` or `Filter 2` for a filter, and `Saw source` for the saw in a box that's called Saw.
+fn is_named_for(name: &str, kind: &str) -> bool {
+    let plain = |name: &str| name.replace('\u{a0}', " ").trim().to_lowercase();
+    let (name, kind) = (plain(name), plain(kind));
+    let numbered = name.strip_prefix(&kind).is_some_and(|rest| {
+        let number = rest.strip_prefix(' ').and_then(|n| n.parse::<u32>().ok());
+        rest.is_empty() || number.is_some()
+    });
+    numbered || name == format!("{kind} source")
+}
+
+fn not_by_hand(records: &song::Records, on: Id) -> NotAdded {
+    NotAdded::Here(Not {
+        why: Why::NotAllowed,
+        id: Some(on),
+        name: records.name(on).map(String::from),
+        wrong: "that isn't added by hand".into(),
+        fix: "Choose another from the list",
+    })
 }
 
 /// A recording shorter than this many seconds is a hit, which plays to its end.

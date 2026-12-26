@@ -7,6 +7,7 @@ import { inWords } from "../views/loop.ts";
 import { clipIn, placedAt, type Act, type Change, type Now, type Said, type Trouble } from "../views/model.ts";
 import { CouldNotStart, Reaching, Stopped } from "../views/opening.tsx";
 import { Window } from "../views/window.tsx";
+import { AboutText } from "../views/about-text.ts";
 import { acting, curly, linedUp, noticing, sentence, telling } from "./act.ts";
 import type { Lately } from "./changed.ts";
 import { Imports } from "./imports.ts";
@@ -65,6 +66,8 @@ export function Live({ dawai, quit, stuck: ended, onAgain, onFirst, first }: { d
   const hands = useMemo(() => handsOf(known.moved, who, dawai.hand), [dawai, music, known.moved, who]);
   const allButPeople = useMemo(() => {
     const all = { ...songOf(known, coming, refused, who, loop, more, marks, rowNames(dawai)), hands, exports: exportsOf(known), measuring: measurementsOf(known), ...(known.louder && { limiter: { box: known.louder.set, push: known.louder.field.replace(/^set\./, "") } }), ...(known.tempoTaken && { tempoMoved: movedTempoOf(known.tempoTaken, who, dawai.running, music?.macros) }) };
+    const by = aboutBy(known.happened), person = by && who.get(by);
+    if (person) Object.assign(all, { aboutBy: person });
     return all.master ? { ...all, master: { ...all.master, clipped: known.clipped } } : all;
   }, [music, coming, refused, more, who, marks, known.happened, known.looped, known.turnedOn, loop, known.plays, known.going, known.goingClips, known.goingBoxes, known.waiting, known.keeps, known.exports, known.measuring, known.louder, known.songs, known.run, takes, known.solo, playback.playing, hands, known.clipped, known.tempoTaken, known.players, !known.recording]);
   const here = useMemo(() => hereOf(known, who), [known.people, who]), song = useMemo(() => ({ ...allButPeople, people: here, justSet }), [allButPeople, here, justSet]); // each call of an agent's changes only `people`
@@ -91,6 +94,7 @@ export function Live({ dawai, quit, stuck: ended, onAgain, onFirst, first }: { d
     return { ...(by && { who: by }), ...(m.ends !== undefined && music && { left: leftOf(m.ends, music, dawai.beat(), dawai.running(), bars) }) };
   }, [dawai, who]);
 
+  const [about] = useState(() => new AboutText());
   // Another song: a notice or a refusal about the last one has numbers and ids that can be something else in this one. So they
   // go before anyone can press them, and before what's below says anything new.
   useLayoutEffect(() => {
@@ -141,7 +145,17 @@ export function Live({ dawai, quit, stuck: ended, onAgain, onFirst, first }: { d
   if (ended && known.state === "opening") return <><NoDrops /><Stopped again={onAgain} /></>;
   if (known.state === "opening") return <><NoDrops /><NotYet there={known.there} quit={quit} /></>;
   // By `key`: it keeps what's selected and open by ids, so it begins afresh with another song.
-  return <Movers value={names}><Window key={known.songs} none={!music} fault={fault} quit={quit} song={song} now={now} act={act} trouble={ended && known.state !== "on" && known.state !== "stopped" ? "stopped" : troubleOf(known)} saved={savedAs(known.saving)} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} volume={volume} unheard={playback.unheard} said={inTurn(said)} onSaid={unsay} importing={importing} onChosen={dawai.choose} first={known.songs ? undefined : first} /></Movers>;
+  return <Movers value={names}><Window key={known.songs} songs={known.songs} about={about} none={!music} fault={fault} quit={quit} song={song} now={now} act={act} trouble={ended && known.state !== "on" && known.state !== "stopped" ? "stopped" : troubleOf(known)} saved={savedAs(known.saving)} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} volume={volume} unheard={playback.unheard} said={inTurn(said)} onSaid={unsay} importing={importing} onChosen={dawai.choose} first={known.songs ? undefined : first} /></Movers>;
+}
+
+/** Who last changed the text about the song, or took such a change back, of what this window saw happen. */
+function aboutBy(happened: Known["happened"]) {
+  let at = 0, who: string | undefined;
+  for (const { change, undone } of happened) {
+    if (!change.did?.some((f) => "set" in f && f.set === "song" && f.field === "about")) continue;
+    if ((undone?.by ?? change.edit) > at) [at, who] = [undone?.by ?? change.edit, undone?.who ?? change.who];
+  }
+  return who;
 }
 
 /** Where there's no window to take it, what's dropped does nothing. Without this the browser would leave dawai and open the

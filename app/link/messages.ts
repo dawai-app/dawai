@@ -96,6 +96,7 @@ export type Action =
   // cable every new track has, and another track a send at 0 dB. Refused as `in_the_way`, with the cable as `id`, if the track
   // goes there already. `as` is the `feed`, and there's none with the plain cable.
   | { do: "send"; as?: MadeUp; from: Ref; to: Ref; level?: number; tap?: "after" | "before" }
+  | { do: "swap_node"; id: Ref; is: string } // another node in its place. What fits stays, `cleared` in the outcome says what didn't
   | { do: "take_out"; id: Ref } // a node: the sound on either side of it is joined up
   | { do: "copy_node"; as?: MadeUp; id: Ref } // an effect right after it, anything else beside it
   | { do: "move_node"; id: Ref; after: Ref } // both on the same track, or in the same box

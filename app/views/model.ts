@@ -307,6 +307,8 @@ export interface Song {
   measuring?: Measurements; // the same, for measuring
   limiter?: { box: string; push: string }; // the one on Master that dawai would turn up, and its Push
   aim?: number; // the loudness to aim for, in LUFS
+  about?: string; // the text about the song
+  aboutBy?: Person; // who last changed it, if this window saw that. Your own shape: in another window of yours
 }
 
 /** A sound that comes with dawai. */
@@ -377,6 +379,11 @@ export interface TrackActs {
   /** One node, by what it is, into a track or a box or after a node. `name` and `where` are what's said of it. `id`: the new
    *  node. `wrong`: why nothing was added. */
   addNode?: (is: string, name: string, place: PlaceFor, where: string) => Promise<{ id?: string; wrong?: string } | void>;
+  /** What a box in a track's sound is, and whether it makes sound, changes it or moves settings. Nothing for one that
+   *  nothing can take the place of, such as a Notes box. */
+  boxIs?: (box: string) => { is: string; kind: Module["kind"] } | undefined;
+  /** Another node in a box's place, keeping what fits. Nothing: it didn't happen, and a notice says why. */
+  swapNode?: (box: string, is: string) => Promise<{ wrong?: string } | void>;
   renameTrack: (id: string, name: string, group?: string) => Wrong | Promise<Wrong>;
   duplicateTrack: (id: string) => Promise<void> | void;
   moveTrack: (id: string, place: "first" | { after: string }) => Promise<void> | void;
@@ -420,6 +427,8 @@ export interface Measures {
 
 export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs, Partial<Exports>, Partial<Measures> {
   cannot?: ReadonlySet<string>;
+  /** The text about the song, all of it, or "" to take it away. Calls with one `group` are one thing to undo. */
+  setAbout?: (text: string, group: string) => Promise<{ is: string }>;
   play: () => void;
   stayQuiet: () => void; // what an agent starts is silent again
   silence: () => void; // pauses if it plays, and cuts everything that rings
