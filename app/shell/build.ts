@@ -58,7 +58,7 @@ for (const key of [...[...asks].map(([, key]) => key!), "ElectronAsarIntegrity"]
 run("plutil", ["-convert", "xml1", plist]); // swap.ts reads it as text
 
 // What macOS says when dawai first opens a sound file from one of these.
-for (const of of ["Documents", "Desktop", "Downloads", "RemovableVolumes", "NetworkVolumes"]) run("plutil", ["-replace", `NS${of}${of.endsWith("Volumes") ? "" : "Folder"}UsageDescription`, "-string", "dawai reads the sound files you choose.", plist]);
+for (const place of ["DocumentsFolder", "DesktopFolder", "DownloadsFolder", "RemovableVolumes", "NetworkVolumes"]) run("plutil", ["-replace", `NS${place}UsageDescription`, "-string", "dawai reads the sound files you choose.", plist]);
 // Its helpers keep small files in the Mac's own folders under their ids, so those are ours too.
 const frameworks = join(inside, "Frameworks");
 for (const helper of readdirSync(frameworks).filter((name) => name.endsWith(".app"))) run("plutil", ["-replace", "CFBundleIdentifier", "-string", `${idOf(start)}.helper`, join(frameworks, helper, "Contents/Info.plist")]);

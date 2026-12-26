@@ -1,6 +1,7 @@
 // How the Mac app starts our program and stops it, with a stand-in for that, and how a new app takes the old one's place.
 import assert from "node:assert/strict";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { stripTypeScriptTypes } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -136,6 +137,10 @@ test("a try has everything in its own folder, and is muted. Without a word on wh
   assert.notEqual(idOf({ tries: "/a try" }), idOf({ tries: null }));
   assert.deepEqual(["/x/.dawai", "/x/.dawai/y", "/x/dawai-safe-copies/y", "/x/my.dawai/y", "/x/dawai"].map(notOurs), [true, true, true, false, false]);
   for (const text of ["{}", '{"tries":"here"}', '{"tries":""}']) assert.throws(() => readStart(text), text);
+});
+
+test("Node can read the two commands, which no check runs and tsc reads more kindly", () => {
+  for (const command of ["build", "put"]) stripTypeScriptTypes(readFileSync(new URL(`${command}.ts`, import.meta.url), "utf8"));
 });
 
 function anApp(at: string, id: string, version: string) {
