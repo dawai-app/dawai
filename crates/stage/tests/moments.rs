@@ -2044,13 +2044,13 @@ fn a_second_swap_brings_the_first_with_it() {
     assert!(t.stage.sound() == t.stage.song().records());
 }
 
-/// Both the removal and its undo still wait, so what sounds is the node as it was before the swap.
+/// Both the removal and its undo still wait, so what sounds is the node as it was before the swap. It comes back as the new one.
 #[test]
 fn a_node_that_comes_back_is_still_what_the_swap_made_it() {
     let (mut t, node, _) = swapped();
     let later = || agent(When::AtBar(3));
     let swap = vec![Step::set(node, "is", "wobbler")];
-    let swap = t.stage.edit(swap, later()).unwrap().unwrap();
+    t.stage.edit(swap, later()).unwrap();
     let gone = t.stage.edit(vec![Step::Remove(node)], later());
     let gone = gone.unwrap().unwrap();
     t.stage.undo(gone.number, later()).unwrap();
@@ -2058,8 +2058,7 @@ fn a_node_that_comes_back_is_still_what_the_swap_made_it() {
     let fields = [("node", node.into()), ("setting", "depth".into())];
     let curve = vec![Step::make(curve, fields)];
     let curve = t.stage.edit(curve, person()).unwrap().unwrap();
-    let landed = curve.landed.expect("a person's lands").edits;
-    assert!(landed.contains(&swap.number), "{landed:?}");
+    assert!(curve.waiting.is_none());
     assert_eq!(t.stage.sound().value(node, "is"), Some("wobbler".into()));
 }
 

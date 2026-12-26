@@ -1309,9 +1309,10 @@ impl Session {
     fn waited_for_their_swaps(&self, landed: &BTreeSet<u64>, edits: &[u64], counts: &mut Counts) {
         let all: BTreeSet<u64> = landed.iter().chain(edits).copied().collect();
         for number in edits {
-            let is_early = self.is_for_another(landed, &all, *number);
-            assert!(!is_early, "#{number} is for a swap that's still to land");
             let on = &self.known(landed).made_on[number];
+            // They needn't have landed as one: another swap can have gone first.
+            let is_early = self.is_for_another(on, &all, &all, *number);
+            assert!(!is_early, "#{number} is for a swap that's still to land");
             let kinds = { self.change(*number).facts.iter().zip(on) }
                 .filter(|(_, on)| {
                     on.node
@@ -1514,7 +1515,11 @@ impl Session {
                 self.goes_before_its_part(landed, &all, *number, fact)
                     && !self.is_settled(&all, *number, fact)
             });
-            if twice || too_soon || silent || self.is_for_another(landed, &all, *number) {
+            if twice
+                || too_soon
+                || silent
+                || self.is_for_another(&made_on[number], landed, &all, *number)
+            {
                 return None;
             }
         }
@@ -1525,9 +1530,14 @@ impl Session {
     }
 
     /// Whether any of it is for what a swap makes a node, and that swap hasn't landed. A setting is looked at in `replay`.
-    /// `all`: `landed`, and what lands with this.
-    fn is_for_another(&self, landed: &BTreeSet<u64>, all: &BTreeSet<u64>, number: u64) -> bool {
-        let made_on = &self.known(landed).made_on[&number];
+    /// `all`: `landed`, and what lands with this. `made_on`: what each of its facts was made on.
+    fn is_for_another(
+        &self,
+        made_on: &[On],
+        landed: &BTreeSet<u64>,
+        all: &BTreeSet<u64>,
+        number: u64,
+    ) -> bool {
         let decides = |n: u64, node: Id| {
             let mut facts = self.change(n).facts.iter().filter(|f| f.id() == node);
             facts.any(|f| match f {
