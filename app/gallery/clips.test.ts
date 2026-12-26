@@ -198,7 +198,8 @@ test("the menu on selected bars duplicates, copies and deletes them, by mouse an
   await acts();
   await page.keyboard.press("Meta+v");
   await page.waitForFunction(() => (window as unknown as Its).pretend.heard.filter((m) => m.is === "edit").length === 3);
-  assert.equal(((await asked(page)).at(-1) as { do: string }[])[0]!.do, "put_clip");
+  // The stand-in took nothing away, so the clips are as they were when they were copied.
+  assert.deepEqual(noFills(await asked(page)).at(-1), [{ do: "copy_bars", tracks, from: 24, until: 40, to: 24, along: "tracks" }]);
   await answered(); // so a fault in it is in `faults` by now
   assert.deepEqual(faults, []);
   await gallery.done(page);

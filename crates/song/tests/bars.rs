@@ -761,8 +761,8 @@ fn a_line_across_the_bars_is_cut_at_both_ends_and_a_jump_on_their_first_beat_com
     let before = desk.song.records().clone();
     desk.does(|draft| draft.copy_bars(copies(track, bar(3), bar(4), bar(7), Along::Tracks)));
     let is = |curve| points(desk.song.records(), curve);
-    let last = 40.0 + 20.0 * 3_839.0 / 3_840.0;
-    let last = (last * 1e6_f64).round() / 1e6;
+    // Its value at their last tick, with the six digits that a number is kept with.
+    let last = 59.9948;
     let should = [
         (bar(1).0, n(0.0), true),
         (bar(5).0, n(80.0), false),
