@@ -27,9 +27,9 @@ export function turnedOff(song: Song): Song {
   return {
     ...song,
     master: song.master && { ...song.master, levelBack: off("master level") },
-    macros: song.macros.map((m): Macro => (m.id === "energy" ? { ...m, value: 0.7, text: "70 %", back: off("energy") }
+    macros: [...song.macros.map((m): Macro => (m.id === "energy" ? { ...m, value: 0.7, text: "70 %", back: off("energy") }
       : m.id === "space" ? { ...m, back: off("space", { since: "Moss’s ramp" }) }
-      : { ...m, live: undefined, movedBy: "Pico", back: off("dirt", { since: "Pico’s player" }) })),
+      : { ...m, live: undefined, movedBy: "Pico", back: off("dirt", { since: "Pico’s player" }) })), ...(new URLSearchParams(location.search).has("many") ? ["Shine", "Grit", "Width", "Drop", "Swell", "Tape", "Haze", "Crush", "Lift"].map((name, i): Macro => ({ ...song.macros[2]!, id: `more${i}`, name, value: 0.2 + i * 0.07, text: `${20 + i * 7} %`, ...(i === 6 && { back: off(`more${i}`) }) })) : [])],
     tracks: song.tracks.map((t) => ({
       ...t, ...by[t.id],
       ...(t.id === "bass" && { nodes: t.nodes.map((n, i) => (i === 1 ? { ...n, settings: n.settings.map((s, k) => (k ? s : { ...s, back: off("bass cutoff") })) } : n)) }),
