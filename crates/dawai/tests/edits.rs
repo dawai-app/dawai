@@ -944,7 +944,7 @@ fn what_is_refused_says_what_to_do() {
         ),
         (
             connect("drums/kick", "bass/filter.trigger", none.clone()),
-            "Bass/Filter has no trigger. These do: compressor, follow, gate and random",
+            "Bass/Filter has no trigger. These do: compressor, follow, gate, random and swell",
         ),
         (
             connect("drums/kick", "bass/compressor.trigger", json!("-6 dB")),

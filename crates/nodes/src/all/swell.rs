@@ -2,7 +2,7 @@ use kit::*;
 
 node! {
     id: "swell", name: "Swell",
-    about: "Each time its trigger hits, the sound starts from silence and rises to full. With a kick on another track as its trigger, that's pumping in a shape of your own.",
+    about: "Each time its trigger hits, the sound starts from silence and rises to full. With another track as its trigger, that's pumping in a shape of your own.",
     takes: [sound, trigger],
     gives: Sound,
     settings: {
