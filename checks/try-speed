@@ -1,0 +1,12 @@
+set -eo pipefail
+exec 2>&1
+new=$PWD; old=$RUNNER_TEMP/old
+git worktree add -q "$old" origin/main
+sed '/NEW$/d' crates/engine/examples/times_speed.rs > "$old/crates/engine/examples/times_speed.rs"
+cp Cargo.lock "$old/Cargo.lock"
+(cd "$new" && CARGO_TARGET_DIR=$RUNNER_TEMP/t-new cargo build -q --release -p engine --example times_speed) &
+(cd "$old" && CARGO_TARGET_DIR=$RUNNER_TEMP/t-old cargo build -q --release -p engine --example times_speed) &
+wait -n; wait -n
+n=$RUNNER_TEMP/t-new/release/examples/times_speed; o=$RUNNER_TEMP/t-old/release/examples/times_speed
+for i in 1 2 3 4 5 6 7 8; do echo "main: $($o)   new, off: $($n)"; done
+for i in 1 2 3 4 5; do echo "off, on: $($n on)"; done

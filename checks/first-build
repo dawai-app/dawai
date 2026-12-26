@@ -7,6 +7,8 @@ crate that doesn't compile doesn't stop the others that can, and one step that f
 import os, re, subprocess, sys
 from pathlib import Path
 
+if os.environ.get("PART") in ("screens", "speed"):
+    sys.exit(subprocess.run(["bash", f"checks/try-{os.environ['PART']}"], cwd=Path(__file__).resolve().parent.parent).returncode)
 # Everything goes to one stream: GitHub mixes up the order of two.
 os.chdir(Path(__file__).resolve().parent.parent)
 # Everything that the Rust tests build, so nothing is built twice after this.

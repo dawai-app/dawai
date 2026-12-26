@@ -1,0 +1,9 @@
+exec 2>&1
+cd app
+npx playwright install --with-deps chromium > /dev/null
+failed=0
+for i in 1 2 3 4 5; do node --test gallery/busy.test.ts > /tmp/busy-$i || { failed=1; cat /tmp/busy-$i; }; grep -E "^# (pass|fail)" /tmp/busy-$i; done
+for f in import troubles window states check-screen; do node --test gallery/$f.test.ts > /tmp/$f || { failed=1; cat /tmp/$f; }; echo "$f $(grep -E '^# (pass|fail)' /tmp/$f | tr '\n' ' ')"; done
+node gallery/try-pictures.ts || failed=1
+echo "FAILED? $failed"
+exit 1
