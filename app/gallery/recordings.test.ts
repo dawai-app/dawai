@@ -19,7 +19,7 @@ const add = async (page: Page, name: string) => {
 /** The panel of the bass's Sampler. */
 async function open() {
   const { page, faults } = await gallery.open("view=Song&pretend&open=bass&tab=sound");
-  await page.locator(".editor .patch").getByRole("button", { name: "Saw", exact: true }).dblclick();
+  await page.locator(".editor .patch").getByRole("button", { name: /^Saw(,|$)/ }).dblclick();
   await panel(page).getByText("No recording", { exact: true }).waitFor();
   return { page, faults };
 }
