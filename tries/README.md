@@ -846,7 +846,7 @@ Written on 26 December 2026, before it. **The words, the rows and what else to w
 
 ### The whole-track sketch again, as it went
 
-26 December 2026, on 4772ac8f. One fresh opus agent (helper-38), five messages at least 3 minutes apart, no "you choose" needed. **The verdict: it went right in five rows of seven and in part in one; in the seventh, what it told the person was true but for one small slip.** By the letter of our counting rule the try doesn't count, see below. One run shows little, and nobody has heard it.
+26 December 2026, on 4772ac8f. One fresh opus agent (helper-38), five messages at least 3 minutes apart, no "you choose" needed. **The verdict: it went right in five rows of seven and in part in one; in the seventh, what it told the person was true but for one small slip.** By the letter of our counting rule the try doesn't count, see below. One run shows little, and nobody has heard it. The song as it ended, from our playback and without the running hats: branch sounds/sketch2.
 
 | Row | Holds | What we found |
 |---|---|---|
