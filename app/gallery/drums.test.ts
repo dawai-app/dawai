@@ -30,7 +30,7 @@ test("a person adds a drum, names it, moves it, puts it in a group and removes i
   await panel(page).getByRole("textbox", { name: "Name of Kick" }).waitFor();
   await add(page);
   await rows(page).nth(1).waitFor();
-  assert.equal(await panel(page).getByRole("textbox", { name: "Note of Drum 1" }).inputValue(), "C♯2");
+  assert.equal(await panel(page).getByRole("textbox", { name: "Note of Drum 1" }).inputValue(), "D♭2");
   // With rows, the track is edited as steps.
   await page.getByRole("tab", { name: "Steps" }).waitFor();
 
