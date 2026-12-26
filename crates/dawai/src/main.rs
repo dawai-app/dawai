@@ -5,7 +5,7 @@
 //! person presses Play in the window. Anywhere else it can't play. Once everything is open it says so in one line on
 //! standard output, with the ports it got, the song's folder, and what was wrong with the song, if anything was:
 //!
-//! `{"agents_port":40123,"notes":[],"ready":true,"song":"/songs/First song.dawai","window_port":40124}`
+//! `{"agents_port":40123,"notes":[],"pid":4321,"ready":true,"song":"/songs/First song.dawai","window_port":40124}`
 //!
 //! If another program has the port for agents, dawai starts without them. `agents_port` is then `null`, and `no_agents`
 //! says why and what to do.
@@ -175,6 +175,8 @@ fn run() -> Result<(), Ended> {
     let most = mac::memory().unwrap_or(8 << 30) / 4;
     let memory = Memory::new(most);
     let mut ready = json!({"ready": true, "window_port": ports::number(&window)?});
+    // For a window that finds it still running, so that quitting stops this one: see plan/core.md.
+    ready["pid"] = std::process::id().into();
     // dawai's own program, started once more.
     let program = std::env::current_exe();
     let program = program.map_err(|e| format!("it couldn't find its own program: {e}"))?;
