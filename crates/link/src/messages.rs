@@ -1128,6 +1128,14 @@ impl Answer {
         Answer::no(ask, refusal)
     }
 
+    /// The change that the person's next undo tries, when this one of theirs couldn't be undone.
+    pub fn before(mut self, before: Option<u64>) -> Answer {
+        if let Some(before) = before {
+            self.by_itself["before"] = before.into();
+        }
+        self
+    }
+
     /// Like a refusal of the song's, for what it would take.
     pub fn not_here(ask: u64, not: &sounds::Not, new: &MadeUp) -> Answer {
         let mut refused = plain(ask, &not.wrong, Some(not.fix));
@@ -2121,6 +2129,12 @@ mod tests {
                 "dawai-refused-plain",
                 json(Answer::refused(5, &refused, &undo, &Who::new("p1"), &[]).text()),
             ),
+            ("dawai-refused-undo", {
+                let refusal = Refusal::new("change 412 has changed it since", "Undo it first");
+                let refused = Refused::Song(refusal.why(Why::ChangedSince));
+                let answer = Answer::refused(5, &refused, &undo, &Who::new("p1"), &[]);
+                json(answer.before(Some(409)).text())
+            }),
             (
                 "dawai-people",
                 now(Now {

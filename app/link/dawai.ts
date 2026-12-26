@@ -31,8 +31,8 @@ export type State = "opening" | "on" | "lost" | "away" | "stopped" | "fault" | "
 export interface Address { address: string; key: string; isNew?: boolean; made?: number; instructions?: string }
 /** What became of a request. `not made`: the connection broke before it got there. `unknown`: it broke, and nobody can say.
  *  `along`: how many later ones went with it, because they were about something new in it. `number`: the change it made. `ids` and
- *  `outcome`: of an edit, what its new things are called now, and what it did beside its facts. */
-export type Outcome = { is: "done"; address?: Address; songs?: readonly SongName[]; found?: readonly Found[]; more?: number; number?: number; ids?: Record<MadeUp, Id>; outcome?: WhatItDid; keep?: Kept; export?: number; stopped?: Stopped; silent?: Silent } | { is: "nothing" } | { is: "refused"; why: Refused; along: number } | { is: "not made" } | { is: "unknown" } | { is: "went along" } | { is: "gone" };
+ *  `outcome`: of an edit, what its new things are called now, and what it did beside its facts. `tried`: the change that a refused `back` was about. */
+export type Outcome = { is: "done"; address?: Address; songs?: readonly SongName[]; found?: readonly Found[]; more?: number; number?: number; ids?: Record<MadeUp, Id>; outcome?: WhatItDid; keep?: Kept; export?: number; stopped?: Stopped; silent?: Silent } | { is: "nothing" } | { is: "refused"; why: Refused; along: number; tried?: number } | { is: "not made" } | { is: "unknown" } | { is: "went along" } | { is: "gone" };
 /** `tracks`: what it's about. `clips`: those it changed, known only of a change this window was there for. `redone`: the change that brought it back. To undo it again is to undo that one. `together`: the words for its whole group. */
 export interface Happened { change: Edit | Past; tracks?: readonly Id[]; clips?: readonly Id[]; together?: string; undone?: { by: number; who: string }; redone?: number }
 
@@ -143,6 +143,7 @@ export class Dawai {
   #highest = new Map<string, number>();
   #hello: Hello | undefined;
   #greeted = false; // dawai has said hello on this connection
+  #below: number | undefined; // the last undo was refused, so the next one tries this one
   #moved = false; // the whole song that comes next is another one
   #ready = false; // it has the whole song from this connection
   #stopping = false;
@@ -276,7 +277,9 @@ export class Dawai {
     this.#hands.clear();
   }
 
-  /** The person's own last change, or their last undo. It waits until dawai has answered everything before it. */
+  /** The person's own last change, or their last undo. It waits until dawai has answered everything before it. After an undo that
+   *  was refused, the next one tries the change before that, until the person has done or undone something. With none before it,
+   *  it starts at the newest again: what was in the way may be gone. */
   back(which: "undo" | "redo"): Promise<Outcome> {
     const p = this.#add(this.#pending, { mine: which });
     this.#send();
@@ -411,7 +414,7 @@ export class Dawai {
       } else if (!p.mine) this.#put(p, { ...p.plain!, ask: ++this.#asks }); // dawai does them in this order too
       else {
         if (before.some((o) => o.steps || o.mine) || this.#plain.length) return;
-        const number = this.#known.next[p.mine!];
+        const number = (p.mine === "undo" ? this.#below : undefined) ?? this.#known.next[p.mine!];
         if (number === undefined) this.#finish(p, { is: "nothing" });
         else this.#put(p, { is: "undo", ask: ++this.#asks, number });
       }
@@ -448,10 +451,11 @@ export class Dawai {
       this.#finish(p, { is: "done", ...(address && { address }), ...(songs && { songs }), ...(found && { found: found.filter(isKnown), more }), ...(number !== undefined && { number }), ...(named && { ids }), ...(outcome && { outcome }), ...(keep && { keep }), ...(begun !== undefined && { export: begun }), ...(stopped && { stopped }), ...(silent && { silent }) });
     } else {
       // What was still to be sent about its new things can't be done either.
+      if (p.mine === "undo") this.#below = refused.before;
       const lost = new Set(made(p.steps)), along: Pending[] = [];
       for (const o of this.#pending) if (o !== p && o.steps && [...needs(o.steps)].some((id) => lost.has(id))) { along.push(o); made(o.steps).forEach((id) => lost.add(id)); }
       this.#held.drop(...along.map((o) => o.key));
-      const what: Outcome = { is: "refused", why: refused, along: along.length }, newer = p.group && this.#pending.find((o) => o !== p && o.group === p.group && !along.includes(o));
+      const what: Outcome = { is: "refused", why: refused, along: along.length, ...(p.mine && p.plain?.is === "undo" && { tried: (p.plain as { number: number }).number }) }, newer = p.group && this.#pending.find((o) => o !== p && o.group === p.group && !along.includes(o));
       if (newer) this.#follow(p, newer);
       else if (p.letGo) {
         this.#pending = this.#pending.filter((o) => o !== p);
@@ -552,6 +556,7 @@ export class Dawai {
       case "change": {
         const { change, answer, together, tracks = [] } = m;
         this.#number = change.edit;
+        if (change.who === this.#known.you) this.#below = undefined;
         // dawai says who's soloed after the change, so a soloed track that it removes is still in the list here.
         const soloed = (this.#known.solo?.tracks ?? []).flatMap(({ track }) => { const t = this.#held.is(track, "track"); return t ? [{ id: track as string, name: t.name }] : []; });
         const kept = keptOf(change, this.#known.waiting, this.#known.music?.tracks ?? [], (track) => {
@@ -661,6 +666,7 @@ export class Dawai {
   }
 
   #whole(m: Whole) {
+    this.#below = undefined; // what the person did may be in it, and it may be another song
     this.#held.whole(m.song, m.answers.map((a) => ({ ask: this.#keyOf(a.ask), ids: "ids" in a ? a.ids : undefined })), m.moved);
     for (const a of m.answers) this.#settle(a.ask, a.is === "refused" ? a : undefined, a.is === "answer" ? a : undefined, a.is === "answer" ? addressIn(a) : undefined);
     this.#calm();

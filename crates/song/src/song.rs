@@ -737,6 +737,25 @@ impl Song {
         (undo, redo)
     }
 
+    /// What this person's undo would take back if this change of theirs weren't there: the one before it. For when that one
+    /// can't be undone. `None` if it's somebody else's, or what a redo takes back.
+    pub fn undo_before(&self, who: &Who, number: u64) -> Option<u64> {
+        let asked = self.change(number)?;
+        if !asked.by.who.counts_as(who) || self.course(asked, who) == Course::Back {
+            return None;
+        }
+        let own = (self.since(0).rev()).filter(|c| c.by.who.counts_as(who));
+        let mut counts = own
+            .filter(|c| self.undone_by(c.number).is_none() && self.course(c, who) != Course::Back);
+        // A group is undone whole, by its newest change, so its older ones are no step of their own.
+        let mut groups = HashSet::new();
+        let before = counts.find(|c| {
+            let is_newest = c.group.as_ref().is_none_or(|g| groups.insert(g.first));
+            is_newest && c.number < number
+        });
+        before.map(|c| c.number)
+    }
+
     /// What one of `who`'s own changes was to them.
     fn course<'a>(&'a self, mut change: &'a Change, who: &Who) -> Course {
         let mut back = 0;

@@ -1229,7 +1229,9 @@ impl Windows {
             ("undo", Some(which)) => match dawai.undo(which, Ask::person(by)) {
                 Ok(asked) => Answer::done(number, Some(asked.number), &nothing_new),
                 Err(refused) => {
+                    let before = dawai.stage().song().undo_before(&self.you, which);
                     Answer::refused(number, &refused, &nothing_new, &self.you, dawai.people())
+                        .before(before)
                 }
             },
             ("cancel", Some(which)) => match dawai.cancel(which, by) {
