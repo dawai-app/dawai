@@ -112,11 +112,12 @@ test("an agent opens another song: the window begins afresh, and nothing of the 
   assert.equal(await view("Song").getAttribute("aria-selected"), "true");
 });
 
-test("a drag that's held while another song opens changes nothing in it, and nothing is selected there", async () => {
+test("a drag that's held while another song opens changes nothing in it, and nor is what was selected", async () => {
   const { page } = await open(), clips = () => page.getByRole("tablist", { name: "View" }).getByRole("tab", { name: "Clips" }).click(), chosen = page.locator(".track-name[aria-pressed=true]");
   await clips();
-  await page.locator(".track-name[aria-pressed]").first().click();
-  assert.equal(await chosen.count(), 1);
+  await page.locator(".track-name[aria-pressed]").last().click();
+  const first = await page.locator(".track-name[aria-pressed]").first().innerText();
+  assert.notEqual(await chosen.innerText(), first);
   await turn(page, 20);
   const edits = () => pretend(page, (p) => p.heard.filter((m) => ["edit", "turn", "let_go"].includes(m.is)).length), at = (await knob(page).boundingBox())!;
   assert.ok(await edits() > 0);
@@ -129,7 +130,7 @@ test("a drag that's held while another song opens changes nothing in it, and not
   await frames(page);
   assert.equal(await edits(), before);
   await clips();
-  assert.equal(await chosen.count(), 0);
+  assert.equal(await chosen.innerText(), first); // as in any song that's just opened
   // The next press counts again.
   await turn(page, 30);
   await page.mouse.up();
