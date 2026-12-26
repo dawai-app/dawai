@@ -246,7 +246,7 @@ export function Macros({ song, act, knobs, added, shows }: { song: Song; act: Ac
         const things = m.links.length, moves = things ? `Moves ${things === 1 ? "1 thing" : `${things} things`}` : "Moves nothing yet";
         return (
         <div key={m.id} className="macro" data-macro={m.id} ref={(e) => knobs(m.id, e)}>
-          <Knob name={m.name} size="large" value={m.value} at={m.at} says={m.says} mover={m.mover} live={m.live} text={m.text} movedBy={m.movedBy} ramp={m.ramp} start={0} onTurn={(v) => act.macro(m.id, v)}
+          <Knob name={m.name} size="large" value={m.value} at={m.at} says={m.says} mover={m.mover} live={m.live} text={m.text} movedBy={m.movedBy} changed={song.justSet?.get(`${m.id} value`)} ramp={m.ramp} start={0} onTurn={(v) => act.macro(m.id, v)}
             back={wayBack(act, m.back)} pick={connects.picking !== undefined && connects.picking !== m.id ? "can" : undefined}
             onRename={renaming?.id === m.id ? (name) => closes(name && name !== m.name ? act.renameMacro(m.id, name, renaming.group) : undefined, () => rename(undefined)) : undefined}
             menu={[{ name: "Rename", keys: "⌘R", onPress: () => rename({ id: m.id }) }, ...connects.menu({ box: m.id, setting: "value" }), { name: "Ramp…", cannot: off, onPress: () => { change({ macro: m.id }); ask((n) => n + 1); } },

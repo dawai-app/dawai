@@ -120,9 +120,16 @@ export function Sections({ song, now, act, line, picked }: { song: Song; now: { 
     line.reveal(band.from);
   };
 
+  /** That section's bars go from every track, the name too, and all that's after them moves up. */
+  const removeBars = async (s: Section) => {
+    const { from, to } = bandOf(song, s.bar + 1, s.bar + s.bars);
+    line.following = false; // it's an edit
+    if (await latest.current.act.removeBars(from, to)) picked.choose([]);
+  };
+
   const chosen = find(place?.id);
   const items: MenuItem[] | undefined = chosen
-    ? [{ name: "Rename", keys: "⌘R", onPress: () => rename(chosen) }, { name: "Select its bars", keys: "⌘A", disabled: !chosen.bars, onPress: () => selectBars(chosen) }, { name: "Delete", keys: "⌫", onPress: () => act.removeSection(chosen.id) }]
+    ? [{ name: "Rename", keys: "⌘R", onPress: () => rename(chosen) }, { name: "Select its bars", keys: "⌘A", disabled: !chosen.bars, onPress: () => selectBars(chosen) }, { name: "Delete", keys: "⌫", onPress: () => act.removeSection(chosen.id) }, { name: "Delete with its bars", disabled: !chosen.bars, onPress: () => void removeBars(chosen) }]
     : [{ name: "Name a section here", onPress: () => open(barAt(song, here().at)) }];
   const { props, menu } = useMenu("Sections", items);
 
