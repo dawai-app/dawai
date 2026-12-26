@@ -516,7 +516,7 @@ fn a_running_player_that_a_file_leaves_out_is_named_to_both() {
     let (mut window, _) = person(&dawai, &place);
     fern.does("edit", line(4));
     let up = "function loop({notes}) { return notes.map(x => ({...x, pitch: x.pitch + 12})) }";
-    let all = "function loop() { return {lead: [{at: 0, pitch: 50, length: 1, velocity: 90}]} }";
+    let all = "function loop() { return {lead: [0, 4, 8, 12].map(at => ({at, pitch: 50, length: 1, velocity: 90}))} }";
     let swell = "function loop() { return [{at: 0, value: '-12 dB'}] }";
     fern.does(
         "edit",
