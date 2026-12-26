@@ -34,7 +34,7 @@ export function stoppedSays(stopped: Stopped, { waiting, people, playback, loop,
   else if (plays) said.push("Clips keep playing.");
   if (stays.length) {
     const one = stays.length === 1;
-    said.push(`${some(stays.length, "change")} ${one ? "stays" : "stay"}, because an edit of yours needs ${one ? "it" : "them"}: ${listed(stays.map((w) => `“${signs(w.title)}” ${moment(w, music)}`))}.`);
+    said.push(`${some(stays.length, "change")} ${one ? "stays" : "stay"}, because something of yours needs ${one ? "it" : "them"}: ${listed(stays.map((w) => `“${signs(w.title)}” ${moment(w, music)}`))}.`);
   }
   return said.join(" ");
 }

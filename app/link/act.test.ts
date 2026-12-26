@@ -198,7 +198,7 @@ test("Stop agents says what dawai ended, and waits to be closed only if somethin
   pretend.stopping = { ...pretend.stopping, stays: [412] };
   act.stopAgents();
   await settled();
-  assert.deepEqual(said.at(-1), { id: "stopped agents", stays: true, text: "Cancelled 2 changes. 1 change stays, because an edit of yours needs it: “add Rain” any moment." });
+  assert.deepEqual(said.at(-1), { id: "stopped agents", stays: true, text: "Cancelled 2 changes. 1 change stays, because something of yours needs it: “add Rain” any moment." });
   pretend.refusal = { wrong: "It can't" };
   act.stopAgents();
   await settled();

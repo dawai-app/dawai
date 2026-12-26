@@ -37,9 +37,9 @@ test("a song that played with the sound off stops, and then no clips keep playin
 test("each change that stays is named, with when it will be heard", () => {
   const all = [waits(412, "add Rain chords", { lands: { at: 16, running: 16 } }), waits(413, "open the filter", { held: true, loading: ["rain.wav"] }), waits(500, "another's", {})];
   const says = (stays: number[], k = known(undefined, false, all)) => stoppedSays({ ...NOTHING, cancelled: 2, stays }, k);
-  assert.equal(says([412]), "Cancelled 2 changes. 1 change stays, because an edit of yours needs it: “add Rain chords” at bar 5.");
-  assert.equal(says([412, 413]), "Cancelled 2 changes. 2 changes stay, because an edit of yours needs them: “add Rain chords” at bar 5 and “open the filter” once its sound has loaded.");
+  assert.equal(says([412]), "Cancelled 2 changes. 1 change stays, because something of yours needs it: “add Rain chords” at bar 5.");
+  assert.equal(says([412, 413]), "Cancelled 2 changes. 2 changes stay, because something of yours needs them: “add Rain chords” at bar 5 and “open the filter” once its sound has loaded.");
   // One that isn't listed is never heard.
   assert.equal(says([999]), "Cancelled 2 changes.");
-  assert.equal(stoppedSays({ ...NOTHING, stays: [412] }, known(undefined, false, all)), "1 change stays, because an edit of yours needs it: “add Rain chords” at bar 5.");
+  assert.equal(stoppedSays({ ...NOTHING, stays: [412] }, known(undefined, false, all)), "1 change stays, because something of yours needs it: “add Rain chords” at bar 5.");
 });
