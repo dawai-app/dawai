@@ -5,7 +5,8 @@ import { test } from "node:test";
 import type { Page } from "playwright";
 import { problems } from "../look/check-screen.ts";
 import { settled, theGallery } from "./open.ts";
-import type { Its } from "./pretending.ts";
+import type { Id } from "../link/records.ts";
+import { pretend, type Its } from "./pretending.ts";
 
 const gallery = theGallery();
 const open = async () => {
@@ -61,10 +62,64 @@ test("a finished file says what happened to it, also somebody else's", async () 
   const { page, faults } = await open();
   await page.evaluate(() => (window as unknown as Its).pretend.exporting([
     { export: 1, name: "Song 2.wav", by: "a2", by_name: "Moss", bars: { first: 17, last: 32 }, how: "done", seconds: 126.4, over: 412, silent: [{ first: 17, last: 18 }] },
+    { export: 2, name: "Song 3.wav", by: "p1", off: ["Bass cutoff", "Lead level"], moved: ["Energy"], how: "done", seconds: 4, over: 0 },
   ]));
+  await page.getByText("0:04. Automation was off on Bass cutoff and Lead level. The file follows it. Energy had been moved while playing. The file has it as the song does. In Exports, with your songs.").waitFor();
   await page.getByText("Moss: Song 2.wav", { exact: true }).waitFor();
   await page.getByText("2:06. Bars 17–18 are silent. Bars 17–32 loop, with no tail. 412 samples went over 0 dB and were clipped. In Exports, with your songs.").waitFor();
   await button(page, "Close: Moss: Song 2.wav").click();
   await page.getByText("Moss: Song 2.wav", { exact: true }).waitFor({ state: "detached" });
+  assert.deepEqual(faults, []);
+});
+
+test("the form says what the file will have otherwise than what's heard, and stops once it's given back", async () => {
+  const { page, faults } = await open(), told = page.locator(".export-form .differs"), back = button(page, "Turn automation back on");
+  const described = () => page.locator(".export-form .main").evaluate((e) => document.getElementById(e.getAttribute("aria-describedby") ?? "")?.textContent);
+  const focused = () => page.evaluate(() => document.activeElement?.textContent);
+  await button(page, "Export WAV…").click();
+  assert.equal(await told.innerText(), "");
+  assert.equal(await back.count(), 0);
+  // Moss's ramps: on the levels of four tracks and Master, which have automation, and on Energy, which has none.
+  await pretend(page, (p) => {
+    const all = [...p.song.values()].flatMap((t) => (t.kind === "node" ? [t] : []));
+    const levels = all.filter((n) => n.is === "level"), main = levels.filter((n) => n.in === "main"), four = levels.filter((n) => n.in !== "main").slice(0, 4);
+    const ramp = { by: "a2", does: "ramp", ends: 0 } as const, energy = all.find((n) => n.is === "macro" && n.name === "Energy")!;
+    p.say({ is: "taken", taken: (p.taken = [...four, ...main].map((n) => ({ ...ramp, set: n.id as Id, field: "set.level", back: "curve" as const, file: "curve" as const }))) });
+    p.say({ is: "taken", taken: (p.taken = [...p.taken, { ...ramp, set: energy.id as Id, field: "set.value", back: "song", file: "song" }]) });
+  });
+  await page.getByText("Energy was moved while playing, and that isn’t in the song. The file has 35 %.").first().waitFor();
+  assert.match(await told.innerText(), /^Automation is off on \S+ level, \S+ level and 3 more, but the file follows it\. Turn it back on to hear what the file will have\./);
+  assert.match((await described())!, /^Automation is off on .+ 35 %\.$/);
+  assert.match(await page.locator(".export > .unseen").innerText(), /^Automation is off on .+ 35 %\.$/, "it's read out when it changes");
+  assert.deepEqual(await problems(page), []);
+  if (process.env.SHOT) await page.locator(".export").screenshot({ path: `${process.env.SHOT}/five.png` });
+  await button(page, "3 more").press("Enter");
+  assert.match(await told.innerText(), / and Master level, but/);
+  assert.equal(await focused(), "Export");
+  await back.press("Enter");
+  await back.waitFor({ state: "detached" });
+  await settled(page);
+  assert.equal(await focused(), "Export");
+  assert.equal(await told.innerText(), "Energy was moved while playing, and that isn’t in the song. The file has 35 %.");
+  await page.evaluate(() => { const p = (window as unknown as Its).pretend; p.say({ is: "taken", taken: (p.taken = []) }); });
+  await settled(page);
+  assert.equal(await told.innerText(), "");
+  assert.equal(await described(), undefined);
+  assert.deepEqual(faults, []);
+});
+
+test("the form for stems doesn't name what's Master's", async () => {
+  const { page, faults } = await open();
+  await pretend(page, (p) => {
+    const levels = [...p.song.values()].flatMap((t) => (t.kind === "node" && t.is === "level" ? [t] : [])), main = levels.find((n) => n.in === "main")!, one = levels.find((n) => n.in !== "main")!;
+    p.say({ is: "taken", taken: (p.taken = [one, main].map((n) => ({ set: n.id as Id, field: "set.level", by: "a2", does: "ramp", ends: 0, back: "curve", file: "curve" }))) });
+  });
+  await button(page, "Export stems…").click();
+  await page.getByText(/^Automation is off on \S+ level, but the file follows it\./).waitFor();
+  assert.deepEqual(await problems(page), []);
+  if (process.env.SHOT) await page.locator(".export").screenshot({ path: `${process.env.SHOT}/stems.png` });
+  await page.locator(".export-form .buttons .quiet").click();
+  await button(page, "Export WAV…").click();
+  await page.getByText(/^Automation is off on \S+ level and Master level, but/).waitFor();
   assert.deepEqual(faults, []);
 });

@@ -348,7 +348,7 @@ The first version has `change` and `when`.
 |---|---|---|
 | `list` | | Songs, which one is open, exports still going, and the last ones that ended |
 | `open`, `new`, `copy` | `name`, `anyway` | Refused while someone else is here, unless `anyway` is true, and always while the person listens |
-| `export` | `name`, `bars`, `as` | The whole mix. `as` is `24-bit` (also without it), `16-bit` or `32-bit float`, at 48 kHz unless `44.1 kHz` comes after it. Files go in `Exports`, inside the songs folder, and a name that's taken gets a number. Refused if there's nothing on the timeline. The reply gives the file, its length, and any silent bars |
+| `export` | `name`, `bars`, `as` | The whole mix. `as` is `24-bit` (also without it), `16-bit` or `32-bit float`, at 48 kHz unless `44.1 kHz` comes after it. Files go in `Exports`, inside the songs folder, and a name that's taken gets a number. Refused if there's nothing on the timeline. The reply gives the file, its length, any silent bars, and which settings sounded different from the file when it was asked for, because their automation was off or a ramp or player had moved them |
 | `stems` | `name`, `bars`, `as` | A folder in `Exports`, with a file for each track that sends sound straight to Master: what it sends there, after its level, its pan and the send's amount. All are equally long, and together they're what arrives at Master. A track that's silent all through gets none, and the reply says which have none and why. At most 64. The folder only turns up once every file in it is whole, and 1 GB of the disk stays free |
 | `cancel` | `name` | An export of its own that's still going. The person can cancel anyone's, and then the reply to whoever asked for it says so, and `list` too |
 

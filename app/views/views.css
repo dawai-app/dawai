@@ -422,6 +422,10 @@
 .export .halves .menu select { padding-right: 20px; }
 .export .buttons, .open-export { display: flex; gap: 6px; }
 .export .halves .field, .export .halves .box, .export .halves input { min-width: 0; width: 100%; }
+.export .differs { display: grid; gap: 8px; }
+.export .differs:empty { display: none; }
+.export .more { display: inline-block; min-height: 24px; margin: -3px 0; padding: 0; background: none; text-decoration: underline; } /* big enough to press, and the lines stay as close */
+.export .back-on { margin-left: -8px; }
 .export .line .what { display: block; -webkit-line-clamp: none; } /* all of it: where the file went is at the end */
 
 /* A track that's removed but still heard keeps its fill, with a dashed edge and the bar it goes at. */

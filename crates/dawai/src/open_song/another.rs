@@ -4,7 +4,7 @@ use crate::exports::FromSong;
 use crate::from_window::no_more_files;
 use crate::shelf::{Ready, Shelf};
 use crate::{Exports, Moves, What};
-use link::{ExportIs, Saving};
+use link::{Apart, ExportIs, Saving};
 use song::Who;
 use std::sync::Arc;
 use time::Ticks;
@@ -53,7 +53,9 @@ impl OpenSong {
                 given: None,
             },
         };
+        let apart = self.stage.apart_from_a_file(stems);
         Ok(Box::new(FromSong {
+            apart: Apart::new(&apart, self.stage.song().records()),
             render: self.to_hear(what),
             songs,
             exports: self.exports()?,
@@ -74,6 +76,7 @@ impl OpenSong {
             by: one.by().clone(),
             by_name: one.by_name().into(),
             bars: one.bars(),
+            apart: one.apart().clone(),
             how: match one.how() {
                 HowItIs::Waiting => ExportIs::Waiting,
                 HowItIs::Going { done } => ExportIs::Going(done),

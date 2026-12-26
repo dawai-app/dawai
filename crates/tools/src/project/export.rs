@@ -2,10 +2,12 @@
 //!
 //! The song's thread only reads what's asked, looks whether it can be done, and hands over a copy of the song. Everything
 //! else is done on the agent's own thread, and the file is made on another one that goes on by itself.
-use crate::about::few;
+use crate::about::{few, info};
 use crate::hear::{self, MOST_BARS, bar_ends, not_loaded};
+use crate::look::values::Reading;
 use crate::mcp::Turns;
 use crate::names::Names;
+use crate::performed::together;
 use crate::places::plain;
 use crate::project::stems;
 use crate::songs::{Asks, LONGEST, MOST_BYTES, a_sentence, check_name};
@@ -14,6 +16,7 @@ use crate::{
 };
 use serde_json::Value;
 use song::{Id, Kind, Records, Who};
+use stage::{InAFile, Stage};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 use time::Ticks;
@@ -96,6 +99,8 @@ struct Ready {
     by: Who,
     /// What the one who asks is called.
     by_name: String,
+    /// What sounds different now from what will be in it, or nothing.
+    apart: String,
     /// What hasn't landed and is in it, or nothing.
     waiting: String,
 }
@@ -134,6 +139,7 @@ pub fn begin_export(asks: &impl Asks, wants: WantsExport) -> Result<Box<dyn Expo
         stems,
         by,
         by_name,
+        apart,
         waiting,
     } = ready;
     let what = match some {
@@ -159,7 +165,7 @@ pub fn begin_export(asks: &impl Asks, wants: WantsExport) -> Result<Box<dyn Expo
                 false => says(made, &what, &form, (first, bars)),
             };
             Finished {
-                said: with_the_rest(said, made, &records, &waiting),
+                said: with_the_rest(said, made, &records, [&apart, &waiting]),
                 seconds: made.seconds,
                 over: made.over,
                 silent: runs(&made.silent, first),
@@ -266,6 +272,7 @@ fn ready(
     });
     let set = stems.then(|| stems::stems(&names, &name)).transpose()?;
     let waiting = hear::waiting(call.dawai.stage()).trim().to_string();
+    let apart = apart(call.dawai.stage(), &names, stems);
     let exporter = call.dawai.exporter(stretch, stems);
     let exporter = exporter.map_err(|why| NoExport::because(&why))?;
     Ok(Ready {
@@ -277,9 +284,56 @@ fn ready(
         stems: set,
         by: call.by.clone(),
         by_name: call.name.to_string(),
+        apart,
         waiting,
         records,
     })
+}
+
+/// Which settings sound different now from what the file has: a line for those with their automation off, and one for the
+/// others that a ramp or a player has moved.
+fn apart(stage: &Stage, names: &Names, stems: bool) -> String {
+    let all = stage.apart_from_a_file(stems);
+    let these = |is| all.iter().filter(move |one| one.in_a_file == Some(is));
+    let called = |is| -> Vec<String> {
+        let these = these(is);
+        these
+            .map(|one| names.setting(one.node, &one.setting))
+            .collect()
+    };
+    let mut lines = vec![];
+    let off = called(InAFile::Curve);
+    if !off.is_empty() {
+        let has = if off.len() == 1 {
+            "has its"
+        } else {
+            "have their"
+        };
+        lines.push(format!(
+            "{} {has} automation off now. The file has the automation.",
+            together(&off)
+        ));
+    }
+    let moved = called(InAFile::Stored);
+    if let [one] = &moved[..] {
+        let stored = these(InAFile::Stored).find_map(|one| {
+            let setting = info(names.records, one.node)?.setting(&one.setting);
+            let value = names
+                .records
+                .value(one.node, &format!("set.{}", one.setting));
+            Some(Reading::of(names.records).value(setting, value.as_ref()))
+        });
+        let stored = stored.unwrap_or_default();
+        lines.push(format!(
+            "{one} was moved while playing. The file has the song's own value, {stored}."
+        ));
+    } else if !moved.is_empty() {
+        lines.push(format!(
+            "{} were moved while playing. The file has the song's own values.",
+            together(&moved)
+        ));
+    }
+    lines.join("\n")
 }
 
 /// What `as` asks for: how each value is written, and samples a second.
@@ -370,10 +424,15 @@ fn says(made: &Exported, what: &str, form: &str, (first, bars): (i64, usize)) ->
     said
 }
 
-/// And what's said of every export: what broke on the way, and what hasn't landed yet.
-fn with_the_rest(mut said: String, made: &Exported, records: &Records, waiting: &str) -> String {
+/// And what's said of every export: what broke on the way, and what was known when it was asked for.
+fn with_the_rest(
+    mut said: String,
+    made: &Exported,
+    records: &Records,
+    [apart, waiting]: [&str; 2],
+) -> String {
     let broke = hear::broken_words(records, made.off.clone());
-    for line in [broke.trim(), waiting] {
+    for line in [broke.trim(), apart, waiting] {
         if !line.is_empty() {
             said += &format!("\n{line}");
         }

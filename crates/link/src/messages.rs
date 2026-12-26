@@ -12,9 +12,9 @@ use song::saving::Sound as Ready;
 use song::saving::text::{put_change, put_record};
 use song::{Change, Hold, Id, Nodes, Refusal, Song, Value, Who, Why, name_of_setting};
 use stage::{
-    Act, IsSet, Item, Keep, Looping, Loops, Mover, Moving, NextBar, NoteTool, OnTrack, Refused,
-    SettingTaken, StoppedAgents, Taker, TempoBy, TempoTaken, ToolSetting, TrackGiven, TrackPlays,
-    TurnedOn, Waiting, note_tools,
+    Act, InAFile, IsSet, Item, Keep, Looping, Loops, Mover, Moving, NextBar, NoteTool, OnTrack,
+    Refused, SettingTaken, StoppedAgents, Taker, TempoBy, TempoTaken, ToolSetting, TrackGiven,
+    TrackPlays, TurnedOn, Waiting, note_tools,
 };
 use std::collections::HashSet;
 use time::Ticks;
@@ -583,6 +583,13 @@ pub fn taken(all: &[SettingTaken]) -> Json {
             "by": one.line.who.id(),
             "back": if one.has_curve { "curve" } else { "song" },
         });
+        if let Some(in_a_file) = one.in_a_file {
+            said["file"] = match in_a_file {
+                InAFile::Curve => "curve",
+                InAFile::Stored => "song",
+            }
+            .into();
+        }
         match &one.line.by {
             Taker::Hand { on, .. } => {
                 if !one.has_curve {
@@ -1299,7 +1306,7 @@ fn put(out: &mut Vec<u8>, json: &Json) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::exports::{self, Export, ExportIs};
+    use crate::exports::{self, Apart, Export, ExportIs};
     use nodes as _;
     use song::saving::text::Reader;
     use song::{
@@ -2343,6 +2350,13 @@ mod tests {
             by: Who::new(by),
             by_name: "Moss".into(),
             bars: (number == 3).then_some((17, 32)),
+            apart: match number {
+                1 => Apart {
+                    off: vec!["Bass cutoff".into(), "Lead level".into()],
+                    moved: vec!["Energy".into()],
+                },
+                _ => Apart::default(),
+            },
             how,
         });
         all.collect()

@@ -428,3 +428,82 @@ fn a_person_sees_an_agents_export_go_on_and_can_cancel_it() {
     let list = fern.does("project", json!({"do": "list"}));
     assert!(list.ends_with(said), "{list}");
 }
+
+#[test]
+fn what_the_file_has_otherwise_than_what_is_heard_is_said_to_both() {
+    let place = Place::new();
+    let mut dawai = Dawai::keeps(&place, "data", &SONGS);
+    let fern = Agent::joins(&place, &dawai);
+    fern.does("project", json!({"do": "new", "name": "Night"}));
+    fern.does("look", json!({}));
+    let (mut window, _) = person(&dawai, &place);
+    fern.does("edit", line(2));
+    fern.does(
+        "edit",
+        json!({"steps": [
+            {"add": "macro", "name": "Energy"},
+            {"set": {"energy": "35 %"}},
+            {"curve": "lead.level", "are": "1|1 -6 dB"}
+        ]}),
+    );
+    let export = |name: &str, stems: bool| {
+        let does = if stems { "stems" } else { "export" };
+        fern.does("project", json!({"do": does, "name": name, "bars": "1-1"}))
+    };
+    let said = export("Plain", false);
+    assert!(
+        !said.contains(" now. ") && !said.contains("moved"),
+        "{said}"
+    );
+
+    fern.does(
+        "cue",
+        json!({"do": [
+            {"ramp": "energy", "to": "90 %", "over": "1 bar"},
+            {"ramp": "lead.level", "to": "-20 dB", "over": "1 bar"},
+            {"ramp": "master.level", "to": "-20 dB", "over": "1 bar"}
+        ]}),
+    );
+    let ask = window.asks(json!({"is": "play"}));
+    window.until(ask);
+    // Four bars at 120 beats a minute.
+    dawai.does(r#"{"do":"go on","samples":384000}"#);
+    let off = "\nLead.level has its automation off now. The file has the automation.";
+    let said = export("Stems", true);
+    println!("{said}\n");
+    assert!(said.contains(off), "{said}");
+    let energy = "\nEnergy was moved while playing. The file has the song's own value, 35 %.";
+    assert!(said.contains(energy), "{said}");
+    let said = export("Mix", false);
+    println!("{said}\n");
+    assert!(said.contains(off), "{said}");
+    let both = "Master.level were moved while playing. The file has the song's own values.";
+    assert!(said.contains(both) && said.contains("Energy"), "{said}");
+
+    // The window has the same, in its own words, with each of the files.
+    let all = once(&mut window, vec![], |all| all[2]["how"] == "done");
+    let names = |one: &Value, field: &str| -> Vec<String> {
+        let names = one[field].as_array().into_iter().flatten();
+        let mut names: Vec<String> = names.map(|name| name.as_str().unwrap().into()).collect();
+        names.sort();
+        names
+    };
+    let of = |n: usize| (names(&all[n], "off"), names(&all[n], "moved"));
+    println!("{all}");
+    assert_eq!(of(0), (vec![], vec![]));
+    assert_eq!(of(1), (vec!["Lead level".into()], vec!["Energy".into()]));
+    let moved = vec!["Energy".into(), "Master level".into()];
+    assert_eq!(of(2), (vec!["Lead level".into()], moved));
+
+    // Given back, there's nothing to say.
+    fern.does(
+        "cue",
+        json!({"do": [{"automation_on": true}, {"back": "energy"}, {"back": "master.level"}]}),
+    );
+    dawai.does(r#"{"do":"go on","samples":192000}"#);
+    let said = export("Again", false);
+    assert!(
+        !said.contains("automation") && !said.contains("moved"),
+        "{said}"
+    );
+}
