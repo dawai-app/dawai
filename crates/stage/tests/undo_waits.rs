@@ -162,7 +162,7 @@ fn cancelling_the_agents_after_the_undo_is_silent() {
     t.stage.cancel(waits, by("person")).unwrap();
     assert_eq!(t.level(), 0.0);
     assert_eq!(t.in_bar(6), 0.0);
-    assert_eq!(t.waiting(), []);
+    assert!(t.waiting().is_empty());
     assert!(t.stage.sound() == t.stage.song().records());
 }
 
