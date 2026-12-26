@@ -569,7 +569,7 @@ export function Frame({ top, macros, road, side, sounds, master, measurements, n
       <main className="view" {...switchedOff(off)}>{bar}{children}</main>
       <aside className="side" aria-label={panel}>
         <Choices tabs label="Panel" options={PANELS} value={panel} after={clipped ? { Master: <span className="clipped-word">clipped</span> } : undefined} onChoose={onPanel} />
-        <div className="scrolls" {...switchedOff(off)}>{panel === "Agents" ? side : panel === "Sounds" ? sounds : <>{clipped ? <Clipped onSeen={onSeen} /> : null}{master}{!clipped && <p className="none">Mastering isn’t built yet.</p>}{measurements}</>}</div>
+        <div className="scrolls" {...switchedOff(off)}>{panel === "Agents" ? side : panel === "Sounds" ? sounds : <>{clipped ? <Clipped onSeen={onSeen} /> : null}{master}{measurements}</>}</div>
       </aside>
       {notices}
     </div>
