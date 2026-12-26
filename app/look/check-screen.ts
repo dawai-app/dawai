@@ -19,8 +19,8 @@ async function readable(page: Page) {
     interface Fault { html: string; element: HTMLElement; any: { message: string; data?: { messageKey?: string } }[] }
     interface Ran { violations: { id: string; help: string; nodes: Fault[] }[]; incomplete: { id: string; help: string; nodes: Fault[] }[] }
     const { axe } = window as unknown as { axe: { run: (where: unknown, options: object) => Promise<Ran> } };
-    // An open panel is on top of the page, which axe doesn't know. So each is judged by itself, with the rest unseen.
-    const panels = [...document.querySelectorAll<HTMLElement>(":popover-open")];
+    // An open panel or modal window is on top of the page, which axe doesn't know. So each is judged by itself, with the rest unseen.
+    const panels = [...document.querySelectorAll<HTMLElement>(":popover-open, dialog:modal")];
     const only = async <T>(layer: HTMLElement | null, look: () => Promise<T>) => {
       // What the panel scrolls with has to be seen too, or axe fails. What else is in there doesn't.
       const around: HTMLElement[] = [];
@@ -36,7 +36,7 @@ async function readable(page: Page) {
     const run = async (elements?: HTMLElement[], rules?: string[]) => {
       const found: Awaited<ReturnType<typeof judge>> = [];
       for (const layer of [null, ...panels]) {
-        const here = elements?.filter((e) => e.closest(":popover-open") === layer) ?? layer ?? document;
+        const here = elements?.filter((e) => e.closest(":popover-open, dialog:modal") === layer) ?? layer ?? document;
         if (!Array.isArray(here) || here.length) found.push(...(await only(layer, () => judge(here, rules))));
       }
       return found;
@@ -132,7 +132,7 @@ async function reachable(page: Page) {
     const top = document.createElement("span");
     top.tabIndex = -1;
     top.id = "check-top";
-    document.body.prepend(top);
+    (document.querySelector("dialog:modal") ?? document.body).prepend(top); // outside a modal window nothing can be focused
     top.focus();
     const all = [...(document.querySelector("dialog:modal") ?? document).querySelectorAll<HTMLElement>(PRESSABLE)];
     const shown = all.filter((e) => e !== top && e.checkVisibility({ visibilityProperty: true }) && !(e as HTMLButtonElement).disabled && !e.closest("[inert]") && !e.matches('div[data-read][tabindex="-1"]:not([role])')); // switched off on purpose
