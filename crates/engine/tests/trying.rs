@@ -1,0 +1,269 @@
+//! Notes that somebody tries: beside a song that plays, and while it stands still.
+use common::notes::{note, once};
+use common::*;
+use engine::*;
+use time::*;
+
+mod common;
+
+const START: Start = Start {
+    at: Ticks(0),
+    round: None,
+};
+/// Two seconds of the song, over and over.
+const ROUND: Start = Start {
+    at: Ticks(0),
+    round: Some((Ticks(0), Ticks(3_840))),
+};
+/// A fade on a block's edge, and what 20 ms of release take.
+const EDGE: usize = 64;
+const RELEASE: usize = 960 + EDGE;
+
+/// A box that says on the left which keys it plays, all added up, and on the right for how long each has gone on.
+fn plan(set: &[(&'static str, Set)], notes: Vec<Note>) -> (Plan, NodeId) {
+    let mut w = Write::default();
+    let notes_box = w.notes_box(set);
+    let key = w.inside(notes_box, "test_key", &[]);
+    w.chain(&[key, notes_box]);
+    w.plays(once(notes));
+    (w.plan(tempo(120.0), notes_box), notes_box)
+}
+
+fn tries<'a>(at: usize, node: NodeId, key: u8, number: u64) -> Ask<'a> {
+    let ask = move |remote: &mut Remote| remote.try_note(node, (key, 127), number).unwrap();
+    (at, Box::new(ask))
+}
+
+fn lets_go<'a>(at: usize, number: u64) -> Ask<'a> {
+    let ask = move |remote: &mut Remote| remote.let_go_of_note(number).unwrap();
+    (at, Box::new(ask))
+}
+
+/// Many notes, close together and over each other.
+fn busy() -> Vec<Note> {
+    let all = (0..60).map(|i| note(i * 61, 60 + i % 7 * 40, 40 + (i * 5 % 24) as u8, 100));
+    all.collect()
+}
+
+fn left(sound: &[[f32; 2]]) -> Vec<f32> {
+    sound.iter().map(|x| x[0]).collect()
+}
+
+/// A player whose song stands still, played for so many samples with these asks on the way.
+fn stands(plan: Plan) -> (Player, Remote) {
+    Player::standing(Ready::new(plan, RATE).unwrap(), START).unwrap()
+}
+
+fn fill(player: &mut Player, samples: usize) -> Vec<[f32; 2]> {
+    let mut sound = vec![[0.0; 2]; samples];
+    let before = kit::CountMemory::uses();
+    player.fill(&mut sound);
+    assert_eq!(before, kit::CountMemory::uses(), "it reserves or frees");
+    sound
+}
+
+/// With every voice taken, in Mono and in Legato, and on both sides of where the bars come round.
+#[test]
+fn beside_the_song_only_the_tried_note_differs() {
+    for (play, voices) in [(0.0, 2.0), (0.0, 16.0), (1.0, 16.0), (2.0, 16.0)] {
+        let set = [("play", Set::Still(play)), ("voices", Set::Still(voices))];
+        let (plan, notes) = plan(&set, busy());
+        let without = play_on(plan.clone(), ROUND, &[], 200_000);
+        assert!(without.iter().any(|x| x[0] > 0.0), "the song plays");
+        for (from, to) in [(20_000, 60_000), (90_000, 95_000), (97_000, 120_000)] {
+            let asks = [tries(from, notes, 100, 1), lets_go(to, 1)];
+            let with = play_on(plan.clone(), ROUND, &asks, 200_000);
+            assert!(with[..from] == without[..from]);
+            let after = to + RELEASE;
+            assert!(with[after..] == without[after..], "{play} {from}");
+            for i in from + EDGE..to {
+                near(with[i][0] - without[i][0], 100.0, 0.01);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_tried_note_ends_no_others_in_its_choke_group_and_isnt_ended_by_them() {
+    let mut w = Write::default();
+    let notes = w.notes_box(&[]);
+    let key = w.inside(notes, "test_key", &[]);
+    w.chain(&[key, notes]);
+    let row = |id, key: f32| Entry {
+        id,
+        values: vec![
+            EntryValue::Text("Hat".into()),
+            EntryValue::Number(key),
+            EntryValue::Number(1.0),
+        ],
+    };
+    w.find(notes).list.extend([row(1, 42.0), row(2, 46.0)]);
+    // One hat until sample 10,000, and then the other.
+    w.plays(once([note(40, 1_800, 46, 127), note(400, 600, 42, 127)]));
+    let plan = w.plan(tempo(120.0), notes);
+    let without = play_on(plan.clone(), START, &[], 40_000);
+    let asks = [tries(5_000, notes, 42, 1), lets_go(20_000, 1)];
+    let with = play_on(plan, START, &asks, 40_000);
+    for i in 5_000 + EDGE..20_000 {
+        near(with[i][0] - without[i][0], 42.0, 0.01);
+    }
+    near(without[9_000][0], 46.0, 0.01);
+    near(without[15_000][0], 42.0, 0.01);
+}
+
+/// What's outside the box follows the song's notes while it plays, and the tried one while it stands still.
+#[test]
+fn a_node_outside_a_box_only_hears_of_it_while_the_song_stands_still() {
+    let mut w = Write::default();
+    let outside = w.node("test_key", &[]);
+    w.plays(once([note(0, 400, 50, 127)]));
+    let plan = w.plan(tempo(120.0), outside);
+    let asks = [tries(2_000, outside, 70, 1), lets_go(8_000, 1)];
+    let with = play_on(plan.clone(), START, &asks, 12_000);
+    assert!(with == play_on(plan.clone(), START, &[], 12_000));
+    let (mut player, mut remote) = stands(plan);
+    fill(&mut player, 1_000);
+    remote.try_note(outside, (70, 127), 1).unwrap();
+    near(fill(&mut player, 1_000)[500][0], 70.0, 0.01);
+}
+
+#[test]
+fn while_the_song_stands_still_only_the_tried_note_is_heard() {
+    let (plan, notes) = plan(&[], busy());
+    let (mut player, mut remote) = stands(plan);
+    assert!(fill(&mut player, 10_000).iter().all(|x| x[0] == 0.0));
+    let at = remote.next();
+    remote.try_note(notes, (60, 127), 1).unwrap();
+    let held = left(&fill(&mut player, 20_000));
+    assert!(held[EDGE..].iter().all(|x| (x - 60.0).abs() < 0.01));
+    remote.try_note(notes, (72, 127), 2).unwrap();
+    let both = left(&fill(&mut player, 5_000));
+    assert!(both[EDGE..].iter().all(|x| (x - 132.0).abs() < 0.01));
+    // Each has its own end, and one that's over is let go of in vain.
+    remote.let_go_of_note(1).unwrap();
+    remote.let_go_of_note(1).unwrap();
+    let one = left(&fill(&mut player, 5_000));
+    assert!(one[RELEASE..].iter().all(|x| (x - 72.0).abs() < 0.01));
+    remote.let_go_of_note(2).unwrap();
+    let none = left(&fill(&mut player, 5_000));
+    assert!(none[RELEASE..].iter().all(|x| *x == 0.0));
+    assert_eq!(remote.next(), at, "the song stays where it is");
+}
+
+/// The next Play is the same as if nobody had tried anything.
+#[test]
+fn the_song_begins_as_if_nothing_had_been_tried() {
+    let begins = |tried: bool| {
+        // Legato and a glide go by the note before.
+        let set = [
+            ("play", Set::Still(2.0)),
+            ("glide", Set::Still(100.0)),
+            ("release", Set::Still(500.0)),
+        ];
+        let (plan, notes) = plan(&set, busy());
+        let (mut player, mut remote) = stands(plan.clone());
+        if tried {
+            remote.try_note(notes, (90, 127), 1).unwrap();
+        }
+        fill(&mut player, 10_000);
+        remote.let_go_of_note(1).unwrap();
+        fill(&mut player, 86_000);
+        let map = tempo(120.0);
+        let course = Course::begin(Ticks(0), None, (96_000, Ticks(0)), &map, RATE as f64);
+        remote.begin_again(plan, course, &[]).unwrap();
+        left(&fill(&mut player, 48_000))
+    };
+    let without = begins(false);
+    assert!(without.iter().any(|x| *x > 0.0));
+    assert!(begins(true) == without);
+}
+
+/// An edit while the key is down: with another setting it goes on, and with another patch in the box it ends.
+#[test]
+fn another_plan_only_ends_it_if_its_box_goes() {
+    for is_playing in [false, true] {
+        let (first, notes) = plan(&[], vec![]);
+        let (second, _) = plan(&[("decay", Set::Still(500.0))], vec![]);
+        let gives = |remote: &mut Remote, plan: Plan| match is_playing {
+            true => remote.change(plan, When::Now, &[]),
+            false => remote.change_standing(plan, When::Now, &[]),
+        };
+        let (mut player, mut remote) = match is_playing {
+            true => Player::new(Ready::new(first, RATE).unwrap(), START).unwrap(),
+            false => stands(first),
+        };
+        fill(&mut player, 3_200);
+        remote.try_note(notes, (60, 127), 1).unwrap();
+        fill(&mut player, 3_200);
+        gives(&mut remote, second).unwrap();
+        let on = fill(&mut player, 9_600);
+        for (i, x) in on.iter().enumerate() {
+            near(x[0], 60.0, 0.01);
+            near(x[1], (3_200 + i + 1) as f32, 0.5);
+        }
+        let mut w = Write::default();
+        let gone = w.node("in", &[]);
+        gives(&mut remote, w.plan(tempo(120.0), gone)).unwrap();
+        let off = left(&fill(&mut player, 9_600));
+        assert!(off[4_800..].iter().all(|x| *x == 0.0), "{is_playing}");
+    }
+}
+
+/// While stopped, a note waits for the plan that was asked for before it, so it's heard through the track as it is now.
+#[test]
+fn a_note_is_heard_through_the_plan_that_was_asked_for_before_it() {
+    let mut w = Write::default();
+    let other = w.node("in", &[]);
+    let (mut player, mut remote) = stands(w.plan(tempo(120.0), other));
+    fill(&mut player, 3_200);
+    let (plan, notes) = plan(&[], busy());
+    remote.change_standing(plan, When::Now, &[]).unwrap();
+    remote.try_note(notes, (60, 127), 1).unwrap();
+    let heard = left(&fill(&mut player, 9_600));
+    assert!(heard[4_800..].iter().all(|x| (x - 60.0).abs() < 0.01));
+}
+
+/// Whoever lets go can be gone, or its message lost.
+#[test]
+fn nobody_lets_go_and_it_ends_after_30_seconds() {
+    // One that plays to its end, whose sound has none.
+    for until in [0.0, 1.0] {
+        let (plan, notes) = plan(&[("until", Set::Still(until))], vec![]);
+        let asks = [tries(0, notes, 60, 1)];
+        let heard = left(&play_on(plan, START, &asks, 31 * RATE as usize));
+        let end = 30 * RATE as usize;
+        assert!(
+            heard[EDGE..end - EDGE]
+                .iter()
+                .all(|x| (x - 60.0).abs() < 0.01)
+        );
+        assert!(heard[end + RELEASE..].iter().all(|x| *x == 0.0), "{until}");
+    }
+}
+
+#[test]
+fn all_of_them_end_at_once_also_those_that_play_to_their_end() {
+    let (plan, notes) = plan(&[("until", Set::Still(1.0))], vec![]);
+    let ends = |remote: &mut Remote| remote.end_tried(None).unwrap();
+    let asks = [
+        tries(1_000, notes, 60, 1),
+        lets_go(2_000, 1),
+        tries(3_000, notes, 61, 2),
+        (9_000, Box::new(ends) as Box<dyn Fn(&mut Remote)>),
+    ];
+    let heard = left(&play_on(plan, START, &asks, 12_000));
+    near(heard[8_000], 121.0, 0.01);
+    assert!(heard[9_000 + RELEASE..].iter().all(|x| *x == 0.0));
+}
+
+#[test]
+fn a_box_plays_eight_at_once_and_one_in_mono() {
+    for (play, most) in [(0.0, 8), (1.0, 1), (2.0, 1)] {
+        let (plan, notes) = plan(&[("play", Set::Still(play))], vec![]);
+        let asks: Vec<_> = (0..12)
+            .map(|i| tries(1_000 * (i + 1), notes, 60, i as u64 + 1))
+            .collect();
+        let heard = left(&play_on(plan, START, &asks, 20_000));
+        near(heard[19_000], 60.0 * most as f32, 0.01);
+    }
+}
