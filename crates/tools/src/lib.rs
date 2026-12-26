@@ -61,7 +61,7 @@ pub use hear::{
     loudness, not_loaded,
 };
 pub use help::{Example, Page, pages};
-pub use key::Key;
+pub use key::{Key, Lock};
 pub use look::{has_something_going, look};
 pub use project::{NoExport, OtherSong, WantsExport, begin_export};
 pub use random::random;

@@ -6,7 +6,7 @@ use dawai::{Moves, OpenSong, test_song};
 use link::{Dawai as _, Measured, Measurement, MeasurementIs, ToMeasure};
 use serde_json::{Value as Json, json};
 use song::{By, Id, Kind, Part, Song, Step, Value, Who};
-use stage::Ask;
+use stage::{Ask, When};
 use std::fs;
 use std::time::Instant;
 use time::Ticks;
@@ -178,6 +178,63 @@ fn a_track_that_goes_nowhere_is_said_to() {
         assert_eq!(one.goes_nowhere, one.id == bass);
         assert_eq!(one.silent, None, "it plays all the same");
     }
+}
+
+/// The song plays, and an agent's mute only lands at bar 2. It's in the song all the same, as in `hear`.
+#[test]
+fn it_says_what_waits_and_which_recording_is_missing() {
+    let mut open = open(None);
+    let bass = track(&open, "Bass");
+    let records = open.stage().song().records();
+    let mut nodes = records.of(Kind::Node);
+    let is_box = |node: &song::Record| {
+        let is = node.get("is").and_then(Value::text);
+        is == Some("notes") && node.owner() == Some(bass)
+    };
+    let (notes, _) = nodes.find(|(_, node)| is_box(node)).unwrap();
+    drop(nodes);
+    let mute = records.own_node(bass, Part::Mute).unwrap();
+    let steps = open.make_steps(|song| {
+        let [sample, node, line] =
+            [Kind::Sample, Kind::Node, Kind::Entry].map(|kind| song.new_id(kind));
+        let sample_is: [(&str, Value); 5] = [
+            ("name", "Rain".into()),
+            ("file", "rain.wav".into()),
+            ("rate", 48_000i64.into()),
+            ("frames", 1_000i64.into()),
+            ("channels", 2i64.into()),
+        ];
+        let node_is: [(&str, Value); 4] = [
+            ("in", notes.into()),
+            ("is", "sampler".into()),
+            ("name", "Drops".into()),
+            ("on", true.into()),
+        ];
+        let line_is: [(&str, Value); 4] = [
+            ("in", node.into()),
+            ("list", "samples".into()),
+            ("order", 0.0.into()),
+            ("set.sample", sample.into()),
+        ];
+        vec![
+            Step::make(sample, sample_is),
+            Step::make(node, node_is),
+            Step::make(line, line_is),
+        ]
+    });
+    edits(&mut open, steps);
+    open.play().unwrap();
+    let by = Ask::agent(By::new(&Who::new("a1"), 0, 1));
+    let steps = vec![Step::set(mute, "set.mute", true)];
+    open.edit(steps, by.at(When::AtBar(2))).unwrap();
+    let newest = open.stage().song().since(0).next_back().unwrap().number;
+    open.measure(ToMeasure::WholeSong).unwrap();
+    let found = done(&open);
+    let is = open.measurement().unwrap();
+    assert_eq!((is.after, is.not_landed), (newest, vec![newest]));
+    assert_eq!(is.missing, ["Rain"]);
+    let its = found.tracks.iter().find(|one| one.id == bass);
+    assert_eq!(its.unwrap().silent, Some("muted"));
 }
 
 #[test]

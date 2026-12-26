@@ -11,8 +11,7 @@
 //! says why and what to do.
 //!
 //! If nothing could be heard, because it's muted or there's no sound device, a sentence on the error stream says so
-//! before that. And so does one if it plays quieter than the song, which it does unless `--louder` or `--full-level` is
-//! given.
+//! before that. Otherwise one says that the sound starts quieter than the song, and where Volume is.
 //!
 //! With `--stepped` there's no sound device, and the song's clock only moves when it's told to, on standard input: see
 //! [`outside`]. With `--muted` the device gets silence whoever presses Play, and it takes the same requests. With
@@ -163,8 +162,10 @@ fn run() -> Result<(), Ended> {
             .quieter()
             .filter(|_| matches!(moves, Moves::Speakers(_)))
     };
-    if let Some(said) = moves.silent_because().or_else(quieter) {
-        say(std::io::stderr(), &said);
+    let said = [asked.gone(), moves.silent_because().or_else(quieter)];
+    let said: Vec<String> = said.into_iter().flatten().collect();
+    if !said.is_empty() {
+        say(std::io::stderr(), &said.join(" "));
     }
     let windows = dawai::windows(new_secret(6)?, &you);
     // A quarter of the Mac's memory is for recordings. If nobody can tell how much that is, it's as if there were 8 GB.

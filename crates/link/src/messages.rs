@@ -5,7 +5,7 @@ use crate::files::NotTaken;
 use crate::songs::SongsWent;
 use crate::sounds::{self, SOUNDS, Sort, Sound};
 use crate::steps::{MadeUp, Wrong};
-use crate::{Address, Playback, Saving, VERSION};
+use crate::{Address, Playback, Saving, VERSION, Volume};
 use kit::describe::{self, Def, Gives, Input, Moves, Unit};
 use serde_json::{Map, Value as Json, json};
 use song::saving::Sound as Ready;
@@ -27,6 +27,8 @@ pub struct Someone {
     pub is_person: bool,
     /// Nothing for a person, for an agent from an earlier time, and for one that has long been quiet.
     pub is: Option<Is>,
+    /// It has called since dawai started, but not since the person made a new key. So it can't until it's connected again.
+    pub has_old_key: bool,
 }
 
 /// What an agent is doing, as far as dawai can know.
@@ -145,6 +147,9 @@ pub fn fault(now: &Fault) -> Vec<u8> {
     }
     text(&fault)
 }
+
+/// What Volume is at when nothing is to be heard.
+pub const OFF: &str = "off";
 
 /// A window keeps so many lines of what happened.
 const MOST_LINES: usize = 200;
@@ -265,6 +270,7 @@ pub fn whole(
         ("bars", &now.bars),
         ("playback", &now.playback),
         ("saving", &now.saving),
+        ("volume", &now.volume),
         ("next", &now.next),
         ("moved", &now.moved),
         ("taken", &now.taken),
@@ -329,6 +335,7 @@ pub struct Now {
     pub bars: Json,
     pub playback: Json,
     pub saving: Json,
+    pub volume: Json,
     pub next: Json,
     pub moved: Json,
     pub taken: Json,
@@ -393,6 +400,7 @@ impl Now {
             ("bars", &self.bars, &before.bars),
             ("playback", &self.playback, &before.playback),
             ("saving", &self.saving, &before.saving),
+            ("volume", &self.volume, &before.volume),
             ("next", &self.next, &before.next),
             ("exports", &self.exports, &before.exports),
             ("measuring", &self.measuring, &before.measuring),
@@ -431,6 +439,9 @@ pub fn people(all: &[Someone]) -> Json {
                 Is::Quiet => "quiet",
             };
             line["is"] = is.into();
+        }
+        if one.has_old_key {
+            line["old_key"] = true.into();
         }
         line
     });
@@ -746,6 +757,22 @@ pub fn saving(now: &Saving) -> Json {
     }
 }
 
+pub fn volume(now: &Volume) -> Json {
+    // In hundredths, as an f32 would have a long tail of digits.
+    let db = now.db.map(|db| (f64::from(db) * 100.0).round() / 100.0);
+    let mut said = json!({ "db": db.map_or(Json::from(OFF), Json::from) });
+    for (name, is_so) in [
+        ("moved", now.was_moved),
+        ("muted", now.is_muted),
+        ("no_sound", now.has_no_sound),
+    ] {
+        if is_so {
+            said[name] = true.into();
+        }
+    }
+    said
+}
+
 pub fn next((undo, redo): (Option<u64>, Option<u64>)) -> Json {
     let mut next = json!({});
     for (name, number) in [("undo", undo), ("redo", redo)] {
@@ -939,8 +966,11 @@ impl Answer {
 
     pub fn address(ask: u64, at: &Address) -> Answer {
         let mut by_itself = json!({"is": "answer", "ask": ask, "address": at.address, "key": at.key, "instructions": at.instructions});
-        if at.is_new {
+        if at.was_damaged {
             by_itself["new_key"] = true.into();
+        }
+        if let Some(made) = at.made {
+            by_itself["made"] = made.into();
         }
         Answer::no(ask, by_itself)
     }
@@ -977,6 +1007,7 @@ impl Answer {
             SongsWent::Exports(number) => {
                 json!({"is": "answer", "ask": ask, "export": number})
             }
+            SongsWent::NewKey(at) => return Answer::address(ask, at),
             SongsWent::Refused { wrong, field } => {
                 let mut refused = json!({"is": "refused", "ask": ask, "wrong": wrong});
                 if let Some(field) = field {
@@ -1561,6 +1592,7 @@ mod tests {
             name: name.into(),
             is_person: id == "p1",
             is,
+            has_old_key: id == "a5",
         });
         let place = Playback {
             is_playing: true,
@@ -1628,8 +1660,14 @@ mod tests {
         let address = Address {
             address: "http://127.0.0.1:7373/mcp/0a1b2c3d".into(),
             key: "0a1b2c3d".into(),
-            is_new: true,
+            was_damaged: true,
+            made: None,
             instructions: "# Making music in dawai\n",
+        };
+        let made = Address {
+            was_damaged: false,
+            made: Some(1_766_700_000_000),
+            ..address.clone()
         };
         let refused = stage::Refused::Stage {
             wrong: "412 isn't waiting any more".into(),
@@ -1774,6 +1812,10 @@ mod tests {
                 json(Answer::address(9, &address).text()),
             ),
             (
+                "dawai-answer-new-key",
+                json(Answer::songs(22, &SongsWent::NewKey(made)).text()),
+            ),
+            (
                 "dawai-refused-plain",
                 json(Answer::refused(5, &refused, &undo, &Who::new("p1")).text()),
             ),
@@ -1870,6 +1912,39 @@ mod tests {
                     saving: saving(&Saving::Failing(
                         "The disk is full. Make room, and dawai saves again by itself.".into(),
                     )),
+                    ..Now::default()
+                }),
+            ),
+            (
+                "dawai-volume",
+                now(Now {
+                    volume: volume(&Volume {
+                        db: Some(-12.5),
+                        was_moved: true,
+                        ..Volume::default()
+                    }),
+                    ..Now::default()
+                }),
+            ),
+            (
+                "dawai-volume-muted",
+                now(Now {
+                    volume: volume(&Volume {
+                        db: Some(-24.0),
+                        is_muted: true,
+                        ..Volume::default()
+                    }),
+                    ..Now::default()
+                }),
+            ),
+            (
+                "dawai-volume-none",
+                now(Now {
+                    volume: volume(&Volume {
+                        db: Some(-24.0),
+                        has_no_sound: true,
+                        ..Volume::default()
+                    }),
                     ..Now::default()
                 }),
             ),
@@ -2388,6 +2463,7 @@ mod tests {
             bars: example["bars"].clone(),
             playback: example["playback"].clone(),
             saving: example["saving"].clone(),
+            volume: example["volume"].clone(),
             next: example["next"].clone(),
             moved: example["moved"].clone(),
             taken: example["taken"].clone(),

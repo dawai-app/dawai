@@ -4,7 +4,7 @@
 //!
 //! It's as much of HTTP as that needs: one request after another on a connection, each with its length given.
 use crate::mcp::{Answer, Desk, Head};
-use crate::{Agents, Ask, Bell, Key, SKILL};
+use crate::{Agents, Ask, Bell, Lock, SKILL};
 use std::io::{self, ErrorKind, Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
 use std::sync::Arc;
@@ -21,7 +21,8 @@ const WRITE_WITHIN: Duration = Duration::from_secs(10);
 const QUIET: Duration = Duration::from_secs(60);
 
 pub struct Door {
-    pub key: Key,
+    /// It can be given another key at any time.
+    pub lock: Lock,
     pub agents: Agents,
     /// Has something done on the thread that has the song.
     pub ask: Ask,
@@ -50,7 +51,7 @@ impl Default for Within {
 pub fn open(listener: TcpListener, door: Door) -> io::Result<()> {
     let room = Arc::new(Room {
         port: listener.local_addr()?.port(),
-        key: door.key,
+        lock: door.lock,
         desk: Desk {
             agents: door.agents,
             ask: door.ask,
@@ -92,7 +93,7 @@ pub fn open(listener: TcpListener, door: Door) -> io::Result<()> {
 
 struct Room {
     port: u16,
-    key: Key,
+    lock: Lock,
     desk: Desk,
     within: Within,
 }
@@ -217,7 +218,7 @@ impl Room {
             ));
         };
         // Not 401 or 403, which make some apps ask the person to sign in.
-        if !self.key.is(key) {
+        if !self.lock.opens_for(key) {
             let text = "This isn't dawai's address any more, or it was copied wrong. Ask the person for the new one: it's under \"Connect an agent\" in dawai.";
             return Err(refused(410, text));
         }

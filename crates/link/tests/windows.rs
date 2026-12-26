@@ -979,7 +979,9 @@ fn the_address_for_agents_is_only_in_the_answer_to_who_asks_for_it() {
         desk.does(move |dawai| dawai.agents_can_edit = can_edit);
         let (hello, _) = desk.window().greet(SECRET, None);
         let takes = hello["takes"].as_array().unwrap();
-        assert_eq!(takes.contains(&json!("address")), can_edit);
+        for one in ["address", "new_key"] {
+            assert_eq!(takes.contains(&json!(one)), can_edit);
+        }
     }
     let (mut one, mut two) = (desk.window(), desk.window());
     one.greet(SECRET, None);
@@ -993,7 +995,8 @@ fn the_address_for_agents_is_only_in_the_answer_to_who_asks_for_it() {
     let at = link::Address {
         address: "http://127.0.0.1:7373/mcp/a-key".into(),
         key: "a-key".into(),
-        is_new: false,
+        was_damaged: false,
+        made: None,
         instructions: "Look first.",
     };
     assert!(!format!("{at:?}").contains("a-key"));
@@ -1003,6 +1006,18 @@ fn the_address_for_agents_is_only_in_the_answer_to_who_asks_for_it() {
     let said = one.until(ask);
     let answer = json!({"is": "answer", "ask": ask, "address": at.address, "key": at.key, "instructions": at.instructions});
     assert_eq!(said, [answer]);
+    // A new key is made elsewhere, one at a time for all windows. It too is only in the answer.
+    let new = one.asks(json!({"is": "new_key"}));
+    let ask = one.asks(json!({"is": "new_key"}));
+    let wrong = one.until(ask).remove(0)["wrong"].to_string();
+    assert!(wrong.contains("being made already"), "{wrong}");
+    let made = link::Address {
+        made: Some(5),
+        ..at
+    };
+    desk.answers(desk.songs().remove(0), SongsWent::NewKey(made));
+    let said = one.until(new).remove(0);
+    assert_eq!((&said["key"], &said["made"]), (&json!("a-key"), &json!(5)));
     // The other window hears nothing of it: the next it's told is this.
     let ask = one.asks(adds(16));
     one.until(ask);
@@ -2574,6 +2589,67 @@ fn a_search_that_is_too_long_or_for_an_unknown_kind_is_refused() {
             json!({"is": "find", "for": "kick", "kind": kind}),
         );
         assert_eq!(refused["is"], "refused", "{kind}");
+    }
+}
+
+/// What windows are told of Volume, up to the answer to this.
+fn volume_until(window: &mut Window, ask: u64) -> Vec<Value> {
+    let all = window.until(ask).into_iter();
+    all.filter(|one| one["is"] == "volume")
+        .map(|one| one["volume"].clone())
+        .collect()
+}
+
+#[test]
+fn volume_is_one_for_all_windows_and_only_a_request_moves_it() {
+    let desk = Desk::new();
+    let (mut one, mut two) = (desk.window(), desk.window());
+    let start = json!({"db": -24.0});
+    assert_eq!(one.greet(SECRET, None).1["volume"], start);
+    let (hello, whole) = two.greet(SECRET, None);
+    assert_eq!(whole["volume"], start);
+
+    let ask = one.asks(json!({"is": "volume", "to": -6.5}));
+    let now = json!({"db": -6.5, "moved": true});
+    assert_eq!(volume_until(&mut one, ask), [now.clone()]);
+    assert_eq!(two.hears("volume")["volume"], now);
+    // It's no edit: there's nothing to undo and nothing that happened.
+    assert_eq!(desk.does(|dawai| dawai.stage.song().since(0).count()), 0);
+
+    // One that closes and comes back changes nothing, and is told how it is.
+    two.close();
+    let back = json!({"run": hello["run"], "window": hello["window"], "answered": 0});
+    let mut two = desk.window();
+    assert_eq!(two.greet(SECRET, Some(back)).1["volume"], now);
+    let ask = one.asks(json!({"is": "volume", "to": "off"}));
+    let off = json!({"db": "off", "moved": true});
+    assert_eq!(volume_until(&mut one, ask), [off.clone()]);
+    assert_eq!(two.hears("volume")["volume"], off);
+}
+
+#[test]
+fn volume_over_the_songs_own_level_or_no_number_is_refused_and_changes_nothing() {
+    let desk = Desk::new();
+    let mut window = desk.window();
+    window.greet(SECRET, None);
+    for to in [
+        json!(0.01),
+        json!(24),
+        json!("full"),
+        json!(null),
+        json!([0]),
+    ] {
+        let ask = window.asks(json!({"is": "volume", "to": to}));
+        let all = window.until(ask);
+        assert_eq!(are(&all), ["refused"], "{all:?}");
+    }
+    let ask = window.asks(json!({"is": "volume"}));
+    assert_eq!(are(&window.until(ask)), ["refused"]);
+    let now = desk.does(|dawai| dawai.volume);
+    assert_eq!((now.db, now.was_moved), (Some(-24.0), false));
+    for (to, db) in [(json!(0), json!(0.0)), (json!(-61), json!("off"))] {
+        let ask = window.asks(json!({"is": "volume", "to": to}));
+        assert_eq!(volume_until(&mut window, ask)[0]["db"], db);
     }
 }
 

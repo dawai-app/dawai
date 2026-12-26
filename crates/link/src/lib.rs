@@ -31,7 +31,7 @@ pub use measuring::{Broke, Clash, Measured, Measurement, MeasurementIs, OfTrack,
 pub use messages::{Fault, Is, Opened, Someone, node_list};
 pub use songs::{OfSongs, SongsAnswer, SongsAsked, SongsWent, WantsExport};
 pub use sounds::{Not, NotAdded, Of, SOUNDS, Sort, Sound, add_sound};
-pub use windows::{Playback, Saving, Windows};
+pub use windows::{Playback, Saving, Volume, Windows};
 
 use song::{AddSample, Id, Song, Step, Who};
 use stage::{
@@ -49,8 +49,10 @@ pub struct Address {
     pub address: String,
     /// The part of it that nobody should see.
     pub key: String,
-    /// The key was damaged, so it's another one since dawai started. Agents that knew the old one can't come in with it.
-    pub is_new: bool,
+    /// The old key was damaged, so this is another one. Agents that knew the old one can't come in with it.
+    pub was_damaged: bool,
+    /// When the person last made a new key, in milliseconds since 1970, if this is that one. The same goes for those agents.
+    pub made: Option<i64>,
     /// What an agent should read before it works here, for a person to give it.
     pub instructions: &'static str,
 }
@@ -133,6 +135,10 @@ pub trait Dawai {
     /// Play again.
     fn silence(&mut self, by: song::By) -> Result<(), String>;
     fn jump(&mut self, to: Ticks, by: song::By) -> Result<(), String>;
+    /// How loud a person hears it here. Windows are told when that changes.
+    fn volume(&self) -> Volume;
+    /// A person's hand has Volume here, in dB from the song's own level, or off. It's no edit, and only a window asks for it.
+    fn turns_the_volume(&mut self, to: Option<f32>);
     /// A person launches clips, stops tracks or gives them back to the song. Without `when` it's on the next bar line while
     /// the song plays. While nothing plays, a stop or a way back happens at once, and a launch starts the music, heard.
     fn performs(

@@ -10,7 +10,8 @@ import { KeepBox, type KeepAsked } from "./keep.tsx";
 import { aloud, inNumbers, inWords, nextBars, pressLoop } from "./loop.ts";
 import { useConnects, type ShowLink } from "./connecting.tsx";
 import { Moves } from "./moves.tsx";
-import { type Event as Line, LAST_LOST, LOST, MAYBE, canSilence, closes, drawn, kept, landsAt, notYet, wayBack, type Act, type Change, type Fault, type MoveTarget, type NewMacro, type NotRamped, type Now, type Saved, type Song, type Track, type Trouble, type View, marked } from "./model.ts";
+import { type Event as Line, LAST_LOST, LOST, MAYBE, canSilence, closes, drawn, kept, landsAt, notYet, wayBack, type Act, type Change, type Fault, type MoveTarget, type NewMacro, type NotRamped, type Now, type Saved, type Song, type Track, type Trouble, type View, type Volume as VolumeNow, marked } from "./model.ts";
+import { Volume } from "./volume.tsx";
 import { Songs } from "./songs.tsx";
 import { Times } from "./times.tsx";
 
@@ -41,7 +42,7 @@ export function TopBar({ song, now, view, act, trouble, none, saved, quit, saveA
       {!off && <LoopButton song={song} now={now} act={act} />}
       <SoloNote soloed={off ? [] : solo} onClear={act.clearSolo} />
       {unheard && !off && <NotHeard playing={now.playing} />}
-      <Names people={song.people} about={(who) => <About who={who} />} add={act.connect && <Connect act={act} people={song.people} agents={agents} trouble={trouble} open={connecting} onOpen={onConnecting} />} />
+      <Names people={song.people} about={(who) => <About who={who} onConnect={act.connect && song.people.some((p) => p.oldKey && p.name === who.name) ? () => onConnecting(true) : undefined} />} add={act.connect && <Connect act={act} people={song.people} agents={agents} trouble={trouble} open={connecting} onOpen={onConnecting} />} />
       {!off && <Button cannot={notYet(act, "stopAgents")} onPress={act.stopAgents}>Stop agents</Button>}
       {!off && <span ref={keepAt} className="keeps"><Button label="Keep what I’m hearing" cannot={notYet(act, "keep")} onPress={press}><span>Keep<span className="more"> what I’m hearing</span></span></Button></span>}
       {!off && keeping && keepAt?.current && <KeepBox key={keeping.n} asked={keeping} under={keepAt.current.querySelector("button")!} song={song} act={act} onClose={() => onKeeping()} />}
@@ -168,7 +169,9 @@ const NotHeard = ({ playing }: { playing: boolean }) => (
 );
 
 /** What a name in the top bar opens. */
-function About({ who }: { who: Person }) {
+/** `onConnect`: it can't reach dawai since you made a new key. */
+function About({ who, onConnect }: { who: Person; onConnect?: () => void }) {
+  if (onConnect) return <><Who who={who} /><span>Can’t reach dawai since you made a new key.</span><Button small onPress={onConnect}>Connect again</Button></>;
   const now = who.shape === 0 ? "This is you, at this Mac." : { working: "Working now.", here: "Here. It used dawai in the last ten minutes, or has something waiting or running.", quiet: "Quiet. Nothing from it for ten minutes." }[who.is ?? "here"];
   return <><Who who={who} /><span>{now}</span></>;
 }
@@ -177,7 +180,7 @@ function About({ who }: { who: Person }) {
 /** A setting that "Ramp…" was chosen for. `n`: each time counts. */
 export interface AskRamp { target: MoveTarget; n: number }
 
-export function Macros({ song, act, knobs, added, shows, ramping }: { song: Song; act: Act; knobs: (id: string, element: HTMLElement | null) => void; added?: NewMacro; shows?: ShowLink; ramping?: AskRamp }) {
+export function Macros({ song, act, volume, knobs, added, shows, ramping }: { song: Song; act: Act; volume?: VolumeNow; knobs: (id: string, element: HTMLElement | null) => void; added?: NewMacro; shows?: ShowLink; ramping?: AskRamp }) {
   const [ramp, set] = useState<{ target?: MoveTarget; to: string; over: string }>({ to: "90", over: "4" }), [recording, record] = useState(false), [renaming, rename] = useState<{ id: string; group?: string }>();
   const connects = useConnects();
   useEffect(() => { if (added) rename(added); }, [added]);
@@ -241,7 +244,7 @@ export function Macros({ song, act, knobs, added, shows, ramping }: { song: Song
   const measure = () => {
     const bigs = column.current!, all = bigs.parentElement!, high = (e: Element | null) => (e ? e.getBoundingClientRect().height + 16 : 0);
     const knob = bigs.querySelector("[data-macro]")?.getBoundingClientRect().height ?? 0;
-    const next = all.clientHeight - 30 - high(all.querySelector(".autoback")) - high(all.querySelector(".ramp-box")) - high(all.querySelector(".record")) < knob;
+    const next = all.clientHeight - 30 - high(all.querySelector(".autoback")) - high(all.querySelector(".ramp-box")) - high(all.querySelector(".record")) - high(all.querySelector(".volume")) < knob;
     if (next === was.current) return;
     was.current = next;
     held.current = moving().indexOf(document.activeElement as HTMLElement);
@@ -289,6 +292,7 @@ export function Macros({ song, act, knobs, added, shows, ramping }: { song: Song
       </div>
       {!!song.off?.length && <AllBack off={song.off} onPress={act.allBack} />}
       {!tight && rest}
+      {volume && <Volume volume={volume} act={act} />}
     </>
   );
 }

@@ -51,9 +51,10 @@
 .popover .says:focus-visible, .steps:focus-visible, .road:focus-visible { outline: none; } /* only there to be read, so not framed like a field */
 .popover:has(> .steps) { max-width: none; }
 .steps ol { display: grid; gap: 12px; margin: 0; padding: 0 0 0 20px; }
-.steps li > * { margin: 0 0 8px; }
-.steps li > :last-child, .steps > p { margin: 0; }
-.steps > p + ol, .steps > ol + p:not(:empty) { margin-top: 12px; }
+.steps :is(li, .ways) > * { margin: 0 0 8px; }
+.steps :is(li, .ways) > :last-child, .steps > p { margin: 0; }
+.steps > p:not(:empty) + *, .steps > * + .buttons { margin-top: 12px; }
+.steps .buttons { display: flex; gap: 8px; }
 .loops .which { white-space: pre; }
 .solo-note { display: flex; align-items: center; gap: 10px; }
 .solo-note b { position: relative; display: grid; grid-template-columns: minmax(0, max-content); overflow: hidden; }
@@ -96,6 +97,20 @@
 .macros > .autoback, .macros > .record, .macros > .ramp-box { flex: none; }
 .ramp-box, .autoback { width: 100%; }
 .autoback .button { width: 100%; height: auto; padding: 5px 0; line-height: 1.25; }
+/* Volume is at the foot, and stays in sight while the knobs scroll. */
+.volume { flex: none; width: 100%; margin-top: auto; padding: 8px 4px 0; border-top: 1px solid var(--line); }
+.ramp-box ~ .volume { margin-top: 0; }
+.volume .says { display: flex; justify-content: space-between; align-items: baseline; gap: 4px; white-space: nowrap; }
+.volume b { font-weight: var(--weight-strong); }
+.volume .says > span, .volume p { font-size: var(--text-small); color: var(--dim); }
+/* It has the column's whole width: a second line would take room from the big knobs. */
+.volume p { margin: 0 -12px; text-align: center; text-wrap: balance; line-height: 1.25; }
+.volume p.gone { visibility: hidden; }
+.volume .bar { position: relative; display: block; height: 24px; cursor: ew-resize; touch-action: none; border-radius: var(--size-radius); }
+.volume .bar::before, .volume .fill { content: ""; position: absolute; inset: 9px 0; border-radius: 3px; background: var(--well); }
+.volume .fill { background: var(--dim); transform: scaleX(var(--now, 0)); transform-origin: 0 0; }
+.volume .handle { position: absolute; top: 3px; bottom: 3px; width: 4px; border-radius: 1px; background: var(--ink); box-shadow: 0 0 0 1.5px var(--ground); }
+.volume.none .bar { cursor: default; }
 .ramp-box { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; width: 100%; margin-top: auto; padding-top: 6px; border-top: 1px solid var(--line); }
 /* A line each, so "2000 Hz" fits. A refusal has the whole width. */
 .ramp-box .field { min-width: 0; grid-template-columns: 27px minmax(0, 1fr); align-items: center; }
@@ -304,7 +319,10 @@
 .clips .corner.foot .level .slot { height: 80px; }
 /* Master's "Clipped" stands where its name is: higher it would cover "Stop all", and lower the handle. */
 .clips .corner.foot .level .clipped { top: -24px; left: 0; }
-.clips .corner.foot:has(.clipped) > span { visibility: hidden; }
+.clips .corner.foot:has(.clipped) > .master-name { visibility: hidden; }
+/* As high as other buttons to press, without pushing the level down. */
+.clips .corner.foot .master-name { min-height: 24px; margin: -5px 0; padding: 0; background: none; font: inherit; color: inherit; }
+.clips .corner.foot .master-name[aria-pressed="true"] { box-shadow: inset 0 -2px var(--ink); }
 .clips .corner { left: 0; z-index: 3; }
 .clips .rows, .clips .grid { display: grid; grid-template-rows: repeat(var(--rows), minmax(0, 1fr)) 26px; gap: 6px; }
 .clips .rows { position: sticky; left: 0; z-index: 1; background: var(--ground); grid-template-columns: minmax(0, 1fr); }
@@ -347,11 +365,18 @@
 .strip .by { white-space: normal; } /* “Moved: 3 things” takes two lines, and there's room for them */
 
 /* Sound */
-.sound { flex: 1; }
+.sound { flex: 1; scroll-padding-bottom: 60px; }
 .sound-rows { position: relative; min-height: 100%; display: flex; flex-direction: column; justify-content: space-between; padding: 6px 4px 6px 26px; }
 .sound-row { position: relative; flex: 1; min-height: 50px; display: flex; align-items: center; gap: 16px; }
 .sound-row > .wire { position: absolute; z-index: 0; left: 20px; right: 20px; top: 50%; height: 3px; margin-top: -1.5px; background: var(--track); }
 .sound-row.silent > .wire { background: var(--rest); }
+/* Master has no colour. It's last, and stays there while the tracks scroll under it. */
+.sound-row.master { position: sticky; bottom: 0; z-index: 2; background: var(--ground); border-top: 1px solid var(--edge); }
+.sound-row.master > .wire { background: var(--edge); }
+/* Its mark is on the name, or a screen check can't tell how a box as short as "EQ" reads: the row holds the boxes. */
+.sound-row.master.selected::after { content: none; }
+.sound-row.master.selected > .source::after { content: ""; position: absolute; left: -10px; top: 0; width: 3px; height: 36px; background: var(--ink); }
+.sound-row.master .source { display: flex; background: var(--raised); }
 .source { position: relative; z-index: 1; flex: none; width: 176px; height: 36px; display: grid; grid-template-columns: 76px 1fr; align-items: center; gap: 6px; padding: 4px 8px 4px 10px; background: var(--rest); text-align: left; }
 .source.playing { background: var(--track); color: var(--dark); }
 .sound-rows.narrow .source { width: 136px; }

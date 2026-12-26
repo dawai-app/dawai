@@ -8,6 +8,8 @@ import type { TimeMap } from "../time/map.ts";
 import type { NoteActs } from "./notes.ts";
 import type { ClipActs, Put } from "./picked.ts";
 
+/** `oldKey`: it can't reach dawai since the person made a new key. */
+export interface Here extends Person { oldKey?: boolean }
 export interface Clip { id?: string; name: string; beats: number; notes: Note[]; problem?: string; loading?: boolean; note?: string; bar?: { length: number; beat: number } } // `bar`: the song's first signature without it
 /** A clip on the timeline, in beats. `into`: how far into its loop it starts, less than one loop. `waiting`: it isn't there
  *  yet, because someone's change that adds it hasn't landed. */
@@ -86,8 +88,12 @@ export interface FillActs {
 /** A setting that isn't as the song has it, because a hand moved it. `on`: the hand is on it still. `off`: it has let go, and
  *  the automation is off. `since`: "Moss turned it", when that was someone else. */
 export interface Hand { who: Person; on: boolean; value: number; text: string; off?: true; since?: string }
-/** Master's own level, which isn't a track. */
-export type Master = Pick<Track, "level" | "levelText" | "levelAt" | "levelSays" | "levelMover" | "levelBy" | "levelBack"> & { clipped?: boolean }; // it has been over 0 dB, and stays said until it's cleared
+/** What has a sound of its own: a track, or Master, which has no colour. */
+export type Channel = Omit<Track, "colour"> & { colour?: number };
+/** Master, the track "main". It isn't among the song's `tracks`: it has no clips, and it can't be removed, muted, soloed or sent anywhere. */
+export type Master = Channel & { clipped?: boolean }; // it has been over 0 dB, and stays said until it's cleared
+/** Every track, and then Master: for what goes by a box or by a track's sound. */
+export const channels = ({ tracks, master }: Pick<Song, "tracks" | "master">): readonly Channel[] => (master ? [...tracks, master] : tracks);
 
 /** `words`: "Goes at bar 20". `change`: the one that waits, by its id in About to land. `more`: it does more than this one
  *  thing, so cancelling it takes all of that back. `before`: the track it stands before. Without it, after the last. */
@@ -162,6 +168,7 @@ export interface Track {
   nodes: Node[]; // sound goes through them in this order
   goesBack?: readonly GoesBack[];
   mixes?: number; // which of its nodes goes to the mixer, last of all that do, or -1. Without it, the last
+  late?: number; // the first of its nodes that comes after the mixer, such as Master's limiter
   unreached?: boolean; // no sound gets to its level: nothing here goes there, and no other track's does
   controls: Control[];
   automation?: readonly Automates[]; // every setting of its own that can be automated, with a line or not
@@ -258,7 +265,7 @@ export interface Song {
   tempoMoved?: MovedTempo;
   happened: Event[];
   players: Player[];
-  people: Person[];
+  people: Here[];
   hands?: ReadonlyMap<string, Hand>; // by `Automates.id`
   noteTools?: readonly NoteTool[]; // as dawai lists them
   sounds?: readonly Sound[]; // the same, that a track can be given
@@ -346,6 +353,10 @@ export interface Exports {
   cancelExport: (id: number) => void;
 }
 
+/** How loud it is here, in dB from the song's own level, 0. Never part of the song. `moved`: since dawai started. `noSound`:
+ *  dawai has nothing to play on, and won't have. */
+export interface Volume { db: number | "off"; moved?: boolean; muted?: boolean; noSound?: boolean }
+
 export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs, Partial<Exports> {
   cannot?: ReadonlySet<string>;
   play: () => void;
@@ -412,6 +423,7 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   /** A hand has the tempo here now. It's heard, and nothing of the song changes. Then `letGoTempo`. */
   turnTempo: (bpm: number) => void;
   letGoTempo: () => void;
+  volume: (to: Volume["db"]) => void | Promise<unknown>; // a hand has it here now. No edit, and there's nothing to undo
   giveTempoBack: () => void; // "Back to 126": the song's own again
   allBack: () => void; // "Turn automation back on": everything that's off
   keep: (what?: Keep) => NotKept | Promise<NotKept>; // without `what`, the last bars, as many as the core says
@@ -426,8 +438,14 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   newSong?: (name: string) => Promise<NotOpened | undefined>;
   /** Says so in a notice, for when nothing else is there to say it. */
   notOpened?: (name: string, why: NotOpened) => void;
-  connect?: () => Promise<{ address: string; key: string; isNew?: boolean; instructions?: string } | { wrong: string } | undefined>; // where agents connect, the part of that to hide, and what an agent should read first, or why they can't. Nothing if dawai doesn't answer. Without `connect` there's no way to connect one yet
+  /** A new key for agents, or why there's none and the old one goes on. Nothing if dawai doesn't answer: then it may have been made. */
+  newKey?: () => Promise<Connection | { wrong: string } | undefined>;
+  connect?: () => Promise<Connection | { wrong: string } | undefined>; // or why they can't. Nothing if dawai doesn't answer. Without `connect` there's no way to connect one yet
 }
+
+/** Where agents connect, the part of that to hide, and what an agent should read first. `isNew`: the old key was damaged.
+ *  `made`: when the person last made a new one, in milliseconds since 1970. */
+export interface Connection { address: string; key: string; isNew?: boolean; made?: number; instructions?: string }
 
 /** What dawai can't do yet is off, and says so. */
 export const notYet = (act: Act, what: string) => (act.cannot?.has(what) ? "dawai can’t do this yet." : undefined);

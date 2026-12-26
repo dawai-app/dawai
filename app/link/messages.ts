@@ -170,6 +170,10 @@ export interface Asks {
   let_go_tempo: object;
   /** The song's own tempos count again, after a short glide. It's at once, and ends a ramp. Refused under someone else's hand. */
   give_tempo_back: object;
+  /** A person's hand has Volume here now: how loud dawai is on this Mac, in dB from the song's own level, which is 0 and the
+   *  loudest there is. Below -60 is off. It's never an edit, and nobody else can move it. Upward it's heard at 30 dB a second at
+   *  most, and downward at once. A louder number than 0 is refused. */
+  volume: { to: number | "off" };
   save: object; // dawai saves by itself. This is answered once everything is really on the disk
   /** The names of all songs, which are in the answer. It's read from the disk each time. One at a time for each window. */
   songs: object;
@@ -179,7 +183,10 @@ export interface Asks {
    *  of these is on its way at a time. */
   open_song: { name: string };
   new_song: { name: string };
-  address: object; // where agents connect. It has the key in it, so it's only ever in the answer to this
+  address: object; // where agents connect. It has the key in it, so it's only ever in the answer to this and to `new_key`
+  /** Another key for agents, answered like `address` once it's saved and counts. From then on the old one lets nobody in, but what
+   *  agents have waiting or running carries on. If it's refused, the old one still counts. One at a time for all windows. */
+  new_key: object;
   /** The search agents have. `for` is what was typed, 80 characters at most. Without `kind` it's for everything. */
   find: { for: string; kind?: FoundKind };
   /** What a Keep would do. Nothing changes, and no number is used. */
@@ -283,8 +290,9 @@ export interface NodeList { is: "nodes"; nodes: NodeInfo[]; note_tools: NoteTool
 
 /** `is`, of an agent that has used dawai since dawai was started. `working`: a call of its runs, but not a "look" that waits.
  *  `here`: it called in the last ten minutes, or has something waiting or running. `quiet`: neither. Without it, the agent is
- *  from an earlier time, or an hour has gone by: it has a name in what's happened, and isn't shown as here. */
-export interface Someone { id: string; name: string; person: boolean; is?: "working" | "here" | "quiet" }
+ *  from an earlier time, or an hour has gone by: it has a name in what's happened, and isn't shown as here. `old_key`: it has called, but not since the person made a new
+ *  key, so it can't until its app has that. */
+export interface Someone { id: string; name: string; person: boolean; is?: "working" | "here" | "quiet"; old_key?: true }
 
 /** What's waiting to land, the next one first. What's undone already is in it until its moment, and says so: it may be heard
  *  until its undo lands. The undo has a line of its own. What was cancelled isn't in it, and nor is what has nothing left to do,
@@ -345,10 +353,14 @@ export interface Playback { playing: boolean; turn: number; place: Playing; unhe
 /** `never`: this dawai can't save, so all is gone when it stops. `failing`: it can't right now, and `why` is for a person. */
 export type Saving = { saving: "never" } | { saving: "yes" } | { saving: "failing"; why: string };
 
+/** How loud a person hears it here. `moved`: since dawai started, which is always at -24. `muted`: dawai was started so, and the
+ *  device gets silence whatever this is at. `no_sound`: this dawai has nothing to play on, and won't have. */
+export interface Volume { db: number | "off"; moved?: true; muted?: true; no_sound?: true }
+
 /** Everything, as it was after change `number`. `answers`: those this window hasn't had yet, refusals too. `happened`: the newest
  *  changes until then, oldest first, also from before dawai was started: as many as make 200 lines, and at most 1 MB of them. Of a
  *  group there's only the last, also in `undoes`. A dawai from before it could say so leaves it out. */
-export interface Whole { is: "whole"; number: number; song: Thing[]; people: Someone[]; waiting: Waiting[]; plays: Plays[]; loop?: Looping; solo?: Solo; bars?: NextBar[]; playback: Playback; saving: Saving; next: Next; moved: Moved[]; taken: Taken[]; tempo_taken?: TempoTaken | null; turned_on?: TurnedOn[]; given?: Given[]; keeps?: ChangeableKeep[]; exports?: Exporting[]; measuring?: Measuring | null; happened?: { change: Past; tracks?: Id[]; together?: string }[]; gone?: Partial<Record<Id, string>>; answers: (Answer | Refused)[] }
+export interface Whole { is: "whole"; number: number; song: Thing[]; people: Someone[]; waiting: Waiting[]; plays: Plays[]; loop?: Looping; solo?: Solo; bars?: NextBar[]; playback: Playback; saving: Saving; volume?: Volume; next: Next; moved: Moved[]; taken: Taken[]; tempo_taken?: TempoTaken | null; turned_on?: TurnedOn[]; given?: Given[]; keeps?: ChangeableKeep[]; exports?: Exporting[]; measuring?: Measuring | null; happened?: { change: Past; tracks?: Id[]; together?: string }[]; gone?: Partial<Record<Id, string>>; answers: (Answer | Refused)[] }
 /** `tracks`: what it's about, Master too, whether it has landed or not. A dawai from before it could say so leaves it out.
  *  `answer`: only for the window that asked for it. `ids`: what its new things are called. `outcome`: what the edit did that
  *  isn't plain from the change. `together`: the words for the whole
@@ -493,17 +505,19 @@ export interface SoloNow { is: "solo"; solo: Solo }
 export interface BarsNow { is: "bars"; bars: NextBar[] }
 export interface PlaybackNow { is: "playback"; playback: Playback }
 export interface SavingNow { is: "saving"; saving: Saving }
+export interface VolumeNow { is: "volume"; volume: Volume }
 export interface NextNow { is: "next"; next: Next }
 
 /** A request that was done. By itself, it changed nothing in the song. In `whole` it can also be one that did: `number` is
  *  the change it made, and `ids` and `outcome` are as in `change`. If an edit changed nothing, `ids` can still have a name for
  *  something that was there already. `address` is where agents connect, whole, and `key` is the
  *  part of it that nobody should see: it's only there to be copied, and never in a log or a message about what's wrong.
- *  `new_key`: the old one was damaged, so agents that knew it have to be told this address.
+ *  `new_key`: the old one was damaged, so agents that knew it have to be told this address. `made`: the person last made a new one
+ *  then, in milliseconds since 1970, and the same goes for those.
  *  `instructions`: what an agent should read before it works here, to copy. `songs`: by name, and one is `open`.
  *  `stopped`: what `stop_agents` ended. `export`: the number of the one that `export` began, and `measuring` of what `measure` began. `found`: what a search gave, the best first, and `more` how many others there are. `keep`: what `would_keep` or `keep` found
  *  or did. */
-export interface Answer { is: "answer"; ask: number; number?: number; ids?: Record<MadeUp, Id>; outcome?: WhatItDid; address?: string; key?: string; new_key?: true; instructions?: string; export?: number; measuring?: number; songs?: SongName[]; found?: Found[]; more?: number; keep?: Kept; stopped?: Stopped }
+export interface Answer { is: "answer"; ask: number; number?: number; ids?: Record<MadeUp, Id>; outcome?: WhatItDid; address?: string; key?: string; new_key?: true; made?: number; instructions?: string; export?: number; measuring?: number; songs?: SongName[]; found?: Found[]; more?: number; keep?: Kept; stopped?: Stopped }
 /** What `stop_agents` ended: how many changes it cancelled, ramps (one on the tempo too) and players, and whether the song
  *  stopped, because it played with the sound off. `stays`: the changes that still wait, because a person's needs them, or a later edit that isn't cancelled does. */
 export interface Stopped { cancelled: number; ramps: number; players: number; song: boolean; stays: number[] }
@@ -524,7 +538,7 @@ export interface Fault { is: "fault"; wrong: string; fix: string; quiet?: true }
 /** dawai is about to stop, on purpose. */
 export interface Stopping { is: "stopping" }
 
-export type FromDawai = Hello | No | NodeList | Whole | Changed | PeopleNow | WaitingNow | PlaysNow | LoopNow | SoloNow | BarsNow | PlaybackNow | SavingNow | NextNow | MovedNow | TakenNow | TempoTakenNow | TurnedOnNow | GivenNow | KeepsNow | ExportsNow | MeasuringNow | Answer | Refused | Fault | Stopping;
+export type FromDawai = Hello | No | NodeList | Whole | Changed | PeopleNow | WaitingNow | PlaysNow | LoopNow | SoloNow | BarsNow | PlaybackNow | SavingNow | VolumeNow | NextNow | MovedNow | TakenNow | TempoTakenNow | TurnedOnNow | GivenNow | KeepsNow | ExportsNow | MeasuringNow | Answer | Refused | Fault | Stopping;
 export type FromWindow = WindowHello | Ask;
 
 // The second connection. The window says `hello` there too, with the `window` it was given, and dawai says nothing back.

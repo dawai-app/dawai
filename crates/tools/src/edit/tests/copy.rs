@@ -139,7 +139,7 @@ fn a_clip_goes_into_a_row() {
         (json!({"copy": "bass/answer"}), "A copy needs a place"),
         (
             json!({"copy": "bass/filter", "at": "17|1"}),
-            "dawai can't copy a node yet. Add another one like it",
+            "A \"copy\" step has no \"at\"",
         ),
         (json!({"copy": "main"}), "The final mix can't be copied"),
         (
