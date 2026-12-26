@@ -13,11 +13,11 @@ fn an_agent_measures_a_player_that_nobody_hears() {
     fern.does(
         "edit",
         json!({"steps": [
-            {"add": "track", "name": "Drums"},
-            {"add": "node", "is": "notes", "name": "Kick", "to": "drums", "inside": [{"is": "kick"}]},
-            {"add": "clip", "to": "drums", "name": "Four", "at": "1|1", "loop": "1 bar", "for": "4 bars",
+            {"add": "track", "name": "Kicks"},
+            {"add": "node", "is": "notes", "name": "Kick", "to": "kicks", "inside": [{"is": "kick"}]},
+            {"add": "clip", "to": "kicks", "name": "Four", "at": "1|1", "loop": "1 bar", "for": "4 bars",
              "notes": "1|1 C2 .25\n1|2 C2 .25\n1|3 C2 .25\n1|4 C2 .25"},
-            {"add": "player", "name": "gaps", "to": "drums/Four", "code": half}
+            {"add": "player", "name": "gaps", "to": "kicks/Four", "code": half}
         ]}),
     );
     let said = fern.does("hear", json!({"what": ["gaps"]}));

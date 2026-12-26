@@ -437,6 +437,7 @@ impl Stage {
             by.given = Some(Given {
                 clip: one.clip,
                 from: Ticks(from),
+                begins: Ticks(from),
                 long: one.round.long,
                 notes: one.notes,
             });

@@ -439,6 +439,8 @@ impl FirstLoops {
     /// What its track plays with what these loops gave, one after the other. Before the clip it's silent. A loop that gave no notes
     /// has what's written. A note ends with its loop, as when a clip goes round.
     pub fn notes(&self, song: &Records, gave: &[Gave]) -> Given {
+        // From the song's start on, so that nothing before the clip rings into it.
+        let from = self.first.min(0);
         let mut all = vec![];
         for (nth, gave) in gave.iter().enumerate() {
             let began = self.first + nth as i64 * self.long.0;
@@ -447,10 +449,10 @@ impl FirstLoops {
                 None => translator::notes(song, self.clip).map_or(vec![], |notes| notes.to_vec()),
             };
             for note in notes {
-                let at = (began + note.at.0).max(self.from.0);
-                let end = began + (note.at.0 + note.long.0).min(self.long.0);
-                if at < end && at < self.to.0 {
-                    let (at, long) = (Ticks(at), Ticks(end - at));
+                let long = Ticks(note.long.0.min(self.long.0 - note.at.0));
+                let at = began + note.at.0;
+                if at + long.0 > self.from.0 && at < self.to.0 {
+                    let at = Ticks(at - from);
                     all.push(translator::Note { at, long, ..note });
                 }
             }
@@ -458,8 +460,9 @@ impl FirstLoops {
         all.sort_by_key(|note| (note.at, note.key));
         Given {
             clip: None,
-            from: Ticks(0),
-            long: self.to,
+            from: Ticks(from),
+            long: Ticks(self.to.0 - from),
+            begins: self.from,
             notes: all.into(),
         }
     }

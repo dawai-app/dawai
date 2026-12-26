@@ -360,7 +360,11 @@ fn the_first_loops_of_one_that_gives_whats_written_sound_as_the_clip_does() {
         other[0].notes = Some(vec![]);
         other[1].notes.as_mut().unwrap().truncate(1);
         let notes = loops.notes(records, &other[..2]);
-        let at: Vec<i64> = notes.notes.iter().map(|note| note.at.0).collect();
+        let at: Vec<i64> = notes
+            .notes
+            .iter()
+            .map(|note| notes.from.0 + note.at.0)
+            .collect();
         assert_eq!(at, [loops.from.0 - 2000 + 3840]);
     }
 }
