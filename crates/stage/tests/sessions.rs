@@ -3051,10 +3051,10 @@ impl Session {
                 came.push(landed);
             }
             // What a player will give isn't known before, so only what goes back is compared.
-            let back = |landed: Vec<Landed>| -> Vec<(Place, Vec<(Id, String)>)> {
+            let back = |landed: Vec<Landed>| -> Vec<(Ticks, Vec<(Id, String)>)> {
                 let each = landed.into_iter().map(|mut one| {
                     one.settings.retain(|which| waits.contains(which));
-                    (one.at, one.settings)
+                    (one.at.running, one.settings)
                 });
                 each.filter(|(_, settings)| !settings.is_empty()).collect()
             };
