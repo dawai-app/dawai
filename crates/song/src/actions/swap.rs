@@ -472,16 +472,4 @@ impl SongDraft<'_> {
         }
         Ok(())
     }
-
-    fn is_a_track(&self, track: Id) -> Result<(), Refusal> {
-        if track.kind() == Kind::Track && self.records().get(track).is_some() {
-            return Ok(());
-        }
-        refuse(
-            format!("there's no track {track}"),
-            "Name a track that's there",
-            Why::NotThere,
-            track,
-        )
-    }
 }
