@@ -239,7 +239,7 @@ fn what_was_measured_is_there_without_words() {
     assert_eq!(clashes[0].tracks, [0, 1]);
     let (from, to) = clashes[0].beats[0];
     let beats = [known.at(from), known.at(to)];
-    assert_eq!(beats, [bar(2), bar(2) + Ticks::from_quarters(1.0)]);
+    assert_eq!(beats, [4.0, 5.0].map(Ticks::from_quarters));
 
     let (quiet, _) = found(&[1, 2], &[voice]);
     let silent: Vec<_> = quiet.tracks.iter().map(|track| track.silent).collect();
