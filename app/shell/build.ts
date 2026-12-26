@@ -36,7 +36,7 @@ async function electron(): Promise<string> {
   throw new Error("What came isn't the Electron that package-lock.json names. It was thrown away.");
 }
 
-run("cargo", ["build", "--release", "--locked", "-p", "dawai"]);
+run("cargo", ["build", "--release", "--locked", "-p", "dawai", "--target-dir", "target"]); // here whatever else is set, or an old one could go in
 for (const part of ["window", "shell"]) run(process.execPath, [join(app, "node_modules/vite/bin/vite.js"), "build", "--config", `${part}/vite.config.ts`, "--logLevel", "error"], app);
 
 const work = join(dist, "mac-new"), made = join(work, `${NAME}.app`), inside = join(made, "Contents"), resources = join(inside, "Resources");
