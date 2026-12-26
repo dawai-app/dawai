@@ -74,7 +74,7 @@ export const keys: Record<string, Key[]> = {
     { keys: "F", does: "Follow the playhead. In the note editor, F again stops it" },
   ],
   "Boxes, in the Sound tab": [
-    { keys: "A", does: "Add a box" },
+    { keys: "A", does: "Add to the sound" },
     { keys: "0", does: "Switch it on or off" },
     { keys: "Enter", does: "Open its panel. Double-click does the same" },
     { keys: "Cmd Enter", does: "Its menu. Right-click does the same" },

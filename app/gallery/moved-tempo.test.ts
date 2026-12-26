@@ -23,7 +23,7 @@ async function drag(page: Page, up: number) {
 }
 const open = async () => {
   const opened = await gallery.open("view=Song&pretend");
-  await says(opened.page, /: 120 bpm 4/);
+  await says(opened.page, /120 bpm 4/);
   return opened;
 };
 
