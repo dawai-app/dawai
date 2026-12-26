@@ -135,7 +135,7 @@ A change is a list of small facts: this field was X and is now Y, this record wa
 
 **Copying a node** takes its settings, its lists, and what's in it if it's a box. Its connections, curves and players stay with the first. The copy is joined to what's there as a new node is, on any track.
 
-**Moving a node** puts it after another one on the same track or in the same box, or last there. The ends are joined where it was. What moves and triggers it stays. A control has no place in the order of the sound, so it isn't moved. A track or a row goes first, last, or after another.
+**Moving a node** puts it after another one, or last, on its track, also into a Notes box or out of one. The ends are joined where it was. Its settings, curves and players stay, and so does what moves and triggers it where that's allowed; a cable that isn't is taken away, and whoever asked is told. What runs once and a box stay out of a box, and what plays or follows notes stays in one. A control has no place in the order of the sound, so it only moves across a box's edge. A track or a row goes first, last, or after another.
 
 **Clips:** put, move, copy, make longer or shorter, split, clear some bars, and copy some bars to another place. **Whatever is in the way makes way:** a clip that's covered goes, one that's covered in part is trimmed, and one that's covered in its middle becomes two. Clips that move or are copied together are never in each other's way.
 

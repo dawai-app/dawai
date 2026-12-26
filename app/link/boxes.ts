@@ -66,7 +66,9 @@ export function boxActs({ dawai, ask, change, tell, named, notice, say }: With):
     const o = await change([step]);
     if (o.is !== "done") return void tell(o, { name, done: "moved", doing: "moving" });
     const lost = (o.outcome?.cleared ?? []).flatMap((c) => cables.get(c.id) ?? []);
-    const says = [`Moved ${name} ${into !== undefined ? "into" : "out of"} ${box}.`, ...(fewer ? [`Only ${box} goes through it now.`] : []), ...lost];
+    // A source that plays no notes, such as Noise, is only held back by its box.
+    const always = into === undefined && here?.gives === "sound" && !here.inputs.includes("sound");
+    const says = [`Moved ${name} ${into !== undefined ? "into" : "out of"} ${box}.`, ...(fewer ? [`Only ${box} goes through it now.`] : []), ...(always ? ["It sounds all the time now, not only with notes."] : []), ...lost];
     notice("moved box", curly(says.join(" ")), o.number, { name });
   };
   return {
