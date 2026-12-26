@@ -1,0 +1,37 @@
+// Why an undo or a redo couldn't be done, and where to see what's in the way. dawai says both: nothing is worked out here.
+import type { Way } from "../views/model.ts";
+import type { Dawai } from "./dawai.ts";
+import type { Ref, Refused } from "./messages.ts";
+import { peopleOf, placeOf, Shapes } from "./now.ts";
+import type { Id } from "./records.ts";
+import { signs } from "./units.ts";
+
+/** dawai's `fix` can name a change by its number, which nobody sees. So it's left out where there's a button to it instead. */
+export const sayable = (why: Refused) => (why.causes?.some((c) => c.number !== undefined) ? { wrong: why.wrong } : why);
+
+/** One way to each change that's in the way, and to each thing in the song that's there without one. None for what the window
+ *  has no line or thing for. */
+export function waysTo({ causes = [] }: Refused, dawai: Dawai): Way[] {
+  const { happened, people, you, music } = dawai.known(), who = peopleOf({ people, you }, new Shapes()); // only for the names
+  const seen = new Set<number | string>();
+  return causes.flatMap((c): Way[] => {
+    const key = c.number ?? c.id;
+    if (key === undefined || seen.has(key)) return [];
+    seen.add(key);
+    const person = c.who === undefined ? undefined : who.get(c.who), by = person ? `, by ${person.shape === 0 ? "you" : person.name}` : "";
+    const name = c.name && signs(c.name);
+    if (c.number !== undefined) {
+      const n = c.number;
+      // Its line is of the change itself, of its redo or its undo, or else of the group that it's one of.
+      const h = happened.find((h) => h.change.edit === n || h.redone === n || h.undone?.by === n)
+        ?? happened.find(({ change: g }) => g.group && g.who === c.who && g.group.first <= n && n <= g.edit);
+      const title = h && signs(h.together ?? h.change.called ?? h.change.title);
+      return h ? [{ text: `${name || title}${by}`, line: String(h.change.edit) }] : [];
+    }
+    let thing = dawai.song.get(c.id as Ref);
+    const clip = thing?.kind === "clip" ? thing.id : undefined;
+    while (thing && thing.kind !== "track") thing = "in" in thing && thing.in ? dawai.song.get(thing.in as Ref) : undefined;
+    const at = thing && music && placeOf({ tracks: [thing.id as Id], clips: clip ? [clip as Id] : [] }, music);
+    return at ? [{ text: `${name || thing!.name}${by}`, at }] : [];
+  });
+}
