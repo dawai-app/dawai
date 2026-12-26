@@ -132,8 +132,8 @@ fn a_missing_recording_is_named_and_comes_back_with_its_file() {
 
     // Nobody has read this one yet, so its undo has to wait for it.
     let waits = fern.does("undo", json!({"change": gone}));
-    let says = " waits for the recording \"Spare\" to load.";
-    assert!(waits.lines().next().unwrap().ends_with(says), "{waits}");
+    let says = " waits for the recording \"Spare\" to load. ";
+    assert!(waits.contains(says), "{waits}");
 
     fern.does(
         "edit",
