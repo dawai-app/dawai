@@ -414,9 +414,10 @@ fn an_edit_that_rewires_what_a_person_has_rewired_since_is_left_out() {
         desk.call("Robin", edit, json!({"steps": steps})).unwrap();
         desk.newest()
     };
-    let number = place(&mut desk, json!([{"remove": "bass/filter"}]));
+    place(&mut desk, json!([{"remove": "bass/filter"}]));
     let another = json!([{"add": "node", "is": "filter", "name": "Dark", "to": "bass/voice"}]);
-    place(&mut desk, another);
+    // Both are in the way, and the newer one is named.
+    let number = place(&mut desk, another);
     desk.call("Fern", look, json!({})).unwrap();
     // Sending it again doesn't help.
     for _ in 0..2 {
