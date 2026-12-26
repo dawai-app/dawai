@@ -4,6 +4,8 @@ What's new in dawai, newest first.
 
 ## 2026-12-26
 
+- A box's menu has Change to…, which swaps the module for another of the same sort in its place, and one Undo brings the old one back. ([#1585](https://github.com/dawai-app/dawai/pull/1585))
+- Only the panels scroll, so the top bar never goes out of view. ([#1574](https://github.com/dawai-app/dawai/pull/1574))
 - The warning that the Mac can hardly keep up comes before the sound breaks up, and stops soon after Pause. ([#1579](https://github.com/dawai-app/dawai/pull/1579))
 - A Record moves button shows whether recording knob moves is on, with "Press Play to record." under it while paused. ([#1544](https://github.com/dawai-app/dawai/pull/1544))
 - Agents and the window can connect a macro to the tempo, so one knob moves the tempo too. ([#1562](https://github.com/dawai-app/dawai/pull/1562))
