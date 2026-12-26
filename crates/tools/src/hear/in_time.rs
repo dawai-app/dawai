@@ -582,7 +582,7 @@ mod tests {
             let among = is_bars.then(|| Among {
                 all: vec![],
                 tracks: vec![],
-                map: map.clone(),
+                counts: Counts::Song(map.clone()),
                 from: Ticks(0),
                 to: Ticks(1),
                 only: None,
@@ -761,7 +761,7 @@ mod tests {
             let among = Among {
                 all: vec![],
                 tracks: vec![],
-                map: map.clone(),
+                counts: Counts::Song(map.clone()),
                 from: Ticks(0),
                 to: bar(2.65),
                 only: None,
