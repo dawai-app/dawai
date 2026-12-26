@@ -3268,8 +3268,8 @@ mod moved_settings {
         count
     }
 
-    /// How many were kept, and how many settings those wrote.
-    fn jams(seeds: impl Iterator<Item = u64>, length: Length) -> (usize, usize, Tried) {
+    /// How many were kept, how many settings those wrote, and how many ticks were compared.
+    fn jams(seeds: impl Iterator<Item = u64>, length: Length) -> (usize, usize, usize, Tried) {
         let (mut kept, mut moved, mut left_out, mut tried) = (0, 0, 0, Tried::new());
         let mut compared = 0;
         for seed in seeds {
@@ -3309,20 +3309,20 @@ mod moved_settings {
         println!(
             "{kept} kept, {moved} settings written, {left_out} left out, {compared} ticks compared, and {tried:?}"
         );
-        (kept, moved, tried)
+        (kept, moved, compared, tried)
     }
 
     #[test]
     fn where_settings_were_is_what_is_kept() {
-        let (kept, moved, _) = jams(1..=1, ([2, 3], [20, 300]));
-        assert!(kept == 1 && moved > 0);
+        let (kept, moved, compared, _) = jams(1..=1, ([2, 3], [20, 300]));
+        assert!(kept == 1 && moved > 0 && compared > 0);
     }
 
     #[test]
     #[ignore = "./check full runs it"]
     fn where_settings_were_is_what_is_kept_in_full() {
-        let (kept, moved, tried) = jams(1..=3, LONG);
-        assert!(kept == 3 && moved > 3 && tried.len() == 5, "{tried:?}");
+        let (kept, moved, compared, tried) = jams(1..=3, LONG);
+        assert!(kept == 3 && moved > 3 && compared > 0 && tried.len() == 5, "{tried:?}");
     }
 
     #[test]
