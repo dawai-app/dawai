@@ -86,7 +86,7 @@ test("what moves a setting is named once dawai says it, and never otherwise", as
   await page.getByRole("group", { name: "Drums: sound" }).getByRole("button", { name: /^Hats/ }).click();
   const small = page.locator(".patch .knob", { has: page.getByRole("slider", { name: "Cutoff" }) }).nth(1), cutoff = small.getByRole("slider");
   await small.waitFor();
-  const shows = (text: string | null) => page.waitForFunction((text) => (document.querySelector(".knob.large .note")?.textContent ?? null) === text, text);
+  const shows = (text: string | null) => page.waitForFunction((text) => (document.querySelector(".knob.large .note")?.textContent || null) === text, text);
   const heard = () => Promise.all([knob(page), cutoff].map((k) => k.getAttribute("aria-valuetext"))), height = () => small.evaluate((e) => e.getBoundingClientRect().height), tall = await height();
   const signs = () => small.evaluate((e) => [".wave", ".by .mark", ".off-mark"].map((s) => !!e.querySelector(s)?.checkVisibility()));
   const stored = (await cutoff.getAttribute("aria-valuetext"))!;
