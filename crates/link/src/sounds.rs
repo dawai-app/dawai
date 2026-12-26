@@ -170,9 +170,9 @@ const BY_HAND: [ByHand; 14] = [
     words("random", "A new value each time"),
     // As loud as the first, a second saw on the same note is a hair over 6 dB more.
     lower("saw", &[("level", -15.0)]),
-    lower("kick", &[("level", -11.5)]),
-    lower("metal_noise", &[("level", -4.5)]),
-    lower("noise", &[("level", -15.5)]),
+    lower("kick", &[("level", -15.0)]),
+    lower("metal_noise", &[("level", -5.5)]),
+    lower("noise", &[("level", -19.0)]),
 ];
 
 /// The words on a node's row, if a window can add it by hand. Not one that only comes with its track, the song or a send,

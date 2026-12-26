@@ -690,7 +690,7 @@ fn noise_on_an_empty_track_is_heard_only_while_a_note_plays() {
     let around = the(&open, track, "notes");
     assert_eq!(name(&open, around), "Notes");
     let noise = the(&open, track, "noise");
-    assert_eq!(setting(&open, noise, "level"), Some((-15.5).into()));
+    assert_eq!(setting(&open, noise, "level"), Some((-19.0).into()));
     let clip = NewClip {
         name: "Hit".into(),
         repeats: Ticks(4 * second),
