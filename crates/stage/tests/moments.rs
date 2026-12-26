@@ -1091,50 +1091,51 @@ fn an_agent_that_cancels_a_persons_edit_brings_nothing_forward() {
     assert_eq!(line.needs, [stops.number]);
 }
 
-/// Everything in the list: whether the edit itself is never heard, and whether nothing comes of the line.
-fn hears(t: &Tried) -> Vec<(u64, bool, bool)> {
-    let all = t.stage.waiting().into_iter().map(|line| line.number);
-    let unheard = t.stage.unheard();
-    let each = all.map(|number| {
-        let never = unheard.is_never_heard(number);
-        (number, never, unheard.comes_to_nothing(number))
-    });
-    let mut each: Vec<_> = each.collect();
+/// Everything that's listed, and what has undone it already.
+fn listed(t: &Tried) -> Vec<(u64, Option<u64>)> {
+    let mut all = t.stage.waiting();
+    all.retain(|line| !t.stage.is_settled(line.number));
+    let by = |line: Waiting| line.undone_by.map(|undo| undo.number);
+    let mut each: Vec<_> = all
+        .into_iter()
+        .map(|line| (line.number, by(line)))
+        .collect();
     each.sort();
     each
 }
 
 #[test]
-fn an_edit_undone_in_time_is_never_heard_and_nothing_comes_of_the_undo() {
+fn an_edit_that_waits_says_what_undid_it_until_that_is_undone_too() {
     let mut t = tried();
     t.stage.play_to(100);
     let edit = t.turn(-3.0, agent(When::AtBar(5))).number;
-    assert_eq!(hears(&t), [(edit, false, false)]);
-    // Undone later than it lands, it's heard until then.
-    let undo = |t: &mut Tried, number, bar| {
-        let undone = t.stage.undo(number, agent(When::AtBar(bar)));
-        undone.unwrap().number
+    assert_eq!(listed(&t), [(edit, None)]);
+    let undo = |t: &mut Tried, number, ask| t.stage.undo(number, ask).unwrap().number;
+    let late = undo(&mut t, edit, agent(When::AtBar(7)));
+    assert_eq!(listed(&t), [(edit, Some(late)), (late, None)]);
+    // Brought back.
+    let back = undo(&mut t, late, agent(When::AtBar(5)));
+    let all = [(edit, None), (late, Some(back)), (back, None)];
+    assert_eq!(listed(&t), all);
+    // Undone once more, so the first undo counts again. By another agent, and it says whose it is.
+    let other = Ask::agent(by("other")).at(When::AtBar(5));
+    let again = undo(&mut t, back, other);
+    let all = [
+        (edit, Some(late)),
+        (late, None),
+        (back, Some(again)),
+        (again, None),
+    ];
+    assert_eq!(listed(&t), all);
+    let waiting = t.stage.waiting();
+    let whose = |number| {
+        let line = waiting.iter().find(|line| line.number == number).unwrap();
+        line.undone_by.as_ref().unwrap().who.clone()
     };
-    let late = undo(&mut t, edit, 7);
-    let both = [(edit, false, false), (late, false, false)];
-    assert_eq!(hears(&t), both);
-    // Brought back: nothing comes of the first undo, and the one that brings the edit back is still to come.
-    let back = undo(&mut t, late, 5);
-    let all = [
-        (edit, false, false),
-        (late, true, true),
-        (back, false, false),
-    ];
-    assert_eq!(hears(&t), all);
-    // Undone once more, on the very bar it's for, there's nothing left to hear.
-    let again = undo(&mut t, back, 5);
-    let all = [
-        (edit, true, true),
-        (late, false, true),
-        (back, true, true),
-        (again, false, true),
-    ];
-    assert_eq!(hears(&t), all);
+    assert_eq!(
+        [whose(edit), whose(back)],
+        [by("agent").who, by("other").who]
+    );
     t.stage.play_to(7 * SAMPLES);
     assert_eq!(
         (t.stage.waiting(), t.sounding()),
@@ -1144,7 +1145,7 @@ fn an_edit_undone_in_time_is_never_heard_and_nothing_comes_of_the_undo() {
 
 /// An agent adds a track, and then a filter on it. A person cancels first the filter and then the track (#809).
 #[test]
-fn what_was_cancelled_stays_out_of_the_list_when_the_song_can_go_elsewhere() {
+fn what_was_cancelled_but_still_waits_is_never_heard_when_the_song_goes_elsewhere() {
     let mut t = tried();
     t.stage.play_to(100);
     let (rain, steps) = t.stage.make_steps(|song| song.new_track("Rain", 1, 2.0));
@@ -1166,35 +1167,18 @@ fn what_was_cancelled_stays_out_of_the_list_when_the_song_can_go_elsewhere() {
     let filters = filters.unwrap().unwrap().number;
     t.stage.cancel(filters, by("person")).unwrap();
     let undo = t.stage.cancel(adds, by("person")).unwrap().undo.unwrap();
-    // The two are still in the queue, and land together. A person has nothing to wait for, and an agent sees the undo.
-    let both = [(adds, true, true), (undo, false, true)];
-    assert_eq!(hears(&t), both);
-
-    let later = t.turn(-3.0, agent(When::AtBar(33))).number;
-    let listed = |t: &Tried| {
-        let mut all = hears(t);
-        all.retain(|line| !line.2);
-        all.into_iter().map(|line| line.0).collect::<Vec<_>>()
-    };
-    assert_eq!(listed(&t), [later]);
+    // The two are still in the queue, and land together.
+    assert_eq!(listed(&t), [(adds, Some(undo)), (undo, None)]);
     let (from, to) = (Ticks(4 * BAR), Ticks(6 * BAR));
     let round = Act::Loop(Loops::These { from, to });
-    let cue = |t: &mut Tried, act, when| {
-        let ask = agent(when);
-        t.stage.cue("cue", vec![act], ask).unwrap().number
-    };
-    let loops = cue(&mut t, round, When::Bar);
-    let now = listed(&t);
-    assert!(!now.contains(&adds) && !now.contains(&undo), "{now:?}");
-    assert!(now.contains(&later) && now.contains(&loops), "{now:?}");
-    // Nor does it come back once the bars go round, or when they're to stop.
+    t.stage.cue("cue", vec![round], agent(When::Bar)).unwrap();
     t.stage.play_to(5 * SAMPLES);
-    assert!(!listed(&t).contains(&adds) && !listed(&t).contains(&undo));
     let to_bar_8 = Act::Play {
         from: Some(Ticks(7 * BAR)),
     };
-    cue(&mut t, to_bar_8, When::Bar);
-    assert!(!listed(&t).contains(&adds) && !listed(&t).contains(&undo));
+    t.stage
+        .cue("cue", vec![to_bar_8], agent(When::Bar))
+        .unwrap();
     // Nothing is ever heard of them.
     let landed = t.stage.play_to(16 * SAMPLES);
     let of_rain = |landed: &stage::Landed| landed.edits.contains(&adds);
@@ -1205,7 +1189,7 @@ fn what_was_cancelled_stays_out_of_the_list_when_the_song_can_go_elsewhere() {
 
 /// An undo that has to wait for something its change doesn't wait for lands later than the change, which is heard till then.
 #[test]
-fn an_undo_that_waits_for_more_stays_in_the_list_when_the_song_can_go_elsewhere() {
+fn an_undo_that_waits_for_more_than_its_change_lands_later() {
     let mut t = tried();
     t.stage.play_to(100);
     let (rain, steps) = t.stage.make_steps(|song| song.new_track("Rain", 1, 2.0));
@@ -1233,42 +1217,11 @@ fn an_undo_that_waits_for_more_stays_in_the_list_when_the_song_can_go_elsewhere(
         .edit(vec![Step::Remove(node)], agent(When::AtBar(20)));
     stops.unwrap().unwrap();
     // The track can only go once the node has gone. So it's there from bar 9 to bar 20.
-    let undo = t.stage.cancel(adds, by("person")).unwrap().undo.unwrap();
-    let line = |t: &Tried, number| hears(t).into_iter().find(|line| line.0 == number);
-    assert_eq!(line(&t, adds), Some((adds, false, false)));
-    assert_eq!(line(&t, undo), Some((undo, false, false)));
-    // The same when the bars go round before bar 9, and when the song is to go on from bar 7.
-    let (from, to) = (Ticks(4 * BAR), Ticks(6 * BAR));
-    let round = Act::Loop(Loops::These { from, to });
-    t.stage.cue("cue", vec![round], agent(When::Bar)).unwrap();
-    assert_eq!(line(&t, adds), Some((adds, false, false)));
-    t.stage.play_to(5 * SAMPLES);
-    assert_eq!(line(&t, adds), Some((adds, false, false)));
-    let to_bar_7 = Act::Play {
-        from: Some(Ticks(6 * BAR)),
-    };
-    t.stage
-        .cue("cue", vec![to_bar_7], agent(When::Bar))
-        .unwrap();
-    assert_eq!(line(&t, adds), Some((adds, false, false)));
-}
-
-/// An undo that asked for another moment than its change doesn't move with it, so a jump can part them.
-#[test]
-fn an_undo_for_another_moment_stays_in_the_list_when_the_song_can_go_elsewhere() {
-    let mut t = tried();
-    t.stage.play_to(100);
-    let edit = t.turn(-3.0, agent(When::AtBar(9))).number;
-    let undo = t.stage.undo(edit, agent(When::AtBar(5))).unwrap().number;
-    assert_eq!(hears(&t), [(edit, true, true), (undo, false, true)]);
-    let to_bar_7 = Act::Play {
-        from: Some(Ticks(6 * BAR)),
-    };
-    t.stage
-        .cue("cue", vec![to_bar_7], agent(When::Bar))
-        .unwrap();
-    let listed = hears(&t).into_iter().find(|line| line.0 == edit);
-    assert_eq!(listed, Some((edit, false, false)));
+    t.stage.cancel(adds, by("person")).unwrap();
+    t.stage.play_to(18 * SAMPLES + 100);
+    assert!(t.stage.sound().get(rain).is_some(), "it's heard");
+    t.stage.play_to(19 * SAMPLES + 100);
+    assert!(t.stage.sound().get(rain).is_none());
 }
 
 /// What was there before isn't always what's sounding: here another change for the same knob is still to come.
@@ -1279,12 +1232,8 @@ fn an_undo_that_brings_something_else_forward_is_heard() {
     let first = t.turn(-3.0, agent(When::AtBar(5))).number;
     let second = t.turn(-9.0, agent(When::AtBar(9))).number;
     let undo = t.stage.undo(second, agent(When::Bar)).unwrap().number;
-    let all = [
-        (first, false, false),
-        (second, true, true),
-        (undo, false, false),
-    ];
-    assert_eq!(hears(&t), all);
+    let all = [(first, None), (second, Some(undo)), (undo, None)];
+    assert_eq!(listed(&t), all);
     t.stage.play_to(SAMPLES + 100);
     assert_eq!(t.sounding(), Some((-3.0).into()), "long before bar 5");
 }
@@ -1299,8 +1248,7 @@ fn an_undo_of_something_heard_early_is_heard() {
     t.stage.undo(turned, person()).unwrap();
     assert_eq!(t.sounding(), Some((-3.0).into()));
     let undo = t.stage.undo(edit, agent(When::Bar)).unwrap().number;
-    let listed = hears(&t).into_iter().find(|line| line.0 == undo);
-    assert_eq!(listed, Some((undo, false, false)));
+    assert_eq!(listed(&t), [(edit, Some(undo)), (undo, None)]);
     t.stage.play_to(SAMPLES + 100);
     assert_eq!(t.sounding(), Some(0.0.into()));
 }
@@ -1314,13 +1262,8 @@ fn an_undo_is_heard_if_something_changes_the_same_thing_before_it() {
     let up = t.turn(0.0, agent(When::AtBar(9))).number;
     let edit = t.turn(-9.0, agent(When::AtBar(9))).number;
     let undo = t.stage.undo(edit, agent(When::AtBar(5))).unwrap().number;
-    let all = [
-        (down, false, false),
-        (up, false, false),
-        (edit, true, true),
-        (undo, false, false),
-    ];
-    assert_eq!(hears(&t), all);
+    let all = [(down, None), (up, None), (edit, Some(undo)), (undo, None)];
+    assert_eq!(listed(&t), all);
     t.stage.play_to(2 * SAMPLES + 100);
     assert_eq!(t.sounding(), Some((-3.0).into()));
     t.stage.play_to(4 * SAMPLES + 100);
@@ -1336,7 +1279,7 @@ fn an_edit_is_heard_until_its_undo_if_bringing_it_back_was_cancelled() {
     let undo = t.stage.undo(edit, agent(When::AtBar(7))).unwrap().number;
     let back = t.stage.undo(undo, agent(When::AtBar(6))).unwrap().number;
     t.stage.cancel(back, by("person")).unwrap();
-    assert_eq!(hears(&t), [(edit, false, false), (undo, false, false)]);
+    assert_eq!(listed(&t), [(edit, Some(undo)), (undo, None)]);
     t.stage.play_to(4 * SAMPLES + 100);
     assert_eq!(t.sounding(), Some((-3.0).into()));
     t.stage.play_to(6 * SAMPLES + 100);
@@ -1345,7 +1288,7 @@ fn an_edit_is_heard_until_its_undo_if_bringing_it_back_was_cancelled() {
 
 /// The undo can't put the note back while it's still there, so it's held until the removal's bar.
 #[test]
-fn a_removal_undone_in_time_stays_out_of_the_list_while_its_undo_is_held() {
+fn a_removal_undone_in_time_is_never_heard_though_its_undo_is_held() {
     let mut t = tried();
     t.stage.play_to(100);
     let remove = vec![Step::Remove(t.notes[0])];
@@ -1353,18 +1296,18 @@ fn a_removal_undone_in_time_stays_out_of_the_list_while_its_undo_is_held() {
     let gone = gone.unwrap().unwrap().number;
     let back = t.stage.undo(gone, agent(When::AtBar(4))).unwrap().number;
     let before = t.stage.sound().clone();
-    let none = [(gone, true, true), (back, false, true)];
-    assert_eq!(hears(&t), none);
+    let both = [(gone, Some(back)), (back, None)];
+    assert_eq!(listed(&t), both);
     assert_eq!(t.stage.play_to(3 * SAMPLES + 100), []);
     let held = |t: &Tried| t.stage.waiting().iter().any(|line| line.held);
     assert!(held(&t));
-    assert_eq!(hears(&t), none, "what it waits for isn't worked out yet");
+    assert_eq!(listed(&t), both, "what it waits for isn't worked out yet");
     finish(&mut t.stage);
-    assert_eq!(hears(&t), none);
+    assert_eq!(listed(&t), both);
     t.stage.play_to(4 * SAMPLES - 100);
     finish(&mut t.stage);
     assert!(held(&t));
-    assert_eq!(hears(&t), none);
+    assert_eq!(listed(&t), both);
     let landed = t.stage.play_to(4 * SAMPLES + 100);
     assert_eq!((landed.len(), &landed[0].facts), (1, &vec![]));
     assert!(before == *t.stage.sound() && t.stage.waiting().is_empty());
@@ -1385,21 +1328,16 @@ fn a_removal_is_heard_if_its_undo_waits_for_a_later_one() {
     });
     let undo = t.stage.undo(second, agent(When::AtBar(4))).unwrap().number;
     assert_eq!(t.stage.song().change(undo).unwrap().undoes.len(), 2);
-    let all = [
-        (first, false, false),
-        (second, true, true),
-        (undo, false, false),
-    ];
-    assert_eq!(hears(&t), all);
+    let all = [(first, Some(undo)), (second, Some(undo)), (undo, None)];
+    assert_eq!(listed(&t), all);
     t.stage.play_to(3 * SAMPLES + 100);
-    assert_eq!(hears(&t), all, "what it waits for isn't worked out yet");
+    assert_eq!(listed(&t), all, "what it waits for isn't worked out yet");
     finish(&mut t.stage);
-    assert_eq!(hears(&t), all);
+    assert_eq!(listed(&t), all);
     t.stage.play_to(4 * SAMPLES + 100);
     assert!(t.stage.sound().get(t.notes[0]).is_none(), "it's heard");
     finish(&mut t.stage);
-    // Now the undo puts something back, which a rule could refuse. So for this last bar the second is listed as well.
-    assert_eq!(hears(&t), [(second, false, false), (undo, false, false)]);
+    assert_eq!(listed(&t), [(second, Some(undo)), (undo, None)]);
     t.stage.play_to(5 * SAMPLES + 100);
     assert!(t.stage.sound() == t.stage.song().records());
 }
@@ -1420,16 +1358,12 @@ fn what_is_undone_on_something_still_to_come_is_not_heard() {
         let louder = t.stage.edit(louder, agent(When::AtBar(bar)));
         let louder = louder.unwrap().unwrap().number;
         let undo = t.stage.undo(louder, agent(When::AtBar(4))).unwrap().number;
-        let all = [
-            (make, false, false),
-            (louder, true, true),
-            (undo, false, true),
-        ];
-        assert_eq!(hears(&t), all, "for bar {bar}");
+        let all = [(make, None), (louder, Some(undo)), (undo, None)];
+        assert_eq!(listed(&t), all, "for bar {bar}");
         assert_eq!(t.stage.play_to(3 * SAMPLES + 100), []);
-        assert_eq!(hears(&t), all, "not worked out yet, for bar {bar}");
+        assert_eq!(listed(&t), all, "not worked out yet, for bar {bar}");
         finish(&mut t.stage);
-        assert_eq!(hears(&t), all, "for bar {bar}");
+        assert_eq!(listed(&t), all, "for bar {bar}");
         t.stage.play_to(4 * SAMPLES + 100);
         assert_eq!(t.stage.sound().value(id, "vel"), Some(100i64.into()));
         assert_eq!(t.stage.waiting(), []);
@@ -1457,12 +1391,8 @@ fn an_edit_is_heard_if_its_undo_waits_for_something_new() {
     let edit = t.stage.edit(steps, agent(When::AtBar(5)));
     let edit = edit.unwrap().unwrap().number;
     let undo = t.stage.undo(edit, agent(When::Bar)).unwrap().number;
-    let all = [
-        (make, false, false),
-        (edit, false, false),
-        (undo, false, false),
-    ];
-    assert_eq!(hears(&t), all);
+    let all = [(make, None), (edit, Some(undo)), (undo, None)];
+    assert_eq!(listed(&t), all);
     t.stage.play_to(4 * SAMPLES + 100);
     assert_eq!(t.sounding(), Some((-3.0).into()));
     t.stage.play_to(8 * SAMPLES + 100);
@@ -1493,13 +1423,12 @@ fn a_removal_of_something_still_to_come_is_heard_until_its_undo_lands() {
     });
     let undo = t.stage.undo(second, agent(When::AtBar(5))).unwrap().number;
     let all = [
-        (make, false, false),
-        (first, false, false),
-        // Nobody hears this one. But the undo makes notes, which a rule could refuse, so when it lands isn't known.
-        (second, false, false),
-        (undo, false, false),
+        (make, None),
+        (first, Some(undo)),
+        (second, Some(undo)),
+        (undo, None),
     ];
-    assert_eq!(hears(&t), all);
+    assert_eq!(listed(&t), all);
     t.stage.play_to(5 * SAMPLES + 100);
     assert!(t.stage.sound().get(notes[0]).is_none(), "it's heard");
     t.stage.play_to(6 * SAMPLES + 100);
@@ -1547,12 +1476,8 @@ fn an_edit_is_heard_if_its_undo_has_to_wait_for_room() {
     let edit = vec![to(clip, 33), Step::set(t.level, "set.level", -3.0)];
     let edit = t.agents(edit, agent(When::AtBar(5)));
     let undo = t.stage.undo(edit, agent(When::Bar)).unwrap().number;
-    let all = [
-        (swap, false, false),
-        (edit, false, false),
-        (undo, false, false),
-    ];
-    assert_eq!(hears(&t), all);
+    let all = [(swap, None), (edit, Some(undo)), (undo, None)];
+    assert_eq!(listed(&t), all);
     t.stage.play_to(4 * SAMPLES + 100);
     assert_eq!(t.sounding(), Some((-3.0).into()));
     t.stage.play_to(8 * SAMPLES + 100);
@@ -1587,50 +1512,30 @@ fn an_edit_is_heard_if_older_ones_are_still_to_take_the_room() {
     let [away, takes, swap, edit] =
         steps.map(|(steps, bar)| t.agents(steps, agent(When::AtBar(bar))));
     let undo = t.stage.undo(edit, agent(When::AtBar(5))).unwrap().number;
-    let all = [away, takes, swap, edit, undo].map(|number| (number, false, false));
-    assert_eq!(hears(&t), all);
+    let all = [
+        (away, None),
+        (takes, None),
+        (swap, None),
+        (edit, Some(undo)),
+        (undo, None),
+    ];
+    assert_eq!(listed(&t), all);
     t.stage.play_to(6 * SAMPLES + 100);
     assert_eq!(t.sounding(), Some((-3.0).into()), "it's heard");
     t.stage.play_to(8 * SAMPLES + 100);
     assert!(t.stage.sound() == t.stage.song().records());
 }
 
-/// The second move is a line too many until its undo lands: nobody hears it. That's chosen on purpose. To know it, the
-/// whole list would have to be worked out again and again, and this is rare.
-#[test]
-fn a_clip_moved_and_undone_twice_is_listed_until_the_second_undo_lands() {
-    let mut t = tried();
-    t.stage.play_to(100);
-    let clip = t.line();
-    let mut twice = [33, 41].map(|bar: i64| {
-        let steps = vec![Step::set(clip, "at", time((bar - 1) * BAR))];
-        let edit = t.agents(steps, agent(When::AtBar(5)));
-        let undo = t.stage.undo(edit, agent(When::AtBar(4))).unwrap().number;
-        [(edit, true, true), (undo, false, true)]
-    });
-    let [first, second] = twice;
-    twice[1][0] = (second[0].0, false, false);
-    twice[1][1] = (second[1].0, false, false);
-    assert_eq!(hears(&t), twice.concat());
-    t.stage.play_to(3 * SAMPLES + 100);
-    let left = [first[0], second[0]];
-    assert_eq!(hears(&t), left);
-}
-
 /// Both are for bar 5. A new signature lands first, with two beats in a bar. Then bar 5 is on beat 8, and the undo, which
 /// waits for four more bars, is on beat 10.
 #[test]
-fn an_edit_is_listed_while_a_new_signature_can_move_its_bar() {
+fn an_edit_is_heard_if_a_new_signature_moves_its_bar_before_its_undo() {
     let mut t = tried();
     t.stage.play_to(100);
     let edit = t.turn(-3.0, agent(When::AtBar(5))).number;
-    let undo = t.stage.undo(edit, agent(When::FourBars)).unwrap().number;
-    assert_eq!(hears(&t), [(edit, true, true), (undo, false, true)]);
+    t.stage.undo(edit, agent(When::FourBars)).unwrap();
     let shorter = Step::set(Id::new(Kind::Signature, 2), "top", 2i64);
     let shorter = t.agents(vec![shorter], agent(When::Bar));
-    let listed = hears(&t);
-    assert_eq!(listed[0], (edit, false, false));
-    assert_eq!(listed[1], (undo, false, false));
     // It's heard: from beat 8 until the undo.
     let landed = t.stage.play_to(2 * SAMPLES + 1);
     let numbers: Vec<_> = landed.iter().flat_map(|one| one.edits.clone()).collect();
@@ -1641,7 +1546,7 @@ fn an_edit_is_listed_while_a_new_signature_can_move_its_bar() {
 /// The launched clip's loop gets shorter. That moves nothing yet, but a new tempo does: then it comes back to its start before
 /// the undo's bar.
 #[test]
-fn an_edit_is_listed_while_a_new_tempo_can_move_the_end_of_its_loop() {
+fn an_edit_is_heard_if_a_new_tempo_moves_the_end_of_its_loop_before_its_undo() {
     let mut t = tried();
     t.stage.play_to(2 * SAMPLES + 1_000);
     let began = Ticks(2 * BAR);
@@ -1649,17 +1554,13 @@ fn an_edit_is_listed_while_a_new_tempo_can_move_the_end_of_its_loop() {
     let note = t.notes[0];
     let louder = vec![Step::set(note, "vel", 120i64)];
     let edit = t.agents(louder, agent(When::Loop));
-    let undo = t.stage.undo(edit, agent(When::Bar)).unwrap().number;
+    t.stage.undo(edit, agent(When::Bar)).unwrap();
     let clip = t.line();
     let shorter = vec![Step::set(clip, "loop", time(960))];
     let shorter = t.stage.edit(shorter, person()).unwrap().unwrap();
     assert!(shorter.landed.is_some());
-    assert_eq!(hears(&t), [(edit, true, true), (undo, false, true)]);
     let slower = Step::set(Id::new(Kind::Tempo, 1), "bpm", 60.0);
     let slower = t.agents(vec![slower], agent(When::Beat));
-    let listed = hears(&t);
-    assert_eq!(listed[0], (edit, false, false));
-    assert_eq!(listed[1], (undo, false, false));
     // It's heard: from the next beat until the bar.
     let was = t.stage.sound().value(note, "vel");
     let landed = t.stage.play_to(2 * SAMPLES + 24_001);
@@ -1690,12 +1591,8 @@ fn the_rest_of_a_group_is_heard_if_its_undo_has_to_wait_for_room() {
     let undo = undo.number;
     let undoes = &t.stage.song().change(undo).unwrap().undoes;
     assert!(undoes.contains(&moved) && undoes.len() == 2);
-    let all = [
-        (quieter, false, false),
-        (away, false, false),
-        (undo, false, false),
-    ];
-    assert_eq!(hears(&t), all);
+    let all = [(quieter, Some(undo)), (away, None), (undo, None)];
+    assert_eq!(listed(&t), all);
     t.stage.play_to(6 * SAMPLES + 100);
     assert_eq!(t.sounding(), Some((-3.0).into()));
     t.stage.play_to(8 * SAMPLES + 100);
@@ -1727,8 +1624,8 @@ fn an_edit_is_heard_if_its_undo_waits_for_something_new_and_for_room() {
     ];
     let edit = t.agents(edit, group(7));
     let undo = t.stage.undo(edit, agent(When::AtBar(4))).unwrap().number;
-    let all = [make, away, edit, undo].map(|number| (number, false, false));
-    assert_eq!(hears(&t), all);
+    let all = [(make, None), (away, None), (edit, Some(undo)), (undo, None)];
+    assert_eq!(listed(&t), all);
     t.stage.play_to(6 * SAMPLES + 100);
     assert_eq!(t.sounding(), Some((-3.0).into()), "it's heard");
     t.stage.play_to(8 * SAMPLES + 100);
@@ -1743,9 +1640,9 @@ fn an_undo_and_a_redo_of_it_in_time_come_to_nothing() {
     assert_eq!(t.sounding(), Some((-3.0).into()));
     // What's sounding is undone, and brought back before that's heard.
     let undo = t.stage.undo(edit, agent(When::AtBar(5))).unwrap().number;
-    assert_eq!(hears(&t), [(undo, false, false)]);
+    assert_eq!(listed(&t), [(undo, None)]);
     let back = t.stage.undo(undo, agent(When::Bar)).unwrap().number;
-    assert_eq!(hears(&t), [(undo, true, true), (back, false, true)]);
+    assert_eq!(listed(&t), [(undo, Some(back)), (back, None)]);
     for landed in t.stage.play_to(5 * SAMPLES) {
         assert_eq!(landed.facts, []);
     }
@@ -1758,12 +1655,10 @@ fn an_edit_that_is_brought_back_at_once_has_nothing_left_to_do() {
     t.stage.play_to(100);
     let edit = t.turn(-3.0, agent(When::AtBar(5))).number;
     let undo = t.stage.undo(edit, agent(When::Bar)).unwrap().number;
-    let unheard = t.stage.unheard();
-    assert!(!unheard.is_settled(edit) && !unheard.is_settled(undo));
+    assert!(!t.stage.is_settled(edit) && !t.stage.is_settled(undo));
     t.stage.undo(undo, person()).unwrap();
     assert_eq!(t.sounding(), Some((-3.0).into()));
-    let unheard = t.stage.unheard();
-    assert!(unheard.is_settled(edit) && unheard.is_settled(undo));
+    assert!(t.stage.is_settled(edit) && t.stage.is_settled(undo));
     let before = t.stage.sound().clone();
     t.stage.play_to(5 * SAMPLES);
     assert!(before == *t.stage.sound() && t.stage.waiting().is_empty());
@@ -1783,33 +1678,27 @@ fn an_edit_is_settled_once_everything_in_it_is() {
     let turned = t.turn(-9.0, person()).number;
     t.stage.undo(turned, person()).unwrap();
     assert_eq!(t.sounding(), Some((-3.0).into()));
-    assert!(
-        !t.stage.unheard().is_settled(edit),
-        "the note is still to come"
-    );
+    assert!(!t.stage.is_settled(edit), "the note is still to come");
     let louder = vec![Step::set(t.notes[0], "vel", 90i64)];
     t.stage.edit(louder, person()).unwrap();
-    assert!(
-        t.stage.unheard().is_settled(edit),
-        "a person has set the note since"
-    );
+    assert!(t.stage.is_settled(edit), "a person has set the note since");
     let cue = t.stage.cue(
         "stop",
         vec![Act::Silence { track: t.track }],
         agent(When::AtBar(5)),
     );
-    assert!(!t.stage.unheard().is_settled(cue.unwrap().number));
+    assert!(!t.stage.is_settled(cue.unwrap().number));
 }
 
 #[test]
-fn an_undo_of_something_that_has_been_heard_is_heard() {
+fn an_undo_of_a_group_is_listed_though_part_of_it_has_landed() {
     let mut t = tried();
     t.stage.play_to(100);
     let group = |when| Ask {
         group: Some("both".into()),
         ..agent(when)
     };
-    let first = t.turn(-3.0, group(When::Bar)).number;
+    t.turn(-3.0, group(When::Bar));
     let steps = vec![Step::set(t.notes[0], "vel", 120i64)];
     let second = t.stage.edit(steps, group(When::AtBar(6)));
     let second = second.unwrap().unwrap().number;
@@ -1817,8 +1706,7 @@ fn an_undo_of_something_that_has_been_heard_is_heard() {
     // It takes back both, and only the second is still waiting.
     let undo = t.stage.undo(second, agent(When::Bar)).unwrap().number;
     assert_eq!(t.stage.song().change(undo).unwrap().undoes.len(), 2);
-    assert!(!t.stage.unheard().is_never_heard(first), "it has been");
-    assert_eq!(hears(&t), [(second, true, true), (undo, false, false)]);
+    assert_eq!(listed(&t), [(second, Some(undo)), (undo, None)]);
 }
 
 #[test]
@@ -1840,11 +1728,11 @@ fn an_edit_that_waits_for_a_recording_may_be_heard_before_it_is_undone() {
     let edit = edit.unwrap().unwrap().number;
     t.stage.play_to(SAMPLES + 100);
     let undo = t.stage.undo(edit, agent(When::AtBar(9))).unwrap().number;
-    let both = [(edit, false, false), (undo, false, false)];
-    assert_eq!(hears(&t), both);
+    let both = [(edit, Some(undo)), (undo, None)];
+    assert_eq!(listed(&t), both);
     // And so it is: the recording is there long before bar 9.
     t.stage.loaded(&["kick.wav"]);
-    assert_eq!(hears(&t), both);
+    assert_eq!(listed(&t), both);
     let landed = t.stage.play_to(2 * SAMPLES + 100);
     assert_eq!(landed[0].edits, [edit]);
 }
@@ -2021,8 +1909,6 @@ fn a_setting_undone_before_the_swap_it_waits_for_is_never_heard() {
         .unwrap()
         .unwrap();
     let undo = t.stage.undo(set.number, agent(When::AtBar(3))).unwrap();
-    let unheard = t.stage.unheard();
-    assert!(unheard.is_never_heard(set.number));
     let landed = t.stage.play_to(4 * SAMPLES);
     let with = |n: u64| landed.iter().position(|l| l.edits.contains(&n));
     assert_eq!(with(set.number), with(undo.number));
@@ -3016,7 +2902,7 @@ fn a_clip_that_comes_back_never_lacks_its_second_part() {
             let cancelled = t.stage.cancel(gone.number, by("person")).unwrap();
             finish(&mut t.stage);
             // Its line stays in a person's list until it's heard.
-            assert!(hears(&t).contains(&(cancelled.undo.unwrap(), false, false)));
+            assert!(listed(&t).contains(&(cancelled.undo.unwrap(), None)));
             assert_eq!(t.stage.sound().value(clip, "for"), whole);
             assert!(t.stage.sound().get(part).is_none());
             t.stage.play_to(6 * SAMPLES);

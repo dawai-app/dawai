@@ -549,10 +549,8 @@ impl Windows {
         let stage = dawai.stage();
         let playback = dawai.playback();
         let has_changed = stage.song().since(self.number).next().is_some();
-        // A person looks there for what they'll hear.
         let mut waiting = stage.waiting();
-        let unheard = stage.unheard();
-        waiting.retain(|one| !unheard.comes_to_nothing(one.number));
+        waiting.retain(|one| !stage.is_settled(one.number));
         let settings = stage.settings();
         let mut now = Now {
             people: messages::people(dawai.people()),

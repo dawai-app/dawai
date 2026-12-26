@@ -13,7 +13,7 @@ use song::{Change, Hold, Id, Nodes, Refusal, Song, Value, Who, Why, name_of_sett
 use stage::{
     Act, IsSet, Item, Keep, Looping, Loops, Mover, Moving, NextBar, NoteTool, OnTrack, Refused,
     SettingTaken, Taker, TempoBy, TempoTaken, ToolSetting, TrackGiven, TrackPlays, TurnedOn,
-    Waiting, note_tools,
+    UndoneBy, Waiting, note_tools,
 };
 use std::collections::HashSet;
 use time::Ticks;
@@ -479,6 +479,9 @@ pub fn waiting(all: &[Waiting], goes_round: bool) -> Json {
         }
         if !one.worked_out {
             line["worked_out"] = false.into();
+        }
+        if let Some(undo) = &one.undone_by {
+            line["undone_by"] = json!({"number": undo.number, "who": undo.who.id()});
         }
         if one.is_cue {
             let does = one.acts.iter().filter_map(|act| match act {
@@ -1569,6 +1572,7 @@ mod tests {
             worked_out: true,
             needs: vec![],
             loading: vec![],
+            undone_by: None,
         };
         let next_bar = |bar, running, goes| NextBar {
             bar,
@@ -1884,6 +1888,7 @@ mod tests {
             held: false,
             needs: vec![],
             loading: vec![],
+            undone_by: None,
         };
         let first = line(
             412,
@@ -1897,6 +1902,32 @@ mod tests {
             loading: vec!["9f3a.wav".into()],
             ..line(413, "added Rain to Bass", When::Bar, None)
         };
+        let undone = Waiting {
+            undone_by: Some(UndoneBy {
+                number: 416,
+                who: Who::new("p1"),
+            }),
+            ..line(
+                414,
+                "changed Bass Cutoff from 1000 Hz to 400 Hz",
+                When::FourBars,
+                Some((96.0, 136.5)),
+            )
+        };
+        let undo = Waiting {
+            who: Who::new("p1"),
+            ..line(
+                416,
+                "undid: changed Bass Cutoff from 1000 Hz to 400 Hz",
+                When::FourBars,
+                Some((96.0, 136.5)),
+            )
+        };
+        let written = numbers(&waiting(&[undone, undo], false));
+        assert_eq!(
+            written,
+            numbers(&example("dawai-waiting-undone")["waiting"])
+        );
         let not_yet = Waiting {
             worked_out: false,
             ..first.clone()
@@ -1935,6 +1966,7 @@ mod tests {
                 held: false,
                 needs: vec![],
                 loading: vec![],
+                undone_by: None,
             };
         let launches = vec![
             Act::Launch { clip: id("c31") },

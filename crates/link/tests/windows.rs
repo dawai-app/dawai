@@ -142,28 +142,37 @@ fn listed(desk: &Desk) -> Vec<u64> {
         .collect()
 }
 
-/// A person looks there for what they'll hear. For agents, `look` keeps the undo's own line.
+/// Each line's number, and the change that undid it.
+fn undone(message: &Value) -> Vec<(u64, Option<u64>)> {
+    let lines = message["waiting"].as_array().unwrap().iter();
+    let each = lines.map(|w| {
+        (
+            w["number"].as_u64().unwrap(),
+            w["undone_by"]["number"].as_u64(),
+        )
+    });
+    each.collect()
+}
+
 #[test]
-fn what_is_undone_before_it_lands_is_not_waiting_and_nor_is_the_undo() {
+fn what_is_undone_and_still_waits_is_in_the_list_and_says_who_undid_it() {
     let (desk, mut window) = plays();
     let edit = agents_tempo(&desk, 90.0, None, 5);
-    assert_eq!(window.hears("waiting")["waiting"][0]["number"], edit);
+    assert_eq!(undone(&window.hears("waiting")), [(edit, None)]);
     window.hears("change");
-    // Undone later than it lands, it's heard in between.
-    let late = agent_undoes(&desk, edit, 7);
-    assert_eq!(window.hears("waiting")["waiting"][1]["number"], late);
-    window.hears("change");
-    assert_eq!(listed(&desk), [edit, late]);
-    // Brought back, and then undone in time: at once there's nothing to wait for.
-    let back = agent_undoes(&desk, late, 5);
-    assert_eq!(listed(&desk), [edit, back]);
-    window.hears("waiting");
-    window.hears("change");
-    agent_undoes(&desk, back, 2);
-    assert_eq!(window.hears("waiting")["waiting"], json!([]));
-    assert_eq!(listed(&desk), [0u64; 0]);
-    // It's still what happened, and who did it.
-    assert_eq!(window.hears("change")["change"]["undoes"], json!([back]));
+    let undo = agent_undoes(&desk, edit, 2);
+    let told = window.hears("waiting");
+    let mut both = undone(&told);
+    both.sort();
+    assert_eq!(both, [(edit, Some(undo)), (undo, None)]);
+    let line = &told["waiting"][1];
+    assert_eq!(line["undone_by"]["who"], agent().who.id());
+    assert_eq!(window.hears("change")["change"]["undoes"], json!([edit]));
+    // Brought back, it's a line like any other.
+    let back = agent_undoes(&desk, undo, 3);
+    let mut all = undone(&window.hears("waiting"));
+    all.sort();
+    assert_eq!(all, [(edit, None), (undo, Some(back)), (back, None)]);
 }
 
 /// What's happened offers Redo as soon as something is undone. It's a person's, so it's heard at once.
@@ -172,7 +181,7 @@ fn a_person_can_bring_back_what_an_agent_undid_before_the_undo_lands() {
     let (desk, mut window) = plays();
     let edit = agents_tempo(&desk, 90.0, None, 5);
     let undo = agent_undoes(&desk, edit, 2);
-    assert_eq!(listed(&desk), [0u64; 0]);
+    assert_eq!(listed(&desk), [undo, edit]);
     let ask = window.asks(json!({"is": "undo", "number": undo}));
     let all = window.until(ask);
     assert_eq!(all.last().unwrap()["change"]["undoes"], json!([undo]));
@@ -214,17 +223,20 @@ fn what_a_person_has_turned_since_is_not_waiting() {
 
 /// The second was cancelled first, so dawai keeps the first and its undo waiting until its moment.
 #[test]
-fn what_a_person_cancels_goes_at_once_and_nothing_takes_its_place() {
+fn what_a_person_cancels_goes_at_once_or_says_that_its_undone() {
     let (desk, mut window) = plays();
     let first = agents_tempo(&desk, 90.0, None, 5);
     let second = agents_tempo(&desk, 100.0, None, 6);
     assert_eq!(listed(&desk), [first, second]);
-    for (number, left) in [(second, vec![first]), (first, vec![])] {
+    let mut cancel = |number| {
         let ask = window.asks(json!({"is": "cancel", "number": number}));
         window.until(ask);
-        assert_eq!(listed(&desk), left);
-    }
-    assert_eq!(desk.does(|dawai| dawai.stage.waiting().len()), 2);
+        undone(&desk.window().greet(SECRET, None).1)
+    };
+    assert_eq!(cancel(second), [(first, None)]);
+    let both = cancel(first);
+    let undo = both[1].0;
+    assert_eq!(both, [(first, Some(undo)), (undo, None)]);
 }
 
 #[test]
@@ -249,7 +261,7 @@ fn an_undo_stays_in_the_list_if_some_of_what_it_takes_back_was_heard() {
     desk.does(|dawai| drop(dawai.stage.play_to(100_000)));
     assert_eq!(listed(&desk), [waits]);
     let undo = agent_undoes(&desk, waits, 4);
-    assert_eq!(listed(&desk), [undo]);
+    assert_eq!(listed(&desk), [undo, waits]);
 }
 
 #[test]

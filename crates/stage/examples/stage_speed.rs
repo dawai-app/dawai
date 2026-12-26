@@ -324,21 +324,8 @@ fn undone(edits: usize, in_a_group: bool) {
         stage.waiting().len()
     );
     took("  the list", || drop(stage.waiting()));
-    let mut times: Vec<f64> = (0..50)
-        .map(|_| {
-            let started = Instant::now();
-            std::hint::black_box(stage.unheard());
-            started.elapsed().as_secs_f64() * 1e3
-        })
-        .collect();
-    times.sort_by(f64::total_cmp);
-    println!(
-        "{:70} usually {:.3} ms, at most {:.3} ms",
-        "  and which of them nobody will hear", times[25], times[49]
-    );
-    let unheard = stage.unheard();
     let mut list = stage.waiting();
-    list.retain(|line| !unheard.comes_to_nothing(line.number));
+    list.retain(|line| !stage.is_settled(line.number));
     assert_eq!(list, []);
 }
 
