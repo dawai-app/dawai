@@ -93,7 +93,10 @@ pub(super) fn in_the_cut(
         end: Ticks(was.end.0 + longer.0),
         ..was
     });
-    (cut.collect(), others.into_iter().map(|was| was.clip).collect())
+    (
+        cut.collect(),
+        others.into_iter().map(|was| was.clip).collect(),
+    )
 }
 
 pub(super) fn clips_of(all: &[Was]) -> Vec<Id> {

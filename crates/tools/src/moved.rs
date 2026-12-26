@@ -8,7 +8,8 @@ use stage::When;
 
 /// The most places a reply says one by one.
 const MOST: usize = 5;
-const AGAIN: &str = "Send it again with the numbers you mean. The same again goes by the numbers as they are now";
+const AGAIN: &str =
+    "Send it again with the numbers you mean. The same again goes by the numbers as they are now";
 
 /// What there is to tell this agent.
 pub(crate) struct Untold {
@@ -23,7 +24,13 @@ fn untold(call: &mut Call) -> Option<Untold> {
     let song = call.dawai.stage().song();
     let changes = seen.moved_since(song, call.by);
     let changes: Vec<_> = changes
-        .map(|change| (change.number, change.by.who.clone(), change.moved_bars.clone()))
+        .map(|change| {
+            (
+                change.number,
+                change.by.who.clone(),
+                change.moved_bars.clone(),
+            )
+        })
         .collect();
     call.dawai.keep_seen(call.by, seen);
     let (first, last) = (changes.first()?.0, changes.last()?.0);
@@ -44,7 +51,8 @@ fn untold(call: &mut Call) -> Option<Untold> {
     }
     if places > MOST {
         let more = places - MOST;
-        says += &format!(" And {more} more like that: look at the song before you go by bar numbers.");
+        says +=
+            &format!(" And {more} more like that: look at the song before you go by bar numbers.");
     }
     let tries = call.dawai.take_tries(call.by);
     if tries.in_short().is_some() {

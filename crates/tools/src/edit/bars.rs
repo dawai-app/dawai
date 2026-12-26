@@ -109,7 +109,8 @@ fn has_something_from(records: &Records, held: &[Held], from: Ticks) -> bool {
     let clip = records.of(Kind::Clip).any(|(id, _)| {
         let at = time_in(records, id, "at");
         let long = time_in(records, id, "for");
-        at.zip(long).is_some_and(|(at, long)| at.0 + long.0 > from.0)
+        at.zip(long)
+            .is_some_and(|(at, long)| at.0 + long.0 > from.0)
     });
     let marks = [Kind::Tempo, Kind::Signature, Kind::Section];
     let mark = marks.into_iter().any(|kind| {

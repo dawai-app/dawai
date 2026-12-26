@@ -1,8 +1,8 @@
 //! What a step does, once it's read: the plain steps it's made of, and what the reply says about it.
+use super::bars;
 use super::copy;
 use super::curve;
 use super::files;
-use super::bars;
 use super::from_song;
 use super::marks;
 use super::notes::Diff;

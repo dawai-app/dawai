@@ -3,8 +3,8 @@ use super::act::{Act, Change, NewClip};
 use super::add;
 use super::notes::{self, How};
 use super::{
-    Making, Wanted, bars, connect, copy, curve, files, from_draft, keep, lists, marks, players, record,
-    remove, shape, slices, swap, values,
+    Making, Wanted, bars, connect, copy, curve, files, from_draft, keep, lists, marks, players,
+    record, remove, shape, slices, swap, values,
 };
 use crate::Refusal;
 use crate::about::{few, in_order, info, inside, shown_name, time_in, timeline, track_of};
@@ -143,8 +143,8 @@ fn does(draft: &mut Making, step: &Json, by: &str) -> Result<Vec<Act>, Refusal> 
 
 /// `{"remove": "bars", "bars": "17-20"}` takes bars out. Without `bars` it's a thing called Bars.
 fn takes_bars(draft: &Making, fields: &Fields) -> Result<bool, Refusal> {
-    let is_bars = maybe(fields, "remove")
-        .is_ok_and(|name| name.is_some_and(|name| plain(name) == "bars"));
+    let is_bars =
+        maybe(fields, "remove").is_ok_and(|name| name.is_some_and(|name| plain(name) == "bars"));
     let says_which = fields.get("bars").is_some_and(|bars| !bars.is_null());
     if is_bars && !says_which && draft.reading().names.find("bars").is_err() {
         let wrong = "To take bars out, say which";

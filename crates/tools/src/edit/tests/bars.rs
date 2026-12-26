@@ -1,5 +1,14 @@
 use super::*;
 
+/// The second part of a clip that's cut is named by its id.
+fn no_new_id(text: &str) -> String {
+    let words = text.split(' ').map(|word| {
+        let is_id = word.parse::<Id>().is_ok();
+        if is_id { "ID" } else { word }
+    });
+    words.collect::<Vec<_>>().join(" ")
+}
+
 fn sections(desk: &Pretend) -> Vec<(f64, String)> {
     let records = desk.song.made.song().records();
     let at = |id| crate::about::time_in(records, id, "at").unwrap().quarters();
@@ -27,29 +36,36 @@ fn clips(desk: &Pretend) -> Vec<(f64, f64)> {
 fn bars_are_added_in_the_middle_of_the_song_and_the_reply_says_what_is_where_now() {
     let mut desk = desk();
     assert_eq!(clips(&desk), [(0.0, 32.0)]);
-    let says = no_ids(&desk.does(json!([{"add": "bars", "at": "3|1", "for": "4 bars"}])));
+    let says = no_new_id(&no_ids(
+        &desk.does(json!([{"add": "bars", "at": "3|1", "for": "4 bars"}])),
+    ));
     assert_eq!(
         says,
         "Added 4 empty bars at bar 3. What was at bar 3 is at bar 7 now, and everything after it is 4 bars later too\n\
-         Bass/Answer is two now: it goes to 3|1, and Bass/Answer goes on at 7|1"
+         Bass/Answer is two now: it goes to 3|1, and ID goes on at 7|1"
     );
     assert_eq!(clips(&desk), [(0.0, 8.0), (24.0, 24.0)]);
     assert_eq!(sections(&desk), [(32.0, "Verse".to_string())]);
     let records = desk.song.made.song().records();
     let change = desk.song.made.song().since(0).next_back().unwrap();
     assert_eq!(change.moved_bars.len(), 1);
-    assert_eq!((change.moved_bars[0].bar, change.moved_bars[0].bars), (3, 4));
+    assert_eq!(
+        (change.moved_bars[0].bar, change.moved_bars[0].bars),
+        (3, 4)
+    );
     assert!(records.of(Kind::Section).next().is_some());
 }
 
 #[test]
 fn bars_are_taken_out_and_what_was_after_moves_up() {
     let mut desk = desk();
-    let says = no_ids(&desk.does(json!([{"remove": "bars", "bars": "2-3"}])));
+    let says = no_new_id(&no_ids(
+        &desk.does(json!([{"remove": "bars", "bars": "2-3"}])),
+    ));
     assert_eq!(
         says,
         "Removed bars 2-3. What was at bar 4 is at bar 2 now, and everything after it is 2 bars earlier too\n\
-         Bass/Answer is two now: it goes to 2|1, and Bass/Answer goes on at 2|1"
+         Bass/Answer is two now: it goes to 2|1, and ID goes on at 2|1"
     );
     assert_eq!(clips(&desk), [(0.0, 4.0), (4.0, 20.0)]);
     assert_eq!(sections(&desk), [(8.0, "Verse".to_string())]);
@@ -58,7 +74,7 @@ fn bars_are_taken_out_and_what_was_after_moves_up() {
         says.starts_with("Removed bars 1-7. What was at bar 8 is at bar 1 now"),
         "{says}"
     );
-    assert!(says.contains("Bass/Answer is gone"), "{says}");
+    assert!(says.contains("Bass@1 is gone. Bass@2 is gone"), "{says}");
     assert_eq!(clips(&desk), []);
 }
 
