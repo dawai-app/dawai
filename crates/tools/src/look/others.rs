@@ -3,7 +3,8 @@ use super::Room;
 use super::outline::{clip_in_short, knob, sections, time_change};
 use super::page::{Block, Line, Rest};
 use super::values::Reading;
-use crate::about::{counted, from_outside, in_order, shown_name, slices, time_in};
+use crate::NotHere;
+use crate::about::{capital, counted, from_outside, in_order, shown_name, slices, time_in};
 use crate::cuts::Measure;
 use crate::performed;
 use crate::places::{Bars, Note, Rows};
@@ -265,7 +266,32 @@ fn sample(reading: &Reading, id: Id, lines: &mut Vec<Line>) -> String {
             text.push_str(&format!(", {} {words}", shown(name)));
         }
     }
+    let mut not_loaded = reading.room.iter().flat_map(|room| room.not_loaded);
+    if let Some((_, why)) = not_loaded.find(|(sample, _)| *sample == id) {
+        text.push_str(&format!(". {}", silent(why)));
+    }
     text
+}
+
+/// `It's missing, so what plays it is silent`
+fn silent(why: &NotHere) -> String {
+    let is = capital(&why.it_is());
+    match why {
+        NotHere::Loading => format!("{is}, so what plays it is silent until then"),
+        NotHere::Missing => format!("{is}, so what plays it is silent"),
+        NotHere::CantBeRead(why) => {
+            let mut why = why.trim_end_matches('.').chars();
+            let first = why.next().map(|first| first.to_lowercase().to_string());
+            let first = first.unwrap_or_default();
+            format!("{is}: {first}{}. What plays it is silent", why.as_str())
+        }
+        NotHere::DoesntFit { needs, used, limit } => {
+            let [needs, used, limit] = [needs, used, limit].map(|bytes| bytes.div_ceil(1_000_000));
+            format!(
+                "{is}: it needs {needs} MB, and the other recordings use {used} of {limit} MB. What plays it is silent"
+            )
+        }
+    }
 }
 
 /// A macro: its knob, and what it moves.

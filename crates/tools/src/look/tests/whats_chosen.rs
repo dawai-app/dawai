@@ -17,6 +17,7 @@ fn says(made: &Made, chosen: Chosen) -> Option<String> {
         while_playing: true,
         failed: &[],
         chosen: Some(chosen),
+        not_loaded: &[],
         at: made.stage.now().song,
         heard_up_to: made.stage.now().running,
         unheard: &[],

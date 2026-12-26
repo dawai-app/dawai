@@ -131,6 +131,21 @@ pub struct Volume {
     pub has_no_sound: bool,
 }
 
+/// Why the recording of a sample can't be heard.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NotHere {
+    Loading,
+    Missing,
+    /// With the reader's reason, a sentence for a person.
+    CantBeRead(String),
+    /// In bytes: what it needs, and what the others use of what there is.
+    DoesntFit {
+        needs: u64,
+        used: u64,
+        limit: u64,
+    },
+}
+
 /// The quietest that isn't off, in dB.
 const LOWEST: f64 = -60.0;
 
@@ -192,6 +207,10 @@ pub struct Windows {
     keeps_looked: Option<Instant>,
     /// When it was last looked how far the exports and the measurement are.
     exports_looked: Option<Instant>,
+    /// When windows were last told which samples can't be heard.
+    loading_told: Option<Instant>,
+    /// More has loaded since then.
+    owes_loading: bool,
     /// What they were last told of where it is.
     told: Option<Playback>,
     /// What they were last told of the settings that move.
@@ -304,6 +323,8 @@ impl Windows {
             heard: None,
             keeps_looked: None,
             exports_looked: None,
+            loading_told: None,
+            owes_loading: false,
             told: None,
             names: 0,
             wants: vec![],
@@ -637,6 +658,20 @@ impl Windows {
             measuring: measuring::told(dawai.measurement().as_ref()),
             ..self.now.clone()
         };
+        // While a song opens, each recording that arrives makes another list of all that are left.
+        let not_loaded = messages::not_loaded(&dawai.not_loaded());
+        let is_new = not_loaded != self.now.not_loaded;
+        let lately = |at: Instant| at.elapsed() < Self::WATCHES;
+        let can_wait = |now: &Json| {
+            !has_changed
+                && self.loading_told.is_some_and(lately)
+                && messages::only_loaded_on(&self.now.not_loaded, now)
+        };
+        self.owes_loading = is_new && self.is_anyone_there() && can_wait(&not_loaded);
+        if is_new && !self.owes_loading {
+            now.not_loaded = not_loaded;
+            self.loading_told = Some(Instant::now());
+        }
         now.saving = messages::saving(&dawai.saving());
         now.volume = messages::volume(&dawai.volume());
         if has_changed || now.next.is_null() {
@@ -665,6 +700,7 @@ impl Windows {
         let tempo_taken = now.tempo_taken_since(&self.now);
         let turned_on = now.turned_on_since(&self.now);
         let given = now.given_since(&self.now);
+        let not_loaded = now.not_loaded_since(&self.now);
         let players = now.players_since(&self.now);
         let keeps = now.keeps_since(&self.now);
         all.extend(new.into_iter().map(|text| (None, Text::new(text.into()))));
@@ -689,6 +725,7 @@ impl Windows {
         all.extend(tempo_taken.map(|text| (None, Text::new(text.into()))));
         all.extend(turned_on.map(|text| (None, Text::new(text.into()))));
         all.extend(given.map(|text| (None, Text::new(text.into()))));
+        all.extend(not_loaded.map(|text| (None, Text::new(text.into()))));
         all.extend(players.map(|text| (None, Text::new(text.into()))));
         all.extend(keeps.map(|text| (None, Text::new(text.into()))));
         // And so a window still has a track as soloed when it's told that it was removed, and can say so.
@@ -735,8 +772,22 @@ impl Windows {
         }
     }
 
-    /// How often it's looked how far exports and a measurement are.
+    /// How often it's looked how far exports and a measurement are, and at most how often windows hear that more has loaded.
     pub const WATCHES: Duration = Duration::from_millis(100);
+
+    /// Whether windows still have to hear that more has loaded. Then call [`tell_loading`](Self::tell_loading) again after
+    /// [`WATCHES`](Self::WATCHES).
+    pub fn owes_loading(&self) -> bool {
+        self.owes_loading
+    }
+
+    /// So the last recording that loads is always told, also if nothing else is news after it.
+    pub fn tell_loading(&mut self, dawai: &impl Dawai) {
+        let lately = |at: Instant| at.elapsed() < Self::WATCHES;
+        if self.owes_loading && !self.loading_told.is_some_and(lately) {
+            self.tell(dawai, None);
+        }
+    }
 
     /// Whether windows have been told of an export or a measurement that hasn't ended. Then call
     /// [`tell_far`](Self::tell_far) again after [`WATCHES`](Self::WATCHES).

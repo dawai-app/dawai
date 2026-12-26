@@ -118,6 +118,7 @@ fn a_node_that_failed_can_still_be_restarted() {
         would_be_heard: false,
         while_playing: true,
         failed: &failed,
+        not_loaded: &[],
         chosen: None,
         at: made.stage.now().song,
         heard_up_to: made.stage.now().running,
