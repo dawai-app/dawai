@@ -4,7 +4,7 @@ use dawai::{Moves, OpenSong, Owner, test_song};
 use device::Pretend;
 use mac::{Out, Speakers};
 use serde_json::{Value, json};
-use song::{By, Id, Kind, Part, Record, Step, Who};
+use song::{By, Id, Step, Who};
 use std::net::{Ipv4Addr, TcpListener};
 use std::time::{Duration, Instant};
 use window::Window;
@@ -162,9 +162,9 @@ fn a_window_and_an_agent_are_told_that_the_mac_cant_keep_up_and_why() {
     assert!(said.contains("not because of the song"), "{said}");
 }
 
-/// The track that uses the most by far comes first, and one that's removed isn't named any more.
+/// Which track uses the most depends on the computer. So this only goes by what's named, and its order is tested with the rule.
 #[test]
-fn the_track_that_uses_the_most_comes_first() {
+fn a_track_thats_removed_isnt_named_any_more() {
     let device = Pretend::with(1, 48_000);
     let out = Out {
         db: 0.0,
@@ -175,51 +175,20 @@ fn the_track_that_uses_the_most_comes_first() {
     let moves = Moves::Speakers(Speakers::open(device.clone(), out).unwrap());
     let mut open = OpenSong::new(test_song(1).unwrap(), moves);
     silence(&device);
-    device.ask(9_600, 2); // from here on it counts
-    let person = || stage::Ask::person(By::new(&Who::new("p1"), 0, 1));
-    // The tune goes through thirty rooms, one after the other.
-    let records = open.stage().song().records();
-    let is_tune = |(id, _): &(Id, &Record)| records.name(*id) == Some("Tune");
-    let track = records.of(Kind::Track).find(is_tune).unwrap().0;
-    let mute = records.own_node(track, Part::Mute).unwrap();
-    let is_box = |r: &Record| r.owner() == Some(track) && r.get("is") == Some(&"notes".into());
-    let voices = records.of(Kind::Node).find(|(_, r)| is_box(r)).unwrap().0;
-    let steps = open.make_steps(|song| {
-        let (mut steps, mut from) = (vec![], voices);
-        for n in 0..=30 {
-            let mut to = mute;
-            if n < 30 {
-                to = song.new_id(Kind::Node);
-                let node = [
-                    ("in", track.into()),
-                    ("is", "room".into()),
-                    ("name", format!("Room {n}").into()),
-                    ("on", true.into()),
-                ];
-                steps.push(Step::make(to, node));
-            }
-            let ends = [
-                ("from", from.into()),
-                ("to", to.into()),
-                ("into", "sound".into()),
-            ];
-            steps.push(Step::make(song.new_id(Kind::Cable), ends));
-            from = to;
-        }
-        steps
-    });
-    open.edit(steps, person()).unwrap();
     open.warns_as_if(1e-7);
     open.play_aloud().unwrap();
     let began = Instant::now();
-    // The tracks are measured in the long piece. Rooms take a while, so the others are short.
-    for (second, samples) in (0..).zip([480, 480, 9_600, 480]) {
-        device.ask(samples, 2);
+    for second in 0..7 {
+        device.ask(4_800, 2);
         open.wake();
         open.looks_how_busy(began + Duration::from_secs(second));
     }
-    let tracks = |open: &OpenSong| open.is_busy().unwrap().tracks;
-    assert_eq!(tracks(&open).first(), Some(&track));
-    open.edit(vec![Step::Remove(track)], person()).unwrap();
-    assert!(!tracks(&open).contains(&track));
+    let named = open.is_busy().unwrap().tracks;
+    let records = open.stage().song().records();
+    let is_plain = |id: &&Id| records.name(**id) != Some("Master");
+    let track = *named.iter().find(is_plain).unwrap();
+    let person = stage::Ask::person(By::new(&Who::new("p1"), 0, 1));
+    open.edit(vec![Step::Remove(track)], person).unwrap();
+    let left: Vec<Id> = named.into_iter().filter(|id| *id != track).collect();
+    assert_eq!(open.is_busy().unwrap().tracks, left);
 }

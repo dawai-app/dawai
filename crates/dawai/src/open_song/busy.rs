@@ -142,9 +142,7 @@ impl OpenSong {
             }
         }
         if self.busy.rule.now.is_some() {
-            let mut all: Vec<(Id, u64)> = self.busy.took.drain().collect();
-            all.sort_by_key(|(id, took)| (std::cmp::Reverse(*took), *id));
-            self.busy.most = all.into_iter().take(NAMED).map(|(id, _)| id).collect();
+            self.busy.most = the_most(self.busy.took.drain());
         }
     }
 
@@ -169,6 +167,13 @@ impl OpenSong {
         };
         Some(Busy { how, tracks })
     }
+}
+
+/// The few that took longest, the longest first.
+fn the_most(took: impl Iterator<Item = (Id, u64)>) -> Vec<Id> {
+    let mut all: Vec<(Id, u64)> = took.collect();
+    all.sort_by_key(|(id, took)| (std::cmp::Reverse(*took), *id));
+    all.into_iter().take(NAMED).map(|(id, _)| id).collect()
 }
 
 /// How often sound came late while there was something to hear.
@@ -200,6 +205,14 @@ mod tests {
             rule.now
         });
         each.collect()
+    }
+
+    #[test]
+    fn the_three_tracks_that_use_the_most_are_named_and_the_largest_first() {
+        let track = |n| Id::new(song::Kind::Track, n);
+        let took = [(1, 5), (2, 90), (3, 7), (4, 300), (5, 1)].map(|(n, took)| (track(n), took));
+        assert_eq!(the_most(took.into_iter()), [4, 2, 3].map(track));
+        assert_eq!(the_most(took.into_iter().take(1)), [track(1)]);
     }
 
     #[test]

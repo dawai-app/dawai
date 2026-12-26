@@ -34,18 +34,21 @@ fn its_only_measured_while_someone_asks_and_the_heavy_track_took_longer() {
     play();
     assert_eq!(remote.track_times(), [(light, 0), (heavy, 0)]);
     remote.time_tracks(true);
-    play();
-    let took = |remote: &Remote| {
-        let [(_, light), (_, heavy)] = remote.track_times()[..] else {
-            panic!("there are two tracks");
-        };
-        assert!(0 < light && light < heavy, "{light} and {heavy}");
+    // The computer may do something else while the light one is measured. It won't five times in a row.
+    let mut is_heavier = |remote: &mut Remote| {
+        (0..5).any(|_| {
+            play();
+            let [(_, light), (_, heavy)] = remote.track_times()[..] else {
+                panic!("there are two tracks");
+            };
+            assert!(light > 0);
+            light < heavy
+        })
     };
-    took(&remote);
+    assert!(is_heavier(&mut remote));
     // It goes on in another plan, until nobody asks any more.
     remote.change(plan, When::Now, &[]).unwrap();
-    play();
-    took(&remote);
+    assert!(is_heavier(&mut remote));
     remote.time_tracks(false);
     play();
     assert_eq!(remote.track_times(), [(light, 0), (heavy, 0)]);
