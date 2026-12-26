@@ -135,7 +135,9 @@ fn a_window_hears_that_the_disk_is_nearly_full() {
     // So many ids that more have to be set aside, which there's no room for.
     let many = |song: &mut OpenSong| {
         link::Dawai::draft(song, &mut |song| {
-            (0..60_000).for_each(|_| drop(song.new_id(Kind::Note)));
+            for _ in 0..60_000 {
+                song.new_id(Kind::Note);
+            }
         });
     };
     owner.ask(many).expect("it's there");
