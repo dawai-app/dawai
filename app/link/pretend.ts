@@ -7,11 +7,12 @@ import { NOTE_TOOLS, SOUNDS } from "./songs.ts";
 
 /** What it gives for agents to read. */
 export const INSTRUCTIONS = "# Making music in dawai\n\nLook first.\n";
-const TAKES = ["loop", "edit", "turn", "undo", "cancel", "stop_agents", "play", "pause", "silence", "jump", "save", "address", "new_key", "launch", "stop", "back", "solo", "unsolo", "give_back", "ramp", "stop_ramp", "turn_tempo", "let_go_tempo", "give_tempo_back", "try_note", "let_go_note", "volume", "songs", "open_song", "new_song", "export", "cancel_export", "find", "would_keep", "keep", "file"];
+const TAKES = ["loop", "edit", "turn", "undo", "cancel", "stop_agents", "play", "pause", "silence", "jump", "save", "address", "new_key", "launch", "stop", "back", "solo", "unsolo", "give_back", "ramp", "stop_ramp", "turn_tempo", "let_go_tempo", "give_tempo_back", "try_note", "let_go_note", "volume", "songs", "open_song", "new_song", "export", "cancel_export", "find", "would_keep", "keep", "file", "here"];
 const LETTERS: Partial<Record<Kind, string>> = { note: "x", clip: "c", track: "t", node: "n", cable: "w", tempo: "b", signature: "g", section: "s" };
 
 export class Pretend {
   readonly heard: FromWindow[] = []; // on the first connection
+  here = 0; // how often it was told that the person is there, which needs no answer
   readonly again: HelloAgain[] = []; // on the second
   song: Map<string, Thing>;
   version = 1;
@@ -198,6 +199,7 @@ export class Pretend {
   }
 
   #hear(m: FromWindow) {
+    if (m.is === "here") return void this.here++;
     this.heard.push(m);
     if (m.is === "hello") return this.#greet(m);
     this.#until = m.ask;

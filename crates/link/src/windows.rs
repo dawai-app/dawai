@@ -38,7 +38,7 @@ const SLOW: &str =
     "the disk is slow, so the last changes aren't on it yet. dawai is still saving them";
 
 /// What can always be asked for. `file` is to bring a sound file, over a connection of its own.
-const TAKES: [&str; 34] = [
+const TAKES: [&str; 35] = [
     "edit",
     "turn",
     "undo",
@@ -73,6 +73,7 @@ const TAKES: [&str; 34] = [
     "export",
     "cancel_export",
     "file",
+    "here",
 ];
 /// How many of the next bars a window is told.
 const BARS: usize = 8;
@@ -826,6 +827,10 @@ impl Windows {
     }
 
     fn asked(&mut self, window: usize, ask: Map<String, Json>, dawai: &mut impl Dawai) {
+        // It has no number, because nothing comes of it that a window would want to know.
+        if ask.get("is").and_then(Json::as_str) == Some("here") {
+            return dawai.a_person_is_here();
+        }
         let Some(number) = ask.get("ask").and_then(Json::as_u64) else {
             // It can't be answered, and no window of ours does this.
             return self.windows[window].to.iter().for_each(Line::cut);

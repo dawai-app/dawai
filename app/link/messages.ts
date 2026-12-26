@@ -231,6 +231,11 @@ export type AskName = keyof Asks;
 /** `ask`: a number of the window's own, one higher each time. */
 export type Ask = { [A in AskName]: { is: A; ask: number } & Asks[A] }[AskName];
 
+/** The person is at this window: it has the focus as it connects, or gets it, or they press something in it. Not again within 30
+ *  seconds. While the song stands still dawai then has the sound device open, on silence, so that Play is heard at once. It's no
+ *  press, and lets nothing be heard. It has no `ask`, as nothing is answered. Only for a dawai that has `here` in `takes`. */
+export interface Here { is: "here" }
+
 // dawai to the window.
 
 /** `version` is always first looked at: if it's another one, dawai has to be opened again and nothing else here counts.
@@ -515,7 +520,7 @@ export interface Fault { is: "fault"; wrong: string; fix: string; quiet?: true }
 export interface Stopping { is: "stopping" }
 
 export type FromDawai = Hello | No | NodeList | Whole | Changed | PeopleNow | WaitingNow | PlaysNow | LoopNow | SoloNow | BarsNow | PlaybackNow | SavingNow | VolumeNow | NextNow | MovedNow | TakenNow | TempoTakenNow | TurnedOnNow | GivenNow | KeepsNow | ExportsNow | Answer | Refused | Fault | Stopping;
-export type FromWindow = WindowHello | Ask;
+export type FromWindow = WindowHello | Ask | Here;
 
 // The second connection. The window says `hello` there too, with the `window` it was given, and dawai says nothing back.
 

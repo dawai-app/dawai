@@ -803,3 +803,16 @@ test("a refused undo says why, and each Show it goes to the line of its change",
   await said.waitFor({ state: "detached" });
   assert.deepEqual(faults, []);
 });
+
+test("dawai is told that the person is at the window as it connects and at a press, but not twice within 30 seconds", async () => {
+  const { page, faults } = await gallery.open("view=Song&pretend"), told = () => pretend(page, (p) => p.here);
+  await page.getByRole("slider", { name: "Volume" }).waitFor();
+  await page.waitForFunction(() => (window as unknown as Its).pretend.here === 1);
+  await page.keyboard.press("Shift");
+  await page.mouse.click(5, 5);
+  await settled(page);
+  assert.equal(await told(), 1);
+  await pretend(page, (p) => p.cut());
+  await page.waitForFunction(() => (window as unknown as Its).pretend.here === 2);
+  assert.deepEqual(faults, []);
+});
