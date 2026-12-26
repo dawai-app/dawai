@@ -305,11 +305,13 @@ impl<'a> Names<'a> {
         // If nothing of that name can stand here, what has it says why.
         match if fit.is_empty() { all } else { &fit } {
             [one] => Ok(*one),
-            [] if volume::is_meant(name) => Err(volume::cant()),
             [] => {
                 let tracks = self.records.of(Kind::Track);
                 let on = tracks.flat_map(|(track, _)| self.called(Some(track), name));
                 let on: Vec<String> = on.map(|id| self.name(*id)).collect();
+                if on.is_empty() && volume::is_meant(name) {
+                    return Err(volume::cant());
+                }
                 let fix = match &on[..] {
                     [] => self.the_tracks(),
                     some => format!("On a track there's {}", few(some)),
