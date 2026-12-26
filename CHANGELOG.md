@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-26
 
+- For building dawai: Keep's random tests also check settings that a hand, ramps and players move. Only tests and one deep check change. ([#1392](https://github.com/dawai-app/dawai/pull/1392))
 - An agent can write notes as a grid, so a drum pattern is one line for each drum. ([#1405](https://github.com/dawai-app/dawai/pull/1405))
 - Exports say which settings sound different from the file: a setting whose automation is off, or that a ramp or a player moved. ([#1394](https://github.com/dawai-app/dawai/pull/1394))
 - You can ramp a knob, level or pan from the app. Its menu has Ramp…, which asks where to and over how many bars, and it starts on the next bar. ([#1352](https://github.com/dawai-app/dawai/pull/1352))
