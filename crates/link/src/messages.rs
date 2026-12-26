@@ -2666,6 +2666,7 @@ mod tests {
         let coming = ComesBack {
             node,
             setting: "cutoff".into(),
+            clip: None,
             at: Some(Place {
                 song: Ticks::from_quarters(64.0),
                 running: Ticks::from_quarters(96.0),

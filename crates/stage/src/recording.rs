@@ -118,6 +118,8 @@ pub struct Recorded {
 pub struct ComesBack {
     pub node: Id,
     pub setting: String,
+    /// The clip whose line that is. Nothing for the arrangement's.
+    pub clip: Option<Id>,
     /// When. Nothing if that takes a jump or Play, as things are now.
     pub at: Option<crate::Place>,
 }
@@ -229,11 +231,18 @@ impl Stage {
     pub fn coming_back(&self) -> Vec<ComesBack> {
         let waits = self.recorder.knobs.iter();
         let waits = waits.filter(|(which, knob)| self.waits_for_its_line(which, knob));
-        let all = waits.map(|(which, knob)| ComesBack {
-            node: which.0,
-            setting: which.1.clone(),
-            at: { self.changes_over(which, knob, self.now().running) }
-                .map(|at| self.will_be_at(at)),
+        let now = self.now().running;
+        let all = waits.map(|(which, knob)| {
+            let places = knob.places.iter();
+            let each = places.filter_map(|one| Some((self.comes_to(which, one, now)?, one.clip)));
+            let next = each.min_by_key(|(at, _)| *at);
+            let here = || self.line_now(which).and_then(|line| line.owner());
+            ComesBack {
+                node: which.0,
+                setting: which.1.clone(),
+                clip: next.map_or_else(here, |(_, clip)| clip),
+                at: next.map(|(at, _)| self.will_be_at(at)),
+            }
         });
         all.collect()
     }
@@ -366,7 +375,7 @@ impl Stage {
         knob.open = open;
     }
 
-    /// The hand is off and it's as if it had never been there.
+    /// The hand is off and it's as if it had never been there, but for what's in the song already.
     pub(crate) fn recording_gives_up(&mut self, which: &Which) {
         let Some(knob) = self.recorder.knobs.get_mut(which) else {
             return;
@@ -377,6 +386,8 @@ impl Stage {
         let took = knob.took;
         (knob.is_turned, knob.open) = (false, None);
         knob.places.retain(|place| place.taken < took);
+        let is_its = |piece: &Piece| piece.which == *which && piece.from >= took;
+        self.recorder.over.retain(|piece| !is_its(piece));
         self.goes_on_after_letting_go(which);
     }
 
@@ -503,7 +514,12 @@ impl Stage {
         for one in on.wrote.iter_mut().filter(|one| one.clip.is_none()) {
             for bars in bars {
                 let all = one.stretches.iter();
-                let all = all.map(|(from, until)| (moved(*from, bars), moved(*until, bars)));
+                // What comes right after a stretch isn't in it, so bars that go in there make it no longer.
+                let until = |until: Ticks| {
+                    let last = still_there(Ticks(until.0 - 1), bars);
+                    last.map_or(moved(until, bars), |last| Ticks(last.0 + 1))
+                };
+                let all = all.map(|(from, to)| (moved(*from, bars), until(*to)));
                 one.stretches = all.filter(|(from, until)| from < until).collect();
             }
         }

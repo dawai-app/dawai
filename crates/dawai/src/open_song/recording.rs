@@ -5,6 +5,20 @@ use song::{By, Id, Step, Value};
 use stage::{Ask, Asked, RecordingOver, Refused, When};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+/// Of an edit that was refused nothing is left, so whoever turned a knob has to do it again.
+fn not_recorded(refused: Refused) -> Refused {
+    match refused {
+        Refused::Song(refusal) => Refused::Stage {
+            wrong: format!(
+                "what you just turned wasn't recorded, because {}",
+                refusal.wrong
+            ),
+            fix: refusal.fix,
+        },
+        other => other,
+    }
+}
+
 impl OpenSong {
     /// See [`link::Dawai::records`].
     pub(super) fn records(&mut self, on: bool, by: By) -> Result<RecordingOver, Refused> {
@@ -12,7 +26,7 @@ impl OpenSong {
             self.stage.starts_recording(&by.who);
             return Ok(RecordingOver::default());
         }
-        let over = self.stage.stops_recording(&by)?;
+        let over = self.stage.stops_recording(&by).map_err(not_recorded)?;
         self.was_recorded(over.asked.as_ref());
         Ok(over)
     }
@@ -58,7 +72,7 @@ impl OpenSong {
             Ok(went) => went,
             Err(refused) => {
                 self.holds_still(node, setting, who);
-                return Some(Err(refused));
+                return Some(Err(not_recorded(refused)));
             }
         };
         self.was_recorded(went.asked.as_ref());
