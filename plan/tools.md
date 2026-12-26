@@ -112,7 +112,7 @@ Takes one of `steps`, `apply` or `drop`. The rest is optional.
 | `apply`, `drop` | Put a try into the song as one change, or throw it away |
 | `group` | The agent's edits with the same group undo as one |
 
-The first version has `steps`, `say`, `when`, `try`, `apply` and `drop`, and these steps: `set`, `notes`, `shape`, `connect`, `disconnect`, `add` for a track without `sound`, a node, a macro, a sample with `render`, a row, a clip, a section, a tempo or a signature, `clear`, `copy` for a clip, some bars or a track, and `remove` for a track, a node, a macro, a clip, a row, a section, a tempo or a signature. The rest is refused until it comes, and the reply says so.
+The first version has `steps`, `say`, `when`, `try`, `apply` and `drop`, and these steps: `set`, `notes`, `shape`, `connect`, `disconnect`, `add` for a track without `sound`, a node, a macro, a sample with `render`, a row, a clip, a section, a tempo or a signature, `add` and `remove` for bars, `clear`, `copy` for a clip, some bars or a track, and `remove` for a track, a node, a macro, a clip, a row, a section, a tempo or a signature. The rest is refused until it comes, and the reply says so.
 
 **The steps.** What a step is comes from its first word below. `add` and `notes` win over the others, so an `add` can have a `set`, and no step can be read two ways.
 
@@ -130,6 +130,7 @@ The first version has `steps`, `say`, `when`, `try`, `apply` and `drop`, and the
 | `curve` | `are`, `in`, `bars` | Points, one a line: `17\|1 400 Hz line`, or `hold`. With neither word it's `line`, or `hold` for a switch or a choice. `are` replaces them, in those bars or the whole curve. With `bars`, [nothing outside them changes](song-format.md#one-kind-of-change), and a point can also be exactly at their end. `in` is for a clip's curve. Empty takes them away |
 | `connect` | `to`, `by`, `tap` | See [connections](#connections) |
 | `clear` | `bars`, always | A list of tracks, or `true` for every track. Takes away the clips on their timelines in those bars, and trims or splits ones that cross the edges. Automation stays, and the reply says so if there is any |
+| `add: "bars"`, `remove: "bars"` | `at` and `for`, or `bars` | Puts empty bars in, or takes bars out, in the whole song, and everything after them moves. Later steps go by the new bar numbers. The others are told in their next reply, and a call that goes by bar numbers and was sent before that is refused once. `find` has the page `add bars` |
 | `disconnect` | `from` | The same names as `connect` took |
 | `copy` | `to`, `at` or `row`, `for`, `name`, `over` | A clip. A copied timeline clip keeps its length unless you say `for`. One from the grid plays its loop once. It keeps its name without `name`. `move` for a clip comes later |
 | `copy` | `bars`, `at`, `over` | A list of tracks, or `true` for every track. The clips in those bars, again from `at`. Of one that crosses an edge, only the part inside. The song's automation isn't copied, and the reply says so if there is any |

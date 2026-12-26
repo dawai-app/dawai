@@ -9,6 +9,7 @@ use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 use std::thread;
 
+mod bars;
 mod copies;
 mod landings;
 mod saving;

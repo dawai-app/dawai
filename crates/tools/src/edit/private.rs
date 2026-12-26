@@ -7,14 +7,14 @@
 //!
 //! **Nothing that's said about a try counts as seen,** because it shows things as they are in the try. What others changed is
 //! looked at when it's applied, as for any edit. `reads` is `hear` and `look` with one.
-use super::{Act, Put, Whole, act, from_song, in_song, in_step, now, players};
+use super::{Act, Moves, Put, Whole, act, from_song, in_song, in_step, now, players};
 use super::{put_together, short, steps_of, unseen, why_in};
 use crate::about::{counted, dawais_title, listed, shortened};
 use crate::look::values::Reading;
 use crate::names::Numbered;
 use crate::{Call, Refusal, heard, undo};
 use serde_json::{Value as Json, json};
-use song::{Fact, Fit, Id, Kind, LeftOut, Records, Song, Step};
+use song::{Fact, Fit, Id, Kind, LeftOut, MovedBars, Records, Song, Step};
 use stage::Refused;
 use std::collections::HashSet;
 
@@ -52,9 +52,32 @@ struct Edit {
     numbers: Vec<Numbered>,
     /// See [`song::Outcome::cut`].
     cut: Vec<(Id, Id)>,
+    /// What it only moves along.
+    moves: Moves,
+    /// See [`song::Outcome::moved_bars`].
+    moved_bars: Vec<MovedBars>,
+    /// The newest change there was when this was added: its places are as they were counted then.
+    as_of: u64,
 }
 
 impl Try {
+    /// What its edits only move along, and none of them changes besides.
+    fn moves(&self) -> Moves {
+        let all = self.edits.iter().flat_map(|edit| edit.moves.clone());
+        let mut moves: Moves = all.collect();
+        for edit in &self.edits {
+            for step in &edit.steps {
+                if let Step::Set { id, field, .. } = step {
+                    let one = (*id, field.to_string());
+                    if !edit.moves.contains(&one) {
+                        moves.remove(&one);
+                    }
+                }
+            }
+        }
+        moves
+    }
+
     fn steps(&self) -> Vec<&[Step]> {
         self.edits.iter().map(|edit| &edit.steps[..]).collect()
     }
@@ -79,6 +102,12 @@ fn is_called(one: &Try, name: &str) -> bool {
 }
 
 impl Tries {
+    /// Whether this try has an edit that was added before that change.
+    pub(crate) fn is_older(&self, name: &str, number: u64) -> bool {
+        let one = self.0.iter().find(|one| is_called(one, name));
+        one.is_some_and(|one| one.edits.iter().any(|edit| edit.as_of < number))
+    }
+
     fn find(&self, name: &str) -> Result<usize, Refusal> {
         let place = self.0.iter().position(|one| is_called(one, name));
         place.ok_or_else(|| {
@@ -144,6 +173,11 @@ fn add(call: &mut Call, name: &str) -> Result<String, Refusal> {
     let steps = steps_of(call)?;
     let said = heard::ask(call, text(call, "say"))?.by.title;
     with_tries(call, |call, tries| add_to(call, tries, name, &steps, said))
+}
+
+fn newest_change(call: &Call) -> u64 {
+    let newest = call.dawai.stage().song().since(0).next_back();
+    newest.map_or(0, |change| change.number)
 }
 
 /// What came of an edit that goes on top of a try.
@@ -214,6 +248,9 @@ fn add_to(
             steps: whole.steps,
             numbers: whole.numbers,
             cut: whole.outcome.cut,
+            moves: whole.moves,
+            moved_bars: whole.outcome.moved_bars,
+            as_of: newest_change(call),
         });
         let says = format!(
             "Your try {} has {} now. Nobody else sees or hears it, and the song is as it was. `hear` and `look` take `try` too. edit {} puts it in.",
@@ -293,7 +330,7 @@ fn put_on_top(song: &mut Song, steps: &[Json], by: &str) -> Result<Added, Refusa
 }
 
 fn apply_it(call: &mut Call, tries: &mut Tries, name: &str) -> Result<String, Refusal> {
-    let ask = heard::ask(call, text(call, "say"))?;
+    let mut ask = heard::ask(call, text(call, "say"))?;
     let place = tries.find(name)?;
     let one = &tries.0[place];
     let cuts = one.edits.iter().flat_map(|edit| edit.cut.clone());
@@ -312,7 +349,9 @@ fn apply_it(call: &mut Call, tries: &mut Tries, name: &str) -> Result<String, Re
         return Err(Refusal::new(lines.join("\n"), one.ways_out()));
     }
     let numbers = one.edits.iter().flat_map(|edit| edit.numbers.clone());
-    unseen::check(call, &fit.steps, &numbers.collect::<Vec<_>>())?;
+    unseen::check(call, &fit.steps, &numbers.collect::<Vec<_>>(), &one.moves())?;
+    let moved = one.edits.iter().flat_map(|edit| edit.moved_bars.clone());
+    ask.moved_bars = moved.collect();
     let asked = call.dawai.edit(fit.steps, ask.cutting(&cut));
     let asked = asked.map_err(|no| match no {
         Refused::Stage { wrong, fix } => Refusal { wrong, fix },

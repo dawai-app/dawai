@@ -5,6 +5,7 @@
 //!
 //! - `step` reads what an agent wrote and does it to the draft.
 //! - `copy` is `copy` and `clear`, and what was in the way of a clip.
+//! - `bars` puts whole bars into the song or takes them out.
 //! - `add`, `connect`, `send` and `remove` are the steps on tracks, nodes and what joins them. `ends` is what they connect.
 //! - `values` is one value of anything that has one, read and written. `lists` is a whole list, and `slices` is where a
 //!   sample is cut, with `hits` for finding where.
@@ -34,6 +35,7 @@ use time::BarBeat;
 
 mod act;
 mod add;
+mod bars;
 mod connect;
 mod copy;
 mod curve;
@@ -180,7 +182,12 @@ struct Whole {
     numbers: Vec<Numbered>,
     /// The samples it cuts, whose new slices the reply names.
     cut: HashSet<Id>,
+    /// What putting bars in or taking them out only moves along. That someone else changed it is no reason to refuse.
+    moves: Moves,
 }
+
+/// Fields that are only set because what has them moves.
+pub(crate) type Moves = HashSet<(Id, String)>;
 
 /// The song as an edit with these steps would leave it, for whoever wants to know before it's made.
 pub(crate) struct Tried {
@@ -294,7 +301,7 @@ fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
             return Ok(Turn::Waits(waits?));
         }
     };
-    unseen::check(call, &whole.steps, &whole.numbers)?;
+    unseen::check(call, &whole.steps, &whole.numbers, &whole.moves)?;
     if let Some(player) = players::to_try(call, &whole, &found, steps.len())? {
         let waits = players::try_it(call, found, player, steps.len());
         return Ok(Turn::Waits(waits?));
@@ -304,7 +311,12 @@ fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
         return Err(late);
     }
     let new: Vec<_> = found.iter().flat_map(Found::new).collect();
-    let ask = ask.cutting(&whole.outcome.cut);
+    let mut ask = ask.cutting(&whole.outcome.cut);
+    if !whole.outcome.moved_bars.is_empty() {
+        // The stage moves the loop by these, and others are told that bar numbers have changed.
+        ask.moved_bars.clone_from(&whole.outcome.moved_bars);
+        ask.deed.clone_from(&whole.outcome.deed);
+    }
     let ask = match &keep {
         Some(asked) => ask.holding(asked.keep.stay()),
         None => ask,
@@ -425,6 +437,7 @@ fn put_a_keep(song: &mut Song, asked: &keep::Asked) -> Result<Put, Refusal> {
         outcome,
         numbers: vec![],
         cut: HashSet::new(),
+        moves: Moves::new(),
     }))
 }
 
@@ -441,6 +454,7 @@ fn put_together(
     };
     let (mut acts, mut of, mut numbers) = (vec![], vec![], vec![]);
     let all = steps.len();
+    let (mut moves, mut changes) = (Moves::new(), Moves::new());
     // Each new track, what it's called and which step made it.
     let mut tracks: Vec<(Id, String, usize)> = vec![];
     for (n, step) in steps.iter().enumerate() {
@@ -467,8 +481,17 @@ fn put_together(
                 tracks.push((*id, name.into(), n));
             }
         }
-        of.resize(draft.steps().len(), n);
+        let bars_cut = making.bars_cut.take();
+        for one in &making.draft.steps()[of.len()..] {
+            if let Step::Set { id, field, .. } = one {
+                let of_bars = bars_cut.as_ref().is_some_and(|cut| !cut.contains(id));
+                let into = if of_bars { &mut moves } else { &mut changes };
+                into.insert((*id, field.to_string()));
+            }
+        }
+        of.resize(making.draft.steps().len(), n);
     }
+    moves.retain(|one| !changes.contains(one));
     let cut = making.cut;
     let (steps, outcome) = making.draft.done();
     // Whoever makes a track wants to hear it, and only the whole edit shows whether they will.
@@ -489,6 +512,7 @@ fn put_together(
         outcome,
         numbers,
         cut,
+        moves,
     }))
 }
 
@@ -531,6 +555,8 @@ pub(crate) struct Making<'a> {
     is_tried: bool,
     /// The samples that the steps so far have cut.
     cut: HashSet<Id>,
+    /// Set by a step that put bars in or took them out: the clips it cut.
+    bars_cut: Option<HashSet<Id>>,
     /// How many notes the note tools have been given so far.
     shaped: usize,
 }
@@ -544,6 +570,7 @@ impl<'a> Making<'a> {
             is_tried: false,
             found,
             cut: HashSet::new(),
+            bars_cut: None,
             shaped: 0,
         }
     }
