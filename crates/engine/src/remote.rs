@@ -580,12 +580,17 @@ impl Remote {
     /// While the song stands still, another plan takes over with the next block, and the song goes on standing where it does. So
     /// what rings and what's tried goes through the nodes as they are now. No note begins or ends by it, and the bars and tempos
     /// stay those of the plan before: the plan that [`begins again`](Self::begin_again) brings the new ones. `shut` is as in
-    /// [`change_course_at`](Self::change_course_at).
-    pub fn change_standing(&mut self, mut plan: Plan, shut: &[CableId]) -> Result<u64, String> {
+    /// [`change_course_at`](Self::change_course_at). `when`: not before a [`stop_at`](Self::stop_at) that hasn't come yet.
+    pub fn change_standing(
+        &mut self,
+        mut plan: Plan,
+        when: When,
+        shut: &[CableId],
+    ) -> Result<u64, String> {
         plan.time = self.time.clone();
         let all: Vec<usize> = (0..plan.tracks.len()).collect();
         let follows = Follows::default();
-        self.swap(plan, When::Now, (&all, &[]), Some(shut), follows)
+        self.swap(plan, when, (&all, &[]), Some(shut), follows)
     }
 
     /// Which kind of node this is in the last plan, by its id. Nothing if it isn't there.

@@ -135,10 +135,12 @@ impl<D: Devices> Keeper<D> {
             self.quiet = 0;
         }
 
-        if self.rest.is_new() {
+        // Before the other, so that a device that's opened now counts its minute from now.
+        let wakes = self.rest.wakes();
+        if self.rest.is_new() || wakes {
             self.counts.heard_now();
         }
-        self.resting &= self.rest.is_on();
+        self.resting &= self.rest.is_on() && !wakes;
         if self.open.is_some() && self.rest.is_on() && self.counts.quiet() >= self.rests {
             self.close();
             self.resting = true;

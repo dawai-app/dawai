@@ -5,7 +5,7 @@ use crate::files::NotTaken;
 use crate::songs::SongsWent;
 use crate::sounds::{self, SOUNDS, Sort, Sound};
 use crate::steps::{MadeUp, Wrong};
-use crate::{Address, Playback, Saving, VERSION};
+use crate::{Address, Playback, Saving, Silent, VERSION};
 use kit::describe::{self, Def, Gives, Input, Moves, Unit};
 use serde_json::{Map, Value as Json, json};
 use song::saving::Sound as Ready;
@@ -850,6 +850,15 @@ impl Answer {
     pub fn kept(ask: u64, number: Option<u64>, kept: Json) -> Answer {
         let mut answer = Answer::done(ask, number, &MadeUp::new());
         answer.by_itself["keep"] = kept;
+        answer
+    }
+
+    /// A note was tried. `silent`: why nobody hears it, if that's known.
+    pub fn tried(ask: u64, silent: Option<Silent>) -> Answer {
+        let mut answer = Answer::done(ask, None, &MadeUp::new());
+        if let Some(silent) = silent {
+            answer.by_itself["silent"] = silent.word().into();
+        }
         answer
     }
 
@@ -1735,6 +1744,10 @@ mod tests {
                     Answer::kept(31, Some(424), example("dawai-answer-keep")["keep"].clone())
                         .text(),
                 ),
+            ),
+            (
+                "dawai-answer-tried",
+                json(Answer::tried(35, Some(Silent::Muted)).text()),
             ),
             ("dawai-answer-stopped", {
                 let stopped = StoppedAgents {
