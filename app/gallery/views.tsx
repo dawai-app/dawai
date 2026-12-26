@@ -274,8 +274,8 @@ function stated(): Song {
   if (state === "trouble") {
     const tracks = change(usual, {
       kick: { soloed: true, launched: 0 }, hats: { muted: true, launched: 1 }, chords: { hushed: true, launched: 0 }, lead: { hushed: true }, bass: { hushed: true },
-      perc: { hushed: true, nodes: [{ id: "sampler", name: "Sampler", settings: [], state: "Sample missing" }, usual[2]!.nodes[1]!], clips: [clip("Backbeat", 4, [], { problem: "Sample missing" }), ...usual[2]!.clips.slice(1)] },
-      dust: { hushed: true, nodes: [{ id: "grains", name: "Grains", settings: [], progress: 0.4 }, ...usual[6]!.nodes.slice(1)], clips: [clip("Rain on tin", 16, [], { loading: true }), ...usual[6]!.clips.slice(1)] },
+      perc: { hushed: true, nodes: [{ id: "sampler", name: "Sampler", settings: [], state: "Sample missing" }, usual[2]!.nodes[1]!], lack: { says: "Sample missing", why: "“Snare” is missing", wrong: true, all: true }, clips: [clip("Backbeat", 4, []), ...usual[2]!.clips.slice(1)] },
+      dust: { hushed: true, nodes: [{ id: "grains", name: "Grains", settings: [], progress: 0.4 }, ...usual[6]!.nodes.slice(1)], lack: { says: "Loading", why: "“Rain on tin” is loading", all: true }, clips: [clip("Rain on tin", 16, []), ...usual[6]!.clips.slice(1)] },
       voice: { hushed: true, nodes: [usual[7]!.nodes[0]!, { id: "stutter", name: "Stutter", settings: [], state: "Failed, switched off" }, { ...usual[7]!.nodes[2]!, state: "Off", off: true }] },
     });
     // The timeline has the same clips as the grid, so what's missing there is missing here.
@@ -473,7 +473,7 @@ export function Views() {
       playing, beat, clipAt, tempo: () => tempo.current, peaks: (id) => (state === "trouble" && id === "kick" ? "peaks at +2.1 dB" : undefined), ...(song.loop?.now?.on && { ahead: () => roundAhead(song, beat()) }),
       meter: (id) => () => {
         const t = song.tracks.find((x) => x.id === id), c = t && sounding(t, beat());
-        if (!t || !c || c.problem || c.loading) return 0;
+        if (!t || !c || t.lack?.all) return 0;
         const at = clipAt(t, c) * c.beats;
         return t.level * Math.max(0, ...c.notes.map((k) => { const d = at - k.at; return d < 0 ? 0 : d < k.long ? 0.6 + 0.4 * k.loud - (t.rows ? d : 0) : Math.max(0, 0.6 - (d - k.long) * 2.4); }));
       },

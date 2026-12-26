@@ -134,6 +134,15 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   const [addedMacro, setAddedMacro] = useState<NewMacro>(), [showLink, setShowLink] = useState<ShowLink>(), [ramping, setRamping] = useState<AskRamp>();
 
   const lastBeat = useRef(live.now.beat()); // so the position stays put
+  // Most songs have loaded before anyone could read how far it is, so the notice waits half a second.
+  const [long, setLong] = useState(false), loads = !!live.song.loading;
+  useEffect(() => {
+    if (!loads) return;
+    const t = setTimeout(() => setLong(true), 500);
+    return () => { clearTimeout(t); setLong(false); };
+  }, [loads]);
+  const left = long && !trouble && !none ? live.song.loading : undefined;
+  const busy = left && { name: `Loading samples: ${left.done} of ${left.of}`, done: left.done / left.of, aloud: "Loading samples" };
   if (!trouble) lastBeat.current = live.now.beat();
   const silent = live.now.silent !== undefined; // bright means heard, so nothing lights up then
   const paused = !live.now.playing; // nor then, though the playhead stays bright
@@ -419,7 +428,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       side={!none && <AgentsPanel openClip={trouble ? undefined : openClip} song={song} playing={live.now.playing} act={act} agents={agents} onConnect={() => connect(true)} onChangeKeep={trouble ? undefined : (of, bars, newest) => openKeep({ of, bars, newest })} />}
       sounds={!none && <SoundsPanel song={song} selected={selected} act={act} search={searched} onBack={back} onAdded={select} onEffect={effectAdded} importing={importing} />}
       notices={<>
-        <Notices onGone={onSaid} messages={said.map((m) => ({ ...m, actions: [...hears(m), ...(m.actions ?? []), ...changes(m), ...shows(m), ...inSong(m), ...inWay(m)] }))} />
+        <Notices busy={busy} onGone={onSaid} messages={said.map((m) => ({ ...m, actions: [...hears(m), ...(m.actions ?? []), ...changes(m), ...shows(m), ...inSong(m), ...inWay(m)] }))} />
         <span ref={putAt} className="put-at" />
         {menus}
         {putBox && putAt.current && <PutBox key={putBox.n} put={putBox} under={putAt.current} change={changePut} onClose={() => setPutBox(undefined)} />}

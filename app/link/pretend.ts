@@ -1,7 +1,7 @@
 // Stands in for dawai, in tests and the gallery only. It says what it's told to, in the order it's told, and knows no music: an
 // edit is done as it was asked, without looking whether it may be.
 import type { Connect, Hears, Line } from "./dawai.ts";
-import type { AboutFile, Ask, Chose, Does, PlayerNow, Stopped, Taken, TurnedOn, Exporting, Fault, Found, FoundKind, FromDawai, TempoTaken, Measuring, FromWindow, HelloAgain, HelloFile, Looping, MadeUp, NextBar, NodeInfo, NoteTool, Place, PlaceNow, Playback, Refused, Solo, Someone, Step, WhatItDid, WindowHello, Whole, Silent } from "./messages.ts";
+import type { AboutFile, Ask, Chose, Does, PlayerNow, NotLoaded, Stopped, Taken, TurnedOn, Exporting, Fault, Found, FoundKind, FromDawai, TempoTaken, Measuring, FromWindow, HelloAgain, HelloFile, Looping, MadeUp, NextBar, NodeInfo, NoteTool, Place, PlaceNow, Playback, Refused, Solo, Someone, Step, WhatItDid, WindowHello, Whole, Silent } from "./messages.ts";
 import type { Edit, Fact, Id, Kind, Thing } from "./records.ts";
 import { NOTE_TOOLS, SOUNDS } from "./songs.ts";
 
@@ -76,6 +76,7 @@ export class Pretend {
   moved: Whole["moved"] = [];
   taken: Whole["taken"] = [];
   players: PlayerNow[] = [];
+  notLoaded: NotLoaded[] = []; // the samples that can't be heard. Say a new list as `not_loaded`
   tempoTaken: TempoTaken | null = null;
   turnedOn: TurnedOn[] = [];
   happened: Whole["happened"]; // what it says of the changes before. Only what a test gives it
@@ -228,7 +229,7 @@ export class Pretend {
   whole(answers: Whole["answers"] = []) {
     const { number, playback, people, waiting, plays, loop, solo, bars, saving, volume, next, moved, taken, tempoTaken, happened, exports } = this;
     this.#soloTold = JSON.stringify(solo);
-    this.say({ is: "whole", number, song: [...this.song.values()], people, waiting, plays, loop, solo, bars, playback, saving, volume, next, moved, taken, tempo_taken: tempoTaken, turned_on: this.turnedOn, players: this.players, exports, measuring: this.measured, ...(happened && { happened, gone: this.gone }), answers });
+    this.say({ is: "whole", number, song: [...this.song.values()], people, waiting, plays, loop, solo, bars, playback, saving, volume, next, moved, taken, tempo_taken: tempoTaken, turned_on: this.turnedOn, players: this.players, not_loaded: this.notLoaded, exports, measuring: this.measured, ...(happened && { happened, gone: this.gone }), answers });
   }
 
   /** The requests that change the song. A drag is one: where a hand is before it lets go is no change yet. */

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { lineOf, onLine, onRows, pitches } from "../views/model.ts";
 import { example } from "./examples.ts";
-import { NODES, Writing, large, mastered, recordings, unjoined } from "./songs.ts";
+import { NODES, Writing, large, mastered, recordings, sampled, unjoined } from "./songs.ts";
 import { Held } from "./held.ts";
 import type { NodeList, Taken, Whole } from "./messages.ts";
 import type { Fact, Id, Kinds, Thing } from "./records.ts";
@@ -381,4 +381,26 @@ test("a control that moves much is there once, under the first box, and lists al
   assert.deepEqual([of(wobble).state, of(fade).state, of(fade).links!.map((l) => l.says)], ["Moves nothing yet", "Off, moves the pan", ["Pan"]]);
   did({ set: filter, field: "name", was: "filter", now: "Growl" });
   assert.equal(of(lfo).links![1]!.says, "Growl cutoff");
+});
+
+test("samples that can't be heard are said on their track and on the box that plays them", () => {
+  const s = sampled(), held = new Held();
+  held.whole(s.song);
+  const views = new Shown(held, NODES), of = () => views.music().tracks.map((t) => [t.lack?.says, t.lack?.all, t.nodes[0]!.state]);
+  const whole = views.music();
+  assert.deepEqual(of(), [[undefined, undefined, undefined], [undefined, undefined, undefined]]);
+  views.lacks([{ sample: s.hat, how: "missing" }, { sample: s.voice, how: "cant_be_read", why: "This file is damaged." }]);
+  assert.deepEqual(of(), [["1 sample missing", undefined, "1 sample missing"], ["Sample can’t be read", true, "Sample can’t be read"]]);
+  assert.equal(views.music().tracks[1]!.lack!.why, "“Voice.wav” can’t be read: This file is damaged.");
+  // One is read again and two still can't be: each says its name, and the word is for more than one reason.
+  views.lacks([{ sample: s.kick, how: "doesnt_fit", needs: 90e6, used: 3950e6, limit: 4e9 }, { sample: s.hat, how: "missing" }, { sample: s.snare, how: "loading" }]);
+  assert.deepEqual(of(), [["2 samples not heard", true, "2 samples not heard"], [undefined, undefined, undefined]]);
+  assert.equal(views.music().tracks[0]!.lack!.why, "“Kick.wav”: not enough memory. It needs 90 MB, and 50 MB is free.\n“Hat.wav” is missing");
+  assert.deepEqual(views.music().loading, { done: 3, of: 4 });
+  views.lacks([{ sample: s.voice, how: "loading" }]);
+  assert.deepEqual(of(), [[undefined, undefined, undefined], ["Loading", true, "Loading"]]);
+  assert.equal(views.music().tracks[1]!.lack!.wrong, undefined, "loading isn't red");
+  views.lacks([]);
+  assert.deepEqual([of(), views.music().loading], [[[undefined, undefined, undefined], [undefined, undefined, undefined]], undefined]);
+  assert.deepEqual(views.music().tracks.map((t) => t.nodes), whole.tracks.map((t) => t.nodes), "and then it's as it was");
 });

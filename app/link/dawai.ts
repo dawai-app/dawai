@@ -866,6 +866,7 @@ export class Dawai {
 
   #tell(what: Partial<Known>) {
     if (what.playback?.playing && !this.#known.playback.playing) { this.#highest.clear(); what = { ...what, peaks: {} }; }
+    this.#shown?.lacks(what.notLoaded ?? this.#known.notLoaded);
     const music = "music" in what ? undefined : this.#shown && this.#known.state !== "other" && (this.#ready || this.#known.music) ? this.#shown.music(new Set(onTheirWay(what.waiting ?? this.#known.waiting).flatMap((w) => w.makes ?? []))) : undefined, now = { ...this.#known, ...what, ...this.#going(what.waiting ?? this.#known.waiting, what.moved ?? this.#known.moved), music };
     if (music && this.#known.music && music.time !== this.#known.music.time) this.#from = { place: this.#place(), since: this.#clock.now(), off: 0 }; // from here on it goes by the new tempo
     if ((Object.keys(now) as (keyof Known)[]).every((k) => now[k] === this.#known[k])) return;

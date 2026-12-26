@@ -1,16 +1,16 @@
 // Turns the song's records into what the views draw: app/views/model.ts. After a change it makes again only what the change
 // touched. Everything else is the very same object as before, so its picture is kept.
 import { TICKS_PER_QUARTER, TimeMap } from "../time/map.ts";
-import type { Apart, Goes, GoesBack, Clip, Control, DrumRow, Macro, MacroLink, Master, Node, Placed, Setting, Song, Track } from "../views/model.ts";
+import type { Apart, Goes, GoesBack, Clip, Control, DrumRow, Lack, Macro, MacroLink, Master, Node, Placed, Setting, Song, Track } from "../views/model.ts";
 import type { Note } from "../look/index.ts";
 import { Curves } from "./curves.ts";
 import type { Held, Of } from "./held.ts";
-import type { Moved, Mover, NodeInfo, Ref, SettingInfo, Taken } from "./messages.ts";
+import type { Moved, Mover, NodeInfo, NotLoaded, Ref, SettingInfo, Taken } from "./messages.ts";
 import type { Kind, Settings } from "./records.ts";
 import { amountPlace, amountWords, asNumber, atPlace, moving as words, noteNames, place, written } from "./units.ts";
 
 /** What's only about the song itself. The rest of `Song` is about who's here and what's waiting: see now.ts. */
-export type Music = Pick<Song, "name" | "bars" | "time" | "tempos" | "signatures" | "key" | "sections" | "tracks" | "rows" | "master" | "macros" | "shared" | "recordings" | "off" | "apart"> & { made?: readonly Made[] };
+export type Music = Pick<Song, "name" | "bars" | "time" | "tempos" | "signatures" | "key" | "sections" | "tracks" | "rows" | "master" | "macros" | "shared" | "recordings" | "off" | "apart" | "loading"> & { made?: readonly Made[] };
 /** A player of the song, for its row in the list: what it is and where, how often it plays, and who made it, by name. `master`:
  *  it has a setting of Master's. */
 export interface Made { id: string; name: string; master?: true; what: string; when: string; by: string; setting?: true }
@@ -18,6 +18,15 @@ export interface Made { id: string; name: string; master?: true; what: string; w
 interface TakenHere { node: Ref; setting: string; curve: boolean; file?: "curve" | "song"; since?: string }
 
 const ticks = (beat: number) => Math.round(beat * TICKS_PER_QUARTER);
+const WRONG = { missing: "Sample missing", cant_be_read: "Sample can’t be read", doesnt_fit: "Not enough memory" };
+const megabytes = (bytes: number) => `${Math.ceil(bytes / 1e6)} MB`;
+/** A sample's name and what's wrong with it. */
+function reason(name: string, n: NotLoaded) {
+  if (n.how === "cant_be_read") return `“${name}” can’t be read: ${n.why}`;
+  if (n.how === "doesnt_fit") return `“${name}”: not enough memory. It needs ${megabytes(n.needs)}, and ${megabytes(Math.max(0, n.limit - n.used))} is free.`;
+  return `“${name}” is ${n.how}`;
+}
+
 export const byOrder = (a: { order: number; id: Ref }, b: { order: number; id: Ref }) => a.order - b.order || (a.id < b.id ? -1 : 1);
 /** Where an id stands among those of its kind: the oldest first. */
 const number = (id: Ref) => Number(/\d+$/.exec(id)?.[0] ?? Infinity);
@@ -49,6 +58,9 @@ export class Shown {
   /** Those of them that your own hand is on just now. There's no way back from them yet, but a line has stopped moving them. */
   #mine = new Map<string, Ref>();
   readonly #retaken = new Set<Ref>(); // the nodes to make again because of that
+  #told: readonly NotLoaded[] = [];
+  #unheard = new Map<Ref, NotLoaded>(); // the same, by sample
+  #relacked = false; // that has changed since the song was last made
 
   /** `moving`: where something has a setting now, if that's elsewhere than the song says. `mover`: what that is, if it's known. */
   constructor(held: Held, nodes: readonly NodeInfo[], moving?: (node: Ref, setting: string) => number | undefined, mover?: (node: Ref, setting: string) => Mover | undefined) {
@@ -79,6 +91,45 @@ export class Shown {
     }));
     for (const [all, other] of [[this.#taken, now], [now, this.#taken]] as const) for (const [key, t] of all) if (JSON.stringify(t) !== JSON.stringify(other.get(key))) this.#retaken.add(t.node);
     this.#taken = now;
+  }
+
+  /** The samples that can't be heard now, as dawai last said. */
+  lacks(all: readonly NotLoaded[]) {
+    if (all === this.#told) return;
+    this.#told = all;
+    const now = new Map(all.map((n): [Ref, NotLoaded] => [n.sample, n]));
+    const changed = new Set([...this.#unheard.keys(), ...now.keys()].filter((id) => JSON.stringify(this.#unheard.get(id)) !== JSON.stringify(now.get(id))));
+    this.#unheard = now;
+    if (!changed.size) return;
+    this.#relacked = true;
+    for (const x of [...this.#held.all("node"), ...this.#held.all("entry")]) if (this.#samples(x).some((s) => changed.has(s))) this.#retaken.add(x.id);
+  }
+
+  /** The samples that a node's or an entry's settings name, also by a slice of one. */
+  #samples(x: Of<"node"> | Of<"entry">): Ref[] {
+    return Object.values(x.set ?? {}).flatMap((v) => {
+      if (typeof v !== "object" || !("id" in v)) return [];
+      const id = this.#held.is(v.id, "entry")?.in ?? v.id;
+      return this.#held.is(id as Ref, "sample") ? [id as Ref] : [];
+    });
+  }
+
+  /** What's wrong with the samples these play, with all that's in them. */
+  #lack(nodes: Of<"node">[]): Lack | undefined {
+    if (!this.#unheard.size) return undefined;
+    const played = new Set<Ref>();
+    const add = (n: Of<"node">) => {
+      for (const x of [n, ...this.#held.naming(n.id, "entry").filter((e) => e.in === n.id)]) for (const s of this.#samples(x)) played.add(s);
+      for (const inside of this.#held.naming(n.id, "node")) if (inside.in === n.id) add(inside);
+    };
+    nodes.forEach(add);
+    const unheard = [...played].sort((a, b) => number(a) - number(b)).flatMap((id) => { const n = this.#unheard.get(id); return n ? [n] : []; });
+    const bad = unheard.filter((n) => n.how !== "loading"), told = bad.length ? bad : unheard;
+    if (!told.length) return undefined;
+    const all = unheard.length === played.size, gone = bad.length === played.size, how = new Set(bad.map((n) => n.how)), some = `${bad.length} sample${bad.length > 1 ? "s" : ""}`;
+    const says = !bad.length ? "Loading" : gone && how.size === 1 ? WRONG[[...how][0] as keyof typeof WRONG] : `${some} ${!gone && how.size === 1 && how.has("missing") ? "missing" : "not heard"}`;
+    const why = told.slice(0, 3).map((n) => reason(this.#held.is(n.sample, "sample")!.name, n)).join("\n") + (told.length > 3 ? `\nand ${told.length - 3} more` : "");
+    return { says, why, ...(bad.length && { wrong: true as const }), ...(all && { all: true as const }) };
   }
 
   /** What a setting is called where it isn't beside its control: "Bass cutoff", "Bass level", or a macro's name. */
@@ -119,7 +170,8 @@ export class Shown {
     this.#waiting = waiting;
     for (const id of this.#retaken) if (!changes.has(id)) changes.set(id, this.#held.get(id));
     this.#retaken.clear();
-    if (!first && !changes.size) return this.#song!;
+    if (!first && !changes.size && !this.#relacked) return this.#song!;
+    this.#relacked = false;
     /** Everything a record is part of, up to its track. It's looked up as it was, too: it may have moved, or be gone. */
     const touch = (id: Ref, x = this.#held.get(id)) => {
       stale.add(id);
@@ -159,12 +211,13 @@ export class Shown {
       return now;
     }));
     const was = this.#song, recordings = first || has.has("sample") ? this.#recordings() : was!.recordings, timed = first || has.has("tempo") || has.has("signature");
+    const loading = [...this.#unheard.values()].filter((n) => n.how === "loading" && this.#held.is(n.sample, "sample")).length;
     const time = timed ? this.#time() : was!.time, song = this.#held.is("song", "song");
     const end = tracks.reduce((most, t) => t.placed.reduce((m, p) => Math.max(m, p.from + p.beats), most), 0), bars = end ? time.barAt(ticks(end) - 1) : 0;
     const tempos = timed ? this.#held.all("tempo").sort(byTime).map(({ id, at, bpm, then }) => ({ id, at, bpm, glides: then === "line" })) : was!.tempos;
     const signatures = timed ? this.#held.all("signature").sort(byTime).map(({ id, at, top, bottom }) => ({ id, at, top, bottom })) : was!.signatures;
     return (this.#song = {
-      name: song?.name ?? "", ...(song?.key && { key: song.key }), tempos, signatures,
+      name: song?.name ?? "", ...(loading && { loading: { done: recordings!.length - loading, of: recordings!.length } }), ...(song?.key && { key: song.key }), tempos, signatures,
       off: same(was?.off, [...this.#taken.values()].filter((t) => t.curve && this.#held.is(t.node, "node")).map((t) => this.named(t.node, t.setting))),
       apart: same(was?.apart, this.#apart()),
       bars, time, tracks, made: same(was?.made, this.#made()), rows: kept(was?.rows, rows.map((r) => was?.rows?.find((o) => o.id === r.id && o.name === r.name) ?? { id: r.id as string, name: r.name })), recordings, master: everyone || stale.has("main") ? same(was?.master, this.#master(was?.master)) : was!.master,
@@ -215,11 +268,11 @@ export class Shown {
     const strip = own("level"), [level, pan] = ["level", "pan"].map((id) => this.#settings(strip).find((s) => s.id === id)), mute = own("mute");
     const levelBy = this.#movers(strip, "level", level), panBy = this.#movers(strip, "pan", pan);
     const muteBack = this.#settings(mute).find((s) => s.id === "mute")?.back;
-    const goes = this.#goes(t, nodes), sound = this.#sound(t, nodes, was), drums = this.#rows(sound.nodes, was?.rows);
+    const goes = this.#goes(t, nodes), sound = this.#sound(t, nodes, was), drums = this.#rows(sound.nodes, was?.rows), lack = this.#lack(nodes);
     // Master's are among what every track can show.
     const main = t.id === "main", automation = main ? undefined : this.#curves.track(t, sound, was?.automation);
     return {
-      id: t.id, name: t.name, colour: t.colour, ...(drums && { rows: drums }), ...(sound.plays ? {} : { noNotes: true }), ...(this.#free(t, nodes) && { free: true }),
+      id: t.id, name: t.name, colour: t.colour, ...(drums && { rows: drums }), ...(lack && { lack }), ...(sound.plays ? {} : { noNotes: true }), ...(this.#free(t, nodes) && { free: true }),
       clips: kept(was?.clips, slots),
       placed: kept(was?.placed, clips.filter((c) => c.at !== undefined).sort((a, b) => a.at! - b.at!).map((c) => this.#place(c))),
       level: level?.value ?? 0, levelText: level?.text ?? "", ...(level?.at && { levelAt: level.at, levelSays: level.says, levelMover: level.mover }), ...(levelBy && { levelBy }), ...(level?.back && { levelBack: level.back }),
@@ -470,6 +523,8 @@ export class Shown {
 
   #node(n: Of<"node">, was?: Node[], more: Partial<Node> = {}): Node {
     const hears = this.#hears(n), now = { id: n.id, name: nameOf(n, this.#nodes.get(n.is)), ...(hears && { hears }), settings: this.#settings(n), ...(n.on ? {} : { state: "Off", off: true }), ...more };
+    const lack = !now.state && this.#lack([n]);
+    if (lack) Object.assign(now, { state: lack.says, lack });
     const before = was?.find((x) => x.id === n.id);
     return before && JSON.stringify(before) === JSON.stringify(now) ? before : now;
   }

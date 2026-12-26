@@ -76,7 +76,7 @@ export function Board({ label, boxes, cables, selected, cable, tools, connect, o
     const rest = new Map<string, Area>(), small = k < 1;
     for (const b of boxes) {
       const at = place(b), s = full(b.id);
-      if (b.frame === undefined) rest.set(b.id, { x: at.x * k, y: at.y * k, w: small ? Math.max(44, s.w * k) : s.w, h: small ? (failed(b.state) ? SMALL + 16 : SMALL) : s.h });
+      if (b.frame === undefined) rest.set(b.id, { x: at.x * k, y: at.y * k, w: small ? Math.max(44, s.w * k) : s.w, h: small ? (b.bad || failed(b.state) ? SMALL + 16 : SMALL) : s.h });
     }
     // Closer together, a name may use the room beside its box, up to the next one.
     if (small) for (const b of boxes) {
