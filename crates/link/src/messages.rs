@@ -1800,7 +1800,9 @@ mod tests {
     use super::*;
     use crate::HowBusy;
     use crate::exports::{self, Apart, Export, ExportIs};
-    use crate::measuring::{self, Broke, Clash, Measured, Measurement, MeasurementIs, ToMeasure};
+    use crate::measuring::{
+        self, Broke, Clash, End, FoundPush, Measured, Measurement, MeasurementIs, ToMeasure,
+    };
     use nodes as _;
     use song::saving::text::Reader;
     use song::{
@@ -3411,6 +3413,7 @@ mod tests {
         let one = |how| Measurement {
             number: 3,
             what: ToMeasure::WholeSong,
+            aim: None,
             bars: (1, 64),
             after: 416,
             not_landed: vec![],
@@ -3435,8 +3438,25 @@ mod tests {
             bars: (21, 24),
             ..one(MeasurementIs::Going(0.4049))
         };
+        let push = |how| Measurement {
+            what: ToMeasure::Push,
+            aim: Some(-9.0),
+            ..one(how)
+        };
+        let trying = MeasurementIs::Trying {
+            nth: 2,
+            done: 0.4049,
+        };
+        let too_far = MeasurementIs::Found(FoundPush {
+            push: 24.0,
+            loudness: -9.8,
+            is_reached: false,
+            end: Some(End::Up),
+        });
         for (name, one) in [
             ("dawai-measuring", Some(done)),
+            ("dawai-measuring-trying", Some(push(trying))),
+            ("dawai-measuring-push", Some(push(too_far))),
             ("dawai-measuring-going", Some(going)),
             ("dawai-measuring-failed", Some(one(failed))),
             ("dawai-measuring-none", None),

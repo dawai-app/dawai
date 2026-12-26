@@ -46,6 +46,44 @@ pub enum Push {
     Broke(Vec<Id>),
 }
 
+/// Why no push can be found.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoPush {
+    NoLimiter,
+    /// This limiter is switched off.
+    Off(Id),
+    /// A cable from this moves it.
+    MovedBy(Id),
+    /// This curve does.
+    Automated(Id),
+}
+
+/// The limiter that decides how loud the final mix is, and its setting for that. Only if one number says it: with one that's
+/// off, or that something moves, every try would sound the same.
+pub fn can_find_push(records: &Records) -> Result<(Id, &'static str), NoPush> {
+    let (node, setting) = records.final_mix_louder().ok_or(NoPush::NoLimiter)?;
+    if records.value(node, "on") == Some(false.into()) {
+        return Err(NoPush::Off(node));
+    }
+    let from = records.naming_of(node, Kind::Cable).find_map(|cable| {
+        let cable = records.get(cable)?;
+        let into = cable.get("into").and_then(Value::text) == Some(setting);
+        let to = cable.get("to").and_then(Value::id) == Some(node);
+        cable.get("from")?.id().filter(|_| into && to)
+    });
+    if let Some(from) = from {
+        return Err(NoPush::MovedBy(from));
+    }
+    let curve = records.naming_of(node, Kind::Curve).find(|curve| {
+        let its = records.get(*curve).and_then(|c| c.get("setting")?.text());
+        its == Some(setting) && records.naming_of(*curve, Kind::Point).next().is_some()
+    });
+    match curve {
+        Some(curve) => Err(NoPush::Automated(curve)),
+        None => Ok((node, setting)),
+    }
+}
+
 /// The limiter of an `aim`, and what the line about it needs, once the song has been let go.
 pub(super) struct Aimed {
     pub limiter: (Id, &'static str),
@@ -66,39 +104,33 @@ pub(super) fn aimed(names: &Names, aim: f64) -> Result<Aimed, Refusal> {
     };
     let (node, setting) = limiter;
     let name = names.setting(node, setting);
-    if records.value(node, "on") == Some(false.into()) {
-        let on = format!("{}.on", names.name(node));
-        return Err(Refusal::new(
-            format!("{master}'s limiter is off"),
-            format!(r#"Turn it on first: {{"set": {{"{on}": "on"}}}}"#),
-        ));
-    }
     let moved = |how: String| format!("{name} is {how}, so no one number reaches a loudness");
-    let cable = records.naming_of(node, Kind::Cable).find_map(|cable| {
-        let cable = records.get(cable)?;
-        let into = cable.get("into").and_then(Value::text) == Some(setting);
-        let to = cable.get("to").and_then(Value::id) == Some(node);
-        cable.get("from")?.id().filter(|_| into && to)
-    });
-    if let Some(from) = cable {
-        let by = format!("moved by {}", names.name(from));
-        let fix = "If that can go, disconnect it and ask again";
-        return Err(Refusal::new(moved(by), fix));
-    }
-    let curve = records.naming_of(node, Kind::Curve).find(|curve| {
-        let its = records.get(*curve).and_then(|c| c.get("setting")?.text());
-        its == Some(setting) && records.naming_of(*curve, Kind::Point).next().is_some()
-    });
-    if let Some(curve) = curve {
-        // One that's in a clip is only found with the clip.
-        let clip = records.get(curve).and_then(|c| c.get("in")?.id());
-        let clip = clip.map_or(String::new(), |clip| {
-            format!(r#""in": "{}", "#, names.name(clip))
-        });
-        let fix = format!(
-            r#"If that can go, take its points away and ask again: {{"curve": "{name}", {clip}"are": ""}}"#
-        );
-        return Err(Refusal::new(moved("automated".into()), fix));
+    match can_find_push(records) {
+        Ok(_) => {}
+        Err(NoPush::NoLimiter) => return Err(no_limiter(records, &master)),
+        Err(NoPush::Off(node)) => {
+            let on = format!("{}.on", names.name(node));
+            return Err(Refusal::new(
+                format!("{master}'s limiter is off"),
+                format!(r#"Turn it on first: {{"set": {{"{on}": "on"}}}}"#),
+            ));
+        }
+        Err(NoPush::MovedBy(from)) => {
+            let by = format!("moved by {}", names.name(from));
+            let fix = "If that can go, disconnect it and ask again";
+            return Err(Refusal::new(moved(by), fix));
+        }
+        Err(NoPush::Automated(curve)) => {
+            // One that's in a clip is only found with the clip.
+            let clip = records.get(curve).and_then(|c| c.get("in")?.id());
+            let clip = clip.map_or(String::new(), |clip| {
+                format!(r#""in": "{}", "#, names.name(clip))
+            });
+            let fix = format!(
+                r#"If that can go, take its points away and ask again: {{"curve": "{name}", {clip}"are": ""}}"#
+            );
+            return Err(Refusal::new(moved("automated".into()), fix));
+        }
     }
     let info = crate::about::info(records, node).and_then(|info| info.setting(setting));
     let set = records.value(node, &format!("set.{setting}"));

@@ -4,7 +4,8 @@ import { test } from "node:test";
 import type { Page } from "playwright";
 import { problems } from "../look/check-screen.ts";
 import { settled, theGallery } from "./open.ts";
-import { answered, type Its } from "./pretending.ts";
+import { answered, says, type Its } from "./pretending.ts";
+import type { FindingPush, FoundPush, Measuring } from "../link/messages.ts";
 import { mastered, small } from "../link/songs.ts";
 import type { Id } from "../link/records.ts";
 
@@ -21,7 +22,7 @@ const measured = async (page: Page, loudness: number) => {
   await page.getByRole("button", { name: "Measure", exact: true }).click();
   await page.getByRole("progressbar", { name: "Measuring" }).waitFor();
   await page.evaluate((loudness) => {
-    const { pretend } = window as unknown as Its, now = pretend.measured!;
+    const { pretend } = window as unknown as Its, now = pretend.measured as Measuring;
     pretend.measuring({ ...now, how: "done", found: { loudness, peak: -1, over: 0, balance: [null, null, null, null, null, null], tracks: [] } });
   }, loudness);
 };
@@ -67,6 +68,66 @@ test("the aim is the song's, the whole song is told against it, and the knobs ar
   await answered(page);
   assert.equal((await heard(page)).at(-1), JSON.stringify([{ set: limiter, field: "on", now: false }]));
   await settled(page);
+  assert.deepEqual(await problems(page), []);
+  assert.deepEqual(faults, []);
+});
+
+const START = "Set Push to reach −9", FINDING = "Finding Push for −9";
+const sets = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.heard.filter((m) => m.is === "set_push").length);
+/** Asks for −9 and presses the button. dawai is then at the second try. */
+const finding = async (page: Page) => {
+  await page.locator(".mastering").getByRole("combobox", { name: "Aim for" }).selectOption("−9 LUFS, club");
+  await page.getByRole("button", { name: START }).click();
+  await page.getByRole("progressbar", { name: FINDING }).waitFor();
+  await answered(page);
+  await page.evaluate(() => { const { pretend } = window as unknown as Its; pretend.measuring({ ...(pretend.measured as FindingPush), how: "going", try: 2, done: 0.4 } as FindingPush); });
+  await page.getByText("try 2").waitFor();
+};
+const finds = (page: Page, found: FoundPush) => page.evaluate((found) => { const { pretend } = window as unknown as Its; pretend.measuring({ ...(pretend.measured as FindingPush), how: "found", found } as FindingPush); }, found);
+
+test("Set Push to reach the aim finds it, sets it as one edit, and says how near it got", async () => {
+  const { page, faults } = await open("=master"), part = page.locator(".mastering"), push = part.getByRole("slider", { name: "Push" }), notice = page.locator(".notice");
+  assert.equal(await part.getByRole("button", { name: "Set Push to reach the aim" }).isDisabled(), true, "there's no aim yet");
+  const was = await push.getAttribute("aria-valuetext");
+  await finding(page);
+  assert.equal(await page.getByRole("button", { name: "Measure", exact: true }).isDisabled(), true, "one at a time");
+  assert.equal(await sets(page), 0);
+  await settled(page);
+  assert.deepEqual(await problems(page), []);
+  await finds(page, { push: 4.3, loudness: -9.04, reached: true });
+  await says(page, "Push is +4.3 dB now. The song reaches −9.0 LUFS.");
+  await answered(page);
+  assert.equal(await sets(page), 1);
+  assert.match((await push.getAttribute("aria-valuetext"))!, /4\.3/);
+  await notice.getByRole("button", { name: "Undo" }).click();
+  await answered(page);
+  assert.equal(await push.getAttribute("aria-valuetext"), was);
+
+  await finding(page);
+  await finds(page, { push: 24, loudness: -9.8, reached: false, end: "up" });
+  await says(page, "With Push all the way up, the song reaches −9.8 LUFS, not −9.");
+  await answered(page);
+  await part.getByRole("button", { name: START }).waitFor();
+  assert.deepEqual(await problems(page), []);
+  assert.deepEqual(faults, []);
+});
+
+test("Push isn't set once it's cancelled, or if the song has changed meanwhile", async () => {
+  const { page, faults } = await open("=master"), push = page.locator(".mastering").getByRole("slider", { name: "Push" }), was = await push.getAttribute("aria-valuetext");
+  await finding(page);
+  await page.getByRole("button", { name: `Cancel: ${FINDING}` }).click();
+  await page.getByRole("button", { name: START }).waitFor();
+  await answered(page);
+  assert.equal(await sets(page), 0);
+  assert.equal(await page.locator(".notice").count(), 0, "the person knows");
+
+  await finding(page);
+  await page.locator(".mastering").getByRole("radio", { name: "Off" }).click();
+  await answered(page);
+  await finds(page, { push: 4.3, loudness: -9, reached: true });
+  await says(page, "Push wasn’t set. The song has changed meanwhile. Try again.");
+  await answered(page);
+  assert.equal(await push.getAttribute("aria-valuetext"), was);
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });

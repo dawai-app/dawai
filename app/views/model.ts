@@ -1,7 +1,7 @@
 // What the three views need to be drawn, in plain words. They own none of it: whoever connects them to the core turns
 // the song into this, and turns `Act` into the same actions agents send.
 import type { Message, Meter, Mover, Note, On, Person } from "../look/index.ts";
-import type { Asks, Exporting, Measuring, Found, SettingInfo, SongName } from "../link/messages.ts";
+import type { Asks, Exporting, FindingPush, Measuring, Found, SettingInfo, SongName } from "../link/messages.ts";
 import type { AmountScale } from "../link/units.ts";
 export type { SongName };
 import type { TimeMap } from "../time/map.ts";
@@ -405,13 +405,17 @@ export interface Exports {
  *  dawai has nothing to play on, and won't have. */
 export interface Volume { db: number | "off"; moved?: boolean; muted?: boolean; noSound?: boolean }
 
-/** Which song it is, the number of its newest change, and what's being measured or was last. */
-export interface Measurements { of: string; newest: number; now?: Measuring }
+/** Which song it is, the number of its newest change, and what's being measured or was last. There's one at a time, so either `now`
+ *  or `push`: Push being found for the loudness the song aims for. */
+export interface Measurements { of: string; newest: number; now?: Measuring; push?: FindingPush }
 /** Measuring the song. Only with `Song.measuring`. */
 export interface Measures {
   /** Why it wasn't begun. */
   measure: (what: Measuring["what"]) => Promise<string | undefined>;
   cancelMeasure: (measuring: number) => void;
+  /** Finds Push for the song's aim, and sets it unless it's cancelled or the song changes meanwhile. It says how that went by itself.
+   *  It's over once dawai has begun. */
+  setPush?: () => Promise<void>;
 }
 
 export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs, Partial<Exports>, Partial<Measures> {

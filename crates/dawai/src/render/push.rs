@@ -2,6 +2,7 @@
 //! guesses, plays the bars with that push, measures them and guesses again.
 use super::{Render, What};
 use crate::Off;
+use crate::measuring::Listened;
 use song::{Hold, Records, Step};
 use std::time::Instant;
 use time::Ticks;
@@ -9,6 +10,8 @@ use tools::{Find, Push, Reach};
 
 /// How near counts as reached.
 const NEAR: f64 = 0.1; // LUFS
+/// A loudness, if it's loud enough to have one, and what went wrong on the way.
+type Measured = (Option<f64>, Vec<Off>);
 /// How many tries it gets.
 const RENDERS: usize = 8;
 
@@ -20,6 +23,16 @@ impl Render {
     /// Whoever calls this first refuses a limiter that's off, or whose push something moves: every try
     /// would sound the same then, and the answer would mean nothing.
     pub fn find_push(&self, find: &Find) -> Result<Push, String> {
+        self.find_push_while(find, &|_, _| true)
+    }
+
+    /// The same, and it says which try it's at, from 1, and how far that is, from 0 to 1. Once that gives false it stops, within
+    /// a moment, and there's no push.
+    pub(crate) fn find_push_while(
+        &self,
+        find: &Find,
+        goes_on: &dyn Fn(usize, f64) -> bool,
+    ) -> Result<Push, String> {
         let &Find {
             limiter: (limiter, setting),
             aim,
@@ -79,7 +92,11 @@ impl Render {
             }
             let song = self.song.clone();
             let song = song.with(vec![Step::set(limiter, field.clone(), push)]);
-            let (loudness, off) = self.loudness_of(song.map_err(|no| no.to_string())?)?;
+            let song = song.map_err(|no| no.to_string())?;
+            let nth = tried.len() + 1;
+            let Some((loudness, off)) = self.loudness_of(song, &|done| goes_on(nth, done))? else {
+                return Ok(Push::OutOfTime);
+            };
             took = started.elapsed();
             if !off.is_empty() {
                 return Ok(Push::Broke(off.iter().map(|off| off.node).collect()));
@@ -143,8 +160,12 @@ impl Render {
     }
 
     /// How loud the bars are in this copy of the song, and what went wrong on the way. It's the final mix as it leaves,
-    /// whatever comes after the limiter.
-    fn loudness_of(&self, song: Records) -> Result<(Option<f64>, Vec<Off>), String> {
+    /// whatever comes after the limiter. Nothing if it was stopped: `goes_on` is asked before each piece, with how far it is.
+    pub(crate) fn loudness_of(
+        &self,
+        song: Records,
+        goes_on: &dyn Fn(f64) -> bool,
+    ) -> Result<Option<Measured>, String> {
         let what = match self.what {
             What::Bars { from, to, .. } => What::Bars {
                 from,
@@ -166,10 +187,10 @@ impl Render {
             What::Bars { from, .. } => from,
             _ => Ticks(0),
         };
-        let mut rendering = render.begin()?;
+        let mut listened = Listened::new(render.begin()?, goes_on);
         // As `hear` measures it, so that this and what's said of the song as it is differ only by the push.
-        let loudness = tools::loudness(&mut rendering, from)?;
-        Ok((loudness, rendering.finish().off))
+        let loudness = tools::loudness(&mut listened, from)?;
+        Ok(listened.off().map(|off| (loudness, off)))
     }
 }
 
