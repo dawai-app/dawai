@@ -713,7 +713,8 @@ fn comes_along(songs: u64) {
         // Where both places are the same already there's nothing to do. Whether that's so is seen below.
         let mut draft = desk.song.draft();
         draft.copy_bars(copy.clone()).unwrap();
-        if draft.done().0.is_empty() {
+        let is_nothing = draft.done().0.is_empty();
+        if is_nothing {
             nothing += 1;
         } else {
             desk.does(|draft| draft.copy_bars(copy));
@@ -721,6 +722,10 @@ fn comes_along(songs: u64) {
         let is = seen(desk.song.records(), &fills);
         let places = [from, until, to].map(|at| at as usize);
         let (should, times) = with_a_copy(&before, &fills, places);
+        if is_nothing {
+            let clips = before.iter().any(|(name, all)| name.starts_with("clip") && all[from as usize..until as usize].iter().any(|x| *x != NONE));
+            println!("NOTHING seed {seed}, {from} to {until} at {to}: a clip in the bars: {clips}, the model says nothing changes: {}", should == before);
+        }
         same(
             &is,
             &should,
@@ -729,7 +734,10 @@ fn comes_along(songs: u64) {
         pressed += times;
     }
     assert!(pressed as u64 > songs / 20, "too few fills met: {pressed}");
-    assert!(nothing < songs / 10, "too often nothing happened: {nothing}");
+    assert!(
+        nothing < songs / 10,
+        "too often nothing happened: {nothing}"
+    );
 }
 
 #[test]

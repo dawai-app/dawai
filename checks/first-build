@@ -5,6 +5,6 @@ cargo build --locked --release -p dawai --example edit_speed 2>&1 | tail -n 5
 program="$(ls target/release/examples/edit_speed | head -n 1)"
 nproc
 for time in 1 2 3; do echo "== round $time"; "$program" along; done 2>&1
-cargo test --locked -p song --test bars -- --include-ignored 2>&1 | tail -n 40
+cargo test --locked -p song --test bars -- --include-ignored --nocapture 2>&1 | grep -E 'NOTHING|^test |panicked|not |error' | sort | uniq -c | tail -n 150
 echo "FAILED: on purpose, so that this shows in the log"
 exit 1
