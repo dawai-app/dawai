@@ -6,7 +6,7 @@ import { channels } from "../views/model.ts";
 import { bring, cut, type Bringing, type Brought, type FileHere } from "./bring.ts";
 import { heard, justChanged, type Lately, clipsIn } from "./changed.ts";
 import { Held, made, needs, renamed, withField } from "./held.ts";
-import { VERSION, type Answer, type Ask, type AskName, type Asks, type Chose, type Droppable, type Exporting, type Measuring, type Fault, type Found, type FoundKind, type FromDawai, type ChangeableKeep, type Given, type Kept, type PlayerNow, type Hello, type HelloAgain, type Here, type Looping, type Solo, type SongName, type Stopped, type MadeUp, type Moved, type Mover, type NextBar, type NodeInfo, type NoteTool, type NotLoaded, type SoundInfo, type Next, type PlaceNow, type Plays, type Playing, type Playback, type Ref, type Refused, type Saving, type Silent, type Someone, type Step, type Taken, type TempoTaken, type TurnedOn, type Waiting, type WhatItDid, type Whole, type Volume } from "./messages.ts";
+import { VERSION, type Answer, type Ask, type AskName, type Asks, type Chose, type Droppable, type Exporting, type Measuring, type Fault, type Found, type FoundKind, type FromDawai, type ChangeableKeep, type Given, type Kept, type PlayerNow, type Hello, type HelloAgain, type Here, type Looping, type Solo, type SongName, type Stopped, type MadeUp, type Moved, type Mover, type NextBar, type NodeInfo, type NoteTool, type NotLoaded, type SoundInfo, type Next, type PlaceNow, type Plays, type Playing, type Playback, type Ref, type Refused, type Saving, type Silent, type Someone, type Step, type Taken, type TempoTaken, type TurnedOn, type Waiting, type WhatItDid, type Whole, type Volume, type Trouble } from "./messages.ts";
 import type { Edit, Id, Past } from "./records.ts";
 import type { More } from "./off.ts";
 import { boxesKeptOf, clipsKeptOf, keptOf, stillGoing, type Gone, type GoneBox, type GoneClip, onTheirWay } from "./going.ts";
@@ -82,6 +82,7 @@ export interface Known {
   playback: Playback;
   volume?: Volume; // nothing from a dawai that has none
   saving?: Saving; // nothing until this dawai has said it
+  troubles: readonly Trouble[]; // what's wrong with the song although it's open
   next: Next;
   happened: readonly Happened[]; // newest first, also from before this window opened
   gone: Partial<Record<Id, string>>; // the names of tracks that have been removed
@@ -207,7 +208,7 @@ export class Dawai {
   constructor(connect: Connect, clock = REAL) {
     this.#connect = connect;
     this.#clock = clock;
-    this.#known = { state: "opening", nodes: [], noteTools: [], sounds: [], you: "", there: false, takes: new Set(), people: [], waiting: [], plays: [], going: [], goingClips: [], goingBoxes: [], moved: [], taken: [], given: [], notLoaded: [], players: [], keeps: [], exports: [], clipped: false, peaks: {}, lately: [], looped: [], turnedOn: [], bars: [], playback: { playing: false, turn: 0, place: { at: 0, running: 0 }, unheard: false }, next: {}, happened: [], gone: {}, songs: 0, restarted: 0 };
+    this.#known = { state: "opening", troubles: [], nodes: [], noteTools: [], sounds: [], you: "", there: false, takes: new Set(), people: [], waiting: [], plays: [], going: [], goingClips: [], goingBoxes: [], moved: [], taken: [], given: [], notLoaded: [], players: [], keeps: [], exports: [], clipped: false, peaks: {}, lately: [], looped: [], turnedOn: [], bars: [], playback: { playing: false, turn: 0, place: { at: 0, running: 0 }, unheard: false }, next: {}, happened: [], gone: {}, songs: 0, restarted: 0 };
     this.#open();
   }
 
@@ -613,6 +614,7 @@ export class Dawai {
       case "playback": this.#at(m.playback.place, m.playback.playing && this.#known.playback.playing && m.playback.turn === this.#known.playback.turn); return this.#tell({ playback: m.playback });
       case "volume": return this.#tell({ volume: m.volume });
       case "saving": return this.#tell({ saving: m.saving });
+      case "troubles": return this.#tell({ troubles: m.troubles });
       case "moved": this.#held.moves(m.moved); return this.#tell({ moved: m.moved });
       case "next": return this.#tell({ next: m.next });
       case "answer":
@@ -706,7 +708,7 @@ export class Dawai {
     const { songs } = this;
     this.#moved = false;
     this.#takes(m.taken, m.people);
-    this.#tell({ state: "on", fault: undefined, taken: m.taken, tempoTaken: m.tempo_taken ?? undefined, turnedOn: this.#turnedOn(m.turned_on ?? []), given: m.given ?? [], notLoaded: m.not_loaded ?? [], players: m.players ?? [], keeps: m.keeps ?? [], exports: m.exports ?? [], measuring: m.measuring ?? undefined, people: this.#people(m.people), waiting: m.waiting, lately: missed ? [] : this.#heard(m.waiting), plays: m.plays, moved: m.moved, loop: m.loop, solo: m.solo, bars: m.bars ?? [], playback: m.playback, saving: m.saving, volume: m.volume, next: m.next, songs, openedBy: this.#hello?.opened_by, songBefore: this.#hello?.before, notes: this.#hello?.notes, run: this.#hello?.run, ...(m.happened && { happened: this.#before(m.happened), gone: { ...this.#known.gone, ...m.gone } }), ...lost });
+    this.#tell({ state: "on", fault: undefined, taken: m.taken, tempoTaken: m.tempo_taken ?? undefined, turnedOn: this.#turnedOn(m.turned_on ?? []), given: m.given ?? [], notLoaded: m.not_loaded ?? [], players: m.players ?? [], keeps: m.keeps ?? [], exports: m.exports ?? [], measuring: m.measuring ?? undefined, people: this.#people(m.people), waiting: m.waiting, lately: missed ? [] : this.#heard(m.waiting), plays: m.plays, moved: m.moved, loop: m.loop, solo: m.solo, bars: m.bars ?? [], playback: m.playback, saving: m.saving, troubles: m.troubles ?? [], volume: m.volume, next: m.next, songs, openedBy: this.#hello?.opened_by, songBefore: this.#hello?.before, notes: this.#hello?.notes, run: this.#hello?.run, ...(m.happened && { happened: this.#before(m.happened), gone: { ...this.#known.gone, ...m.gone } }), ...lost });
     if (!this.#places) this.#watchPlace();
     if (this.isAttended()) this.here();
     for (const p of this.#plain) if (p.ask === undefined) this.#put(p, { ...p.plain!, ask: ++this.#asks });

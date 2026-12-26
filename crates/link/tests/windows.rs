@@ -3,7 +3,7 @@ use common::{Desk, SECRET, Window, agent};
 use link::{OfSongs, SongsWent, WantsExport};
 use nodes as _;
 use serde_json::{Value, json};
-use song::saving::Sound;
+use song::saving::{Sound, Trouble};
 use song::{
     AddNode, AddTrack, By, ClipAt, CurveOf, HoldSwitch, Id, Kind, NewClip, NewNote, Place,
     PutPoints, Records, RowAt, Song, Step, Timed, Who,
@@ -854,6 +854,22 @@ fn everyone_hears_that_saving_fails_and_works_again() {
 
     desk.does(|dawai| dawai.saving = link::Saving::Yes);
     assert_eq!(window.hears("saving")["saving"], json!({"saving": "yes"}));
+}
+
+/// Those that are there hear it when it begins and when it's over, and one that comes later in the whole song.
+#[test]
+fn everyone_hears_what_is_wrong_with_the_song() {
+    let desk = Desk::new();
+    let mut window = desk.window();
+    let whole = window.greet(SECRET, None).1;
+    assert_eq!(whole["troubles"], json!([]));
+    desk.does(|dawai| dawai.troubles = vec![Trouble::OldestLost, Trouble::NearlyFull]);
+    let both = json!([{"what": "oldest_lost"}, {"what": "nearly_full"}]);
+    assert_eq!(window.hears("troubles")["troubles"], both);
+    assert_eq!(desk.window().greet(SECRET, None).1["troubles"], both);
+    desk.does(|dawai| dawai.troubles.truncate(1));
+    let left = json!([{"what": "oldest_lost"}]);
+    assert_eq!(window.hears("troubles")["troubles"], left);
 }
 
 /// Two windows each ask for everything to be saved, at different moments. Neither holds up what's asked after it, and each hears

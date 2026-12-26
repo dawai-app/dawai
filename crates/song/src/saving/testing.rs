@@ -2,11 +2,12 @@
 //! [`Saver`](super::Saver), which does the same on a thread.
 use super::samples::{add, put_back};
 use super::write::Writer;
-use super::{Begun, CantOpen, Disk, Ending, Opened, begin, open_on};
+use super::{Begun, CantOpen, Disk, Ending, Note, Opened, begin, open_on};
 use crate::aside::{LOT, Numbers};
 use crate::{Nodes, People, Song};
 use std::io;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 /// The song as [`make_from`](super::make_from) begins with it, and the last number that was given out before.
@@ -35,7 +36,7 @@ impl<D: Disk> Steps<D> {
     }
 
     /// The song, and what was wrong with it.
-    pub fn open(disk: D, nodes: Arc<Nodes>) -> Result<(Song, Steps<D>, Vec<String>), String> {
+    pub fn open(disk: D, nodes: Arc<Nodes>) -> Result<(Song, Steps<D>, Vec<Note>), String> {
         let Begun {
             song,
             writer,
@@ -114,12 +115,24 @@ pub fn open_slowly(
     nodes: Arc<Nodes>,
     holds: Arc<Mutex<()>>,
 ) -> Result<Opened, CantOpen> {
-    open_on(folder, nodes, |disk| Slow { disk, holds })
+    let full = Arc::default();
+    open_on(folder, nodes, |disk| Slow { disk, holds, full })
+}
+
+/// The same on a disk that, for as long as this says so, has room for what's added to the history and for no whole file.
+pub fn open_nearly_full(
+    folder: &Path,
+    nodes: Arc<Nodes>,
+    full: Arc<AtomicBool>,
+) -> Result<Opened, CantOpen> {
+    let holds = Arc::default();
+    open_on(folder, nodes, |disk| Slow { disk, holds, full })
 }
 
 struct Slow<D> {
     disk: D,
     holds: Arc<Mutex<()>>,
+    full: Arc<AtomicBool>,
 }
 
 impl<D: Disk> Slow<D> {
@@ -134,7 +147,10 @@ impl<D: Disk> Disk for Slow<D> {
         self.waits().read(name)
     }
     fn write(&mut self, name: &str, all: &[u8]) -> io::Result<()> {
-        self.waits().write(name, all)
+        match self.full.load(Ordering::SeqCst) {
+            true => Err(io::ErrorKind::StorageFull.into()),
+            false => self.waits().write(name, all),
+        }
     }
     fn add(&mut self, name: &str, after: u64, more: &[u8]) -> io::Result<()> {
         self.waits().add(name, after, more)
