@@ -56,3 +56,4 @@
 - **A log that answers 404** is in the zip of `actions/runs/<id>/logs`.
 - **A commit with a pull request open has a second run,** which tests nothing and ends in seconds: find yours by `display_title`. After a failed push, a run by hand takes the old commit: look with `git ls-remote` first.
 - **`checks/quick/rust-reads` compiles the whole workspace,** though its name doesn't say so.
+- **A new or changed `in_full` test** runs once by itself in your throwaway run before the queue.
