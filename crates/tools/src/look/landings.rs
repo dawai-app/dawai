@@ -24,6 +24,15 @@ pub(crate) fn under_way(stage: &Stage, me: &Who) -> Landings {
         .collect()
 }
 
+/// Whether this edit or cue has landed, as far as the log still knows.
+pub(crate) fn has_landed(stage: &Stage, number: u64) -> bool {
+    let mut noted = stage.log_since(number).filter_map(|entry| entry.noted);
+    noted.any(|noted| {
+        let mut edits = noted.landed.iter().flat_map(|together| &together.edits);
+        edits.any(|one| *one == number) || noted.cues.contains(&number)
+    })
+}
+
 /// Does what `edit`, `undo` or `cue` does, and remembers what waits once it's done. What the call itself takes off the list
 /// is forgotten: the agent did that, and an edit that's undone before it's heard counts as landed in the log.
 pub(crate) fn around<T>(call: &mut Call, does: impl FnOnce(&mut Call) -> T) -> T {

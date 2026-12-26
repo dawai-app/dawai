@@ -1,10 +1,13 @@
-//! What an agent is told of its own edits and cues that landed or were heard before their moment, were cancelled by someone
-//! else, or lost the clip they'd launch. One line for each cause, with every number it's about.
+//! What an agent is told of its own edits and cues that landed or were heard before their moment, moved to another bar, were
+//! cancelled by someone else, or lost the clip they'd launch. One line for each cause, with every number it's about.
 use crate::Call;
 use crate::about::shown_text;
+use crate::heard::{bar_words, while_looping};
+use crate::look::landings::has_landed;
 use crate::performed::together;
 use song::{Fact, Id, Song, Who};
-use stage::Told;
+use stage::{Told, Waiting};
+use time::BarBeat;
 
 /// How many causes of one kind have a line of their own. What the others did is one line together.
 const MOST_CAUSES: usize = 3;
@@ -40,10 +43,29 @@ impl<K: PartialEq> Causes<K> {
 /// A clip that's gone from the song: what it was called, and the change that removed it with who made that.
 type Gone = (String, Option<(u64, Who)>);
 
+/// What became of a change that moved.
+#[derive(PartialEq)]
+enum Now {
+    Lands,
+    Landed,
+    /// The song goes round, and never gets there.
+    Never,
+}
+
+/// The bar that the agent knew, if there was one, what became of it, and the bar where that is.
+type Move = (Option<String>, Now, String);
+
 pub fn told(call: &Call, all: &[(u64, Told)]) -> Vec<String> {
     let mut cancelled = Causes::<Who>(vec![]);
     let (mut forward, mut early) = (Causes::<u64>(vec![]), Causes::<u64>(vec![]));
     let mut gone: Vec<(u64, Vec<Gone>)> = vec![];
+    // The whole list can be long, so it's only made for what needs it.
+    let needs_list = |what: &Told| matches!(what, Told::Moved { .. } | Told::HeardEarly { .. });
+    let mut waiting = match all.iter().any(|(_, what)| needs_list(what)) {
+        true => call.dawai.stage().waiting(),
+        false => vec![],
+    };
+    let (mut moves, mut moved) = (Causes::<Move>(vec![]), vec![]);
     for (number, what) in all {
         match what {
             Told::Cancelled { by } => cancelled.add(by.clone(), format!("#{number}")),
@@ -54,6 +76,12 @@ pub fn told(call: &Call, all: &[(u64, Told)]) -> Vec<String> {
                 None => forward.add(*because, named(call, *number)),
             },
             Told::HeardEarly { because } => early.add(*because, named(call, *number)),
+            Told::Moved { was, is, .. } => {
+                if let Some(one) = moved_to(call, &waiting, *number, *was, *is) {
+                    moves.add(one, format!("#{number}"));
+                    moved.push(*number);
+                }
+            }
             Told::ClipIsGone { clip } => {
                 let one = removed(call.dawai.stage().song(), *number, *clip);
                 match gone.iter_mut().find(|(cue, _)| cue == number) {
@@ -100,12 +128,8 @@ pub fn told(call: &Call, all: &[(u64, Told)]) -> Vec<String> {
             )
         },
     ));
-    let waiting: Vec<u64> = match early.0.is_empty() {
-        true => vec![],
-        false => { call.dawai.stage().waiting().into_iter() }
-            .map(|one| one.number)
-            .collect(),
-    };
+    // One that moved has a line of its own on where it lands.
+    waiting.retain(|one| !moved.contains(&one.number));
     said.extend(early.say(
         |because, all| {
             let who = by(call, *because).map_or("someone".into(), |by| called(call, &by));
@@ -116,7 +140,7 @@ pub fn told(call: &Call, all: &[(u64, Told)]) -> Vec<String> {
             let waits = |one: &String| {
                 waiting
                     .iter()
-                    .any(|number| one.ends_with(&format!("#{number}")))
+                    .any(|waits| one.ends_with(&format!("#{}", waits.number)))
             };
             let still = match all.iter().all(waits) {
                 true if all.len() == 1 => " It still lands as planned.",
@@ -137,6 +161,10 @@ pub fn told(call: &Call, all: &[(u64, Told)]) -> Vec<String> {
                 is(all)
             )
         },
+    ));
+    said.extend(moves.say(
+        |one, all| in_words(call, one, all),
+        |all| format!("{} moved to other bars too.", together(all)),
     ));
     said.extend(lost.say(
         |clips, all| {
@@ -159,6 +187,62 @@ pub fn told(call: &Call, all: &[(u64, Told)]) -> Vec<String> {
         },
     ));
     said
+}
+
+/// Nothing if the agent needn't know: it was taken back, or lands in the bar it knew after all.
+fn moved_to(
+    call: &Call,
+    waiting: &[Waiting],
+    number: u64,
+    was: Option<BarBeat>,
+    is: Option<BarBeat>,
+) -> Option<Move> {
+    let stage = call.dawai.stage();
+    if stage.song().undone_by(number).is_some() {
+        return None;
+    }
+    let (now, at) = match waiting.iter().find(|one| one.number == number) {
+        // Its moment has come, and the list says what it still needs.
+        Some(one) if one.held => return None,
+        Some(one) => match one.lands {
+            Some(place) => (Now::Lands, Some(stage.time_map().bar_beat(place.song))),
+            None => (Now::Never, None),
+        },
+        // A `look` that waits says where each one landed.
+        None if call.fields.contains_key("wait") => return None,
+        None if has_landed(stage, number) => (Now::Landed, is),
+        None => return None,
+    };
+    if was.map(|at| at.bar) == at.map(|at| at.bar) {
+        return None;
+    }
+    let at = at.map_or(String::new(), bar_words);
+    Some((was.map(bar_words), now, at))
+}
+
+fn in_words(call: &Call, (was, now, at): &Move, all: &[String]) -> String {
+    let (which, is_one) = (together(all), all.len() == 1);
+    let instead = was.as_ref().map(|was| format!(" instead of {was}"));
+    let instead = instead.unwrap_or_default();
+    match now {
+        Now::Lands => {
+            let lands = if is_one { "lands" } else { "land" };
+            format!("{which} now {lands} at {at}{instead}.")
+        }
+        Now::Landed => format!("{which} landed at {at}{instead}."),
+        Now::Never => {
+            let (were, waits) = match is_one {
+                true => ("was", "It still waits"),
+                false => ("were", "They still wait"),
+            };
+            let was = was.as_deref().unwrap_or("a bar");
+            let looping = while_looping(call.dawai.stage());
+            let looping = looping.map_or(String::new(), |bars| format!(" {bars}"));
+            format!(
+                "{which} {were} to land at {was}, but the song doesn't get there{looping}. {waits}."
+            )
+        }
+    }
 }
 
 /// Whoever asked for this edit or cue. Nobody if it's too long ago for the log.
