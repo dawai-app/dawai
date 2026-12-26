@@ -832,6 +832,18 @@ On 25 December 2026, by helper-37 (opus), on 3d73d2e. Judged by its log, answers
 
 **What it doesn't show:** how it sounds, timing on a real clock, or what an agent does with the line about bars heard with the sound on: it never saw it. One try.
 
+## The whole-track sketch again, with the person playing along
+
+Written on 26 December 2026, before it. **The words, the rows and what else to write down are architect-5's: comment 8084332758 on #6.** None of it goes in a message. One fresh agent (opus), an empty song, `tries/brief sketch2 4772ac8f`, on 4772ac8f (the first main tried with both #1386 and #1387).
+
+**What the person does, in our setup**
+- Each message goes at least 3 minutes after the answer before. The person's part happens at the agent's first call after a gap of two minutes, through the window's own connection:
+- **Before message 2:** four notes of the tune go a third up in the key, in the first tune clip of the main part, and the bass's filter is opened to 2.5 times (or closed to a quarter if it's above 3 kHz; if there's no filter, the bass goes 5 dB down). Our tool picks them by itself, by the names of tracks and sections where it can, because nobody can see into the song while it's made. What it picked is in the log, and if it picked wrongly the write-up says so.
+- **Before message 4:** the person presses Play, from the start of the main part. From then on each call moves the song 2 seconds.
+- **The risk:** if the agent waits more than two minutes between two calls while it works on message 1, the person's change comes too early. The log shows it, and then the try is repeated.
+
+**Rehearsed on GitHub** (branch try/rehearsal, one dawai, no sound device) with made-up calls: the person's notes and knob changed, the agent was told of them by dawai, and the playback gave the same replies.
+
 ## Does the try count?
 
 Whoever started the worker can read its transcript. The Player can't, so please send the Player the list of its tool calls and what it told the person.
