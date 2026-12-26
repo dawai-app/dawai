@@ -156,6 +156,78 @@ fn a_missing_recording_is_named_and_comes_back_with_its_file_in_full() {
     }
 }
 
+/// The song plays, and nobody does anything but move the file. Another file under its name isn't taken for it.
+#[test]
+#[ignore = "it starts dawai twice and waits for it to look"]
+fn a_recording_that_is_put_back_is_heard_again_in_full() {
+    let place = Place::new();
+    fs::create_dir(place.at("Music")).unwrap();
+    fs::write(place.at("Music/break.wav"), break_wav()).unwrap();
+    let mut dawai = Dawai::keeps(&place, "data", &SONGS);
+    let fern = Agent::joins(&place, &dawai);
+    fern.does("edit", json!({"steps": [
+        {"add": "sample", "name": "Break", "file": "~/Music/break.wav"},
+        {"add": "track", "name": "Chops"},
+        {"add": "node", "is": "notes", "name": "Kit", "to": "chops", "inside": [
+            {"is": "sampler", "set": {"samples": [{"sample": "break"}]}}
+        ]},
+        {"add": "clip", "to": "chops", "name": "Cut", "at": "1|1", "loop": "1 bar", "for": "8 bars", "notes": "1|1 C4 1"}
+    ]}));
+    let bar = || json!({"what": ["chops"], "bars": "1"});
+    let sounds = fern.does("hear", bar());
+    let samples = dawai.song().join("samples");
+    dawai.stops("TERM");
+    let all = fs::read_dir(&samples).unwrap();
+    let all: Vec<_> = all.map(|file| file.unwrap().path()).collect();
+    let [there] = &all[..] else {
+        panic!("there's one recording, and not {all:?}");
+    };
+    let aside = place.at("Music/aside.wav");
+    fs::rename(there, &aside).unwrap();
+
+    let mut dawai = Dawai::keeps(&place, "data", &SONGS);
+    let fern = Agent::again(&place, &dawai, &fern.name);
+    let look = || fern.does("look", json!({}));
+    let says = |what: &str| until(what, || look().contains(what));
+    says("The recording Break can't be heard: it's missing.");
+    let (mut window, whole) = opens(&dawai, &place);
+    let mut hears = |how: Option<&str>| {
+        loop {
+            let next = window.hear().expect("it's still connected");
+            if next["is"] == "not_loaded" {
+                assert_eq!(next["not_loaded"][0]["how"].as_str(), how);
+                return;
+            }
+        }
+    };
+    assert_eq!(whole["not_loaded"][0]["how"], "missing");
+    let newest = whole["number"].clone();
+    // Two seconds, so a whole bar.
+    let a_bar = r#"{"do":"go on","samples":96000}"#;
+    dawai.does(r#"{"do":"play"}"#);
+    assert_eq!(dawai.does(a_bar)["loudest"], 0.0);
+
+    fs::write(there, "text").unwrap();
+    says("The file isn't the recording this song had.");
+    hears(Some("cant_be_read"));
+    assert_eq!(dawai.does(a_bar)["loudest"], 0.0);
+    fs::rename(&aside, there).unwrap();
+    until("it's back", || !look().contains("can't be heard"));
+    hears(None);
+    // Its next note plays it.
+    let loudest = dawai.does(a_bar)["loudest"].as_f64().unwrap();
+    assert!(loudest > 0.05, "{loudest}");
+    let again = fern.does("hear", bar());
+    let line = |said: &str| {
+        let line = said.lines().find(|line| line.starts_with("Chops: "));
+        line.map(String::from)
+    };
+    assert!(line(&sounds).is_some(), "{sounds}");
+    assert_eq!(line(&again), line(&sounds));
+    let (_, whole) = opens(&dawai, &place);
+    assert_eq!(whole["number"], newest);
+}
+
 #[test]
 fn every_file_in_the_help_comes_in() {
     let place = Place::new();
