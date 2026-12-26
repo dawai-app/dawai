@@ -13,6 +13,8 @@ mod agent;
 mod exports;
 #[path = "together/files.rs"]
 mod files;
+#[path = "together/instrument.rs"]
+mod instrument;
 #[path = "together/jam.rs"]
 mod jam;
 #[path = "together/people.rs"]
@@ -21,6 +23,10 @@ mod people;
 mod picks;
 #[path = "together/ramp.rs"]
 mod ramp;
+#[path = "together/restart.rs"]
+mod restart;
+#[path = "together/rewrites.rs"]
+mod rewrites;
 #[path = "together/songs.rs"]
 mod songs;
 #[path = "together/still_heard.rs"]
