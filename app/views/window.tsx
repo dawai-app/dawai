@@ -342,10 +342,10 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
     setOpen(true);
     intoSight(track);
   };
-  /** The copy has another id each time, and what was picked goes over to it. */
+  /** A copy has another id each time, and what was picked goes over to it. */
   const changePut = async (put: Put, from: number, bars: number) => {
-    const had = picked.clips.has(put.id), done = (await act.changePut(put, from, bars)) || undefined;
-    if (had && done && "id" in done) picked.choose([...[...picked.clips].filter((c) => c !== put.id), done.id], picked.place);
+    const old = put.copies.map((c) => c.id), had = old.map((id) => picked.clips.has(id)), done = (await act.changePut(put, from, bars)) || undefined;
+    if (had.includes(true) && done && "ids" in done) picked.choose([...[...picked.clips].filter((c) => !old.includes(c)), ...done.ids.filter((_, i) => had[i])], picked.place);
     return done;
   };
   const inSong = (m: Said) => (trouble || m.show === undefined ? [] : [{ name: "Show it", onPress: () => { onSaid(m.id); toClip(m.show!); } }]);
