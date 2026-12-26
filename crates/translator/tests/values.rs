@@ -138,19 +138,25 @@ impl Break {
     }
 }
 
+/// Its samples, one by one.
+fn all(audio: &Audio) -> Vec<[f32; 2]> {
+    let sound = &audio.sound;
+    (0..sound.len()).map(|i| sound.get(i).unwrap()).collect()
+}
+
 #[test]
 fn a_recording_is_played_as_the_song_says() {
     let mut b = Break::new();
     let whole = b.sound().unwrap();
     assert_eq!((whole.rate, whole.root), (48_000.0, 57.0));
     assert_eq!((whole.beats, whole.loops), (Some(4.0), Some((10, 90))));
-    assert_eq!(whole.sound[..], counting(100)[..]);
+    assert_eq!(all(&whole), counting(100));
     assert!(Arc::ptr_eq(&whole, &b.sound().unwrap()), "it's kept");
     // With another root it's another recording, but its sound isn't copied.
     b.desk.set(b.sample, "root", 60.0);
     let moved = b.sound().unwrap();
     assert_eq!(moved.root, 60.0);
-    assert!(Arc::ptr_eq(&moved.sound, &whole.sound));
+    assert!(moved.sound.is(&whole.sound));
     b.desk.set(b.sample, "beats", 8.0);
     assert_eq!(b.sound().unwrap().beats, Some(8.0));
     b.desk.set(b.sample, "loop_to", 80i64);
@@ -158,7 +164,7 @@ fn a_recording_is_played_as_the_song_says() {
     // Another file under the same name, just as long.
     let other = vec![[0.5; 2]; 100];
     b.desk.recordings.add("break.wav", RATE, other.clone());
-    assert_eq!(b.sound().unwrap().sound[..], other[..]);
+    assert_eq!(all(&b.sound().unwrap()), other);
     // A longer one plays as far as the song says, and one that ends before the loop begins has none.
     b.desk.recordings.add("break.wav", RATE, counting(120));
     assert_eq!(b.sound().unwrap().sound.len(), 100);
@@ -202,14 +208,15 @@ impl Break {
 /// It has this part of the recording, and its last `fades` samples go down to nothing in a straight line.
 #[track_caller]
 fn is_part(sound: &Audio, part: std::ops::Range<usize>, fades: usize) {
+    let sound = all(sound);
     let whole = &counting(1000)[part];
-    assert_eq!(sound.sound.len(), whole.len());
+    assert_eq!(sound.len(), whole.len());
     let full = whole.len() - fades;
-    assert_eq!(sound.sound[..full], whole[..full]);
+    assert_eq!(sound[..full], whole[..full]);
     for i in 0..fades {
         let left = 1.0 - (i + 1) as f32 / fades as f32;
         for side in 0..2 {
-            let (is, wants) = (sound.sound[full + i][side], whole[full + i][side] * left);
+            let (is, wants) = (sound[full + i][side], whole[full + i][side] * left);
             assert!(
                 (is - wants).abs() < 1e-3,
                 "at {}: {is}, not {wants}",
@@ -217,7 +224,7 @@ fn is_part(sound: &Audio, part: std::ops::Range<usize>, fades: usize) {
             );
         }
     }
-    assert_eq!(sound.sound.last(), Some(&[0.0; 2]));
+    assert_eq!(sound.last(), Some(&[0.0; 2]));
 }
 
 #[test]
@@ -283,7 +290,7 @@ fn a_file_shorter_than_the_song_says_plays_as_far_as_it_goes() {
     let (mut b, [_, middle, last]) = Break::cut([0, 250, 750]);
     b.desk.recordings.add("long.wav", RATE, counting(400));
     is_part(&b.slice(middle), 250..400, MS);
-    assert!(b.slice(last).sound.is_empty());
+    assert_eq!(b.slice(last).sound.len(), 0);
 }
 
 #[test]

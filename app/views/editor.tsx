@@ -12,7 +12,7 @@ import { PAUSE, useScrolling, zoomKey } from "./scroll.ts";
 import { forTrack, type Opened, type Part, type Slots, type TabPart } from "./slot.ts";
 import { CopyToClips } from "./tabs/notes.tsx";
 import { useSeen, useWide, type Timeline } from "./timeline.ts";
-import { LoopLength } from "./typed.tsx";
+import { DoubleLoop, LoopLength } from "./typed.tsx";
 
 const USUAL = 344, LEAST = 180, ABOVE = 230; // pixels. ABOVE: what the view above it always keeps, with the space round it
 
@@ -94,6 +94,7 @@ export function Editor({ part, tabs, keeping, track: channel, clip, tab, onTab, 
         <Choices tabs label="What to edit" options={names} value={name} onChoose={(name) => onTab(mine[names.indexOf(name)]!.id)} />
         {on.ofClip && shown && <span className="clip-name" title={shown.name}>{shown.name}</span>}
         {on.ofClip && shown && <LoopLength key={clipId(track, shown)} song={song} clip={shown} at={placed?.from} act={p.act} />}
+        {on.ofClip && shown && <DoubleLoop song={song} clip={shown} at={placed?.from} act={p.act} />}
         <span className="gap" />
         {on.ofClip && shown && zoomed && <Button small onPress={() => whole.whole()}>Whole clip</Button>}
         {on.ofClip && clip && <Button onPress={() => void p.act.putInSong(clip.id!, changeBar(song, now.beat(), true).at)}>Put in the song</Button>}

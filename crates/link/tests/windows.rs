@@ -1209,6 +1209,17 @@ fn an_export_is_read_whole_or_refused_and_can_be_cancelled() {
     let stems = arrived(&mut window).wants;
     assert_eq!(stems, wants(true, None, None, "32-bit float", 44_100));
 
+    let ask = window.asks(json!({"is": "show_export", "export": "/Songs/Rain song.wav"}));
+    let no = window.until(ask).pop().unwrap();
+    let wrong = no["wrong"].to_string();
+    assert!(wrong.contains("which export"), "{wrong}");
+    let ask = window.asks(common::example("window-show_export"));
+    let shows = arrived(&mut window);
+    assert_eq!(shows.wants, OfSongs::ShowExport(2));
+    desk.answers(shows, SongsWent::Shown);
+    let said = window.until(ask).pop().unwrap();
+    assert_eq!(said, json!({"is": "answer", "ask": ask}));
+
     let ask = window.asks(json!({"is": "cancel_export", "export": 3}));
     assert_eq!(window.until(ask).pop().unwrap()["why"], "not_there");
     let ask = window.asks(json!({"is": "cancel_export", "export": 2}));
@@ -1528,7 +1539,7 @@ fn every_example_of_an_action_is_done() {
         assert_eq!(answer["is"], "change", "{}: {answer}", path.display());
         done += 1;
     }
-    assert_eq!(done, 32);
+    assert_eq!(done, 33);
 }
 
 /// The change says which bars were moved, so a window can take its loop along. So does the change that takes it back.
@@ -1835,6 +1846,25 @@ fn note_tools_take_so_many_notes_in_one_edit() {
     assert_eq!(answer["is"], "refused", "{answer}");
     let ask = window.asks(json!({"is": "edit", "steps": [up]}));
     assert_eq!(window.until(ask).pop().unwrap()["is"], "change");
+}
+
+#[test]
+fn a_loop_that_is_doubled_says_how_much_past_its_end_was_removed() {
+    let (_desk, mut window, [_, _, clip]) = with_a_clip();
+    let notes = [0, 7, 9, 10].map(|at| json!({"at": at, "pitch": 40, "len": 2, "vel": 90}));
+    let put = json!({"do": "put_notes", "in": clip, "notes": notes});
+    let ask = window.asks(json!({"is": "edit", "steps": [put]}));
+    window.until(ask);
+    let double = json!({"do": "double_loop", "id": clip});
+    let mut doubled = || {
+        let ask = window.asks(json!({"is": "edit", "steps": [double]}));
+        window.until(ask).pop().unwrap()
+    };
+    let answer = doubled();
+    let told = &answer["answer"]["outcome"]["past_end"];
+    let should = json!([{"id": clip, "notes": 2, "points": 0}]);
+    assert_eq!(told, &should, "{answer}");
+    assert_eq!(doubled()["answer"].get("outcome"), None);
 }
 
 /// What else it cost is in the lines.

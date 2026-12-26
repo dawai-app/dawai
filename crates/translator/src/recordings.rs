@@ -1,5 +1,5 @@
 //! The recordings that are loaded, and what's made of them for the engine.
-use kit::Audio;
+use kit::{Audio, Piece};
 use song::{Id, Kind, Record, Records, Value};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -49,7 +49,8 @@ struct Cut {
     root: f32,
     beats: Option<f32>,
     loops: Option<(usize, usize)>,
-    /// How many of its last samples fade out. Only a slice does.
+    /// How many of its last samples fade out. Only a slice does. A Notes box brings each note in over 1 ms in the same way, so a
+    /// slice that goes and the next one that comes add up to the recording.
     fades: usize,
 }
 
@@ -68,30 +69,13 @@ impl Cut {
             root: self.root,
             beats: self.beats,
             loops: self.loops,
-            sound: match &self.of.sound {
-                all if (self.from, self.to, self.fades) == (0, all.len(), 0) => all.clone(),
-                all => {
-                    let mut part = all[self.from..self.to].to_vec();
-                    fade_out(&mut part, self.fades);
-                    part.into()
-                }
-            },
+            sound: Piece::new(self.of.sound.clone(), self.from..self.to, self.fades),
         }
     }
 }
 
-/// Takes the last so many samples down to nothing, in a straight line. A Notes box brings each note in over 1 ms in the same
-/// way, so a slice that goes and the next one that comes add up to the recording.
-fn fade_out(sound: &mut [[f32; 2]], long: usize) {
-    let long = long.min(sound.len());
-    let starts = sound.len() - long;
-    for (i, sample) in sound[starts..].iter_mut().enumerate() {
-        let left = 1.0 - (i + 1) as f32 / long as f32;
-        *sample = sample.map(|x| x * left);
-    }
-}
-
-/// What has been made for the samples and slices that are used. Making a slice copies its sound, so they're kept.
+/// What has been made for the samples and slices that are used. They're kept, because by that the engine sees that one is still
+/// the same.
 #[derive(Clone, Default)]
 pub(crate) struct Made {
     now: HashMap<Id, (Cut, Arc<Audio>)>,

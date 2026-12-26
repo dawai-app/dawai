@@ -223,7 +223,11 @@ impl Stage {
         };
         let before = match &mut line.by {
             Taker::Hand { before, edits, .. } if edits.is_empty() => {
-                before.take().map(|line| *line)
+                // It was for the same node as the hand, so a swap that put that one out of use did this too.
+                before.take().map(|before| Line {
+                    swapped_by: line.swapped_by,
+                    ..*before
+                })
             }
             Taker::Hand { on, .. } => {
                 *on = None;

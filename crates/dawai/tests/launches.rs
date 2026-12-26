@@ -679,3 +679,33 @@ fn a_persons_stop_while_nothing_plays_happens_at_once() {
     open.play().unwrap();
     assert_eq!(played(&mut open, 20_000), vec![[0.0; 2]; 20_000]);
 }
+
+/// In the second half of its time round, so its place in the loop is in the half that wasn't there before. The note held across the
+/// loop's end is cut there in the one and in the other.
+#[test]
+fn a_launched_clip_whose_loop_is_doubled_plays_on_without_a_jump() {
+    let song = a_song(8);
+    let (grid, clips) = with_a_row(&song);
+    let [mut open, mut twin] = [&grid, &grid].map(open);
+    for each in [&mut open, &mut twin] {
+        each.play().unwrap();
+        played(each, 1_000);
+        each.cue("launch", launch(&clips[..1]), agent()).unwrap();
+    }
+    // It began at bar 2, and is some way into the second half of its second time round.
+    let at = Ticks(bar(&song, 2).0 + ROUND[0].0 * 7 / 4);
+    let much = sample(&song, at) - 1_000;
+    let [before, same_before] = [&mut open, &mut twin].map(|each| played(each, much));
+    same(&before, &same_before, "before it");
+    let steps = open.make_steps(|song| {
+        let mut draft = song.draft();
+        draft.double_loop(clips[0]).unwrap();
+        draft.done().0
+    });
+    open.edit(steps, person()).unwrap();
+    let [heard, should] = [&mut open, &mut twin].map(|each| played(each, 6 * RATE as usize));
+    assert!(apart(&should, &vec![[0.0; 2]; should.len()]) > 0.05);
+    // The edit is a new plan, and the last digits of a sound that's under way can be rounded another way in it.
+    let much = apart(&heard, &should);
+    assert!(much < 1e-4, "{much}");
+}

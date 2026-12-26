@@ -1,9 +1,8 @@
 //! What a node is given while it runs.
 use crate::engine::{Row, SHOWS, Shown, mix};
-use crate::{BLOCK, Clock, SampleRate, Sound, Stereo, Which, Wide};
+use crate::{BLOCK, Clock, Piece, SampleRate, Sound, Stereo, Which, Wide};
 use std::array::from_fn;
 use std::marker::PhantomData;
-use std::sync::Arc;
 
 /// The code of a node. `State` is what it remembers, and `V` is how many voices it runs at once.
 pub trait Node<const V: usize>: Send + 'static {
@@ -143,8 +142,8 @@ pub struct Audio {
     pub beats: Option<f32>,
     /// Which sample to go back to, and from which, to hold it for longer. A slice has none.
     pub loops: Option<(usize, usize)>,
-    /// Left and right. It's shared, so that a recording with another root or loop needn't be copied.
-    pub sound: Arc<[[f32; 2]]>,
+    /// Left and right. It's shared, so that a slice, or a recording with another root or loop, needn't be copied.
+    pub sound: Piece,
 }
 
 /// The note each voice is playing. Outside a Notes box, the newest one.

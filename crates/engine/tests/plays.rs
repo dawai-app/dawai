@@ -309,7 +309,7 @@ fn recording(first: f32) -> kit::Audio {
         root: 60.0,
         beats: None,
         loops: None,
-        sound: [[first; 2]].into(),
+        sound: vec![[first; 2]].into(),
     }
 }
 

@@ -268,6 +268,7 @@ fn a_title_never_says_what_didnt_happen() {
         Deed::Put(desk.struck),
         Deed::Trimmed(desk.struck),
         Deed::Split(desk.struck, desk.held),
+        Deed::Doubled(desk.struck),
         cleared(1.0, 5.0),
         Deed::CopiedBars {
             from: bar(1.0),
