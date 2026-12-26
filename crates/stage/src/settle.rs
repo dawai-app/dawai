@@ -172,8 +172,8 @@ impl Stage {
             let undoes = change.into_iter().flat_map(|change| &change.undoes);
             undoes.map(|number| (*number, *undo))
         });
-        self.landing
-            .takes_back(undone, |number| song.undone_by(number));
+        let undone_by = |number| song.undone_by(number);
+        let held_too = self.landing.takes_back(undone, undone_by) || held_too;
         // What's held was looked at before, and nothing simple changes the answer.
         let mut fresh = edits.clone();
         fresh.retain(|number| !self.queue[number].held);
