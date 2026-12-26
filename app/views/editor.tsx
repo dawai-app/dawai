@@ -94,7 +94,7 @@ export function Editor({ part, tabs, keeping, track: channel, clip, tab, onTab, 
       <div className="bar" {...keeps}>
         <b className="track-name">{track.name}</b>
         <Choices tabs label="What to edit" options={names} value={name} onChoose={(name) => onTab(mine[names.indexOf(name)]!.id)} />
-        {on.ofClip && shown && <span className="clip-name" title={shown.name}>{shown.name}</span>}
+        {on.ofClip && shown && <ClipName name={shown.name} />}
         {on.ofClip && shown && <LoopLength key={clipId(track, shown)} song={song} clip={shown} at={placed?.from} act={p.act} />}
         {on.ofClip && shown && <DoubleLoop song={song} clip={shown} at={placed?.from} act={p.act} />}
         <span className="gap" />
@@ -116,6 +116,19 @@ export function Editor({ part, tabs, keeping, track: channel, clip, tab, onTab, 
       </>)}
     </section>
   );
+}
+
+/** With room for less than about four letters of it, it isn't shown at all. */
+function ClipName({ name }: { name: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const e = ref.current!, look = () => { e.style.visibility = e.scrollWidth > e.clientWidth && e.clientWidth < 4 * parseFloat(getComputedStyle(e).fontSize) * 0.6 ? "hidden" : ""; };
+    const watch = new ResizeObserver(look);
+    watch.observe(e);
+    look();
+    return () => watch.disconnect();
+  }, [name]);
+  return <span ref={ref} className="clip-name" title={name}>{name}</span>;
 }
 
 /** What the other tabs say while it's Master that's selected. */

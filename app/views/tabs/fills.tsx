@@ -1,6 +1,6 @@
 // Stutter fills, along the song: four rows, one for each length of slice. Painting one asks for nothing until it's let go. By
 // keyboard there's a place that the arrows move, and the fill there is the selected one.
-import { useEffect, useRef, type KeyboardEvent, type MouseEvent, type PointerEvent as Press } from "react";
+import { useEffect, useId, useRef, type KeyboardEvent, type MouseEvent, type PointerEvent as Press } from "react";
 import { Drawing, colours, drawGrid, drawPlace, drawPlayhead, drawSelected, keyName, letters, trackPaint } from "../../look/index.ts";
 import { follow } from "../drag.ts";
 import { atLeast, fillAt, joined, put } from "../fills.ts";
@@ -34,6 +34,7 @@ function Fills({ track, song, grid, kept, act, inSong, alongSong }: TabPart) {
   // So the spoken line below is told again when either changes. The canvas looks for itself.
   useKept<number | undefined>(kept, `${key} picked`, undefined);
   useKept<Place | undefined>(kept, `${key} place`, undefined);
+  const [drafted] = useKept<readonly Fill[] | undefined>(kept, `${key} draft`, undefined), empty = !(drafted ?? track.fills).length, hint = useId();
   /** What's shown until dawai has answered, and the start of the selected one. */
   const draft = () => kept.get<readonly Fill[] | undefined>(`${key} draft`, undefined), picked = () => kept.get<number | undefined>(`${key} picked`, undefined);
   const pick = (from: number | undefined) => kept.set(`${key} picked`, from);
@@ -201,7 +202,7 @@ function Fills({ track, song, grid, kept, act, inSong, alongSong }: TabPart) {
   /** Where the fill that's sounding starts. */
   const sounds = () => { const now = at(); return track.silent || track.paused ? undefined : (draft() ?? track.fills).find((f) => now >= f.from && now < f.from + f.beats)?.from; };
   return (
-    <div ref={box} className="lane fills" role="application" tabIndex={0} aria-label="Stutter fills" onPointerDown={press} onPointerMove={hover} onDoubleClick={twice} onKeyDown={keys}>
+    <div ref={box} className="lane fills" role="application" tabIndex={0} aria-label="Stutter fills" aria-describedby={empty ? hint : undefined} onPointerDown={press} onPointerMove={hover} onDoubleClick={twice} onKeyDown={keys}>
       <Drawing label={`Stutter fills: ${track.fills.length || "none"}`} when={() => [track.fills, track.colour, track.silent, track.paused, kept.changes, sounds(), line.bars(), ...line.view]}
         moves={() => [at(), ...line.moves()]} draw={(c, w, h) => {
           const view = line.view, wide = view[1] - view[0], row = h / 4, sounding = sounds();
@@ -255,6 +256,10 @@ function Fills({ track, song, grid, kept, act, inSong, alongSong }: TabPart) {
           const view = line.view, now = at();
           if (now >= view[0] && now <= view[1]) drawPlayhead(c, alongSong ? line.x(now) : ((now - view[0]) * w) / (view[1] - view[0]), 0, h, track.silent);
         }} />
+      {empty && <div className="fills-hint" id={hint}>
+        <p>Drag along a row to repeat the sound in steps of that length, like a stutter.</p>
+        <span className="spoken">By keyboard, the arrows choose a place on a row, and Return puts a fill there.</span>
+      </div>}
       <span className="spoken" role="status">{said()}</span>
     </div>
   );

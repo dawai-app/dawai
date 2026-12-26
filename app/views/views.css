@@ -216,6 +216,17 @@ html { overscroll-behavior: none; }
 .lane canvas { position: absolute; inset: 0; }
 .lane .inside { padding: 14px; }
 .tools { display: flex; flex-wrap: wrap; gap: 6px; }
+/* The note tools: one row. What doesn't fit is out of sight where "More…" is, so that what it opens comes up there. */
+.tools.one-row { position: relative; flex-wrap: nowrap; }
+.tools.one-row > * { flex: none; }
+.tools.one-row > .gap { flex: 1; }
+.tools.one-row > [data-over] { position: absolute; left: var(--more); top: 0; visibility: hidden; }
+.tools.one-row > [data-over] .popover { visibility: visible; position-visibility: always; } /* or it goes with its button */
+.tools.one-row > .more:not(.there) { position: absolute; visibility: hidden; }
+.lane.none-here > .blank { max-width: none; }
+/* What an empty Fills tab is for, over its rows and right of their names. */
+.fills-hint { position: absolute; inset: 0 8px 0 48px; display: flex; align-items: center; pointer-events: none; }
+.fills-hint p { margin: 0; color: var(--dim); }
 /* A note tool's panel. It covers its popover, so a press on its edge is a press on it. Below Clips and Sound it opens upwards. */
 .popover:has(> .tool-panel) { padding: 0; }
 .editor .popover:has(> .tool-panel) { position-area: block-start span-inline-end; }

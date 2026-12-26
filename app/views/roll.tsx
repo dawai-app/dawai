@@ -19,6 +19,7 @@ import { useWide, Zooming } from "./timeline.ts";
 const NONE: Note[] = [];
 const KEYS = 34, NAMES = 60; // pixels: the strip left of the first beat, with a piano's keys or the drums' names
 const FULL = 0.8; // of a row: how much of it a note or a box fills
+const EDGED = 8; // pixels: a waiting note narrower than this has no dashed edge
 const REPEATS = 20; // pixels: closer together than this, repeats have no line, as in Song
 const NEVER = "Not played: the clip is shorter than its loop.";
 const black = (pitch: number) => [1, 3, 6, 8, 10].includes(pitch % 12);
@@ -87,12 +88,15 @@ export function Roll(part: TabPart & { inClip: NonNullable<TabPart["inClip"]> })
   const loud = useSyncExternalStore(kept.watch, () => pencil.loudness());
   // Without the notes that are being dragged: those are drawn on top, so the rest aren't drawn again on every move.
   const lifted = () => chosen().drafts.map((d) => d.lifted);
+  // What waits for its bar is drawn by itself, pale, and never lights up: it hasn't been heard.
+  const coming = track.coming?.notes, waits = rows.notes.filter((n) => coming?.has(n.id!)), waiting = waits.map((n) => n.id).join();
+  const landed = (notes: typeof NONE) => (waits.length ? notes.filter((n) => !coming!.has(n.id!)) : notes);
   const unlifted = (notes: typeof NONE) => { const gone = lifted().filter((l) => l.size); return gone.length ? notes.filter((n) => !gone.some((l) => l.has(n.id!))) : notes; };
   const picture = useRef<{ of: readonly unknown[]; runs: Run[] }>(undefined);
   const runs = () => {
-    const of = [rows, from, until, every, into, ...lifted()], was = picture.current;
+    const of = [rows, from, until, every, into, waiting, ...lifted()], was = picture.current;
     if (was && was.of.length === of.length && was.of.every((x, i) => x === of[i])) return was.runs;
-    return (picture.current = { of, runs: [{ notes: unlifted(rows.notes), from, until, every, into, pitches: [low, high] }] }).runs;
+    return (picture.current = { of, runs: [{ notes: landed(unlifted(rows.notes)), from, until, every, into, pitches: [low, high] }] }).runs;
   };
   const paint = trackPaint(track.colour);
   const notes = (w: number) => ({ x: 0, y: -top.current, w, h: all }), tallest = row * FULL, step = () => (names ? boxOf(grid) : 0);
@@ -128,7 +132,7 @@ export function Roll(part: TabPart & { inClip: NonNullable<TabPart["inClip"]> })
               : <Drawing moves={() => [top.current, down]} draw={(c, w, h) => drawKeys(c, w, h, top.current, high, row, down)} />}
           </div>
           <div ref={area} className="area" onPointerDown={pencil.press} onDoubleClick={pencil.twice} onPointerMove={(e) => { pencil.point(e); says(e); }}>
-            <Drawing label={`${clip.name}: ${clip.notes.length} notes`} when={() => [runs(), played?.join(), paint.editor.note, row, top.current, step(), line.bars(), ...line.view]}
+            <Drawing label={`${clip.name}: ${clip.notes.length} notes${waits.length ? `, ${waits.length} waiting` : ""}`} when={() => [runs(), played?.join(), paint.editor.note, row, top.current, step(), line.bars(), ...line.view]}
               notes={(w) => ({ runs: runs(), area: notes(w), view: line.view, edge: 0, tallest, note: paint.editor.note })}
               draw={(c, w, box, put) => {
                 const h = Math.min(box, all); // nothing under the last drum
@@ -150,6 +154,7 @@ export function Roll(part: TabPart & { inClip: NonNullable<TabPart["inClip"]> })
                 if (every * beat >= REPEATS) for (const b of repeats({ from, until, into, every }, view)) c.fillRect(Math.round(line.x(b)), 0, 1, h);
                 c.globalAlpha = 1;
                 put(c);
+                drawWaiting(c, h);
                 dim(c, w, h);
               }}
               moves={() => [at(), sounds?.(), top.current, kept.changes, grid, ...line.moves()]}
@@ -157,7 +162,7 @@ export function Roll(part: TabPart & { inClip: NonNullable<TabPart["inClip"]> })
                 const h = Math.min(box, all), now = at(), { view } = line;
                 if (now >= from && now < until && sounds?.()) {
                   const through = (now - from + into) % every, loop = now - through;
-                  const on = heard(unlifted(rows.notes), every).filter((n) => through >= n.at && through < n.at + n.long).map((n) => {
+                  const on = heard(landed(unlifted(rows.notes)), every).filter((n) => through >= n.at && through < n.at + n.long).map((n) => {
                     const start = Math.max(from, loop + n.at);
                     return { ...n, at: start, long: Math.min(until, loop + n.at + n.long) - start };
                   });
@@ -192,6 +197,25 @@ export function Roll(part: TabPart & { inClip: NonNullable<TabPart["inClip"]> })
       c.fillRect(Math.round(line.x(beat)), barFoot - barHigh(n.loud), 3, barHigh(n.loud));
     }
     if (played) dim(c, w, h);
+  }
+  /** Notes that wait for their bar, as a new clip in Song: a pale fill and a dashed edge in the track's colour. */
+  function drawWaiting(c: CanvasRenderingContext2D, h: number) {
+    const all = unlifted(waits);
+    if (!all.length) return;
+    const tall = Math.max(2, row * FULL), [left, right] = line.view;
+    c.save();
+    c.fillStyle = paint.tint;
+    c.strokeStyle = paint.colour;
+    c.lineWidth = 1.5;
+    c.setLineDash([4, 3]);
+    for (const origin of repeatsIn({ from, into, every }, [Math.max(from, left), Math.min(until, right)])) for (const n of all) {
+      const l = Math.max(from, origin + n.at), r = Math.min(until, origin + n.at + n.long), y = (high - n.pitch) * row - top.current + (row - tall) / 2;
+      if (r <= l || r <= left || l >= right || y + tall <= 0 || y >= h) continue;
+      const x = line.x(l), wide = Math.max(2, (r - l) * line.beat - 1);
+      c.fillRect(x, y, wide, tall);
+      if (wide >= EDGED) c.strokeRect(x + 0.75, y + 0.75, wide - 1.5, tall - 1.5);
+    }
+    c.restore();
   }
   /** The notes being dragged, the edge of each selected one and the keyboard's place, at every repeat that's in sight. */
   function drawChosen(c: CanvasRenderingContext2D, w: number, h: number) {

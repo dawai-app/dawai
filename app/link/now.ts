@@ -217,8 +217,10 @@ export function withNew(tracks: Track[], waiting: readonly Waiting[], coming: re
   return tracks.map((t) => {
     const whole = made.has(t.id), clips = new Set(t.clips.flatMap((c) => (c?.id !== undefined && (whole || made.has(c.id)) ? [c.id] : [])));
     const boxes = new Map([...t.nodes, ...t.controls].flatMap((n) => { const w = made.get(n.id); return w ? [[n.id, { who: who.get(w.who) ?? SOMEONE, text: whenOf(w, coming, music) }] as const] : []; }));
-    if (!whole && !clips.size && !boxes.size) return t;
-    return { ...t, coming: { ...(whole && { whole }), clips, boxes }, ...(whole && { placed: t.placed.map((p) => ({ ...p, waiting: true })) }) };
+    // A new clip's notes aren't in the list by themselves: all of them are new.
+    const notes = new Set([...t.clips, ...t.placed.map((p) => p.clip)].flatMap((c) => c ? c.notes.flatMap((n) => (n.id !== undefined && (whole || made.has(n.id) || (c.id !== undefined && made.has(c.id))) ? [n.id] : [])) : []));
+    if (!whole && !clips.size && !notes.size && !boxes.size) return t;
+    return { ...t, coming: { ...(whole && { whole }), clips, notes, boxes }, ...(whole && { placed: t.placed.map((p) => ({ ...p, waiting: true })) }) };
   });
 }
 
