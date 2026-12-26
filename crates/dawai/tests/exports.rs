@@ -230,7 +230,8 @@ fn finder_is_asked_for_the_very_file_or_the_folder_of_stems() {
     assert_eq!(why, Err("no Finder".into()));
 
     fs::remove_dir_all(desk.folder().join("Night stems")).unwrap();
-    let gone = "“Night stems” isn't in Exports any more. It may have been moved, renamed or deleted.";
+    let gone =
+        "“Night stems” isn't in Exports any more. It may have been moved, renamed or deleted.";
     assert_eq!(shows(&stems), (None, Err(gone.into())));
     // The other is still there.
     assert_eq!(shows(&song), (at("Song 2.wav"), Ok(())));
