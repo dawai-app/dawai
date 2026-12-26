@@ -33,21 +33,21 @@ async function readable(page: Page) {
       set.forEach(([e, , was]) => (e.style.visibility = was));
       return found;
     };
-    const run = async (elements?: HTMLElement[]) => {
+    const run = async (elements?: HTMLElement[], rules?: string[]) => {
       const found: Awaited<ReturnType<typeof judge>> = [];
       for (const layer of [null, ...panels]) {
         const here = elements?.filter((e) => e.closest(":popover-open") === layer) ?? layer ?? document;
-        if (!Array.isArray(here) || here.length) found.push(...(await only(layer, () => judge(here))));
+        if (!Array.isArray(here) || here.length) found.push(...(await only(layer, () => judge(here, rules))));
       }
       return found;
     };
-    const judge = async (where: unknown) => {
-      const all = await axe.run(where, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"], elementRef: true, selectors: false, resultTypes: ["violations", "incomplete"] });
+    const judge = async (where: unknown, rules = ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]) => {
+      const all = await axe.run(where, { runOnly: rules, elementRef: true, selectors: false, resultTypes: ["violations", "incomplete"] });
       // Lettering whose contrast it can't work out is a fault too. A tick or a cross isn't lettering.
       const unsure = all.incomplete.filter((v) => v.id === "color-contrast").map((v) => ({ ...v, help: "Can't tell whether this is readable" }));
       // In a group where the nearest to the pointer is taken, things may be close together: there's no hitting the wrong one's edge.
       const close = (v: { id: string }, n: Fault) => v.id === "target-size" && n.element.closest("[data-nearest]");
-      return [...all.violations, ...unsure].flatMap((v) => v.nodes.filter((n) => !close(v, n)).map((n) => ({ n, key: n.any[0]?.data?.messageKey ?? "", says: `${v.help}: ${n.html.slice(0, 140)} ${n.any[0]?.message ?? ""}` })))
+      return [...all.violations, ...unsure].flatMap((v) => v.nodes.filter((n) => !close(v, n)).map((n) => ({ n, rule: v.id, key: n.any[0]?.data?.messageKey ?? "", says: `${v.help}: ${n.html.slice(0, 140)} ${n.any[0]?.message ?? ""}` })))
         .filter((f) => !["shortTextContent", "nonBmp"].includes(f.key));
     };
     // Parts that are switched off can still be read, but axe passes over them. So they're on while it looks.
@@ -58,13 +58,15 @@ async function readable(page: Page) {
     const first = await run(), found = first.filter((f) => !hidden(f)).map((f) => f.says), moved = new Map<Element, [number, number]>();
     // Scrolled away, or under something that stays put while the rest scrolls: judge it where it shows. Each is
     // brought to the middle in turn, unless it could already be judged beside an earlier one.
+    // Only by the rules that couldn't tell: the others have judged it already.
+    const unclear = [...new Set(first.filter(hidden).map((f) => f.rule))];
     let left = [...new Set(first.filter(hidden).map((f) => f.n.element))];
     while (left.length) {
       const middle = left[0]!;
       for (let x = middle.parentElement; x; x = x.parentElement) if (!moved.has(x)) moved.set(x, [x.scrollLeft, x.scrollTop]);
       middle.scrollIntoView({ block: "center", inline: "center" });
       const here = left.filter((e) => { const r = e.getBoundingClientRect(); return e === middle || (r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth); });
-      const again = await run(here);
+      const again = await run(here, unclear);
       found.push(...again.filter((f) => !hidden(f) || f.n.element === middle).map((f) => f.says));
       const later = new Set(again.filter(hidden).map((f) => f.n.element));
       left = left.filter((e) => e !== middle && (!here.includes(e) || later.has(e)));
@@ -164,10 +166,14 @@ async function reachable(page: Page) {
     return shown.length;
   }, PRESSABLE);
   type Its = { checkTab: { judged: () => boolean; end: () => string[] } };
-  for (let i = 0; i <= total; ) {
-    for (let some = 0; some < 8; some++, i++) await page.keyboard.press("Tab");
+  // Many at once: they arrive in this order all the same, and waiting for each, with the page drawn in between, took three
+  // times as long.
+  const keys = await page.context().newCDPSession(page), tab = { key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 };
+  for (let i = 0; i <= total; i += 16) {
+    await Promise.all(Array.from({ length: 32 }, (_, n) => keys.send("Input.dispatchKeyEvent", { type: n % 2 ? "keyUp" : "rawKeyDown", ...tab })));
     if (await page.evaluate(() => (window as unknown as Its).checkTab.judged())) break;
   }
+  await keys.detach();
   const found = await page.evaluate(() => (window as unknown as Its).checkTab.end());
   const missed = await page.evaluate(() => {
     const groups = new Set<Element>(), said: string[] = [];
