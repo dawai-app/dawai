@@ -200,8 +200,11 @@ export const marked = (c: Change) => !c.undone && !c.undo;
 export const landsAt = (c: Change) => (c.loading ? 1 : c.bar);
 /** `keep`: it was a "Keep what I'm hearing" that can still be changed, and this many bars were kept. `newest`: they were the newest, chosen instead of the usual ones. `date`: when it was done, in
  *  milliseconds since 1970. */
-export interface Event { id: string; who: Person; text: string; when: string; edit: boolean; date?: number; undone?: string; refused?: string; keep?: number; newest?: true;
-  on?: On; lines?: string[]; show?: InSong } // `lines`: what it did, when the row is opened. `show`: where that is
+export interface Event { id: string; who: Person; text: string; when: string; edit: boolean; date?: number; undone?: string; refused?: string; ways?: Way[]; keep?: number; newest?: true;
+  on?: On; lines?: string[]; show?: InSong } // `ways`: what's in the way of the undo that was refused. `lines`: what it did, when the row is opened. `show`: where that is
+/** Where to see what's in the way of an undo: a line of What's happened, by its id, or something in the song. `text`: what it
+ *  is and who did it, such as "Bass Cutoff, by Pico". */
+export interface Way { text: string; line?: string; at?: InSong }
 /** A track in Song, or a clip on it. */
 export interface InSong { track: string; clip?: string }
 /** So many of the bars just played, into the song. `from`: the bar they go to. Without it, where they were heard. `of`: the
@@ -291,7 +294,7 @@ export interface Importing { rows: readonly Arriving[]; add: (files: readonly { 
 /** A notice at the bottom of the window. `kept`: it's about a Keep that can be changed, and this is its line in What's
  *  happened. `clip`: it's about a clip that was put in the grid, and can be shown there. `put`: it's about a copy put in the
  *  song, which can be changed. `show`: a clip in the song that it can show. */
-export interface Said extends Message { kept?: string; bars?: { from: number; to: number }; clip?: string; put?: Put; show?: string; change?: number }
+export interface Said extends Message { kept?: string; bars?: { from: number; to: number }; clip?: string; put?: Put; show?: string; change?: number; way?: Way }
 
 /** What moves on every frame. Read from here while drawing, never through React. */
 export interface Now {

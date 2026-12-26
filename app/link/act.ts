@@ -1,7 +1,7 @@
 // What a person does in the views, as requests to dawai, and what to say when one didn't happen.
 import { exportActs } from "./exports.ts";
 import { barAt, startOf } from "../views/bars.ts";
-import { channels, type Act, type Said, type Song } from "../views/model.ts";
+import { channels, type Act, type Said, type Song, type Way } from "../views/model.ts";
 import { fillActs } from "./fills.ts";
 import { backOnNotice } from "./off.ts";
 import { madeByOther, removedBy } from "./who.ts";
@@ -12,6 +12,7 @@ import type { Dawai, Outcome } from "./dawai.ts";
 import type { Asks, Ref, Step } from "./messages.ts";
 import type { Id } from "./records.ts";
 import { byName, peopleOf, Shapes } from "./now.ts";
+import { sayable, waysTo } from "./refused.ts";
 import { byOrder, nameOf } from "./shown.ts";
 import { boxActs } from "./boxes.ts";
 import { macroActs } from "./macros.ts";
@@ -26,7 +27,7 @@ import { rampActs } from "./ramps.ts";
  *  go, or nothing if nothing is. It says `back` if the person gave up, with Escape. `elsewhere`: the person has gone
  *  on to something else than the name they typed. `panelOpen`: the panel for tempo, signature and key is still there to say what went
  *  wrong. `before`: what's down now went down in the song before this one. */
-export interface Window { say: (m: Said) => void; refuse: (row: string, why?: string, needs?: string[]) => void; gesture: () => number; letGo: () => Promise<"back" | undefined> | undefined; elsewhere: () => boolean; before: () => boolean; panelOpen?: () => boolean; unsay?: (id: string) => void; quit?: string }
+export interface Window { say: (m: Said) => void; refuse: (row: string, why?: string, more?: { needs?: string[]; ways?: Way[] }) => void; gesture: () => number; letGo: () => Promise<"back" | undefined> | undefined; elsewhere: () => boolean; before: () => boolean; panelOpen?: () => boolean; unsay?: (id: string) => void; quit?: string }
 
 /** What dawai can't do yet, whatever it says it takes: the core has no way for it, or this window doesn't. */
 const NOT_YET = ["player", "sample", "restart", "startSound", "record"];
@@ -51,7 +52,7 @@ export const sentence = (text?: string) => (text ? ` ${curly(text)}${/[.!?…]$/
 export const reason = (why: { wrong: string; fix?: string }) => (sentence(why.wrong) + sentence(why.fix)).trim();
 
 /** The notices for requests that didn't happen. A break in the connection can end several at once, and that's one notice. */
-export function telling(say: Window["say"]) {
+export function telling(say: Window["say"], dawai?: Dawai) {
   let broken: { what: What; is: "unknown" | "not made" }[] = [];
   const flush = () => {
     // A drag is many requests, and one thing to say. If nobody knows what became of one of them, that's what counts.
@@ -71,7 +72,9 @@ export function telling(say: Window["say"]) {
   return (outcome: Outcome, what: What) => {
     if (outcome.is === "refused") {
       const { along } = outcome, nor = along ? `, nor the ${along === 1 ? "change" : `${along} changes`} you made to it` : "";
-      say({ id: `refused ${what.done} ${what.name}`, stays: true, text: `“${what.name}” wasn’t ${what.done}${nor}. ${reason(outcome.why)}` });
+      // A notice has room for one button: the first thing in the way of an undo.
+      const back = what.done === "undone" || what.done === "redone", way = back && dawai ? waysTo(outcome.why, dawai)[0] : undefined;
+      say({ id: `refused ${what.done} ${what.name}`, stays: true, text: `“${what.name}” wasn’t ${what.done}${nor}. ${reason(back ? sayable(outcome.why) : outcome.why)}`, ...(way && { way }) });
     } else if (outcome.is === "unknown" || outcome.is === "not made") {
       if (!broken.length) queueMicrotask(flush);
       broken.push({ what, is: outcome.is });
@@ -95,7 +98,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
   // Two songs use the same ids. So what's asked in one song never reaches the next, nor does what a key held since then asks there.
   const { songs } = dawai.known(), here = () => dawai.songs === songs && !before(), gone = () => Promise.resolve<Outcome>({ is: "gone" });
   const ask: Dawai["ask"] = (is, more) => (here() ? dawai.ask(is, more) : gone()), change: Dawai["edit"] = (...all) => (here() ? dawai.edit(...all) : gone());
-  const { song } = dawai, tell = telling(say), { takes } = dawai.known(), notice = noticing(dawai, ask, tell, { say, unsay });
+  const { song } = dawai, tell = telling(say, dawai), { takes } = dawai.known(), notice = noticing(dawai, ask, tell, { say, unsay });
   const edit = (what: What, steps: Step[], group?: string) => change(steps, group, group ? letGo() : undefined).then((o) => (tell(o, what), o));
   const own = (track: string, is: string) => song.naming(track as Ref, "node").find((n) => n.in === track && n.own && n.is === is);
   /** A node in the song, or the one with the level of a track that's removed but still heard. */
@@ -187,12 +190,6 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     const now = dawai.known().music;
     if (o.is === "done" && took && now) notice("mark there", took(now), o.number, what);
   };
-  /** Refused, it says so under the row. Otherwise the row changes or goes by itself. */
-  const row = async (id: string, request: Promise<Outcome>, what: What) => {
-    refuse(id);
-    const o = await request;
-    if (o.is === "refused") refuse(id, reason(o.why)); else tell(o, what);
-  };
   /** Refused, the row says why, and which waiting changes need it. If it came too late the row has gone, so that's a notice. */
   const cancel = async (id: string) => {
     const key = `cancel ${id}`, was = dawai.known().waiting.find((w) => String(w.number) === id), name = was ? signs(was.title) : "The change";
@@ -211,7 +208,14 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     if (!needing.length) return refuse(key, reason(o.why));
     const who = peopleOf({ people, you }, new Shapes()); // only for the names
     // Not `causes_in_all`: that counts each thing in the way, and one change can put many there, such as 16 notes.
-    refuse(key, `Not cancelled. ${needing.length === 1 ? `${byName(needing[0]!, who.get(needing[0]!.who))}, needs it.` : `${needing.length} later changes need it.`}`, needing.map((w) => String(w.number)));
+    refuse(key, `Not cancelled. ${needing.length === 1 ? `${byName(needing[0]!, who.get(needing[0]!.who))}, needs it.` : `${needing.length} later changes need it.`}`, { needs: needing.map((w) => String(w.number)) });
+  };
+  /** Refused, the line says so, with what's in the way of it. */
+  const undo = async (key: string, h: ReturnType<Dawai["known"]>["happened"][number]) => {
+    refuse(key);
+    const o = await ask("undo", { number: h.undone?.by ?? h.redone ?? h.change.edit }), [done, doing] = h.undone ? ["redone", "redoing"] : ["undone", "undoing"];
+    if (o.is !== "refused") return tell(o, { name: signs(h.together ?? h.change.called ?? h.change.title), done: done!, doing: doing! });
+    refuse(key, `Not ${done}. ${reason(sayable(o.why))}`, { ways: waysTo(o.why, dawai) });
   };
   const loops = (what: Asks["loop"]) => void ask("loop", what).then((o) => { if (o.is === "refused") say({ id: "no loop", stays: true, text: `${"from" in what ? "Those bars don’t loop" : "The loop is as it was"}. ${reason(o.why)}` }); });
   const nothing = () => {};
@@ -380,7 +384,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     cancel: (id) => (id.startsWith("ramp ") ? stopRamp(id) : void cancel(id)),
     undo: (id) => {
       const h = dawai.known().happened.find((x) => String(x.change.edit) === id);
-      if (h) void row(`undo ${id}`, ask("undo", { number: h.undone?.by ?? h.redone ?? h.change.edit }), { name: signs(h.together ?? h.change.called ?? h.change.title), done: h.undone ? "redone" : "undone", doing: h.undone ? "redoing" : "undoing" });
+      if (h) void undo(`undo ${id}`, h);
     },
     back,
     closeRefusal: (id) => { refuse(`cancel ${id}`); refuse(`undo ${id}`); }, // the same number can be in both lists

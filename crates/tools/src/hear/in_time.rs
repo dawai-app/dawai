@@ -160,6 +160,7 @@ pub fn begins(starts: &[(Id, Vec<(Ticks, i64)>)], track: Id) -> Vec<Ticks> {
 /// A node that broke while it was played, and was switched off from then on.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Broken {
+    pub node: Id,
     /// Nothing for one that's in the song itself.
     pub track: Option<Id>,
     /// Such as `Bass/Filter`.
@@ -169,6 +170,7 @@ pub struct Broken {
 pub(super) fn named(song: &Records, broken: Vec<Id>) -> Vec<Broken> {
     let names = Names::new(song);
     let named = broken.into_iter().map(|node| Broken {
+        node,
         track: match node.kind() {
             Kind::Track => Some(node),
             _ => song.track_of(node),

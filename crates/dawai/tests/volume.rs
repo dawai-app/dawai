@@ -209,6 +209,31 @@ fn muted_stays_silent_whatever_it_says() {
     assert!(sound.would_be > Some(sound.song.unwrap() - 12.0));
 }
 
+/// An agent reads what the person has it at, and `look` has it in a line of its own.
+#[test]
+fn an_agent_is_told_what_it_is_at() {
+    let it = started(usual());
+    let (mut window, _) = it.window();
+    let told = || {
+        let read = |song: &mut OpenSong| tools::Dawai::volume(song).unwrap();
+        let now = it.owner.ask(read).unwrap();
+        assert_eq!((now.is_muted, now.has_no_sound), (false, false));
+        now.db
+    };
+    assert_eq!(told(), Some(-24.0));
+    turns(&mut window, json!(-6.5));
+    assert_eq!(told(), Some(-6.5));
+    turns(&mut window, json!("off"));
+    assert_eq!(told(), None);
+
+    let it = started(Out {
+        muted: true,
+        ..usual()
+    });
+    let read = |song: &mut OpenSong| tools::Dawai::volume(song).unwrap();
+    assert!(it.owner.ask(read).unwrap().is_muted);
+}
+
 #[test]
 fn without_a_device_there_is_no_sound_to_turn_up() {
     let mut open = OpenSong::new(test_song(1).unwrap(), Moves::Steps);
