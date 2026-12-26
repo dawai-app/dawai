@@ -62,6 +62,8 @@ pub enum Ended {
     DidntStart {
         why: String,
         by: Who,
+        /// It ran out of its own time, or no answer came. A busy computer can do that to a good one.
+        busy: bool,
     },
 }
 

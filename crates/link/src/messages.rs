@@ -672,12 +672,11 @@ fn why_it_stopped(how: &Ended) -> Option<String> {
     let sentence = |why: &str| format!("{}.", why.trim_end_matches('.'));
     Some(match how {
         // The person's own start says why it didn't. An agent is told, and its row only says "Stopped".
-        Ended::DidntStart { why, by } if by.is_person() => {
-            let mut said = format!("Didn’t start: {}", sentence(why));
-            if why.contains("took too long") {
-                said.push_str(" The Mac may be busy.");
-            }
-            said
+        Ended::DidntStart { busy, by, .. } if by.is_person() && *busy => {
+            "Didn’t start: it took too long. The Mac may be busy.".into()
+        }
+        Ended::DidntStart { why, by, .. } if by.is_person() => {
+            format!("Didn’t start: {}", sentence(why))
         }
         Ended::OutOfTime => {
             "Stopped: it ran out of time three loops in a row. The Mac may be busy.".into()

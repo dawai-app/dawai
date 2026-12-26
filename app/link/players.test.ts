@@ -66,8 +66,10 @@ test("a row says why it stopped or isn't heard, and one that's stopped can be re
   assert.deepEqual(notes(), ["Late. The written notes played.", "Failed: it ran out of memory.", "Late. Its settings stayed where they were.", undefined, undefined]);
   // One that's on its way out can still be stopped, and a state that isn't known reads as stopped.
   assert.deepEqual(rows().slice(3), [["Moss", "Fills on Hats", "until it’s removed", true], ["Moss", "Slow build on the song", "Stopped", false]]);
+  act.player("y9");
   act.removePlayer("y2");
   await settled();
+  assert.ok(pretend.heard.some((m) => m.is === "stop" && "player" in m && m.player === "y9"));
   assert.ok(pretend.heard.some((m) => m.is === "edit" && m.steps.some((s) => "remove" in s && s.remove === "y2")));
   assert.deepEqual(said.map((s) => s.text), ["Removed “Hat variations”."]);
 });

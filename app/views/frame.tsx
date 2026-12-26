@@ -460,7 +460,7 @@ export function AgentsPanel({ song, playing = true, act, agents, onConnect, onCh
         <LiveList heading="Players" empty="No players yet." gone={song.playerWaits ? "About to land" : "No longer listed"}>
           {song.players.map((p) => <Row key={p.id} who={p.who} when={p.when} past={!p.running && !p.note}
             what={p.text}
-            actions={[{ name: p.running ? "Stop" : "Start", cannot: notYet(act, "player"), label: `${p.running ? "Stop" : "Start"}: ${p.text}`, onPress: () => act.player(p.id) },
+            actions={[...(p.gone && !p.running ? [] : [{ name: p.running ? "Stop" : "Start", cannot: notYet(act, "player"), label: `${p.running ? "Stop" : "Start"}: ${p.text}`, onPress: () => act.player(p.id) }]),
               ...(p.running || p.gone ? [] : [{ name: "Remove", label: `Remove: ${p.text}`, onPress: () => act.removePlayer(p.id) }])]}>
             {/* Below the two lines a row has for its text, so that all of it can be read. */}
             {p.note && <span className={p.failed ? "problem" : "dim"}>{p.note}</span>}

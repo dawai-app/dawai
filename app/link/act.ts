@@ -396,7 +396,8 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     back,
     // Stop for one that runs or is on its way, and Start for one that's stopped. Neither is an edit.
     player: (id) => {
-      const is = dawai.known().players.find((p) => p.player === id), stop = !!is && is.state !== "stopped", name = dawai.song.is(id as Ref, "player")?.name;
+      // One that's taken out of the song has its name only in what dawai says of it.
+      const is = dawai.known().players.find((p) => p.player === id), stop = !!is && is.state !== "stopped", name = dawai.song.is(id as Ref, "player")?.name ?? is?.name;
       if (name === undefined) return;
       void ask(stop ? "stop" : "start", { player: id as Id }).then((o) => tell(o, stop ? { name, done: "stopped", doing: "stopping" } : { name, done: "started", doing: "starting" }));
     },
