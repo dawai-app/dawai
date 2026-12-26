@@ -351,12 +351,12 @@ export class Shown {
     /** The places of all whose sound goes into this one, but for what goes back. */
     const sources = (n: Of<"node">) => [...new Set((into.get(n.id) ?? []).flatMap((w) => (!this.#carries(w) || closing.has(w.id) || held.is(w.from, "node")?.in === n.id ? [] : heardFrom(w.from as Ref))))].map((id) => at.get(id)!).sort((a, b) => a - b);
     /** Which one the sound comes from that goes into this one: the one before, or a Notes box that it's in. What isn't joined
-     *  up is passed over. If it's none of those, the last of them that does. */
+     *  up is passed over. */
     const source = (n: Of<"node">, i: number) => {
       const j = loose.has(n.id) ? i - 1 : heard.findLastIndex((x, j) => { const l = looseAt(x); return j < i && (!l || within(n, l)); }), before = heard[j];
-      if (before && n.in === before.id) return loose.has(n.id) ? undefined : j;
-      const all = sources(n);
-      return all.includes(j) ? j : all.at(-1);
+      if (!before || (loose.has(n.id) && !looseAt(before))) return undefined;
+      if (n.in === before.id) return loose.has(n.id) ? undefined : j;
+      return sources(n).includes(j) ? j : undefined;
     };
     /** What goes to the track's own end, before its level. */
     const mixing = [...new Set(heard.flatMap((n, i) => (!boxOf.has(n.id) && !isLate(n) && from.get(n.id)?.some((w) => parts.has(w.to as Ref) && this.#carries(w)) ? heardFrom(n.id).filter((id) => !looseAt(heard[at.get(id)!])) : [])))].map((id) => at.get(id)!).sort((a, b) => a - b);

@@ -26,11 +26,16 @@ test("sent to a box and to a knob, changed, removed, and a circle that's refused
 
   // What it goes to already only shows its row.
   await send(page);
-  await clean(page);
   await page.waitForFunction(() => document.activeElement?.textContent === "Filter").catch(async () => assert.fail(`the keyboard is on ${await page.evaluate(() => document.activeElement!.outerHTML.slice(0, 300))}`));
   await page.keyboard.press("Enter");
   await focused(page, "Change: Saw goes to Filter");
   assert.deepEqual(await edits(page), []);
+
+  // The check of a screen takes the keyboard away, so it comes where nothing waits for that.
+  await send(page);
+  await clean(page);
+  await page.keyboard.press("Escape");
+  await saw.press("Enter");
 
   await send(page);
   await page.locator("[data-mixer] [data-item]").press("Enter");
