@@ -217,7 +217,7 @@ A node that takes sound is an effect. One that doesn't, such as a saw, a sampler
 - **A try is seen only by the agent that made it.** Two agents can use the same name for theirs. The outline lists the agent's own. It lasts until it's applied, dropped, or dawai closes.
 - Nothing in it lands, so `when` with `try` is refused. The reply says how to hear it, and gives the call that applies it.
 - `undo` with `try` takes back its last edit. After the first one the try is gone.
-- **An edit that no longer fits is left out,** and the reply to the next one says which and why, such as who deleted what it was about, or who has changed the connections it replaces.
+- **An edit that no longer fits is left out,** and the reply to the next one says which and why, such as who deleted what it was about, or who has changed the connections around it.
 - **What takes work of its own first can't be in one yet:** `render`, sound files, cutting at hits, a player's code and `keep`. Nor can `launch`, because nothing in a try plays. The refusal says what to do instead.
 - **`hear` with `try` measures the song with the try in it,** and with `steps` too, those on top. It measures just as it does once it's applied. An edit that no longer fits is named in the first line.
 - **The window doesn't show** that an agent has a try ([#711](https://github.com/dawai-app/dawai/issues/711)).

@@ -445,7 +445,7 @@ fn who_rewired(call: &Call, out: &LeftOut) -> String {
         fact.rewires() && out.rewired.contains(&fact.id())
     });
     let change = change.map_or(String::new(), |change| format!(", in {change}"));
-    format!("the connections it replaces have changed since{change}")
+    format!("the connections around it have changed since{change}")
 }
 
 /// The newest change that did this: `#41 Robin: Removed Answer from Bass`.

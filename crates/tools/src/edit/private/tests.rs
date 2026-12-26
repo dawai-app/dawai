@@ -423,7 +423,7 @@ fn an_edit_that_rewires_what_a_person_has_rewired_since_is_left_out() {
     for _ in 0..2 {
         let no = desk.refuses(edit, json!({"apply": "a"}));
         let why = format!(
-            "doesn't fit the song now: the connections it replaces have changed since, in #{number} Robin: "
+            "doesn't fit the song now: the connections around it have changed since, in #{number} Robin: "
         );
         assert!(no.contains(&why) && no.contains("Edit 1 of \"a\""), "{no}");
         assert!(!no.contains("Edit 2") && !no.contains("Edit 3"), "{no}");
