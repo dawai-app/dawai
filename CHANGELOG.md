@@ -4,6 +4,8 @@ What's new in dawai, newest first.
 
 ## 2026-12-26
 
+- The Players list shows the song's own players, with working Start and Stop. ([#1376](https://github.com/dawai-app/dawai/pull/1376))
+- A very big search shows what fits the chosen sort, so instruments or effects aren't pushed off the list by many recordings. ([#1412](https://github.com/dawai-app/dawai/pull/1412))
 - With Master selected in the window, you can add an effect from the Sounds tab, move it, and remove it. ([#1435](https://github.com/dawai-app/dawai/pull/1435))
 - Agents can read Volume, though they can't move it. ([#1425](https://github.com/dawai-app/dawai/pull/1425))
 - Agents can move a clip in one step, to a bar, row or name, with the same words as copy. ([#1437](https://github.com/dawai-app/dawai/pull/1437))
