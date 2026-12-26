@@ -11,7 +11,7 @@ use crate::shelf::Shelf;
 use crate::{Exports, MOST, Render, Renders, What, You};
 use engine::{CableId, NodeId, Player, Ready, Remote, Start, Why};
 use kit::BLOCK;
-use link::{Saving, Someone};
+use link::{Saving, Silent, Someone, TryNote};
 use mac::{Speakers, State};
 use song::saving::{Opened, Samples, Saver};
 use song::{AddSample, By, Fact, Id, Kind, People, Records, Song, Step, Value, Who};
@@ -35,6 +35,7 @@ mod runs;
 mod tempo;
 #[cfg(test)]
 mod tests;
+mod tried_notes;
 pub(crate) mod tries;
 
 /// Samples a second, for the song's clock and for renders. A sound device can have another number.
@@ -158,6 +159,8 @@ pub struct OpenSong {
     hands: hands::Hands,
     /// The nodes that an agent has started again after they failed, and how that went.
     tries: tries::Tries,
+    /// The notes that windows try, and haven't let go of.
+    held: tried_notes::Held,
     /// See [`keep_what_plays`](Self::keep_what_plays).
     keeping: Option<Keeping>,
     /// Is there while the song that was open before is still being closed, which waits for the disk.
@@ -264,6 +267,8 @@ struct Heard {
     was_free: i64,
     /// Why what landed last can't be played.
     refused: Option<String>,
+    /// While the song stands still, something has changed that isn't in its plan and that a tried note would go through.
+    behind: bool,
     /// The cables it was last told are shut, because other tracks are soloed: by its newest plan, or asked for since.
     shut: BTreeSet<CableId>,
     /// The edits that can be heard and that no plan has brought to the player yet.
@@ -476,6 +481,7 @@ impl OpenSong {
             runs: runs::Runs::default(),
             hands: hands::Hands::default(),
             tries: tries::Tries::default(),
+            held: tried_notes::Held::default(),
             keeping: None,
             closing: Weak::new(),
             seen: HashMap::new(),
@@ -1024,6 +1030,8 @@ impl OpenSong {
             device.song_begins(at - heard.early as i64 + heard.remote.late() as i64);
             speakers.go_on();
         }
+        // One that was made for a tried note has never played any of the song.
+        self.notes_the_sound(now.running);
         // Right on the tick, as for a new player.
         self.stage.jump(now.song);
         self.sounds_different(now.running);
@@ -1222,6 +1230,9 @@ impl OpenSong {
         // Nothing lands if no edit waited for them, such as those that were in the song from the start. But now they sound.
         if is_new {
             self.sounds_different(self.stage.now().running);
+            if let Some(heard) = &mut self.heard {
+                heard.behind = true;
+            }
         }
         self.hand_over();
         landed
@@ -1343,6 +1354,7 @@ impl OpenSong {
         }
         // If it was paused, there's no player to follow it. Then whoever made it play starts one.
         if self.paused.is_some() || self.heard.is_none() {
+            self.falls_behind(landed);
             // What was to start again does so with that Play, and whoever asked is still told how it went.
             self.starts_again(landed);
             return;
@@ -1582,6 +1594,7 @@ impl OpenSong {
                 (heard.missing, heard.refused) = (None, None);
                 heard.told.is_told(*self.stage.course());
                 heard.shut = shut;
+                heard.behind = false;
                 // The plan is of everything that has landed, also what was refused before.
                 heard.landed.clear();
                 heard.afresh.clear();
@@ -1733,6 +1746,7 @@ impl OpenSong {
     /// The person pauses, so nothing is heard until they press Play again. What still rings goes on.
     pub fn pause(&mut self) -> Result<(), String> {
         self.wake();
+        self.ends_tried_notes();
         if let Some(heard) = self.heard.as_mut().filter(|_| self.stage.is_playing()) {
             // Before what's next, because the device goes on meanwhile.
             let to = heard.goes_by_hand();
@@ -1882,6 +1896,7 @@ impl OpenSong {
             // Before it's played, so that every new plan is there in time.
             landed.extend(self.run_ahead(much).0);
             self.tells_what_rings_again();
+            self.tells_which_keys_are_up();
             // Without a player it stays silent.
             if let Some(heard) = &mut self.heard {
                 if let PlayedBy::Steps(player, given) = &mut heard.by {
@@ -1956,6 +1971,7 @@ impl OpenSong {
         self.moves_by_itself()
             || self.runs.is_busy()
             || self.owes_what_rings()
+            || self.owes_a_key()
             || matches!(self.moves, Moves::Speakers(_)) && comes_back()
     }
 
@@ -1974,8 +1990,10 @@ impl OpenSong {
                 heard.follow(&mut self.late);
             }
             self.tells_what_rings_again();
+            self.tells_which_keys_are_up();
             return false;
         }
+        self.tells_which_keys_are_up();
         let (_, mut news) = self.run_ahead(self.piece());
         self.say_how_far_ahead();
         if !self.stage.is_playing() {
@@ -2063,6 +2081,11 @@ impl OpenSong {
     /// A new player, with everything that has landed so far. It begins right with the song: what nodes delay is left off,
     /// as in a render. `running` is what the stage's running clock says then. The stage isn't there yet.
     fn start(&mut self, at: Ticks, running: Ticks) -> Result<(), String> {
+        self.new_player(at, running, false)
+    }
+
+    /// `stands`: it's for a tried note, so the song stands still in it, and it's heard: the person has just pressed a key.
+    fn new_player(&mut self, at: Ticks, running: Ticks, stands: bool) -> Result<(), String> {
         let (plan, clips) = (self.plan(running)?, self.clips());
         let time = plan.time.clone();
         let rate = self.rate();
@@ -2075,15 +2098,20 @@ impl OpenSong {
         let shut = self.shut_now();
         let says: Vec<CableId> = shut.iter().copied().collect();
         let ready = Ready::new(plan, rate)?.with_shut(&says);
-        let (mut player, mut remote) = Player::new(ready, Start { at, round })?;
-        if course.is_moved() {
+        let make = if stands {
+            Player::standing
+        } else {
+            Player::new
+        };
+        let (mut player, mut remote) = make(ready, Start { at, round })?;
+        if course.is_moved() && !stands {
             remote.goes_by(course.counted_from(since, rate.into(), self.stage.time_map()));
         }
         let early = player.late();
         player.fill(&mut vec![[0.0; 2]; early]);
-        let is_wanted = self.is_wanted();
+        let is_heard = stands || self.is_wanted();
         let by = match &mut self.moves {
-            Moves::Speakers(speakers) => PlayedBy::Device(speakers.play(player, rate, is_wanted)?),
+            Moves::Speakers(speakers) => PlayedBy::Device(speakers.play(player, rate, is_heard)?),
             _ => PlayedBy::Steps(Box::new(player), 0),
         };
         // The player before takes its levels with it, and a clip that nobody has looked at yet.
@@ -2109,12 +2137,19 @@ impl OpenSong {
             stopped: 0,
             was_free: 0,
             refused: None,
+            behind: false,
             shut,
             landed: vec![],
             told: tempo::Told::from(course),
         });
         self.tries.has_another_player();
-        self.notes_the_sound(running);
+        self.held.are_gone();
+        if stands {
+            // Nothing of the song is heard, so there's nothing to note.
+            self.paused = Some(Instant::now());
+        } else {
+            self.notes_the_sound(running);
+        }
         let started = self.started();
         if let (Some(keeping), Some(started)) = (&mut self.keeping, started) {
             keeping.starts(started);
@@ -2461,6 +2496,8 @@ impl Heard {
             None => self.remote.stop(),
         }?;
         self.stopped = at.unwrap_or(0);
+        // The plan that was owed isn't coming, and one on its way may be for a moment that isn't either.
+        self.behind = self.missing.is_some() || !self.away.is_empty();
         (self.missing, self.by_hand) = (None, None);
         (self.went, self.goes_round, self.begins) = (false, false, false);
         self.afresh.clear();
@@ -2650,6 +2687,18 @@ impl link::Dawai for OpenSong {
 
     fn keep(&mut self, press: &KeepPress, ask: Ask) -> Result<(Keep, Asked), NotKept> {
         self.keep(press, ask)
+    }
+
+    fn try_note(&mut self, by: (u64, u64), note: TryNote) -> Result<Option<Silent>, String> {
+        self.tries_a_note(by, note)
+    }
+
+    fn let_go_note(&mut self, by: (u64, u64)) {
+        self.lets_go_of_a_note(by);
+    }
+
+    fn lets_go_of_notes(&mut self, line: u64) {
+        self.lets_go_of_notes_by(line);
     }
 
     /// Only a person's window says this, so it's heard.

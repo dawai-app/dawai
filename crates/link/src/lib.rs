@@ -30,7 +30,7 @@ pub use files::{Cant, NotTaken, TakesFile};
 pub use line::Line;
 pub use messages::{Fault, Is, Opened, Someone, node_list};
 pub use songs::{OfSongs, SongsAnswer, SongsAsked, SongsWent, WantsExport};
-pub use sounds::{Not, NotAdded, Of, SOUNDS, Sort, Sound, add_sound};
+pub use sounds::{Not, NotAdded, Of, SOUNDS, Sort, Sound, add_node, add_sound};
 pub use windows::{Playback, Saving, Volume, Windows};
 
 use song::{AddSample, Id, Song, Step, Who};
@@ -60,6 +60,41 @@ pub struct Address {
 impl std::fmt::Debug for Address {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         f.write_str("Address(not shown)")
+    }
+}
+
+/// A note that somebody tries, by pressing a key.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TryNote {
+    pub track: Id,
+    /// 60 is middle C, and 127 the highest.
+    pub pitch: u8,
+    /// From 1 to 127.
+    pub velocity: u8,
+}
+
+/// Why nobody hears a note that was tried.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Silent {
+    /// Nothing on the track plays notes.
+    NoInstrument,
+    /// The track is, or Master.
+    Muted,
+    /// Another track is soloed.
+    NotSoloed,
+    /// None of the recordings it plays is there yet.
+    NotLoaded,
+}
+
+impl Silent {
+    /// As a window is told.
+    pub(crate) fn word(self) -> &'static str {
+        match self {
+            Silent::NoInstrument => "no instrument",
+            Silent::Muted => "muted",
+            Silent::NotSoloed => "not soloed",
+            Silent::NotLoaded => "not loaded",
+        }
     }
 }
 
@@ -120,6 +155,14 @@ pub trait Dawai {
     fn lets_go_of_the_tempo(&mut self, who: &Who);
     /// The song's own tempos count again. Says no if they did already, or if someone else has a hand on it.
     fn gives_the_tempo_back(&mut self, who: &Who) -> bool;
+    /// A person presses a key: this note is heard now through its track, playing or stopped, and is never in the song. It's held
+    /// until that key is up, and for 30 seconds at most. `by` is the number of the window's connection and the window's own number
+    /// for the note. With a number that's still held, that one is let go first. If it's known that nobody hears it, it says why.
+    fn try_note(&mut self, by: (u64, u64), note: TryNote) -> Result<Option<Silent>, String>;
+    /// The key is up. Nothing happens if the note has ended already.
+    fn let_go_note(&mut self, by: (u64, u64));
+    /// The connection with this number is over, and so all its keys are up.
+    fn lets_go_of_notes(&mut self, line: u64);
     fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused>;
     fn cancel(&mut self, number: u64, by: song::By) -> Result<Cancelled, Refused>;
     /// Ends everything that agents have waiting or running: see [`Stage::stop_agents`].

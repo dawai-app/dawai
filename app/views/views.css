@@ -432,6 +432,15 @@
 .sounds .what .name.own { flex: none; }
 .sounds .what .name.own + .dim { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .patch .no-sound { position: sticky; left: 0; margin: 0; padding: 12px 20px 0; color: var(--dim); }
+.patch .adds { position: sticky; left: 0; margin: 0; padding: 10px 20px 0; }
+/* "+ Add": rows as in Sounds, with what a node does under its name, so why it can't go there is all there. */
+.popover:has(> .modules) { width: 320px; max-width: none; max-height: calc(100% - 12px); overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.modules-top { position: sticky; top: 0; z-index: 1; display: grid; gap: 6px; padding-bottom: 6px; background: var(--raised); }
+.modules .field input { width: 100%; }
+.modules .goes-in { display: flex; gap: 8px; align-items: center; margin: 0; color: var(--dim); }
+.modules .day .where { display: block; }
+.modules .line.flat .top .what { display: flex; flex-direction: column; gap: 0; align-items: flex-start; min-width: 0; }
+.modules .what .name { font-weight: var(--weight-strong, 600); }
 /* While picking: what can't be moved has its dial faded, and its words stay readable. Why a pick was refused stands under
    what's asked. */
 .frame.picking .knob[data-pick="cannot"] { opacity: 1; }

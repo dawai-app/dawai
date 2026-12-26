@@ -2,7 +2,7 @@
 use common::Pretend;
 use dawai::songs::{self, Asked};
 use dawai::{FIRST, Moves, OpenSong, Owner, first_song, test_song};
-use link::Dawai;
+use link::{Dawai, Silent, TryNote};
 use mac::{Out, Speakers, State};
 use serde_json::json;
 use song::{By, Id, Kind, Part, Song, Step, Who};
@@ -1810,4 +1810,112 @@ fn a_jump_onto_a_waiting_jump_with_a_player_that_cant_follow_goes_on_from_there(
     let plays = Act::Play { from: Some(there) };
     let heard = jumps_while_it_changes(song(), Some(plays), Ticks(3_840));
     sound_alike(heard, jumps_while_it_changes(song(), None, there));
+}
+
+/// A key in the window, on the bass.
+fn press(open: &mut OpenSong, note: u64) -> Result<Option<Silent>, String> {
+    let records = open.stage().song().records();
+    let is_bass = |id: &Id| records.name(*id) == Some("Bass");
+    let bass = records.of(Kind::Track).map(|(id, _)| id).find(is_bass);
+    let tried = TryNote {
+        track: bass.unwrap(),
+        pitch: 48,
+        velocity: 100,
+    };
+    Dawai::try_note(open, (1, note), tried)
+}
+
+fn presses(open: &mut OpenSong, note: u64) {
+    assert_eq!(press(open, note), Ok(None));
+}
+
+/// A key that's down isn't the person's Play. What an agent starts then is as silent as ever, and the note goes with it.
+#[test]
+fn an_agents_play_is_silent_while_a_note_is_tried() {
+    let song = rendered();
+    let (device, mut open) = open(LOUD);
+    presses(&mut open, 1);
+    assert!(!silent(&ask_often(&device, 4_800)));
+    open.wake();
+    open.play().unwrap();
+    // It fades over 5 ms.
+    let heard = ask_often(&device, 48_000);
+    assert!(silent(&heard[240..]));
+    open.wake();
+    assert!(open.sounding().is_playing && !open.sounding().is_heard);
+    Dawai::let_go_note(&mut open, (1, 1));
+    // Nor does the next key turn it on.
+    assert!(press(&mut open, 2).is_err());
+    assert!(silent(&ask_often(&device, 9_600)));
+    open.pause().unwrap();
+    open.jump(Ticks(0)).unwrap();
+    open.play_aloud().unwrap();
+    assert!(ask_often(&device, 4_800)[..] == song[..4_800]);
+}
+
+/// An agent's music rang with its sound off. The key gets a player of its own, so nobody hears any of that.
+#[test]
+fn a_key_never_turns_on_what_rang_with_its_sound_off() {
+    let key = |after_an_agent: bool| {
+        let (device, mut open) = open(LOUD);
+        echo::add(&mut open, 95.0);
+        if after_an_agent {
+            open.play().unwrap();
+            for _ in 0..25 {
+                ask(&device, 4_800);
+                open.wake();
+            }
+            open.pause().unwrap();
+            open.jump(Ticks(0)).unwrap();
+        }
+        presses(&mut open, 1);
+        ask_often(&device, 24_000)
+    };
+    let alone = key(false);
+    assert!(!silent(&alone));
+    assert!(key(true) == alone);
+}
+
+/// The person's own echo rings on under it, and their Play after that goes on with the same player.
+#[test]
+fn a_key_after_a_persons_pause_leaves_what_rings() {
+    let (device, mut open) = open(LOUD);
+    open.play_aloud().unwrap();
+    ask_often(&device, 20_000); // in the middle of a note
+    open.wake();
+    open.pause().unwrap();
+    ask_often(&device, 480);
+    let before = device.tried();
+    presses(&mut open, 1);
+    assert!(!silent(&ask_often(&device, 9_600)));
+    Dawai::let_go_note(&mut open, (1, 1));
+    ask_often(&device, 9_600);
+    open.wake();
+    open.play_aloud().unwrap();
+    for _ in 0..20 {
+        ask_often(&device, 480);
+        open.wake();
+    }
+    assert!(open.sounding().is_heard);
+    assert_eq!((device.tried(), open.how_are_you().late.plans), (before, 0));
+}
+
+/// The device was closed, because nothing had been heard for a while.
+#[test]
+fn a_key_opens_a_device_that_was_closed() {
+    let device = Pretend::with(1, RATE);
+    device.world().settles = true;
+    let two = Some(Duration::from_secs(2));
+    let moves = Speakers::open_until(device.clone(), LOUD, two).unwrap();
+    let mut open = OpenSong::new(test_song(1).unwrap(), Moves::Speakers(moves));
+    presses(&mut open, 1);
+    ask(&device, 24_000);
+    Dawai::let_go_note(&mut open, (1, 1));
+    until_its_closed(&device);
+    presses(&mut open, 2);
+    until("it's open again", || device.is_playing());
+    until("the note is heard", || !silent(&ask(&device, 4_800)));
+    Dawai::let_go_note(&mut open, (1, 2));
+    let silence = until_its_closed(&device);
+    assert!(silence >= 2 * RATE as usize, "after {silence} samples");
 }

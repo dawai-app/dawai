@@ -15,6 +15,23 @@ pub(super) struct Leaving {
     rest: [f32; BLOCK],
 }
 
+/// What it gives in a block.
+pub(super) enum Gives {
+    Control(f32),
+    FastControl([Wide<1>; BLOCK]),
+    Nothing,
+}
+
+impl Gives {
+    pub fn give(&self, out: &mut Out) {
+        match self {
+            Gives::Control(x) => out.take_control(Wide([*x]), Which::NONE),
+            Gives::FastControl(every) => out.take_fast(every, Which::NONE),
+            Gives::Nothing => {}
+        }
+    }
+}
+
 impl Leaving {
     pub fn new(from: usize) -> Self {
         Leaving {
@@ -25,8 +42,8 @@ impl Leaving {
         }
     }
 
-    /// Hands over the next block. Once the voice is over, it stays where it was.
-    pub fn give(&mut self, voices: &[Out<V>], v: usize, voice: &Voice, out: &mut Out) {
+    /// The next block. Once the voice is over, it stays where it was.
+    pub fn next(&mut self, voices: &[Out<V>], v: usize, voice: &Voice) -> Gives {
         let (s, plays) = (voice.offset(), voice.on);
         let new = voice.order != self.order;
         self.order = voice.order;
@@ -39,7 +56,7 @@ impl Leaving {
                     self.last = now - (now - was) * (s as f32 / BLOCK as f32);
                     self.rest[0] = now;
                 }
-                out.take_control(Wide([self.last]), Which::NONE);
+                Gives::Control(self.last)
             }
             Out::FastControl { now, .. } => {
                 let mut every = self.rest.map(|x| Wide([x]));
@@ -55,9 +72,9 @@ impl Leaving {
                         *rest = now.0[v];
                     }
                 }
-                out.take_fast(&every, Which::NONE);
+                Gives::FastControl(every)
             }
-            Out::Sound { .. } => {}
+            Out::Sound { .. } => Gives::Nothing,
         }
     }
 }

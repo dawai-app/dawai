@@ -224,6 +224,13 @@ impl Hands {
         self.rest.now.store(true, Relaxed);
     }
 
+    /// The song stands still, and somebody is about to hear something all the same. A device that was closed is opened again,
+    /// for another minute after the last sound.
+    pub fn wake(&self) {
+        self.rest.wakes.store(true, Relaxed);
+        self.rest();
+    }
+
     /// The song goes on with the player that was handed over last.
     pub fn go_on(&self) {
         self.rest.now.store(false, Relaxed);
@@ -264,6 +271,8 @@ pub(crate) struct Rest {
     now: AtomicBool,
     /// It was paused, and that hasn't been seen yet.
     new: AtomicBool,
+    /// It's to be open again although the song stands still, and that hasn't been seen yet.
+    wakes: AtomicBool,
 }
 
 impl Rest {
@@ -274,6 +283,11 @@ impl Rest {
     /// Whether the song was paused since this was last asked.
     pub fn is_new(&self) -> bool {
         self.new.swap(false, Relaxed)
+    }
+
+    /// Whether a closed device is wanted again since this was last asked.
+    pub fn wakes(&self) -> bool {
+        self.wakes.swap(false, Relaxed)
     }
 }
 
@@ -301,6 +315,7 @@ pub(crate) fn connect(db: f32) -> (Voice, Hands, Arc<Rest>) {
     let rest = Arc::new(Rest {
         now: AtomicBool::new(true),
         new: AtomicBool::new(false),
+        wakes: AtomicBool::new(false),
     });
     let volume = Wanted::new(db);
     let voice = Voice {

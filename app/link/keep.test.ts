@@ -102,3 +102,30 @@ test("the newest bars are offered by name, say what they cost, and are asked for
   const opened = await act.wouldKeep!({ bars: 8, newest: true });
   assert.deepEqual(opened, { says: `Bars 18–25. ${name} starts in the middle of its loop. No clips are replaced.`, jumped: false, newest: first.newest });
 });
+
+test("Hear it asks to go back to the song, then to the bar, then to play, and leaves out what isn't needed", async () => {
+  const { pretend, act, said, bass } = await start();
+  const asked = () => pretend.heard.splice(0).filter((m) => m.is === "back" || m.is === "jump" || m.is === "play").map(({ ask: _, ...m }) => m);
+  const playing = (is: boolean, silent?: boolean) => { pretend.playback = { ...pretend.playback, playing: is, turn: pretend.playback.turn + 1, ...(silent && { silent }) }; pretend.say({ is: "playback", playback: pretend.playback }); };
+  const launched = () => pretend.say({ is: "plays", plays: (pretend.plays = [{ track: bass.track, by: "p1", at: 0, nothing: true }]) });
+
+  asked();
+  launched();
+  assert.equal(await act.hearIt!(56), true);
+  assert.deepEqual(asked(), [{ is: "back", all: true }, { is: "jump", at: 56 }, { is: "play" }]);
+
+  // It plays by now, and every track follows the song: only the jump. With the sound off, Play turns it on.
+  pretend.say({ is: "plays", plays: (pretend.plays = []) });
+  await act.hearIt!(56);
+  assert.deepEqual(asked(), [{ is: "jump", at: 56 }]);
+  playing(true, true);
+  await act.hearIt!(56);
+  assert.deepEqual(asked(), [{ is: "jump", at: 56 }, { is: "play" }]);
+
+  // Refused, it stops there and says so.
+  launched();
+  playing(false);
+  pretend.refusal = { wrong: "Not now" };
+  assert.equal(await act.hearIt!(56), undefined);
+  assert.deepEqual([asked(), said.at(-1)!.text], [[{ is: "back", all: true }], "“Back to the song” wasn’t done. Not now."]);
+});

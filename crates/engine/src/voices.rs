@@ -10,6 +10,7 @@ use line::Line;
 
 mod legato;
 pub(crate) mod line;
+pub(crate) mod tried;
 
 #[cfg(test)]
 mod tests;
@@ -152,6 +153,11 @@ impl Voice {
         self.on = self.starts < at;
     }
 
+    /// It plays a note of the song's, and no other has taken its place.
+    fn is_the_songs(&self) -> bool {
+        self.on && !self.is_taken() && !self.is_tried()
+    }
+
     pub fn is_taken(&self) -> bool {
         self.taken != NEVER
     }
@@ -194,7 +200,7 @@ impl Voices {
             Ends::Gone => None,
         };
         // Which note a voice plays is told by those that are still held, so first the voices.
-        for voice in self.all.iter_mut().filter(|v| v.on) {
+        for voice in self.all.iter_mut().filter(|v| v.on && !v.is_tried()) {
             let ends = ends(&self.legato.plays(voice, at));
             voice.gone = ends.is_none() && !voice.apart;
             if voice.ends > at {
@@ -222,7 +228,7 @@ impl Voices {
             Event::Back(at) | Event::Afresh(at) => {
                 let afresh = matches!(event, Event::Afresh(_));
                 let at = self.now + at as i64;
-                for voice in self.all.iter_mut() {
+                for voice in self.all.iter_mut().filter(|v| !v.is_tried()) {
                     voice.ends = voice.ends.min(at);
                     (voice.cut, voice.rings) = (true, false);
                     voice.apart |= afresh;
@@ -248,7 +254,7 @@ impl Voices {
             return;
         }
         let at = self.now + begins.sample as i64;
-        for voice in self.all.iter_mut().filter(|v| v.on && !v.is_taken()) {
+        for voice in self.all.iter_mut().filter(|v| v.is_the_songs()) {
             voice.fade_from(at);
         }
     }
@@ -272,7 +278,7 @@ impl Voices {
             legato.add(held);
             return;
         }
-        let playing = self.all.iter().filter(|v| v.on && !v.is_taken()).count();
+        let playing = self.all.iter().filter(|v| v.is_the_songs()).count();
         let most = if rules.play == Play::Poly {
             rules.voices
         } else {
@@ -315,6 +321,7 @@ impl Voices {
             ..Voice::FREE
         };
         let free = self.all.iter().position(|v| !v.on);
+        let free = free.or_else(|| self.least_tried());
         if let Some(free) = free.or_else(|| self.nearest_to_silent()) {
             self.all[free] = voice;
         }
@@ -324,7 +331,7 @@ impl Voices {
     /// key. The notes that are written on the same tick play together, so call it before any of those begins.
     pub fn choke(&mut self, begins: &Begins, chokes: u32, groups: &[u8; 128]) {
         let at = self.now + begins.sample as i64;
-        for voice in self.all.iter_mut().filter(|v| v.on && !v.is_taken()) {
+        for voice in self.all.iter_mut().filter(|v| v.is_the_songs()) {
             let note = self.legato.plays(voice, at);
             let group = groups[note.key as usize & 127];
             if group > 0 && chokes >> group & 1 == 1 && note.at != begins.written.at {
@@ -348,7 +355,7 @@ impl Voices {
     fn make_room(&mut self, at: i64) {
         // How loud it is only counts once it's let go.
         let rank = |v: &Voice| (v.ends > at, if v.ends > at { 0.0 } else { v.now });
-        let playing = self.all.iter_mut().filter(|v| v.on && !v.is_taken());
+        let playing = self.all.iter_mut().filter(|v| v.is_the_songs());
         let least = playing.min_by(|a, b| {
             let ((a_held, a_loud), (b_held, b_loud)) = (rank(a), rank(b));
             let first = a_held.cmp(&b_held).then(a_loud.total_cmp(&b_loud));
@@ -370,9 +377,10 @@ impl Voices {
         least.map(|(i, _)| i)
     }
 
-    /// Which voice plays the newest note, or played it last.
+    /// Which voice plays the song's newest note, or played it last.
     pub fn newest(&self) -> Option<usize> {
-        let newest = (0..self.all.len()).max_by_key(|&i| self.all[i].order)?;
+        let songs = (0..self.all.len()).filter(|&i| !self.all[i].is_tried());
+        let newest = songs.max_by_key(|&i| self.all[i].order)?;
         (self.all[newest].order > 0).then_some(newest)
     }
 }

@@ -7,7 +7,7 @@ import { NOTE_TOOLS, SOUNDS } from "./songs.ts";
 
 /** What it gives for agents to read. */
 export const INSTRUCTIONS = "# Making music in dawai\n\nLook first.\n";
-const TAKES = ["loop", "edit", "turn", "undo", "cancel", "stop_agents", "play", "pause", "silence", "jump", "save", "address", "new_key", "launch", "stop", "back", "solo", "unsolo", "give_back", "ramp", "stop_ramp", "start", "turn_tempo", "let_go_tempo", "give_tempo_back", "volume", "songs", "open_song", "new_song", "export", "cancel_export", "find", "would_keep", "keep", "file", "chosen"];
+const TAKES = ["loop", "edit", "turn", "undo", "cancel", "stop_agents", "play", "pause", "silence", "jump", "save", "address", "new_key", "launch", "stop", "back", "solo", "unsolo", "give_back", "ramp", "stop_ramp", "start", "turn_tempo", "let_go_tempo", "give_tempo_back", "try_note", "let_go_note", "volume", "songs", "open_song", "new_song", "export", "cancel_export", "find", "would_keep", "keep", "file", "chosen"];
 const LETTERS: Partial<Record<Kind, string>> = { note: "x", clip: "c", track: "t", node: "n", cable: "w", tempo: "b", signature: "g", section: "s" };
 
 export class Pretend {
@@ -264,6 +264,8 @@ export class Pretend {
     const brought = m.is === "edit" && m.steps.find((s) => "do" in s && s.do === "add_sample");
     if (brought) this.#sample((brought as { file: string }).file, sound as unknown as { sample?: string; to?: string } | undefined);
     else if (sound) this.#sound(sound as unknown as { sound?: string; sample?: string; to?: string });
+    const node = m.is === "edit" && m.steps.find((s) => "do" in s && s.do === "add_node");
+    if (node) this.#node(node as unknown as { is: string; in?: Id; after?: Id });
     if (m.is === "edit" && m.steps.some((s) => "do" in s)) return this.#act(m.ask, m.group, back);
     if (m.is === "edit" || (m.is === "let_go" && "now" in m)) {
       const ids: Record<MadeUp, Id> = {}, change = this.#edit("p1", m.is === "edit" ? m.steps : [{ set: m.set, field: m.field, now: m.now }], ids, m.group, back);
@@ -443,6 +445,33 @@ export class Pretend {
     const new_: Thing[] = to ? [] : [{ id: track, kind: "track", name: taken ? `${name} ${taken + 1}` : name, colour: 1 + (tracks.length % 12), order: tracks.length + 1 }];
     const made: Thing[] = [...new_, { id: box, kind: "node", in: track, is: "notes", name, on: true, x: 0, y: 0 }, ...(mute ? [wire(box, mute.id)] : [])];
     this.acts = { did: made.map((thing) => ({ made: thing })), ids: { "?new": track } };
+  }
+
+  /** One node where it was asked for: before what holds it ends, or right after a node. A source on a track gets a box. */
+  #node({ is, in: into, after }: { is: string; in?: Id; after?: Id }) {
+    const all = [...this.song.values()], info = this.#nodes.find((n) => n.id === is)!;
+    const nodes = all.filter((t) => t.kind === "node"), cables = all.flatMap((t) => (t.kind === "cable" && t.into !== "trigger" ? [t] : []));
+    let holder = into ?? nodes.find((n) => n.id === after)!.in as Id;
+    const made: Fact[] = [], name = info.name, node = `n${this.#ids++}` as Id;
+    const make = (id: Id, is: string, within: Id, name: string) => made.push({ made: { id, kind: "node", in: within, is, name, on: true, x: 0, y: 0 } });
+    /** Where sound ends up in there: the mute of a track, or the box. */
+    const end = (within: Id) => nodes.find((n) => n.in === within && n.is === "mute")?.id ?? within;
+    const wire = (from: Id, to: Id) => made.push({ made: { id: `w${this.#ids++}` as Id, kind: "cable", from, to, into: nodes.some((n) => n.id === to && n.is === "notes") ? "out" : "sound" } });
+    const source = info.gives === "sound" && !info.inputs.includes("sound") && !info.holds;
+    if (source && !nodes.some((n) => n.id === holder)) {
+      const box = `n${this.#ids++}` as Id;
+      make(box, "notes", holder, "Notes");
+      wire(box, end(holder));
+      nodes.push({ id: box, kind: "node", in: holder, is: "notes" } as (typeof nodes)[number]);
+      holder = box;
+    }
+    make(node, is, holder, name);
+    if (info.gives === "sound") {
+      if (source || info.holds) wire(node, end(holder));
+      else if (after) { for (const c of cables.filter((c) => c.from === after)) made.push({ set: c.id, field: "from", now: node }); wire(after, node); }
+      else { for (const c of cables.filter((c) => c.to === end(holder))) made.push({ set: c.id, field: "to", now: node }); wire(node, end(holder)); }
+    }
+    this.acts = { did: made, ids: { "?node": node } };
   }
 
   /** A recording of a file that was brought, and with `sound` the track it's put on. */

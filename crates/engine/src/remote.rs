@@ -4,9 +4,11 @@ use crate::levels::{Kept, Levels, keep, taken};
 use crate::notes_box::V;
 use crate::place::{Place, Start, Timing};
 use crate::plan::{CableId, NodeId, Plan};
+use crate::player::tries::Try;
 use crate::ready::Ready;
 use crate::settings::blocks_ahead;
 use crate::spare::Spare;
+use crate::voices::tried::Tried;
 use kit::describe::Def;
 use kit::{BLOCK, SampleRate};
 use rtrb::{Consumer, Producer, RingBuffer};
@@ -41,6 +43,7 @@ pub(crate) enum Ask {
     Turn(Knob),
     /// How many beats a sample lasts for what rings while the song stands still.
     Rests(f64),
+    Try(Try),
     Change(Box<Swap>),
 }
 
@@ -525,6 +528,69 @@ impl Remote {
             return Err(format!("{tempo} is no tempo"));
         }
         self.ask(Ask::Rests(tempo / 60.0 / f64::from(self.rate)))
+    }
+
+    /// Somebody tries a note: it's heard with the next block, whether the song plays or stands still, through every Notes box of
+    /// the track that has this node and through all that comes after them. It's in no plan, and plans leave it alone unless its box
+    /// is gone or has another patch. The song's own notes lose nothing to it: no voice, no slide and no choke group.
+    ///
+    /// It's held until [`let_go_of_note`](Self::let_go_of_note), and for 30 seconds at most. `number` is for that, and each has a
+    /// higher one than the one before. `key` and `velocity` are as in a [`Note`](crate::Note). A box plays eight at once, and one
+    /// in Mono or Legato. If a plan is on its way that has the node and the one that plays doesn't, the note waits for that. While
+    /// the song stands still it waits for the newest plan in any case.
+    pub fn try_note(
+        &mut self,
+        node: NodeId,
+        (key, velocity): (u8, u8),
+        number: u64,
+    ) -> Result<(), String> {
+        if key > 127 || !(1..=127).contains(&velocity) {
+            return Err(format!("there's no note {key} with velocity {velocity}"));
+        }
+        // What lets go of it needs room too, and so does a stop.
+        if self.asks.slots() <= FREE {
+            return Err("the player hasn't kept up with what it was asked".into());
+        }
+        let note = Tried {
+            number,
+            key,
+            velocity,
+        };
+        self.ask(Ask::Try(Try::Begins {
+            plan: self.count,
+            node,
+            note,
+        }))
+    }
+
+    /// Lets go of the note with this number, and it ends as any that's let go of. One that's over already stays so.
+    pub fn let_go_of_note(&mut self, number: u64) -> Result<(), String> {
+        self.ask(Ask::Try(Try::LetsGo {
+            number: Some(number),
+            cut: false,
+        }))
+    }
+
+    /// Ends the note with this number, or every note that's tried: also one that plays to the end of its sound, which else does so
+    /// whoever lets go.
+    pub fn end_tried(&mut self, number: Option<u64>) -> Result<(), String> {
+        self.ask(Ask::Try(Try::LetsGo { number, cut: true }))
+    }
+
+    /// While the song stands still, another plan takes over with the next block, and the song goes on standing where it does. So
+    /// what rings and what's tried goes through the nodes as they are now. No note begins or ends by it, and the bars and tempos
+    /// stay those of the plan before: the plan that [`begins again`](Self::begin_again) brings the new ones. `shut` is as in
+    /// [`change_course_at`](Self::change_course_at). `when`: not before a [`stop_at`](Self::stop_at) that hasn't come yet.
+    pub fn change_standing(
+        &mut self,
+        mut plan: Plan,
+        when: When,
+        shut: &[CableId],
+    ) -> Result<u64, String> {
+        plan.time = self.time.clone();
+        let all: Vec<usize> = (0..plan.tracks.len()).collect();
+        let follows = Follows::default();
+        self.swap(plan, when, (&all, &[]), Some(shut), follows)
     }
 
     /// Which kind of node this is in the last plan, by its id. Nothing if it isn't there.

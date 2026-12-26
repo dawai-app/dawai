@@ -60,7 +60,7 @@ pub enum Made {
 
 type Does = fn(&mut Fields, &mut Doing) -> Result<Made, No>;
 
-const ACTIONS: [(&str, Does); 33] = [
+const ACTIONS: [(&str, Does); 34] = [
     ("put_mark", put_mark),
     ("move_marks", move_marks),
     ("put_clip", put_clip),
@@ -76,6 +76,7 @@ const ACTIONS: [(&str, Does); 33] = [
     ("send", send),
     ("add_sample", add_sample),
     ("add_sound", add_sound),
+    ("add_node", add_node),
     ("copy_track", copy_track),
     ("take_out", take_out),
     ("copy_node", copy_node),
@@ -529,12 +530,32 @@ fn add_sound(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
     if to.is_some_and(|to| to.kind() != Kind::Track) {
         return Err(wrong_field("`to` is a track").into());
     }
-    let track =
-        sounds::add_sound(&mut doing.draft, doing.ready, of, to).map_err(|no| match no {
-            NotAdded::Song(refusal) => No::Song(refusal),
-            NotAdded::Here(not) => No::Here(not),
-        })?;
+    let track = sounds::add_sound(&mut doing.draft, doing.ready, of, to).map_err(not_added)?;
     Ok(Made::One(track))
+}
+
+fn not_added(no: NotAdded) -> No {
+    match no {
+        NotAdded::Song(refusal) => No::Song(refusal),
+        NotAdded::Here(not) => No::Here(not),
+    }
+}
+
+/// One node, in a track or a box, or right after a node.
+fn add_node(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
+    let is = fields.text("is")?;
+    let into = fields.may("in", |fields, field| fields.id(field))?;
+    let after = fields.may("after", |fields, field| fields.id(field))?;
+    let place = match (into, after) {
+        (Some(into), None) if matches!(into.kind(), Kind::Track | Kind::Node) => Place::In(into),
+        (None, Some(after)) => Place::After(after),
+        _ => {
+            let what = "it takes `in`, a track or a box, or `after`, a node";
+            return Err(wrong_field(what).into());
+        }
+    };
+    let node = sounds::add_node(&mut doing.draft, &is, place).map_err(not_added)?;
+    Ok(Made::One(node))
 }
 
 fn copy_track(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
