@@ -203,6 +203,22 @@ export function useClips(given: Given) {
       void land(lifts(landing(ids(), all, to - from, 0), true)).then((made) => { if (made) line.reveal(to); });
     }
   };
+  /** As many empty bars as are selected, before them, on every track. They're selected then. */
+  const insert = async () => {
+    const { bars } = picked;
+    if (!bars) return;
+    const { song } = latest.current.part, long = barAt(song, bars.to - 0.001) - barAt(song, bars.from) + 1;
+    const made = await ask<{ from: number; to: number }>(() => act().insertBars(bars.from, long));
+    if (!made) return;
+    const [first] = bars.tracks;
+    if (picked.bars === bars) picked.chooseBars({ tracks: bars.tracks, ...made }, { track: first!, at: made.from });
+    line.reveal(made.from);
+  };
+  /** The selected bars go from every track, and all that's after them moves up. Nothing is selected then. */
+  const close = async () => {
+    const { bars } = picked;
+    if (bars && (await ask<boolean>(() => act().removeBars(bars.from, bars.to))) && picked.bars === bars) picked.choose([], { track: bars.tracks[0]!, at: bars.from });
+  };
   const split = async () => {
     const { part } = latest.current, { place } = picked, at = place?.at ?? snapTo(part.song, part.now.beat(), step()), all = chosen();
     const inside = all.filter((c) => at > c.is.from && at < c.is.from + c.is.beats), made = await ask<string[]>(() => act().splitClips(all.map((c) => c.id), at));
@@ -244,6 +260,8 @@ export function useClips(given: Given) {
       { name: "Duplicate", keys: "⌘D", onPress: duplicate },
       { name: "Copy", keys: "⌘C", onPress: copy },
       { name: "Delete", keys: "⌫", onPress: () => remove() },
+      { name: "Insert empty bars before", onPress: insert },
+      { name: "Delete and close the gap", onPress: close },
     ] : [];
   };
 
