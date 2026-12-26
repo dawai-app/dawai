@@ -5,7 +5,7 @@ import { kept, NOTHING_MEASURED, was, type Done, type MeasureState } from "../vi
 import { measurementsOf } from "./measuring.ts";
 
 const done = (measuring: number, what: Done["what"]): Done => ({ measuring, what, bars: { first: 1, last: 4 }, after: 0, how: "done", found: { loudness: -measuring, peak: -1, over: 0, balance: [], tracks: [] } });
-const told = (state: MeasureState, of: string, ...all: Done[]) => all.reduce((s, now) => kept(s, { of, now }), state);
+const told = (state: MeasureState, of: string, ...all: Done[]) => all.reduce((s, now) => kept(s, { of, newest: 0, now }), state);
 
 test("“was” is never from the other length or another song", () => {
   const whole = done(1, "song"), four = done(2, "4 bars"), again = done(3, "song");
@@ -14,7 +14,7 @@ test("“was” is never from the other length or another song", () => {
   assert.equal(was(state, four), undefined);
   state = told(state, "0 a", again);
   assert.equal(was(state, again), whole);
-  assert.equal(kept(state, { of: "0 a", now: again }), state); // the same one said again is nothing new
+  assert.equal(kept(state, { of: "0 a", newest: 0, now: again }), state); // the same one said again is nothing new
   // Kept to compare with: the later ones are compared with it, and only those of its length.
   state = { ...state, pinned: { song: whole } };
   state = told(state, "0 a", done(4, "song"), done(5, "4 bars"));
