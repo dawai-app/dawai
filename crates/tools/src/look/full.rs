@@ -1,5 +1,6 @@
 //! One thing in full, for `at`: everything it has, as `edit` takes it. What's on a track is here, and the rest is in
 //! `others`.
+use super::going::still_heard;
 use super::others::{a_macro, a_player, other, whole_song};
 use super::outline::{ends, mix, patch, waiting, with_what_it_plays};
 use super::page::{Block, Line, Rest};
@@ -48,7 +49,10 @@ pub fn full(reading: &Reading, asked: &str, bars: Option<&str>) -> Result<Vec<Bl
             let fix = format!("It can show a track, clip, node or setting, and {also}");
             return Err(Refusal::new(wrong, fix));
         }
-        _ => in_full(reading, reading.names.find(asked)?, bars)?,
+        _ => match reading.names.find(asked) {
+            Ok(thing) => in_full(reading, thing, bars)?,
+            Err(no) => vec![said(&word, &still_heard(reading, asked).ok_or(no)?)],
+        },
     })
 }
 
