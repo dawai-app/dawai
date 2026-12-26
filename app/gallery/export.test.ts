@@ -5,6 +5,7 @@ import { test } from "node:test";
 import type { Page } from "playwright";
 import { problems } from "../look/check-screen.ts";
 import { settled, theGallery } from "./open.ts";
+import type { Step } from "../link/messages.ts";
 import type { Id } from "../link/records.ts";
 import { pretend, type Its } from "./pretending.ts";
 
@@ -120,5 +121,41 @@ test("the form for stems doesn't name what's Master's", async () => {
   await page.locator(".export-form .buttons .quiet").click();
   await button(page, "Export WAV…").click();
   await page.getByText(/^Automation is off on \S+ level and Master level, but/).waitFor();
+  assert.deepEqual(faults, []);
+});
+
+test("the form names the running players that these bars leave out, and the Done row those that ran", async () => {
+  const { page, faults } = await open(), says = page.locator(".export-form p", { hasText: "running" });
+  // Two on clips in bars 1 to 4 and 5 to 8, one on Master's level and one on the song.
+  await pretend(page, (p) => {
+    const main = [...p.song.values()].find((t) => t.kind === "node" && t.is === "level" && t.in === "main")!, clip = [...p.song.values()].find((t) => t.kind === "clip")!;
+    const made = [["y901", "Gaps", clip.id, { from: 0, to: 16 }], ["y902", "Fills", clip.id, { from: 16, to: 32 }], ["y903", "Swell", main.id, true], ["y904", "Drift", "song", true]] as const;
+    p.by("a2", ...made.map(([id, name, on]): Step => ({ make: { id: id as Id, kind: "player", name, on, code: "", seed: 1, by: "Moss", ...(name === "Swell" && { setting: "level" }) } }) as Step));
+    p.say({ is: "players", players: (p.players = made.map(([player, , , left_out]) => ({ player: player as Id, state: "running" as const, by: "a2", left_out }))) });
+  });
+  await button(page, "Export WAV…").click();
+  const end = " are running. The file only has what they give where you’ve kept it. To have them there, use “Keep what I’m hearing” first.";
+  await says.waitFor();
+  assert.equal(await says.innerText(), "Gaps, Fills and 2 more" + end);
+  assert.deepEqual(await problems(page), []);
+  if (process.env.SHOT) await page.locator(".export").screenshot({ path: `${process.env.SHOT}/players.png` });
+  await page.getByLabel("Bars", { exact: true }).selectOption("Some bars");
+  await page.getByLabel("From bar").fill("5");
+  await page.getByLabel("To the end of bar").fill("6");
+  await settled(page);
+  assert.equal(await says.innerText(), "Fills, Swell and Drift" + end);
+  await page.locator(".export-form .buttons .quiet").click();
+  await button(page, "Export stems…").click();
+  assert.equal(await says.innerText(), "Gaps, Fills and Drift" + end, "Master isn't in stems");
+  await pretend(page, (p) => {
+    p.say({ is: "players", players: (p.players = p.players.map(({ player }, i) => (i ? { player, state: "stopped" } : { player, state: "running", by: "a2", left_out: { from: 0, to: 16 } }))) });
+    p.exporting([{ export: 1, name: "Song.wav", by: "p1", players: ["Gaps"], how: "done", seconds: 4, over: 0 }]);
+  });
+  await page.getByText("0:04. Gaps was running. The file only has what it gave where that was kept. Use “Keep what I’m hearing”, then export again to have it there. In Exports, with your songs.").waitFor();
+  assert.equal(await says.innerText(), "Gaps is running. The file only has what it gives where you’ve kept it. To have it there, use “Keep what I’m hearing” first.");
+  if (process.env.SHOT) await page.locator(".export").screenshot({ path: `${process.env.SHOT}/done.png` });
+  await page.evaluate(() => { const p = (window as unknown as Its).pretend; p.say({ is: "players", players: (p.players = []) }); });
+  await settled(page);
+  assert.equal(await says.count(), 0);
   assert.deepEqual(faults, []);
 });

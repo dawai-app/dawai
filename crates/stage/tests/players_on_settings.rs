@@ -352,3 +352,63 @@ fn put_on_another_setting_it_leaves_the_first_at_once() {
     plays(&mut t, 8.5, answer);
     assert_eq!((has(&t.stage), t.is()), (Some(own), 1_000.0));
 }
+
+/// One on a clip, one on a setting and one on the song. The clip is in bars 1 to 8.
+#[test]
+fn a_file_leaves_out_each_player_that_runs_in_its_bars() {
+    let mut t = tried(false);
+    let own = on_the_cutoff(&mut t, "own");
+    let level = {
+        let song = t.stage.song().records();
+        let mut all = song.of(Kind::Node);
+        let is_level = |node: &song::Record| node.get("is").and_then(Value::text) == Some("level");
+        let found = all.find(|(id, node)| is_level(node) && song.track_of(*id) == Some(Id::MAIN));
+        found.expect("Master has a level").0
+    };
+    let on_master = on_a(&mut t, level, "level", "loud");
+    let on_song = t.stage.make_steps(|song| song.new_id(Kind::Player));
+    let fields = [
+        ("on", Id::SONG.into()),
+        ("name", "all".into()),
+        ("code", "all".into()),
+        ("seed", 7i64.into()),
+        ("by", "Agent".into()),
+    ];
+    t.edits(make(on_song, &fields));
+    let on_clip = t.players[0];
+    let answers = |ask: &Asked| match &*ask.code {
+        "own" => gives(to(700.0)),
+        "loud" => gives(to(-12.0)),
+        _ => Some(Ok(Gave::default())),
+    };
+    let misses = |t: &Tried, bars: Option<(i64, i64)>, stems| -> Vec<Id> {
+        let bars = bars.map(|(first, end)| (Ticks((first - 1) * BAR), Ticks((end - 1) * BAR)));
+        let all = t.stage.left_out_of_a_file(bars, stems).into_iter();
+        all.map(|one| one.player).collect()
+    };
+    let (inside, outside) = (Some((8, 10)), Some((9, 13)));
+    assert_eq!(misses(&t, None, false), [], "none runs");
+
+    t.cue(vec![t.starts(0)]);
+    plays(&mut t, 1.5, answers);
+    assert_eq!(misses(&t, None, false), [on_clip]);
+    assert_eq!(misses(&t, inside, false), [on_clip]);
+    assert_eq!(misses(&t, outside, false), []);
+    // Launched, it's heard whichever bars the song is in.
+    t.cue(vec![Act::Launch { clip: t.clips[0] }]);
+    plays(&mut t, 2.5, answers);
+    assert_eq!(misses(&t, outside, false), [on_clip]);
+    t.cue(vec![t.ends(0)]);
+    assert_eq!(misses(&t, None, false), []);
+
+    // On a setting or the song it runs in all bars. Stems leave Master out by themselves.
+    t.cue(vec![start(own), start(on_master), start(on_song)]);
+    plays(&mut t, 4.5, answers);
+    assert_eq!(misses(&t, outside, false), [own, on_master, on_song]);
+    assert_eq!(misses(&t, outside, true), [own, on_song]);
+    // What a hand does is in the song, so the file has it.
+    t.turns(300.0);
+    assert_eq!(misses(&t, None, true), [on_song]);
+    t.cue(vec![end(on_song)]);
+    assert_eq!(misses(&t, None, true), []);
+}

@@ -209,6 +209,7 @@ A node that takes sound is an effect. One that doesn't, such as a saw, a sampler
 - **Refused in `render`:** `main` together with other names, and naming only tracks that go nowhere, because nothing of them reaches Master. If only some of them go nowhere, the reply says which.
 - Whether someone else changed the same thing is looked at again when the recording is ready. If the edit is refused then, nothing is left behind.
 - **If someone changes those bars while they're recorded,** the recording is of how they were when it was asked for. Only what the edit itself changes is looked at again.
+- **Players aren't in it,** but for what was kept, and the reply names those that run in those bars.
 - **Silence is refused,** with the reason. Something very faint is recorded, and the reply says how faint. If only some of the named tracks give nothing, the reply says which.
 - `tail` is `cut`, `keep` to let it ring on, or `wrap` to fold it onto the start, for a loop. Without it, `cut`.
 - **The first version** records tracks and `main`, with `cut` only. Clips, rows and nodes come later, as in `hear`. So does recording in a private try, which then hears the try and not the song. Until then `render` with `try` is refused.
@@ -348,7 +349,7 @@ The first version has `change` and `when`.
 |---|---|---|
 | `list` | | Songs, which one is open, exports still going, and the last ones that ended |
 | `open`, `new`, `copy` | `name`, `anyway` | Refused while someone else is here, unless `anyway` is true, and always while the person listens |
-| `export` | `name`, `bars`, `as` | The whole mix. `as` is `24-bit` (also without it), `16-bit` or `32-bit float`, at 48 kHz unless `44.1 kHz` comes after it. Files go in `Exports`, inside the songs folder, and a name that's taken gets a number. Refused if there's nothing on the timeline. The reply gives the file, its length, any silent bars, and which settings sounded different from the file when it was asked for, because their automation was off or a ramp or player had moved them |
+| `export` | `name`, `bars`, `as` | The whole mix. `as` is `24-bit` (also without it), `16-bit` or `32-bit float`, at 48 kHz unless `44.1 kHz` comes after it. Files go in `Exports`, inside the songs folder, and a name that's taken gets a number. Refused if there's nothing on the timeline. The reply gives the file, its length, any silent bars, and which settings sounded different from the file when it was asked for, because their automation was off or a ramp or player had moved them. It also names the running players, because the file only has what they gave where that was kept |
 | `stems` | `name`, `bars`, `as` | A folder in `Exports`, with a file for each track that sends sound straight to Master: what it sends there, after its level, its pan and the send's amount. All are equally long, and together they're what arrives at Master. A track that's silent all through gets none, and the reply says which have none and why. At most 64. The folder only turns up once every file in it is whole, and 1 GB of the disk stays free |
 | `cancel` | `name` | An export of its own that's still going. The person can cancel anyone's, and then the reply to whoever asked for it says so, and `list` too |
 

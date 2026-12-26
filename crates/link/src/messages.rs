@@ -12,9 +12,9 @@ use song::saving::Sound as Ready;
 use song::saving::text::{put_change, put_record};
 use song::{Change, Fact, Hold, Id, Kind, Nodes, Refusal, Song, Value, Who, Why, name_of_setting};
 use stage::{
-    Act, InAFile, IsSet, Item, Keep, Looping, Loops, Mover, Moving, NextBar, NoteTool, OnTrack,
-    PlayerIs, Refused, SettingTaken, StoppedAgents, Taker, TempoBy, TempoTaken, ToolSetting,
-    TrackGiven, TrackPlays, TurnedOn, Waiting, note_tools,
+    Act, InAFile, IsSet, Item, Keep, LeftOut, Looping, Loops, Mover, Moving, NextBar, NoteTool,
+    OnTrack, PlayerIs, Refused, SettingTaken, StoppedAgents, Taker, TempoBy, TempoTaken,
+    ToolSetting, TrackGiven, TrackPlays, TurnedOn, Waiting, note_tools,
 };
 use std::collections::{HashMap, HashSet};
 use time::Ticks;
@@ -607,7 +607,8 @@ pub fn given(all: &[TrackGiven]) -> Json {
 }
 
 /// How each player is. `waiting`: its start is in the list of what's waiting. `by`: who started it, and nobody if it's stopped.
-pub fn players(all: &[(Id, PlayerIs)], waiting: &[Waiting]) -> Json {
+/// `left_out`: those that a file misses, all of them or only one of the bars its clip is in.
+pub fn players(all: &[(Id, PlayerIs)], waiting: &[Waiting], left_out: &[LeftOut]) -> Json {
     let each = all.iter().map(|(player, is)| {
         let start = Act::StartPlayer { player: *player };
         let line = waiting.iter().find(|one| one.acts.contains(&start));
@@ -620,6 +621,12 @@ pub fn players(all: &[(Id, PlayerIs)], waiting: &[Waiting]) -> Json {
         let mut said = json!({"player": player.to_string(), "state": state});
         if let Some(by) = by {
             said["by"] = by.id().into();
+        }
+        if let Some(one) = left_out.iter().find(|one| one.player == *player) {
+            said["left_out"] = match one.between {
+                Some((from, to)) => json!({"from": from.quarters(), "to": to.quarters()}),
+                None => true.into(),
+            };
         }
         said
     });
@@ -1922,6 +1929,11 @@ mod tests {
                                 (Id::new(Kind::Player, 72), PlayerIs::NotStarted),
                             ],
                             &[],
+                            &[LeftOut {
+                                player: Id::new(Kind::Player, 71),
+                                track: None,
+                                between: Some((Ticks(0), Ticks::from_quarters(32.0))),
+                            }],
                         ),
                         ..Now::default()
                     }
@@ -2596,6 +2608,7 @@ mod tests {
                 1 => Apart {
                     off: vec!["Bass cutoff".into(), "Lead level".into()],
                     moved: vec!["Energy".into()],
+                    players: vec!["gaps".into()],
                 },
                 _ => Apart::default(),
             },

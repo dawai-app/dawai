@@ -611,7 +611,7 @@ impl Windows {
             tempo_taken: messages::tempo_taken(stage.tempo_taken()),
             turned_on: messages::turned_on(stage.turned_on()),
             given: messages::given(&stage.given()),
-            players: messages::players(&stage.players(), &waiting),
+            players: messages::players(&stage.players(), &waiting, &stage.players_left_out()),
             keeps: messages::keeps(stage.changeable()),
             exports: exports::told(&dawai.exports(), &self.you),
             ..self.now.clone()

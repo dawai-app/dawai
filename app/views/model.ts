@@ -262,6 +262,7 @@ export interface Song {
   justSet?: ReadonlyMap<string, Changed>; // the settings someone else just changed, by box and setting, such as "n21 cutoff". A macro's is "value"
   shared?: readonly Automates[]; // what every track can show: macros, then Master
   loop?: Looping;
+  leftOut?: readonly LeftOut[]; // the players that a file leaves out
   apart?: readonly Apart[]; // the settings a file would have otherwise than they're heard now
   back?: string; // on "Back to the song" while that waits, such as "Back next bar"
   off?: readonly string[]; // every setting whose automation is off, by name, such as "Lead cutoff". dawai doesn't say yet
@@ -349,6 +350,8 @@ export interface TrackActs {
 export interface Stems { files: number; without: { name: string; why: "muted" | "silent" | "nowhere" | "in"; into?: string[] }[] }
 /** A setting that sounds different now from what a file would have. `has`: what the file has, as the song does. Without it, the
  *  file follows its automation, which is off. `master`: it's one of Master's own, which stems leave out. */
+/** A running player that a file leaves out: one with some of these beats in it, or every one. */
+export interface LeftOut { name: string; between?: { from: number; to: number }; master?: true }
 export interface Apart { name: string; has?: string; master?: true }
 /** Exporting the song. Only with `Song.exports`. */
 export interface Exports {
