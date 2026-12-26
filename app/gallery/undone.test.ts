@@ -26,7 +26,7 @@ test("undone and waiting, it says by whom and has no Cancel or flag, and its und
   await settled(page);
   assert.equal(await undone.getByRole("button").count(), 0, "nothing left to cancel");
   assert.equal(await undone.getByText(/bar/).count(), 0, "no bar, so it doesn't look as if it's coming");
-  assert.equal(await undone.getAttribute("title"), "It may be heard until its undo lands.");
+  assert.equal(await undone.getAttribute("title"), "You, on Bass. It may be heard until its undo lands.");
   assert.ok(await undone.evaluate((e) => e.classList.contains("past")), "dim");
   await undo.getByText("in 4 bars").waitFor();
   await undo.getByRole("button", { name: /^Cancel/ }).waitFor();
