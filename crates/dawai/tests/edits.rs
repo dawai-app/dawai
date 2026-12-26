@@ -6,6 +6,8 @@ use song::{By, Id, Kind, Records, Song, Step, Value, Who};
 use stage::Ask;
 use tools::{Call, cue, edit, find, look, undo};
 
+#[path = "edits/bars.rs"]
+mod bars;
 #[path = "edits/help.rs"]
 mod help;
 #[path = "edits/keeps.rs"]

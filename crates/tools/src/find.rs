@@ -1147,7 +1147,10 @@ Use it in an edit: {\"shape\": \"bass/Line\", \"with\": \"octave up\"}";
         let song = Made::new();
         let song = song.song().records();
         let all = said(&[]);
-        assert!(all.contains("\n  add clip, add macro, add node, "), "{all}");
+        assert!(
+            all.contains("\n  add bars, add clip, add macro, add node, "),
+            "{all}"
+        );
         let pages = in_song(song, json!({"kind": "help"}));
         assert!(
             pages.contains("\n  trigger: Let one sound turn another down"),

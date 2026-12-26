@@ -339,7 +339,7 @@ function changeBox(song: Song, id: string, box: string, does: Parameters<Act["bo
   const still = <T extends { node: number }>(m: T) => ({ ...m, node: m.node > at ? m.node + by : m.node }), here = (m: { node: number }) => !(gone && m.node === at);
   const nodes = (list: Node[]) => list.flatMap((x, i) => (i !== at ? [x] : gone ? [] : does === "duplicate" ? [x, { ...x, id: `${x.id} ${list.length}` }] : does === "switch" ? [{ ...x, state: x.off ? undefined : "Off", off: !x.off }] : does === "restart" ? [{ ...x, state: undefined, off: false }] : [x]));
   return { ...song, macros: song.macros.map((m) => ({ ...m, moves: m.moves.filter((v) => v.track !== id || here(v)).map((v) => (v.track === id ? still(v) : v)) })),
-    tracks: song.tracks.map((t) => (t.id !== id ? t : { ...t, nodes: nodes(t.nodes), controls: t.controls.filter((c) => here(c.moves)).map((c) => ({ ...c, moves: still(c.moves) })) })) };
+    tracks: song.tracks.map((t) => (t.id !== id ? t : { ...t, nodes: nodes(t.nodes), controls: t.controls.filter((c) => !c.moves || here(c.moves)).map((c) => (c.moves ? { ...c, moves: still(c.moves) } : c)) })) };
 }
 
 /** &state=tempo-you, tempo-agent, tempo-macro, tempo-ramp or tempo-changes: the tempo is moved away from the song's own.

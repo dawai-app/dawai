@@ -261,7 +261,7 @@ export function Macros({ song, act, knobs, added, shows, ramping }: { song: Song
         return (
         <div key={m.id} className="macro" data-macro={m.id} ref={(e) => knobs(m.id, e)}>
           <Knob name={m.name} size="large" value={m.value} at={m.at} says={m.says} mover={m.mover} live={m.live} text={m.text} movedBy={m.movedBy} changed={song.justSet?.get(`${m.id} value`)} ramp={m.ramp} start={0} onTurn={(v) => act.macro(m.id, v)}
-            back={wayBack(act, m.back)} pick={connects.picking !== undefined && connects.picking !== m.id ? "can" : undefined}
+            back={wayBack(act, m.back)} pick={connects.picking !== undefined && connects.picking !== m.id ? (connects.takes(m.id) ? "can" : "cannot") : undefined}
             onRename={renaming?.id === m.id ? (name) => closes(name && name !== m.name ? act.renameMacro(m.id, name, renaming.group) : undefined, () => rename(undefined)) : undefined}
             menu={[{ name: "Rename", keys: "⌘R", onPress: () => rename({ id: m.id }) }, ...connects.menu({ box: m.id, setting: "value" }),
               { name: "What it moves", onPress: () => column.current!.querySelector<HTMLElement>(`[data-macro="${CSS.escape(m.id)}"] [popovertarget]`)!.click() }, { name: "Delete", onPress: () => remove(m.id) }]} />

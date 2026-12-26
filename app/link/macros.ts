@@ -3,6 +3,7 @@ import type { Act, MoveTarget } from "../views/model.ts";
 import { curly, reason, sentence, type Notice, type telling, type Window } from "./act.ts";
 import type { Dawai } from "./dawai.ts";
 import type { Ref, Step } from "./messages.ts";
+import { nameOf } from "./shown.ts";
 import { firstAmount } from "./units.ts";
 import { removedBy } from "./who.ts";
 
@@ -56,7 +57,7 @@ export function macroActs({ dawai, change, tell, notice, window: { gesture } }: 
       if (!s.amount) return { refused: "This can be set, but not moved." };
       const there = by && song.naming(by.id, "cable").find((w) => w.from === by.id && w.to === node.id && w.into === s.id);
       if (by && there) return { macro: by.id, link: there.id };
-      const fresh = by ? undefined : newMacro(), name = by?.name ?? fresh!.name;
+      const fresh = by ? undefined : newMacro(), name = !by ? fresh!.name : by.is === "macro" ? by.name : nameOf(by, dawai.known().nodes.find((n) => n.id === by.is));
       const cable: Step = { make: { id: "?cable", kind: "cable", from: by?.id ?? ("?macro" as Ref), to: node.id, into: s.id, amount: firstAmount({ unit: s.unit, moves: s.moves, ...s.amount }) } };
       const o = await change(fresh ? [fresh.make, cable] : [cable], fresh?.group);
       // Only what's wrong, such as which way a loop goes: how to mend it is written for agents.
@@ -64,7 +65,9 @@ export function macroActs({ dawai, change, tell, notice, window: { gesture } }: 
       if (o.is !== "done") return void tell(o, { name, done: "connected", doing: "connecting" });
       const id = by?.id ?? o.ids?.["?macro"], link = o.ids?.["?cable"];
       if (!id || !link) return;
-      const says = dawai.known().music?.macros.find((m) => m.id === id)?.links.find((l) => l.id === link)?.says;
+      // An LFO or envelope has no list that words what it moves. It's on the same track, so the box says enough.
+      const box = by && by.is !== "macro" ? dawai.known().music?.tracks.flatMap((t) => t.nodes).find((n) => n.id === node.id)?.name : undefined;
+      const says = box ? `${box} ${s.name.toLowerCase()}` : dawai.known().music?.macros.find((m) => m.id === id)?.links.find((l) => l.id === link)?.says;
       notice("connected macro", curly(`${name} moves ${says ?? "it"}.`), o.number, { name });
       return { macro: id, link, ...(fresh && { group: fresh.group }) };
     },

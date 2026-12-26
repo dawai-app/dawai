@@ -9,6 +9,7 @@ use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 use std::thread;
 
+mod bars;
 mod copies;
 mod landings;
 mod saving;
@@ -20,6 +21,7 @@ struct Stand {
     stage: Stage,
     people: Vec<Someone>,
     seen: HashMap<Who, Seen>,
+    tries: HashMap<Who, crate::Tries>,
     recordings: HashMap<&'static str, crate::Recording>,
     /// What's slow is only handed over here, so a test says when it's done.
     slow: Option<Sender<Slow>>,
@@ -139,6 +141,14 @@ impl Dawai for Stand {
         self.seen.insert(who.clone(), seen);
     }
 
+    fn take_tries(&mut self, who: &Who) -> crate::Tries {
+        self.tries.remove(who).unwrap_or_default()
+    }
+
+    fn keep_tries(&mut self, who: &Who, tries: crate::Tries) {
+        self.tries.insert(who.clone(), tries);
+    }
+
     fn run(&self) -> u64 {
         self.run
     }
@@ -171,6 +181,7 @@ fn desk() -> (Desk, Arc<Mutex<Stand>>) {
         stage: Stage::new(Song::new(Arc::new(Nodes::default())), 48_000.0),
         people: vec![],
         seen: HashMap::new(),
+        tries: HashMap::new(),
         recordings: HashMap::new(),
         slow: None,
         holds: Arc::default(),
@@ -617,7 +628,7 @@ fn an_agent_reads_what_an_edit_can_do_when_it_asks_for_more() {
     let steps = json!([{"add": "cable"}]);
     let (text, is_error) = edit(json!({"me": "Juniper", "steps": steps}));
     let says = "dawai can't add a cable yet. An edit can set, write notes, use a note tool, draw a curve, connect, disconnect, swap, add or remove \
-                a track, a node, a macro, a clip, a row, a section, a tempo or a signature, add a sample or a player, copy a clip, bars or a track, clear bars, and keep what was heard. Nothing was changed.";
+                a track, a node, a macro, a clip, a row, a section, a tempo or a signature, add a sample or a player, copy a clip, bars or a track, clear bars, add bars or take them out, and keep what was heard. Nothing was changed.";
     assert!(is_error && text.ends_with(says), "{text}");
     let steps = json!([{"set": {"song.tempo": 124}}]);
     let (text, is_error) = edit(json!({"me": "Juniper", "steps": steps}));

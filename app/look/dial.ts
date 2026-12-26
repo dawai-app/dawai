@@ -49,6 +49,8 @@ const whose = ({ who }: Named) => (!who ? "a ramp" : who.shape === 0 ? "your ram
 const first = (words: string) => words[0]!.toUpperCase() + words.slice(1);
 /** What has it, in a line of its own: "Moss: to 2 kHz, 3 bars left". The line never breaks between a number and its unit. */
 export const moverLine = (m: Named) => (m.does === "curve" ? "Automation" : !m.on ? (m.curved ? "Automation off" : "Held") : `${m.who?.name ?? "Ramp"}: to ${m.to?.replaceAll(" ", "\u00a0")}${m.left ? `, ${m.left}` : ""}`);
+/** Who has a setting that a macro moves, while something else has it, for "moved by …" under it. */
+export const movedNow = (m: Named | undefined) => (!m?.on ? undefined : m.does === "curve" ? "automation" : !m.who ? "a ramp" : m.who.shape === 0 ? "you" : m.who.name);
 /** What has it, after where it was left. `left`: with how long it still takes, which is never read aloud, because it changes. */
 const moves = (m: Named | undefined, left: boolean) => (!m ? "Something else is moving it."
   : m.does === "curve" ? "Automation is moving it."

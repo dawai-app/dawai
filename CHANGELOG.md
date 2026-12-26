@@ -4,6 +4,8 @@ What's new in dawai, newest first.
 
 ## 2026-12-26
 
+- When someone else sets a knob, their shape shows at its top right for 4 bars. ([#1307](https://github.com/dawai-app/dawai/pull/1307))
+- For building dawai: the random tests of the stage no longer stop at a late agent edit that is in fact allowed to land. ([#1299](https://github.com/dawai-app/dawai/pull/1299))
 - A Follow or a Random can listen to a muted track or to the level after it, chosen in its panel. ([#1304](https://github.com/dawai-app/dawai/pull/1304))
 - A send's amount in "To …" has Move this with…, as a track's level has. ([#1305](https://github.com/dawai-app/dawai/pull/1305))
 - Insert empty bars into the whole song, and delete bars and close the gap, by hand. ([#1301](https://github.com/dawai-app/dawai/pull/1301))

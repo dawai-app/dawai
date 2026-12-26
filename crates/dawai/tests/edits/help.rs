@@ -116,6 +116,13 @@ fn every_example_works(has_calls: bool, listens: bool) {
             {"add": "row", "name": "Loops"},
             {"add": "clip", "to": "bass", "name": "Idea", "row": "Loops", "loop": "1 bar", "notes": "1|1 C2 1 v100"}
         ]));
+        // The page `add bars` speaks of bar 17, so there's something there to move.
+        if page.name == "add bars" {
+            desk.does(
+                json!([{"add": "clip", "to": "bass", "name": "Late", "at": "17|1", "for": "8 bars",
+                              "loop": "1 bar", "notes": "1|1 C2 1 v100"}]),
+            );
+        }
         for example in page.examples() {
             if !listens && matches!(example, Example::Call { tool: "hear", .. }) {
                 continue;
