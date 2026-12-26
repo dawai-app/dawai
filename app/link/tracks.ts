@@ -50,7 +50,8 @@ export function trackActs({ dawai, change, tell, rename, notice, window: { gestu
     const made = facts.flatMap((f) => ("made" in f ? on(f.made) : [])), gone = facts.flatMap((f) => ("gone" in f ? on(f.gone) : []));
     const makes = (is: string) => { const i = infoOf(is); return !!i && (i.holds || (i.gives === "sound" && !i.inputs.includes("sound"))); };
     // A sound's box can take some notes only, such as a drum's, which takes one. The track's other notes aren't heard.
-    const ranges = made.filter((n) => makes(n.is)).map((n) => ({ low: Number(n.set?.lowest ?? 0), high: Number(n.set?.highest ?? 127) })).sort((a, b) => a.low - b.low);
+    // As the song has each now: dawai makes a box first and sets its notes after.
+    const ranges = made.filter((n) => makes(n.is)).map((n) => { const set = (song.is(n.id as Ref, "node") ?? n).set; return { low: Number(set?.lowest ?? 0), high: Number(set?.highest ?? 127) }; }).sort((a, b) => a.low - b.low);
     const notes = song.naming(track as Ref, "clip").filter((c) => c.in === track).flatMap((c) => song.naming(c.id, "note"));
     const silent = ranges.length ? notes.filter((n) => !ranges.some((r) => n.pitch >= r.low && n.pitch <= r.high)) : [];
     const spelled = (p: number) => `${noteNames(song.is("song", "song")?.key ?? "No key")[p % 12]}${Math.floor(p / 12) - 1}`;
