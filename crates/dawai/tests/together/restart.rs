@@ -28,8 +28,7 @@ struct Done {
 
 /// Each of them changes the song twice, taking turns.
 fn changes(place: &Place, dawai: &Dawai) -> Done {
-    let juniper = Agent::joins(place, dawai);
-    let marlow = Agent::joins(place, dawai);
+    let setting_up = Agent::joins(place, dawai);
     let track = |name: &str| {
         [
             json!({"add": "track", "name": name}),
@@ -37,7 +36,10 @@ fn changes(place: &Place, dawai: &Dawai) -> Done {
         ]
     };
     let steps = [track("One"), track("Two"), track("Three")].concat();
-    Agent::joins(place, dawai).does("edit", json!({"steps": steps}));
+    setting_up.does("edit", json!({"steps": steps}));
+    // They join after it, so they've seen the tracks.
+    let juniper = Agent::joins(place, dawai);
+    let marlow = Agent::joins(place, dawai);
     let start = song(dawai, place);
     let records = start.as_array().expect("records");
     let three = records.iter().find(|one| one["name"] == "Three");

@@ -119,13 +119,13 @@ fn a_setting_it_moved_stays_after_the_undo_until_its_automation_is_back_on() {
     goes_on(&mut dawai, BAR);
     says(
         &look(&juniper, "low/filter.cutoff"),
-        "Low/filter.cutoff is 2 kHz now",
+        "Low/Filter.cutoff is 2 kHz now",
     );
 
     juniper.does("undo", json!({"change": added}));
     goes_on(&mut dawai, 5 * BAR);
     let left = look(&juniper, "low/filter.cutoff");
-    says(&left, "Low/filter.cutoff is 2 kHz now");
+    says(&left, "Low/Filter.cutoff is 2 kHz now");
     says(&left, "its automation in the song is off");
     cue(&juniper, json!({"automation_on": "low/filter.cutoff"}));
     goes_on(&mut dawai, 2 * BAR);
