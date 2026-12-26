@@ -462,8 +462,9 @@ export interface Given { track: Id; player: Id; late?: true }
 /** It comes after the changes that go with it, so the player is known by then. Empty when no player gives notes. */
 export interface GivenNow { is: "given"; given: Given[] }
 /** How a player is. `waiting`: its start is in what's waiting. `starting`: it has started, and its first loop isn't ready. `by`:
- *  who started it, and nobody when it's `stopped`. */
-export interface PlayerNow { player: Id; state: "waiting" | "starting" | "running" | "stopped"; by?: string }
+ *  who started it, and nobody when it's `stopped`. `left_out`: it's heard, and a file only has what it gave where that was
+ *  kept. That goes for every file, or only for one with anything of this stretch in it, in quarter notes: where its clip is. */
+export interface PlayerNow { player: Id; state: "waiting" | "starting" | "running" | "stopped"; by?: string; left_out?: true | { from: number; to: number } }
 /** Every player of the song. It comes after the changes that go with it, so each is known by then. */
 export interface PlayersNow { is: "players"; players: PlayerNow[] }
 /** Sent when it differs from what was sent last, after the changes that go with it. */
@@ -476,9 +477,10 @@ export interface KeepsNow { is: "keeps"; keeps: ChangeableKeep[] }
  *  got. `still_sounding`: it never went quiet, so it fades out 30 seconds after the last clip. `broke`: the names of what broke
  *  on the way, which is missing from there on. `off` and `moved`: the settings that sounded different from the file when it was
  *  asked for, as a person calls them, because the song can be gone since. The file follows the automation of those in `off`,
- *  and has the song's own value for those in `moved`. For stems, none of Master's. `failed`: `why` is for a person, without a capital or a full stop, and nothing of
+ *  and has the song's own value for those in `moved`. `players`: the names of those that ran then and that it leaves out, but for
+ *  what was kept. For stems, none of Master's. `failed`: `why` is for a person, without a capital or a full stop, and nothing of
  *  it is left. */
-export type Exporting = { export: number; name: string; by: string; by_name?: string; bars?: Bars; off?: string[]; moved?: string[] } & (
+export type Exporting = { export: number; name: string; by: string; by_name?: string; bars?: Bars; off?: string[]; moved?: string[]; players?: string[] } & (
   | { how: "waiting" }
   | { how: "going"; done: number }
   | { how: "done"; seconds: number; over: number; silent?: Bars[]; files?: number; still_sounding?: true; broke?: string[] }
