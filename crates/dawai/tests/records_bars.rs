@@ -338,6 +338,143 @@ fn a_node_is_recorded_by_itself() {
     );
 }
 
+/// A line that goes round every bar on an echo which rings for longer than that. FM begins each note
+/// the same way, where a saw begins somewhere else in its cycle each time.
+fn echoes(level: &str) -> Desk {
+    let mut desk = Desk::holding(Song::new(translator::nodes()), 1 << 30);
+    desk.does(json!([
+        {"add": "track", "name": "Bass"},
+        {"add": "node", "is": "notes", "name": "Voice", "to": "bass", "inside": [{"is": "fm", "set": {"level": "0 dB"}}]},
+        {"add": "node", "is": "echo", "name": "Echo", "to": "bass", "set": {"time": "0.75 beats", "feedback": "60 %"}},
+        {"set": {"bass.level": level}},
+        {"add": "clip", "to": "bass", "name": "Line", "at": "1|1", "for": "16 bars", "loop": "1 bar",
+         "notes": "1|1 C2 .5 v100\n1|3.5 G2 .25 v90"}
+    ]));
+    desk
+}
+
+fn peak(sound: &[[f32; 2]]) -> f32 {
+    differ(sound, &vec![[0.0; 2]; sound.len()])
+}
+
+/// The first time round has no echo of the time before. The twelfth has all of them, and so has the recording.
+#[test]
+fn a_wrapped_loop_sounds_as_the_track_does_while_it_goes_round() {
+    for (level, is_over) in [("-12 dB", false), ("6 dB", true)] {
+        let mut desk = echoes(level);
+        let tracks = vec![desk.id(Kind::Track, "Bass")];
+        let whole = desk.hears(What::Arriving {
+            from: Ticks(0),
+            to: Ticks(12 * BAR),
+            tracks,
+        });
+        let bar = whole.len() / 12;
+        let (first, later) = (&whole[..bar], &whole[11 * bar..]);
+        let wrap = json!([{"add": "sample", "name": "Round", "render": ["bass"], "bars": "1", "tail": "wrap"}]);
+        let says = desk.does(wrap);
+        let round = desk.in_the_file("Round");
+        // What rings is left off once it's below 0.001, and each bar after that has under a tenth of the one before.
+        let most = differ(&round, later);
+        let (was, is) = (peak(first), peak(&round));
+        assert!(
+            most < 0.0012,
+            "it differs by {most}, with a peak of {is}: {says}"
+        );
+        assert!(differ(&round, first) > 0.1 * is, "the echo is in it");
+        assert!(
+            (is - peak(later)).abs() < 0.0012,
+            "no louder than the track gets"
+        );
+        // It's kept as it is, and said.
+        assert_eq!(is > 1.0, is_over, "{is}, and {was} the first time round");
+        let its = format!("Its peak is {:+.1} dB", 20.0 * is.log10());
+        assert!(
+            says.contains(" is folded onto the start. ") && says.contains(&its),
+            "{says}"
+        );
+        assert_eq!(
+            says.contains("so turn down what plays it"),
+            is_over,
+            "{says}"
+        );
+        let beats = desk
+            .records()
+            .value(desk.id(Kind::Sample, "Round"), "beats");
+        assert_eq!(beats, Some(Value::from(4.0)));
+    }
+}
+
+/// Bars 1 and 2 as they are without a tail, and then only what rings: not what bar 3 plays, and not the rest of a note that's
+/// held over the last bar line.
+#[test]
+fn kept_it_rings_on_and_nothing_new_begins() {
+    let mut desk = echoes("-6 dB");
+    desk.does(json!([{"notes": "bass/line", "are": "1|1 C2 .5 v100\n1|4 G2 8 v90"}, {"set": {"bass/line.loop": "4 bars"}}]));
+    let tail = |name: &str, tail: &str, bars: &str| json!([{"add": "sample", "name": name, "render": ["bass"], "bars": bars, "tail": tail}]);
+    desk.does(tail("Cut", "cut", "1"));
+    let says = desk.does(tail("Rings", "keep", "1"));
+    let (cut, rings) = (desk.in_the_file("Cut"), desk.in_the_file("Rings"));
+    let bass = desk.id(Kind::Track, "Bass");
+    let one = What::Arriving {
+        from: Ticks(0),
+        to: Ticks(BAR),
+        tracks: vec![bass],
+    };
+    assert!(cut == desk.hears(one), "cut is what it always was");
+    let most = differ(&cut, &rings[..cut.len()]);
+    assert!(most < 1e-4, "it differs by {most}");
+    let after = &rings[cut.len()..];
+    let long = after.len() as f32 / 48_000.0;
+    assert!(
+        says.contains(&format!("It rings on for {long:.1} s after the bars")),
+        "{says}"
+    );
+    assert!(long > 1.0 && long < 15.0, "{long}");
+    // The held note is let go, and each echo is quieter than the last.
+    let second = |n: usize| peak(&after[n * 48_000..(n + 1) * 48_000]);
+    assert!(second(0) > second(1) && second(1) > second(2), "{says}");
+    // Its beats go on at the same pace, so a slice at beat 2 is where beat 2 is.
+    let sample = desk.id(Kind::Sample, "Rings");
+    let beats = desk
+        .records()
+        .value(sample, "beats")
+        .unwrap()
+        .number()
+        .unwrap();
+    let expected = 4.0 * rings.len() as f64 / cut.len() as f64;
+    assert!((beats - expected).abs() < 1e-3, "{beats} and {expected}");
+
+    // Bar 5 begins where the note of bar 1 plays again, and that isn't in what rings after bar 4.
+    desk.does(tail("Four", "keep", "4"));
+    let four = desk.in_the_file("Four");
+    assert!(peak(&four[cut.len() + 1_000..cut.len() + 10_000]) < 0.5 * peak(&cut));
+
+    // A node by itself has a tail too, and a track with nothing on it says that nothing rings.
+    let node = desk.does(json!([{"add": "sample", "name": "Wet", "render": ["bass/echo"], "bars": "1", "tail": "wrap"}]));
+    assert!(node.contains("is folded onto the start"), "{node}");
+    assert_eq!(desk.in_the_file("Wet").len(), cut.len());
+}
+
+/// Noise straight on a track has no notes, so it never stops: half a minute of it would pile up on the start.
+#[test]
+fn what_never_stops_is_not_folded() {
+    let mut desk = Desk::holding(Song::new(translator::nodes()), 1 << 30);
+    desk.does(json!([{"add": "track", "name": "Bed"}, {"add": "node", "is": "noise", "to": "bed"}, {"set": {"bed.level": "-20 dB"}}]));
+    let step = |tail: &str| json!([{"add": "sample", "name": "Crackle", "render": ["bed"], "bars": "1", "tail": tail}]);
+    let says = desk.refuses(step("wrap"));
+    assert!(
+        says.starts_with("It still sounds 30 s after the last bar, "),
+        "{says}"
+    );
+    let says = desk.does(step("keep"));
+    assert!(
+        says.contains("It still sounded after 30 s, and is faded out there"),
+        "{says}"
+    );
+    let sound = desk.in_the_file("Crackle");
+    assert_eq!(sound.last(), Some(&[0.0; 2]));
+}
+
 #[test]
 fn it_is_cut_at_its_hits_in_the_same_edit() {
     let mut desk = Desk::new();
@@ -580,8 +717,8 @@ fn each_refusal_says_what_to_do_instead() {
             ),
         ),
         (
-            json!({"add": "sample", "name": "A", "render": "bass", "bars": "1", "tail": "keep"}),
-            "dawai can't use \"tail\" yet. Leave it out: the recording ends at the last bar line".into(),
+            json!({"add": "sample", "name": "A", "render": "bass", "bars": "1", "tail": "on"}),
+            "`tail` is \"cut\", \"keep\" or \"wrap\". Leave it out for \"cut\"".into(),
         ),
         (
             json!({"add": "sample", "name": "A", "render": ["main", "bass"], "bars": "1"}),

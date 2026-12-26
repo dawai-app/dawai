@@ -27,6 +27,8 @@ pub enum OfSongs {
     MakeSample {
         of: Id,
         bars: (i64, i64),
+        /// `keep` or `wrap`: what becomes of what rings after them. Whoever makes it looks whether it's one of those.
+        tail: Option<String>,
     },
     /// A sample's slices, set all at once.
     Cut {
@@ -103,9 +105,12 @@ impl OfSongs {
                 let of = of.and_then(|of| of.parse::<Id>().ok());
                 let bars = ask.get("bars");
                 let bars = bars.and_then(|bars| bars["first"].as_i64().zip(bars["last"].as_i64()));
-                let wants = of
-                    .zip(bars)
-                    .map(|(of, bars)| OfSongs::MakeSample { of, bars });
+                let tail = ask.get("tail").and_then(Json::as_str);
+                let wants = of.zip(bars).map(|(of, bars)| OfSongs::MakeSample {
+                    of,
+                    bars,
+                    tail: tail.map(String::from),
+                });
                 Some(wants.ok_or("it doesn't say what to make a sample of"))
             }
             "cut" => {
