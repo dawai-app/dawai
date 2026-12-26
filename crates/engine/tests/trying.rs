@@ -322,3 +322,64 @@ fn a_note_that_was_let_go_before_it_began_never_hangs_however_many_wait() {
         assert!(over[RELEASE..].iter().all(|x| *x == 0.0), "{before}");
     }
 }
+
+/// A player that begins with the song standing still: automation counts right from the first key, wherever it is, how late that
+/// node runs and wherever the song stands, also in the middle of a line. And then the song begins as if it had played from there.
+#[test]
+fn where_the_song_stands_still_a_note_has_the_automation_of_that_place() {
+    let plan = |place: &str, late: &str, notes: Vec<Note>| {
+        let mut w = Write::default();
+        let goes_up = |is: &str| match is == place {
+            true => vec![("level", curve(&[(0, -40.0), (1_920, 0.0)], Then::Line))],
+            false => vec![],
+        };
+        let notes_box = w.notes_box(&[]);
+        let key = w.inside(notes_box, "test_key", &[]);
+        let inside = w.inside(notes_box, "level", &goes_up("box"));
+        let late = w.node(late, &[]);
+        let track = w.node("level", &goes_up("track"));
+        w.plays(once(notes));
+        w.track();
+        let master = w.node("level", &goes_up("master"));
+        w.chain(&[key, inside, notes_box]);
+        w.chain(&[notes_box, late, track, master]);
+        (w.plan(tempo(120.0), master), notes_box)
+    };
+    for place in ["box", "track", "master"] {
+        // On time, and 4 blocks and a half late.
+        for late in ["in", "test_late"] {
+            for at in [0, 960, 1_920].map(Ticks) {
+                let which = format!("{place}, {late}, {at:?}");
+                let start = Start { at, round: None };
+                let make = |notes| Ready::new(plan(place, late, notes).0, RATE).unwrap();
+                let notes = plan(place, late, vec![]).1;
+                // What it is there when the song plays: soon after its start, as a line goes on.
+                let (mut player, mut remote) = Player::new(make(vec![]), start).unwrap();
+                remote.try_note(notes, (60, 127), 1).unwrap();
+                let there = left(&fill(&mut player, 480))[479];
+
+                let (mut player, mut remote) = Player::standing(make(busy()), start).unwrap();
+                remote.try_note(notes, (60, 127), 1).unwrap();
+                let heard = left(&fill(&mut player, 9_600));
+                near(heard[9_000] / there, 1.0, 0.06);
+                let most = heard.iter().fold(0.0, |most, x| x.max(most));
+                assert!(most < there * 1.02, "{which}: {most} and {there}");
+                remote.let_go_of_note(1).unwrap();
+                fill(&mut player, 48_000);
+
+                let map = tempo(120.0);
+                let course = Course::begin(at, None, (57_600, Ticks(0)), &map, RATE as f64);
+                let next = plan(place, late, busy()).0;
+                remote.begin_again(next, course, &[]).unwrap();
+                let song = left(&fill(&mut player, 24_000));
+                let (mut player, _remote) = Player::new(make(busy()), start).unwrap();
+                let as_ever = left(&fill(&mut player, 24_000));
+                assert!(as_ever.iter().any(|x| *x > 0.1), "{which}");
+                for (i, (a, b)) in song.iter().zip(&as_ever).enumerate() {
+                    let fair = b.abs().max(1.0) * 0.01;
+                    assert!((a - b).abs() <= fair, "{which}, {i}: {a} and {b}");
+                }
+            }
+        }
+    }
+}
