@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-26
 
+- A note that was cut off stays silent after the song starts partway, jumps, or loops back. In a drum loop, an open hat that a closed one cut off no longer rings again each time. ([#1568](https://github.com/dawai-app/dawai/pull/1568))
 - Every song can have a short text about it, saved in the song, for the next agent to read. ([#1559](https://github.com/dawai-app/dawai/pull/1559))
 - A recording a song uses that can't be heard is shown in red where it's played, and the window shows how far loading is. ([#1541](https://github.com/dawai-app/dawai/pull/1541))
 - You can turn a track or a box into a sample, by hand, with Turn into a sample beside the note tools. ([#1548](https://github.com/dawai-app/dawai/pull/1548))
