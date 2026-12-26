@@ -38,7 +38,6 @@ test("a person cuts a recording, hears a slice, puts them on keys and takes a cu
   await says(page, "Cut rain on tin into 4 slices.");
   await slices(page).nth(3).waitFor();
   assert.deepEqual(await starts(page), ["0 beats", "1 beat", "2 beats", "3 beats"]);
-  assert.deepEqual(await problems(page), []);
 
   // Held, it's heard, and let go it ends.
   const play = panel(page).getByRole("button", { name: "Play slice 2" }), box = (await play.boundingBox())!;
@@ -62,15 +61,14 @@ test("a person cuts a recording, hears a slice, puts them on keys and takes a cu
   assert.equal((await starts(page))[1], "2 beats");
 
   await press(page, "Put on keys");
-  await says(page, "4 slices of rain on tin play from C2 to D♯2.");
+  await says(page, "4 slices of rain on tin play from C2 to E♭2.");
   const picks = panel(page).getByRole("list", { name: "Recordings" }).locator("button.pick");
-  assert.deepEqual(await picks.allTextContents(), ["C2", "C♯2", "D2", "D♯2"]);
-  assert.deepEqual(await problems(page), []);
+  assert.deepEqual(await picks.allTextContents(), ["C2", "D♭2", "D2", "E♭2"]);
 
   await press(page, "Remove cut, slice 2");
-  await says(page, "Removed a cut. C♯2 plays nothing now.");
+  await says(page, "Removed a cut. D♭2 plays nothing now.");
   await answered(page);
-  assert.deepEqual(await picks.allTextContents(), ["C2", "D2", "D♯2"]);
+  assert.deepEqual(await picks.allTextContents(), ["C2", "D2", "E♭2"]);
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });
@@ -83,7 +81,7 @@ test("cutting at each hit says which keys went silent, and a cut can be added", 
   await press(page, "Put on keys");
   await slices(page).nth(1).waitFor();
   await press(page, "Cut at each hit");
-  await says(page, "Cut rain on tin into 3 slices. C♯2 plays nothing now.");
+  await says(page, "Cut rain on tin into 3 slices. D♭2 plays nothing now.");
   await press(page, "+ Add a cut");
   await slices(page).nth(3).waitFor();
   assert.deepEqual(await problems(page), []);
