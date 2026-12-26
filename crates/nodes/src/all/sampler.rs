@@ -275,6 +275,8 @@ impl<const V: usize> Node<V> for State<V> {
                     let way = part.way(entry.sample?);
                     let long = (way.last - way.first).max(0.0);
                     let began = way.first + (long * set.start.at(0).0[v] as f64 / 100.0).floor();
+                    // One that begins where its part ends is over, also when a fade would come after that.
+                    let began = if began < way.last { began } else { way.stop };
                     Some(Playing {
                         entry: entry.id,
                         part,
@@ -725,6 +727,11 @@ fn it_stops_at_its_end_without_a_click_either_way() {
             "{entry:?}"
         );
         assert!(heard.will_finish);
+    }
+    // One that begins right where it stops is over at once.
+    let sampler = with(&audio, &[BACKWARDS]).set("start", 100.0);
+    for heard in [sampler.play(0.1), sampler.partway(0.002).play(0.1)] {
+        assert!(heard.sound.iter().all(|x| *x == 0.0) && heard.finished == Some(0));
     }
     // With no room between the two there's nothing, and that's over at once.
     for turned in [0.0, 1.0] {
