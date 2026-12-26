@@ -69,7 +69,8 @@ test("at 1080 the song’s name and tempo stay while there’s room, without daw
     return page;
   };
   const shown = (page: Page) => Promise.all([".song-name > .button", ".tempo .bpm", ".goto-start button", ".goto-on button", ".stop-agents button", ".keeps button"].map((s) => page.locator(`.topbar ${s}`).isVisible()));
-  const places = (page: Page) => page.locator(".topbar .button:visible").evaluateAll((all) => all.map((e) => `${e.textContent} ${Math.round(e.getBoundingClientRect().left)}`));
+  // Not the names: dawai tells who's here, and lost it can't.
+  const places = (page: Page) => page.locator(".topbar .button:visible").evaluateAll((all) => all.filter((e) => !e.closest(".people")).map((e) => `${e.textContent} ${Math.round(e.getBoundingClientRect().left)}`));
   const over = (page: Page) => page.locator(".topbar").evaluate((e) => e.scrollWidth > e.clientWidth);
   const loop = (page: Page) => pretend(page, (p) => p.looping({ now: { from: 8, to: 16, on: true, by: "a2" } }));
   const solo = (page: Page) => page.getByRole("button", { name: "Solo Bass" }).click();

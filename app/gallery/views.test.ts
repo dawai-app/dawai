@@ -161,6 +161,8 @@ test("a name opens a panel about that person, also from “more”, by keyboard"
 test("tempo, signature and key are one button, also when only the tempo shows", async () => {
   const { page } = await open("view=Song");
   await page.setViewportSize({ width: 1080, height: 900 });
+  await page.locator(".topbar .people").evaluate((e) => e.insertAdjacentHTML("afterend", '<i style="flex: none; width: 160px"></i>')); // no room for it all
+  await page.evaluate(() => dispatchEvent(new Event("resize")));
   await settled(page); // the bar is measured again
   const button = page.getByRole("button", { name: /122 bpm 4\/4 F minor/ });
   assert.equal((await button.innerText()).trim(), "122 bpm");
