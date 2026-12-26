@@ -343,7 +343,7 @@ test("Master has its boxes as a track does, what's after its level comes after t
   assert.ok(!now().tracks.some((t) => t.id === "main"));
   assert.deepEqual([master().id, master().name, master().nodes.map((n) => n.id), master().mixes, master().late], ["main", "Master", [eq, limiter], 0, 1]);
   assert.deepEqual(master().nodes.map((n) => [n.apart, n.loose]), [[undefined, undefined], [undefined, undefined]]);
-  assert.deepEqual(master().nodes[1]!.settings.map((s) => [s.name, s.text]), [["Push", "0 dB"], ["Ceiling", "−1 dB"]]);
+  assert.deepEqual(master().nodes[1]!.settings.map((s) => [s.name, s.text]), [["Push", "0 dB"], ["Ceiling", "-1 dB"]]);
   assert.deepEqual(["colour", "free", "noNotes", "goes", "unreached", "automation"].filter((k) => k in master()), []);
   const bass = now().tracks[1];
   did({ set: limiter, field: "set.push", now: 6 });
