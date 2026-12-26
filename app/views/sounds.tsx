@@ -48,6 +48,8 @@ export function SoundsPanel({ song, selected, act, search: [{ text, only }, setS
   const recordingAt = (at: Element) => { const id = at.closest("li[id^='sound-']")?.id.slice("sound-".length); return hasMenu(id) ? id : undefined; };
   const opens = (id: string, at: Element, x?: number, y?: number) => {
     const r = at.getBoundingClientRect();
+    // The menu closes onto what had the keyboard, and so does the name field. So it's the row, however it was opened.
+    document.getElementById(`sound-${id}`)!.focus();
     setMenu({ id, x: x ?? r.left, y: y ?? r.bottom + 4 });
   };
   const remove = async (id: string) => {
