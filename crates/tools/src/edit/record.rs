@@ -473,6 +473,11 @@ pub(crate) fn record(
                 None => silent(&known, &taken, &which),
             }));
         }
+        // It would pile up on itself, louder than the track ever is.
+        if tail == Some(Tail::Wrap) && taken.rang.as_ref().is_some_and(|rang| rang.is_faded) {
+            let wrong = "It still sounds 30 s after the last bar, so what rings can't be folded onto the start";
+            return Err(no(Refusal::new(wrong, "Cut it at the last bar instead")));
+        }
         let (mut says, mut notes) = (says, notes);
         if let (Some(tail), Some(rang)) = (tail, &taken.rang) {
             match (tail, &rang.long) {
@@ -486,9 +491,14 @@ pub(crate) fn record(
                         true => ", so turn down what plays it",
                         false => "",
                     };
-                    says.push(format!(
+                    let line = format!(
                         "What rang on for {long} is folded onto the start. Its peak is {peak:+.1} dB{turn_down}"
-                    ));
+                    );
+                    // One that's too loud is for a person to know too.
+                    match peak > 0.0 {
+                        true => notes.push(line),
+                        false => says.push(line),
+                    }
                 }
             }
             if rang.is_faded {

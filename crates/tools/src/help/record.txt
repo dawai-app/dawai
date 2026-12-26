@@ -25,7 +25,7 @@ What still rings after the last bar isn't in it, unless you give a `tail`. `"wra
 
 {"add": "sample", "name": "Round", "render": ["bass"], "bars": "1-2", "tail": "wrap"}
 
-A wrapped one can be louder than the track was, so look at the peak in the reply before you play it. After a compressor or a distortion the folded end is close, not exact.
+A wrapped one can be louder than the track was, so look at the peak in the reply before you play it. After a compressor or a distortion the folded end is close, not exact. What still sounds after 30 seconds, such as Noise straight on a track, can't be wrapped.
 
 One box or effect on a track can be recorded too, by itself: `"render": ["bass/filter"]`. It's what comes out of it, before anything after it and before the track's level.
 

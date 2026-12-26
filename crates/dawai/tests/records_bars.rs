@@ -455,6 +455,26 @@ fn kept_it_rings_on_and_nothing_new_begins() {
     assert_eq!(desk.in_the_file("Wet").len(), cut.len());
 }
 
+/// Noise straight on a track has no notes, so it never stops: half a minute of it would pile up on the start.
+#[test]
+fn what_never_stops_is_not_folded() {
+    let mut desk = Desk::holding(Song::new(translator::nodes()), 1 << 30);
+    desk.does(json!([{"add": "track", "name": "Bed"}, {"add": "node", "is": "noise", "to": "bed"}, {"set": {"bed.level": "-20 dB"}}]));
+    let step = |tail: &str| json!([{"add": "sample", "name": "Crackle", "render": ["bed"], "bars": "1", "tail": tail}]);
+    let says = desk.refuses(step("wrap"));
+    assert!(
+        says.starts_with("It still sounds 30 s after the last bar, "),
+        "{says}"
+    );
+    let says = desk.does(step("keep"));
+    assert!(
+        says.contains("It still sounded after 30 s, and is faded out there"),
+        "{says}"
+    );
+    let sound = desk.in_the_file("Crackle");
+    assert_eq!(sound.last(), Some(&[0.0; 2]));
+}
+
 #[test]
 fn it_is_cut_at_its_hits_in_the_same_edit() {
     let mut desk = Desk::new();
