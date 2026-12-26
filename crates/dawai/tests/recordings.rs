@@ -384,27 +384,35 @@ fn a_recording_that_is_taken_out_makes_room_for_another() {
     assert!(loud(&sound, 0) == 0.0 && loud(&sound, 2) > 0.05);
 }
 
-/// The player still has it in its plan then, and nobody presses Play.
+/// The player still has it in its plan then, and nobody edits anything after that or presses Play.
 #[test]
-fn it_makes_room_while_the_song_stands_still_too() {
-    let (_files, owner, [one, two]) = two(500_000, 0.0);
-    let go_on = |song: &mut OpenSong| song.go_on(BEAT / 4, |_| ()).unwrap();
-    let plays = move |song: &mut OpenSong| {
-        song.play().unwrap();
-        go_on(song);
-        song.pause().unwrap();
-    };
-    owner.ask(plays).unwrap();
-    removes(&owner, one);
-    let since = Instant::now();
-    let is_loaded = move |song: &mut OpenSong| {
-        go_on(song);
-        let mut all = song.recordings().into_iter();
-        all.any(|(id, state)| id == two && state == State::Loaded)
-    };
-    while !owner.ask(is_loaded).unwrap() {
-        assert!(since.elapsed() < Duration::from_secs(20), "it never comes");
-        sleep(Duration::from_millis(10));
+fn it_makes_room_while_a_player_has_it_too() {
+    for stands_still in [false, true] {
+        let (_files, owner, [one, two]) = two(500_000, 0.0);
+        let go_on = |song: &mut OpenSong| song.go_on(BEAT / 4, |_| ()).unwrap();
+        let plays = move |song: &mut OpenSong| {
+            song.play().unwrap();
+            go_on(song);
+            if stands_still {
+                song.pause().unwrap();
+            }
+        };
+        owner.ask(plays).unwrap();
+        removes(&owner, one);
+        let since = Instant::now();
+        let is_loaded = move |song: &mut OpenSong| {
+            go_on(song);
+            let mut all = song.recordings().into_iter();
+            all.any(|(id, state)| id == two && state == State::Loaded)
+        };
+        while !owner.ask(is_loaded).unwrap() {
+            let waited = since.elapsed();
+            assert!(
+                waited < Duration::from_secs(20),
+                "{stands_still}: it never comes"
+            );
+            sleep(Duration::from_millis(10));
+        }
     }
 }
 

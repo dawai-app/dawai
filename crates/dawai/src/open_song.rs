@@ -58,7 +58,9 @@ const QUEUED: usize = 2;
 /// After a pause, plans that were on their way still come back to be freed.
 const COME_BACK: Duration = Duration::from_secs(2);
 /// So long after a pause what still rings isn't cut to make room for a recording.
-const RINGS: Duration = Duration::from_secs(5);
+const RINGS: Duration = Duration::from_secs(3);
+/// While the song plays, a plan made only for that comes this long after the last at the earliest.
+const AGAIN: Duration = Duration::from_secs(1);
 /// How long quitting waits at most for the song that was open before.
 const CLOSES: Duration = Duration::from_secs(5);
 
@@ -153,6 +155,8 @@ pub struct OpenSong {
     spares: BTreeSet<String>,
     /// Something has changed since it was last seen which recordings are used.
     uses_may_differ: bool,
+    /// When a player last got a plan only so that it would let go of recordings.
+    gave_up: Option<Instant>,
     /// What the reader is done with and isn't handed over yet, and how many pieces of the list were worked on since.
     arrived: Vec<Result<Arrived, String>>,
     pieces: usize,
@@ -498,6 +502,7 @@ impl OpenSong {
             looked: None,
             spares: BTreeSet::new(),
             uses_may_differ: false,
+            gave_up: None,
             arrived: vec![],
             pieces: 0,
             moves,
@@ -1362,15 +1367,32 @@ impl OpenSong {
         self.spares.remove(file);
     }
 
-    /// While the song stands still, its player keeps the plan it has, also when the song has changed. If that's all that keeps a
-    /// spare whose room is needed, it gets a new one.
+    /// A player keeps the recordings of its plan. Those of a sampler that has changed or gone ring out in the plan after it, so
+    /// they're only free with another one, which may be long in coming, above all while the song stands still. If that's all that
+    /// keeps a spare whose room is needed, the player gets one now. Not with a device that's closed: it would take none.
     fn gives_up_old_plans(&mut self) {
-        let rings = self.paused.is_some_and(|since| since.elapsed() < RINGS);
-        if self.spares.is_empty() || self.stage.is_playing() || rings {
+        if self.spares.is_empty() || self.heard.is_none() || !self.follows_at_once() {
             return;
         }
-        let is_wanted = (self.reader.as_ref()).is_some_and(|reader| reader.memory().was_wanted());
-        if is_wanted {
+        let plays = self.stage.is_playing();
+        let (since, waits) = match plays {
+            true => (self.gave_up, AGAIN),
+            false => (self.paused, RINGS),
+        };
+        let is_wanted = |reader: &Reader| reader.memory().was_wanted();
+        if since.is_some_and(|since| since.elapsed() < waits)
+            || !self.reader.as_ref().is_some_and(is_wanted)
+        {
+            return;
+        }
+        self.gave_up = Some(Instant::now());
+        if let Some(heard) = &mut self.heard {
+            heard.behind = true;
+        }
+        if plays {
+            self.sounds_different(self.stage.now().running);
+            self.hand_over();
+        } else {
             // If it can't, the player stays as it is and the room is taken.
             let _ = self.catches_up();
         }
