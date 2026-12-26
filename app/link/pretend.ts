@@ -2,6 +2,8 @@
 // edit is done as it was asked, without looking whether it may be.
 import type { Connect, Hears, Line } from "./dawai.ts";
 import type {
+  Recorded,
+  Recording,
   Trouble,
   AboutFile,
   Ask,
@@ -52,6 +54,7 @@ export const INSTRUCTIONS = "# Making music in dawai\n\nLook first.\n";
 const TAKES = [
   "loop",
   "edit",
+  "record",
   "make_sample",
   "turn",
   "undo",
@@ -167,6 +170,9 @@ export class Pretend {
   /** What a hand holds. As it knows no curves, only for as long as that's on it. */
   moved: Whole["moved"] = [];
   taken: Whole["taken"] = [];
+  recording: Whole["recording"] = null;
+  /** What the answer to `record` off says: a test says what was recorded, and by which change. */
+  wrote: { recorded: Recorded[]; number?: number } | undefined;
   players: PlayerNow[] = [];
   notLoaded: NotLoaded[] = []; // the samples that can't be heard. Say a new list as `not_loaded`
   tempoTaken: TempoTaken | null = null;
@@ -285,7 +291,7 @@ export class Pretend {
     this.secret += "+";
     this.#past.length = 0;
     this.song = new Map(song.map((x) => [x.id, x]));
-    this.#waits = []; this.#sent = []; this.#until = 0; this.moved = []; this.taken = []; this.players = []; this.turnedOn = [];
+    this.#waits = []; this.#sent = []; this.#until = 0; this.moved = []; this.taken = []; this.recording = null; this.players = []; this.turnedOn = [];
     this.cut();
   }
 
@@ -345,6 +351,7 @@ export class Pretend {
     this.say({
       is: "whole",
       number,
+      recording: this.recording,
       song: [...this.song.values()],
       people,
       waiting,
@@ -422,6 +429,10 @@ export class Pretend {
       if (!this.exports.some((e) => e.export === m.export)) return this.say(done({ is: "refused", ask: m.ask, wrong: "That export isn't there any more", why: "not_there" }));
       this.exporting(this.exports.map((e) => (e.export === m.export && (e.how === "waiting" || e.how === "going") ? { export: e.export, name: e.name, by: e.by, how: "cancelled" } : e)));
       return this.say(done({ is: "answer", ask: m.ask }));
+    }
+    if (m.is === "record") {
+      this.records(m.set === "on" ? { by: "p1", writing: [] } : null);
+      return this.say(done({ is: "answer", ask: m.ask, ...(m.set === "off" && { recorded: [], ...this.wrote }) }));
     }
     if (m.is === "find") return this.say(done({ is: "answer", ask: m.ask, found: this.#find(m.for, m.kind), more: 0 }));
     if (m.is === "new_song" && [...this.others, this.called].some((o) => o.toLowerCase() === m.name.toLowerCase())) return this.say(done({ is: "refused", ask: m.ask, wrong: `There's already a song called “${m.name}”.`, field: "name" }));
@@ -657,6 +668,9 @@ export class Pretend {
     }
     this.acts = { did: made, ids: { "?node": node } };
   }
+
+  /** Recording goes on or off: asked for here, by another window, or by itself. */
+  records(recording: Whole["recording"]) { this.say({ is: "recording", recording: (this.recording = recording ?? null) as Recording | null }); }
 
   /** A recording of a file that was brought, and with `sound` the track it's put on. */
   #sample(file: string, sound?: { sample?: string; to?: string }) {
