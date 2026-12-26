@@ -4,6 +4,7 @@ import { test } from "node:test";
 import type { Page } from "playwright";
 import { everyOne } from "./every.ts";
 import { settled, theGallery } from "./open.ts";
+import { answered, pretend } from "./pretending.ts";
 
 const gallery = theGallery();
 const open = (ask: string) => gallery.open(ask);
@@ -58,23 +59,56 @@ test("the top bar with a solo: who did it, the short words when there's no room,
   assert.equal(await two.locator(".solo-note .who").count(), 0);
 });
 
-test("at 1080 the song’s name and tempo stay while there’s room, and without dawai the bar keeps its buttons", async () => {
-  const at = async (ask: string) => {
-    const { page } = await open(ask);
+test("at 1080 the song’s name and tempo stay while there’s room, without dawai the bar is as it was, and the tempo panel stands in columns", async () => {
+  // The window on a song that a program sends it, as only there the bar has the song’s name.
+  const at = async () => {
+    const { page } = await open("view=Song&pretend");
     await page.setViewportSize({ width: 1080, height: 720 });
+    await page.locator(".song-name").waitFor();
     await settled(page);
     return page;
   };
   const shown = (page: Page) => Promise.all([".song-name > .button", ".tempo .bpm", ".goto-start button", ".goto-on button", ".stop-agents button", ".keeps button"].map((s) => page.locator(`.topbar ${s}`).isVisible()));
+  const places = (page: Page) => page.locator(".topbar .button:visible").evaluateAll((all) => all.map((e) => `${e.textContent} ${Math.round(e.getBoundingClientRect().left)}`));
   const over = (page: Page) => page.locator(".topbar").evaluate((e) => e.scrollWidth > e.clientWidth);
-  for (const ask of ["view=Song&loop=on", "view=Song&soloed=bass", "view=Song&state=lost"]) {
-    const page = await at(ask);
-    assert.deepEqual(await shown(page), [true, true, true, true, true, true], ask);
-    assert.equal(await over(page), false, ask);
+  const loop = (page: Page) => pretend(page, (p) => p.looping({ now: { from: 8, to: 16, on: true } }));
+  const solo = (page: Page) => page.getByRole("button", { name: "Solo Bass" }).click();
+  for (const does of [loop, solo]) {
+    const page = await at();
+    await does(page);
+    await answered(page);
+    assert.deepEqual(await shown(page), [true, true, true, true, true, true]);
+    assert.equal(await over(page), false);
+    const was = await places(page);
+    await pretend(page, (p) => p.cut(true));
+    await page.getByText("Reconnecting to the sound…").waitFor();
+    await settled(page);
+    assert.deepEqual(await places(page), was);
     await gallery.done(page);
   }
-  // The fullest there is, with a long name: the name has given way, and the moved tempo hasn't.
-  const full = await at("view=Song&state=tempo-agent&unsaved=failing&loop=on&soloed=bass");
+  const page = await at();
+  await page.getByRole("button", { name: /^Tempo, signature and key: / }).click();
+  const panel = page.locator(".times-panel"), boxes = () => panel.locator(".box, select").evaluateAll((all) => all.map((e) => e.getBoundingClientRect()));
+  await panel.locator(".box").first().waitFor();
+  await settled(page);
+  const all = await boxes();
+  assert.deepEqual(new Set(all.map((r) => r.height)).size, 1, "one height");
+  assert.equal(new Set([all[0]!.left, all[1]!.left, all[2]!.left]).size, 1, "Now, In the song and the signature in one column");
+  assert.ok(await panel.evaluate((e) => e.scrollWidth <= e.clientWidth));
+  await gallery.done(page);
+  // The fullest there is, with a long name: the name has given way, and the moved tempo hasn’t.
+  const full = await at();
+  await loop(full);
+  await solo(full);
+  await pretend(full, (p) => { p.saving = { saving: "failing", why: "The disk is full." }; p.say({ is: "saving", saving: p.saving }); });
+  await answered(full);
+  const b = (await full.getByRole("button", { name: /^Tempo, signature and key: / }).boundingBox())!;
+  await full.mouse.move(b.x + 20, b.y + b.height / 2);
+  await full.mouse.down();
+  await full.mouse.move(b.x + 20, b.y - 20, { steps: 4 });
+  await full.mouse.up();
+  await full.locator(".tempo-back").waitFor();
+  await answered(full);
   await full.locator(".song-name .name").evaluate((e) => { e.textContent = "The long evening song about rain on the window"; dispatchEvent(new Event("resize")); });
   assert.deepEqual((await shown(full)).slice(0, 2), [false, true]);
   assert.equal(await over(full), false);
