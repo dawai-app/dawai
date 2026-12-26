@@ -4,6 +4,8 @@ What's new in dawai, newest first.
 
 ## 2026-12-26
 
+- For building dawai: adding a message between the window and dawai no longer clashes with the next one. The message lists are split into a line each. No behaviour changes. ([#1531](https://github.com/dawai-app/dawai/pull/1531))
+- An agent can double a clip's loop, with the second half a copy of the first, and change either half in the same edit. ([#1538](https://github.com/dawai-app/dawai/pull/1538))
 - When part of a song can't be read, the window says what was lost in its own notice, and says when the disk is nearly full. Each notice stays until you close it. ([#1533](https://github.com/dawai-app/dawai/pull/1533))
 - When you turn off recording of knob moves, the notice's Undo takes back the whole recording, even when nothing was left to write. ([#1532](https://github.com/dawai-app/dawai/pull/1532))
 - A player on a clip can be turned into ordinary notes with Keep as notes, in its row under Players. Its last full loop is written into the clip, and the player stops. ([#1528](https://github.com/dawai-app/dawai/pull/1528))
