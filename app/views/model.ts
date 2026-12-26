@@ -325,8 +325,8 @@ export type Given = { sound: string } | { sample: string };
 export interface NoteTool { id: string; name: string; about: string; pitch: boolean; grid?: string; settings: readonly SettingInfo[] }
 
 /** A sound file on its way in. `waits`: for those before it. `done`: how much dawai has of it, from 0 to 1. `landing`: the
- *  edit that puts it in the song is on its way, so it can't be cancelled. `refused`: why it didn't come in. */
-export interface Arriving { id: number; name: string; done?: number; waits?: boolean; landing?: boolean; refused?: string }
+ *  edit that puts it in the song is on its way, so it can't be cancelled. `refused`: why it didn't come in. `unsure`: the connection broke, so nobody knows whether it did. */
+export interface Arriving { id: number; name: string; done?: number; waits?: boolean; landing?: boolean; refused?: string; unsure?: boolean }
 /** Bringing sound files into the song. `to`: the track with no sound that they were dropped on. `folder`: it's a folder, which
  *  can't come in. */
 export interface Importing { rows: readonly Arriving[]; add: (files: readonly { file: File; folder?: boolean }[], to?: string) => void; cancel: (id: number) => void; close: (id: number) => void }

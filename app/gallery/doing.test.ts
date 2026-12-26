@@ -55,6 +55,19 @@ test("Keep: one press keeps, and the box changes it, by keyboard alone", async (
   assert.deepEqual(faults, []);
 });
 
+test("a notice stands under the right panel and covers nothing in it, and its Change opens beside it, all in sight", async () => {
+  const { page, faults } = await open("view=Sound&said=kept"), box = page.getByRole("dialog", { name: "Change what was kept" });
+  const at = async (l: Locator) => (await l.boundingBox())!, seen = page.viewportSize()!;
+  const panel = await at(page.locator(".side")), shows = await at(page.locator(".side > .scrolls")), notice = await at(page.locator(".notice"));
+  assert.ok(notice.x >= panel.x + 12 && notice.x + notice.width <= seen.width - 12 + 0.5 && notice.y + notice.height <= seen.height, JSON.stringify(notice));
+  assert.ok(shows.y + shows.height <= notice.y, "what the panel shows ends above it");
+  await page.getByRole("button", { name: "Change what was kept" }).click();
+  await box.waitFor();
+  const opened = await at(box);
+  assert.ok(opened.x >= 0 && opened.y >= 0 && opened.x + opened.width <= panel.x && opened.y + opened.height <= seen.height, JSON.stringify(opened));
+  assert.deepEqual(faults, []);
+});
+
 test("Keep: the newest bars can be chosen instead, and the keyboard stays on the button", async () => {
   const { page, faults } = await open("view=Clips&state=keep-newer"), box = page.getByRole("dialog", { name: "Change what was kept" });
   await page.getByRole("button", { name: /^Change: / }).press("Enter");
@@ -191,7 +204,7 @@ test("pressing a notice that goes by itself takes it away, so the knob under it 
     // Its words right over the knob.
     await page.evaluate(([x, y]) => {
       const place = document.querySelector<HTMLElement>(".notices")!, words = place.querySelector("span")!.getBoundingClientRect(), now = place.getBoundingClientRect();
-      Object.assign(place.style, { left: `${now.left + x! - (words.left + words.width / 2)}px`, top: `${now.top + y! - (words.top + words.height / 2)}px`, bottom: "auto", translate: "none" });
+      Object.assign(place.style, { position: "fixed", width: `${now.width}px`, left: `${now.left + x! - (words.left + words.width / 2)}px`, top: `${now.top + y! - (words.top + words.height / 2)}px`, bottom: "auto", translate: "none" });
     }, [x, y]);
     const turn = async () => { await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x, y - 30, { steps: 5 }); await page.mouse.up(); await settled(page); };
     await turn();
@@ -208,7 +221,7 @@ test("the press that takes a notice away does nothing else: not to a button unde
   const b = (await under.boundingBox())!, x = b.x + b.width / 2, y = b.y + b.height / 2;
   await page.evaluate(([x, y]) => {
     const place = document.querySelector<HTMLElement>(".notices")!, words = place.querySelector("span")!.getBoundingClientRect(), now = place.getBoundingClientRect();
-    Object.assign(place.style, { left: `${now.left + x! - (words.left + words.width / 2)}px`, top: `${now.top + y! - (words.top + words.height / 2)}px`, bottom: "auto", translate: "none" });
+    Object.assign(place.style, { position: "fixed", width: `${now.width}px`, left: `${now.left + x! - (words.left + words.width / 2)}px`, top: `${now.top + y! - (words.top + words.height / 2)}px`, bottom: "auto", translate: "none" });
   }, [x, y]);
   await knob.focus();
   await page.mouse.click(x, y);

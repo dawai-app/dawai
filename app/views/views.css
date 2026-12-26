@@ -1,8 +1,8 @@
 /* Where things go. How they look comes from look/. */
 /* The page never scrolls, nor bounces on a Mac: only the panels in it do. */
 html { overscroll-behavior: none; }
-.frame { height: 100vh; min-width: 1080px; display: grid; grid-template: 54px 80px minmax(0, 1fr) / 124px minmax(0, 1fr) 284px; grid-template-areas: "top top top" "macros road side" "macros view side"; overflow: clip; } /* clip: or the keyboard's place could still scroll it */
-.frame:has(> .road.grows) { grid-template-rows: 54px minmax(80px, auto) minmax(0, 1fr); } /* a long message, with nothing below it */
+.frame { height: 100vh; min-width: 1080px; display: grid; grid-template: 54px 80px minmax(0, 1fr) auto / 124px minmax(0, 1fr) 284px; grid-template-areas: "top top top" "macros road side" "macros view side" "macros view notices"; overflow: clip; } /* clip: or the keyboard's place could still scroll it */
+.frame:has(> .road.grows) { grid-template-rows: 54px minmax(80px, auto) minmax(0, 1fr) auto; } /* a long message, with nothing below it */
 .scrolls { overflow: auto; scrollbar-width: thin; scrollbar-color: var(--lifted) transparent; min-height: 0; }
 /* What scrolls holds what's placed in it, such as words that are only read out. Else one far down is placed on the page, which grows to reach it. */
 .scrolls, .bigs, .box-panel { position: relative; }
@@ -141,8 +141,12 @@ html { overscroll-behavior: none; }
 .keep-box .says { margin: 0; min-height: 2lh; }
 .keep-box .newest .button { max-width: 100%; white-space: normal; }
 .keep-box .newest span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; } /* two lines at most */
-.put-at { position: fixed; left: 50%; bottom: 16px; }
-.put-at + .popover { position-area: block-start; }
+/* The notices are under the panel at the right, and take their room from it: nothing in it is ever under one. */
+.frame > .notices { grid-area: notices; max-height: calc(100vh - 200px); overflow: auto; border-left: 1px solid var(--line); scrollbar-width: thin; scrollbar-color: var(--lifted) transparent; }
+.frame > .notices:not(:empty) { padding: 6px 12px 12px; }
+/* What a notice's "Change" opens stands beside where it was, left of that panel. */
+.put-at { position: fixed; right: 284px; bottom: 16px; }
+.put-at + .popover { position-area: block-start inline-start; margin: 0 8px 0 0; }
 
 .road { grid-area: road; position: relative; z-index: 1; margin: 10px 14px 0; background: var(--well); overflow: hidden; border-radius: var(--size-radius); }
 .road.grows .blank { padding: 10px 16px; }
