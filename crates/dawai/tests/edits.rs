@@ -1756,11 +1756,13 @@ fn a_try_never_goes_past_what_a_person_put_in_its_place() {
         vec![cut.clone(), join.clone()],
         vec![join, cut],
     ];
+    // What Robin does, and whether the try still fits: one that removes the effect, and one that only goes past it.
     let robins = [
-        (vec![], true),
-        (vec![gone.clone(), tone("Dark", "voice")], false),
-        (vec![tone("Dark", "voice")], false),
-        (vec![tone("Dark", "tone")], false),
+        (vec![], [true, true]),
+        (vec![gone.clone(), tone("Dark", "voice")], [false, false]),
+        (vec![tone("Dark", "voice")], [false, false]),
+        // What only goes past the effect leaves the cable after it alone, so nobody has touched what it takes away.
+        (vec![tone("Dark", "tone")], [false, true]),
     ];
     let all = tries
         .iter()
@@ -1778,6 +1780,7 @@ fn a_try_never_goes_past_what_a_person_put_in_its_place() {
             let steps = json!({"steps": [step]});
             desk.call("Robin", edit, steps).unwrap();
         }
+        let fits = fits[usize::from(tried.len() == 2)];
         let before = rms(&desk.hears());
         assert!(before > 0.01);
         desk.call("Juniper", look, json!({})).unwrap();
@@ -1787,6 +1790,6 @@ fn a_try_never_goes_past_what_a_person_put_in_its_place() {
             louder.abs() < 1.0,
             "{louder} dB louder, {tried:?}, {robins:?}: {applied:?}"
         );
-        assert_eq!(applied.is_ok(), *fits, "{tried:?}, {robins:?}: {applied:?}");
+        assert_eq!(applied.is_ok(), fits, "{tried:?}, {robins:?}: {applied:?}");
     }
 }

@@ -440,6 +440,7 @@ fn the_reply_to_a_connection_says_which_earlier_edit_it_makes_wrong() {
     let mut desk = desk();
     let voice = json!({"disconnect": "bass/voice", "from": "bass"});
     desk.does(json!({"try": "a", "steps": [voice.clone()]}));
+    desk.call("Robin", look, json!({})).unwrap();
     desk.call("Robin", edit, json!({"steps": [voice]})).unwrap();
     let said = desk.does(json!({"try": "a", "steps": set("pads.pan", "20 %")}));
     assert!(!said.contains("doesn't fit"), "{said}");
