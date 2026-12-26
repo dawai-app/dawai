@@ -678,7 +678,7 @@ fn closed(changes: usize) -> (Work, Pretend) {
     (work, disk)
 }
 
-type Opened = (Song, Steps<Pretend>, Vec<String>);
+type Opened = (Song, Steps<Pretend>, Vec<song::saving::Note>);
 
 fn open(disk: Pretend) -> Result<Opened, String> {
     Steps::open(disk, all_nodes())
