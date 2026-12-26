@@ -11,6 +11,7 @@ use crate::about::{few, in_order, info, inside, shown_name, time_in, timeline, t
 use crate::look::values::Reading;
 use crate::names::{Of, Thing};
 use crate::places::{Bars, Rows, plain};
+use crate::volume;
 use serde_json::{Map, Value as Json, json};
 use song::{ClipAt, Id, Kind, NewNote, Record, RowAt};
 use time::Ticks;
@@ -130,6 +131,7 @@ fn does(draft: &mut Making, step: &Json, by: &str) -> Result<Vec<Act>, Refusal> 
         Some("move") => Err(way_round(&draft.reading(), fields)),
         Some("keep") => Err(keep::by_itself()),
         Some(word) => Err(not_yet(word)),
+        None if fields.keys().any(|name| volume::is_meant(name)) => Err(volume::cant()),
         None => {
             let has: Vec<String> = fields.keys().map(|name| format!("\"{name}\"")).collect();
             let wrong = match has.is_empty() {

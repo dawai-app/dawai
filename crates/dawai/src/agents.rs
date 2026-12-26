@@ -209,6 +209,15 @@ impl tools::Dawai for OpenSong {
         self.no_sound()
     }
 
+    fn volume(&self) -> Option<tools::Volume> {
+        let now = link::Dawai::volume(self);
+        Some(tools::Volume {
+            db: now.db,
+            is_muted: now.is_muted,
+            has_no_sound: now.has_no_sound,
+        })
+    }
+
     fn cue(&mut self, title: &str, acts: Vec<Act>, ask: Ask) -> Result<Asked, Refused> {
         self.cue(title, acts, ask)
     }

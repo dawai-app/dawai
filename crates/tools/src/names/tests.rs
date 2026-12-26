@@ -326,6 +326,9 @@ fn what_is_not_there_lists_what_is() {
         refused(&song.made, "filter"),
         "There's nothing called \"filter\". On a track there's Bass/Filter and Pads/Filter."
     );
+    // What isn't the song's at all.
+    let no = refused(&song.made, " Volume");
+    assert!(no.contains("only they can move it. Ask them to"), "{no}");
     let no = refused(&song.made, "pads/answer");
     assert!(
         no.starts_with("There's no \"answer\" on Pads. It has Pads/"),

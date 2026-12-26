@@ -6,6 +6,7 @@ use crate::about::{
     track_of,
 };
 use crate::places::{Bars, plain};
+use crate::volume;
 use song::{Id, Kind, NoteNames, Part, Record, Records};
 use stage::Stage;
 use std::cell::{OnceCell, RefCell};
@@ -304,6 +305,7 @@ impl<'a> Names<'a> {
         // If nothing of that name can stand here, what has it says why.
         match if fit.is_empty() { all } else { &fit } {
             [one] => Ok(*one),
+            [] if volume::is_meant(name) => Err(volume::cant()),
             [] => {
                 let tracks = self.records.of(Kind::Track);
                 let on = tracks.flat_map(|(track, _)| self.called(Some(track), name));

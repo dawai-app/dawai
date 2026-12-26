@@ -425,6 +425,10 @@ fn what_cant_be_done_is_refused_before_anything_waits() {
         (json!({"do": [{"play": "0|1"}]}), ""),
         (json!({"do": [{"jump": "17|1"}]}), "`cue` has no \"jump\". "),
         (
+            json!({"do": [{"volume": 0}]}),
+            "Volume is how loud dawai is on the person's Mac. ",
+        ),
+        (
             json!({"do": [{"play": true, "stop": true}]}),
             "Each part of `do` is one action. ",
         ),
