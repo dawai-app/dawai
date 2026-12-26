@@ -2,8 +2,9 @@
 //! which it needs and takes what has arrived. Everything here that's called from the song's thread is quick.
 //!
 //! It says of each one whether it's loading, loaded, missing, can't be read or doesn't fit in memory. One that's missing or
-//! can't be read is looked for again now and then, and comes like any other once it's there.
-use crate::memory::{Full, Memory};
+//! can't be read is looked for again now and then, and comes like any other once it's there. So does one that doesn't fit, once
+//! there's room.
+use crate::memory::{Full, LETS_GO, Memory, NoRoom};
 use song::saving::{Found, Glance, Samples};
 use song::{Kind, Records};
 use sound_files::{SoundFile, Unreadable};
@@ -21,7 +22,8 @@ use std::time::{Duration, Instant};
 /// How often it looks for one that's missing.
 const LOOKS: Duration = Duration::from_secs(5);
 
-/// How long something new has to stand still before it's read. A long file can take a while to be copied to its place.
+/// How long something new has to stand still before it's read. A long file can take a while to be copied to its place. And
+/// how often it asks whether there's room by now for one that didn't fit.
 const SETTLES: Duration = Duration::from_secs(1);
 
 type Finds = Box<dyn Fn(&str) -> Result<Option<PathBuf>, String> + Send>;
@@ -191,6 +193,11 @@ impl Reader {
         }
     }
 
+    /// This one isn't in memory any more, so it's read if the song needs it again.
+    pub fn went(&mut self, file: &str) {
+        self.states.remove(file);
+    }
+
     /// This one is here already, from elsewhere, such as a file that was just imported. So it isn't read again. Whoever has
     /// it has taken room for it in the same [`Memory`].
     pub fn is_here(&mut self, file: &str) {
@@ -258,10 +265,11 @@ struct Works {
     away: BTreeMap<String, Away>,
 }
 
-/// One that's missing or can't be read.
+/// One that's missing, can't be read or doesn't fit.
 struct Away {
-    /// What the song was told of it.
     is: State,
+    /// It doesn't fit, but it may in a moment. So the song isn't told before this.
+    tells: Option<Instant>,
     /// What stood there just before it was last read.
     glance: Glance,
     /// Something else that has turned up, and isn't read before it's seen like this twice in a row.
@@ -298,6 +306,20 @@ impl Works {
     /// Looks for one of those that are away. It's only read if there's something else in its place than when it was last read.
     fn looks(&mut self, file: String) -> Option<Done> {
         let away = self.away.get_mut(&file)?;
+        if let State::DoesntFit(full) = &away.is {
+            if self.memory.could_have(full.needs).is_ok() {
+                let was = away.tells.is_none().then(|| away.is.clone());
+                let glance = away.glance.clone();
+                return self.reads(file, glance, was);
+            }
+            let now = Instant::now();
+            away.due = now + self.find.settles;
+            let is_over = away.tells.take_if(|tells| *tells <= now).is_some();
+            if let Some(tells) = away.tells {
+                away.due = away.due.min(tells);
+            }
+            return is_over.then(|| (file, Err(away.is.clone())));
+        }
         let glance = (self.find.glance)(&file);
         if away.new.as_ref() == Some(&glance) {
             let was = away.is.clone();
@@ -316,16 +338,33 @@ impl Works {
 
     /// `glance`: what stands there now. `was`: what the song knows of it already, which isn't told again.
     fn reads(&mut self, file: String, glance: Glance, was: Option<State>) -> Option<Done> {
-        let done = read_one(&file, &self.find.find, &self.memory, &self.stops);
+        let mut later = false;
+        let done = read_one(
+            &file,
+            &self.find.find,
+            &self.memory,
+            &self.stops,
+            &mut later,
+        );
         self.away.remove(&file);
-        if let Err(is @ (State::Missing | State::CantBeRead(_))) = &done {
+        // What still plays a spare is mostly done with it soon.
+        let tells = (later && was.is_none()).then(|| Instant::now() + LETS_GO);
+        if let Err(is) = &done {
+            let each = match is {
+                State::DoesntFit(_) => self.find.settles,
+                _ => self.find.looks,
+            };
             let away = Away {
                 is: is.clone(),
+                tells,
                 glance,
                 new: None,
-                due: Instant::now() + self.find.looks,
+                due: Instant::now() + each,
             };
             self.away.insert(file.clone(), away);
+        }
+        if tells.is_some() {
+            return None;
         }
         let is_same = was.is_some() && done.as_ref().err() == was.as_ref();
         (!is_same).then_some((file, done))
@@ -350,13 +389,23 @@ fn read_one(
     find: &Finds,
     memory: &Memory,
     stops: &AtomicBool,
+    later: &mut bool,
 ) -> Result<Arrived, State> {
     let path = find(file).map_err(State::CantBeRead)?;
     let path = path.ok_or(State::Missing)?;
     let found = SoundFile::open(&path).map_err(|why| cant(&why))?;
     let rate = found.rate;
-    let took = memory.take(file, found.frames);
-    let took = took.map_err(State::DoesntFit)?;
+    // Without waiting for what still plays a spare, because others can be read meanwhile.
+    let took = loop {
+        match memory.tries(file, found.frames, false) {
+            Ok(took) => break took,
+            Err(NoRoom::Soon(going)) => going.makes_room(),
+            Err(NoRoom::Full { full, later: it }) => {
+                *later = it;
+                return Err(State::DoesntFit(full));
+            }
+        }
+    };
     let sound = found.read(|_| match stops.load(Ordering::Relaxed) {
         true => ControlFlow::Break(()),
         false => ControlFlow::Continue(()),

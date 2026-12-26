@@ -9,7 +9,7 @@ use crate::taken::Taken;
 use crate::turned_on::AllTurnedOn;
 use crate::{Act, Keep, Landed, News, Place, Told, UndoneBy, Waiting, When};
 use song::saving::Sound;
-use song::{Change, Id, Records, Song, Who};
+use song::{Change, Id, Kind, Records, Song, Who};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
 use time::{Course, Next, Ticks, TimeMap};
@@ -704,6 +704,22 @@ impl Stage {
         let makes = |fact: &song::Fact| matches!(fact, song::Fact::Made(made, _) if *made == clip);
         let maker = edits.find(|(number, _)| self.change(**number).facts.iter().any(makes));
         maker.map(|(number, _)| *number)
+    }
+
+    /// The files that edits still waiting give a sample. Another one that waits can take it out of the song again, so neither
+    /// the song nor what's sounding need have it.
+    pub fn recordings_to_come(&self) -> BTreeSet<&str> {
+        let edits = self.queue.iter().filter(|(_, item)| item.cue.is_none());
+        let facts = edits.flat_map(|(number, _)| &self.change(*number).facts);
+        let files = facts.filter(|fact| fact.id().kind() == Kind::Sample);
+        let files = files.filter_map(|fact| match fact {
+            song::Fact::Set { field, now, .. } => {
+                now.as_ref().filter(|_| field.to_string() == "file")?.text()
+            }
+            song::Fact::Made(_, record) => record.get("file")?.text(),
+            song::Fact::Gone(..) => None,
+        });
+        files.collect()
     }
 
     pub(crate) fn tell(&mut self, to: &Who, number: u64, what: Told) {

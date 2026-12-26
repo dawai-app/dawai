@@ -8,7 +8,7 @@ use serde_json::Value as Json;
 use song::saving::{self, Ending, Opened};
 use song::{Id, Kind, Part, Song, Step};
 use sound_files::NewWav;
-use stage::Ask;
+use stage::{Ask, When};
 use std::fs;
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
@@ -286,6 +286,131 @@ fn one_that_is_put_back_comes_in_by_itself() {
     assert!(sound.last().unwrap()[0] > 0.05, "it never came in");
     assert_eq!(edits(), before);
     owner.ask(|song| song.close()).unwrap().unwrap();
+}
+
+/// A song with two recordings and their samples. The first is played on this beat, and the second on beat 2.
+fn two(limit: u64, first: f64) -> (Files, Owner, [Id; 2]) {
+    let files = Files::new();
+    let mut desk = Desk::default();
+    let samples = [("one.wav", first), ("two.wav", 2.0)].map(|(name, at)| {
+        files.make(name);
+        plays(&mut desk, name, at)
+    });
+    let often = Duration::from_millis(2);
+    let find = files.find().looking_every(often, often);
+    let owner = open(desk.song, limit, find);
+    all_read(&owner);
+    (files, owner, samples)
+}
+
+fn removes(owner: &Owner, sample: Id) -> u64 {
+    let edit = move |song: &mut OpenSong| {
+        let asked = song.edit(vec![Step::Remove(sample)], Ask::person(by()));
+        asked.unwrap().unwrap().number
+    };
+    owner.ask(edit).unwrap()
+}
+
+fn undoes(owner: &Owner, change: u64) {
+    let undo = move |song: &mut OpenSong| song.undo(change, Ask::person(by())).map(|_| ());
+    owner.ask(undo).unwrap().unwrap();
+}
+
+/// It's back without being read again, because its file is gone by then.
+#[test]
+fn a_recording_that_is_taken_out_is_back_at_once_with_an_undo() {
+    let (files, owner, [one, _]) = two(LOTS, 0.0);
+    let whole = render(&owner);
+    assert!(loud(&whole, 0) > 0.05 && loud(&whole, 2) > 0.05);
+    let removed = removes(&owner, one);
+    assert_eq!(loud(&render(&owner), 0), 0.0);
+    fs::remove_file(files.0.join("one.wav")).unwrap();
+    undoes(&owner, removed);
+    assert!(render(&owner) == whole);
+    // And again, now with something else landing in between.
+    let removed = removes(&owner, one);
+    undoes(&owner, removes(&owner, one_of(&owner)));
+    undoes(&owner, removed);
+    assert!(render(&owner) == whole);
+}
+
+/// The only sample there is.
+fn one_of(owner: &Owner) -> Id {
+    let only = |song: &mut OpenSong| {
+        let mut all = song.stage().song().records().of(Kind::Sample);
+        all.next().map(|(id, _)| id)
+    };
+    owner.ask(only).unwrap().unwrap()
+}
+
+/// A second is 384,000 bytes, so there's room for one of them.
+#[test]
+fn a_recording_that_is_taken_out_makes_room_for_another() {
+    let (_files, owner, [one, two]) = two(500_000, 0.0);
+    let is = |sample: Id| {
+        let state = move |song: &mut OpenSong| {
+            let mut all = song.recordings().into_iter();
+            all.find(|(id, _)| *id == sample).map(|(_, state)| state)
+        };
+        owner.ask(state).unwrap()
+    };
+    let comes_to = |sample: Id, fits: bool| {
+        let since = Instant::now();
+        loop {
+            match is(sample) {
+                Some(State::Loaded) if fits => return,
+                Some(State::DoesntFit(_)) if !fits => return,
+                other => assert!(since.elapsed() < Duration::from_secs(20), "{other:?}"),
+            }
+            sleep(Duration::from_millis(2));
+        }
+    };
+    comes_to(one, true);
+    comes_to(two, false);
+    let removed = removes(&owner, one);
+    comes_to(two, true);
+    assert!(loud(&render(&owner), 2) > 0.05);
+    // Now the other has the room.
+    undoes(&owner, removed);
+    comes_to(one, false);
+    let sound = render(&owner);
+    assert!(loud(&sound, 0) == 0.0 && loud(&sound, 2) > 0.05);
+}
+
+/// One edit brings a recording in and a later one takes it out, and both still wait. So neither the song nor what sounds has it,
+/// but it's heard in between.
+#[test]
+fn a_recording_that_only_a_waiting_edit_needs_stays() {
+    let (_files, owner, [one, _]) = two(LOTS, 6.0);
+    let removed = removes(&owner, one);
+    let go_on = |beats: usize| {
+        let play = move |song: &mut OpenSong| {
+            let mut sound = vec![];
+            song.go_on(beats * BEAT, |piece| sound.extend_from_slice(piece))
+                .unwrap();
+            sound
+        };
+        owner.ask(play).unwrap()
+    };
+    owner.ask(|song| song.play().unwrap()).unwrap();
+    go_on(1);
+    let ask = move |song: &mut OpenSong| {
+        let at = |bar| Ask::agent(by()).at(When::AtBar(bar));
+        let back = song.undo(removed, at(2)).unwrap();
+        let gone = song.edit(vec![Step::Remove(one)], at(3)).unwrap().unwrap();
+        assert!(back.waiting.is_some() && gone.waiting.is_some());
+    };
+    owner.ask(ask).unwrap();
+    // The first of these is only for the look at the song that comes after what was asked.
+    owner.ask(|_| ()).unwrap();
+    let has = |song: &mut OpenSong| {
+        let stage = song.stage();
+        let is_in = |records: &song::Records| records.of(Kind::Sample).count() == 2;
+        assert!(!is_in(stage.song().records()) && !is_in(stage.sound()));
+        assert!(stage.recordings_to_come().contains("one.wav"));
+    };
+    owner.ask(has).unwrap();
+    assert!(loud(&go_on(7), 5) > 0.05, "it's silent in bar 2");
 }
 
 /// With the file there it's heard, and without it nothing is held up for it.

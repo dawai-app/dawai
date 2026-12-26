@@ -174,6 +174,26 @@ fn one_that_does_not_fit_leaves_room_for_the_rest() {
     assert_eq!(desk.memory.used(), 8000);
 }
 
+/// Nobody has to ask again. It's told only once that it doesn't fit.
+#[test]
+fn one_that_did_not_fit_comes_once_there_is_room() {
+    let often = Duration::from_millis(2);
+    let mut desk = Desk::with(8000, |folder| find_in(folder).looking_every(often, often));
+    for (file, frames) in [("one.wav", 600), ("two.wav", 500)] {
+        desk.file(file, frames as usize);
+        desk.sample(file, frames);
+    }
+    let one = desk.arrive(2).remove(0);
+    assert!(matches!(desk.state("two.wav"), State::DoesntFit(_)));
+    sleep(often * 10);
+    assert!(desk.reader.arrived().is_empty());
+    desk.memory.sets_aside("one.wav", RATE, one.sound);
+    let arrived = desk.arrive(1);
+    assert_eq!(arrived[0].file, "two.wav");
+    assert_eq!(*desk.state("two.wav"), State::Loaded);
+    assert_eq!(desk.memory.used(), 4000);
+}
+
 /// They're parts of their recording, and no copies.
 #[test]
 fn slices_take_no_memory() {
