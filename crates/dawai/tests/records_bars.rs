@@ -906,3 +906,24 @@ fn without_a_folder_it_is_refused() {
         }
     }
 }
+
+#[test]
+fn a_wrapped_recording_goes_round_under_one_long_note() {
+    let mut desk = echoes("-12 dB");
+    desk.does(json!([
+        {"add": "sample", "name": "Round", "render": ["bass"], "bars": "1-2", "tail": "wrap"},
+        {"add": "track", "name": "Held"},
+        {"add": "node", "is": "notes", "name": "One", "to": "held", "inside": [{"is": "sampler", "set": {"samples": [{"sample": "round"}]}}]},
+        {"add": "clip", "to": "held", "name": "Long", "at": "1|1", "for": "4 bars", "notes": "1|1 C4 16"}
+    ]));
+    let tracks = vec![desk.id(Kind::Track, "Held")];
+    let heard = desk.hears(What::Arriving {
+        from: Ticks(0),
+        to: Ticks(4 * BAR),
+        tracks,
+        launched: vec![],
+    });
+    let half = heard.len() / 2;
+    let (first, again) = (peak(&heard[..half]), peak(&heard[half..]));
+    assert!(again > 0.9 * first, "{first}, and then {again}");
+}
