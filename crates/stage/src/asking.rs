@@ -57,6 +57,7 @@ impl Stage {
         if ask.moment() == When::Now && self.goes_unheard(number) {
             let cancelled = self.cancel(number, ask.by)?;
             let undo = cancelled.undo.expect("it's an edit");
+            self.tell_whose_waits_again(undo, |_| false);
             return Ok(Asked {
                 number: undo,
                 landed: cancelled.landed,

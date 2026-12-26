@@ -72,6 +72,12 @@ fn launch(agent: &Agent, name: &str, when: &str) -> String {
     agent.does("cue", json!({"do": [{"launch": name}], "when": when}))
 }
 
+/// The filter goes off at bar 9. A person's undo of that can be heard early, which a knob's value never is.
+fn off(agent: &Agent, when: &str) -> u64 {
+    let steps = json!([{"set": {"bass/filter.on": "off"}}]);
+    number(&agent.does("edit", json!({"steps": steps, "when": when})))
+}
+
 /// What the person's window asks for is done. Gives the number of the change it made.
 fn does(window: &mut Window, what: Value) -> Value {
     let ask = window.asks(what);
@@ -174,11 +180,11 @@ fn an_agent_that_brings_its_own_change_forward_reads_one_line() {
 fn an_agent_is_told_that_an_undo_made_its_change_heard() {
     let two = Two::playing();
     let before = look(&two.marlow);
-    let edit = cutoff(&two.juniper, 900);
+    let edit = off(&two.juniper, "bar 9");
     let (mut window, filter) = two.person();
     let mut turned = json!(null);
-    for hz in [2_000.0, 3_000.0, 4_000.0] {
-        let steps = json!([{"set": filter, "field": "set.cutoff", "now": hz}]);
+    for _ in 0..3 {
+        let steps = json!([{"set": filter, "field": "on", "now": true}]);
         turned = does(&mut window, json!({"is": "edit", "steps": steps}));
         does(&mut window, json!({"is": "undo", "number": turned}));
     }
@@ -265,15 +271,13 @@ fn a_change_that_a_person_undid_while_it_waited_never_landed() {
 
 /// What it reads is how it is now.
 #[test]
-fn an_agent_whose_change_was_undone_and_brought_back_only_reads_that_its_heard() {
+fn an_agent_whose_change_was_undone_and_brought_back_only_reads_that_it_waits_again() {
     let two = Two::playing();
     let edit = cutoff(&two.juniper, 900);
     let (mut window, _) = two.person();
     let undo = does(&mut window, json!({"is": "undo", "number": edit}));
     does(&mut window, json!({"is": "undo", "number": undo}));
-    let line = format!(
-        "#{edit} is heard already, at least in part, because the person undid #{undo}. It still lands as planned."
-    );
+    let line = format!("#{edit} waits to land again, because the person brought it back.");
     let said = look(&two.juniper);
     assert!(said.contains(&format!("\n\n{line}\n\n")), "{said}");
     assert!(!said.contains("won't happen"), "{said}");
@@ -394,10 +398,10 @@ fn a_change_that_moved_and_was_then_cancelled_is_only_cancelled() {
 #[test]
 fn a_change_heard_early_isnt_planned_as_before_once_it_moved_or_ended() {
     let two = Two::playing();
-    let edit = in_four_bars(&two.juniper);
+    let edit = off(&two.juniper, "4 bars");
     let (mut window, filter) = two.person();
     let is_heard_early = |window: &mut Window| {
-        let steps = json!([{"set": filter, "field": "set.cutoff", "now": 2_000.0}]);
+        let steps = json!([{"set": filter, "field": "on", "now": true}]);
         let turned = does(window, json!({"is": "edit", "steps": steps}));
         does(window, json!({"is": "undo", "number": turned}));
     };

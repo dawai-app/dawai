@@ -296,6 +296,8 @@ pub enum Told {
     CameForward { because: u64 },
     /// It's still waiting, but this undo brought back the value it sets. Both are told.
     HeardEarly { because: u64 },
+    /// It was undone, and this undo brought it back before its moment, so it waits for that again. Whoever asked for it is told.
+    WaitsAgain { because: u64 },
     /// Its moment came, and it has to wait for these changes and recordings.
     Waits {
         needs: Vec<u64>,

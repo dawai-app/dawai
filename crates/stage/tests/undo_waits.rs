@@ -2,7 +2,7 @@
 //! At 120 beats a minute in 4/4 a bar is 96,000 samples.
 use common::{all_nodes, by};
 use song::{Id, Kind, Part, Song, Step, Value};
-use stage::{Ask, Asked, Stage, Told, When};
+use stage::{Ask, Asked, News, Stage, Told, When};
 use time::Ticks;
 
 mod common;
@@ -75,9 +75,11 @@ impl Tried {
         level.unwrap().number().unwrap()
     }
 
+    /// With something left to do.
     fn waiting(&self) -> Vec<u64> {
-        let all = self.stage.waiting();
-        all.iter().map(|line| line.number).collect()
+        let all = self.stage.waiting().into_iter().map(|line| line.number);
+        all.filter(|number| !self.stage.is_settled(*number))
+            .collect()
     }
 
     /// What's heard in the middle of this bar.
@@ -158,8 +160,9 @@ fn cancelling_the_agents_after_the_undo_is_silent() {
     let turned = t.turn(-9.0, person());
     t.undo(turned, person());
     t.stage.cancel(waits, by("person")).unwrap();
-    assert_eq!((t.level(), t.waiting()), (0.0, vec![]));
+    assert_eq!(t.level(), 0.0);
     assert_eq!(t.in_bar(6), 0.0);
+    assert_eq!(t.waiting(), []);
     assert!(t.stage.sound() == t.stage.song().records());
 }
 
@@ -208,6 +211,10 @@ fn what_is_brought_back_before_its_bar_is_never_heard_in_halves() {
             } else {
                 assert_eq!(heard(&t), before, "{about}");
                 assert_eq!(t.waiting(), [edit], "{about}");
+                let again = |news: &News| {
+                    news.number == edit && matches!(news.what, Told::WaitsAgain { .. })
+                };
+                assert!(t.stage.take_news().iter().any(again), "{about}");
                 assert_eq!(t.in_bar(4), 0.0, "{about}");
                 assert_eq!(t.in_bar(5), -3.0, "{about}");
             }

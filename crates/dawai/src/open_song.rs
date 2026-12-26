@@ -446,6 +446,7 @@ fn is_for_agents(what: &Told) -> bool {
         // It has left the list of what's waiting, or does something else than what was asked for.
         Told::CameForward { .. }
         | Told::HeardEarly { .. }
+        | Told::WaitsAgain { .. }
         | Told::Cancelled { .. }
         | Told::AgentsStopped { .. }
         | Told::PersonFirst
@@ -1195,8 +1196,9 @@ impl OpenSong {
                 continue;
             }
             let is_early = matches!(news.what, Told::HeardEarly { .. });
+            let is_back = matches!(news.what, Told::WaitsAgain { .. });
             // It's undone, and something else has the same value.
-            if is_early && self.stage.song().undone_by(news.number).is_some() {
+            if (is_early || is_back) && self.stage.song().undone_by(news.number).is_some() {
                 continue;
             }
             let all = self.news.entry(news.to).or_default();
@@ -1207,7 +1209,10 @@ impl OpenSong {
             // It names each of those that it ended.
             if let Told::AgentsStopped { yours, .. } = &news.what {
                 all.retain(|(number, what)| {
-                    let is_old = matches!(what, Told::HeardEarly { .. } | Told::Moved { .. });
+                    let is_old = matches!(
+                        what,
+                        Told::HeardEarly { .. } | Told::WaitsAgain { .. } | Told::Moved { .. }
+                    );
                     !(is_old && yours.cancelled.contains(number))
                 });
             }
@@ -1217,9 +1222,9 @@ impl OpenSong {
                 is_early || matches!(news.what, Told::CameForward { .. } | Told::Cancelled { .. });
             all.retain(|(number, what)| match what {
                 _ if *number != news.number => true,
-                Told::HeardEarly { .. } => !is_over,
+                Told::HeardEarly { .. } | Told::WaitsAgain { .. } => !(is_over || is_back),
                 // What undid it was undone too.
-                Told::Cancelled { .. } => !is_early,
+                Told::Cancelled { .. } => !(is_early || is_back),
                 Told::Moved { .. } => is_early || !(is_over || went_by),
                 _ => true,
             });
