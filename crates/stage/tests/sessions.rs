@@ -1133,6 +1133,7 @@ impl Session {
             count("a person's went before an agent's");
         }
         let earlier = self.landed.clone();
+        self.waited_for_their_swaps(&earlier, &now.edits, counts);
         for number in &now.edits {
             assert!(self.landed.insert(*number), "it lands once");
             assert!(!self.gone.contains(number));
@@ -1195,6 +1196,26 @@ impl Session {
             }
         }
         self.told_what_was_heard_early(now, &news, counts);
+    }
+
+    /// Nothing that lands is for what a node isn't yet.
+    fn waited_for_their_swaps(&self, landed: &BTreeSet<u64>, edits: &[u64], counts: &mut Counts) {
+        let all: BTreeSet<u64> = landed.iter().chain(edits).copied().collect();
+        for number in edits {
+            let is_early = self.is_for_another(landed, &all, *number);
+            assert!(!is_early, "#{number} is for a swap that's still to land");
+            let on = &self.known(landed).made_on[number];
+            let kinds = { self.change(*number).facts.iter().zip(on) }
+                .filter(|(_, on)| {
+                    on.node
+                        .is_some_and(|(_, by)| edits.contains(&by) && by != *number)
+                })
+                .map(|(fact, _)| fact.id().kind());
+            for kind in kinds.collect::<BTreeSet<_>>() {
+                let what = format!("landed with the swap it's for: {kind:?}");
+                *counts.entry(what).or_default() += 1;
+            }
+        }
     }
 
     /// And not after it was taken back, or another took its place. Nobody asked for one that the stage makes itself.
@@ -1350,7 +1371,7 @@ impl Session {
             changes,
             gone: self.gone.len(),
             landed: landed.clone(),
-            made_on: made_on(self.stage.song(), &self.gone),
+            made_on: made_on(&self.start, self.stage.song(), &self.gone),
             sounding: self.sounding(landed),
         });
         *self.known.borrow_mut() = Some(known.clone());
@@ -1386,7 +1407,7 @@ impl Session {
                 self.goes_before_its_part(landed, &all, *number, fact)
                     && !self.is_settled(&all, *number, fact)
             });
-            if twice || too_soon || silent {
+            if twice || too_soon || silent || self.is_for_another(landed, &all, *number) {
                 return None;
             }
         }
@@ -1394,6 +1415,39 @@ impl Session {
         let changes = changes.filter(|c| all.contains(&c.number));
         let song = replay(&self.start, changes, made_on).ok()?;
         check(&song, &self.start).is_ok().then_some(song)
+    }
+
+    /// Whether any of it is for what a swap makes a node, and that swap hasn't landed. A setting is looked at in `replay`.
+    /// `all`: `landed`, and what lands with this.
+    fn is_for_another(&self, landed: &BTreeSet<u64>, all: &BTreeSet<u64>, number: u64) -> bool {
+        let made_on = &self.known(landed).made_on[&number];
+        let decides = |n: u64, node: Id| {
+            let mut facts = self.change(n).facts.iter().filter(|f| f.id() == node);
+            facts.any(|f| match f {
+                Fact::Set { field, .. } => field.to_string() == "is",
+                _ => true,
+            })
+        };
+        let mut facts = self.change(number).facts.iter().zip(made_on);
+        facts.any(|(fact, on)| {
+            let Some((node, by)) = on.node else {
+                return false;
+            };
+            // Any since will do, also its own: it knows what the node is.
+            let own = if fact.id() == node {
+                number
+            } else {
+                number + 1
+            };
+            let knows = all.range(by..own).any(|n| decides(*n, node));
+            let later = all.range(number + 1..).any(|n| decides(*n, node));
+            // Whatever lands with it that makes or removes the same thing decides too.
+            let gone = all.range(number + 1..).any(|n| {
+                let mut facts = self.change(*n).facts.iter().filter(|f| f.id() == fact.id());
+                facts.any(|f| !matches!(f, Fact::Set { .. }))
+            });
+            !knows && !later && !gone && !self.is_settled(landed, number, fact)
+        })
     }
 
     /// Whether this removes a clip, or brings back one that sounds, and not a second part that was cut from it before, which is still to be made and has something
@@ -1458,7 +1512,11 @@ impl Session {
     fn sounding(&self, landed: &BTreeSet<u64>) -> Result<Plain, String> {
         let song = self.stage.song();
         let changes = song.since(0).filter(|c| landed.contains(&c.number));
-        replay(&self.start, changes, &made_on(song, &self.gone))
+        replay(
+            &self.start,
+            changes,
+            &made_on(&self.start, song, &self.gone),
+        )
     }
 
     fn sounds_right(&self) {
@@ -2813,6 +2871,7 @@ impl Session {
         for now in landed {
             let at = now.at.sample;
             self.when.extend(now.edits.iter().map(|n| (at, *n)));
+            self.waited_for_their_swaps(&self.landed, &now.edits, counts);
             self.keeps_what_was_said(&now.edits, counts);
             let edits = now.edits.iter();
             edits.for_each(|n| assert!(self.landed.insert(*n), "it lands once"));

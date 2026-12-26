@@ -296,7 +296,7 @@ impl Stage {
             let made = self.song.cancel(number, by)?;
             undo = Some(made);
             let change = self.song.change(made).expect("it was just made");
-            self.landing.add(change);
+            self.landing.add(self.song.records(), change);
             if self.landing.forget(number, made, self.song.since(number)) {
                 self.queue.remove(&number);
                 self.note_landed([number, made]);
@@ -396,7 +396,7 @@ impl Stage {
             ..Item::new(ask.by.who.clone())
         };
         self.landing.cuts(self.song.records(), &ask.cuts);
-        self.landing.add(change);
+        self.landing.add(self.song.records(), change);
         self.put_in_queue(number, item)
     }
 
