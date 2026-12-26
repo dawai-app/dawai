@@ -6,7 +6,7 @@ import { keptOf } from "./going.ts";
 import { comingOf, peopleOf, Shapes, songOf } from "./now.ts";
 import { Pretend } from "./pretend.ts";
 import { runs, withGone } from "../views/model.ts";
-import { NODES, sending, small } from "./songs.ts";
+import { mastered, NODES, sending, small } from "./songs.ts";
 import type { Edit, Id } from "./records.ts";
 
 const settled = () => new Promise<void>((r) => setImmediate(r));
@@ -295,4 +295,15 @@ test("a send that's removed for later leaves no box behind", async () => {
   const sent = sending(), { pretend, seen } = await start(sent.song);
   pretend.later("a2", lands, sent.first.feed as Id);
   assert.ok(seen().tracks.every((t) => !t.lingeringBoxes));
+});
+
+test("a box removed from Master for later is kept on it, after its Mixer, until it goes", async () => {
+  const m = mastered(), { pretend, seen, landed } = await start(m.song);
+  pretend.later("a2", lands, m.limiter);
+  const master = seen().master!, [kept] = master.lingeringBoxes!;
+  assert.deepEqual([master.nodes.some((n) => n.id === m.limiter), kept!.node.name, kept!.leaving.words], [false, "Limiter", "Goes at bar 20"]);
+  const row = [...master.nodes.map((n) => n.id), "mixer"].map((id) => ({ id, is: id }));
+  assert.deepEqual(withGone(row, master.lingeringBoxes!, (b) => b.node.id).slice(-2), ["mixer", m.limiter]);
+  landed();
+  assert.equal(seen().master!.lingeringBoxes, undefined);
 });
