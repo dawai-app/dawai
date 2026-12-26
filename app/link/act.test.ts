@@ -567,7 +567,7 @@ test("a line goes to its clip if that's on the timeline, to its track if not, an
   assert.deepEqual(clipsIn([{ set: "x1" as never, field: "at" }, { made: { id: "c2", kind: "clip", in: "t1" } as never }, { set: "n1" as never, field: "set.cutoff" }], (id) => ({ x1: { kind: "note", in: "c1" }, c1: { kind: "clip" }, n1: { kind: "node", in: "t1" } } as Record<string, { kind: string; in?: string }>)[id]), ["c1", "c2"]);
 });
 
-const CHANGED = (number: number) => ({ wrong: `change ${number} has changed it since`, fix: `Undo change ${number} first`, why: "changed_since" as const });
+const CHANGED = (number: number) => ({ wrong: `Change ${number} has changed it since`, fix: `Undo change ${number} first`, why: "changed_since" as const });
 
 test("a refused undo says why without dawai's numbers, and has one way to each change in the way", async () => {
   const w = new Writing(), bass = w.track("Bass", 1), filter = w.node(bass.track, "filter"), answer = w.clip(bass.track, "Answer", { at: 0, for: 16 });
@@ -601,10 +601,10 @@ test("a refused undo says why without dawai's numbers, and has one way to each c
   assert.deepEqual(await undo({ ...CHANGED(older), causes: [cause(older, "Bass Cutoff", "p1")] }),
     [`Not undone. Change ${older} has changed it since.`, [{ text: "Bass Cutoff, by you", line: String(group2) }]]);
   // Something in the song and no change: a clip, or else its track. And what's gone has no way.
-  assert.deepEqual(await undo({ wrong: "there's a clip there", fix: "Move it", why: "in_the_way", causes: [{ id: answer.clip, name: "Answer", who: "a2" }, { id: filter, name: "Bass Filter" }, { id: "c999", name: "Gone" }] }),
+  assert.deepEqual(await undo({ wrong: "There's a clip there", fix: "Move it", why: "in_the_way", causes: [{ id: answer.clip, name: "Answer", who: "a2" }, { id: filter, name: "Bass Filter" }, { id: "c999", name: "Gone" }] }),
     ["Not undone. There’s a clip there. Move it.", [{ text: "Answer, by Moss", at: { track: bass.track, clip: answer.clip } }, { text: "Bass Filter", at: { track: bass.track } }]]);
   assert.deepEqual(await undo({ ...CHANGED(5000), causes: [cause(5000, "Bass Cutoff")] }), ["Not undone. Change 5000 has changed it since.", []]);
-  assert.deepEqual(await undo({ wrong: "change 1 is too old to undo", fix: "Change it back by hand", why: "not_there" }),
+  assert.deepEqual(await undo({ wrong: "Change 1 is too old to undo", fix: "Change it back by hand", why: "not_there" }),
     ["Not undone. Change 1 is too old to undo. Change it back by hand.", []]);
 
   // A notice has room for one: the first.
