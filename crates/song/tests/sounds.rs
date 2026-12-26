@@ -94,7 +94,9 @@ fn it_goes_on_a_new_track_an_empty_one_and_one_with_an_effect() {
             .collect();
         assert_eq!(rows, [39i64.into()]);
         let lifts = named(&desk, track, "Lifts");
-        let lifts = desk.song.records().cables_from(lifts).next().unwrap().1;
+        let mut cables = desk.song.records().of(Kind::Cable);
+        let from_it = |(_, cable): &(Id, &Record)| cable.get("from") == Some(&lifts.into());
+        let lifts = cables.find(from_it).unwrap().1;
         assert_eq!(lifts.get("to"), Some(&hand.into()));
         assert_eq!(lifts.get("amount"), Some(&58.0.into()));
     }
