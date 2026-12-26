@@ -813,12 +813,14 @@ impl Way {
             None => (timing.tempo && !own.is_moved()).then(|| own.go_on(over, &was, map)),
         };
         let follows = of.as_ref().unwrap_or(own);
+        // By the same course it's still where it stands, however long ago it stopped.
+        let there = if of.is_none() { over } else { at };
         let Goes {
             pass,
             begins,
             elsewhere,
             first,
-        } = Goes::on((own, follows), at, map, begins_again, self.unbroken);
+        } = Goes::on((own, follows), there, map, begins_again, self.unbroken);
         self.unbroken = first;
         // What has begun since then, and what the song would leave out because it's put forward.
         let on = |played| match &given {
@@ -837,7 +839,7 @@ impl Way {
         let until = self.leg_before(over).course.end_before(over, tick);
         let jumps = match begins_again {
             true => Some(next.tick),
-            false => jumps((next, follows.next(at, map))),
+            false => jumps((next, follows.next(there, map))),
         };
         let then = of.map(|of| Course {
             of,

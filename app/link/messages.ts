@@ -170,6 +170,13 @@ export interface Asks {
   let_go_tempo: object;
   /** The song's own tempos count again, after a short glide. It's at once, and ends a ramp. Refused under someone else's hand. */
   give_tempo_back: object;
+  /** A person presses a key: this note is heard now through its track, also while the song is stopped, which then stays where it is. It's
+   *  never in the song, the log or undo. `pitch` is 0 to 127, where 60 is middle C, and `velocity` 1 to 127. `note` is a whole number of the window's own.
+   *  It's held until `let_go_note` with that number, until the person pauses, or for 30 seconds at most, and dawai lets go by itself for a window that goes away.
+   *  The answer has `silent` if it's known that nobody hears it. Refused while the song plays with its sound off: "Hear it" comes first. */
+  try_note: { track: Id; pitch: number; velocity: number; note: number };
+  /** The key is up. If the note has ended already, that's fine too. */
+  let_go_note: { note: number };
   /** A person's hand has Volume here now: how loud dawai is on this Mac, in dB from the song's own level, which is 0 and the
    *  loudest there is. Below -60 is off. It's never an edit, and nobody else can move it. Upward it's heard at 30 dB a second at
    *  most, and downward at once. A louder number than 0 is refused. */
@@ -483,7 +490,10 @@ export interface NextNow { is: "next"; next: Next }
  *  `instructions`: what an agent should read before it works here, to copy. `songs`: by name, and one is `open`.
  *  `stopped`: what `stop_agents` ended. `export`: the number of the one that `export` began. `found`: what a search gave, the best first, and `more` how many others there are. `keep`: what `would_keep` or `keep` found
  *  or did. */
-export interface Answer { is: "answer"; ask: number; number?: number; ids?: Record<MadeUp, Id>; outcome?: WhatItDid; address?: string; key?: string; new_key?: true; made?: number; instructions?: string; export?: number; songs?: SongName[]; found?: Found[]; more?: number; keep?: Kept; stopped?: Stopped }
+export interface Answer { is: "answer"; ask: number; number?: number; ids?: Record<MadeUp, Id>; outcome?: WhatItDid; address?: string; key?: string; new_key?: true; made?: number; instructions?: string; export?: number; songs?: SongName[]; found?: Found[]; more?: number; keep?: Kept; stopped?: Stopped; silent?: Silent }
+/** Why nobody hears a note that was tried: nothing on its track plays notes, the track or Master is muted, another track is soloed, or none of
+ *  the recordings it plays is there yet. */
+export type Silent = "no instrument" | "muted" | "not soloed" | "not loaded";
 /** What `stop_agents` ended: how many changes it cancelled, ramps (one on the tempo too) and players, and whether the song
  *  stopped, because it played with the sound off. `stays`: the changes that still wait, because a person's needs them, or a later edit that isn't cancelled does. */
 export interface Stopped { cancelled: number; ramps: number; players: number; song: boolean; stays: number[] }

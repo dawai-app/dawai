@@ -453,3 +453,43 @@ fn a_window_sends_a_track_on_once_and_never_round() {
     assert!(gone.contains(&room) && gone.contains(cable), "{undone}");
     dawai.stops("TERM");
 }
+
+/// A key in the window, on the real program while the song is stopped. The note goes with the window.
+#[test]
+fn a_window_tries_a_note_and_it_ends_when_the_window_goes() {
+    let place = Place::new();
+    let mut dawai = Dawai::stepped(&place, "data", 1);
+    let mut window = Window::at(dawai.window, None).expect("it's let in");
+    let (_, whole) = window.greet(&secret(&place), None);
+    let mut all = whole["song"].as_array().unwrap().iter();
+    let bass = all.find(|one| one["kind"] == "track" && one["name"] == "Bass");
+    let track = bass.expect("it has one")["id"].clone();
+    let asks = |window: &mut Window, what: Value| {
+        let ask = window.asks(what);
+        window.until(ask).pop().unwrap()
+    };
+    let down = |note: u64| json!({"is": "try_note", "track": track, "pitch": 48, "velocity": 100, "note": note});
+    let mut loudest = |samples: usize| {
+        let went = dawai.does(&format!(r#"{{"do":"go on","samples":{samples}}}"#));
+        went["loudest"].as_f64().unwrap()
+    };
+    let answer = asks(&mut window, down(1));
+    assert_eq!(
+        (&answer["is"], answer.get("silent")),
+        (&json!("answer"), None)
+    );
+    assert!(loudest(24_000) > 0.01);
+    asks(&mut window, json!({"is": "let_go_note", "note": 1}));
+    loudest(24_000);
+    assert_eq!(loudest(4_800), 0.0);
+
+    asks(&mut window, down(2));
+    assert!(loudest(24_000) > 0.01);
+    window.close();
+    // Half of the 30 seconds after which it would end by itself.
+    let ended = (0..150).any(|_| {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        loudest(4_800) == 0.0
+    });
+    assert!(ended, "it goes on without its window");
+}

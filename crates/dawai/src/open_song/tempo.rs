@@ -108,7 +108,7 @@ impl OpenSong {
 
     /// While the song stands still, a person has changed the tempo it has there. What still rings glides to it, and the next Play
     /// begins with it.
-    fn what_rings_goes_by_it(&mut self) {
+    pub(super) fn what_rings_goes_by_it(&mut self) {
         if self.stage.is_playing() {
             return;
         }
