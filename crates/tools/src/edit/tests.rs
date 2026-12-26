@@ -523,7 +523,7 @@ fn the_refusal_says_which_notes_someone_else_changed() {
     let records = desk.song.made.song().records();
     let mut notes = records.of(Kind::Note);
     let lowest = notes.find(|(_, note)| note.get("pitch") == Some(&36i64.into()));
-    let (note, _) = lowest.unwrap();
+    let note = lowest.unwrap().0;
     desk.song.made.set(note, "vel", 50i64, "Fern");
     let no = desk.refuses(json!([{"remove": "bass/answer"}]));
     let says = "\n    Notes in Bass/Answer@1, by its own bars: 1|1 C2 .5 v96 → 1|1 C2 .5 v50\nHow it is now:\n";
