@@ -12,7 +12,8 @@ const buttonOf = (e: Element) => (e.matches("button") ? e : e.querySelector("but
 export function OneRow({ children, end }: { children: ReactNode; end: ReactNode }) {
   const row = useRef<HTMLDivElement>(null), [over, set] = useState<Over[]>([]);
   const fit = () => {
-    const box = row.current!, all = [...box.children] as HTMLElement[], more = all.findIndex((e) => e.classList.contains("more"));
+    // A menu's own panel is beside its button, and takes no room.
+    const box = row.current!, all = ([...box.children] as HTMLElement[]).filter((e) => !e.matches("[popover]")), more = all.findIndex((e) => e.classList.contains("more"));
     const items = all.slice(0, more), rest = all.slice(more + 1), gap = parseFloat(getComputedStyle(box).columnGap) || 0;
     const wide = (e: Element) => e.getBoundingClientRect().width;
     const sum = (list: Element[]) => list.reduce((s, e) => s + wide(e) + gap, 0);

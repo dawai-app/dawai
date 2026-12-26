@@ -9,7 +9,7 @@ import { answered, pretend } from "./pretending.ts";
 const gallery = theGallery();
 /** How the row of tools stands: how many lines, what's left in it and what's under "More…". */
 const row = (page: Page) => page.locator(".tools.one-row").evaluate((e) => {
-  const all = [...e.querySelectorAll<HTMLElement>(":scope > :not(.gap)")].filter((x) => !x.matches("[data-over], .more:not(.there)")).map((x) => (x.matches("button") ? x : x.querySelector("button")!));
+  const all = [...e.querySelectorAll<HTMLElement>(":scope > :not(.gap, [popover])")].filter((x) => !x.matches("[data-over], .more:not(.there)")).map((x) => (x.matches("button") ? x : x.querySelector("button")!));
   return { tops: all.map((x) => Math.round(x.getBoundingClientRect().top)), past: Math.max(...all.map((x) => x.getBoundingClientRect().right)) - e.getBoundingClientRect().right,
     over: [...e.querySelectorAll(":scope > [data-over]")].map((x) => (x.matches("button") ? x : x.querySelector("button")!).textContent!.replace(/ ▾$/, "")) };
 });
