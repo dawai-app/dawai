@@ -246,7 +246,10 @@ fn what_was_measured_is_there_without_words() {
     let why = [Some(Silence::Broke(voice)), Some(Silence::NoClip), None];
     assert_eq!(silent, why);
     assert_eq!(quiet.clashes, None, "there's only one left to compare");
-    assert_eq!((quiet.broken[0].node, quiet.broken[0].track), (voice, Some(bass)));
+    assert_eq!(
+        (quiet.broken[0].node, quiet.broken[0].track),
+        (voice, Some(bass))
+    );
 }
 
 #[test]

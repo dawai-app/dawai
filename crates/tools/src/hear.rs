@@ -351,8 +351,7 @@ fn some_bars(
         Some(_) => along::Stretches::default(),
         None => {
             let listened = tracks.iter().zip(&track_names);
-            let listened: Vec<(Id, &str)> =
-                listened.map(|(&id, name)| (id, &name[..])).collect();
+            let listened: Vec<(Id, &str)> = listened.map(|(&id, name)| (id, &name[..])).collect();
             let span = (from, to);
             along::stretches(records, names.bars(), &listened, only_these, span, bars)
         }
