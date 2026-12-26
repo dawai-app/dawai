@@ -110,4 +110,7 @@ fn what_cant_be_copied_or_moved_says_what_to_do() {
         let no = desk.refuses(json!([step]));
         assert_eq!(no, format!("{says}. Nothing was changed."));
     }
+    // A name that isn't there is said to be so.
+    let no = desk.refuses(json!([{"move": "bass/filtre", "after": "voice"}]));
+    assert!(no.contains("filtre"), "{no}");
 }

@@ -127,10 +127,7 @@ fn does(draft: &mut Making, step: &Json, by: &str) -> Result<Vec<Act>, Refusal> 
         Some("swap") => swap::swap(draft, fields).map(said),
         Some("copy") => copy::copy(draft, fields),
         Some("clear") => copy::clear(draft, fields),
-        Some("move") => match moves_a_node(&draft.reading(), fields) {
-            Some(id) => node::move_it(draft, fields, id).map(said),
-            None => Err(way_round(&draft.reading(), fields)),
-        },
+        Some("move") => moves(draft, fields),
         Some("keep") => Err(keep::by_itself()),
         Some(word) => Err(not_yet(word)),
         None => {
@@ -159,11 +156,16 @@ fn takes_bars(draft: &Making, fields: &Fields) -> Result<bool, Refusal> {
     Ok(is_bars && says_which)
 }
 
-/// The node a `move` is about, if it's about one.
-fn moves_a_node(reading: &Reading, fields: &Fields) -> Option<Id> {
-    let name = maybe(fields, "move").ok().flatten()?;
-    let id = reading.names.find(name).ok()?.id;
-    (id.kind() == Kind::Node).then_some(id)
+/// A `move`. A name that isn't found, or means more than one thing, is said to be so.
+fn moves(draft: &mut Making, fields: &Fields) -> Result<Vec<Act>, Refusal> {
+    let id = match maybe(fields, "move")? {
+        Some(name) => Some(draft.reading().names.find(name)?.id),
+        None => None,
+    };
+    match id.filter(|id| id.kind() == Kind::Node) {
+        Some(id) => node::move_it(draft, fields, id).map(said),
+        None => Err(way_round(&draft.reading(), fields)),
+    }
 }
 
 /// What isn't there yet, but can be had another way.
