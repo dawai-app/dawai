@@ -7,6 +7,7 @@ use stage::{Ask, Asked, Cancelled, OnTrack, Stage, StoppedAgents, Taker, When};
 use time::Ticks;
 
 mod adding;
+mod became;
 mod in_step;
 mod looping;
 mod players;
