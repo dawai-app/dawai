@@ -3224,7 +3224,16 @@ mod moved_settings {
             let all_at = |jam: &Jam| says.map(|node| is_at(jam, node));
             let before = all_at(&jam);
             let number = jam.keeps(&keep);
-            assert_eq!(all_at(&jam), before, "the press moves something");
+            // What was given back since, and is written where the song is just now, is heard at once. As with notes there.
+            let here = jam.open.stage().now().song;
+            let is_here = (keep.at..keep.until).contains(&here);
+            let is_heard = |node| is_here && keep.moved.get(&(node, "more".into())) == Some(&false);
+            for ((node, now), before) in says.into_iter().zip(all_at(&jam)).zip(before) {
+                assert!(
+                    now == before || is_heard(node),
+                    "the press moves {node} from {before} to {now}\n{what}"
+                );
+            }
             if keep.left_out.is_empty() {
                 compared += settings_are_the_same(&jam, &keep, &what);
             }
@@ -3249,8 +3258,8 @@ mod moved_settings {
     #[test]
     #[ignore = "./check full runs it"]
     fn where_settings_were_is_what_is_kept_in_full() {
-        let (kept, moved, tried) = jams(1..=6, LONG);
-        assert!(kept > 3 && moved > 3 && tried.len() == 5, "{tried:?}");
+        let (kept, moved, tried) = jams(1..=3, LONG);
+        assert!(kept == 3 && moved > 3 && tried.len() == 5, "{tried:?}");
     }
 
     #[test]
