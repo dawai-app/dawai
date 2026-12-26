@@ -9,6 +9,7 @@ import type {
   Does,
   PlayerNow,
   Stopped,
+  NotLoaded,
   Taken,
   TurnedOn,
   Exporting,
@@ -160,6 +161,7 @@ export class Pretend {
   moved: Whole["moved"] = [];
   taken: Whole["taken"] = [];
   players: PlayerNow[] = [];
+  notLoaded: NotLoaded[] = []; // the samples that can't be heard. Say a new list as `not_loaded`
   tempoTaken: TempoTaken | null = null;
   turnedOn: TurnedOn[] = [];
   happened: Whole["happened"]; // what it says of the changes before. Only what a test gives it
@@ -350,6 +352,7 @@ export class Pretend {
       tempo_taken: tempoTaken,
       turned_on: this.turnedOn,
       players: this.players,
+      not_loaded: this.notLoaded,
       exports,
       measuring: this.measured,
       ...(happened && { happened, gone: this.gone }),

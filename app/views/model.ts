@@ -10,7 +10,7 @@ import type { ClipActs, Put } from "./picked.ts";
 
 /** `oldKey`: it can't reach dawai since the person made a new key. */
 export interface Here extends Person { oldKey?: boolean }
-export interface Clip { id?: string; name: string; beats: number; notes: Note[]; problem?: string; loading?: boolean; note?: string; bar?: { length: number; beat: number } } // `bar`: the song's first signature without it
+export interface Clip { id?: string; name: string; beats: number; notes: Note[]; note?: string; bar?: { length: number; beat: number } } // `bar`: the song's first signature without it
 /** A clip on the timeline, in beats. `into`: how far into its loop it starts, less than one loop. `waiting`: it isn't there
  *  yet, because someone's change that adds it hasn't landed. */
 export interface Placed { clip: Clip; from: number; beats: number; into?: number; waiting?: boolean }
@@ -26,7 +26,11 @@ export interface WayBack { id: string; held?: string; since?: string }
  *  its sound goes nowhere, or nothing goes into it. Those come after all that are.
  *  `inLoose`: it's in a Notes box that isn't. `order`: it's an effect that's joined up, so it can change places with the effect
  *  whose sound it gets (`earlier`) or the one it goes into (`later`), where there is one. `null`: two sounds join there. */
-export interface Node { id: string; name: string; hears?: Hears; settings: Setting[]; state?: string; progress?: number; holds?: boolean; inside?: string; apart?: boolean; after?: number; off?: boolean; loose?: "out" | "in"; inLoose?: boolean; order?: { earlier?: string | null; later?: string | null } }
+/** What a track or a box plays that can't be heard. `says`: on its clips and in its box, such as "1 sample missing" or "Loading".
+ *  `why`: each one's name and what's wrong with it, for pointing at it and hearing it read. `wrong`: it's red, and otherwise it's
+ *  only still loading. `all`: nothing it plays is heard. */
+export interface Lack { says: string; why: string; wrong?: true; all?: true }
+export interface Node { id: string; name: string; hears?: Hears; settings: Setting[]; state?: string; lack?: Lack; /* `state` says it */ progress?: number; holds?: boolean; inside?: string; apart?: boolean; after?: number; off?: boolean; loose?: "out" | "in"; inLoose?: boolean; order?: { earlier?: string | null; later?: string | null } }
 /** What a box with a trigger listens to: tracks or boxes, by their ids. With none it's its own sound, if sound goes into it
  *  (`sound`), and nothing if not. `tap`: where a track's sound is taken. */
 export interface Hears { from: readonly string[]; tap?: Tap; sound: boolean }
@@ -135,6 +139,7 @@ export interface Track {
   levelStill?: true; // of one that's leaving: its level can't be turned, because what shows may not be what's heard
   panStill?: true;
   rows?: DrumRow[]; // a drum track's, top first. Without them it's a piano roll
+  lack?: Lack; // on every clip of it
   noNotes?: boolean; // nothing in its sound plays notes. One that failed or is still loading counts as playing them
   free?: boolean; // it has no sound, so it can be given one: nothing on it makes any, and nothing is sent to it
   clips: (Clip | undefined)[]; // the grid, top first
@@ -251,6 +256,7 @@ export interface MovedTempo { who?: Person; macro?: string; ramp?: { to: number;
 export interface Player { id: string; who: Person; text: string; when: string; running: boolean; note?: string; unheard?: string; still?: { text: string; names?: string; again?: true }; failed?: true; gone?: true; onClip?: true }
 
 export interface Song {
+  loading?: { done: number; of: number }; // the song's samples, while some are still loading
   name: string;
   bars: number;
   time: TimeMap; // where its bars are, which can differ in length. Asked through bars.ts
