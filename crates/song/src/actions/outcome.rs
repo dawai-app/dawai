@@ -114,7 +114,10 @@ impl Has {
             cables.any(|cable| into(cable) == Some(true))
         };
         let is_moving = |id: &&Id| {
-            node(**id).is_some_and(|n| !n.gives_sound) && records.cables_from(**id).next().is_some()
+            let goes = || records.cables_from(**id).next().is_some();
+            // A macro on the tempo has no cable for that.
+            let is_on_the_tempo = || records.value(**id, "tempo").is_some();
+            node(**id).is_some_and(|n| !n.gives_sound) && (goes() || is_on_the_tempo())
         };
         let nodes = || touched.nodes.iter();
         Has {

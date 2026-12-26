@@ -1,7 +1,7 @@
 // What the three views need to be drawn, in plain words. They own none of it: whoever connects them to the core turns
 // the song into this, and turns `Act` into the same actions agents send.
 import type { Message, Meter, Mover, Note, On, Person } from "../look/index.ts";
-import type { Asks, Exporting, Measuring, Found, SettingInfo, SongName } from "../link/messages.ts";
+import type { Asks, Exporting, FindingPush, Measuring, Found, SettingInfo, SongName } from "../link/messages.ts";
 import type { AmountScale } from "../link/units.ts";
 export type { SongName };
 import type { TimeMap } from "../time/map.ts";
@@ -18,8 +18,9 @@ export interface Placed { clip: Clip; from: number; beats: number; into?: number
  *  to turn: only `text` says what's in it. */
 export interface Setting { id?: string; name: string; value: number; live?: number; at?: () => number | undefined; says?: (at: number) => string; mover?: () => Mover | undefined; text: string; movedBy?: string; moved?: boolean; words?: boolean; fixed?: boolean; back?: WayBack; fast?: true }
 /** A setting something has moved, as dawai says it, with the way back. Without `held` its automation is off. With it, it has
- *  none, and `held` is what it was, such as "35 %". `since`: "Moss’s ramp" or "Moss turned it", when someone else turned it off. */
-export interface WayBack { id: string; held?: string; since?: string }
+ *  none, and `held` is what it was, such as "35 %". `since`: "Moss’s ramp" or "Moss turned it", when someone else turned it off.
+ *  `again`: its automation has it back by itself, "at bar 17" or "at the next Play". */
+export interface WayBack { id: string; held?: string; since?: string; again?: string }
 /** One line of a Sampler's list. `plays`: the recording's name. `sample`: its id, or a slice's. `low` and `high` are keys.
  *  `loops`: its Loop is On, so "Loop from" counts. */
 /** A recording of the song. `cuts`: where its slices start, in order. `users`: the modules that play it or a slice of it. */
@@ -108,7 +109,7 @@ export interface FillActs {
 }
 /** A setting that isn't as the song has it, because a hand moved it. `on`: the hand is on it still. `off`: it has let go, and
  *  the automation is off. `since`: "Moss turned it", when that was someone else. */
-export interface Hand { who: Person; on: boolean; value: number; text: string; off?: true; since?: string }
+export interface Hand { who: Person; on: boolean; value: number; text: string; off?: true; since?: string; again?: string }
 /** What has a sound of its own: a track, or Master, which has no colour. */
 export type Channel = Omit<Track, "colour"> & { colour?: number };
 /** Master, the track "main". It isn't among the song's `tracks`: it has no clips, and it can't be removed, muted, soloed or sent anywhere. */
@@ -202,8 +203,8 @@ export interface Track {
 
 export interface Macro extends Setting { id: string; moves: { track: string; node: number }[]; movesMacros: string[]; links: MacroLink[]; ramp?: { to: number; text: string }; back?: WayBack }
 /** What a macro can be asked to move: a setting of a box or a macro, by its name's place among them or its id, or a
- *  track's own level or pan. Master is the track "main". */
-export type MoveTarget = { box: string; setting: number | string } | { track: string; setting: "level" | "pan" };
+ *  track's own level or pan. Master is the track "main". Only a macro moves the tempo. */
+export type MoveTarget = { box: string; setting: number | string } | { track: string; setting: "level" | "pan" } | { tempo: true };
 /** `group`: the name typed for a new macro goes in it, so one undo takes back both. */
 export interface NewMacro { id: string; group: string }
 /** Where it goes now, or why not. `who`: who else was quicker, if that's why and it's known. */
@@ -212,8 +213,8 @@ export type Connected = { refused: string } | { macro: string; link: string; gro
 /** One thing a macro or control moves, by its cable's `id`. `says`: what that is, "Bass: Filter cutoff" or a macro's name, and
  *  without the track's name for a control on that track. `to`: the id of the box, macro or control, or of the track for its own
  *  level or pan, and `setting`: the setting's id. `macro`: its id, if it's a macro. `value`: how far, from 0 to 1 with none in the middle, and `text` the same in words. Without `scale`
- *  nobody said how far it can go. */
-export interface MacroLink { id: string; says: string; to?: string; setting?: string; macro?: string; value: number; text: string; scale?: AmountScale }
+ *  nobody said how far it can go. The tempo is `to` "song", and the id is made up, as it's no cable. `note`: what stands under it. */
+export interface MacroLink { note?: string; id: string; says: string; to?: string; setting?: string; macro?: string; value: number; text: string; scale?: AmountScale }
 /** About to land, counted in bars from now. `long`: it takes that many, such as a ramp, and with `bar` 0 or less it's running.
  *  `when`: instead of the bar, when nobody can say which, or when the song doesn't get there. `waits`: what it waits for, after
  *  "Waits for". `loading`: that's a recording, so it can't land before it's loaded. `refused`: why it couldn't be cancelled.
@@ -255,7 +256,7 @@ export type NotRamped = void | { refused: string; field: "to" | "over" };
 /** Who just changed a track, and the line about it: "Moss: made the filter darker, bar 21". */
 export interface Changed { by: Person; what: string }
 /** For a control's `back`. */
-export const wayBack = (act: Pick<Act, "giveBack">, b: WayBack | undefined) => b && { held: b.held, since: b.since, onBack: () => act.giveBack(b.id) };
+export const wayBack = (act: Pick<Act, "giveBack">, b: WayBack | undefined) => b && { held: b.held, since: b.since, again: b.again, onBack: () => act.giveBack(b.id) };
 /** The number in a field. Nothing typed isn't 0. */
 export const typed = (words: string) => (words.trim() ? Number(words.trim().replace(",", ".")) : NaN);
 /** Bars that go round, in beats: from the start of the first to the end of the last. */
@@ -294,6 +295,7 @@ export interface Song {
   apart?: readonly Apart[]; // the settings a file would have otherwise than they're heard now
   back?: string; // on "Back to the song" while that waits, such as "Back next bar"
   off?: readonly string[]; // every setting whose automation is off, by name, such as "Lead cutoff". dawai doesn't say yet
+  recording?: true; // knob moves are being recorded. Only as dawai says it
   coming: Change[];
   tempoMoved?: MovedTempo;
   happened: Event[];
@@ -309,6 +311,8 @@ export interface Song {
   measuring?: Measurements; // the same, for measuring
   limiter?: { box: string; push: string }; // the one on Master that dawai would turn up, and its Push
   aim?: number; // the loudness to aim for, in LUFS
+  about?: string; // the text about the song
+  aboutBy?: Person; // who last changed it, if this window saw that. Your own shape: in another window of yours
 }
 
 /** A sound that comes with dawai. */
@@ -332,8 +336,9 @@ export interface Importing { rows: readonly Arriving[]; add: (files: readonly { 
 
 /** A notice at the bottom of the window. `kept`: it's about a Keep that can be changed, and this is its line in What's
  *  happened. `clip`: it's about a clip that was put in the grid, and can be shown there. `put`: it's about a copy put in the
- *  song, which can be changed. `show`: a clip in the song that it can show. `track`: one whose sound it can show. */
-export interface Said extends Message { kept?: string; bars?: { from: number; to: number }; clip?: string; put?: Put; show?: string; track?: string; change?: number; way?: Way }
+ *  song, which can be changed. `show`: a clip in the song that it can show. `track`: one whose sound it can show.
+ *  `lane`: a setting's automation that it can show, on `lane.track` if it's on one. */
+export interface Said extends Message { kept?: string; bars?: { from: number; to: number }; clip?: string; put?: Put; show?: string; track?: string; lane?: { id: string; track?: string }; change?: number; way?: Way }
 
 /** What moves on every frame. Read from here while drawing, never through React. */
 export interface Now {
@@ -378,6 +383,11 @@ export interface TrackActs {
   /** One node, by what it is, into a track or a box or after a node. `name` and `where` are what's said of it. `id`: the new
    *  node. `wrong`: why nothing was added. */
   addNode?: (is: string, name: string, place: PlaceFor, where: string) => Promise<{ id?: string; wrong?: string } | void>;
+  /** What a box in a track's sound is, and whether it makes sound, changes it or moves settings. Nothing for one that
+   *  nothing can take the place of, such as a Notes box. */
+  boxIs?: (box: string) => { is: string; kind: Module["kind"] } | undefined;
+  /** Another node in a box's place, keeping what fits. Nothing: it didn't happen, and a notice says why. */
+  swapNode?: (box: string, is: string) => Promise<{ wrong?: string } | void>;
   renameTrack: (id: string, name: string, group?: string) => Wrong | Promise<Wrong>;
   duplicateTrack: (id: string) => Promise<void> | void;
   moveTrack: (id: string, place: "first" | { after: string }) => Promise<void> | void;
@@ -406,17 +416,23 @@ export interface Exports {
  *  dawai has nothing to play on, and won't have. */
 export interface Volume { db: number | "off"; moved?: boolean; muted?: boolean; noSound?: boolean }
 
-/** Which song it is, the number of its newest change, and what's being measured or was last. */
-export interface Measurements { of: string; newest: number; now?: Measuring }
+/** Which song it is, the number of its newest change, and what's being measured or was last. There's one at a time, so either `now`
+ *  or `push`: Push being found for the loudness the song aims for. */
+export interface Measurements { of: string; newest: number; now?: Measuring; push?: FindingPush }
 /** Measuring the song. Only with `Song.measuring`. */
 export interface Measures {
   /** Why it wasn't begun. */
   measure: (what: Measuring["what"]) => Promise<string | undefined>;
   cancelMeasure: (measuring: number) => void;
+  /** Finds Push for the song's aim, and sets it unless it's cancelled or the song changes meanwhile. It says how that went by itself.
+   *  It's over once dawai has begun. */
+  setPush?: () => Promise<void>;
 }
 
 export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs, Partial<Exports>, Partial<Measures> {
   cannot?: ReadonlySet<string>;
+  /** The text about the song, all of it, or "" to take it away. Calls with one `group` are one thing to undo. */
+  setAbout?: (text: string, group: string) => Promise<{ is: string }>;
   play: () => void;
   stayQuiet: () => void; // what an agent starts is silent again
   silence: () => void; // pauses if it plays, and cuts everything that rings
@@ -512,6 +528,7 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   volume: (to: Volume["db"]) => void | Promise<unknown>; // a hand has it here now. No edit, and there's nothing to undo
   giveTempoBack: () => void; // "Back to 126": the song's own again
   allBack: () => void; // "Turn automation back on": everything that's off
+  record: (on: boolean) => void; // "Record moves"
   keep: (what?: Keep) => NotKept | Promise<NotKept>; // without `what`, the last bars, as many as the core says
   wouldKeep?: (what: Keep) => WouldKeep | Promise<WouldKeep>; // asked before pressing Keep
   rampOf?: (to: MoveTarget) => Rampable | undefined; // nothing for a setting with nothing between two values

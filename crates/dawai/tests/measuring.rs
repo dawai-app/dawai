@@ -3,7 +3,7 @@ mod common;
 
 use common::{Dawai, Place, until, window_secret};
 use dawai::{Moves, OpenSong, test_song};
-use link::{Dawai as _, Measured, Measurement, MeasurementIs, ToMeasure};
+use link::{Dawai as _, FoundPush, Measured, Measurement, MeasurementIs, ToMeasure};
 use serde_json::{Value as Json, json};
 use song::{By, Id, Kind, Part, Song, Step, Value, Who};
 use stage::{Ask, When};
@@ -41,9 +41,7 @@ fn track(open: &OpenSong, name: &str) -> Id {
 
 fn ended(open: &OpenSong) -> Measurement {
     let now = || open.measurement().expect("there's one");
-    until("it has ended", || {
-        !matches!(now().how, MeasurementIs::Waiting | MeasurementIs::Going(_))
-    });
+    until("it has ended", || !now().how.goes_on());
     now()
 }
 
@@ -57,7 +55,10 @@ fn done(open: &OpenSong) -> Measured {
 
 /// What an agent's `hear` says of these bars.
 fn hears(open: &mut OpenSong, bars: &str) -> String {
-    let fields = json!({ "bars": bars });
+    hears_of(open, json!({ "bars": bars }))
+}
+
+fn hears_of(open: &mut OpenSong, fields: Json) -> String {
     let mut call = Call {
         by: &Who::new("Juniper"),
         name: "Juniper",
@@ -312,6 +313,107 @@ fn an_agent_is_answered_meanwhile_and_cancelling_is_quick() {
     open.measure(ToMeasure::FourBars).unwrap();
     done(&open);
     assert!(since.elapsed().as_secs() < 5, "{:?}", since.elapsed());
+}
+
+/// What was found for the song's aim, and the number of that.
+fn finds_push(open: &mut OpenSong) -> (u64, FoundPush) {
+    let number = open.measure(ToMeasure::Push).unwrap();
+    match ended(open).how {
+        MeasurementIs::Found(found) => (number, found),
+        other => panic!("{other:?}"),
+    }
+}
+
+fn set_push(open: &mut OpenSong, number: u64) -> Result<u64, String> {
+    let by = Ask::person(By::new(&Who::new("p1"), 0, 1));
+    let went = open.sets_push(number, by);
+    let asked = went.map_err(|no| no.to_string())?;
+    Ok(asked.expect("it's new").number)
+}
+
+fn limiter(open: &OpenSong) -> Id {
+    open.stage().song().records().final_mix_louder().unwrap().0
+}
+
+fn push_of(open: &OpenSong) -> f64 {
+    let records = open.stage().song().records();
+    let push = records.value(limiter(open), "set.push");
+    push.and_then(|push| push.number()).unwrap()
+}
+
+/// The song, with an aim that's a little louder than it is.
+fn aims() -> (OpenSong, f64) {
+    let mut open = open(None);
+    open.measure(ToMeasure::WholeSong).unwrap();
+    let aim = (done(&open).loudness.unwrap() + 3.0).round();
+    edits(&mut open, vec![Step::set(Id::SONG, "aim", aim)]);
+    (open, aim)
+}
+
+#[test]
+fn the_push_is_the_one_that_hear_finds_and_setting_it_is_one_edit() {
+    let (mut open, aim) = aims();
+    let was = push_of(&open);
+    let said = hears_of(&mut open, json!({"bars": "1-2", "aim": "song"}));
+    let (number, found) = finds_push(&mut open);
+    assert!(found.is_reached && (found.loudness - aim).abs() <= 0.1);
+    let same = format!("+{} dB", found.push);
+    assert!(said.contains(&same), "{same} in {said}");
+    let is = open.measurement().unwrap();
+    assert_eq!((is.aim, is.bars), (Some(aim), (1, 2)));
+    assert_eq!(push_of(&open), was, "it's only found");
+
+    let before = open.stage().song().since(0).count();
+    let change = set_push(&mut open, number).unwrap();
+    assert_eq!(open.stage().song().since(0).count(), before + 1);
+    assert_eq!(push_of(&open), found.push);
+    open.measure(ToMeasure::WholeSong).unwrap();
+    let louder = done(&open).loudness.unwrap();
+    assert!((louder - found.loudness).abs() < 1e-6, "{louder}");
+    let by = Ask::person(By::new(&Who::new("p1"), 0, 1));
+    open.undo(change, by).unwrap();
+    assert_eq!(push_of(&open), was);
+}
+
+/// A push for another song than this one could be suddenly loud.
+#[test]
+fn a_push_is_not_set_once_it_is_cancelled_or_the_song_or_the_knob_has_moved() {
+    let (mut open, _) = aims();
+    let was = push_of(&open);
+    let refused = |open: &mut OpenSong, number, why: &str| {
+        let no = set_push(open, number).expect_err("it was set");
+        assert!(no.contains(why), "{why} in {no}");
+        assert_eq!(push_of(open), was);
+    };
+
+    // Cancelled just as it was found.
+    let (number, _) = finds_push(&mut open);
+    assert!(open.cancel_measure(number));
+    refused(&mut open, number, "isn't there any more");
+
+    let (number, _) = finds_push(&mut open);
+    let records = open.stage().song().records();
+    let level = records.own_node(track(&open, "Bass"), Part::Level).unwrap();
+    edits(&mut open, vec![Step::set(level, "set.level", 6.0)]);
+    refused(&mut open, number, "The song has changed");
+
+    // A hand on it is no change yet.
+    let (number, _) = finds_push(&mut open);
+    let drag = Ask::person(By::new(&Who::new("p1"), 0, 1)).in_group("drag");
+    let to = Step::set(limiter(&open), "set.push", was + 1.0);
+    open.turns(to, drag.clone()).unwrap();
+    refused(&mut open, number, "has it right now");
+    assert!(open.measure(ToMeasure::Push).is_err());
+    open.gives_up(limiter(&open), "set.push", drag);
+
+    // Another has taken its place.
+    let (number, _) = finds_push(&mut open);
+    open.measure(ToMeasure::WholeSong).unwrap();
+    refused(&mut open, number, "isn't there any more");
+    let off = Step::set(limiter(&open), "on", false);
+    edits(&mut open, vec![off]);
+    let no = open.measure(ToMeasure::Push).unwrap_err();
+    assert_eq!(no, "The limiter is off. Turn it on first");
 }
 
 /// A node that goes wrong as soon as it plays.

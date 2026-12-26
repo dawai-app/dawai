@@ -194,13 +194,14 @@ export function handsOf(moved: Known["moved"], who: ReadonlyMap<string, Person>,
   return new Map(moved.flatMap((m): [string, Hand][] => {
     const at = read(m), person = who.get(m.by) ?? SOMEONE;
     const off = !m.on && m.back === "curve" && { off: true as const, ...(person.shape !== 0 && { since: turnedIt(person.name) }) };
-    return at ? [[at.id, { who: person, on: m.on, value: at.value, text: at.text, ...off }]] : [];
+    return at ? [[at.id, { who: person, on: m.on, value: at.value, text: at.text, ...(at.again && { again: at.again }), ...off }]] : [];
   }));
 }
 
-/** `running`: how much has been played in all, which says when a ramp is there. */
-export function movedTempoOf(taken: TempoTaken, who: ReadonlyMap<string, Person>, running: () => number): MovedTempo {
-  return { who: who.get(taken.by) ?? SOMEONE, ...(taken.does === "ramp" && { ramp: { to: taken.to, over: () => running() >= taken.ends } }) };
+/** `running`: how much has been played in all, which says when a ramp is there. `macros`: for the name of the one that moved it. */
+export function movedTempoOf(taken: TempoTaken, who: ReadonlyMap<string, Person>, running: () => number, macros: readonly { id: string; name: string }[] = []): MovedTempo {
+  const macro = taken.does === "macro" ? macros.find((m) => m.id === taken.node)?.name : undefined;
+  return { who: who.get(taken.by) ?? SOMEONE, ...(macro !== undefined && { macro }), ...(taken.does === "ramp" && { ramp: { to: taken.to, over: () => running() >= taken.ends } }) };
 }
 
 /** All of it. */
@@ -311,7 +312,7 @@ export function songOf(known: Known, coming: Change[], refused: ReadonlyMap<stri
   const lingering = (tracks: Track[]) => lingeringOn(tracks, known, coming, who, music);
   const going = lingering(playingOf(goingOf(known, coming, who, music), known, coming, who, changed));
   return {
-    ...music, ...(going.length && { going }), ...(music.master && { master: lingering([music.master as Track])[0] }), tracks: lingering(playingOf(music.tracks, known, coming, who, changed)), people: hereOf(known, who), players: playersOf(known.players, music.made ?? [], who, { ...names, you: known.people.find((p) => p.id === known.you)?.name }), leftOut: leftOutOf(known.players, music.made ?? []), ...(known.players.some((p) => p.state === "waiting") && { playerWaits: true as const }), noteTools: known.noteTools, sounds: known.sounds, modules: modulesOf(known.nodes), happened: happenedOf(known.happened, who, refused, known.looped, known.music, known.keeps, known.turnedOn, known.gone, more), ...(loop && { loop }), ...(back && { back }),
+    ...music, ...(going.length && { going }), ...(music.master && { master: lingering([music.master as Track])[0] }), tracks: lingering(playingOf(music.tracks, known, coming, who, changed)), people: hereOf(known, who), players: playersOf(known.players, music.made ?? [], who, { ...names, you: known.people.find((p) => p.id === known.you)?.name }), leftOut: leftOutOf(known.players, music.made ?? []), ...(known.players.some((p) => p.state === "waiting") && { playerWaits: true as const }), noteTools: known.noteTools, sounds: known.sounds, modules: modulesOf(known.nodes), happened: happenedOf(known.happened, who, refused, known.looped, known.music, known.keeps, known.turnedOn, known.gone, more), ...(loop && { loop }), ...(back && { back }), ...(known.recording && { recording: true as const }),
     coming: coming.map(({ about, ...c }): Change => { const on = about && onOf(about, music, known.gone); return { ...c, ...(on && { on }) }; }).map((c) => (refused.has(`cancel ${c.id}`) ? { ...c, refused: refused.get(`cancel ${c.id}`), needs: more.get(`cancel ${c.id}`)?.needs } : c)),
   };
 }

@@ -4,6 +4,15 @@ What's new in dawai, newest first.
 
 ## 2026-12-26
 
+- A box's menu has Change to…, which swaps the module for another of the same sort in its place, and one Undo brings the old one back. ([#1585](https://github.com/dawai-app/dawai/pull/1585))
+- Only the panels scroll, so the top bar never goes out of view. ([#1574](https://github.com/dawai-app/dawai/pull/1574))
+- The warning that the Mac can hardly keep up comes before the sound breaks up, and stops soon after Pause. ([#1579](https://github.com/dawai-app/dawai/pull/1579))
+- A Record moves button shows whether recording knob moves is on, with "Press Play to record." under it while paused. ([#1544](https://github.com/dawai-app/dawai/pull/1544))
+- Agents and the window can connect a macro to the tempo, so one knob moves the tempo too. ([#1562](https://github.com/dawai-app/dawai/pull/1562))
+- The Master tab has a button, Set Push to reach the loudness the song aims for, such as −9. ([#1571](https://github.com/dawai-app/dawai/pull/1571))
+- Three buttons beside Play go to the start, the section before, or the next section, with keys comma, full stop and Shift comma. A section's menu has Go to, from any screen. ([#1569](https://github.com/dawai-app/dawai/pull/1569))
+- A Sampler's panel in the Sound tab lists its recordings. You can pick one, change its keys and settings, choose another, add one or remove one, and each change is one undo. ([#1563](https://github.com/dawai-app/dawai/pull/1563))
+- When the Mac can't keep up with the song, the window says so and names the tracks that use the most. An agent reads the same with look. It's a warning only: no music stops and no edit is refused. ([#1564](https://github.com/dawai-app/dawai/pull/1564))
 - A note that was cut off stays silent after the song starts partway, jumps, or loops back. In a drum loop, an open hat that a closed one cut off no longer rings again each time. ([#1568](https://github.com/dawai-app/dawai/pull/1568))
 - Every song can have a short text about it, saved in the song, for the next agent to read. ([#1559](https://github.com/dawai-app/dawai/pull/1559))
 - A recording a song uses that can't be heard is shown in red where it's played, and the window shows how far loading is. ([#1541](https://github.com/dawai-app/dawai/pull/1541))
