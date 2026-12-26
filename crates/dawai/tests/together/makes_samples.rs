@@ -92,6 +92,43 @@ fn a_person_turns_a_track_and_a_box_into_samples() {
     assert_eq!(early["notes"], unheard, "{early}");
 }
 
+/// A copy in Clips has the name of what it was copied from. A sample of it is still called by that name, not by an id.
+#[test]
+fn a_clip_that_shares_its_name_gives_a_sample_that_can_be_told() {
+    let place = Place::new();
+    let dawai = Dawai::keeps(&place, "data", &["--songs", "songs"]);
+    let fern = Agent::joins(&place, &dawai);
+    fern.does("project", json!({"do": "new", "name": "Line"}));
+    fern.does("look", json!({}));
+    let clip = |row: &str| json!({"add": "clip", "to": "lead", "name": "Hook", "row": row, "loop": "1 bar", "notes": "1|1 C4 1"});
+    fern.does(
+        "edit",
+        json!({"steps": [
+            {"add": "track", "name": "Lead"},
+            {"add": "node", "is": "notes", "name": "Voice", "to": "lead", "inside": [{"is": "saw"}]},
+            {"add": "row", "name": "Chorus"},
+            {"add": "row", "name": "Again"},
+            {"add": "section", "name": "Chorus", "at": "1|1"},
+            clip("Chorus"),
+            clip("Again")
+        ]}),
+    );
+    let (mut window, _) = person(&dawai, &place);
+    let rows = all(&dawai, &place, "row");
+    let chorus = rows.iter().find(|row| row["name"] == "Chorus").unwrap();
+    for of in [&all(&dawai, &place, "clip")[0]["id"], &chorus["id"]] {
+        let (_, made) = asks(&mut window, json!({"is": "make_sample", "of": of}));
+        assert_eq!(made["is"], "answer", "{made}");
+    }
+    let samples = all(&dawai, &place, "sample");
+    let names: Vec<_> = samples
+        .iter()
+        .map(|one| one["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names[0], "Lead Hook");
+    assert!(names[1].starts_with("Chorus"), "{names:?}");
+}
+
 #[test]
 fn a_person_cuts_a_sample_into_equal_parts() {
     let place = Place::new();

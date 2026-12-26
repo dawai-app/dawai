@@ -81,7 +81,14 @@ fn first(call: &mut Call, of: Id, bars: Option<(i64, i64)>) -> Result<Json, Refu
     // A name can't have these in it, and a box's has.
     let of_what = names.name(of).replace(['/', '.'], " ");
     let Some((one, last)) = bars else {
-        let name = name_from(&of_what);
+        // Clips often share a name, and a row can have a section's. What's found by it then is an id, which says nothing here.
+        let own = |id: Id| records.name(id).filter(|name| !name.trim().is_empty());
+        let track = records.get(of).and_then(song::Record::owner).and_then(own);
+        let name = match own(of) {
+            Some(its) => [track, Some(its)].into_iter().flatten().collect::<Vec<_>>(),
+            None => vec![&*of_what],
+        };
+        let name = name_from(&name.join(" ").replace(['/', '.'], " "));
         return Ok(json!({"add": "sample", "name": name, "render": [of.to_string()]}));
     };
     let word = if one == last { "bar" } else { "bars" };
