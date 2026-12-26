@@ -1833,5 +1833,5 @@ fn a_source_an_agent_puts_in_the_place_of_another_is_no_louder() {
     assert_eq!(level(&desk), -3.5);
     let says = desk.does(json!([{"swap": "lead/source", "is": "saw", "set": {"level": "-12 dB"}}]));
     assert_eq!(level(&desk), -12.0);
-    assert!(!says.contains("to be no louder"), "{says}");
+    assert!(!says.contains("no louder than before"), "{says}");
 }

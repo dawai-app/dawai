@@ -301,7 +301,7 @@ fn node(draft: &mut Making, fields: &Fields, id: Id) -> Result<String, Refusal> 
     {
         let name = names.setting(id, "level");
         let now = reading.before(id, level);
-        says.push_str(&format!(". {name} is {now} now, to be no louder"));
+        says.push_str(&format!(". {name} is {now} now, so it's no louder than before"));
         if points > 0 {
             let curve = if points == 1 { "point" } else { "points" };
             says.push_str(&format!(

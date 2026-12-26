@@ -1,7 +1,7 @@
 Put another node in a node's place, or another instrument on a track
 also: replace exchange different other try sound
 
-The settings, connections and curves that fit are kept. A source can take a source's place, an effect an effect's, and a control a control's.
+The settings, connections and curves that fit are kept. But a source's level, and its curves, change so that it's no louder than before, unless you set the level yourself. A source can take a source's place, an effect an effect's, and a control a control's.
 
 {"swap": "bass/saw", "is": "tone"}
 
