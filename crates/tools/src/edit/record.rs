@@ -596,7 +596,7 @@ pub(crate) fn record(
                 Cant::Stopped(Stopped::CantPlay(why)) => cant_play(why),
                 Cant::Stopped(Stopped::TooLong(_)) if round.is_some() => Refusal::new(
                     format!("{which} would take too long to record"),
-                    "Record fewer clips at once",
+                    "Record fewer clips at once, or ones with a shorter loop",
                 ),
                 Cant::Stopped(Stopped::TooLong(fits)) => {
                     let (what, can, bars) = what_fits(bars, &ends, fits);
@@ -634,8 +634,14 @@ pub(crate) fn record(
         }
         // It would pile up on itself, louder than the track ever is.
         if tail == Some(Tail::Wrap) && taken.rang.as_ref().is_some_and(|rang| rang.is_faded) {
-            let wrong = "It still sounds 30 s after the last bar, so what rings can't be folded onto the start";
-            return Err(no(Refusal::new(wrong, "Cut it at the last bar instead")));
+            let (end, cut) = match round.is_some() {
+                true => ("loop", "the loop's end"),
+                false => ("last bar", "the last bar"),
+            };
+            let wrong = format!(
+                "It still sounds 30 s after the {end}, so what rings can't be folded onto the start"
+            );
+            return Err(no(Refusal::new(wrong, format!("Cut it at {cut} instead"))));
         }
         let (mut says, mut notes) = (says, notes);
         let end = if round.is_some() { "loop" } else { "bars" };
