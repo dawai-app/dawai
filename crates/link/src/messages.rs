@@ -10,13 +10,13 @@ use kit::describe::{self, Def, Gives, Input, Moves, Unit};
 use serde_json::{Map, Value as Json, json};
 use song::saving::Sound as Ready;
 use song::saving::text::{put_change, put_record};
-use song::{Change, Hold, Id, Nodes, Refusal, Song, Value, Who, Why, name_of_setting};
+use song::{Change, Fact, Hold, Id, Kind, Nodes, Refusal, Song, Value, Who, Why, name_of_setting};
 use stage::{
-    Act, IsSet, Item, Keep, Looping, Loops, Mover, Moving, NextBar, NoteTool, OnTrack, Refused,
-    SettingTaken, StoppedAgents, Taker, TempoBy, TempoTaken, ToolSetting, TrackGiven, TrackPlays,
-    TurnedOn, Waiting, note_tools,
+    Act, InAFile, IsSet, Item, Keep, Looping, Loops, Mover, Moving, NextBar, NoteTool, OnTrack,
+    Refused, SettingTaken, StoppedAgents, Taker, TempoBy, TempoTaken, ToolSetting, TrackGiven,
+    TrackPlays, TurnedOn, Waiting, note_tools,
 };
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use time::Ticks;
 
 /// Someone who works on the song. `id` is permanent, and is who a change is by.
@@ -153,14 +153,32 @@ const MOST_LINES: usize = 200;
 const MOST_BYTES: usize = 1_000_000;
 
 /// The newest changes up to this one, oldest first, so that a window can list them as if it had been there: only what its list
-/// shows, and not what each did. An undo is no line of its own. Of a group there's only the last change, also in what an undo
-/// undoes.
-fn happened(until: u64, song: &Song, you: &Who) -> Vec<String> {
+/// shows, with `tracks_of` each, and not what it did. An undo is no line of its own. Of a group there's only the last change,
+/// also in what an undo undoes. Beside them: the names of the tracks in those lists that are gone from the song.
+fn happened(
+    until: u64,
+    song: &Song,
+    you: &Who,
+    tracks_of: impl Fn(&Change) -> Vec<Id>,
+) -> (Vec<String>, Map<String, Json>) {
     let (mut all, mut lines, mut bytes) = (vec![], 0, 0);
+    // Newest first, so a track's removal is passed before anything older about it.
+    let (mut removed, mut gone) = (HashMap::new(), Map::new());
     let mut newer = HashSet::new();
     let group = |change: &Change| change.group.as_ref().map(|group| group.first);
     let changes = song.since(0).rev().skip_while(|c| c.number > until);
     for change in changes {
+        for fact in &change.facts {
+            let Fact::Gone(id, record) = fact else {
+                continue;
+            };
+            if id.kind() == Kind::Track
+                && song.records().get(*id).is_none()
+                && let Some(Value::Text(name)) = record.get("name")
+            {
+                removed.entry(*id).or_insert_with(|| name.clone());
+            }
+        }
         if group(change).is_some_and(|first| !newer.insert(first)) {
             continue;
         }
@@ -183,6 +201,7 @@ fn happened(until: u64, song: &Song, you: &Who) -> Vec<String> {
             "date": by.date,
             "bar": by.bar,
             "title": change.title,
+            "lines": change.lines,
             "undoes": undoes,
         });
         if let Some(title) = &by.title {
@@ -191,24 +210,43 @@ fn happened(until: u64, song: &Song, you: &Who) -> Vec<String> {
         if let Some(first) = group(change) {
             line["group"] = json!({ "first": first });
         }
-        let mut said = json!({ "change": line });
+        let tracks = tracks_of(change);
+        let mut said = json!({ "change": line, "tracks": ids(&tracks) });
         if let Some(together) = song.group_in_words_then(change) {
             said["together"] = together.into();
         }
         let said = said.to_string();
         lines += usize::from(change.undoes.is_empty());
         bytes += said.len() + 1;
+        let names = tracks.iter().filter_map(|id| {
+            let name = removed.get(id)?;
+            Some((id.to_string(), Json::from(&**name)))
+        });
+        let names: Vec<_> = names.filter(|(id, _)| !gone.contains_key(id)).collect();
+        // As `"t12":"Dust",` has it.
+        bytes += names
+            .iter()
+            .map(|(id, name)| id.len() + name.to_string().len() + 4)
+            .sum::<usize>();
         if lines > MOST_LINES || bytes > MOST_BYTES {
             break;
         }
+        gone.extend(names);
         all.push(said);
     }
     all.reverse();
-    all
+    (all, gone)
 }
 
 /// All of it but the answers, which are different for each window: see [`whole_ends`]. `you` is the person at this Mac.
-pub fn whole(number: u64, song: &Song, now: &Now, you: &Who) -> Vec<u8> {
+/// `tracks_of`: what a change is about.
+pub fn whole(
+    number: u64,
+    song: &Song,
+    now: &Now,
+    you: &Who,
+    tracks_of: impl Fn(&Change) -> Vec<Id>,
+) -> Vec<u8> {
     let records = song.records();
     let mut out = format!(r#"{{"is":"whole","number":{number},"song":["#).into_bytes();
     let mut between = "";
@@ -239,8 +277,11 @@ pub fn whole(number: u64, song: &Song, now: &Now, you: &Who) -> Vec<u8> {
         out.extend(format!(",\"{name}\":").as_bytes());
         put(&mut out, what);
     }
-    let happened = happened(number, song, you).join(",");
-    out.extend(format!(",\"happened\":[{happened}],\"answers\":[").as_bytes());
+    let (happened, gone) = happened(number, song, you, tracks_of);
+    let happened = happened.join(",");
+    out.extend(format!(",\"happened\":[{happened}],\"gone\":").as_bytes());
+    put(&mut out, &gone.into());
+    out.extend(b",\"answers\":[");
     out
 }
 
@@ -478,6 +519,9 @@ pub fn waiting(all: &[Waiting], goes_round: bool) -> Json {
         } else if goes_round && !one.held {
             line["not_while_looping"] = true.into();
         }
+        if let Some(ends) = one.ramp_ends {
+            line["ramp_ends"] = ends.quarters().into();
+        }
         if !one.worked_out {
             line["worked_out"] = false.into();
         }
@@ -583,6 +627,13 @@ pub fn taken(all: &[SettingTaken]) -> Json {
             "by": one.line.who.id(),
             "back": if one.has_curve { "curve" } else { "song" },
         });
+        if let Some(in_a_file) = one.in_a_file {
+            said["file"] = match in_a_file {
+                InAFile::Curve => "curve",
+                InAFile::Stored => "song",
+            }
+            .into();
+        }
         match &one.line.by {
             Taker::Hand { on, .. } => {
                 if !one.has_curve {
@@ -1299,7 +1350,7 @@ fn put(out: &mut Vec<u8>, json: &Json) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::exports::{self, Export, ExportIs};
+    use crate::exports::{self, Apart, Export, ExportIs};
     use nodes as _;
     use song::saving::text::Reader;
     use song::{
@@ -1594,6 +1645,7 @@ mod tests {
             needs: vec![],
             loading: vec![],
             undone_by: None,
+            ramp_ends: None,
         };
         let next_bar = |bar, running, goes| NextBar {
             bar,
@@ -1923,6 +1975,7 @@ mod tests {
             needs: vec![],
             loading: vec![],
             undone_by: None,
+            ramp_ends: None,
         };
         let first = line(
             412,
@@ -2001,6 +2054,7 @@ mod tests {
                 needs: vec![],
                 loading: vec![],
                 undone_by: None,
+                ramp_ends: None,
             };
         let launches = vec![
             Act::Launch { clip: id("c31") },
@@ -2034,7 +2088,18 @@ mod tests {
                 back,
             ),
         ];
-        let written = numbers(&waiting(&all, false));
+        let mut ramp = line(
+            419,
+            "p1",
+            "Ramp Energy to 90 % over 4 bars",
+            &[],
+            When::Bar,
+            (96.0, 136.5),
+            vec![],
+        );
+        ramp.ramp_ends = Some(Ticks::from_quarters(152.5));
+        let [launch, back] = all;
+        let written = numbers(&waiting(&[launch, back, ramp], false));
         assert_eq!(written, numbers(&example("dawai-waiting-cue")["waiting"]));
     }
 
@@ -2195,12 +2260,19 @@ mod tests {
                 last = song.undo(last, by()).unwrap();
             }
         }
-        let told = happened(last, &song, &you);
+        let (told, _) = happened(last, &song, &you, |_| vec![]);
         let long = told.iter().map(|one| one.len() + 1).sum::<usize>();
         assert!((MOST_BYTES * 9 / 10..=MOST_BYTES).contains(&long), "{long}");
         // The newest are there, up to the change that the rest of the message is about.
         let newest = |until| {
-            json(happened(until, &song, &you).pop().unwrap().into())["change"]["edit"].clone()
+            json(
+                happened(until, &song, &you, |_| vec![])
+                    .0
+                    .pop()
+                    .unwrap()
+                    .into(),
+            )["change"]["edit"]
+                .clone()
         };
         assert_eq!(
             (newest(last), newest(last - 1)),
@@ -2222,16 +2294,64 @@ mod tests {
             song.edit_group("drag", vec![step], by()).unwrap();
         }
         song.undo(3, by()).unwrap();
-        let told = happened(4, &song, &you);
+        let (told, _) = happened(4, &song, &you, |_| vec![]);
         assert_eq!((told.len(), all.len()), (3, 3));
         for (told, example) in told.into_iter().zip(all) {
             let told = json(told.into());
             assert_eq!(fields(&told), fields(example));
+            assert!(example["tracks"].is_array());
             assert_eq!(
                 told.get("together").is_some(),
                 example.get("together").is_some()
             );
         }
+    }
+
+    /// Each line has the tracks it's about, and those that are gone have their names beside the list: the name they went with.
+    #[test]
+    fn what_happened_names_its_tracks_also_those_that_are_gone() {
+        let you = Who::new("p1");
+        let by = || By::new(&you, 1_798_000_000_000, 1);
+        let mut song = Song::new(nodes());
+        let [bass, hats, dust] = [(); 3].map(|()| song.new_id(Kind::Track));
+        for (order, (id, name)) in [(bass, "Bass"), (hats, "Hats"), (dust, "Dust")]
+            .into_iter()
+            .enumerate()
+        {
+            let fields = [
+                ("name", Value::Text(name.into())),
+                ("colour", Value::Whole(1)),
+                ("order", Value::Whole(order as i64 + 1)),
+            ];
+            song.edit(vec![Step::make(id, fields)], by()).unwrap();
+        }
+        song.edit(vec![Step::set(bass, "name", "Sub")], by())
+            .unwrap();
+        let all = [bass, hats, dust].map(|id| Step::set(id, "colour", 2));
+        song.edit(all.to_vec(), by()).unwrap();
+        song.edit(vec![Step::Remove(dust)], by()).unwrap();
+        let tracks_of = |change: &Change| {
+            let ids = change.facts.iter().map(Fact::id);
+            let mut ids: Vec<Id> = ids.filter(|id| id.kind() == Kind::Track).collect();
+            ids.sort();
+            ids.dedup();
+            ids
+        };
+        let (told, gone) = happened(
+            song.since(0).next_back().unwrap().number,
+            &song,
+            &you,
+            tracks_of,
+        );
+        let told: Vec<Json> = told.into_iter().map(|one| json(one.into())).collect();
+        assert_eq!(told[3]["tracks"], json!([bass.to_string()]));
+        assert_eq!(
+            told[4]["tracks"],
+            json!([bass.to_string(), hats.to_string(), dust.to_string()])
+        );
+        assert_eq!(told[4]["change"]["lines"].as_array().unwrap().len(), 3);
+        // Bass is only renamed, so the window finds it in the song.
+        assert_eq!(Json::from(gone), json!({ dust.to_string(): "Dust" }));
     }
 
     #[test]
@@ -2267,11 +2387,11 @@ mod tests {
                 plain(7, "There's nothing to cancel", Some("Undo it instead")),
             ),
         ];
-        let mut out = whole(416, &Song::new(nodes()), &now, &Who::new("p1"));
+        let mut out = whole(416, &Song::new(nodes()), &now, &Who::new("p1"), |_| vec![]);
         out.extend(whole_ends(answers.iter()));
         let mut written = json(out);
         // The records and what happened have tests of their own.
-        for name in ["song", "happened"] {
+        for name in ["song", "happened", "gone"] {
             written[name] = example[name].clone();
         }
         assert_eq!(written, example);
@@ -2343,6 +2463,13 @@ mod tests {
             by: Who::new(by),
             by_name: "Moss".into(),
             bars: (number == 3).then_some((17, 32)),
+            apart: match number {
+                1 => Apart {
+                    off: vec!["Bass cutoff".into(), "Lead level".into()],
+                    moved: vec!["Energy".into()],
+                },
+                _ => Apart::default(),
+            },
             how,
         });
         all.collect()

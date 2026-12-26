@@ -4,6 +4,7 @@
 //! These are people's files, so nothing that's there is ever written over, and a file only has its name once it's whole.
 use crate::render::{Render, Renders, What};
 use folder::PartFolder;
+use link::Apart;
 use song::{Id, Who, folders};
 use sound_files::{Format, NewWav};
 use std::collections::HashSet;
@@ -65,6 +66,8 @@ pub struct ToExport {
     pub bars: Vec<f64>,
     /// The numbers of the first bar and the last, if it's only some of the song.
     pub some: Option<(i64, i64)>,
+    /// What sounds different now from what the file will have.
+    pub apart: Apart,
     pub by: Who,
     /// What they're called.
     pub by_name: String,
@@ -82,6 +85,8 @@ struct One {
     by_name: String,
     /// The first bar and the last, if only some are in it.
     bars: Option<(i64, i64)>,
+    /// What sounded different from the file when it was asked for.
+    apart: Apart,
     cancelled: AtomicBool,
     /// Who cancelled it. Nobody, if dawai did that by itself.
     cancelled_by: OnceLock<Who>,
@@ -117,6 +122,10 @@ impl Export {
 
     pub fn file(&self) -> PathBuf {
         self.now().file.clone()
+    }
+
+    pub fn apart(&self) -> &Apart {
+        &self.0.apart
     }
 
     pub fn how(&self) -> HowItIs {
@@ -186,6 +195,7 @@ pub(crate) struct FromSong {
     pub render: Render,
     pub songs: PathBuf,
     pub exports: Exports,
+    pub apart: Apart,
 }
 
 impl Exporter for FromSong {
@@ -194,6 +204,7 @@ impl Exporter for FromSong {
             render,
             songs,
             exports,
+            apart,
         } = *self;
         let songs = folders::ours(&songs)?;
         let export = exports.begin(ToExport {
@@ -208,6 +219,7 @@ impl Exporter for FromSong {
             },
             bars: asked.bars,
             some: asked.some,
+            apart,
             by: asked.by,
             by_name: asked.by_name,
             says: asked.says,
@@ -259,6 +271,7 @@ impl Exports {
             format,
             bars,
             some,
+            apart,
             by,
             by_name,
             says,
@@ -322,6 +335,7 @@ impl Exports {
                 by,
                 by_name,
                 bars: some,
+                apart,
                 cancelled: AtomicBool::new(false),
                 cancelled_by: OnceLock::new(),
                 now: Mutex::new(Now {

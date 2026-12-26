@@ -165,6 +165,11 @@ impl Both {
         self.both(|stage| stage.cue(title, acts.clone(), ask.clone()))
     }
 
+    /// As dawai does whenever nobody asks for anything.
+    pub fn looks_on(&mut self) -> Option<Landed> {
+        self.both(Stage::looks_on)
+    }
+
     pub fn loaded(&mut self, files: &[&str]) -> Option<Landed> {
         let was = self.has_more;
         // Nobody is told of this, so it's taken off what they were told. If it has to be loaded again, only those who

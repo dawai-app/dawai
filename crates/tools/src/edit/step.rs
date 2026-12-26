@@ -90,8 +90,11 @@ fn does(draft: &mut Making, step: &Json, by: &str) -> Result<Vec<Act>, Refusal> 
     match word {
         Some("set") => set(draft, fields),
         Some("notes") => {
-            let act = notes(&draft.reading(), fields)?;
-            from_draft(draft, |draft| act.put(draft)).map(|act| vec![act])
+            let mut acts = notes(&draft.reading(), fields)?;
+            let act = acts.remove(0);
+            let act = from_draft(draft, |draft| act.put(draft))?;
+            acts.insert(0, act);
+            Ok(acts)
         }
         Some("shape") => shape::shape(draft, fields).map(|act| vec![act]),
         Some("add") => match needed(fields, "add", CLIP)? {
@@ -378,7 +381,7 @@ pub fn clip_called(reading: &Reading, name: &str) -> Result<Id, Refusal> {
     Err(Refusal::new(wrong, fix))
 }
 
-fn notes(reading: &Reading, fields: &Fields) -> Result<Act, Refusal> {
+fn notes(reading: &Reading, fields: &Fields) -> Result<Vec<Act>, Refusal> {
     only(
         fields,
         "notes",
@@ -416,7 +419,10 @@ fn notes(reading: &Reading, fields: &Fields) -> Result<Act, Refusal> {
         &rows.unwrap_or_default(),
         &reading.names.name(clip),
     )?;
-    Ok(Act::Notes { clip, diff })
+    let mut acts = vec![Act::Notes { clip, diff }];
+    let first = stretch.map_or(1, |(from, _)| count.bar(from));
+    acts.extend(notes::uneven(text, &count, first).map(Act::Said));
+    Ok(acts)
 }
 
 /// A new clip, and what it cut if it went `over` some.
@@ -433,7 +439,13 @@ fn clip(draft: &mut Making, fields: &Fields) -> Result<Vec<Act>, Refusal> {
         _ => vec![],
     };
     let cut = copy::what_was_cut(&draft.reading(), &before, &new);
+    let uneven = new.first().and_then(|clip| {
+        let reading = draft.reading();
+        let count = Bars::of_clip(reading.song, *clip);
+        notes::uneven(maybe(fields, "notes").ok()??, &count, 1)
+    });
     let mut acts = vec![act];
+    acts.extend(uneven.map(Act::Said));
     acts.extend(cut.map(Act::Said));
     Ok(acts)
 }

@@ -1,6 +1,6 @@
 // What the three views need to be drawn, in plain words. They own none of it: whoever connects them to the core turns
 // the song into this, and turns `Act` into the same actions agents send.
-import type { Message, Meter, Mover, Note, Person } from "../look/index.ts";
+import type { Message, Meter, Mover, Note, On, Person } from "../look/index.ts";
 import type { Asks, Exporting, Found, SettingInfo, SongName } from "../link/messages.ts";
 import type { AmountScale } from "../link/units.ts";
 export type { SongName };
@@ -191,14 +191,17 @@ export interface MacroLink { id: string; says: string; macro?: string; value: nu
  *  "Waits for". `loading`: that's a recording, so it can't land before it's loaded. `refused`: why it couldn't be cancelled.
  *  `needs`: the other waiting changes that are the reason, by their ids. `undone`: who undid it already ("you" or a name); it's
  *  still here because it may be heard until its undo lands. `undo`: it's such an undo, while what it undoes still waits. */
-export interface Change { id: string; who: Person; text: string; track?: string; bar: number; long?: number; when?: string; waits?: string; loading?: boolean; refused?: string; needs?: string[]; undone?: string; undo?: boolean }
+export interface Change { id: string; who: Person; text: string; track?: string; bar: number; long?: number; when?: string; about?: readonly string[]; on?: On; waits?: string; loading?: boolean; refused?: string; needs?: string[]; undone?: string; undo?: boolean }
 /** Whether it has a mark in a lane and in the next bars. Neither a change that's undone nor its undo has, while both wait. */
 export const marked = (c: Change) => !c.undone && !c.undo;
 /** Where it goes along the next bars. One that waits for a recording is at the next bar line until that has loaded. */
 export const landsAt = (c: Change) => (c.loading ? 1 : c.bar);
 /** `keep`: it was a "Keep what I'm hearing" that can still be changed, and this many bars were kept. `newest`: they were the newest, chosen instead of the usual ones. `date`: when it was done, in
  *  milliseconds since 1970. */
-export interface Event { id: string; who: Person; text: string; when: string; edit: boolean; date?: number; undone?: string; refused?: string; keep?: number; newest?: true }
+export interface Event { id: string; who: Person; text: string; when: string; edit: boolean; date?: number; undone?: string; refused?: string; keep?: number; newest?: true;
+  on?: On; lines?: string[]; show?: InSong } // `lines`: what it did, when the row is opened. `show`: where that is
+/** A track in Song, or a clip on it. */
+export interface InSong { track: string; clip?: string }
 /** So many of the bars just played, into the song. `from`: the bar they go to. Without it, where they were heard. `of`: the
  *  Keep that's being changed, by its line in What's happened. */
 export interface Keep { bars: number; from?: number; of?: string; moment?: number; newest?: Newest | true }
@@ -213,6 +216,9 @@ export interface WouldKeep { says?: string; jumped?: boolean; moment?: number; n
 /** Why nothing was kept. `place`: the song jumped, so it has to be told where that many bars go. `field`: the one the
  *  refusal goes under. Without it, it's about neither. */
 export type NotKept = void | { place: number; moment?: number } | { refused: string; field?: "bars" | "from" };
+/** A setting that can be ramped, by node and setting. `text`: where it is, written. `percent`: it's typed as a bare number,
+ *  with "%" beside the field. */
+export interface Rampable { id: string; name: string; text: string; percent?: true }
 /** Why a ramp didn't start, and which field that's about. */
 export type NotRamped = void | { refused: string; field: "to" | "over" };
 /** Who just changed a track, and the line about it: "Moss: made the filter darker, bar 21". */
@@ -250,6 +256,7 @@ export interface Song {
   justSet?: ReadonlyMap<string, Changed>; // the settings someone else just changed, by box and setting, such as "n21 cutoff". A macro's is "value"
   shared?: readonly Automates[]; // what every track can show: macros, then Master
   loop?: Looping;
+  apart?: readonly Apart[]; // the settings a file would have otherwise than they're heard now
   back?: string; // on "Back to the song" while that waits, such as "Back next bar"
   off?: readonly string[]; // every setting whose automation is off, by name, such as "Lead cutoff". dawai doesn't say yet
   coming: Change[];
@@ -333,6 +340,9 @@ export interface TrackActs {
 
 /** Which tracks get a file in a set of stems, and why the others don't. `into`: the tracks it's heard through. */
 export interface Stems { files: number; without: { name: string; why: "muted" | "silent" | "nowhere" | "in"; into?: string[] }[] }
+/** A setting that sounds different now from what a file would have. `has`: what the file has, as the song does. Without it, the
+ *  file follows its automation, which is off. `master`: it's one of Master's own, which stems leave out. */
+export interface Apart { name: string; has?: string; master?: true }
 /** Exporting the song. Only with `Song.exports`. */
 export interface Exports {
   exportStems: () => Stems;
@@ -371,6 +381,7 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   setting: (track: string, node: number, setting: number, value: number, control?: boolean) => void;
   cancel: (change: string) => void;
   showChange?: (change: string) => void; // in About to land
+  showInSong?: (at: InSong) => void;
   undo: (event: string) => void;
   back?: (which: "undo" | "redo") => void; // the person's own last change, from the keyboard
   closeRefusal?: (row: string) => void; // of a change or an event
@@ -410,7 +421,8 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   allBack: () => void; // "Turn automation back on": everything that's off
   keep: (what?: Keep) => NotKept | Promise<NotKept>; // without `what`, the last bars, as many as the core says
   wouldKeep?: (what: Keep) => WouldKeep | Promise<WouldKeep>; // asked before pressing Keep
-  ramp?: (macro: string, to: number, bars: number) => NotRamped | Promise<NotRamped>;
+  rampOf?: (to: MoveTarget) => Rampable | undefined; // nothing for a setting with nothing between two values
+  ramp?: (id: string, to: string, bars: string) => NotRamped | Promise<NotRamped>; // by `Rampable.id`, as typed
   startSound: () => void; // after it stopped
   /** The songs there are, or why they can't be listed. Nothing if dawai doesn't answer. Without these three there's only this song. */
   songs?: () => Promise<readonly SongName[] | { wrong: string } | undefined>;

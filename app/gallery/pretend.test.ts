@@ -255,7 +255,7 @@ test("what dawai can't do yet is off, says so, and does nothing", async () => {
     const { page } = await gallery.open(`view=${view}&pretend`);
     // A dawai that can't launch: one that takes none of those requests.
     await knob(page).waitFor();
-    await pretend(page, (p) => { p.takes = p.takes.filter((t) => !["launch", "stop", "back", "solo", "unsolo", "keep", "stop_agents"].includes(t)); p.cut(); });
+    await pretend(page, (p) => { p.takes = p.takes.filter((t) => !["launch", "stop", "back", "solo", "unsolo", "keep", "stop_agents", "ramp"].includes(t)); p.cut(); });
     await page.waitForFunction(() => !(window as unknown as Its).dawai.known().takes.has("launch") && (window as unknown as Its).dawai.known().state === "on");
     await settled(page);
     for (const name of ["Solo Bass", "Keep what I’m hearing", "Stop agents", ...(view === "Clips" ? ["Stop Bass", "Stop all", "Launch row 1"] : ["Launch Reply"])]) {
@@ -293,6 +293,11 @@ test("what dawai can't do yet is off, says so, and does nothing", async () => {
 
 test("Ramp in a knob's menu is off, and without macros the column says there are none", async () => {
   const { page } = await open();
+  await knob(page).waitFor();
+  // A dawai from before it took ramps.
+  await pretend(page, (p) => { p.takes = p.takes.filter((t) => t !== "ramp"); p.cut(); });
+  await page.waitForFunction(() => !(window as unknown as Its).dawai.known().takes.has("ramp") && (window as unknown as Its).dawai.known().state === "on");
+  await settled(page);
   await knob(page).press("ControlOrMeta+Enter");
   assert.equal(await page.getByRole("menuitem", { name: "Ramp…" }).getAttribute("title"), "dawai can’t do this yet.");
   await page.keyboard.press("Escape");

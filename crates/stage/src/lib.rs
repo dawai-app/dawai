@@ -76,7 +76,7 @@ pub use said::{
 pub use shape::{MOST_SHAPED, NotShaped, Shaped, shape};
 pub use stage::Stage;
 pub use stop_agents::{StoppedAgents, Yours};
-pub use taken::{Line, Mover, Moving, SettingTaken, Taker};
+pub use taken::{InAFile, Line, Mover, Moving, SettingTaken, Taker};
 pub use tempo::{TEMPOS, TempoBy, TempoTaken};
 pub use translator::{
     About, AboutSetting, Added, Given as NotesGiven, IsSet, MACRO, Sort, Then as PointThen,

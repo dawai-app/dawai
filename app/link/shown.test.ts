@@ -5,7 +5,7 @@ import { lineOf, onLine, onRows, pitches } from "../views/model.ts";
 import { example } from "./examples.ts";
 import { NODES, Writing, large, mastered, recordings, unjoined } from "./songs.ts";
 import { Held } from "./held.ts";
-import type { NodeList, Whole } from "./messages.ts";
+import type { NodeList, Taken, Whole } from "./messages.ts";
 import type { Fact, Id, Kinds, Thing } from "./records.ts";
 import { Shown } from "./shown.ts";
 
@@ -349,4 +349,14 @@ test("Master has its boxes as a track does, what's after its level comes after t
   did({ set: limiter, field: "set.push", now: 6 });
   assert.equal(master().nodes[1]!.settings[0]!.text, "6 dB");
   assert.equal(now().tracks[1], bass, "no track is made again for it");
+});
+
+test("what a file has otherwise than what's heard: the words for its value, and which of them are Master's", () => {
+  const w = new Writing(), master = w.track("Master", 0, "main" as Id).level, bass = w.track("Bass", 1), filter = w.node(bass.track, "filter", { set: { cutoff: 400 } }), energy = w.node("song", "macro", { name: "Energy", set: { value: 35 } });
+  const held = new Held(), views = new Shown((held.whole(w.song), held), NODES);
+  const ramp = { by: "a2", does: "ramp", ends: 4 } as const, takes = (...all: Taken[]) => { views.takes(all, "p1", () => "Moss"); return views.music().apart; };
+  assert.deepEqual(takes({ ...ramp, set: filter, field: "set.cutoff", back: "curve", file: "curve" }, { ...ramp, set: energy, field: "set.value", back: "song", file: "song" }, { ...ramp, set: master, field: "set.level", back: "curve", file: "song" }),
+    [{ name: "Bass cutoff" }, { name: "Energy", has: "35 %" }, { name: "Master level", has: "0 dB", master: true }]);
+  // A ramp that ended on what's stored can still be given back, and the file sounds the same.
+  assert.deepEqual(takes({ ...ramp, set: energy, field: "set.value", back: "song" }), []);
 });

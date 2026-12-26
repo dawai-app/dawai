@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { DropHere, gone, Notices, useFrame } from "../look/index.ts";
 import { position } from "./bars.ts";
 import { Connects, useConnecting, type ShowLink } from "./connecting.tsx";
-import { AgentsPanel, Frame, Macros, Road, SoundTrouble, TopBar, changeRow, type Panel } from "./frame.tsx";
+import { AgentsPanel, Frame, Macros, Road, SoundTrouble, TopBar, changeRow, type AskRamp, type Panel } from "./frame.tsx";
 import { Selected, Tools } from "./buttons.tsx";
 import { Export, NO_EXPORT } from "./export.tsx";
 import type { KeepAsked } from "./keep.tsx";
@@ -12,7 +12,7 @@ import { openSound } from "./tabs/sound.tsx";
 import type { Grid } from "./grid.tsx";
 import { pressLoop } from "./loop.ts";
 import { Keeping } from "./kept.ts";
-import { type NewMacro, canSilence, drawn, type Act, type Fault, type Importing, type Now, type Said, type Saved, type Song, type Track, type Trouble, type View } from "./model.ts";
+import { type InSong, type NewMacro, canSilence, drawn, type Act, type Fault, type Importing, type Now, type Said, type Saved, type Song, type Track, type Trouble, type View } from "./model.ts";
 import { Picked, type Put } from "./picked.ts";
 import { PutBox } from "./put.tsx";
 import { zoomKey } from "./scroll.ts";
@@ -119,7 +119,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   const macros = useRef(new Map<string, HTMLElement | null>());
   const macroAt = useCallback((id: string) => macros.current.get(id), []);
 
-  const [addedMacro, setAddedMacro] = useState<NewMacro>(), [showLink, setShowLink] = useState<ShowLink>();
+  const [addedMacro, setAddedMacro] = useState<NewMacro>(), [showLink, setShowLink] = useState<ShowLink>(), [ramping, setRamping] = useState<AskRamp>();
 
   const lastBeat = useRef(live.now.beat()); // so the position stays put
   if (!trouble) lastBeat.current = live.now.beat();
@@ -164,9 +164,12 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
 
   // Nothing reaches the song meanwhile, not even from a drag that was already under way.
   const showChange = useCallback((change: string) => { setPanel("Agents"); want({ change }); }, []);
-  const act = useMemo<Act>(() => (trouble ? { ...(Object.fromEntries(Object.keys(live.act).map((k) => [k, NOTHING])) as unknown as Act), startSound: live.act.startSound, silence: live.act.silence, cannot: live.act.cannot, laneOf: live.act.laneOf } : { ...live.act, addTrack, addClip, findSound, showChange }), [live.act, trouble, addTrack, addClip, findSound, showChange]);
+  // "Show in the song", in an opened line. It's read when it's pressed, so it goes by the song as it is then.
+  const shown = useRef<(at: InSong) => void>(undefined);
+  const showInSong = useCallback((at: InSong) => shown.current!(at), []);
+  const act = useMemo<Act>(() => (trouble ? { ...(Object.fromEntries(Object.keys(live.act).map((k) => [k, NOTHING])) as unknown as Act), startSound: live.act.startSound, silence: live.act.silence, cannot: live.act.cannot, laneOf: live.act.laneOf } : { ...live.act, addTrack, addClip, findSound, showChange, showInSong }), [live.act, trouble, addTrack, addClip, findSound, showChange, showInSong]);
 
-  const { connecting: connects, bar, menus } = useConnecting({ song, act, over: !!trouble, open: openTab, selected, onNamed: setAddedMacro, onList: (macro, link) => setShowLink((was) => ({ macro, link, n: (was?.n ?? 0) + 1 })) });
+  const { connecting: connects, bar, menus } = useConnecting({ song, act, over: !!trouble, open: openTab, selected, onNamed: setAddedMacro, onRamp: (target) => setRamping((was) => ({ target, n: (was?.n ?? 0) + 1 })), onList: (macro, link) => setShowLink((was) => ({ macro, link, n: (was?.n ?? 0) + 1 })) });
 
   // The selected track goes while the panel below shows it. Of one that was still heard it's been said all along.
   const watched = view !== "Song" || open ? selected : undefined, there = drawn(song).find((t) => t.id === watched), had = useRef<{ id: string; name: string; leaving: boolean }>(undefined);
@@ -329,7 +332,16 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
     picked.choose([id], { track: track.id, at: there.from });
     line.reveal(there.from);
     if (!line.shows(now.beat())) line.following = false;
-    requestAnimationFrame(() => document.querySelector(`[data-track-name="${CSS.escape(track.id)}"]`)?.scrollIntoView({ block: "nearest" }));
+    intoSight(track.id);
+  };
+  const intoSight = (track: string) => requestAnimationFrame(() => document.querySelector(`[data-track-name="${CSS.escape(track)}"]`)?.scrollIntoView({ block: "nearest" }));
+  // A clip on the timeline as above, and otherwise its track, opened as by pressing its name.
+  shown.current = ({ track, clip }) => {
+    if (clip !== undefined) return toClip(clip);
+    setView("Song");
+    select(track);
+    setOpen(true);
+    intoSight(track);
   };
   /** The copy has another id each time, and what was picked goes over to it. */
   const changePut = async (put: Put, from: number, bars: number) => {
@@ -350,7 +362,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
     <Selected value={picked}><Tools value={slots.tools}><Connects value={connects}><Frame
       bar={bar}
       top={<TopBar song={song} now={now} view={view} act={act} trouble={trouble} none={none} saved={saved} quit={quit} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} unheard={unheard} onView={setView} keepAt={keepAt} keeping={keepBox} onKeeping={openKeep} agents={agents} connecting={connecting} onConnecting={connect} />}
-      macros={!none && <Macros song={song} act={act} knobs={(id, e) => macros.current.set(id, e)} added={addedMacro} shows={showLink} />}
+      macros={!none && <Macros song={song} act={act} knobs={(id, e) => macros.current.set(id, e)} added={addedMacro} shows={showLink} ramping={ramping} />}
       road={trouble ? <SoundTrouble trouble={trouble} none={none} act={act} saved={saved} fault={fault} quit={quit} /> : <Road song={song} now={now} unused={!waited} onOpen={showChange} />}
       side={!none && <AgentsPanel song={song} playing={live.now.playing} act={act} agents={agents} onConnect={() => connect(true)} onChangeKeep={trouble ? undefined : (of, bars, newest) => openKeep({ of, bars, newest })} />}
       sounds={!none && <SoundsPanel song={song} selected={selected} act={act} search={searched} onBack={back} onAdded={select} onEffect={effectAdded} importing={importing} />}
