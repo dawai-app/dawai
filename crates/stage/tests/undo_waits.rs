@@ -133,20 +133,26 @@ fn once_its_moment_has_passed_undo_gives_the_agents_value() {
     assert_eq!(t.level(), -3.0);
 }
 
-/// The undo itself is for a later bar. Then the agent's value waits again from that bar on, and still comes at its own (#1678: it isn't
-/// in the list before).
+/// The undo itself is for a later bar. Then the agent's value waits again from that bar on, and still comes at its own. It's in the list
+/// all that time. If its bar comes before the undo's it isn't, because then it's the undo that brings it.
 #[test]
 fn an_undo_for_a_later_bar_lets_the_agents_value_wait_from_there() {
     let mut t = tried();
     let waits = t.turn(-3.0, agent(When::AtBar(5)));
     let turned = t.turn(-9.0, person());
     let undo = t.undo(turned, person().at(When::AtBar(3))).number;
-    assert_eq!((t.level(), t.waiting()), (-9.0, vec![undo]));
+    assert_eq!((t.level(), t.waiting()), (-9.0, vec![undo, waits]));
     assert_eq!(t.in_bar(2), -9.0);
     assert_eq!(t.in_bar(3), 0.0);
     assert_eq!(t.waiting(), [waits]);
     assert_eq!(t.in_bar(4), 0.0);
     assert_eq!(t.in_bar(5), -3.0);
+    let mut t = tried();
+    t.turn(-3.0, agent(When::AtBar(5)));
+    let turned = t.turn(-9.0, person());
+    let undo = t.undo(turned, person().at(When::AtBar(7))).number;
+    assert_eq!(t.waiting(), [undo]);
+    assert_eq!((t.in_bar(6), t.in_bar(7)), (-9.0, -3.0));
 }
 
 /// An undo for a later bar is undone before that. Its bar goes by with nothing to hear, and undoing once more still gives back what

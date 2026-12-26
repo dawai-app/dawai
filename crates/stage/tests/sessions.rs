@@ -3109,8 +3109,7 @@ impl Session {
         }
     }
 
-    /// With nothing more asked, whatever lands by itself and wasn't in a person's list changes nothing. Unless it's back in the list by
-    /// then: an undo that has landed since gave back what was heard before, and so left it something to do again (#1678).
+    /// With nothing more asked, whatever lands by itself and wasn't in a person's list changes nothing, and never comes back into it.
     fn nothing_is_heard_of_what_is_hidden(&self, counts: &mut Counts) {
         // It plays on to the last thing that waits. That can be hours away, with every loop of a player in between. So here the
         // players are stopped first, and if one is still to start it isn't looked at.
@@ -3121,7 +3120,7 @@ impl Session {
         }
         let hidden = waiting.iter().map(|w| w.number);
         let hidden = hidden.filter(|n| self.stage.is_settled(*n));
-        let mut hidden: BTreeSet<u64> = hidden.collect();
+        let hidden: BTreeSet<u64> = hidden.collect();
         if hidden.is_empty() || !self.stage.is_playing() {
             return;
         }
@@ -3165,15 +3164,7 @@ impl Session {
                 let listed = ahead.waiting().into_iter().map(|w| w.number);
                 let listed = listed.filter(|n| hidden.contains(n) && !ahead.is_settled(*n));
                 let back: Vec<u64> = listed.collect();
-                if !back.is_empty() {
-                    let mut undos = landed.edits.iter();
-                    let is_undo = |n: &u64| !self.change(*n).undoes.is_empty();
-                    assert!(undos.any(is_undo), "{back:?} came back by {landed:?}");
-                    hidden.retain(|n| !back.contains(n));
-                    *counts
-                        .entry("hidden, and back after an undo".into())
-                        .or_default() += 1;
-                }
+                assert!(back.is_empty(), "{back:?} came back by {landed:?}");
             }
         }
     }

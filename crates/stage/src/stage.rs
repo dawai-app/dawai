@@ -639,9 +639,24 @@ impl Stage {
     }
 
     /// Whether this waiting edit has nothing left to do when it lands. It was heard early, such as when a person brought it
-    /// back, or someone has changed the same things since. Then nobody has to be told that it's waiting.
+    /// back, or someone has changed the same things since. Then nobody has to be told that it's waiting. That's as things are to
+    /// come: an undo that lands before it can leave it something to do again. Whoever needs to know how it is right now asks
+    /// `landing`.
     pub fn is_settled(&self, number: u64) -> bool {
-        self.landing.is_settled(number)
+        self.landing.is_settled(number) && !self.comes_back(number)
+    }
+
+    fn comes_back(&self, number: u64) -> bool {
+        let Some(own) = self.queue.get(&number) else {
+            return false;
+        };
+        // One that's held can land after any other.
+        let own = own.moment.filter(|_| !own.due);
+        let lands_before = |other: u64| {
+            let moment = self.queue.get(&other).and_then(|item| item.moment);
+            other != number && moment.is_some_and(|at| own.is_none_or(|own| at < own))
+        };
+        self.landing.comes_back(number, lands_before)
     }
 
     /// Whether they have an edit or a cue waiting. It costs next to nothing, unlike the whole list.

@@ -854,6 +854,22 @@ impl Landing {
         self.pending.contains_key(&number) && self.still_to_do(number).next().is_none()
     }
 
+    /// Whether one that's settled right now has something to do again once these others have landed: an undo among them gives back
+    /// what was heard before a value that this one waits to set.
+    pub fn comes_back(&self, number: u64, lands_before: impl Fn(u64) -> bool) -> bool {
+        let has_landed = |number| !self.pending.contains_key(&number) || lands_before(number);
+        let facts = self.pending.get(&number).into_iter();
+        let facts = facts.flat_map(|change| &change.facts);
+        let mut facts = facts.filter(|fact| self.newest_now(fact.id()) <= number);
+        facts.any(|fact| {
+            let Fact::Set { id, field, .. } = fact else {
+                return false;
+            };
+            let of_knob = { &self.knobs }.has_something_to_do((*id, *field), number, &has_landed);
+            of_knob == Some(true)
+        })
+    }
+
     fn makes(&self, number: u64, id: Id) -> bool {
         let mut facts = self.pending[&number].facts.iter();
         facts.any(|fact| matches!(fact, Fact::Made(made, _) if *made == id))
