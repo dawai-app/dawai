@@ -865,7 +865,9 @@ impl Landing {
             let Fact::Set { id, field, .. } = fact else {
                 return false;
             };
-            let of_knob = { &self.knobs }.has_something_to_do((*id, *field), number, &has_landed);
+            let of_knob = self
+                .knobs
+                .has_something_to_do((*id, *field), number, &has_landed);
             of_knob == Some(true)
         })
     }
