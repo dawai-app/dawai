@@ -295,7 +295,7 @@ fn of_players(stage: &Stage) -> Vec<Value> {
     let each = all.iter().map(|one| {
         let name = song.name(one.player);
         let says = format!(
-            "{} is a running player, and what it gives is only in the file where it was kept",
+            "{} is a running player, and what it gives is only in the file where it was kept. Keep it, then render again",
             name.unwrap_or("Something")
         );
         json!({ "id": one.player.to_string(), "name": name, "is": "a running player", "says": says })
