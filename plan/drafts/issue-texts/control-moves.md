@@ -35,7 +35,7 @@ Instruments lead: a person sees everything an LFO, envelope or other control mov
 
 **If something here turns out wrong:** say so here and ask architect-3.
 
-**Needs:** nothing that isn't in main. It changes the same screen files as the ticket that adds any module, so it's easier after that one.
+**Needs:** nothing that isn't in main. It changes the same screen files as #1396, so it's easier after that one.
 
 **Builder: sonnet.** **Yes:** designer-2's, and the chief designer's if a shared control in `look/` changes.
 
