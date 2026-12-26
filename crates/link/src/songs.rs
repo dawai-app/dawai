@@ -1,5 +1,6 @@
-//! What a window wants of the other songs there are, to have this one exported, or a new key for agents. The disk is slow, so whoever has the song does it elsewhere, and the answer
-//! comes later. The rules are there too: here it's only read, and nobody waits for more than one thing at a time.
+//! What a window wants of the other songs there are, to have this one exported or shown where a file of it is, or a new key for
+//! agents. The disk is slow, so whoever has the song does it elsewhere, and the answer comes later. The rules are there too: here
+//! it's only read, and nobody waits for more than one thing at a time.
 use crate::Address;
 use serde_json::{Map, Value as Json};
 use std::sync::{Arc, Weak};

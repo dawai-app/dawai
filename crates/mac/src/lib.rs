@@ -5,8 +5,9 @@
 //! Mac has slept, the same player goes on. Only for another sample rate does it need a new one. Without a sound device it
 //! waits for one.
 //!
-//! Only `core_audio` touches the Mac's sound, so only that is left out anywhere else. `gives_way` has the one other call to
-//! the Mac, and `finder` starts a program of the Mac's. Everything that decides anything knows a sound device as [`Devices`], and the tests hand it a pretend one.
+//! Only `core_audio` touches the Mac's sound, so only that is left out anywhere else. `gives_way` has the one other
+//! call to the Mac, and `finder` starts a program of the Mac's. Everything that decides anything knows a sound device
+//! as [`Devices`], and the tests hand it a pretend one.
 //!
 //! **Nothing here changes the Mac's settings:** not its volume, its device, nor that device's rate or format. That's why
 //! it isn't built on `cpal`, which sets the device's own format when it opens one, for every other app too.
