@@ -66,6 +66,11 @@ function useMover(s: Setting, turning: boolean) {
   useLayoutEffect(step);
   return now;
 }
+/** While a ramp is on its way. What's only connected, such as a macro, isn't that. */
+function useRamping(s: Setting, turning: boolean) {
+  const has = useMover(s, turning);
+  return has?.does === "ramp" && has.on;
+}
 /** A setting's number where it stands apart from its control, such as beside a name: what's heard while something else moves it,
  *  bright. For the eye only: its control says it. */
 export function HeardNumber(s: Setting) {
@@ -254,9 +259,10 @@ export function Level({ along = "up", meter, muted, clipped, onSeen, menu: items
   const ref = useRef<HTMLDivElement>(null);
   const dial = useDial(s, { along, reach: "itself" }), { props: opens, menu } = useBackMenu(s.name, items, s.back);
   useMeter(ref, muted ? undefined : meter);
+  const ramping = useRamping(s, dial.turning);
   const bubble = useRef<HTMLSpanElement>(null), running = useRunning(s);
   // Lying down it takes room from the level, so it comes only once no hand or ramp has it: nothing moves under a hand.
-  const mark = !noMark && isOff(s) && (along === "up" || (!dial.turning && !s.movedBy));
+  const mark = !noMark && isOff(s) && (along === "up" || (!dial.turning && !ramping));
   useMark(ref, s, dial.turning, bubble, running);
   return (
     <div className={`level ${along}${meter ? "" : " unmetered"}${muted ? " muted" : ""}${hollow(s)}${dial.turning ? " turning" : ""}${mark ? " marked" : ""}`}>
@@ -278,7 +284,7 @@ export function Level({ along = "up", meter, muted, clipped, onSeen, menu: items
 export function Amount({ ends, showText = true, menu: items, ...s }: Setting & { ends?: [string, string]; showText?: boolean; menu?: MenuItem[] }) {
   const ref = useRef<HTMLDivElement>(null), dial = useDial({ start: 0.5, ...s }, { along: "right", reach: "itself" }), { props: opens, menu } = useBackMenu(s.name, items, s.back);
   // With its words under it, as a send, they say it. A pan has no room, and gets the "A" as a level does.
-  const mark = !showText && isOff(s) && !dial.turning && !s.movedBy;
+  const ramping = useRamping(s, dial.turning), mark = !showText && isOff(s) && !dial.turning && !ramping;
   const bubble = useRef<HTMLSpanElement>(null), running = useRunning(s);
   useMark(ref, s, dial.turning, bubble, running);
   return (

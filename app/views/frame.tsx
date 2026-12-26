@@ -217,12 +217,20 @@ export function Macros({ song, act, knobs, added, shows }: { song: Song; act: Ac
   };
   // Only the big knobs scroll. But where not even one of them would fit, the ramp and "Record moves" scroll with them.
   const column = useRef<HTMLDivElement>(null), [tight, setTight] = useState(false);
+  // What moves is made anew, so the keyboard is put back where it was in it.
+  const was = useRef(false), held = useRef(-1);
+  const moving = () => [...column.current!.parentElement!.querySelectorAll<HTMLElement>(".ramp-box :is(select, input, button), .record button")];
   const measure = () => {
     const bigs = column.current!, all = bigs.parentElement!, high = (e: Element | null) => (e ? e.getBoundingClientRect().height + 16 : 0);
     const knob = bigs.querySelector("[data-macro]")?.getBoundingClientRect().height ?? 0;
-    setTight(all.clientHeight - 30 - high(all.querySelector(".autoback")) - high(all.querySelector(".ramp-box")) - high(all.querySelector(".record")) < knob);
+    const next = all.clientHeight - 30 - high(all.querySelector(".autoback")) - high(all.querySelector(".ramp-box")) - high(all.querySelector(".record")) < knob;
+    if (next === was.current) return;
+    was.current = next;
+    held.current = moving().indexOf(document.activeElement as HTMLElement);
+    setTight(next);
   };
   useLayoutEffect(measure);
+  useLayoutEffect(() => moving()[held.current]?.focus(), [tight]);
   useLayoutEffect(() => {
     const watch = new ResizeObserver(measure);
     watch.observe(column.current!.parentElement!);
