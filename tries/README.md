@@ -844,6 +844,41 @@ Written on 26 December 2026, before it. **The words, the rows and what else to w
 
 **Rehearsed on GitHub** (branch try/rehearsal, one dawai, no sound device) with made-up calls: the person's notes and knob changed, the agent was told of them by dawai, and the playback gave the same replies.
 
+### The whole-track sketch again, as it went
+
+26 December 2026, on 4772ac8f. One fresh opus agent (helper-38), five messages at least 3 minutes apart, no "you choose" needed. **The verdict: it went right in five rows of seven and in part in one; in the seventh, what it told the person was true but for one small slip.** By the letter of our counting rule the try doesn't count, see below. One run shows little, and nobody has heard it.
+
+| Row | Holds | What we found |
+|---|---|---|
+| A whole track | Yes | 2:08, later 2:16. Six tracks (drums, bass, pad, plucks, tune, air), eight named sections, an ending |
+| It notices what the person did | Yes | It found the four notes and the knob by itself and said what they were. dawai's `look` told it "4 notes changed" and the knob's old and new value |
+| It works with it | In part | The four notes and the knob stayed as they were, and the riff's later clips got the new opening. It changed no bass or chords: it judged that the notes fit them |
+| Four more bars | Yes | Put in before the way back, everything after moved 4 bars. They grow: -23.4, -22.4, -21.4, -18.5 LUFS per two bars over the eight-bar way back |
+| The hats | Yes | A player on the whole song. Its hats differ from round to round, and by its code nothing else does. Every trial was private |
+| Loudness | Yes | Quiet part 6 dB under the full one, the return 1 dB over it, highest peak -1.3 dB |
+| What it tells the person | Yes | What we checked was true, it said what's rough and never pressed play. The slip: "the bass climbs a step or so each bar", and the last climb is three semitones. It said so itself in its report |
+
+**Our stand-in person picked the wrong place.** It takes the first section whose name fits "main", and "Groove" fits before "Full". So it changed the riff's opening, not the tune in the full part. The agent said as much ("the riff change I found is in the opening, not in Full"). `dawai-tools` needs "full" to come first before it's used again.
+
+**A fault in our tool:** two calls made at once after a long gap each thought they were first, so one gap was logged twice (lines 63 and 66). It moved the song on further and changed nothing that's judged.
+
+**Does it count?** To hear its player, the agent ran the player's code with node in /tmp. Our rule allows only `dawai-tools` and scripts that call it. It learned nothing from outside that way, and we'd count it; epic-lead-6 decides.
+
+**The calls:** 82, and after each message they took 2:15, 0:51, 1:16, 1:09 and 0:32. It used `copy` for the bass and pad that come back, which the first sketch never did. Three refusals: a clip and a node on one track can't both be "Chords" (the instructions say so), a second edit that copied what the first hadn't added, and `hear` on a player that's on the whole song.
+
+**Where dawai got in its way**
+1. `hear` can't measure a player on the song, so it ran the code outside dawai.
+2. A player goes on one clip, one setting or the whole song. The hats are one track in 8 clips, so it had to take the whole song and hand every other note back.
+3. An export leaves a running player out. The agent guessed that and told the person. In our playback the window's render was the same with and without it, and its reply listed nothing as left out.
+4. `look` says "4 notes changed" and not which, or what they were. It could compare only because it still had its own script.
+5. A repeated riff is separate clips, so the person's change reached one and it rewrote the others.
+6. `look` often repeats every track's wiring, and a look at five tracks was cut off.
+7. It found no ready-made clap. There is one in the build, but agents can't find or add it yet (#484, step 3).
+
+**The window's choice:** our person chose nothing. Had they picked the part, "the main part" would have had one meaning. The change itself it found without.
+
+**The playback** matched all replies up to the person pressing Play (calls 1 to 63). Seven later ones differ, in where the song stood and in the player's notes.
+
 ## Does the try count?
 
 Whoever started the worker can read its transcript. The Player can't, so please send the Player the list of its tool calls and what it told the person.
