@@ -2013,7 +2013,7 @@ impl Session {
                         Ended::By(_) => "a player was stopped by someone",
                         Ended::TookOver(_) => "a player took over from another",
                         Ended::Failed { .. } => "a player failed",
-                        Ended::DidntStart(_) => "a player didn't start",
+                        Ended::DidntStart { .. } => "a player didn't start",
                         Ended::Late | Ended::OutOfTime => "a player was late three times",
                     });
                 }

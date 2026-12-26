@@ -232,7 +232,7 @@ pub fn in_short(stage: &Stage, player: Id) -> &'static str {
         PlayerIs::NotStarted => "not running",
         PlayerIs::Ended { how, .. } => match how {
             Ended::Failed { .. } => "failed",
-            Ended::DidntStart(_) => "didn't start",
+            Ended::DidntStart { .. } => "didn't start",
             _ => "stopped",
         },
     }
@@ -350,7 +350,7 @@ fn ended(records: &Records, how: &Ended, bar: i64, name_of: &dyn Fn(&Who) -> Str
         Ended::Failed { n, why } => {
             format!("failed at bar {bar}, in loop {n}: {}", reason(why))
         }
-        Ended::DidntStart(why) => format!("didn't start: {}", reason(why)),
+        Ended::DidntStart { why, .. } => format!("didn't start: {}", reason(why)),
     }
 }
 
