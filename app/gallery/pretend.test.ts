@@ -244,6 +244,10 @@ test("Stop agents works from its button and from Cmd . while typing, and says wh
   await says(page, "Agents had nothing running.");
   assert.equal(await field.inputValue(), "Fi");
   assert.deepEqual((await asked(page)).map((a) => a.is), ["stop_agents", "stop_agents"]);
+  // Left open, the check's Tab would send the new name, and the field would go from under a later Tab, which ends its walk.
+  await page.keyboard.press("Escape");
+  await field.waitFor({ state: "detached" });
+  await settled(page);
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });
