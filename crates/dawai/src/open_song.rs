@@ -1097,6 +1097,7 @@ impl OpenSong {
         self.stage.pause();
         self.stage.is_ahead_by(0);
         self.paused = Some(Instant::now());
+        self.held.never_begin_late();
         if let Some(heard) = &mut self.heard {
             if heard.stops(at).is_err() {
                 self.lets_go(); // it's silent without a player

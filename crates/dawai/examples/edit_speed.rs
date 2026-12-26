@@ -1052,7 +1052,6 @@ fn says_turns(what: &str, song: &Song) -> Result<(), String> {
     Ok(())
 }
 
-/// A private try of about as many steps as one can have: the longest that one call holds up the song.
 /// A person tries a sound that isn't in the song: the first key, the next on the same sound, and one on another.
 fn says_a_sound(what: &str, song: &Song) -> Result<(), String> {
     for playing in [false, true] {
@@ -1083,6 +1082,7 @@ fn says_a_sound(what: &str, song: &Song) -> Result<(), String> {
     Ok(())
 }
 
+/// A private try of about as many steps as one can have: the longest that one call holds up the song.
 fn says_tries(what: &str, song: &Song) -> Result<(), String> {
     let mut open = OpenSong::new(song.clone(), Moves::Steps);
     asks(&mut open, tools::look, json!({}))?;

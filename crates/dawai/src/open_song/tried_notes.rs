@@ -46,9 +46,15 @@ impl Held {
 
     /// The guest goes, or another sound takes its place, and what's held on it ends with it.
     pub(super) fn lets_go_of_guests(&mut self) {
-        self.all.retain(|note| note.waits.is_none());
+        self.never_begin_late();
         let its = self.all.iter_mut().filter(|note| note.is_guests);
         its.for_each(|note| note.is_up = true);
+    }
+
+    /// The song stops, and with it goes the plan that would have brought the guest. So what waits for that isn't heard at all, or it
+    /// would be with the next Play.
+    pub(super) fn never_begin_late(&mut self) {
+        self.all.retain(|note| note.waits.is_none());
     }
 
     pub(super) fn has_a_guests_key(&self) -> bool {
@@ -193,7 +199,7 @@ impl OpenSong {
         match ended {
             true => self.held.are_gone(),
             false => {
-                self.held.all.retain(|note| note.waits.is_none());
+                self.held.never_begin_late();
                 self.keys_are_up(|_| true);
             }
         }

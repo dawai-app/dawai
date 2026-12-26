@@ -109,7 +109,12 @@ impl OpenSong {
             // Everything that's in the song is being read, so a later press is heard.
             return Ok(Some(Silent::NotLoaded));
         }
-        if self.guests.plays().is_some() && self.guest_has_failed() {
+        let is_there = self
+            .guests
+            .now
+            .as_ref()
+            .is_some_and(|now| now.is_in && now.of == of);
+        if is_there && self.guest_has_failed() {
             // The next plan is without it, and the next press makes another.
             self.guests.goes();
             self.held.lets_go_of_guests();

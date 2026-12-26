@@ -3,7 +3,7 @@ use super::super::PlayedBy;
 use super::*;
 use link::{Dawai, TryNote};
 use song::{Part, Step};
-use stage::{Ask, When};
+use stage::{Act, Ask, When};
 
 const SECOND: usize = 48_000;
 
@@ -16,8 +16,12 @@ fn open() -> OpenSong {
 }
 
 fn press(open: &mut OpenSong, note: u64) -> Result<Option<Silent>, String> {
+    press_on(open, "saw", note)
+}
+
+fn press_on(open: &mut OpenSong, id: &str, note: u64) -> Result<Option<Silent>, String> {
     let sound = TrySound {
-        of: Of::Sound("saw"),
+        of: Of::Sound(id),
         pitch: Some(60),
         velocity: 100,
     };
@@ -176,5 +180,60 @@ fn one_that_breaks_costs_the_song_nothing() {
         press(&mut open, 4).unwrap();
         plays(&mut open, 4_800);
         assert!(!open.guest_has_failed() && open.guests.plays().is_some());
+    }
+}
+
+/// Then what's said of the one that broke isn't for this one, and it's heard with the first press.
+#[test]
+fn another_sound_is_heard_right_after_one_that_broke() {
+    for playing in [false, true] {
+        let mut open = open();
+        if playing {
+            open.play_aloud().unwrap();
+        }
+        press(&mut open, 1).unwrap();
+        breaks(&mut open);
+        press(&mut open, 1).unwrap();
+        plays(&mut open, 4_800);
+        assert!(open.guest_has_failed());
+        assert_eq!(press_on(&mut open, "kick", 2), Ok(None));
+        assert!(plays(&mut open, SECOND) > 0.1, "playing: {playing}");
+        assert!(!open.guest_has_failed());
+    }
+}
+
+/// An agent's stop lands right after the press, so the plan that would have brought the sound never comes.
+#[test]
+fn a_press_right_before_a_stop_is_never_heard_later() {
+    // A bar of the test song, at 91 beats a minute.
+    const BAR: usize = 126_593;
+    let hear = |open: &mut OpenSong, samples: usize| {
+        let mut sound = vec![];
+        open.go_on(samples, |piece| sound.extend_from_slice(piece))
+            .unwrap();
+        sound.into_flattened()
+    };
+    for before in [400, 200, 100, 40] {
+        let next = [true, false].map(|is_pressed| {
+            let mut open = open();
+            open.play_aloud().unwrap();
+            let ask = Ask::agent(By::new(&Who::new("a1"), 0, 1)).at(When::Bar);
+            open.cue("stop", vec![Act::Stop], ask).unwrap();
+            plays(&mut open, BAR - before);
+            assert!(open.stage.is_playing());
+            if is_pressed {
+                press(&mut open, 1).unwrap();
+                Dawai::let_go_note(&mut open, (1, 1));
+            }
+            plays(&mut open, 3 * SECOND);
+            assert!(!open.stage.is_playing());
+            assert!(!open.owes_a_key(), "{before} before the stop");
+            open.jump(time::Ticks(0)).unwrap();
+            open.play_aloud().unwrap();
+            hear(&mut open, SECOND)
+        });
+        let pairs = next[0].iter().zip(&next[1]);
+        let apart = pairs.fold(0f32, |most, (a, b)| most.max((a - b).abs()));
+        assert!(apart < 1e-4, "{before} before the stop: {apart}");
     }
 }
