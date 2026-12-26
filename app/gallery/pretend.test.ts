@@ -236,11 +236,13 @@ test("Stop agents works from its button and from Cmd . while typing, and says wh
   await says(page, "Stopped 2 players and 1 ramp, and cancelled 3 changes.");
   // In a field, which keeps the other keys for itself.
   await pretend(page, (p) => { p.stopping = { cancelled: 0, ramps: 0, players: 0, song: false, stays: [] }; });
-  await knob(page).press("Enter");
-  await page.locator("input:focus").waitFor();
+  await knob(page).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Rename" }).click();
+  const field = page.getByRole("textbox", { name: "Name of Energy" });
+  await field.fill("Fi");
   await page.keyboard.press("Meta+.");
   await says(page, "Agents had nothing running.");
-  assert.equal(await page.locator("input:focus").count(), 1);
+  assert.equal(await field.inputValue(), "Fi");
   assert.deepEqual((await asked(page)).map((a) => a.is), ["stop_agents", "stop_agents"]);
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
