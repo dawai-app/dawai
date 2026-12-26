@@ -350,9 +350,9 @@ export interface TrackActs {
 export interface Stems { files: number; without: { name: string; why: "muted" | "silent" | "nowhere" | "in"; into?: string[] }[] }
 /** A setting that sounds different now from what a file would have. `has`: what the file has, as the song does. Without it, the
  *  file follows its automation, which is off. `master`: it's one of Master's own, which stems leave out. */
-/** A running player that a file leaves out: one with some of these beats in it, or every one. */
-export interface LeftOut { name: string; between?: { from: number; to: number }; master?: true }
 export interface Apart { name: string; has?: string; master?: true }
+/** A running player that a file leaves out: one with anything of this stretch in it, in quarter notes, or every one. */
+export interface LeftOut { name: string; between?: { from: number; to: number }; master?: true }
 /** Exporting the song. Only with `Song.exports`. */
 export interface Exports {
   exportStems: () => Stems;

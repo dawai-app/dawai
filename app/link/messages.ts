@@ -444,7 +444,7 @@ export interface Given { track: Id; player: Id; late?: true }
 export interface GivenNow { is: "given"; given: Given[] }
 /** How a player is. `waiting`: its start is in what's waiting. `starting`: it has started, and its first loop isn't ready. `by`:
  *  who started it, and nobody when it's `stopped`. `left_out`: it's heard, and a file only has what it gave where that was
- *  kept. That goes for every file, or only for one with some of these beats in it, where its clip is on the timeline. */
+ *  kept. That goes for every file, or only for one with anything of this stretch in it, in quarter notes: where its clip is. */
 export interface PlayerNow { player: Id; state: "waiting" | "starting" | "running" | "stopped"; by?: string; left_out?: true | { from: number; to: number } }
 /** Every player of the song. It comes after the changes that go with it, so each is known by then. */
 export interface PlayersNow { is: "players"; players: PlayerNow[] }
