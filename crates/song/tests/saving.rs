@@ -16,6 +16,7 @@ use song::*;
 use std::collections::BTreeSet;
 use std::ops::Range;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use time::Ticks;
 
 #[path = "saving/beside.rs"]
 mod beside;
@@ -155,6 +156,11 @@ impl Work {
                     false => self.song.undo(number, by).ok(),
                 }
             }
+            // Looked for ahead, as below: several at once, as when all agents are stopped.
+            3 if newest > 4 && self.dice.clone().whole(1, 2) == 1 => {
+                let numbers: Vec<u64> = (newest as u64 - 4..=newest as u64).collect();
+                self.song.cancel_all(&numbers, by).unwrap().undo
+            }
             3 => {
                 self.song.new_number();
                 None
@@ -181,10 +187,19 @@ impl Work {
             ..by
         };
         let group = [None, Some("fills"), Some("intro")];
-        let done = match self.dice.pick(group).unwrap() {
-            Some(group) => self.song.edit_group(group, steps, by),
-            None => self.song.edit(steps, by),
-        };
+        let group = self.dice.pick(group).unwrap();
+        // Looked for ahead, so all the rest of the song stays as it was. The bars needn't be ones that these steps move.
+        let mut ahead = self.dice.clone();
+        let moved = (0..ahead.whole(-9, 2)).map(|_| {
+            let bars = ahead.whole(-4, 4);
+            MovedBars {
+                at: Ticks(ahead.whole(0, 99) * 1_280),
+                by: Ticks(bars * 3_840),
+                bar: ahead.whole(1, 99),
+                bars,
+            }
+        });
+        let done = self.song.edit_as(None, moved.collect(), group, steps, by);
         done.unwrap()
     }
 

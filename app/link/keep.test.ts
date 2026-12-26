@@ -96,4 +96,9 @@ test("the newest bars are offered by name, say what they cost, and are asked for
   assert.deepEqual(chosen, { says: `Bars 18–25. ${name} starts in the middle of its loop. Replaces 3 clips on Bass.`, jumped: false });
   await act.keep({ bars: 8, newest: first.newest });
   assert.deepEqual(pretend.heard.at(-1), { is: "keep", ask: 3, bars: 8, newest: true });
+
+  // Opened on the newest, before their names are known: the usual ones are asked about first, which says them.
+  pretend.keeping = (m) => ({ keep: "newest" in m ? kept(8, { from: 68, to: 100 }) : kept(8, { newer: 3, round: ids.clip }) });
+  const opened = await act.wouldKeep!({ bars: 8, newest: true });
+  assert.deepEqual(opened, { says: `Bars 18–25. ${name} starts in the middle of its loop. No clips are replaced.`, jumped: false, newest: first.newest });
 });

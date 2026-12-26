@@ -83,6 +83,8 @@ pub struct Keep {
     /// The running ticks it was heard on.
     pub heard: (Ticks, Ticks),
     pub bars: usize,
+    /// It was asked for as [`WhichBars::Newest`]. The usual last bars can turn out to be the newest too, and that doesn't count.
+    pub is_newest: bool,
     /// For the last bars: what they begin at the top of, if it's anything.
     pub top: Option<Top>,
     /// The most that could be kept from this moment.
@@ -303,6 +305,7 @@ impl Stage {
             first: None,
             heard: (Ticks(from), Ticks(to)),
             bars,
+            is_newest: matches!(wish.bars, WhichBars::Newest(_)),
             top,
             most,
             at,

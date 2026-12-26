@@ -7,6 +7,7 @@
 //! - `clock` is the running clock: how much has been played, and where in the song that is.
 //! - `moments` works out when something lands, and works it out again when the song's course changes.
 //! - `looping` is the bars that go round while people and agents work on them, and `loops_in_line` is asking for that.
+//! - `moved_bars` is what becomes of the loop and of the song's place when bars are put in or taken out.
 //! - `landing` is what may land, and what that does to the sounding copy. It knows nothing of time.
 //! - `about` says which tracks and clips an edit is about, and whether it can be heard before its moment.
 //! - `shape` uses a note tool in an edit.
@@ -16,6 +17,7 @@
 //! - `players` is which players run, what they're to be run for, and what comes of it.
 //! - `find` is the one search, for agents and the window.
 //! - `log` is what happened, by number, with how it was before, so that any of the last ten minutes can be found again.
+//! - `stop_agents` ends everything that agents have waiting or running.
 //! - `keep` makes clips of the last bars that were heard, from the log.
 //! - `played` says which bars were played with the sound on since a change landed, from the log and a record beside it.
 //! - `asking`, `settle` and `stage` join those up, with the one queue.
@@ -30,6 +32,7 @@ mod log;
 mod looping;
 mod loops_in_line;
 mod moments;
+mod moved_bars;
 mod performing;
 mod played;
 mod players;
@@ -37,6 +40,7 @@ mod said;
 mod settle;
 mod shape;
 mod stage;
+mod stop_agents;
 mod taken;
 mod tempo;
 mod turned_on;
@@ -70,6 +74,7 @@ pub use players::{
 pub use said::{Act, Ask, Asked, Cancelled, Landed, Long, News, Restart, Told, Turn, Waiting};
 pub use shape::{MOST_SHAPED, NotShaped, Shaped, shape};
 pub use stage::Stage;
+pub use stop_agents::{StoppedAgents, Yours};
 pub use taken::{Line, Mover, Moving, SettingTaken, Taker};
 pub use tempo::{TEMPOS, TempoBy, TempoTaken};
 pub use translator::{About, AboutSetting, Added, IsSet, MACRO, Sort, Then as PointThen};

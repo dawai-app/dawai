@@ -1,6 +1,6 @@
 //! What people and agents ask the stage, and what it says back.
-use crate::{Ended, Loops, Place, When};
-use song::{By, Deed, Fact, Id, Who};
+use crate::{Ended, Loops, Place, When, Yours};
+use song::{By, Deed, Fact, Id, MovedBars, Who};
 use std::sync::Arc;
 use time::Ticks;
 
@@ -23,6 +23,8 @@ pub struct Ask {
     pub again: bool,
     /// The one larger action that an edit is, if it's nothing else, for its title.
     pub deed: Option<Deed>,
+    /// The bars that an edit puts into the song or takes out: [`song::Outcome::moved_bars`]. They're only handed to the song.
+    pub moved_bars: Vec<MovedBars>,
 }
 
 impl Ask {
@@ -36,6 +38,7 @@ impl Ask {
             holds: vec![],
             again: false,
             deed: None,
+            moved_bars: vec![],
         }
     }
 
@@ -271,6 +274,8 @@ pub enum Told {
     },
     /// Someone else took it back before it landed.
     Cancelled { by: Who },
+    /// Everything that agents had waiting or running was ended, and this was theirs. The number is the entry's in the log.
+    AgentsStopped { by: Who, yours: Yours },
     /// It would have started, stopped or moved the song, and a person did that first.
     PersonFirst,
     /// It was for a bar inside the loop that had gone by, and that doesn't come round any more. So it lands on the next bar line.

@@ -3,14 +3,14 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { Movers, useFrame, type Mover, type Person } from "../look/index.ts";
 import { barAt } from "../views/bars.ts";
 import { inWords } from "../views/loop.ts";
-import { placedAt, type Act, type Change, type Now, type Said, type Trouble } from "../views/model.ts";
+import { clipIn, placedAt, type Act, type Change, type Now, type Said, type Trouble } from "../views/model.ts";
 import { CouldNotStart, Reaching } from "../views/opening.tsx";
 import { Window } from "../views/window.tsx";
 import { acting, curly, linedUp, noticing, sentence, telling } from "./act.ts";
 import type { Lately } from "./changed.ts";
 import { Imports } from "./imports.ts";
 import type { Dawai, Known } from "./dawai.ts";
-import { aheadOf, begun, comingOf, leftOf, loopOf, marksOf, peopleOf, Shapes, handsOf, movedTempoOf, songOf } from "./now.ts";
+import { aheadOf, begun, comingOf, hereOf, leftOf, loopOf, marksOf, peopleOf, Shapes, handsOf, movedTempoOf, songOf } from "./now.ts";
 import { useRinging } from "./ringing.ts";
 import { exportsOf } from "./exports.ts";
 import { launchedAt } from "./plays.ts";
@@ -52,14 +52,15 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
 
   const importing = useImports(dawai, known, say, unsay);
 
-  const [shapes] = useState(() => new Shapes()), who = useMemo(() => peopleOf(known, shapes), [known.people, known.you]);
+  const [shapes] = useState(() => new Shapes()), called = known.people.map((p) => `${p.id} ${p.name}`).join("\n"), who = useMemo(() => peopleOf(known, shapes), [called, known.you]);
   const coming = useComing(dawai, known, who), just = useJustChanged(dawai, known), marks = useMemo(() => marksOf(just, who), [just, who]);
   const loop = useMemo(() => loopOf(known, who), [known.loop, takes, who]);
   const hands = useMemo(() => handsOf(known.moved, who, dawai.hand), [dawai, music, known.moved, who]);
-  const song = useMemo(() => {
+  const allButPeople = useMemo(() => {
     const all = { ...songOf(known, coming, refused, who, loop, needed, marks), hands, exports: exportsOf(known), ...(known.tempoTaken && { tempoMoved: movedTempoOf(known.tempoTaken, who, dawai.running) }) };
     return all.master ? { ...all, master: { ...all.master, clipped: known.clipped } } : all;
-  }, [music, coming, refused, needed, who, marks, known.happened, known.looped, known.turnedOn, loop, known.plays, known.going, known.waiting, known.keeps, known.exports, takes, known.solo, playback.playing, hands, known.clipped, known.tempoTaken]);
+  }, [music, coming, refused, needed, who, marks, known.happened, known.looped, known.turnedOn, loop, known.plays, known.going, known.goingClips, known.goingBoxes, known.waiting, known.keeps, known.exports, takes, known.solo, playback.playing, hands, known.clipped, known.tempoTaken]);
+  const here = useMemo(() => hereOf(known, who), [known.people, who]), song = useMemo(() => ({ ...allButPeople, people: here }), [allButPeople, here]); // each call of an agent's changes only this
   const silent = playback.playing && playback.silent ? who.get(playback.by ?? "")?.name ?? "An agent" : undefined;
   const level = useMemo(() => known.nodes.find((n) => n.id === "level")?.settings.find((s) => s.id === "level"), [known.nodes]);
   const newest = useRef(known); // the next bars are told at every bar, and nothing that's drawn from `now` should be drawn again for that
@@ -67,7 +68,7 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
   const now = useMemo<Now>(() => ({
     playing: playback.playing, silent, agentsHeard: !!playback.would_be_heard, beat: dawai.beat,
     clipAt: (t, c) => {
-      if (typeof t.launched === "number" && t.clips[t.launched] === c) return launchedAt(newest.current.plays, t.id, c, dawai);
+      if (typeof t.launched === "number" && clipIn(t, t.launched) === c) return launchedAt(newest.current.plays, t.id, c, dawai);
       const p = placedAt(t, dawai.beat());
       return p?.clip === c ? ((dawai.beat() - p.from + (p.into ?? 0)) % c.beats) / c.beats : 0;
     },

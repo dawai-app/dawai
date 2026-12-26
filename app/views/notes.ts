@@ -163,3 +163,11 @@ export function ownBars(song: Pick<Song, "time">, clip: Clip): Pick<Song, "time"
   const { bar, beat } = clipBars(song, clip);
   return { time: new TimeMap([{ at: 0, top: Math.round(bar / beat), bottom: Math.round(4 / beat) }], [{ at: 0, bpm: 120, glides: false }]) };
 }
+
+/** What a clip that starts `into` its loop and lasts `long` plays of the loop, in order: one stretch, or two where it goes
+ *  round the loop's end. Nothing if it plays all of it. */
+export function playedOf(into: number, long: number, every: number): [number, number][] | undefined {
+  if (long > every - 1e-6) return;
+  const from = into % every, to = from + long;
+  return to > every + 1e-6 ? [[0, to - every], [from, every]] : [[from, to]];
+}

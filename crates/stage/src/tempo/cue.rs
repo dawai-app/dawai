@@ -76,7 +76,7 @@ impl Stage {
     }
 
     /// A ramp that's still on its way ends right where it is, and stays whoever's it was.
-    fn ends_the_tempo_ramp(&mut self) {
+    pub(crate) fn ends_the_tempo_ramp(&mut self) {
         let (now, is) = (self.now().running, self.tempo());
         if let Some(taken) = &mut self.clock.tempo.has
             && let TempoBy::Ramp { from, to, .. } = &mut taken.by

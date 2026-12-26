@@ -4,7 +4,7 @@ use super::items::{Item, Items};
 use super::names::Side::{self, After, Before};
 use super::{counted, listed, short};
 use crate::actions::is_held;
-use crate::{Deed, Id, Kind, Switched, Value};
+use crate::{Deed, Id, Kind, MovedBars, Switched, Value};
 use std::cmp::Ordering;
 use std::collections::BTreeSet;
 use time::Ticks;
@@ -117,6 +117,17 @@ impl Items<'_> {
                     format!("made the held {} {how}, from {was} to {is}", self.held(of))
                 })
             }
+            Deed::MovedBars(moved) => self.agrees_with(moved).then(|| match moved.bars {
+                ..0 => {
+                    let until = Ticks(moved.at.0 - moved.by.0);
+                    format!("removed {}", sides.stretch(Before, moved.at, until))
+                }
+                bars => format!(
+                    "added {} at bar {}",
+                    counted(bars as usize, "bar"),
+                    moved.bar
+                ),
+            }),
             Deed::SplitHeld(of, at) => {
                 let agrees = self.is(of, *at) && !is_held(sides.now(), of, at.0 - 1);
                 agrees.then(|| {
@@ -167,6 +178,26 @@ impl Items<'_> {
         let [from, to] = [from, to].map(|pitch| sides.note(pitch));
         let track = sides.name(After, track);
         Some(format!("moved {drums} on {track} from {from} to {to}"))
+    }
+
+    /// Something that was after the place is as much later or earlier now. Or it was in bars that were taken out, and isn't there
+    /// any more, or not as long.
+    fn agrees_with(&self, moved: &MovedBars) -> bool {
+        let sides = &self.sides;
+        let (from, by) = (moved.at.0, moved.by.0);
+        let place = |side, id| {
+            let at = sides.time(side, id, "at")?.0;
+            Some((at, sides.time(side, id, "for").map_or(1, |long| long.0)))
+        };
+        sides.touched().any(|id| {
+            let Some((at, long)) = place(Before, id) else {
+                return false;
+            };
+            let is = place(After, id);
+            let has_moved = at >= from && is.is_some_and(|(is, _)| is == at + by);
+            let was_in = at < from - by && at + long > from;
+            has_moved || (was_in && is != Some((at, long)))
+        })
     }
 
     /// Whether this edit changed something of it, and it's held at this moment now.

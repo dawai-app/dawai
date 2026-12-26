@@ -17,9 +17,9 @@ use song::{AddSample, By, Fact, Id, Kind, People, Records, Song, Step, Value, Wh
 use sound_files::NewWav;
 use stage::{
     Act, Ask, Asked, Cancelled, CantKeep, First, Keep, KeepPress, Landed, NotKept, Press, Refused,
-    Stage, Told, Turn, When,
+    Stage, StoppedAgents, Told, Turn, When,
 };
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
@@ -29,6 +29,7 @@ use translator::{Plays, Recordings, Translator, place_in_plan, shut_all_but, son
 
 mod another;
 mod hands;
+mod presence;
 mod runs;
 mod tempo;
 #[cfg(test)]
@@ -191,7 +192,7 @@ pub struct OpenSong {
     /// song doesn't know them until they do something in it.
     visitors: Vec<Someone>,
     /// The agents that have called since dawai started, in this song or one before it.
-    called: HashSet<Who>,
+    called: presence::Called,
     /// Only a song that's in a folder has one.
     saver: Option<Saver>,
     /// How the last save went, once it's closed.
@@ -431,7 +432,7 @@ impl OpenSong {
             cant_play: None,
             people: vec![],
             visitors: vec![],
-            called: HashSet::new(),
+            called: presence::Called::new(),
             agents: Err("dawai is still starting. Try again in a moment.".into()),
             saver: None,
             closed: None,
@@ -504,13 +505,6 @@ impl OpenSong {
         self.tells_who_there_is();
     }
 
-    /// An agent has made a call, so it's here and not only from an earlier time.
-    pub fn called(&mut self, who: &Who) {
-        if self.called.insert(who.clone()) {
-            self.tells_who_there_is();
-        }
-    }
-
     /// Gives a name to those of whom the song only has the id, if dawai knows one. The person hears of the others.
     pub fn names(&mut self, known: &[tools::Someone]) {
         for who in &self.unnamed() {
@@ -552,17 +546,14 @@ impl OpenSong {
                 false => one.name.clone(),
             },
             is_person: one.who.is_person(),
-            has_called: self.called.contains(&one.who),
+            is: self.what_it_is(&one.who),
         });
         let mut people: Vec<Someone> = people.collect();
         for one in &self.visitors {
             // A window tells them apart by their names.
             if people.iter().all(|p| p.id != one.id && p.name != one.name) {
-                let has_called = self.called.contains(&Who::new(&one.id));
-                people.push(Someone {
-                    has_called,
-                    ..one.clone()
-                });
+                let is = self.what_it_is(&Who::new(&one.id));
+                people.push(Someone { is, ..one.clone() });
             }
         }
         self.people = people;
@@ -1060,6 +1051,7 @@ impl OpenSong {
                     | Told::PlayerIsGone { .. }
                     | Told::PlayerDidntStart { .. }
                     | Told::PlayerEnded { .. }
+                    | Told::AgentsStopped { .. }
             );
             if is_told && news.to != self.you.who {
                 let all = self.news.entry(news.to).or_default();
@@ -1080,6 +1072,15 @@ impl OpenSong {
         self.has_landed(cancelled.landed.as_ref());
         self.hand_over();
         Ok(cancelled)
+    }
+
+    /// Ends everything that agents have waiting or running: see [`Stage::stop_agents`]. If the song plays and nobody has asked to
+    /// hear it, only an agent can have started it, so that ends too.
+    pub fn stop_agents(&mut self, by: By) -> Result<StoppedAgents, Refused> {
+        let stopped = self.stage.stop_agents(by, !self.is_wanted())?;
+        self.has_landed(stopped.landed.as_ref());
+        self.hand_over();
+        Ok(stopped)
     }
 
     /// These recordings can be heard from now on: what each one's sample has in `file`, its rate, and its sound, left and

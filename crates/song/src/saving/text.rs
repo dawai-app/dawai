@@ -11,8 +11,8 @@ use super::VERSION;
 use super::{Because, CantOpen};
 use crate::value::Field;
 use crate::{
-    By, Change, Fact, Group, Hold, Id, Kind, Nodes, People, Person, Record, SAMPLE_LISTS, Value,
-    Who,
+    By, Change, Fact, Group, Hold, Id, Kind, MovedBars, Nodes, People, Person, Record,
+    SAMPLE_LISTS, Value, Who,
 };
 use serde_json::{Map, Value as Json};
 use std::collections::{HashMap, HashSet};
@@ -346,6 +346,7 @@ impl Reader {
             }
         };
         let ends = json.0.contains_key("ends");
+        let moved_bars = json.0.contains_key("moved_bars");
         let change = Change {
             number: json.number("edit")?,
             by: By {
@@ -362,6 +363,10 @@ impl Reader {
                 n.as_u64().ok_or_else(|| format!("{n} isn't a number"))
             })?,
             ends: ends.then(|| json.number("ends")).transpose()?,
+            moved_bars: match moved_bars {
+                true => json.each("moved_bars", read_moved_bars)?,
+                false => vec![],
+            },
             facts: json.each("did", |fact| self.fact(fact))?,
         };
         json.is_done()?;
@@ -430,6 +435,10 @@ pub fn put_change(out: &mut Vec<u8>, after: u64, change: &Change) {
     if let Some(first) = change.ends {
         put!(out, ",\"ends\":{first}");
     }
+    if !change.moved_bars.is_empty() {
+        out.extend(b",\"moved_bars\":");
+        put_each(out, &change.moved_bars, put_moved_bars);
+    }
     out.extend(b",\"did\":");
     put_each(out, &change.facts, put_fact);
     out.push(b'}');
@@ -444,6 +453,28 @@ fn put_each<T>(out: &mut Vec<u8>, all: &[T], put: impl Fn(&mut Vec<u8>, &T)) {
         put(out, one);
     }
     out.push(b']');
+}
+
+/// The place and how far are times, as in a record.
+fn put_moved_bars(out: &mut Vec<u8>, moved: &MovedBars) {
+    out.extend(b"{\"at\":");
+    put_value(out, Usual::Time, &moved.at.into());
+    out.extend(b",\"by\":");
+    put_value(out, Usual::Time, &moved.by.into());
+    put!(out, ",\"bar\":{},\"bars\":{}}}", moved.bar, moved.bars);
+}
+
+fn read_moved_bars(json: Json) -> Result<MovedBars, NotRead> {
+    let mut json = Line::new(json)?;
+    let mut time = |name| {
+        let holds = json.take(name)?;
+        let time = read_value(Usual::Time, holds)?.time();
+        time.ok_or_else(|| NotRead::Damaged(format!("{name:?} isn't a time")))
+    };
+    let (at, by) = (time("at")?, time("by")?);
+    let (bar, bars) = (json.whole("bar")?, json.whole("bars")?);
+    json.is_done()?;
+    Ok(MovedBars { at, by, bar, bars })
 }
 
 fn put_fact(out: &mut Vec<u8>, fact: &Fact) {

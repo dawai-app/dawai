@@ -222,6 +222,30 @@ impl Course {
         course.goes_from(&here, played.max(self.began), here.exact, map)
     }
 
+    /// The same song from the same part of a tick, but that tick is this many further on in it now, by another map. The running
+    /// ticks go on as they were. Nothing goes round any more until it's asked to.
+    pub fn goes_along(&self, by: i64, played: i64, was: &TimeMap, now: &TimeMap) -> Course {
+        let here = self.here(played, was);
+        let exact = match self.moved {
+            Some(_) => here.exact,
+            None => {
+                let place = was.ticks_at_seconds(Seconds(here.exact / self.rate));
+                now.seconds(FineTicks(place.0 + by as f64)).0 * self.rate
+            }
+        };
+        let here = Here {
+            next: Ticks(here.next.0 + by),
+            running: here.running - by,
+            ..here
+        };
+        let course = Course {
+            round: None,
+            goes: None,
+            ..*self
+        };
+        course.goes_from(&here, played.max(self.began), exact, now)
+    }
+
     /// This course for whoever takes it late, with everything before the running tick `heard` played already. No tick is
     /// played twice: if the song would have to go back, it waits until this course gets to `heard`.
     pub fn taken_at(&self, played: i64, heard: Ticks, map: &TimeMap) -> Course {

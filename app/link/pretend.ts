@@ -1,7 +1,7 @@
 // Stands in for dawai, in tests and the gallery only. It says what it's told to, in the order it's told, and knows no music: an
 // edit is done as it was asked, without looking whether it may be.
 import type { Connect, Hears, Line } from "./dawai.ts";
-import type { AboutFile, Ask, Does, Taken, TurnedOn, Exporting, Fault, Found, FoundKind, FromDawai, TempoTaken, FromWindow, HelloAgain, HelloFile, Looping, MadeUp, NextBar, NodeInfo, NoteTool, Place, PlaceNow, Playback, Refused, Solo, Step, WhatItDid, WindowHello, Whole } from "./messages.ts";
+import type { AboutFile, Ask, Does, Taken, TurnedOn, Exporting, Fault, Found, FoundKind, FromDawai, TempoTaken, FromWindow, HelloAgain, HelloFile, Looping, MadeUp, NextBar, NodeInfo, NoteTool, Place, PlaceNow, Playback, Refused, Solo, Someone, Step, WhatItDid, WindowHello, Whole } from "./messages.ts";
 import type { Edit, Fact, Id, Kind, Thing } from "./records.ts";
 import { NOTE_TOOLS, SOUNDS } from "./songs.ts";
 
@@ -49,7 +49,7 @@ export class Pretend {
   quiet: Fault | undefined;
   number = 500;
   playback: Playback = { playing: false, turn: 1, place: { at: 0, running: 0 }, unheard: false };
-  people = [{ id: "p1", name: "Anna", person: true }, { id: "a2", name: "Moss", person: false, is: "here" as const }];
+  people: Someone[] = [{ id: "p1", name: "Anna", person: true }, { id: "a2", name: "Moss", person: false, is: "here" }];
   waiting: Whole["waiting"] = [];
   plays: Whole["plays"] = [];
   loop: Looping = {};
@@ -239,7 +239,8 @@ export class Pretend {
     if (m.is === "find") return this.say(done({ is: "answer", ask: m.ask, found: this.#find(m.for, m.kind), more: 0 }));
     if (m.is === "new_song" && [...this.others, this.called].some((o) => o.toLowerCase() === m.name.toLowerCase())) return this.say(done({ is: "refused", ask: m.ask, wrong: `There's already a song called “${m.name}”.`, field: "name" }));
     if (m.is === "new_song" || m.is === "open_song") return this.opens(m.name);
-    if (m.is === "turn") {
+    // As dawai does, it says nothing of where a hand has what's gone from the song.
+    if (m.is === "turn" && this.song.has(m.set)) {
       const { set, field, now } = m;
       this.moved = [...this.moved.filter((x) => x.set !== set || x.field !== field), { set, field, now, by: "p1", does: "hand", on: true, back: "song" }];
       this.say({ is: "moved", moved: this.moved });
@@ -353,17 +354,28 @@ export class Pretend {
     for (const { set, field, now } of all) this.#edit("p1", [{ set, field, now }], {});
   }
 
-  /** Someone else removes a track for later, with what's in it and its cables: it's out of the song at once, and waits to
+  /** Someone else removes a track or a clip for later, with what's in it and its cables: it's out of the song at once, and waits to
    *  be heard. `cue`, `needs` and the like of the waiting change can be set in `more`. */
-  later(who: string, lands: Place, track: Id, more: Partial<Whole["waiting"][number]> = {}) {
-    const its = new Set<unknown>([track]), all = [...this.song.values()] as unknown as { id: Id; in?: Id; from?: Id; to?: Id; node?: Id }[];
+  later(who: string, lands: Place, gone: Id, more: Partial<Whole["waiting"][number]> = {}) {
+    const its = new Set<unknown>([gone]), all = [...this.song.values()] as unknown as { id: Id; in?: Id; from?: Id; to?: Id; node?: Id }[];
     for (let size = 0; size < its.size; ) {
       size = its.size;
       for (const x of all) if ([x.in, x.node, x.from, x.to].some((id) => typeof id === "string" && its.has(id))) its.add(x.id);
     }
-    const name = (this.song.get(track) as { name: string }).name;
-    this.say({ is: "waiting", waiting: (this.waiting = [...this.waiting, { number: this.number + 1, who, title: `removed ${name}`, tracks: [track], cue: false, asked: "bar", lands, held: false, needs: [], loading: [], ...more }]) });
+    const { name, kind, in: on } = this.song.get(gone) as { name: string; kind: string; in?: Id };
+    this.say({ is: "waiting", waiting: (this.waiting = [...this.waiting, { number: this.number + 1, who, title: `removed ${name}`, tracks: [kind === "clip" ? on! : gone], cue: false, asked: "bar", lands, held: false, needs: [], loading: [], ...more }]) });
     this.by(who, ...[...its].map((id): Step => ({ remove: id as Id })));
+  }
+  /** A waiting change's moment comes: it's off the list, and what it removed is no longer heard, or soloed. */
+  lands() {
+    this.say({ is: "waiting", waiting: (this.waiting = []) });
+    this.#tellSolo();
+  }
+  /** Someone else takes a waiting change back: dawai sends the list first, and then the change. */
+  takesBack() {
+    const { number } = this.waiting[0]!;
+    this.say({ is: "waiting", waiting: (this.waiting = []) });
+    this.say({ is: "change", change: this.#undo(number) as Edit });
   }
   /** Everything that's heard of a track: what's in the song, and what a change that waits has taken out of it. */
   #heard(id: Id) { return this.song.has(id) || this.waiting.some((w) => w.tracks.includes(id)); }

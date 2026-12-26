@@ -110,16 +110,28 @@ export interface Goes {
  *  `delays`: the Delays that the sound goes round through. With one of them off or failed, nothing goes round. */
 export interface GoesBack { id: string; from: string; to: string; delays: readonly string[] }
 
+/** A clip that's removed and still heard. It isn't among the track's `clips` or `placed`, so nothing done to the song gets it.
+ *  `slot`: its place in the grid. Without one it's on the timeline, at `from`. */
+export interface Lingering { clip: Clip; leaving: Leaving; slot?: number; from?: number; beats?: number; into?: number }
+
+/** A box that's removed and still heard. It isn't among the track's `nodes`, so nothing is turned, joined or placed by it.
+ *  `before`, `after`: the boxes that stood on either side of it. */
+export interface LingeringBox { node: Node; before: readonly string[]; after: readonly string[]; leaving: Leaving }
+
 export interface Track {
   id: string;
   name: string;
   colour: number;
   leaving?: Leaving; // it's removed, and still heard until that lands. It can't be changed
+  levelStill?: true; // of one that's leaving: its level can't be turned, because what shows may not be what's heard
+  panStill?: true;
   rows?: DrumRow[]; // a drum track's, top first. Without them it's a piano roll
   noNotes?: boolean; // nothing in its sound plays notes. One that failed or is still loading counts as playing them
   free?: boolean; // it has no sound, so it can be given one: nothing on it makes any, and nothing is sent to it
   clips: (Clip | undefined)[]; // the grid, top first
   placed: Placed[]; // the timeline
+  lingering?: Lingering[];
+  lingeringBoxes?: LingeringBox[];
   launched?: number | "stopped"; // instead of the timeline, until "Back to the song"
   waiting?: { slot: number | "stop"; who: Person; text: string };
   level: number;
@@ -175,14 +187,15 @@ export interface MacroLink { id: string; says: string; macro?: string; value: nu
 export interface Change { id: string; who: Person; text: string; track?: string; bar: number; long?: number; when?: string; waits?: string; loading?: boolean; refused?: string; needs?: string[] }
 /** Where it goes along the next bars. One that waits for a recording is at the next bar line until that has loaded. */
 export const landsAt = (c: Change) => (c.loading ? 1 : c.bar);
-/** `keep`: it was a "Keep what I'm hearing" that can still be changed, and this many bars were kept. `date`: when it was done, in
+/** `keep`: it was a "Keep what I'm hearing" that can still be changed, and this many bars were kept. `newest`: they were the newest, chosen instead of the usual ones. `date`: when it was done, in
  *  milliseconds since 1970. */
-export interface Event { id: string; who: Person; text: string; when: string; edit: boolean; date?: number; undone?: string; refused?: string; keep?: number }
+export interface Event { id: string; who: Person; text: string; when: string; edit: boolean; date?: number; undone?: string; refused?: string; keep?: number; newest?: true }
 /** So many of the bars just played, into the song. `from`: the bar they go to. Without it, where they were heard. `of`: the
  *  Keep that's being changed, by its line in What's happened. */
-export interface Keep { bars: number; from?: number; of?: string; moment?: number; newest?: Newest }
+export interface Keep { bars: number; from?: number; of?: string; moment?: number; newest?: Newest | true }
 /** The newest bars, which the usual ones leave out so that they start where something going round does. `starts`: where the
- *  usual ones start, "where “Reply” does". `middle`: said of the newest, that the clip starts in the middle of its loop. */
+ *  usual ones start, "where “Reply” does". `middle`: said of the newest, that the clip starts in the middle of its loop. In a
+ *  `Keep`, `true` asks for the newest before it's known what they're called. */
 export interface Newest { starts: string; middle?: string }
 /** What a Keep would do. `says`: where the bars would go and what's replaced. Without it, what was said last stays. `jumped`:
  *  the song jumped while they were played, so they have no place of their own. `newest`: some newer bars were left out, so they
@@ -462,10 +475,13 @@ export function nearest(t: Track, beat: number, [left, right]: readonly [number,
 /** The clip that's heard. */
 export const sounding = (t: Track, beat: number) => (t.silent || t.paused ? undefined : runs(t, beat));
 
+/** The clip in a slot of the grid: the song's, or one that's removed and still heard there. */
+export const clipIn = (t: Track, slot: number) => t.clips[slot] ?? t.lingering?.find((l) => l.slot === slot)?.clip;
+
 /** The clip that would be heard if the sound was on. */
 export const runs = (t: Track, beat: number) => {
   if (t.muted || t.hushed || t.launched === "stopped") return undefined;
-  return typeof t.launched === "number" ? t.clips[t.launched] : placedAt(t, beat)?.clip;
+  return typeof t.launched === "number" ? clipIn(t, t.launched) : placedAt(t, beat)?.clip;
 };
 
 /** A clip's notes, to be drawn within `pitches`. On drums `pitch` is then the row it's on, from the bottom, or -1 when it's on
@@ -513,3 +529,14 @@ export function drawn({ tracks, going }: Pick<Song, "tracks" | "going">): Track[
 export const whyLeaving = ({ name, leaving }: Pick<Track, "name" | "leaving">) => leaving && `${name} ${leaving.words[0]!.toLowerCase()}${leaving.words.slice(1)}.`;
 /** What takes the removal back. */
 export const cancelWords = ({ who, more }: Leaving) => (!more ? "Cancel, so it stays" : who.shape === 0 ? "Cancel your change" : `Cancel ${who.name}’s change`);
+
+/** A row of boxes with those that are only still heard put back where they stood: after the last of the ones that were before
+ *  each, or before the first of the ones that came after it. Each of `boxes` is newer in the row than the one after it. */
+export function withGone<T>(row: readonly { id: string; is: T }[], boxes: readonly LingeringBox[], show: (box: LingeringBox) => T): T[] {
+  const all = [...row];
+  for (const box of boxes) {
+    const before = all.findLastIndex((x) => box.before.includes(x.id)), after = all.findIndex((x) => box.after.includes(x.id));
+    all.splice(before >= 0 ? before + 1 : after >= 0 ? after : all.length, 0, { id: box.node.id, is: show(box) });
+  }
+  return all.map((x) => x.is);
+}

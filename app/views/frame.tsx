@@ -28,7 +28,7 @@ export function TopBar({ song, now, view, act, trouble, none, saved, quit, saveA
   const press = () => void Promise.resolve(act.keep()).then((no) => { if (no && "place" in no) onKeeping({ bars: no.place, place: true, ...(no.moment !== undefined && { moment: no.moment }) }); });
   const tracks = drawn(song), solo = tracks.filter((t) => t.soloed), away = tracks.filter((t) => t.launched !== undefined).map((t) => t.name);
   const off = !!trouble, bar = useRef<HTMLElement>(null);
-  useShortWords(bar);
+  useSteps(bar);
   return (<>
     <header className="topbar" ref={bar}>
       <Button kind="main" disabled={off} cannot={notYet(act, "play")} onPress={act.play} {...(now.silent !== undefined && { label: `Hear it. ${now.silent} is playing with the sound off.`, title: `${now.silent} is playing with the sound off.` })} {...(now.agentsHeard && { title: "Agents can start it too, and you’ll hear it." })} {...(now.playing && now.silent === undefined && !notYet(act, "silence") && { title: "Pause (Space). Shift Space also silences what rings." })}>{now.silent !== undefined ? "Hear it" : now.playing ? "Pause" : "Play"}</Button>
@@ -51,20 +51,22 @@ export function TopBar({ song, now, view, act, trouble, none, saved, quit, saveA
   </>);
 }
 
-/** Under 1200 px, "Not saved", a moved tempo and a loop or a solo can be more than there's room for. Then "Keep what I’m
- *  hearing" says "Keep", and if that isn't enough "Clear solo" says "Clear". Pointing at a short one shows all its words. */
-function useShortWords(bar: RefObject<HTMLElement | null>) {
+/** With no room for everything, the bar gives way a step at a time, each only if the ones before weren’t enough. `views.css`
+ *  says what goes at 1 and 2. At 3 "Keep what I’m hearing" says "Keep" and at 4 "Clear solo" says "Clear"; pointing at a
+ *  short one shows all its words. A window of 1320 px or less has at least step 1, and of 1200 px or less at least 2. */
+function useSteps(bar: RefObject<HTMLElement | null>) {
   const fit = () => {
     const top = bar.current;
     if (!top) return;
-    delete top.dataset.short;
-    const crowded = innerWidth < 1200 && top.querySelector(".not-saved") && top.querySelector(".tempo.moved") && top.querySelector(".loops, .solo-note");
-    let short = 0;
-    while (crowded && short < 2 && top.scrollWidth > top.clientWidth) top.dataset.short = String(++short);
+    let step = 0;
+    const next = () => { top.dataset.step = [1, 2, 3, 4].slice(0, ++step).join(" "); };
+    delete top.dataset.step;
+    while (step < (innerWidth <= 1200 ? 2 : innerWidth <= 1320 ? 1 : 0)) next();
+    while (step < 4 && top.scrollWidth > top.clientWidth) next();
     [".keeps .button", ".solo-note .button"].forEach((at, i) => {
       const button = top.querySelector<HTMLElement>(at);
       if (!button || button.dataset.cannot !== undefined) return; // its title says why it does nothing
-      if (short > i) button.title = button.getAttribute("aria-label")!;
+      if (step > i + 2) button.title = button.getAttribute("aria-label")!;
       else button.removeAttribute("title");
     });
   };
@@ -167,7 +169,7 @@ const NotHeard = ({ playing }: { playing: boolean }) => (
 
 /** What a name in the top bar opens. */
 function About({ who }: { who: Person }) {
-  const now = who.shape === 0 ? "This is you, at this Mac." : { working: "Working now.", here: `${who.name} has used dawai since you opened it. dawai can’t say yet what it’s doing.`, quiet: "Quiet. Nothing from it for ten minutes." }[who.is ?? "here"];
+  const now = who.shape === 0 ? "This is you, at this Mac." : { working: "Working now.", here: "Here. It used dawai in the last ten minutes, or has something waiting or running.", quiet: "Quiet. Nothing from it for ten minutes." }[who.is ?? "here"];
   return <><Who who={who} /><span>{now}</span></>;
 }
 
@@ -364,7 +366,7 @@ export function Road({ song, now, unused, onOpen }: { song: Song; now: Now; unus
   );
 }
 
-export function AgentsPanel({ song, playing = true, act, agents, onConnect, onChangeKeep }: { song: Song; playing?: boolean; act: Act; agents: boolean; onConnect: () => void; onChangeKeep?: (of: string, bars: number) => void }) {
+export function AgentsPanel({ song, playing = true, act, agents, onConnect, onChangeKeep }: { song: Song; playing?: boolean; act: Act; agents: boolean; onConnect: () => void; onChangeKeep?: (of: string, bars: number, newest?: true) => void }) {
   const refusal = (id: string, text?: string) => text && act.closeRefusal ? { text, onClose: () => act.closeRefusal!(id) } : undefined;
   const inBars = (n: number) => (n <= 1 ? (playing ? "next bar" : "on Play") : `in ${Math.ceil(n)} bars`);
   const barsLeft = (n: number) => (n <= 1 ? "1 bar left" : `${Math.ceil(n)} bars left`);
@@ -402,7 +404,7 @@ export function AgentsPanel({ song, playing = true, act, agents, onConnect, onCh
         <LiveList heading="What’s happened" empty="Changes to the song show up here, and any of them can be undone." gone="No longer listed">
           {byDay(song.happened).flatMap(({ day, line: e }) => [day && <Day key={day.key}>{day.name}</Day>, e.edit
             ? <Row key={e.id} who={e.who} what={e.text} when={e.undone ? `undone by ${e.undone}` : e.when} past={!!e.undone} refusal={refusal(e.id, e.refused)} actions={[{ name: e.undone ? "Redo" : "Undo", cannot: notYet(act, "undo"), label: `${e.undone ? "Redo" : "Undo"}: ${e.text}`, onPress: () => act.undo(e.id) },
-              ...(onChangeKeep && e.keep !== undefined && !e.undone && !notYet(act, "keep") ? [{ name: "Change", label: `Change: ${e.text}`, onPress: () => onChangeKeep(e.id, e.keep!) }] : [])]} />
+              ...(onChangeKeep && e.keep !== undefined && !e.undone && !notYet(act, "keep") ? [{ name: "Change", label: `Change: ${e.text}`, onPress: () => onChangeKeep(e.id, e.keep!, e.newest) }] : [])]} />
             : <PastLine key={e.id} who={e.who}>{e.text}</PastLine>])}
         </LiveList>
       </section>

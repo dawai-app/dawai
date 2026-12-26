@@ -8,13 +8,17 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) type Players = BTreeSet<Id>;
 
-/// Those that run, and those that are still to start.
-pub(crate) fn under_way(stage: &Stage, me: &Who) -> Players {
+/// Those that run now.
+pub(crate) fn running(stage: &Stage, me: &Who) -> impl Iterator<Item = Id> {
     let all = stage.players().into_iter();
-    let running = all.filter_map(|(player, is)| match is {
+    all.filter_map(|(player, is)| match is {
         PlayerIs::Running { by, .. } | PlayerIs::Starting { by } if by == *me => Some(player),
         _ => None,
-    });
+    })
+}
+
+/// Those, and those that are still to start.
+pub(crate) fn under_way(stage: &Stage, me: &Who) -> Players {
     let waiting = stage.waiting().into_iter().filter(|one| one.who == *me);
     let to_start = waiting.flat_map(|one| {
         one.acts.into_iter().filter_map(|act| match act {
@@ -22,7 +26,7 @@ pub(crate) fn under_way(stage: &Stage, me: &Who) -> Players {
             _ => None,
         })
     });
-    running.chain(to_start).collect()
+    running(stage, me).chain(to_start).collect()
 }
 
 /// What became of these, if one of them doesn't run any more: `your player Gaps failed`. And those that are under way now. Why

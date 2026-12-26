@@ -53,5 +53,8 @@ export interface Edit {
   group?: { first: number; name: string; place: number };
   undoes: number[];
   ends?: number; // the group this undo ended. For the file
+  // Bars that it put into the whole song at `at`, or took out from there on, in order: all that comes after is `by` beats later.
+  // `bar` is the bar there and `bars` how many, as they were counted right then. If they went out, `by` and `bars` are below zero
+  moved_bars?: { at: number; by: number; bar: number; bars: number }[];
   did: Fact[];
 }

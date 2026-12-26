@@ -1,3 +1,4 @@
+use crate::actions::{all_back, without_what_comes_back};
 use crate::aside::{Aside, Numbers};
 use crate::history::History;
 use crate::records::Draft;
@@ -6,9 +7,10 @@ use crate::sentence::{
 };
 use crate::value::Field;
 use crate::{
-    Cause, Deed, Fact, Id, Kind, Nodes, Records, Refusal, Step, Value, Why, lookup, rules,
+    Cause, Deed, Fact, Id, Kind, MovedBars, Nodes, Records, Refusal, Step, Value, Why, lookup,
+    rules,
 };
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::sync::Arc;
 
@@ -107,6 +109,9 @@ pub struct Change {
     /// The first change of the group this undo ended, so the name starts a new group. Cancelling a change
     /// doesn't end its group.
     pub ends: Option<u64>,
+    /// Each time it put bars into the whole song or took some out, in order, so whoever goes by bar numbers can follow. Nearly
+    /// always there's none. An undo has what it undoes the other way round, last first.
+    pub moved_bars: Vec<MovedBars>,
     /// In the order they were done.
     pub facts: Vec<Fact>,
 }
@@ -116,6 +121,16 @@ impl Change {
     pub fn shown_title(&self) -> &str {
         self.by.title.as_deref().unwrap_or(&self.title)
     }
+}
+
+/// What became of changes that were cancelled together. Each list has the oldest first.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CancelledAll {
+    /// The change that undid them. Nothing if none could be, or if all had been undone before.
+    pub undo: Option<u64>,
+    pub cancelled: Vec<u64>,
+    /// Something else needs these.
+    pub stay: Vec<u64>,
 }
 
 /// What a change is to whoever made it: something new, going back over what they did, or doing that again.
@@ -316,7 +331,7 @@ impl Song {
     /// Does every step or none, and returns the change's number. `None` if everything was already
     /// as asked, so there's nothing to undo.
     pub fn edit(&mut self, steps: Vec<Step>, by: By) -> Result<Option<u64>, Refusal> {
-        self.edit_in(None, steps, by, None)
+        self.edit_in(None, steps, by, None, vec![])
     }
 
     /// The song as [`edit`](Song::edit) would leave it with these steps, or its refusal of them. Nothing changes, and it takes no
@@ -358,19 +373,22 @@ impl Song {
         steps: Vec<Step>,
         by: By,
     ) -> Result<Option<u64>, Refusal> {
-        self.edit_in(Some(group.into()), steps, by, None)
+        self.edit_in(Some(group.into()), steps, by, None, vec![])
     }
 
     /// The same as both, for an edit that may have been one larger action: [`Outcome::deed`](crate::Outcome::deed). Only its
     /// title is made with that. Its words are kept, and the action isn't.
+    ///
+    /// `moved_bars` is [`Outcome::moved_bars`](crate::Outcome::moved_bars), and is kept with the change.
     pub fn edit_as(
         &mut self,
         deed: Option<&Deed>,
+        moved_bars: Vec<MovedBars>,
         group: Option<&str>,
         steps: Vec<Step>,
         by: By,
     ) -> Result<Option<u64>, Refusal> {
-        self.edit_in(group.map(Arc::from), steps, by, deed)
+        self.edit_in(group.map(Arc::from), steps, by, deed, moved_bars)
     }
 
     /// The next number from the one count that changes, cues and landings share. Never given out
@@ -398,10 +416,11 @@ impl Song {
         steps: Vec<Step>,
         by: By,
         deed: Option<&Deed>,
+        moved_bars: Vec<MovedBars>,
     ) -> Result<Option<u64>, Refusal> {
         self.check_by(&by)?;
         let facts = self.done(steps)?;
-        Ok(self.log_edit(group, facts, by, deed))
+        Ok(self.log_edit(group, facts, by, deed, moved_bars))
     }
 
     /// For facts that have just been done. `None` if there are none.
@@ -411,6 +430,7 @@ impl Song {
         facts: Vec<Fact>,
         by: By,
         deed: Option<&Deed>,
+        moved_bars: Vec<MovedBars>,
     ) -> Option<u64> {
         if facts.is_empty() {
             return None;
@@ -435,6 +455,7 @@ impl Song {
             lines: words.lines,
             undoes: vec![],
             ends: None,
+            moved_bars,
             facts,
         });
         Some(number)
@@ -449,10 +470,14 @@ impl Song {
     /// If it brings back something the group had removed, the history names this change as what made that and its fields, and
     /// not what first did: whoever has the group did take it out and put it back. [`draft_again`](Song::draft_again) is for
     /// making the steps.
+    ///
+    /// `moved_bars` is what these steps move, as in [`edit_as`](Song::edit_as). In the change, what the group had moved comes before
+    /// that, the other way round. What the steps only put back as it was isn't in it.
     pub fn edit_again(
         &mut self,
         group: &str,
         steps: Vec<Step>,
+        moved_bars: Vec<MovedBars>,
         by: By,
     ) -> Result<Option<u64>, Refusal> {
         self.check_by(&by)?;
@@ -471,7 +496,9 @@ impl Song {
         let facts = self.records.change(put);
         let facts = facts.map_err(|r| self.with_who(r, &[]))?;
         let who = by.who.clone();
-        let number = self.log_edit(Some(group.into()), facts, by, None);
+        let back = self.bars_moved_back(&undoes).into_iter();
+        let moved_bars = without_what_comes_back(back.chain(moved_bars));
+        let number = self.log_edit(Some(group.into()), facts, by, None, moved_bars);
         // If nothing was different, what's known about the change before still holds.
         if let Some(last) = number {
             self.started = self.group(&who, group).map(|first| {
@@ -567,13 +594,54 @@ impl Song {
         self.undo_all(&[number], None, by)
     }
 
+    /// Cancels many changes in one, which nobody has heard yet. They come oldest first. If something else needs some of them, those
+    /// stay, with what they need in turn, and all others are cancelled. One undo of it brings them all back.
+    pub fn cancel_all(&mut self, numbers: &[u64], by: By) -> Result<CancelledAll, Refusal> {
+        self.check_by(&by)?;
+        let all = self.history.standing(numbers);
+        if all.is_empty() {
+            return Ok(CancelledAll::default());
+        }
+        if let Ok(undo) = self.undo_all(&all, None, by.clone()) {
+            return Ok(CancelledAll {
+                undo: Some(undo),
+                cancelled: all,
+                stay: vec![],
+            });
+        }
+        let mut cancelled = self.history.those_that_can(&mut self.records, &all);
+        let undo = match cancelled.is_empty() {
+            true => None,
+            // Each of them fitted on top of the others, so all of them do.
+            false => self.undo_all(&cancelled, None, by).ok(),
+        };
+        if undo.is_none() {
+            cancelled.clear();
+        }
+        let is_gone: HashSet<u64> = cancelled.iter().copied().collect();
+        // What only a change that stays has undone is still undone, so nothing is left of it.
+        let stay = all.into_iter().filter(|number| !is_gone.contains(number));
+        let stay = stay.filter(|number| self.undone_by(*number).is_none());
+        Ok(CancelledAll {
+            undo,
+            stay: stay.collect(),
+            cancelled,
+        })
+    }
+
     fn undo_all(&mut self, targets: &[u64], ends: Option<u64>, by: By) -> Result<u64, Refusal> {
         self.check_by(&by)?;
         let mut undoes = vec![];
         // The words for a drag are made from the song as the drag left it: that's now, if this undoes it, and after this if
         // it brings it back.
         let still = targets.iter().filter(|n| self.undone_by(**n).is_none());
-        let as_it_is = self.as_one(&self.really(&still.copied().collect::<Vec<_>>()).1);
+        let still: Vec<u64> = still.copied().collect();
+        // Among several there can be undos, and then no two values say what all of it was.
+        let is_undo = |n: &u64| self.change(*n).is_some_and(|c| !c.undoes.is_empty());
+        let as_it_is = match targets.len() > 1 && targets.iter().any(is_undo) {
+            true => None,
+            false => self.as_one(&self.really(&still).1),
+        };
         let history = &self.history;
         let facts = self.records.change(|draft| {
             undoes = history.undo(draft, targets)?;
@@ -581,6 +649,7 @@ impl Song {
         });
         let facts = facts.map_err(|r| self.with_who(r, &undoes))?;
         let title = self.title_of_undoing(&undoes, as_it_is);
+        let moved_bars = self.bars_moved_back(&undoes);
         let lines = what_an_undo_changed(&self.records, &facts);
         let number = self.new_number();
         self.groups.retain(|_, group| Some(group.first) != ends);
@@ -592,9 +661,18 @@ impl Song {
             lines,
             undoes,
             ends,
+            moved_bars,
             facts,
         });
         Ok(number)
+    }
+
+    /// What undoing these changes moves, the newest first.
+    fn bars_moved_back(&self, undoes: &[u64]) -> Vec<MovedBars> {
+        let undone = undoes.iter().filter_map(|number| self.change(*number));
+        undone
+            .flat_map(|change| all_back(&change.moved_bars))
+            .collect()
     }
 
     /// The first change of the group that this person's next change with this name goes in.
