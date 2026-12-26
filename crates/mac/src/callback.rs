@@ -22,8 +22,9 @@ const LONGEST: Duration = Duration::from_secs(2);
 /// What the device is given: the song, for everyone in the room to hear, if it was handed over to be heard.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Out {
-    /// How far from the song's own level, which is 0. Below that is quieter. It's never made louder, and whatever is over
-    /// what a device can play is held there first.
+    /// What Volume begins at: how far from the song's own level, which is 0. Below that is quieter, and below -60 it's off.
+    /// It's never made louder, and whatever is over what a device can play is held there first. From then on it's as
+    /// [`Speakers::turn`](crate::Speakers::turn) says.
     pub db: f32,
     /// It takes this long to get there, each time a device is opened, and at least 5 ms. A song that hasn't begun yet waits
     /// for the device in silence, and it gets louder during that. So if this is short, the song begins whole.
@@ -44,14 +45,6 @@ impl Out {
         eases: Duration::ZERO,
         muted: true,
     };
-
-    /// What the song is multiplied by. Nothing, if it isn't a number.
-    fn level(self) -> f32 {
-        match self.db {
-            db if db.is_nan() => 0.0,
-            db => 10_f32.powf(db.min(0.0) / 20.0),
-        }
-    }
 
     /// Which part of the way up each heard sample is.
     fn eases(self, rate: u32) -> f64 {
@@ -145,7 +138,7 @@ pub struct Callback {
     voice: Option<Voice>,
     home: Home,
     out: Out,
-    /// What the song is multiplied by now, and by how much that changes with each sample.
+    /// How far this device has got from silence to Volume, from 0 to 1, and by how much that changes with each sample.
     level: f32,
     rises: f32,
     falls: f32,
@@ -185,7 +178,7 @@ impl Callback {
             overloads: counts.overloads(),
             ..Settling::default()
         };
-        let each = |long: Duration| out.level() / (long.as_secs_f32() * rate as f32);
+        let each = |long: Duration| 1.0 / (long.as_secs_f32() * rate as f32);
         Callback {
             voice: Some(voice),
             home,
@@ -243,16 +236,20 @@ impl Callback {
             self.settling = None;
             self.counts.begins();
         }
-        let most = self.out.level();
+        let goes = voice.volume.goes(self.rate);
         // One that leaves has always had another after it, so it needs no look of its own.
         let song_plays = self.settling.is_none() && voice.plays(self.rate);
         if !song_plays {
             voice.keep_silence(samples);
+            // Nobody hears it move meanwhile.
+            for _ in 0..samples {
+                voice.volume.next(&goes);
+            }
             if hush {
                 self.level = 0.0;
             } else if !voice.goes_on() {
                 // What goes on from the middle of a sound has to fade in, once it's heard. A new song hasn't.
-                self.level = (self.level + self.rises * samples as f32).min(most);
+                self.level = (self.level + self.rises * samples as f32).min(1.0);
             }
         }
         self.counts.plays(song_plays);
@@ -266,10 +263,14 @@ impl Callback {
             for (n, sides) in heard.iter_mut().enumerate() {
                 self.level = match hush {
                     true => (self.level - self.falls).max(0.0),
-                    false => (self.level + self.rises).min(most),
+                    false => (self.level + self.rises).min(1.0),
                 };
                 let whole = sides.map(held);
-                let level = self.level * voice.ease.next(self.device, self.eases, whole);
+                let volume = voice.volume.next(&goes);
+                // While it's off nobody hears how loud the device is.
+                let there = if volume > 0.0 { whole } else { [0.0; 2] };
+                let ease = voice.ease.next(self.device, self.eases, there);
+                let level = self.level * volume * ease;
                 *sides = whole.map(|x| x * level);
                 self.counts
                     .after_play(since_play + n as i64, self.rate, *sides);

@@ -26,6 +26,8 @@ pub struct Speakers {
     counts: Arc<Counts>,
     hands: Hands,
     out: Out,
+    /// A person has moved Volume since it was opened.
+    was_turned: bool,
     /// Nothing before the first look.
     state: Arc<Mutex<Option<State>>>,
     /// Saying something makes it look at once.
@@ -91,6 +93,7 @@ impl Speakers {
             counts,
             hands,
             out,
+            was_turned: false,
             state,
             look: Some(look),
             thread: Some(thread),
@@ -111,9 +114,20 @@ impl Speakers {
         self.out.muted
     }
 
-    /// How loud it plays, in dB from the song's own level, or would play if it weren't muted.
+    /// Volume: how loud it plays, in dB from the song's own level, or would play if it weren't muted. Endlessly low if it's off.
     pub fn level(&self) -> f32 {
-        self.out.db
+        self.hands.volume()
+    }
+
+    /// Only for a person's own hand on Volume. See [`Hands::turn`].
+    pub fn turn(&mut self, db: f32) {
+        self.was_turned = true;
+        self.hands.turn(db);
+    }
+
+    /// Whether Volume has been moved since it was opened, also if it's back where it began.
+    pub fn was_turned(&self) -> bool {
+        self.was_turned
     }
 
     /// The song stands still. See [`Hands::rest`].

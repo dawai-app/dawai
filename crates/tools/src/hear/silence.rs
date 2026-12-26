@@ -8,10 +8,29 @@ use crate::names::Names;
 use song::{Hold, Id, Kind, Part, Record, Records, Value};
 use time::Ticks;
 
+/// Why nothing is heard of a track, without words.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Silence {
+    /// This node on it broke on the way.
+    Broke(Id),
+    Muted,
+    LevelOff,
+    /// Nothing on it plays its notes.
+    NoNotesBox,
+    NoClip,
+    /// Its clips have no notes there, or a player gives none.
+    NoNotes,
+    /// None of its Notes boxes plays any of its notes.
+    OutsideBoxes,
+    /// All it plays is recordings, and there's none for any of its notes.
+    NoRecording,
+    Unclear,
+}
+
 /// What to say of a track, once it's known which notes it played.
 pub struct Why {
     /// With no notes in those bars, and with some.
-    each: [String; 2],
+    each: [(Silence, String); 2],
     /// Which notes its Notes boxes play, if nothing else keeps it silent.
     boxes: Option<Boxes>,
     /// Which of its notes have a recording, if that's all it plays and nothing else keeps it silent.
@@ -22,7 +41,7 @@ impl Why {
     /// `stretch` is the bars of the timeline that are played. `None` for clips of the grid.
     pub fn new(names: &Names, track: Id, stretch: Option<(Ticks, Ticks)>) -> Why {
         let each = [0, 1].map(|notes| why(names, track, stretch, notes));
-        let is_known = !each[1].starts_with(&unclear(names, track));
+        let is_known = each[1].0 != Silence::Unclear;
         let recordings = (!is_known).then(|| Recordings::of(names, track)).flatten();
         let boxes = (!is_known).then(|| Boxes::of(names, track)).flatten();
         Why {
@@ -34,8 +53,8 @@ impl Why {
 
     /// What to say in the place of there being no notes, for a player that gives none.
     pub fn with_no_notes(mut self, says: &str) -> Why {
-        if self.each[0] == NO_NOTES {
-            self.each[0] = says.into();
+        if self.each[0].0 == Silence::NoNotes {
+            self.each[0].1 = says.into();
         }
         self
     }
@@ -46,42 +65,60 @@ impl Why {
     }
 
     pub fn says(&self, pitches: &[i64]) -> String {
+        self.with(pitches).1
+    }
+
+    pub fn is(&self, pitches: &[i64]) -> Silence {
+        self.with(pitches).0
+    }
+
+    fn with(&self, pitches: &[i64]) -> (Silence, String) {
         let [without, with] = &self.each;
         if pitches.is_empty() {
             return without.clone();
         }
         // A note outside its box is never heard, whatever recordings there are.
         let boxes = self.boxes.as_ref();
-        let outside = boxes.and_then(|all| all.none_plays(pitches));
+        if let Some(says) = boxes.and_then(|all| all.none_plays(pitches)) {
+            return (Silence::OutsideBoxes, says);
+        }
         let recordings = self.recordings.as_ref();
-        let none = || recordings.and_then(|all| all.has_none_for(pitches));
-        outside.or_else(none).unwrap_or_else(|| with.clone())
+        match recordings.and_then(|all| all.has_none_for(pitches)) {
+            Some(says) => (Silence::NoRecording, says),
+            None => with.clone(),
+        }
     }
 }
 
 const NO_NOTES: &str = "silent. Its clips have no notes in these bars";
 
 /// `silent. It's muted`, without a full stop. `notes` is how many the track plays in those bars.
-fn why(names: &Names, track: Id, stretch: Option<(Ticks, Ticks)>, notes: usize) -> String {
+fn why(
+    names: &Names,
+    track: Id,
+    stretch: Option<(Ticks, Ticks)>,
+    notes: usize,
+) -> (Silence, String) {
     let records = names.records;
     if is_muted(names, track) {
-        return "silent. It's muted".into();
+        return (Silence::Muted, "silent. It's muted".into());
     }
     if is_off(names, track) {
-        return "silent. Its level is off".into();
+        return (Silence::LevelOff, "silent. Its level is off".into());
     }
     let has_box = records.of(Kind::Node).any(|(id, _)| {
         let is_box = info(records, id).is_some_and(|info| info.holds_nodes);
         is_box && track_of(records, id) == Some(track)
     });
     if notes > 0 && !has_box {
-        return "silent. It has no Notes box to play its notes".into();
+        let says = "silent. It has no Notes box to play its notes";
+        return (Silence::NoNotesBox, says.into());
     }
     // What has no notes of its own, such as a reverb, is silent because of what's sent to it.
     if has_box && notes == 0 {
         // Of the grid, only tracks with a clip there have a box that could play.
         let Some((from, to)) = stretch else {
-            return NO_NOTES.into();
+            return (Silence::NoNotes, NO_NOTES.into());
         };
         let plays = |clip: &Id| {
             let time = |field| time_in(records, *clip, field);
@@ -92,11 +129,15 @@ fn why(names: &Names, track: Id, stretch: Option<(Ticks, Ticks)>, notes: usize) 
             at < to && at.0 + long.0 > from.0
         };
         return match timeline(records, track).iter().any(plays) {
-            true => NO_NOTES.into(),
+            true => (Silence::NoNotes, NO_NOTES.into()),
             false if stops_before(records, track, (from, to)) => {
-                format!("silent. It has no clip in these bars. {MAY_RING}")
+                let says = format!("silent. It has no clip in these bars. {MAY_RING}");
+                (Silence::NoClip, says)
             }
-            false => "silent. It has no clip in these bars".into(),
+            false => (
+                Silence::NoClip,
+                "silent. It has no clip in these bars".into(),
+            ),
         };
     }
     // Such as a shared reverb, whose tail is from what was sent to it earlier.
@@ -111,9 +152,10 @@ fn why(names: &Names, track: Id, stretch: Option<(Ticks, Ticks)>, notes: usize) 
     let mut others = records.of(Kind::Track).map(|(id, _)| id);
     let stopped = |other| stretch.is_some_and(|stretch| stops_before(records, other, stretch));
     if !has_box && others.any(|other| is_sent(other) && stopped(other)) {
-        return format!("{}. {MAY_RING}", unclear(names, track));
+        let says = format!("{}. {MAY_RING}", unclear(names, track));
+        return (Silence::Unclear, says);
     }
-    unclear(names, track)
+    (Silence::Unclear, unclear(names, track))
 }
 
 const MAY_RING: &str = "If something from before should still ring there, start at the bar where it began: hear only \
@@ -234,7 +276,7 @@ mod tests {
     fn reason(small: &Small, track: Id, bars: (i64, i64), notes: usize) -> String {
         let bar = |n: i64| Ticks::from_quarters(4.0 * (n - 1) as f64);
         let names = Names::new(small.made.song().records());
-        why(&names, track, Some((bar(bars.0), bar(bars.1 + 1))), notes)
+        why(&names, track, Some((bar(bars.0), bar(bars.1 + 1))), notes).1
     }
 
     #[test]
