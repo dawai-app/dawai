@@ -544,6 +544,7 @@ export function Views() {
       },
       removeMarks: (ids) => retimed((o) => ({ tempos: o.tempos.filter((x) => !ids.includes(x.id)), signatures: o.signatures.filter((x) => !ids.includes(x.id)) })),
       setKey: (key) => set((o) => ({ ...o, key })),
+      setAim: (aim) => set((o) => ({ ...o, aim })),
       volume: (db) => setVolume((v) => ({ ...v, db, moved: true })),
       turnTempo: (bpm) => { tempo.current = bpm; set((o) => ({ ...o, tempoMoved: { who: you } })); },
       letGoTempo() {},

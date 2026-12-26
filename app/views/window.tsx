@@ -7,6 +7,7 @@ import { AgentsPanel, Frame, Macros, Road, SoundTrouble, TopBar, changeRow, goin
 import { Selected, Tools } from "./buttons.tsx";
 import { useChosen, type Choice } from "./chosen.ts";
 import { Export, NO_EXPORT } from "./export.tsx";
+import { Mastering } from "./mastering.tsx";
 import { Measure } from "./measure.tsx";
 import { kept, NOTHING_MEASURED } from "./measured.ts";
 import type { KeepAsked } from "./keep.tsx";
@@ -425,7 +426,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
         {putBox && putAt.current && <PutBox key={putBox.n} put={putBox} under={putAt.current} change={changePut} onClose={() => setPutBox(undefined)} />}
       </>}
       panel={panel}
-      master={!none && song.exports && <Export song={song} act={act} state={exporting} set={setExporting} />}
+      master={!none && <><Mastering song={song} act={act} measured={measured.latest.song} />{song.exports && <Export song={song} act={act} state={exporting} set={setExporting} />}</>}
       measurements={!none && song.measuring && <Measure song={song} act={act} state={measured} set={setMeasured} selected={selected} onShow={showMeasured} />}
       onPanel={setPanel}
       clipped={!none && song.master?.clipped}

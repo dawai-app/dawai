@@ -395,7 +395,7 @@ export interface Volume { db: number | "off"; moved?: true; muted?: true; no_sou
 /** Everything, as it was after change `number`. `answers`: those this window hasn't had yet, refusals too. `happened`: the newest
  *  changes until then, oldest first, also from before dawai was started: as many as make 200 lines, and at most 1 MB of them. Of a
  *  group there's only the last, also in `undoes`. A dawai from before it could say so leaves it out. */
-export interface Whole { is: "whole"; number: number; song: Thing[]; people: Someone[]; waiting: Waiting[]; plays: Plays[]; loop?: Looping; solo?: Solo; bars?: NextBar[]; playback: Playback; saving: Saving; volume?: Volume; next: Next; moved: Moved[]; taken: Taken[]; tempo_taken?: TempoTaken | null; turned_on?: TurnedOn[]; given?: Given[]; players?: PlayerNow[]; keeps?: ChangeableKeep[]; exports?: Exporting[]; not_loaded?: NotLoaded[]; measuring?: Measuring | null; happened?: { change: Past; tracks?: Id[]; together?: string }[]; gone?: Partial<Record<Id, string>>; answers: (Answer | Refused)[] }
+export interface Whole { is: "whole"; number: number; song: Thing[]; people: Someone[]; waiting: Waiting[]; plays: Plays[]; loop?: Looping; solo?: Solo; bars?: NextBar[]; playback: Playback; saving: Saving; volume?: Volume; next: Next; moved: Moved[]; taken: Taken[]; tempo_taken?: TempoTaken | null; turned_on?: TurnedOn[]; given?: Given[]; players?: PlayerNow[]; keeps?: ChangeableKeep[]; exports?: Exporting[]; not_loaded?: NotLoaded[]; measuring?: Measuring | null; louder?: Louder | null; happened?: { change: Past; tracks?: Id[]; together?: string }[]; gone?: Partial<Record<Id, string>>; answers: (Answer | Refused)[] }
 /** `tracks`: what it's about, Master too, whether it has landed or not. A dawai from before it could say so leaves it out.
  *  `answer`: only for the window that asked for it. `ids`: what its new things are called. `outcome`: what the edit did that
  *  isn't plain from the change. `together`: the words for the whole
@@ -523,6 +523,9 @@ export type Exporting = { export: number; name: string; by: string; by_name?: st
   | { how: "cancelled" });
 /** Those that aren't done, and the newest that have ended, oldest first. They go on when another song is opened. It's sent
  *  when anything in it differs from what was sent last, `done` in whole hundredths. */
+/** The box on Master that makes it louder, such as its limiter, and by which setting. null: there's none. */
+export interface Louder { set: Id; field: string }
+export interface LouderNow { is: "louder"; louder: Louder | null }
 export interface ExportsNow { is: "exports"; exports: Exporting[] }
 /** What's being measured, or was last. There's only one, and none once another song is open. `measuring` is its number, never used
  *  again while dawai runs. `bars`: which they are, also for the whole song. `after`: the song's newest change when it was asked for,
@@ -600,7 +603,7 @@ export interface Fault { is: "fault"; wrong: string; fix: string; quiet?: true }
 /** dawai is about to stop, on purpose. */
 export interface Stopping { is: "stopping" }
 
-export type FromDawai = Hello | No | NodeList | Whole | Changed | PeopleNow | WaitingNow | PlaysNow | LoopNow | SoloNow | BarsNow | PlaybackNow | SavingNow | VolumeNow | NextNow | MovedNow | TakenNow | TempoTakenNow | TurnedOnNow | GivenNow | NotLoadedNow | PlayersNow | KeepsNow | ExportsNow | MeasuringNow | Answer | Refused | Fault | Stopping;
+export type FromDawai = Hello | No | NodeList | Whole | Changed | PeopleNow | WaitingNow | PlaysNow | LoopNow | SoloNow | BarsNow | PlaybackNow | SavingNow | VolumeNow | NextNow | MovedNow | TakenNow | TempoTakenNow | TurnedOnNow | GivenNow | NotLoadedNow | PlayersNow | KeepsNow | ExportsNow | LouderNow | MeasuringNow | Answer | Refused | Fault | Stopping;
 export type FromWindow = WindowHello | Ask | Chose | Here;
 
 // The second connection. The window says `hello` there too, with the `window` it was given, and dawai says nothing back.

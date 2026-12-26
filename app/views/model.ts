@@ -93,7 +93,7 @@ export interface Hand { who: Person; on: boolean; value: number; text: string; o
 export type Channel = Omit<Track, "colour"> & { colour?: number };
 /** Master, the track "main". It isn't among the song's `tracks`: it has no clips, and it can't be removed, muted, soloed or sent anywhere. */
 /** `limited`: a limiter comes after the place where an effect is added. */
-export type Master = Channel & { clipped?: boolean; limited?: boolean }; // it has been over 0 dB, and stays said until it's cleared
+export type Master = Channel & { clipped?: boolean; limited?: boolean; end?: string }; // `end`: the box whose sound goes out, where a last one can be added // it has been over 0 dB, and stays said until it's cleared
 /** Every track, and then Master: for what goes by a box or by a track's sound. */
 export const channels = ({ tracks, master }: Pick<Song, "tracks" | "master">): readonly Channel[] => (master ? [...tracks, master] : tracks);
 
@@ -283,6 +283,8 @@ export interface Song {
   recordings?: readonly { id: string; name: string }[]; // in the order they came in
   exports?: readonly Exporting[]; // only from a dawai that can export for a window
   measuring?: Measurements; // the same, for measuring
+  limiter?: { box: string; push: string }; // the one on Master that dawai would turn up, and its Push
+  aim?: number; // the loudness to aim for, in LUFS
 }
 
 /** A sound that comes with dawai. */
@@ -448,6 +450,7 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   moveMarks: (ids: string[], at: number) => void | Promise<unknown>; // those of one mark in the ruler, to the bar line at `at`
   removeMarks: (ids: string[]) => void | Promise<unknown>;
   setKey: (key?: string) => Wrong | Promise<Wrong>; // none for no key
+  setAim: (aim: number) => Wrong | Promise<Wrong>;
   box: (track: string, box: string, does: "switch" | "restart" | "duplicate" | "sample" | "remove" | "earlier" | "later") => void | Promise<string | void>; // a box in a track's sound. It answers once it's done, with a copy's id
   renameBox: (track: string, box: string, name: string) => Wrong | Promise<Wrong>;
   /** What a box listens to, in place of all it did. Without `from`, its own sound. Without `tap`, the one it had. */

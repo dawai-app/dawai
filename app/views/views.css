@@ -455,6 +455,12 @@
 .view > .pickbar { flex: none; margin-bottom: 8px; padding-block: 6px; }
 .pickbar .refused { display: block; font-weight: 400; }
 
+/* Loudness and the limiter, in the Master tab. */
+.mastering, .mastering > section { display: grid; gap: 8px; }
+.mastering p { margin: 0; }
+.mastering .pair { display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: center; gap: 8px; }
+.mastering .knobs { display: flex; gap: 14px; }
+
 /* Export, in the Master tab. */
 .export, .export-form { display: grid; gap: 8px; }
 .export .refusal { margin: 0; }

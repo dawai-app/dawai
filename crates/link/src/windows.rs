@@ -662,6 +662,7 @@ impl Windows {
             keeps: messages::keeps(stage.changeable()),
             exports: exports::told(&dawai.exports(), &self.you),
             measuring: measuring::told(dawai.measurement().as_ref()),
+            louder: messages::louder(stage.song().records().final_mix_louder()),
             ..self.now.clone()
         };
         // While a song opens, each recording that arrives makes another list of all that are left.
@@ -709,6 +710,7 @@ impl Windows {
         let not_loaded = now.not_loaded_since(&self.now);
         let players = now.players_since(&self.now);
         let keeps = now.keeps_since(&self.now);
+        let louder = now.louder_since(&self.now);
         all.extend(new.into_iter().map(|text| (None, Text::new(text.into()))));
         self.now = now;
         if !self.is_anyone_there() {
@@ -734,6 +736,7 @@ impl Windows {
         all.extend(not_loaded.map(|text| (None, Text::new(text.into()))));
         all.extend(players.map(|text| (None, Text::new(text.into()))));
         all.extend(keeps.map(|text| (None, Text::new(text.into()))));
+        all.extend(louder.map(|text| (None, Text::new(text.into()))));
         // And so a window still has a track as soloed when it's told that it was removed, and can say so.
         all.extend(soloed.map(|text| (None, Text::new(text.into()))));
         let mut behind = vec![];
