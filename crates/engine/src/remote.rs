@@ -106,13 +106,22 @@ pub enum Why {
     Stopped,
 }
 
+/// A node that failed. A node that's made again has another `serial`. `nth`: which failure of this player it was, from 1.
+struct Off {
+    serial: u64,
+    nth: u64,
+    failed: Failed,
+}
+
 /// The other end of a player. Keep it on any thread but the audio one.
 pub struct Remote {
     asks: Producer<Ask>,
     moves: Producer<Move>,
     failed: Consumer<(u64, Failed)>,
-    /// Those that have been read from there, each with its number: a node that's made again has another one.
-    off: Vec<(u64, Failed)>,
+    /// Those that have been read from there.
+    off: Vec<Off>,
+    /// How many failures have been read from there.
+    failures: u64,
     landed: Consumer<(u64, i64)>,
     over: Consumer<u64>,
     back: Consumer<Box<Swap>>,
@@ -222,6 +231,7 @@ pub(crate) fn connect(ready: &mut Ready, start: Start) -> (Line, Remote) {
         moves: asks_to_move,
         failed,
         off: vec![],
+        failures: 0,
         landed,
         over,
         back,
@@ -698,19 +708,32 @@ impl Remote {
     /// The next node that failed since this was last asked.
     pub fn failed(&mut self) -> Option<Failed> {
         let (serial, failed) = self.failed.pop().ok()?;
-        self.off.push((serial, failed));
+        self.failures += 1;
+        self.off.push(Off {
+            serial,
+            nth: self.failures,
+            failed,
+        });
         Some(failed)
     }
 
     /// The nodes that failed and are still switched off because of it. A plan that has been asked for counts already: a node that it
     /// makes again isn't one of them any more, and neither is one that it leaves out.
     pub fn off(&mut self) -> Vec<Failed> {
+        self.off_by_number().map(|(failed, _)| failed).collect()
+    }
+
+    /// The same, each with which failure of this player it was, from 1. So one that began anew and failed again can be told from
+    /// one that has been off all along.
+    pub fn off_by_number(&mut self) -> impl Iterator<Item = (Failed, u64)> {
         while self.failed().is_some() {}
         let (nodes, each) = (&self.described.nodes.all, &self.described.each);
-        self.off.retain(|(serial, failed)| {
+        self.off.retain(|off| {
             let mut all = nodes.iter().zip(each);
-            all.any(|(n, known)| n.id == failed.node && known.serial == *serial && !known.leaves)
+            all.any(|(n, known)| {
+                n.id == off.failed.node && known.serial == off.serial && !known.leaves
+            })
         });
-        self.off.iter().map(|(_, failed)| *failed).collect()
+        self.off.iter().map(|off| (off.failed, off.nth))
     }
 }

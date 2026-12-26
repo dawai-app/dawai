@@ -1,11 +1,11 @@
 //! What a person does to what tracks play, as a window asks for it: launch a clip or a row, start and stop players, stop tracks, give them back to the
-//! song, solo them, ramp settings, stop a ramp, and give back settings that were taken from the song. It becomes the same acts as
+//! song, solo them, ramp settings, stop a ramp, start again what failed, and give back settings that were taken from the song. It becomes the same acts as
 //! an agent's cue.
 use serde_json::Value as Json;
 use song::{Id, Kind, LONGEST, NoteNames, Records};
 use stage::{Act, Long, When};
 
-/// What a request asks for. `when`: only if it says a moment itself, or is a solo, stops a ramp or gives a setting back, which lands now unless it says another.
+/// What a request asks for. `when`: only if it says a moment itself, or is a solo, stops a ramp, gives a setting back or starts something again, which lands now unless it says another.
 pub struct Performs {
     pub title: String,
     pub acts: Vec<Act>,
@@ -93,7 +93,7 @@ fn ramp_title(records: &Records, node: Id, setting: &str, to: f64, bars: u32) ->
     format!("Ramp {name} to {to} over {bars} bar{s}")
 }
 
-/// What `launch`, `start`, `stop`, `back`, `solo`, `unsolo`, `ramp`, `stop_ramp` or `give_back` is to do, or why it can't be read. `sound` is the song as it's heard
+/// What `launch`, `start`, `stop`, `back`, `solo`, `unsolo`, `ramp`, `stop_ramp`, `give_back` or `restart` is to do, or why it can't be read. `sound` is the song as it's heard
 /// now.
 pub fn read<'a>(
     what: &str,
@@ -226,12 +226,22 @@ pub fn read<'a>(
             let title = "Turn a setting back on".into();
             (title, vec![Act::GiveBack { node, setting }])
         }
+        // One that failed, or all that did on a track. Whether it still has to be is for whoever plays the song.
+        "restart" => {
+            let heard = [records, sound];
+            let node = one_heard(field("node"), Kind::Node, heard);
+            let (node, of) = node.or_else(|_| one_heard(field("node"), Kind::Track, heard))?;
+            let title = format!("Start {} again", of.name(node).unwrap_or_default());
+            (title, vec![Act::Restart { node }])
+        }
         _ => return Err("it doesn't say what to do".into()),
     };
     // It's how a person listens, or has their hand on the song, so like their edits it's heard at once.
     // A player stops at once, as in "Stop agents".
-    let now = matches!(what, "solo" | "unsolo" | "give_back" | "stop_ramp")
-        || (what == "stop" && field("player").is_some());
+    let now = matches!(
+        what,
+        "solo" | "unsolo" | "give_back" | "stop_ramp" | "restart"
+    ) || (what == "stop" && field("player").is_some());
     let when = when.or_else(|| now.then_some(When::Now));
     Ok(Performs { title, acts, when })
 }
