@@ -1,6 +1,7 @@
 // Connecting an agent: the button after the names, and the steps it opens.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button, CopyBox, Heading, PanelUnder } from "../look/index.ts";
+import { onDay } from "./days.ts";
 import type { Act, Connection, Song, Trouble } from "./model.ts";
 
 const WORDS = "Connect an agent", LEAST = 76; // pixels: what the names keep, which is room for "You"
@@ -117,7 +118,7 @@ function Steps({ act, agents, trouble, nobody, onCopied, onNewKey, onClose }: { 
     return (<>
       {none}
       {at.isNew && <p>The old key was damaged, so there’s a new one. Do step 1 again in each app you connected before, then start that app again.</p>}
-      {at.made !== undefined && <p>You made a new key {dayOf(at.made)}. An app you connected before that needs step 1 again.</p>}
+      {at.made !== undefined && <p>You made a new key {onDay(at.made)}. An app you connected before that needs step 1 again.</p>}
       <ol>
         <li>
           <p>Keep dawai open, and tell the agent’s app where it is.{!again && " Once is enough."}</p>
@@ -157,13 +158,6 @@ function Ways({ at, other, onCopied }: { at: Connection; other: string; onCopied
     <CopyBox label="The address for any other app" text={hidden} copies={at.address} onCopied={onCopied} />
     <p>Your private key is in both, and Terminal shows it too. Don’t share them, or a picture of them.</p>
   </>);
-}
-
-/** "today" or "on 23 December", with the year if it's another one. */
-function dayOf(at: number, now = new Date()) {
-  const day = new Date(at);
-  if (day.toDateString() === now.toDateString()) return "today";
-  return `on ${day.getDate()} ${day.toLocaleDateString("en-GB", { month: "long" })}${day.getFullYear() === now.getFullYear() ? "" : ` ${day.getFullYear()}`}`;
 }
 
 /** Claude Code refuses a name it has already, so with a new key the old one goes first. If there was none, it's still added. */

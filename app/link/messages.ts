@@ -186,7 +186,8 @@ export interface Asks {
   /** From `on` to `off`, what a person sets a knob to while the song plays is written into its automation, from the moment it's taken.
    *  That's no edit until the knob is let go. An `edit` that only sets such settings is a knob taken and let go at once, and is
    *  answered with the change that wrote it. One at a time for all windows, and it goes off by itself when the last window goes,
-   *  another song is opened, or what it wrote is undone. The answer to `off` has `recorded`. Off when it's off already is fine. */
+   *  another song is opened, or what it wrote is undone. The answer to `off` has `recorded`, and if that isn't empty,
+   *  the number of a change whose undo takes back all of it. Off when it's off already is fine. */
   record: { set: "on" | "off" };
   /** A person presses a key: this note is heard now through its track, also while the song is stopped, which then stays where it is. It's
    *  never in the song, the log or undo. `pitch` is 0 to 127, where 60 is middle C, and `velocity` 1 to 127. `note` is a whole number of the window's own.
@@ -287,8 +288,8 @@ export interface Here { is: "here" }
 /** `version` is always first looked at: if it's another one, dawai has to be opened again and nothing else here counts.
  *  `run` is new for each song that's opened, and so each time dawai starts too. `started` only
  *  changes when dawai starts, and is only there for what the window says. `opened_by`: who opened this song in place of another, "You" for the
- *  person at this Mac. `before`: that other one, by its name in `songs`. `notes`: what was wrong with this song when it was opened,
- *  in sentences for a person. It's the same each time a window comes to this `run`. `window` is this window's name, to come back with. `you` is who its edits are by.
+ *  person at this Mac. `before`: that other one, by its name in `songs`. `notes`: what was wrong with this song when it was opened
+ *  and isn't in `troubles`, in sentences for a person. It's the same each time a window comes to this `run`. `window` is this window's name, to come back with. `you` is who its edits are by.
  *  `takes`: what can be asked for. The rest is off. `back`: it was connected before, and `until` is the last request that
  *  got here. Any later one was never made. It's left out if this is another run, or if too many answers were missed. */
 export interface Hello { is: "hello"; version: number; run: string; started: string; opened_by?: string; before?: string; notes?: string[]; window: string; you: string; takes: string[]; back?: { until: number } }
@@ -404,6 +405,19 @@ export interface NextBar { bar: number; long: number; running: number; goes?: tr
 export interface Playback { playing: boolean; turn: number; place: Playing; unheard: boolean; heard?: boolean; silent?: boolean; by?: string; would_be_heard?: true; stopped_by?: string }
 /** `never`: this dawai can't save, so all is gone when it stops. `failing`: it can't right now, and `why` is for a person. */
 export type Saving = { saving: "never" } | { saving: "yes" } | { saving: "failing"; why: string };
+/** What's wrong with a song that's open all the same. The window has the words. `end_lost`: the last changes are missing. `after`:
+ *  when the last one that's there was made, in milliseconds since the start of 1970, if that's known. `history_lost`: none of the
+ *  history can be read, so the song is as it was last written whole. `oldest_lost`: nothing is missing, but its oldest changes
+ *  can't be undone. `cant_tell_who_has_it`: the disk can't say whether a song is open elsewhere. `nearly_full`: everything that
+ *  was done is saved, and something else can't be written. It's the only one that can be over. `not_remembered`: the next time
+ *  dawai may open another song. */
+export type Trouble =
+  | { what: "end_lost"; after?: number }
+  | { what: "history_lost" }
+  | { what: "oldest_lost" }
+  | { what: "cant_tell_who_has_it" }
+  | { what: "nearly_full" }
+  | { what: "not_remembered" };
 
 /** How loud a person hears it here. `moved`: since dawai started, which is always at -24. `muted`: dawai was started so, and the
  *  device gets silence whatever this is at. `no_sound`: this dawai has nothing to play on, and won't have. */
@@ -424,6 +438,7 @@ export interface Whole {
   bars?: NextBar[];
   playback: Playback;
   saving: Saving;
+  troubles?: Trouble[];
   volume?: Volume;
   next: Next;
   moved: Moved[];
@@ -631,6 +646,8 @@ export interface SoloNow { is: "solo"; solo: Solo }
 export interface BarsNow { is: "bars"; bars: NextBar[] }
 export interface PlaybackNow { is: "playback"; playback: Playback }
 export interface SavingNow { is: "saving"; saving: Saving }
+/** All there are now, in no order. */
+export interface TroublesNow { is: "troubles"; troubles: Trouble[] }
 export interface VolumeNow { is: "volume"; volume: Volume }
 export interface NextNow { is: "next"; next: Next }
 
@@ -702,6 +719,7 @@ export type FromDawai =
   | BarsNow
   | PlaybackNow
   | SavingNow
+  | TroublesNow
   | VolumeNow
   | NextNow
   | MovedNow

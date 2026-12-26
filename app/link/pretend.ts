@@ -2,6 +2,7 @@
 // edit is done as it was asked, without looking whether it may be.
 import type { Connect, Hears, Line } from "./dawai.ts";
 import type {
+  Trouble,
   AboutFile,
   Ask,
   Chose,
@@ -152,6 +153,7 @@ export class Pretend {
   exports: Exporting[] = [];
   measured: Measuring | null = null;
   saving: Whole["saving"] = { saving: "never" };
+  troubles: Trouble[] = [];
   volume: NonNullable<Whole["volume"]> = { db: -24 };
   next: Whole["next"] = {};
   /** What a hand holds. As it knows no curves, only for as long as that's on it. */
@@ -318,6 +320,7 @@ export class Pretend {
       solo,
       bars,
       saving,
+      troubles,
       volume,
       next,
       moved,
@@ -339,6 +342,7 @@ export class Pretend {
       bars,
       playback,
       saving,
+      troubles,
       volume,
       next,
       moved,
