@@ -1,0 +1,265 @@
+//! Volume, from a window's request to what the device is given, with the real song and a pretend device.
+use common::Pretend;
+use dawai::{Moves, OpenSong, Owner, test_song};
+use mac::{Out, Speakers};
+use serde_json::{Value, json};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::time::Duration;
+use window::Window;
+
+#[path = "../../mac/tests/common/mod.rs"]
+mod common;
+#[path = "../../link/tests/common/window.rs"]
+mod window;
+
+const RATE: u32 = 48_000;
+const SECRET: &str = "secret";
+
+/// A dawai that was started as a person starts it, on a pretend device.
+struct Running {
+    device: Pretend,
+    owner: Owner,
+    port: u16,
+}
+
+fn usual() -> Out {
+    let words = "--data /a --agents-port 0 --window-port 0 --songs /b".split(' ');
+    dawai::launch::read(words.map(Into::into)).unwrap().out()
+}
+
+fn started(out: Out) -> Running {
+    let device = Pretend::with(1, RATE);
+    let moves = Moves::Speakers(Speakers::open(device.clone(), out).unwrap());
+    let make = || OpenSong::new(test_song(1).unwrap(), moves);
+    let owner = Owner::start(dawai::windows("run".into(), &dawai::You::nobody()), make).unwrap();
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let door = link::Door {
+        secret: SECRET.into(),
+        pages: vec![],
+    };
+    let hears = owner.clone();
+    link::open(listener, door, move |heard| hears.window(heard)).unwrap();
+    Running {
+        device,
+        owner,
+        port,
+    }
+}
+
+impl Running {
+    /// A window, and what it's told of Volume first.
+    fn window(&self) -> (Window, Value) {
+        let mut window = Window::at(self.port, None).unwrap();
+        let (_, whole) = window.greet(SECRET, None);
+        (window, whole["volume"].clone())
+    }
+
+    fn ask(&self, samples: usize) -> Vec<f32> {
+        let mut sound = vec![];
+        while sound.len() < samples * 2 {
+            let left = samples - sound.len() / 2;
+            sound.extend(self.device.ask(left.min(480), 2));
+        }
+        sound
+    }
+
+    /// What the device plays at, in dB.
+    fn level(&self) -> f32 {
+        let now = |song: &mut OpenSong| song.how_are_you().sound.unwrap().level;
+        self.owner.ask(now).unwrap()
+    }
+}
+
+/// Asks, and waits until it's done.
+fn asks(window: &mut Window, what: Value) {
+    let ask = window.asks(what);
+    let answer = window.until(ask).pop().unwrap();
+    assert_ne!(answer["is"], "refused", "{answer}");
+}
+
+fn turns(window: &mut Window, to: Value) {
+    asks(window, json!({"is": "volume", "to": to}));
+}
+
+fn rendered() -> Vec<[f32; 2]> {
+    let mut sound = vec![];
+    let open = OpenSong::new(test_song(1).unwrap(), Moves::Nothing);
+    let render = open.to_render();
+    render.run(|piece| sound.extend_from_slice(piece)).unwrap();
+    sound
+}
+
+/// Whatever is heard is the song times one number, and that never rises faster than 30 dB a second. `was`: what it was at
+/// before, and `gives` where it is after.
+#[track_caller]
+fn never_rises_faster(heard: &[f32], song: &[f32], was: f32) -> f32 {
+    let up = 10_f32.powf(30.0 / 20.0 / RATE as f32);
+    let mut most = was;
+    for (i, (heard, song)) in heard.iter().zip(song).enumerate() {
+        if i % 2 == 0 {
+            most = (most * up).min(1.0);
+        }
+        let loudest = song.abs() * most * 1.002 + 0.000_01;
+        assert!(heard.abs() <= loudest, "{heard} at {i}, and not {loudest}");
+    }
+    most
+}
+
+#[test]
+fn it_starts_at_24_below_and_a_hand_in_a_window_turns_it_up_slowly() {
+    let song = rendered();
+    let song = song.as_flattened();
+    let it = started(Out {
+        eases: Duration::ZERO,
+        ..usual()
+    });
+    let (mut window, first) = it.window();
+    assert_eq!(first, json!({"db": -24.0}));
+    it.ask(4_800);
+    asks(&mut window, json!({"is": "play"}));
+    let quiet = it.ask(24_000);
+    let start = 10_f32.powf(-24.0 / 20.0);
+    let was = never_rises_faster(&quiet, song, start);
+    assert!(was > start, "that's the most it could be by now");
+    for (heard, song) in quiet.iter().zip(song) {
+        assert!((heard - song * start).abs() < 0.000_01);
+    }
+    turns(&mut window, json!(0));
+    let loud = it.ask(60_000);
+    never_rises_faster(&loud, &song[48_000..], start);
+    // From then on it's the song itself.
+    assert!(loud[80_000..] == song[128_000..168_000]);
+    assert!(loud[80_000..].iter().any(|x| x.abs() > 0.01));
+}
+
+/// Two windows, one that goes and one that comes, pressing everything else there is: nothing of it moves Volume.
+#[test]
+fn nothing_but_that_request_moves_it() {
+    let it = started(usual());
+    let (mut one, _) = it.window();
+    turns(&mut one, json!(-30));
+    let now = json!({"db": -30.0, "moved": true});
+    let (mut two, first) = it.window();
+    assert_eq!(first, now);
+    two.close();
+    it.ask(960);
+    let (mut two, first) = it.window();
+    assert_eq!(first, now);
+    for what in ["play", "pause", "play", "silence", "stop_agents"] {
+        asks(&mut two, json!({"is": what}));
+        it.ask(960);
+        assert_eq!(it.level(), -30.0, "{what}");
+    }
+    // Nor does anything on standard input, or from an agent.
+    for line in [
+        r#"{"do":"volume","to":0}"#,
+        r#"{"do":"play","volume":0}"#,
+        r#"{"do":"how are you"}"#,
+    ] {
+        let answer = move |song: &mut OpenSong| dawai::outside::answer(song, line);
+        it.owner.ask(answer).unwrap();
+        assert_eq!(it.level(), -30.0, "{line}");
+    }
+    drop((one, two));
+    it.ask(960);
+    assert_eq!(it.level(), -30.0);
+}
+
+#[test]
+fn the_song_and_its_render_are_the_same_before_and_after() {
+    let it = started(usual());
+    let (mut window, _) = it.window();
+    let all = |song: &mut OpenSong| {
+        let records = song.stage().song().records();
+        let text: Vec<String> = records.iter().map(|one| format!("{one:?}")).collect();
+        let (mut sound, changes) = (vec![], song.stage().song().since(0).count());
+        let render = song.to_render();
+        render.run(|piece| sound.extend_from_slice(piece)).unwrap();
+        (text, changes, sound)
+    };
+    let before = it.owner.ask(all).unwrap();
+    for to in [json!(0), json!("off"), json!(-12)] {
+        turns(&mut window, to);
+    }
+    let after = it.owner.ask(all).unwrap();
+    assert_eq!((&before.0, before.1), (&after.0, after.1));
+    assert!(before.2 == after.2);
+}
+
+#[test]
+fn muted_stays_silent_whatever_it_says() {
+    let it = started(Out {
+        muted: true,
+        ..usual()
+    });
+    let (mut window, first) = it.window();
+    assert_eq!(first, json!({"db": -24.0, "muted": true}));
+    it.ask(4_800);
+    asks(&mut window, json!({"is": "play"}));
+    for to in [json!(0), json!(-3), json!("off"), json!(0)] {
+        turns(&mut window, to);
+        assert!(it.ask(20_000).iter().all(|x| x.to_bits() == 0));
+    }
+    let sound = |song: &mut OpenSong| song.how_are_you().sound.unwrap();
+    let sound = it.owner.ask(sound).unwrap();
+    assert_eq!((sound.given, sound.is_muted), (None, true));
+    // It's counted as if it were heard, and by now it's louder than it ever was at the start.
+    assert!(sound.would_be > Some(sound.song.unwrap() - 12.0));
+}
+
+#[test]
+fn without_a_device_there_is_no_sound_to_turn_up() {
+    let mut open = OpenSong::new(test_song(1).unwrap(), Moves::Steps);
+    link::Dawai::turns_the_volume(&mut open, Some(0.0));
+    let now = link::Dawai::volume(&open);
+    assert_eq!((now.has_no_sound, now.was_moved), (true, false));
+}
+
+/// Two hands at once in two windows, and a computer that's busy with something else. The answers come from two
+/// connections in any order, so each window waits for its own. The last one that's answered counts, in both.
+#[test]
+fn of_two_windows_the_last_hand_counts_and_nothing_jumps() {
+    let busy = Arc::new(AtomicBool::new(true));
+    let others = (0..4).map(|_| {
+        let busy = busy.clone();
+        std::thread::spawn(move || {
+            while busy.load(Relaxed) {
+                std::hint::spin_loop()
+            }
+        })
+    });
+    let others: Vec<_> = others.collect();
+    let song = rendered();
+    let song = song.as_flattened();
+    let it = started(Out {
+        eases: Duration::ZERO,
+        ..usual()
+    });
+    let (mut one, _) = it.window();
+    let (mut two, _) = it.window();
+    it.ask(4_800);
+    asks(&mut one, json!({"is": "play"}));
+    let (mut most, mut from) = (10_f32.powf(-24.0 / 20.0), 0);
+    for round in 0..40 {
+        let (up, down) = (one.asks(volume(0.0)), two.asks(volume(-40.0)));
+        let heard = it.ask(480);
+        most = never_rises_faster(&heard, &song[from..], most);
+        from += heard.len();
+        one.until(up);
+        two.until(down);
+        let last = json!(-f64::from(round % 7));
+        turns(&mut one, last.clone());
+        assert_eq!(json!(f64::from(it.level())), json!(last.as_f64().unwrap()));
+        // The other one hears of it too, if not at once.
+        let is_last = |now: &Value| now["volume"]["db"].as_f64() == last.as_f64();
+        while !is_last(&two.hear().unwrap()) {}
+    }
+    busy.store(false, Relaxed);
+    others.into_iter().for_each(|one| one.join().unwrap());
+}
+
+fn volume(to: f64) -> Value {
+    json!({"is": "volume", "to": to})
+}

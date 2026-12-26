@@ -5,6 +5,7 @@
 //! never frees one.
 use crate::callback::Ease;
 use crate::keep::{Keep, Kept, keep};
+use crate::volume::{Volume, Wanted};
 use engine::Player;
 use kit::BLOCK;
 use rtrb::{Consumer, Producer, PushError, RingBuffer};
@@ -172,6 +173,7 @@ pub struct Hands {
     keeps: Producer<Box<Keep>>,
     kept: Consumer<Box<Keep>>,
     rest: Arc<Rest>,
+    volume: Wanted,
 }
 
 impl Hands {
@@ -227,6 +229,17 @@ impl Hands {
         self.rest.now.store(false, Relaxed);
     }
 
+    /// How loud a person wants to hear it here, in dB from the song's own level. Upward it follows at 30 dB a second at most,
+    /// whatever is asked for and however often, and downward in 5 ms. Nothing is above 0. Below -60, and what isn't a number, is off.
+    pub fn turn(&self, db: f32) {
+        self.volume.set(db);
+    }
+
+    /// Where it was turned last, or began. Endlessly low if it's off.
+    pub fn volume(&self) -> f32 {
+        self.volume.db()
+    }
+
     /// Keeps so many seconds of what the device would be given if it weren't muted. It begins with the player that was
     /// handed over last if that `plays`, and otherwise with the next one, so not with what still rings after a pause.
     /// From there on it has everything, and what nobody may hear is silent in it. It has to be the device's rate.
@@ -266,6 +279,7 @@ impl Rest {
 
 pub(crate) struct Voice {
     pub ease: Ease,
+    pub volume: Volume,
     now: Option<Box<Handed>>,
     /// The one before, while it fades.
     leaves: Option<Box<Handed>>,
@@ -276,7 +290,8 @@ pub(crate) struct Voice {
     kept: Producer<Box<Keep>>,
 }
 
-pub(crate) fn connect() -> (Voice, Hands, Arc<Rest>) {
+/// `db`: what Volume begins at.
+pub(crate) fn connect(db: f32) -> (Voice, Hands, Arc<Rest>) {
     let (hand, next) = RingBuffer::new(WAITING);
     // Room for all of those, for the one that plays and for the one that leaves.
     let (give, old) = RingBuffer::new(WAITING + 2);
@@ -287,8 +302,10 @@ pub(crate) fn connect() -> (Voice, Hands, Arc<Rest>) {
         now: AtomicBool::new(true),
         new: AtomicBool::new(false),
     });
+    let volume = Wanted::new(db);
     let voice = Voice {
         ease: Ease::default(),
+        volume: Volume::new(volume.clone()),
         now: None,
         leaves: None,
         next,
@@ -306,6 +323,7 @@ pub(crate) fn connect() -> (Voice, Hands, Arc<Rest>) {
         keeps: keep,
         kept,
         rest: rest.clone(),
+        volume,
     };
     (voice, hands, rest)
 }
