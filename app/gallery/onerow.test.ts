@@ -10,7 +10,7 @@ const gallery = theGallery();
 /** How the row of tools stands: how many lines, what's left in it and what's under "More…". */
 const row = (page: Page) => page.locator(".tools.one-row").evaluate((e) => {
   const all = [...e.querySelectorAll<HTMLElement>(":scope > :not(.gap)")].filter((x) => !x.matches("[data-over], .more:not(.there)")).map((x) => (x.matches("button") ? x : x.querySelector("button")!));
-  return { lines: new Set(all.map((x) => Math.round(x.getBoundingClientRect().top))).size, past: Math.max(...all.map((x) => x.getBoundingClientRect().right)) - e.getBoundingClientRect().right,
+  return { tops: all.map((x) => Math.round(x.getBoundingClientRect().top)), past: Math.max(...all.map((x) => x.getBoundingClientRect().right)) - e.getBoundingClientRect().right,
     over: [...e.querySelectorAll(":scope > [data-over]")].map((x) => (x.matches("button") ? x : x.querySelector("button")!).textContent!.replace(/ ▾$/, "")) };
 });
 
@@ -19,8 +19,9 @@ test("at 1080 wide the tools stay one row, and “More…” has the rest under 
   await page.setViewportSize({ width: 1080, height: 720 });
   await page.locator(".tools.one-row .more.there").waitFor();
   await settled(page);
-  const { lines, past, over } = await row(page);
-  assert.ok(lines === 1 && past <= 0.5 && over.length, `${lines} ${past} ${over}`);
+  const { tops, past, over } = await row(page);
+  // On one line, give or take how a button sits in its own box.
+  assert.ok(Math.max(...tops) - Math.min(...tops) < 8 && past <= 0.5 && over.length, `${tops} ${past} ${over}`);
   await page.getByRole("button", { name: "More…" }).click();
   const menu = page.getByRole("menu", { name: "More tools" });
   assert.deepEqual(await menu.getByRole("menuitem").evaluateAll((all) => all.map((x) => x.querySelectorAll("span")[1]!.textContent)), over);
