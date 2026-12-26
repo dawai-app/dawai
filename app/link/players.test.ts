@@ -109,3 +109,10 @@ test("Add player adds it with Undo, starts it, and says why if it didn't", async
   await settled();
   assert.equal(said.at(-1)!.text, "“Vary the notes” is on “Offbeat”, but it didn’t start: it ran out of memory.");
 });
+
+test("a row on its way out has no Start again, since it couldn't be started", async () => {
+  const { pretend, lines, filter } = await start();
+  pretend.say({ is: "players", players: [{ player: "y9" as Id, state: "running", by: "a2", name: "Fills", track: "Hats", not_moving: [{ set: filter as Id, field: "set.cutoff", by: "p1" }] }] });
+  await settled();
+  assert.deepEqual(lines(), [[undefined, undefined, "Not moving Hats: Cutoff. You took it back.", undefined]]);
+});
