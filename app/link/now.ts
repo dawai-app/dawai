@@ -201,9 +201,9 @@ function playersOf(all: Known["players"], made: readonly Made[], who: ReadonlyMa
   return all.flatMap(({ player, state, by }): Player[] => {
     const one = made.find((m) => m.id === player);
     if (!one || state === "waiting") return [];
-    // Whoever started it, and when it's stopped whoever made it.
-    const whose = by === undefined ? [...who.values()].find((p) => p.name === one.by) : who.get(by);
-    return [{ id: player, who: whose ?? SOMEONE, text: one.what, when: state === "starting" ? "starting" : one.when, running: state !== "stopped" }];
+    // Whoever started it, and when it's stopped whoever made it. The song has its maker by name, who may not be here now.
+    const whose = by === undefined ? [...who.values()].find((p) => p.name === one.by) ?? { ...SOMEONE, name: one.by } : who.get(by) ?? SOMEONE;
+    return [{ id: player, who: whose, text: one.what, when: state === "starting" ? "starting" : one.when, running: state !== "stopped" }];
   });
 }
 

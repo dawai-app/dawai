@@ -19,9 +19,10 @@ async function start() {
   player("y2", "Hat variations", "c901");
   player("y3", "Breathing", filter, { setting: "cutoff" });
   player("y4", "Slow build", "song");
+  player("y5", "Ghost notes", "song", { by: "Fern" }); // who isn't here
   const pretend = new Pretend(w.song, NODES);
   pretend.people = [{ id: "p1", name: "You", person: true }, { id: "a2", name: "Moss", person: false }];
-  pretend.players = [{ player: "y1" as Id, state: "running", by: "p1" }, { player: "y2" as Id, state: "stopped" }, { player: "y3" as Id, state: "starting", by: "a2" }, { player: "y4" as Id, state: "waiting", by: "p1" }];
+  pretend.players = [{ player: "y1" as Id, state: "running", by: "p1" }, { player: "y2" as Id, state: "stopped" }, { player: "y3" as Id, state: "starting", by: "a2" }, { player: "y4" as Id, state: "waiting", by: "p1" }, { player: "y5" as Id, state: "stopped" }];
   const dawai = new Dawai(pretend.connect);
   await settled();
   const act = acting(dawai, { say: () => {}, unsay: () => {}, refuse: () => {}, gesture: () => 1, letGo: () => undefined, elsewhere: () => false, before: () => false });
@@ -36,6 +37,7 @@ test("each player has who, what and where, and one that waits to start isn't lis
     ["You", "Hat variations on “Offbeat”, Hats", "every loop", true],
     ["Moss", "Hat variations on “Fill”, Hats", "every loop", false],
     ["Moss", "Breathing on Hats: Cutoff", "starting", true],
+    ["Fern", "Ghost notes on the song", "every 4 bars", false],
   ]);
 });
 
