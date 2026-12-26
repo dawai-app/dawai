@@ -132,7 +132,8 @@ A change is a list of small facts: this field was X and is now Y, this record wa
 - **Notes stay where they are in the song when a clip is trimmed,** at either end: `from` moves along, going round the loop. Nothing in the clip is removed, so it's all there again when the clip is made longer.
 - **When a clip becomes two,** both have the notes and curves, and play on as if nothing was cut. A note held across the cut goes on too. The first is the clip itself, with its players. The second has none, and whoever asked is told.
 - **On another track a clip takes the curves along that fit.** One for the track's own level, pan or mute goes to that track's own. Any other goes to the node of the same type and name there, if there's exactly one. The rest are left out, and whoever asked is told which. A moved clip keeps its players, a copy has none.
-- **Clearing or copying bars only looks at clips.** The song's automation stays where it is. A clip that goes past an edge is copied only for the part inside, and where there was nothing to copy, what's there stays.
+- **Clearing bars only looks at clips.** Copying bars does too, unless whoever asks wants the automation along: then each of those lines is in the new place as it was in the old one, fills with it, and nothing outside changes. Tempos, signatures and sections are never copied. A clip that goes past an edge is copied only for the part inside, and where there was no clip to copy, what's there stays.
+- **Whoever copies bars says which automation:** none, what's on these tracks, or all of the song's, also Master's and the macros'. A line that goes past their end stops at their last tick. Where a copied fill would run on from another, or into the next, the switch is let go for one tick between them. As for empty bars, whoever asks says which switches are fills.
 - **To the Clips grid** a clip goes into a row that's named, into the first where its track has none, or into a new one at the end. The clip that was in that row goes. If the signature it comes from isn't the song's first, it gets that as its own. A clip from the grid plays its loop once in the song, unless whoever asks says how long.
 - **A clip can be given in full,** with its notes and curves, so what was cut can be put back somewhere.
 
@@ -250,7 +251,14 @@ A song is a folder, `Name.dawai`:
 
 The person's name starts as the Mac account's, and they can change it. It's one name for all of dawai, kept with dawai's own files and written into each song as it's opened.
 
-**A saved sound is a piece of a song:** some nodes, cables, entries and samples in the same format. Adding one copies it in with new ids and no link back. Those that come with dawai are one file each in `sounds/`, with their recordings beside them and a line saying where each came from.
+**A saved sound is a piece of a song:** some nodes, cables, entries and samples in the same format. Adding one copies it in with new ids and no link back. Those that come with dawai are one file each in `sounds/`, and nothing else names them: a new file is a new sound.
+
+- **It's only nodes, settings and cables that anyone could have put there.** Once it's on a track it's no different from one built by hand. Changing a file never changes a song.
+- The first line says what it is: `{"dawai":"sound","version":1,"name":"Clap","sort":"drum","short":…,"about":…,"words":[…]}`. `sort` is `instrument` or `drum`, `short` a few words for a list, `about` one sentence, and `words` more to find it by. The file's name is its id, and never one that a node has.
+- Then come its records, one a line. **`t1` stands for whichever track it goes on,** and isn't in the file, and nor are the track's own nodes. A cable to `t1` has no `into`: the sound goes where a new source would go, through the effects that are there.
+- So far a file has nodes, entries and cables. Recordings beside it, each with a line saying where it came from, come when a sound needs one.
+- **A file is right if a new song takes it.** If not, dawai says which line is wrong. It writes down every setting that matters to the sound, also one at its starting value.
+- `crates/dawai/tests/sounds.rs` plays every file, and holds them all to how loud the first press may be.
 
 ## What was tried
 

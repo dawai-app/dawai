@@ -8,7 +8,8 @@ import { acting, telling } from "./act.ts";
 import { Dawai } from "./dawai.ts";
 import { NODES, Writing } from "./songs.ts";
 import type { Ask, Waiting } from "./messages.ts";
-import { aheadOf, comingOf, happenedOf, loopOf, peopleOf, Shapes, songOf } from "./now.ts";
+import { clipsIn } from "./changed.ts";
+import { aheadOf, comingOf, happenedOf, loopOf, peopleOf, placeOf, Shapes, songOf } from "./now.ts";
 import { INSTRUCTIONS, Pretend } from "./pretend.ts";
 import { rampsOf } from "./ramps.ts";
 
@@ -241,8 +242,11 @@ test("who's here, what's waiting and what has happened, for the views", async ()
   ]);
   const more = comingOf([waiting, { ...waiting, number: 8, title: "b" }, { ...waiting, number: 9, title: "c", needs: [7, 8], loading: ["9f.wav", "a.wav", "b.wav"] }, { ...waiting, number: 10, lands: undefined, held: true }], who, music!, 9, 101, [], (file) => (file === "9f.wav" ? "rain.wav" : file));
   assert.deepEqual([more.map((c) => c.id), more.at(-1)!.waits], [["10", "7", "8", "9"], "“added 3 notes”, by Moss and “b”, by Moss, and rain.wav and 2 more to load"], "any moment is the soonest");
+  // A row that's launched, or everything stopped, names no track. A launch on one track names it.
+  const cued = (tracks: string[]) => comingOf([{ ...waiting, cue: true, tracks: tracks as never }], who, music!, 9, 101)[0]!.about;
+  assert.deepEqual([cued(["t1", "t2"]), cued(["t1"])], [undefined, ["t1"]]);
   const change = { edit: 5, after: 4, who: "a3", date: 0, bar: 12, title: "added a clip", called: "a reply for the bass", lines: [], undoes: [], did: [] };
-  assert.deepEqual(happenedOf([{ change, undone: { by: 6, who: "p1" } }], who, new Map([["undo 5", "No."], ["cancel 5", "Not this one."]])), [{ id: "5", who: who.get("a3"), text: "a reply for the bass", when: "bar 12", edit: true, date: 0, undone: "you", refused: "No." }]);
+  assert.deepEqual(happenedOf([{ change, undone: { by: 6, who: "p1" } }], who, new Map([["undo 5", "No."], ["cancel 5", "Not this one."]])), [{ lines: ["added a clip"], id: "5", who: who.get("a3"), text: "a reply for the bass", when: "bar 12", edit: true, date: 0, undone: "you", refused: "No." }]);
   const [whole, other] = happenedOf([{ change, together: "changed Level from 0 to -6 dB" }, { change, undone: { by: 6, who: "a2" } }], who, new Map());
   assert.deepEqual([whole!.text, other!.undone], ["changed Level from 0 to -6 dB", "Moss"], "a drag in the words for all of it");
 });
@@ -458,13 +462,33 @@ test("what dawai says is taken gets a way back and a name, and the press says wh
   assert.match(said.at(-1)!.text, /^“.+ depth” wasn’t put back\. That setting isn’t there, or a hand is on it\.$/);
 });
 
+test("turning one setting back on says that it stopped somebody else's own player, and nothing of one that goes on", async () => {
+  const { pretend, act, ids, said } = await start();
+  pretend.say({ is: "people", people: [{ id: "p1", name: "You", person: true }, { id: "a2", name: "Pico", person: false }] });
+  const player = (id: string, more: { on: string; setting?: string }) => ({ make: { id, kind: "player" as const, name: id.slice(1), code: "", seed: 1, by: "a2", ...more } });
+  pretend.by("a2", player("?own", { on: ids.filter, setting: "cutoff" }) as never, player("?song", { on: "song" }) as never, player("?other", { on: ids.filter, setting: "kind" }) as never);
+  await settled();
+  const id = (name: string) => [...pretend.song.values()].find((r) => r.kind === "player" && r.name === name)!.id;
+  const press = async (name: string, by = "a2") => {
+    pretend.say({ is: "taken", taken: (pretend.taken = [{ set: ids.filter, field: "set.cutoff", by, back: "curve", does: "player", player: id(name) }]) });
+    const before = said.length;
+    act.giveBack!(`${ids.filter} cutoff`);
+    await settled();
+    return said.slice(before).map((m) => m.text);
+  };
+  assert.deepEqual(await press("song"), []);
+  assert.deepEqual(await press("other"), []);
+  assert.deepEqual(await press("own", "p1"), []);
+  assert.deepEqual(await press("own"), [`Automation is back on. Pico’s player on ${"Bass cutoff"} stopped.`]);
+});
+
 test("turning automation back on is a line in What's happened, whoever did it, with what ended by the names it had", async () => {
   const { pretend, act, said, ids, dawai } = await start(), lines = () => songOf(dawai.known(), [], new Map(), peopleOf(dawai.known(), new Shapes())).happened.map((e) => [e.who.name, e.text, e.edit]);
   pretend.say({ is: "people", people: (pretend.people = [{ id: "p1", name: "You", person: true }, { id: "a2", name: "Moss", person: false }]) });
   pretend.by("a2", { set: ids.track as never, field: "colour", now: 7 });
   const first = lines();
   pretend.turnsOn({ by: "a2", track: ids.track as never, ended: [{ set: ids.filter, field: "set.cutoff", by: "p1", was: "ramp" }], left: [{ set: ids.level, field: "set.level", by: "p1" }] });
-  const theirs = ["Moss", "turned automation on Bass back on. Your ramp on Bass cutoff ended. You had hold of Bass level, so its automation stayed off.", false];
+  const theirs = ["Moss", "turned automation back on for Bass. Your ramp on Bass cutoff ended. You had hold of Bass level, so its automation stayed off.", false];
   assert.deepEqual(lines(), [theirs, ...first]);
   assert.equal(said.length, 0, "only the one who pressed gets a notice");
   // Another change is above it, and a new name for the track changes nothing in the line.
@@ -484,7 +508,7 @@ test("turning automation back on is a line in What's happened, whoever did it, w
   const later = new Dawai(pretend.connect);
   while (later.known().state !== "on") await settled();
   const texts = songOf(later.known(), [], new Map(), peopleOf(later.known(), new Shapes())).happened.map((e) => e.text);
-  assert.deepEqual(texts, ["turned automation back on. Moss’s ramp on a setting ended.", "turned automation on a track back on. Your ramp on a setting ended. You had hold of a setting, so its automation stayed off."]);
+  assert.deepEqual(texts, ["turned automation back on. Moss’s ramp on a setting ended.", "turned automation back on for a track. Your ramp on a setting ended. You had hold of a setting, so its automation stayed off."]);
 });
 
 test("two compressors on one track listen to different things, and changing one leaves the other", async () => {
@@ -530,4 +554,40 @@ test("a ramp under way is in About to land with the bars left, and Stop ends tha
   act.cancel(rows[1]!.id);
   act.cancel("7");
   assert.deepEqual(asked(), [{ is: "stop_ramp", set: ids.macro, field: "set.value" }, { is: "stop_ramp", tempo: true }, { is: "cancel", number: 7 }]);
+});
+
+test("each line names its track as it's called now, one that's gone by what it was called, and several by how many", async () => {
+  const { pretend, ids, dawai } = await start(), moss = { id: "a2", name: "Moss", person: false };
+  const rows = () => songOf(dawai.known(), [], new Map(), peopleOf(dawai.known(), new Shapes())).happened;
+  pretend.say({ is: "people", people: (pretend.people = [{ id: "p1", name: "You", person: true }, moss]) });
+  pretend.about = [ids.track];
+  pretend.by("a2", { set: ids.filter as never, field: "set.cutoff", now: 900 });
+  assert.deepEqual([rows()[0]!.on, rows()[0]!.show], [{ name: "Bass", colour: 2 }, { track: ids.track }]);
+  pretend.by("a2", { set: ids.track as never, field: "name", now: "Low" });
+  assert.deepEqual(rows().map((r) => r.on?.name), ["Low", "Low"]);
+  pretend.about = [ids.track, "main" as never];
+  pretend.by("a2", { set: ids.track as never, field: "colour", now: 3 });
+  assert.deepEqual([rows()[0]!.on, rows()[0]!.show], [{ name: "2 tracks", all: "Low, Master" }, undefined]);
+  pretend.about = [ids.track];
+  pretend.by("a2", { remove: ids.track as never });
+  assert.deepEqual(rows().map((r) => [r.on?.name, r.on?.colour, r.show]), [["Low", undefined, undefined], ["2 tracks", undefined, undefined], ["Low", undefined, undefined], ["Low", undefined, undefined]]);
+
+  // A window that comes later is told what it was called.
+  const change = { edit: 90, who: "a2", date: 0, bar: 3, title: "added 3 notes", called: "a reply", lines: ["Dust/Rain: 0 notes → 3"], undoes: [] };
+  pretend.happened = [{ change, tracks: ["t999"] }];
+  pretend.gone = { t999: "Dust" };
+  const later = new Dawai(pretend.connect);
+  while (later.known().state !== "on") await settled();
+  const [line] = songOf(later.known(), [], new Map(), peopleOf(later.known(), new Shapes())).happened;
+  assert.deepEqual([line!.on, line!.lines, line!.show], [{ name: "Dust" }, ["added 3 notes", "Dust/Rain: 0 notes → 3"], undefined]);
+});
+
+test("a line goes to its clip if that's on the timeline, to its track if not, and nowhere once it's gone. A group's has no lines", async () => {
+  const track = { id: "t1", name: "Bass", colour: 1, placed: [{ clip: { id: "c1" } }], clips: [{ id: "c2" }] }, music = { tracks: [track] } as never;
+  const at = (clips?: string[], tracks = ["t1"]) => placeOf({ tracks, clips } as never, music);
+  assert.deepEqual([at(), at(["c1"]), at(["c2"]), at(["c2", "c1"]), at(["c9"]), at(["c1"], ["t1", "t2"]), at(["c1"], ["t9"]), at([], [])], [{ track: "t1" }, { track: "t1", clip: "c1" }, { track: "t1" }, { track: "t1", clip: "c1" }, undefined, undefined, undefined, undefined]);
+  const change = { edit: 5, who: "a2", date: 0, bar: 1, title: "moved 1 note", lines: ["Bass/A: 1 note moved"], undoes: [] };
+  const lines = (group?: { first: number }, together?: string) => happenedOf([{ change: { ...change, group }, together }], new Map(), new Map())[0]!.lines;
+  assert.deepEqual([lines(), lines({ first: 5 }), lines({ first: 4 }), lines({ first: 4 }, "moved 3 notes")], [["Bass/A: 1 note moved"], ["Bass/A: 1 note moved"], undefined, undefined]);
+  assert.deepEqual(clipsIn([{ set: "x1" as never, field: "at" }, { made: { id: "c2", kind: "clip", in: "t1" } as never }, { set: "n1" as never, field: "set.cutoff" }], (id) => ({ x1: { kind: "note", in: "c1" }, c1: { kind: "clip" }, n1: { kind: "node", in: "t1" } } as Record<string, { kind: string; in?: string }>)[id]), ["c1", "c2"]);
 });

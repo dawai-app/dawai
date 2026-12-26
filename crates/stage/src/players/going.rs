@@ -26,7 +26,7 @@ enum Lacks {
 const LATE: Lacks = Lacks::Late { out_of_time: false };
 
 /// The notes as a clip has them, in order.
-fn in_ticks(notes: &[players::Note], long: Ticks) -> Vec<Note> {
+pub(super) fn in_ticks(notes: &[players::Note], long: Ticks) -> Vec<Note> {
     let notes = notes.iter().map(|note| Note {
         // One that's right before the end can be rounded onto it.
         at: Ticks::from_quarters(note.at).min(Ticks(long.0 - 1)),

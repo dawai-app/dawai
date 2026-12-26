@@ -338,6 +338,10 @@ class OnlyWhatAChangeReaches(InASmallWorkspace):
         self.write("checks/parts.json", json.dumps({"crates": {"middle": {"reads": ["plan/node-files.md", "crates/leaf/words.txt"]}, "leaf": {"reads": ["plan/node-files.md"]}}}))
         self.assertEqual(self.reaches(["plan/node-files.md", "crates/leaf/words.txt", "crates/leaf/Cargo.toml"]), ["leaf middle top", "leaf middle top", "all"])
 
+    def test_a_folder_that_a_crate_reads(self):
+        self.write("checks/parts.json", json.dumps({"crates": {"top": {"reads": ["sounds/"]}}}))
+        self.assertEqual(self.reaches(["sounds/clap.jsonl", "sounds/new/one.jsonl", "sounds.md"]), ["top", "top", "all"])
+
     def test_very_many_changes_test_everything(self):
         self.pretend_cargo()
         for n in range(1100):

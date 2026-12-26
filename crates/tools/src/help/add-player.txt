@@ -13,6 +13,10 @@ It plays when its clip does, so a clip in the grid has to be launched too. This 
 
 look {"me": "your name", "at": ["gaps"]}
 
+To measure what it plays before anybody hears it:
+
+hear {"me": "your name", "what": ["gaps"]}
+
 After a stop, the written notes play again. Starting another player on the same clip stops the first:
 
 cue {"me": "your name", "do": [{"stop": "gaps"}], "when": "4 bars"}

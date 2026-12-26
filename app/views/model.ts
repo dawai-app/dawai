@@ -1,6 +1,6 @@
 // What the three views need to be drawn, in plain words. They own none of it: whoever connects them to the core turns
 // the song into this, and turns `Act` into the same actions agents send.
-import type { Message, Meter, Mover, Note, Person } from "../look/index.ts";
+import type { Message, Meter, Mover, Note, On, Person } from "../look/index.ts";
 import type { Asks, Exporting, Found, SettingInfo, SongName } from "../link/messages.ts";
 import type { AmountScale } from "../link/units.ts";
 export type { SongName };
@@ -186,14 +186,17 @@ export interface MacroLink { id: string; says: string; macro?: string; value: nu
  *  "Waits for". `loading`: that's a recording, so it can't land before it's loaded. `refused`: why it couldn't be cancelled.
  *  `needs`: the other waiting changes that are the reason, by their ids. `undone`: who undid it already ("you" or a name); it's
  *  still here because it may be heard until its undo lands. `undo`: it's such an undo, while what it undoes still waits. */
-export interface Change { id: string; who: Person; text: string; track?: string; bar: number; long?: number; when?: string; waits?: string; loading?: boolean; refused?: string; needs?: string[]; undone?: string; undo?: boolean }
+export interface Change { id: string; who: Person; text: string; track?: string; bar: number; long?: number; when?: string; about?: readonly string[]; on?: On; waits?: string; loading?: boolean; refused?: string; needs?: string[]; undone?: string; undo?: boolean }
 /** Whether it has a mark in a lane and in the next bars. Neither a change that's undone nor its undo has, while both wait. */
 export const marked = (c: Change) => !c.undone && !c.undo;
 /** Where it goes along the next bars. One that waits for a recording is at the next bar line until that has loaded. */
 export const landsAt = (c: Change) => (c.loading ? 1 : c.bar);
 /** `keep`: it was a "Keep what I'm hearing" that can still be changed, and this many bars were kept. `newest`: they were the newest, chosen instead of the usual ones. `date`: when it was done, in
  *  milliseconds since 1970. */
-export interface Event { id: string; who: Person; text: string; when: string; edit: boolean; date?: number; undone?: string; refused?: string; keep?: number; newest?: true }
+export interface Event { id: string; who: Person; text: string; when: string; edit: boolean; date?: number; undone?: string; refused?: string; keep?: number; newest?: true;
+  on?: On; lines?: string[]; show?: InSong } // `lines`: what it did, when the row is opened. `show`: where that is
+/** A track in Song, or a clip on it. */
+export interface InSong { track: string; clip?: string }
 /** So many of the bars just played, into the song. `from`: the bar they go to. Without it, where they were heard. `of`: the
  *  Keep that's being changed, by its line in What's happened. */
 export interface Keep { bars: number; from?: number; of?: string; moment?: number; newest?: Newest | true }
@@ -369,6 +372,7 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   setting: (track: string, node: number, setting: number, value: number, control?: boolean) => void;
   cancel: (change: string) => void;
   showChange?: (change: string) => void; // in About to land
+  showInSong?: (at: InSong) => void;
   undo: (event: string) => void;
   back?: (which: "undo" | "redo") => void; // the person's own last change, from the keyboard
   closeRefusal?: (row: string) => void; // of a change or an event

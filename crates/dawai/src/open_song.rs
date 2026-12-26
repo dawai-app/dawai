@@ -409,10 +409,38 @@ fn is_for_agents(what: &Told) -> bool {
         | Told::RampTaken { .. }
         | Told::TempoTaken { .. }
         | Told::TempoRampTaken { .. } => true,
-        // A new tempo moves everything that waits. Only another bar would be worth a line, and that's #1295.
-        Told::Moved { .. } => false,
+        // Only if that's another bar: see `keep_the_move`.
+        Told::Moved { .. } => true,
         // It's still in the list of what's waiting, with what it needs.
         Told::Waits { .. } => false,
+    }
+}
+
+/// A change of this agent's moved. Of all its moves that the agent hasn't read, one is kept: from the bar it knows to the newest. None
+/// if that's the same bar, as after a new tempo, or a jump there and back.
+fn keep_the_move(all: &mut Vec<(u64, Told)>, number: u64, mut moved: Told) {
+    let Told::Moved { from, to, was, is } = &mut moved else {
+        return;
+    };
+    for (_, older) in all.iter_mut().filter(|(one, _)| *one == number) {
+        match older {
+            // That line says where it lands too.
+            Told::WentBy { to: lands, .. } => {
+                *lands = *to;
+                return;
+            }
+            Told::Moved {
+                from: first,
+                was: known,
+                ..
+            } => (*from, *was) = (*first, *known),
+            _ => {}
+        }
+    }
+    let is_same = was.map(|at| at.bar) == is.map(|at| at.bar);
+    all.retain(|(one, what)| *one != number || !matches!(what, Told::Moved { .. }));
+    if !is_same {
+        all.push((number, moved));
     }
 }
 
@@ -420,7 +448,7 @@ impl OpenSong {
     /// A song that nobody saves, such as one for a test: it's gone when dawai stops. No recording is loaded yet.
     pub fn new(song: Song, moves: Moves) -> OpenSong {
         OpenSong {
-            stage: Stage::new(song, RATE.into()),
+            stage: Stage::new(song, RATE.into()).with_sounds(crate::ready_sounds().clone()),
             translator: Translator::default(),
             recordings: Recordings::default(),
             renders: None,
@@ -1068,25 +1096,51 @@ impl OpenSong {
             if !is_for_agents(&news.what) || news.to == self.you.who {
                 continue;
             }
+            let is_early = matches!(news.what, Told::HeardEarly { .. });
+            // It's undone, and something else has the same value.
+            if is_early && self.stage.song().undone_by(news.number).is_some() {
+                continue;
+            }
             let all = self.news.entry(news.to).or_default();
-            // Each turn and undo of a knob makes the same change heard early again, and what became of it since says more.
-            let is_over = matches!(
-                news.what,
-                Told::HeardEarly { .. } | Told::CameForward { .. } | Told::Cancelled { .. }
-            );
-            if is_over {
+            if let Told::Moved { .. } = news.what {
+                keep_the_move(all, news.number, news.what);
+                continue;
+            }
+            // It names each of those that it ended.
+            if let Told::AgentsStopped { yours, .. } = &news.what {
                 all.retain(|(number, what)| {
-                    *number != news.number || !matches!(what, Told::HeardEarly { .. })
+                    let is_old = matches!(what, Told::HeardEarly { .. } | Told::Moved { .. });
+                    !(is_old && yours.cancelled.contains(number))
                 });
             }
+            let went_by = matches!(news.what, Told::WentBy { .. });
+            // Each turn and undo of a knob makes the same change heard early again, and what became of it since says more.
+            let is_over =
+                is_early || matches!(news.what, Told::CameForward { .. } | Told::Cancelled { .. });
+            all.retain(|(number, what)| match what {
+                _ if *number != news.number => true,
+                Told::HeardEarly { .. } => !is_over,
+                // What undid it was undone too.
+                Told::Cancelled { .. } => !is_early,
+                Told::Moved { .. } => is_early || !(is_over || went_by),
+                _ => true,
+            });
             all.push((news.number, news.what));
         }
     }
 
-    /// Whether there's something to tell this agent.
+    /// Whether there's something to tell this agent that ends a `wait`. That its change moved doesn't: the change still waits, and
+    /// a person who jumps around would end one `wait` after another.
+    ///
+    /// Of what's here, only a change that the agent brought forward and undid itself has no words. That never ends a `wait` with
+    /// nothing to say: it comes of the agent's own call, and the reply to that has taken it away already.
     pub(crate) fn has_to_tell(&mut self, who: &Who) -> bool {
         self.keep_the_news();
-        self.news.contains_key(who)
+        let all = self.news.get(who);
+        all.is_some_and(|all| {
+            all.iter()
+                .any(|(_, what)| !matches!(what, Told::Moved { .. }))
+        })
     }
 
     /// What there is to tell this agent, once.
@@ -1239,9 +1293,16 @@ impl OpenSong {
         each.collect()
     }
 
-    /// One piece of working out what everything that's held waits for, as [`Stage::work_on_the_list`]. Nothing lands by it.
-    /// Says whether there's more.
+    /// One piece of working out what everything that's held waits for, as [`Stage::work_on_the_list`]. Before that, it looks on for
+    /// what a person's held changes need, as [`Stage::looks_on`], and lands what it finds. But a recording that has been read
+    /// goes before that: it would wait for it, and what's found without it says little. Says whether there's more.
     pub fn work_on_the_list(&mut self) -> bool {
+        if self.stage.is_behind() && self.arrived.is_empty() {
+            let landed = self.stage.looks_on();
+            self.has_landed(landed.as_ref());
+            self.hand_over();
+            return true;
+        }
         self.stage.work_on_the_list()
     }
 

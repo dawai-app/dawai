@@ -4,10 +4,10 @@ use crate::sounds::{self, NotAdded, Of};
 use crate::steps::{MadeUp, Wrong, find, value, wrong};
 use serde_json::{Map, Value as Json};
 use song::{
-    AddSample, AddSend, AddTrack, ClipAt, CopyBars, CopyNode, CopyTrack, CurveOf, Ends, Hold,
-    HoldSwitch, Id, Kind, LONGEST, MoveNote, MovePoint, MoveRow, NewClip, NewCurve, NewNote, Order,
-    Place, PutPoints, Records, Refusal, ReplaceStretch, RowAt, SongDraft, Switched, Timed, Value,
-    Why,
+    AddSample, AddSend, AddTrack, Along, ClipAt, CopyBars, CopyNode, CopyTrack, CurveOf, Ends,
+    Hold, HoldSwitch, Id, Kind, LONGEST, MoveNote, MovePoint, MoveRow, NewClip, NewCurve, NewNote,
+    Order, Place, PutPoints, Records, Refusal, ReplaceStretch, RowAt, SongDraft, Switched, Timed,
+    Value, Why,
 };
 use stage::{MOST_SHAPED, NotShaped, NoteTool, ToolRefusal, Which};
 use time::Ticks;
@@ -46,6 +46,8 @@ pub struct Doing<'a> {
     /// What a sample of the file would be that the window has just brought.
     pub brought: Option<AddSample>,
     pub uses_file: bool,
+    /// The sounds that have files.
+    pub ready: &'a [song::saving::Sound],
 }
 
 /// What an action made that a window may want to name.
@@ -380,11 +382,21 @@ fn clear(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
 
 /// Nobody can say before how many clips it makes, so they get no names. The outcome has each one and its copy.
 fn copy_bars(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
+    let along = fields.may("along", |fields, field| {
+        fields.read(field, |which| match which.as_str()? {
+            "none" => Some(Along::Nothing),
+            "tracks" => Some(Along::Tracks),
+            "song" => Some(Along::Song),
+            _ => None,
+        })
+    })?;
     let copy = CopyBars {
         tracks: fields.ids("tracks")?,
         from: fields.time("from")?,
         until: fields.time("until")?,
         to: fields.time("to")?,
+        along: along.unwrap_or_default(),
+        fills: fills(fields)?,
     };
     doing.draft.copy_bars(copy)?;
     Ok(Made::Nothing)
@@ -517,10 +529,11 @@ fn add_sound(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
     if to.is_some_and(|to| to.kind() != Kind::Track) {
         return Err(wrong_field("`to` is a track").into());
     }
-    let track = sounds::add_sound(&mut doing.draft, of, to).map_err(|no| match no {
-        NotAdded::Song(refusal) => No::Song(refusal),
-        NotAdded::Here(not) => No::Here(not),
-    })?;
+    let track =
+        sounds::add_sound(&mut doing.draft, doing.ready, of, to).map_err(|no| match no {
+            NotAdded::Song(refusal) => No::Song(refusal),
+            NotAdded::Here(not) => No::Here(not),
+        })?;
     Ok(Made::One(track))
 }
 

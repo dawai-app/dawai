@@ -3,7 +3,7 @@
 import { TICKS_PER_QUARTER } from "../time/map.ts";
 import { barAt, startOf } from "../views/bars.ts";
 import { bring, cut, type Bringing, type Brought, type FileHere } from "./bring.ts";
-import { heard, justChanged, type Lately } from "./changed.ts";
+import { heard, justChanged, type Lately, clipsIn } from "./changed.ts";
 import { Held, made, needs, renamed, withField } from "./held.ts";
 import { VERSION, type Answer, type Ask, type AskName, type Asks, type Droppable, type Exporting, type Fault, type Found, type FoundKind, type FromDawai, type ChangeableKeep, type Given, type Kept, type Hello, type HelloAgain, type Looping, type Solo, type SongName, type Stopped, type MadeUp, type Moved, type Mover, type NextBar, type NodeInfo, type NoteTool, type SoundInfo, type Next, type PlaceNow, type Plays, type Playing, type Playback, type Ref, type Refused, type Saving, type Someone, type Step, type Taken, type TempoTaken, type TurnedOn, type Waiting, type WhatItDid, type Whole } from "./messages.ts";
 import type { Edit, Id, Past } from "./records.ts";
@@ -31,8 +31,8 @@ export interface Address { address: string; key: string; isNew?: boolean; instru
  *  `along`: how many later ones went with it, because they were about something new in it. `number`: the change it made. `ids` and
  *  `outcome`: of an edit, what its new things are called now, and what it did beside its facts. */
 export type Outcome = { is: "done"; address?: Address; songs?: readonly SongName[]; found?: readonly Found[]; more?: number; number?: number; ids?: Record<MadeUp, Id>; outcome?: WhatItDid; keep?: Kept; export?: number; stopped?: Stopped } | { is: "nothing" } | { is: "refused"; why: Refused; along: number } | { is: "not made" } | { is: "unknown" } | { is: "went along" } | { is: "gone" };
-/** `redone`: the change that brought it back. To undo it again is to undo that one. `together`: the words for its whole group. */
-export interface Happened { change: Edit | Past; together?: string; undone?: { by: number; who: string }; redone?: number }
+/** `tracks`: what it's about. `clips`: those it changed, known only of a change this window was there for. `redone`: the change that brought it back. To undo it again is to undo that one. `together`: the words for its whole group. */
+export interface Happened { change: Edit | Past; tracks?: readonly Id[]; clips?: readonly Id[]; together?: string; undone?: { by: number; who: string }; redone?: number }
 
 /** Someone turned the loop on or off, or chose other bars for it while it was on. `after`: the last change before that. */
 export interface Looped { id: number; who: string; on: boolean; from: number; to: number; after: number }
@@ -78,6 +78,7 @@ export interface Known {
   saving?: Saving; // nothing until this dawai has said it
   next: Next;
   happened: readonly Happened[]; // newest first, also from before this window opened
+  gone: Partial<Record<Id, string>>; // the names of tracks that have been removed
   last?: Edit; // the newest change
   lately: readonly Lately[]; // see changed.ts. Oldest first, and only what this window was there for
   fault?: Pick<Fault, "wrong" | "fix" | "quiet">;
@@ -103,7 +104,7 @@ type Turning = "on" | "off" | "back";
 type Latest = "jump" | "find" | "would_keep";
 const isLatest = (is: string): is is Latest => is === "jump" || is === "find" || is === "would_keep";
 /** A newer dawai may find kinds of thing that this window can't show. */
-const isKnown = ({ is }: Found) => is === "node" || is === "note tool" || is === "sample";
+const isKnown = ({ is }: Found) => is === "node" || is === "note tool" || is === "sample" || is === "sound";
 
 /** Something asked for that has no answer yet. `ask` is its number once it's sent. `letGo`: when the hand that does it lets go. */
 interface Pending { key: number; ask?: number; steps?: Step[]; turn?: Turning; mine?: "undo" | "redo"; group?: string; again?: boolean; letGo?: Promise<unknown>; plain?: Ask; done: (what: Outcome) => void; until: Promise<Outcome> }
@@ -166,6 +167,8 @@ export class Dawai {
   #takes(taken: readonly Taken[] = this.#known.taken, people = this.#known.people) {
     this.#shown?.takes(taken, this.#known.you, (who) => people.find((p) => p.id === who)?.name ?? "Someone");
   }
+  /** Whether it's this setting's own player, which giving the setting back stops. One on a clip or the song goes on. */
+  ownPlayer(id: Id, set: Id, field: string) { const player = this.#held.is(id, "player"); return !!player && player.on === set && `set.${player.setting}` === field; }
   /** A setting that's moved or held, as a lane says it. */
   hand = (moved: Moved) => this.#shown?.hand(moved);
 
@@ -183,7 +186,7 @@ export class Dawai {
   constructor(connect: Connect, clock = REAL) {
     this.#connect = connect;
     this.#clock = clock;
-    this.#known = { state: "opening", nodes: [], noteTools: [], sounds: [], you: "", there: false, takes: new Set(), people: [], waiting: [], plays: [], going: [], goingClips: [], goingBoxes: [], moved: [], taken: [], given: [], keeps: [], exports: [], clipped: false, peaks: {}, lately: [], looped: [], turnedOn: [], bars: [], playback: { playing: false, turn: 0, place: { at: 0, running: 0 }, unheard: false }, next: {}, happened: [], songs: 0, restarted: 0 };
+    this.#known = { state: "opening", nodes: [], noteTools: [], sounds: [], you: "", there: false, takes: new Set(), people: [], waiting: [], plays: [], going: [], goingClips: [], goingBoxes: [], moved: [], taken: [], given: [], keeps: [], exports: [], clipped: false, peaks: {}, lately: [], looped: [], turnedOn: [], bars: [], playback: { playing: false, turn: 0, place: { at: 0, running: 0 }, unheard: false }, next: {}, happened: [], gone: {}, songs: 0, restarted: 0 };
     this.#open();
   }
 
@@ -525,12 +528,13 @@ export class Dawai {
         this.#gone.push(...kept);
         this.#clipsGone.push(...clipsKeptOf(change, this.#known.waiting, this.#known.music?.tracks ?? []));
         this.#boxesGone.push(...boxesKeptOf(change, this.#known.waiting, this.#known.music?.tracks ?? []));
+        const clips = clipsIn(change.did, this.#held.get), gone = change.did.flatMap((f) => ("gone" in f && f.gone.kind === "track" ? [[f.gone.id, f.gone.name]] : []));
         this.#held.change(change, answer && { ask: this.#keyOf(answer.ask), ids: answer.ids });
         for (const id of this.#kept.keys()) if (this.#held.get(id as Id)) this.#kept.delete(id); // it's back
         for (const { number, track } of kept) this.#kept.set(track.id, { number, name: track.name });
         const lost = soloed.filter((t) => !this.#held.get(t.id as Id) && !this.#gone.some((g) => g.track.id === t.id)); // one that's kept is still heard alone
         if (answer) this.#settle(answer.ask, undefined, { ...answer, number: change.edit });
-        this.#tell({ last: change, lately: this.#heard(this.#known.waiting, { change, together, tracks }), happened: listed(this.#known.happened, change, together), ...(lost.length && { lostSolo: { tracks: lost, number: change.edit } }) });
+        this.#tell({ last: change, lately: this.#heard(this.#known.waiting, { change, together, tracks }), happened: listed(this.#known.happened, { change, together, tracks, clips }), ...(gone.length && { gone: { ...this.#known.gone, ...Object.fromEntries(gone) } }), ...(lost.length && { lostSolo: { tracks: lost, number: change.edit } }) });
         return this.#send();
       }
       case "people": this.#takes(undefined, m.people); return this.#tell({ people: this.#people(m.people) });
@@ -583,7 +587,7 @@ export class Dawai {
     this.#next.clear();
     this.#under.clear();
     this.#held.drop(...all.map((p) => p.key));
-    this.#tell({ state, fault, music: undefined, people: this.#people([]), waiting: [], plays: [], going: [], goingClips: [], goingBoxes: [], moved: [], taken: [], tempoTaken: undefined, given: [], keeps: [], exports: [], loop: undefined, solo: undefined, lostSolo: undefined, looped: [], turnedOn: [], bars: [], happened: [], last: undefined, lately: [] });
+    this.#tell({ state, fault, music: undefined, people: this.#people([]), waiting: [], plays: [], going: [], goingClips: [], goingBoxes: [], moved: [], taken: [], tempoTaken: undefined, given: [], keeps: [], exports: [], loop: undefined, solo: undefined, lostSolo: undefined, looped: [], turnedOn: [], bars: [], happened: [], gone: {}, last: undefined, lately: [] });
     all.forEach((p) => this.#finish(p, { is: "gone" }));
     this.#forget();
     this.#noHands();
@@ -613,7 +617,7 @@ export class Dawai {
     // What was to come after one that's gone now may be about its new things, and never can be sent.
     for (const p of [...this.#pending]) if (p.steps && p.ask === undefined && [...needs(p.steps)].some((id) => !this.#pending.some((o) => made(o.steps).includes(id)))) { this.#held.drop(p.key); this.#finish(p, { is: "went along" }); }
     if (!was || again || !m.back) { this.#answered = 0; this.#asks = again ? 0 : this.#asks; }
-    this.#tell({ there: true, you: m.you, takes: new Set(m.takes), ...((!was || again) && { saving: undefined }), ...(again && { clipped: false, peaks: {}, before: this.#known.saving ?? this.#known.before, restarted: this.#known.restarted + Number(!other && this.#known.state !== "stopped" && this.#known.state !== "fault"), happened: [], looped: [], turnedOn: [], last: undefined, lately: [] }) });
+    this.#tell({ there: true, you: m.you, takes: new Set(m.takes), ...((!was || again) && { saving: undefined }), ...(again && { clipped: false, peaks: {}, before: this.#known.saving ?? this.#known.before, restarted: this.#known.restarted + Number(!other && this.#known.state !== "stopped" && this.#known.state !== "fault"), happened: [], gone: {}, looped: [], turnedOn: [], last: undefined, lately: [] }) });
   }
 
   #whole(m: Whole) {
@@ -636,7 +640,7 @@ export class Dawai {
     const { songs } = this;
     this.#moved = false;
     this.#takes(m.taken, m.people);
-    this.#tell({ state: "on", fault: undefined, taken: m.taken, tempoTaken: m.tempo_taken ?? undefined, turnedOn: this.#turnedOn(m.turned_on ?? []), given: m.given ?? [], keeps: m.keeps ?? [], exports: m.exports ?? [], people: this.#people(m.people), waiting: m.waiting, lately: missed ? [] : this.#heard(m.waiting), plays: m.plays, moved: m.moved, loop: m.loop, solo: m.solo, bars: m.bars ?? [], playback: m.playback, saving: m.saving, next: m.next, songs, openedBy: this.#hello?.opened_by, songBefore: this.#hello?.before, notes: this.#hello?.notes, run: this.#hello?.run, ...(m.happened && { happened: this.#before(m.happened) }), ...lost });
+    this.#tell({ state: "on", fault: undefined, taken: m.taken, tempoTaken: m.tempo_taken ?? undefined, turnedOn: this.#turnedOn(m.turned_on ?? []), given: m.given ?? [], keeps: m.keeps ?? [], exports: m.exports ?? [], people: this.#people(m.people), waiting: m.waiting, lately: missed ? [] : this.#heard(m.waiting), plays: m.plays, moved: m.moved, loop: m.loop, solo: m.solo, bars: m.bars ?? [], playback: m.playback, saving: m.saving, next: m.next, songs, openedBy: this.#hello?.opened_by, songBefore: this.#hello?.before, notes: this.#hello?.notes, run: this.#hello?.run, ...(m.happened && { happened: this.#before(m.happened), gone: { ...this.#known.gone, ...m.gone } }), ...lost });
     if (!this.#places) this.#watchPlace();
     for (const p of this.#plain) if (p.ask === undefined) this.#put(p, { ...p.plain!, ask: ++this.#asks });
     this.#send();
@@ -645,7 +649,7 @@ export class Dawai {
   /** The same lines as if this window had been there for all of it. Of those it was there for, it keeps what it knows. */
   #before(all: NonNullable<Whole["happened"]>): Happened[] {
     const known = new Map(this.#known.happened.map((h) => [h.change.edit, h]));
-    return all.reduce<Happened[]>((lines, { change, together }) => listed(lines, change, together), []).map((h) => { const { change, together } = known.get(h.change.edit) ?? h; return { ...h, change, ...(together && { together }) }; });
+    return all.reduce<Happened[]>((lines, line) => listed(lines, line), []).map((h) => { const { change, together, tracks, clips } = known.get(h.change.edit) ?? h; return { ...h, change, ...(together && { together }), ...(tracks && { tracks }), ...(clips && { clips }) }; });
   }
 
   /** What was done lately, now that this is waiting, and perhaps with one more change. */
@@ -756,7 +760,7 @@ export class Dawai {
   /** The kept tracks and clips whose removal still waits, or is being cancelled by this window: the change that brings one back comes
    *  before that's answered, so it never blinks. When someone else takes it back, the list comes first and then the change,
    *  so one that's off the list stays a moment. One that's back in the song isn't shown: the song wins. */
-  #going(waiting: readonly Waiting[]): { going?: Known["going"]; goingClips?: Known["goingClips"]; goingBoxes?: Known["goingBoxes"] } {
+  #going(waiting: readonly Waiting[], moved: readonly Moved[]): { going?: Known["going"]; goingClips?: Known["goingClips"]; goingBoxes?: Known["goingBoxes"] } {
     if (![this.#gone, this.#known.going, this.#clipsGone, this.#known.goingClips, this.#boxesGone, this.#known.goingBoxes].some((all) => all.length)) return {};
     const cancels = new Set(this.#plain.flatMap((p) => (p.plain!.is === "cancel" ? [(p.plain as { number: number }).number] : [])));
     const listed = new Map(waiting.map((w) => [w.number, w]));
@@ -777,10 +781,17 @@ export class Dawai {
     const tracks = this.#gone.length ? this.#held.all("track").filter((t) => t.id !== "main").sort(byOrder) : [];
     const going = this.#gone.filter((g) => !this.#held.get(g.track.id as Id)).sort((a, b) => a.order - b.order).map((g) => {
       const before = tracks.find((t) => t.order > g.order)?.id, was = this.#known.going.find((o) => o.number === g.number && o.track.id === g.track.id), asked = listed.get(g.number) ?? g.asked;
-      const is = g.strip && this.#shown ? this.#shown.turned(g.strip) : g.track; // a hand can still move it
+      // A hand can still move it, in this window or in another, which dawai says by `moved`.
+      const is = g.strip && this.#shown ? this.#shown.turned(this.#held.over(g.strip)) : g.track;
+      // Where a hand has it, what shows is what's heard, so it can be turned whatever had it before.
+      const has = (field: string) => moved.some((m) => m.set === g.strip?.id && m.field === field);
+      const levelStill = g.track.levelStill && !has("set.level") ? (true as const) : undefined, panStill = g.track.panStill && !has("set.pan") ? (true as const) : undefined;
       g.asked = asked;
-      const same = was && was.before === before && was.asked === asked && was.track.level === is.level && was.track.pan === is.pan;
-      return same ? was : { ...g, track: { ...g.track, level: is.level, levelText: is.levelText, pan: is.pan, panText: is.panText }, ...(before && { before }) };
+      // Nor does automation move it then.
+      const { levelStill: _, panStill: __, levelBy, panBy, ...track } = g.track;
+      const by = { ...(levelBy && !(levelBy === "automation" && has("set.level")) && { levelBy }), ...(panBy && !(panBy === "automation" && has("set.pan")) && { panBy }) };
+      const same = was && was.before === before && was.asked === asked && was.track.level === is.level && was.track.pan === is.pan && was.track.levelStill === levelStill && was.track.panStill === panStill && was.track.levelBy === by.levelBy && was.track.panBy === by.panBy;
+      return same ? was : { ...g, track: { ...track, ...by, level: is.level, levelText: is.levelText, pan: is.pan, panText: is.panText, ...(levelStill && { levelStill }), ...(panStill && { panStill }) }, ...(before && { before }) };
     });
     const same = going.length === this.#known.going.length && going.every((g, i) => g === this.#known.going[i]);
     return { ...(!same && { going }), ...(!sameClips && { goingClips: clips }), ...(!sameBoxes && { goingBoxes: boxes }) };
@@ -788,7 +799,7 @@ export class Dawai {
 
   #tell(what: Partial<Known>) {
     if (what.playback?.playing && !this.#known.playback.playing) { this.#highest.clear(); what = { ...what, peaks: {} }; }
-    const music = "music" in what ? undefined : this.#shown && this.#known.state !== "other" && (this.#ready || this.#known.music) ? this.#shown.music(new Set(onTheirWay(what.waiting ?? this.#known.waiting).flatMap((w) => w.makes ?? []))) : undefined, now = { ...this.#known, ...what, ...this.#going(what.waiting ?? this.#known.waiting), music };
+    const music = "music" in what ? undefined : this.#shown && this.#known.state !== "other" && (this.#ready || this.#known.music) ? this.#shown.music(new Set(onTheirWay(what.waiting ?? this.#known.waiting).flatMap((w) => w.makes ?? []))) : undefined, now = { ...this.#known, ...what, ...this.#going(what.waiting ?? this.#known.waiting, what.moved ?? this.#known.moved), music };
     if (music && this.#known.music && music.time !== this.#known.music.time) this.#from = { place: this.#place(), since: this.#clock.now(), off: 0 }; // from here on it goes by the new tempo
     if ((Object.keys(now) as (keyof Known)[]).every((k) => now[k] === this.#known[k])) return;
     this.#known = now;
@@ -807,10 +818,10 @@ function asked({ steps, group, again, turn }: Pending, ask: number): Ask {
 const notMade = ({ turn }: Pending) => (turn ? "unknown" : "not made");
 
 /** One line for each change, and one for a whole group. An undo isn't a line of its own: it marks what it undid. */
-function listed(all: readonly Happened[], change: Edit | Past, together?: string): Happened[] {
-  const undoes = new Set(change.undoes), here = (h: Happened) => undoes.has(h.redone ?? h.change.edit) || undoes.has(h.change.edit), again = (h: Happened) => !!h.undone && undoes.has(h.undone.by);
-  const line = (h: Happened): Happened => ({ change: h.change, ...(h.together && { together: h.together }) });
+function listed(all: readonly Happened[], newest: Pick<Happened, "change" | "together" | "tracks" | "clips">): Happened[] {
+  const { change } = newest, undoes = new Set(change.undoes), here = (h: Happened) => undoes.has(h.redone ?? h.change.edit) || undoes.has(h.change.edit), again = (h: Happened) => !!h.undone && undoes.has(h.undone.by);
+  const line = ({ change, together, tracks, clips }: typeof newest): Happened => ({ change, ...(together && { together }), ...(tracks && { tracks }), ...(clips?.length && { clips }) });
   if (all.some((h) => here(h) || again(h))) return all.map((h) => (again(h) ? { ...line(h), redone: change.edit } : here(h) ? { ...line(h), undone: { by: change.edit, who: change.who } } : h));
   const { group } = change;
-  return [line({ change, together }), ...all.filter((h) => !group || h.change.group?.first !== group.first || h.change.who !== change.who)].slice(0, KEPT);
+  return [line(newest), ...all.filter((h) => !group || h.change.group?.first !== group.first || h.change.who !== change.who)].slice(0, KEPT);
 }

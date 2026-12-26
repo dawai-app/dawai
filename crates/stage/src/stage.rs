@@ -8,6 +8,7 @@ use crate::players::{Expected, Players, Turned, Were};
 use crate::taken::Taken;
 use crate::turned_on::AllTurnedOn;
 use crate::{Act, Keep, Landed, News, Place, Told, UndoneBy, Waiting, When};
+use song::saving::Sound;
 use song::{Change, Id, Records, Song, Who};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
@@ -69,6 +70,8 @@ pub struct Stage {
     lists: u64,
     /// How many samples it is ahead of what's heard.
     ahead: i64,
+    /// Those that come with dawai.
+    ready_sounds: Arc<[Sound]>,
 }
 
 /// One thing in the queue: an edit or a cue.
@@ -95,6 +98,8 @@ pub(crate) struct Item {
     pub held: bool,
     /// What it lacked when the list was last worked out.
     pub lacks: Lacks,
+    /// It undoes changes, and nobody has told those who asked for them yet. That waits until it lands: until then they can be heard.
+    pub tells: bool,
 }
 
 /// What a cue is called, and what it does, in this order and all at its moment. An edit has its title in the song.
@@ -129,6 +134,7 @@ impl Item {
             due: false,
             held: false,
             lacks: Lacks::default(),
+            tells: false,
         }
     }
 
@@ -195,7 +201,21 @@ impl Stage {
             begun_again: 0,
             lists: 0,
             ahead: 0,
+            ready_sounds: Arc::default(),
         }
+    }
+
+    /// With the sounds that come with dawai, for whoever adds one by its name.
+    pub fn with_sounds(self, ready_sounds: Arc<[Sound]>) -> Stage {
+        Stage {
+            ready_sounds,
+            ..self
+        }
+    }
+
+    /// The sounds that come with dawai, in the order they're listed.
+    pub fn ready_sounds(&self) -> &Arc<[Sound]> {
+        &self.ready_sounds
     }
 
     /// Every edit so far, landed or not.
@@ -460,9 +480,7 @@ impl Stage {
     /// held edit of an agent's that's left, which can take some hundred milliseconds when many hang together. So tell
     /// it about recordings after [`Stage::work_on_the_list`], and about all that have arrived at once.
     pub fn loaded(&mut self, files: &[&str]) -> Option<Landed> {
-        let is_new = files
-            .iter()
-            .any(|file| !self.landing.loaded.contains(*file));
+        let is_new = files.iter().any(|file| !self.landing.has_loaded(file));
         let mut late = vec![];
         for (number, item) in &mut self.queue {
             let can_be_late = item.can_be_late(self.clock.playing);
@@ -484,7 +502,7 @@ impl Stage {
             }
         }
         let files = files.iter().map(|file| Arc::from(*file));
-        self.landing.loaded.extend(files);
+        self.landing.loads(files);
         self.get_new_moments(late);
         self.step_begins();
         let landed = self.settle_what_is_due(true);
@@ -500,25 +518,45 @@ impl Stage {
             let (moment, missed) = self.work_out_late(item.asked);
             let next_time = !missed && self.has_gone_by(item.asked);
             let (from, to) = (None, moment.map(|at| self.clock.place(at)));
+            let is = to.map(|at| self.clock.map().bar_beat(at.song));
             let who = item.who.clone();
             let item = self.queue.get_mut(&number).expect("it's in the queue");
             (item.moment, item.missed, item.next_time) = (moment, missed, next_time);
             item.due = moment.is_some_and(|at| at <= now);
             (item.held, item.lacks) = (false, Lacks::default());
             self.unlisted.remove(&number);
-            self.tell(&who, number, Told::Moved { from, to });
+            let was = None;
+            self.tell(&who, number, Told::Moved { from, to, was, is });
         }
     }
 
     /// A recording can't be heard any more, or has to be loaded again.
     pub fn not_loaded(&mut self, file: &str) {
-        self.landing.loaded.remove(file);
+        self.landing.loses(file);
         // A cue that's held is asked again whenever anything lands.
         let held = self.queue.iter();
         let held = held.filter(|(_, item)| item.due && item.cue.is_none());
         for number in held.map(|(number, _)| *number).collect::<Vec<_>>() {
             self.ask_what_it_lacks(number, false);
         }
+    }
+
+    /// Whether a person's change is held that could perhaps land, but looking for what it needs would have taken too long. Then
+    /// [`Stage::looks_on`] goes on with that.
+    pub fn is_behind(&self) -> bool {
+        self.landing.is_behind() && self.queue.values().any(|item| item.due)
+    }
+
+    /// Looks on for what a person's held changes need, for some 10 ms, and lands what it finds. Call it as long as the stage
+    /// [is behind](Stage::is_behind) and nobody asks for anything else.
+    pub fn looks_on(&mut self) -> Option<Landed> {
+        if !self.is_behind() {
+            return None;
+        }
+        self.step_begins();
+        let landed = self.settle_what_is_due(true);
+        self.notes(None, None, What::Landing);
+        landed
     }
 
     /// Does a little more of working out what everything that's held waits for, and says whether any is left. That's
@@ -555,7 +593,12 @@ impl Stage {
     /// it, because whatever lands does this already where it can matter.
     pub fn asks_all_held_again(&mut self) -> Option<Landed> {
         self.landing.forget_what_was_found();
-        self.settle_what_is_due(true)
+        self.landing.looks_from_the_start();
+        let mut landed = self.settle_what_is_due(true);
+        while landed.is_none() && self.is_behind() {
+            landed = self.looks_on();
+        }
+        landed
     }
 
     /// How often everything that held edits wait for has been worked out. When it's one more, there's a new whole list.

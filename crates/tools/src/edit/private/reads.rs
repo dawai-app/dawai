@@ -1,5 +1,5 @@
 //! `hear` and `look` with a private try. They read the song as the try would leave it, and none of that counts as seen.
-use super::super::{Tried, only_tried, short, steps_of};
+use super::super::{LONGEST as LONGEST_LIST, Tried, only_tried, short_of, steps_of};
 use super::{Refusal, Try, as_one, in_song, left_out, not_together, with_tries};
 use crate::Call;
 use crate::look::page::{Block, LONGEST, fit_in};
@@ -20,7 +20,7 @@ pub(in crate::edit) fn as_if(call: &mut Call, name: &str) -> Result<Tried, Refus
         let one = &tries.0[tries.find(name)?];
         let by = call.name.to_string();
         let (fit, on_top) = in_song(call, |song| {
-            song.on_top(&one.steps(), |song: &mut Song| match steps.is_empty() {
+            song.on_top(&one.edits(), |song: &mut Song| match steps.is_empty() {
                 true => Ok(Err(song.records().clone())),
                 false => only_tried(song, &steps, &by).map(Ok),
             })
@@ -66,7 +66,7 @@ pub(crate) fn look(call: &mut Call, name: &str) -> Result<String, Refusal> {
     with_tries(call, |call, tries| {
         let one = &tries.0[tries.find(name)?];
         let (fit, blocks) = in_song(call, |song| {
-            song.on_top(&one.steps(), |song| {
+            song.on_top(&one.edits(), |song| {
                 all_of(&Reading::of(song.records()), &at, bars.as_deref())
             })
         });
@@ -77,8 +77,14 @@ pub(crate) fn look(call: &mut Call, name: &str) -> Result<String, Refusal> {
         if at.is_empty() {
             let edits = one.edits.iter().enumerate();
             let edits = edits.map(|(n, edit)| format!("{}. {}", n + 1, edit.does));
-            let lines: Vec<String> = edits.chain(missing).collect();
-            return Ok(short(first_line(one), &lines));
+            // What doesn't fit comes first, because a long reply is cut at its end.
+            let lines: Vec<String> = missing.into_iter().chain(edits).collect();
+            return Ok(short_of(
+                first_line(one),
+                &lines,
+                LONGEST_LIST,
+                "later edits",
+            ));
         }
         let mut head = vec![format!("As it is in your try {}:", json!(one.name))];
         if !missing.is_empty() {

@@ -14,7 +14,10 @@ use crate::look::values::Reading;
 use crate::names::Numbered;
 use crate::{Call, Refusal, heard, undo};
 use serde_json::{Value as Json, json};
-use song::{Fact, Fit, Id, Kind, LeftOut, MovedBars, Records, Song, Step};
+use song::{
+    Change, Fact, Fit, Id, Kind, LeftOut, MadeFor, MovedBars, OneEdit, Records, Replaced, Song,
+    Step,
+};
 use stage::Refused;
 use std::collections::HashSet;
 
@@ -48,6 +51,8 @@ struct Edit {
     /// What the agent said it does, or else the first thing it did.
     does: String,
     steps: Vec<Step>,
+    /// The connections round those it takes away or makes. Once somebody has changed one, it doesn't fit a try that does both.
+    replaced: Replaced,
     /// The slices it named by a number.
     numbers: Vec<Numbered>,
     /// See [`song::Outcome::cut`].
@@ -78,8 +83,17 @@ impl Try {
         moves
     }
 
-    fn steps(&self) -> Vec<&[Step]> {
-        self.edits.iter().map(|edit| &edit.steps[..]).collect()
+    fn edits(&self) -> Vec<OneEdit<'_>> {
+        let edits = self.edits.iter().map(|edit| OneEdit {
+            steps: &edit.steps,
+            replaced: Some(&edit.replaced),
+            made_for: Some(MadeFor {
+                change: edit.as_of,
+                moves_bars: !edit.moved_bars.is_empty(),
+                cut: &edit.cut,
+            }),
+        });
+        edits.collect()
     }
 
     fn how_many(&self) -> String {
@@ -207,7 +221,7 @@ fn add_to(
     let mut one = place.map_or_else(new, |n| tries.0[n].clone());
     let by = call.name.to_string();
     let (fit, put) = in_song(call, |song| {
-        song.on_top(&one.steps(), |song| put_on_top(song, steps, &by))
+        song.on_top(&one.edits(), |song| put_on_top(song, steps, &by))
     });
     let Some(put) = put else {
         return Err(not_together(call, &one, &fit));
@@ -235,23 +249,28 @@ fn add_to(
         lines
     })?;
     let is_nothing = in_song(call, |song| {
-        let alone = |song: &mut Song| song.on_top(&[&whole.steps], |_| ()).0.is_nothing;
-        song.on_top(&one.steps(), alone).1.unwrap_or(false)
+        let alone = |song: &mut Song| song.on_top(&[whole.steps[..].into()], |_| ()).0.is_nothing;
+        song.on_top(&one.edits(), alone).1.unwrap_or(false)
     });
-    let missing = left_out(call, &one, &fit.left_out);
+    let mut missing = left_out(call, &one, &fit.left_out);
     let first = if is_nothing {
         "It was all like that already, so nothing was added.".to_string()
     } else {
         let does = said.or_else(|| lines.first().cloned()).unwrap_or_default();
+        let replaced = in_song(call, |song| song.replaced_by(&one.edits(), &whole.steps));
         one.edits.push(Edit {
             does: shortened(&does, ONE_EDIT),
             steps: whole.steps,
+            replaced,
             numbers: whole.numbers,
             cut: whole.outcome.cut,
             moves: whole.moves,
             moved_bars: whole.outcome.moved_bars,
             as_of: newest_change(call),
         });
+        // This one can make a connection where an earlier one took away what somebody has changed since.
+        let fit = in_song(call, |song| song.on_top(&one.edits(), |_| ()).0);
+        missing = left_out(call, &one, &fit.left_out);
         let says = format!(
             "Your try {} has {} now. Nobody else sees or hears it, and the song is as it was. `hear` and `look` take `try` too. edit {} puts it in.",
             json!(one.name),
@@ -279,7 +298,7 @@ fn as_one<T>(
 ) -> Result<(T, Fit), Refusal> {
     let all = [&fit.steps[..], &whole.steps].concat();
     let (mut both, done) = in_song(call, |song| {
-        song.on_top(&[&all], |song| work(song.records()))
+        song.on_top(&[all[..].into()], |song| work(song.records()))
     });
     let left_out = std::mem::take(&mut both.left_out).into_iter();
     let refused = left_out
@@ -292,7 +311,7 @@ fn as_one<T>(
             let why = why.expect("something was refused");
             let no = in_song(call, |song| {
                 let said = |song: &mut Song| why_in(song, whole, steps, &why);
-                song.on_top(&one.steps(), said).1
+                song.on_top(&one.edits(), said).1
             });
             Err(no.unwrap_or_else(|| from_song(&why)))
         }
@@ -325,12 +344,6 @@ fn put_on_top(song: &mut Song, steps: &[Json], by: &str) -> Result<Added, Refusa
         let no = Refusal::new(wrong, "Add it with a plain `edit` once the try is applied");
         return Err(in_step(*n, all, no));
     }
-    // The try keeps where this left each thing, so what's moved or added in the song meanwhile would be put back or left behind.
-    if let Some(n) = whole.bars {
-        let wrong = "Bars can't be added or taken out in a try yet";
-        let fix = "Do it with a plain `edit`, before you begin the try or once it's applied";
-        return Err(in_step(n, all, Refusal::new(wrong, fix)));
-    }
     let before = now::Before::new(&Reading::of(song.records()), &whole.steps);
     Ok(Added { whole, before })
 }
@@ -343,7 +356,7 @@ fn apply_it(call: &mut Call, tries: &mut Tries, name: &str) -> Result<String, Re
     let mut cut: Vec<(Id, Id)> = cuts.collect();
     let (fit, there) = in_song(call, |song| {
         // A later edit can have taken one of these away again.
-        song.on_top(&one.steps(), |song| {
+        song.on_top(&one.edits(), |song| {
             cut.retain(|(_, part)| song.records().get(*part).is_some());
         })
     });
@@ -435,6 +448,8 @@ fn left_out(call: &mut Call, one: &Try, out: &[LeftOut]) -> Vec<String> {
         let edit = &one.edits[out.edit];
         let because = match out.hangs_on {
             Some(first) => format!("it needs something that edit {} makes", first + 1),
+            None if !out.rewired.is_empty() => who_rewired(call, out),
+            None if out.changed.is_some() => who_changed(call, why, out.changed),
             None => who_removed(call, &edit.steps).unwrap_or(why),
         };
         lines.push(format!(
@@ -466,10 +481,41 @@ fn who_removed(call: &Call, steps: &[Step]) -> Option<String> {
     if gone.is_empty() {
         return None;
     }
-    let took = |fact: &Fact| matches!(fact, Fact::Gone(id, _) if gone.contains(id));
-    let mut changes = song.since(0).rev();
-    let change = changes.find(|change| change.facts.iter().any(took))?;
+    newest(
+        call,
+        |fact| matches!(fact, Fact::Gone(id, _) if gone.contains(id)),
+    )
+}
+
+/// Why an edit that rewires doesn't fit, with the change that got there first if it's known.
+fn who_rewired(call: &Call, out: &LeftOut) -> String {
+    let change = newest(call, |fact| {
+        fact.rewires() && out.rewired.contains(&fact.id())
+    });
+    let change = change.map_or(String::new(), |change| format!(", in {change}"));
+    format!("the connections around it have changed since{change}")
+}
+
+/// Why an edit no longer fits, and which change is in its way.
+fn who_changed(call: &Call, why: String, number: Option<u64>) -> String {
+    let song = call.dawai.stage().song();
+    match number.and_then(|number| song.change(number)) {
+        Some(change) => format!("{why}, in {}", in_short(call, change)),
+        None => why,
+    }
+}
+
+/// The newest change that did this, as `in_short` says it.
+fn newest(call: &Call, did: impl Fn(&Fact) -> bool) -> Option<String> {
+    let mut changes = call.dawai.stage().song().since(0).rev();
+    let change = changes.find(|change| change.facts.iter().any(&did))?;
+    Some(in_short(call, change))
+}
+
+/// `#41 Robin: Removed Answer from Bass`
+fn in_short(call: &Call, change: &Change) -> String {
+    let song = call.dawai.stage().song();
     let name = call.name_of(&change.by.who);
     let title = dawais_title(song, change);
-    Some(format!("#{} {name}: {title}", change.number))
+    format!("#{} {name}: {title}", change.number)
 }

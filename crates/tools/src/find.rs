@@ -113,7 +113,7 @@ pub fn find(song: &Records, fields: &Map<String, Value>) -> Result<String, Refus
                         .map(|node| in_full(song, node, &holds) + &also_found(asked, &found.also)),
                     (Is::NoteTool, _) => tool().map(tool_in_full),
                     (Is::Help, _) => Some(page_in_full(item)),
-                    (Is::Sample, None) => None,
+                    (Is::Sample | Is::Sound, None) => None,
                 };
                 let short = line(song, item, true);
                 let text = text.unwrap_or_else(|| short.clone());

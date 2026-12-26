@@ -113,6 +113,7 @@ fn many_sessions_go_right_and_try_everything() {
         "landed with the list unfinished",
         "hidden, and not heard",
         "undone, and still waits",
+        "undone, and landed with nothing to do",
         "a cut brought forward what waits",
         "a cut waited for what waits",
         "a group started again",
@@ -491,6 +492,8 @@ struct Session {
     missed_some: bool,
     /// These asked for a bar that went by while their recording loaded.
     missed: BTreeSet<u64>,
+    /// Somebody was told that these won't happen.
+    wont_happen: BTreeSet<u64>,
     /// How many were told since the last count that their bar doesn't come again.
     went_by: u64,
     /// The longest bar there has been, in ticks.
@@ -579,6 +582,7 @@ impl Session {
             known: RefCell::new(None),
             missed_some: false,
             missed: BTreeSet::new(),
+            wont_happen: BTreeSet::new(),
             went_by: 0,
             longest: 0,
             cues: BTreeSet::new(),
@@ -617,6 +621,9 @@ impl Session {
                 self.missed.insert(news.number);
                 self.went_by += 1;
             }
+            if let Told::Cancelled { .. } = news.what {
+                self.wont_happen.insert(news.number);
+            }
         }
         all
     }
@@ -653,6 +660,7 @@ impl Session {
             is_at(turn, "players and bars");
             self.has_players(counts);
             self.moves_bars(counts);
+            self.looks_on(counts);
             for news in self.take_news() {
                 if let Told::Moved { from: Some(_), .. } = news.what {
                     *counts.entry("moved".into()).or_default() += 1;
@@ -839,6 +847,22 @@ impl Session {
         })
     }
 
+    /// These land, and nothing is heard of those that somebody was told won't happen. One that was brought back since can be.
+    fn keeps_what_was_said(&self, edits: &[u64], counts: &mut Counts) {
+        let mut all = self.landed.clone();
+        all.extend(edits);
+        for number in edits.iter().filter(|n| self.wont_happen.contains(n)) {
+            if self.stage.song().undone_by(*number).is_none() {
+                continue;
+            }
+            let mut facts = self.change(*number).facts.iter();
+            let is_settled = facts.all(|fact| self.is_settled(&all, *number, fact));
+            assert!(is_settled, "#{number} lands, and was said not to");
+            let what = "undone, and landed with nothing to do";
+            *counts.entry(what.into()).or_default() += 1;
+        }
+    }
+
     /// Whether something of it is still to be heard.
     fn is_to_come(&self, landed: &BTreeSet<u64>, number: u64) -> bool {
         let mut facts = self.change(number).facts.iter();
@@ -1020,20 +1044,23 @@ impl Session {
             assert!(song.0 >= now.from.0 - self.longest, "{song:?} {now:?}");
             count("goes round");
         } else {
-            let waiting = self.stage.waiting();
-            let there = |act: &Act| matches!(act, Act::Loop(loops) if loops.starts());
-            let goes_there = waiting.iter().any(|line| line.acts.iter().any(there));
-            // Or it's turned off by then, which takes the place of going there. Off at a later bar doesn't.
-            let sound = self.stage.sound();
-            let next = self.course().moment(When::Bar, None, sound, &self.launched);
-            let next = next.unwrap().unwrap();
-            let off = |act: &Act| matches!(act, Act::Loop(loops) if !loops.starts());
-            let goes_off = waiting.iter().any(|line| {
-                line.lands.is_some_and(|at| at.running <= next) && line.acts.iter().any(off)
-            });
-            assert!(goes_there || goes_off, "{waiting:?}");
+            self.goes_there_by_the_next_bar();
             count("its bars moved away from the song");
         }
+    }
+
+    /// The song goes to the loop's bars by the next bar line, or another loop starts by then, or it's turned off, which takes the
+    /// place of going there. What waits for a later bar doesn't count.
+    fn goes_there_by_the_next_bar(&self) {
+        let sound = self.stage.sound();
+        let next = self.course().moment(When::Bar, None, sound, &self.launched);
+        let next = next.unwrap().unwrap();
+        let loops = |act: &Act| matches!(act, Act::Loop(_));
+        let waiting = self.stage.waiting();
+        let goes_there = waiting.iter().any(|line| {
+            line.lands.is_some_and(|at| at.running <= next) && line.acts.iter().any(loops)
+        });
+        assert!(goes_there, "{waiting:?}");
     }
 
     /// The bars that are said to come next are the ones that do, if nothing that lands on the way moves the bars.
@@ -1091,8 +1118,9 @@ impl Session {
 
     /// What should be sounding, and whether it is.
     fn landed_now(&mut self, landed: Option<&Landed>, counts: &mut Counts) {
-        let mut count = |what: &str| *counts.entry(what.into()).or_default() += 1;
         let Some(now) = landed else { return };
+        self.keeps_what_was_said(&now.edits, counts);
+        let mut count = |what: &str| *counts.entry(what.into()).or_default() += 1;
         self.tracks_since.push(tracks_of(self.stage.sound()));
         for cue in &now.cues {
             self.lands_once(*cue);
@@ -1569,13 +1597,13 @@ impl Session {
             return;
         }
         if let Some(now) = self.stage.looping().filter(|now| now.is_on) {
-            let there = |act: &Act| matches!(act, Act::Loop(loops) if loops.starts());
-            let goes_there = |line: &Waiting| line.acts.iter().any(there);
             let song = self.stage.now().song;
             let is_there = self.stage.course().goes_round() == Some((now.from, now.to))
                 && song < now.to
                 && song.0 >= now.from.0 - self.longest;
-            assert!(is_there || self.stage.waiting().iter().any(goes_there));
+            if !is_there {
+                self.goes_there_by_the_next_bar();
+            }
             *counts
                 .entry("bars moved with a loop on".into())
                 .or_default() += 1;
@@ -2540,7 +2568,7 @@ impl Session {
         self.note_new_moments(&waiting, &news, &course, &sound);
         self.landed_now(landed.as_ref(), counts);
         for news in self.take_news() {
-            if let Told::Moved { from: None, to } = news.what {
+            if let Told::Moved { from: None, to, .. } = news.what {
                 let lines = self.stage.waiting();
                 let line = lines.iter().find(|w| w.number == news.number);
                 let line = line.filter(|line| self.asked.contains(&line.number));
@@ -2785,6 +2813,7 @@ impl Session {
         for now in landed {
             let at = now.at.sample;
             self.when.extend(now.edits.iter().map(|n| (at, *n)));
+            self.keeps_what_was_said(&now.edits, counts);
             let edits = now.edits.iter();
             edits.for_each(|n| assert!(self.landed.insert(*n), "it lands once"));
             let mut edits = now.edits.iter();
@@ -3011,7 +3040,11 @@ impl Session {
                 continue;
             };
             lands(asked.landed.as_slice());
-            if let Some(waiting) = &asked.waiting {
+            while stage.is_behind() {
+                lands(stage.looks_on().as_slice());
+            }
+            let still = |w: &&Waiting| stage.waiting().iter().any(|line| line.number == w.number);
+            if let Some(waiting) = asked.waiting.as_ref().filter(still) {
                 assert!(
                     !waiting.loading.is_empty(),
                     "rule 1: {waiting:?} after {stopped:?}"
@@ -3027,6 +3060,9 @@ impl Session {
         lands(no_loop.unwrap().landed.as_slice());
         for _ in 0..50 {
             stage.play();
+            while stage.is_behind() {
+                lands(stage.looks_on().as_slice());
+            }
             // The next can be months away, with every loop of a player in between.
             for (player, is) in stage.players() {
                 if matches!(is, PlayerIs::Running { .. } | PlayerIs::Starting { .. }) {
@@ -3051,12 +3087,30 @@ impl Session {
         }
     }
 
+    /// What one landing didn't get to. After that nobody's change is held that could land: `nothing_more_can_land` sees to that.
+    fn looks_on(&mut self, counts: &mut Counts) {
+        let mut rounds = 0;
+        while self.stage.is_behind() {
+            rounds += 1;
+            assert!(rounds < 1000, "it looks on for ever");
+            let landed = self.stage.looks_on();
+            if landed.is_some() {
+                *counts.entry("landed by looking on".into()).or_default() += 1;
+            }
+            self.landed_now(landed.as_ref(), counts);
+        }
+        if rounds > 0 {
+            *counts.entry("looked on".into()).or_default() += 1;
+        }
+    }
+
     /// Loads every recording that the list says is loading.
     fn loads_all(&mut self, counts: &mut Counts) {
         while let Some(file) = self.stage.waiting().iter().find_map(|w| w.loading.first()) {
             self.loaded.insert(file.to_string());
             let landed = self.stage.loaded(&[file]);
             self.landed_now(landed.as_ref(), counts);
+            self.looks_on(counts);
         }
     }
 
@@ -3090,6 +3144,7 @@ impl Session {
             self.played = first.unwrap_or(last).sample + 32;
             let landed = self.stage.play_to(self.played);
             self.all_landed(&landed, &mut Counts::new());
+            self.looks_on(&mut Counts::new());
             // What lands can make another one need a recording.
             self.loads_all(&mut Counts::new());
         }

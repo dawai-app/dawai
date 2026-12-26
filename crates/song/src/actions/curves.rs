@@ -160,7 +160,7 @@ fn other_end<'a>(points: &'a [Point], point: &Point) -> Option<&'a Point> {
 }
 
 /// As the song will keep it: 40 for a setting that takes numbers is 40.0. Here values are compared before they're kept.
-fn as_kept(setting: &Setting, value: Value) -> Value {
+pub(super) fn as_kept(setting: &Setting, value: Value) -> Value {
     match (setting.holds, value) {
         (Hold::Number { .. }, Value::Whole(n)) => rounded(n as f64).into(),
         (_, Value::Number(x)) => rounded(x).into(),

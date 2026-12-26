@@ -10,7 +10,7 @@ import { KeepBox, type KeepAsked } from "./keep.tsx";
 import { aloud, inNumbers, inWords, nextBars, pressLoop } from "./loop.ts";
 import { useConnects, type ShowLink } from "./connecting.tsx";
 import { Moves } from "./moves.tsx";
-import { LAST_LOST, LOST, MAYBE, canSilence, closes, drawn, kept, landsAt, notYet, wayBack, type Act, type Change, type Fault, type MoveTarget, type NewMacro, type NotRamped, type Now, type Saved, type Song, type Track, type Trouble, type View, marked } from "./model.ts";
+import { type Event as Line, LAST_LOST, LOST, MAYBE, canSilence, closes, drawn, kept, landsAt, notYet, wayBack, type Act, type Change, type Fault, type MoveTarget, type NewMacro, type NotRamped, type Now, type Saved, type Song, type Track, type Trouble, type View, marked } from "./model.ts";
 import { Songs } from "./songs.tsx";
 import { Times } from "./times.tsx";
 
@@ -235,12 +235,20 @@ export function Macros({ song, act, knobs, added, shows, ramping }: { song: Song
   };
   // Only the big knobs scroll. But where not even one of them would fit, the ramp and "Record moves" scroll with them.
   const column = useRef<HTMLDivElement>(null), [tight, setTight] = useState(false);
+  // What moves is made anew, so the keyboard is put back where it was in it.
+  const was = useRef(false), held = useRef(-1);
+  const moving = () => [...column.current!.parentElement!.querySelectorAll<HTMLElement>(".ramp-box :is(select, input, button), .record button")];
   const measure = () => {
     const bigs = column.current!, all = bigs.parentElement!, high = (e: Element | null) => (e ? e.getBoundingClientRect().height + 16 : 0);
     const knob = bigs.querySelector("[data-macro]")?.getBoundingClientRect().height ?? 0;
-    setTight(all.clientHeight - 30 - high(all.querySelector(".autoback")) - high(all.querySelector(".ramp-box")) - high(all.querySelector(".record")) < knob);
+    const next = all.clientHeight - 30 - high(all.querySelector(".autoback")) - high(all.querySelector(".ramp-box")) - high(all.querySelector(".record")) < knob;
+    if (next === was.current) return;
+    was.current = next;
+    held.current = moving().indexOf(document.activeElement as HTMLElement);
+    setTight(next);
   };
   useLayoutEffect(measure);
+  useLayoutEffect(() => moving()[held.current]?.focus(), [tight]);
   useLayoutEffect(() => {
     const watch = new ResizeObserver(measure);
     watch.observe(column.current!.parentElement!);
@@ -399,15 +407,23 @@ export function AgentsPanel({ song, playing = true, act, agents, onConnect, onCh
     if (!said || !causes?.length) return said;
     return causes.length > 1 ? { ...said, causes } : { ...said, actions: [{ name: "Show it", label: `Show it: ${causes[0]!.text}`, onPress: causes[0]!.onShow }] };
   };
+  // What opening a line shows: what it did, in dawai's words, and the way there.
+  const details = ({ text, lines, show }: Line) => {
+    const way = show && act.showInSong;
+    return (lines || way) && <>
+      {lines?.map((line, i) => <p key={i}>{line}</p>)}
+      {way && <Button small label={`Show in the song: ${text}`} onPress={() => way(show)}>Show in the song</Button>}
+    </>;
+  };
   return (
     <>
       {act.connect && !agents && <ConnectAgent onConnect={onConnect} />}
       <section>
         <LiveList heading="About to land" count={song.coming.filter((c) => !c.undone).length} empty="Nothing is waiting to land." gone="No longer waiting">
           {song.coming.map((c) => {
-            if (c.undone) return <Row key={c.id} id={changeRow(c.id)} who={c.who} what={c.text} when={`undone by ${c.undone}`} past hint="It may be heard until its undo lands." />;
+            if (c.undone) return <Row key={c.id} id={changeRow(c.id)} who={c.who} on={c.on} what={c.text} when={`undone by ${c.undone}`} past hint="It may be heard until its undo lands." />;
             const does = running(c) ? "Stop" : "Cancel";
-            return <Row key={c.id} id={changeRow(c.id)} who={c.who} what={c.text} refusal={stays(c)} when={when(c)} actions={[{ name: does, cannot: notYet(act, "cancel"), label: `${does}: ${c.text}`, onPress: () => act.cancel(c.id) }]}>
+            return <Row key={c.id} id={changeRow(c.id)} who={c.who} on={c.on} what={c.text} refusal={stays(c)} when={when(c)} actions={[{ name: does, cannot: notYet(act, "cancel"), label: `${does}: ${c.text}`, onPress: () => act.cancel(c.id) }]}>
               {c.waits && <span className="waits">Waits for {c.waits}</span>}
             </Row>;
           })}
@@ -422,7 +438,7 @@ export function AgentsPanel({ song, playing = true, act, agents, onConnect, onCh
       <section>
         <LiveList heading="What’s happened" empty="Changes to the song show up here, and any of them can be undone." gone="No longer listed">
           {byDay(song.happened).flatMap(({ day, line: e }) => [day && <Day key={day.key}>{day.name}</Day>, e.edit
-            ? <Row key={e.id} who={e.who} what={e.text} when={e.undone ? `undone by ${e.undone}` : e.when} past={!!e.undone} refusal={refusal(e.id, e.refused)} actions={[{ name: e.undone ? "Redo" : "Undo", cannot: notYet(act, "undo"), label: `${e.undone ? "Redo" : "Undo"}: ${e.text}`, onPress: () => act.undo(e.id) },
+            ? <Row key={e.id} who={e.who} on={e.on} details={details(e)} what={e.text} when={e.undone ? `undone by ${e.undone}` : e.when} past={!!e.undone} refusal={refusal(e.id, e.refused)} actions={[{ name: e.undone ? "Redo" : "Undo", cannot: notYet(act, "undo"), label: `${e.undone ? "Redo" : "Undo"}: ${e.text}`, onPress: () => act.undo(e.id) },
               ...(onChangeKeep && e.keep !== undefined && !e.undone && !notYet(act, "keep") ? [{ name: "Change", label: `Change: ${e.text}`, onPress: () => onChangeKeep(e.id, e.keep!, e.newest) }] : [])]} />
             : <PastLine key={e.id} who={e.who}>{e.text}</PastLine>])}
         </LiveList>

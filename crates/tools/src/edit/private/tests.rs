@@ -1,6 +1,6 @@
 //! An agent's private tries, beside others who go on changing the song.
 use super::*;
-use crate::test_song::{Small, by, small, who};
+use crate::test_song::{Small, by, quarters, small, who};
 use crate::{Dawai, Playback, Seen, Someone, edit, look, undo};
 use serde_json::{Map, Value as Json};
 use song::{Records, Who};
@@ -287,6 +287,63 @@ fn undo_takes_back_the_last_edit_and_drop_all_of_it() {
     assert!(before == *desk.records());
 }
 
+/// Both ways side by side would be up to twice as loud.
+#[test]
+fn an_edit_that_rewires_what_a_person_has_rewired_since_is_left_out() {
+    let mut desk = desk();
+    let filter = desk.song.filter;
+    desk.does(json!({"try": "a", "steps": [{"remove": "bass/filter"}]}));
+    desk.does(json!({"try": "a", "steps": set("pads.level", "-3 dB")}));
+    // Turning it isn't in the way.
+    desk.robin(Step::set(filter, "set.cutoff", 500.0));
+    let said = desk.does(json!({"try": "a", "steps": set("pads.pan", "20 %")}));
+    assert!(!said.contains("doesn't fit"), "{said}");
+
+    let place = |desk: &mut Desk, steps: Json| {
+        desk.call("Robin", look, json!({})).unwrap();
+        desk.call("Robin", edit, json!({"steps": steps})).unwrap();
+        desk.newest()
+    };
+    place(&mut desk, json!([{"remove": "bass/filter"}]));
+    let another = json!([{"add": "node", "is": "filter", "name": "Dark", "to": "bass/voice"}]);
+    // Both are in the way, and the newer one is named.
+    let number = place(&mut desk, another);
+    desk.call("Fern", look, json!({})).unwrap();
+    // Sending it again doesn't help.
+    for _ in 0..2 {
+        let no = desk.refuses(edit, json!({"apply": "a"}));
+        let why = format!(
+            "doesn't fit the song now: the connections around it have changed since, in #{number} Robin: "
+        );
+        assert!(no.contains(&why) && no.contains("Edit 1 of \"a\""), "{no}");
+        assert!(!no.contains("Edit 2") && !no.contains("Edit 3"), "{no}");
+    }
+    for _ in 0..3 {
+        desk.call("Fern", undo, json!({"try": "a"})).unwrap();
+    }
+    desk.does(json!({"try": "a", "steps": [{"remove": "bass/dark"}]}));
+    desk.does(json!({"apply": "a"}));
+}
+
+/// The first edit only takes away, and that's done if it's gone. Only with the second one is it in the way.
+#[test]
+fn the_reply_to_a_connection_says_which_earlier_edit_it_makes_wrong() {
+    let mut desk = desk();
+    let voice = json!({"disconnect": "bass/voice", "from": "bass"});
+    desk.does(json!({"try": "a", "steps": [voice.clone()]}));
+    desk.call("Robin", look, json!({})).unwrap();
+    desk.call("Robin", edit, json!({"steps": [voice]})).unwrap();
+    let said = desk.does(json!({"try": "a", "steps": set("pads.pan", "20 %")}));
+    assert!(!said.contains("doesn't fit"), "{said}");
+    let join = json!([{"connect": "bass/voice", "to": "bass"}]);
+    let said = desk.does(json!({"try": "a", "steps": join}));
+    assert!(said.contains("Edit 1 of \"a\""), "{said}");
+    assert!(
+        desk.refuses(edit, json!({"apply": "a"}))
+            .contains("Edit 1 of \"a\"")
+    );
+}
+
 #[test]
 fn what_cannot_be_in_a_try_is_refused() {
     let mut desk = desk();
@@ -395,4 +452,140 @@ fn a_look_at_a_try_shows_what_is_in_it_and_counts_as_having_seen_nothing() {
         json!({"try": "a", "at": ["bass/filter.cutoff", "nothing"]}),
     );
     assert!(no.contains("nothing"), "{no}");
+}
+
+#[test]
+fn a_look_at_a_long_try_says_what_no_longer_fits_however_much_of_it_is_cut() {
+    let mut desk = desk();
+    let long = "a long word about this edit ".repeat(5);
+    for n in 1..80 {
+        let level = set("pads.level", &format!("-{}.{} dB", n / 10 + 1, n % 10));
+        desk.does(json!({"try": "a", "steps": level, "say": format!("{long}{n}")}));
+    }
+    let bars = set("bass/answer.loop", "2 bars");
+    desk.does(json!({"try": "a", "steps": bars, "say": format!("{long}80")}));
+    let number = desk.robin(Step::Remove(desk.song.answer));
+    let says = desk.call("Fern", look, json!({"try": "a"})).unwrap();
+    let lines: Vec<&str> = says.lines().collect();
+    assert!(lines[0].contains("has 80 edits"), "{says}");
+    assert!(lines[1].starts_with("Edit 80 of \"a\""), "{says}");
+    assert!(lines[1].contains(&format!("#{number} Robin")), "{says}");
+    assert!(lines[2].starts_with("1. "), "{says}");
+    // Or it wouldn't try what it's for.
+    let shown = lines.len() - 3;
+    let last = format!("and {} later edits", 80 - shown);
+    assert_eq!(*lines.last().unwrap(), last);
+}
+
+/// Four bars go in at bar 5, where Verse is.
+fn longer() -> Json {
+    json!([{"add": "bars", "at": "5|1", "for": "4 bars"}])
+}
+
+fn at(desk: &Desk, id: Id) -> f64 {
+    let at = crate::about::time_in(desk.records(), id, "at");
+    at.unwrap().quarters()
+}
+
+/// The section at bar 5.
+fn verse(desk: &Desk) -> Id {
+    let mut sections = desk.records().of(Kind::Section).map(|(id, _)| id);
+    sections.next().unwrap()
+}
+
+#[test]
+fn a_try_with_bars_is_refused_once_the_timeline_has_changed() {
+    type Did = fn(&mut Desk) -> (Id, f64);
+    let robin_adds: Did = |desk| {
+        let made = &mut desk.song.made;
+        let id = made.make(
+            Kind::Section,
+            [("name", "Outro".into()), ("at", quarters(40.0))],
+        );
+        (id, 40.0)
+    };
+    let robin_moves: Did = |desk| {
+        let verse = verse(desk);
+        desk.robin(Step::set(verse, "at", quarters(48.0)));
+        (verse, 48.0)
+    };
+    let fern_adds: Did = |desk| {
+        let step = json!({"add": "clip", "to": "bass", "name": "More", "at": "11|1", "loop": "1 bar", "for": "1 bar", "notes": "1|1 C2 1"});
+        desk.does(json!({"steps": [step]}));
+        let clips = desk.records().of(Kind::Clip).map(|(id, _)| id);
+        (clips.last().unwrap(), 40.0)
+    };
+    for (who, did) in [
+        ("Robin", robin_adds),
+        ("Robin", robin_moves),
+        ("Fern (you)", fern_adds),
+    ] {
+        let mut desk = desk();
+        // Fern has read of everything, so only the rule can stop it.
+        desk.does(json!({"try": "longer", "steps": longer()}));
+        let (id, place) = did(&mut desk);
+        let title = desk
+            .song
+            .made
+            .song()
+            .since(0)
+            .next_back()
+            .unwrap()
+            .title
+            .clone();
+        let why = format!(
+            ") doesn't fit the song now: what's on the timeline has changed since, in #{} {who}: {title}",
+            desk.newest()
+        );
+        let shown = desk.call("Fern", look, json!({"try": "longer"})).unwrap();
+        // The same again doesn't help.
+        for _ in 0..2 {
+            let no = desk.refuses(edit, json!({"apply": "longer"}));
+            let first = no.lines().next().unwrap();
+            assert!(
+                first.starts_with("Edit 1 of \"longer\" (Added 4 empty bars at bar 5"),
+                "{no}"
+            );
+            assert!(first.contains(&why), "{no}\n{why}");
+            assert!(shown.contains(&why), "{shown}\n{why}");
+            assert_eq!(at(&desk, id), place);
+        }
+        // Taken back and made again it's for the song as it is.
+        desk.call("Fern", undo, json!({"try": "longer"})).unwrap();
+        desk.does(json!({"try": "longer", "steps": longer()}));
+        desk.does(json!({"apply": "longer"}));
+        assert_eq!(at(&desk, id), place + 16.0);
+    }
+}
+
+#[test]
+fn a_try_with_bars_still_goes_in_after_a_change_to_a_sound() {
+    let mut desk = desk();
+    let verse = verse(&desk);
+    let steps = json!([{"add": "bars", "at": "3|1", "for": "4 bars"}]);
+    desk.does(json!({"try": "longer", "steps": steps}));
+    desk.robin(Step::set(desk.song.filter, "set.cutoff", 777.0));
+    desk.robin(Step::set(desk.song.idea, "name", "Riff"));
+    desk.does(json!({"apply": "longer"}));
+    assert_eq!((at(&desk, verse), desk.cutoff()), (32.0, Some(777.0)));
+}
+
+/// The second part of a clip that's cut is a copy, so a note that's gone would come back in it.
+#[test]
+fn a_try_that_cuts_a_clip_is_refused_once_somebody_changed_its_notes() {
+    let mut desk = desk();
+    let steps = json!([{"clear": ["bass"], "bars": "2"}]);
+    desk.does(json!({"try": "gap", "steps": steps}));
+    let answer = desk.song.answer;
+    let last = desk.records().naming_of(answer, Kind::Note).last().unwrap();
+    let number = desk.robin(Step::Remove(last));
+    let no = desk.refuses(edit, json!({"apply": "gap"}));
+    let why = format!(
+        "doesn't fit the song now: a clip that it cuts in two has changed since, in #{number} Robin: "
+    );
+    assert!(no.contains(&why), "{no}");
+    desk.call("Fern", undo, json!({"try": "gap"})).unwrap();
+    desk.does(json!({"try": "gap", "steps": steps}));
+    desk.robin(Step::set(desk.song.answer, "name", "Call"));
+    desk.does(json!({"apply": "gap"}));
 }

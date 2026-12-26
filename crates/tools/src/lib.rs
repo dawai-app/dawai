@@ -586,6 +586,8 @@ enum Tool {
     TakesLong(fn(&mut Call) -> Result<Later, Refusal>),
     /// The same, and it can need something slow before it changes the song. It's handed what was found so far.
     InTurns(fn(&mut Call, Vec<edit::Found>) -> Result<Turn, Refusal>),
+    /// As `TakesLong`, and it can need the song once more after something slow.
+    Halfway(fn(&mut Call) -> Result<hear::Halfway, Refusal>),
     /// Goes to and fro between the song and the disk, on the agent's own thread. It has the song for each turn it asks for.
     Between(fn(&mcp::Turns) -> Result<String, Refusal>),
     /// Works without knowing who's asking, and only reads the song. It's handed the fields, without `me`.
@@ -608,7 +610,7 @@ const TOOLS: [(&str, Tool); 7] = [
     ("cue", Tool::TakesLong(cue::in_time)),
     ("undo", Tool::WithSong(undo::undo)),
     ("find", Tool::ForAnyone(find::find)),
-    ("hear", Tool::TakesLong(hear::hear)),
+    ("hear", Tool::Halfway(hear::in_turns)),
     ("project", Tool::Between(project::project)),
 ];
 

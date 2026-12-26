@@ -193,10 +193,10 @@ impl Work<'_> {
         let whole = given.filter(|given| given.clip.is_none());
         let whole = whole.zip(counts).map(|(given, counts)| engine::Pattern {
             counts,
-            from: given.from,
+            from: given.begins,
             to: Some(Ticks(given.from.0 + given.long.0)),
             round: given.long,
-            into: Ticks(0),
+            into: Ticks(given.begins.0 - given.from.0),
             notes: given.notes.clone(),
         });
         let patterns = |span: &Span| {

@@ -3,7 +3,7 @@ use common::both::finish;
 use common::{all_nodes, by, check, plain};
 use song::{Id, Kind, Part, Song, Step, Value};
 use stage::{Act, Ask, Asked, Loops, News, OnTrack, Stage, Told, Waiting, When};
-use time::{Next, Ticks};
+use time::{BarBeat, Next, Ticks};
 
 mod common;
 
@@ -619,7 +619,8 @@ fn going_round_never_lands_twice_or_skips() {
         told.last().unwrap().what,
         Told::Moved {
             from: None,
-            to: Some(_)
+            to: Some(_),
+            ..
         }
     ));
     assert_eq!(t.lands(&far).unwrap().0, 8 * BAR);
@@ -647,6 +648,28 @@ fn a_new_tempo_or_signature_moves_what_waits() {
     let (at, _) = t.lands(&four).unwrap();
     assert_eq!(at, 4 * 2_880);
     assert_eq!(t.stage.play_to(100 * SAMPLES).len(), 2);
+}
+
+/// Whoever was told a bar would look for it at the wrong place.
+#[test]
+fn a_signature_that_only_renumbers_the_bar_is_told_with_both_numbers() {
+    let mut t = tried();
+    let clip = t.on_a_new_track(8).1;
+    t.launches(clip, When::Now);
+    t.stage.play_to(3 * SAMPLES + 1_000);
+    let asked = t.turn(-3.0, agent(When::Loop));
+    t.stage.take_news();
+    let three = vec![Step::set(Id::new(Kind::Signature, 2), "top", 3i64)];
+    t.stage.edit(three, person()).unwrap();
+    let mut news = t.stage.take_news().into_iter();
+    let told = news.find(|news| news.number == asked.number);
+    let Some(Told::Moved { from, to, was, is }) = told.map(|news| news.what) else {
+        panic!("it wasn't told");
+    };
+    assert_eq!((from, to.unwrap().song), (to, Ticks(8 * BAR)));
+    // Ten bars of three beats and two beats more.
+    let place = |bar, beat| Some(BarBeat { bar, beat });
+    assert_eq!((was, is), (place(9, 1.0), place(11, 3.0)));
 }
 
 #[test]
@@ -757,6 +780,66 @@ fn a_cancelled_removal_leaves_the_note_as_it_was() {
         refused.to_string(),
         format!("#{number} isn't waiting any more. Undo it instead.")
     );
+}
+
+/// Who was told that these won't happen.
+fn cancelled(t: &mut Tried) -> Vec<(String, u64)> {
+    let news = t.stage.take_news().into_iter();
+    let by_the_person =
+        |what: &Told| matches!(what, Told::Cancelled { by: one } if *one == by("person").who);
+    news.filter(|news| by_the_person(&news.what))
+        .map(|news| (news.to.id().to_string(), news.number))
+        .collect()
+}
+
+#[test]
+fn whoever_asked_for_what_a_person_undid_is_told_of_what_still_waited() {
+    let mut t = tried();
+    t.stage.play_to(100);
+    let moves = vec![Step::set(t.notes[0], "at", time(480))];
+    let landed = t.stage.edit(moves, agent(When::Now).in_group("both"));
+    assert!(landed.unwrap().unwrap().landed.is_some());
+    let waits = t.turn(-3.0, agent(When::AtBar(5)).in_group("both"));
+    t.stage.take_news();
+    t.stage.undo(waits.number, person()).unwrap();
+    assert_eq!(cancelled(&mut t), [("agent".to_string(), waits.number)]);
+    // Its bar comes, and it's told only once.
+    t.stage.play_to(5 * SAMPLES);
+    assert_eq!(t.sounding(), Some(0.0.into()));
+    assert!(t.stage.waiting().is_empty());
+    assert_eq!(cancelled(&mut t), []);
+    // Its own undo is no news.
+    let own = t.turn(-3.0, agent(When::AtBar(9)));
+    t.stage.undo(own.number, agent(When::Now)).unwrap();
+    t.stage.play_to(9 * SAMPLES);
+    assert!(t.stage.waiting().is_empty());
+    assert_eq!(cancelled(&mut t), []);
+}
+
+/// The undo lands on bar 6: after the change, with it, and before it.
+#[test]
+fn nobody_is_told_that_a_change_wont_happen_while_it_can_still_be_heard() {
+    for (bar, is_heard) in [(5, true), (6, false), (8, false)] {
+        let mut t = tried();
+        t.stage.play_to(100);
+        let edit = t.turn(-3.0, agent(When::AtBar(bar)));
+        let undo = t.stage.undo(edit.number, person().at(When::AtBar(6)));
+        assert!(undo.unwrap().waiting.is_some());
+        t.stage.play_to(5 * SAMPLES - 100);
+        assert_eq!(cancelled(&mut t), [], "bar {bar}");
+        let sounds = if is_heard { -3.0 } else { 0.0 };
+        assert_eq!(t.sounding(), Some(sounds.into()), "bar {bar}");
+        t.stage.play_to(5 * SAMPLES + 100);
+        assert_eq!(t.sounding(), Some(0.0.into()), "bar {bar}");
+        let told = match is_heard {
+            true => vec![],
+            false => vec![("agent".to_string(), edit.number)],
+        };
+        assert_eq!(cancelled(&mut t), told, "bar {bar}");
+        t.stage.play_to(8 * SAMPLES);
+        assert_eq!(cancelled(&mut t), [], "bar {bar}");
+        assert!(t.stage.waiting().is_empty());
+    }
 }
 
 #[test]
@@ -2968,4 +3051,47 @@ fn an_agent_is_told_that_a_note_it_removes_is_gone_early() {
     };
     let news = t.stage.take_news();
     assert!(news.contains(&told), "{news:?}");
+}
+
+/// #1290. Nothing waits on the clip, and the cut is only for a later bar. A person's undo brings the cut forward, and a cancel or an
+/// agent's undo waits for it.
+#[test]
+#[ignore = "#1290: known and rare. The bars after the cut are silent until it lands"]
+fn a_clip_that_comes_back_waits_for_its_cut() {
+    for how in ["a person's undo", "a cancel", "an agent's undo"] {
+        let mut t = tried();
+        t.stage.play_to(2 * SAMPLES + 1_000);
+        let clip = t.stage.sound().get(t.notes[0]).unwrap().owner().unwrap();
+        let whole = t.stage.sound().value(clip, "for");
+        let (part, (steps, outcome)) = t.stage.make_steps(|song| {
+            let mut draft = song.draft();
+            let part = draft.split_clip(clip, Ticks(3 * BAR + 960)).unwrap();
+            (part, draft.done())
+        });
+        let ask = agent(When::AtBar(9)).cutting(&outcome.cut);
+        t.stage.edit(steps, ask).unwrap();
+        let tempo = Id::new(Kind::Tempo, 1);
+        let faster = |to: f64| Step::set(tempo, "bpm", to);
+        let gone = vec![Step::Remove(clip), faster(130.0)];
+        let gone = t.stage.edit(gone, agent(When::AtBar(5))).unwrap().unwrap();
+        // So that the removal and its undo aren't as if they had never been.
+        let persons = t.stage.edit(vec![faster(125.0)], person()).unwrap();
+        t.stage.undo(persons.unwrap().number, person()).unwrap();
+        t.stage.play_to(3 * SAMPLES + 1_000);
+        match how {
+            "a cancel" => drop(t.stage.cancel(gone.number, by("person")).unwrap()),
+            "an agent's undo" => drop(t.stage.undo(gone.number, agent(When::Bar)).unwrap()),
+            _ => drop(t.stage.undo(gone.number, person()).unwrap()),
+        }
+        for bar in 3..10 {
+            t.stage.play_to(bar * SAMPLES + 2_000);
+            let is_cut = t.stage.sound().value(clip, "for") != whole;
+            let has_part = t.stage.sound().get(part).is_some();
+            assert_eq!(is_cut, has_part, "{how}, bar {}", bar + 1);
+            assert!(t.stage.sound().get(clip).is_some(), "{how}");
+            assert_eq!(is_cut, how == "a person's undo" || bar >= 8, "{how}");
+        }
+        finish(&mut t.stage);
+        assert_eq!(t.stage.waiting(), [], "{how}");
+    }
 }

@@ -7,6 +7,7 @@
 //!   song of its own.
 //! - `write` is the order things are written in, and `read` makes a song of what a crash can leave.
 //! - [`Samples`] has its recordings, which come in and are looked up on other threads than the song's.
+//! - [`Sound`] is one that comes with dawai, in a file of its own.
 //! - `text` is what one line looks like, and `disk` is the few things asked of a disk.
 //!
 //! ```no_run
@@ -39,6 +40,7 @@ use std::time::{Duration, Instant};
 mod disk;
 mod read;
 mod samples;
+mod sound;
 pub mod text;
 mod write;
 
@@ -47,6 +49,7 @@ pub mod testing;
 
 pub use disk::Disk;
 pub use samples::{Ending, Found, Samples};
+pub use sound::{Sound, SoundSort};
 use write::Writer;
 
 const SONG: &str = "song.jsonl";

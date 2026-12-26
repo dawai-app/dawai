@@ -65,7 +65,10 @@ export type Action =
   | { do: "trim_clip"; id: Ref; at: number; until: number }
   | { do: "split_clip"; as?: MadeUp; id: Ref; at: number } // `as` is the second part
   | { do: "clear"; tracks: Ref[]; from: number; until: number }
-  | { do: "copy_bars"; tracks: Ref[]; from: number; until: number; to: number } // `copied` in the answer says which clips it made
+  // `copied` in the answer says which clips it made. `along`: which of the song's own automation comes too.
+  // Without it that's none, `tracks` is what's on these tracks, and `song` is all of it, also Master's and the macros'. `fills` as
+  // for `insert_bars`: they're pressed again where a copy would join them to others.
+  | { do: "copy_bars"; tracks: Ref[]; from: number; until: number; to: number; along?: "none" | "tracks" | "song"; fills?: Held[] }
   // Bars for the whole song, at bar lines: all that comes after moves along, but not the Clips grid. `long` is whole bars of the
   // signature before the place. `fills`: the switches that are held for a moment. They're never held in the empty bars.
   | { do: "insert_bars"; at: number; long: number; fills?: Held[] }
@@ -199,7 +202,8 @@ export interface Asks {
  *  only in the same `run`, since the running clock begins again with dawai. `newest`: `bars` counts back from the last bar
  *  line, also if something goes round. */
 export type Keeping = { bars: number; at?: number; newest?: true } & ({ of?: number; moment?: never } | { of?: never; moment?: number });
-export type FoundKind = "node" | "note tool" | "sample";
+/** `sound`: one that comes with dawai and is made of several nodes. Its id is in the list of `sounds`. */
+export type FoundKind = "node" | "note tool" | "sample" | "sound";
 /** Something a search found. `about` is what it does, which a sample doesn't say. `by`: the settings it was found by. */
 export interface Found { is: FoundKind; id: string; name: string; about?: string; by?: string[] }
 /** When a launch, a stop, a way back or a solo happens, counted from when it's asked. `loop`: when the longest thing that goes round
@@ -266,7 +270,7 @@ export interface NoteTool {
   main?: string; // the id of its main setting, if it has one
   grid?: string; // the id of the one that's filled in from the Grid menu
 }
-/** One that `add_sound` takes, in the order a window lists them. */
+/** One that `add_sound` takes, in the order a window lists them. First those that are one node, with its id, then those made of several. */
 export interface SoundInfo { id: string; name: string; about: string; sort: "instrument" | "drum" | "effect" }
 export interface NodeList { is: "nodes"; nodes: NodeInfo[]; note_tools: NoteTool[]; sounds: SoundInfo[] }
 
@@ -337,7 +341,7 @@ export type Saving = { saving: "never" } | { saving: "yes" } | { saving: "failin
 /** Everything, as it was after change `number`. `answers`: those this window hasn't had yet, refusals too. `happened`: the newest
  *  changes until then, oldest first, also from before dawai was started: as many as make 200 lines, and at most 1 MB of them. Of a
  *  group there's only the last, also in `undoes`. A dawai from before it could say so leaves it out. */
-export interface Whole { is: "whole"; number: number; song: Thing[]; people: Someone[]; waiting: Waiting[]; plays: Plays[]; loop?: Looping; solo?: Solo; bars?: NextBar[]; playback: Playback; saving: Saving; next: Next; moved: Moved[]; taken: Taken[]; tempo_taken?: TempoTaken | null; turned_on?: TurnedOn[]; given?: Given[]; keeps?: ChangeableKeep[]; exports?: Exporting[]; happened?: { change: Past; together?: string }[]; answers: (Answer | Refused)[] }
+export interface Whole { is: "whole"; number: number; song: Thing[]; people: Someone[]; waiting: Waiting[]; plays: Plays[]; loop?: Looping; solo?: Solo; bars?: NextBar[]; playback: Playback; saving: Saving; next: Next; moved: Moved[]; taken: Taken[]; tempo_taken?: TempoTaken | null; turned_on?: TurnedOn[]; given?: Given[]; keeps?: ChangeableKeep[]; exports?: Exporting[]; happened?: { change: Past; tracks?: Id[]; together?: string }[]; gone?: Partial<Record<Id, string>>; answers: (Answer | Refused)[] }
 /** `tracks`: what it's about, Master too, whether it has landed or not. A dawai from before it could say so leaves it out.
  *  `answer`: only for the window that asked for it. `ids`: what its new things are called. `outcome`: what the edit did that
  *  isn't plain from the change. `together`: the words for the whole
