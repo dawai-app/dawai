@@ -444,10 +444,11 @@ export interface NextNow { is: "next"; next: Next }
  *  the change it made, and `ids` and `outcome` are as in `change`. If an edit changed nothing, `ids` can still have a name for
  *  something that was there already. `address` is where agents connect, whole, and `key` is the
  *  part of it that nobody should see: it's only there to be copied, and never in a log or a message about what's wrong.
- *  `new_key`: the old one was damaged, so agents that knew it have to be told this address. `songs`: by name, and one is `open`.
+ *  `new_key`: the old one was damaged, so agents that knew it have to be told this address.
+ *  `instructions`: what an agent should read before it works here, to copy. `songs`: by name, and one is `open`.
  *  `export`: the number of the one that `export` began. `found`: what a search gave, the best first, and `more` how many others there are. `keep`: what `would_keep` or `keep` found
  *  or did. */
-export interface Answer { is: "answer"; ask: number; number?: number; ids?: Record<MadeUp, Id>; outcome?: WhatItDid; address?: string; key?: string; new_key?: true; export?: number; songs?: SongName[]; found?: Found[]; more?: number; keep?: Kept }
+export interface Answer { is: "answer"; ask: number; number?: number; ids?: Record<MadeUp, Id>; outcome?: WhatItDid; address?: string; key?: string; new_key?: true; instructions?: string; export?: number; songs?: SongName[]; found?: Found[]; more?: number; keep?: Kept }
 export interface SongName { name: string; open?: true }
 export type Why = "not_allowed" | "not_there" | "in_the_way" | "loop" | "in_use" | "changed_since" | "gone_since" | "added_to_since" | "already_undone";
 /** A request that changed nothing. `wrong` and `fix` are one sentence each, for a person. A new thing goes by its made-up name.

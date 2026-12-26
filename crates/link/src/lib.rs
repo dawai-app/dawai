@@ -48,6 +48,8 @@ pub struct Address {
     pub key: String,
     /// The key was damaged, so it's another one since dawai started. Agents that knew the old one can't come in with it.
     pub is_new: bool,
+    /// What an agent should read before it works here, for a person to give it.
+    pub instructions: &'static str,
 }
 
 impl std::fmt::Debug for Address {

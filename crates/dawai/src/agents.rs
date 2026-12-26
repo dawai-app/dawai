@@ -88,6 +88,7 @@ pub fn open(folder: &Folder, listener: TcpListener, owner: Owner) -> Result<Vec<
         address: format!("http://127.0.0.1:{port}/mcp/{}", key.secret()),
         key: key.secret().into(),
         is_new,
+        instructions: tools::instructions(),
     };
     let song = owner.clone();
     let bell = owner.bell();

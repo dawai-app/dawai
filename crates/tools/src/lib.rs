@@ -3,6 +3,7 @@
 //!
 //! A call goes through these, in this order:
 //! - `door` listens on this Mac, and lets in whoever has the key. Each connection has a thread.
+//! - `skill` is what the door gives without a key: the instructions for agents.
 //! - `mcp` reads and writes the messages of the Model Context Protocol.
 //! - `words` has what agents are told, from tools.json, and refuses fields that aren't there.
 //! - [`Agents`] knows who's asking.
@@ -34,6 +35,7 @@ mod project;
 mod random;
 mod refusal;
 mod seen;
+mod skill;
 mod slow;
 mod songs;
 mod tempo;
@@ -60,6 +62,7 @@ pub use project::{NoExport, OtherSong, WantsExport, begin_export};
 pub use random::random;
 pub use refusal::Refusal;
 pub use seen::{Seen, Shown};
+pub use skill::{SKILL, instructions};
 pub use songs::{
     Asks, Cant, Closing, Listed, No, Other, Saved, Songs, Went, Which, check_name, list_songs,
     open_another,

@@ -53,7 +53,7 @@
 .steps ol { display: grid; gap: 12px; margin: 0; padding: 0 0 0 20px; }
 .steps li > * { margin: 0 0 8px; }
 .steps li > :last-child, .steps > p { margin: 0; }
-.steps > p + ol { margin-top: 12px; }
+.steps > p + ol, .steps > ol + p:not(:empty) { margin-top: 12px; }
 .loops .which { white-space: pre; }
 .solo-note { display: flex; align-items: center; gap: 10px; }
 .solo-note b { position: relative; display: grid; grid-template-columns: minmax(0, max-content); overflow: hidden; }

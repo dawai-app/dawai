@@ -5,6 +5,8 @@ import type { AboutFile, Ask, Does, Taken, TurnedOn, Exporting, Fault, Found, Fo
 import type { Edit, Fact, Id, Kind, Thing } from "./records.ts";
 import { NOTE_TOOLS, SOUNDS } from "./songs.ts";
 
+/** What it gives for agents to read. */
+export const INSTRUCTIONS = "# Making music in dawai\n\nLook first.\n";
 const TAKES = ["loop", "edit", "turn", "undo", "cancel", "play", "pause", "silence", "jump", "save", "address", "launch", "stop", "back", "solo", "unsolo", "give_back", "turn_tempo", "let_go_tempo", "give_tempo_back", "songs", "open_song", "new_song", "export", "cancel_export", "find", "would_keep", "keep", "file"];
 const LETTERS: Partial<Record<Kind, string>> = { note: "x", clip: "c", track: "t", node: "n", cable: "w", tempo: "b", signature: "g", section: "s" };
 
@@ -306,7 +308,7 @@ export class Pretend {
         return this.say({ is: "change", change, answer: { ask: m.ask } });
       }
     }
-    this.say(done({ is: "answer", ask: m.ask, ...(m.is === "address" && { address: `http://127.0.0.1:7373/mcp/${this.key}`, key: this.key, ...(this.newKey && { new_key: true }) }), ...((m.is === "would_keep" || m.is === "keep") && this.keeping?.(m)) }));
+    this.say(done({ is: "answer", ask: m.ask, ...(m.is === "address" && { address: `http://127.0.0.1:7373/mcp/${this.key}`, key: this.key, instructions: INSTRUCTIONS, ...(this.newKey && { new_key: true }) }), ...((m.is === "would_keep" || m.is === "keep") && this.keeping?.(m)) }));
   }
 
   /** By name only. */

@@ -313,6 +313,8 @@ fn address(place: &Place, dawai: &Dawai) -> ([String; 2], bool) {
     let mut window = window(place, dawai.window);
     let ask = window.asks(json!({"is": "address"}));
     let answer = window.until(ask).remove(0);
+    let instructions = answer["instructions"].as_str().expect("instructions");
+    assert!(instructions.starts_with("# Making music in dawai"));
     let both = ["address", "key"].map(|name| answer[name].as_str().expect(name).into());
     (both, answer["new_key"] == true)
 }
