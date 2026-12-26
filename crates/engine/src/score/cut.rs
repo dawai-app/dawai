@@ -2,6 +2,7 @@
 //! those that are held begin again there, so what cut one off can be long over itself.
 use super::{Pattern, Played, Score};
 use crate::notes_box::chokes::Groups;
+use crate::plan::Note;
 use std::cell::Cell;
 use std::ops::RangeInclusive;
 use time::Ticks;
@@ -49,6 +50,11 @@ pub(super) struct Cut<'a> {
     chokes: [Option<(Ticks, Ticks)>; 32],
     /// In Mono, where the last note is written, and its key.
     last: Option<(Ticks, u8)>,
+    /// The groups that a held note is in and whose last choke isn't found yet, and whether Mono's last note is still to be found.
+    groups: u32,
+    mono: bool,
+    /// What each key chokes, once that has been asked.
+    asked: [Option<u32>; 128],
     /// How many notes and pieces may still be looked at.
     left: Cell<usize>,
 }
@@ -61,39 +67,53 @@ impl<'a> Cut<'a> {
             over,
             chokes: [None; 32],
             last: None,
+            groups: 0,
+            mono: false,
+            asked: [None; 128],
             left: Cell::new(MOST * BOXES / by.boxes.max(BOXES)),
         };
         let i = (score.patterns).partition_point(|pattern| pattern.to_or_never() <= at);
-        if score.patterns.get(i).is_none_or(|p| p.from > at) {
+        let Some(pattern) = score.patterns.get(i).filter(|p| p.from <= at) else {
             return cut;
-        }
-        // The groups of the held notes, and whether one is in Mono.
-        let (mut groups, mut mono, mut since) = (0, false, at);
-        score.on(i, at, &mut |played| {
-            let key = played.note.key;
-            let (group, is_mono) = (by.group(key), by.is_mono(key));
-            if played.written < at && (group > 0 || is_mono) {
-                (groups, mono) = (groups | group, mono | is_mono);
+        };
+        let (round, into) = pattern.round_at(at);
+        let mut since = at;
+        for note in before(pattern, into, score.longest[i]) {
+            let (group, is_mono) = (by.group(note.key), by.is_mono(note.key));
+            if group == 0 && !is_mono {
+                continue;
+            }
+            let played = Played::new(pattern, round, *note, Some(at));
+            if played.ends > at {
+                (cut.groups, cut.mono) = (cut.groups | group, cut.mono | is_mono);
                 since = since.min(cut.sounds_since(score, &played));
             }
-        });
-        // Only the last note that chokes a group matters. A held one nearly always does so itself, so it's soon found.
-        let mut asked = [None; 128];
-        cut.back(score, i, since, &mut |cut, played| {
-            let key = played.note.key;
-            if mono && by.is_mono(key) {
-                (cut.last, mono) = (Some((played.written, key)), false);
-            }
-            let chokes = asked[key as usize & 127].get_or_insert_with(|| (by.chokes)(key));
-            let mut found = *chokes & groups;
-            groups &= !found;
-            while found > 0 {
-                cut.chokes[found.trailing_zeros() as usize] = Some((played.from, played.written));
-                found &= found - 1;
-            }
-            mono || groups > 0
-        });
+        }
+        cut.back(score, i, since);
         cut
+    }
+
+    /// Whether it still matters that this key was played.
+    fn matters(&mut self, key: u8) -> bool {
+        let by = self.by;
+        let chokes = self.asked[key as usize & 127].get_or_insert_with(|| (by.chokes)(key));
+        *chokes & self.groups > 0 || self.mono && by.is_mono(key)
+    }
+
+    /// The last note that's still to be found for its key. Says whether there are others to find. Only the last one that chokes a
+    /// group matters, and a held note nearly always chokes its own, so this is soon over.
+    fn finds(&mut self, played: &Played) -> bool {
+        let key = played.note.key;
+        if self.mono && self.by.is_mono(key) {
+            (self.last, self.mono) = (Some((played.written, key)), false);
+        }
+        let mut found = self.asked[key as usize & 127].unwrap_or(0) & self.groups;
+        self.groups &= !found;
+        while found > 0 {
+            self.chokes[found.trailing_zeros() as usize] = Some((played.from, played.written));
+            found &= found - 1;
+        }
+        self.mono || self.groups > 0
     }
 
     /// Whether this note, which would begin again, had been cut off. Notes written on the same tick don't choke each other, but in
@@ -142,66 +162,66 @@ impl<'a> Cut<'a> {
         since.max(self.over.unwrap_or(since))
     }
 
-    /// The notes that began before here in the pattern `i` and those it follows, from the last one back to this tick, until `take`
-    /// says it's enough. All that's held here since then is of one time round.
-    fn back(
-        &mut self,
-        score: &Score,
-        mut i: usize,
-        since: Ticks,
-        take: &mut impl FnMut(&mut Self, Played) -> bool,
-    ) {
+    /// Goes through the notes that began before here, in the pattern `i` and those it follows, from the last one back to this tick
+    /// or until all is found. All that's held here since then is of one time round.
+    fn back(&mut self, score: &Score, mut i: usize, since: Ticks) {
         let mut until = self.at;
         while since < until {
             let pattern = &score.patterns[i];
             if pattern.from < until {
-                let (round, _) = pattern.round_at(Ticks(until.0 - 1));
-                let into = |tick: Ticks| Ticks(tick.0 - pattern.began(round));
-                let before = |tick: Ticks| pattern.notes.partition_point(|n| n.at < into(tick));
-                let from = before(since.max(pattern.from));
-                for note in pattern.notes[from..before(until)].iter().rev() {
-                    if !self.looks() || !take(self, Played::new(pattern, round, *note, None)) {
+                let (round, into) = pattern.round_at(Ticks(until.0 - 1));
+                let first = into + 1 - (until.0 - since.max(pattern.from).0);
+                let first = pattern.notes.partition_point(|n| n.at.0 < first);
+                let end = pattern.notes.partition_point(|n| n.at.0 <= into);
+                for note in pattern.notes[first..end].iter().rev() {
+                    if !self.looks() {
+                        return;
+                    }
+                    if self.matters(note.key)
+                        && !self.finds(&Played::new(pattern, round, *note, None))
+                    {
                         return;
                     }
                 }
+                // Those that the clip was trimmed into begin with it.
+                if pattern.from >= since && !self.back_over_the_rests(score, i) {
+                    return;
+                }
             }
-            if pattern.from < since {
-                return;
-            }
-            if pattern.from < until && !self.back_over_the_rests(score, i, pattern, take) {
-                return;
-            }
-            if i == 0 || !score.follows(i) {
+            if pattern.from <= since || !score.follows(i) {
                 return;
             }
             (i, until) = (i - 1, pattern.from);
         }
     }
 
-    /// The same for the notes that a clip was trimmed into: they begin with it.
-    fn back_over_the_rests(
-        &mut self,
-        score: &Score,
-        i: usize,
-        pattern: &Pattern,
-        take: &mut impl FnMut(&mut Self, Played) -> bool,
-    ) -> bool {
+    /// Says whether there are others to find, and may be.
+    fn back_over_the_rests(&mut self, score: &Score, i: usize) -> bool {
+        let pattern = &score.patterns[i];
         let (round, into) = pattern.round_at(pattern.from);
-        let first = (pattern.notes).partition_point(|n| n.at.0 <= into - score.longest[i].0);
-        let end = pattern.notes.partition_point(|n| n.at.0 < into);
-        for note in pattern.notes[first.min(end)..end].iter().rev() {
+        for note in before(pattern, into, score.longest[i]).iter().rev() {
             if !self.looks() {
                 return false;
+            }
+            if !self.matters(note.key) {
+                continue;
             }
             let played = Played::new(pattern, round, *note, Some(pattern.from));
             let is_over = played.ends <= pattern.from;
             let goes_on = self.over != Some(pattern.from) && score.goes_on_from_before(i, &played);
-            if !is_over && !goes_on && !take(self, played) {
+            if !is_over && !goes_on && !self.finds(&played) {
                 return false;
             }
         }
         true
     }
+}
+
+/// The notes that are written before this tick of a pattern's round and can still be held there.
+fn before(pattern: &Pattern, into: i64, longest: Ticks) -> &[Note] {
+    let first = (pattern.notes).partition_point(|n| n.at.0 <= into - longest.0);
+    let end = pattern.notes.partition_point(|n| n.at.0 < into);
+    &pattern.notes[first.min(end)..end]
 }
 
 impl Score {

@@ -80,8 +80,8 @@ pub(crate) struct Scores<'a> {
 }
 
 impl Scores<'_> {
-    /// Everything that happens in a block. `cutting`: where the track begins afresh, a held note doesn't begin again if another had
-    /// cut it off like that.
+    /// Everything that happens in a block. `cutting`: where the track begins afresh, a held note that another had cut off like that
+    /// is `cut_off`.
     pub fn block(
         &self,
         place: &Place,
@@ -146,10 +146,8 @@ impl Scores<'_> {
             let cutting = cutting.filter(|_| afresh);
             let cut = cutting.map(|by| Cut::new(score, from, score.over_in(s), by));
             let mut begins = |played: Played| {
-                if cut.as_ref().is_some_and(|cut| cut.has(score, &played)) {
-                    return;
-                }
                 let mut begins = played.in_block(s, time, rate);
+                begins.cut_off = cut.as_ref().is_some_and(|cut| cut.has(score, &played));
                 if s.other_tempo {
                     // A move that came late can have put the song past it.
                     let was = s.sample_past(score.in_song(played.from, s), time, rate);
@@ -303,6 +301,8 @@ pub(crate) struct Begins {
     /// Where its random numbers come from: its key, and where in the song it's written. So a clip that's cut in
     /// two sounds as it did.
     pub seed: u32,
+    /// It's held where the track begins afresh, but another note had cut it off by then. So it isn't heard.
+    pub cut_off: bool,
 }
 
 impl Begins {
@@ -558,6 +558,7 @@ impl Played {
             gone: (self.from.0 - self.written.0) as f64 / TICKS_PER_QUARTER as f64,
             since: begins.0 - time.seconds(written).0,
             seed: seed.into_iter().fold(0, mix),
+            cut_off: false,
         }
     }
 }
