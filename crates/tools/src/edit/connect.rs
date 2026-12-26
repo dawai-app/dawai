@@ -391,8 +391,9 @@ pub fn disconnect(draft: &mut Making, fields: &Fields) -> Result<String, Refusal
         let (start_name, end_name) = (reading.names.name(start), end.name(&reading));
         let is_track = start.kind() == Kind::Track;
         let mut says = format!("Disconnected {start_name} from {end_name}");
-        let gone: Vec<Id> = match end {
-            // It's no cable, but `tempo` on the macro.
+        // It's no cable, but `tempo` on the macro.
+        let is_the_tempo = matches!(end, End::Tempo);
+        let gone = match end {
             End::Tempo if connect_tempo::is_on(&reading, start).is_some() => {
                 vec![start]
             }
@@ -425,15 +426,14 @@ pub fn disconnect(draft: &mut Making, fields: &Fields) -> Result<String, Refusal
             };
             return Err(Refusal::new(wrong, fix));
         }
-        (gone, says)
+        let takes_off = |id| match is_the_tempo {
+            true => Step::clear(id, connect_tempo::FIELD),
+            false => Step::Remove(id),
+        };
+        (gone.into_iter().map(takes_off).collect::<Vec<_>>(), says)
     };
     from_draft(draft, |draft| {
-        gone.into_iter().try_for_each(|id| {
-            draft.step(match id.kind() {
-                Kind::Cable => Step::Remove(id),
-                _ => Step::clear(id, connect_tempo::FIELD),
-            })
-        })
+        gone.into_iter().try_for_each(|step| draft.step(step))
     })?;
     Ok(says)
 }

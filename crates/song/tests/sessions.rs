@@ -21,7 +21,7 @@ type Counts = BTreeMap<String, u64>;
 const FULL: u64 = 500;
 
 /// How many ways there are to be refused.
-const WAYS: usize = 32;
+const WAYS: usize = 33;
 
 #[test]
 fn undo_returns_exactly_what_was_there() {
