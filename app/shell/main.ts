@@ -1,4 +1,5 @@
 // dawai as an app: it starts our program, shows the window, and stops the program when it's quit. Closing the window doesn't.
+// Before either, the page saves what was still being typed.
 // Everything else is in the page and in the program, so this stays thin.
 import { app, BrowserWindow, dialog, Menu, nativeTheme, net, protocol, session, shell, type MenuItemConstructorOptions, type WebContents } from "electron";
 import { mkdirSync, readdirSync, readFileSync } from "node:fs";
@@ -38,6 +39,11 @@ function show(): BrowserWindow {
   // The page can't be drawn narrower: see views.css.
   window = opens("/", { width: 1440, height: 900, minWidth: 1080, minHeight: 600 });
   window.once("closed", () => { window = undefined; menus(); });
+  const w = window;
+  w.on("close", (e) => {
+    e.preventDefault();
+    void mayGo(w, "Close without it").then((go) => { if (go) w.destroy(); }).catch(console.error);
+  });
   menus();
   return window;
 }
@@ -123,9 +129,29 @@ async function shown(): Promise<BrowserWindow> {
   for (let left = 50; left > 0 && !w.isDestroyed() && !w.isVisible(); left--) await new Promise((r) => setTimeout(r, 100));
   return w;
 }
+let saving = false;
+/** What's typed and not saved goes with the window. So the page saves what it can first, and the person is asked about the
+ *  rest, also when the page doesn't answer. False too while that's going on, so there's never a second question. */
+async function mayGo(w: BrowserWindow, without: string): Promise<boolean> {
+  const page = w.webContents;
+  if (saving) return false;
+  if (page.isLoading() || page.isCrashed()) return true; // nothing has been typed in it
+  saving = true;
+  try {
+    const late = new Promise<boolean>((done) => setTimeout(done, 5_000, false));
+    if (await Promise.race([page.executeJavaScript("window.dawaiLeaving?.() ?? true") as Promise<boolean>, late])) return true;
+    const { response } = await dialog.showMessageBox(await shown(), { type: "warning", message: "What you typed in About isn’t saved.", buttons: [without, "Go back"], defaultId: 1, cancelId: 1 });
+    return response === 0;
+  } finally {
+    saving = false;
+  }
+}
+
 /** False if the person would rather not. The question is on the window: without one, macOS holds the whole app until it's
  *  answered, and nothing is heard of the saving. It goes by itself if saving works again meanwhile. */
 async function quits(): Promise<boolean> {
+  // The page first: it has to be there to save what was being typed.
+  if (window && !(await mayGo(window, "Quit without it"))) return false;
   let why: string | undefined, knows = false, works: AbortController | undefined;
   const { there, close } = program.watchSaving((now) => { why = now; if (!now) works?.abort(); });
   try {
