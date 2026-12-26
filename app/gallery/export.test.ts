@@ -73,12 +73,11 @@ test("a finished file says what happened to it, also somebody else's", async () 
 });
 
 test("the form says what the file will have otherwise than what's heard, and stops once it's given back", async () => {
-  const { page, faults } = await open(), told = page.locator(".export-form .differs"), back = button(page, "Turn automation back on");
-  const described = () => page.locator(".export-form .main").evaluate((e) => document.getElementById(e.getAttribute("aria-describedby") ?? "")?.textContent);
+  const { page, faults } = await open(), off = page.locator(".export-form").getByText(/^Automation is off on/), moved = page.locator(".export-form").getByText(/^Energy was moved/), back = button(page, "Turn automation back on");
+  const described = () => page.locator(".export-form .main").evaluate((e) => (e.getAttribute("aria-describedby") ?? "").split(" ").flatMap((id) => document.getElementById(id)?.textContent ?? []).join(" "));
   const focused = () => page.evaluate(() => document.activeElement?.textContent);
   await button(page, "Export WAV…").click();
-  assert.equal(await told.innerText(), "");
-  assert.equal(await back.count(), 0);
+  assert.deepEqual([await off.count(), await moved.count(), await back.count(), await described()], [0, 0, 0, ""]);
   // Moss's ramps: on the levels of three tracks and Master and on a cutoff, which have automation, and on Energy, which has none.
   await pretend(page, (p) => {
     const all = [...p.song.values()].flatMap((t) => (t.kind === "node" ? [t] : []));
@@ -87,24 +86,24 @@ test("the form says what the file will have otherwise than what's heard, and sto
     p.say({ is: "taken", taken: (p.taken = five.map((n) => ({ ...ramp, set: n.id as Id, field: n.is === "filter" ? "set.cutoff" : "set.level", back: "curve" as const, file: "curve" as const }))) });
     p.say({ is: "taken", taken: (p.taken = [...p.taken, { ...ramp, set: energy.id as Id, field: "set.value", back: "song", file: "song" }]) });
   });
-  await page.getByText("Energy was moved while playing, and that isn’t in the song. The file has 35 %.").first().waitFor();
-  assert.match(await told.innerText(), /^Automation is off on \S+ level, \S+ level and 3 more, but the file follows it\. Turn it back on to hear what the file will have\./);
+  await moved.waitFor();
+  assert.equal(await moved.innerText(), "Energy was moved while playing, and that isn’t in the song. The file has 35 %.");
+  assert.match(await off.innerText(), /^Automation is off on \S+ level, \S+ level and 3 more, but the file follows it\. Turn it back on to hear what the file will have\./);
   assert.match((await described())!, /^Automation is off on .+ 35 %\.$/);
   assert.match(await page.locator(".export > .unseen").innerText(), /^Automation is off on .+ 35 %\.$/, "it's read out when it changes");
   assert.deepEqual(await problems(page), []);
   if (process.env.SHOT) await page.locator(".export").screenshot({ path: `${process.env.SHOT}/five.png` });
   await button(page, "3 more").press("Enter");
-  assert.match(await told.innerText(), / and Master level, but/);
+  assert.match(await off.innerText(), / and Master level, but/);
   assert.equal(await focused(), "Export");
   await back.press("Enter");
   await back.waitFor({ state: "detached" });
   await settled(page);
   assert.equal(await focused(), "Export");
-  assert.equal(await told.innerText(), "Energy was moved while playing, and that isn’t in the song. The file has 35 %.");
+  assert.equal(await described(), "Energy was moved while playing, and that isn’t in the song. The file has 35 %.");
   await page.evaluate(() => { const p = (window as unknown as Its).pretend; p.say({ is: "taken", taken: (p.taken = []) }); });
   await settled(page);
-  assert.equal(await told.innerText(), "");
-  assert.equal(await described(), undefined);
+  assert.deepEqual([await moved.count(), await described()], [0, ""]);
   assert.deepEqual(faults, []);
 });
 

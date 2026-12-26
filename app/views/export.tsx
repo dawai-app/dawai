@@ -43,11 +43,9 @@ function Differs({ all, id, onBack, onChange }: { all: readonly Apart[]; id: str
   const told = useRef(words);
   useEffect(() => { if (told.current !== words) onChange((told.current = words)); }, [words]);
   return <>
-    <div id={id} className="differs">
-      {off.length > 0 && <p>{OFF[0]}<Named all={off} onAll={toExport} />{OFF[1]}</p>}
-      {moved.length > 0 && <p><Named all={names} onAll={toExport} />{movedEnd(moved)}</p>}
-    </div>
+    {off.length > 0 && <p id={`${id}off`}>{OFF[0]}<Named all={off} onAll={toExport} />{OFF[1]}</p>}
     {off.length > 0 && <BackOn onPress={onBack} />}
+    {moved.length > 0 && <p id={`${id}moved`}><Named all={names} onAll={toExport} />{movedEnd(moved)}</p>}
   </>;
 }
 const toExport = () => document.querySelector<HTMLElement>(".export-form .buttons .main:not(:disabled), .export-form .buttons .quiet")?.focus({ focusVisible: true } as FocusOptions);
@@ -170,7 +168,7 @@ export function Export({ song, act, state, set }: { song: Song; act: Act; state:
           {form.wrong && form.wrong.field !== "name" && form.wrong.field !== "bars" && <Refusal text={form.wrong.text} onClose={() => change({})} />}
           <Differs key={String(form.stems)} all={apart} id={differs} onBack={act.allBack} onChange={say} />
           <span className="buttons">
-            <Button kind="main" aria-describedby={apart.length ? differs : undefined} disabled={sending || (!!form.stems && !stems?.files)} onPress={submit}>{stems?.files ? `Export ${count(stems.files, "file")}` : "Export"}</Button>
+            <Button kind="main" aria-describedby={apart.length ? `${differs}off ${differs}moved` : undefined} disabled={sending || (!!form.stems && !stems?.files)} onPress={submit}>{stems?.files ? `Export ${count(stems.files, "file")}` : "Export"}</Button>
             <Button kind="quiet" onPress={() => shut(form.stems)}>Cancel</Button>
           </span>
         </div>}
