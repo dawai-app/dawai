@@ -304,9 +304,9 @@ fn some_bars(
     let (from, to, bars) = (asked.from, asked.to, asked.bars);
     let aimed = asked.aim.map(|aim| push::aimed(&names, aim)).transpose()?;
     let reading = Reading::of(records);
-    let called = tracks.iter().map(|&track| song.name(&names, stage, track));
-    let called: Vec<String> = called.collect();
-    let heard = if only_these { &called[..] } else { &[] };
+    let each = tracks.iter().map(|&track| song.name(&names, stage, track));
+    let track_names: Vec<String> = each.collect();
+    let heard = if only_these { &track_names[..] } else { &[] };
     let mut first = match &round {
         Some(round) => round.first.clone(),
         None => {
@@ -350,7 +350,7 @@ fn some_bars(
     let stretches = match round {
         Some(_) => along::Stretches::default(),
         None => {
-            let listened = tracks.iter().zip(&called);
+            let listened = tracks.iter().zip(&track_names);
             let listened: Vec<(Id, &str)> =
                 listened.map(|(&id, name)| (id, &name[..])).collect();
             let span = (from, to);
@@ -381,7 +381,7 @@ fn some_bars(
     let words = Words {
         first,
         master,
-        called,
+        called: track_names,
         spelled: names.notes,
         bars: names.bars().clone(),
         only_two,
