@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-26
 
+- The Sound view and the Sound tab are tidier: To Master sits under its level, and the two places you press no longer overlap. ([#1651](https://github.com/dawai-app/dawai/pull/1651))
 - A clip or a whole row in Clips can be turned into a recording, not only bars of the timeline. ([#1641](https://github.com/dawai-app/dawai/pull/1641))
 - You can copy the song under another name, from Your songs, with Make a copy. ([#1650](https://github.com/dawai-app/dawai/pull/1650))
 - Polish when connecting an agent: Copy sits inside the dark box, and Players, Keep and opening a song are tidier. ([#1640](https://github.com/dawai-app/dawai/pull/1640))
