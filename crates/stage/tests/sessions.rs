@@ -998,8 +998,21 @@ impl Session {
             if self.stage.song().undone_by(*number).is_none() {
                 continue;
             }
+            // Or a newer one that lands with it sets the same, such as an undo that gives back what was heard before.
+            let after = self.landed_after(*number);
+            let newer = edits.iter().filter(|n| *n > number && !after.contains(n));
+            let newer: Vec<&Fact> = newer.flat_map(|n| &self.change(*n).facts).collect();
+            let is_set_over = |fact: &Fact| {
+                match fact {
+                Fact::Set { id, field, .. } => newer.iter().any(|newer| {
+                    matches!(newer, Fact::Set { id: its, field: of, .. } if (its, of) == (id, field))
+                }),
+                _ => false,
+            }
+            };
             let mut facts = self.change(*number).facts.iter();
-            let is_settled = facts.all(|fact| self.is_settled(&all, *number, fact));
+            let is_settled =
+                facts.all(|fact| is_set_over(fact) || self.is_settled(&all, *number, fact));
             assert!(is_settled, "#{number} lands, and was said not to");
             let what = "undone, and landed with nothing to do";
             *counts.entry(what.into()).or_default() += 1;
