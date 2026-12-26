@@ -270,7 +270,7 @@ export class Shown {
   /** As dawai decides it for `add_sound`: nothing on it gives sound and takes none in, a Notes box counts, and nothing is sent to it. */
   #free(t: Of<"track">, nodes: Of<"node">[]) {
     const makes = (n: Of<"node">) => { const i = this.#nodes.get(n.is); return !n.own && !!i && (i.holds || (i.gives === "sound" && !i.inputs.includes("sound"))); };
-    const sent = this.#held.naming(t.id, "cable").some((w) => w.to === t.id && w.into === "sound" && !nodes.some((n) => n.id === w.from));
+    const sent = this.#held.naming(t.id, "cable").some((w) => w.to === t.id && (w.into ?? "sound") === "sound" && !nodes.some((n) => n.id === w.from));
     return !sent && !nodes.some(makes);
   }
 
@@ -469,7 +469,7 @@ export class Shown {
     }));
     const mixes = mixing.at(-1) ?? -1, alsoMixes = mixing.slice(0, -1).map((i) => heard[i]!.id as string);
     // Sound from another track goes straight on to the mixer, unless something here takes it first.
-    const comes = own.find((n) => n.own && n.is === "in"), reached = mixes >= 0 || (held.naming(t.id, "cable").some((w) => w.to === t.id && w.into === "sound") && !!comes && held.naming(comes.id, "cable").some((w) => w.from === comes.id && parts.has(w.to as Ref)));
+    const comes = own.find((n) => n.own && n.is === "in"), reached = mixes >= 0 || (held.naming(t.id, "cable").some((w) => w.to === t.id && (w.into ?? "sound") === "sound") && !!comes && held.naming(comes.id, "cable").some((w) => w.from === comes.id && parts.has(w.to as Ref)));
     const moving = inOrder.filter((n) => info(n)?.gives === "control" && n.is !== "macro");
     const named = [...nodes, ...moving.map((n) => ({ id: n.id as string, name: nameOf(n, info(n)) }))];
     const controls: Control[] = moving.map((n) => {

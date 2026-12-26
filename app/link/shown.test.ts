@@ -173,7 +173,7 @@ test("a track says when no sound gets to its level, whether it has boxes or not"
   assert.deepEqual(unreached(), [true, true]);
   did({ made: { id: "w900" as Id, kind: "cable", from: play, to: a.mute, into: "sound" } as Thing });
   assert.deepEqual(unreached(), [false, true]);
-  const on = { id: "w901" as Id, kind: "cable", from: a.track, to: b.track, into: "sound" } as Thing;
+  const on = { id: "w901" as Id, kind: "cable", from: a.track, to: b.track, tap: "after" } as Thing; // to a track, so without `into`, as dawai keeps it
   did({ made: on });
   assert.deepEqual(unreached(), [false, false], "it passes on the other's sound");
 });

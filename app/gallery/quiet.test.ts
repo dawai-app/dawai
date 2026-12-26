@@ -12,7 +12,7 @@ test("a track that others play through says who, and one that nothing goes into 
   const { page, faults } = await open("Song");
   await pretend(page, (p) => {
     const tracks = () => [...p.song.values()].filter((x) => x.kind === "track") as unknown as { id: never; name: string }[];
-    const add = (name: string, order: number) => { p.by("a2", { do: "add_track", as: "?t" }); const made = tracks().at(-1)!; p.by("a2", { set: made.id, field: "name", now: name }, { set: made.id, field: "order", now: order }); return made.id; };
+    const add = (name: string, order: number) => { p.by("p1", { do: "add_track", as: "?t" }); const made = tracks().at(-1)!; p.by("a2", { set: made.id, field: "name", now: name }, { set: made.id, field: "order", now: order }); return made.id; };
     const one = add("Bus", 20), all = add("Room", 21);
     add("Spare", 22);
     const [drums, bass, chords] = ["Drums", "Bass", "Chords"].map((name) => tracks().find((t) => t.name === name)!.id);
@@ -22,7 +22,7 @@ test("a track that others play through says who, and one that nothing goes into 
   await row("Bus").getByText("Drums plays through this track.").waitFor();
   await row("Room").getByText("Drums and 3 more play through this track.").waitFor();
   await row("Spare").getByText("No sound yet.").waitFor();
-  // Nothing reaches the spare one's level, so it's dim. The others are not.
+  // The cables have no `into`, as dawai's own to a track have none. Nothing reaches the spare one's level, so it's dim. The others are not.
   assert.deepEqual([await row("Spare").locator(".level.muted").count(), await row("Room").locator(".level.muted").count()], [1, 0]);
   await row("Bus").locator(".track-name").click();
   await page.locator(".editor").getByText("Drums plays through this track.").waitFor();
