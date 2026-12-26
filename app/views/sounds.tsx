@@ -14,16 +14,18 @@ interface Item { id: string; name: string; about: string; kind: string; group: S
  *  `onEffect`: a new box, last on a track. `search`: what's typed and what the menu shows. `importing`: the files on their way
  *  in, which stand under "In this song". */
 export function SoundsPanel({ song, selected, act, search: [{ text, only }, setSearch], onBack, onAdded, onEffect, importing }: { song: Song; selected?: string; act: Act; search: [Search, Dispatch<SetStateAction<Search>>]; onBack: () => void; onAdded: (track: string) => void; onEffect: (track: string, box: string) => void; importing?: Importing }) {
-  const on = song.tracks.find((t) => t.id === selected), to = on?.free ? on : undefined; // an effect goes on any track
+  // An effect goes on any track, and on Master. Anything else makes a new track rather than go on Master.
+  const master = selected === "main" ? song.master : undefined, track = song.tracks.find((t) => t.id === selected), on = master ?? track, to = track?.free ? track : undefined;
+  const end = on && `the end of ${on.name}${master?.limited ? ", before the limiter" : ""}`;
   const [refused, setRefused] = useState<{ row: string; text: string }>();
-  const has = on && !on.free ? on : undefined; // it has a sound, which another can take the place of
+  const has = track && !track.free ? track : undefined; // it has a sound, which another can take the place of
   const add = async (row: string, what: Given, effect: boolean, instead = false) => {
     setRefused(undefined);
-    const track = effect ? on : instead ? has : to, made = await act.addSound(what, track?.id, instead);
+    const at = effect ? on : instead ? has : to, made = await act.addSound(what, at?.id, instead);
     if (made?.wrong) setRefused({ row, text: `${made.wrong} Nothing was ${instead ? "changed" : "added"}.` });
     else if (!made?.id) return;
-    else if (effect) onEffect(track!.id, made.id);
-    else if (!track) onAdded(made.id);
+    else if (effect) onEffect(at!.id, made.id);
+    else if (!at) onAdded(made.id);
   };
   const asked = act.find && text.trim() ? text : undefined;
   // The last answer to what was typed at the time. Its rows stay while the next is on its way.
@@ -45,7 +47,8 @@ export function SoundsPanel({ song, selected, act, search: [{ text, only }, setS
   const shows = (i: Item) => only === "All" || i.group === only;
   const searching = asked !== undefined && answer !== undefined;
   const found = searching && "found" in answer ? answer.found.flatMap((f) => items.filter((i) => i.id === f.id && shows(i))) : [];
-  const more = searching && "more" in answer ? answer.more : 0;
+  // dawai cuts off each thing the menu shows alone at 50. So with fewer of the chosen one, all of it is here.
+  const more = searching && "more" in answer && (only === "All" || found.length >= 50) ? answer.more : 0;
   const row = (i: Item) => {
     const effect = i.group === "Effects";
     // What it is, then what it does, unless that only says the same.
@@ -100,7 +103,7 @@ export function SoundsPanel({ song, selected, act, search: [{ text, only }, setS
   };
   const group = (name: Search["only"]) => items.filter((i) => i.group === name && shows(i));
   const instruments = group("Instruments"), effects = group("Effects"), own = group("Recordings");
-  const where = on ? `At the end of ${on.name}` : "Select a track first.";
+  const where = end ? `At ${end}` : "Select a track first.";
   return (
     <div className="sounds" onKeyDown={keys} ref={here}>
       <div className="sounds-top">
@@ -117,7 +120,7 @@ export function SoundsPanel({ song, selected, act, search: [{ text, only }, setS
             if (files.length) importing.add(files);
           }} />
         </p>}
-        {found.some((i) => i.group === "Effects") && <p className="effects-go" role="status">{on ? `Effects go at the end of ${on.name}` : "Effects: select a track first."}</p>}
+        {found.some((i) => i.group === "Effects") && <p className="effects-go" role="status">{end ? `Effects go at ${end}` : "Effects: select a track first."}</p>}
       </div>
       {searching ? "found" in answer && <>
         {found.length > 0 ? <div className="found"><List label="Sounds">{found.map(row)}</List></div>

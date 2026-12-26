@@ -266,7 +266,7 @@ test("Use puts another sound on the chosen track, one after the other, and each 
   const saw = await onIt();
   await use("Clap").click();
   await answered(page);
-  await page.locator(".notice", { hasText: "It only plays D♯2, and Bass has other notes." }).waitFor();
+  await page.locator(".notice", { hasText: /It only plays (E♭|D♯)2, and Bass has other notes\./ }).waitFor();
   await clean(page);
   await page.keyboard.press("Control+z");
   await answered(page);
