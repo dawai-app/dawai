@@ -286,7 +286,7 @@ export function Macros({ song, playing, act, volume, knobs, added, shows, rampin
       <Button onPress={start}>Start</Button>
     </div>}
     {!notYet(act, "record") && <span className="record">
-      <Button kind="alarm" on={song.recording} onPress={() => act.record(!song.recording)}>{song.recording ? "Recording" : "Record moves"}</Button>
+      <Button kind="alarm" on={!!song.recording} onPress={() => act.record(!song.recording)}>{song.recording ? "Recording" : "Record moves"}</Button>
       <span className="dim" aria-live="polite">{song.recording && !playing ? "Press Play to record." : ""}</span>
     </span>}
   </>);
