@@ -5,6 +5,9 @@ use std::time::Duration;
 /// -100 dB. An echo gets ever quieter, and nobody hears it below this.
 pub(crate) const SILENT: f32 = 0.000_01;
 
+/// From this part of its time on a callback is slow: the next ones may come too late.
+const SLOW: f64 = 0.85;
+
 /// How many tenths of a second are measured one by one after each Play.
 pub const TENTHS: usize = 20;
 
@@ -39,6 +42,8 @@ pub struct Counts {
     /// The bits of an f64: see [`Counts::warns_as_if`]. 0 stands for all of it.
     part: AtomicU64,
     over_part: AtomicU64,
+    slow: AtomicU64,
+    sounds: AtomicU64,
     /// How long it took, and how long it could have, in billionths of a second. Both in one, so they belong together.
     longest: AtomicU64,
     memory: AtomicU64,
@@ -83,6 +88,10 @@ pub struct Numbers {
     /// many callbacks with a song to play took longer than that. Nothing else here goes by it.
     pub part: f64,
     pub over_part: u64,
+    /// How many callbacks with a song to play took more than 85 % of that part.
+    pub slow: u64,
+    /// In how many the song gave any sound.
+    pub sounds: u64,
     /// How often a callback reserved or freed memory. Nothing if this program isn't built to count that, with
     /// `kit::CountMemory`.
     pub memory: Option<u64>,
@@ -201,8 +210,11 @@ impl Counts {
         if done.plays {
             self.took.fetch_add(billionths(done.took), Relaxed);
             self.allowed.fetch_add(billionths(done.allowed), Relaxed);
-            let over = done.took.as_secs_f64() > done.allowed.as_secs_f64() * self.part();
-            self.over_part.fetch_add(over as u64, Relaxed);
+            let part = done.allowed.as_secs_f64() * self.part();
+            let took = done.took.as_secs_f64();
+            self.over_part.fetch_add((took > part) as u64, Relaxed);
+            self.slow.fetch_add((took > part * SLOW) as u64, Relaxed);
+            self.sounds.fetch_add((done.song > SILENT) as u64, Relaxed);
         }
         self.memory.fetch_add(done.memory, Relaxed);
         if done.song > SILENT {
@@ -261,6 +273,8 @@ impl Counts {
             open: Duration::from_nanos(self.open.load(Relaxed)),
             part: self.part(),
             over_part: self.over_part.load(Relaxed),
+            slow: self.slow.load(Relaxed),
+            sounds: self.sounds.load(Relaxed),
             memory: counts_memory().then(|| self.memory.load(Relaxed)),
             song: loud(&self.song),
             would: loud(&self.would),

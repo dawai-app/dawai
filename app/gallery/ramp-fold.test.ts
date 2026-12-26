@@ -21,12 +21,16 @@ test("at the smallest window the box folds to a button, and it and a knob's menu
   await three(page);
   const box = page.getByRole("textbox", { name: "to" }), fold = page.getByRole("button", { name: "Ramp…", exact: true });
   const inTo = () => page.waitForFunction(() => document.activeElement === document.querySelector(".ramp-box input"));
-  const knobsSeen = () => page.locator(".bigs").evaluate((e) => [...e.querySelectorAll("[data-macro]")].every((k) => k.getBoundingClientRect().bottom <= e.getBoundingClientRect().bottom));
+  const third = page.locator(".bigs [role=slider]").nth(2);
+  const thirdSeen = () => page.locator(".bigs").evaluate((e) => { const all = e.querySelectorAll("[role=slider]"), k = all[2]!.getBoundingClientRect(), b = e.getBoundingClientRect(); return k.top >= b.top && k.bottom <= b.bottom; });
   assert.equal(await box.isVisible(), true, "a tall window has the box");
   await page.setViewportSize({ width: 1080, height: 720 });
   await fold.waitFor();
   assert.equal(await box.isVisible(), false);
-  assert.equal(await knobsSeen(), true);
+  // With "Record moves" under them the knobs scroll here, and the keyboard brings the last one into sight.
+  await third.focus();
+  assert.equal(await thirdSeen(), true);
+  await page.locator(".bigs").evaluate((e) => { e.scrollTop = 0; });
   assert.deepEqual(await problems(page), []);
   await fold.press("Enter");
   await inTo();
