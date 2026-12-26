@@ -213,7 +213,7 @@ export class Shown {
       this.#tracks.set(t.id, now);
       return now;
     }));
-    const was = this.#song, recordings = first || has.has("sample") ? this.#recordings() : was!.recordings, timed = first || has.has("tempo") || has.has("signature");
+    const was = this.#song, recordings = first || has.has("sample") || has.has("entry") || has.has("node") ? same(was?.recordings, this.#recordings()) : was!.recordings, timed = first || has.has("tempo") || has.has("signature");
     const loading = [...this.#unheard.values()].filter((n) => n.how === "loading" && this.#held.is(n.sample, "sample")).length;
     const time = timed ? this.#time() : was!.time, song = this.#held.is("song", "song");
     const end = tracks.reduce((most, t) => t.placed.reduce((m, p) => Math.max(m, p.from + p.beats), most), 0), bars = end ? time.barAt(ticks(end) - 1) : 0;
@@ -243,7 +243,20 @@ export class Shown {
 
   #recordings() {
     const number = (id: string) => Number(/\d+$/.exec(id)?.[0] ?? 0);
-    return this.#held.all("sample").map(({ id, name }) => ({ id: id as string, name })).sort((a, b) => number(a.id) - number(b.id));
+    // Who plays each recording, itself or a slice of it.
+    const users = new Map<Ref, Set<Ref>>();
+    for (const x of [...this.#held.all("node"), ...this.#held.all("entry")]) {
+      if (x.kind === "entry" && x.list === "slices") continue;
+      const node = (x.kind === "entry" ? x.in : x.id) as Ref;
+      for (const sample of this.#samples(x)) users.set(sample, (users.get(sample) ?? new Set()).add(node));
+    }
+    return this.#held.all("sample").map((s) => {
+      const long = s.beats ?? s.frames / s.rate, unit = s.beats === undefined ? "second" : "beat";
+      const cuts = this.#held.naming(s.id, "entry").filter((e) => e.list === "slices").map((e) => ({ id: e.id as string, at: Number(e.set?.at ?? 0) })).sort((a, b) => a.at - b.at)
+        .map(({ id, at }) => { const x = Math.round((at * long / s.frames) * 1000) / 1000; return { id, at, text: `${x} ${unit}${x === 1 ? "" : "s"}` }; });
+      const by = [...(users.get(s.id) ?? [])].flatMap((id) => { const n = this.#held.is(id, "node"); return n ? [{ id: id as string, name: nameOf(n, this.#nodes.get(n.is)) }] : []; });
+      return { id: s.id as string, name: s.name, frames: s.frames, cuts, users: by };
+    }).sort((a, b) => number(a.id) - number(b.id));
   }
 
   /** As dawai decides it for `add_sound`: nothing on it gives sound and takes none in, a Notes box counts, and nothing is sent to it. */
@@ -655,7 +668,11 @@ export class Shown {
   #recording(id: Ref) {
     const slice = this.#held.is(id, "entry");
     const name = this.#held.is(slice ? slice.in : id, "sample")?.name;
-    return name === undefined ? "Nothing" : slice ? `Slice of ${name}` : name;
+    if (name === undefined) return "Nothing";
+    if (!slice) return name;
+    // By its number, as an agent names it, so that two slices read apart.
+    const starts = (e: { set?: Settings }) => Number(e.set?.at ?? 0), before = this.#held.naming(slice.in, "entry").filter((e) => e.list === "slices" && starts(e) < starts(slice)).length;
+    return `Slice ${before + 1} of ${name}`;
   }
 
   /** What a macro's or a control's cable moves, in words, and how far. `own`: the track the control is on, which goes

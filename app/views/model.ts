@@ -22,6 +22,10 @@ export interface Setting { id?: string; name: string; value: number; live?: numb
 export interface WayBack { id: string; held?: string; since?: string }
 /** One line of a Sampler's list. `plays`: the recording's name. `sample`: its id, or a slice's. `low` and `high` are keys.
  *  `loops`: its Loop is On, so "Loop from" counts. */
+/** A recording of the song. `cuts`: where its slices start, in order. `users`: the modules that play it or a slice of it. */
+export interface Sample { id: string; name: string; frames?: number; cuts?: readonly Cut[]; users?: readonly { id: string; name: string }[] }
+/** `at` is in frames, and `text` says it in beats, if the recording has a length in beats, or else in seconds. */
+export interface Cut { id: string; at: number; text: string }
 export interface Recording { id: string; sample?: string; plays: string; low: number; high: number; loops: boolean; settings: Setting[] }
 /** What a track or a box plays that can't be heard. `says`: on its clips and in its box, such as "1 sample missing" or "Loading".
  *  `why`: each one's name and what's wrong with it, for pointing at it and hearing it read. `wrong`: it's red, and otherwise it's
@@ -300,7 +304,7 @@ export interface Song {
   noteTools?: readonly NoteTool[]; // as dawai lists them
   sounds?: readonly Sound[]; // the same, that a track can be given
   modules?: readonly Module[]; // and the nodes that can be added by hand, in the order dawai lists them
-  recordings?: readonly { id: string; name: string }[]; // in the order they came in
+  recordings?: readonly Sample[]; // in the order they came in
   exports?: readonly Exporting[]; // only from a dawai that can export for a window
   measuring?: Measurements; // the same, for measuring
   limiter?: { box: string; push: string }; // the one on Master that dawai would turn up, and its Push
@@ -485,6 +489,15 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   useRecording?: (line: string, sample: string) => void;
   setRecording?: (line: string, setting: string, at: number) => void;
   removeRecording?: (node: string, line: string) => void | Promise<void>;
+  /** Cuts a recording of the song into so many equal parts, or at its hits. */
+  cutSample?: (sample: string, into: number | "hits") => void | Promise<void>;
+  /** A new cut in the middle of the longest slice. */
+  addCut?: (sample: string) => void;
+  /** A hand has a cut here, from 0 to 1 along the recording. It stays between its neighbours. */
+  moveCut?: (sample: string, cut: string, at: number) => void;
+  removeCut?: (cut: string) => void | Promise<void>;
+  /** A key for each slice from C2 up, in place of what the sampler has in its list. */
+  putOnKeys?: (node: string, sample: string) => void | Promise<void>;
   /** What a box listens to, in place of all it did. Without `from`, its own sound. Without `tap`, the one it had. */
   listen: (box: string, from?: string, tap?: Tap) => Wrong | Promise<Wrong>;
   addSection: (at: number, name: string) => Wrong | Promise<Wrong>; // these two answer as `renameMacro` does

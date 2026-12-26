@@ -2,6 +2,7 @@
 import { useState, type KeyboardEvent } from "react";
 import { Actions, Button, Heading, Knob, Menu } from "../look/index.ts";
 import type { Act, Node, Recording, Song } from "./model.ts";
+import { Slices } from "./slices.tsx";
 
 const keys = (r: Recording) => {
   const [low, high] = ["lowest", "highest"].map((id) => r.settings.find((s) => s.id === id)?.text);
@@ -12,6 +13,7 @@ export function Recordings({ song, node, act }: { song: Song; node: Node; act: A
   const rows = node.recordings!, all = song.recordings ?? [];
   const [picked, choose] = useState<string>();
   const at = Math.max(0, rows.findIndex((r) => r.id === picked)), chosen = rows[at];
+  const sliced = all.find((x) => x.id === chosen?.sample || x.cuts?.some((c) => c.id === chosen?.sample));
   // The menu goes by name, so two with the same one are told apart.
   const named = all.map((r, i) => { const before = all.slice(0, i).filter((x) => x.name === r.name).length; return { id: r.id, name: before ? `${r.name} (${before + 1})` : r.name }; });
   const add = async (sample: string) => { const made = await act.addRecording?.(node.id, sample); if (made) choose(made); };
@@ -48,6 +50,7 @@ export function Recordings({ song, node, act }: { song: Song; node: Node; act: A
       {chosen && <div className="all" role="group" aria-label={`Settings of ${chosen.plays}, ${keys(chosen)}`}>
         {chosen.settings.map((s) => <Knob key={`${chosen.id} ${s.id}`} name={s.name} value={s.value} text={s.text} disabled={s.id === "loop_from" && !chosen.loops} changed={song.justSet?.get(`${chosen.id} ${s.id}`)} onTurn={(v) => act.setRecording?.(chosen.id, s.id!, v)} />)}
       </div>}
+      {sliced && <Slices key={sliced.id} sample={sliced} node={node.id} plays={sliced.id === chosen!.sample ? undefined : chosen!.sample} act={act} />}
     </section>
   );
 }
