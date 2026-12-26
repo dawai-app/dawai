@@ -16,6 +16,7 @@ import { byName, peopleOf, Shapes } from "./now.ts";
 import { lineOf, linesWith, sayable, waysTo } from "./refused.ts";
 import { byOrder, nameOf } from "./shown.ts";
 import { boxActs } from "./boxes.ts";
+import { drumActs } from "./drums.ts";
 import { recordingActs } from "./recordings.ts";
 import { macroActs } from "./macros.ts";
 import { keepActs } from "./keep.ts";
@@ -417,6 +418,8 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     setKey: (key) => mark(changed("Key"), [{ set: "song", field: "key", ...(key && { now: key }) }]),
     setAim: (aim) => mark(changed("Aim"), [{ set: "song", field: "aim", now: aim }]),
     ...boxActs({ dawai, ask, change, tell, named, notice, say }),
+    ...drumActs({ dawai, change, tell, notice }),
+    drumRefused: (why) => say({ id: "drum", text: curly(why) }),
     ...recordingActs({ dawai, ask, change, tell, named, notice, window: { gesture, letGo } }),
     addNode: async (is, name, place, where) => {
       const o = await change([{ do: "add_node", as: "?node", is, ...("in" in place ? { in: place.in as Ref } : { after: place.after as Ref }) }]);

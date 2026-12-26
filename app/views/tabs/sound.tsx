@@ -8,7 +8,8 @@ import { pickable, useConnects } from "../connecting.tsx";
 import { useKept, useOpened, type Kept } from "../kept.ts";
 import { boxMenu, useBoxActs, useToTake } from "../boxmenu.ts";
 import { useChangeTo } from "../changeto.tsx";
-import { channels, closes, heardAt, listeners, wayBack, whyLoose, withGone, type Act, type Channel, type Control, type Node, type Song } from "../model.ts";
+import { Drums } from "../drums.tsx";
+import { channels, closes, heardAt, listeners, wayBack, whyLoose, withGone, type Act, type Channel, type Control, type Node, type Song, type Track } from "../model.ts";
 import { GoesBox } from "../leaving.tsx";
 import { Plays, Recordings } from "../recordings.tsx";
 import { Listens, Taken } from "../listens.tsx";
@@ -66,6 +67,7 @@ function BoxPanel({ song, track, node, act, take, chooses, first, onClose }: { s
       </div>
       {node.state && <p className={node.lack?.wrong || failed(node.state) ? "bad" : "dim"} title={node.lack?.why} aria-label={node.lack && `${node.state}. ${node.lack.why}`}>{node.state}</p>}
       {node.settings.length ? <PickIn value={connects.picking === undefined ? undefined : pickable(node, connects)}><div className="all">{node.settings.map((s, i) => s.recording ? <Plays key={s.name} song={song} node={node} setting={s} act={act} /> : s.words ? <Holds key={s.name} name={s.name} text={s.text} /> : <Knob key={s.name} name={s.name} value={s.value} at={s.at} says={s.says} mover={s.mover} live={s.live} text={s.text} movedBy={s.movedBy} changed={song.justSet?.get(`${node.id} ${s.id}`)} menu={connects.menu({ box: node.id, setting: i }, s.fixed)} back={wayBack(act, s.back)} onTurn={(v) => act.setting(track.id, n, i, v, control)} />)}</div></PickIn> : !listens && <p className="dim">Nothing to set here.</p>}
+      {node.drums && act.addDrum && track.id !== "main" && <Drums key={`drums ${node.id}`} song={song} track={track as Track} node={node} act={act} />}
       {node.recordings && <Recordings key={`recordings ${node.id}`} song={song} node={node} act={act} />}
       {listens}
       {node.ways && act.sendSound && <Ways key={node.id} node={node} act={act} first={first} onSend={(was) => connects.send(node.id, was)} />}
