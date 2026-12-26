@@ -7,7 +7,7 @@ it doesn't know, it refuses."""
 import hashlib, re, sys
 from pathlib import Path
 
-KEYS = {"name", "run-name", "on", "permissions", "concurrency", "jobs"}
+KEYS = {"name", "run-name", "on", "permissions", "jobs"}
 # How a run may start, and all that each may say.
 STARTS = {
     "workflow_dispatch": None,  # anything: it's one of us
@@ -25,7 +25,7 @@ TELLS = "    if: always() && github.event_name == 'merge_group' && needs.check.r
 NAME = "    name: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 'queue' || 'check' }}"
 # What the jobs of the merge queue say, without comments. The rules below don't read commands: without `set -o pipefail`, say,
 # every change would pass unchecked. So whatever changes there changes this line too, and then somebody reads it.
-JOBS = "3a83978086972b5675466d0ef00cbf95320bad083d6f66683192cba0c9a8d5ed"
+JOBS = "4b6a0595b26d7912c4d2be04bd98c19b40f3dcddbd9dc6784ada307373d6bf95"
 wrong = []
 
 
@@ -87,8 +87,10 @@ def look(file):
             no("the job `tell` takes in nothing of the change: no `uses`, `eval`, secrets or environment, and `git` only as it's written in checks/quick/github-workflows")
         if [line for line in tell if re.match(r"    (if|needs):", line)] != ["    needs: check", TELLS]:
             no("the job `tell` runs after `check`, and only when the queue's check didn't pass")
-    if "  cancel-in-progress: true" not in (block(lines, "concurrency") or []):
-        no("a new run stops the one before it: `concurrency` with `cancel-in-progress: true`")
+    # For the whole run, or in `tell`, it would let a run that only waits to tell hold up the queue's next test.
+    stops = block(block(jobs, "check", 2) or [], "concurrency", 4) or []
+    if "      cancel-in-progress: true" not in stops or len(re.findall(r"\bconcurrency\b", "\n".join(lines))) != 1:
+        no("a new check stops the one before it: `concurrency` with `cancel-in-progress: true`, in the job `check` and nowhere else")
     if re.search(r"\b(container|services):", "\n".join(lines)):
         no("it runs nothing from anywhere else: no `container` or `services`")
     # Every job ends, and none costs more than it has to.
