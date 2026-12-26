@@ -29,10 +29,18 @@ pub struct SwapInstrument {
     pub set: Vec<(String, Value)>,
 }
 
-/// What came, and what went with the old instrument. Everything that was in one of those went too.
+/// What came, and what [`Went`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Swapped {
     pub added: Added,
+    pub sources: Vec<Id>,
+    pub effects: Vec<Id>,
+    pub controls: Vec<Id>,
+}
+
+/// What went with a track's old sound. Everything that was in one of those went too.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Went {
     pub sources: Vec<Id>,
     /// Those that only some of the sources went through, and no sound from another track.
     pub effects: Vec<Id>,
@@ -383,14 +391,7 @@ impl SongDraft<'_> {
 
     fn swap_instrument_in(&mut self, swap: SwapInstrument) -> Result<Swapped, Refusal> {
         let track = swap.track;
-        if track.kind() != Kind::Track || self.records().get(track).is_none() {
-            return refuse(
-                format!("there's no track {track}"),
-                "Name a track that's there",
-                Why::NotThere,
-                track,
-            );
-        }
+        self.is_a_track(track)?;
         let nodes = self.records().nodes().clone();
         if role(known(&nodes, &swap.is, track)?) != Role::Source {
             return refuse(
@@ -400,34 +401,87 @@ impl SongDraft<'_> {
                 track,
             );
         }
-        let old = Instrument::of(self.records(), track);
-        for id in old.sources.iter().chain(&old.effects).chain(&old.controls) {
-            self.step(Step::Remove(*id))?;
-        }
-        let added = self.add_node_in(AddNode {
-            place: Place::In(track),
-            is: swap.is,
-            name: swap.name,
-            box_name: swap.box_name,
-            set: swap.set,
+        let (added, went) = self.replace_sound(track, |draft| {
+            draft.add_node_in(AddNode {
+                place: Place::In(track),
+                is: swap.is,
+                name: swap.name,
+                box_name: swap.box_name,
+                set: swap.set,
+            })
         })?;
-        if !old.into.is_empty() {
-            // Where it was joined by itself is right for a track that had nothing. Here it's known where it goes.
-            let head = added.around.unwrap_or(added.node);
-            let flow = Flow::new(self.records(), track);
-            let joined: Vec<Id> = flow.next(head).map(|(cable, _)| cable).collect();
+        Ok(Swapped {
+            added,
+            sources: went.sources,
+            effects: went.effects,
+            controls: went.controls,
+        })
+    }
+
+    /// The same, but what comes is made by `add`, which finds a track that has no sound of its own. Whatever it joins to what
+    /// was on the track before, goes into what the old sound went into instead.
+    pub fn replace_sound<T, E: From<Refusal>>(
+        &mut self,
+        track: Id,
+        add: impl FnOnce(&mut Self) -> Result<T, E>,
+    ) -> Result<(T, Went), E> {
+        self.whole_or(|draft| {
+            draft.is_a_track(track)?;
+            let Instrument {
+                sources,
+                effects,
+                controls,
+                into,
+            } = Instrument::of(draft.records(), track);
+            for id in sources.iter().chain(&effects).chain(&controls) {
+                draft.step(Step::Remove(*id))?;
+            }
+            let stayed: BTreeSet<Id> = Flow::new(draft.records(), track).nodes().collect();
+            let made = add(draft)?;
+            draft.send_into(track, &stayed, &into)?;
+            let went = Went {
+                sources,
+                effects,
+                controls,
+            };
+            Ok((made, went))
+        })
+    }
+
+    /// Where new nodes were joined by themselves is right for a track that had nothing. Here it's known where the sound goes.
+    fn send_into(&mut self, track: Id, stayed: &BTreeSet<Id>, into: &[Id]) -> Result<(), Refusal> {
+        if into.is_empty() {
+            return Ok(());
+        }
+        let flow = Flow::new(self.records(), track);
+        let new = flow.nodes().filter(|id| !stayed.contains(id));
+        let heads = new.filter_map(|id| {
+            let joined = flow.next(id);
+            let joined = joined.filter(|(_, to)| *to == track || stayed.contains(to));
+            let joined: Vec<Id> = joined.map(|(cable, _)| cable).collect();
+            (!joined.is_empty()).then_some((id, joined))
+        });
+        let heads: Vec<(Id, Vec<Id>)> = heads.collect();
+        for (head, joined) in heads {
             for cable in joined {
                 self.step(Step::Remove(cable))?;
             }
-            for to in old.into {
-                self.cable(head, to, track)?;
+            for to in into {
+                self.cable(head, *to, track)?;
             }
         }
-        Ok(Swapped {
-            added,
-            sources: old.sources,
-            effects: old.effects,
-            controls: old.controls,
-        })
+        Ok(())
+    }
+
+    fn is_a_track(&self, track: Id) -> Result<(), Refusal> {
+        if track.kind() == Kind::Track && self.records().get(track).is_some() {
+            return Ok(());
+        }
+        refuse(
+            format!("there's no track {track}"),
+            "Name a track that's there",
+            Why::NotThere,
+            track,
+        )
     }
 }

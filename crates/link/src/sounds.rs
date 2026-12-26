@@ -296,10 +296,7 @@ pub fn add_sound(
     of: Of,
     to: Option<Id>,
 ) -> Result<Id, NotAdded> {
-    if let Of::Sound(wanted) = of
-        && !SOUNDS.iter().any(|sound| sound.id == wanted)
-        && let Some(sound) = ready.iter().find(|sound| sound.id == wanted)
-    {
+    if let Some(sound) = with_a_file(ready, of) {
         let track = track_for(draft, &sound.name, to)?;
         draft.put_sound(sound, track)?;
         return Ok(track);
@@ -309,6 +306,49 @@ pub fn add_sound(
         return add_effect(draft, &what, to);
     }
     let track = track_for(draft, &what.name, to)?;
+    put(draft, &what, track)?;
+    Ok(track)
+}
+
+/// Gives a track a sound in place of the one it has. It goes into whatever that went into, so the clips and the effects stay.
+/// What went only with the old sound is what [`SongDraft::replace_sound`] says.
+pub fn use_sound(
+    draft: &mut SongDraft,
+    ready: &[Ready],
+    of: Of,
+    track: Id,
+) -> Result<Id, NotAdded> {
+    if track == Id::MAIN {
+        return Err(not_on_master(draft));
+    }
+    if let Some(sound) = with_a_file(ready, of) {
+        draft.replace_sound(track, |draft| draft.put_sound(sound, track))?;
+        return Ok(track);
+    }
+    let what = What::of(draft, of)?;
+    if what.is_effect {
+        return Err(NotAdded::Here(Not {
+            why: Why::NotAllowed,
+            id: Some(track),
+            name: draft.records().name(track).map(String::from),
+            wrong: "an effect makes no sound by itself".into(),
+            fix: "Add it after the sound that's there",
+        }));
+    }
+    draft.replace_sound(track, |draft| put(draft, &what, track))?;
+    Ok(track)
+}
+
+/// The one of `ready` it is, if it isn't one of [`SOUNDS`].
+fn with_a_file<'a>(ready: &'a [Ready], of: Of) -> Option<&'a Ready> {
+    let Of::Sound(wanted) = of else { return None };
+    let mut ready = ready.iter().filter(|sound| sound.id == wanted);
+    let is_plain = SOUNDS.iter().any(|sound| sound.id == wanted);
+    ready.next().filter(|_| !is_plain)
+}
+
+/// On a track that has no sound.
+fn put(draft: &mut SongDraft, what: &What, track: Id) -> Result<(), Refusal> {
     let add = |draft: &mut SongDraft, holder, is: &str, name: &str, set| {
         // Everything on a track shares its names, so the box and the node in it can't have the same one.
         let name = draft.records().free_name(track, name);
@@ -341,22 +381,24 @@ pub fn add_sound(
     if let Some(sample) = what.sample {
         line(draft, source, "samples", [("sample", sample.into())])?;
     }
-    Ok(track)
+    Ok(())
+}
+
+/// No clip can be on it, so no note would ever play what it was given.
+fn not_on_master(draft: &SongDraft) -> NotAdded {
+    NotAdded::Here(Not {
+        why: Why::NotAllowed,
+        id: Some(Id::MAIN),
+        name: draft.records().name(Id::MAIN).map(String::from),
+        wrong: "the final mix plays what the tracks send to it".into(),
+        fix: "Add a new track instead",
+    })
 }
 
 /// The track `to` if it has no sound yet, or without it a new one at the end.
 fn track_for(draft: &mut SongDraft, name: &str, to: Option<Id>) -> Result<Id, NotAdded> {
     match to {
-        // No clip can be on it, so no note would ever play what it was given.
-        Some(Id::MAIN) => {
-            return Err(NotAdded::Here(Not {
-                why: Why::NotAllowed,
-                id: Some(Id::MAIN),
-                name: draft.records().name(Id::MAIN).map(String::from),
-                wrong: "the final mix plays what the tracks send to it".into(),
-                fix: "Add a new track instead",
-            }));
-        }
+        Some(Id::MAIN) => Err(not_on_master(draft)),
         Some(track) => {
             has_none(draft, track)?;
             Ok(track)
