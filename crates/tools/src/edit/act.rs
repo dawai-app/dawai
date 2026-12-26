@@ -94,6 +94,8 @@ pub struct Told {
     pub(super) unheard: HashSet<Id>,
     /// New clips that have the same notes as another.
     same: usize,
+    /// Clips that were said to have lost what was past their loop's end.
+    pub(super) removed: HashSet<Id>,
 }
 
 /// The most of those a reply shows the step for.
@@ -367,7 +369,10 @@ impl Act {
                 }
                 vec![line]
             }
-            Act::Doubled(doubled) => doubled.lines(reading, &silent(doubled.clip)),
+            Act::Doubled(doubled) => {
+                let unheard = silent(doubled.clip);
+                doubled.lines(reading, outcome, told, &unheard)
+            }
             Act::Add(clip) => {
                 let there = clip.id.filter(|id| song.get(*id).is_some());
                 let line = there.map(|id| {

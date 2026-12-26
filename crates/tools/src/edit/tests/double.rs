@@ -37,12 +37,14 @@ fn a_clip_is_doubled_its_second_half_changed_and_one_undo_takes_both_back() {
 fn the_reply_says_when_the_clip_in_the_song_ends_before_the_second_half_and_what_was_removed() {
     let mut desk = desk();
     let once = json!({"add": "clip", "to": "bass", "name": "Once", "at": "17|1", "loop": "2 bars", "notes": "1|1 C2 1\n3|1 G1 1"});
-    desk.does(json!([once]));
+    let late =
+        json!({"curve": "bass/filter.cutoff", "in": "bass/Once", "are": "1|1 400 Hz\n3|1 900 Hz"});
+    desk.does(json!([once, late]));
     let says = desk.does(json!([{"double": "bass/Once"}]));
     assert_eq!(
         says,
         "Once's loop is 4 bars now. Bars 3-4 are a copy of bars 1-2\n\
-         1 note past its old end was removed\n\
+         1 note and 1 point of automation past its old end were removed\n\
          It ends before the second half: {\"set\":{\"Bass/Once.for\":\"4 bars\"}} makes it longer"
     );
     desk.does(json!([{"set": {"Bass/Once.for": "3 bars"}}]));
