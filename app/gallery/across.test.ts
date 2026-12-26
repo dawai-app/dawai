@@ -9,7 +9,6 @@ const gallery = theGallery();
 
 test("a box goes into a Notes box and out again from its menu, and what stops working is said", async () => {
   const { page, faults } = await gallery.open("view=Sound&pretend");
-  await page.setViewportSize({ width: 1080, height: 900 });
   await settled(page);
   // Bass is Saw and Filter. A Notes box beside them, and a Compressor that the Filter triggers.
   const ids = await page.evaluate(() => {
