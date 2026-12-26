@@ -373,15 +373,16 @@ fn a_wrapped_loop_sounds_as_the_track_does_while_it_goes_round() {
         let wrap = json!([{"add": "sample", "name": "Round", "render": ["bass"], "bars": "1", "tail": "wrap"}]);
         let says = desk.does(wrap);
         let round = desk.in_the_file("Round");
+        // What rings is left off once it's this quiet.
         let most = differ(&round, later);
         let (was, is) = (peak(first), peak(&round));
         assert!(
-            most < 0.005 * is,
+            most < 0.001,
             "it differs by {most}, with a peak of {is}: {says}"
         );
         assert!(differ(&round, first) > 0.1 * is, "the echo is in it");
         assert!(
-            (is - peak(later)).abs() < 0.005 * is,
+            (is - peak(later)).abs() < 0.001,
             "no louder than the track gets"
         );
         // It's kept as it is, and said.
