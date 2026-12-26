@@ -28,8 +28,8 @@ const files = [...FIRST, ...all.filter((name) => !FIRST.includes(name))].map((na
 const built = process.env.DAWAI_GALLERY, server = built ? await serve(built) : undefined;
 if (server) process.env.DAWAI_GALLERY_AT = server.resolvedUrls!.local[0]!; // every file's own process gets it
 
-// One for each processor. By itself Node leaves one free, but a good part of a file is waiting for the page.
-const events: AsyncIterable<TestEvent> = run({ files, concurrency: Math.max(2, Math.min(AT_ONCE, availableParallelism())) }), seen: TestEvent[] = [];
+// By itself Node leaves one processor free, so with two, as on GitHub, only one file would run at a time.
+const events: AsyncIterable<TestEvent> = run({ files, concurrency: Math.max(2, Math.min(AT_ONCE, availableParallelism() - 1)) }), seen: TestEvent[] = [];
 process.exitCode = 1; // until all of it has passed
 async function* kept() {
   for await (const event of events) {

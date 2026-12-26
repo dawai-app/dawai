@@ -37,14 +37,15 @@ test("lettering that's scrolled away is judged where it shows, and the page is p
   assert.match(await says(scrolls("#ccc")), /contrast.*Line number 5/);
 });
 
-test("a tiny button that's scrolled away, beside faint words that are too, is found where it shows", async () => {
-  const beside = (size: number) => `<div tabindex="0" style="height: 120px; overflow: auto; background: #fff"><p style="height: 200px">Above</p><p style="color: #ccc">Faint words</p>
-    ${[1, 2].map((n) => `<button style="display: block; min-width: 0; min-height: 0; width: ${size}px; height: ${size}px; padding: 0; border: 0; background: #fff; color: #111">${n}</button>`).join("")}<p style="height: 200px">Below</p></div>`;
-  const tiny = await says(beside(20)), fine = await says(beside(30));
-  assert.match(tiny, /contrast.*Faint words/);
-  assert.match(tiny, /24px/, "by the rule on size, not only by our own");
-  assert.match(fine, /contrast.*Faint words/);
-  assert.doesNotMatch(fine, /24px|Too small/);
+test("tiny buttons under something that stays put, beside faint words, are judged for their size where they show", async () => {
+  // While it's covered, axe lets a button's size pass.
+  await says(`<div id="in" tabindex="0" style="height: 160px; overflow: auto; position: relative; background: #fff"><h2 style="position: sticky; top: 0; z-index: 2; height: 60px; margin: 0; background: #fff">Stays</h2>
+    <p style="height: 60px; margin: 0">Above</p><p style="margin: 0; height: 20px; color: #ccc">Faint words</p>
+    <div style="display: flex">${["A", "B", "C"].map((n) => `<button style="min-width: 0; min-height: 0; width: 20px; height: 20px; padding: 0; border: 0; background: #fff; color: #111">${n}</button>`).join("")}</div><p style="height: 400px">Below</p></div>`);
+  await page.locator("#in").evaluate((e) => e.scrollTo(0, 120)); // the words and the buttons are under the heading now
+  const found = await problems(page);
+  assert.ok(found.some((s) => /contrast.*Faint words/.test(s)), found.join("\n"));
+  assert.ok(found.some((s) => /24px/.test(s)), found.join("\n"));
 });
 
 test("an open panel is judged by itself, and so is what it covers", async () => {
