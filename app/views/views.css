@@ -438,13 +438,15 @@ html { overscroll-behavior: none; }
 /* Sound */
 .sound { flex: 1; scroll-padding-bottom: 60px; }
 .sound-rows { position: relative; min-height: 100%; display: flex; flex-direction: column; justify-content: space-between; padding: 6px 4px 6px 26px; }
-/* "To Master" stands under its level and inside its row, so what's centred stands that much higher. */
-.sound-row { position: relative; flex: 1; min-height: 56px; padding-bottom: 16px; display: flex; align-items: center; gap: 16px; }
+/* "To Master" stands under its level and inside its row, so what's centred stands that much higher. Not by padding, or a row
+ * with a tall box would grow. */
+.sound-row { position: relative; flex: 1; min-height: 56px; display: flex; align-items: center; gap: 16px; }
 .sound-row > .wire { position: absolute; z-index: 0; left: 20px; right: 20px; top: calc(50% - 8px); height: 3px; margin-top: -1.5px; background: var(--track); }
 .sound-row.silent > .wire { background: var(--rest); }
 /* Master has no colour. It's last, and stays there while the tracks scroll under it. */
 .sound-row.master { position: sticky; bottom: 0; z-index: 2; background: var(--ground); border-top: 1px solid var(--edge); }
-.sound-row.master { min-height: 50px; padding-bottom: 0; } /* it goes nowhere */
+.sound-row:not(.master) > :is(.source, .row-nodes, .out) { position: relative; top: -8px; }
+.sound-row.master { min-height: 50px; } /* it goes nowhere */
 .sound-row.master > .wire { top: 50%; }
 .sound-row.master > .wire { background: var(--edge); }
 /* Its mark is on the name, or a screen check can't tell how a box as short as "EQ" reads: the row holds the boxes. */

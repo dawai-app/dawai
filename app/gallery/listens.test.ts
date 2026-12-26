@@ -92,7 +92,7 @@ test("a control that listens, a Follow or a Random, has a panel with the same ch
   }
   // Refused in one's panel, then straight on to the other's: the other says nothing of it.
   const row = page.getByRole("group", { name: "Bass: sound" });
-  await editor.getByRole("button", { name: "Pump", exact: true }).dblclick();
+  await editor.getByRole("button", { name: /^Pump(, in |$)/ }).dblclick();
   await pretend(page, (p) => { p.refusal = { wrong: "That goes round in a circle" }; });
   await page.getByRole("group", { name: "Pump" }).getByRole("combobox").selectOption("Drums: Kick");
   await page.getByRole("alert").getByText("That goes round in a circle.").waitFor();
