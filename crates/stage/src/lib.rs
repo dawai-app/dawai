@@ -44,7 +44,6 @@ mod stop_agents;
 mod taken;
 mod tempo;
 mod turned_on;
-mod unheard;
 mod when;
 
 pub use ::players::{
@@ -71,7 +70,9 @@ pub use players::{
     Ended, Finds, InLoop, LoopPlays, PlayerIs, PlayersSetting, Points, PutRight, SetsTried,
     TrackGiven, is_too_short, sets_tried,
 };
-pub use said::{Act, Ask, Asked, Cancelled, Landed, Long, News, Restart, Told, Turn, Waiting};
+pub use said::{
+    Act, Ask, Asked, Cancelled, Landed, Long, News, Restart, Told, Turn, UndoneBy, Waiting,
+};
 pub use shape::{MOST_SHAPED, NotShaped, Shaped, shape};
 pub use stage::Stage;
 pub use stop_agents::{StoppedAgents, Yours};
@@ -79,5 +80,4 @@ pub use taken::{Line, Mover, Moving, SettingTaken, Taker};
 pub use tempo::{TEMPOS, TempoBy, TempoTaken};
 pub use translator::{About, AboutSetting, Added, IsSet, MACRO, Sort, Then as PointThen};
 pub use turned_on::{EndedByIt, TurnedOn};
-pub use unheard::Unheard;
 pub use when::{Refused, When};

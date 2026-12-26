@@ -2,11 +2,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Dawai } from "./dawai.ts";
+import { keptOf } from "./going.ts";
 import { comingOf, peopleOf, Shapes, songOf } from "./now.ts";
 import { Pretend } from "./pretend.ts";
 import { runs, withGone } from "../views/model.ts";
 import { NODES, sending, small } from "./songs.ts";
-import type { Id } from "./records.ts";
+import type { Edit, Id } from "./records.ts";
 
 const settled = () => new Promise<void>((r) => setImmediate(r));
 const { song: SONG, bass } = small();
@@ -47,6 +48,35 @@ test("a removal that lands at once isn't kept, nor a track that nobody has heard
   pretend.say({ is: "waiting", waiting: (pretend.waiting = [{ ...pretend.waiting[0]!, makes: [rain] }]) });
   pretend.later("a2", lands, rain);
   assert.deepEqual(kept(), []);
+});
+
+test("a change that's undone but still waits says who did, and neither it nor its undo has a mark, dashes or anything kept", async () => {
+  const { pretend, dawai, kept, seen } = await start(), who = () => seen().coming.map((c) => [c.undone, c.undo]);
+  const one = { tracks: [] as Id[], cue: false, asked: "bar", lands, held: false, needs: [], loading: [] };
+  const list = (waiting: Pretend["waiting"]) => pretend.say({ is: "waiting", waiting: (pretend.waiting = waiting) });
+  pretend.by("a2", { make: { id: "?t", kind: "track", name: "Rain", colour: 5, order: 9 } });
+  const rain = [...pretend.song.values()].find((x) => x.kind === "track" && x.name === "Rain")!.id as Id;
+  const next = pretend.number + 1; // the undo, which removes the track
+  const added = { ...one, number: next - 1, who: "a2", title: "added Rain", undone_by: { number: next, who: "p1" } };
+  const undo = { ...one, number: next, who: "p1", title: "undid: added Rain", makes: [bass] };
+  list([added, undo]);
+  assert.deepEqual(who(), [["you", undefined], [undefined, true]]);
+  assert.ok(dawai.known().music!.tracks.some((t) => t.id === bass), "what the undo brings back was heard all along");
+  list([added]);
+  pretend.later("p1", lands, rain, { title: undo.title });
+  assert.deepEqual(kept(), [], "nobody has heard it, so it isn't kept as going");
+  list([undo]); // the first has landed, so the undo is a change as any other
+  assert.deepEqual(who(), [[undefined, undefined]]);
+});
+
+test("an undo of a group that has partly landed keeps what was heard of it, until the undo lands", async () => {
+  const { pretend, dawai } = await start(), number = pretend.number + 3, one = { tracks: [] as Id[], cue: false, asked: "bar", lands, held: false, needs: [], loading: [] };
+  // The group's first change made Bass and has landed. Its second still waits.
+  const undo = { edit: number, after: number - 1, who: "a2", date: 0, bar: 1, title: "undid 2 changes", lines: [], undoes: [number - 1, number - 2], did: [{ gone: pretend.song.get(bass)! }] } as Edit;
+  const waiting = [{ ...one, number: number - 1, who: "a2", title: "a louder note", undone_by: { number, who: "a2" } }, { ...one, number, who: "a2", title: undo.title }];
+  const kept = (all: typeof waiting) => keptOf(undo, all, dawai.known().music!.tracks, () => undefined).map((g) => g.track.name);
+  assert.deepEqual(kept(waiting), ["Bass"], "it's heard until then");
+  assert.deepEqual(kept([{ ...waiting[0]!, number: number - 2 }, ...waiting]), [], "both still wait, so nobody has heard it");
 });
 
 test("cancelled, it's back once and never twice, whichever message comes first", async () => {
