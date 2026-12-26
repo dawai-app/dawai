@@ -1,0 +1,16 @@
+{"dawai":"sound","version":1,"name":"Snare","sort":"drum","short":"Body and rattle","about":"A short low tone for the skin, and a burst of bright noise for the wires under it.","words":["rattle","backbeat"]}
+{"id":"n1","kind":"node","in":"t1","is":"notes","name":"Snare","on":true,"set":{"attack":0.1,"decay":200.0,"highest":38,"lowest":38,"release":60.0,"sustain":0.0,"until":"Let go","velocity":60.0}}
+{"id":"i1","kind":"entry","in":"n1","list":"rows","order":1.0,"set":{"name":"Snare","note":38}}
+{"id":"n2","kind":"node","in":"n1","is":"tone","name":"Skin","on":true,"set":{"level":-60.0,"tune":16.0,"wave":"Sine"}}
+{"id":"n3","kind":"node","in":"n1","is":"envelope","name":"Skin hit","on":true,"set":{"attack":0.1,"decay":120.0,"release":200.0,"sustain":0.0}}
+{"id":"n4","kind":"node","in":"n1","is":"envelope","name":"Skin bend","on":true,"set":{"attack":0.1,"decay":30.0,"release":200.0,"sustain":0.0}}
+{"id":"n5","kind":"node","in":"n1","is":"noise","name":"Wires","on":true,"set":{"kind":"White","level":-60.0}}
+{"id":"n6","kind":"node","in":"n1","is":"envelope","name":"Wires hit","on":true,"set":{"attack":0.1,"decay":180.0,"release":200.0,"sustain":0.0}}
+{"id":"n7","kind":"node","in":"n1","is":"filter","name":"Highs","on":true,"set":{"cutoff":1500.0,"kind":"High","resonance":10.0}}
+{"id":"w1","kind":"cable","from":"n3","to":"n2","into":"level","amount":50.0}
+{"id":"w2","kind":"cable","from":"n4","to":"n2","into":"tune","amount":12.0}
+{"id":"w3","kind":"cable","from":"n6","to":"n5","into":"level","amount":48.0}
+{"id":"w4","kind":"cable","from":"n5","to":"n7","into":"sound"}
+{"id":"w5","kind":"cable","from":"n2","to":"n1","into":"out"}
+{"id":"w6","kind":"cable","from":"n7","to":"n1","into":"out"}
+{"id":"w7","kind":"cable","from":"n1","to":"t1"}
