@@ -13,6 +13,7 @@ use song::*;
 use stage::*;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
+use std::io::Write;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::rc::Rc;
 use std::sync::Mutex;
@@ -54,7 +55,9 @@ fn all_end_in_time(left: &AtomicU64) {
             .iter()
             .find(|(_, (since, _))| since.elapsed() > TOO_LONG);
         if let Some((seed, (_, at))) = old {
-            eprintln!("session {seed} hasn't ended after {TOO_LONG:?}. It's at {at}");
+            // Not `eprintln!`: the test's own output is only shown once it has ended.
+            let line = format!("session {seed} hasn't ended after {TOO_LONG:?}. It's at {at}");
+            writeln!(std::io::stderr(), "{line}").unwrap();
             std::process::exit(101);
         }
     }
