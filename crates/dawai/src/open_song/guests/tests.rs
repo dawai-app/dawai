@@ -5,25 +5,6 @@ use link::{Dawai, TryNote};
 use song::{Part, Step};
 use stage::{Ask, When};
 
-/// A node that goes wrong as soon as it plays.
-mod broken {
-    use kit::*;
-    node! {
-        id: "test_guest_breaks", name: "Breaks", about: "Only for tests.", takes: [sound], gives: Sound,
-        settings: {}
-    }
-    pub struct State<const V: usize>;
-    impl<const V: usize> Node<V> for State<V> {
-        type Settings<'a> = Settings<'a, V>;
-        fn new(_: SampleRate) -> Self {
-            State
-        }
-        fn run(&mut self, _: &Settings<V>, io: &mut Io<V>) {
-            io.sound = [Stereo::both(Wide::all(f32::NAN)); BLOCK];
-        }
-    }
-}
-
 const SECOND: usize = 48_000;
 
 fn by() -> By {
@@ -103,25 +84,42 @@ fn player(open: &OpenSong) -> *const engine::Player {
     }
 }
 
-/// The guest that's there is another from now on, with a node on its track that breaks.
+/// The guest that's there is another from now on: on its track there's so much turned up that the last of it breaks. It's done
+/// with nodes that there are, because one made for this test would also get into the random songs of the others.
 fn breaks(open: &mut OpenSong) {
     let mut small = Song::new(translator::nodes());
     let of = TriedSound::Listed("saw".into());
     let track = open.makes_it_in(&mut small, &of, None).unwrap();
-    let mute = small.records().own_node(track, Part::Mute).unwrap();
-    let (node, cable) = (small.new_id(Kind::Node), small.new_id(Kind::Cable));
-    let fields: [(&str, Value); 4] = [
-        ("in", track.into()),
-        ("is", "test_guest_breaks".into()),
-        ("name", "Breaks".into()),
-        ("on", true.into()),
-    ];
-    let ends: [(&str, Value); 3] = [
-        ("from", node.into()),
-        ("to", mute.into()),
-        ("into", "sound".into()),
-    ];
-    let steps = vec![Step::make(node, fields), Step::make(cable, ends)];
+    let records = small.records();
+    let mute = records.own_node(track, Part::Mute).unwrap();
+    let is_box = |(_, node): &(Id, &Record)| {
+        node.owner() == Some(track) && node.get("is") == Some(&"notes".into())
+    };
+    let mut from = records.of(Kind::Node).find(is_box).unwrap().0;
+    let mut steps = vec![];
+    for n in 0..30 {
+        let node = small.new_id(Kind::Node);
+        let fields: [(&str, Value); 5] = [
+            ("in", track.into()),
+            ("is", "level".into()),
+            ("name", format!("Up {n}").as_str().into()),
+            ("on", true.into()),
+            ("set.level", 6.0.into()),
+        ];
+        steps.push(Step::make(node, fields));
+        for (from, to) in [(from, node), (node, mute)] {
+            if to == mute && n < 29 {
+                continue;
+            }
+            let ends: [(&str, Value); 3] = [
+                ("from", from.into()),
+                ("to", to.into()),
+                ("into", "sound".into()),
+            ];
+            steps.push(Step::make(small.new_id(Kind::Cable), ends));
+        }
+        from = node;
+    }
     small.edit(steps, by()).unwrap();
     let guest = Guest::new(small.records(), track, &open.recordings, 1_000).unwrap();
     let now = open.guests.now.as_mut().unwrap();
