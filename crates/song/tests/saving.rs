@@ -10,8 +10,8 @@
 use common::disk::{Failed, Left, Pretend, Says};
 use common::{all_nodes, by, make, nodes_with_a_final_mix, set};
 use song::random::{Dice, allowed};
-use song::saving::{Disk, Trouble};
 use song::saving::testing::{Steps, made_before};
+use song::saving::{Disk, Trouble};
 use song::*;
 use std::collections::BTreeSet;
 use std::ops::Range;
