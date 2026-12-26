@@ -391,11 +391,10 @@ fn through_an_echo(tone: f64) -> (Fader, Id) {
 }
 
 /// The hand has the echo's tone at 200 Hz, and a room's goes down to 500. So that's where it goes, and not back up to 20 kHz.
+/// Letting go is an edit to the room, so the room comes forward, as for any edit by a person.
 #[test]
 fn a_swap_for_a_node_with_a_smaller_range_comes_under_a_hand() {
     let (mut fader, node) = through_an_echo(20_000.0);
-    let (mut bright, _) = through_an_echo(20_000.0);
-    let (mut right, _) = through_an_echo(500.0);
     let to = |hz: f64| Step::set(node, "set.tone", hz);
     let ask = || person().in_group("drag");
     fader.open.turns(to(200.0), ask()).unwrap();
@@ -404,17 +403,22 @@ fn a_swap_for_a_node_with_a_smaller_range_comes_under_a_hand() {
     let agents = fader.open.edit(vec![to(200.0)], agent(When::Now));
     assert!(agents.is_err());
     assert!(fader.open.lets_go(to(200.0), ask()).unwrap().is_some());
-    // The room itself still waits.
-    let sounds = fader.open.stage().sound().get(node).unwrap();
-    assert_eq!(sounds.get("is"), Some(&"echo".into()));
-    let [is, bright, right] = [&mut fader, &mut bright, &mut right].map(|one| {
-        brightness(&mut one.open, BAR);
-        brightness(&mut one.open, 2 * BAR)
-    });
-    assert!(bright > 1.5 * right, "{bright}, {right}");
-    assert!((is / right - 1.0).abs() < 0.01, "{is}, {right}, {bright}");
     let records = fader.open.stage().song().records();
     assert_eq!(records.value(node, "set.tone"), Some(Value::Number(500.0)));
+    let sounds = fader.open.stage().sound().get(node).unwrap();
+    assert_eq!(sounds.get("is"), Some(&"room".into()));
+    // As bright as a room that had it from the start.
+    let [mut right, mut bright] = [500.0, 20_000.0].map(|tone| {
+        let (mut other, node) = through_an_echo(tone);
+        swaps(&mut other.open, node, "room", When::Now);
+        other
+    });
+    let [is, right, bright] = [&mut fader, &mut right, &mut bright].map(|one| {
+        brightness(&mut one.open, 2 * BAR);
+        brightness(&mut one.open, 2 * BAR)
+    });
+    assert!(bright > 1.2 * right, "{bright}, {right}");
+    assert!((is / right - 1.0).abs() < 0.05, "{is}, {right}, {bright}");
 }
 
 #[test]
