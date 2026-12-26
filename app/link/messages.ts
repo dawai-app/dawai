@@ -99,7 +99,7 @@ export type Action =
   | { do: "swap_node"; id: Ref; is: string } // another node in its place. What fits stays, `cleared` in the outcome says what didn't
   | { do: "take_out"; id: Ref } // a node: the sound on either side of it is joined up
   | { do: "copy_node"; as?: MadeUp; id: Ref } // an effect right after it, anything else beside it
-  | { do: "move_node"; id: Ref; after: Ref } // both on the same track, or in the same box
+  | ({ do: "move_node"; id: Ref } & ({ in: Ref; after?: never } | { after: Ref; in?: never })) // on its track, also into a box or out of one. `cleared` in the outcome says which cables don't work there
   | { do: "reorder"; id: Ref; place: "first" | "last" | { after: Ref } } // a track or a row
   // Notes. Their times are the clip's own, from its start, and `in` is the clip.
   | { do: "put_notes"; in: Ref; notes: PutNote[] } // one where there's a note already gives that its length and velocity

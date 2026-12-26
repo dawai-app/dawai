@@ -1,8 +1,9 @@
 //! Copying a track or a node, and moving things. "Copying and moving" in plan/song-format.md has the rules.
 use common::desk::Desk;
-use common::{all_nodes, by, make};
+use common::{all_nodes, by, make, with_tracks};
 use song::random::{Dice, allowed};
 use song::*;
+use std::sync::Arc;
 
 mod common;
 
@@ -324,6 +325,130 @@ fn a_moved_node_keeps_what_moves_it_and_the_ends_are_joined() {
         let refusal = desk.refuses(|draft| draft.move_node(node, place));
         assert!(refusal.wrong.contains(wrong), "{refusal}");
     }
+}
+
+/// The usual nodes and one that plays notes, and a track with a box that has it in it: the track, the box and the horn.
+fn with_a_box() -> (Desk, [Id; 3]) {
+    let horn = NodeInfo {
+        id: "horn",
+        gives_sound: true,
+        plays_notes: true,
+        ..NodeInfo::default()
+    };
+    let mut desk = Desk::new(Arc::new(with_tracks(vec![horn])));
+    let bass = desk.track("Bass");
+    let case = desk.adds(Place::In(bass), "case", "Case");
+    let horn = desk.adds(Place::In(case), "horn", "Horn");
+    (desk, [bass, case, horn])
+}
+
+fn adds_a_cable(desk: &mut Desk, fields: &str) -> Id {
+    desk.does(|draft| {
+        let cable = draft.new_id(Kind::Cable);
+        draft.step(make(cable, fields)).map(|()| cable)
+    })
+    .0
+}
+
+#[test]
+fn a_node_goes_into_a_box_and_out_again() {
+    let (mut desk, [bass, case, horn]) = with_a_box();
+    let pad = desk.track("Pad");
+    desk.adds(Place::In(case), "wobbler", "Inside");
+    let a = desk.adds(Place::In(bass), "wobbler", "A");
+    let sway = desk.adds(Place::In(bass), "sway", "Sway");
+    let cable = adds_a_cable(
+        &mut desk,
+        &format!("from={sway} to={a} into=speed amount=5"),
+    );
+    let (curve, _) = desk.does(|draft| {
+        draft.step(Step::set(a, "x", 40.0))?;
+        draft.step(Step::set(a, "set.speed", 300.0))?;
+        let curve = draft.new_id(Kind::Curve);
+        draft.step(make(curve, &format!("node={a} setting=depth")))?;
+        let point = draft.new_id(Kind::Point);
+        let fields = format!("in={curve} at=0q value=5.0 then=hold");
+        draft.step(make(point, &fields)).map(|()| curve)
+    });
+    let on_the_track = ["Case > A > Mute > Level > Out"];
+    assert_eq!(desk.ways(case), on_the_track);
+    let was = set_to(desk.song.records(), a);
+
+    let (_, outcome) = desk.does(|draft| draft.move_node(a, Place::After(horn)));
+    assert_eq!(outcome.cleared, []);
+    assert_eq!(desk.ways(horn), ["Horn > A > Inside > the way out"]);
+    assert_eq!(desk.ways(case), ["Case > Mute > Level > Out"]);
+    let records = desk.song.records();
+    assert_eq!(set_to(records, a), was);
+    assert_eq!(records.value(a, "x"), None);
+    assert!([cable, curve].iter().all(|id| records.get(*id).is_some()));
+
+    // The control comes after it, and then both go out again.
+    desk.does(|draft| draft.move_node(sway, Place::In(case)));
+    desk.does(|draft| draft.move_node(sway, Place::In(bass)));
+    let (_, outcome) = desk.does(|draft| draft.move_node(a, Place::After(case)));
+    assert_eq!(outcome.cleared, []);
+    assert_eq!(desk.ways(horn), ["Horn > Inside > the way out"]);
+    assert_eq!(desk.ways(case), on_the_track);
+    let records = desk.song.records();
+    assert_eq!(set_to(records, a), was);
+    assert!([cable, curve].iter().all(|id| records.get(*id).is_some()));
+
+    let other = desk.adds(Place::In(bass), "case", "Other");
+    let hand = desk.adds(Place::In(bass), "hand", "Hand");
+    let far = desk.adds(Place::In(pad), "case", "Far");
+    for (node, place, wrong) in [
+        (horn, Place::In(bass), "plays the notes"),
+        (other, Place::In(case), "holds other nodes"),
+        (hand, Place::In(case), "runs once"),
+        (a, Place::In(far), "stays on its track"),
+    ] {
+        let refusal = desk.refuses(|draft| draft.move_node(node, place));
+        assert!(refusal.wrong.contains(wrong), "{refusal}");
+    }
+    desk.does(|draft| draft.move_node(horn, Place::In(other)));
+    assert_eq!(desk.ways(horn), ["Horn > the way out"]);
+}
+
+#[test]
+fn a_cable_that_cannot_cross_the_edge_of_a_box_is_told() {
+    let (mut desk, [bass, case, horn]) = with_a_box();
+    let kick = desk.track("Kick");
+    let duck = desk.adds(Place::In(kick), "wobbler", "Duck");
+    let a = desk.adds(Place::In(bass), "wobbler", "A");
+    let sway = desk.adds(Place::In(bass), "sway", "Sway");
+    let echo = desk.adds(Place::In(bass), "pause", "Echo");
+    let told = |cable| {
+        [Cleared {
+            id: cable,
+            setting: None,
+        }]
+    };
+
+    // Sound only leaves a box through it.
+    let trigger = adds_a_cable(&mut desk, &format!("from={a} to={duck} into=trigger"));
+    let (_, outcome) = desk.does(|draft| draft.move_node(a, Place::In(case)));
+    assert_eq!(outcome.cleared, told(trigger));
+    assert_eq!(outcome.lost_trigger, [duck]);
+
+    // From in there it would move itself.
+    let level = adds_a_cable(
+        &mut desk,
+        &format!("from={sway} to={case} into=level amount=5"),
+    );
+    let speed = adds_a_cable(
+        &mut desk,
+        &format!("from={sway} to={a} into=speed amount=5"),
+    );
+    let (_, outcome) = desk.does(|draft| draft.move_node(sway, Place::In(case)));
+    assert_eq!(outcome.cleared, told(level));
+    assert!(desk.song.records().get(speed).is_some());
+
+    // What a Delay gives back to itself goes along.
+    let back = adds_a_cable(&mut desk, &format!("from={echo} to={echo} into=sound"));
+    let (_, outcome) = desk.does(|draft| draft.move_node(echo, Place::After(horn)));
+    assert_eq!(outcome.cleared, []);
+    assert!(desk.song.records().get(back).is_some());
 }
 
 #[test]

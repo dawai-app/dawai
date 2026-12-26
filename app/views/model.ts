@@ -381,7 +381,7 @@ export interface TrackActs {
   addNode?: (is: string, name: string, place: PlaceFor, where: string) => Promise<{ id?: string; wrong?: string } | void>;
   /** What a box in a track's sound is, and whether it makes sound, changes it or moves settings. Nothing for one that
    *  nothing can take the place of, such as a Notes box. */
-  boxIs?: (box: string) => { is: string; kind: Module["kind"] } | undefined;
+  boxIs?: (box: string) => { is: string; kind: Module["kind"]; inside?: string /* the Notes box it's in */ } | undefined;
   /** Another node in a box's place, keeping what fits. Nothing: it didn't happen, and a notice says why. */
   swapNode?: (box: string, is: string) => Promise<{ wrong?: string } | void>;
   renameTrack: (id: string, name: string, group?: string) => Wrong | Promise<Wrong>;
@@ -494,7 +494,7 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   setKey: (key?: string) => Wrong | Promise<Wrong>; // none for no key
   setAim: (aim: number) => Wrong | Promise<Wrong>;
   sample: (of: string, from: number, to: number) => void; // a new sample of these bars, by where they start and end. `of`: a track, or a box in its sound
-  box: (track: string, box: string, does: "switch" | "restart" | "duplicate" | "remove" | "earlier" | "later") => void | Promise<string | void>; // a box in a track's sound. It answers once it's done, with a copy's id
+  box: (track: string, box: string, does: "switch" | "restart" | "duplicate" | "remove" | "earlier" | "later" | "out" | `into ${string}`) => void | Promise<string | void>; // a box in a track's sound. It answers once it's done, with a copy's id
   renameBox: (track: string, box: string, name: string) => Wrong | Promise<Wrong>;
   /** A Sampler's recordings. Adding answers with the new line's id, and `setRecording` takes where a knob is. */
   addRecording?: (node: string, sample: string) => Promise<string | undefined | void>;
