@@ -263,7 +263,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     cannot,
     ...ramps,
     ...clipActs({ dawai, change, ask, tell, named, rename, window: { say, unsay, gesture } }),
-    ...noteActs({ dawai, ask, change, tell, say, notice }),
+    ...noteActs({ dawai, ask, change, tell, say, unsay, notice }),
     ...pointActs({ dawai, change, tell, notice }),
     ...fillActs({ dawai, change, tell, notice }),
     ...trackActs({ dawai, change, tell, rename, notice, window: { gesture } }),
