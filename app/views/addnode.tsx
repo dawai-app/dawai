@@ -41,8 +41,9 @@ export function AddPanel({ under, song, track, act, chosen, onClose, onAdded }: 
   const searching = asked !== undefined && found !== undefined;
   const all = (song.modules ?? []).filter((m) => !searching || found.ids.includes(m.id));
 
-  const cannot = (m: Module) => (m.once && into ? `${m.name} works on the whole track. Choose “${WHOLE}” above.`
-    : m.holds && into ? "One Notes box can’t go in another."
+  // A Notes box runs once too, so it's asked about first.
+  const cannot = (m: Module) => (m.holds && into ? "One Notes box can’t go in another."
+    : m.once && into ? `${m.name} works on the whole track. Choose “${WHOLE}” above.`
     : m.kind === "control" && m.notes && !into ? "Follows notes, so it goes in a Notes box." : undefined);
   const [refused, setRefused] = useState<{ row: string; text: string }>(), busy = useRef(false);
   const add = async (m: Module) => {
