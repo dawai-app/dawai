@@ -135,7 +135,7 @@ A change is a list of small facts: this field was X and is now Y, this record wa
 
 **Copying a node** takes its settings, its lists, and what's in it if it's a box. Its connections, curves and players stay with the first. The copy is joined to what's there as a new node is, on any track.
 
-**Moving a node** puts it after another one on the same track or in the same box, or last there. The ends are joined where it was. What moves and triggers it stays. A control has no place in the order of the sound, so it isn't moved. A track or a row goes first, last, or after another.
+**Moving a node** puts it after another one, or last, on its track, also into a Notes box or out of one. The ends are joined where it was. Its settings, curves and players stay, and so does what moves and triggers it where that's allowed; a cable that isn't is taken away, and whoever asked is told. What runs once and a box stay out of a box, and what plays or follows notes stays in one. A control has no place in the order of the sound, so it only moves across a box's edge. A track or a row goes first, last, or after another.
 
 **Clips:** put, move, copy, make longer or shorter, split, clear some bars, and copy some bars to another place. **Whatever is in the way makes way:** a clip that's covered goes, one that's covered in part is trimmed, and one that's covered in its middle becomes two. Clips that move or are copied together are never in each other's way.
 
@@ -233,7 +233,7 @@ A song is a folder, `Name.dawai`:
 - **A new song is made under another name,** and gets its own once it's all there. One that's already made, such as First song, starts with an empty history, so nobody can undo a part of it. Its counts go on from what making it used.
 - **A copy has the song as it is now, with everything that's still waiting to land, and its recordings.** Its history is empty, so nothing from before can be undone in it. The original still has it all. Its recordings are on disk before it gets its name. One that's missing in the original is missing in the copy too.
 - Opening reads the song, then any later edits. A half-written last line is cut off the file, so the next one doesn't run on from it. So a crash loses at most the last second, and never leaves the two out of step.
-- **The history is tidied now and then, never while adding to it.** A group's edits become one entry, and only the newest 20,000 entries are kept. **`song.jsonl` is saved first,** up to the last edit, so nothing that's dropped is needed to open the song. The new history is written beside the old one, then swapped in, so a crash leaves one or the other whole.
+- **Tidying the history isn't built yet** ([#89](https://github.com/dawai-app/dawai/issues/89)). Until then all of it is kept, and it only grows. These are its rules. **It's done now and then, never while adding to it.** A group's edits become one entry, and only the newest 20,000 entries are kept. **`song.jsonl` is saved first,** up to the last edit, so nothing that's dropped is needed to open the song. The new history is written beside the old one, then swapped in, so a crash leaves one or the other whole.
 - **The one entry goes where the group's last edit was,** keeps its number, and lists the numbers it stands for, so undoing any of them still finds it. It counts as one of the 20,000.
 - **Only edits that landed more than ten minutes of playing ago are joined,** even if their group is still going. Nothing that's waiting, or landed since then, is joined or dropped. Keeping what was just heard needs to know when each one landed. `song` can't tell what has landed, so `stage` gives it one number: the oldest edit that's waiting or landed in the last ten minutes of playing. Everything before that number can be tidied, and nothing from it on. Just after opening, everything can.
 - **Joining never changes what undo does.** If any edit from outside the group came in between, whoever made it, and touched the same records or ones that name them, the group is joined only up to there and again after it. An undo counts as outside. A change that was cancelled is never joined, and the group isn't joined across it, even if the cancelling was itself undone. The group may then stay as several entries, which still undo together.
@@ -254,7 +254,7 @@ A song is a folder, `Name.dawai`:
 - **A missing recording that turns up again** goes back by itself if its contents are the same, with no edit. A different one in its place is an edit, after asking.
 - **A recording's ending comes from what's in it, never from the name it had.** So the same recording always has one name. One is looked up by the fingerprint alone, and read through to see that it's the same as ever.
 - **A recording is on disk before the edit that uses it.**
-- A sample's file goes only when neither the song nor its history uses it.
+- A sample's file goes only when neither the song nor its history uses it. So far none ever goes ([#619](https://github.com/dawai-app/dawai/issues/619)).
 - A new setting on an old node has to start at a value that keeps old songs sounding the same. [node-files.md](node-files.md) has the rule.
 
 **A name is the same agent in every song.** Its permanent id is looked up in the song's own people first, then in dawai's list.

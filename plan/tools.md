@@ -2,7 +2,7 @@
 
 Exactly what each tool accepts and returns. The ideas are in [agents.md](agents.md). The chief architect settled this on 22 December 2026, after working the five jobs through with fresh agents.
 
-**What agents are told** is in [tools.json](evidence/experiments/seven-tools/tools.json): one introduction and seven descriptions. Start the `tools` crate from those words. Once it exists, its own text is the one that counts, and this page has to match it.
+**What agents are told** is in `crates/tools/src/tools.json`, one introduction and seven descriptions, and in the help pages beside it. Those words count, and this page has to match them. The first ones, from the trial, are in [evidence](evidence/experiments/seven-tools/tools.json).
 
 ## Rules for all seven
 
@@ -61,12 +61,12 @@ Without `when`, a change lands on the next bar. The moments are in [core.md](cor
 
 | Accepts | |
 |---|---|
-| `at` | A list of things to read in full: any name above, or `macros`, `samples`, `players`, `waiting`, `log` |
+| `at` | A list of things to read in full: any name above, or `macros`, `samples`, `players`, `waiting` |
 | `bars` | Only these bars, of clips and curves |
 | `try` | One of your private tries, instead of the song |
 | `wait` | Up to 50 seconds, until someone else changes something, a change of the agent's own lands, a ramp ends or a player fails. The reply says which, or that nobody changed anything. One that landed since the agent's last call is told at once, and only once |
 
-The first version has `at`, with `waiting` in it, `players`, `bars` and `wait`, which ends when someone else changes something, when an edit, undo or cue of the agent's own lands (not a cue with a ramp: then when the ramp ends), or when a ramp or player of the agent's own ends. One that landed before the `look` came is told at once. `log` comes later, and is refused until then. **`try` with `at` reads those things as they are in the try. Without `at` it lists the try's edits,** and which don't fit now. None of that counts as having seen the song, and it can't `wait`.
+`wait` ends when someone else changes something, when an edit, undo or cue of the agent's own lands (not a cue with a ramp: then when the ramp ends), or when a ramp or player of the agent's own ends. One that landed before the `look` came is told at once. There's no `log` to read: what others changed is in the outline, and an agent's own numbers are in its replies. **`try` with `at` reads those things as they are in the try. Without `at` it lists the try's edits,** and which don't fit now. None of that counts as having seen the song, and it can't `wait`.
 
 **Without `at` it gives an outline,** in this order:
 
@@ -131,7 +131,7 @@ Takes one of `steps`, `apply` or `drop`. The rest is optional.
 | `try` | Do it in a [private try](#private-tries) with this name. It's made if there isn't one |
 | `apply`, `drop` | Put a try into the song as one change, or throw it away |
 
-The first version has `steps`, `say`, `when`, `try`, `apply` and `drop`, and these steps: `set`, `notes`, `shape`, `connect`, `disconnect`, `add` for a track, a node, a macro, a sample with `render`, a row, a clip, a section, a tempo or a signature, `add` and `remove` for bars, `clear`, `copy` for a clip, some bars, a track or a node, `move` for a clip or a node, `double`, and `remove` for a track, a node, a macro, a clip, a row, a section, a tempo or a signature. The rest is refused until it comes, and the reply says so.
+These steps are there: `set`, `notes`, `shape`, `connect`, `disconnect`, `add` for a track, a node, a macro, a sample with `render`, a row, a clip, a section, a tempo or a signature, `add` and `remove` for bars, `clear`, `copy` for a clip, some bars, a track or a node, `move` for a clip or a node, `double`, and `remove` for a track, a node, a macro, a clip, a row, a section, a tempo or a signature. Anything else is refused, and the reply says so. **Not there yet:** a sample's `tail`, and taking a sample out of the song.
 
 **The steps.** What a step is comes from its first word below. `add` and `notes` win over the others, so an `add` can have a `set`, and no step can be read two ways.
 
@@ -154,9 +154,9 @@ The first version has `steps`, `say`, `when`, `try`, `apply` and `drop`, and the
 | `copy` | `to`, `at` or `row`, `for`, `name`, `over` | A clip. A copied timeline clip keeps its length unless you say `for`. One from the grid plays its loop once. It keeps its name without `name`. `move` takes the same, and with only `to` the clip keeps its bars or its row |
 | `copy` | `bars`, `at`, `over`, `automation` | A list of tracks, or `true` for every track. The clips in those bars, again from `at`. Of one that crosses an edge, only the part inside. With `"automation": true` the song's own automation in those bars comes too, fills as well, and with `true` for the tracks also that of macros and Master. Points that are in the way of it take `over`, as clips do. Without the word it isn't copied, and the reply says so if there is any |
 | `copy` | `name` | A track, with everything in it, what moves its settings, its triggers and its own sends. What other tracks send to it or take from it stays with the first one. Players aren't copied, and the reply says so. Without `name` it gets the next free number, such as `Bass 2` |
-| `copy`, `move` | `to`, `after`, `name` | A node. Moving keeps everything connected to it, and stays on its track, or in its box. A copy takes its settings, not its connections or curves |
+| `copy`, `move` | `to`, `after`, `name` | A node. Moving stays on its track, and can go into a Notes box or out of one: its settings and curves stay, and so does what's connected to it where that works there. The reply says what's gone. What runs once stays out of a box, and what plays notes stays in one. A copy takes its settings, not its connections or curves |
 | `double` | | A clip, by its name. Its loop is twice as long, and the second half is a copy of the first: notes and automation. It sounds the same until one half is changed, which a later step can do. A clip in the song keeps its place and its length, and the reply says when it now ends before the second half. Notes and points of automation past the old end are removed, and the reply says how many of each. It's the core's `double_loop`: see [clips](song-format.md) |
-| `swap` | `is`, `name`, `set`, `inside` | Puts another node in a node's place and keeps what still fits. For a track, puts another sound's instrument in place of its own and keeps the track's effects. A source in it without a `level` begins 6 dB lower than the window gives it on a new track, so that nothing is suddenly loud. The reply says what didn't fit or wasn't brought, and which other tracks lost a trigger |
+| `swap` | `is`, `name`, `set`, `inside` | Puts another node in a node's place and keeps what still fits. For a track, puts another sound's instrument in place of its own and keeps the track's effects. A source in it without a `level` begins at least 6 dB lower than the window gives it on a new track, and about as loud as the loudest the old instrument could be heard at most, so that nothing is suddenly loud. "Use" in the window does the same. The reply says what didn't fit or wasn't brought, and which other tracks lost a trigger |
 | `remove` | | Anything with a name. Taking out a node joins up the sound on either side of it. Taking out a send's `feed` ends the send |
 | `shape` | `with`, `amount`, `bars`, `set` | A note tool, on the notes of a clip or only those in `bars`. `with` is its id or name, `amount` its main setting if it has one, and `set` any of its settings by their ids. What isn't given is where it starts. `{"shape": "bass/riff", "with": "swing", "amount": "60 %", "set": {"grid": "1/16"}}`. If a note lands on another, one is taken out, and the reply says how many |
 | `keep` | `at` | `"last 8 bars"` or `"bars 17-24"` of what was heard. See [keep](#keep) |
@@ -226,7 +226,7 @@ A node that takes sound is an effect. One that doesn't, such as a saw, a sampler
 
 - **This is the one difference from `hear`,** which measures everything together as it leaves Master. A recording goes back into the song, so it would pass Master's limiter twice.
 - `bars` always has to be given. In `hear` it can be left out.
-- **It hears the song as it was before the edit,** with what's still waiting to land. So in the first version its step has to come first in the edit, and later steps can use the recording. Anywhere else it's refused, and so is a second recording in the same edit.
+- **It hears the song as it was before the edit,** with what's still waiting to land. So its step has to come first in the edit, and later steps can use the recording. Anywhere else it's refused, and so is a second recording in the same edit.
 - **Nothing is rounded or cut off.** Tracks by themselves can go over 0 dB before Master's limiter, so the recording is kept as 32-bit float, and it's exactly what was playing.
 - **Refused in `render`:** `main` or a node together with other names, and naming only tracks that go nowhere, because nothing of them reaches Master. If only some of them go nowhere, the reply says which.
 - Whether someone else changed the same thing is looked at again when the recording is ready. If the edit is refused then, nothing is left behind.
@@ -235,7 +235,7 @@ A node that takes sound is an effect. One that doesn't, such as a saw, a sampler
 - **Silence is refused,** with the reason. Something very faint is recorded, and the reply says how faint. If only some of the named tracks give nothing, the reply says which.
 - **A person has the same,** as "Turn into a sample" beside the note tools and in a box's menu. The window sends a track or a node and the bars, and dawai makes the step above and does it as the person's own edit. The new sample is named after what was recorded and its bars.
 - `tail` is `cut`, `keep` to let it ring on, or `wrap` to fold it onto the start, for a loop. Without it, `cut`.
-- **The first version** records tracks, a node and `main`, with `cut` only. Clips and rows come later, as in `hear`. So does recording in a private try, which then hears the try and not the song. Until then `render` with `try` is refused.
+- **So far** it records tracks, a node and `main`, with `cut` only. Not there yet: `tail`, clips and rows, and recording in a private try, which then hears the try and not the song. Until then they're refused.
 
 ### Private tries
 
@@ -308,7 +308,7 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
 - The reply to a ramp says that it isn't saved, and how to go back. `back: true` and `automation_on: true` leave the tempo alone, and say so if it's moved.
 - While someone else has a hand on it, `ramp`, `stop` and `back` are refused, and the refusal says who. If someone takes hold of it while an agent's cue waits or its ramp runs, the agent is told in its next reply.
 - `look` says in its first lines that the tempo is moved, where it is, by whom, and what the song's own is. So does `at: ["song.tempo"]`. A `look` that waits ends when the agent's own ramp does.
-- An `edit` of a tempo in the song says that it isn't heard until the tempo is given back, `hear` that it measured at the song's own, and `keep` that a tempo moved in those bars isn't kept.
+- An `edit` of a tempo in the song says that it isn't heard until the tempo is given back, `hear` with `bars` that it measured at the song's own, and `keep` that a tempo moved in those bars isn't kept.
 
 **If a person takes a ramping knob,** the ramp ends there and the knob stays with them. The agent's next reply says how far it had got, from any tool. `look` gives the bar, how far the ramp had got, and where the knob is now. A ramp that was still waiting ends too. So does one whose node is swapped while it waits, if the setting has another unit there or can't go to that value, and the agent is told in its next reply. Once the person has let go, an agent can ask for a new ramp, which starts from there. The reply says who had been holding it. While they're still moving it, `ramp` is refused, and so are `back` and `automation_on` for that setting. `automation_on: true` leaves it out and says so.
 
@@ -325,15 +325,22 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
 
 **It returns numbers with names, one a line, and never a judgement.** The first line says what was heard: these bars, a clip once round, or what's playing now. **To compare before and after,** ask twice, once with `steps`: the lines and their order are the same.
 
-**So far it takes `bars`, `note`, or `what` with a row or clips of the grid, a sample or a player.** One of the three has to be given, and `steps` or `try` can go with it. With `bars` or `note`, `what` takes whole tracks. What's playing now, clips on the timeline and nodes come later.
+**So far `what` takes whole tracks, and without `bars` also a row or clips of the grid, a sample or a player.** `steps` or `try` can go with it. Clips on the timeline and nodes come later.
 
-- **A row or clips of the grid are played once round,** from silence, as if they had been launched at the song's start, for as long as the longest loop. No other track plays. Without `bars` a name means a row or a clip first, because tracks need bars.
-- **A sample by itself is measured slice by slice,** straight from its recording: where each starts, its peak and its brightness. Nothing is played. Without `bars` a name means a row or a clip first, then a sample, because tracks need bars.
+- **Without `bars` it's what's playing now, for its next four bars,** from the next bar line on. Paused, it's what Play would give from where the song stands.
+  - What's launched, stopped, soloed, held and on a ramp counts, and so do bars that go round and a moved tempo. The first line names what's launched, stopped, soloed and moved.
+  - Edits that wait to land are in it, as with `bars`. A cue that waits isn't, and the reply says which.
+  - Without `what`, only what's soloed is measured if anything is. A track that's named is measured even if nobody hears it now, and the reply says so.
+  - The loop that a running player plays now is repeated. The player isn't asked for new ones, and the reply says so.
+  - Not in it: a sound that somebody tries out, and what still rings from more than about four seconds before.
+  - It moves on, so two of them can be of different bars. To compare a change, measure the same `bars` before and after.
+- **A row or clips of the grid are played once round,** from silence, as if they had been launched at the song's start, for as long as the longest loop. No other track plays.
+- **A sample by itself is measured slice by slice,** straight from its recording: where each starts, its peak and its brightness. Nothing is played.
 - **A player on a clip is measured by itself, before anybody hears it:** its first four loops, from silence, whether it runs or not, so that before and after can be compared. Fewer if fewer fit in a clip of the timeline. That one plays at its own bars, with the timeline's automation there. Only its track plays. With `steps`, new code or a new player can be measured too. The settings it moves are in it, and the reply names them.
 - **A player on the song or on a setting needs `bars`,** 16 at most. They're played as if it had been started at the first of them, with its loops counted from 1, and all of it is measured, as `bars` alone does. So the same call without `what` is the "before". Everything else plays as written: no other player, nothing launched, and no hand or ramp. A setting that a later loop leaves out stays where it was, and a track that a loop leaves out has the written notes.
-- **Everything else has the notes that are written.** The reply names each running player on a clip that it plays, and how to measure that. Without `bars` a name means a row or a clip first, then a sample, then a player.
+- **Everything else with `bars` has the notes that are written.** The reply names each running player on a clip that it plays, and how to measure that. Without `bars` a name means a row or a clip first, then a sample, then a player, and last a track.
 
-| | The first version | Added later |
+| | What it gives | Not there yet |
 |---|---|---|
 | Each track | loudness, peak, brightness, width, balance, notes and their range, notes on a kick, why it's silent. By itself also: how far each range goes down and comes back while a note is held, and how often; if it gets clearly brighter or duller along the bars; into how many separate pieces it falls, and how long those are | |
 | Together | loudness, peak, clipping, brightness, width, balance, clashes between tracks and at which beats, and with `bars` which notes start late or make no sound, and how loud each section is, or every 8 bars | |
@@ -344,7 +351,7 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
 - **How a track moves** is only told of one track by itself, over bars or as one note. Movement slower than its notes doesn't show, notes shorter than about 1.2 seconds say nothing, and neither does a track that others go into. What's faster than about 10 times a second comes out smaller than it is.
 - A track with notes of its own that others go into isn't compared for clashes, and the reply says so.
 - A note is late if it begins 10 ms or more after where it's written, and notes less than 30 ms apart count as one. When in doubt it's only said that it isn't clear. A track with nothing wrong gets no line, and one that others go into isn't looked at.
-- What's held, ramped, launched and soloed counts when it's what's playing now. With `bars` it's the song alone. **So far it's always the song alone,** and the reply says so while something is launched, stopped or soloed.
+- What's held, ramped, launched and soloed counts when it's what's playing now. With `bars` it's the song alone, and the reply says so while something is launched, stopped or soloed, and how to hear that.
 - **Every number comes from `measure`.** A new measurement is a new line, never a new field. The words agents are told describe the finished tool: until then, `hear`'s description names only what it has.
 - **Silence says why:** no clip or no notes in those bars, muted, its level is off, or no Notes box. A reason is only given when it's true all through those bars. A recording that dawai hasn't loaded is named, and the reply says whether it's missing, still loading, can't be read or doesn't fit in memory. If those are all that a track's notes play, that's the reason in its own line. Exporting and recording bars say the same. If all a track plays is recordings, and it has none for these notes, that's said too, with the notes it has some for.
 - **A note is played alone,** through its whole track and Master. Every setting is as it's set: automation belongs to the timeline, so it's left out. It's heard until it has rung out, at most 10 seconds after it ends.
@@ -355,8 +362,6 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
 ## `undo`
 
 Takes `change` or `try`, and `when`. An agent can undo only its own.
-
-The first version has `change` and `when`.
 
 - **With none of them it takes back the agent's last edit that isn't undone.** So doing it again goes back one more.
 - **To bring something back, undo the undo,** by its number.
@@ -482,10 +487,7 @@ A pretend dawai with these tools and no sound ([code](evidence/experiments/seven
 
 ## Not proven yet
 
-- **Whether seven tools beat about twelve.** Nobody compared them. That trial comes with the real core.
-- Whether agents make good music with these numbers. Loudness and brightness were made up in the pretend dawai.
-- Any of it over real MCP, with real sound, with a person really playing, or in a long session.
-- Automation, any signature but 4/4, layers, sends, and changing a player's code.
-- Whether agents find help for `curve`, `notes`, `shape` and macros. The pretend dawai has none.
+- Whether agents make good music with these numbers. Fresh agents have done a whole example over the real connection, and what was asked for was in the song ([#391](https://github.com/dawai-app/dawai/issues/391)). Whether it's good is for the owner's ears.
+- A long session with several agents and a person really playing.
 - Models other than Sonnet. A smaller one may need more help.
 - How a very large song reads in `look`. One with 24 tracks and 160 clips came to 11,210 characters, which is what the rule for cutting is for.

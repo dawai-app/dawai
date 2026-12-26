@@ -25,8 +25,8 @@ pub struct Outcome {
     pub lost_trigger: Vec<Id>,
     /// Controls that moved something before, and don't now.
     pub move_nothing: Vec<Id>,
-    /// What a swapped node had that the new one has no place for. Each was there before the edit, so its names are in the song
-    /// as it was then.
+    /// What a swapped node had that the new one has no place for, and the cables that a node couldn't keep when it was moved
+    /// into a box or out of one. Each was there before the edit, so its names are in the song as it was then.
     pub cleared: Vec<Cleared>,
     /// Each track, node or clip that was copied, and its copy, if that's still there. Not what's in them.
     pub copied: Vec<(Id, Id)>,

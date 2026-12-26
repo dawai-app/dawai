@@ -34,15 +34,15 @@ pub fn swap(draft: &mut Making, fields: &Fields) -> Result<String, Refusal> {
 }
 
 /// `cutoff 400 Hz`: what can be lost, each with the step that takes it away.
-struct Kept {
-    id: Id,
+pub(super) struct Kept {
+    pub(super) id: Id,
     /// A setting, or nothing if the whole thing goes.
     field: Option<String>,
     says: String,
 }
 
 /// Everything of a node that another in its place may have no room for.
-fn all_it_has(reading: &Reading, node: Id) -> Vec<Kept> {
+pub(super) fn all_it_has(reading: &Reading, node: Id) -> Vec<Kept> {
     let song = reading.song;
     let Some(kind) = info(song, node) else {
         return vec![];
@@ -108,7 +108,7 @@ fn all_it_has(reading: &Reading, node: Id) -> Vec<Kept> {
 }
 
 /// What these steps took away of all that, and nothing put back.
-fn lost(all: Vec<Kept>, steps: &[Step], after: &Reading) -> Vec<String> {
+pub(super) fn lost(all: Vec<Kept>, steps: &[Step], after: &Reading) -> Vec<String> {
     let is_gone = |kept: &Kept| {
         steps.iter().any(|step| match (step, &kept.field) {
             (Step::Remove(id), None) => *id == kept.id,
@@ -376,9 +376,9 @@ fn what_moves(reading: &Reading, nodes: &[(Id, String)]) -> Vec<Moved> {
     moved.collect()
 }
 
-/// A source without a level of its own begins low, as with Use in the window: its node's own is made for one note by itself, and
+/// A source without a level of its own begins low, as with Use in the window: no louder than the `old` instrument was, and
 /// the song may be playing. Gives the setting and its level, if so.
-fn begins_low(draft: &mut Making, node: Id) -> Result<Option<String>, Refusal> {
+fn begins_low(draft: &mut Making, node: Id, old: &levels::Old) -> Result<Option<String>, Refusal> {
     const LEVEL: &str = "set.level";
     let song = draft.records();
     let Some(kind) = info(song, node) else {
@@ -388,7 +388,7 @@ fn begins_low(draft: &mut Making, node: Id) -> Result<Option<String>, Refusal> {
     if role(kind) != Role::Source || kind.setting("level").is_none() || is_given {
         return Ok(None);
     }
-    let level = levels::instead(kind.id);
+    let level = old.begins(song, node, kind.id);
     from_draft(draft, |draft| draft.step(Step::set(node, LEVEL, level)))?;
     let name = draft.reading().names.setting(node, "level");
     Ok(Some(format!("{name} is {level} dB")))
@@ -446,6 +446,8 @@ fn instrument(draft: &mut Making, fields: &Fields, track: Id) -> Result<String, 
         });
         (swap, on, inside, nodes, moved, movers)
     };
+    // It's asked while the old one is still there.
+    let old = levels::Old::of(draft.records(), track);
     let swapped = from_draft(draft, |draft| draft.swap_instrument(swap))?;
     let node = swapped.added.node;
     if let Some(set) = fields.get("set").filter(|set| !set.is_null()) {
@@ -454,7 +456,7 @@ fn instrument(draft: &mut Making, fields: &Fields, track: Id) -> Result<String, 
     let inside = fill(draft, node, &inside)?;
     let mut low = vec![];
     for id in std::iter::once(&node).chain(&inside) {
-        low.extend(begins_low(draft, *id)?);
+        low.extend(begins_low(draft, *id, &old)?);
     }
     let reading = draft.reading();
     let mut says = format!(

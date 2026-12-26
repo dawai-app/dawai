@@ -1,7 +1,7 @@
-//! "Turn into a sample": a person has some bars of a track or a box recorded. It's the step an agent sends, done as the
-//! person's own edit, so nothing here knows how a recording is made.
+//! "Turn into a sample" and "Cut into slices": what a person asks that takes a while. Each is the step an agent sends, done
+//! as the person's own edit, so nothing here knows how a recording is made or where its hits are.
 use super::from_file::name_from;
-use super::{Found, Put, Wanted, in_song, put_together, record};
+use super::{Found, Put, Wanted, hits, in_song, put_together, record, slices};
 use crate::about::few;
 use crate::hear::written;
 use crate::names::Names;
@@ -13,7 +13,7 @@ use song::{By, Id, Kind};
 use stage::{Ask, Refused};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-/// A new sample in the song.
+/// A sample in the song that's new, or newly cut.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Made {
     pub sample: Id,
@@ -28,14 +28,34 @@ enum Turn {
     Waits(Waits),
 }
 
+/// Where a person has a sample cut.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CutAt {
+    /// Into so many equal parts.
+    Equal(i64),
+    Hits,
+}
+
 /// Records these bars, by the numbers of the first and the last. `of`: a track, or a node on one.
 /// It waits for the render, so never on the song's thread.
 pub fn make_sample(asks: &impl Asks, of: Id, bars: (i64, i64)) -> Result<Made, Refusal> {
     let step = asks.turn(move |call| first(call, of, bars))??;
+    done(asks, step, None)
+}
+
+/// Cuts a sample into slices. Its notes don't say what that took away: the change does.
+/// Finding hits takes a while, so never on the song's thread.
+pub fn cut_sample(asks: &impl Asks, sample: Id, at: CutAt) -> Result<Made, Refusal> {
+    let step = asks.turn(move |call| first_cut(call, sample, at))??;
+    done(asks, step, Some(sample))
+}
+
+/// `cut`: the sample that's there already, if none is to be made.
+fn done(asks: &impl Asks, step: Json, cut: Option<Id>) -> Result<Made, Refusal> {
     let mut found = vec![];
     loop {
         let step = step.clone();
-        match asks.turn(move |call| turn(call, step, found))?? {
+        match asks.turn(move |call| turn(call, step, cut, found))?? {
             Turn::Made(made) => return Ok(made),
             Turn::Waits(waits) => found = waits.wait(asks.until(), || asks.goes_on())?,
         }
@@ -57,11 +77,31 @@ fn first(call: &mut Call, of: Id, (one, last): (i64, i64)) -> Result<Json, Refus
     Ok(json!({"add": "sample", "name": name, "render": [of.to_string()], "bars": bars}))
 }
 
-fn turn(call: &mut Call, mut step: Json, found: Vec<Found>) -> Result<Turn, Refusal> {
+/// The step, by the sample's id: a name can be there twice.
+fn first_cut(call: &mut Call, sample: Id, at: CutAt) -> Result<Json, Refusal> {
+    let records = call.dawai.stage().song().records();
+    if records.get(sample).is_none() {
+        return Err(Refusal::new("It isn't in the song any more", "Try another"));
+    }
+    let to = match at {
+        CutAt::Equal(parts) => format!("{parts} equal"),
+        CutAt::Hits => "hits".into(),
+    };
+    Ok(json!({"set": {format!("{sample}.slices"): to}}))
+}
+
+fn turn(
+    call: &mut Call,
+    mut step: Json,
+    cut: Option<Id>,
+    found: Vec<Found>,
+) -> Result<Turn, Refusal> {
     // Someone can have used the name since the last turn.
-    let name = step["name"].as_str().unwrap_or_default();
-    let name = Names::new(call.dawai.stage().song().records()).free_alone(name);
-    step["name"] = name.into();
+    if cut.is_none() {
+        let name = step["name"].as_str().unwrap_or_default();
+        let name = Names::new(call.dawai.stage().song().records()).free_alone(name);
+        step["name"] = name.into();
+    }
     let since = SystemTime::now().duration_since(UNIX_EPOCH);
     let date = since.map_or(0, |since| since.as_millis() as i64);
     let at = call.dawai.playback().at;
@@ -78,13 +118,17 @@ fn turn(call: &mut Call, mut step: Json, found: Vec<Found>) -> Result<Turn, Refu
         Put::Wants(Wanted::Recording(asked)) => {
             return record::record(call, found, asked, 1, &ask).map(Turn::Waits);
         }
-        Put::Wants(_) => unreachable!("the step only records"),
+        Put::Wants(Wanted::Hits(wanted)) => {
+            return hits::look_for(call, found, wanted, 1, &ask).map(Turn::Waits);
+        }
+        Put::Wants(Wanted::Files(_)) => unreachable!("the step brings no file in"),
     };
     let new: Vec<&BroughtIn> = found.iter().flat_map(Found::new).collect();
-    let sample = whole.steps.iter().find_map(|step| match step {
+    let made = whole.steps.iter().find_map(|step| match step {
         song::Step::Make { id, .. } if id.kind() == Kind::Sample => Some(*id),
         _ => None,
     });
+    let sample = cut.or(made);
     let asked = call.dawai.edit_with(whole.steps, ask, &new);
     let asked = asked.map_err(|no| match no {
         Refused::Stage { wrong, fix } => Refusal { wrong, fix },
@@ -103,13 +147,22 @@ fn turn(call: &mut Call, mut step: Json, found: Vec<Found>) -> Result<Turn, Refu
         };
         one.notes.iter().cloned().chain(live).chain(unheard)
     });
-    let notes = notes.collect();
+    let hits = found.iter().filter_map(|one| match one {
+        Found::Hits(one) => Some(one.count()),
+        _ => None,
+    });
+    let more = hits.filter(|count| *count > slices::MOST).map(|count| {
+        let most = slices::MOST;
+        format!("There are {count} hits. A sample can have {most} slices, so only the strongest are used")
+    });
+    let notes = notes.chain(more).collect();
     match asked.zip(sample) {
         Some((asked, sample)) => Ok(Turn::Made(Made {
             sample,
             number: asked.number,
             notes,
         })),
+        None if cut.is_some() => Err(Refusal::new("It's cut there already", "")),
         None => Err(Refusal::new("There's nothing new to make", "Try again")),
     }
 }

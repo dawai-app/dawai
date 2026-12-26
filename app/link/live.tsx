@@ -7,7 +7,7 @@ import { inWords } from "../views/loop.ts";
 import { clipIn, placedAt, type Act, type Change, type Now, type Said, type Trouble } from "../views/model.ts";
 import { CouldNotStart, Reaching, Stopped } from "../views/opening.tsx";
 import { Window } from "../views/window.tsx";
-import { AboutText } from "../views/about-text.ts";
+import { AboutText, heldOnLeaving } from "../views/about-text.ts";
 import { acting, curly, linedUp, noticing, sentence, telling } from "./act.ts";
 import type { Lately } from "./changed.ts";
 import { Imports } from "./imports.ts";
@@ -96,6 +96,7 @@ export function Live({ dawai, quit, stuck: ended, onAgain, onFirst, first }: { d
   }, [dawai, who]);
 
   const [about] = useState(() => new AboutText());
+  useEffect(() => heldOnLeaving(about, () => dawai.known().state === "on", window), [about, dawai]);
   // Another song: a notice or a refusal about the last one has numbers and ids that can be something else in this one. So they
   // go before anyone can press them, and before what's below says anything new.
   useLayoutEffect(() => {

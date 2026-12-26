@@ -4,7 +4,7 @@ import { Button, trackVars } from "../look/index.ts";
 import { ClipLane, Spoken, useClips, type Lanes } from "./clips.tsx";
 import { Editor } from "./editor.tsx";
 import { saidLeaving } from "./leaving.tsx";
-import { drawn, notYet } from "./model.ts";
+import { drawn, notYet, playedThrough } from "./model.ts";
 import { Head, type HeadOf } from "./head.tsx";
 import { clipAt, roomAt, type Picked } from "./picked.ts";
 import { useReorder } from "./reorder.ts";
@@ -123,13 +123,13 @@ export function SongView({ slots, tabs, tab, onTab, tall, part, keeping, selecte
 function SongTrack({ slots, lanes, part: p, onSelect, head, moved }: { slots: Slots; lanes: Lanes; part: LanePart; onSelect: () => void; head: HeadOf; moved: string }) {
   const t = p.track;
   return (
-    <section className={"song-track" + (head.selected ? " selected" : "") + (t.leaving ? " leaving" : "") + moved} style={trackVars(t.colour)} aria-label={t.leaving ? `${t.name}, ${saidLeaving(t.leaving)}` : t.name} data-drop-track={t.id}
+    <section className={"song-track" + (head.selected ? " selected" : "") + (t.leaving ? " leaving" : t.coming?.whole ? " coming" : "") + moved} style={trackVars(t.colour)} aria-label={t.leaving ? `${t.name}, ${saidLeaving(t.leaving)}` : t.name} data-drop-track={t.id}
       onClick={(e) => { if (!(e.target as Element).closest(".head")) onSelect(); }}> {/* by keyboard, the name does */}
       <div className="pair-row">
         <Head {...head} />
         <div className="lane-of">
           <ClipLane lanes={lanes} part={p} over={slots.over} />
-          {!t.nodes.length && !t.placed.length && <p className="none">No sound yet.</p>}
+          {!t.nodes.length && !t.placed.length && <p className="none">{playedThrough(p.song, t) ?? "No sound yet."}</p>}
         </div>
       </div>
     </section>

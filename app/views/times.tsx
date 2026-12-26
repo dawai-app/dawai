@@ -3,7 +3,7 @@
 // dragging the button, or in the panel under "Now". Then the number says what's heard, and the way back is beside it.
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import { flushSync } from "react-dom";
-import { Button, Choices, Heading, Mark, Menu, Popover, Wave, useFrame } from "../look/index.ts";
+import { Button, Choices, Heading, Mark, Menu, Popover, Wave, off as switchedOff, useFrame } from "../look/index.ts";
 import { MODES, keyName, keyNotes, noteMenu, pitchClass, readKey } from "../link/units.ts";
 import { barAt, changeBar, holds, tempoAt } from "./bars.ts";
 import { useConnects } from "./connecting.tsx";
@@ -77,7 +77,7 @@ export function Times({ song, now, act, off }: { song: Song; now: Now; act: Act;
       </span>} hint="Tempo, signature and key" label="Tempo, signature and key">
         <div className="times-panel">{opened && <Panel key={opened.n} song={song} now={now} act={act} place={opened} onPlace={(at) => open({ ...opened, at })} leaving={leaving} />}</div>
       </Popover>
-      {moved && !off && <span className="tempo-back"><Button cannot={act.cannot?.has("giveTempoBack") ? "dawai can’t do this yet." : undefined} {...(song.tempos.length > 1 && { title: "The song’s tempo changes come back on." })} onPress={back}>
+      {moved && <span className="tempo-back" {...switchedOff(off)}><Button cannot={act.cannot?.has("giveTempoBack") ? "dawai can’t do this yet." : undefined} {...(song.tempos.length > 1 && { title: "The song’s tempo changes come back on." })} onPress={back}>
         {song.tempos.length > 1 ? "Song’s tempo" : `Back to ${song.tempos[0]!.bpm}`}
       </Button></span>}
     </span>

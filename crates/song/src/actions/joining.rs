@@ -1,7 +1,9 @@
 //! Where a new node goes among those that are there, and how the ends are joined when one is taken out. "How nodes are
 //! joined" in plan/tools.md has the rules.
 use super::{SongDraft, refuse};
-use crate::{Id, Kind, NodeInfo, Nodes, Part, Record, Records, Refusal, Step, Value, Why, lookup};
+use crate::{
+    Id, Kind, NodeInfo, Nodes, Part, Record, Records, Refusal, Step, Value, Why, lookup, rules,
+};
 
 /// Where a new node goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -176,6 +178,15 @@ impl<'a> Flow<'a> {
         })
     }
 
+    /// The sources here that are switched on and whose sound gets to the end.
+    fn heard(&self) -> impl Iterator<Item = Id> {
+        let end = self.end(Part::Out);
+        self.sources().filter(move |id| {
+            let on = self.records.get(*id).and_then(|n| n.get("on")?.switch());
+            on != Some(false) && self.reaches(*id, end, None)
+        })
+    }
+
     /// Where a new source goes: into the first node that everything here goes through already.
     pub fn for_a_source(&self) -> Id {
         let end = self.end(Part::Mute);
@@ -245,6 +256,20 @@ impl<'a> Flow<'a> {
         };
         shared.iter().find(is_first).copied().unwrap_or(end)
     }
+}
+
+/// What makes the sound that comes out of a track: the sources on it and in its boxes that are switched on, and whose sound
+/// gets to the track's end. A box itself isn't one of them. Their levels aren't looked at.
+pub fn heard_sources(records: &Records, track: Id) -> Vec<Id> {
+    let flow = Flow::new(records, track);
+    let mut all = vec![];
+    for id in flow.heard() {
+        match flow.info(id).is_some_and(|info| info.holds_nodes) {
+            true => all.extend(Flow::new(records, id).heard()),
+            false => all.push(id),
+        }
+    }
+    all
 }
 
 impl SongDraft<'_> {
@@ -490,7 +515,9 @@ impl SongDraft<'_> {
         })
     }
 
-    /// Puts a node somewhere else in the sound of what it's in. The ends are joined where it was. What triggers and moves it stays.
+    /// Puts a node somewhere else on its track: in the sound of what it's in, or into a Notes box or out of one. The ends are
+    /// joined where it was. Its settings, its curves and its players stay, and so does what triggers and moves it. When it goes
+    /// into a box or out of one, a cable that isn't allowed any more is taken away, and is in [`crate::Outcome::cleared`].
     pub fn move_node(&mut self, node: Id, place: Place) -> Result<(), Refusal> {
         self.whole(|draft| {
             let records = draft.records();
@@ -509,23 +536,87 @@ impl SongDraft<'_> {
             }
             let is = record.get("is").and_then(Value::text).unwrap_or_default();
             let spot = draft.spot(is, place)?;
-            if record.owner() != Some(spot.holder) {
-                let wrong = "a node stays on its track, or in its box";
-                return is_no(wrong, "Copy it there, and take this one out");
-            }
-            if spot.role == Role::Control {
+            let from = record.owner().unwrap_or(spot.holder);
+            let crosses = from != spot.holder;
+            if crosses {
+                let track = records.track_of(node);
+                if track.is_none() || track != records.track_of(spot.holder) {
+                    let wrong = "a node stays on its track";
+                    return is_no(wrong, "Copy it there, and take this one out");
+                }
+                let info = known(records.nodes(), is, node)?;
+                let into_a_box = spot.holder.kind() == Kind::Node;
+                if into_a_box && info.holds_nodes {
+                    let wrong = "it holds other nodes, so it can't go in a Notes box";
+                    return is_no(wrong, "Move what's in it instead");
+                }
+                if into_a_box && info.runs_once {
+                    let wrong = "it runs once and not for each note, so it can't go in a Notes box";
+                    return is_no(wrong, "Leave it on the track");
+                }
+                if spot.needs_a_box {
+                    let wrong = "it plays the notes, so it stays in a Notes box";
+                    return is_no(wrong, "Move the whole box, or move it to another Notes box");
+                }
+            } else if spot.role == Role::Control {
                 let wrong = "it gives no sound, so it has no place in the order of the sound";
                 return is_no(wrong, "Connect it to what it should move");
             }
             draft.join_the_ends(node)?;
-            let flow = Flow::new(draft.records(), spot.holder);
-            let comes = flow.coming_into(node).map(|(id, _)| id);
-            let sound: Vec<Id> = comes.chain(flow.next(node).map(|(id, _)| id)).collect();
-            for cable in sound {
+            let flow = Flow::new(draft.records(), from);
+            // What a Delay gives back to itself goes along with it.
+            let comes = flow.coming_into(node);
+            let comes = comes.filter(|(_, cable)| cable.get("from") != Some(&node.into()));
+            let goes = flow.next(node).filter(|(_, to)| *to != node);
+            let sound = comes.map(|(id, _)| id).chain(goes.map(|(id, _)| id));
+            for cable in sound.collect::<Vec<_>>() {
                 draft.step(Step::Remove(cable))?;
             }
-            draft.join(node, spot.role, spot.holder, spot.after)
+            if crosses {
+                draft.put_across(node, spot.holder)?;
+            }
+            draft.join(node, spot.role, spot.holder, spot.after)?;
+            match crosses {
+                true => draft.leave_what_cannot_cross(node),
+                false => Ok(()),
+            }
         })
+    }
+
+    /// Only its record: it isn't joined there yet.
+    fn put_across(&mut self, node: Id, holder: Id) -> Result<(), Refusal> {
+        self.step(Step::set(node, "in", holder))?;
+        // Where it lay is a place in what it was in.
+        for at in ["x", "y"] {
+            if self.records().value(node, at).is_some() {
+                self.step(Step::clear(node, at))?;
+            }
+        }
+        // It may have given sound to something in there already. Joined as well, it'd be twice as loud.
+        let flow = Flow::new(self.records(), holder);
+        let goes = flow.next(node).filter(|(_, to)| *to != node);
+        for cable in goes.map(|(id, _)| id).collect::<Vec<_>>() {
+            self.step(Step::Remove(cable))?;
+        }
+        Ok(())
+    }
+
+    /// Takes away each cable of a node that has come into a box or out of one, if it isn't allowed any more: by itself, or because
+    /// sound or a control would go round across the edge of the box.
+    fn leave_what_cannot_cross(&mut self, node: Id) -> Result<(), Refusal> {
+        // Boxes that are in each other would be followed for ever. The whole edit is refused then.
+        let can_follow = self
+            .records()
+            .of(Kind::Node)
+            .all(|(id, _)| self.is_somewhere(id));
+        let cables: Vec<Id> = self.records().naming_of(node, Kind::Cable).collect();
+        for cable in cables {
+            let goes_round = can_follow && rules::goes_round_an_edge(self.records(), cable);
+            if goes_round || !self.fits(cable) {
+                self.leave(cable)?;
+            }
+        }
+        Ok(())
     }
 
     /// Whatever sound comes into it goes on to where it goes as well. A cable that's there already isn't made again.

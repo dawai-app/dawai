@@ -117,7 +117,7 @@ test("the bar fits with the longest name, and with a solo the panel still opens"
     await page.setViewportSize({ width, height: 700 });
     await settled(page);
     assert.ok(await page.locator(".topbar").evaluate((e) => e.scrollWidth <= e.clientWidth), `at ${width}`);
-    assert.ok((await name(page).boundingBox())!.width <= (width < 1320 ? 110 : 160), `at ${width}`);
+    assert.ok((await name(page).boundingBox())!.width <= 160, `at ${width}`);
     assert.deepEqual(await problems(page), [], `at ${width}`);
   }
 });

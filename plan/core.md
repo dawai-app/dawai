@@ -36,7 +36,7 @@ Each is a crate in `crates/`. A check fails if one uses something that isn't in 
 
 ## When changes land
 
-**Asked for.** A person's edits land now, an agent's on the next bar. Either can ask for `now`, `beat`, `bar`, `4 bars` (the next line of every four), `loop` (the top of the round, below) or `bar 33`.
+**Asked for.** A person's edits land now, an agent's on the next bar. An agent can ask for another moment with any edit, and a person with what they launch, stop, solo, ramp or give back: `now`, `beat`, `bar`, `4 bars` (the next line of every four), `loop` (the top of the round, below) or `bar 33`.
 
 - Both what was asked and the moment it works out to are kept. The moment is worked out again after a jump, when playback starts, and when tempo or a signature changes, and whoever asked is told.
 - `bar 33` means the first time the song is at or past bar 33. The others keep their number of bars to go.
@@ -56,7 +56,7 @@ Each is a crate in `crates/`. A check fails if one uses something that isn't in 
 
 Some bars can go round while people and agents work on them: [#365](https://github.com/dawai-app/dawai/issues/365) has why, and what's seen. The stage has the rules, so that windows, agents and cues all keep to them.
 
-- **There's one loop for everybody,** with who chose it and who last switched it. It's kept beside the song, also while it's off, and is gone when dawai closes. It's never in the song, in undo, in what `hear` plays or in an export.
+- **There's one loop for everybody,** with who chose it and who last switched it. It's kept beside the song, also while it's off, and is gone when dawai closes. It's never in the song, in undo, in what `hear` plays with `bars` or in an export.
 - **While it's on, the song's place is always inside it.** Turned on with the song inside, it starts at once or at its moment, and nothing jumps. With the song outside, it's a jump to the first bar, on the next bar line unless something else is asked for. While paused the place moves there at once.
 - **A jump to a place outside turns it off,** in the moment the jump lands. A jump inside leaves it on, and wins if the song would go back right then. Pause and stop leave it on.
 - **Turned off, the song plays on** through the end of the last bar, also right where it was about to go back.
@@ -167,7 +167,7 @@ Each says who did it. If a player did, it also says who started that player, so 
   - **What a cue does to it comes after everything else of that moment,** so a ramp together with a jump begins where the song goes. If one cue has both a ramp and a way back, the ramp counts. Of two cues at the same moment, the one asked for last counts.
   - **It stays until someone gives it back.** Then it glides, as by hand, to the tempo the song has where the glide ends, and the song's own count again. With another tempo of the song's right there it can take up to 126 ms.
   - **No moment changes:** what waits lands on the same tick, and only the time until then is another. A move isn't in the log. Who had the tempo and at what is in the record of what settings were set to.
-  - Renders, exports and `hear` keep the song's own tempo.
+  - Renders, exports and `hear` with `bars` keep the song's own tempo.
   - **A macro can have it too.** Turning one that has `tempo` takes the tempo to the song's own plus what each such macro adds, over a beat the first time and then as by hand. At 0 it's given back. Only a turn does that: by a hand, a number, an edit that lands or a ramp, never its automation, a player, an LFO, opening a song or Play.
   - **Moved while the song is stopped,** what still rings follows at once if a person did it, and the song begins with it at the next Play. See the next point.
   - While the song plays with a moved tempo, the window is told with the place which tempo is heard, and works out by it where the song is between two messages.
@@ -349,7 +349,7 @@ One numbered stream of edits, performing and landings, which the window, `look` 
   - **A solo that changes with nothing else** asks for just the cables that change, to be there on the sample it lands on. What's asked for counts for the plans that wait, too. Only cables of the newest plan can be asked for, and the next plan says the rest. If there isn't room to ask for all of them, none is asked for and a plan says everything.
   - **A cable that goes elsewhere and keeps its id** is a new cable there. What's left of it where it was fades and never opens further, and so does a cable that's taken out. So nothing that's shut is heard as it goes. A note that rings on in a box that was replaced is shut and opened with the cable that goes there now.
   - **While a plan is owed or on its way, only what shuts is asked for.** Another plan opens the rest, because what plays until then can still have a cable at its old end.
-- It gives each track's peak and energy at its `out`, with the time in the sound they belong to, about 60 times a second. The window draws meters from them, and any can be dropped. **Today** it's the peak on each side of each track's `out`, for Master after its limiter, about 30 times a second, sent with the place and without a time of its own. The player is ahead of what's heard by what the sound device has asked for. The song's thread only asks while a window is connected, and after a pause until nothing has been heard for 12.5 seconds, for a slow echo. Muted, it still tells how loud the song is.
+- **The window's meters** get the peak on each side of each track's `out`, for Master after its limiter, about 30 times a second. It's sent with the place and without a time of its own, and any can be dropped. The player is ahead of what's heard by what the sound device has asked for. The song's thread only asks while a window is connected, and after a pause until nothing has been heard for 12.5 seconds, for a slow echo. Muted, it still tells how loud the song is.
   - **A clip on Master is never missed.** It's no message of its own, because any of these can be lost. The song's thread counts each look that finds Master over 0 dB, by the engine's own number, and every message has the whole count since the song was opened. So whichever comes next says it. A player that's replaced or cut is looked at first. The count is no part of the song, and starts at 0 when dawai starts or opens another song.
 - **At the end of the song** it plays on in silence until someone stops it, so launched clips and later edits carry on. An export ends with the last timeline clip, and what's still ringing.
 - A note that's sounding ends when an edit removes it, moves it, or shortens it to before now. One that's shortened gets its box's ordinary release, and one that's removed or moved fades in 5 ms.
@@ -402,8 +402,7 @@ One numbered stream of edits, performing and landings, which the window, `look` 
 ## Not proven yet
 
 - Sound on a real Mac when headphones are pulled out, the sample rate changes, the Mac sleeps and wakes, Bluetooth headphones are slow to begin, or there's no sound device. All five were only tried with a pretend device (#99).
-- Landing with real sound: the test had no engine.
 - Whether a quarter of the Mac's memory is a good limit for recordings.
-- Fading nodes and cables in and out, and old notes finishing beside new ones.
+- How the 20 ms fade of a short Delay in a loop of cables sounds when an edit changes its timing. Nobody has listened to it.
 - Whether another app ever uses port 7373 on the owner's Mac. Nothing did when the Tester looked, on 23 December 2026, and neither folder existed yet.
-- Speed with a full-sized song, in the real engine. Without Notes boxes, one core plays about 700 tracks of seven simple nodes, on a busy Mac.
+- A long session on a full-sized song, with several agents. Its speed alone is measured for each copy the owner gets.

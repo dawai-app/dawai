@@ -9,7 +9,7 @@ import { Held, made, needs, renamed, withField } from "./held.ts";
 import { VERSION, type Answer, type Ask, type Busy, type AskName, type Asks, type Chose, type Droppable, type Exporting, type Failed, type FindingPush, type Measuring, type Louder, type Fault, type Found, type FoundKind, type FromDawai, type ChangeableKeep, type Given, type Kept, type PlayerNow, type Hello, type HelloAgain, type Here, type Looping, type Solo, type SongName, type Stopped, type MadeUp, type Moved, type Mover, type NextBar, type NodeInfo, type NoteTool, type NotLoaded, type SoundInfo, type Next, type PlaceNow, type Plays, type Playing, type Playback, type Ref, type Refused, type Saving, type Silent, type Someone, type Step, type Taken, type TempoTaken, type TurnedOn, type Waiting, type WhatItDid, type Whole, type Volume, type Trouble, type Recorded, type Recording } from "./messages.ts";
 import type { Edit, Id, Past } from "./records.ts";
 import type { More } from "./off.ts";
-import { boxesKeptOf, clipsKeptOf, keptOf, stillGoing, type Gone, type GoneBox, type GoneClip, onTheirWay } from "./going.ts";
+import { boxesKeptOf, clipsKeptOf, keptOf, stillGoing, type Gone, type GoneBox, type GoneClip, onTheirWay, withMade } from "./going.ts";
 import { byOrder, Shown, type Music } from "./shown.ts";
 
 /** One of the connections, and what it calls. Where dawai listens and its secret are new each time it starts, so both are
@@ -613,7 +613,7 @@ export class Dawai {
       case "exports": return this.#tell({ exports: m.exports });
       case "louder": return this.#tell({ louder: m.louder ?? undefined });
       case "measuring": return this.#tell({ measuring: m.measuring ?? undefined });
-      case "waiting": return this.#tell({ waiting: m.waiting, lately: this.#heard(m.waiting) });
+      case "waiting": return this.#tell({ waiting: withMade(m.waiting, this.#known.waiting), lately: this.#heard(m.waiting) });
       case "plays": return this.#tell({ plays: m.plays });
       case "loop": return this.#tell({ loop: m.loop, looped: this.#looped(m.loop) });
       case "bars": return this.#tell({ bars: m.bars });

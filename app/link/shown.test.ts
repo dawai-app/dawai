@@ -173,7 +173,7 @@ test("a track says when no sound gets to its level, whether it has boxes or not"
   assert.deepEqual(unreached(), [true, true]);
   did({ made: { id: "w900" as Id, kind: "cable", from: play, to: a.mute, into: "sound" } as Thing });
   assert.deepEqual(unreached(), [false, true]);
-  const on = { id: "w901" as Id, kind: "cable", from: a.track, to: b.track, into: "sound" } as Thing;
+  const on = { id: "w901" as Id, kind: "cable", from: a.track, to: b.track, tap: "after" } as Thing; // to a track, so without `into`, as dawai keeps it
   did({ made: on });
   assert.deepEqual(unreached(), [false, false], "it passes on the other's sound");
 });
@@ -182,7 +182,7 @@ test("a recording or some words in a setting are words, and nothing to turn", ()
   const { song, vox, sample, slice, full, empty, cut } = recordings(), { now, did } = shown(song), says = () => now().tracks.find((t) => t.id === vox)!.nodes.map((n) => n.settings.map((s) => [s.name, s.text, !!s.words]));
   assert.deepEqual(says(), [[["Sample", "Break 1", true], ["Size", "80 ms", false], ["Remark", "Slow and wide", true]], [["Sample", "Nothing", true], ["Size", "80 ms", false], ["Remark", "Nothing", true]], [["Sample", "Amen break, resampled at 174 and cut", true], ["Size", "80 ms", false], ["Remark", "Nothing", true]]]);
   did({ set: empty, field: "set.sample", was: undefined, now: { id: sample } }, { set: full, field: "set.remark", was: "Slow and wide", now: "  " }, { set: cut, field: "set.sample", was: undefined, now: { id: slice } });
-  assert.deepEqual(says().map(([a, , c]) => [a![1], c![1]]), [["Break 1", "Nothing"], ["Break 1", "Nothing"], ["Slice of Amen break, resampled at 174 and cut", "Nothing"]]);
+  assert.deepEqual(says().map(([a, , c]) => [a![1], c![1]]), [["Break 1", "Nothing"], ["Break 1", "Nothing"], ["Slice 1 of Amen break, resampled at 174 and cut", "Nothing"]]);
 });
 
 test("drums: each row by its note, in its order", () => {

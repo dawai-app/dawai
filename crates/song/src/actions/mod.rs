@@ -31,7 +31,7 @@ pub use deed::Deed;
 pub use double::PastEnd;
 pub(crate) use held::is_held;
 pub use held::{Held, HoldSwitch, Switched};
-pub use joining::{AddNode, Added, Place};
+pub use joining::{AddNode, Added, Place, heard_sources};
 pub use notes::{MoveNote, MoveRow, NewNote, ReplaceNotes};
 pub use outcome::Outcome;
 pub use swap::{Cleared, Swap, SwapInstrument, Swapped, Went};

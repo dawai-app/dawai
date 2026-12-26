@@ -7,6 +7,7 @@ import { comingOf, peopleOf, Shapes, songOf } from "./now.ts";
 import { Pretend } from "./pretend.ts";
 import { runs, withGone } from "../views/model.ts";
 import { mastered, NODES, sending, small } from "./songs.ts";
+import type { Step } from "./messages.ts";
 import type { Edit, Id } from "./records.ts";
 
 const settled = () => new Promise<void>((r) => setImmediate(r));
@@ -38,7 +39,7 @@ test("it's kept while it waits, beside the song, and goes when that lands", asyn
 });
 
 test("a removal that lands at once isn't kept, nor a track that nobody has heard", async () => {
-  const { pretend, kept } = await start();
+  const { pretend, dawai, kept } = await start();
   pretend.by("p1", { remove: bass });
   assert.deepEqual(kept(), []);
   // A change that still waits made it.
@@ -46,6 +47,12 @@ test("a removal that lands at once isn't kept, nor a track that nobody has heard
   pretend.by("a2", { make: { id: "?t", kind: "track", name: "Rain", colour: 5, order: 9 } });
   const rain = [...pretend.song.values()].find((x) => x.kind === "track" && x.name === "Rain")!.id as Id;
   pretend.say({ is: "waiting", waiting: (pretend.waiting = [{ ...pretend.waiting[0]!, makes: [rain] }]) });
+  // Nor a clip on such a track, which the list doesn't name by itself.
+  pretend.by("a2", { make: { id: "?c", kind: "clip", in: rain, name: "Drops", loop: 4, from: 0, at: 80, for: 8 } });
+  pretend.later("a2", lands, [...pretend.song.values()].find((x) => x.kind === "clip" && x.name === "Drops")!.id as Id);
+  assert.deepEqual(dawai.known().goingClips, []);
+  // As dawai tells it: the list comes before the change, and no longer names what that takes out of the song.
+  pretend.waiting = [{ ...pretend.waiting[0]!, makes: undefined }];
   pretend.later("a2", lands, rain);
   assert.deepEqual(kept(), []);
 });
@@ -67,6 +74,27 @@ test("a change that's undone but still waits says who did, and neither it nor it
   assert.deepEqual(kept(), [], "nobody has heard it, so it isn't kept as going");
   list([undo]); // the first has landed, so the undo is a change as any other
   assert.deepEqual(who(), [[undefined, undefined]]);
+});
+
+test("what's new is dashed until its line goes: a whole track, or the clip or box that's new on one that was there", async () => {
+  const { pretend, dawai, seen } = await start(), one = { who: "a2", cue: false, asked: "bar", lands, held: false, needs: [], loading: [] };
+  const list = (waiting: Pretend["waiting"]) => pretend.say({ is: "waiting", waiting: (pretend.waiting = waiting) });
+  const named = (kind: string, name: string) => [...pretend.song.values()].find((x) => x.kind === kind && (x as { name?: string }).name === name)!.id as Id, track = (name: string) => seen().tracks.find((t) => t.name === name)!;
+  const clip = (id: `?${string}`, on: Id | `?${string}`, name: string, more: object) => ({ make: { id, kind: "clip", in: on, name, loop: 4, from: 0, ...more } }) as Step;
+  pretend.by("a2", { make: { id: "?t", kind: "track", name: "Rain", colour: 5, order: 9 } }, clip("?a", "?t", "Drops", { at: 80, for: 8 }), clip("?b", "?t", "Mist", { row: named("row", "Row 1") }));
+  const rain = named("track", "Rain"), filter = named("node", "Filter"), reply = named("clip", "Reply"), before = track("Rain");
+  assert.equal(before.coming, undefined);
+  list([{ ...one, number: 90, title: "added Rain", tracks: [rain], makes: [rain] }, { ...one, number: 91, title: "added two things", tracks: [bass], makes: [filter, reply] }]);
+  assert.deepEqual([track("Rain").coming!.whole, [...track("Rain").coming!.clips], track("Rain").placed.map((p) => p.waiting)], [true, [named("clip", "Mist")], [true]], "all of it");
+  const { whole, clips, boxes } = track("Bass").coming!;
+  assert.deepEqual([whole, [...clips], [...boxes].map(([id, b]) => [id, b.who.name, b.text])], [undefined, [reply], [[filter, "Moss", "bar 20"]]]);
+  assert.equal(track("Chords").coming, undefined);
+  list([]);
+  assert.deepEqual([track("Rain").coming, track("Rain").placed.map((p) => p.waiting), track("Bass").coming], [undefined, [undefined], undefined]);
+  // Undone while it waits, nothing of it has dashes.
+  list([{ ...one, number: 91, title: "added Reply", tracks: [bass], makes: [reply], undone_by: { number: 92, who: "p1" } }]);
+  assert.equal(track("Bass").coming, undefined);
+  assert.ok(dawai.known().music);
 });
 
 test("an undo of a group that has partly landed keeps what was heard of it, until the undo lands", async () => {

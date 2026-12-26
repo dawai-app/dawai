@@ -68,6 +68,16 @@ export class AboutText {
     this.#tell();
   }
 
+  /** The window is going. Saves what can be, and waits for the answer. False: something typed would be lost with it. */
+  async leaving(wait = 3000) {
+    this.save();
+    if (this.#sent !== undefined) await new Promise<void>((done) => {
+      const over = () => { clearTimeout(late); stop(); done(); };
+      const late = setTimeout(over, wait), stop = this.watch(() => { if (this.#sent === undefined) over(); });
+    });
+    return !this.unsaved && !this.lost;
+  }
+
   focus() { this.#focused = true; this.#group = undefined; }
   type(text: string) {
     this.#draft = text;
@@ -131,4 +141,19 @@ export class AboutText {
     this.#focused = this.hushed = false;
     this.#tell();
   }
+}
+
+/** What the Mac app asks the page before it closes its window or quits: see app/shell/main.ts. */
+export interface Leaving { dawaiLeaving?: () => Promise<boolean> }
+
+/** Nothing typed goes with the window without a word. A browser can't wait, so it saves, and asks in its own words if that
+ *  can't be done. `there`: whether dawai can be asked. */
+export function heldOnLeaving(about: AboutText, there: () => boolean, page: EventTarget & Leaving) {
+  const before = (e: Event) => {
+    about.save();
+    if (about.lost || about.stuck || (about.unsaved && !there())) e.preventDefault();
+  };
+  page.addEventListener("beforeunload", before);
+  page.dawaiLeaving = () => about.leaving();
+  return () => { page.removeEventListener("beforeunload", before); delete page.dawaiLeaving; };
 }

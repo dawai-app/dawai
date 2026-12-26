@@ -1,7 +1,7 @@
 // A track's clips on the timeline.
 import { useMemo, useRef, useState } from "react";
 import { Drawing, attempt, colours, drawGrid, drawNotes, drawPlace, drawPlayhead, drawSelected, fontsLoaded, letters, trackPaint, type Run } from "../look/index.ts";
-import { onRows, pitches, placedAt, type Leaving, type Placed } from "./model.ts";
+import { onRows, pitches, placedAt, reachesNothing, type Leaving, type Placed } from "./model.ts";
 import { saidLeaving } from "./leaving.tsx";
 import { apart } from "./apart.ts";
 import { drawWrong } from "./label.ts";
@@ -18,7 +18,7 @@ const REPEATS = 20; // pixels: closer together than this, repeats have no mark
  *  `picked`: what's selected or dragged is drawn over them on every change of it. */
 export function Lane({ part, over, picked }: { part: LanePart; over: Slots["over"]; picked: Picked }) {
   const { now, track: t, line } = part, drawings = useOver(over, part);
-  const { colour, rows } = t, paint = trackPaint(colour), away = t.launched !== undefined, faded = away || !!t.muted;
+  const { colour, rows } = t, paint = trackPaint(colour), away = t.launched !== undefined, faded = away || !!t.muted || reachesNothing(t);
   /** Those of the song, and those that are only still heard. */
   const placed: (Placed & { leaving?: Leaving })[] = useMemo(() => [...t.placed, ...(t.lingering ?? []).flatMap(({ clip, from, beats, into, leaving }) => (from === undefined ? [] : [{ clip, from, beats: beats!, into, leaving }]))], [t.placed, t.lingering]);
   const runs = useMemo(() => placed.map((p): Run => ({ notes: t.lack?.all ? [] : onRows({ rows }, p.clip.notes), from: p.from, until: p.from + p.beats, every: p.clip.beats, into: p.into, pitches: pitches({ rows }, p.clip.notes) })), [placed, rows, t.lack?.all]);
@@ -34,7 +34,7 @@ export function Lane({ part, over, picked }: { part: LanePart; over: Slots["over
           drawGrid(c, { x: 0, y: 0, w, h }, line.view, line.bars());
           c.globalAlpha = faded ? 0.4 : 1; // the timeline isn't what's playing here
           c.font = `${letters.strong} 12px ${letters.font}`;
-          const shown: { p: (typeof placed)[number]; l: number; r: number; ink: string }[] = [];
+          const shown: { p: (typeof placed)[number]; l: number; r: number; ink: string; ground: string }[] = [];
           const gone = picked.lifted(t);
           placed.forEach((p, i) => {
             if (gone?.has(p.clip.id!)) return;
@@ -48,15 +48,21 @@ export function Lane({ part, over, picked }: { part: LanePart; over: Slots["over
             c.fillStyle = p.waiting ? paint.tint : look.fill;
             c.fillRect(l, 0, r - l, h);
             c.restore();
-            shown.push({ p, l, r, ink: look.text });
+            shown.push({ p, l, r, ink: look.text, ground: p.waiting ? paint.tint : look.fill });
           });
           put(c);
-          for (const { p, l, r, ink } of shown) {
+          for (const { p, l, r, ink, ground } of shown) {
             const from = Math.max(0, l), wide = Math.min(w, r) - from, words = t.lack?.says ?? p.leaving?.words;
             c.fillStyle = ink;
             if (wide > NARROW) {
               c.fillText(fit(c, p.clip.name, wide - 12), from + 7, 15);
-              if (words && !t.lack?.wrong && c.measureText(words).width <= wide - 12) c.fillText(words, from + 7, 36); // whole or not at all
+              const long = words && !t.lack?.wrong ? c.measureText(words).width : Infinity;
+              if (long <= wide - 12) { // whole or not at all, on the clip's own ground so that no note is drawn through it
+                c.fillStyle = ground;
+                c.fillRect(from + 3, 24, long + 8, 17);
+                c.fillStyle = ink;
+                c.fillText(words!, from + 7, 36);
+              }
             }
             if (p.clip.beats * line.beat >= REPEATS) drawRepeats(c, p, line, h);
             if (p.waiting || p.leaving || t.leaving) {

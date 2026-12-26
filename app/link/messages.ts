@@ -99,7 +99,7 @@ export type Action =
   | { do: "swap_node"; id: Ref; is: string } // another node in its place. What fits stays, `cleared` in the outcome says what didn't
   | { do: "take_out"; id: Ref } // a node: the sound on either side of it is joined up
   | { do: "copy_node"; as?: MadeUp; id: Ref } // an effect right after it, anything else beside it
-  | { do: "move_node"; id: Ref; after: Ref } // both on the same track, or in the same box
+  | ({ do: "move_node"; id: Ref } & ({ in: Ref; after?: never } | { after: Ref; in?: never })) // on its track, also into a box or out of one. `cleared` in the outcome says which cables don't work there
   | { do: "reorder"; id: Ref; place: "first" | "last" | { after: Ref } } // a track or a row
   // Notes. Their times are the clip's own, from its start, and `in` is the clip.
   | { do: "put_notes"; in: Ref; notes: PutNote[] } // one where there's a note already gives that its length and velocity
@@ -199,7 +199,7 @@ export interface Asks {
    *  The answer has `silent` if it's known that nobody hears it. Refused while the song plays with its sound off: "Hear it" comes first. */
   try_note: { track: Id; pitch: number; velocity: number; note: number };
   /** The same through a sound that isn't in the song: `sound` is an id from the list that `add_sound` takes, or `sample` a recording of
-   *  the song's. One of the two. It's as loud as it would be once it's added, and a solo doesn't silence it. Without `pitch` it's played on the note it's made for,
+   *  the song's, or one slice of it, which plays up to the next cut. One of the two. It's as loud as it would be once it's added, and a solo doesn't silence it. Without `pitch` it's played on the note it's made for,
    *  such as a drum's, and else on middle C. `silent` is "not loaded" for a recording that dawai is still reading: that press isn't heard,
    *  and a later one is. An effect is refused. `let_go_note` lets go of this one too, so the two share their numbers. */
   try_sound: { sound?: string; sample?: Id; pitch?: number; velocity: number; note: number };
@@ -251,6 +251,12 @@ export interface Asks {
    *  later, after its change: `number` is that change, `sample` the sample, and `notes` what there is to say of it, such as that it's almost silent.
    *  One at a time for each window. */
   make_sample: { of: Id; bars: Bars };
+  /** Cuts a sample into slices, as agents' `set` of its `slices` does: so many equal parts, 2 to 64, or at its hits. A slice
+   *  that's still at the same place stays, and what played one that's gone goes with it. It's one edit of the person's. The answer
+   *  comes after its change, as for `make_sample`, with its `number`, `sample` and `notes`, which only says if there were more
+   *  hits than slices. What was removed or emptied is in the change's own `did`. No hits, or already cut there, is a refusal.
+   *  One at a time for each window. */
+  cut: { sample: Id; into: number | "hits" };
   /** Measures the song as it's written now, beside whatever plays: what agents' `hear` finds for the same bars. `song`: up to the
    *  bar in which the last clip ends. `4 bars`: from the start of the bar where the song is heard. It takes the place of the one
    *  before, whichever window asked for that. The answer comes at once and has its number, `measuring`. */
