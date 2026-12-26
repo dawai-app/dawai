@@ -353,6 +353,23 @@ fn a_hand_thats_still_on_a_knob_keeps_it_through_two_swaps() {
     assert_eq!(stage.is_at(node, "amount"), Some(6.0));
 }
 
+/// The swap came under a hand, and then its drag is given up. What had the setting before is back, for the first drive only.
+#[test]
+fn what_a_hand_gives_back_doesnt_come_with_a_third_node() {
+    let (mut stage, node) = tried("drive");
+    does(&mut stage, Step::set(node, "set.amount", 6.0));
+    stage.play_to(100);
+    let left = Taker::Left { value: 20.0.into() };
+    assert!(stage.takes(node, "amount", left, &Who::new("a1")));
+    assert!(stage.turns(node, "amount", 10.0.into(), &hand()));
+    does(&mut stage, Step::set(node, "is", "multiply"));
+    stage.gives_up(node, "amount");
+    assert_eq!(list(&stage), []);
+    does(&mut stage, Step::set(node, "is", "drive"));
+    assert_eq!(list(&stage), []);
+    assert_eq!(stage.is_at(node, "amount"), Some(6.0));
+}
+
 #[test]
 fn a_setting_goes_back_to_a_curve_wherever_it_is() {
     let (mut stage, filter) = tried("filter");
