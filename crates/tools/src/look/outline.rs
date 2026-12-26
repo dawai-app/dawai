@@ -15,6 +15,7 @@ use crate::places::Bars;
 use crate::players;
 use crate::seen::Seen;
 use crate::tempo;
+use crate::volume::Volume;
 use song::{Change, Id, Kind, Part, Value, Who};
 use stage::{Act, OnTrack, Waiting, bars_in_words};
 use std::cmp::Reverse;
@@ -262,6 +263,7 @@ fn head(room: &Room, reading: &Reading, me: &Who) -> Vec<String> {
         format!("{playing}. {end}."),
     ];
     lines.extend(played::since_your_last(room, me));
+    lines.extend(room.volume.map(Volume::line));
     let unsaved = room.cant_save.as_ref();
     lines.extend(unsaved.map(|why| format!("Not being saved. {why}")));
     lines.extend(failed(room, reading));

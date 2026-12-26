@@ -46,6 +46,7 @@ mod test_song;
 #[cfg(test)]
 mod tries;
 mod undo;
+mod volume;
 mod words;
 
 pub use agents::{Agents, HERE, Someone};
@@ -70,6 +71,7 @@ pub use songs::{
     open_another,
 };
 pub use undo::undo;
+pub use volume::Volume;
 
 use serde_json::{Map, Value};
 use slow::Turn;
@@ -146,6 +148,10 @@ pub trait Dawai {
     }
     /// Why nothing comes out of the speakers, even if the person wants to hear it.
     fn no_sound(&self) -> Option<String> {
+        None
+    }
+    /// How loud the person has dawai on this Mac. It's only to be read. `None` if nobody can tell.
+    fn volume(&self) -> Option<Volume> {
         None
     }
     /// Plays, stops or moves the song at a moment, as the stage does, and what plays it follows.
