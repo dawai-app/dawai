@@ -231,6 +231,55 @@ fn undoing_one_that_waits_brings_no_other_forward() {
     }
 }
 
+/// A drag that still waits is undone in one go, right now or at a bar, over an older value that waits too. Nothing of either is heard
+/// before that one's bar. Brought back, each comes at its own again.
+#[test]
+fn undoing_a_whole_drag_that_waits_brings_no_other_forward() {
+    for (first, second) in [(0.0, -40.0), (-40.0, 0.0)] {
+        for when in [When::Now, When::AtBar(2)] {
+            for is_back in [false, true] {
+                let about = format!("{first} waits, undone at {when}, brought back: {is_back}");
+                let mut t = tried();
+                t.turn(-30.0, person());
+                t.turn(first, agent(When::AtBar(5)));
+                let drag = || agent(When::AtBar(7)).in_group("drag");
+                t.turn(-10.0, drag());
+                let last = t.turn(second, drag());
+                let undo = t.undo(last, agent(when)).number;
+                assert_eq!(t.in_bar(2), -30.0, "{about}");
+                if is_back {
+                    t.undo(undo, person());
+                }
+                assert_eq!(t.in_bar(4), -30.0, "{about}");
+                assert_eq!(t.in_bar(6), first, "{about}");
+                let at_the_end = if is_back { second } else { first };
+                assert_eq!(t.in_bar(7), at_the_end, "{about}");
+                assert!(t.stage.sound() == t.stage.song().records(), "{about}");
+            }
+        }
+    }
+}
+
+/// The bar of a waiting value passes while a person's is heard, over an older one that still waits. Both are undone, one after the other.
+#[test]
+fn two_undos_in_a_row_bring_no_third_one_forward() {
+    for (oldest, newer) in [(0.0, -40.0), (-40.0, 0.0)] {
+        let mut t = tried();
+        t.turn(-30.0, person());
+        let waits = t.turn(oldest, agent(When::AtBar(9)));
+        let passes = t.turn(newer, agent(When::AtBar(3)));
+        let turned = t.turn(-31.0, person());
+        assert_eq!(t.in_bar(4), -31.0);
+        t.undo(turned, person());
+        assert_eq!(t.level(), newer);
+        t.undo(passes, person());
+        assert_eq!((t.level(), t.waiting()), (-30.0, vec![waits]));
+        assert_eq!(t.in_bar(8), -30.0);
+        assert_eq!(t.in_bar(9), oldest);
+        assert!(t.stage.sound() == t.stage.song().records());
+    }
+}
+
 /// After the person's turn somebody changed the same and took it back, and one of those two still waits. Neither is ever heard after
 /// the person's undo, and the value that waited before all that comes at its own bar.
 #[test]
