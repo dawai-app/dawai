@@ -73,7 +73,7 @@ for (const [view, what] of [["Song", "lying down"], ["Clips", "upright"]] as con
   await pretend(page, (p) => p.place(p.playback.place.at, p.playback.place.running));
   await frames(page);
   assert.equal(await coming(), null, "what waited won't come any more");
-  assert.match((await level(page).getAttribute("aria-valuetext"))!, /^−2\d(\.\d)? dB$/, "one small step from what was heard");
+  assert.match((await level(page).getAttribute("aria-valuetext"))!, /^−29(\.\d+)? dB$/, "one small step from what was heard");
   assert.deepEqual(faults, []);
 });
 
