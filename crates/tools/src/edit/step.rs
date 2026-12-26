@@ -578,7 +578,7 @@ fn on_the_timeline(reading: &Reading, fields: &Fields, track: Id) -> Result<NewP
 
 /// Its bars are counted in its own signature, or in the one the song starts with.
 fn in_the_grid(reading: &Reading, fields: &Fields, track: Id) -> Result<NewPlace, Refusal> {
-    let row = row_of(reading, fields, track)?;
+    let row = row_of(reading, fields, track, None)?;
     let signature = maybe(fields, "signature")?;
     let signature = signature.map(values::of_a_clip).transpose()?;
     let bars = match signature {
