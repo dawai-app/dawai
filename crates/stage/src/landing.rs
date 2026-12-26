@@ -142,8 +142,9 @@ impl Tried {
 struct Rounds {
     /// It didn't get to all of them.
     is_behind: bool,
-    /// When each was last looked at, as a count. Those looked at longest ago go first while it's behind, and before them those
-    /// that never were. Or someone could wait for ever behind others that stay stuck.
+    /// When each was last looked at, as a count. Those that never were go first, so what a person has just asked for never waits
+    /// for a next time. While it's behind, those looked at longest ago come after them, or someone could wait for ever behind
+    /// others that stay stuck.
     looked: HashMap<u64, u64>,
     count: u64,
     /// Those for which nothing was found, as things still are.
@@ -1326,9 +1327,10 @@ impl Landing {
     ) -> Option<(u64, BTreeSet<u64>)> {
         let rounds = &self.rounds;
         persons.retain(|number| !rounds.in_vain.contains(number));
-        if rounds.is_behind {
-            persons.sort_by_key(|number| rounds.looked.get(number));
-        }
+        persons.sort_by_key(|number| {
+            let looked = rounds.looked.get(number);
+            (looked.is_some(), looked.filter(|_| rounds.is_behind))
+        });
         for (n, number) in persons.into_iter().enumerate() {
             if n > 0 && self.tried.is_enough() {
                 self.rounds.is_behind = true;
@@ -1359,9 +1361,10 @@ impl Landing {
         let (mut left, mut done, mut forward) = (due.clone(), vec![], vec![]);
         let mut out: Option<BTreeSet<u64>> = None;
         self.tried.begins();
-        if is_all && !self.rounds.is_behind {
-            self.rounds.looked.clear();
-        }
+        let pending = &self.pending;
+        self.rounds
+            .looked
+            .retain(|number, _| pending.contains_key(number));
         while !left.is_empty() {
             // All at once first: what one of them takes away, another may need or bring back.
             let stop = match self.try_land(&left, false) {
