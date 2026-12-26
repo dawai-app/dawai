@@ -336,9 +336,10 @@ export interface Importing { rows: readonly Arriving[]; add: (files: readonly { 
 
 /** A notice at the bottom of the window. `kept`: it's about a Keep that can be changed, and this is its line in What's
  *  happened. `clip`: it's about a clip that was put in the grid, and can be shown there. `put`: it's about a copy put in the
- *  song, which can be changed. `show`: a clip in the song that it can show. `track`: one whose sound it can show.
+ *  song, which can be changed. `show`: a clip in the song that it can show. `track`: one whose sound it can show,
+ *  and `box`: this box in it, in Sound.
  *  `lane`: a setting's automation that it can show, on `lane.track` if it's on one. */
-export interface Said extends Message { kept?: string; bars?: { from: number; to: number }; clip?: string; put?: Put; show?: string; track?: string; lane?: { id: string; track?: string }; change?: number; way?: Way }
+export interface Said extends Message { kept?: string; bars?: { from: number; to: number }; clip?: string; put?: Put; show?: string; track?: string; box?: string; lane?: { id: string; track?: string }; change?: number; way?: Way }
 
 /** What moves on every frame. Read from here while drawing, never through React. */
 export interface Now {

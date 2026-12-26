@@ -63,6 +63,7 @@ const TAKES: &[&str] = &[
     "ramp",
     "set_push",
     "stop_ramp",
+    "restart",
     "turn_tempo",
     "let_go_tempo",
     "give_tempo_back",
@@ -137,6 +138,15 @@ pub struct Volume {
     pub is_muted: bool,
     /// This dawai has nothing to play on, and never will.
     pub has_no_sound: bool,
+}
+
+/// A node that failed while it played, and is still switched off because of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Failed {
+    /// Its track, if dawai had added the node by itself.
+    pub node: Id,
+    /// A number one higher for each failure while this song is open. So it's another one if it was started again and failed again.
+    pub nth: u64,
 }
 
 /// How the Mac doesn't keep up with the song.
@@ -708,6 +718,7 @@ impl Windows {
             exports: exports::told(&dawai.exports(), &self.you),
             measuring: measuring::told(dawai.measurement().as_ref()),
             louder: messages::louder(stage.song().records().final_mix_louder()),
+            failed: messages::failed(&dawai.failed()),
             ..self.now.clone()
         };
         // While a song opens, each recording that arrives makes another list of all that are left.
@@ -759,6 +770,7 @@ impl Windows {
         let players = now.players_since(&self.now);
         let keeps = now.keeps_since(&self.now);
         let louder = now.louder_since(&self.now);
+        let failed = now.failed_since(&self.now);
         all.extend(new.into_iter().map(|text| (None, Text::new(text.into()))));
         self.now = now;
         if !self.is_anyone_there() {
@@ -786,6 +798,7 @@ impl Windows {
         all.extend(players.map(|text| (None, Text::new(text.into()))));
         all.extend(keeps.map(|text| (None, Text::new(text.into()))));
         all.extend(louder.map(|text| (None, Text::new(text.into()))));
+        all.extend(failed.map(|text| (None, Text::new(text.into()))));
         // And so a window still has a track as soloed when it's told that it was removed, and can say so.
         all.extend(soloed.map(|text| (None, Text::new(text.into()))));
         let mut behind = vec![];
@@ -1466,10 +1479,20 @@ impl Windows {
             }
             (
                 "launch" | "start" | "stop" | "back" | "solo" | "unsolo" | "give_back" | "ramp"
-                | "stop_ramp",
+                | "stop_ramp" | "restart",
                 _,
             ) => {
                 let (records, sound) = (dawai.stage().song().records(), dawai.stage().sound());
+                // With the next Play everything that failed begins anew, so there's nothing to do. An agent's `cue` goes by that too.
+                // And the window can be a moment behind, with one that's gone.
+                if what == "restart" {
+                    let node = ask.get("node").and_then(Json::as_str);
+                    let node = node.and_then(|id| id.parse::<Id>().ok());
+                    let is_there = |id: Id| records.get(id).or_else(|| sound.get(id)).is_some();
+                    if node.is_some_and(|id| !is_there(id) || !dawai.playback().is_playing) {
+                        return Answer::done(number, None, &nothing_new);
+                    }
+                }
                 let asked = match performs::read(what, |name| ask.get(name), records, sound) {
                     Ok(asked) => asked,
                     Err(why) => return Answer::cannot(number, &why),

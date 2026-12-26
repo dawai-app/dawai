@@ -16,6 +16,7 @@ import type {
   Taken,
   TurnedOn,
   Exporting,
+  Failed,
   Fault,
   Found,
   FoundKind,
@@ -76,6 +77,7 @@ const TAKES = [
   "ramp",
   "set_push",
   "stop_ramp",
+  "restart",
   "start",
   "turn_tempo",
   "let_go_tempo",
@@ -174,6 +176,7 @@ export class Pretend {
   /** What the answer to `record` off says: a test says what was recorded, and by which change. */
   wrote: { recorded: Recorded[]; number?: number } | undefined;
   players: PlayerNow[] = [];
+  failed: Failed[] = []; // the nodes that failed and are off
   notLoaded: NotLoaded[] = []; // the samples that can't be heard. Say a new list as `not_loaded`
   tempoTaken: TempoTaken | null = null;
   turnedOn: TurnedOn[] = [];
@@ -269,6 +272,9 @@ export class Pretend {
     this.say({ is: "turned_on", turned_on: [one] });
   }
 
+  /** Which nodes failed and are off now. */
+  fails(...failed: Id[]) { this.say({ is: "failed", failed: (this.failed = failed.map((node) => this.failed.find((f) => f.node === node) ?? { node, nth: ++this.#failures })) }); }
+  #failures = 0;
   /** Which box on Master makes it louder. */
   louderIs(louder: Louder | null) { this.say({ is: "louder", louder: (this.louder = louder) }); }
   /** How the measurement is now. */
@@ -371,6 +377,7 @@ export class Pretend {
       turned_on: this.turnedOn,
       players: this.players,
       not_loaded: this.notLoaded,
+      failed: this.failed,
       exports,
       louder: this.louder,
       measuring: this.measured,
@@ -491,6 +498,7 @@ export class Pretend {
     }
     if (m.is === "launch" || m.is === "stop" || m.is === "back") return void this.say(done({ is: "answer", ask: m.ask, number: this.#cue(m) }));
     if (m.is === "ramp") return void this.say(done({ is: "answer", ask: m.ask, number: this.#ramp(m) }));
+    if (m.is === "restart" && this.playback.playing) this.fails(...this.failed.flatMap((f) => (f.node === m.node ? [] : f.node))); // it runs
     if (m.is === "stop_ramp") { // where it is, and it stays there
       const running = this.playback.place.running;
       if ("tempo" in m) { if (this.tempoTaken?.does === "ramp") this.#tempo({ ...this.tempoTaken, ends: running }, this.playback.place.tempo); }

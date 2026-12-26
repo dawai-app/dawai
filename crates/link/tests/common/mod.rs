@@ -61,6 +61,7 @@ pub struct Program {
     pub songs: Vec<SongsAsked>,
     pub exports: Vec<link::Export>,
     pub not_loaded: Vec<(Id, link::NotHere)>,
+    pub failed: Vec<link::Failed>,
     pub measurement: Option<link::Measurement>,
     /// What takes in the next file that a window brings.
     pub takes: Option<Box<dyn link::TakesFile>>,
@@ -279,6 +280,9 @@ impl Dawai for Program {
     fn not_loaded(&self) -> Vec<(Id, link::NotHere)> {
         self.not_loaded.clone()
     }
+    fn failed(&self) -> Vec<link::Failed> {
+        self.failed.clone()
+    }
     fn measurement(&self) -> Option<link::Measurement> {
         self.measurement.clone()
     }
@@ -373,6 +377,7 @@ impl Desk {
                 songs: vec![],
                 exports: vec![],
                 not_loaded: vec![],
+                failed: vec![],
                 measurement: None,
                 takes: None,
                 over: 0,
