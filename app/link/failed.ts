@@ -39,7 +39,7 @@ export const withPlay = (name: string): Said => ({ id: ID, text: `${name} starts
 /** One notice for all of them, for as long as any is off. Closed, it comes back once there's a newer failure than those it was about,
  *  also of the same box. It watches dawai itself, so that none is missed. Call what it gives when the notice is closed. */
 export function useFailed(dawai: Dawai, act: Act, setSaid: Dispatch<SetStateAction<Said[]>>) {
-  const last = useRef({ run: "", newest: 0, closed: 0, told: "" });
+  const last = useRef<{ run: string; newest: number; closed: number; told: string; act?: Act }>({ run: "", newest: 0, closed: 0, told: "" });
   useEffect(() => {
     const look = () => {
       const { failed, state, fault, run = "" } = dawai.known(), was = last.current;
@@ -47,8 +47,9 @@ export function useFailed(dawai: Dawai, act: Act, setSaid: Dispatch<SetStateActi
       if (state === "on" && run !== was.run) Object.assign(was, { run, newest: 0, closed: 0 }); // another song counts from 1
       const off = state === "on" && !fault ? failed.flatMap(({ node, nth }) => { const b = brokeOf(dawai, node); return b ? [{ ...b, nth }] : []; }) : [];
       const newest = Math.max(0, ...off.map((b) => b.nth)), [first, ...more] = newest > was.closed ? off : [], says = first ? JSON.stringify(off) : "";
-      if (says === was.told) return;
-      was.told = says;
+      // The buttons go by what dawai takes, which a window hears only once it has connected.
+      if (says === was.told && act === was.act) return;
+      Object.assign(was, { told: says, act });
       if (!first) return setSaid((said) => said.filter((m) => m.id !== ID));
       const isNew = newest > was.newest, show = off.find((b) => b.box);
       was.newest = Math.max(newest, was.newest);

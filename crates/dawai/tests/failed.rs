@@ -39,8 +39,8 @@ fn person() -> Ask {
 /// One of those on the bass, where the sound goes through.
 fn adds_one(open: &mut OpenSong) -> Id {
     let records = open.stage().song().records();
-    let mut tracks = records.of(Kind::Track).map(|(id, _)| id);
-    let bass = tracks.find(|id| records.name(*id) == Some("Bass")).unwrap();
+    let is_bass = |(id, _): &(Id, _)| records.name(*id) == Some("Bass");
+    let (bass, _) = records.of(Kind::Track).find(is_bass).unwrap();
     let mute = records.own_node(bass, Part::Mute).unwrap();
     let (node, cable) = open.make_steps(|song| (song.new_id(Kind::Node), song.new_id(Kind::Cable)));
     let is: [(&str, Value); 4] = [
