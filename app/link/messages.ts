@@ -250,8 +250,9 @@ export interface Asks {
   make_sample: { of: Id; bars: Bars };
   /** Cuts a sample into slices, as agents' `set` of its `slices` does: so many equal parts, 2 to 64, or at its hits. A slice
    *  that's still at the same place stays, and what played one that's gone goes with it. It's one edit of the person's. The answer
-   *  comes after its change, as for `make_sample`, with its `number`, `sample` and `notes`: what was removed or emptied, and if
-   *  there were no hits or more than are used. One at a time for each window. */
+   *  comes after its change, as for `make_sample`, with its `number`, `sample` and `notes`, which only says if there were more
+   *  hits than slices. What was removed or emptied is in the change's own `did`. No hits, or already cut there, is a refusal.
+   *  One at a time for each window. */
   cut: { sample: Id; into: number | "hits" };
   /** Measures the song as it's written now, beside whatever plays: what agents' `hear` finds for the same bars. `song`: up to the
    *  bar in which the last clip ends. `4 bars`: from the start of the bar where the song is heard. It takes the place of the one
