@@ -142,6 +142,9 @@ export class Program {
     return { there: Promise.race([heard, there.then((is) => (is ? pause(3_000) : undefined))]), close };
   }
 
+  /** It was still there when `stop` gave up waiting, so it may still be saving. */
+  stillRuns = false;
+
   /** Asks it to stop. It saves first, and has all the time it needs for that. Gives what couldn't be saved, if anything. */
   async stop(within = STOPS_WITHIN): Promise<string | undefined> {
     this.stopping = true;
@@ -160,8 +163,12 @@ export class Program {
       const at = line(this.at.data);
       if (!at?.pid || !await answers(at)) return;
       try { process.kill(at.pid, "SIGTERM"); } catch { return; }
+      this.stillRuns = false;
       for (let left = within; left > 0 && isThere(at.pid); left -= 50) await pause(50);
-      if (isThere(at.pid)) return `dawai hasn't stopped after ${within / 1000} seconds. It may still be saving.`;
+      if (isThere(at.pid)) {
+        this.stillRuns = true;
+        return `It hasn’t stopped after ${within / 1000} seconds, and may still be saving. Open dawai again to see whether everything is there.`;
+      }
     }
     const last = saidSince(file, size).find((l) => l.startsWith(NOT_SAVED))?.slice(NOT_SAVED.length);
     return last ?? (broke ? "dawai stopped before it had saved everything." : undefined);

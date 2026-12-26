@@ -50,6 +50,8 @@ html { overscroll-behavior: none; }
 .songs-panel .one:focus-visible { outline-offset: -2px; }
 .songs-panel button.one[aria-disabled]:not(:has(.dim)) { color: var(--dim); }
 .songs-panel .one .dim { flex: none; }
+.songs-panel .one .name { flex: 1; }
+.songs-panel .copy-it { flex: none; display: flex; }
 .songs-panel .names .problem { margin: 0 8px 8px; }
 .songs-panel p { margin: 0; }
 .songs-panel .field .box { width: 100%; }
@@ -63,6 +65,8 @@ html { overscroll-behavior: none; }
 .steps { width: 420px; max-width: calc(100vw - 40px); max-height: calc(100vh - 90px); overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .popover .says:focus-visible, .steps:focus-visible, .road:focus-visible { outline: none; } /* only there to be read, so not framed like a field */
 .popover:has(> .steps) { max-width: none; }
+/* If the steps don't all fit, the end fades out. The 12 px under them are all that fades once it's scrolled there. */
+.steps { margin-bottom: -12px; padding-bottom: 12px; mask-image: linear-gradient(to top, transparent, #000 12px); }
 .steps ol { display: grid; gap: 12px; margin: 0; padding: 0 0 0 20px; }
 .steps :is(li, .ways) > * { margin: 0 0 8px; }
 .steps :is(li, .ways) > :last-child, .steps > p { margin: 0; }
@@ -278,7 +282,8 @@ html { overscroll-behavior: none; }
 .box-panel .plays { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .box-panel .plays .menu { min-width: 0; max-width: 400px; }
 .box-panel .plays p { margin: 0; }
-.box-panel .recordings { max-width: 560px; padding-top: 14px; display: grid; gap: 8px; justify-items: start; }
+.box-panel :is(.recordings, .drums) { max-width: 560px; padding-top: 14px; display: grid; gap: 8px; justify-items: start; }
+.box-panel .drums > .control-rows { justify-self: stretch; }
 .box-panel .recordings > .control-rows { justify-self: stretch; }
 .box-panel .recordings .control-row .pick { flex: 0 0 110px; }
 .box-panel .recordings .control-row .what .menu { min-width: 0; }

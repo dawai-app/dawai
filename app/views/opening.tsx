@@ -22,7 +22,7 @@ export const Reaching = ({ now, quit }: { now: "opening" | "slow" | "away"; quit
 export const CouldNotStart = ({ why, exactly, first, again }: { why: string; exactly?: string; first?: () => void; again?: () => void }) => (
   <main className="no-song">
     <Blank failed title={first ? "The last song couldn’t be opened" : "dawai couldn’t start"}
-      action={[...(first ? [{ name: "Open First song", main: true, onPress: first }] : []), ...(again ? [{ name: "Try again", main: !first, onPress: again }] : [])]}
+      action={[...(first ? [{ name: why.includes("“First song”") ? "Open a new First song" : "Open First song", main: true, onPress: first }] : []), ...(again ? [{ name: "Try again", main: !first, onPress: again }] : [])]}
       more={exactly && <Popover button="Show what’s wrong" label="What’s wrong"><CopyBox label="What’s wrong, exactly" text={exactly} /></Popover>}>{why}</Blank>
   </main>
 );

@@ -341,7 +341,7 @@ pub fn keep_notes(
     let records = dawai.stage().song().records();
     let name = |id: Id| records.name(id).unwrap_or_default().to_string();
     let (its_name, clip) = (name(player), name(change.clip));
-    by.title = Some(format!("kept {its_name} as notes in {clip}"));
+    by.title = Some(format!("kept {its_name} as notes in “{clip}”"));
     let mut made = None;
     dawai.draft(&mut |song| {
         let mut draft = song.draft();
