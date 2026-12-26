@@ -4,6 +4,8 @@ What's new in dawai, newest first.
 
 ## 2026-12-26
 
+- Every song can have a short text about it, saved in the song, for the next agent to read. ([#1559](https://github.com/dawai-app/dawai/pull/1559))
+- A recording a song uses that can't be heard is shown in red where it's played, and the window shows how far loading is. ([#1541](https://github.com/dawai-app/dawai/pull/1541))
 - You can turn a track or a box into a sample, by hand, with Turn into a sample beside the note tools. ([#1548](https://github.com/dawai-app/dawai/pull/1548))
 - For building dawai: outside code is checked to be under licences we may use, and its notices are kept in one file. ([#1552](https://github.com/dawai-app/dawai/pull/1552))
 - dawai can be built as a Mac app with the real window and its program inside, for the trial. Two commands make it and put it in Applications. ([#1551](https://github.com/dawai-app/dawai/pull/1551))
