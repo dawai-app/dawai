@@ -35,8 +35,11 @@ export function noteNames(key: string): readonly string[] {
   return names;
 }
 
+/** A minus as a person reads it. Typing takes either. */
+const MINUS = "−", minus = (text: string) => text.replace(/-(?=\d)/g, MINUS);
+
 /** A sentence of dawai's, which writes "Ab1", as the window shows it: "A♭1". */
-export const signs = (text: string) => text.replace(/\b([A-G])([b#])(?=-?\d+\b)/g, (_, letter: string, sign: string) => letter + (sign === "b" ? "♭" : "♯"));
+export const signs = (text: string) => text.replace(/(?<![\p{L}\d])-(?=\d+(\.\d+)?[ \u00a0]?(dB|st|%|bpm|semitones?|beats?|ms|s|Hz|kHz)(?!\p{L}))/gu, MINUS).replace(/\b([A-G])([b#])(?=-?\d+\b)/g, (_, letter: string, sign: string) => letter + (sign === "b" ? "♭" : "♯")).replace(/(?<=[A-G][♭♯]?)-(?=\d\b)/g, MINUS);
 
 /** Where a value is on the scale it's moved along, and back: in doublings, or as it is. A semitone is part of a doubling. */
 const toScale = ({ moves }: Scale, x: number) => (moves === "semitones" || moves === "times" ? Math.log2(x) : x);
@@ -59,6 +62,9 @@ export const asValue = (s: Scale, x: number): Value => (s.unit === "choice" ? s.
 /** Such as "1.2 kHz", "off" or "Sine". `names`: of the notes. Without them a note is as dawai writes it. `figures`: of a
  *  number in Hz or ms. A screen has room for three, and dawai writes six. */
 export function written(s: Scale, x: number, names: readonly string[] = NOTES, figures = 3): string {
+  return s.unit === "choice" ? asKept(s, x, names, figures) : minus(asKept(s, x, names, figures)); // a choice is a name
+}
+function asKept(s: Scale, x: number, names: readonly string[], figures: number): string {
   const n = digits(x);
   /** Rounded before the unit is picked, so it's never "1000 Hz". */
   const big = (unit: string, thousands: string) => { const m = digits(n, figures); return m >= 1000 ? `${digits(m / 1000, figures)} ${thousands}` : `${m} ${unit}`; };
@@ -82,6 +88,9 @@ export function written(s: Scale, x: number, names: readonly string[] = NOTES, f
 /** The same for a number that's on the move, which is told about 30 times a second: with as many digits from one moment
  *  to the next, so the words don't jump about in width. */
 export function moving(s: Scale, x: number, names: readonly string[] = NOTES): string {
+  return s.unit === "choice" ? written(s, Math.round(x), names) : minus(onTheMove(s, x, names));
+}
+function onTheMove(s: Scale, x: number, names: readonly string[]): string {
   const fixed = (n: number, many: number) => (Number(n.toFixed(many)) === 0 ? 0 : n).toFixed(many);
   /** Three figures: "8.20", "82.0", "820". */
   const three = (n: number) => fixed(n, Math.abs(n) < 9.995 ? 2 : Math.abs(n) < 99.95 ? 1 : 0);
@@ -151,7 +160,7 @@ function readUnit(unit: string, text: string): number | undefined {
   return WHOLE.has(unit) ? x * times : digits(x * times); // 1.23457 times 1000 isn't quite 1234.57
 }
 
-const SUCH_AS: Record<string, string> = { hz: "800 Hz or A2", semitones: "+12 st", db: "-6 dB", level: "-6 dB or off", percent: "35 %", ms: "120 ms or 1.5 s", beats: "2 beats", ratio: "4:1", count: "3", pitch: "C4" };
+const SUCH_AS: Record<string, string> = { hz: "800 Hz or A2", semitones: "+12 st", db: "−6 dB", level: "−6 dB or off", percent: "35 %", ms: "120 ms or 1.5 s", beats: "2 beats", ratio: "4:1", count: "3", pitch: "C4" };
 
 /** The other way round from `written`: what a typed value stands for, such as "1.6 kHz", "off", "saw" or "A2" in Hz. A plain
  *  number is in the unit itself. What can't be read, or is out of range, says why. `names`: of the notes, to say so. */
@@ -239,8 +248,11 @@ export function firstAmount(scale: AmountScale): number {
   return amountAt(scale, amountPlace(scale, unit === "db" || unit === "level" ? Math.min(6, quarter) : quarter));
 }
 
-/** Such as "+12 semitones", "-6 dB", "+20 %", "×2" or "+3". */
-export function amountWords({ unit, moves }: AmountScale, x: number): string {
+/** Such as "+12 semitones", "−6 dB", "+20 %", "×2" or "+3". */
+export function amountWords(scale: AmountScale, x: number): string {
+  return minus(amountKept(scale, x));
+}
+function amountKept({ unit, moves }: AmountScale, x: number): string {
   if (moves === "times") return `×${digits(x)}`;
   const n = signed(x);
   if (moves === "semitones" || unit === "semitones") return `${n} ${Math.abs(digits(x)) === 1 ? "semitone" : "semitones"}`;

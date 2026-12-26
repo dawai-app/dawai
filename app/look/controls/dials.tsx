@@ -274,7 +274,7 @@ export function Level({ along = "up", meter, muted, clipped, onSeen, menu: items
         <span ref={bubble} className="bubble" aria-hidden>{reads(s)}</span>
       </div>
       {menu}
-      {clipped && <button type="button" className="clipped" onClick={onSeen} aria-label={`${s.name} clipped. Clear the mark`}>Clipped</button>}
+      {clipped && <button type="button" className="clipped" onClick={onSeen} aria-label={`Clipped: ${s.name}. Clear the mark`}>Clipped</button>}
       {dial.typing && <Type setting={s} close={dial.stopTyping} />}
     </div>
   );

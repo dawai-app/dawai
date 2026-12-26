@@ -405,7 +405,7 @@ export function usePoints(given: Given) {
   const chosen = points().filter((p) => picked().has(p.id));
   const then = (t: Point["then"], name: string): MenuItem => ({ name, ticked: chosen.every((p) => p.then === t), onPress: () => void land(undefined, () => latest.current.part.act.setThen(of, chosen.map((p) => p.id), t)) });
   const one = chosen.length === 1 ? chosen[0] : undefined;
-  const items: MenuItem[] = [...(one ? [{ name: "Type a value…", keys: "↩", onPress: () => write(one.id, menu) }] : []), ...(a.steps ? [] : [then("line", "Straight to the next"), then("hold", "Hold until the next")]), { name: "Delete", keys: "⌫", onPress: () => remove(chosen.map((p) => p.id)) }];
+  const items: MenuItem[] = [...(one ? [{ name: "Type a value…", keys: "↩", onPress: () => write(one.id, menu) }] : []), ...(a.steps ? [] : [then("line", "Straight to the next"), then("hold", "Hold until the next")]), { name: "Remove", keys: "⌫", onPress: () => remove(chosen.map((p) => p.id)) }];
   // What's selected, for a screen reader.
   const said = useSyncExternalStore(given.part.kept.watch, () => {
     const all = points().filter((p) => picked().has(p.id)), { part, clip } = latest.current;

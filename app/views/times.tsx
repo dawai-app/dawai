@@ -44,7 +44,7 @@ export function Times({ song, now, act, off }: { song: Song; now: Now; act: Act;
   const write = () => {
     const all = facts(song, now), here = words.current!, button = here.closest("button")!;
     // While picking what a macro should move, a press connects the tempo and opens nothing.
-    const hint = pick ? `Tempo: ${all.bpm}${all.to}. ${pick.hint}` : `Tempo, signature and key: ${all.bpm}${all.to}${all.moved ?? ""} ${all.signature} ${all.key}`;
+    const hint = pick ? `${all.bpm}${all.to}: tempo. ${pick.hint}` : `${all.bpm}${all.to}${all.moved ?? ""} ${all.signature} ${all.key}: tempo, signature and key`;
     for (const part of ["bpm", "to", "signature", "key"] as const) {
       const e = here.querySelector(`.${part}`)!;
       if (e.textContent !== all[part]) e.textContent = all[part];
@@ -176,8 +176,8 @@ export function Panel({ song, now, act, place, onPlace, leaving }: { song: Song;
   const part = (name: string, at: number, more: boolean) => <Heading>{name}{more && <span className="from">{at ? `From bar ${barAt(song, at)}` : "From the start"}</span>}</Heading>;
   const buttons = (what: "tempo" | "signature", taken: boolean, mark: { id: string; at: number }, add: () => void, says: typeof tempoSays) => (
     <span className="buttons">
-      {!taken && <Button small label={`Change the ${what} from bar ${next.bar} on`} onPress={() => { add(); onPlace(next.at); }}>Change from bar {next.bar}</Button>}
-      {mark.at > 0 && <Button small label={`Remove this ${what} change`} onPress={() => says(act.removeMark(mark.id))}>Remove this change</Button>}
+      {!taken && <Button small label={`Change from bar ${next.bar} on: the ${what}`} onPress={() => { add(); onPlace(next.at); }}>Change from bar {next.bar}</Button>}
+      {mark.at > 0 && <Button small label={`Remove this change: the ${what}`} onPress={() => says(act.removeMark(mark.id))}>Remove this change</Button>}
     </span>
   );
   // What's heard is written into the song, and the move is over, so nothing sounds different. It's one change with Undo.

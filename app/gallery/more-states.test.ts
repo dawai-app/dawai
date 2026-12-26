@@ -88,7 +88,7 @@ test("at 1080 the song’s name and tempo stay while there’s room, without daw
     await gallery.done(page);
   }
   const page = await at();
-  await page.getByRole("button", { name: /^Tempo, signature and key: / }).click();
+  await page.getByRole("button", { name: /: tempo, signature and key$/ }).click();
   const panel = page.locator(".times-panel"), boxes = () => panel.locator(".box, select").evaluateAll((all) => all.map((e) => e.getBoundingClientRect()));
   await panel.locator(".box").first().waitFor();
   await settled(page);
@@ -103,7 +103,7 @@ test("at 1080 the song’s name and tempo stay while there’s room, without daw
   await solo(full);
   await pretend(full, (p) => { p.saving = { saving: "failing", why: "The disk is full." }; p.say({ is: "saving", saving: p.saving }); });
   await answered(full);
-  const b = (await full.getByRole("button", { name: /^Tempo, signature and key: / }).boundingBox())!;
+  const b = (await full.getByRole("button", { name: /: tempo, signature and key$/ }).boundingBox())!;
   await full.mouse.move(b.x + 20, b.y + b.height / 2);
   await full.mouse.down();
   await full.mouse.move(b.x + 20, b.y - 20, { steps: 4 });

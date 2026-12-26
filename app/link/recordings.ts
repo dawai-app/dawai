@@ -66,7 +66,7 @@ export function recordingActs({ dawai, ask, change, tell, named, notice, window 
     const names = [...new Set(silent.map(([low, high]) => (low === 0 && high === 127 ? "Every key" : low === high ? keyName(low) : `${keyName(low)} to ${keyName(high)}`)))];
     return [
       ...(names.length ? [`${listed(names)} ${names.length > 1 ? "play" : "plays"} nothing now.`] : []),
-      ...[...emptied].flatMap((id) => (song.is(id as Ref, "node") ? [`${named(id) ?? "A module"} has no recording now.`] : [])),
+      ...[...emptied].flatMap((id) => (song.is(id as Ref, "node") ? [`${named(id) ?? "A box"} has no recording now.`] : [])),
     ].join(" ");
   };
   return {

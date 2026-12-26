@@ -15,7 +15,7 @@ const and = (names: readonly string[]) => (names.length > 1 ? `${names.slice(0, 
 const each = (names: readonly string[], one: string, more: string) => (names.length ? ` ${and(names)} ${names.length === 1 ? one : more}` : "");
 
 export const deleted = (name: string, clips: number, lostTrigger: readonly string[], nowhere: readonly string[]) =>
-  `Deleted ${name}${clips ? ` and its ${clips === 1 ? "clip" : `${clips} clips`}` : ""}.${each(lostTrigger, "lost its trigger.", "lost their trigger.")}${each(nowhere, "now goes nowhere, so it’s silent.", "now go nowhere, so they’re silent.")}`;
+  `Removed ${name}${clips ? ` and its ${clips === 1 ? "clip" : `${clips} clips`}` : ""}.${each(lostTrigger, "lost its trigger.", "lost their trigger.")}${each(nowhere, "now goes nowhere, so it’s silent.", "now go nowhere, so they’re silent.")}`;
 
 /** What a copy of a track or a clip says of the players it didn't get. */
 export const notCopied = (players: readonly string[], clips = 1) => {
