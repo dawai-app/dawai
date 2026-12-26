@@ -159,7 +159,7 @@ export function Knob(p: KnobProps) {
       {p.onRename ? <Rename label={`Name of ${p.name}`} name={p.name} onDone={p.onRename} /> : <span className="name" aria-hidden>{p.name}</span>}
       {dial.typing ? <Type setting={p} close={dial.stopTyping} /> : <span ref={number} className="reads" aria-hidden>{p.text}</span>}
       {/* "moved by" has room for who has it, so nothing below shifts. Under a big knob the macro keeps the room. */}
-      {note && <span className={p.movedBy && !p.waiting ? "note moved" : "note"} title={note}>{note}</span>}
+      {note && <span className={p.movedBy ? "note moved" : "note"} title={note}>{note}</span>}
       {p.back && !small && <Way setting={p} back={p.back} home=".knob" />}
       {p.changed && <span id={said} hidden>{`${p.name}, just changed by ${p.changed.by.name}`}</span>}
       {menu}
