@@ -26,7 +26,11 @@ pub fn note_at(hz: f64, notes: NoteNames) -> Option<String> {
 
 /// Its name on one line, even one that can't be looked up by it.
 pub fn shown_name(records: &Records, id: Id) -> String {
-    let name = records.name(id).unwrap_or_default();
+    shown_text(records.name(id).unwrap_or_default(), id)
+}
+
+/// The same with a name that's known already, such as of something that's gone.
+pub fn shown_text(name: &str, id: Id) -> String {
     let name = name.replace(|c: char| c.is_control(), " ");
     match name.trim() {
         "" => format!("(a {} with no name)", id.kind()),
