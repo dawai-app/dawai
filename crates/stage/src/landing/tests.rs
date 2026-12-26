@@ -269,9 +269,7 @@ fn what_one_landing_did_not_get_to_lands_soon_after_that() {
     assert!(rounds > 1, "one landing got to all of them");
 
     // This one can land, if the agent's comes forward. The others were there before it.
-    let remove = stage
-        .edit(vec![Step::Remove(cable)], agent())
-        .unwrap();
+    let remove = stage.edit(vec![Step::Remove(cable)], agent()).unwrap();
     assert!(remove.unwrap().landed.is_none(), "it's for the next bar");
     let mut back = stage.clone();
     let asked = add_cable(&mut stage, second, first);
