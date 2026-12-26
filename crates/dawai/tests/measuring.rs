@@ -223,15 +223,18 @@ fn it_says_what_waits_and_which_recording_is_missing() {
         ]
     });
     edits(&mut open, steps);
+    let newest = |open: &OpenSong| open.stage().song().since(0).next_back().unwrap().number;
+    let adds = newest(&open);
     open.play().unwrap();
     let by = Ask::agent(By::new(&Who::new("a1"), 0, 1));
     let steps = vec![Step::set(mute, "set.mute", true)];
     open.edit(steps, by.at(When::AtBar(2))).unwrap();
-    let newest = open.stage().song().since(0).next_back().unwrap().number;
+    let mutes = newest(&open);
     open.measure(ToMeasure::WholeSong).unwrap();
     let found = done(&open);
     let is = open.measurement().unwrap();
-    assert_eq!((is.after, is.not_landed), (newest, vec![newest]));
+    // The first of them waits for its recording.
+    assert_eq!((is.after, is.not_landed), (mutes, vec![adds, mutes]));
     assert_eq!(is.missing, ["Rain"]);
     let its = found.tracks.iter().find(|one| one.id == bass);
     assert_eq!(its.unwrap().silent, Some("muted"));
