@@ -234,7 +234,7 @@ fn keep(
     back: &Back,
 ) {
     let mut more = true;
-    let mut saving = song.saving();
+    let mut saving = (song.saving(), song.troubles());
     let mut told_where = Instant::now();
     let mut looked_who = Instant::now();
     let long = |song: &OpenSong, windows: &Windows| {
@@ -245,8 +245,8 @@ fn keep(
             || windows.wait_for_the_disk();
         match wakes {
             true => WAKES,
-            // An export or a measurement needs nothing of the song. Only the windows want to know how far it is.
-            false if windows.watch_far() => Windows::WATCHES,
+            // None of these needs anything of the song. Only the windows want to know how far it is.
+            false if windows.watch_far() || windows.owes_loading() => Windows::WATCHES,
             false => LOOKS,
         }
     };
@@ -272,6 +272,7 @@ fn keep(
             Some(Work::Stop(told)) => return stop(song, windows, &told),
         }
         news |= song.wake();
+        news |= song.writes_what_is_recorded();
         if looked_who.elapsed() >= LOOKS {
             looked_who = Instant::now();
             news |= song.looks_who_is_here(looked_who);
@@ -281,7 +282,7 @@ fn keep(
         // for the windows: with many edits waiting, that takes a while.
         song.save_soon();
         song.read_soon();
-        let before = std::mem::replace(&mut saving, song.saving());
+        let before = std::mem::replace(&mut saving, (song.saving(), song.troubles()));
         news |= saving != before;
         if news {
             windows.look(song);
@@ -300,6 +301,7 @@ fn keep(
             told_where = Instant::now();
         }
         windows.tell_far(song);
+        windows.tell_loading(song);
         // One piece after every request, even if the next is there already. Or while they never stop, there would never
         // be a whole list.
         let had_more = std::mem::replace(&mut more, song.work_on_the_list());

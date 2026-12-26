@@ -242,3 +242,38 @@ fn a_window_starts_and_stops_a_player_and_is_told_how_it_is() {
     let answered = tried.window.until(ask);
     assert_eq!(all(&answered, "players"), [&says("stopped", None)]);
 }
+
+#[test]
+fn keep_as_notes_is_one_edit_that_stops_the_player_and_undo_leaves_it_stopped() {
+    let mut tried = tried(1);
+    let [_, player, _] = tried.all[0];
+    let keep = json!({"is": "keep_notes", "player": player.to_string()});
+    let asks = |tried: &mut Tried, ask: &Json| {
+        let ask = tried.window.asks(ask.clone());
+        tried.window.until(ask).pop().unwrap()
+    };
+    assert_eq!(asks(&mut tried, &keep)["wrong"], "It isn’t running.");
+    tried.cue(Act::StartPlayer { player });
+    tried.plays_on(50, Some(gives(None)));
+    let early = asks(&mut tried, &keep);
+    assert_eq!(early["wrong"], "It hasn’t finished a loop yet.");
+    tried.plays_on(200, Some(gives(None)));
+    let kept = asks(&mut tried, &keep);
+    assert_eq!(kept["is"], "change", "{kept}");
+    assert_eq!(kept["change"]["called"], "kept Player 0 as notes in Riff");
+    let is = tried.told();
+    let is = all(&is, "players").pop().cloned();
+    let number = kept["change"]["edit"].clone();
+    assert_eq!(
+        is.map(|all| all[0]["state"].clone()),
+        Some(json!("stopped"))
+    );
+    let undone = asks(&mut tried, &json!({"is": "undo", "number": number}));
+    assert_eq!(undone["is"], "change", "{undone}");
+    let told = tried.told();
+    assert!(
+        all(&told, "players")
+            .iter()
+            .all(|all| all[0]["state"] == "stopped")
+    );
+}

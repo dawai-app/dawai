@@ -398,7 +398,7 @@ mod list {
             State
         }
         fn run(&mut self, set: &Settings<V>, io: &mut Io<V>) {
-            let first = |a: Option<&Audio>| a.map_or(0.0, |a| a.sound[0][0]);
+            let first = |a: Option<&Audio>| a.map_or(0.0, |a| a.sound.get(0).unwrap()[0]);
             let each = set
                 .all
                 .iter()

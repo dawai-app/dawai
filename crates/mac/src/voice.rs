@@ -224,7 +224,7 @@ impl Hands {
         self.rest.now.store(true, Relaxed);
     }
 
-    /// The song stands still, and somebody is about to hear something all the same. A device that was closed is opened again,
+    /// The song stands still, and somebody may soon want to hear something. A device that was closed is opened again,
     /// for another minute after the last sound.
     pub fn wake(&self) {
         self.rest.wakes.store(true, Relaxed);

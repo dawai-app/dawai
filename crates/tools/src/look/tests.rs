@@ -72,6 +72,7 @@ fn read_with(
         would_be_heard: false,
         while_playing,
         failed: &[],
+        not_loaded: &[],
         chosen: None,
         at: made.stage.now().song,
         heard_up_to: made.stage.now().running,
@@ -357,6 +358,7 @@ fn what_others_changed_comes_before_a_thing_too_after_a_wait() {
             would_be_heard: false,
             while_playing: true,
             failed: &[],
+            not_loaded: &[],
             chosen: None,
             at: desk.song.made.stage.now().song,
             heard_up_to: desk.song.made.stage.now().running,
@@ -406,6 +408,7 @@ fn many_changes_and_a_long_thing_fit_in_one_reply() {
         would_be_heard: false,
         while_playing: true,
         failed: &[],
+        not_loaded: &[],
         chosen: None,
         at: made.stage.now().song,
         heard_up_to: made.stage.now().running,
@@ -564,9 +567,92 @@ fn what_waits_for_a_recording_is_listed_though_it_is_undone_for_later() {
     let text = desk.look(&["waiting"]);
     let is_held = |line: &str| {
         line.starts_with(&format!("#{edit} "))
-            && line.contains(", waiting for b.wav to load, undone by #")
+            && line.contains(", waiting for a recording to load, undone by #")
     };
     assert!(text.lines().any(is_held), "{text}");
+}
+
+/// One for each reason, each at the top and in full.
+#[test]
+fn samples_that_cant_be_heard_say_why() {
+    use crate::NotHere::*;
+    let mut desk = desk();
+    let made = &mut desk.song.made;
+    let names = ["break", "pad", "vocal", "long"];
+    let ids = names.map(|name| {
+        let fields = [
+            ("name", name.into()),
+            ("file", format!("{name}.wav").as_str().into()),
+            ("rate", 48_000i64.into()),
+            ("frames", 96_000i64.into()),
+            ("channels", 2i64.into()),
+        ];
+        made.make(Kind::Sample, fields)
+    });
+    let full = DoesntFit {
+        needs: 90_000_000,
+        used: 3_949_999_999,
+        limit: 4_000_000_000,
+    };
+    let all = [
+        (ids[0], Missing),
+        (ids[1], CantBeRead("This file is damaged.".into())),
+        (ids[2], Loading),
+        (ids[3], full),
+    ];
+    let mut look = |not_loaded: &[(Id, crate::NotHere)], at: &[&str]| {
+        let stage = &desk.song.made.stage;
+        let room = Room {
+            cant_save: None,
+            tries: None,
+            stage,
+            is_playing: false,
+            is_silent: false,
+            volume: None,
+            would_be_heard: false,
+            while_playing: true,
+            failed: &[],
+            not_loaded,
+            chosen: None,
+            at: stage.now().song,
+            heard_up_to: stage.now().running,
+            unheard: &[],
+            here: &[],
+            name_of: &name_of,
+        };
+        let asked = Asked {
+            at: at.iter().map(|name| name.to_string()).collect(),
+            ..Asked::default()
+        };
+        read(&room, &who("me"), &mut desk.seen, &asked).unwrap()
+    };
+    let ask =
+        " Ask the person where the file is, and bring it in again: see \"sound file\" in find.\n";
+    let some = "\nThese recordings can't be heard: break (missing), pad (can't be read) and long (doesn't fit in memory).";
+    let text = look(&all, &[]);
+    assert!(
+        text.contains(&format!("{some}{ask}Still loading: vocal.\n")),
+        "{text}"
+    );
+    let text = look(&all[..1], &[]);
+    let one = "\nThe recording break can't be heard: it's missing.";
+    assert!(text.contains(&format!("{one}{ask}")), "{text}");
+    let text = look(&all[1..2], &[]);
+    let one = "\nThe recording pad can't be heard: it can't be read.\n";
+    assert!(text.contains(one), "{text}");
+    let text = look(&[], &[]);
+    assert!(!text.contains("can't be heard") && !text.contains("loading"));
+
+    for (name, ends) in names.into_iter().zip([
+        "2 channels. It's missing, so what plays it is silent",
+        "2 channels. It can't be read: this file is damaged. What plays it is silent",
+        "2 channels. It's still loading, so what plays it is silent until then",
+        "2 channels. It doesn't fit in memory: it needs 90 MB, and the other recordings use 3950 of 4000 MB. What plays it is silent",
+    ]) {
+        let text = look(&all, &[name]);
+        assert!(text.ends_with(ends), "{text}");
+        assert!(look(&[], &[name]).ends_with("2 channels"));
+    }
 }
 
 #[test]
@@ -979,6 +1065,7 @@ fn it_says_which_nodes_failed_and_why() {
             would_be_heard: false,
             while_playing: true,
             failed: &failed,
+            not_loaded: &[],
             chosen: None,
             at: desk.song.made.stage.now().song,
             heard_up_to: desk.song.made.stage.now().running,
@@ -1055,6 +1142,7 @@ fn it_says_which_bars_were_played_since_the_agents_last_change() {
         would_be_heard: false,
         while_playing: true,
         failed: &[],
+        not_loaded: &[],
         chosen: None,
         at: stage.now().song,
         heard_up_to: stage.now().running,
@@ -1085,6 +1173,7 @@ fn volume_has_a_line_of_its_own_at_the_top() {
             would_be_heard: false,
             while_playing: true,
             failed: &[],
+            not_loaded: &[],
             chosen: None,
             at: made.stage.now().song,
             heard_up_to: made.stage.now().running,
@@ -1112,4 +1201,151 @@ fn volume_has_a_line_of_its_own_at_the_top() {
     assert_eq!(lines[2], line);
     assert_eq!(with.replace(&format!("{line}\n"), ""), without);
     assert_eq!(look(Some(now), &["bass"]), look(None, &["bass"]));
+}
+
+/// A clip at bar 17 with two C4s and a G4, which the agent has been told of.
+fn with_a_tune(desk: &mut Desk) -> (Id, [Id; 3]) {
+    let bass = desk.song.bass;
+    let made = &mut desk.song.made;
+    let tune = made.clip(bass, "Tune", 64.0, 16.0, 16.0);
+    let notes = [(0.0, 60), (2.0, 60), (4.0, 67)].map(|(at, pitch)| made.note(tune, at, pitch));
+    for (field, to) in [("len", quarters(1.0)), ("vel", Value::from(90i64))] {
+        made.set(notes[2], field, to, "me");
+    }
+    desk.look(&[]);
+    (tune, notes)
+}
+
+/// Or a person who changes a few notes and says "make the rest fit" has to say which.
+#[test]
+fn what_others_did_to_notes_says_which_and_what_they_were() {
+    let mut desk = desk();
+    let (tune, [first, second, third]) = with_a_tune(&mut desk);
+    let new = desk
+        .song
+        .made
+        .stage
+        .make_steps(|song| song.new_id(Kind::Note));
+    let steps = vec![
+        Step::set(first, "pitch", 64i64),
+        Step::set(second, "vel", 110i64),
+        Step::Remove(third),
+        Step::make(
+            new,
+            [
+                ("in", tune.into()),
+                ("at", quarters(5.0)),
+                ("pitch", 69i64.into()),
+                ("len", quarters(1.0)),
+                ("vel", 90i64.into()),
+            ],
+        ),
+    ];
+    let number = desk.song.made.edit(steps, "Robin").number;
+    // Changed again since, which the first line says nothing of.
+    desk.song.made.set(first, "pitch", 72i64, "Kim");
+    let outline = desk.look(&[]);
+    let says = "\n  Notes in Bass/Tune, by its own bars: 1|1 C4 .5 v96 → 1|1 E4 .5 v96; 1|3 C4 .5 v96 → 1|3 C4 .5 v110; \
+                gone 2|1 G4 1 v90; new 2|2 A4 1 v90\n";
+    assert!(outline.contains(says), "{outline}");
+    assert!(
+        outline
+            .contains("\n  Notes in Bass/Tune, by its own bars: 1|1 E4 .5 v96 → 1|1 C5 .5 v96\n"),
+        "{outline}"
+    );
+    assert!(outline.contains(&format!("#{number} Robin: ")), "{outline}");
+}
+
+#[test]
+fn an_undo_says_which_notes_came_back() {
+    let mut desk = desk();
+    let (_, [first, ..]) = with_a_tune(&mut desk);
+    let number = desk
+        .song
+        .made
+        .edit(vec![Step::Remove(first)], "Robin")
+        .number;
+    desk.look(&[]);
+    let ask = stage::Ask::person(by("Robin"));
+    desk.song.made.stage.undo(number, ask).unwrap();
+    let outline = desk.look(&[]);
+    let says = "\n  Notes in Bass/Tune, by its own bars: new 1|1 C4 .5 v96\n";
+    assert!(outline.contains(says), "{outline}");
+}
+
+#[test]
+fn a_note_written_anew_in_its_place_is_one_that_changed() {
+    let mut desk = desk();
+    let (tune, [first, second, _]) = with_a_tune(&mut desk);
+    let made = &mut desk.song.made;
+    let new: [Id; 2] =
+        std::array::from_fn(|_| made.stage.make_steps(|song| song.new_id(Kind::Note)));
+    let anew = |id, at, vel: i64| {
+        Step::make(
+            id,
+            [
+                ("in", tune.into()),
+                ("at", quarters(at)),
+                ("pitch", 60i64.into()),
+                ("len", quarters(0.5)),
+                ("vel", vel.into()),
+            ],
+        )
+    };
+    // The first one comes out as it was.
+    let steps = vec![
+        Step::Remove(first),
+        Step::Remove(second),
+        anew(new[0], 0.0, 96),
+        anew(new[1], 2.0, 70),
+    ];
+    made.edit(steps, "Robin");
+    let outline = desk.look(&[]);
+    let says = "\n  Notes in Bass/Tune, by its own bars: 1|3 C4 .5 v96 → 1|3 C4 .5 v70\n";
+    assert!(outline.contains(says), "{outline}");
+}
+
+#[test]
+fn more_than_twelve_notes_are_only_counted() {
+    let mut desk = desk();
+    let (tune, _) = with_a_tune(&mut desk);
+    let made = &mut desk.song.made;
+    let notes: Vec<Id> = (0..13).map(|n| made.note(tune, f64::from(n), 48)).collect();
+    desk.look(&[]);
+    let softer = |desk: &mut Desk, notes: &[Id]| {
+        let steps = notes.iter().map(|id| Step::set(*id, "vel", 50i64));
+        desk.song.made.edit(steps.collect(), "Robin");
+        desk.look(&[])
+    };
+    let twelve = softer(&mut desk, &notes[..12]);
+    let line = twelve.lines().find(|line| line.starts_with("  Notes in"));
+    let line = line.unwrap_or_default();
+    assert_eq!(line.matches(" → ").count(), 12, "{twelve}");
+    let steps = notes.iter().map(|id| Step::set(*id, "vel", 60i64));
+    desk.song.made.edit(steps.collect(), "Robin");
+    let thirteen = desk.look(&[]);
+    assert!(thirteen.contains("Changed by others"), "{thirteen}");
+    assert!(!thirteen.contains("Notes in"), "{thirteen}");
+}
+
+#[test]
+fn a_note_of_a_row_goes_by_the_rows_name() {
+    let mut desk = desk();
+    let (_, [first, ..]) = with_a_tune(&mut desk);
+    let voice = desk.song.voice;
+    desk.song.made.make(
+        Kind::Entry,
+        [
+            ("in", voice.into()),
+            ("list", "rows".into()),
+            ("order", 1.0.into()),
+            ("set.name", "Hat".into()),
+            ("set.note", 42i64.into()),
+        ],
+    );
+    desk.look(&[]);
+    desk.song.made.set(first, "pitch", 42i64, "Robin");
+    let outline = desk.look(&[]);
+    let says = "1|1 C4 .5 v96 → 1|1 Hat .5 v96";
+    assert!(outline.contains(says), "{outline}");
 }

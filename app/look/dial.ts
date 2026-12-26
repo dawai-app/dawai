@@ -24,7 +24,7 @@ export interface Setting {
 
 /** What has a setting: automation, or a ramp. One that's not `on` any more has left it there. `to`: such as "2 kHz". `by`: whose
  *  it is, and `ends`: when, both as whoever gives it knows them. `curved`: it has automation, which is off since. */
-export interface Mover { does: "curve" | "ramp"; on: boolean; to?: string; by?: string; ends?: number; curved?: boolean }
+export interface Mover { does: "curve" | "ramp" | "player"; on: boolean; to?: string; by?: string; ends?: number; curved?: boolean }
 /** The same with what can be read: who that is, and how long it still takes, such as "3 bars left". */
 export interface Named extends Mover { who?: Person; left?: string }
 
@@ -43,23 +43,23 @@ export const aloud = <T extends Setting>(s: T): T => (s.peaksUnsaid ? { ...s, pe
 
 /** Where it was left. What has it now is said beside this, so two things are left out: that it has automation, and that a ramp
  *  has turned that off. */
-const leftReads = (s: Setting, m?: Named) => reads({ ...s, ...(s.movedBy === "automation" && { movedBy: undefined }), ...(m?.does === "ramp" && !m.on && m.curved && { back: undefined }) });
+const leftReads = (s: Setting, m?: Named) => reads({ ...s, ...(s.movedBy === "automation" && { movedBy: undefined }), ...(m && m.does !== "curve" && !m.on && m.curved && { back: undefined }) });
 /** In the middle of a sentence. */
-const whose = ({ who }: Named) => (!who ? "a ramp" : who.shape === 0 ? "your ramp" : `${who.name}’s ramp`);
+const whose = ({ who, does }: Named) => (!who ? `a ${does}` : who.shape === 0 ? `your ${does}` : `${who.name}’s ${does}`);
 const first = (words: string) => words[0]!.toUpperCase() + words.slice(1);
-/** What has it, in a line of its own: "Moss: to 2 kHz, 3 bars left". The line never breaks between a number and its unit. */
-export const moverLine = (m: Named) => (m.does === "curve" ? "Automation" : !m.on ? (m.curved ? "Automation off" : "Held") : `${m.who?.name ?? "Ramp"}: to ${m.to?.replaceAll(" ", "\u00a0")}${m.left ? `, ${m.left}` : ""}`);
+/** What has it, in a line of its own: "Moss: to 2 kHz, 3 bars left", or "Moss’s player". The line never breaks between a number and its unit. */
+export const moverLine = (m: Named) => (m.does === "curve" ? "Automation" : !m.on ? (m.curved ? "Automation off" : "Held") : m.does === "player" ? first(whose(m)) : `${m.who?.name ?? "Ramp"}: to ${m.to?.replaceAll(" ", "\u00a0")}${m.left ? `, ${m.left}` : ""}`);
 /** Who has a setting that a macro moves, while something else has it, for "moved by …" under it. */
 export const movedNow = (m: Named | undefined) => (!m?.on ? undefined : m.does === "curve" ? "automation" : !m.who ? "a ramp" : m.who.shape === 0 ? "you" : m.who.name);
 /** What has it, after where it was left. `left`: with how long it still takes, which is never read aloud, because it changes. */
 const moves = (m: Named | undefined, left: boolean) => (!m ? "Something else is moving it."
   : m.does === "curve" ? "Automation is moving it."
-  : m.on ? `${first(whose(m))} is moving it to ${m.to}${left && m.left ? `, ${m.left}` : ""}.`
+  : m.on ? `${first(whose(m))} is moving it${m.to === undefined ? "" : ` to ${m.to}`}${left && m.left ? `, ${m.left}` : ""}.`
   : m.curved ? `Automation off since ${whose(m)}.` : `Held where ${whose(m)} left it.`);
 /** What a person reads and hears of it while something else has it. Without `left` it says nothing that changes from one step to the next. */
 export const heardReads = (s: Setting, m?: Named, left = false) => `Left at ${leftReads(s, m)}. ${moves(m, left)}`;
 /** The same beside the number that's heard, in a bubble: ", left at -8 dB, Moss: to -20 dB, 3 bars left". */
-export const heardBeside = (s: Setting, m?: Named) => `, left at ${leftReads(s, m)}${!m ? "" : `, ${m.does === "ramp" && m.on ? moverLine(m) : moverLine(m).toLowerCase()}`}`;
+export const heardBeside = (s: Setting, m?: Named) => `, left at ${leftReads(s, m)}${!m ? "" : `, ${m.does !== "curve" && m.on ? moverLine(m) : moverLine(m).toLowerCase()}`}`;
 
 const clamp = (v: number) => Math.max(0, Math.min(1, v));
 

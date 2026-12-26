@@ -8,10 +8,10 @@ Changed by others since you last looked:
 #50 Robin: make room. Drums.level: 0 dB → -3 dB; Drums Pan: 0 % → 10 %; Drums colour: 1 → 5; Bass.level: 0 dB → -3 dB; Bass Pan: 0 % → 10 %; Bass colour: 1 → 5; Group.level: 0 dB → -3 dB; Group Pan: 0 % → 10 %; Group colour: 1 → 5; Hall.level: 0 dB → -3 dB; and 3 more
 
 Waiting to land:
-#4 Robin: added the sample break, waiting for a.wav to load
-#5 Robin: changed the slices of the sample break, waiting for #4, a.wav to load
-#6 Robin: changed the slices of the sample break, waiting for #4, a.wav to load
-#15 Robin: set Drums Hit to a slice of break, waiting for #4, #5, a.wav to load
+#4 Robin: added the sample break, waiting for the recording "break" to load
+#5 Robin: changed the slices of the sample break, waiting for #4, the recording "break" to load
+#6 Robin: changed the slices of the sample break, waiting for #4, the recording "break" to load
+#15 Robin: set Drums Hit to a slice of break, waiting for #4, #5, the recording "break" to load
 
 Rows of the grid: Row 1 (r71). Nothing in the grid is playing.
 Samples: break (a11)

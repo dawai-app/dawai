@@ -1,6 +1,6 @@
 use crate::actions::{all_back, without_what_comes_back};
 use crate::aside::{Aside, Numbers};
-use crate::history::History;
+use crate::history::{History, UNDO_CHANGE};
 use crate::records::Draft;
 use crate::sentence::{
     cut, full_name, what_an_undo_changed, what_changed, what_changed_then, what_was_done,
@@ -737,8 +737,38 @@ impl Song {
         (undo, redo)
     }
 
+    /// What this person's undo would take back if this change of theirs weren't there: the one before it. For when that one
+    /// can't be undone. `None` if it's somebody else's, or what a redo takes back.
+    pub fn undo_before(&self, who: &Who, number: u64) -> Option<u64> {
+        let asked = self.change(number)?;
+        if !asked.by.who.counts_as(who) || self.course(asked, who) == Course::Back {
+            return None;
+        }
+        let own = (self.since(0).rev()).filter(|c| c.by.who.counts_as(who));
+        let mut counts = own
+            .filter(|c| self.undone_by(c.number).is_none() && self.course(c, who) != Course::Back);
+        // A group is undone whole, by its newest change. And what was redone is undone by its redo. So the older ones are no
+        // steps of their own.
+        let mut steps = HashSet::new();
+        let before = counts.find(|c| {
+            let (did, _) = self.went_back_to(c, who);
+            let step = did.group.as_ref().map_or(did.number, |g| g.first);
+            steps.insert(step) && c.number < number
+        });
+        before.map(|c| c.number)
+    }
+
     /// What one of `who`'s own changes was to them.
-    fn course<'a>(&'a self, mut change: &'a Change, who: &Who) -> Course {
+    fn course(&self, change: &Change, who: &Who) -> Course {
+        match self.went_back_to(change, who).1 {
+            0 => Course::New,
+            n if n % 2 == 1 => Course::Back,
+            _ => Course::Again,
+        }
+    }
+
+    /// The new thing that one of `who`'s own changes goes back to, by undoing their own, and over how many undos.
+    fn went_back_to<'a>(&'a self, mut change: &'a Change, who: &Who) -> (&'a Change, usize) {
         let mut back = 0;
         while let Some(undone) = change.undoes.first().and_then(|n| self.change(*n))
             && undone.by.who.counts_as(who)
@@ -746,11 +776,7 @@ impl Song {
             back += 1;
             change = undone;
         }
-        match back {
-            0 => Course::New,
-            n if n % 2 == 1 => Course::Back,
-            _ => Course::Again,
-        }
+        (change, back)
     }
 
     /// The change that undid this one, if it's undone now.
@@ -847,7 +873,7 @@ impl Song {
         });
         // What to do about an edit isn't what to do about an undo.
         let fix = match newest(&since).max(listed.max()) {
-            Some(change) => format!("Undo change {change} first"),
+            Some(change) => format!("{UNDO_CHANGE}{change} first"),
             None => refusal.fix.clone(),
         };
         since.extend(refusal.causes.iter().cloned());

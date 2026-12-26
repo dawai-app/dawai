@@ -1,5 +1,6 @@
 //! Why a track is silent. **A reason is only given when it's true all through what was played:** a wrong one sends an
 //! agent looking in the wrong place.
+use super::NotLoaded;
 use super::boxes::Boxes;
 use super::recordings::Recordings;
 use crate::about::{info, time_in, timeline, track_of};
@@ -24,6 +25,8 @@ pub enum Silence {
     OutsideBoxes,
     /// All it plays is recordings, and there's none for any of its notes.
     NoRecording,
+    /// All it plays is recordings, and none of those for its notes is loaded.
+    NotLoaded,
     Unclear,
 }
 
@@ -35,6 +38,8 @@ pub struct Why {
     boxes: Option<Boxes>,
     /// Which of its notes have a recording, if that's all it plays and nothing else keeps it silent.
     recordings: Option<Recordings>,
+    /// The recordings that can't be heard now.
+    not_loaded: Vec<NotLoaded>,
 }
 
 impl Why {
@@ -48,7 +53,13 @@ impl Why {
             each,
             boxes,
             recordings,
+            not_loaded: vec![],
         }
+    }
+
+    /// The recordings of this track that can't be heard now.
+    pub fn lacks(&mut self, not_loaded: &[NotLoaded]) {
+        self.not_loaded = not_loaded.to_vec();
     }
 
     /// What to say in the place of there being no notes, for a player that gives none.
@@ -84,7 +95,11 @@ impl Why {
         }
         let recordings = self.recordings.as_ref();
         match recordings.and_then(|all| all.has_none_for(pitches)) {
-            Some(says) => (Silence::NoRecording, says),
+            Some(says) => return (Silence::NoRecording, says),
+            None => {}
+        }
+        match recordings.and_then(|all| all.none_is_loaded(pitches, &self.not_loaded)) {
+            Some(says) => (Silence::NotLoaded, says),
             None => with.clone(),
         }
     }

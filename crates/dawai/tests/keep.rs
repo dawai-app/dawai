@@ -11,8 +11,8 @@ use song::{
     Value, Who,
 };
 use stage::{
-    Act, Ask, CantKeep, First, GoesRound, ItsPlayer, Keep, KeepPress, Long, Loops, NotKept,
-    OnTrack, ToKeep, When, WhichBars,
+    Act, Ask, CantKeep, First, GoesRound, ItsPlayer, Keep, KeepPress, Long, Loops, NoNotes,
+    NotKept, OnTrack, PlayerIs, ToKeep, When, WhichBars,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use time::Ticks;
@@ -3334,4 +3334,77 @@ mod moved_settings {
         let first = from_outside("KEEP_SEED", 1);
         jams(first..first + from_outside("KEEP_JAMS", 300), LONG);
     }
+}
+
+/// "Keep as notes": a clip's player gives another note in every loop, and one that it holds past the loop's end. Its last full loop
+/// is what the clip plays from then on.
+#[test]
+fn what_a_clips_player_gave_is_kept_as_notes_and_sounds_the_same() {
+    let (mut song, tracks) = two_tracks();
+    let to = ClipAt::Song {
+        track: tracks[0],
+        at: Ticks(0),
+        long: Some(Ticks(16 * BAR)),
+    };
+    let clip = put(&mut song, to, (BAR, 0), notes(&[(0, 500, 50)]));
+    let code = "function loop({n}) { return [note(n / 8, 50 + n, 1), note(3, 70 + n, 9)] }";
+    let player = a_player(&mut song, clip, code);
+    let written = |jam: &Jam| translator::notes(jam.song().records(), clip).unwrap();
+    let mut jam = Jam::new(song);
+    let before = written(&jam);
+    jam.plays();
+    jam.cue(Act::StartPlayer { player }, When::Bar);
+    jam.goes(BAR / 2);
+    assert_eq!(
+        jam.open.stage().notes_to_keep(player).err(),
+        Some(NoNotes::NotYet)
+    );
+    // The fourth bar is over, and the fifth has begun.
+    jam.goes(3 * BAR + BAR / 2 + 200);
+    let kept = jam.open.stage().notes_to_keep(player).unwrap();
+    assert_eq!(kept.clip, clip);
+    let steps = jam.open.make_steps(|song| {
+        let mut draft = song.draft();
+        draft.replace_notes(kept.clone()).unwrap();
+        draft.done().0
+    });
+    let made = jam
+        .open
+        .edit(steps, person().ending(player))
+        .unwrap()
+        .unwrap();
+    // Both at once, so nothing else is ever heard.
+    let landed = made.landed.unwrap();
+    assert_eq!(
+        (landed.edits, landed.loops),
+        (vec![made.number], vec![tracks[0]])
+    );
+    assert!(matches!(
+        jam.open.stage().player(player),
+        PlayerIs::Ended { .. }
+    ));
+    jam.goes(2 * BAR);
+    let mut count = 0;
+    // The first ticks are how the bar before lets go.
+    for at in 12..BAR {
+        let (gave, kept) = (
+            jam.heard.get(&(3 * BAR + at)),
+            jam.heard.get(&(5 * BAR + at)),
+        );
+        if let (Some(gave), Some(kept)) = (gave, kept) {
+            assert!(
+                (gave[0] - kept[0]).abs() < 3e-8,
+                "{at}: {gave:?} and {kept:?}"
+            );
+            count += usize::from(gave[0] != 0.0);
+        }
+    }
+    assert!(count > 300, "{count}");
+    // Undo takes back only the notes.
+    jam.open.undo(made.number, person()).unwrap();
+    assert_eq!(written(&jam), before);
+    assert!(matches!(
+        jam.open.stage().player(player),
+        PlayerIs::Ended { .. }
+    ));
 }

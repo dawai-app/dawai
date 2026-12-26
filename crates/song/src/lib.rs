@@ -38,11 +38,12 @@ mod words;
 pub use actions::{
     AddNode, AddSample, AddSend, AddTrack, Added, Along, Automated, Cleared, ClipAt, CopyBars,
     CopyNode, CopyTrack, CurveOf, Deed, Ends, Held, HoldSwitch, MoveNote, MovePoint, MoveRow,
-    MovedBars, NewClip, NewCurve, NewNote, Order, Outcome, Place, Put, PutPoints, ReplaceNotes,
-    ReplaceStretch, RowAt, SecondStays, SongDraft, Stretched, Swap, SwapInstrument, Swapped,
-    Switched, Unautomated, Went,
+    MovedBars, NewClip, NewCurve, NewNote, Order, Outcome, PastEnd, Place, Put, PutPoints,
+    ReplaceNotes, ReplaceStretch, RowAt, SecondStays, SongDraft, Stretched, Swap, SwapInstrument,
+    Swapped, Switched, Unautomated, Went,
 };
 pub use few::{Timed, few_points};
+pub use history::{TOO_OLD, UNDO_CHANGE};
 pub use id::Id;
 pub use kinds::{FieldInfo, Hold, If, KINDS, Kind, KindInfo, LONGEST, MODES, Needed, SAMPLE_LISTS};
 pub use nodes::{List, NodeInfo, Nodes, Part, Said, Scale, Setting, TrackNodes, Written};

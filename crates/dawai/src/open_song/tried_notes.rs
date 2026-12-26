@@ -30,14 +30,40 @@ pub(super) struct Held {
 struct Note {
     by: By,
     number: u64,
-    /// The key is up, and the player had no room to be told.
+    /// The key is up, and the player couldn't be told yet.
     is_up: bool,
+    /// It's for the guest: a sound that isn't in the song.
+    is_guests: bool,
+    /// The key and velocity, while no plan with the guest in it has gone to the player.
+    waits: Option<(u8, u8)>,
 }
 
 impl Held {
     /// The player that had them is.
     pub(super) fn are_gone(&mut self) {
         self.all.clear();
+    }
+
+    /// The guest goes, or another sound takes its place, and what's held on it ends with it.
+    pub(super) fn lets_go_of_guests(&mut self) {
+        self.never_begin_late();
+        let its = self.all.iter_mut().filter(|note| note.is_guests);
+        its.for_each(|note| note.is_up = true);
+    }
+
+    /// The song stops, and with it goes the plan that would have brought the guest. So what waits for that isn't heard at all, or it
+    /// would be with the next Play.
+    pub(super) fn never_begin_late(&mut self) {
+        self.all.retain(|note| note.waits.is_none());
+    }
+
+    pub(super) fn has_a_guests_key(&self) -> bool {
+        self.all.iter().any(|note| note.is_guests && !note.is_up)
+    }
+
+    fn next(&mut self) -> u64 {
+        self.count += 1;
+        self.count
     }
 }
 
@@ -55,29 +81,64 @@ impl OpenSong {
         let Some(plays) = boxes(sound, note.track).next() else {
             return Ok(Some(Silent::NoInstrument));
         };
+        self.may_be_tried()?;
         if !self.stage.is_playing() {
             self.stands_ready()?;
-        } else if !self.is_wanted() {
-            // It goes through the same final mix, so it can't be heard without what an agent started.
-            return Err("the song plays with its sound off. Press \"Hear it\" first".into());
         }
-        if self.held.all.len() >= MOST {
-            let oldest = self.held.all[0].by;
-            self.lets_go_of_a_note(oldest);
-        }
+        self.makes_room();
         let Some(heard) = &mut self.heard else {
             return Err("there's nothing that could play it".into());
         };
-        self.held.count += 1;
-        let number = self.held.count;
+        let number = self.held.next();
         let key = (note.pitch, note.velocity);
         heard.remote.try_note(node_id(plays), key, number)?;
         self.held.all.push(Note {
             by,
             number,
             is_up: false,
+            is_guests: false,
+            waits: None,
         });
         Ok(self.why_silent(note.track))
+    }
+
+    /// It goes through the same final mix, so it can't be heard without what an agent started.
+    pub(super) fn may_be_tried(&self) -> Result<(), String> {
+        match self.stage.is_playing() && !self.is_wanted() {
+            true => Err("the song plays with its sound off. Press \"Hear it\" first".into()),
+            false => Ok(()),
+        }
+    }
+
+    fn makes_room(&mut self) {
+        if self.held.all.len() >= MOST {
+            let oldest = self.held.all[0].by;
+            self.lets_go_of_a_note(oldest);
+        }
+    }
+
+    /// A note for the guest. It begins once the player has a plan with that in it.
+    pub(super) fn holds_a_guests_note(&mut self, by: By, key: (u8, u8)) {
+        self.makes_room();
+        // Of those that wait only the newest is heard, or many taps would begin at once.
+        self.held
+            .all
+            .retain(|note| note.waits.is_none() || !note.is_up);
+        let number = self.held.next();
+        self.held.all.push(Note {
+            by,
+            number,
+            is_up: false,
+            is_guests: true,
+            waits: Some(key),
+        });
+        self.guest_was_played();
+        self.tells_which_keys_are_up();
+    }
+
+    fn guest_was_played(&mut self) {
+        let given = self.heard.as_ref().map(|heard| heard.given());
+        self.guests.is_played(given.unwrap_or(0));
     }
 
     /// See [`link::Dawai::let_go_note`].
@@ -91,20 +152,36 @@ impl OpenSong {
     }
 
     fn keys_are_up(&mut self, which: impl Fn(&Note) -> bool) {
+        let had_a_guests = self.held.has_a_guests_key();
         let its = self.held.all.iter_mut().filter(|note| which(note));
         its.for_each(|note| note.is_up = true);
+        if had_a_guests {
+            self.guest_was_played();
+        }
         self.tells_which_keys_are_up();
     }
 
-    /// Whether the player still has to be told of a key that's up. It had no room, as while a device is slow to start.
+    /// Whether the player still has to be told of a key. It had no room, as while a device is slow to start, or it hasn't got the
+    /// guest yet.
     pub(super) fn owes_a_key(&self) -> bool {
-        self.held.all.iter().any(|note| note.is_up)
+        let mut all = self.held.all.iter();
+        all.any(|note| note.is_up || note.waits.is_some())
     }
 
+    /// And before that, which keys are down on a guest that has just come.
     pub(super) fn tells_which_keys_are_up(&mut self) {
         let heard = &mut self.heard;
+        if let (Some(plays), Some(heard)) = (self.guests.plays(), &mut *heard) {
+            for note in &mut self.held.all {
+                note.waits = note
+                    .waits
+                    .filter(|key| heard.remote.try_note(plays, *key, note.number).is_err());
+            }
+        }
         self.held.all.retain(|note| match heard {
-            Some(heard) if note.is_up => heard.remote.let_go_of_note(note.number).is_err(),
+            Some(heard) if note.is_up && note.waits.is_none() => {
+                heard.remote.let_go_of_note(note.number).is_err()
+            }
             Some(_) => true,
             None => false,
         });
@@ -121,7 +198,10 @@ impl OpenSong {
         };
         match ended {
             true => self.held.are_gone(),
-            false => self.keys_are_up(|_| true),
+            false => {
+                self.held.never_begin_late();
+                self.keys_are_up(|_| true);
+            }
         }
     }
 
@@ -139,12 +219,13 @@ impl OpenSong {
         let mut facts = landed.facts.iter().filter(|fact| can_be_heard(fact));
         let is_other = facts.any(|fact| through.contains(&fact.id().kind()));
         if let Some(heard) = &mut self.heard {
-            heard.behind |= is_other || landed.solo || !landed.settings.is_empty();
+            let went = landed.turn.is_some();
+            heard.behind |= is_other || landed.solo || went || !landed.settings.is_empty();
         }
     }
 
     /// The song stands still, and there's a player that a person may hear and that has the song as it is now.
-    fn stands_ready(&mut self) -> Result<(), String> {
+    pub(super) fn stands_ready(&mut self) -> Result<(), String> {
         let is_right = self.heard.as_mut().is_some_and(|heard| {
             let may_be_heard = match (&heard.by, &self.moves) {
                 (PlayedBy::Device(device), Moves::Speakers(speakers)) => {
@@ -172,10 +253,10 @@ impl OpenSong {
         Ok(())
     }
 
-    /// Nodes, cables or settings have changed since the player's last plan, so it gets another. What rings hears that too, and the
-    /// song stays where it stands.
-    fn catches_up(&mut self) -> Result<(), String> {
-        let piece = self.piece();
+    /// Nodes, cables or settings have changed since the player's last plan, or somebody went elsewhere, so it gets another. What
+    /// rings hears that too, and the song stands where it is now.
+    pub(super) fn catches_up(&mut self) -> Result<(), String> {
+        let (piece, stands_at) = (self.piece(), self.stage.now().song);
         let Some(heard) = self.heard.as_mut().filter(|heard| heard.behind) else {
             return Ok(());
         };
@@ -192,7 +273,7 @@ impl OpenSong {
             true => When::At(stopped + heard.remote.early() as i64),
             false => When::Now,
         };
-        let number = heard.remote.change_standing(plan, when, &says)?;
+        let number = heard.remote.change_standing(plan, stands_at, when, &says)?;
         let before = heard.away.back().map_or(&heard.time, |last| &last.time);
         let time = before.clone();
         heard.away.push_back(Away {
@@ -206,6 +287,7 @@ impl OpenSong {
         });
         heard.shut = shut;
         heard.behind = false;
+        self.guests.is_handed_over();
         let taken = heard.ready_by(piece).max(stopped);
         heard.free = heard.free.max(taken) + heard.over_after(heard.remote.late());
         // For freeing the plan before.
@@ -216,12 +298,7 @@ impl OpenSong {
     /// Why nobody hears a note on this track, if that's known from the song.
     fn why_silent(&self, track: Id) -> Option<Silent> {
         let sound = self.stage.sound();
-        let is_muted = |track| {
-            let mute = sound.own_node(track, Part::Mute);
-            let is = mute.and_then(|mute| sound.value(mute, "set.mute"));
-            is.and_then(|is| is.switch()) == Some(true)
-        };
-        if is_muted(track) || is_muted(Id::MAIN) {
+        if !self.gets_out(track, &mut vec![]) {
             return Some(Silent::Muted);
         }
         if self.stage.unheard_by_solo().contains(&track) {
@@ -231,6 +308,34 @@ impl OpenSong {
         let first = samples.next()?;
         let is_there = |sample: Id| self.has_loaded(sample);
         (!is_there(first) && !samples.any(is_there)).then_some(Silent::NotLoaded)
+    }
+}
+
+impl OpenSong {
+    pub(super) fn is_muted(&self, track: Id) -> bool {
+        let sound = self.stage.sound();
+        let mute = sound.own_node(track, Part::Mute);
+        let is = mute.and_then(|mute| sound.value(mute, "set.mute"));
+        is.and_then(|is| is.switch()) == Some(true)
+    }
+
+    /// Whether some way from this track to the speakers has no mute on it, through the groups and sends it goes to. `seen` is for
+    /// tracks that lead back to themselves.
+    fn gets_out(&self, track: Id, seen: &mut Vec<Id>) -> bool {
+        let is_muted = self.is_muted(track);
+        if track == Id::MAIN {
+            return !is_muted;
+        }
+        if seen.contains(&track) {
+            return false;
+        }
+        seen.push(track);
+        let goes_to = self.stage.sound().goes_to(track);
+        if goes_to.is_empty() {
+            return !is_muted;
+        }
+        let mut ways = goes_to.into_iter();
+        ways.any(|(to, after)| !(is_muted && after) && self.gets_out(to, seen))
     }
 }
 

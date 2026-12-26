@@ -516,6 +516,23 @@ fn what_someone_else_changed_is_refused_until_it_has_been_seen() {
     assert!(says.contains("is 2000 Hz. It was 400 Hz"), "{says}");
 }
 
+/// It has to fit its edit to theirs, so it's told which notes they changed, as `look` does.
+#[test]
+fn the_refusal_says_which_notes_someone_else_changed() {
+    let mut desk = desk();
+    let notes = desk.song.made.song().records().of(Kind::Note);
+    let lowest: Vec<_> = notes
+        .filter(|(_, note)| note.get("pitch") == Some(&36i64.into()))
+        .map(|(id, _)| id)
+        .collect();
+    // The first is the one in "Answer".
+    let note = *lowest.iter().min().unwrap();
+    desk.song.made.set(note, "vel", 50i64, "Fern");
+    let no = desk.refuses(json!([{"remove": "bass/answer"}]));
+    let says = "\n    Notes in Bass/Answer, by its own bars: 1|1 C2 .5 v96 → 1|1 C2 .5 v50\nHow it is now:\n";
+    assert!(no.contains(says), "{no}");
+}
+
 /// Names and bars are kept from step to step for as long as they stay the same.
 #[test]
 fn a_step_finds_names_and_bars_as_the_step_before_it_left_them() {

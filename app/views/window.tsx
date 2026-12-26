@@ -7,12 +7,14 @@ import { AgentsPanel, Frame, Macros, Road, SoundTrouble, TopBar, changeRow, goin
 import { Selected, Tools } from "./buttons.tsx";
 import { useChosen, type Choice } from "./chosen.ts";
 import { Export, NO_EXPORT } from "./export.tsx";
+import { Measure } from "./measure.tsx";
+import { kept, NOTHING_MEASURED } from "./measured.ts";
 import type { KeepAsked } from "./keep.tsx";
 import { SoundsPanel, type Search } from "./sounds.tsx";
 import { openSound, type AtBox } from "./tabs/sound.tsx";
 import type { Grid } from "./grid.tsx";
 import { pressLoop } from "./loop.ts";
-import { Keeping } from "./kept.ts";
+import { clipId, Keeping } from "./kept.ts";
 import { type InSong, type NewMacro, canSilence, drawn, type Act, type Fault, type Importing, type Now, type Said, type Saved, type Song, type Track, type Trouble, type View, type Volume as VolumeNow } from "./model.ts";
 import { Picked, type Put } from "./picked.ts";
 import { PutBox } from "./put.tsx";
@@ -121,6 +123,8 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   // The form under "Change" after "Put in the song". It takes that notice's place, at the bottom.
   const [putBox, setPutBox] = useState<Put & { n: number }>(), putAt = useRef<HTMLSpanElement>(null);
   const [exporting, setExporting] = useState(NO_EXPORT); // the Master tab's form, also while another tab is shown
+  const [measured, setMeasured] = useState(NOTHING_MEASURED); // the same, and earlier measurements for "was"
+  if (kept(measured, live.song.measuring) !== measured) setMeasured(kept(measured, live.song.measuring));
   const [waited, wait] = useState(false); // something has been in the next 8 bars since the window opened
   if (!waited && live.song.coming.some((c) => !c.when)) wait(true);
   useEffect(() => { if (trouble) { setKeepBox(undefined); setPutBox(undefined); } }, [trouble]); // nothing can be changed, and Keep's button is gone
@@ -181,6 +185,12 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
 
   // The selected track goes while the panel below shows it. Of one that was still heard it's been said all along.
   const watched = view !== "Song" || open ? selected : undefined, there = drawn(song).find((t) => t.id === watched), had = useRef<{ id: string; name: string; leaving: boolean }>(undefined);
+  /** The clip that the editor shows, for "Add player". Read when it's asked for, since the editor alone knows which. */
+  const openClip = () => {
+    const t = drawn(song).find((t) => t.id === watched);
+    const clip = t && [...t.clips, ...t.placed.map((p) => p.clip)].find((c) => c && clipId(t, c) === keeping.shown);
+    return t && clip?.id !== undefined ? { id: clip.id, name: clip.name, track: t.name } : undefined;
+  };
   useEffect(() => {
     if (there) return void (had.current = { id: there.id, name: there.name, leaving: !!there.leaving });
     const was = had.current;
@@ -351,6 +361,15 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
     setOpen(true);
     intoSight(track);
   };
+  /** "Show" in Measurements: that track, and while nothing plays, the song goes to that beat. */
+  const showMeasured = (track: string, beat?: number) => {
+    pick(track);
+    intoSight(track);
+    if (beat === undefined || now.playing || act.cannot?.has("seek")) return;
+    act.seek(beat);
+    line.reveal(beat);
+    if (!line.shows(beat)) line.following = false;
+  };
   /** A copy has another id each time, and what was picked goes over to it. */
   const changePut = async (put: Put, from: number, bars: number) => {
     const old = put.copies.map((c) => c.id), had = old.map((id) => picked.clips.has(id)), done = (await act.changePut(put, from, bars)) || undefined;
@@ -397,7 +416,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       top={<TopBar song={song} now={now} view={view} act={act} trouble={trouble} none={none} saved={saved} quit={quit} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} unheard={unheard} onView={setView} keepAt={keepAt} keeping={keepBox} onKeeping={openKeep} agents={agents} connecting={connecting} onConnecting={connect} />}
       macros={!none && <Macros song={song} act={act} volume={volume} knobs={(id, e) => macros.current.set(id, e)} added={addedMacro} shows={showLink} ramping={ramping} />}
       road={trouble ? <SoundTrouble trouble={trouble} none={none} act={act} saved={saved} fault={fault} quit={quit} /> : <Road song={song} now={now} unused={!waited} onOpen={showChange} />}
-      side={!none && <AgentsPanel song={song} playing={live.now.playing} act={act} agents={agents} onConnect={() => connect(true)} onChangeKeep={trouble ? undefined : (of, bars, newest) => openKeep({ of, bars, newest })} />}
+      side={!none && <AgentsPanel openClip={trouble ? undefined : openClip} song={song} playing={live.now.playing} act={act} agents={agents} onConnect={() => connect(true)} onChangeKeep={trouble ? undefined : (of, bars, newest) => openKeep({ of, bars, newest })} />}
       sounds={!none && <SoundsPanel song={song} selected={selected} act={act} search={searched} onBack={back} onAdded={select} onEffect={effectAdded} importing={importing} />}
       notices={<>
         <Notices onGone={onSaid} messages={said.map((m) => ({ ...m, actions: [...hears(m), ...(m.actions ?? []), ...changes(m), ...shows(m), ...inSong(m), ...inWay(m)] }))} />
@@ -407,6 +426,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       </>}
       panel={panel}
       master={!none && song.exports && <Export song={song} act={act} state={exporting} set={setExporting} />}
+      measurements={!none && song.measuring && <Measure song={song} act={act} state={measured} set={setMeasured} selected={selected} onShow={showMeasured} />}
       onPanel={setPanel}
       clipped={!none && song.master?.clipped}
       onSeen={act.clearClipped}

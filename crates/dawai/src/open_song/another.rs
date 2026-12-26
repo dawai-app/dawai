@@ -3,10 +3,11 @@ use super::{OpenSong, OpenedBy};
 use crate::exports::FromSong;
 use crate::from_window::no_more_files;
 use crate::shelf::{Ready, Shelf};
-use crate::{Exports, Moves, What};
+use crate::{Export, Exports, Moves, What};
 use link::{Apart, ExportIs, Saving};
 use song::Who;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use time::Ticks;
 use tools::{Closing, Exporter, Exporting, HowItIs, OtherSong, Saved, Songs};
 
@@ -28,6 +29,9 @@ impl OpenSong {
 
     pub fn has_window(&mut self, is_seen: bool) {
         self.is_seen = is_seen;
+        if !is_seen {
+            self.records_no_more();
+        }
         self.may_be_silent_again();
     }
 
@@ -98,9 +102,14 @@ impl OpenSong {
 
     /// Whoever asked for it. Says whether there's one with this number.
     pub(crate) fn cancel_export(&self, number: u64, by: &Who) -> bool {
-        let mut all = self.exports.iter().flat_map(Exports::list);
-        let one = all.find(|one| one.number() == number);
+        let one = self.export(number);
         one.inspect(|one| one.cancel(Some(by))).is_some()
+    }
+
+    /// The one with this number, if it's still in the list.
+    pub(crate) fn export(&self, number: u64) -> Option<Export> {
+        let mut all = self.exports.iter().flat_map(Exports::list);
+        all.find(|one| one.number() == number)
     }
 
     /// `copies`: if this song is to be copied.
@@ -205,6 +214,7 @@ impl OpenSong {
             old.arrived,
         );
         let (came, works) = (std::mem::take(&mut old.came), self.works.clone());
+        let not_remembered = self.not_remembered.clone();
         let is_closing = Arc::new(());
         self.closing = Arc::downgrade(&is_closing);
         Box::new(move || {
@@ -219,6 +229,7 @@ impl OpenSong {
                 )
             });
             let remembered = remembers.map_or(Ok(()), |remembers| remembers());
+            not_remembered.store(remembered.is_err(), Ordering::Relaxed);
             [closed, remembered]
                 .into_iter()
                 .filter_map(Result::err)

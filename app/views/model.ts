@@ -1,7 +1,7 @@
 // What the three views need to be drawn, in plain words. They own none of it: whoever connects them to the core turns
 // the song into this, and turns `Act` into the same actions agents send.
 import type { Message, Meter, Mover, Note, On, Person } from "../look/index.ts";
-import type { Asks, Exporting, Found, SettingInfo, SongName } from "../link/messages.ts";
+import type { Asks, Exporting, Measuring, Found, SettingInfo, SongName } from "../link/messages.ts";
 import type { AmountScale } from "../link/units.ts";
 export type { SongName };
 import type { TimeMap } from "../time/map.ts";
@@ -256,7 +256,9 @@ export interface Ahead { bar: number; goes?: boolean; waits?: boolean }
 /** The tempo while it's moved away from the song's own. It isn't in the song, and `Now.tempo` says what's heard. `who`: whose
  *  it is, or `macro`: what that's called. `ramp`: where it goes, and whether it has got there. */
 export interface MovedTempo { who?: Person; macro?: string; ramp?: { to: number; over: () => boolean } }
-export interface Player { id: string; who: Person; text: string; when: string; running: boolean }
+/** `note`: a second line, on why it isn't heard or has stopped. `failed`: it's red. `gone`: it's still heard, but no longer in
+ *  the song. `onClip`: it runs on a clip, so what it plays there can be kept as notes. */
+export interface Player { id: string; who: Person; text: string; when: string; running: boolean; note?: string; unheard?: string; still?: { text: string; names?: string; again?: true }; failed?: true; gone?: true; onClip?: true }
 
 export interface Song {
   name: string;
@@ -290,6 +292,7 @@ export interface Song {
   modules?: readonly Module[]; // and the nodes that can be added by hand, in the order dawai lists them
   recordings?: readonly { id: string; name: string }[]; // in the order they came in
   exports?: readonly Exporting[]; // only from a dawai that can export for a window
+  measuring?: Measurements; // the same, for measuring
 }
 
 /** A sound that comes with dawai. */
@@ -379,13 +382,24 @@ export interface Exports {
   /** Nothing once another song is open. `field`: the refusal is about "name" or "bars". */
   startExport: (what: Asks["export"]) => Promise<{ export: number } | { wrong: string; field?: string } | undefined>;
   cancelExport: (id: number) => void;
+  /** In Finder. What comes back is why it isn't shown. Not there if dawai can't. */
+  showExport?: (id: number) => Promise<string | undefined>;
 }
 
 /** How loud it is here, in dB from the song's own level, 0. Never part of the song. `moved`: since dawai started. `noSound`:
  *  dawai has nothing to play on, and won't have. */
 export interface Volume { db: number | "off"; moved?: boolean; muted?: boolean; noSound?: boolean }
 
-export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs, Partial<Exports> {
+/** Which song it is, the number of its newest change, and what's being measured or was last. */
+export interface Measurements { of: string; newest: number; now?: Measuring }
+/** Measuring the song. Only with `Song.measuring`. */
+export interface Measures {
+  /** Why it wasn't begun. */
+  measure: (what: Measuring["what"]) => Promise<string | undefined>;
+  cancelMeasure: (measuring: number) => void;
+}
+
+export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs, Partial<Exports>, Partial<Measures> {
   cannot?: ReadonlySet<string>;
   play: () => void;
   stayQuiet: () => void; // what an agent starts is silent again
@@ -408,8 +422,12 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   sendTap: (cables: readonly string[], tap: Tap, called: string) => void;
   stopSending: (cable: string, called: string) => void;
   /** A new way from a track to another, to `main`, which is Master, or to a `new` one, made in the same edit. Without `level`,
-   *  Master gets the plain connection. Nothing if nobody knows what became of it: that's been said. */
-  sendOn: (track: string, to: string, level?: number) => Promise<SentOn | void>;
+   *  Master gets the plain connection. `effect`: the new one is named after it and has it, all of its sound through it. Nothing
+   *  if nobody knows what became of it: that's been said. */
+  sendOn: (track: string, to: string, level?: number, effect?: "room" | "echo") => Promise<SentOn | void>;
+  /** The track goes to another, or to a `new` one, in full and no longer straight to Master, in one edit. Its other sends
+   *  stay. Nothing if nobody knows what became of it: that's been said. */
+  moveOn: (track: string, to: string) => Promise<SentOn | void>;
   /** Who else removed a track, and the way to have it back. Nothing if it was you, or nobody knows. */
   whoRemoved: (track: string, name: string) => { who: string; undo?: () => void } | undefined;
   macro: (id: string, value: number) => void;
@@ -421,6 +439,10 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   back?: (which: "undo" | "redo") => void; // the person's own last change, from the keyboard
   closeRefusal?: (row: string) => void; // of a change or an event
   player: (id: string) => void;
+  removePlayer: (id: string) => void;
+  keepNotes: (id: string) => void; // of its last full loop, in its clip, and it stops
+  addPlayer: (clip: string, which: "vary" | "repeat") => void; // and starts it
+  startPlayer: (id: string) => void; // also one that runs, which then has every setting again
   stopAgents: () => void;
   renameMacro: (id: string, name: string, group?: string) => Wrong | Promise<Wrong>; // answers with what's wrong, if anything
   addMacro: () => Promise<NewMacro | void> | void;

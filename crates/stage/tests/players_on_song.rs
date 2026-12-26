@@ -84,7 +84,7 @@ fn by_player(stage: &Stage, track: Id) -> Option<ByPlayer> {
 }
 
 fn given(stage: &Stage, track: Id) -> Option<Given> {
-    by_player(stage, track)?.given
+    by_player(stage, track)?.given.pop()
 }
 
 /// The pitch that a player gives each of the two tracks. Nothing if what's written plays, and 0 for silence.
@@ -109,7 +109,7 @@ fn it_gives_notes_for_tracks_and_one_that_it_leaves_out_plays_as_written() {
     assert_eq!(hears(&t), [Some(40), None]);
     // No clip is there any more, and it's heard all the same.
     let is = by_player(&t.stage, t.tracks[0]).unwrap();
-    let given = is.given.unwrap();
+    let given = is.given[0].clone();
     assert_eq!((given.clip, given.from), (None, Ticks(8 * BAR)));
     assert_eq!((given.long, is.over), (Ticks(4 * BAR), Ticks(8 * BAR)));
 }
@@ -149,6 +149,20 @@ fn the_newest_is_heard_and_the_older_one_once_that_stops_but_not_while_its_late(
     assert_eq!(hears(&t), [Some(40), Some(50)]);
     t.cue(vec![end(both)]);
     assert_eq!(hears(&t), [None, None]);
+}
+
+#[test]
+fn the_older_one_says_which_track_the_newer_one_has() {
+    let mut t = tried(false);
+    let [old, new] = ["Bass 40, Drums 50", "Bass 41"].map(|code| on_the_song(&mut t, code));
+    t.cue(vec![start(old)]);
+    plays(&mut t, 0.5, as_its_code_says);
+    assert_eq!(t.stage.not_heard(old), []);
+    t.cue(vec![start(new)]);
+    plays(&mut t, 1.5, as_its_code_says);
+    assert_eq!(hears(&t), [Some(41), Some(50)]);
+    assert_eq!(t.stage.not_heard(old), [(t.tracks[0], new)]);
+    assert_eq!(t.stage.not_heard(new), []);
 }
 
 /// Where it wasn't the one heard, another goes on.
@@ -200,7 +214,7 @@ fn a_clip_with_its_own_player_has_its_part_of_the_four_bars() {
     for bars in [1.5, 2.5, 3.5, 4.5] {
         plays(&mut t, bars, as_its_code_says);
         let is = by_player(&t.stage, bass).unwrap();
-        each.push((hears(&t)[0], is.given.unwrap().clip, is.over.0));
+        each.push((hears(&t)[0], is.given[0].clone().clip, is.over.0));
     }
     let clip = Some(t.clips[0]);
     let says = [
@@ -224,7 +238,7 @@ fn after_the_clip_its_player_leaves_the_track_to_the_songs() {
     plays(&mut t, 2.1, as_its_code_says);
     let is = by_player(&t.stage, t.tracks[0]).unwrap();
     assert_eq!((hears(&t)[0], is.over), (Some(40), Ticks(2 * BAR)));
-    let given = is.given.unwrap();
+    let given = is.given[0].clone();
     assert_eq!((given.from, given.long), (Ticks(0), Ticks(4 * BAR)));
 }
 

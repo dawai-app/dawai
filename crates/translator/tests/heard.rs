@@ -16,17 +16,22 @@ struct Tone {
 const LEVEL: f32 = 0.5;
 
 fn tone(desk: &mut Desk, name: &str, at: f64, long: f64) -> (Id, Id) {
-    let track = desk.track(name);
     let sample = desk.sample(name, vec![[LEVEL; 2]; 480_000], &[]);
+    let (track, clip) = track_of(desk, name, sample, at, long);
+    desk.notes(clip, &[(0.0, long, 60, 127)]);
+    (track, clip)
+}
+
+/// A track that plays this recording in a Notes box, with an empty clip.
+fn track_of(desk: &mut Desk, name: &str, sample: Id, at: f64, long: f64) -> (Id, Id) {
+    let track = desk.track(name);
     let kit = desk.node(track, "notes", &[]);
     let sampler = desk.node(kit, "sampler", &[]);
     desk.entry(sampler, "samples", Some(1.0), &[("sample", sample.into())]);
     desk.cable(sampler, kit);
     let mute = desk.own(track, Part::Mute);
     desk.cable(kit, mute);
-    let clip = desk.clip(track, at, long, long, 0.0);
-    desk.notes(clip, &[(0.0, long, 60, 127)]);
-    (track, clip)
+    (track, desk.clip(track, at, long, long, 0.0))
 }
 
 impl Tone {
@@ -62,6 +67,30 @@ fn a_note_is_heard_from_its_beat_to_its_end() {
         near(at(&heard, beat), LEVEL);
     }
     assert_eq!(at(&heard, 9.5), 0.0);
+}
+
+#[test]
+fn a_recording_at_44_100_keeps_its_pitch_and_its_length() {
+    // One second of 441 Hz: 100 samples each time round there, and 108.8 as it's heard.
+    let turn = |i: usize, each: f64| (i as f64 / each * std::f64::consts::TAU).sin() as f32;
+    let sound = (0..44_100).map(|i| [turn(i, 100.0) * LEVEL; 2]).collect();
+    let mut desk = Desk::default();
+    desk.no_limiter();
+    let sample = desk.sample_at(44_100, "tone.wav", sound, &[]);
+    let (_, clip) = track_of(&mut desk, "Tone", sample, 0.0, 4.0);
+    desk.notes(clip, &[(0.0, 4.0, 60, 127)]);
+    let heard = desk.hear(0.0, 4 * BEAT);
+    for (i, [left, _]) in heard[..48_000].iter().enumerate().skip(300) {
+        let wants = turn(i, 48_000.0 / 441.0) * LEVEL;
+        // Its end may ring a little.
+        if i < 47_900 {
+            assert!(
+                (left - wants).abs() < 2e-3,
+                "at {i} it's {left}, not {wants}"
+            );
+        }
+    }
+    assert!(heard[48_100..].iter().all(|x| x[0].abs() < 1e-4));
 }
 
 #[test]
@@ -417,7 +446,7 @@ fn what_a_player_gives_a_whole_track_is_heard_between_the_clips_around_it() {
     };
     let by = ByPlayer {
         over: beats(4.0),
-        given: Some(given),
+        given: vec![given],
     };
     t.desk.performed.players.insert(t.track, by);
     let heard = t.desk.hear(0.0, 25 * BEAT);

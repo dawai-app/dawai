@@ -47,6 +47,13 @@ The owner still decides what dawai is, anything that costs money, whether it's f
 
 **Where they run.** Everyone works in aaw's sandboxes except the Tester, who needs real sound and the real window. A worker on the Mac itself can reach all the owner's files, so it's only that one.
 
+**A Mac build from GitHub,** for the Tester to try without compiling on the Mac: [mac-build.yml](../.github/workflows/mac-build.yml). Never for the owner's own copies.
+- **Start,** always from main's file, one at a time, the merge queue first: `gh api -X POST repos/dawai-app/dawai/actions/workflows/mac-build.yml/dispatches -f ref=main -f 'inputs[commit]=<all 40 characters>'`
+- **Fetch** within a day, into a new empty folder: `gh run list --workflow mac-build.yml` shows each run with its commit, then `gh run download <id>`. Not with a browser, which may mark the file so that macOS stops it.
+- **Check** before opening it: `shasum -a 256 -c sha256.txt`, and the sum is the one in the run's log. Unpacked, `shasum -a 256 -c checksums.txt`.
+- **Inside:** `program`, `window/`, `edit_speed`, `versions.txt`. Its Rust and Node are written in the workflow: change them when the Tester's change.
+- **If macOS wants a trick to open it, stop** and write that down.
+
 ## How a change gets in
 
 1. A lead starts a builder on one ticket.
@@ -72,7 +79,7 @@ The quick check runs where the builder works. The full check runs on GitHub, in 
 - **Tests aren't deleted to save time.** They get faster or move to the deep check.
 - **A test that sometimes fails is a bug,** with a ticket. It isn't quietly run again.
 - **A full check that only took too long,** with every step passing, may go in the queue once more. Both runs are written on the pull request.
-- A fault found by the deep check becomes a ticket and a small, fast test.
+- A serious fault found by the deep check becomes a ticket and a small, fast test. A rare one gets the label `later`.
 
 **A rule that can be checked should be a check,** not a sentence in a worker's instructions.
 
@@ -85,7 +92,7 @@ The quick check runs where the builder works. The full check runs on GitHub, in 
 ## Always
 
 - **Every kind of worker has only the access it needs.** The GitHub key works on this repository and its board only.
-- **Nothing runs by the clock.** The owner chose that for now, so the deep check and the note to the owner run when someone starts them. When there's room at night, the coordinator asks the Tester to run the deep check on main.
+- **Nothing runs by the clock.** The owner chose that for now, so the deep check and the note to the owner run when someone starts them.
 - **Work carries on overnight** and never waits for approval.
 
 **Another app on this Mac must be left alone:** its data in `~/.dawai`, its ports 8787 and 4173, and the folder `dawai-safe-copies`.

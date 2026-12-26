@@ -9,7 +9,7 @@ hear {"me": "your name", "what": ["Loops"]}
 
 It's played as if it were launched at the start of the song, so the timeline's automation there is in it. If a track fades in over the song's first bars, it's quiet here too, and nothing is wrong with the clip. To measure it without that, take those points away in `steps`: `"steps": [{"curve": "bass.level", "are": ""}]`.
 
-A player is measured by its name, without `bars`: `"what": ["gaps"]`. You get its first four loops, whether it's running or not, and nobody hears them. New code for one can be measured first too, in `steps`. Everything else has the notes that are written, not what a player gives.
+A player is measured by its name, without `bars`: `"what": ["gaps"]`. You get its first four loops, whether it's running or not, and nobody hears them. New code for one can be measured first too, in `steps`. One on the song or on a setting needs `bars`, 16 at most, and everything else plays as written there: `"what": ["restless"], "bars": "17-24"`. Whatever else you measure has the notes that are written, not what a player gives.
 
 hear {"me": "your name", "bars": "1-2"}
 hear {"me": "your name", "what": ["bass"], "bars": "1-2"}

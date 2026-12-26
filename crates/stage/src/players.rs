@@ -8,6 +8,7 @@
 //! - `rounds` works out where a clip's loops begin.
 //! - `ahead` looks for those that come soon, and makes what their players are given.
 //! - `going` is what happens: a loop begins, its notes come, a player starts, stops or fails.
+//! - `as_notes` is what "Keep as notes" writes.
 //! - `left_out` is which of them a file misses.
 //! - `settings` is what loops give for settings, and who's heard on each.
 use crate::log::Ran;
@@ -22,6 +23,8 @@ use time::Ticks;
 use translator::{ByPlayer, Given, IsSet, Note};
 
 mod ahead;
+mod as_notes;
+mod first;
 mod going;
 mod left_out;
 mod line;
@@ -30,9 +33,11 @@ mod settings;
 mod tracks;
 
 pub(crate) use ahead::Expected;
-pub use ahead::FirstLoops;
+pub use as_notes::NoNotes;
+pub use first::FirstLoops;
 pub use left_out::LeftOut;
 use line::Line;
+pub(crate) use rounds::Plays;
 use rounds::Round;
 pub use rounds::is_too_short;
 pub(crate) use settings::Were;
@@ -47,6 +52,8 @@ const EARLY: f64 = 0.5;
 #[derive(Clone, Debug, PartialEq)]
 pub enum Ended {
     By(Who),
+    /// It was on a setting, and this one gave that back.
+    TookBack(Who),
     /// This one was started on the same clip or setting.
     TookOver(Id),
     /// It ran out of its own time in three loops in a row.
@@ -58,22 +65,27 @@ pub enum Ended {
         n: u64,
         why: String,
     },
-    /// Its first run went wrong, so it never began.
-    DidntStart(String),
+    /// Its first run went wrong, so it never began. `by` tried to start it.
+    DidntStart {
+        why: String,
+        by: Who,
+        /// It ran out of its own time, or no answer came. A busy computer can do that to a good one.
+        busy: bool,
+    },
 }
 
 /// Whoever says it knows the names of people and players.
 impl fmt::Display for Ended {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
-            Ended::By(_) => f.write_str("stopped"),
+            Ended::By(_) | Ended::TookBack(_) => f.write_str("stopped"),
             Ended::TookOver(_) => f.write_str("stopped, because another took over"),
             Ended::OutOfTime => {
                 f.write_str("stopped: it ran out of time three loops in a row. The Mac may be busy")
             }
             Ended::Late => f.write_str("stopped: it was late three loops in a row"),
             Ended::Failed { n, why } => write!(f, "failed in loop {n}: {why}"),
-            Ended::DidntStart(why) => write!(f, "didn't start: {why}"),
+            Ended::DidntStart { why, .. } => write!(f, "didn't start: {why}"),
         }
     }
 }
@@ -125,6 +137,8 @@ struct Runs {
     number: u64,
     /// The highest is the one that was started last.
     start: u64,
+    /// The running tick on which it began to run.
+    since: Ticks,
     /// How many loops have begun.
     n: u64,
     now: Option<Now>,
@@ -424,7 +438,13 @@ impl Stage {
         let mut all: BTreeMap<Id, ByPlayer> = over
             .map(|(track, over)| {
                 let over = Ticks(over.0.saturating_sub(began.0));
-                (*track, ByPlayer { over, given: None })
+                (
+                    *track,
+                    ByPlayer {
+                        over,
+                        given: vec![],
+                    },
+                )
             })
             .collect();
         for (track, one) in self.loops_now() {
@@ -437,13 +457,13 @@ impl Stage {
                 (None, OnTrack::Clip { .. }) => one.round.from.0 + one.round.apart - began.0,
                 _ => one.round.from.0,
             };
-            by.given = Some(Given {
+            by.given = vec![Given {
                 clip: one.clip,
                 from: Ticks(from),
                 begins: Ticks(from),
                 long: one.round.long,
                 notes: one.notes,
-            });
+            }];
         }
         all.into_iter()
     }

@@ -6,7 +6,7 @@ use std::num::NonZeroU32;
 use time::{Line, Ticks};
 
 /// A player on a setting or on the song has a loop for each of the song's fours of bars. They're counted from the last change of signature.
-const FOURS: Line = Line::Bars(NonZeroU32::new(4).unwrap());
+pub(super) const FOURS: Line = Line::Bars(NonZeroU32::new(4).unwrap());
 
 /// One time round of a clip while it plays, or four bars of the song. When the song goes back or elsewhere it's another, also in the same place.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -25,17 +25,19 @@ pub(super) struct Round {
 const SHORTEST: i64 = time::TICKS_PER_QUARTER / 16;
 
 /// How a clip plays now.
-struct Plays {
-    is_launched: bool,
-    from: i64,
-    to: i64,
-    long: i64,
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Plays {
+    /// It goes by the running clock then, and otherwise by the song's.
+    pub is_launched: bool,
+    pub from: i64,
+    pub to: i64,
+    pub long: i64,
     /// Where one of its rounds would begin.
-    zero: i64,
+    pub zero: i64,
 }
 
 impl Plays {
-    fn is_on(&self, at: i64) -> bool {
+    pub fn is_on(&self, at: i64) -> bool {
         (self.from..self.to).contains(&at)
     }
 
@@ -78,7 +80,7 @@ impl Stage {
         plays.long < SHORTEST && plays.is_on(at)
     }
 
-    fn plays_at_any_length(&self, clip: Id) -> Option<Plays> {
+    pub(crate) fn plays_at_any_length(&self, clip: Id) -> Option<Plays> {
         let record = self.sound().get(clip)?;
         let time = |field| record.get(field).and_then(Value::time).map(|at| at.0);
         let long = time("loop").filter(|long| *long > 0)?;

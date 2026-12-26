@@ -81,8 +81,14 @@ impl Stage {
         true
     }
 
-    /// A cue stops it. Says whether there was anything to stop.
-    pub(crate) fn stops_player(&mut self, player: Id, by: &Who, turned: &mut Turned) -> bool {
+    /// A cue stops it, or gives back the setting it's on: `how` is which. Says whether there was anything to stop.
+    pub(crate) fn stops_player(
+        &mut self,
+        player: Id,
+        by: &Who,
+        how: fn(Who) -> Ended,
+        turned: &mut Turned,
+    ) -> bool {
         let has = self.players.has(player);
         if has {
             let runs = self.players.runs.get(&player);
@@ -92,10 +98,10 @@ impl Stage {
             // Whoever started it, and whoever is starting it again, once each.
             let all: BTreeMap<Who, u64> = runs.into_iter().chain(starts).collect();
             for (who, number) in all.into_iter().filter(|(who, _)| who != by) {
-                let how = Ended::By(by.clone());
+                let how = how(by.clone());
                 self.tell(&who, number, Told::PlayerEnded { player, how });
             }
-            self.ends(player, Ended::By(by.clone()), turned);
+            self.ends(player, how(by.clone()), turned);
         }
         has
     }
@@ -451,6 +457,7 @@ impl Stage {
                 self.has_started(player, starts, round, came, turned);
             }
             Err(why) => {
+                let busy = matches!(why, Stopped::OutOfTime { .. } | Stopped::Late(_));
                 let why = why.to_string();
                 let told = Told::PlayerDidntStart {
                     player,
@@ -460,7 +467,8 @@ impl Stage {
                 self.tell(&starts.by, starts.number, told);
                 // One that was running already goes on.
                 if !self.players.runs.contains_key(&player) {
-                    let how = Ended::DidntStart(why);
+                    let by = starts.by;
+                    let how = Ended::DidntStart { why, by, busy };
                     self.players.ended.insert(player, (how, at));
                 }
             }
@@ -544,6 +552,7 @@ impl Stage {
             by: starts.by,
             number: starts.number,
             start: starts.start,
+            since: at.running,
             // While its clip doesn't play, its first loop is still to come.
             n: u64::from(now.is_some()),
             now,
@@ -779,6 +788,7 @@ impl Stage {
         self.players.is_stale = true;
         let were = self.settings_were();
         let mut turned = std::mem::take(&mut self.players.by_hand);
+        turned.settings.extend(self.recording_goes_on(&[]));
         self.players_go_on(&were, &mut turned);
         self.players.by_hand = turned;
     }

@@ -63,7 +63,16 @@ test("every example dawai can say is taken in", async () => {
   assert.equal(known(), was, "what it doesn't know, it leaves alone");
 });
 
-test("which player gives a track its notes is known until the song is gone, and a player that moves a setting has no words yet", async () => {
+test("which samples can't be heard is known as dawai says it", async () => {
+  const { pretend, dawai } = await start(), said = example<Extract<FromDawai, { is: "not_loaded" }>>("dawai-not_loaded");
+  assert.deepEqual(dawai.known().notLoaded, [], "also from a dawai that doesn't say it");
+  pretend.say(said);
+  assert.deepEqual(dawai.known().notLoaded, said.not_loaded);
+  pretend.say({ is: "not_loaded", not_loaded: [] });
+  assert.deepEqual(dawai.known().notLoaded, []);
+});
+
+test("which player gives a track its notes is known until the song is gone, and a player that moves a setting is named", async () => {
   const { pretend, dawai } = await start(), given = example<Extract<FromDawai, { is: "given" }>>("dawai-given"), n = SONG.find((x) => x.kind === "node" && x.is === "filter")!.id as Id;
   assert.deepEqual(dawai.known().given, [], "also from a dawai that doesn't say it");
   pretend.say(given);
@@ -72,7 +81,7 @@ test("which player gives a track its notes is known until the song is gone, and 
   pretend.place(9, 9, undefined, {}, { [n]: { cutoff: 812.3 } }, { [n]: { cutoff: player } });
   assert.deepEqual(dawai.mover(n, "cutoff"), player);
   const cutoff = dawai.known().music!.tracks.flatMap((t) => t.nodes).flatMap((b) => b.settings).find((x) => x.at?.() !== undefined)!;
-  assert.equal(cutoff.mover!(), undefined, "so nobody says that a curve or a ramp does it");
+  assert.deepEqual(cutoff.mover!(), { does: "player", on: true, by: "a2" });
   pretend.place(9, 9, undefined, {}, { [n]: { cutoff: 812.3 } }, { [n]: { cutoff: { does: "curve" } } });
   assert.deepEqual(cutoff.mover!(), { does: "curve", on: true });
 });
@@ -1052,4 +1061,35 @@ test("volume: connecting, coming back and closing ask for nothing", async () => 
   dawai.close();
   await time.pass(3000);
   assert.deepEqual(asks(), []);
+});
+
+test("here: once as it connects if the person is at the window, then no more than every 30 seconds, and never kept for later", async () => {
+  const { pretend, time, dawai, asks } = await start();
+  assert.equal(pretend.here, 0, "nobody is at it");
+  dawai.isAttended = () => true;
+  pretend.cut();
+  await settled();
+  dawai.here();
+  await time.pass(3000);
+  assert.equal(pretend.here, 1, "at each new connection, and not once more for the press while it was gone");
+  for (let i = 0; i < 26; i++) { await time.pass(1000); dawai.here(); }
+  assert.equal(pretend.here, 1);
+  await time.pass(60_000);
+  assert.equal(pretend.here, 1, "nothing is said by a clock");
+  dawai.here();
+  dawai.here();
+  assert.equal(pretend.here, 2);
+  pretend.cut();
+  await time.pass(3000);
+  assert.equal(pretend.here, 3, "whatever was said before: it may be another dawai");
+  dawai.isAttended = () => false;
+  pretend.cut();
+  await time.pass(3000);
+  assert.equal(pretend.here, 3);
+  assert.deepEqual(asks(), [], "it's no request");
+  pretend.takes = pretend.takes.filter((t) => t !== "here");
+  pretend.cut();
+  await time.pass(3000);
+  dawai.here();
+  assert.equal(pretend.here, 3, "one that doesn't know it would end the connection");
 });

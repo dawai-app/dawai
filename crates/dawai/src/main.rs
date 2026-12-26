@@ -36,7 +36,7 @@ use std::process::ExitCode;
 
 use dawai::launch::Opens;
 use dawai::memory::Memory;
-use dawai::recordings::{Reader, find_in};
+use dawai::recordings::{Find, Reader, find_in};
 use dawai::songs::{self, Couldnt, Found, Why};
 use dawai::{
     FIRST, Moves, OpenSong, Owner, Shelf, You, agents, first_song, folder, launch, outside, ports,
@@ -183,7 +183,7 @@ fn run() -> Result<(), Ended> {
     let owner = match asked.opens {
         Opens::Test(number) => {
             let song = test_song(number)?;
-            let reader = Reader::start(memory, Box::new(|_| Ok(None)))?;
+            let reader = Reader::start(memory, Find::once(|_| Ok(None)))?;
             Owner::start(windows, move || {
                 let song = OpenSong::new(song, moves).of(you).read_by(reader);
                 song.runs_players_by(players)
@@ -206,7 +206,8 @@ fn run() -> Result<(), Ended> {
                 }
             })?;
             ready["song"] = its.to_string_lossy().into();
-            ready["notes"] = json!(opened.notes);
+            let notes = opened.notes.iter().map(|note| note.says.as_str());
+            ready["notes"] = notes.collect();
             let reader = Reader::start(memory, find_in(opened.samples.clone()))?;
             let shelf = Shelf::new(song.songs()?, its, &folder, most);
             Owner::start(windows, move || {

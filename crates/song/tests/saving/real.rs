@@ -1,6 +1,6 @@
 //! Songs in real folders, saved by the thread that does it in the program. Each test has a folder of its own.
 use crate::common::{all_nodes, by};
-use song::saving::{Because, Ending, Found, Opened, Saver, State, make, make_from, open};
+use song::saving::{Because, Ending, Found, Glance, Opened, Saver, State, make, make_from, open};
 use song::*;
 use std::fs::{self, Permissions};
 use std::io::{BufRead, BufReader};
@@ -77,7 +77,7 @@ fn a_song_is_saved_and_opened_again() {
         notes,
         ..
     } = make(&folder, all_nodes()).unwrap();
-    assert_eq!(notes, Vec::<String>::new());
+    assert_eq!(notes, []);
     let before = fs::read(folder.join("song.jsonl")).unwrap();
     let first = rename(&mut song, "One");
     saver.save(&song);
@@ -100,7 +100,7 @@ fn a_song_is_saved_and_opened_again() {
         notes,
         ..
     } = open(&folder, all_nodes()).unwrap();
-    assert_eq!(notes, Vec::<String>::new());
+    assert_eq!(notes, []);
     super::is_same(&song, &opened);
     // Dropping it saves too.
     let mut song = opened;
@@ -150,7 +150,7 @@ fn a_song_made_before_its_saved_has_an_empty_history() {
         notes,
         ..
     } = open(&place.song(), all_nodes()).unwrap();
-    assert_eq!(notes, Vec::<String>::new());
+    assert_eq!(notes, []);
     is_as_made(&song);
     assert!(song.new_id(Kind::Note).number() > next_id.number());
     // From here on it's like any other.
@@ -459,7 +459,7 @@ fn killing_it_loses_nothing_that_was_saved() {
             .last()
             .unwrap_or(last);
         let mut opened = open(&folder, all_nodes()).unwrap();
-        assert_eq!(opened.notes, Vec::<String>::new());
+        assert_eq!(opened.notes, []);
         let song = &mut opened.song;
         let newest = song.since(0).next_back().unwrap().number;
         assert!(newest >= last[0], "{newest}: {last:?}");
@@ -492,6 +492,43 @@ fn people_are_saved_with_the_song() {
     // Whoever worked on it without being put in is there too.
     let unnamed: Vec<_> = again.people.unnamed().map(|one| one.who.id()).collect();
     assert_eq!(unnamed, ["person"]);
+}
+
+/// It's how whoever misses a recording knows when to read again, so it has to see every way that a file can come or change.
+#[test]
+fn a_glance_sees_what_has_changed() {
+    let place = Place::new();
+    let folder = place.song();
+    let opened = make(&folder, all_nodes()).unwrap();
+    let samples = opened.samples;
+    let file = samples.add(&b"a take"[..], Ending::Flac).unwrap();
+    let path = folder.join("samples").join(&file);
+    let mut seen = vec![samples.glance(&file)];
+    let mut is_new = |what: &str| {
+        let now = samples.glance(&file);
+        assert_eq!(now, samples.glance(&file), "{what}");
+        assert!(!seen.contains(&now), "{what}");
+        seen.push(now);
+    };
+    let aside = folder.join("aside");
+    fs::rename(&path, &aside).unwrap();
+    is_new("gone");
+    // As long as the first, and with its date.
+    let date = fs::metadata(&aside).unwrap().modified().unwrap();
+    fs::write(&path, "b take").unwrap();
+    let other = fs::File::options().append(true).open(&path).unwrap();
+    other.set_modified(date).unwrap();
+    is_new("another");
+    fs::remove_file(&path).unwrap();
+    fs::rename(&aside, path.with_extension("wav")).unwrap();
+    is_new("back, with another ending");
+    // It can't be looked at, and that isn't the same as nothing being there.
+    fs::remove_file(path.with_extension("wav")).unwrap();
+    std::os::unix::fs::symlink(&path, &path).unwrap();
+    is_new("in a circle");
+    // A song can't ask for a file that isn't one of these.
+    fs::write(folder.join("x.wav"), "x").unwrap();
+    assert_eq!(samples.glance("../x.wav"), Glance::default());
 }
 
 #[test]
@@ -623,7 +660,7 @@ fn a_copy_has_the_song_and_its_recordings_and_no_history() {
     let song = opened.song.clone();
     let copied = song::saving::copy(&to, song, &opened.samples, || true).unwrap();
     assert_eq!(copied.notes.len(), 1, "{:?}", copied.notes);
-    assert!(copied.notes[0].contains("Gone"), "{:?}", copied.notes);
+    assert!(copied.notes[0].says.contains("Gone"), "{:?}", copied.notes);
     assert_eq!(fs::read(to.join("samples").join(&kick)).unwrap(), b"a kick");
     assert_eq!(names(&to.join("samples")), [kick]);
     assert_eq!(copied.song.since(0).count(), 0);

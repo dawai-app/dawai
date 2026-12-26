@@ -21,6 +21,7 @@ use bars::Bars;
 pub use change::{First, Stays};
 use heard::{Placed, listen, timeline};
 use moves::in_the_arrangement;
+pub(crate) use moves::{WITHIN, as_kept, can_be, had_by_hand, part_of};
 pub use round::{GoesRound, Top};
 
 /// So many notes, clips and points one keep writes at most, so that doing it doesn't hold up the song for long. Timed right at it,
@@ -94,6 +95,8 @@ pub struct Keep {
     /// Where it goes in the song.
     pub at: Ticks,
     pub until: Ticks,
+    /// That's not where it was heard. Also if the song jumped or went round meanwhile, so that it was heard at no one place.
+    pub is_elsewhere: bool,
     /// The clips that go, or lose a part.
     pub replaces: Vec<Replaced>,
     /// Automation of clips that isn't kept, because it or its loop changed while it played, or the node is gone: the track, the
@@ -315,6 +318,7 @@ impl Stage {
             most,
             at,
             until: end(at),
+            is_elsewhere,
             replaces: vec![],
             left_out: vec![],
             moved: BTreeMap::new(),

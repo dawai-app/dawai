@@ -1,0 +1,10 @@
+{
+  "is": "recording",
+  "recording": {
+    "by": "p1",
+    "writing": [
+      {"set": "n21", "field": "set.cutoff", "from": 64, "on": true},
+      {"set": "n21", "field": "set.resonance", "in": "c4", "from": 1.5, "on": false}
+    ]
+  }
+}

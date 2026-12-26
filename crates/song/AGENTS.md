@@ -8,3 +8,7 @@
 - **`tests/words.rs` only proves the mixes it lists:** try odd mixes in one edit, such as deleting a track and disconnecting another, or joined edits that cancel out.
 - **A test's model can share the code's fault:** compare it with what callers need (`crates/tools/src/seen.rs` relies on `last_changed`).
 - **Compare `Records::odd()` with `odd_after(facts)`** also after turning a cable or moving a node, not only after removing one.
+- **`Desk::does` in `tests/common/desk.rs` panics when an edit rightly changes nothing:** in a random test look at `draft.done().0.is_empty()` first, and still compare with the model.
+- **A rule about sound getting louder:** list the ways to wire round it (before, after, beside, one end kept) and test each by sound.
+- **Once a `saver` is closed its folder takes no more writing or removing,** so a test tidies before `saver.close`.
+- **A rule that goes by an outcome's list** (such as `cut`): check what `SongDraft::done` leaves out of it (#1361).

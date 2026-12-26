@@ -2,7 +2,7 @@
 use crate::clips::{Plays, Span, notes, spans};
 use crate::ids::{beside_mute, cable_id, copy_id, node_id};
 use crate::nodes::{SOUND, TRIGGER, VOICES_LEAVE};
-use crate::performed::Performed;
+use crate::performed::{Given, Performed};
 use crate::recordings::{Made, Recordings};
 use crate::values::{at, number, points};
 use engine::plan::Node;
@@ -62,6 +62,11 @@ impl Translator {
                 _ => {}
             }
         }
+    }
+
+    /// Lets go of every recording that isn't among these any more. Otherwise it's kept until the plan after the next.
+    pub fn forgets_recordings(&mut self, all: &Recordings) {
+        self.made.forgets(all);
     }
 
     /// The whole song as it is now, with what's performed beside it. A recording that isn't loaded is left empty in it.
@@ -184,21 +189,13 @@ impl Work<'_> {
     /// The notes of its clips, with what a player gives in the place of one time round, or of all of them for a while.
     fn plays(&mut self, track: Id) -> Result<Vec<engine::Pattern>, String> {
         let given = self.performed.players.get(&track);
-        let given = given.and_then(|player| player.given.as_ref());
+        let given = given.map_or(&[][..], |player| &player.given[..]);
         let counts = match self.performed.tracks.get(&track) {
             None | Some(Plays::Timeline) => Some(Clock::Song),
             Some(Plays::Clip { .. }) => Some(Clock::Running),
             Some(Plays::Nothing) => None,
         };
-        let whole = given.filter(|given| given.clip.is_none());
-        let whole = whole.zip(counts).map(|(given, counts)| engine::Pattern {
-            counts,
-            from: given.begins,
-            to: Some(Ticks(given.from.0 + given.long.0)),
-            round: given.long,
-            into: Ticks(given.begins.0 - given.from.0),
-            notes: given.notes.clone(),
-        });
+        let whole: Vec<&Given> = given.iter().filter(|given| given.clip.is_none()).collect();
         let patterns = |span: &Span| {
             let notes = match self.kept.notes.get(&span.clip) {
                 Some(notes) => notes.clone(),
@@ -208,17 +205,28 @@ impl Work<'_> {
                     made
                 }
             };
-            Ok(match given.map(|given| (given, given.clip)) {
-                Some((given, None)) => span.without(given, notes),
-                Some((given, Some(clip))) if clip == span.clip => span.with(given, notes),
-                _ => vec![span.pattern(notes)],
+            let its = given.iter().find(|given| given.clip == Some(span.clip));
+            Ok(match its {
+                Some(given) => span.with(given, notes),
+                None => span.without(&whole, notes),
             })
         };
         let all: Result<Vec<_>, String> = self.spans.iter().map(patterns).collect();
         let mut all: Vec<engine::Pattern> = all?.into_iter().flatten().collect();
         // The engine takes them in order only.
-        if let Some(whole) = whole {
-            all.insert(all.partition_point(|one| one.from < whole.from), whole);
+        let Some(counts) = counts else {
+            return Ok(all);
+        };
+        for given in whole {
+            let its = engine::Pattern {
+                counts,
+                from: given.begins,
+                to: Some(Ticks(given.from.0 + given.long.0)),
+                round: given.long,
+                into: Ticks(given.begins.0 - given.from.0),
+                notes: given.notes.clone(),
+            };
+            all.insert(all.partition_point(|one| one.from < its.from), its);
         }
         Ok(all)
     }
@@ -278,7 +286,8 @@ impl Work<'_> {
         let value = value.transpose()?;
         let along = curves.iter().filter(|curve| curve.of.id == setting.id);
         let curve = set_along(along, value.unwrap_or(setting.start));
-        Ok(curve.map(Set::Curve).or(value.map(Set::Still)))
+        let own = curve.map(Set::Curve).or(value.map(Set::Still));
+        Ok(self.performed.in_first_loops(id, setting, own))
     }
 
     /// The curves that move this node's settings now: the arrangement's, and those of the clips its track plays.
@@ -511,7 +520,7 @@ fn definition(records: &Records, node: Id) -> Result<&'static Def, String> {
     is.and_then(find).ok_or_else(|| wrong(node))
 }
 
-fn own(records: &Records, track: Id, part: Part) -> Result<Id, String> {
+pub(crate) fn own(records: &Records, track: Id, part: Part) -> Result<Id, String> {
     let own = records.own_node(track, part);
     own.ok_or_else(|| format!("{track} has none of the nodes that every track has"))
 }

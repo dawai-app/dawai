@@ -308,10 +308,10 @@ fn what_is_too_high_to_play_is_taken_out() {
 #[test]
 fn a_recording_is_exact_on_its_own_samples_and_silent_outside_itself() {
     let mut audio = recorded(3100.0, 48_000.0);
-    audio.sound = audio.sound[..1000].into();
+    audio.sound = (0..1000).filter_map(|i| audio.sound.get(i)).collect();
     let reader = Reader::new();
     for i in 0..1000 {
-        assert_eq!(reader.read(&audio, i as f64, 1.0), audio.sound[i]);
+        assert_eq!(Some(reader.read(&audio, i as f64, 1.0)), audio.sound.get(i));
     }
     for outside in [-1.0, -40.5, 1000.0, 1040.5, -1e12, 1e12, 1e300, f64::NAN] {
         assert_eq!(reader.read(&audio, outside, 1.0), [0.0; 2]);
@@ -340,6 +340,41 @@ fn a_recording_is_exact_on_its_own_samples_and_silent_outside_itself() {
         let at = 322.0 + i as f64 / 5.0;
         let left = reader.read_round(&audio, at, 1.0, (310, 320))[0];
         assert!((left - tone(at)).abs() < 1e-3, "at {at} it's {left}");
+    }
+}
+
+#[test]
+fn a_recording_can_stay_at_its_edges_and_go_round_backwards() {
+    let audio = |sound: Vec<f32>| Audio {
+        rate: 48_000.0,
+        root: 60.0,
+        beats: None,
+        loops: None,
+        sound: sound.into_iter().map(|x| [x, -x]).collect(),
+    };
+    let reader = Reader::new();
+    // Nothing but 0.5, so staying at its edges it's 0.5 everywhere.
+    let half = audio(vec![0.5; 40]);
+    for at in [-1e300, -5.3, -0.5, 0.0, 7.25, 38.9, 39.0, 41.7, 1e12] {
+        let [left, right] = reader.read_held(&half, at, 1.0);
+        assert!(
+            (left - 0.5).abs() < 0.01 && right == -left,
+            "at {at} it's {left}"
+        );
+    }
+    assert_eq!(reader.read_held(&half, f64::NAN, 1.0), [0.0; 2]);
+    assert_eq!(reader.read_held(&audio(vec![]), 0.0, 1.0), [0.0; 2]);
+    // Down through a loop, it's the same as up through the same recording turned round.
+    let sound: Vec<f32> = (0..200).map(|i| (i as f32 * 12.9898).sin()).collect();
+    let turned = audio(sound.iter().rev().copied().collect());
+    let sound = audio(sound);
+    for (from, to) in [(60, 130), (60, 61), (60, 67), (0, 200)] {
+        for i in 0..3000 {
+            let at = 20.0 + i as f64 * 0.17;
+            let up = reader.read_round(&turned, at, 1.3, (200 - to, 200 - from));
+            let down = reader.read_round(&sound, 199.0 - at, -1.3, (from, to));
+            assert!((up[0] - down[0]).abs() < 1e-3, "{from} to {to}, at {at}");
+        }
     }
 }
 

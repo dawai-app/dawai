@@ -19,9 +19,9 @@ use crate::messages::{self, Answer, Fault, Now, Opened, SettingsNow};
 use crate::performs;
 use crate::songs::{self, OfSongs, SongsAnswer, SongsAsked, SongsWent};
 use crate::steps::{self, MadeUp};
-use crate::{Dawai, Heard, Line, TryNote};
+use crate::{Dawai, Heard, Line, Of, TryNote, TrySound};
 use serde_json::{Map, Value as Json, json};
-use song::{AddSample, By, Id, Step, Who};
+use song::{AddSample, By, Id, Kind, Step, Who};
 use stage::{Act, Ask, Is, Item, Loops, Refused, Sort, Stage, Things};
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Weak};
@@ -40,9 +40,10 @@ const SLOW: &str =
     "the disk is slow, so the last changes aren't on it yet. dawai is still saving them";
 
 /// What can always be asked for. `file` is to bring a sound file, over a connection of its own.
-const TAKES: [&str; 38] = [
+const TAKES: &[&str] = &[
     "edit",
     "turn",
+    "record",
     "undo",
     "cancel",
     "stop_agents",
@@ -64,6 +65,7 @@ const TAKES: [&str; 38] = [
     "let_go_tempo",
     "give_tempo_back",
     "try_note",
+    "try_sound",
     "let_go_note",
     "volume",
     "save",
@@ -73,12 +75,15 @@ const TAKES: [&str; 38] = [
     "find",
     "would_keep",
     "keep",
+    "keep_notes",
     "export",
     "cancel_export",
+    "show_export",
     "measure",
     "cancel_measure",
     "file",
     "chosen",
+    "here",
 ];
 /// How many of the next bars a window is told.
 const BARS: usize = 8;
@@ -128,6 +133,21 @@ pub struct Volume {
     pub is_muted: bool,
     /// This dawai has nothing to play on, and never will.
     pub has_no_sound: bool,
+}
+
+/// Why the recording of a sample can't be heard.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NotHere {
+    Loading,
+    Missing,
+    /// With the reader's reason, a sentence for a person.
+    CantBeRead(String),
+    /// In bytes: what it needs, and what the others use of what there is.
+    DoesntFit {
+        needs: u64,
+        used: u64,
+        limit: u64,
+    },
 }
 
 /// The quietest that isn't off, in dB.
@@ -191,6 +211,10 @@ pub struct Windows {
     keeps_looked: Option<Instant>,
     /// When it was last looked how far the exports and the measurement are.
     exports_looked: Option<Instant>,
+    /// When windows were last told which samples can't be heard.
+    loading_told: Option<Instant>,
+    /// More has loaded since then.
+    owes_loading: bool,
     /// What they were last told of where it is.
     told: Option<Playback>,
     /// What they were last told of the settings that move.
@@ -226,6 +250,8 @@ struct Window {
     listing: Weak<()>,
     /// Is there while an export is being taken on for it.
     exporting: Weak<()>,
+    /// Is there while Finder is asked to show an export for it.
+    showing: Weak<()>,
 }
 
 /// What became of one request.
@@ -303,6 +329,8 @@ impl Windows {
             heard: None,
             keeps_looked: None,
             exports_looked: None,
+            loading_told: None,
+            owes_loading: false,
             told: None,
             names: 0,
             wants: vec![],
@@ -533,6 +561,7 @@ impl Windows {
                 hands: BTreeMap::new(),
                 listing: Weak::new(),
                 exporting: Weak::new(),
+                showing: Weak::new(),
             });
             (self.windows.len() - 1, 0)
         });
@@ -621,17 +650,43 @@ impl Windows {
             solo: messages::solo(&stage.soloed(), &stage.unheard_by_solo()),
             bars: messages::bars(&stage.next_bars(BARS)),
             moved: messages::moved(&settings),
-            taken: messages::taken(&settings),
+            taken: messages::taken(&settings, &stage.coming_back()),
+            recording: messages::recording(stage.recording().as_ref()),
             tempo_taken: messages::tempo_taken(stage.tempo_taken()),
             turned_on: messages::turned_on(stage.turned_on()),
             given: messages::given(&stage.given()),
-            players: messages::players(&stage.players(), &waiting, &stage.players_left_out()),
+            players: messages::players(
+                &stage.players(),
+                &stage
+                    .players()
+                    .into_iter()
+                    .map(|(id, _)| (id, stage.not_heard(id), stage.settings_of(id)))
+                    .collect::<Vec<_>>(),
+                &waiting,
+                &stage.players_left_out(),
+                [stage.song().records(), stage.sound()],
+            ),
             keeps: messages::keeps(stage.changeable()),
             exports: exports::told(&dawai.exports(), &self.you),
             measuring: measuring::told(dawai.measurement().as_ref()),
             ..self.now.clone()
         };
+        // While a song opens, each recording that arrives makes another list of all that are left.
+        let not_loaded = messages::not_loaded(&dawai.not_loaded());
+        let is_new = not_loaded != self.now.not_loaded;
+        let lately = |at: Instant| at.elapsed() < Self::WATCHES;
+        let can_wait = |now: &Json| {
+            !has_changed
+                && self.loading_told.is_some_and(lately)
+                && messages::only_loaded_on(&self.now.not_loaded, now)
+        };
+        self.owes_loading = is_new && self.is_anyone_there() && can_wait(&not_loaded);
+        if is_new && !self.owes_loading {
+            now.not_loaded = not_loaded;
+            self.loading_told = Some(Instant::now());
+        }
         now.saving = messages::saving(&dawai.saving());
+        now.troubles = messages::troubles(&dawai.troubles());
         now.volume = messages::volume(&dawai.volume());
         if has_changed || now.next.is_null() {
             now.next = messages::next(stage.song().next_undo(&self.you));
@@ -656,9 +711,11 @@ impl Windows {
         let new = now.since(&self.now);
         let soloed = now.solo_since(&self.now);
         let taken = now.taken_since(&self.now);
+        let recording = now.recording_since(&self.now);
         let tempo_taken = now.tempo_taken_since(&self.now);
         let turned_on = now.turned_on_since(&self.now);
         let given = now.given_since(&self.now);
+        let not_loaded = now.not_loaded_since(&self.now);
         let players = now.players_since(&self.now);
         let keeps = now.keeps_since(&self.now);
         all.extend(new.into_iter().map(|text| (None, Text::new(text.into()))));
@@ -680,9 +737,11 @@ impl Windows {
         // After the changes, so no window shows a value in between that nobody heard.
         all.extend(moved.map(|text| (None, Text::new(text.into()))));
         all.extend(taken.map(|text| (None, Text::new(text.into()))));
+        all.extend(recording.map(|text| (None, Text::new(text.into()))));
         all.extend(tempo_taken.map(|text| (None, Text::new(text.into()))));
         all.extend(turned_on.map(|text| (None, Text::new(text.into()))));
         all.extend(given.map(|text| (None, Text::new(text.into()))));
+        all.extend(not_loaded.map(|text| (None, Text::new(text.into()))));
         all.extend(players.map(|text| (None, Text::new(text.into()))));
         all.extend(keeps.map(|text| (None, Text::new(text.into()))));
         // And so a window still has a track as soloed when it's told that it was removed, and can say so.
@@ -729,8 +788,22 @@ impl Windows {
         }
     }
 
-    /// How often it's looked how far exports and a measurement are.
+    /// How often it's looked how far exports and a measurement are, and at most how often windows hear that more has loaded.
     pub const WATCHES: Duration = Duration::from_millis(100);
+
+    /// Whether windows still have to hear that more has loaded. Then call [`tell_loading`](Self::tell_loading) again after
+    /// [`WATCHES`](Self::WATCHES).
+    pub fn owes_loading(&self) -> bool {
+        self.owes_loading
+    }
+
+    /// So the last recording that loads is always told, also if nothing else is news after it.
+    pub fn tell_loading(&mut self, dawai: &impl Dawai) {
+        let lately = |at: Instant| at.elapsed() < Self::WATCHES;
+        if self.owes_loading && !self.loading_told.is_some_and(lately) {
+            self.tell(dawai, None);
+        }
+    }
 
     /// Whether windows have been told of an export or a measurement that hasn't ended. Then call
     /// [`tell_far`](Self::tell_far) again after [`WATCHES`](Self::WATCHES).
@@ -847,11 +920,15 @@ impl Windows {
     }
 
     fn asked(&mut self, window: usize, ask: Map<String, Json>, dawai: &mut impl Dawai) {
-        // The only thing that has no number, because nothing comes of it that a window would want to know.
-        if ask.get("is").and_then(Json::as_str) == Some("chosen") {
-            self.chose = Some(self.windows[window].line);
-            let what = Chosen::read(&ask, dawai.stage().song().records());
-            return dawai.chooses(what);
+        // Two things have no number, because nothing comes of them that a window would want to know.
+        match ask.get("is").and_then(Json::as_str) {
+            Some("chosen") => {
+                self.chose = Some(self.windows[window].line);
+                let what = Chosen::read(&ask, dawai.stage().song().records());
+                return dawai.chooses(what);
+            }
+            Some("here") => return dawai.a_person_is_here(),
+            _ => {}
         }
         let Some(number) = ask.get("ask").and_then(Json::as_u64) else {
             // It can't be answered, and no window of ours does this.
@@ -902,6 +979,10 @@ impl Windows {
             OfSongs::Export(_) => (
                 &mut self.windows[window].exporting,
                 "dawai is still busy with the last export you asked for. Try again in a moment.",
+            ),
+            OfSongs::ShowExport(_) => (
+                &mut self.windows[window].showing,
+                "dawai is still waiting for Finder. Try again in a moment.",
             ),
             OfSongs::NewKey => (
                 &mut self.making_a_key,
@@ -1077,7 +1158,8 @@ impl Windows {
                     Err(Not::Wrong(wrong)) => return Answer::wrong(number, &wrong),
                     Err(Not::Refused { refusal, step, new }) => {
                         let refused = Refused::Song(refusal);
-                        return Answer::refused(number, &refused, &new, &self.you).at_step(step);
+                        return Answer::refused(number, &refused, &new, &self.you, dawai.people())
+                            .at_step(step);
                     }
                     Err(Not::Here { not, step, new }) => {
                         return Answer::not_here(number, &not, &new).at_step(Some(step));
@@ -1117,7 +1199,8 @@ impl Windows {
                             Refused::Song(refusal) => edit.step_behind(refusal),
                             _ => None,
                         };
-                        Answer::refused(number, &refused, &edit.new, &self.you).at_step(step)
+                        Answer::refused(number, &refused, &edit.new, &self.you, dawai.people())
+                            .at_step(step)
                     }
                 }
             }
@@ -1151,32 +1234,58 @@ impl Windows {
                     }
                 }
             }
-            ("try_note", _) => {
+            ("try_note" | "try_sound", _) => {
                 let whole = |name: &str| ask.get(name).and_then(Json::as_u64);
-                let track = ask.get("track").and_then(Json::as_str);
-                let track = track.and_then(|id| id.parse::<Id>().ok());
-                let (Some(track), Some(note)) = (track, whole("note")) else {
-                    return Answer::cannot(
-                        number,
-                        "a note needs its track and a number of its own",
-                    );
+                let id = |name: &str| {
+                    let id = ask.get(name).and_then(Json::as_str);
+                    id.and_then(|id| id.parse::<Id>().ok())
                 };
                 let in_range = |name, from| {
                     let x = whole(name).filter(|x| (from..=127).contains(x))?;
                     u8::try_from(x).ok()
                 };
-                let (Some(pitch), Some(velocity)) = (in_range("pitch", 0), in_range("velocity", 1))
-                else {
+                let Some(note) = whole("note") else {
+                    return Answer::cannot(number, "a note needs a number of its own");
+                };
+                let note = (self.windows[window].line, note);
+                let (pitch, velocity) = (in_range("pitch", 0), in_range("velocity", 1));
+                let is_sound = what == "try_sound";
+                let has_pitch = pitch.is_some() || is_sound && ask.get("pitch").is_none();
+                let Some(velocity) = velocity.filter(|_| has_pitch) else {
                     let wrong = "a note's pitch goes from 0 to 127, and its velocity from 1 to 127";
                     return Answer::cannot(number, wrong);
                 };
-                let note = (self.windows[window].line, note);
-                let tried = TryNote {
-                    track,
-                    pitch,
-                    velocity,
+                let sound = ask.get("sound").and_then(Json::as_str);
+                let tried = match (is_sound, id("track"), pitch) {
+                    (false, Some(track), Some(pitch)) => dawai.try_note(
+                        note,
+                        TryNote {
+                            track,
+                            pitch,
+                            velocity,
+                        },
+                    ),
+                    (true, ..) => {
+                        let of = match (sound, id("sample")) {
+                            (Some(sound), None) => Of::Sound(sound),
+                            (None, Some(sample)) => Of::Recording(sample),
+                            _ => {
+                                let wrong = "it takes `sound` or `sample`, one of them";
+                                return Answer::cannot(number, wrong);
+                            }
+                        };
+                        dawai.try_sound(
+                            note,
+                            TrySound {
+                                of,
+                                pitch,
+                                velocity,
+                            },
+                        )
+                    }
+                    _ => return Answer::cannot(number, "a note needs its track"),
                 };
-                match dawai.try_note(note, tried) {
+                match tried {
                     Ok(silent) => {
                         // So that levels are looked at from now on, also while the song is stopped.
                         self.heard = Some(Instant::now());
@@ -1194,15 +1303,42 @@ impl Windows {
             },
             ("undo", Some(which)) => match dawai.undo(which, Ask::person(by)) {
                 Ok(asked) => Answer::done(number, Some(asked.number), &nothing_new),
-                Err(refused) => Answer::refused(number, &refused, &nothing_new, &self.you),
+                Err(refused) => {
+                    let before = dawai.stage().song().undo_before(&self.you, which);
+                    Answer::refused(number, &refused, &nothing_new, &self.you, dawai.people())
+                        .before(before)
+                }
             },
             ("cancel", Some(which)) => match dawai.cancel(which, by) {
                 Ok(cancelled) => Answer::done(number, cancelled.undo, &nothing_new),
-                Err(refused) => Answer::refused(number, &refused, &nothing_new, &self.you),
+                Err(refused) => {
+                    Answer::refused(number, &refused, &nothing_new, &self.you, dawai.people())
+                }
             },
+            ("record", _) => {
+                let on = match ask.get("set").and_then(Json::as_str) {
+                    Some("on") => true,
+                    Some("off") => false,
+                    _ => {
+                        return Answer::cannot(
+                            number,
+                            "it doesn't say whether to turn it on or off",
+                        );
+                    }
+                };
+                match dawai.records(on, by) {
+                    Ok(_) if on => Answer::done(number, None, &nothing_new),
+                    Ok(over) => Answer::recorded(number, &over),
+                    Err(refused) => {
+                        Answer::refused(number, &refused, &nothing_new, &self.you, dawai.people())
+                    }
+                }
+            }
             ("stop_agents", _) => match dawai.stop_agents(by) {
                 Ok(stopped) => Answer::stopped(number, &stopped),
-                Err(refused) => Answer::refused(number, &refused, &nothing_new, &self.you),
+                Err(refused) => {
+                    Answer::refused(number, &refused, &nothing_new, &self.you, dawai.people())
+                }
             },
             ("undo" | "cancel", None) => {
                 Answer::cannot(number, "it doesn't say the number of a change")
@@ -1264,7 +1400,9 @@ impl Windows {
                 let title = dawai.stage().title_of(loops);
                 match dawai.cue(&title, vec![Act::Loop(loops)], Ask::person(by)) {
                     Ok(_) => Answer::done(number, None, &nothing_new),
-                    Err(refused) => Answer::refused(number, &refused, &nothing_new, &self.you),
+                    Err(refused) => {
+                        Answer::refused(number, &refused, &nothing_new, &self.you, dawai.people())
+                    }
                 }
             }
             (
@@ -1279,12 +1417,20 @@ impl Windows {
                 };
                 match dawai.performs(&asked.title, asked.acts, asked.when, by) {
                     Ok(_) => Answer::done(number, None, &nothing_new),
-                    Err(refused) => Answer::refused(number, &refused, &nothing_new, &self.you),
+                    Err(refused) => {
+                        Answer::refused(number, &refused, &nothing_new, &self.you, dawai.people())
+                    }
                 }
             }
             ("would_keep" | "keep", _) => {
                 let does = what == "keep";
                 keeps::carry_out(number, does, &ask, by, &self.you, dawai)
+            }
+            ("keep_notes", _) => {
+                let player = ask.get("player").and_then(Json::as_str);
+                let player = player.and_then(|id| id.parse::<Id>().ok());
+                let player = player.filter(|id| id.kind() == Kind::Player);
+                keeps::keep_notes(number, player, by, &self.you, dawai)
             }
             ("find", _) => find(number, &ask, dawai.stage(), &self.you),
             (ADDRESS, _) => match dawai.address() {
@@ -1345,13 +1491,17 @@ impl Windows {
                     window.hands.insert(group, step);
                     Answer::done(number, None, &nothing_new)
                 }
-                Err(refused) => Answer::refused(number, &refused, &nothing_new, &self.you),
+                Err(refused) => {
+                    Answer::refused(number, &refused, &nothing_new, &self.you, dawai.people())
+                }
             };
         }
         window.hands.remove(&group);
         match dawai.lets_go(step, asks) {
             Ok(asked) => Answer::done(number, asked.map(|a| a.number), &nothing_new),
-            Err(refused) => Answer::refused(number, &refused, &nothing_new, &self.you),
+            Err(refused) => {
+                Answer::refused(number, &refused, &nothing_new, &self.you, dawai.people())
+            }
         }
     }
 
@@ -1376,7 +1526,7 @@ impl Windows {
     pub fn heard_after_fault(&mut self, heard: Heard, now: &Fault) {
         match heard {
             Heard::Came { line, to, hello } => {
-                self.hello(line, &to, &hello, &TAKES, Opened::default());
+                self.hello(line, &to, &hello, TAKES, Opened::default());
                 to.begin(Text::new(messages::fault(now).into()));
             }
             Heard::Asked { line, ask } => {
@@ -1388,7 +1538,7 @@ impl Windows {
                     } else {
                         let (wrong, fix) = (now.wrong.to_string(), now.fix.to_string());
                         let why = stage::Refused::Stage { wrong, fix };
-                        Answer::refused(number, &why, &MadeUp::new(), &self.you)
+                        Answer::refused(number, &why, &MadeUp::new(), &self.you, &[])
                     };
                     self.keep(window, number, Said::Now(answer.clone()));
                     if let Some(to) = &self.windows[window].to {
@@ -1437,7 +1587,13 @@ fn sort_shown(is: Is) -> usize {
 fn find(number: u64, ask: &Map<String, Json>, stage: &Stage, you: &Who) -> Answer {
     let refused = |wrong: String, fix: &str| {
         let fix = fix.into();
-        Answer::refused(number, &Refused::Stage { wrong, fix }, &MadeUp::new(), you)
+        Answer::refused(
+            number,
+            &Refused::Stage { wrong, fix },
+            &MadeUp::new(),
+            you,
+            &[],
+        )
     };
     let Some(asked) = ask.get("for").and_then(Json::as_str) else {
         return Answer::cannot(number, "it doesn't say what to search for");

@@ -6,11 +6,11 @@ use link::{
 };
 use song::{By, Id, Song, Step, Who};
 use stage::{
-    Act, Ask, Asked, Cancelled, CantKeep, First, Keep, KeepPress, NotKept, Refused, Stage,
-    StoppedAgents, When,
+    Act, Ask, Asked, Cancelled, CantKeep, First, Keep, KeepPress, NotKept, RecordingOver, Refused,
+    Stage, StoppedAgents, When,
 };
 use std::net::{Ipv4Addr, TcpListener};
-use std::sync::mpsc::{Sender, channel};
+use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
 use std::thread;
 use std::time::Duration;
 use time::Ticks;
@@ -41,6 +41,7 @@ pub struct Program {
     pub playback: Playback,
     pub people: Vec<Someone>,
     pub saving: Saving,
+    pub troubles: Vec<song::saving::Trouble>,
     pub volume: Volume,
     /// The last change that's on its disk.
     pub saved: u64,
@@ -51,17 +52,22 @@ pub struct Program {
     pub moving: Vec<stage::Moving>,
     /// The notes that are held, each by its connection and the window's number for it.
     pub held: Vec<((u64, u64), link::TryNote)>,
+    /// And those on sounds that aren't in the song: which sound, its pitch and velocity.
+    pub held_sounds: Vec<((u64, u64), (String, Option<u8>, u8))>,
     /// What's said of a note that's tried.
     pub silent: Result<Option<link::Silent>, String>,
     pub run: u64,
     /// What windows asked about other songs.
     pub songs: Vec<SongsAsked>,
     pub exports: Vec<link::Export>,
+    pub not_loaded: Vec<(Id, link::NotHere)>,
     pub measurement: Option<link::Measurement>,
     /// What takes in the next file that a window brings.
     pub takes: Option<Box<dyn link::TakesFile>>,
     /// How many of those are over.
     pub over: usize,
+    /// How often the person was at a window.
+    pub here: usize,
 }
 
 pub fn someone(id: &str, name: &str, is_person: bool) -> Someone {
@@ -127,11 +133,34 @@ impl Dawai for Program {
         self.held.push((by, note));
         Ok(silent)
     }
+    fn try_sound(
+        &mut self,
+        by: (u64, u64),
+        sound: link::TrySound,
+    ) -> Result<Option<link::Silent>, String> {
+        let silent = self.silent.clone()?;
+        let of = match sound.of {
+            link::Of::Sound(id) => id.to_string(),
+            link::Of::Recording(id) => id.to_string(),
+        };
+        self.held_sounds
+            .push((by, (of, sound.pitch, sound.velocity)));
+        Ok(silent)
+    }
     fn let_go_note(&mut self, by: (u64, u64)) {
         self.held.retain(|(its, _)| *its != by);
+        self.held_sounds.retain(|(its, _)| *its != by);
     }
     fn lets_go_of_notes(&mut self, line: u64) {
         self.held.retain(|((its, _), _)| *its != line);
+        self.held_sounds.retain(|((its, _), _)| *its != line);
+    }
+    fn records(&mut self, on: bool, by: By) -> Result<RecordingOver, Refused> {
+        if on {
+            self.stage.starts_recording(&by.who);
+            return Ok(RecordingOver::default());
+        }
+        self.stage.stops_recording(&by)
     }
     fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
         self.stage.undo(number, ask)
@@ -219,6 +248,9 @@ impl Dawai for Program {
     fn moving(&mut self) -> Vec<stage::Moving> {
         self.moving.clone() // crates/dawai tries that, with nodes that sound
     }
+    fn a_person_is_here(&mut self) {
+        self.here += 1;
+    }
     fn volume(&self) -> Volume {
         self.volume
     }
@@ -227,6 +259,9 @@ impl Dawai for Program {
     }
     fn saving(&self) -> Saving {
         self.saving.clone()
+    }
+    fn troubles(&self) -> Vec<song::saving::Trouble> {
+        self.troubles.clone()
     }
     fn saved(&self) -> u64 {
         self.saved
@@ -240,6 +275,9 @@ impl Dawai for Program {
     fn cancel_export(&mut self, number: u64, _: &Who) -> bool {
         let one = self.exports.iter_mut().find(|one| one.number == number);
         one.map(|one| one.how = link::ExportIs::Cancelled).is_some()
+    }
+    fn not_loaded(&self) -> Vec<(Id, link::NotHere)> {
+        self.not_loaded.clone()
     }
     fn measurement(&self) -> Option<link::Measurement> {
         self.measurement.clone()
@@ -316,6 +354,7 @@ impl Desk {
                 playback: Playback::default(),
                 people: vec![someone("p1", "Anna", true)],
                 saving: Saving::Yes,
+                troubles: vec![],
                 volume: Volume {
                     db: Some(-24.0),
                     ..Volume::default()
@@ -327,16 +366,31 @@ impl Desk {
                 clipped: 0,
                 moving: vec![],
                 held: vec![],
+                held_sounds: vec![],
                 silent: Ok(None),
                 run: 0,
                 songs: vec![],
                 exports: vec![],
+                not_loaded: vec![],
                 measurement: None,
                 takes: None,
                 over: 0,
+                here: 0,
             };
             let mut is_right = true;
-            for work in asked {
+            loop {
+                // As the program, it wakes up by itself while windows still have something to hear.
+                let work = match windows.owes_loading() {
+                    true => match asked.recv_timeout(Duration::from_millis(5)) {
+                        Err(RecvTimeoutError::Timeout) => {
+                            windows.tell_loading(&program);
+                            continue;
+                        }
+                        work => work.ok(),
+                    },
+                    false => asked.recv().ok(),
+                };
+                let Some(work) = work else { break };
                 match work {
                     Work::Heard(heard) if is_right => windows.heard(heard, &mut program),
                     Work::Heard(heard) => windows.heard_after_fault(heard, &FAULT),

@@ -189,7 +189,10 @@ impl OpenSong {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use song::{By, Kind, Step, Value, Who};
+    use stage::{Act, Ended, PlayerIs, When};
     use std::sync::mpsc::channel;
+    use time::Ticks;
 
     #[test]
     fn whoever_waits_for_a_try_is_told_when_another_song_opens() {
@@ -206,5 +209,63 @@ mod tests {
         runs.for_another_song();
         let went = told.try_recv().unwrap();
         assert_eq!(went, [Err(Stopped::LetGo), Err(Stopped::LetGo)]);
+    }
+
+    /// The song is paused in a loop that isn't there yet, and then that fails.
+    #[test]
+    fn what_becomes_of_a_player_while_its_paused_is_news() {
+        let by = || By::new(&Who::new("a1"), 0, 1);
+        let mut song = crate::test_song(1).unwrap();
+        let clip = song.records().of(Kind::Clip).next().unwrap().0;
+        let player = song.new_id(Kind::Player);
+        let fields: [(&str, Value); 5] = [
+            ("name", "Player".into()),
+            ("on", clip.into()),
+            ("code", "function loop() { return [] }".into()),
+            ("seed", 1i64.into()),
+            ("by", "Agent".into()),
+        ];
+        song.edit(vec![Step::make(player, fields)], by()).unwrap();
+        // Whatever it's asked goes wrong.
+        let wrong = r#"echo ready; read -r asked; echo '{"wrong":"no"}'"#;
+        let helper = Helper {
+            program: "/bin/sh".into(),
+            words: vec!["-c".into(), wrong.into()],
+        };
+        let mut open = OpenSong::new(song, Moves::Steps).runs_players_by(helper);
+        open.stage.play();
+        let start = vec![Act::StartPlayer { player }];
+        let now = stage::Ask::agent(by()).at(When::Now);
+        open.stage.cue("start", start, now).unwrap();
+        for (id, _) in open.stage.loops_to_run() {
+            let gave = Gave {
+                notes: Some(vec![]),
+                ..Gave::default()
+            };
+            open.stage.loop_came(id, Ok(gave), &tools::settings_called);
+        }
+        open.stage.pause();
+        // Into another loop. It's handed to the helper here, so that nothing has looked for the answer before `wake` does.
+        open.stage.jump(Ticks(960));
+        let is = open.stage.player(player);
+        assert!(matches!(is, PlayerIs::Running { .. }), "{is:?}");
+        let Runs {
+            helper, playing, ..
+        } = &mut open.runs;
+        for (id, ask) in open.stage.loops_to_run() {
+            playing.runner(helper.as_ref()).unwrap().play(id, ask);
+            playing.away += 1;
+        }
+        assert!(open.wake(), "it has failed");
+        let is = open.stage.player(player);
+        let failed = matches!(
+            is,
+            PlayerIs::Ended {
+                how: Ended::Failed { .. },
+                ..
+            }
+        );
+        assert!(failed, "{is:?}");
+        assert!(!open.wake(), "nothing is new");
     }
 }

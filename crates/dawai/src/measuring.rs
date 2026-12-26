@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 use time::Ticks;
-use tools::{Found, Measuring, Silence, Sound, Stretch};
+use tools::{Found, Measuring, NotLoaded, Silence, Sound, Stretch};
 
 /// Belongs to the program, so that no number comes twice. What was measured belongs to the song.
 pub(crate) struct Measurements {
@@ -30,7 +30,7 @@ pub(crate) struct Asked {
     pub bars: Stretch,
     pub after: u64,
     pub not_landed: Vec<u64>,
-    pub missing: Vec<String>,
+    pub not_loaded: Vec<NotLoaded>,
 }
 
 /// Only this one is ever written to by its own work. So what comes late of one that has been replaced is never seen.
@@ -94,7 +94,9 @@ impl Measurements {
                 bars: (asked.bars.first, asked.bars.last),
                 after: asked.after,
                 not_landed: asked.not_landed,
-                missing: asked.missing,
+                missing: { asked.not_loaded.iter() }
+                    .map(|one| one.name.clone())
+                    .collect(),
                 how: MeasurementIs::Waiting,
             },
             how: Mutex::new(MeasurementIs::Waiting),
@@ -102,8 +104,11 @@ impl Measurements {
         });
         self.now = Some(one.clone());
         let (render, bars, first) = (asked.render, asked.bars, self.first.clone());
+        let not_loaded = asked.not_loaded;
         self.thread.ask(move || {
-            let went = catch_unwind(AssertUnwindSafe(|| measure(&one, render, bars, &first)));
+            let went = catch_unwind(AssertUnwindSafe(|| {
+                measure(&one, render, (bars, &not_loaded), &first)
+            }));
             one.becomes(went.unwrap_or_else(|_| fails("there was a fault in dawai".into())));
         });
         self.begun
@@ -133,11 +138,16 @@ fn fails(why: String) -> MeasurementIs {
 }
 
 /// On the thread for it.
-fn measure(one: &One, mut render: Render, bars: Stretch, first: &Renders) -> MeasurementIs {
+fn measure(
+    one: &One,
+    mut render: Render,
+    (bars, not_loaded): (Stretch, &[NotLoaded]),
+    first: &Renders,
+) -> MeasurementIs {
     if !waits(one, first) {
         return MeasurementIs::Cancelled;
     }
-    let measuring = match Measuring::bars(&render.song, bars) {
+    let measuring = match Measuring::bars(&render.song, bars, not_loaded) {
         Ok(measuring) => measuring,
         Err(why) => return fails(why),
     };
@@ -216,6 +226,7 @@ fn called(silence: Silence) -> &'static str {
         Silence::NoNotes => "no_notes",
         Silence::OutsideBoxes => "outside_boxes",
         Silence::NoRecording => "no_recording",
+        Silence::NotLoaded => "not_loaded",
         // If something broke, there are no numbers.
         Silence::Broke(_) | Silence::Unclear => "unclear",
     }

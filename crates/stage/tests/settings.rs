@@ -252,6 +252,124 @@ fn a_hand_that_lets_go_while_a_swap_waits_is_off() {
     is_held(&stage);
 }
 
+/// A multiply was between the two drives (#1469). What held the first one's amount is nothing to the second, which has it in dB too.
+#[test]
+fn what_held_a_setting_doesnt_come_back_with_another_node() {
+    let hand = Taker::Hand {
+        on: None,
+        before: None,
+        edits: vec![(None, 10.0.into())],
+    };
+    let ramp = Taker::Ramp {
+        cue: 7,
+        from: (Ticks(0), 10.0),
+        to: (Ticks(BAR), 10.0),
+    };
+    let value = 10.0.into();
+    for by in [hand, ramp, Taker::Left { value }] {
+        let (mut stage, node) = tried("drive");
+        does(&mut stage, Step::set(node, "set.amount", 6.0));
+        stage.play_to(100);
+        assert!(stage.takes(node, "amount", by, &Who::new("p1")));
+        let is_held = |stage: &Stage| {
+            assert_eq!(stage.settings().len(), 1);
+            assert_eq!(stage.is_at(node, "amount"), Some(10.0));
+        };
+        let is_free = |stage: &Stage| {
+            assert_eq!(list(stage), []);
+            assert_eq!(stage.is_at(node, "amount"), Some(6.0));
+        };
+        let undo = |stage: &mut Stage, number| {
+            let undo = stage.undo(number, Ask::person(self::by("p1")));
+            undo.unwrap().number
+        };
+        is_held(&stage);
+        let first = does(&mut stage, Step::set(node, "is", "multiply"));
+        assert_eq!(list(&stage), []);
+        // The first drive is back by an undo, and so is its hold.
+        let back = undo(&mut stage, first);
+        is_held(&stage);
+        // An agent brings the multiply again at the next bar. Until then the drive sounds, whatever else lands.
+        let again = stage.undo(back, Ask::agent(self::by("a1"))).unwrap();
+        assert!(again.waiting.is_some());
+        does(&mut stage, Step::set(node, "name", "Mine"));
+        is_held(&stage);
+        stage.play_to(SAMPLES + 100);
+        assert_eq!(list(&stage), []);
+        undo(&mut stage, again.number);
+        is_held(&stage);
+
+        does(&mut stage, Step::set(node, "is", "multiply"));
+        let second = does(&mut stage, Step::set(node, "is", "drive"));
+        is_free(&stage);
+        undo(&mut stage, second);
+        assert_eq!(list(&stage), []);
+    }
+}
+
+/// The multiply that a hand held came in the place of a drive, which came in the place of another multiply. Undoing both swaps
+/// brings that first one back, and nobody held that.
+#[test]
+fn a_hold_doesnt_go_to_the_node_from_before_the_one_it_was_on() {
+    let (mut stage, node) = tried("multiply");
+    does(&mut stage, Step::set(node, "set.amount", 6.0));
+    let drive = does(&mut stage, Step::set(node, "is", "drive"));
+    let multiply = does(&mut stage, Step::set(node, "is", "multiply"));
+    let edits = vec![(None, 10.0.into())];
+    let held = Taker::Hand {
+        on: None,
+        before: None,
+        edits,
+    };
+    assert!(stage.takes(node, "amount", held, &hand()));
+    for number in [multiply, drive] {
+        stage.undo(number, Ask::person(by("p1"))).unwrap();
+        assert_eq!(list(&stage), []);
+    }
+    assert_eq!(stage.is_at(node, "amount"), Some(6.0));
+}
+
+/// The hand never let go, so it has the new drive too. What was there before it was for the first one.
+#[test]
+fn a_hand_thats_still_on_a_knob_keeps_it_through_two_swaps() {
+    let (mut stage, node) = tried("drive");
+    does(&mut stage, Step::set(node, "set.amount", 6.0));
+    stage.play_to(100);
+    let left = Taker::Left { value: 20.0.into() };
+    assert!(stage.takes(node, "amount", left, &Who::new("a1")));
+    assert!(stage.turns(node, "amount", 10.0.into(), &hand()));
+    for is in ["multiply", "drive"] {
+        does(&mut stage, Step::set(node, "is", is));
+        assert_eq!(stage.hand_on(node, "amount"), Some(&hand()));
+    }
+    assert_eq!(list(&stage), still("amount", 10.0));
+    assert!(stage.settings()[0].is_moving);
+    let edit = does(&mut stage, Step::set(node, "set.amount", 10.0));
+    assert_eq!(stage.hand_on(node, "amount"), None);
+    assert_eq!(list(&stage), []);
+    assert_eq!(stage.is_at(node, "amount"), Some(10.0));
+    stage.undo(edit, Ask::person(by("p1"))).unwrap();
+    assert_eq!(list(&stage), []);
+    assert_eq!(stage.is_at(node, "amount"), Some(6.0));
+}
+
+/// The swap came under a hand, and then its drag is given up. What had the setting before is back, for the first drive only.
+#[test]
+fn what_a_hand_gives_back_doesnt_come_with_a_third_node() {
+    let (mut stage, node) = tried("drive");
+    does(&mut stage, Step::set(node, "set.amount", 6.0));
+    stage.play_to(100);
+    let left = Taker::Left { value: 20.0.into() };
+    assert!(stage.takes(node, "amount", left, &Who::new("a1")));
+    assert!(stage.turns(node, "amount", 10.0.into(), &hand()));
+    does(&mut stage, Step::set(node, "is", "multiply"));
+    stage.gives_up(node, "amount");
+    assert_eq!(list(&stage), []);
+    does(&mut stage, Step::set(node, "is", "drive"));
+    assert_eq!(list(&stage), []);
+    assert_eq!(stage.is_at(node, "amount"), Some(6.0));
+}
+
 #[test]
 fn a_setting_goes_back_to_a_curve_wherever_it_is() {
     let (mut stage, filter) = tried("filter");
@@ -1311,6 +1429,37 @@ fn keep(stage: &Stage, bars: usize) -> Result<Keep, CantKeep> {
         moment: stage.now().running,
         at: None,
     })
+}
+
+#[test]
+fn a_keep_says_if_it_goes_elsewhere_than_where_it_was_heard() {
+    let (mut stage, filter) = tried("filter");
+    stage.play_to(2 * SAMPLES + 100);
+    stage.turns(filter, "cutoff", 300.0.into(), &hand());
+    let edit = does(&mut stage, Step::set(filter, "set.cutoff", 300.0));
+    stage.lets_go(filter, "cutoff", Some(edit));
+    stage.play_to(4 * SAMPLES + 100);
+    let there = keep(&stage, 2).unwrap();
+    assert_eq!((there.at, there.is_elsewhere), (Ticks(2 * BAR), false));
+    let put = |at: i64| {
+        let wish = ToKeep {
+            bars: WhichBars::Last(2),
+            moment: there.moment,
+            at: Some(Ticks(at)),
+        };
+        stage.would_keep(&wish).unwrap()
+    };
+    assert_eq!(put(2 * BAR), there, "the same place, but asked for");
+    assert!(put(8 * BAR).is_elsewhere);
+
+    // A change that moves it.
+    let (steps, _) = stage.steps_to_keep(&there, true).unwrap();
+    let asked = stage.edit(steps, Ask::person(by("p1"))).unwrap();
+    let number = asked.unwrap().number;
+    stage.has_kept(number, &there);
+    let at = Some(Ticks(8 * BAR));
+    let moved = stage.would_change(number, WhichBars::Last(2), at);
+    assert!(moved.unwrap().is_elsewhere);
 }
 
 /// A keep of these bars writes nothing, and names this setting.

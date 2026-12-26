@@ -1,10 +1,12 @@
 //! "Keep what I'm hearing", as a window asks for it: what it would do, or do it. `stage` works all of it out. Here it's only
-//! put into messages, with the designer's words for why it didn't.
+//! put into messages, with the designer's words for why it didn't. "Keep as notes", for one player on a clip, is here too.
 use crate::messages::Answer;
 use crate::{Dawai, Someone};
 use serde_json::{Map, Value as Json, json};
 use song::{Id, Who};
-use stage::{Ask, CantKeep, GoesRound, Keep, KeepPress, NotKept, ToKeep, WhichBars};
+use stage::{
+    Act, Ask, CantKeep, GoesRound, Keep, KeepPress, NoNotes, NotKept, ToKeep, When, WhichBars,
+};
 use std::collections::BTreeMap;
 use time::Ticks;
 
@@ -196,10 +198,10 @@ pub fn carry_out(
                 }
                 Err(NotKept::Cant(cant)) => match unchanged(&press, &cant, dawai) {
                     Some(first) => return Answer::kept(number, None, kept(&first)),
-                    None => cannot(number, &cant, dawai.people()),
+                    None => cannot(number, &press, &cant, dawai),
                 },
                 Err(NotKept::Refused(refused)) => {
-                    Answer::refused(number, &refused, &Default::default(), you)
+                    Answer::refused(number, &refused, &Default::default(), you, dawai.people())
                 }
             }
         }
@@ -217,7 +219,7 @@ pub fn carry_out(
                     }
                     return Answer::kept(number, None, said);
                 }
-                Err(cant) => cannot(number, &cant, dawai.people()),
+                Err(cant) => cannot(number, &press, &cant, dawai),
             }
         }
     };
@@ -228,7 +230,8 @@ pub fn carry_out(
 }
 
 /// The keep that a change asks for again, as it is: the same bars in the same place. A box starts out that way, and then it
-/// says what was done, and Keep does nothing.
+/// says what was done, and Keep does nothing. No place means where they were heard, which isn't the same if the first went
+/// somewhere else.
 fn unchanged(press: &KeepPress, cant: &CantKeep, dawai: &impl Dawai) -> Option<Keep> {
     let KeepPress::Instead { of, bars, at } = press else {
         return None;
@@ -240,19 +243,24 @@ fn unchanged(press: &KeepPress, cant: &CantKeep, dawai: &impl Dawai) -> Option<K
         WhichBars::Newest(bars) => bars == first.bars && first.top.is_none_or(|top| top.newer == 0),
         WhichBars::OfTheSong { .. } => false,
     };
-    let is_same = are_those && at.is_none_or(|at| at == first.at);
+    let is_same = are_those && at.map_or(!first.is_elsewhere, |at| at == first.at);
     (is_same && matches!(cant, CantKeep::NothingNew { .. })).then(|| first.clone())
+}
+
+/// Where a keep is in the song, such as "bars 12–19".
+fn place_of(keep: &Keep, dawai: &impl Dawai) -> String {
+    let map = dawai.stage().time_map();
+    let bar = |at: Ticks| map.bar_beat(at).bar;
+    let (first, last) = (bar(keep.at), bar(Ticks(keep.until.0 - 1)));
+    match first == last {
+        true => format!("bar {first}"),
+        false => format!("bars {first}–{last}"),
+    }
 }
 
 /// What a keep is called in What's happened.
 fn title(keep: &Keep, dawai: &impl Dawai) -> String {
-    let map = dawai.stage().time_map();
-    let bar = |at: Ticks| map.bar_beat(at).bar;
-    let (first, last) = (bar(keep.at), bar(Ticks(keep.until.0 - 1)));
-    let at = match first == last {
-        true => format!("bar {first}"),
-        false => format!("bars {first}–{last}"),
-    };
+    let at = place_of(keep, dawai);
     // With newer bars left out, they aren't the last.
     let is_last = keep.top.is_none_or(|top| top.newer == 0);
     let which = match (is_last, keep.bars) {
@@ -277,11 +285,93 @@ fn has_no_place(press: &KeepPress, dawai: &mut impl Dawai) -> bool {
     )
 }
 
-fn cannot(number: u64, cant: &CantKeep, people: &[Someone]) -> Answer {
-    let (wrong, field) = why_not(cant, people);
+/// Why nothing changes when a keep that went somewhere else is to be where they were heard, and the song has them there
+/// already. The first keep stays, and it says where.
+fn written_there(press: &KeepPress, cant: &CantKeep, dawai: &impl Dawai) -> Option<String> {
+    let KeepPress::Instead { of, at: None, .. } = press else {
+        return None;
+    };
+    let first = dawai.stage().can_change(*of)?;
+    (first.is_elsewhere && matches!(cant, CantKeep::NothingNew { .. })).then(|| {
+        let stays = place_of(first, dawai);
+        format!(
+            "Those bars are already written where you heard them, so nothing would change there. What you kept stays at {stays}."
+        )
+    })
+}
+
+fn cannot(number: u64, press: &KeepPress, cant: &CantKeep, dawai: &impl Dawai) -> Answer {
+    let (mut wrong, field) = why_not(cant, dawai.people());
+    if let Some(there) = written_there(press, cant, dawai) {
+        wrong = there;
+    }
     let mut answer = Answer::not_kept(number, &wrong, field);
     if matches!(cant, CantKeep::NeedsAPlace { .. }) {
         answer.by_itself["needs_place"] = true.into();
     }
     answer
+}
+
+/// "Keep as notes": writes the last full loop of a clip's player into its clip, and stops the player at the same moment. If the
+/// clip has just those notes already, it only stops, and there's no change.
+pub fn keep_notes(
+    number: u64,
+    player: Option<Id>,
+    mut by: song::By,
+    you: &Who,
+    dawai: &mut impl Dawai,
+) -> Answer {
+    let there = player.filter(|player| dawai.stage().song().records().get(*player).is_some());
+    let Some(player) = there else {
+        return Answer::cannot(number, "that player isn't in the song");
+    };
+    let change = match dawai.stage().notes_to_keep(player) {
+        Ok(change) => change,
+        Err(why) => {
+            let why = match why {
+                NoNotes::NotYet => "It hasn’t finished a loop yet.",
+                NoNotes::OnlySettings => "It only moves settings, so it has no notes to keep.",
+                NoNotes::NotRunning => "It isn’t running.",
+                NoNotes::NotOnAClip => "It isn’t on a clip.",
+                NoNotes::ClipIsGone => "Its clip isn’t in the song any more.",
+            };
+            return Answer::not_kept(number, why, None);
+        }
+    };
+    let records = dawai.stage().song().records();
+    let name = |id: Id| records.name(id).unwrap_or_default().to_string();
+    let (its_name, clip) = (name(player), name(change.clip));
+    by.title = Some(format!("kept {its_name} as notes in {clip}"));
+    let mut made = None;
+    dawai.draft(&mut |song| {
+        let mut draft = song.draft();
+        let done = draft.replace_notes(change.clone());
+        made = Some(done.map(|()| draft.done().0));
+    });
+    let steps = match made.expect("a draft is made at once") {
+        Ok(steps) => steps,
+        Err(refusal) => {
+            return Answer::refused(
+                number,
+                &refusal.into(),
+                &Default::default(),
+                you,
+                dawai.people(),
+            );
+        }
+    };
+    let ask = Ask::person(by.clone()).at(When::Now);
+    let went = match dawai.edit(steps, ask.ending(player)) {
+        Ok(None) => {
+            let stop = vec![Act::EndPlayer { player }];
+            let stopped = dawai.performs(&format!("Stop {its_name}"), stop, Some(When::Now), by);
+            stopped.map(|_| None)
+        }
+        Ok(Some(asked)) => Ok(Some(asked.number)),
+        Err(refused) => Err(refused),
+    };
+    match went {
+        Ok(change) => Answer::done(number, change, &Default::default()),
+        Err(refused) => Answer::refused(number, &refused, &Default::default(), you, dawai.people()),
+    }
 }

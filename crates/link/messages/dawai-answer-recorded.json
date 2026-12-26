@@ -1,0 +1,9 @@
+{
+  "is": "answer",
+  "ask": 36,
+  "number": 433,
+  "recorded": [
+    {"set": "n21", "field": "set.cutoff", "parts": [{"from": 64, "until": 70.5}, {"from": 72, "until": 80}]},
+    {"set": "n21", "field": "set.resonance", "in": "c4", "parts": [{"from": 0, "until": 2.25}], "first": true}
+  ]
+}

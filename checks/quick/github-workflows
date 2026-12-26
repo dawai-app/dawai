@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Holds what runs on GitHub to what the chief architect asked for: it can only read, uses only GitHub's own actions at
 one exact commit, starts only in the ways we know, always ends, and never passes without having checked. One job may write, and only a
-comment on a pull request: it has nothing of the change. It reads the files line by line, so they're written plainly: whatever
+comment on a pull request: it has nothing of the change. A file that starts only by hand may also run on a standard Mac
+machine, which is free here, and has no job that could pass for `queue`. It reads the files line by line, so they're written plainly: whatever
 it doesn't know, it refuses."""
 # affects: .github/**, checks/quick/github-workflows
 import hashlib, re, sys
@@ -25,7 +26,7 @@ TELLS = "    if: always() && github.event_name == 'merge_group' && needs.check.r
 NAME = "    name: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 'queue' || 'check' }}"
 # What the jobs of the merge queue say, without comments. The rules below don't read commands: without `set -o pipefail`, say,
 # every change would pass unchecked. So whatever changes there changes this line too, and then somebody reads it.
-JOBS = "3a83978086972b5675466d0ef00cbf95320bad083d6f66683192cba0c9a8d5ed"
+JOBS = "4b6a0595b26d7912c4d2be04bd98c19b40f3dcddbd9dc6784ada307373d6bf95"
 wrong = []
 
 
@@ -87,10 +88,15 @@ def look(file):
             no("the job `tell` takes in nothing of the change: no `uses`, `eval`, secrets or environment, and `git` only as it's written in checks/quick/github-workflows")
         if [line for line in tell if re.match(r"    (if|needs):", line)] != ["    needs: check", TELLS]:
             no("the job `tell` runs after `check`, and only when the queue's check didn't pass")
-    if "  cancel-in-progress: true" not in (block(lines, "concurrency") or []):
-        no("a new run stops the one before it: `concurrency` with `cancel-in-progress: true`")
+    # Beside a `tell` it's only in `check`. For the whole run, one that only waits to tell would hold up the queue's next test.
+    stops = block(block(jobs, "check", 2) or [], "concurrency", 4) if tell else block(lines, "concurrency")
+    if not any(line.strip() == "cancel-in-progress: true" for line in stops or []) or len(re.findall(r"\bconcurrency\b", "\n".join(lines))) != 1:
+        no("a new run stops the one before it: one `concurrency` with `cancel-in-progress: true`, at the top, or in the job `check` if there's a `tell`")
     if re.search(r"\b(container|services):", "\n".join(lines)):
         no("it runs nothing from anywhere else: no `container` or `services`")
+    # A Mac machine is only for what one of us starts. Larger machines cost money, so the two there may be are spelled out.
+    by_hand = starts == ["workflow_dispatch"]
+    machines = ["    runs-on: ubuntu-24.04-arm"] + ["    runs-on: macos-26"] * by_hand
     # Every job ends, and none costs more than it has to.
     names = [m[1] for line in jobs if (m := re.fullmatch(r"  ([\w-]+):", line))]
     if not names or len(names) != sum(re.match(r"  \S", line) is not None for line in jobs):
@@ -98,8 +104,12 @@ def look(file):
     for name in names:
         if not any(line.startswith("    timeout-minutes: ") for line in block(jobs, name, 2) or []):
             no(f"the job `{name}` has no `timeout-minutes`")
-        if "    runs-on: ubuntu-24.04-arm" not in (block(jobs, name, 2) or []):
-            no(f"the job `{name}` runs on ubuntu-24.04-arm, which is like our Docker and costs least")
+        runs = [line for line in block(jobs, name, 2) or [] if re.match(r"    [\"']?runs-on", line)]
+        if len(runs) != 1 or runs[0] not in machines:
+            no(f"the job `{name}` runs on ubuntu-24.04-arm, which is like our Docker and costs least, or, in a file that starts only by hand, on macos-26")
+        # Main takes any passed check of that name, so a run by hand must not be able to make one.
+        if by_hand and (name == "queue" or any(re.match(r"    [\"']?name\b", line) for line in block(jobs, name, 2) or [])):
+            no(f"a file that starts only by hand has no job called `queue`, and no `name:` on a job: `{name}`")
     # What's skipped passes, for GitHub. So the job `queue`, which main asks for, always runs, and so does its step that checks.
     for line in [*others, *(line for line in tell if line != TELLS)]:
         if re.search(r"(^|[\s\"'-])if[\"']?\s*:", line) and line not in IFS:

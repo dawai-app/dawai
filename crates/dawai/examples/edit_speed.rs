@@ -3,7 +3,8 @@
 //! `cargo run --release -p dawai --example edit_speed`, with `-- moving` only where the settings are that something moves, with
 //! `-- turns` only a group that's started again, with `-- keep` only Keep, with `-- keep-curves` only Keep of clips whose
 //! automation is written out, with `-- keep-moved` only Keep of settings that were moved, with `-- bars` only bars put into
-//! the song and taken out, and with `-- tries` only an agent's private try.
+//! the song and taken out, with `-- recorded` only knob moves that are recorded, with `-- tries` only an agent's private try,
+//! and with `-- guest` only a sound that a person tries.
 use dawai::{FIRST, Moves, OpenSong, first_song};
 use serde_json::{Value as Json, json};
 use song::{
@@ -276,6 +277,15 @@ fn changes_a_note(open: &mut OpenSong, launched: &[Act], four: i64) -> Result<()
 fn of_some(mut all: Vec<f64>) -> String {
     all.sort_by(f64::total_cmp);
     format!("{:.1} ({:.1})", all[0], all[all.len() / 2])
+}
+
+fn of_all(mut all: Vec<f64>) -> String {
+    all.sort_by(f64::total_cmp);
+    let [middle, most] = [all[all.len() / 2], all[all.len() - 1]];
+    format!(
+        "{middle:.2} ms in the middle, {most:.2} at worst, of {}",
+        all.len()
+    )
 }
 
 fn words(no: &dyn std::fmt::Debug) -> String {
@@ -1052,6 +1062,36 @@ fn says_turns(what: &str, song: &Song) -> Result<(), String> {
     Ok(())
 }
 
+/// A person tries a sound that isn't in the song: the first key, the next on the same sound, and one on another.
+fn says_a_sound(what: &str, song: &Song) -> Result<(), String> {
+    for playing in [false, true] {
+        let mut open = OpenSong::new(song.clone(), Moves::Steps);
+        if playing {
+            open.play_aloud()?;
+        }
+        open.go_on(48_000, |_| {})?;
+        let keys = [
+            ("first", "saw"),
+            ("again", "saw"),
+            ("another sound", "pluck"),
+            ("another", "kick"),
+        ];
+        for (note, (key, id)) in keys.into_iter().enumerate() {
+            let sound = link::TrySound {
+                of: link::Of::Sound(id),
+                pitch: None,
+                velocity: 100,
+            };
+            let since = Instant::now();
+            link::Dawai::try_sound(&mut open, (1, note as u64), sound)?;
+            let took = since.elapsed().as_secs_f64() * 1e3;
+            println!("{what}, playing: {playing}, {key}: {took:.1} ms");
+            open.go_on(48_000, |_| {})?;
+        }
+    }
+    Ok(())
+}
+
 /// A private try of about as many steps as one can have: the longest that one call holds up the song.
 fn says_tries(what: &str, song: &Song) -> Result<(), String> {
     let mut open = OpenSong::new(song.clone(), Moves::Steps);
@@ -1138,7 +1178,48 @@ fn says_tries(what: &str, song: &Song) -> Result<(), String> {
     Ok(())
 }
 
+/// A knob that moves for a minute while it's recorded, with 20 points of automation on every filter: the edit that writes that minute, and
+/// one piece of 10 ms before it, recorded and not.
+fn says_recorded(what: &str, song: &Song) -> Result<(), String> {
+    let mut pieces = [vec![], vec![]];
+    let mut writes = vec![];
+    for round in 0..6 {
+        let is_on = round % 2 == 1;
+        let mut open = OpenSong::new(with_curves(song)?, Moves::Steps);
+        let node = *filters(song).first().ok_or("it has a filter")?;
+        link::Dawai::records(&mut open, is_on, by()).map_err(|no| no.to_string())?;
+        open.play()?;
+        let mut to = Step::set(node, "set.cutoff", 1_000.0);
+        for n in 0..5_900 {
+            let x = 1_000.0 + 700.0 * (f64::from(n) / 40.0).sin();
+            to = Step::set(node, "set.cutoff", x);
+            link::Dawai::turns(&mut open, to.clone(), Ask::person(by()))
+                .map_err(|no| no.to_string())?;
+            let (went, took) = took(|| open.go_on(480, |_| {}));
+            went?;
+            pieces[usize::from(is_on)].push(took);
+        }
+        if is_on {
+            let (went, took) = took(|| link::Dawai::lets_go(&mut open, to, Ask::person(by())));
+            went.map_err(|no| no.to_string())?
+                .ok_or("it wrote something")?;
+            writes.push(took);
+        }
+    }
+    let [off, on] = pieces.map(of_all);
+    println!(
+        "{what}, the edit that writes a minute of it: {}",
+        of_all(writes)
+    );
+    println!("{what}, 10 ms of playing with a hand on it: {off}");
+    println!("{what}, the same while it's recorded: {on}");
+    Ok(())
+}
+
 fn main() -> Result<(), String> {
+    if std::env::args().any(|word| word == "recorded") {
+        return says_recorded("200 tracks", &large(200)?);
+    }
     let mut first = Song::new(translator::nodes());
     first_song(&mut first, FIRST)?;
     if std::env::args().any(|word| word == "moving") {
@@ -1177,6 +1258,10 @@ fn main() -> Result<(), String> {
     }
     if std::env::args().any(|word| word == "tries") {
         return says_tries("200 tracks", &large(200)?);
+    }
+    if std::env::args().any(|word| word == "guest") {
+        says_a_sound("First song", &first)?;
+        return says_a_sound("200 tracks", &large(200)?);
     }
     if std::env::args().any(|word| word == "bars") {
         says_bars("First song", &first)?;

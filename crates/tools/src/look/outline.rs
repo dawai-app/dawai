@@ -2,7 +2,8 @@
 use super::page::{LONGEST, quoted};
 use super::played;
 use super::values::Reading;
-use super::{Room, chosen, going};
+use super::{Room, chosen, going, notes_changed};
+use crate::NotHere;
 use crate::about::{
     MOST_LISTED, counted, few, in_names_edit_takes, in_order, info, inside, listed, shortened,
     shown_name, time_in, timeline, title_of,
@@ -10,7 +11,7 @@ use crate::about::{
 use crate::cue::{how_to_restart, solo};
 use crate::heard::while_looping;
 use crate::names::Names;
-use crate::performed::{self, Playing, away, together};
+use crate::performed::{self, Playing, away, recording, together};
 use crate::places::Bars;
 use crate::players;
 use crate::seen::Seen;
@@ -35,6 +36,8 @@ const MOST_PLAYERS: usize = 10;
 /// The most characters for what's waiting.
 /// The most nodes that failed it names.
 const MOST_FAILED: usize = 5;
+/// The most recordings that aren't there it names.
+const MOST_NOT_LOADED: usize = 5;
 /// The most characters for them.
 const FOR_WAITING: usize = 1_500;
 /// The most for the list of who's soloed.
@@ -132,6 +135,10 @@ fn one_change(room: &Room, names: &Names, change: &Change) -> String {
     }
     if let Some(undo) = room.stage.song().undone_by(change.number) {
         text.push_str(&format!(" (undone by #{undo})"));
+    }
+    for line in notes_changed::lines(room.stage.song(), names, change) {
+        text.push_str("\n  ");
+        text.push_str(&line);
     }
     text
 }
@@ -266,6 +273,7 @@ fn head(room: &Room, reading: &Reading, me: &Who) -> Vec<String> {
     lines.extend(room.volume.map(Volume::line));
     let unsaved = room.cant_save.as_ref();
     lines.extend(unsaved.map(|why| format!("Not being saved. {why}")));
+    lines.extend(not_loaded(room, reading));
     lines.extend(failed(room, reading));
     lines.extend(looping(room, reading));
     lines.extend(going::lines(reading));
@@ -288,6 +296,7 @@ fn head(room: &Room, reading: &Reading, me: &Who) -> Vec<String> {
     lines.extend(soloed(room, me));
     let chosen = room.chosen.as_ref();
     lines.extend(chosen.and_then(|chosen| chosen::line(room, reading, chosen)));
+    lines.extend(recorded(room, heard));
     let moved = reading.taken.iter();
     let moved: Vec<String> = moved
         .map(|line| heard.setting(line.node, &line.setting))
@@ -314,6 +323,26 @@ fn head(room: &Room, reading: &Reading, me: &Who) -> Vec<String> {
     lines
 }
 
+/// `The person is recording knob moves into automation: Drums/Filter.cutoff in the song and Bass/Filter.cutoff in Answer.`
+fn recorded(room: &Room, names: &Names) -> Option<String> {
+    let now = room.stage.recording()?;
+    let who = crate::about::capital(&(room.name_of)(&now.who));
+    let each = now.writing.iter().map(|one| {
+        let place = one.clip.map_or("the song".into(), |clip| names.name(clip));
+        format!("{} in {place}", names.setting(one.node, &one.setting))
+    });
+    let each: Vec<String> = each.collect();
+    Some(match each.is_empty() {
+        true => format!(
+            "{who} is recording knob moves into automation. None is being recorded right now."
+        ),
+        false => format!(
+            "{who} is recording knob moves into automation: {}.",
+            together(&each)
+        ),
+    })
+}
+
 /// Who's soloed, so that nobody takes what's heard for the whole song.
 fn soloed(room: &Room, me: &Who) -> Option<String> {
     let all = solo::in_order(room.stage.soloed(), me);
@@ -332,6 +361,46 @@ fn soloed(room: &Room, me: &Who) -> Option<String> {
         line += &format!(" {muted}");
     }
     Some(line)
+}
+
+/// The samples whose recording can't be heard, so that nobody has to guess why a drum is silent. First those that won't come by
+/// themselves.
+fn not_loaded(room: &Room, reading: &Reading) -> Vec<String> {
+    let all = room.not_loaded.iter();
+    let (loading, gone): (Vec<_>, Vec<_>) = all.partition(|(_, why)| *why == NotHere::Loading);
+    let some = |mut names: Vec<String>| {
+        if names.len() > MOST_NOT_LOADED {
+            let more = names.split_off(MOST_NOT_LOADED).len();
+            names.push(format!("{more} more"));
+        }
+        few(&names)
+    };
+    let name = |id| shortened(&shown_name(reading.song, id), ONE_NAME);
+    let mut lines = vec![];
+    if !gone.is_empty() {
+        let mut line = match gone[..] {
+            [(id, why)] => format!(
+                "The recording {} can't be heard: {}.",
+                name(*id),
+                why.it_is()
+            ),
+            _ => {
+                let named = gone.iter();
+                let named = named.map(|(id, why)| format!("{} ({})", name(*id), why.word()));
+                let named = some(named.collect());
+                format!("These recordings can't be heard: {named}.")
+            }
+        };
+        if gone.iter().any(|(_, why)| *why == NotHere::Missing) {
+            line += " Ask the person where the file is, and bring it in again: see \"sound file\" in find.";
+        }
+        lines.push(line);
+    }
+    if !loading.is_empty() {
+        let names = loading.iter().map(|(id, _)| name(*id)).collect();
+        lines.push(format!("Still loading: {}.", some(names)));
+    }
+    lines
 }
 
 /// The nodes that nobody hears, because they failed.
@@ -448,7 +517,9 @@ fn waits(room: &Room, reading: &Reading, one: &Waiting) -> String {
         }
         None if one.held => {
             let changes = one.needs.iter().map(|number| format!("#{number}"));
-            let files = one.loading.iter().map(|file| format!("{file} to load"));
+            let records = room.stage.song().records();
+            let files = one.loading.iter();
+            let files = files.map(|file| format!("{} to load", recording(records, file)));
             let all: Vec<String> = changes.chain(files).collect();
             format!("waiting for {}", listed(&all))
         }

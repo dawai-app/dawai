@@ -14,8 +14,10 @@
 //! - `unheard` says which waiting lines nothing will be heard of.
 //! - `performing` is what's performed beside the song, and `taken` the part of it that's about settings.
 //! - `tempo` is a tempo that a hand or a ramp has moved, and how it goes back to the song's.
+//! - `recording` is what a person sets knobs to while the song plays, on its way into a line.
 //! - `players` is which players run, what they're to be run for, and what comes of it.
 //! - `find` is the one search, for agents and the window.
+//! - `levels` is how loud a source begins.
 //! - `log` is what happened, by number, with how it was before, so that any of the last ten minutes can be found again.
 //! - `stop_agents` ends everything that agents have waiting or running.
 //! - `keep` makes clips of the last bars that were heard, from the log.
@@ -28,6 +30,7 @@ mod clock;
 mod find;
 mod keep;
 mod landing;
+pub mod levels;
 mod log;
 mod looping;
 mod loops_in_line;
@@ -36,6 +39,7 @@ mod moved_bars;
 mod performing;
 mod played;
 mod players;
+mod recording;
 mod said;
 mod settle;
 mod shape;
@@ -67,9 +71,10 @@ pub use note_tools::{
 pub use performing::{OnTrack, TrackPlays};
 pub use played::{PlayedSince, Since};
 pub use players::{
-    Ended, Finds, FirstLoops, InLoop, LeftOut, LoopPlays, PlayerIs, PlayersSetting, Points,
-    PutRight, SetsTried, TrackGiven, is_too_short, sets_tried,
+    Ended, Finds, FirstLoops, InLoop, LeftOut, LoopPlays, NoNotes, PlayerIs, PlayersSetting,
+    Points, PutRight, SetsTried, TrackGiven, is_too_short, sets_tried,
 };
+pub use recording::{ComesBack, LetGo, Recorded, Recording, RecordingOver, Writing};
 pub use said::{
     Act, Ask, Asked, Cancelled, Landed, Long, News, Restart, Told, Turn, UndoneBy, Waiting,
 };
@@ -79,7 +84,7 @@ pub use stop_agents::{StoppedAgents, Yours};
 pub use taken::{InAFile, Line, Mover, Moving, SettingTaken, Taker};
 pub use tempo::{TEMPOS, TempoBy, TempoTaken};
 pub use translator::{
-    About, AboutSetting, Added, Given as NotesGiven, IsSet, MACRO, Sort, Then as PointThen,
+    About, AboutSetting, Added, IsSet, MACRO, Performed, Sort, Then as PointThen,
 };
 pub use turned_on::{EndedByIt, TurnedOn};
 pub use when::{Refused, When};

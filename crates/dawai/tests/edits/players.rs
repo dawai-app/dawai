@@ -568,7 +568,7 @@ fn code_that_is_only_tried_is_measured_and_the_song_stays_as_it_is() {
         "function loop({notes, n}) { return n == 1 ? {set: {'drums.level': -6}} : [] }",
     ));
     for line in [
-        "\ngaps also moves settings, and that isn't in this.\n",
+        "\nIt moves Drums.level too, and that's in this.\n",
         "\nIt gives no list of notes in loop 1: what's written plays.\n",
         ", 4 notes C2",
     ] {
@@ -593,4 +593,151 @@ fn code_that_is_only_tried_is_measured_and_the_song_stays_as_it_is() {
         said.starts_with("gaps, loops 1-2 on Drums/Four, from silence: 2 bars, "),
         "{said}"
     );
+}
+
+/// The kick in every other loop, and the filter by the real bar.
+const RESTLESS: &str = "function loop({n, bar}) { return {...(n % 2 ? {} : {drums: []}), set: {'bass/filter.cutoff': [{at: 0, value: 200 + 100 * bar, then: 'line'}, {at: 16, value: 2000}]}} }";
+
+#[test]
+fn one_on_the_song_is_measured_in_the_bars_that_are_asked_for() {
+    let mut desk = desk();
+    desk.does(on(
+        "same",
+        "song",
+        "function loop({tracks}) { return {bass: tracks.bass, drums: tracks.drums} }",
+    ));
+    let asks = |name: &str, bars: &str| json!({"what": [name], "bars": bars});
+    let written = desk.measures(json!({"bars": "3-8"}));
+    let said = desk.measures(asks("same", "3-8"));
+    let first = format!(
+        "same, loops 1-2 on the song, bars 3-8, after #{}. Everything else plays as written.\n",
+        desk.newest()
+    );
+    assert!(said.starts_with(&first), "{said}");
+    assert_eq!(numbers(&said), numbers(&written));
+
+    let before = (desk.records().clone(), desk.newest());
+    let steps = on("restless", "song", RESTLESS);
+    let with = |bars: &str| json!({"what": ["restless"], "bars": bars, "steps": steps});
+    let said = desk.measures(with("1-8"));
+    let line = "\nIt moves Bass/Filter.cutoff too, and that's in this.\n";
+    assert!(said.contains(line), "{said}");
+    // It leaves out four of the eight bars.
+    assert!(said.contains(", 16 notes C2"), "{said}");
+    let silent = "function loop() { return {drums: []} }";
+    let steps = on("quiet", "song", silent);
+    let said = desk.measures(json!({"what": ["quiet"], "bars": "1-4", "steps": steps}));
+    let line = "\nDrums: silent. quiet gives it no notes in these bars\n";
+    assert!(said.contains(line), "{said}");
+    let wrong = "function loop({n}) { return n < 2 ? {} : nots }";
+    let steps = on("quiet", "song", wrong);
+    let no = desk.tries_to_measure(json!({"what": ["quiet"], "bars": "1-8", "steps": steps}));
+    let no = no.unwrap_err();
+    assert!(
+        no.starts_with("The code of quiet fails in loop 2: "),
+        "{no}"
+    );
+    assert!(before == (desk.records().clone(), desk.newest()));
+
+    // Another that runs on a clip there isn't in it.
+    desk.does(add(HALF));
+    desk.cue_as("Juniper", json!({"play": true}));
+    desk.cue_as("Juniper", json!({"start": "gaps"}));
+    desk.plays_on(1.0);
+    let said = desk.measures(asks("same", "3-8"));
+    let line = "\ngaps is running on Drums/Four, and it isn't in this. To measure what it gives: \"what\": [\"gaps\"].\n";
+    assert!(said.contains(line), "{said}");
+    let all = numbers(&said).replace(line.trim_start(), "");
+    assert_eq!(all, numbers(&written));
+}
+
+#[test]
+fn one_on_a_setting_is_measured_in_the_bars_that_are_asked_for() {
+    let mut desk = desk();
+    let sounds_as = |desk: &mut Desk, cutoff: &str| {
+        let steps = json!([{"set": {"bass/filter.cutoff": cutoff}}]);
+        desk.measures(json!({"bars": "1-8", "steps": steps}))
+    };
+    let still = sounds_as(&mut desk, "900 Hz");
+    let code = "function loop() { return 900 }";
+    desk.does(on("drift", "bass/filter.cutoff", code));
+    let asks = json!({"what": ["drift"], "bars": "1-8"});
+    let said = desk.measures(asks);
+    let first = "drift, loops 1-2 on Bass/Filter.cutoff, bars 1-8, after #";
+    assert!(said.starts_with(first), "{said}");
+    assert_eq!(numbers(&said), numbers(&still));
+    let no = desk.tries_to_measure(json!({"what": ["drift"]}));
+    let says = r#"drift is on Bass/Filter.cutoff, so say which bars. Use "bars": "17-24"."#;
+    assert_eq!(no.unwrap_err(), says);
+}
+
+/// The code on the pages of ready-made players, which the app's menu adds too.
+#[test]
+fn the_ready_made_ones_vary_a_clip_and_are_never_louder_than_its_written() {
+    use ::players::{Ask, Note, Runner, To};
+    let runner = Runner::new(helper(), std::time::Duration::from_secs(60));
+    let note = |at, pitch, length, velocity| Note {
+        at,
+        pitch,
+        length,
+        velocity,
+    };
+    let written = vec![
+        note(0.0, 36.0, 0.25, 110.0),
+        // Two at once, and one that begins while the same pitch still sounds.
+        note(1.0, 36.0, 1.5, 90.0),
+        note(1.0, 60.0, 1.0, 127.0),
+        note(2.0, 36.0, 0.25, 40.0),
+        // This one goes on past the end.
+        note(3.5, 60.0, 2.0, 1.0),
+    ];
+    for name in ["vary the notes", "repeat some notes"] {
+        let page = tools::pages().find(|page| page.name == name).unwrap();
+        let adds = |line: &&str| line.starts_with("{\"add\": \"player\", ");
+        let lines: Vec<&str> = page.text.lines().filter(adds).collect();
+        let [line] = lines[..] else {
+            panic!("{name}: {lines:?}");
+        };
+        let step: Json = serde_json::from_str(line).unwrap();
+        let plays = |notes: &[Note], n| {
+            let ask = Ask {
+                to: To::Clip(notes.to_vec()),
+                code: step["code"].as_str().unwrap().into(),
+                seed: 1,
+                n,
+                bar: n as i64,
+                beats: 4.0,
+                key: "C major".into(),
+                tracks: Default::default(),
+            };
+            runner.play(n, ask);
+            let answer = runner.wait(std::time::Duration::from_secs(60)).unwrap();
+            let gave = answer.went.unwrap_or_else(|no| panic!("{name}: {no}"));
+            assert!(gave.changed.is_empty(), "{name}: {:?}", gave.changed);
+            gave.notes.unwrap()
+        };
+        assert!(plays(&[], 1).is_empty(), "{name}");
+        let loops: Vec<Vec<Note>> = (1..=8).map(|n| plays(&written, n)).collect();
+        assert!(loops.iter().any(|notes| *notes != loops[0]), "{name}");
+        for notes in &loops {
+            for (i, x) in notes.iter().enumerate() {
+                // It's a written note or a part of one, and no louder.
+                let is_in = |own: &Note| {
+                    let ends = own.at + own.length + 1e-9;
+                    own.pitch == x.pitch && own.at <= x.at && x.at + x.length <= ends
+                };
+                let mut own = written.iter().filter(|own| is_in(own));
+                assert!(own.any(|own| x.velocity <= own.velocity), "{name}: {x:?}");
+                let at_once = |other: &Note| other.at == x.at && other.pitch == x.pitch;
+                assert!(!notes[..i].iter().any(at_once), "{name}: {x:?} twice");
+            }
+        }
+        let sorted = |notes: &[Note]| {
+            let mut notes = notes.to_vec();
+            notes.sort_by(|a, b| a.at.total_cmp(&b.at).then(a.pitch.total_cmp(&b.pitch)));
+            notes
+        };
+        let is_changed = |notes: &Vec<Note>| sorted(notes) != sorted(&written);
+        assert!(loops.iter().any(is_changed), "{name}");
+    }
 }

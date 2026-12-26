@@ -5,11 +5,12 @@ use crate::log::{Log, What};
 use crate::performing::OnTracks;
 use crate::played::Sounds;
 use crate::players::{Expected, Players, Turned, Were};
+use crate::recording::Recorder;
 use crate::taken::Taken;
 use crate::turned_on::AllTurnedOn;
 use crate::{Act, Keep, Landed, News, Place, Told, UndoneBy, Waiting, When};
 use song::saving::Sound;
-use song::{Change, Id, Records, Song, Who};
+use song::{Change, Id, Kind, Records, Song, Who};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
 use time::{Course, Next, Ticks, TimeMap};
@@ -50,6 +51,7 @@ pub struct Stage {
     /// The tracks that are soloed, and who did it. One that's gone from the song stays in here, for when it's back.
     pub(crate) soloed: BTreeMap<Id, Who>,
     pub(crate) taken: Taken,
+    pub(crate) recorder: Recorder,
     pub(crate) players: Players,
     pub(crate) turned_on: AllTurnedOn,
     pub(crate) log: Log,
@@ -189,6 +191,7 @@ impl Stage {
             on_tracks: OnTracks::default(),
             soloed: BTreeMap::new(),
             taken: Taken::default(),
+            recorder: Recorder::default(),
             players: Players::default(),
             turned_on: AllTurnedOn::default(),
             log: Log::new(),
@@ -249,11 +252,16 @@ impl Stage {
         self.clock.now()
     }
 
-    /// The running tick of the next thing that's due, as things are now, or on which a player's next loop begins.
+    /// The running tick of the next thing that's due, as things are now, or on which a player's next loop begins, or a recorded knob goes
+    /// back to its line.
     pub fn next_moment(&self) -> Option<Ticks> {
         let waiting = self.queue.values().filter(|item| !item.due);
         let moments = waiting.filter_map(|item| item.moment);
-        moments.chain(self.next_loop()).min()
+        let own = self
+            .next_loop()
+            .into_iter()
+            .chain(self.next_of_the_recording());
+        moments.chain(own).min()
     }
 
     /// How many samples have been played.
@@ -399,7 +407,7 @@ impl Stage {
         let (looks, unlisted) = (self.landing.looks(), self.unlisted.clone());
         let begun_again = self.begun_again;
         let (on_tracks, taken) = (self.on_tracks.clone(), self.taken.clone());
-        let soloed = self.soloed.clone();
+        let (soloed, recorder) = (self.soloed.clone(), self.recorder.clone());
         // A cue the stage makes itself on the way gets the same number again when it's really made.
         let number = self.song.next_number();
         self.log.is_looking = true;
@@ -420,7 +428,7 @@ impl Stage {
         }
         (self.queue, self.clock) = (queue, clock);
         (self.on_tracks, self.taken) = (on_tracks, taken);
-        self.soloed = soloed;
+        (self.soloed, self.recorder) = (soloed, recorder);
         (self.recent, self.news) = (recent, news);
         self.landing.put_looks_back(looks);
         (self.unlisted, self.begun_again) = (unlisted, begun_again);
@@ -461,6 +469,7 @@ impl Stage {
             self.step_begins();
             let (now, more) = self.settle(place, false);
             self.players.has_seen(at);
+            self.recorder.seen = self.recorder.seen.max(at);
             self.notes(None, None, What::Landing);
             landed.extend(now);
             done.extend(more);
@@ -704,6 +713,22 @@ impl Stage {
         let makes = |fact: &song::Fact| matches!(fact, song::Fact::Made(made, _) if *made == clip);
         let maker = edits.find(|(number, _)| self.change(**number).facts.iter().any(makes));
         maker.map(|(number, _)| *number)
+    }
+
+    /// The files that edits still waiting give a sample. Another one that waits can take it out of the song again, so neither
+    /// the song nor what's sounding need have it.
+    pub fn recordings_to_come(&self) -> BTreeSet<&str> {
+        let edits = self.queue.iter().filter(|(_, item)| item.cue.is_none());
+        let facts = edits.flat_map(|(number, _)| &self.change(*number).facts);
+        let files = facts.filter(|fact| fact.id().kind() == Kind::Sample);
+        let files = files.filter_map(|fact| match fact {
+            song::Fact::Set { field, now, .. } => {
+                now.as_ref().filter(|_| field.to_string() == "file")?.text()
+            }
+            song::Fact::Made(_, record) => record.get("file")?.text(),
+            song::Fact::Gone(..) => None,
+        });
+        files.collect()
     }
 
     pub(crate) fn tell(&mut self, to: &Who, number: u64, what: Told) {

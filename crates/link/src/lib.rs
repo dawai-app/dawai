@@ -33,12 +33,13 @@ pub use measuring::{Broke, Clash, Measured, Measurement, MeasurementIs, OfTrack,
 pub use messages::{Fault, Is, Opened, Someone, node_list};
 pub use songs::{OfSongs, SongsAnswer, SongsAsked, SongsWent, WantsExport};
 pub use sounds::{Not, NotAdded, Of, SOUNDS, Sort, Sound, add_node, add_sound, use_sound};
-pub use windows::{Playback, Saving, Volume, Windows};
+pub use windows::{NotHere, Playback, Saving, Volume, Windows};
 
+use song::saving::Trouble;
 use song::{AddSample, Id, Song, Step, Who};
 use stage::{
-    Act, Ask, Asked, Cancelled, CantKeep, Keep, KeepPress, Moving, NotKept, Refused, Stage,
-    StoppedAgents, When,
+    Act, Ask, Asked, Cancelled, CantKeep, Keep, KeepPress, Moving, NotKept, RecordingOver, Refused,
+    Stage, StoppedAgents, When,
 };
 use time::Ticks;
 
@@ -71,6 +72,16 @@ pub struct TryNote {
     pub track: Id,
     /// 60 is middle C, and 127 the highest.
     pub pitch: u8,
+    /// From 1 to 127.
+    pub velocity: u8,
+}
+
+/// A sound that somebody tries before it's in the song. An effect can't be tried: by itself it makes no sound.
+#[derive(Clone, Copy)]
+pub struct TrySound<'a> {
+    pub of: Of<'a>,
+    /// Without one it's the note of the sound's first named row, such as a drum's, and middle C if it has none.
+    pub pitch: Option<u8>,
     /// From 1 to 127.
     pub velocity: u8,
 }
@@ -161,10 +172,16 @@ pub trait Dawai {
     /// until that key is up, and for 30 seconds at most. `by` is the number of the window's connection and the window's own number
     /// for the note. With a number that's still held, that one is let go first. If it's known that nobody hears it, it says why.
     fn try_note(&mut self, by: (u64, u64), note: TryNote) -> Result<Option<Silent>, String>;
+    /// The same through a sound that isn't in the song. It's as loud as once it's added, and goes through Master, whatever is soloed.
+    /// One of a recording that isn't loaded yet isn't heard, and a later press is.
+    fn try_sound(&mut self, by: (u64, u64), sound: TrySound) -> Result<Option<Silent>, String>;
     /// The key is up. Nothing happens if the note has ended already.
     fn let_go_note(&mut self, by: (u64, u64));
     /// The connection with this number is over, and so all its keys are up.
     fn lets_go_of_notes(&mut self, line: u64);
+    /// Turns recording of knob moves on or off. What was recorded is said once it goes off, and that can be nothing. Turning it on or
+    /// off again changes nothing.
+    fn records(&mut self, on: bool, by: song::By) -> Result<RecordingOver, Refused>;
     fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused>;
     fn cancel(&mut self, number: u64, by: song::By) -> Result<Cancelled, Refused>;
     /// Ends everything that agents have waiting or running: see [`Stage::stop_agents`].
@@ -182,6 +199,9 @@ pub trait Dawai {
     fn jump(&mut self, to: Ticks, by: song::By) -> Result<(), String>;
     /// How loud a person hears it here. Windows are told when that changes.
     fn volume(&self) -> Volume;
+    /// The person is at a window: it got the focus, or they pressed something in it. It's no press of theirs on anything here, and
+    /// lets nothing be heard. It's only so that Play is instant, and must not wait for a sound device.
+    fn a_person_is_here(&mut self);
     /// A person's hand has Volume here, in dB from the song's own level, or off. It's no edit, and only a window asks for it.
     fn turns_the_volume(&mut self, to: Option<f32>);
     /// A person launches clips, stops tracks or gives them back to the song. Without `when` it's on the next bar line while
@@ -204,8 +224,18 @@ pub trait Dawai {
     fn clipped(&self) -> u64;
     /// See [`Stage::moving`].
     fn moving(&mut self) -> Vec<Moving>;
+    /// Every sample of the song, with all its edits, whose recording can't be heard now, and why. Windows are told when that
+    /// changes.
+    fn not_loaded(&self) -> Vec<(Id, NotHere)> {
+        vec![]
+    }
     /// Whether the song is being saved. Windows are told when that changes.
     fn saving(&self) -> Saving;
+    /// What's wrong with the song although it's open: what was when it was opened, and what is now. Windows are told when that
+    /// changes.
+    fn troubles(&self) -> Vec<Trouble> {
+        vec![]
+    }
     /// The last change that's really on the disk.
     fn saved(&self) -> u64;
     /// Who works on the song, now or before. Windows are told when anyone joins.

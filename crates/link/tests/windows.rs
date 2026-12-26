@@ -3,7 +3,7 @@ use common::{Desk, SECRET, Window, agent};
 use link::{OfSongs, SongsWent, WantsExport};
 use nodes as _;
 use serde_json::{Value, json};
-use song::saving::Sound;
+use song::saving::{Sound, Trouble};
 use song::{
     AddNode, AddTrack, By, ClipAt, CurveOf, HoldSwitch, Id, Kind, NewClip, NewNote, Place,
     PutPoints, Records, RowAt, Song, Step, Timed, Who,
@@ -322,6 +322,32 @@ fn a_refusal_says_why_and_changes_nothing() {
     assert_eq!(are(&window.until(ask)), ["next", "change"]);
     let ask = window.asks(names());
     assert_eq!(are(&window.until(ask)), ["answer"]);
+}
+
+/// So that the person's next undo can try that one.
+#[test]
+fn a_refused_undo_of_a_persons_own_says_which_is_before_it() {
+    let (desk, mut window) = plays();
+    let bpm = |to: i64| json!({"is": "edit", "steps": [{"set": "b1", "field": "bpm", "now": to}]});
+    let name = json!({"is": "edit", "steps": [{"set": "song", "field": "name", "now": "Rain"}]});
+    let [first, second] = [name, bpm(100)].map(|asks| {
+        let ask = window.asks(asks);
+        window.until(ask).last().unwrap()["change"]["edit"].clone()
+    });
+    let agents = agents_tempo(&desk, 90.0, None, 5);
+    let ask = window.asks(json!({"is": "undo", "number": second}));
+    let refused = window.until(ask).pop().unwrap();
+    assert_eq!(
+        (&refused["is"], &refused["before"]),
+        (&json!("refused"), &first)
+    );
+    // Now an agent's own undo is in the way of redoing the agent's change: that's no step of the person's.
+    let again = agent_undoes(&desk, agents, 5);
+    let ask = window.asks(json!({"is": "undo", "number": agents}));
+    let refused = window.until(ask).pop().unwrap();
+    assert_eq!(refused["is"], "refused");
+    assert_eq!(refused["causes"][0]["number"], again);
+    assert_eq!(refused.get("before"), None);
 }
 
 #[test]
@@ -830,6 +856,22 @@ fn everyone_hears_that_saving_fails_and_works_again() {
     assert_eq!(window.hears("saving")["saving"], json!({"saving": "yes"}));
 }
 
+/// Those that are there hear it when it begins and when it's over, and one that comes later in the whole song.
+#[test]
+fn everyone_hears_what_is_wrong_with_the_song() {
+    let desk = Desk::new();
+    let mut window = desk.window();
+    let whole = window.greet(SECRET, None).1;
+    assert_eq!(whole["troubles"], json!([]));
+    desk.does(|dawai| dawai.troubles = vec![Trouble::OldestLost, Trouble::NearlyFull]);
+    let both = json!([{"what": "oldest_lost"}, {"what": "nearly_full"}]);
+    assert_eq!(window.hears("troubles")["troubles"], both);
+    assert_eq!(desk.window().greet(SECRET, None).1["troubles"], both);
+    desk.does(|dawai| dawai.troubles.truncate(1));
+    let left = json!([{"what": "oldest_lost"}]);
+    assert_eq!(window.hears("troubles")["troubles"], left);
+}
+
 /// Two windows each ask for everything to be saved, at different moments. Neither holds up what's asked after it, and each hears
 /// that it's saved once the disk has what was there when it asked.
 #[test]
@@ -1183,6 +1225,17 @@ fn an_export_is_read_whole_or_refused_and_can_be_cancelled() {
     let stems = arrived(&mut window).wants;
     assert_eq!(stems, wants(true, None, None, "32-bit float", 44_100));
 
+    let ask = window.asks(json!({"is": "show_export", "export": "/Songs/Rain song.wav"}));
+    let no = window.until(ask).pop().unwrap();
+    let wrong = no["wrong"].to_string();
+    assert!(wrong.contains("which export"), "{wrong}");
+    let ask = window.asks(common::example("window-show_export"));
+    let shows = arrived(&mut window);
+    assert_eq!(shows.wants, OfSongs::ShowExport(2));
+    desk.answers(shows, SongsWent::Shown);
+    let said = window.until(ask).pop().unwrap();
+    assert_eq!(said, json!({"is": "answer", "ask": ask}));
+
     let ask = window.asks(json!({"is": "cancel_export", "export": 3}));
     assert_eq!(window.until(ask).pop().unwrap()["why"], "not_there");
     let ask = window.asks(json!({"is": "cancel_export", "export": 2}));
@@ -1502,7 +1555,7 @@ fn every_example_of_an_action_is_done() {
         assert_eq!(answer["is"], "change", "{}: {answer}", path.display());
         done += 1;
     }
-    assert_eq!(done, 32);
+    assert_eq!(done, 33);
 }
 
 /// The change says which bars were moved, so a window can take its loop along. So does the change that takes it back.
@@ -1809,6 +1862,25 @@ fn note_tools_take_so_many_notes_in_one_edit() {
     assert_eq!(answer["is"], "refused", "{answer}");
     let ask = window.asks(json!({"is": "edit", "steps": [up]}));
     assert_eq!(window.until(ask).pop().unwrap()["is"], "change");
+}
+
+#[test]
+fn a_loop_that_is_doubled_says_how_much_past_its_end_was_removed() {
+    let (_desk, mut window, [_, _, clip]) = with_a_clip();
+    let notes = [0, 7, 9, 10].map(|at| json!({"at": at, "pitch": 40, "len": 2, "vel": 90}));
+    let put = json!({"do": "put_notes", "in": clip, "notes": notes});
+    let ask = window.asks(json!({"is": "edit", "steps": [put]}));
+    window.until(ask);
+    let double = json!({"do": "double_loop", "id": clip});
+    let mut doubled = || {
+        let ask = window.asks(json!({"is": "edit", "steps": [double]}));
+        window.until(ask).pop().unwrap()
+    };
+    let answer = doubled();
+    let told = &answer["answer"]["outcome"]["past_end"];
+    let should = json!([{"id": clip, "notes": 2, "points": 0}]);
+    assert_eq!(told, &should, "{answer}");
+    assert_eq!(doubled()["answer"].get("outcome"), None);
 }
 
 /// What else it cost is in the lines.
@@ -2656,6 +2728,49 @@ fn a_window_tries_a_note_and_lets_go_of_it() {
     }
 }
 
+/// The same for a sound that isn't in the song: one of the list or a recording, and its pitch may be left out.
+#[test]
+fn a_window_tries_a_sound_and_lets_go_of_it() {
+    let desk = Desk::new();
+    let mut window = desk.window();
+    window.greet(SECRET, None);
+    let mut asks = |what: Value| {
+        let ask = window.asks(what);
+        let mut answer = window.until(ask).pop().unwrap();
+        answer.as_object_mut().unwrap().remove("ask");
+        answer
+    };
+    let held = || desk.does(|dawai| dawai.held_sounds.clone());
+    let done = json!({"is": "answer"});
+    let listed = json!({"is": "try_sound", "sound": "synth", "velocity": 90, "note": 1});
+    let recording =
+        json!({"is": "try_sound", "sample": "s4", "pitch": 0, "velocity": 1, "note": 2});
+    assert_eq!(asks(listed.clone()), done);
+    assert_eq!(asks(recording), done);
+    let all = held();
+    let which: Vec<_> = all.iter().map(|((_, note), what)| (*note, what)).collect();
+    let (synth, sample) = (("synth".into(), None, 90), ("s4".into(), Some(0), 1));
+    assert_eq!(which, [(1, &synth), (2, &sample)]);
+    assert_eq!(asks(json!({"is": "let_go_note", "note": 1})), done);
+    assert_eq!(held().len(), 1);
+
+    for (field, value) in [
+        ("pitch", json!(128)),
+        ("pitch", json!("C3")),
+        ("velocity", json!(0)),
+        ("note", json!(null)),
+        ("sample", json!("s4")), // both
+        ("sound", json!(null)),  // neither
+    ] {
+        let mut bad = listed.clone();
+        bad[field] = value;
+        assert_eq!(asks(bad)["is"], "refused", "{field}");
+    }
+    desk.does(|dawai| dawai.silent = Ok(Some(link::Silent::NotLoaded)));
+    let answer = asks(listed);
+    assert_eq!(answer, json!({"is": "answer", "silent": "not loaded"}));
+}
+
 /// What windows are told of Volume, up to the answer to this.
 fn volume_until(window: &mut Window, ask: u64) -> Vec<Value> {
     let all = window.until(ask).into_iter();
@@ -2774,4 +2889,44 @@ fn a_window_ramps_a_setting_and_stops_it() {
     assert_eq!(done["is"], "answer", "{done}");
     let done = answer(&mut window, json!({"is": "stop_ramp", "tempo": true}));
     assert_eq!(done["is"], "answer", "{done}");
+}
+
+/// Many recordings arrive one by one while a song opens. Each makes another list, so windows get one now and then, and the last.
+#[test]
+fn a_window_hears_how_loading_goes_now_and_then_and_always_how_it_ended() {
+    const MANY: u64 = 300;
+    let desk = Desk::new();
+    let sample = |n: u64| Id::new(Kind::Sample, n);
+    desk.does(move |program| {
+        let all = (1..=MANY).map(|n| (sample(n), link::NotHere::Loading));
+        program.not_loaded = all.collect();
+    });
+    let mut window = desk.window();
+    let (_, whole) = window.greet(SECRET, None);
+    assert_eq!(whole["not_loaded"].as_array().unwrap().len(), MANY as usize);
+    let since = Instant::now();
+    for _ in 1..MANY {
+        desk.does(|program| program.not_loaded.remove(0));
+    }
+    desk.does(|program| program.not_loaded[0].1 = link::NotHere::Missing);
+    let left = json!([{"sample": sample(MANY).to_string(), "how": "missing"}]);
+    let mut told = 0;
+    // Nobody does anything after the last, and still it's told.
+    loop {
+        told += 1;
+        if window.hears("not_loaded")["not_loaded"] == left {
+            break;
+        }
+    }
+    let most = since.elapsed().as_millis() as usize / 100 + 2;
+    assert!(told <= most, "{told} lists, and {most} at most");
+    // One that can't be heard any more is told at once: that isn't loading on.
+    desk.does(move |program| program.not_loaded.push((sample(1), link::NotHere::Missing)));
+    assert_eq!(
+        window.hears("not_loaded")["not_loaded"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
 }
