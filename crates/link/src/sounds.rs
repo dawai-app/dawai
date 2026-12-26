@@ -385,8 +385,10 @@ impl Level {
             // Nobody has measured one of the two, so it's never louder than the number that was there.
             _ => there.min(added(is).unwrap_or(start)),
         };
-        let to = to.clamp(low, high);
+        // The curves move by what was worked out, before the number stops at the bottom of its range: a level stored as off,
+        // with a curve that raises it, would otherwise leave the curve as loud as the old one's numbers.
         let by = to - there;
+        let to = to.clamp(low, high);
         Some(Level {
             by,
             to,
