@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-26
 
+- When you turn off recording of knob moves, the notice's Undo takes back the whole recording, even when nothing was left to write. ([#1532](https://github.com/dawai-app/dawai/pull/1532))
 - A player on a clip can be turned into ordinary notes with Keep as notes, in its row under Players. Its last full loop is written into the clip, and the player stops. ([#1528](https://github.com/dawai-app/dawai/pull/1528))
 - A sound put in another's place begins 6 dB lower, so it isn't much louder than what was there. ([#1526](https://github.com/dawai-app/dawai/pull/1526))
 - A cable, a curve or a player made after a swap waits for that swap, so it lands on the right setting. ([#1523](https://github.com/dawai-app/dawai/pull/1523))
