@@ -158,7 +158,8 @@ test("a macro is given the tempo by picking it, and from the panel, and its row 
   await pick();
   const picks = page.getByRole("button", { name: "Tempo: 120 bpm. Have Energy move the tempo" });
   await picks.waitFor();
-  assert.deepEqual(await problems(page), []); // it pressed Escape
+  assert.deepEqual(await problems(page), []);
+  await page.keyboard.press("Escape");
   await page.locator(".pickbar").waitFor({ state: "detached" });
   await says(page, /: 120 bpm 4/);
   // By keyboard: it connects, and opens no panel.
