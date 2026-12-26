@@ -1,6 +1,6 @@
 use crate::actions::{all_back, without_what_comes_back};
 use crate::aside::{Aside, Numbers};
-use crate::history::History;
+use crate::history::{History, UNDO_CHANGE};
 use crate::records::Draft;
 use crate::sentence::{
     cut, full_name, what_an_undo_changed, what_changed, what_changed_then, what_was_done,
@@ -847,7 +847,7 @@ impl Song {
         });
         // What to do about an edit isn't what to do about an undo.
         let fix = match newest(&since).max(listed.max()) {
-            Some(change) => format!("Undo change {change} first"),
+            Some(change) => format!("{UNDO_CHANGE}{change} first"),
             None => refusal.fix.clone(),
         };
         since.extend(refusal.causes.iter().cloned());
