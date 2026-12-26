@@ -39,7 +39,7 @@ test("it's kept while it waits, beside the song, and goes when that lands", asyn
 });
 
 test("a removal that lands at once isn't kept, nor a track that nobody has heard", async () => {
-  const { pretend, kept } = await start();
+  const { pretend, dawai, kept } = await start();
   pretend.by("p1", { remove: bass });
   assert.deepEqual(kept(), []);
   // A change that still waits made it.
@@ -47,6 +47,12 @@ test("a removal that lands at once isn't kept, nor a track that nobody has heard
   pretend.by("a2", { make: { id: "?t", kind: "track", name: "Rain", colour: 5, order: 9 } });
   const rain = [...pretend.song.values()].find((x) => x.kind === "track" && x.name === "Rain")!.id as Id;
   pretend.say({ is: "waiting", waiting: (pretend.waiting = [{ ...pretend.waiting[0]!, makes: [rain] }]) });
+  // Nor a clip on such a track, which the list doesn't name by itself.
+  pretend.by("a2", { make: { id: "?c", kind: "clip", in: rain, name: "Drops", loop: 4, from: 0, at: 80, for: 8 } });
+  pretend.later("a2", lands, [...pretend.song.values()].find((x) => x.kind === "clip" && x.name === "Drops")!.id as Id);
+  assert.deepEqual(dawai.known().goingClips, []);
+  // As dawai tells it: the list comes before the change, and no longer names what that takes out of the song.
+  pretend.waiting = [{ ...pretend.waiting[0]!, makes: undefined }];
   pretend.later("a2", lands, rain);
   assert.deepEqual(kept(), []);
 });
