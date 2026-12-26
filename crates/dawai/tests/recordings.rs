@@ -63,8 +63,12 @@ impl Files {
     }
 
     fn find(&self) -> Find {
+        Find::once(self.finds())
+    }
+
+    fn finds(&self) -> impl Fn(&str) -> Result<Option<PathBuf>, String> + Send + use<> {
         let folder = self.0.clone();
-        Box::new(move |file| Ok(Some(folder.join(file)).filter(|path| path.exists())))
+        move |file| Ok(Some(folder.join(file)).filter(|path| path.exists()))
     }
 }
 
@@ -197,8 +201,8 @@ fn nothing_waits_for_a_slow_one_and_then_it_comes_in() {
         plays(&mut desk, "one.wav", at);
     }
     let (go, waits) = channel::<()>();
-    let find = files.find();
-    let slow: Find = Box::new(move |file| {
+    let find = files.finds();
+    let slow = Find::once(move |file| {
         let _ = waits.recv();
         find(file)
     });
@@ -222,6 +226,68 @@ fn nothing_waits_for_a_slow_one_and_then_it_comes_in() {
     assert!(sound.last().unwrap()[0] > 0.05, "it never came in");
 }
 
+/// While it plays. Nobody does anything for it, and it's no edit. Another file under the name isn't the recording.
+#[test]
+fn one_that_is_put_back_comes_in_by_itself() {
+    let files = Files::new();
+    let file = files.fingerprint();
+    let mut desk = Desk::default();
+    for at in [0.0, 2.0] {
+        plays(&mut desk, &file, at);
+    }
+    let (folder, _) = files.kept("Song", desk.song);
+    let (there, aside) = (folder.join("samples").join(&file), files.0.join("aside"));
+    fs::rename(&there, &aside).unwrap();
+
+    let opened = saving::open(&folder, translator::nodes()).unwrap();
+    let often = Duration::from_millis(2);
+    let find = find_in(opened.samples.clone()).looking_every(often, often);
+    let reader = Reader::start(Memory::new(LOTS), find).unwrap();
+    let make = move || OpenSong::opened(opened, Moves::Steps, dawai::You::nobody()).read_by(reader);
+    let owner = Owner::start(dawai::windows("run".into(), &dawai::You::nobody()), make).unwrap();
+    all_read(&owner);
+    let is = |owner: &Owner| how(owner)["recordings"][0]["is"].clone();
+    let comes_to = |what: &str| {
+        let since = Instant::now();
+        while is(&owner) != what {
+            assert!(!owner.ask(|song| song.is_reading()).unwrap());
+            assert!(since.elapsed() < Duration::from_secs(20), "never {what}");
+            sleep(Duration::from_millis(2));
+        }
+    };
+    let go_on = |samples: usize| {
+        let play = move |song: &mut OpenSong| {
+            let mut sound = vec![];
+            song.go_on(samples, |piece| sound.extend_from_slice(piece))
+                .unwrap();
+            sound
+        };
+        owner.ask(play).unwrap()
+    };
+    let edits = || {
+        let count = |song: &mut OpenSong| {
+            let stage = song.stage();
+            (stage.song().since(0).count(), stage.log_since(0).count())
+        };
+        owner.ask(count).unwrap()
+    };
+    assert_eq!(is(&owner), "missing");
+    owner.ask(|song| song.play().unwrap()).unwrap();
+    assert!(go_on(BEAT / 2).iter().all(|x| *x == [0.0; 2]));
+    let before = edits();
+
+    fs::write(&there, "text").unwrap();
+    comes_to("can't be read");
+    fs::remove_file(&there).unwrap();
+    comes_to("missing");
+    fs::rename(&aside, &there).unwrap();
+    comes_to("loaded");
+    let sound = go_on(2 * BEAT);
+    assert!(sound.last().unwrap()[0] > 0.05, "it never came in");
+    assert_eq!(edits(), before);
+    owner.ask(|song| song.close()).unwrap().unwrap();
+}
+
 /// With the file there it's heard, and without it nothing is held up for it.
 #[test]
 fn an_edit_lands_once_it_is_certain_what_comes_of_its_recording() {
@@ -242,8 +308,8 @@ fn an_edit_lands_once_it_is_certain_what_comes_of_its_recording() {
         let sample = desk.sample("one.wav", vec![[0.0; 2]; RATE as usize], &[]);
         let gone = desk.edit(vec![Step::Remove(sample)]);
         let (go, waits) = channel::<()>();
-        let find = files.find();
-        let slow: Find = Box::new(move |file| {
+        let find = files.finds();
+        let slow = Find::once(move |file| {
             let _ = waits.recv();
             find(file)
         });

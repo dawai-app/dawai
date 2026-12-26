@@ -8,15 +8,15 @@ use crate::log::WasSet;
 use crate::taken::{Means, setting};
 use crate::{IsSet, Stage};
 use song::{
-    CurveOf, Ends, Hold, Id, Kind, NewCurve, Records, Refusal, ReplaceStretch, Scale, Setting,
-    SongDraft, Timed, Value, few_points,
+    CurveOf, Ends, Hold, Id, Kind, NewCurve, Records, Refusal, ReplaceStretch, Said, Scale,
+    Setting, SongDraft, Timed, Value, few_points,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use time::Ticks;
 use translator::Then;
 
 /// How far off the points may be from what was heard, as a share of the setting's range: for a cutoff, a fiftieth of an octave.
-const WITHIN: f64 = 0.002;
+pub(crate) const WITHIN: f64 = 0.002;
 /// Two that are no further apart than this are the same. The song keeps six digits.
 const SAME: f64 = 0.0001;
 /// A hand that moves tells a new place about 60 times a second. If it takes longer than this, the hand rested, and that's no line.
@@ -56,7 +56,7 @@ impl MovedOne {
 }
 
 /// A curve from one of its ticks to another, on ticks that count from the first. A line that's cut ends on its last tick.
-fn part_of(
+pub(crate) fn part_of(
     song: &Records,
     (node, id): &Which,
     points: &[Timed],
@@ -191,6 +191,32 @@ impl Joins<'_> {
     }
 }
 
+/// Where a hand had a setting from one running tick to another, as a curve that counts from the first of them. A number past the end of
+/// the range is that end, as it was heard.
+pub(crate) fn had_by_hand(
+    song: &Records,
+    which: &Which,
+    of: &Setting,
+    was: &WasSet,
+    (from, to): (i64, i64),
+) -> Vec<Timed> {
+    let mut joins = Joins {
+        song,
+        which,
+        zero: from,
+        all: vec![],
+    };
+    joins.was_set(of, was, (from, to));
+    for point in &mut joins.all {
+        let number = point.value.number();
+        let number = number.or(point.value.whole().map(|n| n as f64));
+        if let Some(Ok((near, _))) = number.map(|x| of.read_near(Said::Number(x))) {
+            point.value = near;
+        }
+    }
+    joins.all
+}
+
 impl Stage {
     /// The settings that something else than the song had in these running ticks, also if a hand had one for no time at all.
     pub(super) fn were_had(&self, (from, to): (i64, i64)) -> BTreeSet<Which> {
@@ -299,7 +325,7 @@ fn is_in(one: &WasSet, (from, to): (i64, i64)) -> bool {
 }
 
 /// A ramp's ends and what a window says are numbers, whatever the setting holds.
-fn as_kept(of: &Setting, value: &Value) -> Value {
+pub(crate) fn as_kept(of: &Setting, value: &Value) -> Value {
     match (of.holds, value) {
         (Hold::Whole { .. }, Value::Number(x)) => Value::Whole(x.round() as i64),
         (Hold::Number { .. }, Value::Whole(n)) => Value::Number(*n as f64),
@@ -307,7 +333,7 @@ fn as_kept(of: &Setting, value: &Value) -> Value {
     }
 }
 
-fn can_be(of: &Setting, value: &Value) -> bool {
+pub(crate) fn can_be(of: &Setting, value: &Value) -> bool {
     match (of.holds, value) {
         (Hold::Number { low, high }, Value::Number(x)) => (low..=high).contains(x),
         (Hold::Whole { low, high }, Value::Whole(n)) => (low..=high).contains(n),

@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-26
 
+- The first Play is instant, also after dawai has waited a while, because the window tells dawai when you're back. ([#1451](https://github.com/dawai-app/dawai/pull/1451))
 - In the list of players, each row says what it isn't heard on or moving, and why. ([#1483](https://github.com/dawai-app/dawai/pull/1483))
 - Press a key at the left of the note editor, or a note, and you hear it through its track at once, playing or stopped. Nothing is added to the song. ([#1482](https://github.com/dawai-app/dawai/pull/1482))
 - Keep's notice and Change box say what's true, including whether kept bars went somewhere other than where they were heard. ([#1476](https://github.com/dawai-app/dawai/pull/1476))

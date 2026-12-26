@@ -131,7 +131,7 @@ impl Stage {
             || self.looping() != known.looping
     }
 
-    fn moves(&self) -> Moves {
+    pub(crate) fn moves(&self) -> Moves {
         let at = self.now();
         Moves {
             is_playing: self.is_playing(),

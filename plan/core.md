@@ -181,7 +181,8 @@ Each says who did it. If a player did, it also says who started that player, so 
   - **A hand never brings sound back:** not what was cut, and not what plays with the sound off.
 - While dragging, values are heard at once and the edit is made on release. If the window dies, another song is opened or dawai stops, the last value becomes the edit. If dawai crashes, that one drag is lost.
 - **Recording writes what a knob is set to, from the moment it's taken,** never what LFOs and macros add, or that would count twice. A recorded turn changes only the curve, not the stored value.
-  - **While it's held, writing goes on,** round a loop and through a jump. Only turning recording off ends it, or the clip it's written into stopping.
+  - **While it's held, writing goes on,** round a loop and through a jump. Only turning recording off ends it, or its track stopping. Where another curve begins to move the setting, at a clip's start or end or with another launch, writing goes on into that one, as if the knob had been taken there. Once it's let go it doesn't: writing ends there.
+  - Held through a jump, the knob counts as taken where the jump lands. The same goes for the start of a loop it comes into, if it was taken nowhere in there.
   - **Let go, the setting stays where it is, and that's written too,** until playing comes to a place where that knob was taken during this recording, in this turn or an earlier one. So letting go never snaps, and a sweep isn't wiped on the next time round. It also ends when someone jumps, or something else takes the setting or gives it back.
   - After a turn longer than the loop, what's between letting go and that place is written over with the last value.
 - **It's written into the curve that moves that setting, or would if it weren't off.** If there's none, it's the launched clip's, for a setting on its track, and otherwise the arrangement's. A new curve keeps the old value before the first point and the last recorded one after it. An old curve carries on after what was recorded. One pass, from record on to off, is one group, and undoing it ends the hand's hold too.
@@ -189,6 +190,9 @@ Each says who did it. If a player did, it also says who started that player, so 
   - Players that were already running then leave the setting alone, as when it's given back.
   - If a hand, a ramp or a newly started player has taken the setting since, the curve stays off, as always.
   - A knob nobody takes while recording stays as it was, off or on.
+- **While recording and playing, a person's typed value or switch is a turn too,** taken and let go at once. Any edit that does more than set such settings stays an edit.
+- **When bars are put in or taken out,** what's recorded so far is written first, and the places where knobs were taken go along with their music, as the loop does. It's a jump only if other music is under the song afterwards.
+- **Recording goes off by itself** when the last window goes, another song is opened, or what was recorded is undone.
 - **Keep doesn't turn anything on.** Settings it writes automation for stay where they are until they're given back. That goes for one that had no curve too, if a hand, a ramp or a player set it last: it's held from then on. Undoing the keep takes away the automation and that hold.
 
 **Stop agents** ends everything agents have waiting or running, and leaves a person's things alone. What's launched, stopped, soloed or looping stays as it is, whoever did it, so the music carries on. It isn't a lock: what agents ask for afterwards counts as always.
@@ -350,6 +354,7 @@ One numbered stream of edits, performing and landings, which the window, `look` 
 - **A person's measuring gives the numbers of `hear`,** from the same code, as data. It measures the timeline as it's written, also what waits to land. There's one at a time, on a thread of its own, and a new one takes the place of the one before. It stands still while an agent waits for a render, and goes on beside an export. It's kept nowhere, and is gone when another song opens.
 - A source that's switched off is silent. An effect that's switched off lets the sound through.
 - **Recordings are held in memory,** up to a quarter of the Mac's. Slices count too, because each is a copy. One that won't fit is refused, and the message says how much is used. The processor only gets a warning: nothing is refused for it.
+- **A recording that's missing or can't be read is looked for every 5 seconds,** on the thread that reads recordings. It only looks at the file's size, dates and number on the disk, and reads it once something has changed and has then stood still for a second. The same recording is heard from its next note on, with no edit. Until there's something new to say it goes on being called missing. While nothing is missing, nothing is looked at.
 - **Recordings come from WAV, AIFF, FLAC, MP3 and M4A files,** whatever the file is called. A damaged or cut-off file is refused, with the reason. One channel goes to both sides, and of more than two only the first two are used. Once songs exist, how a file is read can't change where its sound starts or how long it is: slices and loop points are stored in frames, and would all move.
 - Anything random is worked out from the node, the note and the position, so a render is the same every time.
 

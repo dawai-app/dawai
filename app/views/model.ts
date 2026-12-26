@@ -1,7 +1,7 @@
 // What the three views need to be drawn, in plain words. They own none of it: whoever connects them to the core turns
 // the song into this, and turns `Act` into the same actions agents send.
 import type { Message, Meter, Mover, Note, On, Person } from "../look/index.ts";
-import type { Asks, Exporting, Found, SettingInfo, SongName } from "../link/messages.ts";
+import type { Asks, Exporting, Measuring, Found, SettingInfo, SongName } from "../link/messages.ts";
 import type { AmountScale } from "../link/units.ts";
 export type { SongName };
 import type { TimeMap } from "../time/map.ts";
@@ -282,6 +282,7 @@ export interface Song {
   modules?: readonly Module[]; // and the nodes that can be added by hand, in the order dawai lists them
   recordings?: readonly { id: string; name: string }[]; // in the order they came in
   exports?: readonly Exporting[]; // only from a dawai that can export for a window
+  measuring?: Measurements; // the same, for measuring
 }
 
 /** A sound that comes with dawai. */
@@ -379,7 +380,16 @@ export interface Exports {
  *  dawai has nothing to play on, and won't have. */
 export interface Volume { db: number | "off"; moved?: boolean; muted?: boolean; noSound?: boolean }
 
-export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs, Partial<Exports> {
+/** Which song it is, the number of its newest change, and what's being measured or was last. */
+export interface Measurements { of: string; newest: number; now?: Measuring }
+/** Measuring the song. Only with `Song.measuring`. */
+export interface Measures {
+  /** Why it wasn't begun. */
+  measure: (what: Measuring["what"]) => Promise<string | undefined>;
+  cancelMeasure: (measuring: number) => void;
+}
+
+export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs, Partial<Exports>, Partial<Measures> {
   cannot?: ReadonlySet<string>;
   play: () => void;
   stayQuiet: () => void; // what an agent starts is silent again

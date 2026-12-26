@@ -1,0 +1,88 @@
+# Builds dawai for a Mac with an Apple chip, from one commit of ours, for the Tester to try. It starts only by hand, is part
+# of no check, and can only read. What it builds is kept for a day and isn't released anywhere. The repository is public,
+# so anyone signed in to GitHub can fetch it while it's there: nothing is in it but the program, the page, the versions and
+# the sum. plan/workspace.md says how to start it and fetch it. Standard Mac machines are free for a public repository.
+name: mac build
+run-name: mac build ${{ inputs.commit }}
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: the commit to build, all 40 characters, on a branch or tag of this repository
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: mac build ${{ inputs.commit }}
+  cancel-in-progress: true
+jobs:
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      COMMIT: ${{ inputs.commit }}
+      # As on the Tester's Mac, or comparing speed and sound says little.
+      RUST: 1.100.1
+      NODE: 25.2.1
+      NODE_SUM: be87e21bd235a451fad02c89e5bf7cb17e206e4cd89dd5664f20d19e7dfde6f9
+    steps:
+      # GitHub also hands out commits from others' copies of this repository, by number. What's built here runs on the
+      # owner's Mac, so first: is it on one of our own branches or tags? Asked with the lists of commits only.
+      - env:
+          REPO: ${{ github.server_url }}/${{ github.repository }}
+          GIT_TERMINAL_PROMPT: 0
+        run: |
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "FAILED: give the commit as all its 40 characters."; exit 1; }
+          git init -q --bare "$RUNNER_TEMP/ours"
+          git -C "$RUNNER_TEMP/ours" fetch -q --no-tags --filter=tree:0 "$REPO" "+refs/heads/*:refs/remotes/ours/*" "+refs/tags/*:refs/tags/*"
+          on="$(git -C "$RUNNER_TEMP/ours" for-each-ref --count=1 --contains "$COMMIT")" || on=
+          [ -n "$on" ] || { echo "FAILED: $COMMIT is on no branch or tag of this repository."; exit 1; }
+          git init -q -b none .
+          git fetch -q --no-tags --depth 1 "$REPO" "$COMMIT"
+          git checkout -q --detach "$COMMIT"
+          [ "$(git rev-parse HEAD)" = "$COMMIT" ]
+          left="$(git status --porcelain)"
+          [ -z "$left" ]
+      - run: |
+          rustup toolchain install "$RUST" --profile minimal
+          node="node-v$NODE-darwin-arm64"
+          curl -sSfL -o "$RUNNER_TEMP/$node.tar.gz" "https://nodejs.org/dist/v$NODE/$node.tar.gz"
+          echo "$NODE_SUM  $RUNNER_TEMP/$node.tar.gz" | shasum -a 256 -c -
+          tar -xzf "$RUNNER_TEMP/$node.tar.gz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/$node/bin" >> "$GITHUB_PATH"
+      # The Tester's own commands. The second program is only for comparing speed.
+      - run: |
+          cargo "+$RUST" build --release --locked -p dawai
+          cargo "+$RUST" build --release --locked -p dawai --example edit_speed
+      - run: |
+          npm ci --prefix app --ignore-scripts --no-audit --no-fund --loglevel=error
+          cd app
+          npx vite build --config window/vite.config.ts --logLevel error
+      - run: |
+          name="dawai-mac-${COMMIT:0:7}"
+          mkdir -p "$RUNNER_TEMP/$name" "$RUNNER_TEMP/out"
+          cp target/release/dawai "$RUNNER_TEMP/$name/program"
+          cp target/release/examples/edit_speed "$RUNNER_TEMP/$name/"
+          cp -R app/dist/window "$RUNNER_TEMP/$name/window"
+          {
+            echo "commit $COMMIT"
+            echo "macOS $(sw_vers -productVersion)"
+            rustc "+$RUST" -V
+            cargo "+$RUST" -V
+            echo "node $(node -v)"
+            xcodebuild -version
+            clang --version | head -n 1
+          } | tee "$RUNNER_TEMP/$name/versions.txt"
+          (cd "$RUNNER_TEMP/$name" && find . -type f ! -name checksums.txt | sort | xargs shasum -a 256 | tee checksums.txt)
+          tar -czf "$RUNNER_TEMP/out/$name.tar.gz" -C "$RUNNER_TEMP" "$name"
+          cd "$RUNNER_TEMP/out"
+          # Compare the Tester's copy with this line in the log, not only with the file beside it.
+          shasum -a 256 "$name.tar.gz" | tee sha256.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dawai-mac-${{ inputs.commit }}
+          path: ${{ runner.temp }}/out
+          retention-days: 1
+          if-no-files-found: error
+          compression-level: 0
