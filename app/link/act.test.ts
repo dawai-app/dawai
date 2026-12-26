@@ -309,6 +309,18 @@ test("the address for agents: asked for only when it's wanted, and only if dawai
   assert.equal((await start(["edit", "play"])).act.connect, undefined);
 });
 
+test("a new key: its address, or why there's none and the old one goes on", async () => {
+  const { act, asked, pretend, said } = await start(), old = pretend.key;
+  pretend.refusal = { wrong: "dawai couldn't save a new one. The old one still works" };
+  assert.deepEqual(await act.newKey!(), { wrong: "dawai couldn’t save a new one. The old one still works." });
+  const is = await act.newKey!() as Awaited<ReturnType<NonNullable<typeof act.connect>>> & { key: string; made?: number };
+  assert.ok(is.key === pretend.key && is.key !== old && is.made === pretend.made && is.made !== undefined);
+  assert.deepEqual(await act.connect!(), is, "it's the one there is from now on");
+  assert.deepEqual(asked(), [{ is: "new_key" }, { is: "new_key" }, { is: "address" }]);
+  assert.deepEqual(said, [], "its panel says so");
+  assert.equal((await start(["edit", "address"])).act.newKey, undefined);
+});
+
 test("what's asked in one song never reaches the next, also not from a key that's held since then", async () => {
   const { pretend, dawai, act, ids, said } = await start(), { track, macro } = ids;
   let held = false;

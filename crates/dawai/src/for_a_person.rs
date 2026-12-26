@@ -1,8 +1,10 @@
 //! What the person asks for in a window about their songs: which there are, a new one, another one, or a file of
 //! this one. The rules are in `tools`, the same as for agents. But nobody asks a person whether they really want it.
+//! And a new key for agents, which only a person can ask for.
 //!
 //! Each request has a thread, which waits for the disk and takes turns on the song's. `link` sees to it that there are few.
 use crate::OpenSong;
+use crate::bring_in::reason;
 use crate::owner::Back;
 use link::{OfSongs, SongsAsked, SongsWent, WantsExport};
 use serde_json::Map;
@@ -14,6 +16,9 @@ use tools::{Asks, Call, Cant, Depth, No, Refusal, Which, begin_export, list_song
 
 /// How long it goes on at most, where it isn't the disk that hangs. By then the window has been told.
 const MOST: Duration = Duration::from_secs(30);
+
+/// The words are designer-4's (#379).
+const NOT_SAVED: &str = "dawai couldn't save a new one. The old one still works, and nothing has changed for your agents.";
 
 /// A person's request.
 struct Person<W> {
@@ -58,6 +63,7 @@ fn does(
         OfSongs::Open(name) => opens(person, Which::Open, name),
         OfSongs::New(name) => opens(person, Which::New, name),
         OfSongs::Export(wants) => return Some(exports(person, wants)),
+        OfSongs::NewKey => return Some(new_key(&person.back)),
     };
     went.unwrap_or_else(|no| {
         if let No::Cant(Cant { why, said: Some(_) }) = &no {
@@ -110,6 +116,29 @@ fn exports(
         export.cancel(None);
     }
     SongsWent::Exports(export.number())
+}
+
+/// It's not about a song, so it goes on whichever is open. And once the new key is saved it counts, also if the window doesn't
+/// wait any more: the old one is no longer on the disk.
+fn new_key(back: &Back) -> SongsWent {
+    let refused = |wrong| SongsWent::Refused { wrong, field: None };
+    let keys = match back.ask(|open| open.keys()).and_then(|keys| keys) {
+        Ok(keys) => keys,
+        Err(why) => return refused(why),
+    };
+    match keys.replace() {
+        Ok(at) => {
+            let now = at.clone();
+            // An error is that the song's thread has stopped, and the windows are told of that.
+            let _ = back.ask(move |open| open.has_a_new_key(now));
+            SongsWent::NewKey(at)
+        }
+        Err(e) => {
+            let why = reason(&e);
+            say(&format!("a new key for agents couldn't be saved: {why}."));
+            refused(NOT_SAVED.into())
+        }
+    }
 }
 
 /// On the error stream. Nobody has to be listening.

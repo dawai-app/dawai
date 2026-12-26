@@ -81,6 +81,7 @@ const KINDS: [&str; 4] = ["node", "note tool", "sample", "sound"];
 const MOST_FOUND: usize = 50;
 /// And this too, once an agent has something to come for.
 const ADDRESS: &str = "address";
+const NEW_KEY: &str = "new_key";
 
 /// Where the song is heard, and what's true of that.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -165,6 +166,8 @@ pub struct Windows {
     wants: Vec<SongsAsked>,
     /// Is there while one is being opened or made for any of them.
     opening: Weak<()>,
+    /// Is there while a new key for agents is being made for any of them.
+    making_a_key: Weak<()>,
     /// How long a window waits for either.
     waits: Duration,
 }
@@ -263,6 +266,7 @@ impl Windows {
             names: 0,
             wants: vec![],
             opening: Weak::new(),
+            making_a_key: Weak::new(),
             waits: songs::MOST,
         }
     }
@@ -505,7 +509,7 @@ impl Windows {
     fn came(&mut self, line: u64, to: Line, hello: &Map<String, Json>, dawai: &impl Dawai) {
         let mut takes = TAKES.to_vec();
         if dawai.agents_can_edit() {
-            takes.push(ADDRESS);
+            takes.extend([ADDRESS, NEW_KEY]);
         }
         let (window, answered) = self.hello(line, &to, hello, &takes, dawai.opened());
         to.begin(Text::new(self.nodes.clone()));
@@ -841,7 +845,11 @@ impl Windows {
                 &mut self.windows[window].exporting,
                 "dawai is still busy with the last export you asked for. Try again in a moment.",
             ),
-            _ => (
+            OfSongs::NewKey => (
+                &mut self.making_a_key,
+                "A new key is being made already. Try again in a moment.",
+            ),
+            OfSongs::Open(_) | OfSongs::New(_) => (
                 &mut self.opening,
                 "Another song is being opened already. Try again in a moment.",
             ),
