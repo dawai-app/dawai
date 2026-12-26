@@ -315,6 +315,31 @@ fn a_hand_holds_what_a_curve_was_moving_and_undoing_it_gives_it_back() {
     assert_eq!(list(&stage), []);
 }
 
+#[test]
+fn a_hand_took_a_setting_where_it_began_however_long_it_holds_it() {
+    let (mut stage, filter) = with_a_curve();
+    let turn = |stage: &mut Stage, x: f64, who: &Who| {
+        assert!(stage.turns(filter, "cutoff", x.into(), who));
+    };
+    let bar = |stage: &Stage| stage.settings()[0].line.told_at.0 / BAR;
+    stage.play_to(2 * SAMPLES + 100);
+    turn(&mut stage, 300.0, &hand());
+    stage.play_to(5 * SAMPLES + 100);
+    turn(&mut stage, 500.0, &hand());
+    assert_eq!(bar(&stage), 2);
+    does(&mut stage, Step::set(filter, "set.cutoff", 600.0));
+    assert!(!stage.settings()[0].is_moving);
+    assert_eq!(bar(&stage), 2);
+    // Once it was off, it takes it anew.
+    stage.play_to(7 * SAMPLES + 100);
+    turn(&mut stage, 700.0, &hand());
+    assert_eq!(bar(&stage), 7);
+    // So does another's hand.
+    stage.play_to(8 * SAMPLES + 100);
+    turn(&mut stage, 800.0, &Who::new("p2"));
+    assert_eq!(bar(&stage), 8);
+}
+
 /// An undo takes back what the hand did and no more: a track that was faded out mustn't jump up to what the song has.
 #[test]
 fn undoing_a_hands_turns_brings_back_what_a_ramp_had_left_there() {

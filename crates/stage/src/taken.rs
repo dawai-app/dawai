@@ -71,7 +71,7 @@ pub enum Taker {
 pub struct Line {
     pub by: Taker,
     pub who: Who,
-    /// Where the song was when it was taken.
+    /// Where the song was when it was taken. A hand's moves after that don't change it, nor does letting go.
     pub told_at: Ticks,
     /// What it was then.
     pub(crate) means: Means,

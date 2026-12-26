@@ -36,6 +36,10 @@ impl Stage {
         // A turn before this one can still be waiting to land. That's no hold.
         let until_landed = line.is_some_and(|line| line.until_landed);
         let kept = line.map_or(vec![], |line| line.kept.clone());
+        // The same hand, still on it since it took it.
+        let is_held =
+            |line: &&Line| matches!(line.by, Taker::Hand { on: Some(_), .. }) && line.who == *who;
+        let took_it_at = line.filter(is_held).map(|line| line.told_at);
         let (before, edits) = match line {
             // What had it before any hand is kept once, whoever's hand comes next. If all turns are undone, that has it now.
             Some(
@@ -63,6 +67,7 @@ impl Stage {
         if let Some(line) = self.taken.0.get_mut(&key).filter(|_| is_there) {
             line.until_landed = until_landed;
             line.kept = kept;
+            line.told_at = took_it_at.unwrap_or(line.told_at);
         }
         is_there
     }
