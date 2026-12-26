@@ -49,6 +49,9 @@ pub struct NodeInfo {
     /// Whether what it gives is sound, and not a control. Sound only leaves a node that holds nodes
     /// through that node.
     pub gives_sound: bool,
+    /// If it's one knob that moves whatever it's connected to, the setting that says how far up it is. In the song itself such a
+    /// node can move the tempo too: that's `tempo` on its record.
+    pub knob: Option<&'static str>,
     /// What a sound can go into, besides its settings. Not notes: they never come by cable. On a node that holds nodes, only a cable from
     /// one of those: it's where they leave.
     pub inputs: Vec<&'static str>,

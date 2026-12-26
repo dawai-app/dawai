@@ -21,7 +21,7 @@ type Counts = BTreeMap<String, u64>;
 const FULL: u64 = 500;
 
 /// How many ways there are to be refused.
-const WAYS: usize = 32;
+const WAYS: usize = 33;
 
 #[test]
 fn undo_returns_exactly_what_was_there() {
@@ -129,7 +129,7 @@ impl Session {
         let song = Song::new(if seed.is_multiple_of(2) {
             common::nodes_with_a_final_mix()
         } else {
-            common::all_nodes()
+            common::nodes_with_a_macro()
         });
         Session {
             // Seeds one apart would otherwise share most of their numbers.

@@ -86,6 +86,7 @@ kinds! {
         must("on", Switch),
         may("x", PLACE),
         may("y", PLACE),
+        may("tempo", Number { low: -380.0, high: 380.0 }),
         may("set", Settings),
     }
     Entry "entry" "i" {
