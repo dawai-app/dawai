@@ -4,6 +4,11 @@ What's new in dawai, newest first.
 
 ## 2026-12-26
 
+- Sounds that come with dawai are files, and the first is a Clap. It's in the Sounds tab after the plain sounds, and Add puts it on a track. ([#1326](https://github.com/dawai-app/dawai/pull/1326))
+- A private try with bars in it can be applied only while the timeline is as it was when the try was made. ([#1359](https://github.com/dawai-app/dawai/pull/1359))
+- A second window sees a hand on a track that's on its way out, on its level and pan. ([#1366](https://github.com/dawai-app/dawai/pull/1366))
+- The window says when a stopped player is on a setting, keeps the A on a macro's level, and lets you read a cut box's name. "Turn back on" only says so for that setting's own player. ([#1364](https://github.com/dawai-app/dawai/pull/1364))
+- For building dawai: the screen test for Stop agents types the old name back before it checks the screen. Only the test changes. ([#1358](https://github.com/dawai-app/dawai/pull/1358))
 - For building dawai: the random sessions of the song know that a loop can be turned off by the next bar line. No product change. ([#1356](https://github.com/dawai-app/dawai/pull/1356))
 - An agent is told when a person undid its waiting change, so it doesn't wait for something that won't happen. ([#1348](https://github.com/dawai-app/dawai/pull/1348))
 - For building dawai: end-to-end tests for instruments, a drum kit, a player on the song, undo after a restart, and the instructions' examples. No product change. ([#1333](https://github.com/dawai-app/dawai/pull/1333))
