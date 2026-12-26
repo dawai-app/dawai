@@ -50,6 +50,8 @@ test("sent to a box and to a knob, changed, removed, and a circle that's refused
   await answered(page);
   assert.deepEqual(await rows(page), ["Filter", "The mixer", "Filter cutoff"]);
   await clean(page);
+  // The check of a screen may have pressed Escape, which closes the panel.
+  if (!(await page.locator(".ways").count())) await saw.press("Enter");
 
   await button(page, "Remove: Saw goes to Filter").press("Enter");
   await focused(page, "Change: Saw goes to The mixer");
