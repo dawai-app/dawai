@@ -20,7 +20,7 @@ export const NODES: NodeInfo[] = [
   node("compressor", [setting("threshold", "db", "evenly", { low: -60, high: 0, start: -18 })], { inputs: ["sound", "trigger"], add: "Evens loudness" }),
   node("sampler", [setting("tune", "semitones", "evenly", { low: -48, high: 48, start: 0 })], { inputs: [], notes: true, list: { id: "samples", help: "", each: [
     setting("sample", "sample", "never", { automates: false }),
-    setting("lowest", "pitch", "evenly", { low: 0, high: 127, start: 0 }), setting("highest", "pitch", "evenly", { low: 0, high: 127, start: 127 }), setting("follow", "switch", "never", { start: true }),
+    setting("lowest", "pitch", "never", { low: 0, high: 127, start: 0 }), setting("highest", "pitch", "never", { low: 0, high: 127, start: 127 }), setting("follow", "switch", "never", { start: true }),
     setting("trim", "db", "evenly", { low: -24, high: 24, start: 0 }), setting("tune", "semitones", "evenly", { low: -48, high: 48, start: 0 }),
     setting("start", "percent", "evenly", { low: 0, high: 100, start: 0 }), setting("end", "percent", "evenly", { low: 0, high: 100, start: 100 }),
     setting("looping", "choice", "never", { choices: ["As recorded", "Off", "On"], start: "As recorded" }), setting("loop_from", "percent", "evenly", { name: "Loop from", low: 0, high: 100, start: 0 }),
