@@ -54,7 +54,7 @@ export function SoundsPanel({ song, selected, act, search: [{ text, only }, setS
     // What it is, then what it does, unless that only says the same.
     const about = searching && i.about !== i.kind ? `${i.kind} · ${i.about}` : i.about;
     return (
-      <Row key={i.id} flat title="" what={<><span className={"sound" in i.what ? "name own" : "name"} title={i.name}>{i.name}</span><span className="dim" title={about}>{about}</span></>}
+      <Row key={i.id} flat title="" what={<><span className="name" title={i.name}>{i.name}</span><span className="dim" title={about}>{about}</span></>}
         refusal={refused?.row === i.id ? { text: refused.text, onClose: () => setRefused(undefined) } : undefined}
         actions={[
           { name: "Add", label: `Add ${i.name}`, cannot: effect && !on ? "Select a track first." : undefined, onPress: () => void add(i.id, i.what, effect) },
@@ -63,12 +63,17 @@ export function SoundsPanel({ song, selected, act, search: [{ text, only }, setS
     );
   };
   const arriving = importing?.rows ?? [], chooser = useRef<HTMLInputElement>(null), here = useRef<HTMLDivElement>(null);
-  // New ones are brought into sight, under all that dawai comes with. The keyboard stays where it was.
-  const had = useRef(0);
+  // New ones are brought into sight, under all that dawai comes with, and so is the whole row of one that's refused.
+  // The keyboard stays where it was.
+  const had = useRef(0), refusedSeen = useRef(new Set<number>());
   useEffect(() => {
     const newest = Math.max(0, ...arriving.map((r) => r.id));
     if (newest > had.current) here.current?.querySelector(`[data-arriving="${arriving.find((r) => r.id > had.current)!.id}"]`)?.scrollIntoView({ block: "center" });
     had.current = Math.max(had.current, newest);
+    for (const r of arriving) if (r.refused && !refusedSeen.current.has(r.id)) {
+      refusedSeen.current.add(r.id);
+      here.current?.querySelector(`[data-arriving="${r.id}"]`)?.scrollIntoView({ block: "nearest" });
+    }
   }, [arriving]);
   /** A row's button takes the row away. The keyboard goes to the next one, or to the one before, or else to Import. */
   const goes = (away: () => void) => {
