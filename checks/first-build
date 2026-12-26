@@ -1,33 +1,59 @@
-#!/usr/bin/env python3
-"""A branch's first build and its quick checks on GitHub, for when there's no room on the Mac. AGENTS.md says how to start it.
-
-It isn't a check of its own, and never enough to merge: it has no time limits. It tells as much as it can in one run. So one
-crate that doesn't compile doesn't stop the others that can, and one step that fails doesn't stop the next.
-"""
-import os, re, subprocess, sys
-from pathlib import Path
-
-# Everything goes to one stream: GitHub mixes up the order of two.
-os.chdir(Path(__file__).resolve().parent.parent)
-# Everything that the Rust tests build, so nothing is built twice after this.
-built = subprocess.run(["cargo", "build", "--locked", "--workspace", "--tests", "--examples", "--keep-going"], stderr=subprocess.PIPE, text=True)
-if built.returncode:
-    # Without the lines on what went well, and without Cargo's warnings on examples that share a name.
-    dull = r"^ +(Compiling|Downloading|Downloaded|Updating|Fresh|Locking) .*\n|^warning: output filename collision.*\n(  +[|=].*\n)*"
-    print(re.sub(dull, "", built.stderr, flags=re.M), flush=True)
-    broken = re.findall(r"^error: could not compile `(\S+)`", built.stderr, re.M)
-    print(f"FAILED: {', '.join(dict.fromkeys(broken)) or 'the build'} didn't compile, so nothing was tested. What needs one of those hasn't been tried.")
-    sys.exit(1)
-failed = []
-for step in sorted(Path("checks/quick").iterdir()):
-    if not step.is_file() or not os.access(step, os.X_OK):
-        continue
-    ran = subprocess.run([f"./{step}"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
-    print(f"{'failed' if ran.returncode else 'passed'}  {step}", flush=True)
-    if ran.returncode:
-        failed.append(str(step))
-        print(ran.stdout, flush=True)
-if failed:
-    print(f"FAILED: {', '.join(failed)}")
-    sys.exit(1)
-print("PASSED: it compiles, and every quick step passed. Before merging it still needs the full check.")
+#!/bin/bash
+# A throwaway measurement of builder-94: never for main.
+echo "=== $PART"
+python3 - <<'P'
+import re,glob
+n=0
+for p in glob.glob('crates/stage/src/**/*.rs',recursive=True):
+    if 'tests' in p: continue
+    s=open(p).read()
+    def f(m):
+        global n; n+=1
+        last=re.findall(r'(?m)^impl[^\n]*',m.string[:m.start()])
+        stage=bool(last) and last[-1].strip()=='impl Stage {'
+        extra='String::new()'
+        if stage: extra='format!("{} waited", self.queue.len())'
+        if stage and m.group(2)=='play_to': extra='format!("{} waited, to {:?} from {:?}", self.queue.len(), sample, self.now().sample)'
+        return m.group(1)+'        let _timed = crate::Timed::new("%s::%s", || %s);\n'%(p.split('src/')[1][:-3],m.group(2),extra)
+    s=re.sub(r'(    pub fn (\w+)(?:<[^>\n]*>)?\(\s*&mut self\b[^{;]*?\{\n)',f,s)
+    s=re.sub(r'(    pub fn (waiting|coming|sound|course)\(\s*&self\b[^{;]*?\{\n)',f,s)
+    open(p,'w').write(s)
+print("=== timed",n)
+p='crates/stage/src/lib.rs'; s=open(p).read()
+s+='''
+#[allow(missing_docs)]
+pub struct Timed(&'static str, std::time::Instant, String);
+static SUMS: std::sync::Mutex<(std::collections::BTreeMap<&'static str, (u64, f64, f64)>, Option<std::time::Instant>)> = std::sync::Mutex::new((std::collections::BTreeMap::new(), None));
+#[allow(missing_docs)]
+impl Timed {
+    pub fn new(name: &'static str, what: impl FnOnce() -> String) -> Self { let w = what(); Timed(name, std::time::Instant::now(), w) }
+}
+impl Drop for Timed {
+    fn drop(&mut self) {
+        let took = self.1.elapsed().as_secs_f64() * 1000.0;
+        let mut all = SUMS.lock().unwrap_or_else(|e| e.into_inner());
+        let one = all.0.entry(self.0).or_default();
+        one.0 += 1; one.1 += took;
+        if took > 10.0 { println!("=== long {took:9.1} ms {} {}", self.0, self.2); }
+        one.2 = one.2.max(took);
+        if all.1.is_none_or(|at| at.elapsed().as_secs() >= 12) {
+            if all.1.is_some() { for (name, (n, sum, most)) in &all.0 { if *sum > 300.0 { println!("=== sum {sum:9.0} ms in {n:8} calls, longest {most:7.1} ms: {name}"); } } println!("=== --"); }
+            all.1 = Some(std::time::Instant::now());
+        }
+    }
+}
+'''
+open(p,'w').write(s)
+P
+export CARGO_PROFILE_RELEASE_DEBUG=1
+cargo test --release --locked -p stage --test sessions --no-run 2>&1 | tee /tmp/b | grep -E "^error" -A9 | head -60 | sed "s/^/=== /"
+BIN=$(realpath $(grep -oE "target/[^ )]*sessions-[0-9a-f]+" /tmp/b | tail -1))
+which gdb >/dev/null || sudo apt-get install -y -q gdb >/dev/null 2>&1
+cd crates/stage; S=$(date +%s)
+STAGE_SEED=$PART STAGE_SESSIONS=1 $BIN once_every --nocapture >/tmp/o 2>&1 & p=$!
+for n in 1 2 3 4 5 6; do sleep 5; kill -0 $p 2>/dev/null || break; echo "=== sample $n"; sudo gdb -p $p -batch -ex "thread apply all bt 60" 2>/dev/null | grep -E "^#" | grep -E "stage|sessions" | grep -vE "backtrace|catch_unwind" | sed -E "s/0x[0-9a-f]+ in //; s/\(.*\) at /  at /" | cut -c1-170 | head -16 | sed "s/^/=== /"; done
+wait $p; echo "=== exit $?, $(( $(date +%s) - S )) s with the samples"
+echo "=== calls over 10 ms: $(grep -c "=== long" /tmp/o)"; grep "=== long" /tmp/o | sort -k3 -rn | head -20 | cut -c1-260
+grep -n -- "=== --" /tmp/o | tail -1 >/dev/null; tac /tmp/o | awk '/=== --/{c++} c==1&&/=== sum/{print} c==2{exit}' | sort -k3 -rn | head -25
+grep -E "turn|panicked|hasn't|test result" /tmp/o | tail -3 | cut -c1-300 | sed "s/^/=== /"
+exit 1
