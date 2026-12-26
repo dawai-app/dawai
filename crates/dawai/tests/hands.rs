@@ -364,16 +364,21 @@ fn brightness(open: &mut OpenSong, samples: usize) -> f32 {
     all
 }
 
-/// The hand has a drive's tone at 200 Hz, and a room's goes down to 500. So that's where it goes, and not back up to 20 kHz.
+/// The tune is heard only through an echo. The hand has its tone at 200 Hz, and a room's goes down to 500. So that's where it goes, and not back up to 20 kHz.
 #[test]
 fn a_swap_for_a_node_with_a_smaller_range_comes_under_a_hand() {
-    let mut node = None;
+    let mut echo = None;
     let mut fader = fader(|open| {
-        let filter = filter(open);
-        swaps(open, filter, "drive", When::Now);
-        node = Some(filter);
+        echo::add(open, 0.0);
+        let records = open.stage().song().records();
+        let is_it = |(_, node): &(Id, &Record)| node.get("name") == Some(&"Echo".into());
+        let node = records.of(Kind::Node).find(is_it).unwrap().0;
+        let sets = [("set.mix", 100.0), ("set.tone", 20_000.0)];
+        let sets = sets.map(|(field, to)| Step::set(node, field, to));
+        open.edit(sets.to_vec(), person()).unwrap();
+        echo = Some(node);
     });
-    let (node, open) = (node.unwrap(), &mut fader.open);
+    let (node, open) = (echo.unwrap(), &mut fader.open);
     let bright = brightness(open, 2 * BAR);
     let to = |hz: f64| Step::set(node, "set.tone", hz);
     let ask = || person().in_group("drag");
@@ -385,6 +390,9 @@ fn a_swap_for_a_node_with_a_smaller_range_comes_under_a_hand() {
     // An agent is told that it's wrong.
     assert!(open.edit(vec![to(200.0)], agent(When::Now)).is_err());
     assert!(open.lets_go(to(200.0), ask()).unwrap().is_some());
+    // The room itself still waits.
+    let sounds = open.stage().sound().get(node).unwrap();
+    assert_eq!(sounds.get("is"), Some(&"echo".into()));
     brightness(open, BAR / 8);
     let after = brightness(open, 2 * BAR);
     assert!(after < bright / 2.0, "{after}, of {bright}");
