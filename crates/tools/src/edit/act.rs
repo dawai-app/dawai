@@ -407,7 +407,9 @@ impl Act {
             Act::Imported(done) => done.lines(reading),
             Act::Copied(done) => {
                 let unheard = match done {
-                    copy::Done::Clip { copy, .. } if song.get(*copy).is_some() => {
+                    copy::Done::Clip { copy, .. } | copy::Done::Moved { clip: copy, .. }
+                        if song.get(*copy).is_some() =>
+                    {
                         match silent(*copy).is_empty() {
                             true => "",
                             false => ". It isn't heard until it's launched",

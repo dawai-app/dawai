@@ -16,6 +16,7 @@ mod files;
 mod grid;
 mod held;
 mod marks;
+mod move_clip;
 mod node;
 mod sections;
 mod shape;
@@ -603,7 +604,7 @@ fn a_long_list_of_changes_can_be_got_past_in_the_end() {
 #[test]
 fn a_refusal_says_what_to_do_instead() {
     let mut desk = desk();
-    let there_is = "An edit can set, write notes, use a note tool, draw a curve, connect, disconnect, swap, add or remove a track, a node, a macro, a clip, a row, a section, a tempo or a signature, add a sample or a player, copy a clip, bars, a track or a node, move a node, clear bars, add bars or take them out, and keep what was heard. Nothing was changed.";
+    let there_is = "An edit can set, write notes, use a note tool, draw a curve, connect, disconnect, swap, add or remove a track, a node, a macro, a clip, a row, a section, a tempo or a signature, add a sample or a player, copy a clip, bars, a track or a node, move a clip or a node, clear bars, add bars or take them out, and keep what was heard. Nothing was changed.";
     for (step, says) in [
         (json!({"add": "cable"}), format!("dawai can't add a cable yet. {there_is}")),
         (
