@@ -25,9 +25,6 @@ test("Grains is added, and its recording chosen from the keyboard", async () => 
   await panel(page).getByText("There are no recordings in this song yet.").waitFor();
   await panel(page).getByText("No recording", { exact: true }).waitFor();
   await page.waitForFunction(() => document.activeElement?.textContent === "Find a sound");
-  await clean(page);
-  await page.locator(".editor .patch").getByRole("button", { name: /^Grains(,|$)/ }).dblclick();
-  await panel(page).waitFor();
 
   const long = "A very long recording of rain on a tin roof, the second take, with the window left open";
   await bring(page, [long, ...Array.from({ length: 50 }, (_, i) => `Take ${i + 1}`)]);
@@ -38,6 +35,15 @@ test("Grains is added, and its recording chosen from the keyboard", async () => 
   await answered(page);
   await page.waitForFunction((long) => document.querySelector<HTMLSelectElement>(".box-panel .plays select")?.value === long, long);
   assert.equal(await panel(page).getByText("No recording", { exact: true }).count(), 0);
+  // `problems` presses Escape on what says it goes with it, which closes the panel: nothing comes after it.
+  await clean(page);
+  assert.deepEqual(faults, []);
+});
+
+test("a Grains panel in a song with no recordings", async () => {
+  const { page, faults } = await gallery.open("view=Song&pretend&open=bass&tab=sound");
+  await add(page, "Grains");
+  await panel(page).getByText("There are no recordings in this song yet.").waitFor();
   await clean(page);
   assert.deepEqual(faults, []);
 });
