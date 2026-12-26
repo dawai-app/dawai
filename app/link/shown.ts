@@ -272,11 +272,11 @@ export class Shown {
       for (const sample of this.#samples(x)) users.set(sample, (users.get(sample) ?? new Set()).add(node));
     }
     return this.#held.all("sample").map((s) => {
-      const long = s.beats ?? s.frames / s.rate, unit = s.beats === undefined ? "second" : "beat";
+      const long = s.beats ?? s.frames / s.rate, unit: "beat" | "second" = s.beats === undefined ? "second" : "beat";
       const cuts = this.#held.naming(s.id, "entry").filter((e) => e.list === "slices").map((e) => ({ id: e.id as string, at: Number(e.set?.at ?? 0) })).sort((a, b) => a.at - b.at)
         .map(({ id, at }) => { const x = Math.round((at * long / s.frames) * 1000) / 1000; return { id, at, text: `${x} ${unit}${x === 1 ? "" : "s"}` }; });
       const by = [...(users.get(s.id) ?? [])].flatMap((id) => { const n = this.#held.is(id, "node"); return n ? [{ id: id as string, name: nameOf(n, this.#nodes.get(n.is)) }] : []; });
-      return { id: s.id as string, name: s.name, frames: s.frames, cuts, users: by };
+      return { id: s.id as string, name: s.name, frames: s.frames, long, unit, cuts, users: by };
     }).sort((a, b) => number(a.id) - number(b.id));
   }
 

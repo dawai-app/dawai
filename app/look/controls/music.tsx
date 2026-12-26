@@ -105,6 +105,7 @@ export interface BoxProps {
   name: string;
   hint?: string; // on hover
   label?: string; // what's read aloud, when that says more than the name and the state
+  within?: string; // the box it's in, read aloud: "in Notes box"
   track?: number;
   selected?: boolean;
   state?: string; // in words: "Off", "Failed, switched off", "Sample missing"
@@ -125,7 +126,7 @@ export interface BoxProps {
 
 export const failed = (state: string | undefined) => /fail|missing|not working/i.test(state ?? "");
 
-export function Box({ name, hint, label, track, selected, state, bad: wrong, progress, moved, waiting, coming, going, pick, menu: items, more, onPress, onRename, onOpen, children }: BoxProps) {
+export function Box({ name, within, hint, label, track, selected, state, bad: wrong, progress, moved, waiting, coming, going, pick, menu: items, more, onPress, onRename, onOpen, children }: BoxProps) {
   const { props: opens, menu } = useMenu(name, items);
   const bad = wrong || failed(state), loading = progress !== undefined, wait = coming ?? going ?? waiting;
   return (<>
@@ -133,7 +134,7 @@ export function Box({ name, hint, label, track, selected, state, bad: wrong, pro
       style={track === undefined ? undefined : trackVars(track)}>
       {onRename ? <Rename label={`Name of ${name}`} name={name} onDone={onRename} /> : <button type="button" data-item aria-pressed={selected} disabled={pick === "cannot"} title={hint} onClick={onPress} onDoubleClick={onOpen}
         onKeyDown={onOpen && ((e) => { if (keyName(e) === "↩") { e.preventDefault(); onOpen(); } })} {...opens}
-        aria-label={[...(label ? [label] : [name, state]), loading && "loading", moved && "moved by a macro", wait && `${wait.who.name}: ${wait.text}`].filter(Boolean).join(", ")}>
+        aria-label={[...(label ? [label] : [name, state]), within && `in ${within}`, loading && "loading", moved && "moved by a macro", wait && `${wait.who.name}: ${wait.text}`].filter(Boolean).join(", ")}>
         {moved && <i className="moved" />}
         <b>{name}</b>
         {state && <span className="state">{state}</span>}
