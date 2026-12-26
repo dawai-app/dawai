@@ -135,6 +135,11 @@ fn many_sessions_go_right_and_try_everything() {
         "a player on the song is heard on a track",
         "a late player on the song keeps a track",
         "bars moved with a loop on",
+        "landed with the swap it's for: Node",
+        "landed with the swap it's for: Cable",
+        "landed with the swap it's for: Curve",
+        "landed with the swap it's for: Point",
+        "landed with the swap it's for: Player",
     ] {
         assert!(
             total.get(what).is_some_and(|n| *n > 0),
@@ -511,6 +516,8 @@ struct Session {
     players: Option<Dice>,
     /// And for bars that go into the whole song or out of it.
     bars: Option<Dice>,
+    /// And for nodes that are swapped, and what's then made for them before that lands.
+    swaps: Option<Dice>,
     /// Some have, so the loop can be another than the one that was chosen.
     bars_moved: bool,
     /// The loops that players were asked for and that haven't come.
@@ -566,6 +573,104 @@ fn tracks_of(song: &Records) -> Tracks {
         .collect()
 }
 
+/// The nodes of these types.
+fn of_types(song: &Song, types: &[&str]) -> Vec<Id> {
+    let is = |id: Id| song.records().value(id, "is");
+    let nodes = song.records().of(Kind::Node).map(|(id, _)| id);
+    nodes
+        .filter(|id| types.iter().any(|t| is(*id) == Some((*t).into())))
+        .collect()
+}
+
+fn a_node(song: &mut Song, is: &str) -> (Id, Step) {
+    let id = song.new_id(Kind::Node);
+    let fields = [
+        ("in", Id::MAIN.into()),
+        ("is", is.into()),
+        ("name", "Swapped".into()),
+        ("on", true.into()),
+    ];
+    (id, Step::make(id, fields))
+}
+
+fn to_another_type(song: &mut Song, dice: &mut Dice) -> Vec<Step> {
+    let types = ["sway", "wobbler", "knob"];
+    let nodes = of_types(song, &types);
+    let Some(node) = dice.pick(nodes) else {
+        return vec![a_node(song, "sway").1];
+    };
+    let to = dice.pick(types).unwrap();
+    let mut steps = vec![Step::set(node, "is", to)];
+    let depth = song.records().get(node).and_then(|n| n.get("set.depth"));
+    if to == "knob" && depth.is_some() {
+        steps.push(Step::clear(node, "set.depth"));
+    }
+    steps
+}
+
+/// A cable, a curve or a player for a node's depth. If there's one already, how far it moves it or what it says is changed.
+fn moves_a_depth(song: &mut Song, dice: &mut Dice) -> Vec<Step> {
+    let nodes = of_types(song, &["sway", "wobbler"]);
+    let Some(node) = dice.pick(nodes) else {
+        return vec![a_node(song, "sway").1];
+    };
+    let to = dice.whole(1, 100) as f64;
+    let kind = dice.pick([Kind::Cable, Kind::Curve, Kind::Player]).unwrap();
+    let of_depth = |id: &Id| {
+        let names = |field| song.records().value(*id, field) == Some("depth".into());
+        names("into") || names("setting")
+    };
+    let there: Vec<Id> = { song.records().naming_of(node, kind) }
+        .filter(of_depth)
+        .collect();
+    if let Some(id) = dice.pick(there) {
+        return match kind {
+            Kind::Cable => vec![Step::set(id, "amount", to)],
+            Kind::Player => vec![Step::set(id, "code", format!("// {to}").as_str())],
+            _ => {
+                let points: Vec<Id> = song.records().naming_of(id, Kind::Point).collect();
+                let points = dice.pick(points).into_iter();
+                points.map(|p| Step::set(p, "value", to)).collect()
+            }
+        };
+    }
+    let id = song.new_id(kind);
+    match kind {
+        Kind::Cable => {
+            let (hand, makes) = a_node(song, "hand");
+            let fields = [
+                ("from", hand.into()),
+                ("to", node.into()),
+                ("into", "depth".into()),
+                ("amount", to.into()),
+            ];
+            vec![makes, Step::make(id, fields)]
+        }
+        Kind::Player => {
+            let fields = [
+                ("name", "Mover".into()),
+                ("on", node.into()),
+                ("setting", "depth".into()),
+                ("code", format!("// {to}").as_str().into()),
+                ("seed", 7i64.into()),
+                ("by", "Agent".into()),
+            ];
+            vec![Step::make(id, fields)]
+        }
+        _ => {
+            let of_curve = [("node", node.into()), ("setting", "depth".into())];
+            let of_point = [
+                ("in", id.into()),
+                ("at", Value::Time(Ticks(0))),
+                ("value", to.into()),
+                ("then", "hold".into()),
+            ];
+            let point = song.new_id(Kind::Point);
+            vec![Step::make(id, of_curve), Step::make(point, of_point)]
+        }
+    }
+}
+
 impl Session {
     fn new(seed: u64) -> Session {
         let song = Song::new(common::all_nodes());
@@ -592,6 +697,7 @@ impl Session {
             rivals: (seed % 4 == 0 && !FOUND.contains(&seed)).then(|| Dice::new(seed + 1)),
             players: (seed % 5 == 2 && !FOUND.contains(&seed)).then(|| Dice::new(seed + 2)),
             bars: (seed % 5 == 3 && !FOUND.contains(&seed)).then(|| Dice::new(seed + 3)),
+            swaps: (seed % 5 == 4 && !FOUND.contains(&seed)).then(|| Dice::new(seed + 4)),
             bars_moved: false,
             to_come: vec![],
             gave: BTreeSet::new(),
@@ -660,6 +766,7 @@ impl Session {
             is_at(turn, "players and bars");
             self.has_players(counts);
             self.moves_bars(counts);
+            self.swaps_nodes(counts);
             self.looks_on(counts);
             for news in self.take_news() {
                 if let Told::Moved { from: Some(_), .. } = news.what {
@@ -1612,7 +1719,30 @@ impl Session {
         each.filter(|one| !is_theirs(one)).collect()
     }
 
-    /// Someone makes, starts or stops a player now and then, and the song plays on a little at a time, as dawai has it.
+    /// Makes a node another type for later, and then what moves its depth, or changes that. All of these types but `knob` have a
+    /// depth.
+    fn swaps_nodes(&mut self, counts: &mut Counts) {
+        let Some(mut dice) = self.swaps.take() else {
+            return;
+        };
+        if dice.one_in(2) {
+            let who = dice.whole(0, 2) as usize;
+            let by = By::new(&self.people[who], 0, 1);
+            let swaps = dice.one_in(3);
+            let ask = match who {
+                0 => Ask::person(by),
+                _ if swaps => Ask::agent(by).at(When::FourBars),
+                _ => Ask::agent(by).at(dice.pick([When::Now, When::Bar]).unwrap()),
+            };
+            let steps = self.stage.make_steps(|song| match swaps {
+                true => to_another_type(song, &mut dice),
+                false => moves_a_depth(song, &mut dice),
+            });
+            self.asks(steps, ask, counts);
+        }
+        self.swaps = Some(dice);
+    }
+
     /// Puts bars into the whole song or takes some out, sometimes.
     fn moves_bars(&mut self, counts: &mut Counts) {
         let Some(mut dice) = self.bars.take() else {
@@ -1670,6 +1800,7 @@ impl Session {
         self.chosen = None;
     }
 
+    /// Someone makes, starts or stops a player now and then, and the song plays on a little at a time, as dawai has it.
     fn has_players(&mut self, counts: &mut Counts) {
         let Some(mut dice) = self.players.take() else {
             return;
