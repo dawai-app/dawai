@@ -662,7 +662,7 @@ export class Shown {
     return t ? { ...s, back: { id: key, ...(t.curve ? { ...(t.since && { since: t.since }), ...(again && { again }) } : { held: s.text }) } } : s;
   }
 
-  #reads(s: SettingInfo, set: Settings = {}) {
+  #reads(s: SettingInfo, set: Settings = {}): Pick<Setting, "value" | "text" | "words" | "recording" | "read"> {
     const value = set[s.id] ?? s.start;
     if (s.unit === "sample") {
       const id = value && typeof value === "object" && "id" in value ? value.id : undefined;

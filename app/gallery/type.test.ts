@@ -36,8 +36,6 @@ test("a level takes a bare number in dB, refuses one out of reach in words, and 
   await page.keyboard.type("20");
   await page.keyboard.press("Enter");
   await page.getByRole("alert").filter({ hasText: "From off to 6 dB" }).waitFor();
-  assert.deepEqual(await problems(page), []);
-  await field(page, "Bass level").focus();
   await page.keyboard.press("Escape");
   await field(page, "Bass level").waitFor({ state: "detached" });
   assert.deepEqual([await level.getAttribute("aria-valuetext"), await set(page), await focused(page)], [was, [], "Bass level"]);
@@ -53,6 +51,11 @@ test("a level takes a bare number in dB, refuses one out of reach in words, and 
   await reads(page, "Bass level", "−12 dB");
   await answered(page);
   assert.deepEqual([await set(page), await focused(page)], [[-12], "Bass level"]);
+
+  // The refused field is readable. Last, as the check takes the keyboard, and that closes the field.
+  await type(page, "Bass level", "20");
+  await page.getByRole("alert").filter({ hasText: "From off to 6 dB" }).waitFor();
+  assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });
 
