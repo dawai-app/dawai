@@ -134,7 +134,7 @@ function Patch({ song, track, act, box: chosen, back, shows, take, onBox, barEnd
       const join = (i: number, j: number) => {
         const from = at(chain[i]!, 1, -1), to = at(chain[j]!, 0, -1), aside = 12;
         // Past a ground, it runs clear of the ground's top line.
-        const top = at(chain[j]!, 0, 0).y - (links.slice(i + 1, j + 1).some((x) => x.dataset.in !== undefined) ? BEYOND + 4 : 8);
+        const top = at(chain[j]!, 0, 0).y - (links.slice(i + 1, j + 1).some((x) => x.closest("[data-in]")) ? BEYOND + 4 : 8);
         out.push({ kind: "sound", from, to, track: track.colour, ...(j !== i + 1 && { by: [{ x: from.x + aside, y: from.y }, { x: from.x + aside, y: top }, { x: to.x - aside, y: top }, { x: to.x - aside, y: to.y }] }) });
       };
       track.nodes.forEach((n, i) => { if (i === track.late) join(mixer, place(i)); else if (i && !n.apart) join(place(n.after ?? i - 1), place(i)); });
