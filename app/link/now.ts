@@ -194,7 +194,7 @@ export function handsOf(moved: Known["moved"], who: ReadonlyMap<string, Person>,
   return new Map(moved.flatMap((m): [string, Hand][] => {
     const at = read(m), person = who.get(m.by) ?? SOMEONE;
     const off = !m.on && m.back === "curve" && { off: true as const, ...(person.shape !== 0 && { since: turnedIt(person.name) }) };
-    return at ? [[at.id, { who: person, on: m.on, value: at.value, text: at.text, ...off }]] : [];
+    return at ? [[at.id, { who: person, on: m.on, value: at.value, text: at.text, ...(at.again && { again: at.again }), ...off }]] : [];
   }));
 }
 
