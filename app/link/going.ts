@@ -6,9 +6,6 @@ import type { Held, Of } from "./held.ts";
 import type { Waiting } from "./messages.ts";
 import type { Edit, Fact, Id } from "./records.ts";
 
-/** `order`: its place among the tracks. `more`: the change does more than remove this one. `strip`: the node that has its level
- *  and pan, since a hand can still move those. dawai doesn't say where a hand has what's gone, so this has where this window's
- *  own has left them. `asked`: what the list last said of its change. */
 /** The waiting changes that are still on their way: not those that are undone already, nor their undos while both wait. Nothing
  *  either of the two does has a mark or dashes. The undone thing isn't in the song, and what its undo brings back was heard all
  *  along. */
@@ -16,10 +13,18 @@ export function onTheirWay(waiting: readonly Waiting[]) {
   const undos = new Set(waiting.flatMap((w) => (w.undone_by ? [w.undone_by.number] : [])));
   return waiting.filter((w) => !w.undone_by && !undos.has(w.number));
 }
-/** An undo of a change that still waits removes nothing anybody has heard. */
-const askedFor = (change: Edit, waiting: readonly Waiting[]) => (waiting.some((w) => w.undone_by?.number === change.edit) ? undefined : waiting.find((w) => w.number === change.edit));
+/** What's asked of this change, if it waits. Not of an undo when all that it undoes still waits too: that removes nothing anybody
+ *  has heard. When part of a group has landed, its undo does. */
+function askedFor(change: Edit, waiting: readonly Waiting[]) {
+  const waits = (number: number) => waiting.some((w) => w.number === number);
+  if (waiting.some((w) => w.undone_by?.number === change.edit) && change.undoes.every(waits)) return undefined;
+  return waiting.find((w) => w.number === change.edit);
+}
 const isNew = (id: Id, change: Edit, waiting: readonly Waiting[]) => onTheirWay(waiting).some((w) => w.number !== change.edit && w.makes?.includes(id));
 
+/** `order`: its place among the tracks. `more`: the change does more than remove this one. `strip`: the node that has its level
+ *  and pan, since a hand can still move those. dawai doesn't say where a hand has what's gone, so this has where this window's
+ *  own has left them. `asked`: what the list last said of its change. */
 export interface Gone { number: number; order: number; track: Track; more: boolean; strip?: Of<"node">; asked: Waiting }
 
 /** Whether the change is only the removal of that track or clip, with all that's part of it. */
