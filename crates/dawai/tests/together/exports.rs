@@ -470,15 +470,14 @@ fn what_the_file_has_otherwise_than_what_is_heard_is_said_to_both() {
     dawai.does(r#"{"do":"go on","samples":384000}"#);
     let off = "\nLead.level has its automation off now. The file has the automation.";
     let said = export("Stems", true);
-    println!("{said}\n");
     assert!(said.contains(off), "{said}");
     let energy = "\nEnergy was moved while playing. The file has the song's own value, 35 %.";
     assert!(said.contains(energy), "{said}");
     let said = export("Mix", false);
-    println!("{said}\n");
     assert!(said.contains(off), "{said}");
-    let both = "Master.level were moved while playing. The file has the song's own values.";
-    assert!(said.contains(both) && said.contains("Energy"), "{said}");
+    let both =
+        "\nMaster.level and Energy were moved while playing. The file has the song's own values.";
+    assert!(said.contains(both), "{said}");
 
     // The window has the same, in its own words, with each of the files.
     let all = once(&mut window, vec![], |all| all[2]["how"] == "done");
@@ -489,7 +488,6 @@ fn what_the_file_has_otherwise_than_what_is_heard_is_said_to_both() {
         names
     };
     let of = |n: usize| (names(&all[n], "off"), names(&all[n], "moved"));
-    println!("{all}");
     assert_eq!(of(0), (vec![], vec![]));
     assert_eq!(of(1), (vec!["Lead level".into()], vec!["Energy".into()]));
     let moved = vec!["Energy".into(), "Master level".into()];

@@ -79,12 +79,12 @@ test("the form says what the file will have otherwise than what's heard, and sto
   await button(page, "Export WAV…").click();
   assert.equal(await told.innerText(), "");
   assert.equal(await back.count(), 0);
-  // Moss's ramps: on the levels of four tracks and Master, which have automation, and on Energy, which has none.
+  // Moss's ramps: on the levels of three tracks and Master and on a cutoff, which have automation, and on Energy, which has none.
   await pretend(page, (p) => {
     const all = [...p.song.values()].flatMap((t) => (t.kind === "node" ? [t] : []));
-    const levels = all.filter((n) => n.is === "level"), main = levels.filter((n) => n.in === "main"), four = levels.filter((n) => n.in !== "main").slice(0, 4);
+    const levels = all.filter((n) => n.is === "level"), main = levels.filter((n) => n.in === "main"), cutoff = all.filter((n) => n.is === "filter").slice(0, 1), five = [...levels.filter((n) => n.in !== "main").slice(0, 3), ...cutoff, ...main];
     const ramp = { by: "a2", does: "ramp", ends: 0 } as const, energy = all.find((n) => n.is === "macro" && n.name === "Energy")!;
-    p.say({ is: "taken", taken: (p.taken = [...four, ...main].map((n) => ({ ...ramp, set: n.id as Id, field: "set.level", back: "curve" as const, file: "curve" as const }))) });
+    p.say({ is: "taken", taken: (p.taken = five.map((n) => ({ ...ramp, set: n.id as Id, field: n.is === "filter" ? "set.cutoff" : "set.level", back: "curve" as const, file: "curve" as const }))) });
     p.say({ is: "taken", taken: (p.taken = [...p.taken, { ...ramp, set: energy.id as Id, field: "set.value", back: "song", file: "song" }]) });
   });
   await page.getByText("Energy was moved while playing, and that isn’t in the song. The file has 35 %.").first().waitFor();
