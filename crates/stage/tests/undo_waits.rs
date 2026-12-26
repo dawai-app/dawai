@@ -260,6 +260,34 @@ fn undoing_a_whole_drag_that_waits_brings_no_other_forward() {
     }
 }
 
+/// Two edits wait, and each sets the level and a note. The newer is undone at a bar before either's. Neither part of the older one is
+/// heard before its own bar.
+#[test]
+fn an_undo_at_a_bar_brings_no_other_edit_forward_in_halves() {
+    for loud in [0.0, -40.0] {
+        let mut t = tried();
+        let note = t.note();
+        t.turn(-30.0, person());
+        let mut both = |db: f64, vel: i64, bar| {
+            let steps = vec![
+                Step::set(t.level, "set.level", db),
+                Step::set(note, "vel", vel),
+            ];
+            let asked = t.stage.edit(steps, agent(When::AtBar(bar)));
+            asked.unwrap().unwrap().number
+        };
+        both(loud, 120, 5);
+        let newer = both(-10.0, 90, 9);
+        t.undo(newer, agent(When::AtBar(2)));
+        let heard = |t: &Tried| (t.level(), t.stage.sound().value(note, "vel"));
+        t.in_bar(4);
+        assert_eq!(heard(&t), (-30.0, Some(100i64.into())));
+        t.in_bar(5);
+        assert_eq!(heard(&t), (loud, Some(120i64.into())));
+        assert!(t.stage.sound() == t.stage.song().records());
+    }
+}
+
 /// The bar of a waiting value passes while a person's is heard, over an older one that still waits. Both are undone, one after the other.
 #[test]
 fn two_undos_in_a_row_bring_no_third_one_forward() {

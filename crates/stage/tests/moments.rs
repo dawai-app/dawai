@@ -1583,7 +1583,7 @@ fn an_edit_is_heard_if_its_undo_has_to_wait_for_room() {
 /// The clip is where the undo puts it, so nothing seems to be in the way yet. But older changes take it away and bring it
 /// back later, and another clip is there in between.
 #[test]
-fn an_edit_is_heard_if_older_ones_are_still_to_take_the_room() {
+fn an_edit_undone_in_time_is_never_heard_though_older_ones_take_the_room() {
     let mut t = tried();
     t.stage.play_to(100);
     let (clip, other) = (t.line(), t.another_clip(33));
@@ -1606,17 +1606,10 @@ fn an_edit_is_heard_if_older_ones_are_still_to_take_the_room() {
     ];
     let [away, takes, swap, edit] =
         steps.map(|(steps, bar)| t.agents(steps, agent(When::AtBar(bar))));
-    let undo = t.stage.undo(edit, agent(When::AtBar(5))).unwrap().number;
-    let all = [
-        (away, None),
-        (takes, None),
-        (swap, None),
-        (edit, Some(undo)),
-        (undo, None),
-    ];
-    assert_eq!(listed(&t), all);
+    t.stage.undo(edit, agent(When::AtBar(5))).unwrap();
+    assert_eq!(listed(&t), [(away, None), (takes, None), (swap, None)]);
     t.stage.play_to(6 * SAMPLES + 100);
-    assert_eq!(t.sounding(), Some((-3.0).into()), "it's heard");
+    assert_eq!(t.sounding(), Some((-2.0).into()), "not the one undone");
     t.stage.play_to(8 * SAMPLES + 100);
     assert!(t.stage.sound() == t.stage.song().records());
 }
