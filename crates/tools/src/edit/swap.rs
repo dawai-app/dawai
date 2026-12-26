@@ -269,8 +269,8 @@ fn node(draft: &mut Making, fields: &Fields, id: Id) -> Result<String, Refusal> 
         set.keys().any(is_level)
     });
     let song = draft.records();
-    let was = song.value(id, "is");
-    let level = was
+    let old_kind = song.value(id, "is");
+    let level = old_kind
         .as_ref()
         .and_then(Value::text)
         .and_then(|was| levels::Level::of(song, id, was, &swap.is));
