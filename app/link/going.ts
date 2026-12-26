@@ -6,6 +6,22 @@ import type { Held, Of } from "./held.ts";
 import type { Waiting } from "./messages.ts";
 import type { Edit, Fact, Id } from "./records.ts";
 
+/** The waiting changes that are still on their way: not those that are undone already, nor their undos while both wait. Nothing
+ *  either of the two does has a mark or dashes. The undone thing isn't in the song, and what its undo brings back was heard all
+ *  along. */
+export function onTheirWay(waiting: readonly Waiting[]) {
+  const undos = new Set(waiting.flatMap((w) => (w.undone_by ? [w.undone_by.number] : [])));
+  return waiting.filter((w) => !w.undone_by && !undos.has(w.number));
+}
+/** What's asked of this change, if it waits. Not of an undo when all that it undoes still waits too: that removes nothing anybody
+ *  has heard. When part of a group has landed, its undo does. */
+function askedFor(change: Edit, waiting: readonly Waiting[]) {
+  const waits = (number: number) => waiting.some((w) => w.number === number);
+  if (waiting.some((w) => w.undone_by?.number === change.edit) && change.undoes.every(waits)) return undefined;
+  return waiting.find((w) => w.number === change.edit);
+}
+const isNew = (id: Id, change: Edit, waiting: readonly Waiting[]) => onTheirWay(waiting).some((w) => w.number !== change.edit && w.makes?.includes(id));
+
 /** `order`: its place among the tracks. `more`: the change does more than remove this one. `strip`: the node that has its level
  *  and pan, since a hand can still move those. dawai doesn't say where a hand has what's gone, so this has where this window's
  *  own has left them. `asked`: what the list last said of its change. */
@@ -38,12 +54,12 @@ export interface Strip { node: Of<"node">; levelStill?: true; panStill?: true }
 /** What's to be kept of this change: the tracks it removes, if it waits. One that a change which still waits has made has never
  *  been heard. `drawn`: the tracks as they were drawn before it. */
 export function keptOf(change: Edit, waiting: readonly Waiting[], drawn: readonly Track[], strip: (track: Id) => Strip | undefined): Gone[] {
-  const asked = waiting.find((w) => w.number === change.edit);
+  const asked = askedFor(change, waiting);
   if (!asked) return [];
   return change.did.flatMap((f): Gone[] => {
     if (!("gone" in f) || f.gone.kind !== "track") return [];
     const { id, order } = f.gone, track = drawn.find((t) => t.id === id);
-    if (!track || waiting.some((w) => w.number !== change.edit && w.makes?.includes(id))) return [];
+    if (!track || isNew(id, change, waiting)) return [];
     const found = strip(id), { node, ...held } = found ?? { node: undefined };
     return [{ number: change.edit, order, track: { ...still(track), ...held }, more: !alone(change.did, id), asked, ...(node && { strip: node }) }];
   });
@@ -54,13 +70,13 @@ export interface GoneClip { number: number; id: string; track: string; row?: str
 
 /** The clips that this change removes and that are still heard. Those of a track that goes with them are kept with it. */
 export function clipsKeptOf(change: Edit, waiting: readonly Waiting[], drawn: readonly Track[]): GoneClip[] {
-  const asked = waiting.find((w) => w.number === change.edit);
+  const asked = askedFor(change, waiting);
   if (!asked) return [];
   const tracks = new Set(change.did.flatMap((f) => ("gone" in f && f.gone.kind === "track" ? [f.gone.id as string] : [])));
   return change.did.flatMap((f): GoneClip[] => {
     if (!("gone" in f) || f.gone.kind !== "clip") return [];
     const { id, in: on, row } = f.gone as { id: Id; in: Id; row?: Id }, track = drawn.find((t) => t.id === on);
-    if (!track || tracks.has(on) || waiting.some((w) => w.number !== change.edit && w.makes?.includes(id))) return [];
+    if (!track || tracks.has(on) || isNew(id, change, waiting)) return [];
     const placed = track.placed.find((p) => p.clip.id === id), clip = placed?.clip ?? track.clips.find((c) => c?.id === id);
     if (!clip) return [];
     const { clip: _, ...at } = placed ?? { clip };
@@ -74,7 +90,7 @@ export interface GoneBox { number: number; id: string; track: string; node: Node
 
 /** The boxes that this change removes and that are still heard. Those of a track that goes with them are kept with it. */
 export function boxesKeptOf(change: Edit, waiting: readonly Waiting[], drawn: readonly Track[]): GoneBox[] {
-  const asked = waiting.find((w) => w.number === change.edit);
+  const asked = askedFor(change, waiting);
   if (!asked) return [];
   const tracks = new Set(change.did.flatMap((f) => ("gone" in f && f.gone.kind === "track" ? [f.gone.id as string] : [])));
   const joins = (f: Fact) => ("made" in f && f.made.kind === "cable") || ("set" in f && (f.field === "from" || f.field === "to")); // its ends, joined up
@@ -82,7 +98,7 @@ export function boxesKeptOf(change: Edit, waiting: readonly Waiting[], drawn: re
   return change.did.flatMap((f): GoneBox[] => {
     if (!("gone" in f) || f.gone.kind !== "node" || f.gone.is === "feed") return []; // a send's box isn't drawn as one
     const id = f.gone.id as string, track = drawn.find((t) => t.nodes.some((n) => n.id === id));
-    if (!track || tracks.has(track.id) || waiting.some((w) => w.number !== change.edit && w.makes?.includes(id as Id))) return [];
+    if (!track || tracks.has(track.id) || isNew(id as Id, change, waiting)) return [];
     const at = track.nodes.findIndex((n) => n.id === id), ids = track.nodes.map((n) => n.id), { order: _, ...node } = track.nodes[at]!;
     return [{ number: change.edit, id, track: track.id, node: { ...node, settings: [] }, before: ids.slice(0, at), after: ids.slice(at + 1), did, more: !alone(rest, id as Id), asked }];
   });

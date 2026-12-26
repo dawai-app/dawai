@@ -228,9 +228,9 @@ impl Stage {
         for number in &went.gone {
             self.queue.remove(number);
         }
-        self.never_lands(went.gone.iter().copied());
+        self.note_landed(went.gone.iter().copied());
         if went.stay.is_empty() {
-            self.never_lands([undo]);
+            self.note_landed([undo]);
         } else {
             self.lands_with(&went.stay, undo, who);
         }
