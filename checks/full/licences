@@ -18,7 +18,9 @@ from pathlib import Path
 MAY = {"MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Zlib", "0BSD", "Unicode-3.0", "MPL-2.0"}
 FONTS = {"OFL-1.1"}  # only for packages whose name says that they're a font
 # A package's name, the licence it was agreed with, and why.
-AGREED = {}
+AGREED = {
+    "graceful-fs": ("BlueOak-1.0.0", "as free as MIT, and only for building: Electron's npm package brings it"),
+}
 # Some come without a licence file. Theirs are in checks/licences, taken by hand from where each one says its code is, at the
 # commit it was made from. objc2 had no text there yet, so it's from December 2026. No list of crates names Rust's own library, but it's in every Rust program.
 RUST = "Rust's standard library"
