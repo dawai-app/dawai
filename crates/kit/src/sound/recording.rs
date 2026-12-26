@@ -57,11 +57,10 @@ impl Reader {
     /// that sample. Outside the recording there's silence, so a slice never plays what's around it.
     pub fn read(&self, audio: &Audio, at: f64, speed: f32) -> [f32; 2] {
         let whole = at.floor() as isize;
-        // All but the very ends, where nothing has to be left out.
+        // All but the very ends, where nothing has to be left out, and a slice's fade.
         let first = usize::try_from(whole.saturating_sub(HALF as isize - 1));
         if let Ok(first) = first
-            && let Some(near) = audio.sound.get(first..first.saturating_add(POINTS))
-            && let Ok(near) = near.try_into()
+            && let Some(near) = audio.sound.as_it_is(first)
         {
             return self.mix(near, at, speed);
         }
@@ -111,7 +110,7 @@ impl Reader {
         for near in &mut near {
             // Before the recording's start `i` is below 0, which is far past any end as a `usize`.
             if let Some(sound) = audio.sound.get(i as usize) {
-                *near = *sound;
+                *near = sound;
             }
             i += 1;
             if i == to {

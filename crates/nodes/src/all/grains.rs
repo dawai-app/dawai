@@ -337,7 +337,7 @@ fn never_runs_off_the_recording() {
         sound: vec![[0.5, -0.25]; 48_000].into(),
     };
     let short = Audio {
-        sound: steady.sound[..4_800].into(),
+        sound: vec![[0.5, -0.25]; 4_800].into(),
         ..steady.clone()
     };
     let grains = Try::node("grains").recording(steady).set("level", 0.0);
