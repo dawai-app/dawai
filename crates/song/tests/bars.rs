@@ -683,7 +683,7 @@ fn with_a_copy(seen: &Seen, fills: &[Switched], [from, until, to]: [usize; 3]) -
 
 /// Bars copied to anywhere, also over themselves, against the same worked out tick by tick.
 fn comes_along(songs: u64) {
-    let mut pressed = 0;
+    let (mut pressed, mut nothing) = (0, 0);
     for seed in 0..songs {
         let mut dice = Dice::new(seed);
         let (mut desk, fills) = a_song(&mut dice);
@@ -710,7 +710,14 @@ fn comes_along(songs: u64) {
             along: Along::Song,
             fills: fills.clone(),
         };
-        desk.does(|draft| draft.copy_bars(copy));
+        // Where both places are the same already there's nothing to do. Whether that's so is seen below.
+        let mut draft = desk.song.draft();
+        draft.copy_bars(copy.clone()).unwrap();
+        if draft.done().0.is_empty() {
+            nothing += 1;
+        } else {
+            desk.does(|draft| draft.copy_bars(copy));
+        }
         let is = seen(desk.song.records(), &fills);
         let places = [from, until, to].map(|at| at as usize);
         let (should, times) = with_a_copy(&before, &fills, places);
@@ -722,6 +729,10 @@ fn comes_along(songs: u64) {
         pressed += times;
     }
     assert!(pressed as u64 > songs / 20, "too few fills met: {pressed}");
+    assert!(
+        nothing < songs / 10,
+        "too often nothing happened: {nothing}"
+    );
 }
 
 #[test]
