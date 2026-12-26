@@ -8,3 +8,4 @@
 - **A step that runs again gives a new thing another id,** so know an earlier answer by its step and place. With 200 tracks `Names::new` is dear: make it once per pass.
 - **After each join with main,** look for new fields of `look::Room` in this crate's tests: it breaks them without a clash.
 - **Moving a tool to another `Tool::` kind** (`src/mcp.rs`): see what others in the queue add for the old kind.
+- **Two changes that each add a help page** join cleanly and don't compile: `FILES` in `src/help.rs` has a fixed length.

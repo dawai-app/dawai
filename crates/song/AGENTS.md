@@ -11,3 +11,4 @@
 - **`Desk::does` in `tests/common/desk.rs` panics when an edit rightly changes nothing:** in a random test look at `draft.done().0.is_empty()` first, and still compare with the model.
 - **A rule about sound getting louder:** list the ways to wire round it (before, after, beside, one end kept) and test each by sound.
 - **Once a `saver` is closed its folder takes no more writing or removing,** so a test tidies before `saver.close`.
+- **A rule that goes by an outcome's list** (such as `cut`): check what `SongDraft::done` leaves out of it (#1361).

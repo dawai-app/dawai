@@ -17,5 +17,8 @@
 - **An item's `person` flag is false for a person's cancel of an agent's edit:** ask `who.is_person()` too.
 - **`waiting()` builds and sorts the whole list** (some 18 ms with 1,000 changes): for what's asked often use a small question such as `has_waiting`.
 - **A name-only edit lands at once,** so a test of a waiting edit changes the tempo.
-- **`Stage::edit` gives `None`** if the song already has the number by an edit that waits.
+- **`Stage::edit` gives `None`** if the song already has the number by an edit that waits. Try letting go of a knob at just that number.
 - **A large change:** test the shape our instructions to agents recommend too, and time a new rule on 200 tracks.
+- **When the stage makes something itself** as soon as the answer changes, try it in a pause: cancel while paused, then Play. `Stage::play` doesn't `settle`.
+- **When a mend lets the search in `src/landing.rs` find more,** ask whether `Together` itself forbids the new group.
+- **Keep's walk goes back only for a newer track or course** (`src/keep/heard.rs`): what else it notes by tick, `says` too, can keep a too-late one.
