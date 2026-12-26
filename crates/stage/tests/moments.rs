@@ -1307,9 +1307,9 @@ fn an_undo_that_waits_for_more_than_its_change_lands_later() {
     assert!(t.stage.sound().get(rain).is_none());
 }
 
-/// What was there before isn't always what's sounding: here another change for the same knob is still to come.
+/// What was there before isn't always what's sounding: here another change for the same knob is still to come, and goes on waiting.
 #[test]
-fn an_undo_that_brings_something_else_forward_is_heard() {
+fn an_undo_at_an_earlier_bar_brings_nothing_else_forward() {
     let mut t = tried();
     t.stage.play_to(100);
     let first = t.turn(-3.0, agent(When::AtBar(5))).number;
@@ -1318,7 +1318,11 @@ fn an_undo_that_brings_something_else_forward_is_heard() {
     let all = [(first, None), (second, Some(undo)), (undo, None)];
     assert_eq!(listed(&t), all);
     t.stage.play_to(SAMPLES + 100);
-    assert_eq!(t.sounding(), Some((-3.0).into()), "long before bar 5");
+    assert_eq!(t.sounding(), Some(0.0.into()), "long before bar 5");
+    t.stage.play_to(4 * SAMPLES + 100);
+    assert_eq!(t.sounding(), Some((-3.0).into()));
+    t.stage.play_to(8 * SAMPLES + 100);
+    assert_eq!(t.sounding(), Some((-3.0).into()));
 }
 
 #[test]
@@ -1343,9 +1347,9 @@ fn an_undo_of_something_heard_early_is_heard() {
     assert_eq!(sounding(&t), Some(100i64.into()));
 }
 
-/// It sets what's sounding now, but by then something else is.
+/// Of three that wait the last is undone, at a bar between the others. Each of those comes at its own.
 #[test]
-fn an_undo_is_heard_if_something_changes_the_same_thing_before_it() {
+fn an_undo_between_two_that_wait_changes_neither() {
     let mut t = tried();
     t.stage.play_to(100);
     let down = t.turn(-3.0, agent(When::AtBar(3))).number;
@@ -1357,6 +1361,8 @@ fn an_undo_is_heard_if_something_changes_the_same_thing_before_it() {
     t.stage.play_to(2 * SAMPLES + 100);
     assert_eq!(t.sounding(), Some((-3.0).into()));
     t.stage.play_to(4 * SAMPLES + 100);
+    assert_eq!(t.sounding(), Some((-3.0).into()));
+    t.stage.play_to(8 * SAMPLES + 100);
     assert_eq!(t.sounding(), Some(0.0.into()));
 }
 

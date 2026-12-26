@@ -496,12 +496,8 @@ struct Session {
     gone: BTreeSet<u64>,
     /// What undid an edit that they land together with, at that one's moment.
     beside: BTreeSet<u64>,
-    /// Undos that landed before what they undid.
-    early: BTreeSet<u64>,
     /// What cancelled an edit that waited.
     taken_back: BTreeSet<u64>,
-    /// For each undo that landed, the changes before it that hadn't.
-    waited: BTreeMap<u64, BTreeSet<u64>>,
     /// The stage didn't find that a few others together would let a person's land.
     missed_some: bool,
     /// These asked for a bar that went by while their recording loaded.
@@ -718,9 +714,7 @@ impl Session {
             landed: BTreeSet::new(),
             gone: BTreeSet::new(),
             beside: BTreeSet::new(),
-            early: BTreeSet::new(),
             taken_back: BTreeSet::new(),
-            waited: BTreeMap::new(),
             known: RefCell::new(None),
             missed_some: false,
             missed: BTreeSet::new(),
@@ -1005,14 +999,20 @@ impl Session {
         }
         let made_on = made_on(&self.start, self.stage.song(), &self.gone);
         let gives = self.gives_back(landed, &made_on);
-        let by = gives.get(&(last, *id, field.to_string()));
-        by.is_none_or(|by| *by > number)
+        let mut last = last;
+        while let Some(gives) = gives.get(&(last, *id, field.to_string())) {
+            if number > gives.by {
+                return number > gives.waits;
+            }
+            last = gives.by;
+        }
+        true
     }
 
     fn gives_back(&self, landed: &BTreeSet<u64>, made_on: &BTreeMap<u64, Vec<On>>) -> GivesBack {
         let all = self.stage.song().since(0);
         let all: Vec<&Change> = all.filter(|c| !self.gone.contains(&c.number)).collect();
-        gives_back(&all, landed, &self.early, &self.waited, made_on)
+        gives_back(&all, landed, made_on)
     }
 
     /// These land, and nothing is heard of those that somebody was told won't happen. One that was brought back since can be.
@@ -1299,28 +1299,6 @@ impl Session {
         self.landed_now(asked.landed.as_ref(), counts);
     }
 
-    /// What hadn't landed yet when each undo among these did.
-    fn note_the_undos(&mut self, edits: &[u64]) {
-        for number in edits {
-            let undoes = &self.change(*number).undoes;
-            let Some(oldest) = undoes.iter().min().copied() else {
-                continue;
-            };
-            // At one moment some can land after others, and the log has them in that order.
-            let after = self.landed_after(*number);
-            let is_there =
-                |n: &u64| self.landed.contains(n) || (edits.contains(n) && !after.contains(n));
-            let is_early = undoes.iter().any(|n| !is_there(n));
-            let since = { self.stage.song().since(oldest) }.map(|c| c.number);
-            let since = since.take_while(|n| n < number);
-            let waited = since.filter(|n| !is_there(n)).collect();
-            if is_early {
-                self.early.insert(*number);
-            }
-            self.waited.insert(*number, waited);
-        }
-    }
-
     /// What landed at the same moment as this one, but after it.
     fn landed_after(&self, number: u64) -> BTreeSet<u64> {
         let noted = self.stage.log_since(0).filter_map(|entry| entry.noted);
@@ -1334,7 +1312,6 @@ impl Session {
     /// What should be sounding, and whether it is.
     fn landed_now(&mut self, landed: Option<&Landed>, counts: &mut Counts) {
         let Some(now) = landed else { return };
-        self.note_the_undos(&now.edits);
         self.keeps_what_was_said(now, counts);
         self.waited_for_their_swaps(&self.landed, &now.edits, counts);
         let mut count = |what: &str| *counts.entry(what.into()).or_default() += 1;
@@ -3223,7 +3200,6 @@ impl Session {
             let at = now.at.sample;
             self.when.extend(now.edits.iter().map(|n| (at, *n)));
             self.waited_for_their_swaps(&self.landed, &now.edits, counts);
-            self.note_the_undos(&now.edits);
             self.keeps_what_was_said(now, counts);
             let edits = now.edits.iter();
             edits.for_each(|n| assert!(self.landed.insert(*n), "it lands once"));

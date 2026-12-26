@@ -226,7 +226,7 @@ fn undoing_one_that_waits_brings_no_other_forward() {
 }
 
 /// After the person's turn somebody changed the same and took it back, and one of those two still waits. Neither is ever heard after
-/// the person's undo.
+/// the person's undo, and the value that waited before all that comes at its own bar.
 #[test]
 fn what_was_taken_back_since_is_never_heard() {
     for lands_first in [false, true] {
@@ -244,7 +244,8 @@ fn what_was_taken_back_since_is_never_heard() {
         t.undo(turned, person());
         for bar in 2..=10 {
             let heard = t.in_bar(bar);
-            assert_eq!(heard, -20.0, "bar {bar}, lands first: {lands_first}");
+            let expected = if bar < 9 { 0.0 } else { -20.0 };
+            assert_eq!(heard, expected, "bar {bar}, lands first: {lands_first}");
         }
         assert!(t.waiting().is_empty());
         assert!(t.stage.sound() == t.stage.song().records());
