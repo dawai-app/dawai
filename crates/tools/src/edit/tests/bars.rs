@@ -164,13 +164,30 @@ fn what_someone_else_changed_is_refused_only_where_it_would_be_cut_or_taken_away
 }
 
 #[test]
-fn a_try_with_bars_moves_them_when_it_is_applied() {
+fn bars_in_a_try_are_refused_with_the_step_and_the_try_stays_as_it_was() {
     let mut desk = desk();
-    let fields = json!({"try": "longer", "steps": [{"add": "bars", "at": "3|1", "for": "1 bar"}]});
-    desk.call(edit, fields).unwrap();
-    assert_eq!(clips(&desk), [(0.0, 32.0)]);
+    let set = json!({"set": {"bass.level": "-9 dB"}});
+    let tries = |steps: Json| json!({"try": "longer", "steps": steps});
+    desk.call(edit, tries(json!([set]))).unwrap();
+    for bars in [
+        json!({"add": "bars", "at": "3|1", "for": "1 bar"}),
+        json!({"remove": "bars", "bars": "3"}),
+    ] {
+        let no = desk.call(edit, tries(json!([bars]))).unwrap_err();
+        assert_eq!(
+            no,
+            "Bars can't be added or taken out in a try yet. Do it with a plain `edit`, before you begin the try or once \
+             it's applied. Nothing was changed."
+        );
+        let no = desk.call(edit, tries(json!([set, bars]))).unwrap_err();
+        assert!(no.starts_with("Step 2: Bars can't be added"), "{no}");
+        // By itself it goes into the song.
+        desk.does(json!([bars]));
+    }
+    let says = desk.call(look, json!({"try": "longer"})).unwrap();
+    assert!(
+        says.starts_with("Your try \"longer\" has 1 edit,"),
+        "{says}"
+    );
     desk.call(edit, json!({"apply": "longer"})).unwrap();
-    assert_eq!(clips(&desk), [(0.0, 8.0), (12.0, 24.0)]);
-    let change = desk.song.made.song().since(0).next_back().unwrap();
-    assert_eq!(change.moved_bars.len(), 1);
 }

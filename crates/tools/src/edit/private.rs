@@ -325,6 +325,12 @@ fn put_on_top(song: &mut Song, steps: &[Json], by: &str) -> Result<Added, Refusa
         let no = Refusal::new(wrong, "Add it with a plain `edit` once the try is applied");
         return Err(in_step(*n, all, no));
     }
+    // The try keeps where this left each thing, so what's moved or added in the song meanwhile would be put back or left behind.
+    if let Some(n) = whole.bars {
+        let wrong = "Bars can't be added or taken out in a try yet";
+        let fix = "Do it with a plain `edit`, before you begin the try or once it's applied";
+        return Err(in_step(n, all, Refusal::new(wrong, fix)));
+    }
     let before = now::Before::new(&Reading::of(song.records()), &whole.steps);
     Ok(Added { whole, before })
 }
