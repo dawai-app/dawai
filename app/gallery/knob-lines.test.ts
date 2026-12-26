@@ -24,8 +24,11 @@ test("the big knobs stay where they are while a line under the one above comes, 
   await page.evaluate(() => ["Dirt", "Space"].forEach((name, i) => (window as unknown as Its).pretend.by("a2", { make: { id: `?${name}`, kind: "node", in: "song", is: "macro", name, on: true, order: 10 + i } } as never)));
   await page.locator(".bigs .macro").nth(2).waitFor();
   const second = ".bigs .macro:nth-child(2) .face", note = page.locator(".bigs .macro:first-child .note"), before = await top(page, second);
+  // At rest what it moves stands right under its number, not by the next knob.
+  const number = (await page.locator(".bigs .macro:first-child .reads").boundingBox())!;
+  assert.ok((await top(page, ".bigs .macro:first-child > button")) - number.y - number.height < 8);
   const shows = async (words: string) => {
-    await page.waitForFunction((words) => document.querySelector(".bigs .note")!.textContent === words, words);
+    await page.waitForFunction((words) => (document.querySelector(".bigs .note")?.textContent ?? "") === words, words);
     await frames(page);
     assert.equal(await top(page, second), before, words || "no line");
   };

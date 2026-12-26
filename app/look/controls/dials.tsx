@@ -1,4 +1,4 @@
-import { createContext, useContext, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { createContext, useContext, useId, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { useFrame } from "../clock.ts";
 import { backLine, heardBeside, aloud, heardReads, isOff, moverLine, movedNow, reads, useDial, type Back, type Mover, type Named, type Setting } from "../dial.ts";
 import { EMPTY, falls, gone } from "../falls.ts";
@@ -30,7 +30,7 @@ export interface KnobProps extends Setting {
   centre?: boolean; // zero is in the middle
   ramp?: { to: number; text: string }; // "to 90 %, 3 bars left"
   waiting?: { who: Person; text: string }; // "1.2 kHz at bar 25"
-  changedBy?: Person; // for a moment, after someone else moved it
+  changed?: { by: Person; what: string }; // someone else set it, a moment ago. `what`: the line about that
   pick?: Picked; // while choosing what to connect
   menu?: MenuItem[]; // on Cmd+Enter or a right-click
   onRename?: (name: string | undefined) => string | void | Promise<string | void>; // while it's being renamed where it stands. Answer with what's wrong, if anything
@@ -115,17 +115,22 @@ const put = (e: Element | null, name: string, text: string) => { if (e && e.getA
 /** Solid arc: where it was left. Thin arc: how far other things have moved it. The hand points at what's heard. */
 export function Knob(p: KnobProps) {
   const { size = "normal", value } = p, moved = useRef<SVGPathElement>(null), hand = useRef<SVGPathElement>(null);
-  const dial = useDial(p, { along: "up", reach: 160 }), pick = useContext(PickIn), has = useMover(p, dial.turning);
+  const dial = useDial(p, { along: "up", reach: 160 }), pick = useContext(PickIn), has = useMover(p, dial.turning), said = useId();
   const whole = useRef<HTMLDivElement>(null), face = useRef<HTMLDivElement>(null), number = useRef<HTMLSpanElement>(null), running = useRunning(p);
   const { props: opens, menu } = useBackMenu(p.name, p.disabled ? undefined : p.menu, p.back);
   const small = size === "small", off = isOff(p);
   // A ramp or a player that's running is what's said. Once it's done, that it's off or held.
   const note = p.ramp?.text ?? p.waiting?.text ?? (has && size === "large" ? moverLine(has) : undefined) ?? (p.movedBy && `moved by ${movedNow(has) ?? p.movedBy}`) ?? (p.back && !small ? (off ? "Automation off" : "Held") : undefined);
-  const mark = p.changedBy || p.waiting;
   useLive(p, dial.turning, (live = value, at) => {
     put(moved.current, "d", Math.abs(live - value) > 0.004 ? arc(37, value, live) : "");
     put(hand.current, "d", `M${point(12, live)}L${point(29, live)}`);
     // A hand that has it is what moves it, also before it has turned.
+    // What waits, moves it or has a hand on it is shown, and not that it was just changed.
+    const fresh = !!p.changed && !p.waiting && !p.ramp && !dial.turning && at === undefined;
+    flag(whole.current, "data-changed", fresh);
+    // By another attribute, as the label is also how a knob is found.
+    if (fresh) put(face.current, "aria-labelledby", said);
+    else face.current?.removeAttribute("aria-labelledby");
     const away = at !== undefined && !dial.turning, title = away ? heardReads(p, has, true) : off ? reads(p) : undefined;
     rewrite(number.current, running(at) ?? p.text);
     flag(number.current, "data-moving", at !== undefined);
@@ -146,15 +151,17 @@ export function Knob(p: KnobProps) {
           <path ref={hand} className="hand" />
           {p.ramp && <path className="target" d={`M${point(38, p.ramp.to)}L${point(50, p.ramp.to)}`} />}
         </svg>
-        {mark && <span className={"by" + (p.waiting ? " waiting" : "")}><Mark who={(p.waiting?.who ?? p.changedBy)!} /></span>}
-        {!mark && small && off && <OffMark setting={p} />}
-        {!mark && p.at && <Has m={has} />}
+        {p.waiting && <span className="by waiting"><Mark who={p.waiting.who} /></span>}
+        {!p.waiting && p.changed && <span className="by changed" title={p.changed.what} aria-hidden><Mark who={p.changed.by} /></span>}
+        {!p.waiting && small && off && <OffMark setting={p} />}
+        {!p.waiting && p.at && <Has m={has} />}
       </div>
       {p.onRename ? <Rename label={`Name of ${p.name}`} name={p.name} onDone={p.onRename} /> : <span className="name" aria-hidden>{p.name}</span>}
       {dial.typing ? <Type setting={p} close={dial.stopTyping} /> : <span ref={number} className="reads" aria-hidden>{p.text}</span>}
-      {/* A big knob always has room for it, and so has "moved by", so nothing below shifts. */}
-      {(note || size === "large") && <span className={p.movedBy && !p.waiting ? "note moved" : "note"} title={note}>{note}</span>}
+      {/* "moved by" has room for who has it, so nothing below shifts. Under a big knob the macro keeps the room. */}
+      {note && <span className={p.movedBy && !p.waiting ? "note moved" : "note"} title={note}>{note}</span>}
       {p.back && !small && <Way setting={p} back={p.back} home=".knob" />}
+      {p.changed && <span id={said} hidden>{`${p.name}, just changed by ${p.changed.by.name}`}</span>}
       {menu}
     </div>
   );

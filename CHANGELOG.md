@@ -2,6 +2,14 @@
 
 What's new in dawai, newest first.
 
+## 2026-12-26
+
+- A Follow or a Random can listen to a muted track or to the level after it, chosen in its panel. ([#1304](https://github.com/dawai-app/dawai/pull/1304))
+- A send's amount in "To …" has Move this with…, as a track's level has. ([#1305](https://github.com/dawai-app/dawai/pull/1305))
+- Insert empty bars into the whole song, and delete bars and close the gap, by hand. ([#1301](https://github.com/dawai-app/dawai/pull/1301))
+- What's happened names the loop and the length when both changed, rather than counting the settings. ([#1297](https://github.com/dawai-app/dawai/pull/1297))
+- A refused undo names the change that really helps, also when the song wouldn't be valid. ([#1296](https://github.com/dawai-app/dawai/pull/1296))
+
 ## 2026-12-25
 
 - An agent can stop everything it has waiting or running in one step, when asked to stop. The button comes in a later change. ([#1292](https://github.com/dawai-app/dawai/pull/1292))

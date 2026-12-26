@@ -202,6 +202,8 @@ export class Dawai {
   running = () => this.#place().running;
   /** By track, who changed it last, if that was someone else and less than 4 played bars ago. */
   justChanged = () => justChanged(this.#known.lately, this.#known.you, this.running());
+  /** The same by setting, such as "n21 cutoff". */
+  justSet = () => justChanged(this.#known.lately, this.#known.you, this.running(), (l) => l.sets ?? []);
 
   /** Does all of it or none. With a `group`, only the newest of its edits is sent while one of them has no answer. What becomes
    *  of an edit in a group is what becomes of the newest. Refused, it stays as it is until `letGo`: nothing moves under a hand.
