@@ -993,13 +993,14 @@ fn the_address_for_agents_is_only_in_the_answer_to_who_asks_for_it() {
         address: "http://127.0.0.1:7373/mcp/a-key".into(),
         key: "a-key".into(),
         is_new: false,
+        instructions: "Look first.",
     };
     assert!(!format!("{at:?}").contains("a-key"));
     let given = at.clone();
     desk.does(move |dawai| dawai.address = Ok(given));
     let ask = one.asks(json!({"is": "address"}));
     let said = one.until(ask);
-    let answer = json!({"is": "answer", "ask": ask, "address": at.address, "key": at.key});
+    let answer = json!({"is": "answer", "ask": ask, "address": at.address, "key": at.key, "instructions": at.instructions});
     assert_eq!(said, [answer]);
     // The other window hears nothing of it: the next it's told is this.
     let ask = one.asks(adds(16));

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Page } from "playwright";
 import { problems } from "../look/check-screen.ts";
-import type { Pretend } from "../link/pretend.ts";
+import { INSTRUCTIONS, type Pretend } from "../link/pretend.ts";
 import { settled, theGallery } from "./open.ts";
 
 const gallery = theGallery();
@@ -16,6 +16,7 @@ const gone = (page: Page) => page.locator(".steps").waitFor({ state: "detached" 
 const framed = (page: Page) => page.evaluate(() => getComputedStyle(document.activeElement!).outlineStyle);
 const comes = (page: Page) => pretend(page, (p) => { p.people = [...p.people, { id: "a9", name: "Moss", person: false, is: "here" as const }]; p.say({ is: "people", people: p.people }); });
 const KEY = "k3y-nobody-sees", ADDRESS = `http://127.0.0.1:7373/mcp/${KEY}`, DOTS = ADDRESS.replace(KEY, "••••••••");
+const SAVES = "mkdir -p ~/.claude/skills/dawai && curl -sf http://127.0.0.1:7373/SKILL.md -o ~/.claude/skills/dawai/SKILL.md";
 
 test("both buttons open the steps. What's shown has dots, and what's copied is the real thing", async () => {
   const { page, faults } = await open();
@@ -25,10 +26,11 @@ test("both buttons open the steps. What's shown has dots, and what's copied is t
   for (const from of [page.locator(".side").getByRole("button", { name: "Connect an agent" }), button(page)]) {
     await from.click();
     const panel = steps(page);
-    for (const [i, start] of ["claude mcp add --scope user --transport http dawai ", ""].entries()) {
-      await panel.getByText(start + DOTS, { exact: true }).waitFor();
+    const add = "claude mcp add --scope user --transport http dawai ";
+    for (const [i, [shown, copied]] of [[add + DOTS, add + ADDRESS], [DOTS, ADDRESS], [SAVES, SAVES], ["dawai’s instructions", INSTRUCTIONS]].entries()) {
+      await panel.getByText(shown!, { exact: true }).waitFor();
       await panel.getByRole("button", { name: "Copy", exact: true }).first().click(); // the one before says "Copied"
-      assert.equal(await page.evaluate(() => (window as unknown as { copied: string }).copied), start + ADDRESS, String(i));
+      assert.equal(await page.evaluate(() => (window as unknown as { copied: string }).copied), copied, String(i));
     }
     assert.equal((await page.content()).includes(KEY), false, "the key is nowhere on the page");
     assert.deepEqual(await problems(page), []);
@@ -58,7 +60,7 @@ test("the button closes what it opened, and by keyboard it's reached, opened and
   await steps(page).locator(":focus").waitFor();
   assert.equal(await framed(page), "none", "it's only text");
   // What's copied can be scrolled by keyboard, so it comes first.
-  for (const next of ["The command for Claude Code", "Copy"]) {
+  for (const next of ["The command for Claude Code", "Copy", "The address for any other app", "Copy", "The command that gives Claude Code the instructions", "Copy", "The instructions for any other app", "Copy"]) {
     await page.keyboard.press("Tab");
     assert.equal(await page.evaluate(() => { const e = document.activeElement as HTMLElement; return e.getAttribute("aria-label") ?? e.innerText; }), next);
     assert.equal(await framed(page), "solid", next);
@@ -207,6 +209,31 @@ test("the old key was damaged: the steps say who has to do them again, and other
   await steps(page).getByText(command + DOTS, { exact: true }).waitFor();
   await steps(page).getByRole("button", { name: "Copy", exact: true }).first().click();
   assert.equal(await page.evaluate(() => (window as unknown as { copied: string }).copied), command + ADDRESS);
+});
+
+test("a minute after a Copy nobody has come: the steps say what to try, also if they were closed, until somebody comes", async () => {
+  const { page } = await gallery.own("view=Song&pretend&agents=1", (page) => page.clock.install()), panel = steps(page, true), nobody = panel.getByText("Nobody yet. Start the agent’s app again");
+  await page.evaluate(() => { navigator.clipboard.writeText = async () => {}; });
+  const wait = async (ms: number) => { await page.clock.runFor(ms); await settled(page); return nobody.count(); };
+  await button(page).click();
+  await panel.getByRole("listitem").first().waitFor();
+  assert.equal(await wait(61_000), 0, "nothing was copied");
+  const copy = () => panel.getByRole("button", { name: "Copy", exact: true }).first().click();
+  await copy();
+  await panel.getByRole("button", { name: "Copied" }).waitFor();
+  assert.equal(await wait(40_000), 0);
+  await copy(); // the next one: the minute starts again
+  await panel.getByRole("button", { name: "Copied" }).nth(1).waitFor();
+  assert.equal(await wait(40_000), 0);
+  await page.keyboard.press("Escape");
+  await gone(page);
+  await wait(25_000);
+  await button(page).click();
+  await nobody.waitFor();
+  assert.deepEqual(await problems(page), []);
+  await pretend(page, (p) => { p.people = [...p.people, { id: "a9", name: "Juno", person: false, is: "here" as const }]; p.say({ is: "people", people: p.people }); });
+  await nobody.waitFor({ state: "detached" });
+  assert.equal(await wait(61_000), 0, "that was for the one who came");
 });
 
 test("agents can't connect at all: dawai's own words, and no steps", async () => {
