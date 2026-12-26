@@ -259,7 +259,7 @@ From the `node!` part alone, dawai makes the panel, what `find` tells agents, au
 - **`io.random_at(v, count)` is for what counts by the song or the note,** such as a new value on each beat. The same count always gives the same number, wherever the song is started from, where `io.random()` goes by the block. For a second number at the same count, use twice the count, and twice the count and one more.
 - **`io.noise()` is for noise that's heard,** such as a hi-hat's: ask at least once for every sample, and again for each side if they should differ. Made with `io.random()`, noise is 3 dB quieter at 96,000 samples a second, because it's spread over twice as many pitches.
 - `io.trigger` is empty when nothing is connected. The node decides what to do then.
-- **A recording is read with a `Reader`,** made in `new`. `reader.read(audio, at, speed)` gives left and right, where `at` is a place in the recording's own samples, as an `f64`, and `speed` is how many of them each step goes on by. It adds no wrong notes: what would be too high to play is taken out first. On a whole sample, at a speed of 1, it's exactly that sample, and outside the recording it's silent. `reader.read_round(audio, at, speed, loop)` does the same for a recording with a loop: `at` goes on past the loop's end, and `Reader::back_round` brings it back when that can't be heard. [sampler.rs](../crates/nodes/src/all/sampler.rs) uses both. Work out speeds and levels for all voices at once, before going through them one by one: that halved what the sampler costs.
+- **A recording is read with a `Reader`,** made in `new`. `reader.read(audio, at, speed)` gives left and right, where `at` is a place in the recording's own samples, as an `f64`, and `speed` is how many of them each step goes on by. It adds no wrong notes: what would be too high to play is taken out first. On a whole sample, at a speed of 1, it's exactly that sample, and outside the recording it's silent. `reader.read_round(audio, at, speed, loop)` does the same for a recording with a loop: `at` goes on past the loop's end, and `Reader::back_round` brings it back when that can't be heard. A speed below 0 reads backwards, round a loop too. `reader.read_held` stays at the recording's first or last sample beyond its edges, for a fade there without a click. [sampler.rs](../crates/nodes/src/all/sampler.rs) uses both. Work out speeds and levels for all voices at once, before going through them one by one: that halved what the sampler costs.
 - `io.show` sends a number to the panel. Inside a Notes box, the panel gets the newest note's.
 
 **What most nodes use** from `Wide`, `Stereo` and `SampleRate`:
@@ -275,6 +275,7 @@ From the `node!` part alone, dawai makes the panel, what `find` tells agents, au
 | `a.clear(which)` | Puts these voices back to 0 |
 | `a.to_db()`, `a.from_db()` | How loud in dB, and dB as what to multiply by |
 | `a.to_hz()` | A pitch in semitones, such as `io.note.pitch.at(i)`, in Hz |
+| `pan.far_side()` | For a pan from -100 to 100: what to multiply the left by, and with `(-pan)` the right. Only the far side is turned down |
 | `a.pow2()` | 2 to this power: `(semitones / 12.0).pow2()` is what to multiply a pitch by |
 | `io.sound[i] * a`, `one + other` | Turns a sound up or down, and mixes two |
 | `Stereo::both(a)`, `Stereo::SILENCE` | The same on both sides, and nothing on either |
@@ -321,7 +322,7 @@ The rest is in `crates/kit/src/wide.rs`.
 - with three entries in its list, each one matters
 - it has the same pitch, length and level at 96,000 samples a second as at 48,000.
 
-**What does nothing at first is tried again in use:** with music on its trigger and every other `fast` setting moved, with each of its choices, and then in a Notes box. That's for settings and inputs, not for a list. If a setting only counts with certain choices, its help has to name one of them, such as "With Hit: how loud its trigger must be." If it only counts in a Notes box, its help has "in a Notes box" in it.
+**What does nothing at first is tried again in use:** with music on its trigger and every other `fast` setting moved, with each of its choices, and then in a Notes box. That's for settings and inputs. What's in a list is only tried with each of the list's own choices. If a setting, or a value in a list, only counts with certain choices, its help has to name one of them, such as "With Hit: how loud its trigger must be." If it only counts in a Notes box, its help has "in a Notes box" in it.
 
 **What the last one can't notice:** a time shorter than about 3 ms or longer than the 1 s test, a small difference in pitch or level (under 3 dB around any pitch), anything only above about 6 kHz, and most of what a node's own random numbers hide. It plays no more than one setting away from the starting values. So test a time or a pitch that matters at another rate yourself, with `.rate(96_000.0)`.
 
