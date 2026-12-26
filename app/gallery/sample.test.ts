@@ -36,10 +36,15 @@ test("beside the note tools it records the clip's bars, and the sample is in Sou
   assert.deepEqual(faults, []);
 });
 
-test("a clip that's only in the grid can't be, and says why", async () => {
+test("a clip in Clips is recorded once round from there too", async () => {
   const { page, faults } = await gallery.open("view=Clips&pretend&tab=notes");
   await button(page).waitFor();
-  assert.deepEqual([await button(page).isDisabled(), await button(page).getAttribute("title")], [true, "This clip isn’t in the song yet. Put it in the song first."]);
+  assert.match((await button(page).locator("..").getAttribute("title"))!, /^Records “.+” once round, with the effects of /);
+  await button(page).click();
+  await page.getByRole("menu", { name: NAME }).getByRole("menuitem", { name: ENDS[2] }).click();
+  await says(page, "Made “Once round”. It’s in Sounds.");
+  await answered(page);
+  assert.deepEqual(await asked(page), [{ tail: "wrap" }]);
   assert.deepEqual(faults, []);
 });
 

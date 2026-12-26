@@ -212,8 +212,15 @@ fn names_in(render: &Json) -> Result<Vec<&str>, Refusal> {
 
 /// The rows and clips of the grid that are asked for, if it's those. Without `bars` a name means one of them first, as in `hear`.
 fn round(names: &Names, render: &[&str], bars: Option<&str>) -> Result<Option<Round>, Refusal> {
-    let is_round =
-        |name: &&str| is_in_grid(names, name) && (bars.is_none() || !is_track(names, name));
+    // With bars, one that a track has too is for the tracks to say, also when two of them have it.
+    let is_a_tracks = |name: &str| {
+        let is_it = |id| {
+            let called = names.records.name(id);
+            called.is_some_and(|called| called.eq_ignore_ascii_case(name.trim()))
+        };
+        is_track(names, name) || names.records.of(Kind::Track).any(|(id, _)| is_it(id))
+    };
+    let is_round = |name: &&str| is_in_grid(names, name) && (bars.is_none() || !is_a_tracks(name));
     let Some(first) = render.iter().copied().find(is_round) else {
         return Ok(None);
     };
@@ -500,7 +507,7 @@ pub(crate) fn record(
     let lacks = not_loaded(&*call.dawai, records, &heard);
     notes.extend(silent_in(&lacks, "in it"));
     let lost = silent_in(&lacks, "there");
-    if let Some(round) = &round {
+    if round.is_some() {
         let heard = [&sources[..], &[Id::MAIN]].concat();
         let automated = automated_by_the_timeline(&names, &heard, last);
         let automated = automated.trim().trim_end_matches('.');
@@ -602,11 +609,12 @@ pub(crate) fn record(
             }));
         }
         let (mut says, mut notes) = (says, notes);
+        let end = if round.is_some() { "loop" } else { "bars" };
         if let (Some(tail), Some(rang)) = (tail, &taken.rang) {
             match (tail, &rang.long) {
-                (_, None) => notes.push("Nothing rang on after the bars".into()),
+                (_, None) => notes.push(format!("Nothing rang on after the {end}")),
                 (Tail::Keep, Some(long)) => {
-                    notes.push(format!("It rings on for {long} after the bars"));
+                    notes.push(format!("It rings on for {long} after the {end}"));
                 }
                 (Tail::Wrap, Some(long)) => {
                     let peak = 20.0 * f64::from(taken.peak).log10();

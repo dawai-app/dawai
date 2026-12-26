@@ -1204,6 +1204,8 @@ fn a_sample_is_made_of_whole_bars_of_one_thing() {
     assert_eq!(window.until(ask).pop().unwrap(), answer);
     // A row goes round by itself, so it has no bars.
     window.asks(json!({"is": "make_sample", "of": "r2"}));
+    let later = window.asks(json!({"is": "pause"}));
+    window.until(later);
     let row = OfSongs::MakeSample {
         of: Id::new(Kind::Row, 2),
         bars: None,
