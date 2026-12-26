@@ -34,7 +34,9 @@ pub use measuring::{
 };
 pub use messages::{Fault, Is, Opened, Someone, node_list};
 pub use songs::{OfSongs, SongsAnswer, SongsAsked, SongsWent, WantsExport};
-pub use sounds::{Not, NotAdded, Of, SOUNDS, Sort, Sound, add_node, add_sound, use_sound};
+pub use sounds::{
+    Not, NotAdded, Of, SOUNDS, Sort, Sound, add_node, add_sound, swap_node, use_sound,
+};
 pub use windows::{Busy, HowBusy, NotHere, Playback, Saving, Volume, Windows};
 
 use song::saving::Trouble;

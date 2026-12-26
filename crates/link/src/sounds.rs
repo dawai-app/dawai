@@ -4,7 +4,7 @@
 //!
 //! And what a window adds by hand: any one node, to a track or a box.
 use song::saving::Sound as Ready;
-use song::{AddNode, AddTrack, Id, Kind, Place, Refusal, SongDraft, Step, Value, Why};
+use song::{AddNode, AddTrack, Hold, Id, Kind, Place, Refusal, SongDraft, Step, Swap, Value, Why};
 use stage::{About, Added, Found, Sort as NodeSort, levels};
 use std::collections::BTreeMap;
 
@@ -216,13 +216,7 @@ pub fn add_node(draft: &mut SongDraft, is: &str, place: Place) -> Result<Id, Not
     let all = Found::every_node();
     let about = all.iter().find(|node| node.id == is);
     if about.is_some_and(|node| node.added != Added::ByAnyone) {
-        return Err(NotAdded::Here(Not {
-            why: Why::NotAllowed,
-            id: Some(on),
-            name: draft.records().name(on).map(String::from),
-            wrong: "that isn't added by hand".into(),
-            fix: "Choose another from the list",
-        }));
+        return Err(not_by_hand(draft.records(), on));
     }
     let is_source = about.is_some_and(|node| node.sort == NodeSort::Source && !node.holds_nodes);
     let called = about.map_or(is, |node| node.name);
@@ -256,6 +250,190 @@ pub fn add_node(draft: &mut SongDraft, is: &str, place: Place) -> Result<Id, Not
         .into_iter()
         .map(|(name, to)| (name.to_string(), Value::from(to)));
     Ok(add(draft, place, is, called, set.collect())?)
+}
+
+/// Puts another node in a node's place, as the song's [`SongDraft::swap`] does, with two things of its own. A name that
+/// dawai gave, such as "Filter 2", becomes the new one's. And a source is about as loud as the one that was there: each
+/// begins at a level of its own, so keeping the number could make it much louder.
+pub fn swap_node(draft: &mut SongDraft, node: Id, is: &str) -> Result<(), NotAdded> {
+    let all = Found::every_node();
+    let about = |id: &str| all.iter().find(|about| about.id == id);
+    let records = draft.records();
+    let record = records.get(node);
+    let was = record.and_then(|record| record.get("is")?.text());
+    let was = was.map(String::from);
+    let holder = record.and_then(|record| record.owner());
+    let new = about(is);
+    if new.is_some_and(|about| about.added != Added::ByAnyone) {
+        return Err(not_by_hand(records, node));
+    }
+    // What's refused, such as a node that isn't there, is refused by the song.
+    let (name, box_name) = match (holder, was.as_deref().and_then(about), new) {
+        (Some(holder), Some(old), Some(new)) => {
+            let is_dawais = records
+                .name(node)
+                .is_some_and(|name| old.id != new.id && is_named_for(name, old.name));
+            (
+                is_dawais.then(|| records.free_name(holder, new.name)),
+                records.free_name(holder, "Notes"),
+            )
+        }
+        _ => (None, String::new()),
+    };
+    let level = was
+        .as_deref()
+        .and_then(|was| Level::of(records, node, was, is));
+    draft.swap(Swap {
+        node,
+        is: is.into(),
+        name,
+        box_name,
+        set: vec![],
+    })?;
+    // What it begins with when it's added by hand, such as a Delay's feedback, unless something stayed that was set.
+    let own = BY_HAND.iter().find(|one| one.id == is);
+    for (setting, to) in own.map_or(&[][..], |one| one.begins) {
+        let field = format!("set.{setting}");
+        if *setting != "level" && draft.records().value(node, &field).is_none() {
+            draft.step(Step::set(node, field, *to))?;
+        }
+    }
+    if let Some(level) = level {
+        level.put(draft, node)?;
+    }
+    Ok(())
+}
+
+/// `Filter` or `Filter 2` for a filter, and `Saw source` for the saw in a box that's called Saw.
+fn is_named_for(name: &str, kind: &str) -> bool {
+    let plain = |name: &str| name.replace('\u{a0}', " ").trim().to_lowercase();
+    let (name, kind) = (plain(name), plain(kind));
+    let numbered = name.strip_prefix(&kind).is_some_and(|rest| {
+        let number = rest.strip_prefix(' ').and_then(|n| n.parse::<u32>().ok());
+        rest.is_empty() || number.is_some()
+    });
+    numbered || name == format!("{kind} source")
+}
+
+/// The level of the one of [`SOUNDS`] that this node makes, if it's one.
+fn in_the_list(is: &str) -> Option<f64> {
+    let sound = SOUNDS.iter().find(|sound| sound.source == is);
+    sound
+        .filter(|sound| sound.sort != Sort::Effect)
+        .map(|sound| sound.level)
+}
+
+/// How loud each of [`SOUNDS`] that's a source is, in LUFS, less its level in dB: one note, measured. The levels in the
+/// list keep the peaks low, so a Pluck and Metal noise, which are mostly peak, are 11 dB quieter than the others there.
+/// Noise is as it is in a box that doesn't make it fall.
+const HOW_LOUD: [(&str, f64); 7] = [
+    ("saw", -3.5),
+    ("tone", -2.0),
+    ("fm", -1.0),
+    ("pluck", -25.1),
+    ("kick", -13.2),
+    ("metal_noise", -28.1),
+    ("noise", 0.4),
+];
+
+/// What a source's `level` becomes when it's another, and by how much that's up from what was there.
+struct Level {
+    by: f64,
+    to: f64,
+    low: f64,
+    high: f64,
+    /// Between two of [`SOUNDS`], their own levels there: the old one's and the new one's.
+    own: Option<(f64, f64)>,
+}
+
+impl Level {
+    /// When `is` comes in the place of `was`. Nothing for what isn't a source with a level.
+    fn of(records: &song::Records, node: Id, was: &str, is: &str) -> Option<Level> {
+        let level_of = |is: &str| {
+            let info = records.nodes().get(is)?;
+            let level = info.settings.iter().find(|setting| setting.id == "level")?;
+            let Hold::Number { low, high } = level.holds else {
+                return None;
+            };
+            let start = level.start.as_ref().and_then(Value::number)?;
+            (info.gives_sound && !info.takes_sound()).then_some((start, low, high))
+        };
+        let (start, low, high) = level_of(is)?;
+        let set = records.value(node, "set.level");
+        let set = set.and_then(|level| level.number());
+        let there = set.or_else(|| level_of(was).map(|(start, ..)| start))?;
+        // Where it begins when it's added by hand.
+        let added = |is: &str| {
+            let own = BY_HAND.iter().find(|one| one.id == is);
+            let by_hand = own.and_then(|one| {
+                let level = one.begins.iter().find(|(setting, _)| *setting == "level");
+                level.map(|(_, level)| *level)
+            });
+            by_hand.or_else(|| in_the_list(is))
+        };
+        let how_loud = |is: &str| {
+            HOW_LOUD
+                .iter()
+                .find(|(id, _)| *id == is)
+                .map(|(_, over)| *over)
+        };
+        let own = in_the_list(was).zip(in_the_list(is));
+        let to = match (own, how_loud(was).zip(how_loud(is))) {
+            // As loud as the old one was. But never above its own level, or one that's mostly peak would clip. That limit
+            // doesn't move with the old one's level, so changing back and forth doesn't end quieter each time.
+            (Some((_, limit)), Some((old, new))) => (there + (old - new)).min(limit),
+            // Nobody has measured one of the two, so it's never louder than the number that was there.
+            _ => there.min(added(is).unwrap_or(start)),
+        };
+        // The curves move by what was worked out, before the number stops at the bottom of its range: a level stored as off,
+        // with a curve that raises it, would otherwise leave the curve as loud as the old one's numbers.
+        let by = to - there;
+        let to = to.clamp(low, high);
+        Some(Level {
+            by,
+            to,
+            low,
+            high,
+            own,
+        })
+    }
+
+    /// Sets it, and moves the points of the level's curves by as much, or they'd be as far off as the number.
+    fn put(&self, draft: &mut SongDraft, node: Id) -> Result<(), Refusal> {
+        let records = draft.records();
+        let curves = records.naming_of(node, Kind::Curve);
+        let of_level = curves.filter(|curve| {
+            let setting = records.value(*curve, "setting");
+            setting.as_ref().and_then(Value::text) == Some("level")
+        });
+        let points: Vec<(Id, f64)> = of_level
+            .flat_map(|curve| records.naming_of(curve, Kind::Point))
+            .filter_map(|point| Some((point, records.value(point, "value")?.number()?)))
+            .collect();
+        for (point, was) in points {
+            let mut value = (was + self.by).clamp(self.low, self.high);
+            // Nor does a curve end above the new one's own level, unless it was past the old one's.
+            if let Some((old, new)) = self.own
+                && was <= old
+            {
+                value = value.min(new);
+            }
+            if value != was {
+                draft.step(Step::set(point, "value", value))?;
+            }
+        }
+        draft.step(Step::set(node, "set.level", self.to))
+    }
+}
+
+fn not_by_hand(records: &song::Records, on: Id) -> NotAdded {
+    NotAdded::Here(Not {
+        why: Why::NotAllowed,
+        id: Some(on),
+        name: records.name(on).map(String::from),
+        wrong: "that isn't added by hand".into(),
+        fix: "Choose another from the list",
+    })
 }
 
 /// A recording shorter than this many seconds is a hit, which plays to its end.

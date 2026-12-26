@@ -13,7 +13,7 @@ use song::{
     AddNode, AddSample, AddSend, By, ClipAt, Id, Kind, NewClip, NewNote, Place as Where, Recording,
     Song, SongDraft, Step, Who, Why,
 };
-use stage::Ask;
+use stage::{Ask, levels};
 use time::Ticks;
 
 #[path = "../../link/tests/common/window.rs"]
@@ -957,4 +957,161 @@ fn noise_on_an_empty_track_is_heard_only_while_a_note_plays() {
     assert!(peak(&sound[..at(0.99)]) < -90.0, "before the note");
     assert!(peak(&sound[at(1.1)..at(1.4)]) > -40.0, "during the note");
     assert!(peak(&sound[at(3.0)..]) < -90.0, "after the note");
+}
+
+/// One node added by hand to a new track, in a Notes box if it's a source.
+fn added_by_hand(open: &mut OpenSong, is: &str) -> (Id, Id) {
+    let track = new_track(open, is);
+    let add = |draft: &mut SongDraft| link::add_node(draft, is, Where::In(track)).ok();
+    (track, does(open, add).0.expect("it's added"))
+}
+
+fn swaps(open: &mut OpenSong, node: Id, is: &str) -> u64 {
+    let swap = |draft: &mut SongDraft| link::swap_node(draft, node, is).is_ok();
+    let (done, number) = does(open, swap);
+    assert!(done, "it's swapped for {is}");
+    number
+}
+
+/// The peak of one added by hand, at its level in the list.
+fn peaks_by_itself(sound: &link::Sound) -> f64 {
+    let mut open = empty();
+    let (track, node) = added_by_hand(&mut open, sound.id);
+    let level = match sound.id {
+        "saw" => levels::SAW,
+        "tone" => levels::TONE,
+        "fm" => levels::FM,
+        "pluck" => levels::PLUCK,
+        "kick" => levels::KICK,
+        "metal_noise" => levels::METAL_NOISE,
+        _ => levels::NOISE,
+    };
+    let set = song::Step::set(node, "set.level", level);
+    does(&mut open, |draft| draft.step(set).unwrap());
+    measured(&mut open, track, 60, Ticks(960)).peak.unwrap()
+}
+
+/// Each begins at a level of its own, so one that kept the number could be 11 dB louder than what was there. And it
+/// doesn't end quieter each time it's changed back and forth.
+#[test]
+fn a_source_put_in_the_place_of_another_is_never_much_louder() {
+    let mut wrong = vec![];
+    for new in makes_sound() {
+        let most = peaks_by_itself(new);
+        for old in makes_sound().filter(|old| old.id != new.id) {
+            let mut open = empty();
+            let (track, node) = added_by_hand(&mut open, old.id);
+            let was = measured(&mut open, track, 60, Ticks(960)).loudness.unwrap();
+            swaps(&mut open, node, new.id);
+            let heard = measured(&mut open, track, 60, Ticks(960));
+            let louder = heard.loudness.unwrap() - was;
+            let higher = heard.peak.unwrap() - most;
+            println!(
+                "{} for {}: {louder:+.1} LU, peak {higher:+.1} dB",
+                new.id, old.id
+            );
+            // Every hit of noise is another one.
+            if louder > 6.0 || higher > 1.0 {
+                wrong.push(format!(
+                    "{} for {}: {louder:+.1} LU, peak {higher:+.1} dB",
+                    new.id, old.id
+                ));
+            }
+            let mut back_and_forth = [0.0; 3];
+            for level in &mut back_and_forth {
+                swaps(&mut open, node, old.id);
+                swaps(&mut open, node, new.id);
+                *level = setting(&open, node, "level")
+                    .and_then(|level| level.number())
+                    .unwrap();
+            }
+            let [first, second, third] = back_and_forth;
+            if (second - first).abs() > 0.001 || (third - first).abs() > 0.001 {
+                wrong.push(format!(
+                    "{} for {} goes on moving: {back_and_forth:?}",
+                    new.id, old.id
+                ));
+            }
+        }
+    }
+    assert_eq!(wrong, Vec::<String>::new());
+}
+
+/// A line of an envelope or a curve on the level is kept, and the curve moves as far as the level does.
+#[test]
+fn what_moves_the_level_stays_and_its_curve_moves_with_it() {
+    let mut open = empty();
+    let (track, saw) = added_by_hand(&mut open, "saw");
+    let around = the(&open, track, "notes");
+    let add = |draft: &mut SongDraft| link::add_node(draft, "envelope", Where::In(around)).ok();
+    let envelope = does(&mut open, add).0.expect("it's added");
+    let (curve, _) = does(&mut open, |draft| {
+        let cable = draft.new_id(Kind::Cable);
+        let fields = [
+            ("from", envelope.into()),
+            ("to", saw.into()),
+            ("into", "level".into()),
+            ("amount", 3.0.into()),
+        ];
+        draft.step(song::Step::make(cable, fields)).unwrap();
+        let of = song::CurveOf {
+            node: saw,
+            setting: "level".into(),
+            clip: None,
+        };
+        let points = vec![song::Timed {
+            at: Ticks(0),
+            value: (-20.0).into(),
+            line: false,
+        }];
+        let put = song::PutPoints {
+            of,
+            points,
+            jump: false,
+        };
+        draft.put_points(put).unwrap().unwrap()
+    });
+    swaps(&mut open, saw, "pluck");
+    // The saw was at its level by hand, -15 dB, and a Pluck stops at its own.
+    let by = levels::PLUCK - -15.0;
+    let records = open.stage().song().records();
+    let point = records.naming_of(curve, Kind::Point).next().unwrap();
+    let value = records
+        .value(point, "value")
+        .and_then(|value| value.number());
+    assert_eq!(value, Some(-20.0 + by));
+    assert_eq!(records.naming_of(saw, Kind::Cable).count(), 2);
+    assert_eq!(name(&open, saw), "Pluck");
+}
+
+/// A Drive has no Cutoff, so it goes, with what moved it. One undo brings the filter back as it was.
+#[test]
+fn what_the_new_one_has_no_place_for_goes_and_one_undo_brings_it_back() {
+    let mut open = empty();
+    let (track, _) = gives(&mut open, Of::Sound("saw"), None);
+    let around = the(&open, track, "notes");
+    let add = |draft: &mut SongDraft, is, place| link::add_node(draft, is, place).ok().unwrap();
+    let filter = does(&mut open, |draft| add(draft, "filter", Where::In(track))).0;
+    let envelope = does(&mut open, |draft| add(draft, "envelope", Where::In(around))).0;
+    does(&mut open, |draft| {
+        draft.step(song::Step::set(filter, "set.cutoff", 500.0))?;
+        let cable = draft.new_id(Kind::Cable);
+        let fields = [
+            ("from", envelope.into()),
+            ("to", filter.into()),
+            ("into", "cutoff".into()),
+            ("amount", 24.0.into()),
+        ];
+        draft.step(song::Step::make(cable, fields))
+    })
+    .0
+    .unwrap();
+    let before = open.stage().song().records().clone();
+    let number = swaps(&mut open, filter, "drive");
+    assert_eq!(name(&open, filter), "Drive");
+    assert_eq!(setting(&open, filter, "cutoff"), None);
+    let records = open.stage().song().records();
+    assert_eq!(records.naming_of(envelope, Kind::Cable).count(), 0);
+    open.undo(number, ask()).unwrap();
+    assert!(*open.stage().song().records() == before);
 }

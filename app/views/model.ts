@@ -378,6 +378,11 @@ export interface TrackActs {
   /** One node, by what it is, into a track or a box or after a node. `name` and `where` are what's said of it. `id`: the new
    *  node. `wrong`: why nothing was added. */
   addNode?: (is: string, name: string, place: PlaceFor, where: string) => Promise<{ id?: string; wrong?: string } | void>;
+  /** What a box in a track's sound is, and whether it makes sound, changes it or moves settings. Nothing for one that
+   *  nothing can take the place of, such as a Notes box. */
+  boxIs?: (box: string) => { is: string; kind: Module["kind"] } | undefined;
+  /** Another node in a box's place, keeping what fits. Nothing: it didn't happen, and a notice says why. */
+  swapNode?: (box: string, is: string) => Promise<{ wrong?: string } | void>;
   renameTrack: (id: string, name: string, group?: string) => Wrong | Promise<Wrong>;
   duplicateTrack: (id: string) => Promise<void> | void;
   moveTrack: (id: string, place: "first" | { after: string }) => Promise<void> | void;
