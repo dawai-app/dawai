@@ -1470,7 +1470,7 @@ fn every_example_of_an_action_is_done() {
         assert_eq!(answer["is"], "change", "{}: {answer}", path.display());
         done += 1;
     }
-    assert_eq!(done, 31);
+    assert_eq!(done, 32);
 }
 
 /// The change says which bars were moved, so a window can take its loop along. So does the change that takes it back.
@@ -2528,15 +2528,24 @@ fn an_exact_name_comes_first_and_hides_nothing() {
 }
 
 #[test]
-fn a_window_is_told_only_the_best_and_how_many_others_there_are() {
-    let names: Vec<String> = (1..=60).map(|n| format!("Tom {n}")).collect();
+fn a_window_is_told_only_the_best_of_each_sort_and_how_many_others_there_are() {
+    let names: Vec<String> = (1..=60).map(|n| format!("Effect {n}")).collect();
     let names: Vec<&str> = names.iter().map(String::as_str).collect();
     let (desk, mut window) = with_samples(&names);
-    let theirs = searched(&desk, "tom");
-    let answer = answer(&mut window, json!({"is": "find", "for": "tom"}));
-    assert_eq!(answer["more"], theirs.len() - 50);
-    let mine = found(&mut window, json!({"is": "find", "for": "tom"}));
-    assert_eq!(mine, theirs[..50]);
+    // The samples have the word in their names, so all of them are better than any effect.
+    let theirs = searched(&desk, "effect");
+    let samples: Vec<_> = theirs.iter().filter(|one| one.0 == "sample").collect();
+    assert_eq!(samples.len(), 60);
+    assert_eq!(theirs[..60].iter().collect::<Vec<_>>(), samples);
+    let others = theirs.len() - 60;
+    assert!((1..=50).contains(&others), "{theirs:?}");
+
+    let answer = answer(&mut window, json!({"is": "find", "for": "effect"}));
+    let mine = found(&mut window, json!({"is": "find", "for": "effect"}));
+    // Ten samples too many. No effect is pushed out by them.
+    assert_eq!(answer["more"], 10);
+    let kept = theirs.iter().filter(|one| !samples[50..].contains(one));
+    assert_eq!(mine, kept.cloned().collect::<Vec<_>>());
 }
 
 #[test]
@@ -2557,6 +2566,61 @@ fn a_search_that_is_too_long_or_for_an_unknown_kind_is_refused() {
             json!({"is": "find", "for": "kick", "kind": kind}),
         );
         assert_eq!(refused["is"], "refused", "{kind}");
+    }
+}
+
+/// A key: each note belongs to the window that asked for it, and goes with its connection.
+#[test]
+fn a_window_tries_a_note_and_lets_go_of_it() {
+    let desk = Desk::new();
+    let [mut window, mut other] = [desk.window(), desk.window()];
+    window.greet(SECRET, None);
+    other.greet(SECRET, None);
+    let asks = |window: &mut Window, what: Value| {
+        let ask = window.asks(what);
+        let mut answer = window.until(ask).pop().unwrap();
+        answer.as_object_mut().unwrap().remove("ask");
+        answer
+    };
+    let down = |note: u64| json!({"is": "try_note", "track": "t1", "pitch": 60, "velocity": 100, "note": note});
+    let up = |note: u64| json!({"is": "let_go_note", "note": note});
+    let held = |desk: &Desk| -> Vec<u64> {
+        desk.does(|dawai| dawai.held.iter().map(|((_, note), _)| *note).collect())
+    };
+    let done = json!({"is": "answer"});
+    assert_eq!(asks(&mut window, down(7)), done);
+    assert_eq!(asks(&mut other, down(8)), done);
+    let first = desk.does(|dawai| dawai.held[0].1);
+    assert_eq!((first.pitch, first.velocity), (60, 100));
+    // It has its own numbers.
+    assert_eq!(asks(&mut other, up(7)), done);
+    assert_eq!(held(&desk), [7, 8]);
+    assert_eq!(asks(&mut window, up(7)), done);
+    assert_eq!(held(&desk), [8]);
+
+    desk.does(|dawai| dawai.silent = Ok(Some(link::Silent::NotSoloed)));
+    let answer = asks(&mut window, down(9));
+    assert_eq!(answer, json!({"is": "answer", "silent": "not soloed"}));
+    desk.does(|dawai| dawai.silent = Err("the song plays with its sound off".into()));
+    let answer = asks(&mut window, down(10));
+    let wrong = "The song plays with its sound off";
+    assert_eq!(answer, json!({"is": "refused", "wrong": wrong}));
+    for (field, value) in [
+        ("pitch", json!(128)),
+        ("velocity", json!(0)),
+        ("note", json!(-1)),
+        ("track", json!("bass")),
+    ] {
+        let mut bad = down(11);
+        bad[field] = value;
+        assert_eq!(asks(&mut window, bad)["is"], "refused", "{field}");
+    }
+    assert_eq!(held(&desk), [8, 9]);
+
+    // Whoever goes lets go of its own.
+    other.close();
+    while held(&desk) != [9] {
+        std::thread::sleep(std::time::Duration::from_millis(5));
     }
 }
 
