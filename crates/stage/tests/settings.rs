@@ -1306,7 +1306,7 @@ fn what_a_setting_was_before_a_swap_isnt_kept_in_another_unit() {
 #[test]
 fn a_clips_automation_isnt_kept_in_another_unit() {
     let person = Ask::person(by("p1"));
-    let agent = Ask::agent(by("a1")).at(When::Bars(4));
+    let agent = Ask::agent(by("a1")).at(When::AtBar(9));
     for (swap, bars) in [(None, 3), (Some(person), 3), (Some(agent), 2)] {
         let (mut stage, node) = tried("multiply");
         let (clip, steps) = a_clip_on(&mut stage, node, ("amount", 10.0));
