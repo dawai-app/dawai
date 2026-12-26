@@ -89,7 +89,11 @@ impl OpenSong {
 
     /// Sets the push that was found, as one edit, and it slides there as a knob does. Only the one there is, that nobody
     /// cancelled, and only in the song it was found for.
-    pub(super) fn sets_the_push(&mut self, number: u64, ask: Ask) -> Result<Option<Asked>, Refused> {
+    pub(super) fn sets_the_push(
+        &mut self,
+        number: u64,
+        ask: Ask,
+    ) -> Result<Option<Asked>, Refused> {
         let no = |wrong: &str, fix: &str| Refused::Stage {
             wrong: wrong.into(),
             fix: fix.into(),
