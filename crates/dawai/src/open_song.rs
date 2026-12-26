@@ -5,6 +5,7 @@ use crate::bring_in::Importer;
 use crate::fresh::Fresh;
 use crate::from_window::{Came, FromWindow, no_more_files};
 use crate::keeping::{Is, Keeping, Player as Started, WhatsKept};
+use crate::keys::Keys;
 use crate::recordings::{self, Arrived, Reader};
 use crate::shelf::Shelf;
 use crate::{Exports, MOST, Render, Renders, What, You};
@@ -199,8 +200,8 @@ pub struct OpenSong {
     closed: Option<Saving>,
     /// What was wrong with it when it was opened, for a person.
     notes: Vec<String>,
-    /// Where agents connect, or why they can't.
-    agents: Result<link::Address, String>,
+    /// Where agents connect and what makes a new key, or why they can't.
+    agents: Result<(link::Address, Arc<Keys>), String>,
     /// How many songs were opened in place of another since dawai started.
     run: u64,
     /// For opening another one. None for a song that nobody saves.
@@ -548,8 +549,22 @@ impl OpenSong {
     }
 
     /// Where agents connect, or why they can't, for a person who wants to connect one.
-    pub fn lets_agents_in(&mut self, at: Result<link::Address, String>) {
+    pub fn lets_agents_in(&mut self, at: Result<(link::Address, Arc<Keys>), String>) {
         self.agents = at;
+    }
+
+    /// What makes a new key for agents, or why they can't connect.
+    pub(crate) fn keys(&self) -> Result<Arc<Keys>, String> {
+        let agents = self.agents.as_ref();
+        agents.map(|(_, keys)| keys.clone()).map_err(String::clone)
+    }
+
+    /// Agents connect here from now on, with another key than before. What they have waiting or running carries on.
+    pub(crate) fn has_a_new_key(&mut self, at: link::Address) {
+        if let Ok((now, _)) = &mut self.agents {
+            *now = at;
+        }
+        self.nobody_knows_the_key();
     }
 
     /// An agent works on it from now on, such as when it makes its first call. With an id that's there already, it only
@@ -603,13 +618,18 @@ impl OpenSong {
             },
             is_person: one.who.is_person(),
             is: self.what_it_is(&one.who),
+            has_old_key: self.has_old_key(&one.who),
         });
         let mut people: Vec<Someone> = people.collect();
         for one in &self.visitors {
             // A window tells them apart by their names.
             if people.iter().all(|p| p.id != one.id && p.name != one.name) {
-                let is = self.what_it_is(&Who::new(&one.id));
-                people.push(Someone { is, ..one.clone() });
+                let who = Who::new(&one.id);
+                people.push(Someone {
+                    is: self.what_it_is(&who),
+                    has_old_key: self.has_old_key(&who),
+                    ..one.clone()
+                });
             }
         }
         self.people = people;
@@ -2769,7 +2789,8 @@ impl link::Dawai for OpenSong {
     }
 
     fn address(&self) -> Result<&link::Address, &str> {
-        self.agents.as_ref().map_err(String::as_str)
+        let agents = self.agents.as_ref();
+        agents.map(|(at, _)| at).map_err(String::as_str)
     }
 }
 

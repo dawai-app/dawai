@@ -1,5 +1,6 @@
 //! The outline: the whole song in one reply, so that an agent that has nothing else knows what's here.
 use super::Room;
+use super::going;
 use super::page::{LONGEST, quoted};
 use super::played;
 use super::values::Reading;
@@ -268,11 +269,15 @@ fn head(room: &Room, reading: &Reading, me: &Who) -> Vec<String> {
     lines.extend(unsaved.map(|why| format!("Not being saved. {why}")));
     lines.extend(failed(room, reading));
     lines.extend(looping(room, reading));
+    lines.extend(going::lines(reading));
+    // So that what's only still heard is called by its name below.
+    let heard = (!reading.waiting.is_empty()).then(|| Names::and_heard(room.stage));
+    let heard = heard.as_ref().unwrap_or(&reading.names);
     // An agent that reads only the top would take the timeline for what's heard.
     let away = away(room.stage);
     let names: Vec<String> = away
         .iter()
-        .map(|line| shown_name(song, line.track))
+        .map(|line| shown_name(heard.records_with(line.track), line.track))
         .collect();
     if !names.is_empty() {
         let dont = if names.len() == 1 { "doesn't" } else { "don't" };
@@ -284,7 +289,7 @@ fn head(room: &Room, reading: &Reading, me: &Who) -> Vec<String> {
     lines.extend(soloed(room, me));
     let moved = reading.taken.iter();
     let moved: Vec<String> = moved
-        .map(|line| reading.names.setting(line.node, &line.setting))
+        .map(|line| heard.setting(line.node, &line.setting))
         .collect();
     if !moved.is_empty() {
         lines.push(format!(

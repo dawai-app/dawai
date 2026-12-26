@@ -8,6 +8,8 @@ import type { TimeMap } from "../time/map.ts";
 import type { NoteActs } from "./notes.ts";
 import type { ClipActs, Put } from "./picked.ts";
 
+/** `oldKey`: it can't reach dawai since the person made a new key. */
+export interface Here extends Person { oldKey?: boolean }
 export interface Clip { id?: string; name: string; beats: number; notes: Note[]; problem?: string; loading?: boolean; note?: string; bar?: { length: number; beat: number } } // `bar`: the song's first signature without it
 /** A clip on the timeline, in beats. `into`: how far into its loop it starts, less than one loop. `waiting`: it isn't there
  *  yet, because someone's change that adds it hasn't landed. */
@@ -258,7 +260,7 @@ export interface Song {
   tempoMoved?: MovedTempo;
   happened: Event[];
   players: Player[];
-  people: Person[];
+  people: Here[];
   hands?: ReadonlyMap<string, Hand>; // by `Automates.id`
   noteTools?: readonly NoteTool[]; // as dawai lists them
   sounds?: readonly Sound[]; // the same, that a track can be given
@@ -431,8 +433,14 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   newSong?: (name: string) => Promise<NotOpened | undefined>;
   /** Says so in a notice, for when nothing else is there to say it. */
   notOpened?: (name: string, why: NotOpened) => void;
-  connect?: () => Promise<{ address: string; key: string; isNew?: boolean; instructions?: string } | { wrong: string } | undefined>; // where agents connect, the part of that to hide, and what an agent should read first, or why they can't. Nothing if dawai doesn't answer. Without `connect` there's no way to connect one yet
+  /** A new key for agents, or why there's none and the old one goes on. Nothing if dawai doesn't answer: then it may have been made. */
+  newKey?: () => Promise<Connection | { wrong: string } | undefined>;
+  connect?: () => Promise<Connection | { wrong: string } | undefined>; // or why they can't. Nothing if dawai doesn't answer. Without `connect` there's no way to connect one yet
 }
+
+/** Where agents connect, the part of that to hide, and what an agent should read first. `isNew`: the old key was damaged.
+ *  `made`: when the person last made a new one, in milliseconds since 1970. */
+export interface Connection { address: string; key: string; isNew?: boolean; made?: number; instructions?: string }
 
 /** What dawai can't do yet is off, and says so. */
 export const notYet = (act: Act, what: string) => (act.cannot?.has(what) ? "dawai can’t do this yet." : undefined);

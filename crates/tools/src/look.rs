@@ -3,6 +3,7 @@
 //! - `outline` is the whole song in one reply, and what others changed.
 //! - `full` and `others` are one thing with everything it has.
 //! - `ramps`, `players` and `landings` are for one that waits until something of its own ends or lands.
+//! - `going` is for what's still heard while its removal waits.
 //! - `page` cuts a reply that's too long, and says what's missing.
 use crate::about::plain_spaces;
 use crate::edit::private;
@@ -14,6 +15,7 @@ use time::Ticks;
 
 mod flow;
 pub(crate) mod full;
+mod going;
 pub(crate) mod landings;
 mod others;
 pub(crate) mod outline;

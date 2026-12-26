@@ -1,5 +1,6 @@
-//! What a window wants of the other songs there are, or to have this one exported. The disk is slow, so whoever has the song does it elsewhere, and the answer
+//! What a window wants of the other songs there are, to have this one exported, or a new key for agents. The disk is slow, so whoever has the song does it elsewhere, and the answer
 //! comes later. The rules are there too: here it's only read, and nobody waits for more than one thing at a time.
+use crate::Address;
 use serde_json::{Map, Value as Json};
 use std::sync::{Arc, Weak};
 use std::time::Duration;
@@ -16,6 +17,8 @@ pub enum OfSongs {
     New(String),
     /// A file of the one that's open.
     Export(WantsExport),
+    /// For agents, in place of the one they have. It isn't about a song, but waits for the disk too.
+    NewKey,
 }
 
 /// As a window says it: see messages.ts. Whoever makes the file looks whether it can be done.
@@ -63,6 +66,7 @@ impl OfSongs {
         };
         match ask.get("is")?.as_str()? {
             "songs" => Some(Ok(OfSongs::List)),
+            "new_key" => Some(Ok(OfSongs::NewKey)),
             "open_song" => Some(name().map(OfSongs::Open)),
             "new_song" => Some(name().map(OfSongs::New)),
             "export" => {
@@ -80,6 +84,8 @@ impl OfSongs {
             OfSongs::List => "The disk isn't answering, so dawai can't list your songs.".into(),
             OfSongs::Open(_) => stays,
             OfSongs::Export(_) => "The disk isn't answering, so nothing is exported.".into(),
+            // It may still get there.
+            OfSongs::NewKey => "The disk isn't answering, so the old one still works. The new one may still come later: open these steps again to see.".into(),
             // It may just have been made.
             OfSongs::New(name) => format!("{stays} “{name}” may turn up in your songs later."),
         }
@@ -121,6 +127,8 @@ pub enum SongsWent {
     Listed(Vec<(String, bool)>),
     /// The number of the export that was taken on.
     Exports(u64),
+    /// Where agents connect from now on.
+    NewKey(Address),
     /// In whole sentences, for a person. `field`: what of the request it's about, if it's about one thing.
     Refused {
         wrong: String,

@@ -1,5 +1,6 @@
 //! Lets agents in, and does for the tools what they need of the song.
 use crate::folder::Folder;
+use crate::keys;
 use crate::open_song::tries::why;
 use crate::recordings::State;
 use crate::shelf::Ready;
@@ -8,17 +9,16 @@ use song::{By, Id, Records, Song, Step, Who};
 use stage::{Act, Ask, Asked, Cancelled, Refused, Stage, ToRun};
 use std::io;
 use std::net::TcpListener;
+use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 use std::time::Instant;
 use time::Ticks;
 use tools::{
-    Agents, BroughtIn, Closing, Door, Exporter, Exporting, Failed, Find, Key, Listens, NotHere,
-    Other, OtherSong, Playback, Push, Recorder, Recording, Saved, Seen, Someone, Songs, Sound,
-    ToHear, Tried, TriedLoops, Within,
+    Agents, BroughtIn, Closing, Door, Exporter, Exporting, Failed, Find, Listens, NotHere, Other,
+    OtherSong, Playback, Push, Recorder, Recording, Saved, Seen, Someone, Songs, Sound, ToHear,
+    Tried, TriedLoops, Within,
 };
 
-/// The key in the address. It stays the same, so that an agent's app has to be told only once.
-pub const KEY: &str = "agents-key";
 /// Every agent that ever connected, by its id and names.
 pub const AGENTS: &str = "agents.json";
 /// What agents call whoever is at this Mac.
@@ -30,29 +30,16 @@ pub fn open(folder: &Folder, listener: TcpListener, owner: Owner) -> Result<Vec<
     let couldnt = |what: &str, e: io::Error| format!("it couldn't {what}: {e}");
     let mut said = vec![];
 
-    let kept = folder.keeps(KEY);
-    let saved = kept
-        .read()
-        .map_err(|e| couldnt("read the key for agents", e))?;
-    let is_there = saved.is_some();
-    let text = saved.and_then(|saved| String::from_utf8(saved).ok());
-    let mut is_new = false;
-    let key = match text.as_deref().and_then(Key::saved) {
-        Some(key) => key,
-        None => {
-            if is_there {
-                is_new = true;
-                said.push(
-                    "the key for agents was damaged, so there's a new one. Connect them again."
-                        .into(),
-                );
-            }
-            let key = Key::new().map_err(|e| couldnt("make a key for agents", e))?;
-            let written = kept.write(&format!("{}\n", key.secret()));
-            written.map_err(|e| couldnt("save the key for agents", e))?;
-            key
-        }
-    };
+    let port = listener.local_addr();
+    let port = port
+        .map_err(|e| couldnt("tell which port it has", e))?
+        .port();
+    let (keys, at, is_damaged) = keys::open(folder, port)?;
+    if is_damaged {
+        said.push(
+            "the key for agents was damaged, so there's a new one. Connect them again.".into(),
+        );
+    }
 
     let kept = folder.keeps(AGENTS);
     let read = kept
@@ -80,21 +67,11 @@ pub fn open(folder: &Folder, listener: TcpListener, owner: Owner) -> Result<Vec<
     let agents = Agents::new(read.as_deref(), move |text| kept.write(text))?;
     let names = agents.names();
 
-    let port = listener.local_addr();
-    let port = port
-        .map_err(|e| couldnt("tell which port it has", e))?
-        .port();
-    let at = link::Address {
-        address: format!("http://127.0.0.1:{port}/mcp/{}", key.secret()),
-        key: key.secret().into(),
-        is_new,
-        instructions: tools::instructions(),
-    };
     let song = owner.clone();
     let bell = owner.bell();
     let ask = move |job: tools::Job| owner.ask(move |song| job(song));
     let door = Door {
-        key,
+        lock: keys.lock(),
         agents,
         ask: Box::new(ask),
         bell,
@@ -103,7 +80,7 @@ pub fn open(folder: &Folder, listener: TcpListener, owner: Owner) -> Result<Vec<
     tools::open(listener, door).map_err(|e| couldnt("let agents in", e))?;
     song.ask(move |song| {
         song.names(&names);
-        song.lets_agents_in(Ok(at));
+        song.lets_agents_in(Ok((at, Arc::new(keys))));
     })?;
     Ok(said)
 }
