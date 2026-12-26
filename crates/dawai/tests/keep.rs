@@ -3083,7 +3083,8 @@ mod moved_settings {
             }
             if dice.one_in(2) {
                 let points = points(dice, 14, 24);
-                curve_of(&mut song, says_of(&song, track), None, points);
+                let says = says_of(&song, track);
+                curve_of(&mut song, says, None, points);
             }
             for _ in 0..3 {
                 let on = dice.pick(clips.iter().copied()).unwrap();
