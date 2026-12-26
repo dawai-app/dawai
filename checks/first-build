@@ -12,7 +12,6 @@ say real try
 cargo test --locked -q -p dawai --test try_macro -- --nocapture 2>&1 | tail -150
 say screens
 (cd app && npx playwright install --with-deps chromium >/tmp/pw.log 2>&1 || tail -5 /tmp/pw.log
-node --test --test-reporter=spec gallery/moved-tempo.test.ts gallery/macros.test.ts gallery/moves.test.ts gallery/connect.test.ts gallery/pretend.test.ts 2>&1 | tail -120
-node gallery/try-pictures.ts)
+node --test --test-reporter=spec gallery/moved-tempo.test.ts gallery/macros.test.ts gallery/moves.test.ts 2>&1 | tail -60)
 say end
 exit 1

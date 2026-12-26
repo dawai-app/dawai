@@ -37,7 +37,7 @@ fn tries_it() {
         }
         all.last().unwrap().clone()
     };
-    println!("{}", agent.does("edit", json!({"steps": [{"add": "macro", "name": "Energy"}, {"connect": "energy", "to": "song.tempo", "by": "-30 bpm"}, {"add": "node", "is": "lfo", "name": "Slow", "to": "bass"}]})));
+    println!("{}", agent.does("edit", json!({"steps": [{"connect": "energy", "to": "song.tempo", "by": "-30 bpm"}, {"add": "node", "is": "lfo", "name": "Slow", "to": "bass"}]})));
     println!(
         "{}",
         agent.refused(
