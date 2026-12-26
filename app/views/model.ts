@@ -472,7 +472,8 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   removeMarks: (ids: string[]) => void | Promise<unknown>;
   setKey: (key?: string) => Wrong | Promise<Wrong>; // none for no key
   setAim: (aim: number) => Wrong | Promise<Wrong>;
-  box: (track: string, box: string, does: "switch" | "restart" | "duplicate" | "sample" | "remove" | "earlier" | "later") => void | Promise<string | void>; // a box in a track's sound. It answers once it's done, with a copy's id
+  sample: (of: string, from: number, to: number) => void; // a new sample of these bars, by where they start and end. `of`: a track, or a box in its sound
+  box: (track: string, box: string, does: "switch" | "restart" | "duplicate" | "remove" | "earlier" | "later") => void | Promise<string | void>; // a box in a track's sound. It answers once it's done, with a copy's id
   renameBox: (track: string, box: string, name: string) => Wrong | Promise<Wrong>;
   /** What a box listens to, in place of all it did. Without `from`, its own sound. Without `tap`, the one it had. */
   listen: (box: string, from?: string, tap?: Tap) => Wrong | Promise<Wrong>;

@@ -19,6 +19,8 @@ const AGAIN: usize = 2;
 struct Did {
     /// The song started, stopped or went elsewhere.
     turned: bool,
+    /// Whose cue did the last thing.
+    who: Option<Who>,
     /// Whose cue stopped it last.
     stopped_by: Option<Who>,
     /// What goes round is another, and the song stays where it is.
@@ -115,6 +117,13 @@ impl Stage {
         did.persons = self.persons_tracks(&cues);
         cues.retain(|number| self.does_all(*number, &mut did));
         let began = self.begin(std::mem::take(&mut did.ramps));
+        // Whoever turned a macro, if one was turned.
+        let ramps = began.last().and_then(|which| self.taken.0.get(which));
+        let who = ramps.map(|line| line.who.clone()).or(did.who.take());
+        let edit = landed.last().map(|number| &self.change(*number).by.who);
+        if let Some(who) = who.or(edit.cloned()) {
+            self.macros_move_the_tempo(&who);
+        }
         self.does_to_the_tempo(std::mem::take(&mut did.tempo));
         did.settings.extend(began);
         // What was recorded goes by where the song is now, and by who has each setting.
@@ -416,6 +425,7 @@ impl Stage {
     /// Does one thing of a cue. Says whether that changed anything.
     fn does(&mut self, act: &Act, number: u64, item: &Item, did: &mut Did) -> bool {
         let who = &item.who;
+        did.who = Some(who.clone());
         let none = BTreeSet::new();
         let spares = item.cue.as_ref().map_or(&none, |cue| &cue.spares);
         let was_playing = self.is_playing();

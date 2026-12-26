@@ -81,6 +81,7 @@ const TAKES: &[&str] = &[
     "export",
     "cancel_export",
     "show_export",
+    "make_sample",
     "measure",
     "cancel_measure",
     "file",
@@ -254,6 +255,8 @@ struct Window {
     exporting: Weak<()>,
     /// Is there while Finder is asked to show an export for it.
     showing: Weak<()>,
+    /// Is there while a sample is being made for it.
+    making: Weak<()>,
 }
 
 /// What became of one request.
@@ -564,6 +567,7 @@ impl Windows {
                 listing: Weak::new(),
                 exporting: Weak::new(),
                 showing: Weak::new(),
+                making: Weak::new(),
             });
             (self.windows.len() - 1, 0)
         });
@@ -988,6 +992,10 @@ impl Windows {
             OfSongs::ShowExport(_) => (
                 &mut self.windows[window].showing,
                 "dawai is still waiting for Finder. Try again in a moment.",
+            ),
+            OfSongs::MakeSample { .. } => (
+                &mut self.windows[window].making,
+                "dawai is still making the last sample you asked for. Try again in a moment.",
             ),
             OfSongs::NewKey => (
                 &mut self.making_a_key,

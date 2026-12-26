@@ -39,6 +39,10 @@ pub(crate) fn moved(stage: &Stage, name_of: &dyn Fn(&Who) -> String) -> Option<S
         TempoBy::Hand { on: true, .. } => format!("{is} now, {who} has a hand on it"),
         // It can still be gliding there.
         TempoBy::Hand { to, .. } => format!("left at {} by {who}, by hand", written(to)),
+        TempoBy::Macro { node, .. } => {
+            let name = stage.sound().name(node).unwrap_or("a macro");
+            format!("{is} now, by {name}, which was turned by {who}")
+        }
     };
     let own = written(stage.time_map().bpm(stage.now().song));
     Some(format!(
