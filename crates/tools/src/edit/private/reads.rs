@@ -77,7 +77,8 @@ pub(crate) fn look(call: &mut Call, name: &str) -> Result<String, Refusal> {
         if at.is_empty() {
             let edits = one.edits.iter().enumerate();
             let edits = edits.map(|(n, edit)| format!("{}. {}", n + 1, edit.does));
-            let lines: Vec<String> = edits.chain(missing).collect();
+            // What doesn't fit comes first, because a long reply is cut at its end.
+            let lines: Vec<String> = missing.into_iter().chain(edits).collect();
             return Ok(short(first_line(one), &lines));
         }
         let mut head = vec![format!("As it is in your try {}:", json!(one.name))];
