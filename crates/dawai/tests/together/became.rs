@@ -410,6 +410,8 @@ fn a_change_heard_early_isnt_planned_as_before_once_it_moved_or_ended() {
     let line = format!("#{edit} now lands at bar 24 instead of bar 5.");
     assert!(said.contains(&line), "{said}");
     is_heard_early(&mut window);
+    // Whoever looks has the news sorted for everyone, so this one is there before the change ends.
+    look(&two.marlow);
     does(&mut window, json!({"is": "stop_agents"}));
     let said = look(&two.juniper);
     assert!(said.contains(&format!("#{edit}")), "{said}");
