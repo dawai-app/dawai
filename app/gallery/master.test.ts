@@ -124,12 +124,12 @@ test("an effect from Sounds goes onto Master before its limiter, and can be move
   assert.ok(await x("Filter") < await x("Filter 2") && await x("Filter 2") < await x("EQ"));
 
   // A macro moves the limiter's Push: the box is on Master's row as it's on a track's, and a cable comes to it.
-  const cables = page.locator(".cables .cable"), before = await cables.count();
+  const cables = page.locator(".sound .cables .cable"), before = await cables.count();
   await patch.getByRole("slider", { name: "Push" }).click({ button: "right" });
   await page.getByRole("menuitem", { name: "Move this with…" }).click();
   await page.getByRole("menuitem", { name: "Energy" }).click();
   await answered(page);
-  await page.waitForFunction((n) => document.querySelectorAll(".cables .cable").length === n + 1, before);
+  await page.waitForFunction((n) => document.querySelectorAll(".sound .cables .cable").length === n + 1, before);
   await settled(page);
   assert.deepEqual(await problems(page), []);
 
@@ -138,7 +138,7 @@ test("an effect from Sounds goes onto Master before its limiter, and can be move
   await page.keyboard.press("Backspace");
   await box("Limiter").waitFor({ state: "detached" });
   await sounds.getByText("At the end of Master", { exact: true }).waitFor();
-  await page.waitForFunction((n) => document.querySelectorAll(".cables .cable").length === n, before);
+  await page.waitForFunction((n) => document.querySelectorAll(".sound .cables .cable").length === n, before);
   await answered(page);
   await settled(page);
   assert.deepEqual(await problems(page), []);
