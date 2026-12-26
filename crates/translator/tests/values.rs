@@ -287,7 +287,7 @@ fn a_file_shorter_than_the_song_says_plays_as_far_as_it_goes() {
     let (mut b, [_, middle, last]) = Break::cut([0, 250, 750]);
     b.desk.recordings.add("long.wav", RATE, counting(400));
     is_part(&b.slice(middle), 250..400, MS);
-    assert!(b.slice(last).sound.is_empty());
+    assert_eq!(b.slice(last).sound.len(), 0);
 }
 
 #[test]
