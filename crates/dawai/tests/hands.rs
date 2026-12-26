@@ -308,11 +308,17 @@ fn filter(open: &OpenSong) -> Id {
     records.of(Kind::Node).find(is_it).unwrap().0
 }
 
-/// Another node takes this one's place, with every setting where it starts.
+/// Another node takes this one's place, and keeps the settings that it has too, as an agent's swap does.
 fn swaps(open: &mut OpenSong, node: Id, is: &str, when: When) -> u64 {
-    let was = open.stage().song().records().get(node).unwrap();
+    let records = open.stage().song().records();
+    let new = records.nodes().get(is).unwrap();
+    let was = records.get(node).unwrap();
     let stored = was.fields().map(|(field, _)| field.to_string());
-    let stored = stored.filter(|field| field.starts_with("set."));
+    let isnt_there = |field: &String| {
+        let setting = field.strip_prefix("set.");
+        setting.is_some_and(|setting| new.setting(setting).is_none())
+    };
+    let stored = stored.filter(isnt_there);
     let mut steps: Vec<Step> = stored.map(|field| Step::clear(node, field)).collect();
     steps.push(Step::set(node, "is", is));
     open.edit(steps, agent(when)).unwrap().unwrap().number
