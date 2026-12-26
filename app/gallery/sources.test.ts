@@ -23,7 +23,7 @@ test("a second thing is connected, typed, removed and undone from the keyboard, 
   await page.keyboard.press("Enter");
   await panel.getByRole("slider", { name: "How far LFO moves Filter cutoff" }).waitFor();
   assert.deepEqual(await rows.allInnerTexts(), ["Filter cutoff"]);
-  assert.equal(await panel.getByRole("button", { name: /^Delete/ }).count(), 0);
+  assert.equal(await panel.getByRole("button", { name: /^Remove / }).count(), 0);
   await panel.getByRole("button", { name: "+ Move something else…" }).focus();
   await page.keyboard.press("Enter");
   await page.locator(".pickbar", { hasText: "Pick what LFO should move" }).waitFor();
@@ -35,7 +35,7 @@ test("a second thing is connected, typed, removed and undone from the keyboard, 
   await page.keyboard.press("Enter");
   await page.keyboard.type("-6 dB");
   await page.keyboard.press("Enter");
-  await panel.getByText("up to -6 dB").waitFor();
+  await panel.getByText("up to −6 dB").waitFor();
   await answered(page);
   await clean(page);
   await panel.getByRole("button", { name: "Remove: LFO moves Filter cutoff" }).focus();

@@ -268,9 +268,11 @@ impl Stage {
             let undos = self.change(number).undoes.iter();
             let undos = undos.filter_map(|undo| self.song.change(*undo));
             let back = undos.flat_map(|undo| &undo.undoes).copied();
-            for number in back.filter(|number| self.song.undone_by(*number).is_none()) {
-                all.push((self.change(number).by.who.clone(), number));
-                look.push(number);
+            // A damaged history can have lost what an undo in it took back.
+            let back = back.filter_map(|number| self.song.change(number));
+            for change in back.filter(|change| self.song.undone_by(change.number).is_none()) {
+                all.push((change.by.who.clone(), change.number));
+                look.push(change.number);
             }
         }
         all

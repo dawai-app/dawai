@@ -23,7 +23,7 @@ function written(all: string, aloud: boolean) {
 
 /** The groups as they're listed: "Anywhere", then what's open now, then the others. */
 function inOrder(view: View, soundTab: boolean) {
-  const open = soundTab ? "Patches" : view === "Song" ? "Clips, notes, points, fills and sections" : view === "Clips" ? "Grids, lists and tabs" : undefined;
+  const open = soundTab ? "Boxes, in the Sound tab" : view === "Song" ? "Clips, notes, points, fills and sections" : view === "Clips" ? "Grids, lists and tabs" : undefined;
   const names = Object.keys(keys);
   return [...new Set(["Anywhere", ...(open ? [open] : []), ...names])];
 }

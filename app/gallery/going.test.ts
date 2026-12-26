@@ -187,7 +187,7 @@ test("in Clips: a level that automation had stays still and says why, until a ha
   });
   await still.waitFor({ state: "detached" });
   const level = strip.getByRole("slider", { name: "Bass level" });
-  assert.equal(await level.getAttribute("aria-valuetext"), "-20 dB");
+  assert.equal(await level.getAttribute("aria-valuetext"), "−20 dB");
   assert.notEqual(await said(), why);
   assert.deepEqual(faults, []);
 });

@@ -262,9 +262,9 @@ export function useClips(given: Given) {
       { name: "Loop these bars", keys: "L", ticked: looping, cannot: notYet(act, "loop"), onPress: () => pressLoop(song, act, now.beat(), bars) },
       { name: "Duplicate", keys: "⌘D", onPress: duplicate },
       { name: "Copy", keys: "⌘C", onPress: copy },
-      { name: "Delete", keys: "⌫", onPress: () => remove() },
+      { name: "Remove", keys: "⌫", onPress: () => remove() },
       { name: "Insert empty bars before", onPress: insert },
-      { name: "Delete and close the gap", onPress: close },
+      { name: "Remove and close the gap", onPress: close },
     ] : [];
   };
 

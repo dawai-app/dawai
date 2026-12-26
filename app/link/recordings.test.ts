@@ -40,7 +40,7 @@ test("adding, changing and removing a recording are each one request", async () 
   assert.deepEqual(steps().at(-1), [{ set: first, field: "set.trim", now: -12 }]);
   act.useRecording!(first, snare);
   await settled();
-  assert.deepEqual([lines()[1]!.plays, lines()[1]!.settings.find((s) => s.name === "Level")!.text], ["Snare", "-12 dB"]);
+  assert.deepEqual([lines()[1]!.plays, lines()[1]!.settings.find((s) => s.name === "Level")!.text], ["Snare", "−12 dB"]);
 
   await act.removeRecording!(sampler, second);
   assert.deepEqual([steps().at(-1), lines().length, said.at(-1)!.text], [[{ remove: second }], 1, "Removed Snare from the Sampler."]);

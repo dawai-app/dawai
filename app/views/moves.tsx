@@ -94,7 +94,7 @@ export function Moves({ source, movers, act, first, onOpen, onDelete, onPick }: 
   return (
     <div ref={at} className="moves">
       {open && <>
-        {onDelete && <Heading action={<Button small label={`Delete ${source.name}`} onPress={onDelete}>Delete</Button>}>{source.name}</Heading>}
+        {onDelete && <Heading action={<Button small label={`Remove ${source.name}`} onPress={onDelete}>Remove</Button>}>{source.name}</Heading>}
         <h3>Moves</h3>
         {moves.map((l) => <Line key={l.id} link={l} says={l.says} how={`${source.name} moves ${l.to === "song" ? "the tempo" : l.says}`} act={act} onRemove={() => remove(l.id)} />)}
         {!moves.length && <p className="dim">Nothing</p>}

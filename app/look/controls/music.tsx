@@ -55,7 +55,7 @@ export function ClipTile({ why, coming, name, track, trackName, notes = NONE, le
       } : undefined} />
       {(waiting || loading || problem || note || silent) && (
         <span className={"state" + (problem ? " problem" : "")}>
-          {waiting ? <><Mark who={waiting.who} /><span>{waiting.text}</span></> : problem ?? (loading ? "Loading" : silent ? unheard[0]!.toUpperCase() + unheard.slice(1) : note)}
+          {waiting ? <><Mark who={waiting.who} /><span>{waiting.text}</span></> : <span>{problem ?? (loading ? "Loading" : silent ? unheard[0]!.toUpperCase() + unheard.slice(1) : note)}</span>}
         </span>
       )}
     </button>
@@ -93,7 +93,7 @@ export function Launch({ children, label, track, playing, unheard, waiting, cann
  *  `lasts`: it takes a while, such as a ramp, and fills the length it's given. */
 export function WaitingLabel({ who, text, track, lasts, onPress }: { who?: Person; text: string; track?: number; lasts?: boolean; onPress?: () => void }) {
   return (
-    <button type="button" className={"waiting-label" + (lasts ? " lasts" : "")} data-item style={track === undefined ? undefined : trackVars(track)} aria-label={who ? `${who.name}: ${text}` : text} onClick={onPress}>
+    <button type="button" className={"waiting-label" + (lasts ? " lasts" : "")} data-item style={track === undefined ? undefined : trackVars(track)} aria-label={who ? `${text}, asked for by ${who.name}` : text} onClick={onPress}>
       {who && <Mark who={who} />}
       <span>{text}</span>
     </button>

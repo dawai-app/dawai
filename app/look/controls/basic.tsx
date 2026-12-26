@@ -211,14 +211,14 @@ function Items({ items, close }: { items: MenuItem[]; close: () => void }) {
   const groups: MenuItem[][] = [];
   items.forEach((m) => (m.heading || !groups.length ? groups.push([m]) : groups.at(-1)!.push(m)));
   return (
-    <div role="none" {...arrows}>
+    <div role="none" data-marks={items.some((m) => m.ticked !== undefined) || undefined} {...arrows}>
       {groups.map((group) => (
         <div key={group[0]!.name} role="group" aria-label={group[0]!.heading}>
           {group[0]!.heading && <span className="group" aria-hidden>{group[0]!.heading}</span>}
           {group.map((m) => (
             <button key={m.name} type="button" data-item role={m.ticked === undefined ? "menuitem" : "menuitemcheckbox"} aria-checked={m.ticked} disabled={m.disabled}
               {...cannotYet(m.cannot, () => { close(); m.onPress(); })}>
-              <span aria-hidden>{m.ticked ? "✓" : ""}</span><span>{m.name}</span>{m.keys && <kbd aria-hidden>{m.keys}</kbd>}
+              <span className="tick" aria-hidden>{m.ticked ? "✓" : ""}</span><span>{m.name}</span>{m.keys && <kbd aria-hidden>{m.keys}</kbd>}
             </button>
           ))}
         </div>

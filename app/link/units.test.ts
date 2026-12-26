@@ -12,10 +12,12 @@ test("each value reads as it does in the core, and its knob points the same way"
   const all = JSON.parse(readFileSync(file, "utf8")) as (Scale & { values: { value: number; written: string; place: number }[] })[];
   assert.equal(all.length, 12, "every unit but a recording and words, which have no number");
   for (const { values, ...s } of all) for (const v of values) {
-    assert.equal(written(s, v.value, undefined, 6), v.written, `${s.unit} ${v.value}`);
+    const shown = written(s, v.value, undefined, 6);
+    assert.equal(shown.replaceAll("−", "-"), v.written, `${s.unit} ${v.value}`); // the same, but for the minus a person reads
+    if (s.unit !== "choice") assert.ok(!/-\d/.test(shown), `${shown} has a hyphen for a minus`);
     // And back: what's written reads as a value that's written the same.
     const back = read(s, v.written);
-    assert.ok("value" in back && written(s, back.value, undefined, 6) === v.written, `${s.unit} “${v.written}” reads as ${JSON.stringify(back)}`);
+    assert.ok("value" in back && written(s, back.value, undefined, 6) === shown, `${s.unit} “${v.written}” reads as ${JSON.stringify(back)}`);
     assert.ok(Math.abs(place(s, v.value) - v.place) < 2e-5, `${s.unit} ${v.value} is at ${place(s, v.value)}, not ${v.place}`);
   }
 });
@@ -53,7 +55,8 @@ test("notes are named by the song's key, with ♭ and ♯, as dawai spells them 
   const blacks = (key: string) => [61, 63, 66, 68, 70].map((pitch) => written({ unit: "pitch" } as Scale, pitch, noteNames(key))).join(" ");
   const sharps = "C♯4 D♯4 F♯4 G♯4 A♯4", flats = "D♭4 E♭4 G♭4 A♭4 B♭4";
   for (const [key, says] of [["F minor", flats], ["E minor", sharps], ["D minor", "C♯4 E♭4 G♭4 A♭4 B♭4"], ["A minor", sharps], ["Bb lydian", flats], ["F# major", sharps], ["No key", sharps]] as const) assert.equal(blacks(key), says, key);
-  assert.equal(signs("Bass/Answer: Ab1 to G#-1, not Ab, C4 or Cab1"), "Bass/Answer: A♭1 to G♯-1, not Ab, C4 or Cab1");
+  assert.equal(signs("Bass/Answer: Ab1 to G#-1, not Ab, C4 or Cab1"), "Bass/Answer: A♭1 to G♯−1, not Ab, C4 or Cab1");
+  assert.equal(signs("Set Threshold to -18 dB (was -6.5 dB) on Take-2"), "Set Threshold to −18 dB (was −6.5 dB) on Take-2");
 });
 
 test("a key is written with ♭ and ♯, and each mode's menu has its own names", () => {
@@ -102,7 +105,7 @@ test("what can't be taken says why", () => {
 test("an amount reads in its setting's unit and back again, and typing past the end says how far it goes", () => {
   const all: [AmountScale, number, string][] = [
     [{ unit: "hz", moves: "semitones", low: -119.6, high: 119.6 }, 12, "+12 semitones"],
-    [{ unit: "semitones", moves: "evenly", low: -96, high: 96 }, -1, "-1 semitone"],
+    [{ unit: "semitones", moves: "evenly", low: -96, high: 96 }, -1, "−1 semitone"],
     [{ unit: "db", moves: "evenly", low: -66, high: 66 }, 6, "+6 dB"],
     [{ unit: "percent", moves: "evenly", low: -100, high: 100 }, 20, "+20 %"],
     [{ unit: "ms", moves: "times", low: 0.0001, high: 10000 }, 2, "×2"],
@@ -117,8 +120,8 @@ test("an amount reads in its setting's unit and back again, and typing past the 
   const [hz, , db, , times, count] = all.map(([s]) => s);
   assert.deepEqual(readAmount(hz!, "300"), { wrong: "Type a value such as +12 semitones" }); // it may mean Hz
   assert.deepEqual(readAmount(times!, "+2"), { wrong: "Type a value such as ×2" }); // +0.5 would be half as long
-  assert.deepEqual(readAmount(count!, "1.5"), { wrong: "A whole number from -63 to +63" });
-  assert.deepEqual(readAmount(db!, "+90 dB"), { wrong: "From -66 dB to +66 dB" });
+  assert.deepEqual(readAmount(count!, "1.5"), { wrong: "A whole number from −63 to +63" });
+  assert.deepEqual(readAmount(db!, "+90 dB"), { wrong: "From −66 dB to +66 dB" });
 });
 
 test("a new connection goes a quarter of the way, and never more than 6 dB or ×2", () => {
@@ -137,5 +140,5 @@ test("a new connection goes a quarter of the way, and never more than 6 dB or ×
 test("how far a macro moves the tempo: the slider goes to 60 either way, and what's typed to 380", () => {
   assert.deepEqual([amountPlace(TEMPO_SCALE, 0), amountPlace(TEMPO_SCALE, -100), amountAt(TEMPO_SCALE, 0.75)], [0.5, 0, 30]);
   assert.deepEqual(["-20", "up to +7.5 bpm", "-380 bpm"].map((x) => readAmount(TEMPO_SCALE, x)), [{ value: -20 }, { value: 7.5 }, { value: -380 }]);
-  assert.deepEqual(["400", "fast"].map((x) => readAmount(TEMPO_SCALE, x)), [{ wrong: "From -380 bpm to +380 bpm" }, { wrong: "Type a value such as -20 bpm" }]);
+  assert.deepEqual(["400", "fast"].map((x) => readAmount(TEMPO_SCALE, x)), [{ wrong: "From −380 bpm to +380 bpm" }, { wrong: "Type a value such as −20 bpm" }]);
 });

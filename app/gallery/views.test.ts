@@ -112,7 +112,7 @@ test("a macro shows what it moves, also through another macro, when it's pointed
   assert.equal(await after(), usual);
   await page.locator(".macros [aria-label=Dirt]").focus();
   // Back over Energy's button for what it moves, which brings out the same, to its knob.
-  for (const at of ["Energy: moves 2 things", "Energy"]) {
+  for (const at of ["Moves 2 things: Energy", "Energy"]) {
     await page.keyboard.press("Shift+Tab");
     assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), at);
     assert.equal(await after(), energy);
@@ -334,7 +334,7 @@ test("Song: zoom where the pointer is, scroll, and it's all still there after a 
 });
 
 test("Song: the way back to the playhead, and a double click that never reaches what's behind it", async () => {
-  const { page, faults } = await open("view=Song"), ruler = page.getByRole("slider", { name: "Place in the song" }), back = page.getByRole("button", { name: /^Follow the playhead, bar \d+$/ }), whole = page.getByRole("button", { name: "Whole song" });
+  const { page, faults } = await open("view=Song"), ruler = page.getByRole("slider", { name: "Place in the song" }), back = page.getByRole("button", { name: /^Bar \d+, follow the playhead$/ }), whole = page.getByRole("button", { name: "Whole song" });
   const has = (e: Locator) => e.evaluate((e) => e === document.activeElement), place = () => page.locator(".position").textContent(), twice = async (e: Locator) => { const b = (await e.boundingBox())!; await page.mouse.dblclick(b.x + b.width / 2, b.y + b.height / 2); await settled(page); };
   const grid = page.locator(".corner-tools").getByRole("button", { name: /^Grid/ }), at = await grid.boundingBox(), was = await place(), box = (await ruler.boundingBox())!;
   const wheel = async (by: number) => { await page.mouse.move(box.x + 300, box.y + 10); await page.mouse.wheel(by, 0); await settled(page); };

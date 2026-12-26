@@ -34,7 +34,7 @@ export function WhereItGoes({ song, act, track: t }: { song: Song; act: Act; tra
   const says = first ? `To ${nameOf(song, first.to)}${more.length ? ` +${more.length}` : ""}` : "To nowhere";
   return (
     <span ref={at} className="where" data-where={id}>
-      <Popover kind="quiet" small button={says} hint={`${t.name}: ${says}`} label={`Where ${t.name} goes`}>
+      <Popover kind="quiet" small button={says} hint={`${says}: ${t.name}`} label={`Where ${t.name} goes`}>
         {open && <Panel song={song} act={act} track={t} />}
       </Popover>
     </span>
@@ -101,7 +101,7 @@ function Panel({ song, act, track: t }: { song: Song; act: Act; track: Track }) 
     <div ref={panel} className="goes" data-read onFocus={() => (had.current = true)}
       onBlur={(e) => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) had.current = false; }}>
       <Heading>Where {t.name} goes</Heading>
-      {gone && !song.tracks.some((o) => o.id === gone.to) && <Refusal text={`${gone.who} deleted ${gone.name}, so ${t.name} doesn’t go there any more.`}
+      {gone && !song.tracks.some((o) => o.id === gone.to) && <Refusal text={`${gone.who} removed ${gone.name}, so ${t.name} doesn’t go there any more.`}
         actions={gone.undo ? [{ name: "Undo", onPress: gone.undo }] : []} onClose={() => set(undefined)} />}
       {!places.length && <p>Nowhere, so nobody hears it. Other tracks can still listen to it.</p>}
       {places.map((p) => <Place key={p.id} act={act} from={t.name} to={nameOf(song, p.to)} goes={p}
@@ -109,7 +109,7 @@ function Panel({ song, act, track: t }: { song: Song; act: Act; track: Track }) 
       {no && <Refusal text={no} onClose={() => setNo(undefined)} />}
       <div className="ways">
         <Actions small button="Send it to…" label={`Send ${t.name} to`} items={items} />
-        {moves && <Actions small button="Move it to…" says={`Move ${t.name} to another track instead of Master`} label={`Move ${t.name} to`} items={moves} />}
+        {moves && <Actions small button="Move it to…" says={`Move it to another track instead of Master: ${t.name}`} label={`Move ${t.name} to`} items={moves} />}
       </div>
       {coming.length > 0 && <p className="dim">Coming in: {coming.map((o) => o.name).join(", ")}</p>}
     </div>
@@ -127,7 +127,7 @@ function Place({ act, from, to, goes, onRemove }: { act: Act; from: string; to: 
       <div className="top">
         <b>{to}</b>
         {level && <HeardNumber {...level} name={called} back={back} onTurn={heardOnly} />}
-        <Button small kind="quiet" label={`Stop sending ${from} to ${to}`} onPress={() => { onRemove(); act.stopSending(goes.id, called); }}>Remove</Button>
+        <Button small kind="quiet" label={`Remove: stop sending ${from} to ${to}`} onPress={() => { onRemove(); act.stopSending(goes.id, called); }}>Remove</Button>
       </div>
       {send && level && (<>
         {/* A send is never metered, so it's the plain line. It says it's off in words below, and so has no "A". */}

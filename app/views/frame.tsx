@@ -2,7 +2,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import {
   ActionsAt,
-  Blank, Button, Choices, Day, Drawing, Field, Heading, Knob, LiveList, Mark, Menu, Names, PastLine, Popover, Row, WaitingLabel, Who, off as switchedOff, colours, letters, useArrows, useFrame, type Person,
+  Blank, Button, Choices, Day, Drawing, Field, Heading, Knob, LiveList, Mark, Menu, Names, PanelUnder, PastLine, Popover, Row, WaitingLabel, Who, off as switchedOff, colours, letters, useArrows, useFrame, type Person,
 } from "../look/index.ts";
 import { barAt, position } from "./bars.ts";
 import { Connect, ConnectAgent } from "./connect.tsx";
@@ -27,10 +27,12 @@ function Position({ song, now }: { song: Song; now: Now }) {
   return <span ref={ref} className={"position" + (now.silent === undefined ? "" : " silent")} aria-label="Position" role="timer" />;
 }
 
-export function TopBar({ song, now, view, act, goto, trouble, none, saved, quit, saveAsked, onWhyNotSaved, unheard, agents, keepAt, keeping, connecting, onView, onKeeping = () => {}, onConnecting }: { song: Song; now: Now; view: View; act: Act; goto?: Goto; trouble?: Trouble; none: boolean; saved: Saved; quit?: string; saveAsked: number; onWhyNotSaved?: () => void; unheard: boolean; agents: boolean; keepAt?: RefObject<HTMLSpanElement | null>; keeping?: KeepAsked; connecting: boolean; onView: (view: View) => void; onKeeping?: (asked?: Omit<KeepAsked, "n">) => void; onConnecting: (on: boolean) => void }) {
+export function TopBar({ song, last, now, view, act, goto, trouble, none, saved, quit, saveAsked, onWhyNotSaved, unheard, agents, keepAt, keeping, connecting, onView, onKeeping = () => {}, onConnecting }: { song: Song; last?: Song; now: Now; view: View; act: Act; goto?: Goto; trouble?: Trouble; none: boolean; saved: Saved; quit?: string; saveAsked: number; onWhyNotSaved?: () => void; unheard: boolean; agents: boolean; keepAt?: RefObject<HTMLSpanElement | null>; keeping?: KeepAsked; connecting: boolean; onView: (view: View) => void; onKeeping?: (asked?: Omit<KeepAsked, "n">) => void; onConnecting: (on: boolean) => void }) {
   // When the song jumped, the press keeps nothing and asks where.
   const press = () => void Promise.resolve(act.keep()).then((no) => { if (no && "place" in no) onKeeping({ bars: no.place, place: true, ...(no.moment !== undefined && { moment: no.moment }) }); });
-  const tracks = drawn(song), solo = tracks.filter((t) => t.soloed), away = tracks.filter((t) => t.launched !== undefined).map((t) => t.name);
+  const tracks = drawn(song), solo = tracks.filter((t) => t.soloed);
+  // While dawai can't be reached nothing is drawn as launched. `last`, the song as it was, keeps the button in its place.
+  const away = (last ? drawn(last) : tracks).filter((t) => t.launched !== undefined).map((t) => t.name);
   const off = !!trouble, bar = useRef<HTMLElement>(null);
   useSteps(bar);
   return (<>
@@ -257,7 +259,8 @@ export function Macros({ song, playing, act, volume, knobs, added, shows, rampin
   const was = useRef(false), held = useRef(-1);
   const moving = () => [...column.current!.parentElement!.querySelectorAll<HTMLElement>(".ramp-box :is(select, input, button), .ramp-fold button, .record button")];
   const measure = () => {
-    const bigs = column.current!, all = bigs.parentElement!, high = (e: Element | null) => (e ? e.getBoundingClientRect().height + 16 : 0);
+    const bigs = column.current!, all = bigs.parentElement!, style = getComputedStyle(all), gap = parseFloat(style.rowGap); // closer in a low window
+    const high = (e: Element | null) => (e ? e.getBoundingClientRect().height + gap : 0);
     const knobs = bigs.querySelectorAll("[data-macro]"), knob = knobs[0]?.getBoundingClientRect().height ?? 0;
     // What all the knobs take: down to the last one's button, not the room it keeps empty below. Its line, if it has one now,
     // isn't counted, so that the box doesn't come and go with what moves a knob.
@@ -265,7 +268,7 @@ export function Macros({ song, playing, act, volume, knobs, added, shows, rampin
     const every = end === undefined ? 0 : end - knobs[0]!.getBoundingClientRect().top - (last!.querySelector(".note")?.getBoundingClientRect().height ?? 0);
     // "+ Macro" stands closer than the rest, so it takes less.
     const add = all.querySelector(".add-macro")!, close = getComputedStyle(add);
-    const room = all.clientHeight - 30 - high(add) - parseFloat(close.marginTop) - parseFloat(close.marginBottom) - high(all.querySelector(".autoback")) - high(all.querySelector(".record")) - high(all.querySelector(".volume"));
+    const room = all.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) - high(add) - parseFloat(close.marginTop) - parseFloat(close.marginBottom) - high(all.querySelector(".autoback")) - high(all.querySelector(".record")) - high(all.querySelector(".volume"));
     // The box is measured also while it's folded. One that has the keyboard as the window gets short stays open.
     const full = all.querySelector(".ramp-box"), isShort = !!full && room - high(full) < every;
     if (isShort !== wasShort.current) {
@@ -329,8 +332,8 @@ export function Macros({ song, playing, act, volume, knobs, added, shows, rampin
             back={wayBack(act, m.back)} pick={connects.picking !== undefined && connects.picking !== m.id ? (connects.takes(m.id) ? "can" : "cannot") : undefined}
             onRename={renaming?.id === m.id ? (name) => closes(name && name !== m.name ? act.renameMacro(m.id, name, renaming.group) : undefined, () => rename(undefined)) : undefined}
             menu={[{ name: "Rename", keys: "⌘R", onPress: () => rename({ id: m.id }) }, ...connects.menu({ box: m.id, setting: "value" }),
-              { name: "What it moves", onPress: () => column.current!.querySelector<HTMLElement>(`[data-macro="${CSS.escape(m.id)}"] [popovertarget]`)!.click() }, { name: "Delete", onPress: () => remove(m.id) }]} />
-          <Popover kind="quiet" small button={moves} hint={`${m.name}: ${moves.toLowerCase()}`} label={`What ${m.name} moves`}>
+              { name: "What it moves", onPress: () => column.current!.querySelector<HTMLElement>(`[data-macro="${CSS.escape(m.id)}"] [popovertarget]`)!.click() }, { name: "Remove", onPress: () => remove(m.id) }]} />
+          <Popover kind="quiet" small button={moves} hint={`${moves}: ${m.name}`} label={`What ${m.name} moves`}>
             <Moves source={m} movers={[...song.macros, ...channels(song).flatMap((t) => t.controls)]} act={act} first={shows?.macro === m.id ? shows : undefined} onPick={() => connects.start(m.id)} onDelete={() => remove(m.id)} onOpen={(open) => { opened.current = open ? { id: m.id, name: m.name } : undefined; }} />
           </Popover>
         </div>
@@ -472,7 +475,9 @@ function AddPlayer({ act, openClip }: { act: Act; openClip: OpenClip }) {
   const open = () => { const r = place.current!.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom, clip: openClip() }); };
   // The menu isn't inside what opens it, or a press on one of its lines would open it again.
   return <><span ref={place}><Button small cannot={notYet(act, "addPlayer")} onPress={open}>Add player</Button></span>
-    {menu && <ActionsAt at={menu} label="Add player" onClose={() => setMenu(undefined)} items={menu.clip ? playerMenu(act, menu.clip.id, `On “${menu.clip.name}”, ${menu.clip.track}`) : [{ name: "Open a clip first, then add a player to it.", disabled: true, onPress: () => {} }]} />}
+    {menu && (menu.clip ? <ActionsAt at={menu} label="Add player" onClose={() => setMenu(undefined)} items={playerMenu(act, menu.clip.id, `On “${menu.clip.name}”, ${menu.clip.track}`)} />
+      // Nothing to choose, so it isn't a menu. The keyboard goes to the words, which reads them out.
+      : <PanelUnder under={place.current!.querySelector("button")!} label="Add player" onClose={() => setMenu(undefined)}><p tabIndex={-1}>Open a clip first, then add a player to it.</p></PanelUnder>)}
   </>;
 }
 

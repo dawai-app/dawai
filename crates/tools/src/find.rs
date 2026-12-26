@@ -700,12 +700,21 @@ It plays notes, so it goes in a Notes box (notes).
   copies: 1 to 7. Starts at 1. How many saws play at once, slightly apart, for a thicker sound. It's also called unison, or a supersaw. Together they're about as loud as one.
   detune: 0 st to +1 st. Starts at +0.2 st. How far apart the copies are in pitch: the outermost are this far below and above the note. It needs 2 copies or more.
   spread: 0 % to 100 %. Starts at 70 %. How far the copies go to the left and right. At 0 % they're all in the middle. It needs 2 copies or more. With just 2, the further apart they go, the less they wobble against each other.";
-        let also = "Also found for \"filter\": follow.";
+        // Any node's description may have these words, so what else was found is looked at by itself.
+        let without_also = |asked: &[&str]| -> String {
+            let text = said(asked);
+            let lines = text.split_inclusive('\n');
+            lines
+                .filter(|line| !line.starts_with("Also found"))
+                .collect()
+        };
         assert_eq!(
-            said(&["filter", "saw"]),
-            format!("{filter}\n{also}\n\n{saw}")
+            without_also(&["filter", "saw"]),
+            format!("{filter}\n\n{saw}")
         );
-        assert_eq!(said(&["SAW", " Saw "]), saw);
+        let after = format!("{filter}\nAlso found for \"filter\": ");
+        assert!(said(&["filter"]).starts_with(&after));
+        assert_eq!(without_also(&["SAW", " Saw "]), saw);
         // The line after it says what was asked.
         let node = |asked| {
             said(&[asked])
@@ -1307,7 +1316,11 @@ Use it in an edit: {\"shape\": \"bass/Line\", \"with\": \"octave up\"}";
     #[test]
     fn after_a_nodes_exact_name_comes_what_else_has_the_word() {
         let last = |asked: &str| said(&[asked]).lines().last().unwrap().to_string();
-        assert_eq!(last("kick"), "Also found for \"kick\": trigger.");
+        // Other nodes' descriptions may say "kick" too. Only a full line can have left the page out.
+        let kick = last("kick");
+        let names = kick.strip_prefix("Also found for \"kick\": ").unwrap();
+        let names: Vec<_> = names.trim_end_matches('.').split(", ").collect();
+        assert!(names.contains(&"trigger") || names.len() == ALSO, "{kick}");
         let notes = last("notes");
         assert!(notes.starts_with("Also found for \"notes\": "), "{notes}");
         assert!(notes.contains("write notes"), "{notes}");
